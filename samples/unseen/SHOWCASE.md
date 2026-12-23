@@ -9,14 +9,13 @@ against a holdout, on the unseen sample, from a fresh install to the measured re
 You need Docker, and this repository. From its root, with nothing running yet:
 
 ```bash
-sh deploy/crates/vendor.sh   # once, only where cargo is: the image then builds without fetching crates (see docs/operations.md)
 docker compose -f compose.yaml -f samples/unseen/showcase/compose.yaml run --rm showcase
 ```
 
-That's the one command. It builds Sepia's image if there isn't one, starts Sepia with the unseen sample as
+That's the one command. It downloads Sepia's image if there isn't one, starts Sepia with the unseen sample as
 `docker compose up` does, waits for the first sync, and runs [showcase/run.py](showcase/run.py) once, which prints each
 step and ends with every measure and the read it came from, checked against [answers.sql](answers.sql). On this PC it
-took 7 minutes from nothing, with the image already built.
+took 7 minutes from nothing, with the image already there.
 
 Sepia keeps running afterwards on http://localhost:8080 (`SEPIA_PORT` moves it), for the browser. The showcase made three
 people, and printed their passwords at its end, made up for the run. `SHOWCASE_PASSWORD` sets one for all three instead.

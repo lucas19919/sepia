@@ -8,14 +8,14 @@
 # set). `docker compose -f compose.yaml -f samples/maritime/showcase/compose.yaml down -v` forgets everything.
 #
 # It's a stack of its own, `sepia-screening`, with its own store, sample ERP and data, so it never touches another
-# install's. Everything runs in images the install already has: Sepia's own (SEPIA_IMAGE, sepia:local unless set) and
-# the sample ERP's Postgres. The sample, the scripts and the two start-up files Sepia reads for a sample are read from
+# install's. Everything runs in images the install already has: Sepia's own (SEPIA_IMAGE names another) and the
+# sample ERP's Postgres. The sample, the scripts and the two start-up files Sepia reads for a sample are read from
 # this checkout, so nothing new is downloaded for it.
 name: sepia-screening
 
 services:
   sepia:
-    image: ${SEPIA_IMAGE:-sepia:local}
+    image: ${SEPIA_IMAGE:-ghcr.io/lucas19919/sepia:latest-quickstart}
     environment:
       SEPIA_SAMPLE: maritime
       SEPIA_SOURCE_ERP_DSN: host=sample-erp port=5432 user=erp password=${SEPIA_SAMPLE_PASSWORD:-erp-dev} dbname=maritime
@@ -25,7 +25,7 @@ services:
       - ./deploy/sample.py:/sepia/deploy/sample.py:ro
 
   showcase:
-    image: ${SEPIA_IMAGE:-sepia:local}
+    image: ${SEPIA_IMAGE:-ghcr.io/lucas19919/sepia:latest-quickstart}
     # Only `docker compose run showcase` starts it, never `up`.
     profiles: [showcase]
     # On Sepia's network, so the stand-in model it starts is on the same 127.0.0.1, and nothing else reaches it.

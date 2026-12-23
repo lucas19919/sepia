@@ -44,8 +44,9 @@ SEPIA_SAMPLE=unseen docker compose up      # an order system with overdue invoic
 In Windows PowerShell that is `$env:SEPIA_SAMPLE="unseen"; docker compose up`. The example data only goes into a fresh
 install. If you've already started an empty one, `docker compose down -v` deletes it so you can start again.
 
-The first start compiles everything from source, which can take more than half an hour. After that it starts in under a
-minute. No AI model is needed to begin.
+The first start downloads Sepia, for Intel, AMD and ARM machines, Apple's Macs included. No AI model is needed to begin.
+To run your own changes to the code, use `docker compose up --build`, which compiles everything and can take more than
+half an hour the first time.
 
 This setup is for trying Sepia on your own machine. For a server with TLS and backups, see
 [Running it for a firm](docs/operations.md#running-it-for-a-firm).
@@ -77,7 +78,7 @@ Sepia is a Rust engine and sync worker, a React app and Python connectors, on on
 
 ## Status
 
-Sepia is young. There's no release yet, so you build it from source. The production setup hasn't run on a real server,
+Sepia is young, and v0.1.0 is its first release. The production setup hasn't run on a real server,
 and Stripe, Salesforce, HubSpot, Gmail, Microsoft 365 and Teams have only been tested against local stand-ins. See
 [Known limits](docs/operations.md#known-limits) before you rely on it.
 

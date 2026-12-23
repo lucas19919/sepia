@@ -10,19 +10,16 @@ in [docs/use-cases/master-data.md](../../docs/use-cases/master-data.md).
 You need Docker, and this repository. From its root, with nothing running yet:
 
 ```bash
-sh deploy/crates/vendor.sh   # once, only where cargo is: the image then builds without fetching crates (see docs/operations.md)
 docker compose -f compose.yaml -f samples/crm/showcase/compose.yaml run --rm showcase
 ```
 
-That's the one command. It builds Sepia's image if there isn't one, starts the sales and billing systems inside Sepia's
+That's the one command. It downloads Sepia's image if there isn't one, starts the sales and billing systems inside Sepia's
 container and seeds the story into them ([showcase/serve.sh](showcase/serve.sh)), starts Sepia with them, waits for the
 first sync, and runs [showcase/run.py](showcase/run.py) once, which prints each step and ends with every measure and the
 read it came from, checked against [answers.py](answers.py). On this PC it took under a minute from nothing, with the
-image already built.
+image already there.
 
-The image has to be built from a checkout with types made from several sources and possible duplicates. If yours is
-older, build it once: `docker compose -f compose.yaml -f samples/crm/showcase/compose.yaml build sepia`. `SEPIA_IMAGE`
-names the image, `sepia:local` unless it's set.
+`SEPIA_IMAGE` names another image of Sepia to run, such as one built from a branch.
 
 It's a stack of its own, `sepia-master-data`, with its own store and data, so it doesn't touch another install's. Sepia
 keeps running afterwards on http://localhost:8080 (`SEPIA_PORT` moves it), for the browser. The showcase made three

@@ -48,7 +48,7 @@ services:
   # The suppliers' messaging system (tests/fakes/supplier.py), which takes the orders Sepia sends and answers later. It
   # shares Sepia's network, so both reach it on 127.0.0.1, and nothing else does.
   supplier:
-    image: sepia:local
+    image: ${SEPIA_IMAGE:-ghcr.io/lucas19919/sepia:latest-quickstart}
     network_mode: service:sepia
     depends_on:
       sepia:
@@ -59,7 +59,7 @@ services:
     restart: unless-stopped
 
   showcase:
-    image: sepia:local
+    image: ${SEPIA_IMAGE:-ghcr.io/lucas19919/sepia:latest-quickstart}
     # Only `docker compose run showcase` starts it, never `up`.
     profiles: [showcase]
     # On Sepia's network too, so the suppliers' system and the helpers it starts are on the same 127.0.0.1.

@@ -1,5 +1,6 @@
-# Sepia in one image: the engine and the worker, the app, the connectors and the samples. `docker compose up` in the
-# repository's root builds it and starts it with a sample (see compose.yaml). Building it from the root by hand:
+# Sepia in one image: the engine and the worker, the app, the connectors and the samples. Each release
+# publishes it, and `docker compose up` in the repository's root downloads and starts it (see compose.yaml). Building it
+# from the root by hand:
 #
 #     docker build -f deploy/Dockerfile -t sepia:local .
 #
