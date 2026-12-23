@@ -5,7 +5,7 @@ your CRM, mail, spreadsheets and PDFs, and turns them into one live model: your 
 they're linked, what counts as a problem, and what may be done about it. People, AI agents and apps all work from that
 one model, on a server you run yourself.
 
-<a href="https://github.com/lucas19919/sepia/releases/download/v0.1.0/sepia-launch.mp4"><img src="docs/images/video.png" alt="Watch the video: what Sepia is, in 54 seconds." width="840"></a>
+https://github.com/user-attachments/assets/408699ee-b441-4d4f-880f-8c1de679e896
 
 [Documentation](https://getsepia.dev/docs) · [Quickstart](#quickstart) · [Use cases](#use-cases) · [Contributing](CONTRIBUTING.md)
 
