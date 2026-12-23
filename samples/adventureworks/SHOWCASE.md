@@ -9,15 +9,14 @@ up in [docs/use-cases/supply-chain.md](../../docs/use-cases/supply-chain.md).
 You need Docker, and this repository. From its root, with nothing running yet:
 
 ```bash
-sh deploy/crates/vendor.sh   # once, only where cargo is: the image then builds without fetching crates (see docs/operations.md)
 docker compose -f compose.yaml -f samples/adventureworks/showcase/compose.yaml run --rm showcase
 ```
 
-That's the one command. It builds Sepia's image if there isn't one, restores AdventureWorks into the stack's own sample
+That's the one command. It downloads Sepia's image if there isn't one, restores AdventureWorks into the stack's own sample
 ERP, with its stock ([showcase/seed.sh](showcase/seed.sh)), starts Sepia with it and the suppliers' messaging system,
 waits for the first sync, and runs [showcase/run.py](showcase/run.py) once, which prints each step and ends with every
 measure and the read it came from, checked against [answers.sql](answers.sql). On this PC it took 7 minutes from
-nothing, with the image already built.
+nothing, with the image already there.
 
 It's a stack of its own, `sepia-supply-chain`, with its own store, sample ERP and data, so it doesn't touch another
 install's. Sepia keeps running afterwards on http://localhost:8080 (`SEPIA_PORT` moves it), for the browser. The

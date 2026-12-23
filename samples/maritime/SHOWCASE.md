@@ -10,11 +10,10 @@ written up in [docs/use-cases/sanctions-screening.md](../../docs/use-cases/sanct
 You need Docker, and this repository. From its root, with nothing running yet:
 
 ```bash
-sh deploy/crates/vendor.sh   # once, only where cargo is: the image then builds without fetching crates (see docs/operations.md)
 docker compose -f compose.yaml -f samples/maritime/showcase/compose.yaml run --rm showcase
 ```
 
-That's the one command. It builds Sepia's image if there isn't one, seeds maritime into the stack's own sample ERP and
+That's the one command. It downloads Sepia's image if there isn't one, seeds maritime into the stack's own sample ERP and
 its sanctions list into a folder, starts Sepia with them, waits for the first sync, and runs
 [showcase/run.py](showcase/run.py) once, which prints each step and ends with every measure and the read it came from,
 checked against [answers.sql](answers.sql). `SEPIA_IMAGE` names another image of Sepia to run, such as one built from a

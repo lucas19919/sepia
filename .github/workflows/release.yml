@@ -1,11 +1,18 @@
-# Sepia's release images: on a `v*` tag, or by hand with a version, it builds deploy/prod/Dockerfile
-# twice, as it is and with SQL Server's ODBC driver (`-mssql`), writes a CycloneDX SBOM of each, scans each with Trivy,
-# and only then pushes them to GitHub's container registry as ghcr.io/OWNER/sepia:VERSION and :VERSION-mssql. A version
-# without a pre-release part also moves `latest` and `latest-mssql`.
+# Sepia's release images: on a `v*` tag, or by hand with a version, it builds each image below, writes a CycloneDX SBOM
+# of each, scans each with Trivy, and only then pushes them to GitHub's container registry as ghcr.io/OWNER/sepia:
+#
+# - `:VERSION`, from deploy/prod/Dockerfile, for a firm's own server.
+# - `:VERSION-quickstart`, from deploy/Dockerfile, which `docker compose up` downloads. It's built for Intel and AMD and
+#   for ARM, such as Apple's Macs, on a machine of each kind, and joined under one name once both have passed.
+#
+# A version without a pre-release part also moves `latest` and `latest-quickstart`.
 #
 # - Trivy fails the release on a critical vulnerability that has a fix; everything it finds is in the run's summary.
 # - The SBOMs are kept as the run's artifacts, for 90 days.
-# - Actions are pinned to versions. GITHUB_TOKEN may write packages and read the code, nothing more.
+# - Actions are pinned to commits, since a tag can be moved. GITHUB_TOKEN may write packages and read the code, nothing
+#   more.
+# - No image with SQL Server's ODBC driver is pushed, because that driver is Microsoft's, under Microsoft's licence.
+#   docs/operations.md says how to build one.
 name: Release
 
 on:
@@ -29,21 +36,30 @@ concurrency:
 jobs:
   image:
     name: Image (${{ matrix.variant }})
-    runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 150
     strategy:
       fail-fast: false
       matrix:
         include:
-          - variant: plain
+          - variant: server
+            runner: ubuntu-24.04
+            file: deploy/prod/Dockerfile
             suffix: ""
-            odbc: ""
-          - variant: mssql
-            suffix: "-mssql"
-            odbc: "1"
+          - variant: quickstart, amd64
+            runner: ubuntu-24.04
+            file: deploy/Dockerfile
+            suffix: "-quickstart-amd64"
+          - variant: quickstart, arm64
+            runner: ubuntu-24.04-arm
+            file: deploy/Dockerfile
+            suffix: "-quickstart-arm64"
+    outputs:
+      number: ${{ steps.version.outputs.number }}
+      image: ${{ steps.version.outputs.image }}
     steps:
       - name: Check out
-        uses: actions/checkout@v4.2.2
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
 
       - name: Work out the version and the image's name
         id: version
@@ -60,9 +76,10 @@ jobs:
           image="ghcr.io/$(printf '%s' "$OWNER" | tr '[:upper:]' '[:lower:]')/sepia"
           number="${version#v}"
           tags="$image:$number${{ matrix.suffix }}"
-          case "$number" in
+          # The two halves of the quickstart image only get `latest` once they're joined, below.
+          case "$number${{ matrix.suffix }}" in
             *-*) ;;
-            *) tags="$tags,$image:latest${{ matrix.suffix }}" ;;
+            *) tags="$tags,$image:latest" ;;
           esac
           {
             echo "number=$number"
@@ -72,15 +89,13 @@ jobs:
           } >> "$GITHUB_OUTPUT"
 
       - name: Set up Buildx
-        uses: docker/setup-buildx-action@v3.10.0
+        uses: docker/setup-buildx-action@b5ca514318bd6ebac0fb2aedd5d36ec1b5c232a2 # v3.10.0
 
       - name: Build
-        uses: docker/build-push-action@v6.15.0
+        uses: docker/build-push-action@471d1dc4e07e5cdedd4c2171150001c434f0b7a4 # v6.15.0
         with:
           context: .
-          file: deploy/prod/Dockerfile
-          build-args: |
-            SQLSERVER_ODBC=${{ matrix.odbc }}
+          file: ${{ matrix.file }}
           labels: |
             org.opencontainers.image.title=Sepia
             org.opencontainers.image.version=${{ steps.version.outputs.number }}
@@ -91,7 +106,7 @@ jobs:
           push: false
 
       - name: Write the SBOM (CycloneDX)
-        uses: anchore/sbom-action@v0.18.0
+        uses: anchore/sbom-action@f325610c9f50a54015d37c8d16cb3b0e2c8f4de0 # v0.18.0
         with:
           image: ${{ steps.version.outputs.local }}
           format: cyclonedx-json
@@ -100,14 +115,14 @@ jobs:
           upload-release-assets: false
 
       - name: Keep the SBOM
-        uses: actions/upload-artifact@v4.6.2
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: sbom-${{ steps.version.outputs.number }}${{ matrix.suffix }}
           path: sbom-${{ steps.version.outputs.number }}${{ matrix.suffix }}.cdx.json
           retention-days: 90
 
       - name: Scan with Trivy (everything found, for the summary)
-        uses: aquasecurity/trivy-action@0.30.0
+        uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # v0.35.0
         with:
           image-ref: ${{ steps.version.outputs.local }}
           format: table
@@ -123,7 +138,7 @@ jobs:
           fi
 
       - name: Stop on a critical vulnerability with a fix
-        uses: aquasecurity/trivy-action@0.30.0
+        uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # v0.35.0
         with:
           image-ref: ${{ steps.version.outputs.local }}
           format: table
@@ -133,7 +148,7 @@ jobs:
           skip-setup-trivy: true
 
       - name: Sign in to GitHub's container registry
-        uses: docker/login-action@v3.4.0
+        uses: docker/login-action@74a5d142397b4f367a81961eba4e8cd7edddf772 # v3.4.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
@@ -148,5 +163,34 @@ jobs:
           for tag in $(printf '%s' "$TAGS" | tr ',' ' '); do
             docker tag "$LOCAL" "$tag"
             docker push "$tag"
+            echo "Pushed $tag" >> "$GITHUB_STEP_SUMMARY"
+          done
+
+  quickstart:
+    name: Join the quickstart image
+    needs: image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Sign in to GitHub's container registry
+        uses: docker/login-action@74a5d142397b4f367a81961eba4e8cd7edddf772 # v3.4.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Join and push
+        env:
+          IMAGE: ${{ needs.image.outputs.image }}
+          NUMBER: ${{ needs.image.outputs.number }}
+        run: |
+          set -eu
+          tags="$IMAGE:$NUMBER-quickstart"
+          case "$NUMBER" in
+            *-*) ;;
+            *) tags="$tags $IMAGE:latest-quickstart" ;;
+          esac
+          for tag in $tags; do
+            docker buildx imagetools create --tag "$tag" "$IMAGE:$NUMBER-quickstart-amd64" "$IMAGE:$NUMBER-quickstart-arm64"
             echo "Pushed $tag" >> "$GITHUB_STEP_SUMMARY"
           done

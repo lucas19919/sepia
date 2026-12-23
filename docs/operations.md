@@ -24,8 +24,9 @@ On a machine with only Docker, from the repository's root:
 docker compose up
 ```
 
-`compose.yaml` builds one image with the engine, the worker, the app and the connectors (`deploy/Dockerfile`), and
-starts it beside a store on http://localhost:8080, as an empty workspace. Sepia's log prints a one-time code, such as
+`compose.yaml` downloads the latest release's image, which has the engine, the worker, the app, the connectors and the
+app packs (`deploy/Dockerfile`), for Intel, AMD and ARM machines. If there's none to download, it's built from the
+checkout. It starts beside a store on http://localhost:8080, as an empty workspace. Sepia's log prints a one-time code, such as
 `ABCD-EFGH-JKLM-NPQR`, and `docker compose logs sepia` shows it again.
 
 The first-run setup in the browser asks for that code and makes the first admin, cleared for everything. The code works
@@ -46,6 +47,7 @@ Set these before `docker compose up`:
 | `SEPIA_PORT` | The port on this machine, 8080 unless it's set |
 | `SEPIA_SECRETS_KEY` | 64 hex digits (`openssl rand -hex 32`) that seal the logins and keys pasted in the browser. Unset, `deploy/start.sh` makes a random one the first time and keeps it in the `data` volume. The image names that file in `SEPIA_SECRETS_KEY_FILE`, so a command run with `docker compose exec sepia` finds the key too |
 | `SEPIA_STORE_PASSWORD`, `SEPIA_SAMPLE_PASSWORD` | The store's and the sample's passwords, only before the first start |
+| `SEPIA_IMAGE` | The image to run, the latest release's unless it's set. `ghcr.io/lucas19919/sepia:0.1.0-quickstart` stays on one version |
 | `SEPIA_BUILD_JOBS` | How many jobs the image's build runs at once. Unset means one per core, and each takes about 1.5 GB |
 
 An install keeps what it started with. `docker compose down -v` forgets everything, to start again.
@@ -59,12 +61,17 @@ that made them and not the proxy.
 ### What this setup leaves out
 
 No outbox worker runs, so an approved call to another system waits in the outbox, and internal agents don't start by
-themselves. The image has no app packs (`samples/apps`), so Build's Apps has nothing to install, and none of the
-programs the Backups app runs, such as `pg_dump`, `age` and `restic`. `deploy/prod` has all of these.
+themselves. The image has none of the programs the Backups app runs, such as `pg_dump`, `age` and `restic`.
+`deploy/prod` has all of these.
+
+### Upgrading it
+
+`docker compose pull`, then `docker compose up`, moves to the latest release and keeps your data. Update the checkout to
+match with `git pull`.
 
 ### Building the image
 
-On a machine with 16 cores and 16 GB for Docker, the first build took 37 minutes, most of it DuckDB's C++, and a later
+`docker compose up --build` builds it from the checkout, after changing the code. On a machine with 16 cores and 16 GB for Docker, the first build took 37 minutes, most of it DuckDB's C++, and a later
 one 8. It fetches crates from crates.io, the app's npm packages, the connectors' Python packages and ONNX Runtime. To
 build without fetching crates, run `sh deploy/crates/vendor.sh` first, where cargo is installed. It copies them from the
 machine's cargo cache and downloads nothing, so it fails if the cache lacks one, which a `cargo build` then fetches.
@@ -152,11 +159,18 @@ older version doesn't start on a newer store.
 
 ### Released images
 
-There's no release yet. `.github/workflows/release.yml` makes one on a `v*` tag, or by hand with a version such as
-`v0.4.0` or `v0.4.0-rc.1`. It builds `deploy/prod/Dockerfile` as it is and with SQL Server's driver, writes a CycloneDX
-SBOM of each, scans each with Trivy, where a critical finding with a fix stops the release, and pushes
-`ghcr.io/OWNER/sepia:VERSION` and `:VERSION-mssql`, and `latest` and `latest-mssql` for a version with no pre-release
-part. To run one, set `image:` in compose and drop `--build`.
+`.github/workflows/release.yml` makes them on a `v*` tag, or by hand with a version such as `v0.4.0` or `v0.4.0-rc.1`.
+It writes a CycloneDX SBOM of each image, scans each with Trivy, where a critical finding with a fix stops the release,
+and pushes to `ghcr.io/lucas19919/sepia`:
+
+| Tag | What it is |
+|---|---|
+| `VERSION` and `latest` | The server's image, `deploy/prod/Dockerfile`, for Intel and AMD |
+| `VERSION-quickstart` and `latest-quickstart` | The one `docker compose up` runs, for Intel, AMD and ARM |
+
+A version with a pre-release part doesn't move `latest`. To run the server's image instead of building it, set `image:`
+in `deploy/prod/docker-compose.yml` and drop `--build`. None has SQL Server's driver, which is Microsoft's: for that,
+build the server's image with `SEPIA_SQLSERVER_ODBC=1`.
 
 ## Backups and restore
 
@@ -773,8 +787,7 @@ test fails with Playwright's "msedge is not found". `E2E_PORT` moves the samples
 - **Tried only against stand-ins:** Stripe, Salesforce, HubSpot, Gmail, Microsoft 365, Teams, and Entra's and Okta's
   SCIM. [samples/crm](../samples/crm/README.md) says how to run Stripe and Salesforce for real.
 - **Production:** `deploy/prod` hasn't run on a real server with a real certificate, and its backups were tested with a
-  stand-in for age that doesn't encrypt. The release workflow hasn't run, and the image with SQL Server's driver hasn't
-  been built.
+  stand-in for age that doesn't encrypt. The image with SQL Server's driver hasn't been built.
 - **E-invoices:** Factur-X XML is checked in Sepia's own code, not with the official XSD and Schematron, and the
   PDF/A-3b isn't checked by veraPDF. A DATEV export hasn't been imported into DATEV.
 - **Profiles** read the first 20,000 rows of each table, not a random 20,000, and have been tried on 160 tables. An ERP

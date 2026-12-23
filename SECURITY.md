@@ -10,4 +10,4 @@ passwords or keys.
 
 ## Supported versions
 
-There is no release yet. Until there is, fixes go to `main` only.
+Fixes go to `main` and into the next release. Only the latest release is supported.

@@ -5,7 +5,7 @@ your CRM, mail, spreadsheets and PDFs, and turns them into one live model: your 
 they're linked, what counts as a problem, and what may be done about it. People, AI agents and apps all work from that
 one model, on a server you run yourself.
 
-<img src="docs/images/decisions.png" alt="Decisions in Sepia: a signal on more than 500 overdue invoices nobody has picked up, what is at stake, and the largest first." width="840">
+<a href="https://github.com/lucas19919/sepia/releases/download/v0.1.0/sepia-launch.mp4"><img src="docs/images/video.png" alt="Watch the video: what Sepia is, in 54 seconds." width="840"></a>
 
 [Documentation](https://getsepia.dev/docs) · [Quickstart](#quickstart) · [Use cases](#use-cases) · [Contributing](CONTRIBUTING.md)
 
@@ -23,6 +23,8 @@ one model, on a server you run yourself.
 - **Works with your tools:** [Slack](docs/slack.md), [Discord](docs/discord.md), [Microsoft Teams](docs/teams.md),
   email, BI tools over SQL, outside agents over MCP, and an HTTP API with TypeScript and Python clients.
 - **English and German** throughout the app.
+
+<img src="docs/images/decisions.png" alt="Decisions in Sepia: a signal on more than 500 overdue invoices nobody has picked up, what is at stake, and the largest first." width="840">
 
 ## Quickstart
 
@@ -44,8 +46,9 @@ SEPIA_SAMPLE=unseen docker compose up      # an order system with overdue invoic
 In Windows PowerShell that is `$env:SEPIA_SAMPLE="unseen"; docker compose up`. The example data only goes into a fresh
 install. If you've already started an empty one, `docker compose down -v` deletes it so you can start again.
 
-The first start compiles everything from source, which can take more than half an hour. After that it starts in under a
-minute. No AI model is needed to begin.
+The first start downloads Sepia, for Intel, AMD and ARM machines, Apple's Macs included. No AI model is needed to begin.
+To run your own changes to the code, use `docker compose up --build`, which compiles everything and can take more than
+half an hour the first time.
 
 This setup is for trying Sepia on your own machine. For a server with TLS and backups, see
 [Running it for a firm](docs/operations.md#running-it-for-a-firm).
@@ -77,7 +80,7 @@ Sepia is a Rust engine and sync worker, a React app and Python connectors, on on
 
 ## Status
 
-Sepia is young. There's no release yet, so you build it from source. The production setup hasn't run on a real server,
+Sepia is young, and v0.1.0 is its first release. The production setup hasn't run on a real server,
 and Stripe, Salesforce, HubSpot, Gmail, Microsoft 365 and Teams have only been tested against local stand-ins. See
 [Known limits](docs/operations.md#known-limits) before you rely on it.
 

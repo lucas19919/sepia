@@ -16,7 +16,7 @@ services:
       SEPIA_SAMPLE: unseen
 
   showcase:
-    image: sepia:local
+    image: ${SEPIA_IMAGE:-ghcr.io/lucas19919/sepia:latest-quickstart}
     # Only `docker compose run showcase` starts it, never `up`.
     profiles: [showcase]
     depends_on:

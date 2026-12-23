@@ -2,7 +2,11 @@
 #
 #     docker compose up
 #
-# then open http://localhost:8080 and make the first admin with the one-time code in the log, which
+# which downloads the latest release's image, or builds it from this checkout if there's none to download. After
+# changing the code, `docker compose up --build` builds it. `docker compose pull` fetches a newer release. SEPIA_IMAGE
+# names another image, such as ghcr.io/lucas19919/sepia:0.1.0-quickstart to stay on one version.
+#
+# Then open http://localhost:8080 and make the first admin with the one-time code in the log, which
 # `docker compose logs sepia` shows again. It starts as an empty workspace, with no types: connect a source in Build to
 # draft the first model. No model is needed to start: one can be added later in Settings.
 #
@@ -55,7 +59,7 @@ services:
       dockerfile: deploy/Dockerfile
       args:
         JOBS: ${SEPIA_BUILD_JOBS:-}
-    image: sepia:local
+    image: ${SEPIA_IMAGE:-ghcr.io/lucas19919/sepia:latest-quickstart}
     depends_on:
       store:
         condition: service_healthy

@@ -419,19 +419,29 @@ fn the_release_workflow_pins_its_actions_and_scans_before_it_pushes() {
     // GITHUB_TOKEN may push packages and read the code, and nothing more.
     assert_eq!(flow["permissions"], serde_json::json!({ "contents": "read", "packages": "write" }));
     let steps = flow["jobs"]["image"]["steps"].as_array().unwrap();
-    // Every action is pinned to a version, never a branch.
-    for step in steps {
+    let join = flow["jobs"]["quickstart"]["steps"].as_array().unwrap();
+    // Every action is pinned to a commit, never a branch or a tag, which can be moved.
+    for step in steps.iter().chain(join) {
         if let Some(uses) = step["uses"].as_str() {
-            let (_, version) = uses.split_once('@').unwrap_or_else(|| panic!("{uses} isn't pinned"));
-            assert!(version.trim_start_matches('v').split('.').count() == 3 && version.trim_start_matches('v').split('.').all(|n| n.parse::<u32>().is_ok()), "{uses} isn't pinned to a version");
+            let (_, commit) = uses.split_once('@').unwrap_or_else(|| panic!("{uses} isn't pinned"));
+            assert!(commit.len() == 40 && commit.chars().all(|c| c.is_ascii_hexdigit()), "{uses} isn't pinned to a commit");
         }
     }
     let at = |what: &str| steps.iter().position(|s| s.to_string().contains(what)).unwrap_or_else(|| panic!("no step uses {what}"));
-    // It builds deploy/prod's image, with and without SQL Server's driver, writes a CycloneDX SBOM, scans it with Trivy,
-    // and only pushes after the scan that can stop it.
-    assert!(steps[at("docker/build-push-action")]["with"]["file"] == "deploy/prod/Dockerfile");
+    // It builds deploy/prod's image and the quickstart's, for both kinds of processor, writes a CycloneDX SBOM of each,
+    // scans each with Trivy, and only pushes after the scan that can stop it. The quickstart's halves are joined after that.
+    let built: Vec<(&str, &str)> = flow["jobs"]["image"]["strategy"]["matrix"]["include"].as_array().unwrap().iter().map(|v| (v["file"].as_str().unwrap(), v["suffix"].as_str().unwrap())).collect();
+    assert_eq!(built, [("deploy/prod/Dockerfile", ""), ("deploy/Dockerfile", "-quickstart-amd64"), ("deploy/Dockerfile", "-quickstart-arm64")]);
+    assert_eq!(steps[at("docker/build-push-action")]["with"]["file"], "${{ matrix.file }}");
+    assert_eq!(flow["jobs"]["quickstart"]["needs"], "image");
     assert!(steps[at("docker/build-push-action")]["with"]["push"] == false);
-    assert!(text.contains("SQLSERVER_ODBC=${{ matrix.odbc }}") && read("deploy/prod/Dockerfile").contains("ARG SQLSERVER_ODBC="));
+    // Microsoft's driver is only ever built in by whoever accepts its licence, so no released image has it.
+    assert!(!text.contains("SQLSERVER_ODBC=") && read("deploy/prod/Dockerfile").contains("ARG SQLSERVER_ODBC="));
+    // What `docker compose up` downloads is what the workflow pushes, and it can still be built from a checkout.
+    let compose: Value = serde_norway::from_str(&read("compose.yaml")).unwrap();
+    assert_eq!(compose["services"]["sepia"]["image"], "${SEPIA_IMAGE:-ghcr.io/lucas19919/sepia:latest-quickstart}");
+    assert_eq!(compose["services"]["sepia"]["build"]["dockerfile"], "deploy/Dockerfile");
+    assert!(text.contains("$IMAGE:latest-quickstart"));
     assert_eq!(steps[at("anchore/sbom-action")]["with"]["format"], "cyclonedx-json");
     let stops = steps.iter().position(|s| s["uses"].as_str().is_some_and(|u| u.starts_with("aquasecurity/trivy-action")) && s["with"]["exit-code"] == "1").expect("a Trivy scan stops the release");
     assert!(stops < at("docker push"), "the image is pushed before it's scanned");

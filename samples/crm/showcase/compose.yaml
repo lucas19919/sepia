@@ -11,14 +11,12 @@
 # Sales and billing are the local servers in tests/fakes/apis.py, shaped like Salesforce and Stripe, so no real account
 # is needed and nothing leaves the machine. Everything runs in Sepia's own image. The sample, the scripts, the connectors,
 # the fakes and the two start-up files Sepia reads for a sample are read from this checkout, so nothing new is
-# downloaded for it. The image has to be built from a checkout that has types made from several sources and possible
-# duplicates: `docker compose -f compose.yaml -f samples/crm/showcase/compose.yaml build sepia` once, if it's older.
-# SEPIA_IMAGE names the image, `sepia:local` unless it's set, so a branch's own build can run beside main's.
+# downloaded for it. SEPIA_IMAGE names another image to run, such as a branch's own build.
 name: sepia-master-data
 
 services:
   sepia:
-    image: ${SEPIA_IMAGE:-sepia:local}
+    image: ${SEPIA_IMAGE:-ghcr.io/lucas19919/sepia:latest-quickstart}
     environment:
       SEPIA_SAMPLE: crm
       # Sales and billing, on Sepia's own 127.0.0.1 (showcase/serve.sh). Local servers take the fakes' test logins.
@@ -33,7 +31,7 @@ services:
     command: ["sh", "samples/crm/showcase/serve.sh"]
 
   showcase:
-    image: ${SEPIA_IMAGE:-sepia:local}
+    image: ${SEPIA_IMAGE:-ghcr.io/lucas19919/sepia:latest-quickstart}
     # Only `docker compose run showcase` starts it, never `up`.
     profiles: [showcase]
     # On Sepia's network, so sales, billing and the helpers it starts are on the same 127.0.0.1.
