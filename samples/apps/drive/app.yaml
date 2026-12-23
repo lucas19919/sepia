@@ -1,0 +1,34 @@
+# Drive's screens, for its own place in Sepia. This isn't code: it lays out views over the types in ontology.yaml beside
+# it, and Sepia checks every view against the model as the app installs. That it needs a file store, a system meeting
+# the language's `blob_store`, is said in ontology.yaml.
+#
+# `files` lists every file the connected file store holds that the reader may see, as a table, with its actions as
+# buttons on each file. `folders` lists the folders, where a file is uploaded. `opened` lists the files someone has
+# opened through Sepia, from the document engine, whose text can be searched and cited. A file opens only through
+# Sepia's guard, at its level, never by a direct link to the store.
+name: Drive
+icon: folder
+version: 1
+summary: "Your firm's files and folders from any connected file store. Sepia syncs names, sizes and owners, never contents, and opens files only through its guard."
+
+entries:
+  - name: files
+    label: Files
+    view: table
+    type: File
+    columns: [name, folder, kind, size, modified, owner]
+    filters: [top, kind, owner, folder]
+    sort: { by: modified, descending: true }
+    actions: [rename, move, delete]
+  - name: folders
+    label: Folders
+    view: table
+    type: Folder
+    columns: [path, file_count, top]
+    filters: [top, parent]
+    sort: { by: path }
+    actions: [upload]
+  - name: opened
+    label: Opened
+    view: files
+    of: [File]

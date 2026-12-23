@@ -1,0 +1,56 @@
+# Where Subscriptions' records come from: the firm's billing system, read by the `stripe` connector, which works out
+# what each subscription brings in a month from its prices. Stripe counts money in cents, so amounts are divided by a
+# hundred, which only suits currencies with cents: a zero-decimal one like JPY would need its own `sql`.
+#
+# A billing customer is linked to CRM's client whose address is the same, in lower case. Where none or more than one
+# has it, the link stays empty. Where the model reads a source called `billing` already, with the stripe connector,
+# it's used as it is.
+#
+# The login is SEPIA_SOURCE_BILLING_DSN, or a test key sealed in Build's Connect.
+language: "0.1"
+sources:
+  billing: { connector: stripe, timezone: UTC }
+bindings:
+  - object_type: BillingCustomer
+    from: billing.v1.customers
+    source_key: id
+    columns:
+      name: name
+      email: { sql: "lower(trim(src.email))" }
+      billing_id: id
+      country: address_country
+      delinquent: delinquent
+      balance: { sql: "CASE WHEN src.currency IS NULL THEN NULL ELSE src.balance / 100.0 END", currency_from: currency }
+    links:
+      client: { sql: "lower(trim(src.email))", on: email }
+
+  - object_type: Subscription
+    from: billing.v1.subscriptions
+    source_key: id
+    columns:
+      billing_id: id
+      plan: { sql: "coalesce(src.plan, src.id)" }
+      status: status
+      mrr: { sql: "src.mrr / 100.0", currency_from: currency }
+      interval: interval
+      renews_on: renews_at
+      ends_at_renewal: cancel_at_period_end
+      started_on: created
+      canceled_on: canceled_at
+    links:
+      customer: { column: customer }
+
+  - object_type: BillingInvoice
+    from: billing.v1.invoices
+    source_key: id
+    columns:
+      billing_id: id
+      number: number
+      status: status
+      total: { sql: "src.total / 100.0", currency_from: currency }
+      amount_due: { sql: "src.amount_due / 100.0", currency_from: currency }
+      due_on: due_date
+      paid_at: paid_at
+    links:
+      customer: { column: customer }
+      subscription: { column: subscription }

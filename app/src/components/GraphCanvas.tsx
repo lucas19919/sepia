@@ -1,0 +1,416 @@
+// Draws records, or types, as a graph: colour means type, a ring means a flag is open, and a pill stands for the
+// records a link leads to that aren't drawn one by one, which opens them. A type is drawn as a card with its name and
+// a second line. Nodes can be dragged, and the view panned and zoomed, with the wheel or the buttons. The zoom is
+// semantic: zooming out brings records closer together but never draws them, their names or the pills smaller than
+// they are, so a big graph stays readable; zooming in still makes everything larger. Fitting never blows a small graph
+// up.
+
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type MutableRefObject, type PointerEvent } from "react";
+import { bounds, layered, settle, type Pos } from "../graphlayout";
+import { t } from "../i18n";
+import { Button } from "../ui";
+
+export type GNode = {
+  id: string;
+  label: string;
+  type: string;
+  /** A second line, on a card. */
+  sub?: string;
+  card?: boolean;
+  group?: boolean;
+  severity?: string | null;
+  faded?: boolean;
+  /** A pill for what the reader can't read, drawn dashed. */
+  withheld?: boolean;
+  /** Drawn stronger, such as the record or type a graph is about. */
+  focus?: boolean;
+};
+/** `faded` dims an edge that isn't part of what's being shown, such as a path. */
+export type GEdge = { from: string; to: string; label: string; highlight?: boolean; locked?: boolean; arrow?: boolean; faded?: boolean };
+
+const SEVERITY: Record<string, string> = { high: "var(--alert)", medium: "var(--decide)", low: "var(--ink-3)" };
+const MOST_ZOOM = 2.5;
+
+function short(text: string, most = 26): string {
+  return text.length > most ? `${text.slice(0, most - 1)}…` : text;
+}
+
+/** Half a node's width and height, for where edges stop and how much room the layout leaves. */
+function extent(n: GNode): { w: number; h: number } {
+  if (n.card) return { w: Math.max(n.label.length * 7.4, (n.sub ?? "").length * 6.4, 60) / 2 + 16, h: n.sub ? 23 : 16 };
+  if (n.group) return { w: Math.max(40, n.label.length * 3.4 + 22), h: 12 };
+  return { w: 10, h: 10 };
+}
+
+/** Where the line from a node's centre towards `to` leaves the node's box. */
+function edgeOf(at: { x: number; y: number }, to: { x: number; y: number }, size: { w: number; h: number }, round: boolean): { x: number; y: number } {
+  const dx = to.x - at.x;
+  const dy = to.y - at.y;
+  if (!dx && !dy) return at;
+  if (round) {
+    const d = Math.hypot(dx, dy);
+    return { x: at.x + (dx / d) * size.w, y: at.y + (dy / d) * size.h };
+  }
+  const t = Math.min(dx ? size.w / Math.abs(dx) : Infinity, dy ? size.h / Math.abs(dy) : Infinity);
+  return { x: at.x + dx * t, y: at.y + dy * t };
+}
+
+type Point = { x: number; y: number };
+type Box = { x0: number; y0: number; x1: number; y1: number };
+
+/** A point on the curve from `s` through control point `c` to `e`. */
+function along(s: Point, c: Point, e: Point, t: number): Point {
+  const u = 1 - t;
+  return { x: u * u * s.x + 2 * u * t * c.x + t * t * e.x, y: u * u * s.y + 2 * u * t * c.y + t * t * e.y };
+}
+
+function inside(p: Point, b: Box): boolean {
+  return p.x > b.x0 && p.x < b.x1 && p.y > b.y0 && p.y < b.y1;
+}
+
+function overlaps(a: Box, b: Box): boolean {
+  return a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
+}
+
+/** Above this many nodes, lines go straight and labels where they fall, so dragging stays quick. */
+const ROUTED = 60;
+
+/**
+ * Where each edge runs and where its label sits. An edge that would cross another node bends around it, and a label
+ * slides along its edge until it's clear of the nodes and of the labels placed before it.
+ */
+function route(nodes: GNode[], edges: GEdge[], at: (id: string) => Pos | undefined, sizes: Map<string, { w: number; h: number }>, labelKey: (e: GEdge) => string | null) {
+  // Many edges of one link from one node, such as a vessel's eleven shipments, are named once.
+  const named = new Set<string>();
+  const boxes = new Map<string, Box>();
+  for (const n of nodes) {
+    const p = at(n.id);
+    const s = sizes.get(n.id);
+    if (p && s) boxes.set(n.id, { x0: p.x - s.w - 6, y0: p.y - s.h - 6, x1: p.x + s.w + 6, y1: p.y + s.h + 6 });
+  }
+  const routed = nodes.length <= ROUTED;
+  // Only lines between cards bend: between dots a straight line reads better, even across another dot.
+  const bends = routed && nodes.some((n) => n.card);
+  const placedLabels: Box[] = [];
+  return edges.map((e) => {
+    const a = at(e.from);
+    const b = at(e.to);
+    const na = nodes.find((n) => n.id === e.from);
+    const nb = nodes.find((n) => n.id === e.to);
+    if (!a || !b || !na || !nb) return null;
+    const others = bends ? [...boxes].filter(([id]) => id !== e.from && id !== e.to).map(([, box]) => box) : [];
+    const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+    const clear = (c: Point) => {
+      for (let t = 0.05; t < 0.96; t += 0.05) {
+        const p = along(a, c, b, t);
+        if (others.some((box) => inside(p, box))) return false;
+      }
+      return true;
+    };
+    let c = mid;
+    if (bends && !clear(mid)) {
+      const d = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+      const side = { x: -(b.y - a.y) / d, y: (b.x - a.x) / d };
+      const tries = [90, -90, 150, -150, 220, -220, 300, -300].map((k) => ({ x: mid.x + side.x * k, y: mid.y + side.y * k }));
+      c = tries.find(clear) ?? tries[0];
+    }
+    const start = edgeOf(a, c === mid ? b : c, sizes.get(e.from)!, !na.card && !na.group);
+    const end = edgeOf(b, c === mid ? a : c, sizes.get(e.to)!, !nb.card && !nb.group);
+    const control = c === mid ? { x: (start.x + end.x) / 2, y: (start.y + end.y) / 2 } : c;
+    let text: Point | undefined;
+    const key = e.label ? labelKey(e) : null;
+    if (key !== null && !named.has(key)) {
+      named.add(key);
+      const w = e.label.length * 5.6 + 8;
+      const boxAt = (p: Point): Box => ({ x0: p.x - w / 2, y0: p.y - 8, x1: p.x + w / 2, y1: p.y + 6 });
+      const tries = routed ? [0.5, 0.38, 0.62, 0.28, 0.72, 0.2, 0.8] : [0.5];
+      const allBoxes = [...boxes.values()];
+      text = tries.map((t) => along(start, control, end, t)).find((p) => !allBoxes.some((box) => overlaps(boxAt(p), box)) && !placedLabels.some((box) => overlaps(boxAt(p), box)));
+      text ??= along(start, control, end, 0.5);
+      placedLabels.push(boxAt(text));
+    }
+    const d = c === mid ? `M ${start.x} ${start.y} L ${end.x} ${end.y}` : `M ${start.x} ${start.y} Q ${control.x} ${control.y} ${end.x} ${end.y}`;
+    return { d, text };
+  });
+}
+
+export function GraphCanvas({ nodes, edges, selected, marked, colourOf, onSelect, onOpen, height = 560, labelEdges = false, spring, rows = false, label = t("Graph of records and their links"), places, onMoved }: {
+  nodes: GNode[];
+  edges: GEdge[];
+  selected?: string;
+  /** More nodes picked beside the selected one, drawn the same way. */
+  marked?: Set<string>;
+  colourOf: (type: string) => string;
+  /** `adding` is true when the node was picked with Shift, Ctrl or Cmd held, to add it to what's picked. */
+  onSelect: (id: string | undefined, adding?: boolean) => void;
+  onOpen?: (id: string) => void;
+  height?: number;
+  /** Name every edge, not only those next to the selected node. */
+  labelEdges?: boolean;
+  /** How far apart linked nodes rest. */
+  spring?: number;
+  /** In rows, with every arrow pointing up, rather than by force. For a small graph with a direction. */
+  rows?: boolean;
+  label?: string;
+  /** Where each node sits, kept by whoever draws the graph, so a saved layout comes back exactly and can be saved
+   * again. A node with a place is pinned there. */
+  places?: MutableRefObject<Map<string, Pos>>;
+  /** Called when a node has been dragged to a new place. */
+  onMoved?: () => void;
+}) {
+  const marker = `arrow-${useId().replace(/:/g, "")}`;
+  const own = useRef(new Map<string, Pos>());
+  const positions = places ?? own;
+  const frame = useRef<HTMLDivElement>(null);
+  const svg = useRef<SVGSVGElement>(null);
+  const moved = useRef(false);
+  const [width, setWidth] = useState(800);
+  const [, setVersion] = useState(0);
+  const [view, setView] = useState({ x: -400, y: -height / 2, w: 800, h: height });
+  const drag = useRef<{ kind: "pan" | "node"; id?: string; x: number; y: number } | null>(null);
+
+  const sizes = useMemo(() => new Map(nodes.map((n) => [n.id, extent(n)])), [nodes]);
+  // Drawing units to a pixel on screen, never below one: what's drawn at this scale keeps its size on screen however
+  // far out the view is, and grows when the view zooms in past the drawing's own size.
+  const scale = Math.max(1, view.w / Math.max(1, width));
+  const drawn = useMemo(() => new Map([...sizes].map(([id, z]) => [id, { w: z.w * scale, h: z.h * scale }])), [sizes, scale]);
+
+  /** The whole graph in the frame, at its own size or smaller. */
+  const fitted = (w = width) => {
+    const box = bounds(positions.current.values(), 40);
+    let pad = { w: 0, h: 0 };
+    for (const s of sizes.values()) pad = { w: Math.max(pad.w, s.w), h: Math.max(pad.h, s.h + 14) };
+    const bw = box.w + pad.w * 2;
+    const bh = box.h + pad.h * 2;
+    const zoom = Math.min(1, w / bw, height / bh);
+    const cx = box.x + box.w / 2;
+    const cy = box.y + box.h / 2;
+    return { x: cx - w / zoom / 2, y: cy - height / zoom / 2, w: w / zoom, h: height / zoom };
+  };
+
+  useEffect(() => {
+    const el = frame.current;
+    if (!el) return;
+    const watch = new ResizeObserver(([entry]) => {
+      const w = Math.round(entry.contentRect.width);
+      if (w > 0) setWidth(w);
+    });
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, []);
+
+  const shape = useMemo(() => JSON.stringify([nodes.map((n) => n.id), edges.map((e) => [e.from, e.to])]), [nodes, edges]);
+  useEffect(() => {
+    if (rows) {
+      const placed = layered(
+        nodes.map((n) => n.id),
+        edges.filter((e) => e.arrow).map((e) => [e.from, e.to]),
+        edges.filter((e) => !e.arrow).map((e) => [e.from, e.to]),
+        new Map([...sizes].map(([id, s]) => [id, s.w * 2])),
+      );
+      for (const id of [...positions.current.keys()]) if (!placed.has(id)) positions.current.delete(id);
+      for (const [id, p] of placed) {
+        const had = positions.current.get(id);
+        if (!had?.pinned) positions.current.set(id, { ...p, vx: 0, vy: 0 });
+      }
+    } else {
+      const room = new Map(nodes.map((n) => [n.id, n.card || n.group ? Math.max(sizes.get(n.id)!.w, sizes.get(n.id)!.h) : Math.min(short(n.label).length * 3.3, 44)]));
+      settle(nodes.map((n) => n.id), edges.map((e) => [e.from, e.to]), positions.current, 260, room, spring);
+    }
+    if (!moved.current) setView(fitted());
+    setVersion((v) => v + 1);
+    // The layout only moves when the nodes or edges change.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shape]);
+
+  useEffect(() => {
+    if (!moved.current) setView(fitted(width));
+    else setView((v) => ({ ...v, h: (v.w * height) / width }));
+    // Only when the frame changes size.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [width, height]);
+
+  /** Where a pointer is, in the drawing's own units. */
+  const toDrawing = (clientX: number, clientY: number) => {
+    const box = svg.current?.getBoundingClientRect();
+    if (!box) return { x: 0, y: 0 };
+    return { x: view.x + ((clientX - box.left) / box.width) * view.w, y: view.y + ((clientY - box.top) / box.height) * view.h };
+  };
+
+  const down = (event: PointerEvent<SVGElement>, id?: string) => {
+    event.stopPropagation();
+    (event.target as Element).setPointerCapture?.(event.pointerId);
+    drag.current = { kind: id ? "node" : "pan", id, x: event.clientX, y: event.clientY };
+    if (!id) onSelect(undefined);
+  };
+  const move = (event: PointerEvent<SVGSVGElement>) => {
+    const d = drag.current;
+    if (!d) return;
+    const box = svg.current?.getBoundingClientRect();
+    if (!box) return;
+    const scale = view.w / box.width;
+    const dx = (event.clientX - d.x) * scale;
+    const dy = (event.clientY - d.y) * scale;
+    d.x = event.clientX;
+    d.y = event.clientY;
+    if (d.kind === "pan") {
+      moved.current = true;
+      setView((v) => ({ ...v, x: v.x - dx, y: v.y - dy }));
+    } else if (d.id) {
+      const p = positions.current.get(d.id);
+      if (p) {
+        p.x += dx;
+        p.y += dy;
+        p.pinned = true;
+        setVersion((v) => v + 1);
+      }
+    }
+  };
+  const up = () => {
+    const was = drag.current;
+    drag.current = null;
+    if (was?.kind === "node" && was.id && positions.current.get(was.id)?.pinned) onMoved?.();
+  };
+  const wheel = (event: WheelEvent) => {
+    const at = toDrawing(event.clientX, event.clientY);
+    let factor = event.deltaY > 0 ? 1.12 : 1 / 1.12;
+    if (view.w * factor < width / MOST_ZOOM) factor = width / MOST_ZOOM / view.w;
+    moved.current = true;
+    setView((v) => ({ x: at.x - (at.x - v.x) * factor, y: at.y - (at.y - v.y) * factor, w: v.w * factor, h: v.h * factor }));
+  };
+  // The wheel zooms the graph and never scrolls the page under it. React's `onWheel` is passive, so it can't stop the
+  // page; the listener is added here instead, and reads the latest view through a ref.
+  const zoom = useRef(wheel);
+  zoom.current = wheel;
+  useEffect(() => {
+    const canvas = svg.current;
+    if (!canvas) return;
+    const onWheel = (event: WheelEvent) => {
+      event.preventDefault();
+      zoom.current(event);
+    };
+    canvas.addEventListener("wheel", onWheel, { passive: false });
+    return () => canvas.removeEventListener("wheel", onWheel);
+  }, []);
+  const fit = () => {
+    moved.current = false;
+    setView(fitted());
+  };
+  /** Zooms about the middle of the frame, as the wheel does about the pointer. */
+  const zoomBy = (factor: number) => {
+    moved.current = true;
+    setView((v) => {
+      let f = factor;
+      if (v.w * f < width / MOST_ZOOM) f = width / MOST_ZOOM / v.w;
+      const cx = v.x + v.w / 2;
+      const cy = v.y + v.h / 2;
+      return { x: cx - (v.w * f) / 2, y: cy - (v.h * f) / 2, w: v.w * f, h: v.h * f };
+    });
+  };
+  const key = (event: KeyboardEvent<SVGGElement>, id: string) => {
+    if (event.key === "Enter") onOpen?.(id);
+    if (event.key === " ") {
+      event.preventDefault();
+      onSelect(id);
+    }
+  };
+
+  const at = (id: string) => positions.current.get(id);
+  const ways = route(nodes, edges, at, drawn, (e) => {
+    if (selected && (e.from === selected || e.to === selected)) return `${selected}|${e.label}`;
+    return labelEdges || e.highlight ? `${e.from}|${e.to}|${e.label}` : null;
+  });
+  const near = new Set(selected ? edges.filter((e) => e.from === selected || e.to === selected).flatMap((e) => [e.from, e.to]) : []);
+
+  return (
+    <div className="graph-frame" ref={frame}>
+      <div className="graph-tools" role="group" aria-label={t("Zoom")}>
+        <Button className="square" aria-label={t("Zoom out")} data-tip={t("Zoom out")} data-tip-below onClick={() => zoomBy(1.25)}>−</Button>
+        <Button className="square" aria-label={t("Zoom in")} data-tip={t("Zoom in")} data-tip-below onClick={() => zoomBy(1 / 1.25)}>+</Button>
+        <Button onClick={fit}>{t("Fit")}</Button>
+      </div>
+      <svg
+        ref={svg}
+        className="graph-canvas"
+        style={{ height }}
+        viewBox={`${view.x} ${view.y} ${view.w} ${view.h}`}
+        onPointerDown={(e) => down(e)}
+        onPointerMove={move}
+        onPointerUp={up}
+        onPointerLeave={up}
+        role="group"
+        aria-label={label}
+      >
+        <defs>
+          <marker id={marker} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M 0 1 L 9 5 L 0 9 z" className="graph-arrow" />
+          </marker>
+        </defs>
+        {edges.map((e, i) => {
+          const way = ways[i];
+          if (!way) return null;
+          const touching = e.from === selected || e.to === selected;
+          const faded = e.faded || (selected !== undefined && near.size > 0 && !touching);
+          return (
+            <g key={i} className={faded ? "faded" : undefined}>
+              <path
+                d={way.d}
+                className={`graph-edge${e.highlight ? " highlight" : touching ? " near" : ""}${e.locked ? " locked" : ""}`}
+                markerEnd={e.arrow ? `url(#${marker})` : undefined}
+              />
+              {way.text ? (
+                <text transform={`translate(${way.text.x} ${way.text.y}) scale(${scale})`} y={3.5} className="graph-edge-label" textAnchor="middle">{e.label}</text>
+              ) : null}
+            </g>
+          );
+        })}
+        {nodes.map((n) => {
+          const p = at(n.id);
+          if (!p) return null;
+          const faded = n.faded || (selected !== undefined && n.id !== selected && !near.has(n.id) && near.size > 0);
+          const size = sizes.get(n.id)!;
+          return (
+            <g
+              key={n.id}
+              transform={`translate(${p.x} ${p.y}) scale(${scale})`}
+              className={`graph-node${n.id === selected || marked?.has(n.id) ? " selected" : ""}${faded ? " faded" : ""}${n.focus ? " focus" : ""}${n.group ? " graph-pill" : ""}`}
+              onPointerDown={(e) => {
+                down(e, n.id);
+                onSelect(n.id, e.shiftKey || e.ctrlKey || e.metaKey);
+              }}
+              onDoubleClick={() => onOpen?.(n.id)}
+              onKeyDown={(e) => key(e, n.id)}
+              tabIndex={0}
+              role="button"
+              aria-label={n.sub ? `${n.label}, ${n.sub}` : n.label}
+              aria-pressed={n.id === selected || !!marked?.has(n.id)}
+            >
+              {n.card ? (
+                <>
+                  <rect x={-size.w} y={-size.h} width={size.w * 2} height={size.h * 2} rx={8} className="graph-card" />
+                  <rect x={-size.w} y={-size.h} width={4} height={size.h * 2} rx={2} fill={colourOf(n.type)} />
+                  <text x={-size.w + 14} y={n.sub ? -3 : 4} className="graph-card-label">{n.label}</text>
+                  {n.sub ? <text x={-size.w + 14} y={13} className="graph-card-sub">{n.sub}</text> : null}
+                  {n.severity ? <circle cx={size.w - 9} cy={-size.h + 9} r={3.5} fill={SEVERITY[n.severity] ?? SEVERITY.low} /> : null}
+                </>
+              ) : n.group ? (
+                <>
+                  <rect x={-size.w} y={-size.h} width={size.w * 2} height={size.h * 2} rx={size.h} className="graph-pill-box" stroke={n.withheld ? "var(--rule-2)" : colourOf(n.type)} strokeDasharray={n.withheld ? "3 3" : undefined} />
+                  {n.withheld ? null : <text x={-size.w + 10} y={4} className="graph-pill-plus">+</text>}
+                  <text x={n.withheld ? 0 : 6} y={4} textAnchor="middle" className="graph-group-label">{n.label}</text>
+                </>
+              ) : (
+                <>
+                  {n.id === selected || marked?.has(n.id) ? <circle r={18} className="graph-halo" /> : null}
+                  {n.severity ? <circle r={13} fill="none" stroke={SEVERITY[n.severity] ?? SEVERITY.low} strokeWidth={2} /> : null}
+                  <circle r={n.focus ? 10 : 9} fill={colourOf(n.type)} className="graph-dot" />
+                  <text y={n.focus ? 26 : 24} textAnchor="middle" className="graph-label">{short(n.label)}</text>
+                </>
+              )}
+            </g>
+          );
+        })}
+      </svg>
+    </div>
+  );
+}

@@ -1,0 +1,122 @@
+# Drive, an app for Sepia: the firm's connected file store as `File` and `Folder` records. Unlike CRM's, these types
+# are filled by a source, the lake in bindings.yaml beside this, which a sync lists for its files' names, sizes, kinds,
+# owners and when they changed. The store may be S3, WebDAV, Google Drive, or OneDrive, as its login says. A sync never
+# reads a file. Its contents are fetched only when someone opens it, through Sepia's guard, at the file's level, and
+# that's on the audit log (`open_file`). Nothing makes a link that reaches the store without Sepia.
+#
+# Changing the store is an action, through approvals and the outbox, like any write to another system: uploading,
+# moving, renaming and deleting a file, each calling the store's own operation in connectors/lake.yaml.
+#
+# It names nothing of any firm. A firm makes a folder more secret in its own model once this is installed, such as
+# raising a Folder to confidential when `top == 'finance'`, or every area but a shared one: each file follows its folder.
+language: "0.2"
+# Nothing works without a file store: the lake fills Folder and File, and every action calls it.
+needs_capability: [blob_store]
+object_types:
+  Folder:
+    meaning: "A folder in the firm's data lake. Sepia lists it, and never copies what's in it."
+    aliases: [directory]
+    # A file store's folder, as the language's standard interface says it, so any store that meets `blob_store` fills it.
+    implements: [FileContainer]
+    title: path
+    key_properties: [name, top, file_count]
+    properties:
+      path: { type: string, required: true, search: exact, meaning: "Where the folder is in the lake, written with /, such as clients/acme." }
+      name: { type: string, search: semantic, meaning: "The folder's own name, the last part of its path." }
+      top: { type: string, meaning: "The folder at the top of the lake that this one is in, or its own name if it's at the top." }
+    links:
+      parent:
+        to: Folder
+        cardinality: one
+        inverse: folders
+        inverse_cardinality: many
+        meaning: "The folder this one is in. A folder at the top has none."
+    functions:
+      file_count:
+        returns: integer
+        expression: "count(files)"
+        meaning: "How many files are in the folder itself, not counting its folders."
+    actions:
+      upload:
+        meaning: "Put a new file in this folder — either upload a file from your computer or write text. Never replaces an existing file."
+        use_when: "Someone wants to save a document or note in the firm's files."
+        context: [path]
+        params:
+          name: { type: string, meaning: "The new file's name, with its extension, such as report.pdf or notes.md." }
+          content_base64: { type: text, required: false, meaning: "Choose a file from your computer to upload (up to 25 MB)." }
+          mime_type: { type: string, required: false, meaning: "Media type of the file, filled automatically when choosing a file." }
+          text: { type: text, required: false, meaning: "Plain text contents, if creating a text file directly instead of uploading." }
+        effects:
+          - call: lake.upload
+            with: { folder: path, name: params.name, text: params.text, content_base64: params.content_base64, mime_type: params.mime_type }
+        undo: irreversible
+    security:
+      read: { level: internal }
+      actions:
+        # A new file waits for one person to approve it, as anything that puts a file somewhere does.
+        upload: { run: { level: internal }, eyes: 2 }
+
+  File:
+    meaning: "A file in the firm's data lake: its name, size, kind, owner and when it last changed. What it holds stays in the lake, and is fetched only when someone opens it through Sepia."
+    aliases: [document, attachment]
+    # A file store's file, as the language's standard interface says it.
+    implements: [FileItem]
+    title: name
+    key_properties: [path, kind, size, modified, owner]
+    properties:
+      path: { type: string, required: true, search: exact, meaning: "Where the file is in the lake, written with /, such as clients/acme/offer.pdf." }
+      name: { type: string, search: semantic, meaning: "The file's name, with its extension." }
+      top: { type: string, meaning: "The folder at the top of the lake that the file is in. A file at the top has none." }
+      size: { type: integer, unit: bytes, meaning: "How big the file is." }
+      kind: { type: string, meaning: "What sort of file it is, as a media type, such as application/pdf." }
+      extension: { type: string, meaning: "The end of its name after the last dot, such as pdf." }
+      modified: { type: timestamp, meaning: "When the file last changed in the lake." }
+      owner: { type: string, meaning: "Who the lake says owns the file." }
+    links:
+      folder:
+        to: Folder
+        cardinality: one
+        inverse: files
+        inverse_cardinality: many
+        meaning: "The folder the file is in. A file at the top has none."
+    actions:
+      move:
+        meaning: "Move the file into another folder of the lake, keeping its name. It never replaces a file already there."
+        use_when: "The file is in the wrong folder."
+        context: [path, folder, owner]
+        params:
+          to: { type: string, meaning: "The folder it goes to, written with /, such as clients/archive/2025." }
+        effects:
+          - call: lake.move
+            with: { path: path, to: params.to }
+        undo: irreversible
+      rename:
+        meaning: "Give the file another name, in the same folder. It never replaces a file already there."
+        use_when: "The file's name is wrong or unclear."
+        context: [name, folder]
+        params:
+          name: { type: string, meaning: "The new name, with its extension, such as offer-signed.pdf." }
+        allowed_if: "params.name != name"
+        effects:
+          - call: lake.rename
+            with: { path: path, name: params.name }
+        undo: irreversible
+      delete:
+        meaning: "Delete the file from the connected file store. Whether it can be recovered depends on the store (trash or bucket versioning)."
+        use_when: "The file isn't needed any more, and nobody should find it."
+        context: [path, size, modified, owner]
+        effects:
+          - call: lake.delete
+            with: { path: path }
+        undo: irreversible
+    security:
+      read: { level: internal }
+      # A file is never less secret than its folder.
+      raise:
+        - from: folder
+      actions:
+        # Renaming changes only a name, so it runs at once. Anything that puts a file somewhere else, or takes it away,
+        # waits for one person to approve it.
+        move: { run: { level: internal }, eyes: 2 }
+        rename: { run: { level: internal }, eyes: 0 }
+        delete: { run: { level: internal }, eyes: 2 }

@@ -1,0 +1,15 @@
+target/
+data/
+__pycache__/
+*.pyc
+app/node_modules/
+app/dist/
+.claude/launch.json
+app/test-results/
+app/playwright-report/
+
+# The crates the image builds with, copied by deploy/crates/vendor.sh.
+deploy/crates/vendor/
+
+# A server's own settings for deploy/prod, which hold its passwords and keys.
+deploy/prod/.env

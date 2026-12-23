@@ -1,0 +1,13 @@
+[package]
+name = "sepia-schema"
+version = "0.1.0"
+edition.workspace = true
+publish.workspace = true
+description = "The store's tables, shared by the worker that writes them and the engine that reads them"
+
+[dependencies]
+postgres = "0.19"
+sepia-ontology = { path = "../ontology" }
+serde_json = "1"
+serde_norway = "0.9"
+sha2 = "0.10"

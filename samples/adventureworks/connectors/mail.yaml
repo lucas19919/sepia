@@ -1,0 +1,41 @@
+# The firm's mail server, which takes purchasing's requests to suppliers and Sepia's own digests, and whose inbox holds
+# the suppliers' replies, which the outbox worker reads back when the login names an IMAP port. Its login, an smtp://
+# address, comes only from SEPIA_SOURCE_MAIL_DSN. In the tests, the browser tests and the showcase it's the fake in
+# tests/fakes/mail.py, so no mail leaves the machine.
+connector: mail
+type: mail
+# A message leaves the firm, so only what an action releases to it goes in one.
+security: { level: confidential }
+operations:
+  # A request for a delivery date on one late order line. Every value in it comes from the line as the action read it,
+  # so nobody writes any of it. Each paragraph is one line, because a mail program wraps it.
+  delivery_date_request:
+    params:
+      to: { type: string }
+      supplier_name: { type: string }
+      order_number: { type: string }
+      part_number: { type: string }
+      part_name: { type: string }
+      open_quantity: { type: decimal }
+      due_date: { type: date }
+    returns:
+      message_id: { type: string }
+    idempotent: false
+    mail:
+      subject: "Delivery date: order {order_number}, part {part_number}"
+      text: |
+        Dear {supplier_name},
+
+        Our order {order_number} for {part_name} ({part_number}) was due on {due_date}, and we're still waiting for {open_quantity} of them.
+
+        When will they arrive? Please reply to this email with the date.
+
+        Kind regards,
+        Purchasing
+  # Sepia's own messages, such as a person's digest of their decisions waiting. Sepia writes the subject and text.
+  send:
+    params:
+      to: { type: string }
+      subject: { type: string }
+      text: { type: text }
+    idempotent: false

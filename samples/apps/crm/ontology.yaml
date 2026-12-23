@@ -1,0 +1,544 @@
+# CRM, an app for Sepia: the types it adds to a firm's model, written as any model's `object_types` are. No source
+# fills them, so Sepia keeps their records, and only their actions make and change them. Installing CRM is a change to
+# the live model, reviewed and published like any other, and its screens are laid out beside this in app.yaml.
+#
+# A firm's own CRM, such as Salesforce or HubSpot, can be connected as a `crm` source: CRM may use one, and starts with
+# records Sepia keeps when there's none. A lead may come from a request form anyone may fill in, such as from the
+# firm's website (`public` on `Lead.new`), and noting an interaction goes ahead after a countdown anyone who may run it
+# can stop (`delay_seconds`).
+#
+# It names nothing of any firm's model: the install links its Client to a type the firm has, or lets it take one over.
+# Its levels are the four every Sepia model has, and it uses no compartment. What holds a person's personal data says
+# `personal: true`, so erasing that person under the GDPR blanks it.
+language: "0.2"
+# A firm's own CRM, if it has one: the system it keeps its clients and contacts in.
+optional_capability: [crm]
+capabilities:
+  crm:
+    meaning: "Where the firm keeps its clients, contacts and deals, such as Salesforce or HubSpot. A source of this name meets it."
+object_types:
+  Lead:
+    meaning: "Someone who might become a client: a person or a firm that has shown interest, before any work is agreed."
+    aliases: [prospect]
+    title: name
+    key_properties: [company, stage, owner, callback_on, last_touched_on]
+    # Its dossier opens on what it's linked to, such as its opportunities and interactions, and then its history.
+    shows_first: { parts: [links, history] }
+    properties:
+      name: { type: string, required: true, search: semantic, personal: true, meaning: "Who the lead is." }
+      company: { type: string, search: semantic, personal: true, meaning: "The firm the lead is at, if it's a person." }
+      email: { type: string, search: exact, personal: true, meaning: "Where to write to the lead." }
+      phone: { type: string, personal: true, meaning: "Where to call the lead." }
+      source:
+        type: enum
+        values:
+          website: "They found us on our website."
+          referral: "Someone we know sent them."
+          event: "We met them at an event."
+          outbound: "We reached out to them first."
+          other: "They came some other way."
+        meaning: "How the lead came to us."
+      stage:
+        type: enum
+        required: true
+        values:
+          new: "Nobody has talked to them yet."
+          contacted: "We've talked to them."
+          qualified: "They need what we do and could pay for it."
+          lost: "It won't go further."
+          converted: "They became a client."
+        meaning: "How far the lead has got."
+      owner: { type: string, meaning: "Who at the firm looks after the lead." }
+      got_on: { type: date, meaning: "When the lead came to us." }
+      callback_on: { type: date, meaning: "When to get back in touch with the lead." }
+      notes: { type: text, personal: true, meaning: "What we know about the lead, in our own words." }
+    functions:
+      is_open:
+        returns: boolean
+        expression: "stage != 'lost' && stage != 'converted'"
+        meaning: "The lead could still become a client."
+      last_touched_on:
+        returns: date
+        expression: "max(interactions.map(i, i.happened_on))"
+        meaning: "When we last called, met or wrote to the lead."
+      is_callback_due:
+        returns: boolean
+        expression: "is_open && callback_on != null && callback_on <= today()"
+        meaning: "It's time to get back in touch with the lead."
+    actions:
+      new:
+        meaning: "Start keeping track of a lead."
+        use_when: "Someone has shown interest and isn't a client yet."
+        context: []
+        target: none
+        params:
+          name: { type: string, meaning: "Who the lead is." }
+          company: { type: string, required: false, meaning: "The firm the lead is at, if it's a person." }
+          email: { type: string, required: false, meaning: "Where to write to the lead." }
+          phone: { type: string, required: false, meaning: "Where to call the lead." }
+          source: { type: enum, values: [website, referral, event, outbound, other], required: false, meaning: "How the lead came to us." }
+          owner: { type: string, required: false, meaning: "Who at the firm looks after the lead." }
+          notes: { type: text, required: false, meaning: "What we know about the lead, such as what they asked for." }
+        effects:
+          - create: Lead
+            set: { name: params.name, company: params.company, email: params.email, phone: params.phone, source: params.source, owner: params.owner, notes: params.notes, stage: "'new'", got_on: today() }
+        undo: irreversible
+        # A request form anyone may fill in, such as from the firm's website. Its fields are this action's
+        # parameters, and each request becomes a lead at once, made by the form, marked as from the website.
+        public:
+          kind: request
+          name: quote
+          label: "Ask for a quote"
+          summary: "Tell us what you need, and we'll get back to you within two working days."
+          fields:
+            - { param: name, label: "Your name" }
+            - { param: email, label: "Email" }
+            - { param: company, label: "Company" }
+            - { param: phone, label: "Phone, if you'd like a call" }
+            - { param: notes, label: "What you need" }
+          set: { source: website }
+      edit:
+        meaning: "Change a lead. What isn't given stays as it is."
+        use_when: "What we know about the lead has changed, or it has moved on."
+        context: [name, company, stage, owner]
+        params:
+          name: { type: string, required: false, meaning: "Who the lead is." }
+          company: { type: string, required: false, meaning: "The firm the lead is at." }
+          email: { type: string, required: false, meaning: "Where to write to the lead." }
+          phone: { type: string, required: false, meaning: "Where to call the lead." }
+          stage: { type: enum, values: [new, contacted, qualified, lost], required: false, meaning: "How far the lead has got. Making it a client is its own move." }
+          owner: { type: string, required: false, meaning: "Who at the firm looks after the lead." }
+          notes: { type: text, required: false, meaning: "What we know about the lead." }
+        allowed_if: "stage != 'converted'"
+        effects:
+          - set:
+              name: "params.name != null ? params.name : name"
+              company: "params.company != null ? params.company : company"
+              email: "params.email != null ? params.email : email"
+              phone: "params.phone != null ? params.phone : phone"
+              stage: "params.stage != null ? params.stage : stage"
+              owner: "params.owner != null ? params.owner : owner"
+              notes: "params.notes != null ? params.notes : notes"
+        undo: irreversible
+      set_stage:
+        meaning: "Move the lead on: we've talked to them, they qualify, or it won't go further."
+        use_when: "We've talked to the lead, or learned whether they could become a client."
+        context: [name, company, stage]
+        params:
+          stage: { type: enum, values: [new, contacted, qualified, lost], meaning: "How far the lead has got. Making it a client is its own move." }
+        allowed_if: "stage != 'converted' && params.stage != stage"
+        effects:
+          - set: { stage: params.stage }
+        undo: irreversible
+      set_callback:
+        meaning: "Say when to get back in touch with the lead, or that there's no need to."
+        use_when: "The lead asked us to call again, or a date to follow up on was agreed."
+        context: [name, company, callback_on]
+        params:
+          callback_on: { type: date, required: false, meaning: "When to get back in touch. Leave it empty when there's no need to." }
+        allowed_if: "stage != 'converted'"
+        effects:
+          - set: { callback_on: params.callback_on }
+        undo: irreversible
+      log_call:
+        meaning: "Note a call with the lead and how it went. Reaching a new lead marks them contacted, and a call back is set for tomorrow unless a day is given."
+        use_when: "We called the lead, whether or not we reached them."
+        context: [name, company, phone, stage, callback_on]
+        params:
+          outcome:
+            type: enum
+            values: [reached, no_answer, call_back, not_interested]
+            meaning: "How the call went."
+          note: { type: text, required: false, meaning: "What was said, in a sentence." }
+          callback_on: { type: date, required: false, meaning: "When to call again, if they asked for a day." }
+        allowed_if: "stage != 'converted'"
+        effects:
+          - set:
+              stage: "stage == 'new' && params.outcome == 'reached' ? 'contacted' : stage"
+              callback_on: "params.outcome == 'call_back' ? (params.callback_on != null ? params.callback_on : add_days(today(), 1)) : (params.outcome == 'not_interested' ? null : callback_on)"
+          - create: Interaction
+            set:
+              kind: "'call'"
+              summary: "params.note != null ? params.note : (params.outcome == 'reached' ? 'Reached them.' : params.outcome == 'no_answer' ? 'No answer.' : params.outcome == 'call_back' ? 'They asked us to call back.' : 'Not interested.')"
+              happened_on: today()
+            link: { lead: this }
+        undo: irreversible
+      make_client:
+        meaning: "Make this lead a client: a client is made from what the lead holds, linked to it, and the lead is marked converted."
+        use_when: "The lead has agreed to work with us."
+        context: [name, company, email, phone, owner]
+        allowed_if: "stage != 'converted' && stage != 'lost' && client == null"
+        effects:
+          - set: { stage: converted }
+          - create: Client
+            set: { name: "company != null ? company : name", email: email, phone: phone, owner: owner, since: today() }
+            link: { lead: this }
+        undo: irreversible
+    security:
+      read: { level: internal }
+      actions:
+        new: { run: { level: internal }, eyes: 0 }
+        edit: { run: { level: internal }, eyes: 0 }
+        set_stage: { run: { level: internal }, eyes: 0 }
+        set_callback: { run: { level: internal }, eyes: 0 }
+        log_call: { run: { level: internal }, eyes: 0 }
+        make_client: { run: { level: internal }, eyes: 0 }
+
+  Client:
+    meaning: "A firm we work for, or have agreed to: who we send proposals and invoices to."
+    aliases: [account]
+    title: name
+    key_properties: [city, country, owner, since]
+    # Its dossier opens on what it's linked to, such as its opportunities and interactions, and then its history.
+    shows_first: { parts: [links, history] }
+    properties:
+      name: { type: string, required: true, search: semantic, personal: true, meaning: "The firm's name." }
+      vat_id: { type: string, search: exact, meaning: "The firm's VAT number." }
+      email: { type: string, search: exact, personal: true, meaning: "Where to write to the firm." }
+      phone: { type: string, personal: true, meaning: "Where to call the firm." }
+      website: { type: string, meaning: "The firm's website." }
+      street: { type: string, personal: true, meaning: "The street and number of the firm's address, as a letter or an invoice names it." }
+      postcode: { type: string, meaning: "The postcode of the firm's address." }
+      city: { type: string, meaning: "The city the firm is in." }
+      country: { type: string, meaning: "The firm's country." }
+      owner: { type: string, meaning: "Who at our firm looks after the client." }
+      since: { type: date, meaning: "When the firm became a client." }
+    links:
+      lead:
+        to: Lead
+        cardinality: one
+        inverse: client
+        inverse_cardinality: one
+        meaning: "The lead the client came from."
+    functions:
+      open_opportunity_count:
+        returns: integer
+        expression: "count(opportunities.filter(o, o.is_open))"
+        meaning: "How many opportunities with the client are still open."
+      last_touched_on:
+        returns: date
+        expression: "max(interactions.map(i, i.happened_on))"
+        meaning: "When we last called, met or wrote to the client."
+    actions:
+      new:
+        meaning: "Start keeping track of a client."
+        use_when: "A firm is working with us that didn't come in as a lead."
+        context: []
+        target: none
+        params:
+          name: { type: string, meaning: "The firm's name." }
+          vat_id: { type: string, required: false, meaning: "The firm's VAT number." }
+          email: { type: string, required: false, meaning: "Where to write to the firm." }
+          street: { type: string, required: false, meaning: "The street and number of the firm's address." }
+          postcode: { type: string, required: false, meaning: "The postcode of the firm's address." }
+          city: { type: string, required: false, meaning: "The city the firm is in." }
+          country: { type: string, required: false, meaning: "The firm's country." }
+          owner: { type: string, required: false, meaning: "Who at our firm looks after the client." }
+        effects:
+          - create: Client
+            set: { name: params.name, vat_id: params.vat_id, email: params.email, street: params.street, postcode: params.postcode, city: params.city, country: params.country, owner: params.owner, since: today() }
+        undo: irreversible
+      edit:
+        meaning: "Change a client. What isn't given stays as it is."
+        use_when: "What we know about the client has changed."
+        context: [name, email, city, owner]
+        params:
+          name: { type: string, required: false, meaning: "The firm's name." }
+          vat_id: { type: string, required: false, meaning: "The firm's VAT number." }
+          email: { type: string, required: false, meaning: "Where to write to the firm." }
+          phone: { type: string, required: false, meaning: "Where to call the firm." }
+          website: { type: string, required: false, meaning: "The firm's website." }
+          street: { type: string, required: false, meaning: "The street and number of the firm's address." }
+          postcode: { type: string, required: false, meaning: "The postcode of the firm's address." }
+          city: { type: string, required: false, meaning: "The city the firm is in." }
+          country: { type: string, required: false, meaning: "The firm's country." }
+          owner: { type: string, required: false, meaning: "Who at our firm looks after the client." }
+        effects:
+          - set:
+              name: "params.name != null ? params.name : name"
+              vat_id: "params.vat_id != null ? params.vat_id : vat_id"
+              email: "params.email != null ? params.email : email"
+              phone: "params.phone != null ? params.phone : phone"
+              website: "params.website != null ? params.website : website"
+              street: "params.street != null ? params.street : street"
+              postcode: "params.postcode != null ? params.postcode : postcode"
+              city: "params.city != null ? params.city : city"
+              country: "params.country != null ? params.country : country"
+              owner: "params.owner != null ? params.owner : owner"
+        undo: irreversible
+    security:
+      read: { level: internal }
+      actions:
+        new: { run: { level: internal }, eyes: 0 }
+        edit: { run: { level: internal }, eyes: 0 }
+
+  Contact:
+    meaning: "A person at a client we deal with."
+    title: name
+    key_properties: [role, email]
+    properties:
+      name: { type: string, required: true, search: semantic, personal: true, meaning: "The person's name." }
+      role: { type: string, meaning: "What the person does at the client." }
+      email: { type: string, search: exact, personal: true, meaning: "Where to write to the person." }
+      phone: { type: string, personal: true, meaning: "Where to call the person." }
+    links:
+      client:
+        to: Client
+        cardinality: one
+        inverse: contacts
+        meaning: "The client the person works at."
+    actions:
+      new:
+        meaning: "Start keeping track of a person at a client."
+        use_when: "We deal with someone at a client we have no contact for yet."
+        context: []
+        target: none
+        params:
+          name: { type: string, meaning: "The person's name." }
+          client: { type: Client, meaning: "The client the person works at." }
+          role: { type: string, required: false, meaning: "What the person does at the client." }
+          email: { type: string, required: false, meaning: "Where to write to the person." }
+          phone: { type: string, required: false, meaning: "Where to call the person." }
+        effects:
+          - create: Contact
+            set: { name: params.name, role: params.role, email: params.email, phone: params.phone }
+            link: { client: params.client }
+        undo: irreversible
+      edit:
+        meaning: "Change a contact. What isn't given stays as it is."
+        use_when: "What we know about the person has changed."
+        context: [name, role, email]
+        params:
+          name: { type: string, required: false, meaning: "The person's name." }
+          role: { type: string, required: false, meaning: "What the person does at the client." }
+          email: { type: string, required: false, meaning: "Where to write to the person." }
+          phone: { type: string, required: false, meaning: "Where to call the person." }
+        effects:
+          - set:
+              name: "params.name != null ? params.name : name"
+              role: "params.role != null ? params.role : role"
+              email: "params.email != null ? params.email : email"
+              phone: "params.phone != null ? params.phone : phone"
+        undo: irreversible
+    security:
+      read: { level: internal }
+      actions:
+        new: { run: { level: internal }, eyes: 0 }
+        edit: { run: { level: internal }, eyes: 0 }
+
+  Opportunity:
+    meaning: "Work we hope to win from a client, with what it's worth and how far it has got."
+    aliases: [deal]
+    title: name
+    key_properties: [stage, amount, close_on, owner]
+    # Its dossier opens on what it's linked to, such as its opportunities and interactions, and then its history.
+    shows_first: { parts: [links, history] }
+    properties:
+      name: { type: string, required: true, search: semantic, meaning: "What the work is." }
+      stage:
+        type: enum
+        required: true
+        values:
+          qualifying: "We're finding out what they need."
+          proposal: "We've sent a proposal."
+          negotiation: "We're agreeing the terms."
+          won: "They said yes."
+          lost: "They said no, or went quiet for good."
+        meaning: "How far the opportunity has got."
+      amount: { type: money, meaning: "What the work is worth to us, if we win it." }
+      margin: { type: money, meaning: "What we expect to keep of the amount, after our own costs." }
+      close_on: { type: date, meaning: "When we expect them to decide." }
+      owner: { type: string, meaning: "Who at our firm is working on it." }
+      stage_since: { type: date, meaning: "When the opportunity reached the stage it's at." }
+    links:
+      client:
+        to: Client
+        cardinality: one
+        inverse: opportunities
+        meaning: "The client the work is for."
+    functions:
+      is_open:
+        returns: boolean
+        expression: "stage != 'won' && stage != 'lost'"
+        meaning: "Nobody has decided yet."
+      last_touched_on:
+        returns: date
+        expression: "max(interactions.map(i, i.happened_on))"
+        meaning: "When we last called, met or wrote to them about it."
+      quiet_days:
+        returns: integer
+        unit: days
+        expression: "days_between(last_touched_on != null && last_touched_on > stage_since ? last_touched_on : stage_since, today())"
+        meaning: "How many days since anything happened on the opportunity: since it was last touched, or since it reached its stage."
+      is_won:
+        returns: boolean
+        expression: "stage == 'won'"
+        meaning: "They said yes."
+      is_late:
+        returns: boolean
+        expression: "is_open && close_on != null && close_on < today()"
+        meaning: "Nobody has decided yet, and the day we expected them to has passed."
+      is_quiet:
+        returns: boolean
+        expression: "is_open && quiet_days > 14"
+        meaning: "Nobody has decided yet, and nothing has happened on it for more than 14 days."
+      total_amount:
+        over: set
+        returns: money
+        expression: "sum(records.map(o, o.amount))"
+        meaning: "What these opportunities are worth to us together. Narrow it to the open ones for the pipeline."
+        aliases: [pipeline value]
+      total_margin:
+        over: set
+        returns: money
+        expression: "sum(records.map(o, o.margin))"
+        meaning: "What we expect to keep of these opportunities together, after our own costs."
+    rules:
+      gone_quiet:
+        kind: flag
+        when: "is_quiet"
+        severity: low
+        value: "amount"
+        suggests: [log_interaction]
+        meaning: "A task: an open opportunity has had nothing logged for more than 14 days. It closes once something is."
+    actions:
+      new:
+        meaning: "Start keeping track of work we hope to win."
+        use_when: "A client has asked for work, or we're proposing some."
+        context: []
+        target: none
+        params:
+          name: { type: string, meaning: "What the work is." }
+          client: { type: Client, meaning: "The client the work is for." }
+          stage: { type: enum, values: [qualifying, proposal, negotiation], required: false, meaning: "How far it has got. It starts at qualifying." }
+          amount: { type: money, required: false, meaning: "What the work is worth to us." }
+          close_on: { type: date, required: false, meaning: "When we expect them to decide." }
+          owner: { type: string, required: false, meaning: "Who at our firm is working on it." }
+          stage_since: { type: date, required: false, meaning: "When it reached its stage, if that wasn't today, such as for work brought in from elsewhere." }
+        effects:
+          - create: Opportunity
+            set:
+              name: params.name
+              stage: "params.stage != null ? params.stage : 'qualifying'"
+              amount: params.amount
+              close_on: params.close_on
+              owner: params.owner
+              stage_since: "params.stage_since != null ? params.stage_since : today()"
+            link: { client: params.client }
+        undo: irreversible
+      edit:
+        meaning: "Change an opportunity's name, amount, close date or owner. What isn't given stays as it is. Its stage is set on its own."
+        use_when: "What we know about the work has changed."
+        context: [name, amount, close_on, owner]
+        params:
+          name: { type: string, required: false, meaning: "What the work is." }
+          amount: { type: money, required: false, meaning: "What the work is worth to us." }
+          close_on: { type: date, required: false, meaning: "When we expect them to decide." }
+          owner: { type: string, required: false, meaning: "Who at our firm is working on it." }
+        effects:
+          - set:
+              name: "params.name != null ? params.name : name"
+              amount: "params.amount != null ? params.amount : amount"
+              close_on: "params.close_on != null ? params.close_on : close_on"
+              owner: "params.owner != null ? params.owner : owner"
+        undo: irreversible
+      set_stage:
+        meaning: "Move the opportunity to another stage."
+        use_when: "The opportunity has moved on: a proposal went out, terms are being agreed, or they decided."
+        context: [name, stage, amount, close_on, client]
+        params:
+          stage: { type: enum, values: [qualifying, proposal, negotiation, won, lost], meaning: "The stage it has reached." }
+        allowed_if: "params.stage != stage"
+        effects:
+          - set: { stage: params.stage, stage_since: today() }
+        undo: irreversible
+      set_margin:
+        meaning: "Say what we expect to keep of the opportunity's amount."
+        use_when: "We've worked out our own costs for the work."
+        context: [name, amount, margin]
+        params:
+          margin: { type: money, meaning: "What we expect to keep." }
+        effects:
+          - set: { margin: params.margin }
+        undo: irreversible
+      log_interaction:
+        meaning: "Note a call, meeting or message about this opportunity."
+        use_when: "We talked to the client about the work, or wrote to them."
+        context: [name, stage, client, last_touched_on]
+        params:
+          kind: { type: enum, values: [call, meeting, email, note], meaning: "What it was." }
+          summary: { type: text, meaning: "What was said or agreed." }
+          happened_on: { type: date, required: false, meaning: "When it happened, if not today." }
+        effects:
+          - create: Interaction
+            set: { kind: params.kind, summary: params.summary, happened_on: "params.happened_on != null ? params.happened_on : today()" }
+            link: { opportunity: this, client: client }
+        undo: irreversible
+        # It goes ahead after a countdown, so anyone who may run it can stop it first. Approvals it needs come first.
+        delay_seconds: 300
+    security:
+      read: { level: internal }
+      properties:
+        margin: { level: confidential }
+      actions:
+        new: { run: { level: internal }, eyes: 0 }
+        edit: { run: { level: internal }, eyes: 0 }
+        # Winning or losing big work is a manager's call.
+        set_stage:
+          run: { level: internal }
+          eyes:
+            - when: "amount == null || amount <= money(30000, 'EUR')"
+              eyes: 0
+            - eyes: 2
+        set_margin: { run: { level: confidential }, eyes: 0 }
+        log_interaction: { run: { level: internal }, eyes: 0 }
+
+  Interaction:
+    meaning: "A call, meeting, message or note with a client or a lead."
+    title: summary
+    key_properties: [kind, happened_on]
+    when: happened_on
+    properties:
+      kind:
+        type: enum
+        required: true
+        values: { call: "A phone or video call.", meeting: "A meeting in person.", email: "A message we sent or got.", note: "Something we wrote down." }
+        meaning: "What it was."
+      summary: { type: text, required: true, personal: true, meaning: "What was said or agreed." }
+      happened_on: { type: date, required: true, meaning: "When it happened." }
+    links:
+      client:
+        to: Client
+        cardinality: one
+        inverse: interactions
+        meaning: "The client it was with."
+      opportunity:
+        to: Opportunity
+        cardinality: one
+        inverse: interactions
+        meaning: "The opportunity it was about, if any."
+      lead:
+        to: Lead
+        cardinality: one
+        inverse: interactions
+        meaning: "The lead it was with, before they were a client."
+    actions:
+      new:
+        meaning: "Note a call, meeting, message or note with a client."
+        use_when: "We talked to a client, or wrote to them."
+        context: []
+        target: none
+        params:
+          kind: { type: enum, values: [call, meeting, email, note], meaning: "What it was." }
+          summary: { type: text, meaning: "What was said or agreed." }
+          client: { type: Client, meaning: "The client it was with." }
+          happened_on: { type: date, required: false, meaning: "When it happened, if not today." }
+        effects:
+          - create: Interaction
+            set: { kind: params.kind, summary: params.summary, happened_on: "params.happened_on != null ? params.happened_on : today()" }
+            link: { client: params.client }
+        undo: irreversible
+    security:
+      read: { level: internal }
+      actions:
+        new: { run: { level: internal }, eyes: 0 }

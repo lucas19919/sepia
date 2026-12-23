@@ -1,0 +1,87 @@
+# Sepia from nothing:
+#
+#     docker compose up
+#
+# then open http://localhost:8080 and make the first admin with the one-time code in the log, which
+# `docker compose logs sepia` shows again. It starts as an empty workspace, with no types: connect a source in Build to
+# draft the first model. No model is needed to start: one can be added later in Settings.
+#
+# SEPIA_SAMPLE starts with a sample to try it on instead, unseen (an order system with overdue invoices) or maritime
+# (vessels and sanctions lists), seeded and synced the first time. An install keeps what it started with. SEPIA_PORT is
+# the port on this machine. Sepia answers only on this machine, over plain HTTP: anywhere else needs something in front
+# of it that adds TLS. `docker compose down -v` forgets everything, to start again.
+#
+# The logins and keys pasted in Build's Connect and Settings are sealed with SEPIA_SECRETS_KEY: set it to 64 hex digits
+# (`openssl rand -hex 32`) before the first start to keep the key yourself, or leave it unset and one is made then and
+# kept in the data volume.
+#
+# The logins below are the same local values as deploy/docker-compose.yml's, for a store and a sample that only this
+# compose network reaches. Set SEPIA_STORE_PASSWORD and SEPIA_SAMPLE_PASSWORD before the first start to use others.
+# Nothing is baked into the image: Sepia reads its store from SEPIA_STORE, and each source's login only from
+# SEPIA_SOURCE_<SOURCE>_DSN or from Build's Connect. A sample's logins are given only when it starts with one.
+name: sepia
+
+services:
+  store:
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_USER: sepia
+      POSTGRES_PASSWORD: ${SEPIA_STORE_PASSWORD:-sepia-dev}
+      POSTGRES_DB: sepia
+    volumes:
+      - store:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sepia -d sepia"]
+      interval: 2s
+      retries: 30
+
+  # A sample's own system, which Sepia reads as a firm's would be read. It runs for an empty workspace too, unused.
+  sample-erp:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: erp
+      POSTGRES_PASSWORD: ${SEPIA_SAMPLE_PASSWORD:-erp-dev}
+      POSTGRES_DB: postgres
+    volumes:
+      - sample-erp:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U erp -d postgres"]
+      interval: 2s
+      retries: 30
+
+  sepia:
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile
+      args:
+        JOBS: ${SEPIA_BUILD_JOBS:-}
+    image: sepia:local
+    depends_on:
+      store:
+        condition: service_healthy
+      sample-erp:
+        condition: service_healthy
+    environment:
+      # Empty for an empty workspace, or a sample to start with.
+      SEPIA_SAMPLE: ${SEPIA_SAMPLE:-}
+      SEPIA_STORE: host=store port=5432 user=sepia password=${SEPIA_STORE_PASSWORD:-sepia-dev} dbname=sepia
+      # Where a browser on this machine opens Sepia, so its log says where to make the first admin.
+      SEPIA_PUBLIC_URL: http://localhost:${SEPIA_PORT:-8080}
+      # What seals the logins and keys pasted in Build's Connect and Settings. Unset, deploy/start.sh makes one the
+      # first time and keeps it in the data volume.
+      SEPIA_SECRETS_KEY: ${SEPIA_SECRETS_KEY:-}
+      # The sample's own systems. deploy/start.sh gives them to Sepia as its sources' logins only when it starts with a
+      # sample, with the sample's database, so an empty workspace has no sources but those connected in Build.
+      SEPIA_SAMPLE_ERP_DSN: host=sample-erp port=5432 user=erp password=${SEPIA_SAMPLE_PASSWORD:-erp-dev}
+      # maritime's sanctions list, a file in a folder of its own, as a list vendor's daily download would be.
+      SEPIA_SAMPLE_LISTS_DSN: /sepia/data/lists
+    ports:
+      - "127.0.0.1:${SEPIA_PORT:-8080}:8787"
+    volumes:
+      - data:/sepia/data
+    restart: unless-stopped
+
+volumes:
+  store:
+  sample-erp:
+  data:

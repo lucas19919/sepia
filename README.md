@@ -1,0 +1,91 @@
+# Sepia
+
+Sepia is the open-source ontology to run your business. It connects the systems you already have, such as databases,
+your CRM, mail, spreadsheets and PDFs, and turns them into one live model: your customers, orders and invoices, how
+they're linked, what counts as a problem, and what may be done about it. People, AI agents and apps all work from that
+one model, on a server you run yourself.
+
+<img src="docs/images/decisions.png" alt="Decisions in Sepia: a signal on more than 500 overdue invoices nobody has picked up, what is at stake, and the largest first." width="840">
+
+[Documentation](https://getsepia.dev/docs) · [Quickstart](#quickstart) · [Use cases](#use-cases) · [Contributing](CONTRIBUTING.md)
+
+## Features
+
+- **Connectors:** PostgreSQL, MySQL, SQL Server, Stripe, Salesforce, HubSpot, REST APIs, S3, WebDAV, SFTP, Google Drive,
+  OneDrive and mail, plus CSV, Excel and PDF files you drop in.
+- **One record for each thing:** the same customer in two systems becomes one record, which keeps its history and where
+  every value came from.
+- **Signals and decisions:** rules say what needs attention, and everything waiting for a yes or a no is in one queue.
+- **Governed actions:** nothing changes in another system except through an action with its own limits and approvals.
+- **AI agents and a copilot:** on the models you choose. Numbers in their answers link to the read they came from.
+- **Apps:** CRM, Email, Projects, Billing, Subscriptions, Drive, Web delivery and Backups, or your own in plain YAML.
+- **Access control:** every read is checked against what the reader may see and logged, for people and agents alike.
+- **Works with your tools:** [Slack](docs/slack.md), [Discord](docs/discord.md), [Microsoft Teams](docs/teams.md),
+  email, BI tools over SQL, outside agents over MCP, and an HTTP API with TypeScript and Python clients.
+- **English and German** throughout the app.
+
+## Quickstart
+
+You need Docker and Git.
+
+```bash
+git clone https://github.com/lucas19919/sepia.git
+cd sepia
+docker compose up
+```
+
+Open http://localhost:8080 and make the first admin with the one-time code in Sepia's log
+(`docker compose logs sepia`). To start with example data instead of an empty workspace:
+
+```bash
+SEPIA_SAMPLE=unseen docker compose up      # an order system with overdue invoices
+```
+
+In Windows PowerShell that is `$env:SEPIA_SAMPLE="unseen"; docker compose up`. The example data only goes into a fresh
+install. If you've already started an empty one, `docker compose down -v` deletes it so you can start again.
+
+The first start compiles everything from source, which can take more than half an hour. After that it starts in under a
+minute. No AI model is needed to begin.
+
+This setup is for trying Sepia on your own machine. For a server with TLS and backups, see
+[Running it for a firm](docs/operations.md#running-it-for-a-firm).
+
+## Use cases
+
+Each one runs on sample data, from a fresh install to a measured result:
+
+- [Order to cash](docs/use-cases/order-to-cash.md): overdue invoices found, assigned and chased.
+- [Supply chain](docs/use-cases/supply-chain.md): low stock ordered within a budget, and late suppliers followed up.
+- [Master data](docs/use-cases/master-data.md): one customer across sales and billing.
+- [Sanctions screening](docs/use-cases/sanctions-screening.md): shipments checked through chains of owners.
+
+## Technical details
+
+Sepia is a Rust engine and sync worker, a React app and Python connectors, on one Postgres database with pgvector.
+
+| Path | What it is |
+|---|---|
+| `crates/ontology` | The ontology language: its [specification](crates/ontology/SPEC.md) and compiler |
+| `crates/engine`, `crates/http` | The [engine](crates/engine/README.md), and the server that runs it |
+| `crates/worker` | Syncs, imports and the outbox that writes to other systems |
+| `app` | The web app |
+| `connectors` | The connectors |
+| `samples` | Sample companies, and the app packs in `samples/apps` |
+| `deploy` | Docker setups, with production in `deploy/prod` |
+
+[Operations](docs/operations.md) covers running, securing, backing up, extending and testing Sepia.
+
+## Status
+
+Sepia is young. There's no release yet, so you build it from source. The production setup hasn't run on a real server,
+and Stripe, Salesforce, HubSpot, Gmail, Microsoft 365 and Teams have only been tested against local stand-ins. See
+[Known limits](docs/operations.md#known-limits) before you rely on it.
+
+## Contributing and security
+
+[CONTRIBUTING.md](CONTRIBUTING.md) says how to build, test and send a change. Report vulnerabilities privately, as
+[SECURITY.md](SECURITY.md) says.
+
+## Licence
+
+[Apache License 2.0](LICENSE)

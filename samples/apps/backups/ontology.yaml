@@ -1,0 +1,48 @@
+# Backups, an app for Sepia: the firm's backups of Sepia itself, encrypted with age to a recovery key
+# whose private half only the firm holds, sent with restic to each destination, and restored into a scratch database
+# and checked every week. A destination is a source that meets the language's `backup_store`: a bucket (S3, R2, B2),
+# an SFTP server such as a NAS or a Hetzner Storage Box, a WebDAV folder, or storage Sepia runs on this server.
+#
+# Backups themselves are Sepia's own state, shown by the app's `backups` view, not records. What the model keeps is who
+# holds a copy of the recovery key file and where, since without one no backup can be read. Sepia owns these records:
+# no source fills them, and only their actions make and change them. They're as secret as the highest level, because
+# they say where the key to everything is.
+language: "0.2"
+needs_capability: [backup_store]
+object_types:
+  KeyHolder:
+    meaning: "Someone who keeps a copy of the recovery key file that opens Sepia's backups, and where they keep it."
+    aliases: [recovery key holder]
+    title: name
+    key_properties: [kept_at, since]
+    properties:
+      name: { type: string, required: true, search: semantic, meaning: "Who keeps the copy." }
+      kept_at: { type: string, meaning: "Where the copy is kept, such as a password manager or a safe, never the key itself." }
+      since: { type: date, meaning: "When they were given it." }
+      kept: { type: boolean, meaning: "Whether this copy is still kept." }
+    actions:
+      new:
+        meaning: "Note who keeps a copy of the recovery key file, and where. Never write the key itself."
+        use_when: "Someone has been given a copy of the recovery key file."
+        target: none
+        context: []
+        params:
+          name: { type: string, meaning: "Who keeps the copy." }
+          kept_at: { type: string, required: false, meaning: "Where it's kept, such as a password manager or a safe." }
+          since: { type: date, required: false, meaning: "When they were given it." }
+        effects:
+          - create: KeyHolder
+            set: { name: params.name, kept_at: params.kept_at, since: params.since, kept: true }
+        undo: irreversible
+      gone:
+        meaning: "Note that this copy of the recovery key file is no longer kept."
+        use_when: "The copy was destroyed, or the person left."
+        context: []
+        effects:
+          - set: { kept: false }
+        undo: irreversible
+    security:
+      read: { level: restricted }
+      actions:
+        new: { run: { level: restricted }, eyes: 0 }
+        gone: { run: { level: restricted }, eyes: 0 }

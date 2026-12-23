@@ -1,0 +1,15 @@
+# Copy this to mail.caddy, here in deploy/prod/sites/, when Sepia runs the firm's mail (`--profile mail`): Caddy gets a
+# certificate for SEPIA_MAIL_HOST, which the mail server reads too, and passes on only what phones and mail apps use:
+# JMAP, CalDAV and CardDAV, and autoconfig. Stalwart's management API and web admin stay on the internal network, for
+# Sepia alone.
+{$SEPIA_MAIL_HOST} {
+	@apps path /.well-known/jmap /jmap /jmap/* /.well-known/caldav /.well-known/carddav /dav /dav/* /mail/config-v1.1.xml /.well-known/autoconfig/* /autodiscover/*
+	handle @apps {
+		reverse_proxy stalwart:8080 {
+			header_down -Server
+		}
+	}
+	handle {
+		respond 404
+	}
+}

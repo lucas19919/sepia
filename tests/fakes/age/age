@@ -1,0 +1,43 @@
+#!/bin/sh
+# A stand-in for age (https://age-encryption.org) in the backup tests, for where age isn't installed. It does NOT
+# encrypt: it marks what it's given with the recipient, and gives it back only to the identity file that holds that
+# recipient, so the tests check that deploy/prod's scripts call age the way they should, and nothing about secrecy.
+# It takes the flags those scripts use: -r RECIPIENT and -o FILE to encrypt, -d and -i FILE to decrypt.
+set -eu
+mode=encrypt
+recipient=""
+identity=""
+out=""
+input=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -d | --decrypt) mode=decrypt ;;
+    -r) recipient="$2"; shift ;;
+    -i) identity="$2"; shift ;;
+    -o) out="$2"; shift ;;
+    -*) echo "fake age: there's no option $1 here" >&2; exit 2 ;;
+    *) input="$1" ;;
+  esac
+  shift
+done
+read_input() {
+  if [ -n "$input" ]; then cat "$input"; else cat; fi
+}
+write_output() {
+  if [ -n "$out" ]; then cat > "$out"; else cat; fi
+}
+if [ "$mode" = encrypt ]; then
+  [ -n "$recipient" ] || { echo "fake age: give -r RECIPIENT" >&2; exit 1; }
+  { printf 'fake-age %s\n' "$recipient"; read_input; } | write_output
+else
+  [ -f "$identity" ] || { echo "fake age: give -i FILE" >&2; exit 1; }
+  expected="fake-age $(cat "$identity")"
+  tmp="$(mktemp)"
+  trap 'rm -f "$tmp"' EXIT
+  read_input > "$tmp"
+  if [ "$(head -n 1 "$tmp")" != "$expected" ]; then
+    echo "fake age: no identity matched any of the recipients" >&2
+    exit 1
+  fi
+  tail -n +2 "$tmp" | write_output
+fi

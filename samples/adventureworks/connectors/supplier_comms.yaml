@@ -1,0 +1,52 @@
+# The suppliers' messaging system. It's a proposed system, not a known one: in this sample it's the fake supplier in
+# tests/fakes/supplier.py, which answers later, as messages the next sync reads.
+connector: supplier_comms
+type: rest
+security: { level: public }
+# The connector's own part, which the language leaves alone: what it reads, and where each operation goes.
+rest:
+  entities:
+    supplier_messages:
+      path: /messages
+      key: id
+      fields:
+        id: string
+        supplier_account: string
+        supplier_reference: string
+        order_number: string
+        part_number: string
+        kind: string
+        text: text
+        promised_date: date
+        received_at: timestamp
+operations:
+  request_delivery_date:
+    params:
+      supplier_account: { type: string }
+      order_number: { type: string }
+      part_number: { type: string }
+      open_quantity: { type: decimal }
+      due_date: { type: date }
+    idempotent: true
+    rest: { method: POST, path: /date_requests }
+  request_expedite:
+    params:
+      supplier_account: { type: string }
+      order_number: { type: string }
+      part_number: { type: string }
+      open_quantity: { type: decimal }
+      needed_by: { type: date, required: false }
+      budget: { type: money }
+    idempotent: false
+    rest: { method: POST, path: /expedites }
+  place_order:
+    params:
+      supplier_account: { type: string }
+      order_number: { type: string }
+      part_number: { type: string }
+      quantity: { type: integer }
+      value: { type: money }
+    returns:
+      supplier_reference: { type: string }
+    idempotent: true
+    rest: { method: POST, path: /orders }

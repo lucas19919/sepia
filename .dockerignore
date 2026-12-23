@@ -1,0 +1,11 @@
+# What the image is built without: builds, installs, local data and anything git or Claude keep.
+.git
+.claude
+target
+data
+app/node_modules
+app/dist
+app/test-results
+app/playwright-report
+**/__pycache__
+samples/adventureworks/adventureworks.dump

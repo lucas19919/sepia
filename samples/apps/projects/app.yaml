@@ -1,0 +1,101 @@
+# Projects' screens, for its own place in Sepia. This isn't code: it lays out views over the types in ontology.yaml
+# beside it, and Sepia checks every view against the model as the app installs.
+#
+# Each entry is a tab. The first is an overview of the numbers and queues; each of the others lists a type's records
+# with its `columns`, narrowed by its `filters`, with its `actions` as buttons, those that make a record above the
+# table and the rest on each record. A project is started from an opportunity that was won, above the projects' table,
+# and its tasks, deliverables and invoices from its row.
+name: Projects
+icon: briefcase
+version: 1
+summary: "The work you won, as projects with their tasks, deliverables and invoices, for CRM's clients and started from the opportunities you won."
+
+# CRM's Client is who a project is for, and its Opportunity what a project is won from.
+needs: [crm]
+
+# A firm that bills already has an Invoice of its own. Installing offers to link Projects' Invoice to it, under
+# another name, so each shows the other.
+joins: [Invoice]
+
+entries:
+  # See CRM's app.yaml for what an overview may say.
+  - name: overview
+    label: Overview
+    view: overview
+    period: 12m
+    quick_actions: [Project.new, Task.new]
+    widgets:
+      - { kind: number, label: "Active projects", measure: Project.count, filter: is_open, width: 3 }
+      - { kind: number, label: "Overdue tasks", measure: Task.count, filter: is_overdue, width: 3 }
+      - { kind: number, label: "Open invoices", measure: Invoice.total_amount, filter: is_outstanding, width: 3 }
+      - { kind: number, label: "Hours on active projects", measure: Project.hours_logged, filter: is_open, width: 3 }
+      - { kind: bars, label: "Hours logged against budget", measure: Project.hours_logged, compare: Project.hours_budgeted, by: name, filter: is_open, width: 6 }
+      - { kind: flags, label: "Projects needing an update", type: Project, rule: update_due, limit: 6, width: 6 }
+      - { kind: line, label: "Tasks done per month", measure: Task.count, dated_by: done_on, width: 12 }
+  - name: projects
+    label: Projects
+    view: table
+    type: Project
+    columns: [name, client, state, due_on, budget, invoiced, open_task_count, owner]
+    filters: [state, client, owner, is_open]
+    sort: { by: due_on }
+    actions: [from_opportunity, new, set_state, add_task, add_deliverable, draft_invoice, write_update, edit]
+  - name: tasks
+    label: Tasks
+    view: board
+    type: Task
+    group_by: state
+    move_action: set_state
+    owner: assignee
+    columns: [name, project, state, assignee, due_on, estimate_hours, logged_hours]
+    filters: [state, project, assignee, is_overdue]
+    sort: { by: due_on }
+    actions: [new, set_state, log_hours, edit]
+  # A calendar places a type's records on days by one of its dates, as a month and a week. `late` and `open`
+  # mark them: late ones stand out, and those no longer open are struck through. An empty part of a day opens the first
+  # action in `actions` that makes a record, with that day as its date.
+  - name: schedule
+    label: Schedule
+    view: calendar
+    type: Task
+    date: due_on
+    late: is_overdue
+    open: is_open
+    columns: [project, state, assignee]
+    filters: [project, assignee, state]
+    actions: [new, set_state, edit]
+  - name: deliverables
+    label: Deliverables
+    view: table
+    type: Deliverable
+    columns: [name, project, state, in_scope, due_on, delivered_on]
+    filters: [state, project, in_scope]
+    sort: { by: due_on }
+    actions: [new, set_state, edit]
+  - name: invoices
+    label: Invoices
+    view: table
+    type: Invoice
+    columns: [name, project, state, amount, number, issued_on, due_on]
+    filters: [state, project]
+    sort: { by: due_on, descending: true }
+    actions: [issue, mark_paid, edit, cancel]
+
+# A project's tasks are a grid on its dossier and in the dialog that makes it, each row saved by the task's own actions.
+# A task is taken off by dropping it, so a dropped task isn't a row, and the grid adds up their hours.
+inline_parts:
+  - type: Project
+    link: tasks
+    columns: [name, assignee, due_on, estimate_hours, state]
+    sort: due_on
+    add_action: add_task
+    edit_action: edit
+    remove_action: { action: set_state, params: { state: dropped } }
+    total: [estimate_hours]
+
+# Agents Sepia offers once the app is installed. None runs until someone makes it, at a clearance they choose.
+agents:
+  - id: weekly_update
+    task: "For each project whose client is due an update, read the project with its tasks and deliverables, and write the client's update with write_update: what was done, what's next, and anything late. Say only what the records say, and cite every number. A person reads it before it's kept."
+    level: internal
+    handles: [Project.update_due]

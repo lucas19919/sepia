@@ -1,0 +1,36 @@
+# Staged transforms: the ERP's tables, joined and checked in steps before bindings.yaml reads them.
+# A step reads synced tables, named `source.schema.table`, and earlier steps by name. A binding's query reads a step as
+# `transforms.<step>`. A failed check holds the step and those after it, and the types they fill keep their last good
+# rows. Changed through Changes, like bindings.
+transforms:
+  # Each order's value, from its lines, in cents.
+  - name: order_values
+    inputs: [erp.public.auf_p]
+    sql: |
+      SELECT belnr, SUM(mng * pr_ct) AS value_ct
+      FROM erp.public.auf_p
+      GROUP BY belnr
+    checks:
+      - not_null: belnr
+      - unique: belnr
+
+  # The order headers, with their value.
+  - name: orders
+    inputs: [erp.public.auf_k, order_values]
+    sql: |
+      SELECT k.*, v.value_ct
+      FROM erp.public.auf_k k
+      LEFT JOIN order_values v USING (belnr)
+    checks:
+      - not_null: belnr
+      - unique: belnr
+
+  # Invoices, with the customer of the order each one bills.
+  - name: invoices
+    inputs: [erp.public.rg_k, erp.public.auf_k]
+    sql: |
+      SELECT r.*, k.kdnr
+      FROM erp.public.rg_k r
+      LEFT JOIN erp.public.auf_k k USING (belnr)
+    checks:
+      - unique: rgnr

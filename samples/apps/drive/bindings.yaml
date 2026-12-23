@@ -1,0 +1,32 @@
+# Where Drive's records come from: the firm's connected file store (S3, WebDAV, Google Drive, or OneDrive), listed by
+# the `lake` connector. A sync reads two tables, lake.files and lake.folders, which hold each file's and folder's path,
+# name, size, kind, owner and when it changed, and never a byte of a file.
+#
+# The login is SEPIA_SOURCE_LAKE_DSN, or sealed in Build's Sources.
+language: "0.1"
+sources:
+  lake: { connector: lake, timezone: UTC }
+bindings:
+  - object_type: Folder
+    from: lake.lake.folders
+    source_key: path
+    columns:
+      path: path
+      name: name
+      top: top
+    links:
+      parent: { column: parent }
+  - object_type: File
+    from: lake.lake.files
+    source_key: path
+    columns:
+      path: path
+      name: name
+      top: top
+      size: size
+      kind: kind
+      extension: extension
+      modified: modified
+      owner: owner
+    links:
+      folder: { column: folder }

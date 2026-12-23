@@ -1,0 +1,34 @@
+# Caddy in front of Sepia: TLS from Let's Encrypt for SEPIA_DOMAIN, renewed by itself, plain HTTP redirected to HTTPS,
+# and every request passed on to Sepia on the compose network. Sepia sets its own Content-Security-Policy and
+# frame rules on each screen, including the one an embedded board may be shown in on another site, so they're left as
+# Sepia sends them.
+{
+	# Caddy's own admin API isn't needed: the config only changes with this file.
+	admin off
+}
+
+# The mail server's own name, when Sepia runs the firm's mail: deploy/prod/sites/mail.caddy.example says how.
+import sites/*.caddy
+
+{$SEPIA_DOMAIN} {
+	encode zstd gzip
+
+	header {
+		# Browsers keep to HTTPS for this name, and its subdomains, for a year.
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "no-referrer"
+		Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
+		Cross-Origin-Opener-Policy "same-origin"
+		# Which server this is isn't anyone's business.
+		-Server
+		-Via
+	}
+
+	reverse_proxy sepia:8787 {
+		# Sepia takes the last address in X-Forwarded-For as who asked (--forwarded-for), which Caddy sets to the
+		# address the request came from, whatever the request said.
+		header_up X-Forwarded-For {remote_host}
+		header_down -Server
+	}
+}

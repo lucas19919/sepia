@@ -1,0 +1,175 @@
+# Subscriptions, an app for Sepia: what the firm's billing system holds about who pays it, every month or every year.
+# Its customers, their subscriptions with what each brings in a month, their state and when they renew, and their
+# invoices. A billing system fills them, so Sepia only reads them: they change in the billing system, and the next sync
+# brings the change.
+#
+# It needs CRM: a billing customer is one of CRM's clients, linked by the address both have, as the sync reads it. A
+# customer whose address no client has, or more than one has, stays unlinked. Where CRM's Client was installed under
+# another name, such as taking over the firm's Customer, the link follows it.
+#
+# A billing customer is as secret as its client, and its subscriptions and invoices as secret as it. What they bring in
+# is confidential, so only someone cleared for it sees or counts the amounts.
+language: "0.2"
+# Nothing works without the firm's billing system, which fills every record.
+needs_capability: [billing]
+capabilities:
+  billing:
+    meaning: "Where the firm bills its customers and keeps their subscriptions, such as Stripe. A source of this name meets it."
+object_types:
+  BillingCustomer:
+    meaning: "Someone the billing system charges: one of the firm's clients, as billing knows it."
+    aliases: [paying customer, billing account]
+    title: name
+    key_properties: [email, delinquent]
+    shows_first: { parts: [links, history] }
+    properties:
+      name: { type: string, search: semantic, meaning: "The customer's name, as billing has it." }
+      email: { type: string, search: exact, meaning: "Where billing sends the customer's invoices, in lower case." }
+      billing_id: { type: string, search: exact, meaning: "The customer's id in the billing system." }
+      country: { type: string, meaning: "The customer's country, from its billing address." }
+      delinquent: { type: boolean, meaning: "Billing couldn't collect the customer's last invoice." }
+      balance: { type: money, meaning: "What the customer owes, or is owed when it's below zero, beyond their invoices." }
+    links:
+      client:
+        to: Client
+        cardinality: one
+        inverse: billing_customers
+        meaning: "The client the billing customer is, matched by the address both have."
+    functions:
+      monthly_revenue:
+        returns: money
+        expression: "sum(subscriptions.filter(s, s.is_live).map(s, s.mrr))"
+        meaning: "What the customer's live subscriptions bring in a month, together."
+      total_balance:
+        over: set
+        returns: money
+        expression: "sum(records.map(c, c.balance))"
+        meaning: "What these customers owe beyond their invoices, together."
+    security:
+      read: { level: internal }
+      # A billing customer is as secret as its client.
+      raise:
+        - from: client
+      properties:
+        balance: { level: confidential }
+
+  Subscription:
+    meaning: "A customer's standing order for something billed every month or every year, until it's canceled."
+    aliases: [plan, recurring revenue]
+    title: plan
+    key_properties: [status, mrr, renews_on]
+    properties:
+      billing_id: { type: string, search: exact, meaning: "The subscription's id in the billing system." }
+      plan: { type: string, meaning: "What the customer subscribed to, by its price's name." }
+      status:
+        type: enum
+        values:
+          trialing: "In its free trial."
+          active: "Paid up and running."
+          past_due: "Its last payment failed, and billing is trying again."
+          unpaid: "Billing gave up collecting, and it's kept open."
+          paused: "Paused, so it isn't billed."
+          incomplete: "Its first payment hasn't gone through yet."
+          incomplete_expired: "Its first payment never went through, so it never started."
+          canceled: "Ended for good."
+        meaning: "Where the subscription is."
+      mrr: { type: money, meaning: "What the subscription brings in a month, with a yearly price counted as a twelfth." }
+      interval: { type: string, meaning: "How often it's billed, such as month, year or 3 month." }
+      renews_on: { type: date, meaning: "When it's next billed, and renews unless it's set to end." }
+      ends_at_renewal: { type: boolean, meaning: "It's set to end when it would next renew." }
+      started_on: { type: date, meaning: "When the subscription began." }
+      canceled_on: { type: date, meaning: "When the subscription was canceled, if it was." }
+    links:
+      customer:
+        to: BillingCustomer
+        cardinality: one
+        inverse: subscriptions
+        meaning: "Who pays for the subscription."
+    functions:
+      is_live:
+        returns: boolean
+        expression: "status == 'active' || status == 'trialing' || status == 'past_due'"
+        meaning: "The subscription is running, and still brings money in or is about to."
+      total_mrr:
+        over: set
+        returns: money
+        expression: "sum(records.map(s, s.mrr))"
+        meaning: "What these subscriptions bring in a month, together. Narrow it to the live ones for the firm's monthly recurring revenue."
+        aliases: [monthly recurring revenue, MRR]
+    rules:
+      payment_failing:
+        kind: flag
+        when: "status == 'past_due' || status == 'unpaid'"
+        severity: high
+        value: "mrr"
+        meaning: "A problem: billing can't collect this subscription's payments, so the client may need a call before it lapses."
+      ending:
+        kind: flag
+        when: "ends_at_renewal == true && status != 'canceled'"
+        severity: medium
+        value: "mrr"
+        meaning: "The client has asked to end this subscription when it next renews, and there's still time to talk to them."
+    security:
+      read: { level: internal }
+      # A subscription is as secret as whoever pays for it.
+      raise:
+        - from: customer
+      properties:
+        mrr: { level: confidential }
+
+  BillingInvoice:
+    meaning: "A bill the billing system sent a customer, for a subscription or for one-off work."
+    aliases: [billing invoice, charge]
+    title: number
+    key_properties: [status, total, due_on]
+    properties:
+      billing_id: { type: string, search: exact, meaning: "The invoice's id in the billing system." }
+      number: { type: string, search: exact, meaning: "The invoice's number, as the customer sees it." }
+      status:
+        type: enum
+        values:
+          draft: "Not sent yet."
+          open: "Sent, and waiting to be paid."
+          paid: "Paid."
+          uncollectible: "Written off: we don't expect it to be paid."
+          void: "Cancelled, as if it was never sent."
+        meaning: "Where the invoice is."
+      total: { type: money, meaning: "What the invoice asks for." }
+      amount_due: { type: money, meaning: "What's still to be paid on it." }
+      due_on: { type: date, meaning: "When it's due." }
+      paid_at: { type: timestamp, meaning: "When it was paid." }
+    links:
+      customer:
+        to: BillingCustomer
+        cardinality: one
+        inverse: invoices
+        meaning: "Who the invoice is for."
+      subscription:
+        to: Subscription
+        cardinality: one
+        inverse: invoices
+        meaning: "The subscription the invoice bills, if it bills one."
+    functions:
+      is_overdue:
+        returns: boolean
+        expression: "status == 'open' && due_on != null && due_on < today()"
+        meaning: "It's past its due date and still waiting to be paid."
+      total_due:
+        over: set
+        returns: money
+        expression: "sum(records.map(i, i.amount_due))"
+        meaning: "What's still to be paid on these invoices, together."
+    rules:
+      overdue:
+        kind: flag
+        when: "status == 'open' && due_on != null && due_on < today()"
+        severity: medium
+        value: "amount_due"
+        meaning: "A problem: the invoice is past its due date and still waiting to be paid."
+    security:
+      read: { level: internal }
+      raise:
+        - from: customer
+      properties:
+        total: { level: confidential }
+        amount_due: { level: confidential }

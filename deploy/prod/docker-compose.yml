@@ -1,0 +1,272 @@
+# Sepia on a firm's own server: one VPS, behind Caddy, with TLS from Let's Encrypt. From deploy/prod/:
+#
+#     cp .env.example .env      # then fill it in: the domain, the store's password, the secrets key
+#     docker compose up -d --build
+#
+# then open https://SEPIA_DOMAIN and make the first admin with the one-time code that `docker compose logs sepia`
+# shows. The domain's DNS has to point at this server, and ports 80 and 443 be open, for Caddy to get its certificate.
+#
+# Only Caddy is reachable from outside, on 80 and 443, and Sepia's SQL server for BI tools on 5433, which speaks TLS
+# with Caddy's certificate for the domain and takes nothing else from another machine. Sepia's web server answers only
+# Caddy, and the store answers only Sepia and the backups, on a network with no way out: no port of it is published.
+# Nothing here has a default password: compose refuses to start without SEPIA_STORE_PASSWORD and SEPIA_SECRETS_KEY.
+# Garage, the file storage Sepia can turn on in Build, waits idle on a network of its own with Sepia until it's turned
+# on, with keys Sepia makes. Backups are
+# deploy/prod/backup.sh, and restoring one is deploy/prod/restore.sh (see docs/operations.md).
+name: sepia-prod
+
+services:
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on:
+      sepia:
+        condition: service_healthy
+    environment:
+      SEPIA_DOMAIN: ${SEPIA_DOMAIN:?Set SEPIA_DOMAIN in deploy/prod/.env to the name Sepia is reached at, such as sepia.example.com.}
+      # The mail server's name, for sites/mail.caddy when Sepia runs the firm's mail. Empty means unset.
+      SEPIA_MAIL_HOST: ${SEPIA_MAIL_HOST:-}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./sites:/etc/caddy/sites:ro
+      # Caddy's certificates and keys, kept so a restart doesn't ask Let's Encrypt again.
+      - caddy-data:/data
+      - caddy-config:/config
+    networks:
+      - edge
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    security_opt: [no-new-privileges:true]
+
+  store:
+    image: pgvector/pgvector:pg17
+    restart: unless-stopped
+    # Tuned for a VPS with 4 GB of memory: a quarter of it for Postgres's own buffers, which SEPIA_STORE_SHARED_BUFFERS
+    # changes, and SEPIA_STORE_CACHE_SIZE about three quarters, with WAL that's checkpointed gently and compressed. Sepia makes and drops a type's tables as its
+    # model changes, so it needs more room for locks than Postgres starts with.
+    command:
+      - postgres
+      - -c
+      - shared_buffers=${SEPIA_STORE_SHARED_BUFFERS:-1GB}
+      - -c
+      - effective_cache_size=${SEPIA_STORE_CACHE_SIZE:-3GB}
+      - -c
+      - work_mem=16MB
+      - -c
+      - maintenance_work_mem=256MB
+      - -c
+      - wal_level=replica
+      - -c
+      - wal_compression=on
+      - -c
+      - max_wal_size=2GB
+      - -c
+      - min_wal_size=256MB
+      - -c
+      - checkpoint_completion_target=0.9
+      - -c
+      - max_connections=100
+      - -c
+      - max_locks_per_transaction=512
+    environment:
+      POSTGRES_USER: sepia
+      POSTGRES_PASSWORD: ${SEPIA_STORE_PASSWORD:?Set SEPIA_STORE_PASSWORD in deploy/prod/.env, such as from `openssl rand -hex 24`.}
+      POSTGRES_DB: sepia
+      # Connections from the network need the password, checked with SCRAM.
+      POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256
+    shm_size: 1g
+    volumes:
+      - store:/var/lib/postgresql/data
+    networks:
+      - store
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sepia -d sepia"]
+      interval: 5s
+      retries: 30
+    security_opt: [no-new-privileges:true]
+
+  sepia:
+    build:
+      context: ../..
+      dockerfile: deploy/prod/Dockerfile
+      args:
+        JOBS: ${SEPIA_BUILD_JOBS:-}
+        # 1 installs SQL Server's ODBC driver, for the mssql connector, under Microsoft's licence.
+        SQLSERVER_ODBC: ${SEPIA_SQLSERVER_ODBC:-}
+    image: sepia:prod
+    restart: unless-stopped
+    depends_on:
+      store:
+        condition: service_healthy
+    environment:
+      SEPIA_PROD: "1"
+      SEPIA_PUBLIC_URL: https://${SEPIA_DOMAIN:?Set SEPIA_DOMAIN in deploy/prod/.env.}
+      SEPIA_STORE: host=store port=5432 user=sepia password=${SEPIA_STORE_PASSWORD:?Set SEPIA_STORE_PASSWORD in deploy/prod/.env.} dbname=sepia
+      SEPIA_SECRETS_KEY: ${SEPIA_SECRETS_KEY:?Set SEPIA_SECRETS_KEY in deploy/prod/.env to 64 hex digits, such as from `openssl rand -hex 32`.}
+      # The sign-in provider's client secret, if it isn't pasted in Settings instead. Empty means unset.
+      SEPIA_KEY_SIGN_IN_SECRET: ${SEPIA_KEY_SIGN_IN_SECRET:-}
+      # The managed services: where Sepia writes their keys as it starts, and what Backups takes of them.
+      SEPIA_MANAGED_DIR: /sepia/managed
+      SEPIA_MANAGED_GARAGE_URL: http://garage:3903
+      SEPIA_BACKUP_DATA: /sepia/data
+      SEPIA_BACKUP_MANAGED_DATA: /sepia/managed-data
+      # Where a backup is made whole before it's sent, and a check opens one: on the server's disk, not in /tmp's memory.
+      SEPIA_BACKUP_WORK: /sepia/backup-work
+      # The mail server's address on the internet, if it isn't where SEPIA_DOMAIN points. Empty means unset.
+      SEPIA_MAIL_PUBLIC_IP: ${SEPIA_MAIL_PUBLIC_IP:-}
+      # The SQL server for BI tools: on every address, so only with TLS, from the files sql-tls keeps.
+      SEPIA_SQL_HOST: 0.0.0.0
+      SEPIA_SQL_PORT: "5433"
+      SEPIA_SQL_TLS_CERT: /sepia/sql-tls/cert.pem
+      SEPIA_SQL_TLS_KEY: /sepia/sql-tls/key.pem
+    ports:
+      # Governed views for BI tools, over TLS only from another machine.
+      - "5433:5433"
+    volumes:
+      # The certificate and key the SQL server speaks TLS with, copied from Caddy's by sql-tls.
+      - sql-tls:/sepia/sql-tls:ro
+      # Everything Sepia keeps beside its store. The model and the files it holds are volumes of their own, so each
+      # can be kept, moved or restored apart; deploy/prod/backup.sh takes all three together.
+      - data:/sepia/data
+      - model:/sepia/data/model
+      - blobs:/sepia/data/blobs
+      # Garage's keys, which Sepia writes and Garage reads, and Garage's own volume, read-only, for Backups to take.
+      - garage-keys:/sepia/managed/garage
+      - garage:/sepia/managed-data/garage:ro
+      - backup-work:/sepia/backup-work
+      - managed-stalwart:/sepia/managed/stalwart
+      # The mailboxes, read-only, for the backup to take as "mail".
+      - stalwart:/sepia/managed-data/stalwart:ro
+    tmpfs:
+      - /tmp:size=256m,mode=1777
+    networks:
+      - edge
+      - store
+      - managed
+    read_only: true
+    user: "10001:10001"
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    # tini, so the SIGTERM `docker compose stop` sends reaches run.sh, which passes it on to the engine and the outbox.
+    init: true
+    # Long enough for a request or an outbox call in hand to finish.
+    stop_grace_period: 60s
+    healthcheck:
+      test: ["CMD", "python", "deploy/prod/ready.py"]
+      interval: 15s
+      timeout: 5s
+      start_period: 60s
+      retries: 4
+
+  # File storage on this server, for Drive and Backups, which Sepia turns on in Build's Sources. It answers only Sepia,
+  # on the managed network, which has no way out. Its admin token and RPC secret are files Sepia makes and seals the
+  # first time it starts, in garage-keys; nobody types them. Its files and metadata, with the snapshots it takes of its
+  # metadata, are in the garage volume, which Backups and backup.sh take.
+  garage:
+    image: dxflrs/garage:v1.1.0
+    restart: unless-stopped
+    depends_on:
+      sepia:
+        condition: service_healthy
+    volumes:
+      - ./managed/garage.toml:/etc/garage.toml:ro
+      - garage-keys:/etc/garage-keys:ro
+      - garage:/var/lib/garage
+    networks:
+      - managed
+    user: "10001:10001"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+
+  # The firm's mail and calendars, when Sepia runs them: `docker compose --profile mail up -d`, with
+  # SEPIA_MAIL_HOST set to the mail server's name, such as mail.firm.example. Sepia sets it up through its management
+  # API on the internal network, with the secrets it writes to the key folder only the two of them mount.
+  stalwart:
+    # Stalwart 0.11 is published as stalwartlabs/mail-server. It writes to its config as it starts, so it's given a copy of
+    # stalwart.toml in its own volume each time, where the image looks for it.
+    image: stalwartlabs/mail-server:v0.11
+    profiles: [mail]
+    restart: unless-stopped
+    environment:
+      # Set in deploy/prod/.env when the profile is on. Empty, Stalwart finds no certificate and refuses TLS.
+      SEPIA_MAIL_HOST: ${SEPIA_MAIL_HOST:-}
+    entrypoint: ["/bin/sh", "-c", "mkdir -p /opt/stalwart-mail/etc && cp /sepia/stalwart.toml /opt/stalwart-mail/etc/config.toml && exec /usr/local/bin/stalwart-mail --config /opt/stalwart-mail/etc/config.toml"]
+    ports:
+      - "25:25"
+      - "465:465"
+      - "993:993"
+    volumes:
+      - ./stalwart.toml:/sepia/stalwart.toml:ro
+      - stalwart:/opt/stalwart-mail
+      - managed-stalwart:/keys:ro
+      # Caddy's certificate for SEPIA_MAIL_HOST, read-only.
+      - caddy-data:/caddy:ro
+    networks:
+      - edge
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+
+  # Copies Caddy's certificate and key for the domain where Sepia's SQL server reads them, as Sepia's user, once an hour,
+  # so a renewed certificate reaches it too. Caddy keeps its key readable only by itself, and Sepia doesn't run as
+  # Caddy. It has no network, and reads Caddy's files without changing them.
+  sql-tls:
+    image: caddy:2
+    restart: unless-stopped
+    environment:
+      SEPIA_DOMAIN: ${SEPIA_DOMAIN:?Set SEPIA_DOMAIN in deploy/prod/.env.}
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        while true; do
+          for crt in /caddy/caddy/certificates/*/"$$SEPIA_DOMAIN"/"$$SEPIA_DOMAIN".crt; do
+            [ -f "$$crt" ] || continue
+            key="$${crt%.crt}.key"
+            cp "$$crt" /out/cert.pem.new && cp "$$key" /out/key.pem.new
+            chown 10001:10001 /out/cert.pem.new /out/key.pem.new && chmod 0400 /out/key.pem.new
+            mv /out/cert.pem.new /out/cert.pem && mv /out/key.pem.new /out/key.pem
+            break
+          done
+          sleep 3600
+        done
+    volumes:
+      - caddy-data:/caddy:ro
+      - sql-tls:/out
+    network_mode: none
+    read_only: true
+    cap_drop: [ALL]
+    cap_add: [CHOWN, FOWNER]
+    security_opt: [no-new-privileges:true]
+
+networks:
+  # Caddy and Sepia, and the way out to the internet: Let's Encrypt for Caddy, and for Sepia its sources, model
+  # endpoints, channels and sign-in provider. Stalwart, when the mail profile is on, for port 25.
+  edge:
+  # Sepia and its store, with no way out.
+  store:
+    internal: true
+  # Sepia and the services it manages, such as Garage, with no way out.
+  managed:
+    internal: true
+
+volumes:
+  caddy-data:
+  sql-tls:
+  caddy-config:
+  store:
+  data:
+  model:
+  blobs:
+  garage-keys:
+  garage:
+  backup-work:
+  # The mail server's mailboxes, and the key folder Sepia writes its secrets to.
+  stalwart:
+  managed-stalwart:

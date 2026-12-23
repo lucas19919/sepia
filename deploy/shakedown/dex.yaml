@@ -1,0 +1,31 @@
+# The shakedown's identity provider: Dex, with one person and one client for Sepia's sign-in. Its issuer is the
+# address it's published at on this machine, which is the one Sepia's Settings is given, and it sends the browser back
+# to the Sepia shakedown.py runs on 127.0.0.1:55466.
+#
+# The person's password hash and the client's secret come from the stack's values file, which shakedown.py makes with
+# random values, so nothing here holds a secret.
+issuer: http://127.0.0.1:55465/dex
+
+storage:
+  type: memory
+
+web:
+  http: 0.0.0.0:5556
+
+oauth2:
+  skipApprovalScreen: true
+
+staticClients:
+  - id: sepia-shakedown
+    name: Sepia
+    secretEnv: SHAKEDOWN_DEX_SECRET
+    redirectURIs:
+      - http://127.0.0.1:55466/api/sign-in/oidc/callback
+
+enablePasswordDB: true
+
+staticPasswords:
+  - email: ada@shakedown.example.com
+    username: ada
+    userID: 6f1c7c1e-1b7e-4a52-9d55-ada000000117
+    hashFromEnv: SHAKEDOWN_DEX_HASH

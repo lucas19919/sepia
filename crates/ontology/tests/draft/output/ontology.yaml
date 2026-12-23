@@ -1,0 +1,555 @@
+language: "0.1"
+levels: [public, internal, confidential, restricted]
+compartments: [procurement]
+
+interfaces:
+  PersonRelated:
+    meaning: "Holds data about an identifiable person."
+    properties:
+      person_name: { type: string, meaning: "The person's full name." }
+
+object_types:
+  Supplier:
+    meaning: "A firm we buy parts from."
+    aliases: [vendor]
+    title: name
+    key_properties: [account_number, preferred, active]
+    properties:
+      name:
+        type: string
+        required: true
+        meaning: "The supplier's company name."
+      account_number:
+        type: string
+        search: exact
+        required: true
+        meaning: "Our ERP account number for this supplier. The supplier messaging system finds them by it."
+      preferred:
+        type: boolean
+        meaning: "We prefer this supplier when several can deliver a part."
+      active:
+        type: boolean
+        meaning: "We can still order from this supplier."
+    security:
+      read: { level: internal, compartments: [procurement] }
+
+  SupplierContact:
+    meaning: "A person we deal with at a supplier, in one role. The same person in two roles is two records."
+    aliases: [vendor contact]
+    title: full_name
+    implements:
+      - { interface: PersonRelated, map: { person_name: full_name } }
+    properties:
+      full_name:
+        type: string
+        required: true
+        meaning: "The person's first and last name."
+      contact_type_code:
+        type: string
+        required: true
+        meaning: "The ERP's code for this person's role at the supplier. The ERP extract doesn't say what the codes mean."
+    links:
+      supplier:
+        to: Supplier
+        cardinality: one
+        inverse: contacts
+        required: true
+        meaning: "The supplier this person works for."
+    security:
+      read: { level: internal, compartments: [procurement] }
+
+  SupplyOption:
+    meaning: "The terms on which one supplier can deliver one part. A part can have several suppliers."
+    aliases: [product vendor, sourcing option]
+    title: label
+    key_properties: [average_lead_time_days, standard_price, unit_code, last_receipt_date]
+    properties:
+      average_lead_time_days:
+        type: integer
+        unit: days
+        required: true
+        meaning: "How long this supplier usually takes from order to delivery."
+        aliases: [lead time]
+      standard_price:
+        type: money
+        required: true
+        meaning: "The supplier's usual price for one unit of this part, in the unit named by unit_code."
+      unit_code:
+        type: string
+        required: true
+        meaning: "The unit this supplier sells the part in, such as EA or CTN. It also applies to the quantities on our order lines for this part and supplier."
+      last_receipt_date:
+        type: date
+        meaning: "When we last received this part from this supplier."
+    links:
+      supplier:
+        to: Supplier
+        cardinality: one
+        inverse: supply_options
+        required: true
+        meaning: "The supplier offering these terms."
+      part:
+        to: Part
+        cardinality: one
+        inverse: supply_options
+        required: true
+        meaning: "The part these terms cover."
+    functions:
+      label:
+        returns: string
+        expression: "supplier.name + ' / ' + part.name"
+        meaning: "The supplier and part, to name these terms."
+    security:
+      read: { level: internal, compartments: [procurement] }
+
+  PurchaseOrder:
+    meaning: "An order we placed with one supplier, made up of one or more lines."
+    aliases: [PO]
+    title: order_number
+    key_properties: [status, placed_on, ship_date]
+    properties:
+      order_number:
+        type: string
+        search: exact
+        required: true
+        meaning: "The ERP's number for this order."
+      placed_on:
+        type: date
+        required: true
+        meaning: "The day we placed the order."
+      ship_date:
+        type: date
+        meaning: "The ship date on the order header. The goods can't arrive before it."
+      status:
+        type: enum
+        required: true
+        values:
+          pending: "Written but not yet approved. We still count on its goods."
+          approved: "Approved and with the supplier."
+          rejected: "Refused. Its goods will never come."
+          complete: "Finished. Nothing more will come."
+        meaning: "Where the order is in its life."
+    links:
+      supplier:
+        to: Supplier
+        cardinality: one
+        inverse: orders
+        required: true
+        meaning: "The supplier this order is placed with."
+    security:
+      read: { level: internal, compartments: [procurement] }
+
+  OrderLine:
+    meaning: "One part on a purchase order, with its own quantity and due date. Lateness and production risk are judged line by line, because each line has its own due date."
+    aliases: [purchase order line, PO line]
+    title: label
+    key_properties: [expected_arrival, remaining_qty, days_late, shortfall_before_arrival, production_at_risk]
+    properties:
+      due_date:
+        type: date
+        required: true
+        meaning: "The day the ERP says these goods are due."
+        aliases: [delivery date]
+      order_qty:
+        type: integer
+        required: true
+        meaning: "How many we ordered."
+      unit_price:
+        type: money
+        required: true
+        meaning: "What we pay for one."
+      received_qty:
+        type: decimal
+        required: true
+        meaning: "How many have arrived, including any we then rejected."
+      rejected_qty:
+        type: decimal
+        required: true
+        meaning: "How many of those that arrived we rejected at inspection."
+      supplier_date:
+        type: date
+        meaning: "The delivery date the supplier last gave us, recorded by record_supplier_date. Owned by Sepia, not the ERP."
+        aliases: [supplier promise]
+      supplier_date_recorded_at:
+        type: timestamp
+        meaning: "When supplier_date was last recorded."
+      date_requested_at:
+        type: timestamp
+        meaning: "When we last asked the supplier for a date. Stops us asking too often."
+      expedite_requested_at:
+        type: timestamp
+        meaning: "When we asked the supplier to expedite. Stops us asking twice."
+      expedite_budget:
+        type: money
+        meaning: "The most we offered to pay for expediting."
+    links:
+      order:
+        to: PurchaseOrder
+        cardinality: one
+        inverse: lines
+        required: true
+        meaning: "The order this line belongs to."
+      part:
+        to: Part
+        cardinality: one
+        inverse: order_lines
+        required: true
+        meaning: "The part being bought."
+      supply_option:
+        to: SupplyOption
+        cardinality: one
+        inverse: order_lines
+        meaning: "The terms this order's supplier holds for this part. Empty if we hold none."
+    functions:
+      label:
+        returns: string
+        expression: "order.order_number + ' / ' + part.product_number"
+        meaning: "The order number and part number, to name this line."
+      remaining_qty:
+        returns: decimal
+        expression: "max(0.0, order_qty - received_qty + rejected_qty)"
+        meaning: "How many good units we're still waiting for. Rejected units count as still owed."
+        aliases: [open quantity]
+      is_open:
+        returns: boolean
+        expression: "source_missing != true && order.status in ['pending', 'approved'] && remaining_qty > 0"
+        meaning: "We're still waiting for goods on this line."
+      line_value:
+        returns: money
+        expression: "unit_price * order_qty"
+        meaning: "What this whole line costs."
+      lead_time_arrival:
+        returns: date
+        expression: "add_days(order.placed_on, supply_option.average_lead_time_days)"
+        meaning: "When the goods would come if the supplier takes its usual lead time. Null if we hold no terms for this supplier and part."
+      expected_arrival:
+        returns: date
+        expression: >-
+          supplier_date != null
+          ? max(today(), supplier_date)
+          : max([today(), due_date, lead_time_arrival, order.ship_date])
+        meaning: "Our best estimate of when the goods arrive. The supplier's date if it gave one, otherwise the latest of the due date, the usual lead time and the ship date. Never before today, because they haven't arrived."
+        aliases: [ETA]
+      days_late:
+        returns: integer
+        unit: days
+        expression: "max(0, days_between(due_date, expected_arrival))"
+        meaning: "How far the expected arrival is past the due date."
+      work_orders_at_risk:
+        returns: list
+        of: WorkOrder
+        expression: "part.used_in.filter(b, b.is_current).assembly.work_orders.filter(w, w.is_open && w.start_date <= expected_arrival)"
+        meaning: "Open work orders that use this part directly and start on or before the goods arrive."
+      needed_by:
+        returns: date
+        expression: "min(work_orders_at_risk.map(w, w.start_date))"
+        meaning: "When the first of those work orders starts, which is when we need the goods. Null if no such work order exists."
+      needed_before_arrival:
+        returns: decimal
+        expression: >-
+          sum(part.used_in.filter(b, b.is_current).map(b,
+            sum(b.assembly.work_orders
+              .filter(w, w.is_open && w.start_date <= expected_arrival)
+              .map(w, w.order_qty * b.per_assembly_qty))))
+        meaning: "How much of this part open work orders need by the time these goods arrive."
+      arriving_sooner:
+        returns: decimal
+        expression: "sum(part.order_lines.filter(l, l.is_open && l.expected_arrival < expected_arrival).map(l, l.remaining_qty))"
+        meaning: "How much of this part other open lines should deliver before this one arrives."
+      shortfall_before_arrival:
+        returns: decimal
+        expression: "needed_before_arrival - part.stock_on_hand - arriving_sooner"
+        meaning: "How much we'd be short of this part by the time these goods arrive, counting stock and earlier deliveries. Zero or below means no shortage."
+      production_at_risk:
+        returns: boolean
+        expression: "is_open && shortfall_before_arrival > 0"
+        meaning: "We run short of this part before these goods arrive, so open work orders can't be built in full."
+      date_request_due:
+        returns: boolean
+        expression: "date_requested_at == null || days_between(date_requested_at, today()) >= 2"
+        meaning: "We haven't asked the supplier for a date in the last two days."
+      units_comparable:
+        returns: boolean
+        expression: "part.used_in.filter(b, b.is_current).all(b, b.unit_code == supply_option.unit_code)"
+        meaning: "This line is ordered in the same unit its part's current bills of materials use. If not, the shortfall mixes units and can't be trusted."
+      alternative_supply_options:
+        returns: list
+        of: SupplyOption
+        expression: "part.supply_options.filter(s, s.supplier != order.supplier && s.supplier.active)"
+        meaning: "Terms from other active suppliers for the same part."
+      lines_threatening_production:
+        over: set
+        returns: integer
+        expression: "count(records.filter(l, l.production_at_risk))"
+        meaning: "How many of these lines put production at risk. Group by order.supplier to see which suppliers cause it."
+        aliases: [threatening lines]
+    rules:
+      rejected_within_received:
+        kind: invariant
+        must: "rejected_qty <= received_qty"
+        meaning: "We can't reject more than arrived."
+      delivery_late:
+        kind: flag
+        when: "is_open && days_late > 0"
+        severity: medium
+        suggests: [ask_supplier_for_date]
+        meaning: "A problem: we expect these goods after their due date. It stays open until the goods are in or the expected date is back on time, even after someone has acted."
+        aliases: [late delivery]
+      threatens_production:
+        kind: flag
+        when: "production_at_risk"
+        severity: high
+        suggests: [ask_supplier_for_date, request_expedite]
+        meaning: "A problem: open work orders need more of this part than we'll have before these goods arrive, so production stops. It stays open until the shortage is really gone, even after someone has acted."
+        aliases: [production threat]
+      needs_new_date:
+        kind: flag
+        when: "production_at_risk && (supplier_date == null || supplier_date < today()) && date_request_due"
+        severity: medium
+        suggests: [ask_supplier_for_date]
+        meaning: "A task: this line threatens production, we hold no future date from the supplier, and nobody has asked in the last two days. It closes once someone asks."
+      units_differ:
+        kind: flag
+        when: "is_open && !units_comparable"
+        severity: low
+        meaning: "A problem: this line is ordered in a different unit from its part's bills of materials, or we hold no terms that name its unit, so its shortfall can be wrong. It stays open until the units agree."
+    actions:
+      ask_supplier_for_date:
+        meaning: "Send the supplier a message asking when these goods will arrive."
+        use_when: "The goods are late or threaten production, and we don't hold a date from the supplier that we still believe."
+        context:
+          - due_date
+          - expected_arrival
+          - days_late
+          - remaining_qty
+          - shortfall_before_arrival
+          - needed_by
+          - work_orders_at_risk
+          - supplier_date
+          - date_requested_at
+          - part.stock_on_hand
+          - order.supplier.name
+          - order.supplier.contacts.full_name
+        allowed_if: "is_open && date_request_due"
+        effects:
+          - call: supplier_comms.request_delivery_date
+            with:
+              supplier_account: order.supplier.account_number
+              order_number: order.order_number
+              part_number: part.product_number
+              open_quantity: remaining_qty
+              due_date: due_date
+        on_done:
+          - set: { date_requested_at: now() }
+        undo: irreversible
+      record_supplier_date:
+        meaning: "Record the delivery date the supplier gave us. Leave the date empty to clear it."
+        use_when: "The supplier has told us a new delivery date. Its reply is untrusted, so check that the date is really what the supplier said."
+        context: [due_date, supplier_date, date_requested_at, expected_arrival, needed_by]
+        params:
+          new_date:
+            type: date
+            required: false
+            meaning: "The date the supplier gave. Empty clears the recorded date."
+        allowed_if: "is_open && (params.new_date == null || params.new_date >= order.placed_on)"
+        effects:
+          - set: { supplier_date: params.new_date, supplier_date_recorded_at: now() }
+        undo:
+          action: record_supplier_date
+          with: { new_date: previous(supplier_date) }
+      request_expedite:
+        meaning: "Ask the supplier to speed this delivery up, offering to pay up to a budget."
+        use_when: "This line threatens production, a new date from the supplier won't solve it, and no other supplier can deliver in time."
+        context:
+          - expected_arrival
+          - needed_by
+          - remaining_qty
+          - shortfall_before_arrival
+          - line_value
+          - supplier_date
+          - work_orders_at_risk
+          - alternative_supply_options
+          - units_comparable
+          - supply_option.unit_code
+          - part.used_in.unit_code
+        params:
+          budget:
+            type: money
+            meaning: "The most we will pay for expediting. At most a tenth of the line's value, in the line's currency."
+        allowed_if: "production_at_risk && expedite_requested_at == null && params.budget <= line_value * 0.1"
+        effects:
+          - call: supplier_comms.request_expedite
+            with:
+              supplier_account: order.supplier.account_number
+              order_number: order.order_number
+              part_number: part.product_number
+              open_quantity: remaining_qty
+              needed_by: needed_by
+              budget: params.budget
+        on_done:
+          - set: { expedite_requested_at: now(), expedite_budget: params.budget }
+        undo: irreversible
+    security:
+      read: { level: internal, compartments: [procurement] }
+      actions:
+        ask_supplier_for_date:
+          run: { level: internal }
+          eyes: 0
+        record_supplier_date:
+          run: { level: internal }
+          eyes: { internal: 2, confidential: 0 }
+        request_expedite:
+          run: { level: internal }
+          eyes: 2
+      releases:
+        - to: supplier_comms
+          fields:
+            - order.supplier.account_number
+            - order.order_number
+            - part.product_number
+            - remaining_qty
+            - due_date
+            - needed_by
+            - params.budget
+    tests:
+      - question: "Which late deliveries threaten production right now?"
+        uses: [threatens_production, expected_arrival, work_orders_at_risk]
+      - question: "Which supplier puts the most production at risk?"
+        uses: [lines_threatening_production, order, PurchaseOrder.supplier]
+      - question: "How short of this part will we be before the goods arrive?"
+        uses: [shortfall_before_arrival, needed_before_arrival, arriving_sooner]
+      - question: "Ask the supplier when this line will arrive."
+        uses: [ask_supplier_for_date]
+      - question: "The supplier says the goods will come on the 14th. Note that."
+        uses: [record_supplier_date]
+      - question: "Can we pay to get this delivery sooner, or buy it elsewhere?"
+        uses: [request_expedite, alternative_supply_options]
+
+  Part:
+    meaning: "Something we buy, make or hold in stock, from a raw component to a finished product."
+    aliases: [product, component, material]
+    title: name
+    key_properties: [product_number, stock_on_hand, safety_stock_level]
+    properties:
+      name:
+        type: string
+        required: true
+        meaning: "The part's name."
+      product_number:
+        type: string
+        search: exact
+        required: true
+        meaning: "The ERP's number for this part."
+        aliases: [part number, SKU]
+      stock_on_hand:
+        type: integer
+        required: true
+        meaning: "How many we hold across all stock locations. Zero if the ERP lists no stock."
+        aliases: [inventory, on hand]
+      safety_stock_level:
+        type: integer
+        required: true
+        meaning: "The least we aim to keep in stock."
+    security:
+      read: { level: internal }
+
+  BomLine:
+    meaning: "One direct component of an assembly: how much of one part goes into one unit of another. It covers one level of the bill of materials."
+    aliases: [bill of materials line, BOM line]
+    title: label
+    key_properties: [per_assembly_qty, unit_code, is_current]
+    properties:
+      per_assembly_qty:
+        type: decimal
+        required: true
+        meaning: "How much of the component one assembly takes, in the unit named by unit_code."
+      unit_code:
+        type: string
+        required: true
+        meaning: "The unit of per_assembly_qty, such as EA or OZ. It varies by row and the ERP extract has no way to convert it."
+      start_date:
+        type: date
+        required: true
+        meaning: "The first day this line applies."
+      end_date:
+        type: date
+        meaning: "The last day this line applies. Empty if it still applies."
+    links:
+      assembly:
+        to: Part
+        cardinality: one
+        inverse: bom_lines
+        required: true
+        meaning: "The part being built."
+      component:
+        to: Part
+        cardinality: one
+        inverse: used_in
+        required: true
+        meaning: "The part that goes into it."
+    functions:
+      label:
+        returns: string
+        expression: "component.name + ' in ' + assembly.name"
+        meaning: "The component and assembly, to name this line."
+      is_current:
+        returns: boolean
+        expression: "source_missing != true && start_date <= today() && (end_date == null || end_date >= today())"
+        meaning: "This line applies today."
+    security:
+      read: { level: internal }
+
+  WorkOrder:
+    meaning: "An instruction to make a quantity of one part. It draws on that part's direct components."
+    aliases: [production order, job]
+    title: work_order_number
+    key_properties: [part_name, order_qty, start_date, due_date, is_open]
+    properties:
+      work_order_number:
+        type: string
+        search: exact
+        required: true
+        meaning: "The ERP's number for this work order."
+      order_qty:
+        type: integer
+        required: true
+        meaning: "How many to make."
+      start_date:
+        type: date
+        required: true
+        meaning: "The day production starts, and so the day the components are needed."
+      due_date:
+        type: date
+        required: true
+        meaning: "The day production must finish."
+      end_date:
+        type: date
+        meaning: "The day production finished. Empty while it's still open."
+    links:
+      part:
+        to: Part
+        cardinality: one
+        inverse: work_orders
+        required: true
+        meaning: "The part being made."
+    functions:
+      part_name:
+        returns: string
+        expression: "part.name"
+        meaning: "The name of the part being made."
+      is_open:
+        returns: boolean
+        expression: "source_missing != true && end_date == null"
+        meaning: "Production hasn't finished."
+      threatened_by:
+        returns: list
+        of: OrderLine
+        expression: >-
+          part.bom_lines.filter(b, b.is_current).component.order_lines
+          .filter(l, l.production_at_risk && l.work_orders_at_risk.exists(w, w == this))
+        meaning: "Open order lines whose goods arrive too late for this work order."
+    security:
+      read: { level: internal }
+    tests:
+      - question: "Is this work order at risk from a late delivery?"
+        uses: [threatened_by, OrderLine.expected_arrival, start_date]

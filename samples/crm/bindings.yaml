@@ -1,0 +1,99 @@
+language: "0.1"
+sources:
+  crm: { connector: salesforce, timezone: UTC }
+  billing: { connector: stripe, timezone: UTC }
+bindings:
+  # Salesforce holds a firm's email on its contacts, so this takes the first, in lower case.
+  - object_type: Customer
+    source: crm
+    query: |
+      SELECT a.*, c.email
+      FROM sobjects.Account a
+      LEFT JOIN (SELECT AccountId, min(lower(Email)) AS email FROM sobjects.Contact GROUP BY AccountId) c ON c.AccountId = a.Id
+    source_key: Id
+    priority: 1
+    columns:
+      name: Name
+      account_number: AccountNumber
+      email: email
+      phone: Phone
+      country: BillingCountry
+      industry: Industry
+      annual_revenue: { from: AnnualRevenue, currency: USD }
+      sales_id: Id
+      sales_account_number: AccountNumber
+
+  # Stripe keeps the shared account number in metadata, and counts money in cents. This only suits
+  # currencies with cents, so a zero-decimal one like JPY would need its own `sql`. A customer's currency
+  # stays empty until it has one, and so does the balance then.
+  - object_type: Customer
+    from: billing.v1.customers
+    source_key: id
+    priority: 2
+    columns:
+      name: name
+      account_number: { sql: "json_extract_string(src.metadata, '$.account_number')" }
+      email: { sql: "lower(src.email)" }
+      phone: phone
+      country: address_country
+      balance: { sql: "CASE WHEN src.currency IS NULL THEN NULL ELSE src.balance / 100.0 END", currency_from: currency }
+      billing_id: id
+
+  - object_type: Invoice
+    from: billing.v1.invoices
+    source_key: id
+    columns:
+      billing_id: id
+      number: number
+      status: status
+      disputed: { sql: "json_extract_string(src.metadata, '$.disputed') = 'true'" }
+      total: { sql: "src.total / 100.0", currency_from: currency }
+      due_on: due_date
+    links:
+      customer: { column: customer }
+
+  - object_type: Opportunity
+    from: crm.sobjects.Opportunity
+    source_key: Id
+    columns:
+      name: Name
+      stage: StageName
+      amount: { from: Amount, currency: USD }
+      close_on: CloseDate
+      closed: IsClosed
+    links:
+      customer: { column: AccountId }
+
+  # The golden record: the firms both systems hold, joined on the account number they share. Each column says which
+  # system its value comes from, and `row_keys` which row of each, so every value can say where it came from. It
+  # only runs when both systems are read, and otherwise keeps its last values. Sales' address is its first contact's, as
+  # for the customer, with that contact's id and whether mail to it bounced.
+  - object_type: GoldenCustomer
+    sources: [crm, billing]
+    query: |
+      SELECT a.AccountNumber AS account_number, a.Id AS account_id, c.id AS customer_id,
+             a.Name, a.Type, a.BillingCountry, a.Industry, c.email, c.balance, c.currency,
+             k.email AS sales_email, k.contact_id, k.bounced
+      FROM crm.sobjects.Account a
+      JOIN billing.v1.customers c ON json_extract_string(c.metadata, '$.account_number') = a.AccountNumber
+      LEFT JOIN (
+        SELECT AccountId, min(lower(Email)) AS email, arg_min(Id, lower(Email)) AS contact_id,
+               arg_min(EmailBouncedDate IS NOT NULL, lower(Email)) AS bounced
+        FROM crm.sobjects.Contact WHERE Email IS NOT NULL GROUP BY AccountId
+      ) k ON k.AccountId = a.Id
+    source_key: account_number
+    row_keys: { crm: account_id, billing: customer_id }
+    columns:
+      account_number: { from: account_number, source: crm }
+      name: { from: Name, source: crm }
+      segment: { from: Type, source: crm }
+      country: { from: BillingCountry, source: crm }
+      industry: { from: Industry, source: crm }
+      sales_email: { from: sales_email, source: crm }
+      sales_email_bounced: { sql: "coalesce(src.bounced, false)", source: crm }
+      sales_contact_id: { from: contact_id, source: crm }
+      billing_customer_id: { from: customer_id, source: billing }
+      billing_email: { sql: "lower(src.email)", source: billing }
+      balance: { sql: "CASE WHEN src.currency IS NULL THEN NULL ELSE src.balance / 100.0 END", currency_from: currency, source: billing }
+    links:
+      customer: { column: account_number, on: account_number }

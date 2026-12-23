@@ -1,0 +1,263 @@
+# Web delivery, an app for Sepia: the websites a firm builds and runs for its clients, each version shown to the client
+# as a preview before it goes live, and the retainers that pay for looking after them. No source fills them, so Sepia
+# keeps their records, and only their actions make and change them.
+#
+# Putting a version live happens on the service that hosts the sites, which Sepia calls through `delivery`, an outside
+# service set up in Build's Connect with its one address and a sealed token (connectors/delivery.yaml). The call only
+# leaves once a person has approved it in Decisions, and only for a version whose rights to every picture, font and
+# text the person running it has confirmed. That's the whole of going live: what a website is, the service never says
+# and Sepia doesn't know.
+#
+# It needs CRM: a website and a retainer are for one of CRM's clients. A website is as secret as its client, and its
+# versions as secret as it. What a retainer is worth is confidential.
+language: "0.2"
+object_types:
+  Website:
+    meaning: "A website we build or look after for a client, at its own address."
+    aliases: [site, web project]
+    title: name
+    key_properties: [address, state, live_version]
+    shows_first: { parts: [links, history] }
+    properties:
+      name: { type: string, required: true, search: semantic, meaning: "What the website is called." }
+      address: { type: string, search: exact, meaning: "Where the website lives, such as kessler-bau.de." }
+      state:
+        type: enum
+        required: true
+        values:
+          building: "Being made, and not live yet."
+          live: "Live at its address."
+          paused: "Taken down for now."
+        meaning: "Where the website is."
+      live_version: { type: string, meaning: "The version that's live now, by its tree hash." }
+    links:
+      client:
+        to: Client
+        cardinality: one
+        inverse: websites
+        meaning: "The client the website is for."
+    functions:
+      is_live:
+        returns: boolean
+        expression: "state == 'live'"
+        meaning: "The website is live at its address."
+      version_count:
+        returns: integer
+        expression: "count(versions)"
+        meaning: "How many versions of the website have been shown to the client."
+    actions:
+      new:
+        meaning: "Start keeping track of a website for a client."
+        use_when: "We've agreed to build or look after a client's website."
+        context: []
+        target: none
+        params:
+          name: { type: string, meaning: "What the website is called." }
+          address: { type: string, required: false, meaning: "Where the website lives, such as kessler-bau.de." }
+          client: { type: Client, meaning: "The client the website is for." }
+        effects:
+          - create: Website
+            set: { name: params.name, address: params.address, state: building }
+            link: { client: params.client }
+        undo: irreversible
+      edit:
+        meaning: "Change a website's name or address. What isn't given stays as it is."
+        use_when: "The website's name or address has changed."
+        context: [name, address, state]
+        params:
+          name: { type: string, required: false, meaning: "What the website is called." }
+          address: { type: string, required: false, meaning: "Where the website lives." }
+        effects:
+          - set:
+              name: "params.name != null ? params.name : name"
+              address: "params.address != null ? params.address : address"
+        undo: irreversible
+    security:
+      read: { level: internal }
+      raise:
+        - from: client
+      actions:
+        new: { run: { level: internal }, eyes: 0 }
+        edit: { run: { level: internal }, eyes: 0 }
+
+  PreviewVersion:
+    meaning: "One version of a website, uploaded to the hosting service and shown to the client by a link before it goes live."
+    aliases: [preview, version, draft site]
+    title: label
+    key_properties: [state, open_count, rights_confirmed]
+    properties:
+      label: { type: string, required: true, search: semantic, meaning: "What changed in this version, in a few words." }
+      preview_id: { type: string, search: exact, meaning: "The version's id on the hosting service." }
+      tree_hash: { type: string, search: exact, meaning: "The hash of every file in the version, so the version that goes live is exactly the one the client saw." }
+      share_link: { type: string, meaning: "The link the client opens the preview with." }
+      open_count: { type: integer, meaning: "How many times the client has opened the preview." }
+      state:
+        type: enum
+        required: true
+        values:
+          shared: "Shown to the client, who hasn't said yet."
+          approved: "The client said it's right."
+          live: "Put live."
+          superseded: "A later version replaced it before it went live."
+        meaning: "Where the version is."
+      rights_confirmed: { type: boolean, meaning: "Someone confirmed we may publish every picture, font and text in this version." }
+      live_at: { type: timestamp, meaning: "When the version went live." }
+      live_url: { type: string, meaning: "Where the hosting service says the version is live." }
+    links:
+      website:
+        to: Website
+        cardinality: one
+        inverse: versions
+        required: true
+        meaning: "The website this is a version of."
+    functions:
+      is_waiting:
+        returns: boolean
+        expression: "state == 'shared'"
+        meaning: "The client has the preview and hasn't said yet."
+      is_ready:
+        returns: boolean
+        expression: "state == 'approved' && live_at == null"
+        meaning: "The client approved the version, and it isn't live yet."
+    actions:
+      new:
+        meaning: "Keep track of a version uploaded to the hosting service and shared with the client."
+        use_when: "A new version of the website is on the hosting service, with a link to show the client."
+        context: []
+        target: none
+        params:
+          website: { type: Website, meaning: "The website this is a version of." }
+          label: { type: string, meaning: "What changed in this version, in a few words." }
+          preview_id: { type: string, meaning: "The version's id on the hosting service." }
+          tree_hash: { type: string, meaning: "The hash of every file in the version." }
+          share_link: { type: string, required: false, meaning: "The link the client opens the preview with." }
+        effects:
+          - create: PreviewVersion
+            set: { label: params.label, preview_id: params.preview_id, tree_hash: params.tree_hash, share_link: params.share_link, open_count: 0, state: shared }
+            link: { website: params.website }
+        undo: irreversible
+      opened:
+        meaning: "Count one more time the client opened the preview."
+        use_when: "The client opened the preview's link."
+        context: [open_count]
+        effects:
+          - set: { open_count: "open_count == null ? 1 : open_count + 1" }
+        undo: irreversible
+      approve:
+        meaning: "Note that the client said this version is right."
+        use_when: "The client agreed to the version, by mail, call or in person."
+        context: [label, open_count, website.name]
+        allowed_if: "state == 'shared'"
+        effects:
+          - set: { state: approved }
+        undo: irreversible
+      promote_live:
+        meaning: "Put this version live on the hosting service, at the website's address."
+        use_when: "The client approved the version, and we may publish everything in it."
+        context: [label, state, tree_hash, open_count, website.name, website.address, website.live_version]
+        params:
+          rights_confirmed:
+            type: boolean
+            meaning: "We may publish every picture, font and text in this version: they're ours, the client's, or licensed for it."
+        allowed_if: "params.rights_confirmed == true && state == 'approved' && live_at == null"
+        effects:
+          - call: delivery.promote
+            with:
+              preview_id: preview_id
+              tree_hash: tree_hash
+              address: website.address
+              rights_confirmed: params.rights_confirmed
+        on_done:
+          - set: { state: live, live_at: now(), rights_confirmed: params.rights_confirmed, live_url: result.url }
+        undo: irreversible
+    security:
+      read: { level: internal }
+      raise:
+        - from: website
+      # Going live sends the version's id, its tree hash and the site's address to the firm's own delivery service: what
+      # it carries is released to it here, and installing Web delivery is the change a person reviews for that.
+      releases:
+        - { to: delivery, fields: [preview_id, tree_hash, website.address, params.rights_confirmed] }
+      actions:
+        new: { run: { level: internal }, eyes: 0 }
+        opened: { run: { level: internal }, eyes: 0 }
+        approve: { run: { level: internal }, eyes: 0 }
+        # Going live is for a person to approve, whoever proposes it.
+        promote_live: { run: { level: internal }, eyes: 2 }
+
+  Retainer:
+    meaning: "A client's monthly agreement to pay us for looking after their website: hosting, care and small changes."
+    aliases: [care plan, maintenance contract]
+    title: name
+    key_properties: [state, monthly_fee, renews_on]
+    properties:
+      name: { type: string, required: true, search: semantic, meaning: "What the retainer covers, in a few words." }
+      monthly_fee: { type: money, meaning: "What the client pays each month." }
+      hours_included: { type: decimal, unit: hours, meaning: "The hours of work a month the fee includes." }
+      starts_on: { type: date, meaning: "When the retainer began." }
+      renews_on: { type: date, meaning: "When the retainer next renews, unless it's ended." }
+      state:
+        type: enum
+        required: true
+        values:
+          active: "Running and paid for."
+          paused: "Paused for now."
+          ended: "Ended for good."
+        meaning: "Where the retainer is."
+    links:
+      client:
+        to: Client
+        cardinality: one
+        inverse: retainers
+        meaning: "The client who pays the retainer."
+      website:
+        to: Website
+        cardinality: one
+        inverse: retainers
+        meaning: "The website the retainer looks after, if it's for one."
+    functions:
+      is_active:
+        returns: boolean
+        expression: "state == 'active'"
+        meaning: "The retainer is running."
+      total_monthly_fee:
+        over: set
+        returns: money
+        expression: "sum(records.map(r, r.monthly_fee))"
+        meaning: "What these retainers bring in a month, together."
+    actions:
+      new:
+        meaning: "Start keeping track of a client's retainer."
+        use_when: "A client agreed to pay us monthly for looking after their website."
+        context: []
+        target: none
+        params:
+          name: { type: string, meaning: "What the retainer covers." }
+          client: { type: Client, meaning: "The client who pays the retainer." }
+          website: { type: Website, required: false, meaning: "The website the retainer looks after." }
+          monthly_fee: { type: money, required: false, meaning: "What the client pays each month." }
+          hours_included: { type: decimal, required: false, meaning: "The hours of work a month the fee includes." }
+          starts_on: { type: date, required: false, meaning: "When the retainer began." }
+        effects:
+          - create: Retainer
+            set: { name: params.name, monthly_fee: params.monthly_fee, hours_included: params.hours_included, starts_on: params.starts_on, state: active }
+            link: { client: params.client, website: params.website }
+        undo: irreversible
+      set_state:
+        meaning: "Pause, restart or end a retainer."
+        use_when: "The client paused, restarted or ended the retainer."
+        context: [state, monthly_fee]
+        params:
+          state: { type: enum, values: [active, paused, ended], meaning: "Where the retainer is now." }
+        effects:
+          - set: { state: params.state }
+        undo: irreversible
+    security:
+      read: { level: internal }
+      raise:
+        - from: client
+      properties:
+        monthly_fee: { level: confidential }
+      actions:
+        new: { run: { level: internal }, eyes: 0 }
+        set_state: { run: { level: internal }, eyes: 0 }

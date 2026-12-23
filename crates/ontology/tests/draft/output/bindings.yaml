@@ -1,0 +1,121 @@
+language: "0.1"
+sources:
+  erp: { connector: postgres, timezone: UTC }
+bindings:
+  - object_type: Supplier
+    from: erp.Purchasing.Vendor
+    source_key: BusinessEntityID
+    columns:
+      name: Name
+      account_number: AccountNumber
+      preferred: PreferredVendorStatus
+      active: ActiveFlag
+
+  # Only contacts of suppliers. The table also holds contacts of other business entities,
+  # and those would leave the required supplier link empty.
+  - object_type: SupplierContact
+    source: erp
+    query: |
+      SELECT c.BusinessEntityID, c.PersonID, c.ContactTypeID,
+             p.FirstName || ' ' || p.LastName AS FullName
+      FROM Person.BusinessEntityContact c
+      JOIN Person.Person p ON p.BusinessEntityID = c.PersonID
+      JOIN Purchasing.Vendor v ON v.BusinessEntityID = c.BusinessEntityID
+    source_key: [BusinessEntityID, PersonID, ContactTypeID]
+    columns:
+      full_name: FullName
+      contact_type_code: ContactTypeID
+    links:
+      supplier: { column: BusinessEntityID }
+
+  - object_type: SupplyOption
+    from: erp.Purchasing.ProductVendor
+    source_key: [ProductID, BusinessEntityID]
+    columns:
+      average_lead_time_days: AverageLeadTime
+      standard_price: { from: StandardPrice, currency: USD }
+      unit_code: UnitMeasureCode
+      last_receipt_date: LastReceiptDate
+    links:
+      supplier: { column: BusinessEntityID }
+      part: { column: ProductID }
+
+  - object_type: PurchaseOrder
+    from: erp.Purchasing.PurchaseOrderHeader
+    source_key: PurchaseOrderID
+    columns:
+      order_number: { sql: "CAST(PurchaseOrderID AS VARCHAR)" }
+      placed_on: OrderDate
+      ship_date: ShipDate
+      status:
+        from: Status
+        map: { 1: pending, 2: approved, 3: rejected, 4: complete }
+    links:
+      supplier: { column: VendorID }
+
+  # The join brings in VendorID so the line can link to its supplier's terms for this part.
+  # supplier_date, supplier_date_recorded_at, date_requested_at, expedite_requested_at and
+  # expedite_budget have no binding, so Sepia owns them.
+  - object_type: OrderLine
+    source: erp
+    query: |
+      SELECT d.*, h.VendorID
+      FROM Purchasing.PurchaseOrderDetail d
+      JOIN Purchasing.PurchaseOrderHeader h USING (PurchaseOrderID)
+    source_key: PurchaseOrderDetailID
+    columns:
+      due_date: DueDate
+      order_qty: OrderQty
+      unit_price: { from: UnitPrice, currency: USD }
+      received_qty: ReceivedQty
+      rejected_qty: RejectedQty
+    links:
+      order: { column: PurchaseOrderID }
+      part: { column: ProductID }
+      supply_option: { columns: [ProductID, VendorID] }
+
+  # Stock is summed across locations, because the goal needs one number per part.
+  - object_type: Part
+    source: erp
+    query: |
+      SELECT p.ProductID, p.Name, p.ProductNumber, p.SafetyStockLevel,
+             COALESCE(i.Quantity, 0) AS StockOnHand
+      FROM Production.Product p
+      LEFT JOIN (
+        SELECT ProductID, SUM(Quantity) AS Quantity
+        FROM Production.ProductInventory
+        GROUP BY ProductID
+      ) i ON i.ProductID = p.ProductID
+    source_key: ProductID
+    columns:
+      name: Name
+      product_number: ProductNumber
+      stock_on_hand: StockOnHand
+      safety_stock_level: SafetyStockLevel
+
+  # Rows with no assembly name a top-level product, not a component of anything.
+  # Nothing links to these rows, so dropping them is safe.
+  - object_type: BomLine
+    from: erp.Production.BillOfMaterials
+    where: "ProductAssemblyID IS NOT NULL"
+    source_key: BillOfMaterialsID
+    columns:
+      per_assembly_qty: PerAssemblyQty
+      unit_code: UnitMeasureCode
+      start_date: StartDate
+      end_date: EndDate
+    links:
+      assembly: { column: ProductAssemblyID }
+      component: { column: ComponentID }
+
+  - object_type: WorkOrder
+    from: erp.Production.WorkOrder
+    source_key: WorkOrderID
+    columns:
+      work_order_number: { sql: "CAST(WorkOrderID AS VARCHAR)" }
+      order_qty: OrderQty
+      start_date: StartDate
+      due_date: DueDate
+      end_date: EndDate
+    links:
+      part: { column: ProductID }

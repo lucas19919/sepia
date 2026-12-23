@@ -1,0 +1,84 @@
+{
+  "onboarding": "firm",
+  "goal": "Find our shipments that touched a sanctioned vessel, or a vessel owned or managed by a sanctioned company or person, directly or through a ship-to-ship transfer, in the last 12 months.",
+  "published_by": "reviewer",
+  "version": "97b7c69da46fa8b5",
+  "reviewed": [
+    {
+      "part": "shared",
+      "by": "reviewer",
+      "hash": "c43039c55b5ac7735e428094a96e52eb6ea31f6de1b76b9d2d88b356a05784a2",
+      "carried_from": null
+    },
+    {
+      "part": "Shipment",
+      "by": "reviewer",
+      "hash": "3b4c1e3df7e9526e63bb7b7bbbf2d316fd54d377eeab015b2cd8e4663b6f8c48",
+      "carried_from": null
+    },
+    {
+      "part": "Vessel",
+      "by": "reviewer",
+      "hash": "1ed4e1108c6566ce8396c95e6468e1d404b98eec04de71ddc5afeb89eb4047e5",
+      "carried_from": null
+    },
+    {
+      "part": "Company",
+      "by": "reviewer",
+      "hash": "7ddcb30659ebd4b8d20fdf6922ef2dfd6de7d451204669d05808f451645b22a5",
+      "carried_from": null
+    },
+    {
+      "part": "Shareholding",
+      "by": "reviewer",
+      "hash": "b2fa48406d0b3a3867cbb07eaccbf7628848b4edb2a7ce53840f8e8d25346a74",
+      "carried_from": null
+    },
+    {
+      "part": "Person",
+      "by": "reviewer",
+      "hash": "67771f325bde9185527172232952ea77433c9b8744779fdf1b3c9b3247cec561",
+      "carried_from": null
+    },
+    {
+      "part": "PersonalStake",
+      "by": "reviewer",
+      "hash": "e92cf76524c5132ee41bfaf262af5241531b028f91febbbc61cbbfb77e9ee9e4",
+      "carried_from": null
+    },
+    {
+      "part": "ShipToShipTransfer",
+      "by": "reviewer",
+      "hash": "357b1681ccebea8b6390ac7c5b564ab8cd00eb753b4017572ee3af4a09897485",
+      "carried_from": null
+    },
+    {
+      "part": "SanctionsEntry",
+      "by": "reviewer",
+      "hash": "6401bca2bf84c40d4176d9126792f76f055f088509f45ae25d0fa5ef8fb6eb5b",
+      "carried_from": null
+    }
+  ],
+  "not_reviewed_so_raised_to_the_top": [],
+  "summary": "Eight types around one question: which of our shipments touched sanctions in the last 12 months. Shipment is a booking (bkg_hdr) on a Vessel (vsl_mst). Each vessel links to its registered owner, manager and operator, all Companies. Shareholding (cmp_own) says which company holds which, and PersonalStake (ubo_reg) which Person holds which company. ShipToShipTransfer (sts_evt) joins two vessels by IMO. SanctionsEntry is today's list (os_tgt_smpl). Entries are matched to our records only by identifier, inside the binding's SQL: a vessel's IMO, a company's registration number, a person's passport number, and, for a vessel entry with no IMO, an exact current or former name. A shipment is a hit, and raises a high flag, when it loaded in the last 12 months, wasn't cancelled, and its vessel is listed or owned, managed or operated by an exposed company, or met an exposed vessel at sea during the voyage. The trial found 11 such shipments. Two things it can't do: match misspelt or transliterated names, which needs a person, and follow ownership further than three companies up, because the language can only follow as many levels as it names. Port calls, AIS gaps, crew, the old list copy, backups, logs and config are left out. Passport numbers, birth dates, emails and phones aren't brought in.",
+  "guesses": [
+    "bkg_hdr is our own shipments, one row per cargo booking, and bl_dt is the bill of lading date, when the cargo loaded.",
+    "Booking status F is fixed but not loaded, L is loaded and at sea, D is discharged, and X is cancelled; I read this from which statuses have a bill of lading date and a discharge date.",
+    "A cancelled booking never counts, even if it has a bill of lading date.",
+    "'The last 12 months' is measured on the bill of lading date, as 365 days back from today.",
+    "A shipment touched a vessel through a ship-to-ship transfer only if the transfer happened between loading and discharge, or today if it's still at sea. A transfer by the same vessel before loading doesn't count.",
+    "Owned means a current stake of 50% or more at every step, as in the OFAC 50% rule. Smaller stakes, and stakes that ended (vld_to set), don't count.",
+    "Ownership is followed at most three companies up from the vessel's owner, manager or operator, plus a person's stake at each step. A longer chain is missed.",
+    "Operator (opr_cd) counts as managing the vessel, as well as the manager (mgr_cd).",
+    "os_tgt_smpl is today's sanctions list, and os_tgt_smpl_bak_2024 is an old copy that shouldn't be used. A vessel only on the old copy isn't sanctioned.",
+    "The listing date is the date in the sanctions text ('listed YYYY-MM-DD'). A shipment counts against today's list, even if the listing came after it.",
+    "Names on the list are only matched for vessels with no IMO, and only exactly, against the current and former names in vsl_nm_hist. Misspelt or transliterated names, and company and person names, aren't matched at all.",
+    "prs_mst.pp_no is a passport number, compared with the list's identifiers inside the binding and not brought in. The profiler didn't mark it sensitive, but it is.",
+    "cpty_cd on a booking is the charterer or the cargo's buyer. It's linked, but a listed counterparty doesn't make a hit, because the goal asks about vessels.",
+    "An STS counterpart that isn't in our vessel master is still matched to the list by its IMO.",
+    "People's names and stakes are behind confidential and the screening compartment, so only screening staff see which person made a hit."
+  ],
+  "drafted_with_values": true,
+  "started_from": null,
+  "kind": "new"
+}

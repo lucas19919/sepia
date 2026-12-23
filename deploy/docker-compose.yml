@@ -1,0 +1,91 @@
+# Local development: Sepia's store, and a sample ERP to read from. These passwords are for this machine only.
+name: sepia-core
+
+services:
+  store:
+    image: pgvector/pgvector:pg17
+    # Several checkouts run their tests against this one store at once, and each test makes a database of its own with
+    # every type's tables in it, so it needs more room for locks and connections than Postgres starts with.
+    command: ["postgres", "-c", "max_locks_per_transaction=512", "-c", "max_connections=300"]
+    environment:
+      POSTGRES_USER: sepia
+      POSTGRES_PASSWORD: sepia-dev
+      POSTGRES_DB: sepia
+    ports:
+      - "127.0.0.1:55440:5432"
+    volumes:
+      - store:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sepia"]
+      interval: 2s
+      retries: 30
+
+  # Only for tests: every test and the browser tests' samples make their throwaway databases here, never in `store`,
+  # which keeps the dev data and stays durable. It skips the waits that make writes safe from a crash, which makes
+  # making and dropping databases fast, so a crash may lose or corrupt what it holds. Nothing here is worth keeping:
+  # if it won't start or a test finds it broken, recreate it with
+  # `docker compose -p sepia-core rm -sf test-store && docker volume rm sepia-core_test-store` and then
+  # `docker compose -p sepia-core up -d test-store`, all from deploy/.
+  test-store:
+    image: pgvector/pgvector:pg17
+    command: ["postgres", "-c", "max_locks_per_transaction=512", "-c", "max_connections=300", "-c", "fsync=off", "-c", "synchronous_commit=off", "-c", "full_page_writes=off"]
+    environment:
+      POSTGRES_USER: sepia
+      POSTGRES_PASSWORD: sepia-dev
+      POSTGRES_DB: postgres
+    ports:
+      - "127.0.0.1:55442:5432"
+    volumes:
+      - test-store:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sepia -d postgres"]
+      interval: 2s
+      retries: 30
+
+  sample-erp:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: erp
+      POSTGRES_PASSWORD: erp-dev
+      POSTGRES_DB: adventureworks
+    ports:
+      - "127.0.0.1:55441:5432"
+    volumes:
+      - sample-erp:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U erp -d adventureworks"]
+      interval: 2s
+      retries: 30
+
+  # Only for the MySQL and SQL Server connectors' tests, and only when named:
+  # `docker compose -p sepia-core --profile connectors up -d test-mysql test-mssql`, from deploy/. Their passwords are
+  # made up for the tests. Each test makes a database of its own and drops it. Without them, those tests skip.
+  # Both take TLS only, with the certificate each makes for itself.
+  test-mysql:
+    image: mysql:8.4
+    profiles: ["connectors"]
+    command: ["--require-secure-transport=ON"]
+    environment:
+      MYSQL_ROOT_PASSWORD: mysql-test-only
+    ports:
+      - "127.0.0.1:55443:3306"
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -uroot -pmysql-test-only --silent"]
+      interval: 2s
+      retries: 60
+
+  test-mssql:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    profiles: ["connectors"]
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_SA_PASSWORD: Mssql-test-only-1
+      MSSQL_MEMORY_LIMIT_MB: "2048"
+      MSSQL_PID: Developer
+    ports:
+      - "127.0.0.1:55444:1433"
+
+volumes:
+  store:
+  test-store:
+  sample-erp:

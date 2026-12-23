@@ -1,0 +1,20 @@
+{#- The accountant's export: a DATEV booking batch (EXTF, format 700, category 21) of the invoices and credit notes
+    finalized in a period, one booking each, from the frozen record. An invoice is booked to the client's receivables
+    (S), a credit note back (H). The revenue account is SKR03's: 8400 at 19 %, 8300 at 7 %, and 8195 for a small business
+    under § 19 UStG. Change them here if the firm's accountant uses others. `records` are the records, `firm` the
+    firm's profile, `period` the dates the export covers. -#}
+{% set ku = firm.small_business %}
+"EXTF";700;21;"Buchungsstapel";13;{{ created|replace('-', '')|replace(':', '')|replace('T', '')|replace('Z', '') }}000;;"SE";"";"";{{ firm.datev_consultant or '' }};{{ firm.datev_client or '' }};{{ period.from[:4] }}0101;4;{{ period.from|ymd }};{{ period.to|ymd }};"Sepia";"";1;0;0;"EUR";;"";;;"";;;"";"";""
+Umsatz (ohne Soll/Haben-Kz);Soll/Haben-Kennzeichen;WKZ Umsatz;Kurs;Basis-Umsatz;WKZ Basis-Umsatz;Konto;Gegenkonto (ohne BU-Schlüssel);BU-Schlüssel;Belegdatum;Belegfeld 1;Belegfeld 2;Skonto;Buchungstext
+{% for doc in records|sort(attribute='number') %}
+{% set credit = doc.kind == 'credit_note' %}
+{% set source = doc.corrects.lines if credit else doc.lines %}
+{% set ns = namespace(gross=dec(0), rate=dec(0)) %}
+{% for l in source or [] %}
+{% set rate = dec(0) if ku else (l.tax_rate|dec if l.tax_rate is not none else firm.default_tax_rate|dec) %}
+{% set net = (l.unit_price|dec * l.quantity|dec)|amount|dec %}
+{% set ns.gross = ns.gross + net + (net * rate / 100)|amount|dec %}
+{% set ns.rate = rate %}
+{% endfor %}
+{{ ns.gross|amount|replace('.', ',') }};"{{ 'H' if credit else 'S' }}";"EUR";;;;10000;{{ '8195' if ku else ('8300' if ns.rate == 7 else '8400') }};;{{ doc.issued_on|ddmm }};{{ doc.number|csv }};{{ (doc.corrects.number or '')|csv }};;{{ (doc.client.name ~ ' ' ~ doc.name)[:60]|csv }}
+{% endfor %}

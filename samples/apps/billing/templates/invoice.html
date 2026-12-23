@@ -1,0 +1,72 @@
+{#- An invoice or a credit note, as the client reads it. `doc` is the record as it was frozen, with its client and lines;
+    `firm` is the firm's profile from Settings. A credit note cancels the whole of the invoice it corrects, so it lists
+    that invoice's lines. A small business under § 19 UStG charges no VAT and says so. -#}
+{% set ku = firm.small_business %}
+{% set credit = doc.kind == 'credit_note' %}
+{% set source = doc.corrects.lines if credit else doc.lines %}
+{% set units = {'hour': 'Std.', 'day': 'Tage', 'piece': 'Stk.', 'month': 'Monate', 'flat': 'pauschal'} %}
+{% set ns = namespace(rows=[], net=dec(0)) %}
+{% for l in (source or [])|sort(attribute='position') %}
+  {% set rate = dec(0) if ku else (l.tax_rate|dec if l.tax_rate is not none else firm.default_tax_rate|dec) %}
+  {% set net = (l.unit_price|dec * l.quantity|dec)|amount|dec %}
+  {% set ns.rows = ns.rows + [{'name': l.name, 'quantity': l.quantity, 'unit': l.unit, 'price': l.unit_price|dec, 'net': net, 'rate': rate}] %}
+  {% set ns.net = ns.net + net %}
+{% endfor %}
+{% set tax = namespace(total=dec(0)) %}
+{% for rate, group in ns.rows|groupby('rate') %}
+  {% set tax.total = tax.total + ((group|sum(attribute='net')) * rate / 100)|amount|dec %}
+{% endfor %}
+{% set currency = (source[0].unit_price.currency if source else 'EUR') or 'EUR' %}
+<html><body>
+<table class="plain">
+  <tr>
+    <td width="58%">
+      <p class="small muted">{{ firm.legal_name }} · {{ firm.street }} · {{ firm.postcode }} {{ firm.city }}</p>
+      <p>{{ doc.client.name }}<br/>{{ doc.client.street }}<br/>{{ doc.client.postcode }} {{ doc.client.city }}{% if doc.client.country|country_code('DE') != 'DE' %}<br/>{{ doc.client.country }}{% endif %}</p>
+    </td>
+    <td width="42%">
+      <img src="firm:logo" class="right" width="110"/>
+      <p class="right small">
+        {% if credit %}Korrektur-Nr.{% else %}Rechnungsnr.{% endif %}: <b>{{ doc.number }}</b><br/>
+        Datum: {{ doc.issued_on|de_date }}<br/>
+        Leistungsdatum: {{ doc.delivered_on|de_date }}<br/>
+        {% if doc.client.vat_id %}USt-IdNr. Empfänger: {{ doc.client.vat_id }}<br/>{% endif %}
+      </p>
+    </td>
+  </tr>
+</table>
+<div class="spacer"></div>
+{% if credit %}
+<h1>Rechnungskorrektur (Storno) {{ doc.number }}</h1>
+<p>Hiermit stornieren wir die Rechnung <b>{{ doc.corrects.number }}</b> vom {{ doc.corrects.issued_on|de_date }} vollständig.</p>
+{% else %}
+<h1>Rechnung {{ doc.number }}</h1>
+<p>{{ doc.name }}</p>
+{% endif %}
+<table class="lines">
+  <tr><th width="8%">Pos.</th><th width="39%">Leistung</th><th width="9%" class="num">Menge</th><th width="12%">Einheit</th><th width="16%" class="num">Einzelpreis</th><th width="16%" class="num">Betrag</th></tr>
+  {% for r in ns.rows %}
+  <tr><td>{{ loop.index }}</td><td>{{ r.name }}</td><td class="num">{{ r.quantity|quantity|replace('.', ',') }}</td><td>{{ units[r.unit] or '' }}</td><td class="num">{{ r.price|de_money(currency) }}</td><td class="num">{{ r.net|de_money(currency) }}</td></tr>
+  {% endfor %}
+  {% if ku %}
+  <tr class="total"><td></td><td>Gesamtbetrag</td><td></td><td></td><td></td><td class="num">{{ ns.net|de_money(currency) }}</td></tr>
+  {% else %}
+  <tr class="total"><td></td><td>Summe netto</td><td></td><td></td><td></td><td class="num">{{ ns.net|de_money(currency) }}</td></tr>
+  {% for rate, group in ns.rows|groupby('rate') %}
+  <tr><td></td><td>zzgl. {{ rate|quantity|replace('.', ',') }} % USt auf {{ (group|sum(attribute='net'))|de_money(currency) }}</td><td></td><td></td><td></td><td class="num">{{ ((group|sum(attribute='net')) * rate / 100)|de_money(currency) }}</td></tr>
+  {% endfor %}
+  <tr class="total"><td></td><td>Gesamtbetrag</td><td></td><td></td><td></td><td class="num">{{ (ns.net + tax.total)|de_money(currency) }}</td></tr>
+  {% endif %}
+</table>
+{% if ku %}
+<p class="small">Gemäß § 19 UStG wird keine Umsatzsteuer berechnet.</p>
+{% endif %}
+{% if credit %}
+<p>Der Betrag von {{ (ns.net + tax.total)|de_money(currency) }} wird mit offenen Forderungen verrechnet oder Ihnen erstattet.</p>
+{% else %}
+<p>Bitte überweisen Sie den Betrag von <b>{{ (ns.net + tax.total)|de_money(currency) }}</b> bis zum <b>{{ doc.due_on|de_date }}</b> unter Angabe der Rechnungsnummer auf das unten genannte Konto.</p>
+{% endif %}
+{% if doc.notes %}<p>{{ doc.notes }}</p>{% endif %}
+<p>Vielen Dank für die Zusammenarbeit.</p>
+<footer>{{ firm.legal_name }} · {{ firm.street }} · {{ firm.postcode }} {{ firm.city }}{% if firm.email %} · {{ firm.email }}{% endif %}{% if firm.website %} · {{ firm.website }}{% endif %}<br/>{% if firm.tax_number %}Steuernummer {{ firm.tax_number }}{% endif %}{% if firm.vat_id %} · USt-IdNr. {{ firm.vat_id }}{% endif %}{% if firm.iban %}{% if firm.bank_name %} · {{ firm.bank_name }}{% endif %} · IBAN {{ firm.iban }}{% endif %}{% if firm.bic %} · BIC {{ firm.bic }}{% endif %}</footer>
+</body></html>

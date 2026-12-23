@@ -1,0 +1,166 @@
+// How names from the model read on screen, and how dates, times, numbers and money read in the reader's locale. The
+// model's names are snake_case and PascalCase, and people see words, which stay as the model wrote them in any
+// language. Anything machine-read, such as a CSV export, keeps a fixed format and never comes through here.
+
+import type { Member, TypeInfo } from "./api";
+import { language, locale, t } from "./i18n";
+
+function sentence(words: string): string {
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+// What people read for names that came from a file in another script: `imya` is read "Имя", as its header has it.
+// The catalog says them, once for the whole app, so a name reads the same wherever it's shown.
+const saidNames = new Map<string, string>();
+const saidTypes = new Map<string, string>();
+
+/** Takes what the catalog says its names are read as. The last catalog is the one that counts. */
+export function learnNames(types: Pick<TypeInfo, "name" | "label" | "members">[]) {
+  saidNames.clear();
+  saidTypes.clear();
+  for (const type of types) {
+    if (type.label) saidTypes.set(type.name, type.label);
+    for (const member of type.members) {
+      for (const [value, words] of Object.entries(member.value_labels ?? {})) if (!saidNames.has(value)) saidNames.set(value, words);
+    }
+  }
+  // A field's own words win over a value's that's spelled the same.
+  for (const type of types) for (const member of type.members) if (member.label) saidNames.set(member.name, member.label);
+}
+
+/** `payment_terms_days`, in days, reads as "Payment terms", because the value already says days. */
+export function label(name: string, unit?: string): string {
+  const said = saidNames.get(name);
+  if (said) return sentence(said);
+  let words = name.replace(/_/g, " ").trim();
+  if (unit && words.endsWith(` ${unit}`)) {
+    words = words.slice(0, -unit.length - 1);
+  }
+  return sentence(words);
+}
+
+/** A level as people read it: `internal` is "Internal". */
+export const levelName = (level?: string | null): string => sentence(level ?? "");
+
+/** A clearance as people read it: its level, then its compartments. */
+export const clearanceName = (level: string, compartments: string[]): string => [levelName(level), ...compartments].join(", ");
+
+/** The id a person knows a record by, or nothing for one Sepia made up itself, such as `sepia:1-0`. */
+export const knownId = (id: string): string => (id.startsWith("sepia:") ? "" : id);
+
+/** `SalesOrder` reads as "Sales order". */
+export function typeLabel(name: string): string {
+  const said = saidTypes.get(name);
+  if (said) return sentence(said);
+  return sentence(name.replace(/([a-z0-9])([A-Z])/g, "$1 $2").toLowerCase());
+}
+
+export function typePlural(name: string): string {
+  const one = typeLabel(name);
+  // English endings are for words in Latin letters: a name in another script, or with its accents, stays as it is.
+  if (/[^\x00-\x7F]/.test(one)) return one;
+  if (/(s|x|ch|sh)$/.test(one)) return `${one}es`;
+  if (/[^aeiou]y$/.test(one)) return `${one.slice(0, -1)}ies`;
+  return `${one}s`;
+}
+
+export function memberOf(type: TypeInfo | undefined, name: string): Member | undefined {
+  return type?.members.find((m) => m.name === name);
+}
+
+/** A record's address, as `Type/id`. */
+export function recordPath(object: string): string {
+  const slash = object.indexOf("/");
+  return `/explore/${object.slice(0, slash)}/${encodeURIComponent(object.slice(slash + 1))}`;
+}
+
+/** A record's dossier, as it stood at a time when one is given, such as when an agent read it. */
+export function asOfPath(object: string, at?: string | null): string {
+  return at ? `${recordPath(object)}?as_of=${encodeURIComponent(at)}` : recordPath(object);
+}
+
+type Formats = { numbers: Intl.NumberFormat; amounts: Intl.NumberFormat; dates: Intl.DateTimeFormat; times: Intl.DateTimeFormat; ago: Intl.RelativeTimeFormat };
+
+// Each locale's formats are made once, the first time they're needed.
+const formats = new Map<string, Formats>();
+
+function formatsFor(at: string): Formats {
+  let f = formats.get(at);
+  if (!f) {
+    f = {
+      numbers: new Intl.NumberFormat(at, { maximumFractionDigits: 2 }),
+      amounts: new Intl.NumberFormat(at, { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
+      dates: new Intl.DateTimeFormat(at, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }),
+      times: new Intl.DateTimeFormat(at, { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "UTC" }),
+      ago: new Intl.RelativeTimeFormat(at, { numeric: "always" }),
+    };
+    formats.set(at, f);
+  }
+  return f;
+}
+
+/** A number in the reader's locale, with at most two decimals: "1,234.5" in English, "1.234,5" in German. */
+export function formatNumber(value: number): string {
+  return formatsFor(locale()).numbers.format(value);
+}
+
+/** An amount with its currency after it, as both locales write a code: "1,234.00 EUR", or "1.234,00 EUR". */
+export function formatAmount(amount: number | string, currency: string): string {
+  return `${formatsFor(locale()).amounts.format(Number(amount))} ${currency}`;
+}
+
+/** A date, or a date and time, in the reader's locale: "2 Nov 2026", or "2. Nov. 2026" in German. */
+export function formatDate(value: string): string {
+  const f = formatsFor(locale());
+  return /^\d{4}-\d{2}-\d{2}$/.test(value) ? f.dates.format(new Date(`${value}T00:00:00Z`)) : f.times.format(new Date(value));
+}
+
+/** A time as the store writes it, such as `2026-11-02 15:11:20.12+00`. */
+export function formatStamp(at: string): string {
+  return formatDate(at.replace(" ", "T").replace(/\+00$/, "Z"));
+}
+
+/** Other dates and times in the reader's locale, with options of their own, such as a weekday or only the hour. */
+export function formatWhen(at: Date, options: Intl.DateTimeFormatOptions): string {
+  return new Intl.DateTimeFormat(locale(), options).format(at);
+}
+
+/** Lowercase for the app's own words in the reader's language. German nouns keep their capital, so they're left. */
+export function lower(words: string): string {
+  return language() === "de" ? words : words.toLowerCase();
+}
+
+export function isDateLike(value: string): boolean {
+  return /^\d{4}-\d{2}-\d{2}([T ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?)?$/.test(value);
+}
+
+export function isRecordRef(value: unknown): boolean {
+  return typeof value === "string" && /^[A-Z][A-Za-z0-9]*\/.+/.test(value);
+}
+
+/** How long ago a time was, in the largest whole unit: "just now", "4 minutes ago", "3 hours ago", "2 days ago". */
+export function ago(at: string, now: number = Date.now()): string {
+  const then = new Date(at.replace(" ", "T").replace(/\+00$/, "Z")).getTime();
+  const minutes = Math.floor((now - then) / 60000);
+  if (minutes < 1) return t("just now");
+  const say = formatsFor(locale()).ago;
+  if (minutes < 60) return say.format(-minutes, "minute");
+  if (minutes < 60 * 24) return say.format(-Math.floor(minutes / 60), "hour");
+  return say.format(-Math.floor(minutes / (60 * 24)), "day");
+}
+
+/** Which of a noun's two forms a count takes, by the plural rules of the reader's language: "1 spreadsheet",
+ * "2 spreadsheets", and in German "1 Tabelle", "2 Tabellen". */
+export function pluralForm(n: number, one: string, many = `${one}s`): string {
+  const at = locale();
+  let rules = PLURAL_RULES.get(at);
+  if (!rules) PLURAL_RULES.set(at, (rules = new Intl.PluralRules(at)));
+  return rules.select(n) === "one" ? one : many;
+}
+const PLURAL_RULES = new Map<string, Intl.PluralRules>();
+
+/** A count with its noun: "1 record", "3 records". The noun is given in the reader's language, through `t()` for the
+ * app's own words, or as the model wrote it. */
+export function plural(n: number, one: string, many = `${one}s`): string {
+  return `${formatNumber(n)} ${pluralForm(n, one, many)}`;
+}

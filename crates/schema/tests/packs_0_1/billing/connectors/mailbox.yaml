@@ -1,0 +1,31 @@
+# The firm's own mailbox, which Email reads and replies through (IMAP/SMTP, JMAP/Stalwart, Gmail, or Microsoft 365).
+# Sepia is never the mail server: the firm's stays where it is. Its login comes from SEPIA_SOURCE_MAILBOX_DSN where
+# Sepia runs, or is sealed once in Build -> Sources. Nothing in this file is a login.
+connector: mail
+type: mail
+# A reply or composed email leaves the firm, and a thread can be raised as far as confidential by the client it's with.
+security: { level: confidential }
+operations:
+  # Compose and send a new email starting a thread.
+  compose:
+    params:
+      to: { type: string }
+      subject: { type: string }
+      text: { type: text }
+      # True to send the record's finalized document with it, such as an invoice's PDF. The outbox worker puts
+      # the document's file on the message as it's sent, and only if the document isn't above this system's level.
+      attach_finalized: { type: boolean, required: false }
+    returns:
+      message_id: { type: string }
+    idempotent: false
+  # A reply in a thread: `to` is whoever last wrote, `subject` the thread's (it goes as "Re: ..."), `text` what a
+  # person approved, and `in_reply_to` the id of the message it answers, so their mail program keeps it in the thread.
+  reply:
+    params:
+      to: { type: string }
+      subject: { type: string }
+      text: { type: text }
+      in_reply_to: { type: string, required: false }
+    returns:
+      message_id: { type: string }
+    idempotent: false

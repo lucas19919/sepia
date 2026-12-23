@@ -1,0 +1,25 @@
+{#- The protocol page added to a contract once its client signed it through its link (P21): who signed, when, how they
+    confirmed it, and the SHA-256 of the document exactly as they were shown it. `doc` is the record as it was frozen;
+    `signature` is what Sepia recorded; `firm` is the firm's profile from Settings. -#}
+{% set said = {'made': 'Link erstellt', 'sent': 'Link per E-Mail verschickt', 'opened': 'Link geöffnet', 'code_sent': 'Code verschickt', 'wrong_code': 'Falscher Code eingegeben', 'confirmed': 'Code bestätigt', 'signed': 'Unterzeichnet'} %}
+<html><body>
+<h1>Unterschriftsprotokoll</h1>
+<p class="big">{{ doc.number }} · {{ doc.name }}</p>
+<p class="muted small">Dieses Blatt gehört zum Dokument auf den vorigen Seiten. Es wurde elektronisch unterzeichnet: mit dem eingegebenen vollen Namen und einem Code, der an die Adresse des Unterzeichners geschickt wurde.</p>
+<table class="plain">
+  <tr><td width="34%"><b>Unterzeichnet von</b></td><td width="66%">{{ signature.name }}, durch Eingabe des Namens</td></tr>
+  <tr><td><b>Bestätigt durch</b></td><td>einen Code an {{ signature.address }}</td></tr>
+  <tr><td><b>Zeitpunkt</b></td><td>{{ signature.signed_at }} (UTC)</td></tr>
+  <tr><td><b>Dokument</b></td><td>{{ signature.file_name }}</td></tr>
+  <tr><td><b>SHA-256 des Dokuments</b></td><td class="small">{{ signature.document_sha256 }}</td></tr>
+  <tr><td><b>Netzwerkadresse</b></td><td class="small">als Hash gespeichert: {{ signature.from_sha256 }}</td></tr>
+</table>
+<h3>Verlauf des Links</h3>
+<table class="lines">
+  <tr><th width="34%">Zeitpunkt (UTC)</th><th width="66%">Ereignis</th></tr>
+  {% for e in signature.events %}
+  <tr><td>{{ e.at }}</td><td>{{ said[e.event] or e.event }}</td></tr>
+  {% endfor %}
+</table>
+<footer>{{ firm.legal_name }} · Unterschriftsprotokoll {{ doc.number }}</footer>
+</body></html>

@@ -1,0 +1,152 @@
+# Sepia's release images: on a `v*` tag, or by hand with a version, it builds deploy/prod/Dockerfile
+# twice, as it is and with SQL Server's ODBC driver (`-mssql`), writes a CycloneDX SBOM of each, scans each with Trivy,
+# and only then pushes them to GitHub's container registry as ghcr.io/OWNER/sepia:VERSION and :VERSION-mssql. A version
+# without a pre-release part also moves `latest` and `latest-mssql`.
+#
+# - Trivy fails the release on a critical vulnerability that has a fix; everything it finds is in the run's summary.
+# - The SBOMs are kept as the run's artifacts, for 90 days.
+# - Actions are pinned to versions. GITHUB_TOKEN may write packages and read the code, nothing more.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "The version to release, such as v0.4.0 or v0.4.0-rc.1"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: release-${{ github.ref }}-${{ inputs.version }}
+  cancel-in-progress: false
+
+jobs:
+  image:
+    name: Image (${{ matrix.variant }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - variant: plain
+            suffix: ""
+            odbc: ""
+          - variant: mssql
+            suffix: "-mssql"
+            odbc: "1"
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4.2.2
+
+      - name: Work out the version and the image's name
+        id: version
+        env:
+          GIVEN: ${{ inputs.version }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          set -eu
+          version="${GIVEN:-$GITHUB_REF_NAME}"
+          if ! printf '%s' "$version" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$'; then
+            echo "::error::'$version' isn't a version. Tag or give one like v0.4.0 or v0.4.0-rc.1."
+            exit 1
+          fi
+          image="ghcr.io/$(printf '%s' "$OWNER" | tr '[:upper:]' '[:lower:]')/sepia"
+          number="${version#v}"
+          tags="$image:$number${{ matrix.suffix }}"
+          case "$number" in
+            *-*) ;;
+            *) tags="$tags,$image:latest${{ matrix.suffix }}" ;;
+          esac
+          {
+            echo "number=$number"
+            echo "image=$image"
+            echo "tags=$tags"
+            echo "local=sepia-release:$number${{ matrix.suffix }}"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Set up Buildx
+        uses: docker/setup-buildx-action@v3.10.0
+
+      - name: Build
+        uses: docker/build-push-action@v6.15.0
+        with:
+          context: .
+          file: deploy/prod/Dockerfile
+          build-args: |
+            SQLSERVER_ODBC=${{ matrix.odbc }}
+          labels: |
+            org.opencontainers.image.title=Sepia
+            org.opencontainers.image.version=${{ steps.version.outputs.number }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+          tags: ${{ steps.version.outputs.local }}
+          load: true
+          push: false
+
+      - name: Write the SBOM (CycloneDX)
+        uses: anchore/sbom-action@v0.18.0
+        with:
+          image: ${{ steps.version.outputs.local }}
+          format: cyclonedx-json
+          output-file: sbom-${{ steps.version.outputs.number }}${{ matrix.suffix }}.cdx.json
+          upload-artifact: false
+          upload-release-assets: false
+
+      - name: Keep the SBOM
+        uses: actions/upload-artifact@v4.6.2
+        with:
+          name: sbom-${{ steps.version.outputs.number }}${{ matrix.suffix }}
+          path: sbom-${{ steps.version.outputs.number }}${{ matrix.suffix }}.cdx.json
+          retention-days: 90
+
+      - name: Scan with Trivy (everything found, for the summary)
+        uses: aquasecurity/trivy-action@0.30.0
+        with:
+          image-ref: ${{ steps.version.outputs.local }}
+          format: table
+          output: trivy.txt
+          severity: CRITICAL,HIGH,MEDIUM
+          exit-code: "0"
+
+      - name: Put the scan in the summary
+        if: always()
+        run: |
+          if [ -f trivy.txt ]; then
+            { echo "### Trivy: ${{ steps.version.outputs.local }}"; echo '```'; cat trivy.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Stop on a critical vulnerability with a fix
+        uses: aquasecurity/trivy-action@0.30.0
+        with:
+          image-ref: ${{ steps.version.outputs.local }}
+          format: table
+          severity: CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+          skip-setup-trivy: true
+
+      - name: Sign in to GitHub's container registry
+        uses: docker/login-action@v3.4.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Push
+        env:
+          LOCAL: ${{ steps.version.outputs.local }}
+          TAGS: ${{ steps.version.outputs.tags }}
+        run: |
+          set -eu
+          for tag in $(printf '%s' "$TAGS" | tr ',' ' '); do
+            docker tag "$LOCAL" "$tag"
+            docker push "$tag"
+            echo "Pushed $tag" >> "$GITHUB_STEP_SUMMARY"
+          done

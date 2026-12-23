@@ -1,0 +1,120 @@
+language: "0.1"
+sources:
+  erp: { connector: postgres, timezone: UTC }
+  # The suppliers' messaging system, read by the `rest` connector from what connectors/supplier_comms.yaml declares.
+  supplier_comms: { connector: rest }
+bindings:
+  - object_type: Supplier
+    from: erp.Purchasing.Vendor
+    source_key: BusinessEntityID
+    columns:
+      name: Name
+      account_number: AccountNumber
+      preferred: PreferredVendorStatus
+      active: ActiveFlag
+      credit_rating: CreditRating
+      # The ERP holds no supplier contacts, so each supplier's order desk is made from its account number, at the
+      # reserved domain suppliers.example, which no mail can reach.
+      contact_email: { sql: "lower(AccountNumber) || '@suppliers.example'" }
+
+  - object_type: SupplyOption
+    from: erp.Purchasing.ProductVendor
+    source_key: [ProductID, BusinessEntityID]
+    columns:
+      average_lead_time_days: AverageLeadTime
+      standard_price: { from: StandardPrice, currency: USD }
+      unit_code: UnitMeasureCode
+      last_receipt_date: LastReceiptDate
+    links:
+      supplier: { column: BusinessEntityID }
+      part: { column: ProductID }
+
+  - object_type: PurchaseOrder
+    from: erp.Purchasing.PurchaseOrderHeader
+    source_key: PurchaseOrderID
+    columns:
+      order_number: { sql: "CAST(PurchaseOrderID AS VARCHAR)" }
+      placed_on: OrderDate
+      ship_date: ShipDate
+      status:
+        from: Status
+        map: { 1: pending, 2: approved, 3: rejected, 4: complete }
+    links:
+      supplier: { column: VendorID }
+
+  # The join brings in VendorID so the line can link to its supplier's terms for this part.
+  # supplier_date, supplier_date_recorded_at, date_requested_at, expedite_requested_at and
+  # expedite_budget have no binding, so Sepia owns them.
+  - object_type: OrderLine
+    source: erp
+    query: |
+      SELECT d.*, h.VendorID
+      FROM Purchasing.PurchaseOrderDetail d
+      JOIN Purchasing.PurchaseOrderHeader h USING (PurchaseOrderID)
+    source_key: PurchaseOrderDetailID
+    columns:
+      due_date: DueDate
+      order_qty: OrderQty
+      unit_price: { from: UnitPrice, currency: USD }
+      received_qty: ReceivedQty
+      rejected_qty: RejectedQty
+    links:
+      order: { column: PurchaseOrderID }
+      part: { column: ProductID }
+      supply_option: { columns: [ProductID, VendorID] }
+
+  # Stock is the sum over every location in the inventory table. A part with no inventory rows isn't kept in stock,
+  # so its stock stays empty rather than zero.
+  - object_type: Part
+    source: erp
+    query: |
+      SELECT p.*, CAST((SELECT sum(i.Quantity) FROM Production.ProductInventory i WHERE i.ProductID = p.ProductID) AS INTEGER) AS StockOnHand
+      FROM Production.Product p
+    source_key: ProductID
+    columns:
+      name: Name
+      product_number: ProductNumber
+      safety_stock_level: SafetyStockLevel
+      reorder_point: ReorderPoint
+      stock_on_hand: StockOnHand
+
+  # Rows with no assembly name a top-level product, not a component of anything.
+  # Nothing links to these rows, so dropping them is safe.
+  - object_type: BomLine
+    from: erp.Production.BillOfMaterials
+    where: "ProductAssemblyID IS NOT NULL"
+    source_key: BillOfMaterialsID
+    columns:
+      per_assembly_qty: PerAssemblyQty
+      unit_code: UnitMeasureCode
+      start_date: StartDate
+      end_date: EndDate
+    links:
+      assembly: { column: ProductAssemblyID }
+      component: { column: ComponentID }
+
+  - object_type: WorkOrder
+    from: erp.Production.WorkOrder
+    source_key: WorkOrderID
+    columns:
+      work_order_number: { sql: "CAST(WorkOrderID AS VARCHAR)" }
+      order_qty: OrderQty
+      start_date: StartDate
+      due_date: DueDate
+      end_date: EndDate
+    links:
+      part: { column: ProductID }
+
+  # What suppliers tell us, which the supplier messaging system holds until we read it.
+  - object_type: SupplierMessage
+    from: supplier_comms.api.supplier_messages
+    source_key: id
+    columns:
+      supplier_account: supplier_account
+      supplier_reference: supplier_reference
+      order_number: order_number
+      part_number: part_number
+      kind: kind
+      text: text
+      promised_date: promised_date
+      received_at: received_at

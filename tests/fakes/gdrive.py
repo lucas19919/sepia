@@ -1,0 +1,166 @@
+"""Minimal in-memory Google Drive v3 API fake for connector tests."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+from http.server import BaseHTTPRequestHandler
+from urllib.parse import parse_qs, urlsplit
+
+TOKEN = "gd-test-token"
+FOLDER_MIME = "application/vnd.google-apps.folder"
+
+items: dict[str, dict] = {}
+blobs: dict[str, bytes] = {}
+_seq = 0
+
+
+def _next_id() -> str:
+    global _seq
+    _seq += 1
+    return f"gd_{_seq}"
+
+
+def reset():
+    global _seq
+    items.clear()
+    blobs.clear()
+    _seq = 0
+
+
+def add_folder(name: str, parent: str | None = None) -> str:
+    fid = _next_id()
+    items[fid] = {
+        "id": fid,
+        "name": name,
+        "mimeType": FOLDER_MIME,
+        "parents": [parent] if parent else [],
+        "trashed": False,
+        "modifiedTime": "2026-06-01T10:00:00Z",
+    }
+    return fid
+
+
+def add_file(name: str, data: bytes, parent: str | None = None, mime: str = "text/plain", owner: str = "Dana") -> str:
+    fid = _next_id()
+    items[fid] = {
+        "id": fid,
+        "name": name,
+        "mimeType": mime,
+        "size": str(len(data)),
+        "parents": [parent] if parent else [],
+        "trashed": False,
+        "modifiedTime": "2026-06-01T10:00:00Z",
+        "owners": [{"displayName": owner}],
+        "md5Checksum": hashlib.md5(data).hexdigest(),
+    }
+    blobs[fid] = data
+    return fid
+
+
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self, format, *args):
+        pass
+
+    def _auth(self) -> bool:
+        if self.headers.get("Authorization") != f"Bearer {TOKEN}":
+            self.send_response(401)
+            self.end_headers()
+            return False
+        return True
+
+    def _json(self, status: int, payload: dict):
+        body = json.dumps(payload).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_GET(self):
+        if not self._auth():
+            return
+        parsed = urlsplit(self.path)
+        qs = parse_qs(parsed.query)
+        if parsed.path == "/drive/v3/files":
+            live = [it for it in items.values() if not it.get("trashed")]
+            self._json(200, {"files": live})
+            return
+        if parsed.path.startswith("/drive/v3/files/"):
+            rest = parsed.path[len("/drive/v3/files/"):]
+            fid = rest.split("/", 1)[0]
+            if fid not in items or items[fid].get("trashed"):
+                self.send_response(404)
+                self.end_headers()
+                return
+            if qs.get("alt") == ["media"] or rest.endswith("/export"):
+                data = blobs.get(fid, b"")
+                self.send_response(200)
+                self.send_header("Content-Type", items[fid].get("mimeType") or "application/octet-stream")
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+                return
+        self.send_response(404)
+        self.end_headers()
+
+    def do_POST(self):
+        if not self._auth():
+            return
+        parsed = urlsplit(self.path)
+        length = int(self.headers.get("Content-Length") or 0)
+        body = self.rfile.read(length)
+        if parsed.path == "/drive/v3/files":
+            meta = json.loads(body)
+            fid = add_folder(meta["name"], (meta.get("parents") or [None])[0])
+            self._json(200, items[fid])
+            return
+        if parsed.path == "/upload/drive/v3/files":
+            ctype = self.headers.get("Content-Type") or ""
+            boundary = ctype.split("boundary=", 1)[1].strip().encode("utf-8")
+            parts = body.split(b"--" + boundary)
+            meta_raw = parts[1].split(b"\r\n\r\n", 1)[1].rstrip(b"\r\n")
+            file_part = parts[2]
+            file_hdrs, file_data = file_part.split(b"\r\n\r\n", 1)
+            file_data = file_data.rstrip(b"\r\n")
+            mime = "application/octet-stream"
+            for line in file_hdrs.decode("utf-8", errors="ignore").splitlines():
+                if line.lower().startswith("content-type:"):
+                    mime = line.split(":", 1)[1].strip()
+            meta = json.loads(meta_raw)
+            fid = add_file(meta["name"], file_data, (meta.get("parents") or [None])[0], mime=mime)
+            self._json(200, items[fid])
+            return
+        self.send_response(404)
+        self.end_headers()
+
+    def do_PATCH(self):
+        if not self._auth():
+            return
+        parsed = urlsplit(self.path)
+        qs = parse_qs(parsed.query)
+        length = int(self.headers.get("Content-Length") or 0)
+        patch = json.loads(self.rfile.read(length) or b"{}")
+        if parsed.path.startswith("/drive/v3/files/"):
+            fid = parsed.path[len("/drive/v3/files/"):]
+            it = items.get(fid)
+            if not it:
+                self.send_response(404)
+                self.end_headers()
+                return
+            if "name" in patch:
+                it["name"] = patch["name"]
+            if "trashed" in patch:
+                it["trashed"] = bool(patch["trashed"])
+            parents = list(it.get("parents") or [])
+            for r in (qs.get("removeParents") or [""])[0].split(","):
+                if r and r in parents:
+                    parents.remove(r)
+            for a in (qs.get("addParents") or [""])[0].split(","):
+                if a and a not in parents:
+                    parents.append(a)
+            it["parents"] = parents
+            self._json(200, it)
+            return
+        self.send_response(404)
+        self.end_headers()

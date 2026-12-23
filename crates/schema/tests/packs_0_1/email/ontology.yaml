@@ -1,0 +1,165 @@
+# Email, an app for Sepia: the firm's own mailbox, read over IMAP and answered over SMTP, so Sepia never becomes a mail
+# server. Each thread is an `Email` record, which no source fills: the outbox worker files each message it reads into
+# its thread, by the ids the message answers, and links the thread to whoever wrote, by their address. A reply is the
+# `send_reply` action: an agent or a person writes it, a person approves it in Decisions, and the outbox sends it
+# through the mailbox in connectors/mailbox.yaml beside this.
+#
+# It needs CRM, whose Contact, Client and Lead a thread links to. Where CRM's types were installed under other names,
+# such as Client taking over the firm's Customer, the names here follow them as Email installs. A later app, such as
+# Projects, can give a thread a link of its own the way CRM's Client is given one to the firm's Customer.
+#
+# A thread is internal, and as secret as the most secret record it links to: linked to a client only some may read,
+# only they read it, list it or count it. What a message says is an outsider's words, so it's only ever shown marked
+# as untrusted, and only to someone, or a model, cleared for the thread.
+language: "0.1"
+object_types:
+  Email:
+    meaning: "A thread of mail with someone outside the firm: the messages in the firm's mailbox that answer one another, and the replies the firm sent."
+    aliases: [thread, mail, email thread]
+    title: subject
+    key_properties: [correspondent, state, last_message_at, message_count]
+    properties:
+      subject: { type: string, required: true, search: semantic, meaning: "The thread's subject, as whoever started it wrote it." }
+      correspondent: { type: string, search: exact, meaning: "The address of the person outside the firm the thread is with: whoever last wrote to us." }
+      state:
+        type: enum
+        required: true
+        values:
+          waiting_on_us: "They wrote last, and nobody at the firm has answered yet."
+          waiting_on_them: "We answered last, and they haven't written back."
+          closed: "Nothing more is needed on it."
+        meaning: "Whose turn it is."
+      first_message_at: { type: timestamp, meaning: "When the thread's first message was sent." }
+      last_message_at: { type: timestamp, meaning: "When the thread's latest message was sent." }
+      message_count: { type: integer, meaning: "How many messages the thread has, theirs and ours." }
+      last_message_id: { type: string, meaning: "The id of the latest message from outside, which a reply answers so that it stays in the thread." }
+    links:
+      contact:
+        to: Contact
+        cardinality: one
+        inverse: emails
+        meaning: "The person at a client who wrote, found by their address."
+      client:
+        to: Client
+        cardinality: one
+        inverse: emails
+        meaning: "The client the thread is with: the contact's, or the one whose address or website has the sender's domain."
+      lead:
+        to: Lead
+        cardinality: one
+        inverse: emails
+        meaning: "The lead who wrote, found by their address, before they were a client."
+    rules:
+      waiting_on_us:
+        kind: flag
+        when: "state == 'waiting_on_us'"
+        severity: low
+        suggests: [send_reply]
+        meaning: "A task: someone outside wrote, and nobody at the firm has answered. It closes once a reply has gone, or the thread is closed."
+    actions:
+      new:
+        meaning: "Start a new email thread with someone outside the firm. Send its first message with `send_email` once ready."
+        use_when: "You want to start a new email conversation."
+        context: []
+        target: none
+        params:
+          correspondent: { type: string, meaning: "The recipient's email address." }
+          subject: { type: string, meaning: "The email subject line." }
+        effects:
+          - create: Email
+            set:
+              correspondent: params.correspondent
+              subject: params.subject
+              state: "'waiting_on_us'"
+              first_message_at: now()
+              last_message_at: now()
+              message_count: 0
+        undo: irreversible
+      send_email:
+        meaning: "Send the first email in this new thread from the firm's mailbox."
+        use_when: "A new thread is ready to send to the recipient."
+        context: [subject, correspondent, state]
+        params:
+          text: { type: text, meaning: "The full email message, as it will be sent." }
+        allowed_if: "correspondent != null && last_message_id == null && state != 'closed'"
+        effects:
+          - call: mailbox.compose
+            with:
+              to: correspondent
+              subject: subject
+              text: params.text
+        on_done:
+          - set: { state: "'waiting_on_them'", message_count: 1, last_message_at: now() }
+        undo: irreversible
+      send_reply:
+        meaning: "Answer the thread: the text goes to whoever last wrote, from the firm's mailbox, as a reply in the same thread."
+        use_when: "Someone outside wrote and is waiting for an answer. Say only what the records say, and cite them."
+        context: [subject, correspondent, state, last_message_at, message_count, contact, client, lead]
+        params:
+          text: { type: text, meaning: "What the reply says, in full, as it will be sent: a greeting, the answer, and who it's from." }
+        allowed_if: "correspondent != null && last_message_id != null && state != 'closed'"
+        effects:
+          - call: mailbox.reply
+            with:
+              to: correspondent
+              subject: subject
+              text: params.text
+              in_reply_to: last_message_id
+        on_done:
+          - set: { state: "'waiting_on_them'" }
+        undo: irreversible
+      close:
+        meaning: "Close the thread: nothing more is needed on it. A new message from them opens it again."
+        use_when: "The thread needs no answer, such as a thank-you, or it was dealt with some other way."
+        context: [subject, correspondent, state]
+        allowed_if: "state != 'closed'"
+        effects:
+          - set: { state: "'closed'" }
+        undo: irreversible
+      link_contact:
+        meaning: "Say which contact the thread is with."
+        use_when: "The sender wasn't found by their address, or was found wrongly."
+        context: [subject, correspondent, contact]
+        params:
+          contact: { type: Contact, meaning: "The person at a client who wrote." }
+        effects:
+          - link: { contact: params.contact }
+        undo: irreversible
+      link_client:
+        meaning: "Say which client the thread is with."
+        use_when: "The thread wasn't linked to its client, or to the wrong one."
+        context: [subject, correspondent, client]
+        params:
+          client: { type: Client, meaning: "The client the thread is with." }
+        effects:
+          - link: { client: params.client }
+        undo: irreversible
+      link_lead:
+        meaning: "Say which lead the thread is with."
+        use_when: "Someone who isn't a client yet wrote, and they're a lead we keep."
+        context: [subject, correspondent, lead]
+        params:
+          lead: { type: Lead, meaning: "The lead who wrote." }
+        effects:
+          - link: { lead: params.lead }
+        undo: irreversible
+    security:
+      read: { level: internal }
+      # A thread is as secret as what it's about.
+      raise:
+        - from: client
+        - from: contact
+        - from: lead
+      # A reply goes out through the firm's own mailbox, which holds every thread anyway: what it carries is released
+      # to it here, and installing Email is the change a person reviews for that.
+      releases:
+        - { to: mailbox, fields: [correspondent, subject, last_message_id, params.text] }
+      actions:
+        # Starting a local draft runs immediately; sending anything outside the firm waits for approval.
+        new: { run: { level: internal }, eyes: 0 }
+        send_email: { run: { level: internal }, eyes: 2 }
+        send_reply: { run: { level: internal }, eyes: 2 }
+        close: { run: { level: internal }, eyes: 0 }
+        link_contact: { run: { level: internal }, eyes: 0 }
+        link_client: { run: { level: internal }, eyes: 0 }
+        link_lead: { run: { level: internal }, eyes: 0 }

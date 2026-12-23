@@ -1,0 +1,800 @@
+# Running Sepia
+
+For whoever runs, secures, backs up or extends Sepia. How to use it is on https://getsepia.dev/docs, how the engine
+works is in [the engine's README](../crates/engine/README.md), and the ontology language is in [its
+specification](../crates/ontology/SPEC.md).
+
+**Contents**
+
+- **Run it:** [On your own machine, with Docker](#on-your-own-machine-with-docker), [Running it for a firm](#running-it-for-a-firm), [Backups and restore](#backups-and-restore), [Storage and mail on this server](#storage-and-mail-on-this-server)
+- **Set it up:** [Settings, logins and keys](#settings-logins-and-keys), [Sign-in and the directory](#sign-in-and-the-directory), [From the command line](#from-the-command-line), [Onboarding: from a source to a model](#onboarding-from-a-source-to-a-model)
+- **Data in:** [How a sync works](#how-a-sync-works), [Connectors](#connectors), [Imports and dropped files](#imports-and-dropped-files), [How rows become one record](#how-rows-become-one-record), [Apps](#apps)
+- **Work out:** [How an action reaches another system](#how-an-action-reaches-another-system), [Mail](#mail), [Chat](#chat)
+- **Other programs:** [BI tools over SQL](#bi-tools-over-sql), [The typed SDK](#the-typed-sdk), [Outside agents over MCP](#outside-agents-over-mcp)
+- **Look after it:** [Checking the audit log](#checking-the-audit-log), [Erasing a person](#erasing-a-person), [Search](#search), [The store](#the-store)
+- **Build it:** [Tests](#tests), [Known limits](#known-limits)
+
+`py -3` in the commands below is Python's launcher on Windows. Elsewhere, write `python3`.
+
+## On your own machine, with Docker
+
+On a machine with only Docker, from the repository's root:
+
+```bash
+docker compose up
+```
+
+`compose.yaml` builds one image with the engine, the worker, the app and the connectors (`deploy/Dockerfile`), and
+starts it beside a store on http://localhost:8080, as an empty workspace. Sepia's log prints a one-time code, such as
+`ABCD-EFGH-JKLM-NPQR`, and `docker compose logs sepia` shows it again.
+
+The first-run setup in the browser asks for that code and makes the first admin, cleared for everything. The code works
+once, for an hour, and a new one is printed when it ends. After five wrong codes, tries wait 15 minutes. Once there's an
+admin, no code works.
+
+The setup then goes through the firm's name and language, AI models, where the data lives, sign-ins and apps. All of it
+can wait, and is in Settings and Build afterwards. No model is needed to start: the copilot and the agents wait until
+one is added.
+
+### What can be set
+
+Set these before `docker compose up`:
+
+| Variable | What it does |
+|---|---|
+| `SEPIA_SAMPLE` | Starts with a sample instead: `unseen` (an order system with overdue invoices) or `maritime` (vessels and sanctions lists). The first time, it seeds the sample's own database and syncs it |
+| `SEPIA_PORT` | The port on this machine, 8080 unless it's set |
+| `SEPIA_SECRETS_KEY` | 64 hex digits (`openssl rand -hex 32`) that seal the logins and keys pasted in the browser. Unset, `deploy/start.sh` makes a random one the first time and keeps it in the `data` volume. The image names that file in `SEPIA_SECRETS_KEY_FILE`, so a command run with `docker compose exec sepia` finds the key too |
+| `SEPIA_STORE_PASSWORD`, `SEPIA_SAMPLE_PASSWORD` | The store's and the sample's passwords, only before the first start |
+| `SEPIA_BUILD_JOBS` | How many jobs the image's build runs at once. Unset means one per core, and each takes about 1.5 GB |
+
+An install keeps what it started with. `docker compose down -v` forgets everything, to start again.
+
+Sepia answers only on this machine, over plain HTTP. To run it for a firm, use [`deploy/prod`](#running-it-for-a-firm).
+To serve this one beyond this machine anyway, put something in front that adds TLS, and add `--secure-cookies` to
+`sepia-engine http` in `deploy/start.sh`: its cookies are then only sent over HTTPS, and browsers are told to keep to
+it. If that proxy adds `X-Forwarded-For`, add `--forwarded-for` too, so a run of wrong passwords holds back the address
+that made them and not the proxy.
+
+### What this setup leaves out
+
+No outbox worker runs, so an approved call to another system waits in the outbox, and internal agents don't start by
+themselves. The image has no app packs (`samples/apps`), so Build's Apps has nothing to install, and none of the
+programs the Backups app runs, such as `pg_dump`, `age` and `restic`. `deploy/prod` has all of these.
+
+### Building the image
+
+On a machine with 16 cores and 16 GB for Docker, the first build took 37 minutes, most of it DuckDB's C++, and a later
+one 8. It fetches crates from crates.io, the app's npm packages, the connectors' Python packages and ONNX Runtime. To
+build without fetching crates, run `sh deploy/crates/vendor.sh` first, where cargo is installed. It copies them from the
+machine's cargo cache and downloads nothing, so it fails if the cache lacks one, which a `cargo build` then fetches.
+
+### Search by meaning
+
+Search goes by exact values and words until the local embedding model is there. This fetches it from Hugging Face into
+`data/models`, checks each file against its known hash, and puts it in the `data` volume:
+
+```bash
+py -3 deploy/get_model.py
+docker compose cp data/models sepia:/sepia/data/
+```
+
+Both images look for it in `/sepia/data/models`, and never download anything for it while they run.
+
+### The showcases and the shakedown
+
+Each showcase runs a sample from a fresh install to its measured result, with one command and no account anywhere:
+
+```bash
+docker compose -f compose.yaml -f samples/unseen/showcase/compose.yaml run --rm showcase          # order to cash
+```
+
+For the others, put `adventureworks` (supply chain), `crm` (master data) or `maritime` (sanctions screening) for
+`unseen`. Each of those is a stack of its own: `sepia-supply-chain`, `sepia-master-data` and `sepia-screening`. Each
+sample's `SHOWCASE.md` says more, such as [unseen's](../samples/unseen/SHOWCASE.md). [The shakedown](shakedown.md) runs
+Sepia against local mail, payment and sign-in servers, with cargo, Node, Python and Docker:
+`sh deploy/shakedown/check.sh`.
+
+## Running it for a firm
+
+`deploy/prod` runs Sepia on one server, such as a VPS. The server's DNS name must point at it, with ports 80 and 443
+open, and 5433 too for BI tools. From `deploy/prod/`:
+
+```bash
+cp .env.example .env    # the domain, the store's password and the secrets key; .env.example says how to make each
+chmod 600 .env
+docker compose up -d --build
+docker compose logs sepia    # the one-time code that makes the first admin
+```
+
+`.env` needs three values. Compose won't start without them, and nothing has a default password: `SEPIA_DOMAIN`, the
+name Sepia is reached at; `SEPIA_STORE_PASSWORD`, letters and digits only (`openssl rand -hex 24`); and
+`SEPIA_SECRETS_KEY`, what every login, token and key is sealed with (`openssl rand -hex 32`).
+
+**Keep a copy of `SEPIA_SECRETS_KEY` somewhere other than this server.** A backup's sealed logins only open with it.
+
+### What runs
+
+- **Caddy** gets a certificate from Let's Encrypt for `SEPIA_DOMAIN`, redirects HTTP to HTTPS, sets HSTS and strict
+  headers, and passes requests to Sepia. Only Caddy (80 and 443) and Sepia's SQL server (5433, over TLS) are reachable
+  from outside, and the mail server's ports if you [turn it on](#storage-and-mail-on-this-server).
+- **The store** is `pgvector/pgvector:pg17`, tuned for a server with 4 GB, on a network with no way out. No port of it
+  is published. `SEPIA_STORE_SHARED_BUFFERS` (1GB) and `SEPIA_STORE_CACHE_SIZE` (3GB) fit it to another size: about a
+  quarter and three quarters of the memory the server has.
+- **Sepia** is the engine, the worker, the connectors, the app and the app packs, without the samples
+  (`deploy/prod/Dockerfile`). It runs as its own user on a read-only filesystem, with `/sepia/data` and its `model` and
+  `blobs` folders on volumes. `deploy/prod/run.sh` runs the engine with its agents, and the outbox worker beside it.
+- **Garage**, file storage, waits idle until it's turned on.
+- **SQL Server's driver** isn't built in. The `mssql` connector needs Microsoft's ODBC Driver 18 or 17.
+  `SEPIA_SQLSERVER_ODBC=1` in `.env` (the build argument `SQLSERVER_ODBC=1`) adds driver 18, **which accepts Microsoft's
+  licence for it.**
+
+A variable not named in `deploy/prod/docker-compose.yml` doesn't reach Sepia from `.env` alone. To give Sepia a source's
+login or a key by variable, add it to the `sepia` service's `environment` too.
+
+### Production mode
+
+With `SEPIA_PROD=1`, which compose sets, the engine won't start without `SEPIA_SECRETS_KEY`, or with one that isn't 64
+random hex digits; with `SEPIA_ALLOW_LOCAL_SERVICES=1`; or behind the proxy without `SEPIA_PUBLIC_URL` as an `https://`
+address. Each refusal says how to fix it, and never quotes the key.
+
+### Health, stopping and upgrading
+
+`GET /api/health` needs no account. It answers 200 when the store answers and the worker is there, and 503 otherwise.
+`docker compose stop` lets the engine finish the requests it's answering and the outbox the call it's sending, within
+the 60 seconds compose gives them.
+
+**Upgrading:** back up first. In `deploy/prod`, run `docker compose up -d --build` from a newer checkout. Elsewhere,
+stop the server, any syncs and the outbox worker, replace both `sepia-engine` and `sepia-worker`, which have to be the
+same version, then start them. Each runs the store's new migrations as it starts. A migration waits at most 10 seconds
+for a table something still running is using, then stops with an error that says so, and the next start carries on. An
+older version doesn't start on a newer store.
+
+### Released images
+
+There's no release yet. `.github/workflows/release.yml` makes one on a `v*` tag, or by hand with a version such as
+`v0.4.0` or `v0.4.0-rc.1`. It builds `deploy/prod/Dockerfile` as it is and with SQL Server's driver, writes a CycloneDX
+SBOM of each, scans each with Trivy, where a critical finding with a fix stops the release, and pushes
+`ghcr.io/OWNER/sepia:VERSION` and `:VERSION-mssql`, and `latest` and `latest-mssql` for a version with no pre-release
+part. To run one, set `image:` in compose and drop `--build`.
+
+## Backups and restore
+
+There are two ways, and both encrypt with [age](https://age-encryption.org) to a key kept off the server.
+
+### From cron: backup.sh
+
+```bash
+15 3 * * * sh /opt/sepia/deploy/prod/backup.sh >> /var/log/sepia-backup.log 2>&1
+```
+
+Run as root, it dumps the store with `pg_dump --format=custom` and counts every table's rows, both inside one snapshot,
+so they're of the same moment. It adds `/sepia/data` and the managed services' folders, and encrypts the lot. The
+archive, `sepia-<time>.tar.age`, is renamed into place only once it's whole. The server needs Docker, `tar`, `sha256sum`
+and `age`. Sepia has to be running.
+
+| In `deploy/prod/.env` | |
+|---|---|
+| `SEPIA_BACKUP_AGE_RECIPIENT` | Needed: the public key (`age1...`). Make the pair on another machine with `age-keygen -o sepia-backup.key`, and keep that file there |
+| `SEPIA_BACKUP_DIR` | Where archives are kept, `/var/backups/sepia` unless it's set |
+| `SEPIA_BACKUP_KEEP_DAYS` | For how many days, 14 unless it's set |
+| `RESTIC_REPOSITORY`, `RESTIC_PASSWORD_FILE` | A copy off the server with restic |
+| `BORG_REPO`, `BORG_PASSCOMMAND` | A copy off the server with Borg |
+
+### From Sepia: the Backups app
+
+The Backups app does the same from the browser, nightly at 03:00 UTC, and encrypts to a recovery key made there. **That
+key's file is downloaded once: keep it off the server.**
+
+- **Where to:** restic sends each backup to every destination: storage on this server, an S3, R2 or B2 bucket, an SFTP
+  server or NAS (pinned when its address is private), a Hetzner Storage Box, or WebDAV.
+- **How many:** 14 daily, 8 weekly and 12 monthly are kept.
+- **Checked:** every Sunday the newest is restored into a scratch database, `<store>_check`, and counted table by table.
+  A check that fails waits in Decisions. Sepia's store user needs `CREATEDB` for it, which `deploy/prod`'s has.
+- **Room:** a backup is made whole in `SEPIA_BACKUP_WORK` before it's sent, so that disk must hold one.
+
+After losing the server, get the archive with `restic -r <destination> restore latest --target .`, giving the recovery
+key's public key (`age1...`) as the password, and restore it with `restore.sh` as below.
+
+### Restoring: restore.sh
+
+```bash
+sh deploy/prod/restore.sh --check ARCHIVE -i KEYFILE   # checks it restores, and changes nothing
+sh deploy/prod/restore.sh ARCHIVE -i KEYFILE           # restores it
+```
+
+`KEYFILE` is the age key file, or set `SEPIA_BACKUP_AGE_IDENTITY` to it. `--check` opens the backup, checks its
+checksums, restores the store into a scratch database and checks every table has the rows it was backed up with.
+
+Without `--check`, once all of that passes, it backs up how things are now, unless `--no-backup-first` is given (this
+needs `SEPIA_BACKUP_AGE_RECIPIENT`). Then it stops Sepia, swaps the scratch database in for the store in one
+transaction, replaces `/sepia/data` and each managed service's volume the backup holds, and starts Sepia again. The
+store as it was is kept as `sepia_before_<time>`, until you drop it by hand.
+
+## Storage and mail on this server
+
+**Files.** Garage runs beside Sepia, idle, on a network only Sepia shares. Turning on Cloud storage in Build's Systems
+(`/build/systems/storage`) makes a file store for Drive and a destination for Backups there. Sepia makes and seals its
+secrets. Nobody types them.
+
+**Mail.** A firm with no mail provider can run Stalwart, as the Compose profile `mail`. It hasn't been run on a real
+server yet.
+
+1. Set `SEPIA_MAIL_HOST` in `.env` to the mail server's name, such as `mail.firm.example`, with ports 25, 465 and 993
+   open.
+2. Copy `deploy/prod/sites/mail.caddy.example` to `mail.caddy` beside it, so Caddy gets a certificate for that name.
+3. Run `docker compose --profile mail up -d`.
+4. Turn it on in Build's Systems, at `/build/systems/mail`, whose steps cover the domain, the DNS records and the
+   mailboxes.
+
+Mail goes out directly, or through Postmark, Amazon SES, Resend or SMTP2GO, which is suggested when port 25 is blocked
+or the address has no reverse DNS. The relay's key is sealed, or comes from `SEPIA_KEY_MAIL_RELAY`.
+`SEPIA_MAIL_PUBLIC_IP` gives the server's address where Sepia's own public address isn't it, and `SEPIA_DNS_RESOLVER` a
+resolver to ask instead of the one in `/etc/resolv.conf`.
+
+## Settings, logins and keys
+
+### A source's login
+
+It comes from `SEPIA_SOURCE_<SOURCE>_DSN`, such as `SEPIA_SOURCE_ERP_DSN` for the source `erp`, or is given once in
+Build's Connect, checked against the source and sealed. The variable wins when both are set. Never put a login in a file
+of the model.
+
+A login typed in Connect goes to a database on the network only over TLS. For one without it, on a network you trust,
+set the variable instead, with `?sslmode=disable`.
+
+### Keys and secrets
+
+Chat tokens, model keys and sign-in secrets are pasted once in Settings, checked with their own system, and sealed in
+`sepia.sealed_keys` under `SEPIA_SECRETS_KEY` (ChaCha20-Poly1305, bound to what each key is for). A sealed key is never
+shown again, logged, put in an error or the audit log, or given to a model, and goes only to its own system's hosts. If
+`SEPIA_SECRETS_KEY` changes, what was sealed with the old one has to be given again.
+
+A key can come from an environment variable instead, which wins over a sealed one. Its name must start with
+`SEPIA_KEY_`: Sepia reads no other variable as a key, so nobody in the app can name `SEPIA_STORE` or a source's login
+and have it sent somewhere.
+
+| Variable | What it's for |
+|---|---|
+| `SEPIA_KEY_SLACK_BOT_TOKEN`, `SEPIA_KEY_SLACK_APP_TOKEN`, `SEPIA_KEY_SLACK_SIGNING_SECRET` | Slack |
+| `SEPIA_KEY_DISCORD_BOT_TOKEN`, `SEPIA_KEY_DISCORD_PUBLIC_KEY` | Discord |
+| `SEPIA_KEY_TEAMS_APP_ID`, `SEPIA_KEY_TEAMS_TENANT_ID`, `SEPIA_KEY_TEAMS_CLIENT_SECRET` | Microsoft Teams |
+| `SEPIA_KEY_SIGN_IN_SECRET` | The sign-in provider's client secret |
+| `SEPIA_KEY_SCIM_TOKEN` | The directory's SCIM token |
+| `SEPIA_KEY_SIEM_TOKEN` | The SIEM the audit log is sent to |
+| `SEPIA_KEY_SALESFORCE_CLIENT_ID`, `SEPIA_KEY_SALESFORCE_CLIENT_SECRET` | The connected app for "Sign in with Salesforce", with `SEPIA_SALESFORCE_LOGIN_URL` for a sandbox or My Domain |
+| any other `SEPIA_KEY_` name | A model endpoint's key, named with `--key-env` |
+
+### Where Sepia runs
+
+| Variable | What it does |
+|---|---|
+| `SEPIA_PUBLIC_URL` | The address people open Sepia at |
+| `SEPIA_PYTHON` | How Python is run for the connectors, `python` unless it's set |
+| `SEPIA_MODELS` | The folder that holds the local embedding model |
+| `SEPIA_APPS` | The folder that holds the app packs, such as `samples/apps`. Unset, it's looked for above the program |
+| `SEPIA_FILES_ROOT` | The folder a Files or OpenSanctions source chosen in Connect has to be inside |
+| `SEPIA_FACTURX_XSD` | Factur-X's official schema, to check e-invoices against, if you have it |
+| `SEPIA_ALLOW_LOCAL_SERVICES` | `1` lets connectors, channels and sign-in reach this machine and plain HTTP. For tests only: production mode refuses it |
+
+### Which addresses Sepia may reach
+
+- **A cloud's metadata service** is never reached, by name, by address or by what a name resolves to.
+- **A source on a private network.** In production, a source's connector reaches a private address (RFC 1918,
+  Tailscale's `100.64.0.0/10`, IPv6's unique local addresses) only when an admin has pinned exactly that `host:port` for
+  that source. There's no screen for it yet: send `POST /api/manager/sources/peer` with
+  `{"name": "lake", "host": "100.64.0.7", "port": 22}`, or `"host": null` to take it away. Outside production, the
+  network is reached without a pin.
+- **An AI model** may be any OpenAI-compatible server, on this machine or the firm's private network too.
+- **Channels** send only to their vendor's own hosts.
+
+### AI models
+
+Models are added in Settings, AI & Spend, or from the command line. Each says the highest level it may receive, and the
+compartments, none until they're named. Nothing above that is ever sent to it.
+
+```bash
+sepia-engine ai add MODEL_DIR ours --url https://... --model ... --runs external --highest-level internal --key-env SEPIA_KEY_OURS
+sepia-engine ai assign MODEL_DIR copilot ours      # a job is copilot, embeddings, modelling, or agent:ID
+sepia-engine ai test MODEL_DIR ours
+sepia-engine ai list
+```
+
+Settings also sets a model for reading PDFs (`documents`) and one for agents without their own (`agents`). When an
+agent's model changes, any room it earned to act alone ends. Fine-tuning a model of your own needs a GPU server, which
+[deploy/fine-tune-runner](../deploy/fine-tune-runner/README.md) describes.
+
+## Sign-in and the directory
+
+Password sign-in always works. A sign-in lasts 12 hours. Ten wrong passwords for one name from one address in 15 minutes
+make that address wait, not the name.
+
+**The firm's own provider** (WorkOS, Authelia, Authentik, Google Workspace or any OpenID Connect provider) is set up in
+Settings, with `https://SEPIA_DOMAIN` as Sepia's address and `https://SEPIA_DOMAIN/api/sign-in/oidc/callback` as the
+callback. `deploy/prod/.env.example` lists each provider's issuer. Only a person who has an account here, linked to who
+they are at the provider, gets in.
+
+**Provisioning over SCIM 2.0.** Make the token in Settings, Access, Directory, where it's shown once, and give the
+provider it and `https://SEPIA_DOMAIN/scim/v2`.
+
+- **People** made over SCIM start at the lowest level, with no password. SCIM only sees people linked to the provider,
+  so the first admin is out of its reach. Deleting a person disables their account, which stays for the audit log.
+- **Groups** are mapped in Access, Directory, each to a role and the most its members are cleared for. Until some group
+  is mapped, groups change nobody. Once one is, **everyone the provider keeps is cleared for exactly what their mapped
+  groups give together**, and a manager can't raise anyone past their groups by hand.
+- **Access ends at once.** `active: false`, deleting a person, or losing a group at a sign-in ends every browser sign-in
+  they have and their token, before the answer goes back.
+
+## From the command line
+
+Building needs Rust, Node and Python. The images use Rust 1.98, Node 24 and Python 3.12. From the repository's root:
+
+```bash
+pip install -r connectors/requirements.txt
+py -3 deploy/get_model.py
+docker compose -f deploy/docker-compose.yml up -d --wait
+sh samples/adventureworks/seed.sh
+```
+
+`deploy/docker-compose.yml` starts three databases for this machine only: the store on 55440, a sample ERP on 55441 and
+the tests' store on 55442. Then sync the sample:
+
+```bash
+export SEPIA_SOURCE_ERP_DSN=postgresql://erp:erp-dev@127.0.0.1:55441/adventureworks
+cargo run -p sepia-worker -- sync samples/adventureworks --store "host=127.0.0.1 port=55440 user=sepia password=sepia-dev dbname=sepia"
+```
+
+It prints one line of JSON: `ok`, and either the sync's numbers or `errors`, each with a `path` and a `fix`. On Windows,
+add `--python "py -3"`.
+
+Build the app, set a person's password and serve it on http://127.0.0.1:8787. `sepia-engine` is
+`cargo run -p sepia-http --`, or `target/debug/sepia-engine` once it's built, and `sepia-worker` is
+`cargo run -p sepia-worker --`:
+
+```bash
+cd app && npm install && npm run build && cd ..
+sepia-engine person password samples/adventureworks dana        # type the password, then Enter
+sepia-engine http samples/adventureworks --store "host=127.0.0.1 port=55440 user=sepia password=sepia-dev dbname=sepia"
+```
+
+In `deploy/prod`, run either in the container, where the store is already set, such as
+`docker compose exec sepia sepia-engine audit verify`.
+
+### sepia-engine
+
+Every command but `sdk generate` takes `--store DSN`, or reads `SEPIA_STORE`. Run it without arguments for every flag.
+
+| Command | What it does |
+|---|---|
+| `http MODEL_DIR` | Serves the app, the API, MCP over HTTP, SCIM and SQL. `--host` and `--port` (127.0.0.1:8787), `--app DIR`, `--agents`, `--secure-cookies`, `--forwarded-for`, `--worker PATH`, `--python COMMAND`, `--sql-host`, `--sql-port`, `--no-sql` |
+| `serve MODEL_DIR` | Serves MCP on stdio, as the actor whose token is in `SEPIA_TOKEN` |
+| `sql MODEL_DIR` | Serves the governed SQL views alone. `--host`, `--port` |
+| `person password MODEL_DIR ID` | Sets a person's password, read from stdin |
+| `person mail MODEL_DIR ID --address ADDRESS [--digest on\|off]` | Sets where a person's mail goes |
+| `actor add MODEL_DIR ID --kind person\|agent\|service --level LEVEL` | Adds an account, and prints its token once. `--compartments a,b`, `--model-limit LEVEL`, `--works-for PERSON`, `--secret-env VARIABLE` |
+| `agent set MODEL_DIR ID --task TEXT --handles Type.rule,Type.rule` | Says what an agent does. `--most-steps N` |
+| `agents MODEL_DIR [--once]` | Runs the internal agents, as `http --agents` does |
+| `ask MODEL_DIR QUESTION [--session ID]` | Asks the copilot once |
+| `ai add`, `ai assign`, `ai unassign`, `ai list`, `ai test` | Sets up [AI models](#ai-models) |
+| `mail setup MODEL_DIR --system SYSTEM --app-url URL [--digest-hour HOUR]` | Names the system the daily digests go through |
+| `mail MODEL_DIR [--once]`, `slack MODEL_DIR [--once]` | Queues digests, and posts chat notices, which `http` does by itself |
+| `sdk generate MODEL_DIR --lang ts\|py --out DIR` | Writes the [typed client](#the-typed-sdk) |
+| `audit verify [--json]` | [Checks the audit log](#checking-the-audit-log) |
+| `dataset export MODEL_DIR --out DIR` | Exports copilot and agent sessions for fine-tuning, as `sft` or `dpo` |
+
+### sepia-worker
+
+| Command | What it does |
+|---|---|
+| `sync MODEL_DIR --store CONNECTION` | Reads the sources and loads the store. `--only SOURCE,...` reads just those. `--raw DIR`, `--connectors DIR`, `--python COMMAND` |
+| `outbox MODEL_DIR --store CONNECTION` | Sends what actions call out for, and reads mail, until it's stopped. `--once` does what's due |
+| `onboard COMMAND NAME` | [Onboarding](#onboarding-from-a-source-to-a-model) |
+| `check-source NAME --connector CONNECTOR` | Says whether a source answers with its login |
+| `eval run MODEL_DIR --store ... --as PERSON --agent AGENT --set SET [--endpoint ENDPOINT]` | Replays an agent on decisions people already made, writing nothing. `eval show` prints the results |
+
+`sepia-engine http` runs syncs on the schedules set in Build, with the worker beside it: every 5, 15, 30, 60, 180, 360,
+720 or 1440 minutes, for all sources or each one.
+
+## Onboarding: from a source to a model
+
+Build's Connect does this in the browser, as whoever's signed in. From the command line, a person says who they are with
+`--by`. `py -3 samples/unseen/seed.py` makes the database this reads:
+
+```bash
+export SEPIA_SOURCE_ERP_DSN=postgresql://erp:erp-dev@127.0.0.1:55441/unseen
+sepia-worker onboard start firm --goal "See which customers owe us money that's overdue" --source erp=postgres
+sepia-worker onboard profile firm
+sepia-worker onboard endpoint firm --endpoint ours --url https://... --model ... --runs external --highest-level internal --key-env SEPIA_KEY_OURS
+sepia-worker onboard draft firm
+sepia-worker onboard show firm
+sepia-worker onboard approve firm --by rosa --part Customer
+sepia-worker onboard request-changes firm --by rosa --notes "Protect the bank account."
+sepia-worker onboard publish firm --by rosa --out models/firm
+sepia-worker sync models/firm
+```
+
+Each also takes `--store`, or `SEPIA_STORE`, and prints one line of JSON. `onboard abandon firm` ends one that won't be
+published, and deletes its samples.
+
+- **What a model sees.** Always names, statistics and the shapes of values. Values only if its endpoint is cleared for
+  the highest level and every compartment the draft and the firm's people have (`--compartments A,B`), or if a person
+  passes `--allow-samples --by NAME` for that run, which goes on the record. Columns that look sensitive never do.
+- **What's approved.** A person approves what the types share, each type, and each action on it. If the agent changes a
+  part, it needs approving again. Whatever nobody approved is published at the highest level: its records can only be
+  read there, and its actions need that level and two people's approval.
+- **Publishing** a new onboarding over the live model takes `--replace`.
+
+### Fixing, growing and rolling back
+
+A draft can start from the live model's folder instead of from nothing:
+
+```bash
+sepia-worker onboard start fix_1 --from models/firm --fix-run 12             # a sync that stopped, from the manager's runs
+sepia-worker onboard start fix_2 --from models/firm --fix-quarantine Order   # an Order's rows waiting in quarantine
+sepia-worker onboard start grow_1 --from models/firm --goal "Also see the deliveries." --source crm=postgres
+sepia-worker onboard start back --from models/firm --roll-back 1 --by rosa   # version 1 again, as a change
+```
+
+A rollback has nothing to draft, and a part of it that lets anyone see more than the live model does waits for review.
+If someone publishes another model first, this one can't be published, since it would undo theirs, so it starts again
+from the new live model.
+
+`--add-types YAML` and `--add-fields JSON` add [types Sepia owns](#types-with-several-sources-or-none) and fields to
+them with no model drafting. `--install-app PACK_DIR [--joins JSON]`, `--install-custom-app APP [--joins JSON]`,
+`--uninstall-app APP` and `--edit-views APP --views JSON` change the [apps](#apps). All go through the same review.
+
+## How a sync works
+
+A sync first checks that the model compiles, then that every source has the tables it needs, so one run reports
+everything missing. The connectors write each needed table to Parquet in `data/raw/<sync>/`, kept unchanged. **Nothing
+cleans that folder up,** so watch its size. Embedded DuckDB runs each binding, and rows that fail a check, or whose
+required link has no good target, go to quarantine with their reasons. One Postgres transaction then loads what differs:
+if anything fails, nothing changes. The search index and the signals catch up last, or in the next sync.
+
+A source that can't be read, or has changed shape, is left out of that sync and reported, and the others still load. Two
+syncs never run at once. Only someone cleared for everything in the model sees a quarantined row.
+
+### Reading only what changed
+
+A binding with `incremental: { column: ..., full_every: ... }` is read by what changed since its last read. Every
+`full_every` reads the table is read whole, **which is what catches a deleted row**. Each table's place is kept in
+`sepia.sync_cursors`. A place the system has forgotten, such as a Stripe event older than thirty days, makes the
+connector read the table whole instead, and the sync's `cursors_expired` names it. A table that a query or a transform
+reads is always read whole, and the sync's `read_whole` says so.
+
+### Staged transforms
+
+A model folder's optional `transforms.yaml` names DuckDB SQL steps between the synced tables and the bindings, for when
+a source's tables don't match the model one to one:
+
+```yaml
+transforms:
+  - name: order_values
+    inputs: [erp.public.auf_p]
+    sql: SELECT belnr, SUM(mng * pr_ct) AS value_ct FROM erp.public.auf_p GROUP BY belnr
+    checks: [{ not_null: belnr }, { unique: belnr }]
+```
+
+Each step reads only the tables and earlier steps its `inputs` name, and `materialize: view` makes it a view. A binding
+reads it as `transforms.order_values` in its `query`. A check or SQL that fails, or a column that's gone, holds the step
+and every step after it: the types they fill keep their last good rows, and the problem comes to Decisions. DuckDB's own
+message goes to the worker's log only, since it can quote a value.
+
+### Types with several sources, or none
+
+A binding with `sources: [crm, billing]` and a `query` joins tables from each, named with their source first, as
+`billing.v1.customers`, and its `source_key` names the record across them. It only runs when every one of its sources is
+read. Otherwise its records keep their last values, and the sync's `joins` says why.
+
+A type no binding fills is Sepia's own: its actions are the only way its records are made and changed, and a sync never
+touches them. A rollback that takes such a type out keeps its table and rows in the store.
+
+## Connectors
+
+A login is `SEPIA_SOURCE_<SOURCE>_DSN` or given in Connect. The registry in `crates/engine/src/connectors.rs` declares
+each connector, and every system on Build's Connect.
+
+| Connector | Reads | Login |
+|---|---|---|
+| `postgres` | A Postgres database's tables | `postgresql://USER:PASSWORD@HOST:5432/DATABASE` |
+| `mysql` | A MySQL database's tables, read-only | `mysql://USER:PASSWORD@HOST:3306/DATABASE` |
+| `mssql` | A SQL Server database's tables, read-only | `mssql://USER:PASSWORD@HOST:1433/DATABASE` |
+| `stripe` | Customers, invoices and subscriptions | `sk_test_...` or `rk_test_...`. **Test keys only** |
+| `salesforce` | An org's objects | `https://ORG.my.salesforce.com?access_token=TOKEN` |
+| `hubspot` | Contacts, companies and deals | `https://api.hubapi.com?token=TOKEN` |
+| `rest` | Any REST API, by the entities its profile lists | `https://HOST?key=KEY` |
+| `files` | CSV, JSON, JSON lines and Parquet in a folder | `/path/to/folder` |
+| `lake` | The files and folders of a file store, never their contents | `https://ENDPOINT/BUCKET[/FOLDER]?key=KEY&secret=SECRET[&region=REGION]`, or an `sftp://` one, below |
+| `mail` | A mailbox, and sends from it | `smtp://USER:PASSWORD@HOST:587?from=ADDRESS&imap=993`, and others in [Mail](#mail) |
+| `webhook` | Nothing: an outside service that actions call | `https://HOST/PATH?auth=bearer&token=TOKEN` |
+
+- **MySQL and SQL Server** are read in a read-only session over TLS, verified for the host's name with the system's
+  trusted authorities. Track a time set on every change, such as `updated_at`, or a key that only grows. A `DATE` column
+  can't be tracked.
+- **Stripe** tracks `created`. With a restricted key that can't read events, only new records are read between whole
+  reads. Amounts are in cents, so a zero-decimal currency like JPY needs its own `sql` in the binding.
+- **Salesforce** tracks `SystemModstamp`, and **HubSpot** `hs_lastmodifieddate`.
+- **Retries.** A web API that answers 429 or 5xx is tried up to five times, never more than a minute apart.
+- **Refresh tokens.** When a system rotates one, Sepia seals the new one into the source's login. It can't change a
+  login that comes from a variable, so give a login with a refresh token in Connect.
+- **Time zones.** A Postgres source can be in any zone. Every other connector reads UTC only.
+
+### Files in a folder
+
+Each file is a table, `files.<name>` at the top of the folder and `<folder>.<name>` one folder down. Or a profile,
+`connectors/<source>.yaml` with `type: files`, names each table's file or pattern, such as `exports/*.csv`, with its
+format, delimiter, encoding, key and column types. A column's type is otherwise found from its first 10,000 values, and
+a postcode with a leading zero stays text. Each table also has `_file` and `_file_modified`: a binding that tracks
+`_file_modified` reads only files whose contents changed.
+
+Nothing outside the folder is read: a pattern can't hold `..` or an absolute path, and a link out of it is skipped. An
+error names the file and line, and never quotes a value.
+
+### File stores
+
+The `lake` connector lists an S3-compatible store (AWS, MinIO, R2, Wasabi and the like), WebDAV, SFTP, Google Drive or
+OneDrive, for the Drive app. An SFTP login is
+`sftp://HOST[:PORT]/FOLDER?user=USER&password=PASSWORD&host_key=SHA256:...`, and the server's host key is checked before
+the password goes anywhere. There's one file store per firm: giving another login replaces the first.
+
+A sync lists the store and never reads a file. A file is read only when someone opens it, after the guard has checked
+its record, at most 25 MB. Upload, move, rename and delete are actions, through approvals and the outbox. When a folder
+is set under Filing on Build's Systems, such as `{type}/{title}`, files put on records and finalized documents are also
+filed there, tried again after 1, 5, 15 and 60 minutes.
+
+### Writing a connector
+
+A connector is a class in `connectors/sepia_connectors`, on the base in `base.py`, and an entry in the registry.
+`python -m sepia_connectors verbs` lists its verbs. Nothing runs `watch` and `provision` yet. For reading by what
+changed it implements `changes(schema, name, out, track, cursor)`, and raises `CursorExpired` when its system has
+forgotten a cursor. An error says what went wrong in Sepia's own words, never the system's, which could quote a value or
+the login.
+
+## Imports and dropped files
+
+A spreadsheet is imported from Build's Sources, or by dropping it on a type's list, through the type's own create
+action. A type a source fills can't be imported into, since its next sync would disagree. The limits are 25 MB a file,
+50,000 rows and 200 columns, as CSV or `.xlsx`, not `.xls`. Columns are recognised in the nine languages of
+`crates/engine/src/lexicon.txt`, where another can be added.
+
+A PDF is read on this machine first, then by the model set for `documents`, or for modelling when none is. **Its level
+is settled before any model is asked:** the higher of the list's type and the type its wording matches, raised by a mark
+of its own such as `Confidential` or `Vertraulich`. A file with an unclear mark, or a scan, is kept at all its dropper
+is cleared for. A model not cleared for that is sent nothing, not even the name.
+
+## How rows become one record
+
+Rows match when they hold equal, non-null values for every property of an `identity` key, and that carries through a
+chain of matches. Only exact values match, so a binding normalises what it needs to, such as `lower(email)`. If matching
+rows hold two different values for one key, all of them go to quarantine, and anything that requires them waits too. A
+record already merged keeps its last good values.
+
+When a source's row goes away, the record keeps what only that source gave it, and `source_missing` becomes true once
+all its rows have gone. Near matches are only suggested, in Decisions, for a person to confirm. Types of over 100,000
+records aren't compared for them.
+
+## Apps
+
+An app is a pack: a folder with an `ontology.yaml` holding its types, and an `app.yaml` laying out its screens. It may
+also hold `bindings.yaml`, `transforms.yaml`, `connectors/<system>.yaml` and `templates/<file>`. None of it is code. The
+packs in `samples/apps` are `crm`, `projects`, `email`, `billing`, `subscriptions`, `web_delivery`, `drive` and
+`backups`. The second to the sixth need CRM installed first. Email also needs a mailbox, Subscriptions a billing system,
+Drive a file store and Backups a destination.
+
+Installing or uninstalling one is a change to the live model, reviewed and published like any other. A type an app takes
+over is no longer written by a sync, so sync first for the latest. Uninstalling drops no rows, so installing it again
+finds them.
+
+Save a pack of your own from Build, or with `POST /api/manager/apps/save`, and it's checked as an install would check
+it. Three rules hold for every pack: a system's profile never says where the system is or how to sign in; each new
+operation it brings on another system has to be reviewed by a person who may manage apps before an action can call it;
+and its SQL is one statement that reads no file, address or database catalog.
+
+## How an action reaches another system
+
+If an action calls another system, its run and the outgoing call are saved together, and the outbox worker sends them.
+`deploy/prod` runs it. Elsewhere, run it beside the server:
+
+```bash
+cargo run -p sepia-worker -- outbox samples/crm --store "host=127.0.0.1 port=55440 user=sepia password=sepia-dev dbname=sepia_crm"
+```
+
+It runs until it's stopped, and `--once` sends what's due. A call that's safe to repeat is tried up to five times with
+the same key. One that may or may not have gone through is `unknown`, is never retried by itself, and waits in Decisions
+for a person to settle. [The engine's README](../crates/engine/README.md#how-an-action-runs) has every case.
+
+**A webhook** calls an outside service that isn't a source. Its profile has `connector: webhook` and, for each
+operation, a `webhook:` with the method and a path whose `{param}`s are filled from the call. Its login is
+`https://host/base?auth=bearer|hmac&token=...`, and every call goes to that one host. Each call carries the run's key as
+`Idempotency-Key`, and with `auth=hmac` an `X-Sepia-Signature` of `sha256=` the HMAC of the timestamp and body. Only the
+fields the operation `returns` are kept.
+
+## Mail
+
+A mail system is a profile in the model's `connectors` folder with `connector: mail`, such as
+`samples/unseen/model/connectors/mail.yaml`. Each operation is one message, with its subject and text in its `mail:`
+section. The outbox worker sends it, and people's digests, and reads mail back. The login, `SEPIA_SOURCE_<SYSTEM>_DSN`,
+says how:
+
+| Login | How |
+|---|---|
+| `smtp://user:password@host:587?from=sender@firm.example` | SMTP with STARTTLS unless `security` says `tls`. Without TLS only to a server on this machine |
+| the same with `&imap=993` | Replies too, over IMAP. `imap_host` is the SMTP server unless it's set, `imap_security` is TLS unless it says `starttls`, and `mailbox` is `INBOX` unless it says another |
+| `jmaps://user:password@mail.firm.example?from=hello@firm.example`, or `jmaps://:API_KEY@...` | JMAP, for a server such as Stalwart |
+| `gmails://`, `m365s://` | Gmail and Microsoft 365, over their own APIs |
+
+- **It only reads.** The worker reads every half minute, and marks, moves and deletes nothing. The first read of an
+  app's mailbox goes back 30 days. That mailbox is given in Settings, Channels, Mailbox, or as
+  `SEPIA_SOURCE_MAILBOX_DSN`.
+- **A reply** is matched to the message it answers by In-Reply-To or References only, never by sender or subject. One
+  that names nothing Sepia sent is held in Settings for someone who may manage.
+- **A message that may have been sent** but was never confirmed is settled by a person, because mail can't be safely
+  repeated.
+- **With your own Stalwart 0.11,** turn off `session.auth.must-match-sender`: while it's on, every JMAP submission is
+  refused with `forbiddenMailFrom`.
+
+## Chat
+
+[Slack](slack.md), [Discord](discord.md) and [Microsoft Teams](teams.md) carry each person's queue, decisions and an
+agent's questions. Each is set up in Settings, Channels, with a ceiling: nothing above it is posted, even to someone
+cleared for it. Only Teams needs Sepia at a public `https` address.
+
+## BI tools over SQL
+
+A BI tool, such as Power BI, Excel, Tableau, Metabase or psql, reads governed views over Postgres's own protocol, as a
+service account, at its clearance. Each type and metric the account may read is a view, with only the columns it may
+read, and each read is in the audit log.
+
+Make the account in Build, External tools, which shows its password once, or from the command line, with a secret of 32
+characters or more:
+
+```bash
+SEPIA_SERVICE_BI_SECRET=... cargo run -p sepia-http -- actor add samples/adventureworks bi --kind service --level internal --secret-env SEPIA_SERVICE_BI_SECRET
+cargo run -p sepia-http -- sql samples/adventureworks --port 5433
+```
+
+**Where it listens.** `sepia-engine http` serves it too, on 127.0.0.1:5433 (`SEPIA_SQL_HOST` and `SEPIA_SQL_PORT` change
+that). With a certificate and key (`SEPIA_SQL_TLS_CERT`, `SEPIA_SQL_TLS_KEY`, PEM files read again for each connection)
+it speaks TLS, and then takes a connection without it only from the same machine. Without them it refuses to listen
+anywhere else. `deploy/prod` publishes 5433 with Caddy's certificate, so a tool connects with `sslmode=require`, or
+Power BI's "Encrypt connection" ticked.
+
+**Import rather than query live.** Each query reads its views again whole: 0.4 s over 10,000 records, 1 s over 100,000,
+and 11 s over a million. [Governed views](../crates/engine/README.md#governed-views) says what's in a view.
+
+## The typed SDK
+
+`sepia-engine sdk generate MODEL_DIR --lang ts --out DIR`, or `--lang py`, writes a typed client made from the model.
+Build's External tools, Code (`GET /api/sdk?lang=ts|py`) gives the same, naming only what whoever downloads it may read
+or run. It needs nothing but the language, holds no rules, and makes each call through Sepia's guarded tools, with an
+actor's token, which `sepia-engine actor add ... --kind agent` prints. [The engine's
+README](../crates/engine/README.md#the-typed-sdk) says what each method calls.
+
+## Outside agents over MCP
+
+Over HTTP, an agent connects to `/api/mcp` with a person's own token, made in Settings' Me, "Your AI", and shown once
+with the `claude mcp add` line to use. It acts as that person, at their clearance, until the token is revoked or they're
+deactivated. Over stdio, `sepia-engine serve MODEL_DIR` serves the actor whose token is in `SEPIA_TOKEN`.
+
+A client working for a person can't decide or settle anything, and no tool takes a login. Instead `start_connect` gives
+a link that lasts 15 minutes and works once, where a person signed in to Sepia types it.
+
+## Checking the audit log
+
+Every call an actor makes is in `sepia.audit`, which can only be added to. Each entry is chained to the one before it
+with a SHA-256 hash.
+
+```bash
+sepia-engine audit verify --store "host=... dbname=sepia"   # add --json for a line of JSON
+```
+
+This says the chain holds, or names the first entry that's changed, missing or written around Sepia and exits with 1.
+
+**Keep a copy somewhere else.** Anyone with the store's owner login could rewrite the whole chain from a break on, so
+the copy that proves the log is the one that left:
+
+- **An export** as NDJSON, one entry a line with its hashes, from Settings, Access, Audit log, or
+  `GET /api/audit/export?from=2026-12-01&to=2026-12-16` (`to` not included), for whoever may manage.
+- **A SIEM,** set up on the same page with its https address and a bearer token or an HMAC key. The outbox worker sends
+  the log there from the first entry on, 500 entries a batch, as
+  `{"source": "sepia", "form": "sepia.audit/1", "events": [...]}`. With HMAC, each batch carries `X-Sepia-Timestamp` and
+  `X-Sepia-Signature: sha256=HEX` over `TIMESTAMP.BODY`. A batch that isn't taken is tried again after half a minute.
+
+## Erasing a person
+
+The model says what's personal: a property with `personal: true`. Only a person who may manage, cleared for the highest
+level and every compartment, can erase it. **It takes two of them,** since the one who asked can never approve it.
+
+Erase personal data, on the record's dossier, first shows everything it touches, up to six steps away, with what's kept
+by law and records a source fills, which Sepia leaves as they are **for the firm to erase in that system**. Once
+approved, the personal values are blanked on each record, in its history and in the runs on it, notes, unfrozen
+attachments and search entries go, and a certificate goes on the audit log, never with a value.
+
+A record frozen by a finalized document stays as it is until 31 December of the eighth year after it was finalized (§
+147 AO). Then Sepia puts its erasure in Decisions. An erasure doesn't change backups made before it.
+
+## Search
+
+Searching combines exact values, words and meaning, with security in the same query, so what's hidden is never ranked.
+The local model is `paraphrase-multilingual-MiniLM-L12-v2`, quantized, on this machine. A match by meaning has to be
+within a distance of 0.65. It's a small model, and misses some short German nouns, such as `Reifen` for tires.
+
+Giving the `embeddings` job an endpoint in Settings uses that instead. **Record text and search queries then go there,**
+up to the level and compartments it may receive. Anything above goes by exact values and words only. An endpoint can set
+`--closest`, because each model has its own scale, and `--dimensions`, because the index takes at most 2,000.
+
+## The store
+
+Everything is in one Postgres database with pgvector, whose tables come from the numbered migrations in
+`crates/schema/migrations`. Records are in `objects."Type"`, one table per object type with typed columns, and
+everything else is in the schema `sepia`: `links`, `identity` and `history` for the records, `runs`, `approvals` and
+`outbox` for actions, `syncs`, `sync_cursors` and `quarantine` for syncs, `actors` for accounts, and `audit`.
+
+**`sepia.quarantine` holds raw source rows, whatever their level,** and `sepia.onboardings` holds values in its profile
+until it's published or abandoned. So anyone with the store's login can read what the guard would hide.
+
+## Tests
+
+`scripts/test.sh` runs them all. It runs Python as `py -3`: elsewhere than Windows, set `SEPIA_PYTHON=python3`.
+
+```bash
+sh scripts/test.sh quick guard::                 # one suite, named after its file: crates/http/tests/guard.rs
+sh scripts/test.sh quick guard::a_viewer sync::  # a single test, and a worker suite, in one go
+sh scripts/test.sh e2e unseen                    # the browser tests on one sample
+sh scripts/test.sh full                          # what the branch's changes since main need
+sh scripts/test.sh full --all                    # everything, whatever changed
+sh scripts/test.sh full --dry-run                # what `full` would run, and why, running nothing
+```
+
+**They need the containers in `deploy/docker-compose.yml`.** Every database a test makes is on the test store
+(`SEPIA_TEST_STORE`, `127.0.0.1:55442` unless it's set), never on the store at 55440. The test store holds nothing worth
+keeping: if it's ever broken, recreate it, as `deploy/docker-compose.yml` says. The MySQL and SQL Server connectors'
+tests skip unless their databases run too, started from `deploy/` with
+`docker compose -p sepia-core --profile connectors up -d test-mysql test-mssql`.
+
+**`full` runs** nothing when only `*.md` or `docs/` changed, only the test suites that changed when nothing
+else did, the app's checks and the browser tests on `unseen` when only `app/` changed, every cargo test when only
+`crates/` changed, and everything otherwise. It takes a lock, so only one goes at a time on a checkout and its
+worktrees. `SEPIA_TEST_LOCK` puts it elsewhere.
+
+**Where tests go.** Each crate's suites are modules of one test binary, `tests/all.rs`. A new file in `tests/` goes in
+the list there, and a test fails until it does. The fakes in `tests/fakes` stand in for outside services and models.
+
+**The app.** `npm run dev` in `app/` serves it on port 5173 and sends the API to the engine on 8787.
+`app/src/i18n.test.ts` fails on any word without its German in `app/src/i18n/de`.
+
+**The browser tests** run on four samples that share nothing, so a screen that only works for one business fails. They
+use the installed Edge. Where it isn't installed, `E2E_BROWSER_PATH` names a Chrome or Chromium. Without either, every
+test fails with Playwright's "msedge is not found". `E2E_PORT` moves the samples off 8791 and the ports after it, and
+`E2E_AT_ONCE` sets how many run at once.
+
+## Known limits
+
+- **Tried only against stand-ins:** Stripe, Salesforce, HubSpot, Gmail, Microsoft 365, Teams, and Entra's and Okta's
+  SCIM. [samples/crm](../samples/crm/README.md) says how to run Stripe and Salesforce for real.
+- **Production:** `deploy/prod` hasn't run on a real server with a real certificate, and its backups were tested with a
+  stand-in for age that doesn't encrypt. The release workflow hasn't run, and the image with SQL Server's driver hasn't
+  been built.
+- **E-invoices:** Factur-X XML is checked in Sepia's own code, not with the official XSD and Schematron, and the
+  PDF/A-3b isn't checked by veraPDF. A DATEV export hasn't been imported into DATEV.
+- **Profiles** read the first 20,000 rows of each table, not a random 20,000, and have been tried on 160 tables. An ERP
+  with thousands needs a narrower profile.
+- **Changing a column's type** in the model stops the sync with an error.
+- **Invariants** that follow links or use money aren't checked on source rows. Each sync lists them under
+  `invariants_not_checked`.
+- **The first source** can't be a JSON API or OpenSanctions, which can only join a live model. Connect takes a database
+  host by name or IPv4 address, not IPv6.
+- **Files:** the `files` connector reads no Excel or XML, and reads each file whole into memory. SMB shares aren't read.
+  SFTP signs in with a password, not a key.
+- **PDFs:** a scanned PDF or a picture is kept, but its text isn't read. A PDF makes one record, without its line items.
+- **Signatures** are a typed name and an emailed code: a simple electronic signature, with no qualified certificate.
+- **Public pages** have no captcha, and their rate limits are kept in memory, so two servers keep theirs apart. An
+  embedded board can be framed by any site.
+- **SCIM** has no bulk operations, sorting, ETags, `/Schemas` or `/ResourceTypes`, and a filter is one attribute with
+  `eq`. Accounts aren't made on a first sign-in with a provider.
+- **An erasure** leaves the reasons people gave for runs and decisions, signals' messages, agents' conversations with
+  models, rows in quarantine, and copies filed to a file store.
+- **Rolling back:** only the latest version of the model rolls back, to the one before it. Apps have no upgrade between
+  versions.
+
+[The engine's README](../crates/engine/README.md#whats-not-built-yet) lists what the engine itself doesn't do yet.

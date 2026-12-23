@@ -1,0 +1,7 @@
+
+# Added by deploy/Dockerfile when deploy/crates/vendor is there: every crate comes from it, and nothing is fetched.
+[source.crates-io]
+replace-with = "vendored-sources"
+
+[source.vendored-sources]
+directory = "deploy/crates/vendor"

@@ -1,0 +1,40 @@
+{#- A contract, as both sides sign it: who, what, from when, its terms as written, and its fees. `doc` is the record as
+    it was frozen, with its client and fee lines; `firm` is the firm's profile from Settings. -#}
+{% set ku = firm.small_business %}
+{% set units = {'hour': 'je Std.', 'day': 'je Tag', 'piece': 'je Stk.', 'month': 'monatlich', 'flat': 'pauschal'} %}
+{% set currency = (doc.lines[0].unit_price.currency if doc.lines else 'EUR') or 'EUR' %}
+<html><body>
+<table class="plain">
+  <tr>
+    <td width="70%"><p class="small muted">Vertragsnr. {{ doc.number }} · {{ doc.issued_on|de_date }}</p></td>
+    <td width="30%"><img src="firm:logo" class="right" width="100"/></td>
+  </tr>
+</table>
+<h1>Vertrag {{ doc.number }}</h1>
+<p class="big">{{ doc.name }}</p>
+<h3>Zwischen</h3>
+<p>{{ firm.legal_name }}, {{ firm.street }}, {{ firm.postcode }} {{ firm.city }}<br/><span class="muted">– Auftragnehmer –</span></p>
+<h3>und</h3>
+<p>{{ doc.client.name }}, {{ doc.client.street }}, {{ doc.client.postcode }} {{ doc.client.city }}<br/><span class="muted">– Auftraggeber –</span></p>
+<h2>Laufzeit</h2>
+<p>Der Vertrag beginnt am {{ doc.starts_on|de_date or 'Tag der Unterzeichnung' }}{% if doc.ends_on %} und endet am {{ doc.ends_on|de_date }}{% else %} und läuft auf unbestimmte Zeit{% endif %}.</p>
+{% if doc.terms %}
+<h2>Leistungen und Bedingungen</h2>
+{% for paragraph in doc.terms.split('\n\n') %}<p>{{ paragraph }}</p>{% endfor %}
+{% endif %}
+{% if doc.lines %}
+<h2>Vergütung</h2>
+<table class="lines">
+  <tr><th width="56%">Leistung</th><th width="12%" class="num">Menge</th><th width="16%">Abrechnung</th><th width="16%" class="num">Preis</th></tr>
+  {% for l in doc.lines|sort(attribute='position') %}
+  <tr><td>{{ l.name }}</td><td class="num">{{ l.quantity|quantity|replace('.', ',') }}</td><td>{{ units[l.unit] or '' }}</td><td class="num">{{ l.unit_price|de_money(currency) }}</td></tr>
+  {% endfor %}
+</table>
+<p class="small">{% if ku %}Gemäß § 19 UStG wird keine Umsatzsteuer berechnet.{% else %}Alle Preise verstehen sich zuzüglich der gesetzlichen Umsatzsteuer.{% endif %}</p>
+{% endif %}
+<div class="spacer" data-height="40"></div>
+<table class="plain">
+  <tr><td width="50%"><p>______________________________<br/>Ort, Datum · {{ firm.legal_name }}</p></td><td width="50%"><p>______________________________<br/>Ort, Datum · {{ doc.client.name }}</p></td></tr>
+</table>
+<footer>{{ firm.legal_name }} · {{ firm.street }} · {{ firm.postcode }} {{ firm.city }}{% if firm.email %} · {{ firm.email }}{% endif %}</footer>
+</body></html>

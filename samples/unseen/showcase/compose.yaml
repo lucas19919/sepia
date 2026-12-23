@@ -1,0 +1,37 @@
+# The order-to-cash showcase (samples/unseen/SHOWCASE.md), beside the install compose.yaml starts. From the
+# repository's root, with nothing running yet:
+#
+#     docker compose -f compose.yaml -f samples/unseen/showcase/compose.yaml run --rm showcase
+#
+# That starts Sepia with the unseen sample if it isn't running, waits for its first sync, and runs the showcase once, to
+# its measured result. Sepia keeps running afterwards, for the browser. `docker compose down -v` forgets everything.
+#
+# The showcase runs in Sepia's own image, with the same store and sample logins as compose.yaml, and the install's
+# data, where its model is. It reads its scripts and the fake mail server from this checkout, so nothing new is built
+# or downloaded for it.
+services:
+  # The install starts with the unseen sample, since compose.yaml alone starts an empty workspace.
+  sepia:
+    environment:
+      SEPIA_SAMPLE: unseen
+
+  showcase:
+    image: sepia:local
+    # Only `docker compose run showcase` starts it, never `up`.
+    profiles: [showcase]
+    depends_on:
+      sepia:
+        condition: service_started
+    environment:
+      SEPIA_SAMPLE: unseen
+      SEPIA_URL: http://sepia:8787
+      SEPIA_STORE: host=store port=5432 user=sepia password=${SEPIA_STORE_PASSWORD:-sepia-dev} dbname=sepia
+      SEPIA_SOURCE_ERP_DSN: host=sample-erp port=5432 user=erp password=${SEPIA_SAMPLE_PASSWORD:-erp-dev} dbname=unseen
+      # The password the showcase's three people sign in with. Made up for the run, and printed at its end, if unset.
+      SHOWCASE_PASSWORD: ${SHOWCASE_PASSWORD:-}
+    volumes:
+      - data:/sepia/data
+      - ./samples/unseen:/sepia/samples/unseen:ro
+      - ./tests/fakes/mail.py:/sepia/tests/fakes/mail.py:ro
+    command: ["python", "samples/unseen/showcase/run.py"]
+    restart: "no"

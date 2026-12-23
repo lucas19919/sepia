@@ -1,0 +1,136 @@
+// What the change screens share: the shapes the `changes` and `change` tools give, reading a tool, and who did what.
+
+import { useEffect, useState } from "react";
+import { Refused, SignedOut, tool, type Me } from "../api";
+import { describe } from "../load";
+import { k, t } from "../i18n";
+
+type Waiting = { name: string; title: string; kind: string; how: string; state: string; started_by?: string | null; started_at: string; changed_at: string; parts: number; reviewed: number; working: boolean; drafted_with?: string | null };
+
+type Version = { number: number; change?: string | null; title: string; kind: string; published_by?: string | null; published_at: string; rolls_back_to?: number | null; live: boolean; latest: boolean };
+
+export type Changes = { waiting: Waiting[]; versions: Version[]; top: string; may_start_new: boolean };
+
+/** A line of a part's plain diff. One that adds a field also names it and its kind, and how many values a choice has. */
+type Line = { mark: "+" | "-" | "~"; text: string; from?: string | null; field?: { name: string; kind: string; values: number } | null };
+
+export type Part = {
+  part: string;
+  name: string;
+  kind: "type" | "action" | "shared";
+  type?: string | null;
+  change: "new" | "changed" | "unchanged" | "removed";
+  review: { state: "approved" | "changed_since_approval" | "not_reviewed" | "removed"; by?: string; at?: string; kept_from?: number | null };
+  widens: boolean;
+  needs: string;
+  lines: Line[];
+  written: { draft?: string | null; live?: string | null };
+  tried?: { records?: number | null; quarantined?: number | null } | null;
+};
+
+/** A measure, rule or action of the live model that reads what a change changes, and what it reads. */
+export type Used = { type: string; name: string; said: string; reads: string[] };
+
+/** What uses what a change touches, what would break, and who would see more or less, at the reader's clearance. */
+export type Touches = {
+  measures: Used[];
+  rules: Used[];
+  actions: Used[];
+  boards: { id: number; title: string; owner: string; charts: { id: number; title: string; reads: string[]; breaks: boolean }[] }[];
+  lists: { id: number; title: string; owner: string; reads: string[]; breaks: boolean }[];
+  agents: { id: string; how: string[]; reads: string[]; breaks: boolean }[];
+  breaks: { kind: "board" | "list" | "agent"; id: number | string; name: string; why: string[] }[];
+  sees: { name: string; was?: string | null; now?: string | null; more: number; less: number }[];
+  more: number;
+  less: number;
+  /** Whether something the reader can't read would break too. Nothing about it is named or counted. */
+  above: boolean;
+};
+
+export type Change = {
+  name: string;
+  title: string;
+  described?: string | null;
+  kind: "new" | "grow" | "fix" | "rollback" | "watch" | "add" | "app";
+  how: "words" | "problem" | "source" | "rollback" | "gap" | "watch" | "types" | "app";
+  /** The gaps it was started from, as far as the reader may see them. */
+  gaps?: { reports: number; reporters: string[] } | null;
+  state: string;
+  /** `with`: the AI that drafted it for that person, such as Ask or Claude Code. */
+  started: { by?: string | null; at: string; with?: string | null };
+  /** The pack it installs, and the writes to other systems that pack brings that no person has reviewed yet. */
+  installs_pack?: string | null;
+  writes_to_review?: string[];
+  starts_from: { number?: number | null; version?: string | null };
+  rolls_back_to?: number | null;
+  reason?: string | null;
+  problem?: { type?: string | null; rows?: number | null; sync_stopped: boolean; reasons?: { reason: string; rows: number }[] | null } | null;
+  added_sources: { name: string; connector: string }[];
+  drafted: { at?: string | null; by?: string | null; summary?: string | null; guesses?: unknown[] | null; for_everything: boolean; saw_values: boolean; values_allowed_by?: string | null };
+  notes?: string | null;
+  working?: { step: string; by: string; since: string } | null;
+  failed?: { step: string; at?: string | null; said?: { message: string; fix?: string }[] | null } | null;
+  compiles?: boolean | null;
+  tried?: { at?: string | null; loaded_when_live?: number; quarantine_total?: number | null; quarantine?: { type: string; reason: string; rows: number }[] | null } | null;
+  parts: Part[];
+  reviewed: number;
+  to_review: number;
+  map: { types: { name: string; change: string; records?: number | null }[]; links: { from: string; to: string; name: string; new: boolean }[] };
+  published?: { number: number; by?: string | null; at: string; store_followed_at?: string | null; live: boolean; rolls_back_to?: number | null } | null;
+  rolled_back?: { number: number; to: number; by?: string | null; at: string; change?: string | null; store_followed_at?: string | null } | null;
+  roll_back?: { to: number } | null;
+  rollback_waiting?: string | null;
+  touches?: Touches | null;
+  history: { at: string; who?: string | null; what: string }[];
+  top: string;
+  may_let_values_through: boolean;
+};
+
+export const TOOL_CACHE = new Map<string, unknown>();
+
+/** A tool's answer, telling a refusal apart from a failure, read again when `key` changes or `reload` is called. */
+export function useTool<T>(name: string, args: Record<string, unknown>, key: string, onSignedOut: () => void) {
+  const cacheKey = `${name}:${key}`;
+  const [state, setState] = useState<{ data?: T; refused?: string; problem?: string; key?: string }>(() =>
+    TOOL_CACHE.has(cacheKey) ? { data: TOOL_CACHE.get(cacheKey) as T, key } : {},
+  );
+  const [round, setRound] = useState(0);
+  useEffect(() => {
+    if (key === "skip") return;
+    let current = true;
+    tool(name, args).then(
+      (data) => {
+        TOOL_CACHE.set(cacheKey, data);
+        if (current) setState({ data: data as T, key });
+      },
+      (error) => {
+        if (!current) return;
+        if (error instanceof SignedOut) {
+          TOOL_CACHE.clear();
+          onSignedOut();
+        }
+        setState({ refused: error instanceof Refused ? error.code : undefined, problem: describe(error), key });
+      },
+    );
+    return () => {
+      current = false;
+    };
+    // The key and the round are what the read depends on.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, round]);
+  return { ...(state.key === key ? state : {}), reload: () => setRound((r) => r + 1) };
+}
+
+/** Who did something, as the reader reads it: "you", "Sepia", or the person. */
+export function who(me: Me, by?: string | null): string {
+  if (!by) return "Sepia";
+  if (by === me.id) return t("you");
+  if (by === "sepia") return "Sepia";
+  return by;
+}
+
+export function Capital({ text }: { text: string }) {
+  return <>{text.charAt(0).toUpperCase() + text.slice(1)}</>;
+}
+
+export const HOW: Record<string, string> = { words: k("Description"), problem: k("Data fix"), source: k("New source"), rollback: k("Rollback"), gap: k("Gap"), watch: k("Watch"), types: k("New types"), app: k("App") };

@@ -1,0 +1,50 @@
+[package]
+name = "sepia-engine"
+version = "0.1.0"
+edition.workspace = true
+publish.workspace = true
+# Every suite in tests/ is a module of tests/all.rs, so the crate's tests are linked once, as one binary.
+autotests = false
+description = "Answers reads and runs actions through the security guard, and runs the reasoning loop. sepia-http serves it, and is the sepia-engine program"
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+argon2 = "0.5"
+base64 = "0.22"
+# Unpacks an XLSX to import, which is a zip of XML. Already built for ureq.
+flate2 = "1"
+# Reads a CSV saved in one of the older encodings, such as Windows-1251 or Shift-JIS.
+encoding_rs = "0.8"
+getrandom = "0.3"
+postgres = { version = "0.19", features = ["with-serde_json-1"] }
+# Already built for rustls; checks Discord's Ed25519 signatures.
+ring = "0.17"
+serde_json = "1"
+sepia-actions = { path = "../actions" }
+sepia-gateway = { path = "../gateway" }
+sepia-ontology = { path = "../ontology" }
+sepia-query = { path = "../query" }
+sepia-schema = { path = "../schema" }
+sepia-search = { path = "../search" }
+serde_norway = "0.9"
+sha2 = "0.10"
+tiny_http = "0.12"
+# Joins accents to their letters, so a name written two ways is the same. Already built for ureq.
+unicode-normalization = "0.1"
+ureq = "3"
+jsonwebtoken = "9"
+# Slack's Socket Mode and Discord's gateway: a connection Sepia opens, so neither needs a public address. TLS is
+# rustls, as ureq already builds it, with the same roots.
+tungstenite = { version = "0.24", default-features = false, features = ["handshake"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+webpki-roots = "1"
+
+# Only to be told to stop by SIGTERM, as `docker stop` does, and finish what's in hand first.
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[[test]]
+name = "all"
+path = "tests/all.rs"

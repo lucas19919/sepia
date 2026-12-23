@@ -1,0 +1,209 @@
+language: "0.1"
+sources:
+  erp: { connector: postgres, timezone: UTC }
+  # The sanctions list, the list vendor's daily file, read from a folder (connectors/lists.yaml). It's a source of its
+  # own, so its entries are matched to our records by identifier, with links `on` a property, not with joins.
+  lists: { connector: files, timezone: UTC }
+bindings:
+  # bl_dt is text, DD/MM/YYYY, and empty until the cargo loads. What cpty_cd means isn't documented.
+  - object_type: Shipment
+    from: erp.public.bkg_hdr
+    source_key: bkg_no
+    columns:
+      booking_number: bkg_no
+      vessel_name_at_booking: vsl_nm
+      cargo_code: cgo
+      quantity: qty_mt
+      load_port: lp
+      discharge_port: dp
+      fixed_on: fix_dt
+      loaded_on: { sql: "try_strptime(nullif(bl_dt, ''), '%d/%m/%Y')::DATE" }
+      discharged_on: dis_dt
+      status:
+        from: sts
+        map: { F: fixed, L: loaded, D: discharged, X: cancelled }
+    links:
+      vessel: { column: vsl_id }
+      counterparty: { column: cpty_cd }
+      loading_port: { column: lp, on: locode }
+
+  # Former names come from vsl_nm_hist. upd_ts is left out.
+  - object_type: Vessel
+    source: erp
+    query: |
+      SELECT v.*, (SELECT string_agg(h.nm, ', ' ORDER BY h.frm_dt) FROM public.vsl_nm_hist h WHERE h.vsl_id = v.vsl_id AND h.nm <> v.vsl_nm) AS former_names
+      FROM public.vsl_mst v
+    source_key: vsl_id
+    columns:
+      imo_number: { sql: "CAST(imo AS VARCHAR)" }
+      mmsi: { sql: "CAST(mmsi AS VARCHAR)" }
+      name: vsl_nm
+      former_names: former_names
+      flag: flg
+      vessel_type: vsl_typ
+      gross_tonnage: gt
+      built: blt_yr
+    links:
+      registered_owner: { column: rown_cd }
+      manager: { column: mgr_cd }
+      operator: { column: opr_cd }
+
+  # eml and ph are left out.
+  - object_type: Company
+    from: erp.public.cmp_mst
+    source_key: cmp_cd
+    columns:
+      code: cmp_cd
+      name: cmp_nm
+      country: ctry
+      registration_number: { sql: "nullif(reg_no, '')" }
+
+  - object_type: Shareholding
+    from: erp.public.cmp_own
+    source_key: [own_cd, sub_cd, vld_fr]
+    columns:
+      percent: shr_pct
+      valid_from: { sql: "try_strptime(vld_fr, '%Y%m%d')::DATE" }
+      valid_to: { sql: "try_strptime(nullif(vld_to, ''), '%Y%m%d')::DATE" }
+    links:
+      owner: { column: own_cd }
+      company: { column: sub_cd }
+
+  # dob and eml are left out. The passport is kept so a list entry can be matched to the person, at the person's own
+  # clearance, confidential and screening, so only those who screen people may read it.
+  - object_type: Person
+    from: erp.public.prs_mst
+    source_key: prs_id
+    columns:
+      name: nm_full
+      nationality: nat
+      passport_number: { sql: "nullif(pp_no, '')" }
+
+  - object_type: PersonalStake
+    from: erp.public.ubo_reg
+    source_key: [prs_id, cmp_cd]
+    columns:
+      percent: shr_pct
+    links:
+      person: { column: prs_id }
+      company: { column: cmp_cd }
+
+  # Every name a vessel has had, current and former, in capitals, so a list entry with no IMO can be matched to one.
+  - object_type: VesselName
+    from: erp.public.vsl_nm_hist
+    source_key: [vsl_id, nm, frm_dt]
+    columns:
+      name: { sql: "upper(nm)" }
+    links:
+      vessel: { column: vsl_id }
+
+  # The two IMOs come written three ways (9123456, IMO9123456, IMO 9123456), so the digits are taken out. Each side is
+  # matched by IMO to our vessel master, and to the list, which is another source.
+  - object_type: ShipToShipTransfer
+    source: erp
+    query: |
+      SELECT s.evt_id, s.evt_ts, s.dur_h, s.src, s.lat, s.lon, regexp_extract(s.imo_1, '([0-9]{7})', 1) AS imo_a, regexp_extract(s.imo_2, '([0-9]{7})', 1) AS imo_b
+      FROM public.sts_evt s
+    source_key: evt_id
+    columns:
+      event_id: evt_id
+      first_imo: imo_a
+      second_imo: imo_b
+      happened_at: { sql: "strptime(evt_ts, '%Y-%m-%d %H:%M')" }
+      happened_on: { sql: "CAST(strptime(evt_ts, '%Y-%m-%d %H:%M') AS DATE)" }
+      hours: dur_h
+      ended_at: { sql: "strptime(evt_ts, '%Y-%m-%d %H:%M') + dur_h * INTERVAL 1 HOUR" }
+      position: { sql: "CAST(CAST(lat AS DOUBLE) AS VARCHAR) || ',' || CAST(CAST(lon AS DOUBLE) AS VARCHAR)" }
+      source: src
+    links:
+      first_vessel: { column: imo_a, on: imo_number }
+      second_vessel: { column: imo_b, on: imo_number }
+      first_listing: { column: imo_a, on: imo_number }
+      second_listing: { column: imo_b, on: imo_number }
+
+  # Only today's list, the vendor's file. The ERP's os_tgt_smpl_bak_2024 is an old copy.
+  # Matching is by identifier: IMO, registration number or passport, each to the record holding it. A vessel entry with
+  # no IMO is matched by an exact current or former name. A misspelt or transliterated name, or an IMO with two digits
+  # the wrong way round, isn't matched here: Sepia suggests it as a possible match, and a person confirms it as a link.
+  - object_type: SanctionsEntry
+    from: lists.sanctions.targets_simple
+    source_key: id
+    columns:
+      entry_id: id
+      kind:
+        from: schema
+        map: { Vessel: vessel, Company: company, Person: person }
+      name: name
+      aliases: { sql: "nullif(aliases, '')" }
+      countries: countries
+      # A person's identifiers are passport numbers, which only those who screen people may read, and an entry is read
+      # at internal, so they're used only to match the entry to our person, below, and the property holds none for a
+      # person.
+      identifiers: { sql: "CASE WHEN schema <> 'Person' THEN nullif(identifiers, '') END" }
+      imo_number: { sql: "CASE WHEN schema = 'Vessel' THEN nullif(regexp_extract(identifiers, 'IMO ?([0-9]{7})', 1), '') END" }
+      programme: program_ids
+      sanctions: sanctions
+      dataset: dataset
+      listed_on: { sql: "try_strptime(regexp_extract(sanctions, 'listed ([0-9]{4}-[0-9]{2}-[0-9]{2})', 1), '%Y-%m-%d')::DATE" }
+    links:
+      vessel: { sql: "CASE WHEN schema = 'Vessel' THEN nullif(regexp_extract(identifiers, 'IMO ?([0-9]{7})', 1), '') END", on: imo_number }
+      vessel_name: { sql: "CASE WHEN schema = 'Vessel' AND identifiers NOT LIKE '%IMO%' THEN upper(name) END", on: name }
+      company: { sql: "CASE WHEN schema = 'Company' AND identifiers <> '' THEN string_split(identifiers, ';') END", on: registration_number }
+      person: { sql: "CASE WHEN schema = 'Person' AND identifiers <> '' THEN string_split(identifiers, ';') END", on: passport_number }
+
+  # Where each port is comes from port_pos.
+  - object_type: Port
+    source: erp
+    query: |
+      SELECT m.locode, m.nm, p.lat, p.lon FROM public.port_mst m LEFT JOIN public.port_pos p ON p.locode = m.locode
+    source_key: locode
+    columns:
+      locode: locode
+      name: nm
+      position: { sql: "CAST(CAST(lat AS DOUBLE) AS VARCHAR) || ',' || CAST(CAST(lon AS DOUBLE) AS VARCHAR)" }
+
+  # ata is text, written 2026-07-01T12:30. imo is only digits here.
+  - object_type: PortCall
+    source: erp
+    query: |
+      SELECT c.*, p.nm AS port_nm FROM public.pc_hist c LEFT JOIN public.port_mst p ON p.locode = c.locode
+    source_key: pc_id
+    columns:
+      call_id: { sql: "CAST(pc_id AS VARCHAR)" }
+      port_name: port_nm
+      arrived_at: { sql: "strptime(ata, '%Y-%m-%dT%H:%M')" }
+      departed_at: atd
+      purpose:
+        from: prp
+        map: { LD: loading, DS: discharging, BNK: bunkering, CR: crew_change, WT: waiting }
+    links:
+      vessel: { column: imo, on: imo_number }
+
+  - object_type: AisGap
+    from: erp.public.ais_gap_evt
+    source_key: gap_id
+    columns:
+      gap_id: { sql: "CAST(gap_id AS VARCHAR)" }
+      mmsi: { sql: "CAST(mmsi AS VARCHAR)" }
+      went_dark_at: gap_st
+      seen_again_at: gap_end
+      hours: { sql: "CAST(round(date_diff('minute', gap_st, gap_end) / 60.0) AS BIGINT)" }
+      position: { sql: "CAST(CAST(lat AS DOUBLE) AS VARCHAR) || ',' || CAST(CAST(lon AS DOUBLE) AS VARCHAR)" }
+    links:
+      vessel: { sql: "CAST(mmsi AS VARCHAR)", on: mmsi }
+
+  # Each report is named after its vessel and when it was seen.
+  - object_type: AisPosition
+    source: erp
+    query: |
+      SELECT a.*, coalesce(v.vsl_nm, CAST(a.mmsi AS VARCHAR)) || ' at ' || strftime(a.ts, '%Y-%m-%d %H:%M') AS lbl
+      FROM public.ais_pos a LEFT JOIN public.vsl_mst v ON v.mmsi = a.mmsi
+    source_key: [mmsi, ts]
+    columns:
+      label: lbl
+      mmsi: { sql: "CAST(mmsi AS VARCHAR)" }
+      reported_at: ts
+      position: { sql: "CAST(CAST(lat AS DOUBLE) AS VARCHAR) || ',' || CAST(CAST(lon AS DOUBLE) AS VARCHAR)" }
+      speed: sog
+    links:
+      vessel: { sql: "CAST(mmsi AS VARCHAR)", on: mmsi }

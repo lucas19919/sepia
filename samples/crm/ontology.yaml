@@ -1,0 +1,360 @@
+language: "0.1"
+levels: [public, internal, confidential, restricted]
+compartments: [sales, finance]
+
+object_types:
+  Customer:
+    meaning: "A firm that buys from us. One firm, however many systems list it."
+    aliases: [client, account]
+    title: name
+    key_properties: [account_number, email, country, open_invoices]
+    identity:
+      - [account_number]
+      - [email]
+    properties:
+      name:
+        type: string
+        required: true
+        personal: true
+        meaning: "The firm's name."
+      account_number:
+        type: string
+        search: exact
+        meaning: "The account number sales and billing share for this firm, where both hold it."
+      email:
+        type: string
+        search: exact
+        personal: true
+        meaning: "Who we write to at this firm, in lower case."
+      phone:
+        type: string
+        personal: true
+        meaning: "The firm's phone number."
+      country:
+        type: string
+        meaning: "The country the firm is billed in."
+      industry:
+        type: string
+        meaning: "What the firm does."
+      annual_revenue:
+        type: money
+        meaning: "What the firm earns in a year, as sales recorded it."
+      balance:
+        type: money
+        meaning: "The firm's balance in billing. Positive means they owe us, and negative means we owe them."
+      sales_id:
+        type: string
+        meaning: "Sales' own id for the firm's account, where sales holds the firm."
+      sales_account_number:
+        type: string
+        meaning: "The firm's account number as sales holds it. Where a person merged two records whose numbers disagree, the record keeps the number it had, so this is the one to give billing."
+      billing_id:
+        type: string
+        meaning: "Billing's own id for the firm's customer, which is how billing finds it, where billing holds the firm."
+      account_number_sent_at:
+        type: timestamp
+        meaning: "When we gave billing sales' account number for this firm. Owned by Sepia, not either system, so a sync won't overwrite it, and it stops us doing it twice."
+    functions:
+      has_golden_record:
+        returns: boolean
+        expression: "count(golden_record) == 1"
+        meaning: "The firm has one golden record, joined from sales and billing on the account number both hold."
+      golden_share:
+        over: set
+        returns: decimal
+        unit: percent
+        expression: "avg(records.map(c, count(c.golden_record) == 1 ? 100.0 : 0.0))"
+        meaning: "Of these customers, the share with one golden record, in percent: how much of the firm's customer base sales and billing agree on."
+        aliases: [golden record coverage, coverage]
+      open_invoices:
+        returns: integer
+        expression: "count(invoices.filter(i, i.status == 'open'))"
+        meaning: "How many of the firm's invoices are waiting to be paid."
+      open_pipeline:
+        returns: money
+        expression: "sum(opportunities.filter(o, !o.closed).map(o, o.amount))"
+        meaning: "What the firm's open opportunities are worth."
+      customer_count:
+        over: set
+        returns: integer
+        expression: "count(records)"
+        meaning: "How many of these customers there are."
+    rules:
+      not_joined:
+        kind: flag
+        when: "sales_id != null && billing_id != null && count(golden_record) == 0"
+        severity: medium
+        suggests: [copy_account_number_to_billing]
+        meaning: "A problem: both systems hold this firm and it's one record, but they don't share its account number, so it has no golden record. It stays open until it has one."
+        aliases: [no golden record]
+    actions:
+      copy_account_number_to_billing:
+        meaning: "Give billing sales' account number for this firm, so the two systems share it and the firm gets a golden record at the next sync."
+        use_when: "The firm is one record in both systems, merged by a person or by the sync, and has no golden record because billing doesn't hold sales' account number."
+        context: [name, account_number, sales_account_number, email, country, open_invoices]
+        allowed_if: "sales_account_number != null && billing_id != null && count(golden_record) == 0 && account_number_sent_at == null"
+        effects:
+          - call: billing.set_customer_account_number
+            with:
+              customer_id: billing_id
+              account_number: sales_account_number
+        on_done:
+          - set: { account_number_sent_at: now() }
+        undo: irreversible
+    security:
+      read: { level: internal, compartments: [sales] }
+      properties:
+        annual_revenue: { level: confidential, compartments: [finance] }
+        balance: { level: confidential, compartments: [finance] }
+      # The public sector's firms are confidential, to whoever reads them in sales.
+      raise:
+        - when: "industry != null && industry == 'Government'"
+          to: confidential
+      actions:
+        copy_account_number_to_billing:
+          run: { level: internal, compartments: [sales] }
+          eyes: 2
+      # Sales' account number goes to billing, which is the fix, with billing's own id for the customer.
+      releases:
+        - { to: billing, fields: [billing_id, sales_account_number] }
+    tests:
+      - question: "What do we know about this customer, across sales and billing?"
+        uses: [name, balance, open_invoices, open_pipeline]
+
+  Invoice:
+    meaning: "A bill we sent a customer."
+    title: number
+    key_properties: [status, total, due_on, disputed]
+    properties:
+      billing_id:
+        type: string
+        search: exact
+        required: true
+        meaning: "Billing's own id for this invoice, which is how billing finds it."
+      number:
+        type: string
+        search: exact
+        meaning: "The invoice's number."
+      status:
+        type: enum
+        required: true
+        values:
+          draft: "Not sent yet."
+          open: "Sent, and waiting to be paid."
+          paid: "Paid."
+          uncollectible: "We don't expect to be paid."
+          void: "Cancelled."
+        meaning: "Where the invoice stands."
+      total:
+        type: money
+        required: true
+        meaning: "What the invoice is for."
+      due_on:
+        type: date
+        meaning: "The day it's due."
+      disputed:
+        type: boolean
+        meaning: "The customer says it won't pay this, as noted in billing."
+      written_off_at:
+        type: timestamp
+        meaning: "When we told billing we don't expect to be paid. Owned by Sepia, not billing, so a sync won't overwrite it, and it stops us doing it twice."
+    links:
+      customer:
+        to: Customer
+        cardinality: one
+        inverse: invoices
+        required: true
+        meaning: "Who the invoice is for."
+    rules:
+      disputed_and_open:
+        kind: flag
+        when: "status == 'open' && disputed == true"
+        severity: high
+        value: "total"
+        suggests: [write_off]
+        meaning: "A problem: the customer says it won't pay this invoice, and billing still expects the money. It stays open until the invoice is paid, voided or written off in billing."
+    actions:
+      write_off:
+        meaning: "Tell billing we don't expect this invoice to be paid."
+        use_when: "The customer has said it won't pay, and we've stopped trying to collect. It takes the invoice out of what we expect to be paid."
+        context: [status, total, due_on, disputed, customer.name, customer.open_invoices, customer.open_pipeline]
+        allowed_if: "status == 'open' && written_off_at == null"
+        effects:
+          - call: billing.mark_uncollectible
+            with:
+              invoice_id: billing_id
+        on_done:
+          - set: { written_off_at: now() }
+        undo: irreversible
+    security:
+      read: { level: internal, compartments: [sales] }
+      properties:
+        total: { level: confidential, compartments: [finance] }
+      actions:
+        write_off:
+          run: { level: internal, compartments: [sales] }
+          eyes: 2
+      releases:
+        - { to: billing, fields: [billing_id] }
+
+  Opportunity:
+    meaning: "A sale we're working on."
+    title: name
+    key_properties: [stage, amount, close_on]
+    properties:
+      name:
+        type: string
+        required: true
+        meaning: "What the sale is called."
+      stage:
+        type: string
+        required: true
+        meaning: "How far along the sale is."
+      amount:
+        type: money
+        meaning: "What the sale is worth."
+      close_on:
+        type: date
+        meaning: "When we expect it to close."
+      closed:
+        type: boolean
+        meaning: "It's finished, won or lost."
+    links:
+      customer:
+        to: Customer
+        cardinality: one
+        inverse: opportunities
+        meaning: "Who we're selling to."
+    security:
+      read: { level: internal, compartments: [sales] }
+
+  GoldenCustomer:
+    meaning: "A firm's golden record: one row joined from sales and billing on the account number both hold, with each value taken from the system that owns it. Who the firm is comes from sales, and what it owes from billing."
+    aliases: [golden record]
+    title: name
+    key_properties: [account_number, segment, balance]
+    properties:
+      account_number:
+        type: string
+        search: exact
+        required: true
+        meaning: "The account number sales and billing share, which joins the two."
+      name:
+        type: string
+        required: true
+        meaning: "The firm's name, as sales has it."
+      segment:
+        type: string
+        meaning: "The kind of customer the firm is to sales, such as direct or channel."
+      country:
+        type: string
+        meaning: "The country sales bills the firm in."
+      billing_email:
+        type: string
+        search: exact
+        meaning: "Who billing writes to at the firm, in lower case."
+      balance:
+        type: money
+        meaning: "The firm's balance in billing. Positive means they owe us, and negative means we owe them."
+      industry:
+        type: string
+        meaning: "What the firm does, as sales has it."
+      sales_email:
+        type: string
+        search: exact
+        meaning: "Who sales writes to at the firm, in lower case: the first of its contacts' addresses."
+      sales_email_bounced:
+        type: boolean
+        meaning: "Mail to that contact's address bounced, as sales noted it."
+      sales_contact_id:
+        type: string
+        meaning: "Sales' own id for that contact, which is how sales finds it."
+      billing_customer_id:
+        type: string
+        meaning: "Billing's own id for the firm's customer, which is how billing finds it."
+      email_written:
+        type: string
+        meaning: "The address we last wrote to one system so both hold the same. Owned by Sepia, not either system, so a sync won't overwrite it, and it stops us writing it twice."
+    functions:
+      emails_agree:
+        returns: boolean
+        expression: "sales_email != null && sales_email == billing_email"
+        meaning: "Sales and billing write to the same address at this firm."
+      golden_count:
+        over: set
+        returns: integer
+        expression: "count(records)"
+        meaning: "How many of these golden records there are: firms sales and billing hold under one account number."
+        aliases: [golden records]
+      total_balance:
+        over: set
+        returns: money
+        expression: "sum(records.map(g, g.balance))"
+        meaning: "What these firms owe us in all, as billing has it."
+      agreeing_share:
+        over: set
+        returns: decimal
+        unit: percent
+        expression: "avg(records.map(g, g.emails_agree ? 100.0 : 0.0))"
+        meaning: "Of these golden records, the share where sales and billing write to the same address, in percent."
+        aliases: [email agreement]
+    links:
+      customer:
+        to: Customer
+        cardinality: one
+        inverse: golden_record
+        meaning: "The firm's customer record, merged from both systems."
+    rules:
+      emails_disagree:
+        kind: flag
+        when: "sales_email != null && billing_email != null && sales_email != billing_email"
+        severity: medium
+        value: "balance"
+        suggests: [use_sales_email, use_billing_email]
+        meaning: "A problem: sales and billing write to different addresses at this firm, so one of them reaches the wrong person, and the sync can't tell its rows are one customer. It stays open until both systems hold the same address."
+        aliases: [email conflict, conflict]
+    actions:
+      use_sales_email:
+        meaning: "Write sales' address for this firm to billing, so both write to the same person."
+        use_when: "Sales owns who we write to at a firm, so its address wins, unless mail to it has bounced."
+        context: [name, segment, sales_email, sales_email_bounced, billing_email]
+        allowed_if: "sales_email != null && billing_email != null && sales_email != billing_email && billing_customer_id != null && (email_written == null || (email_written != sales_email && email_written != billing_email))"
+        effects:
+          - call: billing.set_customer_email
+            with:
+              customer_id: billing_customer_id
+              email: sales_email
+        on_done:
+          - set: { email_written: sales_email }
+        undo: irreversible
+      use_billing_email:
+        meaning: "Write billing's address for this firm to sales' contact, so both write to the same person."
+        use_when: "Mail to sales' address has bounced, and billing's still reaches the firm."
+        context: [name, segment, sales_email, sales_email_bounced, billing_email]
+        allowed_if: "sales_email != null && billing_email != null && sales_email != billing_email && sales_contact_id != null && (email_written == null || (email_written != sales_email && email_written != billing_email))"
+        effects:
+          - call: crm.set_contact_email
+            with:
+              contact_id: sales_contact_id
+              email: billing_email
+        on_done:
+          - set: { email_written: billing_email }
+        undo: irreversible
+    security:
+      read: { level: internal, compartments: [sales] }
+      properties:
+        balance: { level: confidential, compartments: [finance] }
+      raise:
+        - when: "industry != null && industry == 'Government'"
+          to: confidential
+      actions:
+        use_sales_email:
+          run: { level: internal, compartments: [sales] }
+          eyes: 2
+        use_billing_email:
+          run: { level: internal, compartments: [sales] }
+          eyes: 2
+      # Each fix sends one system's address for the firm to the other, with that system's own id for the record.
+      releases:
+        - { to: billing, fields: [billing_customer_id, sales_email] }
+        - { to: crm, fields: [sales_contact_id, billing_email] }

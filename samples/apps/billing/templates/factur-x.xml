@@ -1,0 +1,174 @@
+{#- The e-invoice inside an invoice's PDF: Factur-X (ZUGFeRD) at the EN 16931 profile, as UN/CEFACT's Cross Industry
+    Invoice. It holds what the PDF shows, worked out the same way. A small business under § 19 UStG uses VAT category
+    E with its reason; everyone else S at the line's rate, or the firm's. A credit note (381) cancels the whole of the
+    invoice it names, with that invoice's lines. Units are UN/ECE Recommendation 20's codes. -#}
+{% set ku = firm.small_business %}
+{% set credit = doc.kind == 'credit_note' %}
+{% set source = doc.corrects.lines if credit else doc.lines %}
+{% set unit_codes = {'hour': 'HUR', 'day': 'DAY', 'piece': 'H87', 'month': 'MON', 'flat': 'LS'} %}
+{% set ns = namespace(rows=[], net=dec(0)) %}
+{% for l in (source or [])|sort(attribute='position') %}
+  {% set rate = dec(0) if ku else (l.tax_rate|dec if l.tax_rate is not none else firm.default_tax_rate|dec) %}
+  {% set net = (l.unit_price|dec * l.quantity|dec)|amount|dec %}
+  {% set ns.rows = ns.rows + [{'name': l.name, 'quantity': l.quantity, 'unit': l.unit, 'price': l.unit_price|dec, 'net': net, 'rate': rate}] %}
+  {% set ns.net = ns.net + net %}
+{% endfor %}
+{% set tax = namespace(total=dec(0)) %}
+{% for rate, group in ns.rows|groupby('rate') %}
+  {% set tax.total = tax.total + ((group|sum(attribute='net')) * rate / 100)|amount|dec %}
+{% endfor %}
+{% set currency = (source[0].unit_price.currency if source else 'EUR') or 'EUR' %}
+{% macro category(rate) %}{% if ku %}E{% elif rate == 0 %}Z{% else %}S{% endif %}{% endmacro %}
+<?xml version="1.0" encoding="UTF-8"?>
+<rsm:CrossIndustryInvoice xmlns:rsm="urn:un:unece:uncefact:data:standard:CrossIndustryInvoice:100" xmlns:ram="urn:un:unece:uncefact:data:standard:ReusableAggregateBusinessInformationEntity:100" xmlns:qdt="urn:un:unece:uncefact:data:standard:QualifiedDataType:100" xmlns:udt="urn:un:unece:uncefact:data:standard:UnqualifiedDataType:100">
+  <rsm:ExchangedDocumentContext>
+    <ram:GuidelineSpecifiedDocumentContextParameter>
+      <ram:ID>urn:cen.eu:en16931:2017</ram:ID>
+    </ram:GuidelineSpecifiedDocumentContextParameter>
+  </rsm:ExchangedDocumentContext>
+  <rsm:ExchangedDocument>
+    <ram:ID>{{ doc.number }}</ram:ID>
+    <ram:TypeCode>{{ '381' if credit else '380' }}</ram:TypeCode>
+    <ram:IssueDateTime>
+      <udt:DateTimeString format="102">{{ doc.issued_on|ymd }}</udt:DateTimeString>
+    </ram:IssueDateTime>
+    {% if ku %}
+    <ram:IncludedNote>
+      <ram:Content>Gemäß § 19 UStG wird keine Umsatzsteuer berechnet.</ram:Content>
+      <ram:SubjectCode>REG</ram:SubjectCode>
+    </ram:IncludedNote>
+    {% endif %}
+  </rsm:ExchangedDocument>
+  <rsm:SupplyChainTradeTransaction>
+    {% for r in ns.rows %}
+    <ram:IncludedSupplyChainTradeLineItem>
+      <ram:AssociatedDocumentLineDocument>
+        <ram:LineID>{{ loop.index }}</ram:LineID>
+      </ram:AssociatedDocumentLineDocument>
+      <ram:SpecifiedTradeProduct>
+        <ram:Name>{{ r.name }}</ram:Name>
+      </ram:SpecifiedTradeProduct>
+      <ram:SpecifiedLineTradeAgreement>
+        <ram:NetPriceProductTradePrice>
+          <ram:ChargeAmount>{{ r.price|amount }}</ram:ChargeAmount>
+        </ram:NetPriceProductTradePrice>
+      </ram:SpecifiedLineTradeAgreement>
+      <ram:SpecifiedLineTradeDelivery>
+        <ram:BilledQuantity unitCode="{{ unit_codes[r.unit] or 'C62' }}">{{ r.quantity|quantity }}</ram:BilledQuantity>
+      </ram:SpecifiedLineTradeDelivery>
+      <ram:SpecifiedLineTradeSettlement>
+        <ram:ApplicableTradeTax>
+          <ram:TypeCode>VAT</ram:TypeCode>
+          <ram:CategoryCode>{{ category(r.rate) }}</ram:CategoryCode>
+          <ram:RateApplicablePercent>{{ r.rate|amount }}</ram:RateApplicablePercent>
+        </ram:ApplicableTradeTax>
+        <ram:SpecifiedTradeSettlementLineMonetarySummation>
+          <ram:LineTotalAmount>{{ r.net|amount }}</ram:LineTotalAmount>
+        </ram:SpecifiedTradeSettlementLineMonetarySummation>
+      </ram:SpecifiedLineTradeSettlement>
+    </ram:IncludedSupplyChainTradeLineItem>
+    {% endfor %}
+    <ram:ApplicableHeaderTradeAgreement>
+      <ram:SellerTradeParty>
+        <ram:Name>{{ firm.legal_name }}</ram:Name>
+        <ram:PostalTradeAddress>
+          <ram:PostcodeCode>{{ firm.postcode }}</ram:PostcodeCode>
+          <ram:LineOne>{{ firm.street }}</ram:LineOne>
+          <ram:CityName>{{ firm.city }}</ram:CityName>
+          <ram:CountryID>{{ firm.country|country_code('DE') }}</ram:CountryID>
+        </ram:PostalTradeAddress>
+        {% if firm.email %}
+        <ram:URIUniversalCommunication>
+          <ram:URIID schemeID="EM">{{ firm.email }}</ram:URIID>
+        </ram:URIUniversalCommunication>
+        {% endif %}
+        {% if firm.tax_number %}
+        <ram:SpecifiedTaxRegistration>
+          <ram:ID schemeID="FC">{{ firm.tax_number }}</ram:ID>
+        </ram:SpecifiedTaxRegistration>
+        {% endif %}
+        {% if firm.vat_id %}
+        <ram:SpecifiedTaxRegistration>
+          <ram:ID schemeID="VA">{{ firm.vat_id }}</ram:ID>
+        </ram:SpecifiedTaxRegistration>
+        {% endif %}
+      </ram:SellerTradeParty>
+      <ram:BuyerTradeParty>
+        <ram:Name>{{ doc.client.name }}</ram:Name>
+        <ram:PostalTradeAddress>
+          {% if doc.client.postcode %}<ram:PostcodeCode>{{ doc.client.postcode }}</ram:PostcodeCode>{% endif %}
+          {% if doc.client.street %}<ram:LineOne>{{ doc.client.street }}</ram:LineOne>{% endif %}
+          {% if doc.client.city %}<ram:CityName>{{ doc.client.city }}</ram:CityName>{% endif %}
+          <ram:CountryID>{{ doc.client.country|country_code(firm.country|country_code('DE')) }}</ram:CountryID>
+        </ram:PostalTradeAddress>
+        {% if doc.client.email %}
+        <ram:URIUniversalCommunication>
+          <ram:URIID schemeID="EM">{{ doc.client.email }}</ram:URIID>
+        </ram:URIUniversalCommunication>
+        {% endif %}
+        {% if doc.client.vat_id %}
+        <ram:SpecifiedTaxRegistration>
+          <ram:ID schemeID="VA">{{ doc.client.vat_id }}</ram:ID>
+        </ram:SpecifiedTaxRegistration>
+        {% endif %}
+      </ram:BuyerTradeParty>
+    </ram:ApplicableHeaderTradeAgreement>
+    <ram:ApplicableHeaderTradeDelivery>
+      <ram:ActualDeliverySupplyChainEvent>
+        <ram:OccurrenceDateTime>
+          <udt:DateTimeString format="102">{{ (doc.delivered_on or doc.issued_on)|ymd }}</udt:DateTimeString>
+        </ram:OccurrenceDateTime>
+      </ram:ActualDeliverySupplyChainEvent>
+    </ram:ApplicableHeaderTradeDelivery>
+    <ram:ApplicableHeaderTradeSettlement>
+      <ram:PaymentReference>{{ doc.number }}</ram:PaymentReference>
+      <ram:InvoiceCurrencyCode>{{ currency }}</ram:InvoiceCurrencyCode>
+      {% if firm.iban and not credit %}
+      <ram:SpecifiedTradeSettlementPaymentMeans>
+        <ram:TypeCode>58</ram:TypeCode>
+        <ram:PayeePartyCreditorFinancialAccount>
+          <ram:IBANID>{{ firm.iban|replace(' ', '') }}</ram:IBANID>
+        </ram:PayeePartyCreditorFinancialAccount>
+        {% if firm.bic %}
+        <ram:PayeeSpecifiedCreditorFinancialInstitution>
+          <ram:BICID>{{ firm.bic|replace(' ', '') }}</ram:BICID>
+        </ram:PayeeSpecifiedCreditorFinancialInstitution>
+        {% endif %}
+      </ram:SpecifiedTradeSettlementPaymentMeans>
+      {% endif %}
+      {% for rate, group in ns.rows|groupby('rate') %}
+      <ram:ApplicableTradeTax>
+        <ram:CalculatedAmount>{{ ((group|sum(attribute='net')) * rate / 100)|amount }}</ram:CalculatedAmount>
+        <ram:TypeCode>VAT</ram:TypeCode>
+        {% if ku %}<ram:ExemptionReason>Kein Ausweis von Umsatzsteuer, da Kleinunternehmer gemäß § 19 UStG</ram:ExemptionReason>{% endif %}
+        <ram:BasisAmount>{{ (group|sum(attribute='net'))|amount }}</ram:BasisAmount>
+        <ram:CategoryCode>{{ category(rate) }}</ram:CategoryCode>
+        <ram:RateApplicablePercent>{{ rate|amount }}</ram:RateApplicablePercent>
+      </ram:ApplicableTradeTax>
+      {% endfor %}
+      {% if not credit %}
+      <ram:SpecifiedTradePaymentTerms>
+        <ram:Description>Zahlbar bis {{ doc.due_on|de_date }} ohne Abzug.</ram:Description>
+        <ram:DueDateDateTime>
+          <udt:DateTimeString format="102">{{ doc.due_on|ymd }}</udt:DateTimeString>
+        </ram:DueDateDateTime>
+      </ram:SpecifiedTradePaymentTerms>
+      {% endif %}
+      <ram:SpecifiedTradeSettlementHeaderMonetarySummation>
+        <ram:LineTotalAmount>{{ ns.net|amount }}</ram:LineTotalAmount>
+        <ram:TaxBasisTotalAmount>{{ ns.net|amount }}</ram:TaxBasisTotalAmount>
+        <ram:TaxTotalAmount currencyID="{{ currency }}">{{ tax.total|amount }}</ram:TaxTotalAmount>
+        <ram:GrandTotalAmount>{{ (ns.net + tax.total)|amount }}</ram:GrandTotalAmount>
+        <ram:DuePayableAmount>{{ (ns.net + tax.total)|amount }}</ram:DuePayableAmount>
+      </ram:SpecifiedTradeSettlementHeaderMonetarySummation>
+      {% if credit %}
+      <ram:InvoiceReferencedDocument>
+        <ram:IssuerAssignedID>{{ doc.corrects.number }}</ram:IssuerAssignedID>
+        <ram:FormattedIssueDateTime>
+          <qdt:DateTimeString format="102">{{ doc.corrects.issued_on|ymd }}</qdt:DateTimeString>
+        </ram:FormattedIssueDateTime>
+      </ram:InvoiceReferencedDocument>
+      {% endif %}
+    </ram:ApplicableHeaderTradeSettlement>
+  </rsm:SupplyChainTradeTransaction>
+</rsm:CrossIndustryInvoice>

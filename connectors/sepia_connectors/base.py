@@ -1,0 +1,514 @@
+"""The contract every connector follows, and what connectors that call a web API share: one way to ask with backoff,
+one OAuth refresh with rotated tokens, cursors for reading by what changed, and where a source's connector may reach.
+
+Every connector speaks the same verbs, as `VERBS` lists them and the engine's connector registry
+(`crates/engine/src/connectors.rs`) declares them for each:
+
+- `discover`: the entities, fields and keys a system has.
+- `read_changes`: an entity's rows that changed since a cursor, or all of them with none, into a Parquet file; for a
+  mailbox, its messages past a place, given back inline.
+- `stream`: one item's bytes, such as a file a person opens through Sepia's guard.
+- `watch`: tells Sepia when something changes, rather than being asked. Declared, and not run by anything yet.
+- `write`: one declared operation, from the outbox.
+- `probe`: whether the system can be reached, over TLS, signed in to, read and written, each step with a plain fix.
+- `provision`: sets the system up for Sepia, such as a managed store's bucket. Optional, and not run by anything yet.
+"""
+
+import ipaddress
+import json
+import os
+import random
+import socket
+import ssl
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from abc import ABC, abstractmethod
+from dataclasses import asdict, dataclass, field
+from pathlib import Path
+
+
+class OwnError(Exception):
+    """An error whose words are a connector's own, so it holds no login and nothing a library quoted from one."""
+
+
+def path_part(value) -> str | None:
+    """A value for one part of a write's path, quoted so it stays one part. `None` for `.` or `..`, which would move
+    the call to another endpoint on the same host, with the login."""
+    text = str(value)
+    return None if text in (".", "..") else urllib.parse.quote(text, safe="")
+
+
+def failure(error: Exception) -> str:
+    """What a failed read of one entity can say. A connector's own error says what went wrong in its own words. A
+    library's error can quote the source's host and user, such as a refused Postgres connection does, so only its
+    kind is kept."""
+    return f"{type(error).__name__}: {error}" if isinstance(error, OwnError) else type(error).__name__
+
+
+@dataclass
+class Column:
+    name: str
+    type: str
+    nullable: bool
+
+
+@dataclass
+class Entity:
+    """A table, or a connector's equivalent."""
+
+    schema: str
+    name: str
+    columns: list[Column]
+    keys: list[str]
+    # Declared links to other entities, each with `columns`, `to` and `to_columns`. Many sources declare none.
+    foreign_keys: list[dict] = field(default_factory=list)
+
+
+# Times are written as plain UTC, because the worker's DuckDB can't convert a time with a zone, and the
+# language counts a timestamp as its UTC date anyway. This is that type's name, as pyarrow writes it.
+TIME_NAME = "timestamp[us]"
+
+
+def arrow_type(name: str):
+    """A column's type by its name, as pyarrow writes it, such as `string` or `timestamp[us]`. pyarrow is imported the
+    first time one is needed, since it takes about a second and a write never needs it."""
+    import pyarrow as pa
+
+    return {"string": pa.string(), "int64": pa.int64(), "double": pa.float64(), "bool": pa.bool_(), "date32[day]": pa.date32(), TIME_NAME: pa.timestamp("us")}[name]
+
+
+def __getattr__(name: str):
+    """`TIME`, the type itself, for the connectors that read with pyarrow anyway."""
+    if name == "TIME":
+        return arrow_type(TIME_NAME)
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
+def file_name(schema: str, name: str) -> str:
+    """A table's file, named so that `/`, `..` or anything else in a table's name can't reach outside its folder.
+    The worker names files the same way."""
+
+    def safe(part: str) -> str:
+        return "".join(c if c.isascii() and (c.isalnum() or c in "_-") else "".join(f"%{b:02X}" for b in c.encode()) for c in part)
+
+    return f"{safe(schema)}.{safe(name)}.parquet"
+
+
+class CursorExpired(OwnError):
+    """The system no longer knows a cursor, such as a Stripe event older than thirty days, a Gmail history id it has let
+    go, or a Microsoft 365 delta link that's gone stale. The read starts again from nothing and reads the table whole."""
+
+
+@dataclass
+class Changes:
+    """What one read by what changed found: how many rows it wrote, where the next read starts, whether it read every
+    row (no cursor was given, or it had expired), and whether that was because the cursor had expired."""
+
+    rows: int
+    cursor: str | None
+    whole: bool
+    expired: bool = False
+
+
+# The verbs every connector speaks, in the registry's order.
+VERBS = ("discover", "read_changes", "stream", "watch", "write", "probe", "provision")
+
+# A probe's steps, in the order a connector takes them, each with what to fix when it's the one that failed. None of
+# them quotes the login, the system's address or anything it said.
+STEPS = ("reach", "tls", "sign_in", "read", "write")
+FIXES = {
+    "reach": "Check the system is up and that Sepia's server can reach its address. In production, a private address needs its host and port pinned for this source.",
+    "tls": "Check the system offers a certificate a trusted authority signed for its address's name, and that the address uses that name.",
+    "sign_in": "Check the login: its user and password, key or token, and that it may sign in from Sepia's server.",
+    "read": "Check the login may read what Sepia lists, such as the system's tables, files or messages.",
+    "write": "Check the login may write, if Sepia's actions are to change the system.",
+}
+
+
+def step_of(error: BaseException) -> str:
+    """Which of a probe's steps an error stopped it at, from its kind and, for our own errors, our own words. Anything
+    else is counted a failed read, since the system answered."""
+    seen = set()
+    while error is not None and id(error) not in seen:
+        seen.add(id(error))
+        if isinstance(error, (ssl.SSLError, ssl.CertificateError)):
+            return "tls"
+        if isinstance(error, (socket.gaierror, ConnectionError, TimeoutError, socket.timeout, Unreachable)):
+            return "reach"
+        name = type(error).__name__.lower()
+        if "auth" in name or "permission" in name or "access" in name:
+            return "sign_in"
+        if isinstance(error, OwnError):
+            text = str(error).lower()
+            if any(w in text for w in ("certificate", "tls", "host key")):
+                return "tls"
+            if any(w in text for w in ("pins exactly", "metadata service", "this machine", "has to use https", "couldn't be reached", "can't be reached", "didn't answer", "no host")):
+                return "reach"
+            if any(w in text for w in ("refused the login", "refused the token", "refused the key", "sign in", "signed in", "password", "unauthor", "forbidden", " 401", " 403")):
+                return "sign_in"
+        error = error.__cause__ or error.__context__
+    return "read"
+
+
+class Connector(ABC):
+    # Where a read stops, when it's only taking a sample.
+    limit: int | None = None
+
+    @classmethod
+    def verbs(cls) -> list[str]:
+        """The verbs this connector speaks: `discover`, `read_changes` and `probe` always, and the others it does
+        itself rather than refusing as `Connector` does."""
+        spoken = {"discover", "read_changes", "probe"}
+        for verb in ("stream", "watch", "write", "provision"):
+            if getattr(cls, verb) is not getattr(Connector, verb):
+                spoken.add(verb)
+        return [v for v in VERBS if v in spoken]
+
+    @abstractmethod
+    def check(self) -> dict:
+        """Can we connect, and with what permissions? `probe` asks this and says which step failed."""
+
+    def probe(self, say=None) -> dict:
+        """Whether the system can be reached, over TLS, signed in to, read and written, each as a step, and when one
+        fails, which, with a plain fix. `say` gives what the error may say, which is our own words only unless the
+        caller takes the login out of a library's; the fix never quotes anything."""
+        try:
+            found = self.check()
+        except Exception as e:
+            step = step_of(e)
+            steps = [{"step": s, "ok": True} for s in STEPS[: STEPS.index(step)]] + [{"step": step, "ok": False, "fix": FIXES[step]}]
+            return {"ok": False, "error": (say or failure)(e), "step": step, "fix": FIXES[step], "steps": steps}
+        read_only = found.get("read_only") if isinstance(found, dict) else None
+        steps = [{"step": s, "ok": True} for s in STEPS[:4]]
+        # Whether the login may write is only known once an action writes, unless the system says.
+        steps.append({"step": "write", "ok": None if read_only is None else not read_only, **({"fix": FIXES["write"]} if read_only else {})})
+        return {**(found if isinstance(found, dict) else {"ok": True}), "steps": steps}
+
+    @abstractmethod
+    def discover(self) -> list[Entity]:
+        """What entities, fields and keys exist?"""
+
+    @abstractmethod
+    def read(self, schema: str, name: str, out: Path) -> int:
+        """Writes one entity to a Parquet file, and returns how many rows it held."""
+
+    def read_entity(self, entity: Entity, out: Path) -> int:
+        """Reads an entity that's already been found, so a connector can skip finding it again."""
+        return self.read(entity.schema, entity.name, out)
+
+    def changes(self, schema: str, name: str, out: Path, track: str, cursor: str | None) -> tuple[int, str | None]:
+        """Writes the rows of one entity that changed since `cursor` to a Parquet file, or every row when there's no
+        cursor, and gives how many and where the next read starts. The cursor is the connector's own, and Sepia keeps it
+        between syncs as it's given, in `sepia.sync_cursors`. `track` is the column the binding reads changes by, so a
+        connector refuses one it can't read by. When the system no longer knows the cursor, it raises `CursorExpired`,
+        and `read_changes` reads the entity whole instead.
+
+        A connector that reads by a column, as Postgres and files do, sets `track`, `since` and `high_water`, and this
+        does the rest. A connector with a cursor of its own, such as Stripe's events, overrides this."""
+        if not hasattr(self, "track"):
+            raise OwnError(f"this connector reads whole tables only, so {schema}.{name} can't be read by what changed. Remove `incremental` from its binding")
+        self.track, self.since = track, cursor
+        rows = self.read(schema, name, out)
+        return rows, self.high_water
+
+    def read_changes(self, schema: str, name: str, out: Path, track: str, cursor: str | None) -> Changes:
+        """Reads by what changed since `cursor`, and when the cursor has expired, reads the entity whole instead, so
+        the worker replaces the table rather than adding to it."""
+        if cursor:
+            try:
+                rows, following = self.changes(schema, name, out, track, cursor)
+                return Changes(rows, following or cursor, whole=False)
+            except CursorExpired:
+                rows, following = self.changes(schema, name, out, track, None)
+                return Changes(rows, following, whole=True, expired=True)
+        rows, following = self.changes(schema, name, out, track, None)
+        return Changes(rows, following, whole=True)
+
+    def total(self, entity: Entity, rows: int) -> int | None:
+        """How many rows an entity holds, given how many a limited read got, if that can be known."""
+        return rows if self.limit is None or rows < self.limit else None
+
+    def sample(self, out_dir: Path, limit: int, only: set[str] | None = None) -> list[dict]:
+        """Writes up to `limit` rows of every entity to its own file, in one go, and says what it found. With `only`,
+        just the entities named there, `schema.name` each. One entity that can't be read is reported and doesn't stop
+        the rest."""
+        self.limit = limit
+        found = []
+        for entity in self.discover():
+            if only is not None and f"{entity.schema}.{entity.name}" not in only:
+                continue
+            item = asdict(entity)
+            if entity.columns:
+                out = out_dir / file_name(entity.schema, entity.name)
+                try:
+                    rows = self.read_entity(entity, out)
+                    item.update(file=str(out), rows=rows, total=self.total(entity, rows))
+                except Exception as e:
+                    item["error"] = failure(e)
+            else:
+                item["error"] = "this connector doesn't list its columns, so it wasn't read"
+            found.append(item)
+        return found
+
+    def write(self, operation: str, params: dict, key: str) -> dict:
+        """Runs one declared operation, with `key` so a retry can't do it twice.
+
+        It says what became of it: `done` with a `result`, `rejected` with a `message` if nothing happened,
+        or `unsure` with a `message` if it may have happened.
+        """
+        return {"outcome": "rejected", "message": "this connector can't write yet"}
+
+    def stream(self, path: str) -> tuple[bytes, dict]:
+        """One item's bytes and what it is, such as a file someone opens through Sepia's guard."""
+        raise OwnError("this connector has no items to open")
+
+    def watch(self, since: str | None = None) -> dict:
+        """What changed since `since`, as the system tells Sepia rather than being asked. Declared for the connectors
+        that will push, such as JMAP's, and not run by anything yet."""
+        raise OwnError("this connector can't watch yet: Sepia reads it on its schedule")
+
+    def provision(self, params: dict) -> dict:
+        """Sets the system up for Sepia, such as a managed store's bucket. Optional, and not run by anything yet."""
+        raise OwnError("this connector can't set its system up: set it up where it runs")
+
+
+# Where a source's connector may reach. The same rule as `sepia_gateway::hosts::source_refused`.
+
+ALLOW_LOCAL = "SEPIA_ALLOW_LOCAL_SERVICES"
+PROD = "SEPIA_PROD"
+# The `host:port` pinned for this connector's source, which the worker sets from `sepia.private_peers`.
+PRIVATE_PEER = "SEPIA_PRIVATE_PEER"
+METADATA_NAMES = ("metadata.google.internal", "metadata", "instance-data", "instance-data.ec2.internal", "metadata.tencentyun.com")
+
+
+def _canonical(ip):
+    return ip.ipv4_mapped if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped else ip
+
+
+def off_limits_ip(ip) -> bool:
+    """A link-local address, where clouds keep the service that answers with the machine's own keys, or one no system
+    has."""
+    ip = _canonical(ip)
+    return ip.is_link_local or ip.is_unspecified or ip.is_multicast or str(ip) in ("255.255.255.255", "100.100.100.200", "fd00:ec2::254")
+
+
+def private_ip(ip) -> bool:
+    """On a private network a firm runs: RFC 1918, the shared range Tailscale uses, or IPv6's unique local addresses.
+    Not this machine."""
+    ip = _canonical(ip)
+    if ip.is_loopback:
+        return False
+    if isinstance(ip, ipaddress.IPv4Address):
+        return ip.is_private or ip in ipaddress.ip_network("100.64.0.0/10")
+    return ip in ipaddress.ip_network("fc00::/7")
+
+
+def pinned() -> tuple[str, int] | None:
+    """The private `host:port` pinned for this source, if the worker gave one."""
+    text = os.environ.get(PRIVATE_PEER, "").strip()
+    host, sep, port = text.rpartition(":")
+    if not sep or not port.isdigit():
+        return None
+    return host.strip("[]").lower(), int(port)
+
+
+def reach(host: str, port: int, what: str = "the system") -> list:
+    """Refuses an address a source's connector mustn't reach, and gives the addresses it checked. A cloud's metadata
+    service never, pinned or not. This machine only with SEPIA_ALLOW_LOCAL_SERVICES=1. In production (SEPIA_PROD=1), a
+    private address, by itself or by what its name resolves to now, only when it's exactly the host and port pinned for
+    this source. What it says never names the host."""
+    name = host.strip("[]").lower()
+    if name.endswith("."):
+        name = name[:-1]
+    if name in METADATA_NAMES:
+        raise OwnError(f"{what}'s address is a cloud's metadata service, which Sepia never reaches, pinned or not")
+    try:
+        found = [ipaddress.ip_address(name.split("%")[0])]
+    except ValueError:
+        try:
+            found = [ipaddress.ip_address(str(info[4][0]).split("%")[0]) for info in socket.getaddrinfo(name, port, proto=socket.IPPROTO_TCP)]
+        except (OSError, ValueError, UnicodeError):
+            found = []
+    if any(off_limits_ip(ip) for ip in found):
+        raise OwnError(f"{what}'s address points at a cloud's metadata service, which Sepia never reaches, pinned or not")
+    if name == "localhost" or any(_canonical(ip).is_loopback for ip in found):
+        if os.environ.get(ALLOW_LOCAL, "").strip() != "1":
+            raise OwnError(f"{what} on this machine needs SEPIA_ALLOW_LOCAL_SERVICES=1 where Sepia runs")
+        return found
+    if os.environ.get(PROD, "").strip() == "1" and any(private_ip(ip) for ip in found) and pinned() != (name, int(port)):
+        raise OwnError(f"{what}'s address is on a private network, and in production a source reaches one only once an admin pins exactly that host and port for it")
+    return found
+
+
+# Asking a web API: one way for every connector, with backoff.
+
+# How many times a request is tried, and the longest it waits between tries.
+ATTEMPTS = 5
+LONGEST_WAIT = 60.0
+# The first wait, doubled each time: 1, 2, 4 and 8 seconds, each with up to a quarter more at random, so several
+# workers that were turned away together don't come back together.
+FIRST_WAIT = 1.0
+# The statuses that mean "not now": too many requests, and the server's own trouble.
+BUSY = (429, 500, 502, 503, 504)
+
+
+def sleep(seconds: float):
+    """Waits. A test replaces this to see the waits without waiting."""
+    time.sleep(seconds)
+
+
+def backoff(attempt: int, retry_after: str | None = None) -> float:
+    """How long to wait before try `attempt + 1`: what the service asked for in `Retry-After`, in seconds, or
+    otherwise twice as long as the last time, never more than `LONGEST_WAIT`."""
+    try:
+        asked = float(retry_after) if retry_after else None
+    except ValueError:
+        asked = None
+    if asked is not None and asked >= 0:
+        return min(asked, LONGEST_WAIT)
+    wait = FIRST_WAIT * 2.0**attempt
+    return min(wait + random.uniform(0, wait / 4), LONGEST_WAIT)
+
+
+class _NoRedirects(urllib.request.HTTPRedirectHandler):
+    """A redirect isn't followed: it could carry a token to another host."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+# No proxy from the environment and no redirects, so a request only goes to the host its connector named.
+OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirects())
+
+
+@dataclass
+class Reply:
+    status: int
+    headers: dict
+    body: bytes
+
+    def json(self, what: str = "the service"):
+        try:
+            return json.loads(self.body or b"{}")
+        except ValueError:
+            raise OwnError(f"{what} answered with something that isn't JSON") from None
+
+
+class Unreachable(OwnError):
+    """A request couldn't reach its service, or the service stayed busy. It says neither the address nor the login."""
+
+
+def call(url: str, method: str = "GET", headers: dict | None = None, data: bytes | None = None, *, what: str = "the service",
+         limit: int = 16 * 1024 * 1024, timeout: float = 60) -> Reply:
+    """Asks once, and again after a wait while the service says it's busy (429 or 5xx), up to `ATTEMPTS` times. Any
+    other answer comes back as it is, for the connector to read. A redirect isn't followed. The address and headers are
+    never in what this raises, because they can hold a token."""
+    last = ""
+    for attempt in range(ATTEMPTS):
+        request = urllib.request.Request(url, data=data, headers=headers or {}, method=method)
+        try:
+            with OPENER.open(request, timeout=timeout) as response:
+                body = response.read(limit + 1)
+                if len(body) > limit:
+                    raise OwnError(f"{what} answered with more than Sepia reads")
+                return Reply(response.status, dict(response.headers.items()), body)
+        except urllib.error.HTTPError as e:
+            try:
+                body = e.read(limit)
+            except OSError:
+                body = b""
+            finally:
+                e.close()
+            if e.code not in BUSY:
+                return Reply(e.code, dict(e.headers.items()) if e.headers else {}, body)
+            last = f"it answered {e.code}"
+            if attempt + 1 < ATTEMPTS:
+                sleep(backoff(attempt, e.headers.get("Retry-After") if e.headers else None))
+        except (urllib.error.URLError, OSError):
+            last = "it couldn't be reached"
+            if attempt + 1 < ATTEMPTS:
+                sleep(backoff(attempt))
+    raise Unreachable(f"{what} kept failing ({last}), so Sepia stopped asking. Try again later")
+
+
+def own_link(link: str, base: str, what: str = "the service") -> str:
+    """A next page or delta link a service gave, as a path and query on the server its login is for. A link to any
+    other host, or one that could be read as one, is refused, so a token never follows it there."""
+    plain = all(c.isprintable() and not c.isspace() and c != "\\" for c in link)
+    parts = urllib.parse.urlsplit(link)
+    own = urllib.parse.urlsplit(base)
+    if parts.scheme or parts.netloc:
+        if (parts.scheme.lower(), parts.netloc.lower()) != (own.scheme.lower(), own.netloc.lower()):
+            plain = False
+    if not plain or not parts.path.startswith("/") or parts.path.startswith("//"):
+        raise OwnError(f"{what} named a next page that isn't on its own server, so it wasn't followed")
+    return parts.path + (f"?{parts.query}" if parts.query else "")
+
+
+# OAuth: one refresh-token exchange for every connector that signs in that way.
+
+# Access tokens this process has been given, by token endpoint, client and refresh token, each with when it runs out,
+# so a sync's operations share one exchange rather than making one each.
+_ACCESS: dict[tuple[str, str, str], tuple[str, float]] = {}
+# A refresh token the system rotated during this operation, for the worker to keep sealed. Never printed but in the
+# operation's own answer, as `rotated`, which the worker takes out before anything reads it.
+_ROTATED: list[str] = []
+
+
+def rotated() -> str | None:
+    """The refresh token a system rotated during this operation, if it did, once: asking again gives nothing."""
+    token = _ROTATED[-1] if _ROTATED else None
+    _ROTATED.clear()
+    return token
+
+
+class OAuth:
+    """Trades a refresh token for an access token at a system's own token endpoint, and keeps a rotated refresh token.
+
+    `token_url` is pinned by the connector to its system's own host. A refused refresh says only that, never what the
+    system said, which can quote what it was given. When the system answers with a new refresh token, the old one may
+    stop working, so the new one is used from then on and handed to the worker, which seals it in the source's login.
+    """
+
+    def __init__(self, token_url: str, client_id: str, client_secret: str, refresh_token: str, what: str, scope: str | None = None):
+        self.token_url, self.client_id, self.client_secret, self.refresh_token = token_url, client_id, client_secret, refresh_token
+        self.what, self.scope = what, scope
+
+    def _key(self) -> tuple[str, str, str]:
+        return (self.token_url, self.client_id, self.refresh_token)
+
+    def token(self) -> str:
+        """An access token, from this process's last exchange while it lasts, or a new one."""
+        held = _ACCESS.get(self._key())
+        if held and held[1] > time.time() + 60:
+            return held[0]
+        return self.renew()
+
+    def renew(self) -> str:
+        """A new access token, as when the last one was refused."""
+        _ACCESS.pop(self._key(), None)
+        form = {"grant_type": "refresh_token", "refresh_token": self.refresh_token, "client_id": self.client_id, "client_secret": self.client_secret}
+        if self.scope:
+            form["scope"] = self.scope
+        reply = call(self.token_url, "POST", {"Content-Type": "application/x-www-form-urlencoded", "Accept": "application/json"},
+                     urllib.parse.urlencode(form).encode(), what=f"{self.what}'s sign-in", limit=1024 * 1024)
+        if reply.status in (400, 401, 403):
+            raise OwnError(f"{self.what} refused the refresh token, so Sepia couldn't sign in. Sign in again in Build's Connect")
+        if reply.status != 200:
+            raise OwnError(f"{self.what}'s sign-in answered {reply.status}. Try again later")
+        given = reply.json(f"{self.what}'s sign-in")
+        access = given.get("access_token") if isinstance(given, dict) else None
+        if not isinstance(access, str) or not access:
+            raise OwnError(f"{self.what}'s sign-in gave no access token. Sign in again in Build's Connect")
+        new = given.get("refresh_token")
+        if isinstance(new, str) and new and new != self.refresh_token:
+            self.refresh_token = new
+            _ROTATED.append(new)
+        try:
+            lasts = float(given.get("expires_in") or 3600)
+        except (TypeError, ValueError):
+            lasts = 3600.0
+        _ACCESS[self._key()] = (access, time.time() + lasts)
+        return access

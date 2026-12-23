@@ -1,0 +1,52 @@
+{
+  "onboarding": "firm",
+  "goal": "See which customers owe us money that's overdue, and what orders they still have open, so the finance team can chase them.",
+  "published_by": "reviewer",
+  "version": "75cff09cb559ff5f",
+  "reviewed": [
+    {
+      "part": "shared",
+      "by": "reviewer",
+      "hash": "150169b5c5a204839caec0f1ba9d6c1d8ae3e8ec3bdb1350d93091025d951c67",
+      "carried_from": null
+    },
+    {
+      "part": "Customer",
+      "by": "reviewer",
+      "hash": "185beddc43e1c41298878aea7e6e17194e690b3bd51191b7d91eca0b6997ebd4",
+      "carried_from": null
+    },
+    {
+      "part": "Order",
+      "by": "reviewer",
+      "hash": "f43afffffae2eba3e656386913188134ac1796bf4b579a868d41b096be83e846",
+      "carried_from": null
+    },
+    {
+      "part": "Invoice",
+      "by": "reviewer",
+      "hash": "d0398e24a767a1678910c8597840e1caa3ae38e91185dafde02b0385e5b31fd3",
+      "carried_from": null
+    }
+  ],
+  "not_reviewed_so_raised_to_the_top": [],
+  "summary": "Three types from the order system: Customer (kd_st, 480), Order (auf_k, 3,000, with its lines from auf_p summed into a value) and Invoice (rg_k, 2,364). An invoice is overdue when it's past its due date, not cancelled and not paid in full; that's 592 today, and each opens an 'overdue' flag. An order is open when its status is open or part-delivered and it isn't marked deleted; that's 554. Amounts are in cents in the source and are divided by 100, in EUR or CHF per row, and totals must be grouped by currency. Invoices sit behind a 'finance' compartment. Left out: the archive (auf_k_alt), the old customer copy (zz_bak_kd_st), the temp invoice copy (rg_k_tmp), deliveries, staff (which holds salaries), and the log, config and import tables. Customers' bank accounts, VAT IDs and contact emails are not brought in. 11 orders and their invoices point at customers who no longer exist; they load with no customer.",
+  "guesses": [
+    "Order status 20 means part-delivered and still open. Its orders have invoices and shipments like status 30, so it could also mean something else that's finished; the open-order count depends on this.",
+    "Order status 10 means open with nothing delivered, and 90 means cancelled: neither has any invoice or shipment.",
+    "Status 30 means delivered in full, though 59 of its orders have no invoice or shipment.",
+    "del_kz = 'X' marks an order as deleted; I keep those orders, marked, and don't count them as open.",
+    "sto_kz = 'X' marks a cancelled invoice, on which nothing is owed, whatever bez_ct says.",
+    "betr_ct is the invoice total and bez_ct what has been paid, both in cents; outstanding is the difference.",
+    "faell_dat is the payment due date, and an invoice is overdue from the day after it.",
+    "mahn is the dunning level, from 0 (no reminder) to 3.",
+    "zk is the customer's payment terms in days, and sperr = 'J' means the customer is blocked.",
+    "ang_am is the date the customer was set up, written as text in dd.mm.yyyy.",
+    "An order's value is the sum of quantity times price (mng * pr_ct) over its lines in auf_p, in the order's currency.",
+    "auf_k_alt is an archive of old orders, zz_bak_kd_st a stale customer copy, and rg_k_tmp a temporary copy of some invoices, so none is a source of truth.",
+    "The rule that paid can't exceed the amount isn't checked on load, because it compares money."
+  ],
+  "drafted_with_values": true,
+  "started_from": null,
+  "kind": "new"
+}

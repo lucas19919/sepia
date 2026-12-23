@@ -1,0 +1,22 @@
+connector: billing
+type: rest
+security: { level: internal }
+operations:
+  mark_uncollectible:
+    params:
+      invoice_id: { type: string }
+    returns:
+      status: { type: string }
+    idempotent: true
+  # Who billing writes to at a customer. Setting it twice is harmless, and Stripe takes an idempotency key.
+  set_customer_email:
+    params:
+      customer_id: { type: string }
+      email: { type: string }
+    idempotent: true
+  # The account number sales and billing share, which this sample keeps in a Stripe customer's metadata.
+  set_customer_account_number:
+    params:
+      customer_id: { type: string }
+      account_number: { type: string }
+    idempotent: true

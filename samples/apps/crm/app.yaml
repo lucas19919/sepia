@@ -1,0 +1,111 @@
+# CRM's screens, for its own place in Sepia. This isn't code: it lays out views over the types in ontology.yaml beside
+# it, where what the app means is said, in the language. Sepia checks every view against the model as the app
+# installs, so a view that names a type, property or action the model doesn't have stops the install.
+#
+# Each entry is a tab. A `table` lists a type's records with its `columns`, narrowed by its `filters`, with its
+# `actions` as buttons: those that make a record above the table, the rest on each record. `files` lists the
+# documents linked to records of the types in `of`, from Sepia's document engine. A column's label and input come from
+# the model, so a person sees only the columns and buttons they're cleared for.
+#
+# An `overview` shows the app's numbers and queues on one tab: `widgets` from the dashboards' vocabulary (`number`,
+# `bars`, `line`, `table`, `records`, `flags`, `decisions`, `heading`), each 3, 4, 6 or 12 twelfths wide, read over
+# the `period` the person picks (6m, 12m or 24m), with `quick_actions` in its header. A widget over what a person
+# isn't cleared for isn't there for them, and the others in its row widen to fill it.
+#
+# A table or board may change some of its columns in place, with `quick_edit`: each is set by the type's own action for
+# it, through the guard, and one that needs more than the value or an approval opens that action's form instead. With
+# `queue_mode`, its records are worked one after another in the side sheet: `label` starts it, `call` is the number to
+# call, and `log` the action whose outcomes are buttons. Logging stays on the record until Next.
+name: CRM
+icon: address_book
+version: 1
+summary: "Leads, clients, contacts and the opportunities you hope to win, kept by Sepia and worked in tables."
+
+# The pack's types a firm usually has already. Installing offers to link each to one of the firm's own types, or to
+# take one over from its source.
+joins: [Client]
+
+entries:
+  - name: overview
+    label: Overview
+    view: overview
+    period: 12m
+    quick_actions: [Lead.new, Interaction.new]
+    widgets:
+      - { kind: number, label: "Open pipeline", measure: Opportunity.total_amount, filter: is_open, width: 3 }
+      - { kind: number, label: "Open leads", measure: Lead.count, filter: is_open, width: 3 }
+      - { kind: number, label: "Gone quiet", measure: Opportunity.count, filter: is_quiet, width: 3 }
+      - { kind: number, label: "Won in the period", measure: Opportunity.total_amount, filter: is_won, dated_by: close_on, width: 3 }
+      - { kind: line, label: "Won per month", measure: Opportunity.total_amount, filter: is_won, dated_by: close_on, width: 6 }
+      - { kind: bars, label: "Leads by stage", measure: Lead.count, by: stage, width: 6 }
+      - kind: records
+        label: "Open opportunities, next to close"
+        type: Opportunity
+        filter: is_open
+        columns: [client, stage, amount, close_on]
+        sort: close_on
+        limit: 6
+        width: 6
+      - { kind: flags, label: "Needs a call", type: Opportunity, rule: gone_quiet, limit: 6, width: 6 }
+      - { kind: bars, label: "Expected margin by client", measure: Opportunity.total_margin, by: client, filter: is_open, width: 6 }
+      - { kind: bars, label: "Open pipeline by stage", measure: Opportunity.total_amount, by: stage, filter: is_open, width: 6 }
+  - name: leads
+    label: Leads
+    view: table
+    type: Lead
+    columns: [name, company, phone, stage, owner, callback_on, last_touched_on]
+    filters: [stage, source, owner, is_open, is_callback_due]
+    sort: { by: callback_on }
+    actions: [new, make_client, log_call, set_stage, set_callback, edit]
+    quick_edit: [stage, owner, callback_on]
+    queue_mode: { label: "Start calling", call: phone, log: log_call }
+  # A board shows a type's records in columns by an enum, and a dropped card proposes `move_action` at once. Each
+  # column's head counts its records and works out `sum` for them, over all the reader may read. A card shows its
+  # `owner` and the days `since` it reached its column, red when `late`. Records that aren't `open` show for the last
+  # 30 days by `since`, until the reader takes that filter off.
+  - name: opportunities
+    label: Opportunities
+    view: board
+    type: Opportunity
+    group_by: stage
+    move_action: set_stage
+    sum: total_amount
+    owner: owner
+    since: stage_since
+    late: is_quiet
+    open: is_open
+    columns: [name, client, stage, amount, margin, close_on, owner, last_touched_on]
+    filters: [stage, owner, is_open]
+    sort: { by: close_on }
+    actions: [new, set_stage, edit, set_margin, log_interaction]
+    quick_edit: [stage, close_on, owner]
+  # Opportunities by when we expect them to decide: late ones stand out, and decided ones are struck through.
+  - name: closing
+    label: Closing
+    view: calendar
+    type: Opportunity
+    date: close_on
+    late: is_late
+    open: is_open
+    columns: [client, amount]
+    filters: [owner, stage]
+    actions: [new, set_stage, edit]
+  - name: documents
+    label: Documents
+    view: files
+    of: [Client, Opportunity, Lead]
+  - name: clients
+    label: Clients
+    view: table
+    type: Client
+    columns: [name, city, country, owner, open_opportunity_count, last_touched_on, since]
+    filters: [country, owner]
+    sort: { by: name }
+    actions: [new, edit]
+
+# Agents Sepia offers once the app is installed. None runs until someone makes it, at a clearance they choose.
+agents:
+  - id: follow_up
+    task: "For each opportunity gone quiet, read what happened on it, and log a short note saying who should get in touch and why."
+    level: internal
+    handles: [Opportunity.gone_quiet]

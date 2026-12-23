@@ -1,0 +1,39 @@
+[package]
+name = "sepia-worker"
+version = "0.1.0"
+edition.workspace = true
+publish.workspace = true
+# Every suite in tests/ is a module of tests/all.rs, so the crate's tests are linked once, as one binary.
+autotests = false
+description = "Runs the pipeline, which loads source data into Postgres, and the outbox, which sends what actions call out for"
+
+[dependencies]
+base64 = "0.22"
+duckdb = { version = "1", features = ["bundled", "json", "parquet"] }
+indexmap = "2"
+postgres = "0.19"
+serde_json = "1"
+sepia-actions = { path = "../actions" }
+# `eval run` replays an agent through the engine's guard, as the app does.
+sepia-engine = { path = "../engine" }
+sepia-gateway = { path = "../gateway" }
+sepia-ontology = { path = "../ontology" }
+sepia-schema = { path = "../schema" }
+sepia-query = { path = "../query" }
+sepia-search = { path = "../search" }
+serde_norway = "0.9"
+sha2 = "0.10"
+
+# Only to be told to stop by SIGTERM, as `docker stop` does, and finish what's in hand first.
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[dev-dependencies]
+# MCP and the HTTP server, which some suites call the engine through.
+sepia-http = { path = "../http" }
+# For the fake model, which runs inside the tests.
+tiny_http = "0.12"
+
+[[test]]
+name = "all"
+path = "tests/all.rs"

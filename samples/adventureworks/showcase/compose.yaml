@@ -1,0 +1,84 @@
+# The supply chain showcase (samples/adventureworks/SHOWCASE.md), on the install compose.yaml starts, with AdventureWorks
+# as its sample. From the repository's root, with nothing running yet:
+#
+#     docker compose -f compose.yaml -f samples/adventureworks/showcase/compose.yaml run --rm showcase
+#
+# That restores AdventureWorks into the stack's own sample ERP, starts Sepia with it and the suppliers' messaging
+# system, waits for the first sync, and runs the showcase once, to its measured result. Sepia keeps running afterwards,
+# for the browser. `docker compose -f compose.yaml -f samples/adventureworks/showcase/compose.yaml down -v` forgets
+# everything.
+#
+# It's a stack of its own, `sepia-supply-chain`, with its own store, sample ERP and data, so it never touches another
+# install's. Everything runs in images the install already has: Sepia's own and the sample ERP's Postgres. The sample,
+# the scripts, the fakes and the two start-up files Sepia reads for a sample are read from this checkout, so an image
+# built before AdventureWorks could start in Docker runs it too, and nothing new is built or downloaded for it.
+name: sepia-supply-chain
+
+services:
+  # Restores AdventureWorks into the sample ERP once, before Sepia first starts.
+  sample-seed:
+    image: postgres:17
+    depends_on:
+      sample-erp:
+        condition: service_healthy
+    environment:
+      PGHOST: sample-erp
+      PGUSER: erp
+      PGPASSWORD: ${SEPIA_SAMPLE_PASSWORD:-erp-dev}
+    volumes:
+      - ./samples/adventureworks:/sample:ro
+    command: ["sh", "/sample/showcase/seed.sh"]
+    restart: "no"
+
+  sepia:
+    depends_on:
+      sample-seed:
+        condition: service_completed_successfully
+    environment:
+      SEPIA_SAMPLE: adventureworks
+      SEPIA_SOURCE_ERP_DSN: host=sample-erp port=5432 user=erp password=${SEPIA_SAMPLE_PASSWORD:-erp-dev} dbname=adventureworks
+      # The suppliers' messaging system, which orders go to: the fake below, on Sepia's own 127.0.0.1, because the REST
+      # connector only goes without TLS to this machine.
+      SEPIA_SOURCE_SUPPLIER_COMMS_DSN: http://127.0.0.1:8794?key=supplier-test-key
+    volumes:
+      - ./samples/adventureworks:/sepia/samples/adventureworks:ro
+      - ./deploy/start.sh:/sepia/deploy/start.sh:ro
+      - ./deploy/sample.py:/sepia/deploy/sample.py:ro
+
+  # The suppliers' messaging system (tests/fakes/supplier.py), which takes the orders Sepia sends and answers later. It
+  # shares Sepia's network, so both reach it on 127.0.0.1, and nothing else does.
+  supplier:
+    image: sepia:local
+    network_mode: service:sepia
+    depends_on:
+      sepia:
+        condition: service_started
+    volumes:
+      - ./tests/fakes/supplier.py:/sepia/tests/fakes/supplier.py:ro
+    command: ["python", "tests/fakes/supplier.py", "--port", "8794", "--forever"]
+    restart: unless-stopped
+
+  showcase:
+    image: sepia:local
+    # Only `docker compose run showcase` starts it, never `up`.
+    profiles: [showcase]
+    # On Sepia's network too, so the suppliers' system and the helpers it starts are on the same 127.0.0.1.
+    network_mode: service:sepia
+    depends_on:
+      supplier:
+        condition: service_started
+    environment:
+      SEPIA_SAMPLE: adventureworks
+      SEPIA_URL: http://127.0.0.1:8787
+      SEPIA_STORE: host=store port=5432 user=sepia password=${SEPIA_STORE_PASSWORD:-sepia-dev} dbname=sepia
+      SEPIA_SOURCE_ERP_DSN: host=sample-erp port=5432 user=erp password=${SEPIA_SAMPLE_PASSWORD:-erp-dev} dbname=adventureworks
+      SEPIA_SOURCE_SUPPLIER_COMMS_DSN: http://127.0.0.1:8794?key=supplier-test-key
+      # The password the showcase's three people sign in with. Made up for the run, and printed at its end, if unset.
+      SHOWCASE_PASSWORD: ${SHOWCASE_PASSWORD:-}
+    volumes:
+      - data:/sepia/data
+      - ./samples/adventureworks:/sepia/samples/adventureworks:ro
+      - ./deploy/sample.py:/sepia/deploy/sample.py:ro
+      - ./tests/fakes/mail.py:/sepia/tests/fakes/mail.py:ro
+    command: ["python", "samples/adventureworks/showcase/run.py"]
+    restart: "no"

@@ -1,0 +1,67 @@
+# The mail server Sepia runs for the firm, turned on with `docker compose --profile mail up -d`.
+# Sepia sets it up through its management API on the internal network: the firm's domain, its DKIM key, each person's
+# mailbox, shared mailboxes and app passwords, and how mail goes out. Nothing here holds a secret: the admin's and the
+# master user's are files Sepia writes to this service's own key folder, which only Sepia and this service mount.
+#
+# Phones and mail apps reach IMAP (993), SMTP submission (465) and, through Caddy at SEPIA_MAIL_HOST, JMAP and CalDAV.
+# Port 25 takes the firm's incoming mail. TLS uses the certificate Caddy keeps for SEPIA_MAIL_HOST, read-only.
+
+[server]
+hostname = "%{env:SEPIA_MAIL_HOST}%"
+
+[server.listener.smtp]
+bind = ["[::]:25"]
+protocol = "smtp"
+
+[server.listener.submissions]
+bind = ["[::]:465"]
+protocol = "smtp"
+tls.implicit = true
+
+[server.listener.imaptls]
+bind = ["[::]:993"]
+protocol = "imap"
+tls.implicit = true
+
+# JMAP, CalDAV and the management API, on the internal network: Caddy passes SEPIA_MAIL_HOST's requests here, and
+# Sepia calls the management API here. It's never published on the server.
+[server.listener.http]
+bind = ["[::]:8080"]
+protocol = "http"
+
+[certificate.default]
+cert = "%{file:/caddy/caddy/certificates/acme-v02.api.letsencrypt.org-directory/%{env:SEPIA_MAIL_HOST}%/%{env:SEPIA_MAIL_HOST}%.crt}%"
+private-key = "%{file:/caddy/caddy/certificates/acme-v02.api.letsencrypt.org-directory/%{env:SEPIA_MAIL_HOST}%/%{env:SEPIA_MAIL_HOST}%.key}%"
+default = true
+
+[storage]
+data = "rocksdb"
+fts = "rocksdb"
+blob = "rocksdb"
+lookup = "rocksdb"
+directory = "internal"
+
+[store.rocksdb]
+type = "rocksdb"
+path = "/opt/stalwart-mail/data"
+compression = "lz4"
+
+[directory.internal]
+type = "internal"
+store = "rocksdb"
+
+# Sepia signs in as the fallback admin to set the server up, and reads every mailbox as the master user, each as
+# `ADDRESS%sepia-master`. Both secrets are files Sepia made, and never leave the internal network.
+[authentication.fallback-admin]
+user = "admin"
+secret = "%{file:/keys/admin_token}%"
+
+[authentication.master]
+user = "sepia-master"
+secret = "%{file:/keys/master_secret}%"
+
+[tracer.stdout]
+type = "stdout"
+level = "info"
+ansi = false
+enable = true

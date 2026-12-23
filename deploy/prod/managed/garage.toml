@@ -1,0 +1,22 @@
+# Garage, the file storage Sepia turns on in Build's Sources (crates/engine/src/managed/garage.rs). One node, holding one
+# copy of everything, on Sepia's own server. Sepia makes its admin token and RPC secret and writes them to
+# /etc/garage-keys; this file holds no secret.
+metadata_dir = "/var/lib/garage/meta"
+data_dir = "/var/lib/garage/data"
+db_engine = "lmdb"
+# A consistent copy of the metadata every six hours, in meta/snapshots, which a restore falls back on.
+metadata_auto_snapshot_interval = "6h"
+replication_factor = 1
+
+rpc_bind_addr = "[::]:3901"
+rpc_public_addr = "127.0.0.1:3901"
+rpc_secret_file = "/etc/garage-keys/rpc_secret"
+
+[s3_api]
+s3_region = "garage"
+api_bind_addr = "[::]:3900"
+root_domain = ".s3.garage"
+
+[admin]
+api_bind_addr = "[::]:3903"
+admin_token_file = "/etc/garage-keys/admin_token"

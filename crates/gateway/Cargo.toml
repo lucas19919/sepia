@@ -1,0 +1,13 @@
+[package]
+name = "sepia-gateway"
+version = "0.1.0"
+edition.workspace = true
+publish.workspace = true
+description = "The one way out to a model: which endpoints exist, what each may receive, and a record of every call"
+
+[dependencies]
+postgres = { version = "0.19", features = ["with-serde_json-1"] }
+serde_json = "1"
+ring = "0.17"
+sha2 = "0.10"
+ureq = "3"

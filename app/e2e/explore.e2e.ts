@@ -1,0 +1,131 @@
+// Explore front page, lists, spreads/filters, link following, side sheet, dossier provenance & clearance.
+
+import { expect, test, type Page } from "@playwright/test";
+import { catalog, listCount, listTool, listTotal, makeClerk, me, openFilters, recordPath, signIn, type TypeInfo } from "./helpers";
+
+const SEPIA = { "X-Sepia": "1" };
+const call = async (page: Page, tool: string, args: Record<string, unknown>) => (await page.request.post(`/tools/${tool}`, { headers: SEPIA, data: args })).json();
+
+function narrowable(types: TypeInfo[]): { type: TypeInfo; by: string } | undefined {
+  for (const type of types) {
+    const by = type.members.find((m) => m.kind === "property" && (m.type === "enum" || m.type === "boolean"));
+    if (by) return { type, by: by.name };
+  }
+  return undefined;
+}
+
+test("Explore front page, type search, spreads filter, follow link, and side sheet", async ({ page }) => {
+  await signIn(page);
+  const types = await catalog(page);
+  await page.goto("/explore");
+  await expect(page.getByRole("heading", { level: 1, name: "Explore" })).toBeVisible();
+  const rows = page.getByRole("main").locator(".ex-types .ex-type");
+  await expect(rows).toHaveCount(types.length);
+
+  // Instant type filter works.
+  await page.getByRole("textbox", { name: "Find a type or a record" }).fill("zzqx-none");
+  await expect(rows).toHaveCount(0);
+  await page.getByRole("textbox", { name: "Find a type or a record" }).fill("");
+  await expect(rows).toHaveCount(types.length);
+
+  // Open a narrowable type, filter via Spreads rail, verify chip & count, then clear.
+  const found = narrowable(types);
+  if (found) {
+    await page.goto(`/explore/${found.type.name}`);
+    const all = await listTotal(page);
+    await openFilters(page);
+    const bar = page.locator(".ex-spreads .pv-bars button:not([disabled])").first();
+    await expect(bar).toBeVisible();
+    const expected = Number((await bar.locator(".pv-n").innerText()).replace(/\D/g, ""));
+    await bar.click();
+    await expect(page.locator(".list-filters .ui-chip")).toHaveCount(1);
+    await expect.poll(() => listTotal(page)).toBe(expected);
+    await page.locator(".list-filters .ui-chip").getByRole("button", { name: /^Remove/ }).click();
+    await expect.poll(() => listTotal(page)).toBe(all);
+  }
+
+  // Follow a link from a type with links.
+  const linked = types.find((t) => t.members.some((m) => m.kind === "link" && types.some((x) => x.name === m.to)));
+  if (linked) {
+    await page.goto(`/explore/${linked.name}`);
+    await expect(listCount(page)).toBeVisible();
+    await listTool(page, "Follow link");
+    await page.locator(".follow-links a").first().click();
+    await expect(page).toHaveURL(/\/explore\/\w+\?q=/);
+    await expect(listCount(page)).toBeVisible();
+  }
+
+  // Clicking a row opens the side sheet; closing restores URL; opening full page opens the dossier.
+  await page.goto(`/explore/${types[0].name}`);
+  await page.locator("tbody tr").first().locator("td").nth(1).click({ position: { x: 4, y: 4 } });
+  await expect(page.locator("aside.sheet")).toBeVisible();
+  await expect(page).toHaveURL(/\?open=/);
+  await page.locator("aside.sheet").getByRole("button", { name: "Open record" }).click();
+  await expect(page).toHaveURL(/\/explore\/\w+\/[^/?]+$/);
+  await expect(page.getByRole("region", { name: "Neighbourhood" }).locator(".graph-node.focus")).toHaveCount(1);
+});
+
+test("A long list says how many of its rows are shown, in the card's foot, and shows more past 200", async ({ page }) => {
+  await signIn(page);
+  const types = await catalog(page);
+  const totals = await Promise.all(types.map(async (type) => ({ type, total: ((await call(page, "query", { type: type.name, limit: 1, fields: [] })).total ?? 0) as number })));
+  const longest = totals.sort((a, b) => b.total - a.total)[0];
+  // A sample whose types are all short has no foot to show.
+  if (!longest || longest.total <= 50) return;
+  await page.goto(`/explore/${longest.type.name}`);
+  const rows = page.locator(".list-results tbody tr");
+  const foot = page.locator(".list-results .table-foot");
+  await expect(rows).toHaveCount(50);
+  await expect(foot).toContainText(`50 of ${longest.total.toLocaleString("en")}`);
+  // Each Show more adds a page, past the 200 one read gives, until every row the reader may read is shown.
+  const goal = Math.min(longest.total, 250);
+  for (let shown = 50; shown < goal; shown = Math.min(shown + 50, longest.total)) {
+    await foot.getByRole("button", { name: "Show more" }).click();
+    await expect(rows).toHaveCount(Math.min(shown + 50, longest.total));
+  }
+  if (longest.total <= 250) await expect(foot).toHaveCount(0);
+  else await expect(foot).toContainText(`250 of ${longest.total.toLocaleString("en")}`);
+});
+
+test("Carried set and dossier respect clearance, and CRM shows merged sources", async ({ page, browser, baseURL }, info) => {
+  await signIn(page);
+  await makeClerk(page.request);
+
+  if (info.project.name === "crm") {
+    const merged = await call(page, "query", { type: "Customer", text: "Acme", limit: 1 });
+    const acme = merged.records?.[0]?.object as string | undefined;
+    expect(acme).toBeTruthy();
+    await page.goto(recordPath(acme!));
+    await expect(page.locator("main")).toContainText(/crm|billing/i);
+    return;
+  }
+
+  const types = await catalog(page);
+  let carried: { path: string; to: string } | undefined;
+  for (const type of types) {
+    const link = type.members.find((m) => m.kind === "link" && m.cardinality === "many" && types.some((t) => t.name === m.to));
+    if (!link) continue;
+    const first = (await call(page, "query", { type: type.name, limit: 1, fields: [] })).records?.[0];
+    if (!first) continue;
+    carried = { path: `/explore/${type.name}/${encodeURIComponent(first.object.slice(first.object.indexOf("/") + 1))}/${link.name}`, to: link.to! };
+    break;
+  }
+  test.skip(!carried, "no record with a many link");
+
+  await page.goto(carried!.path);
+  const managerCount = await listTotal(page);
+  const ctx = await browser.newContext({ baseURL });
+  const clerk = await ctx.newPage();
+  try {
+    await signIn(clerk, "e2e_clerk");
+    const clerkTypes = (await me(clerk.request)).catalog.types.map((t: { name: string }) => t.name);
+    await clerk.goto(carried!.path);
+    if (clerkTypes.includes(carried!.to)) {
+      expect(await listTotal(clerk)).toBeLessThanOrEqual(managerCount);
+    } else {
+      await expect(clerk.getByRole("heading", { name: "Nothing here" })).toBeVisible();
+    }
+  } finally {
+    await ctx.close();
+  }
+});

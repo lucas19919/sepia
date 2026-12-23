@@ -1,0 +1,682 @@
+language: "0.2"
+levels: [public, internal, confidential, restricted]
+compartments: [screening]
+
+object_types:
+  Shipment:
+    meaning: "One of our cargo bookings: a cargo we fixed on a chartered vessel, loaded under a bill of lading and carried to a discharge port."
+    aliases: [booking, fixture, cargo booking, voyage]
+    title: booking_number
+    icon: package
+    key_properties: [vessel_name_at_booking, loaded_on, status, sanctions_hit, touched_via_transfer]
+    # An analyst asks first whether a booking is a hit and what happened on its voyage.
+    shows_first:
+      parts: [measures, history]
+      measures: [sanctions_hit, touched_directly, touched_via_transfer]
+    # A voyage, from loading to discharge. One still at sea hasn't ended.
+    when: { from: loaded_on, to: discharged_on }
+    properties:
+      booking_number:
+        type: string
+        search: exact
+        required: true
+        meaning: "Our number for this booking."
+        aliases: [bkg_no]
+      vessel_name_at_booking:
+        type: string
+        search: semantic
+        meaning: "What the vessel was called when we booked it. A vessel that was renamed later keeps its old name here."
+      cargo_code:
+        type: string
+        meaning: "The cargo, as a code such as CRD (crude oil) or ULSD (diesel)."
+      quantity:
+        type: integer
+        unit: tonnes
+        meaning: "How much cargo was booked, in metric tonnes."
+      load_port:
+        type: string
+        meaning: "Where the cargo was loaded, as a UN/LOCODE such as NLRTM."
+      discharge_port:
+        type: string
+        meaning: "Where the cargo is discharged, as a UN/LOCODE."
+      fixed_on:
+        type: date
+        meaning: "The day the booking was fixed."
+      loaded_on:
+        type: date
+        meaning: "The bill of lading date: the day the cargo was loaded. Empty if it hasn't loaded."
+        aliases: [B/L date, bill of lading date]
+      discharged_on:
+        type: date
+        meaning: "The day the cargo was discharged. Empty while it's still at sea or hasn't sailed."
+      status:
+        type: enum
+        required: true
+        values:
+          fixed: "Booked, not loaded yet."
+          loaded: "Loaded and at sea."
+          discharged: "Delivered at the discharge port."
+          cancelled: "Cancelled. It never sailed, or we no longer count it."
+        meaning: "Where the booking is in its life."
+    links:
+      vessel:
+        to: Vessel
+        cardinality: one
+        inverse: shipments
+        required: true
+        meaning: "The vessel that carries the cargo."
+      counterparty:
+        to: Company
+        cardinality: one
+        inverse: bookings_as_counterparty
+        meaning: "The company on the other side of the booking, probably the charterer or the cargo's buyer."
+      loading_port:
+        to: Port
+        cardinality: one
+        inverse: shipments_loaded
+        meaning: "The port the cargo was loaded at, found by its UN/LOCODE."
+    functions:
+      voyage_end:
+        returns: date
+        expression: "discharged_on == null ? today() : discharged_on"
+        meaning: "When the voyage ended, or today if the cargo is still at sea."
+      in_last_12_months:
+        returns: boolean
+        expression: "source_missing != true && status != 'cancelled' && loaded_on != null && loaded_on >= add_days(today(), -365)"
+        meaning: "The cargo was loaded in the last 12 months, and the booking wasn't cancelled."
+      touched_directly:
+        returns: boolean
+        expression: "vessel.sanctions_exposed == true"
+        meaning: "The vessel carrying the cargo is listed, or is owned, managed or operated by a listed company or person."
+      touched_via_transfer:
+        returns: boolean
+        expression: >-
+          vessel.transfers_as_first.exists(t, t.happened_on >= loaded_on && t.happened_on <= voyage_end && t.second_side_exposed)
+          || vessel.transfers_as_second.exists(t, t.happened_on >= loaded_on && t.happened_on <= voyage_end && t.first_side_exposed)
+        meaning: "While our cargo was on board, the vessel met an exposed vessel for a ship-to-ship transfer."
+      sanctions_hit:
+        returns: boolean
+        expression: "in_last_12_months && (touched_directly || touched_via_transfer)"
+        meaning: "A shipment of the last 12 months that touched a sanctioned vessel, or a vessel owned or managed by a sanctioned party, directly or through a ship-to-ship transfer."
+      hit_count:
+        over: set
+        returns: integer
+        expression: "count(records.filter(s, s.sanctions_hit))"
+        meaning: "How many of these shipments are sanctions hits."
+        aliases: [sanctions hits]
+    rules:
+      touched_sanctions:
+        kind: flag
+        when: "sanctions_hit"
+        severity: high
+        value: "quantity"
+        meaning: "A problem: this shipment touched a sanctioned vessel or party in the last 12 months. It stays open while that's true, so compliance can review it."
+        aliases: [sanctions hit, screening hit]
+    security:
+      read: { level: internal }
+    tests:
+      - question: "Which of our shipments in the last 12 months touched a sanctioned vessel, or a vessel owned or managed by a sanctioned company or person?"
+        uses: [sanctions_hit, touched_directly, in_last_12_months]
+      - question: "Which shipments touched a sanctioned vessel through a ship-to-ship transfer?"
+        uses: [touched_via_transfer, sanctions_hit]
+      - question: "How many sanctions hits do we have?"
+        uses: [hit_count]
+
+  Vessel:
+    meaning: "A ship, known by its IMO number, which stays the same when the ship is renamed or reflagged."
+    aliases: [ship, tanker, bulker]
+    title: name
+    icon: ship
+    key_properties: [imo_number, flag, vessel_type, is_listed, sanctions_exposed]
+    # A vessel is mostly who owns, manages and operates it, and where it's been.
+    shows_first:
+      parts: [links, history]
+      measures: [sanctions_exposed, is_listed]
+    properties:
+      imo_number:
+        type: string
+        search: exact
+        required: true
+        meaning: "The vessel's seven-digit IMO number. It never changes."
+        aliases: [IMO]
+      mmsi:
+        type: string
+        search: exact
+        meaning: "The vessel's radio identity, which AIS reports. It changes when the flag does."
+      name:
+        type: string
+        search: semantic
+        required: true
+        meaning: "The vessel's current name."
+      former_names:
+        type: string
+        search: semantic
+        meaning: "Names the vessel had before, oldest first."
+      flag:
+        type: string
+        meaning: "The flag state, as a two-letter country code."
+      vessel_type:
+        type: string
+        meaning: "A code for the kind of vessel: CT crude tanker, PT product tanker, BC bulk carrier, LPG gas carrier."
+      gross_tonnage:
+        type: integer
+        meaning: "The vessel's gross tonnage."
+      built:
+        type: integer
+        meaning: "The year the vessel was built."
+    links:
+      registered_owner:
+        to: Company
+        cardinality: one
+        inverse: vessels_owned
+        meaning: "The company the vessel is registered to."
+      manager:
+        to: Company
+        cardinality: one
+        inverse: vessels_managed
+        meaning: "The company that manages the vessel."
+      operator:
+        to: Company
+        cardinality: one
+        inverse: vessels_operated
+        meaning: "The company that operates the vessel commercially."
+    functions:
+      is_listed:
+        returns: boolean
+        expression: "count(listings) > 0 || names.exists(n, count(n.listings) > 0)"
+        meaning: "The vessel is on the sanctions list itself, by its IMO, or by one of its names where the list gives no IMO."
+      sanctions_exposed:
+        returns: boolean
+        expression: "is_listed || registered_owner.exposed == true || manager.exposed == true || operator.exposed == true"
+        meaning: "The vessel is listed, or its registered owner, manager or operator is listed or controlled by a listed company or person."
+    security:
+      read: { level: internal }
+    tests:
+      - question: "Is this vessel sanctioned, or owned or managed by someone who is?"
+        uses: [sanctions_exposed, is_listed, registered_owner, manager, operator]
+
+  Company:
+    meaning: "A company that owns, manages or operates vessels, holds shares in such companies, or is on the other side of a booking."
+    aliases: [firm, owner, manager, operator, entity]
+    title: name
+    icon: building
+    key_properties: [registration_number, country, is_listed, exposed]
+    properties:
+      code:
+        type: string
+        search: exact
+        required: true
+        meaning: "Our system's code for the company."
+      name:
+        type: string
+        search: semantic
+        required: true
+        meaning: "The company's name."
+      country:
+        type: string
+        meaning: "Where the company is registered, as a two-letter country code."
+      registration_number:
+        type: string
+        search: exact
+        meaning: "The company's registration number in its home register. Empty for some."
+    functions:
+      is_listed:
+        returns: boolean
+        expression: "count(listings) > 0"
+        meaning: "The company is on the sanctions list itself."
+      held_by_listed_person:
+        returns: boolean
+        expression: "personal_shareholders.exists(p, p.percent >= 50 && p.person.is_listed)"
+        meaning: "A listed person holds half or more of this company."
+      flagged_here:
+        returns: boolean
+        expression: "is_listed || held_by_listed_person"
+        meaning: "The company is listed, or half or more of it is held by a listed person."
+      controlling_owners:
+        returns: list
+        of: Company
+        expression: "shareholders.filter(s, s.is_controlling).map(s, s.owner)"
+        meaning: "The companies that now hold half or more of this company."
+      exposed:
+        returns: boolean
+        expression: "flagged_here || reachable(controlling_owners, 6).exists(c, c.flagged_here)"
+        meaning: "The company is listed or held by a listed person, or is controlled by one that is, through a chain of up to six companies above it."
+    security:
+      read: { level: internal }
+
+  Shareholding:
+    meaning: "One company's stake in another, from a date, and until a date if it was sold."
+    aliases: [stake, ownership, shareholding]
+    title: label
+    icon: chart_pie
+    key_properties: [percent, valid_from, valid_to, is_controlling]
+    properties:
+      percent:
+        type: decimal
+        unit: percent
+        required: true
+        meaning: "How much of the company the owner holds."
+      valid_from:
+        type: date
+        meaning: "When the stake began."
+      valid_to:
+        type: date
+        meaning: "When the stake ended. Empty while it's still held."
+    links:
+      owner:
+        to: Company
+        cardinality: one
+        inverse: stakes_held
+        required: true
+        meaning: "The company that holds the stake."
+      company:
+        to: Company
+        cardinality: one
+        inverse: shareholders
+        required: true
+        meaning: "The company the stake is in."
+    functions:
+      label:
+        returns: string
+        expression: "owner.name + ' in ' + company.name"
+        meaning: "Who holds what, to name the stake."
+      is_current:
+        returns: boolean
+        expression: "valid_to == null || valid_to > today()"
+        meaning: "The stake is still held."
+      is_controlling:
+        returns: boolean
+        expression: "is_current && percent >= 50"
+        meaning: "The stake is still held and is half or more, so the owner controls the company."
+    security:
+      read: { level: internal }
+
+  Person:
+    meaning: "A person who ultimately owns companies."
+    aliases: [beneficial owner, UBO, individual]
+    title: name
+    icon: user
+    key_properties: [nationality, is_listed]
+    properties:
+      name:
+        type: string
+        search: semantic
+        required: true
+        meaning: "The person's full name."
+      nationality:
+        type: string
+        meaning: "The person's nationality, as a two-letter country code."
+      passport_number:
+        type: string
+        search: exact
+        meaning: "The person's passport number. It's here so a list entry can be matched to the person, and only those cleared for confidential and screening may read it, as for the person."
+    functions:
+      is_listed:
+        returns: boolean
+        expression: "count(listings) > 0"
+        meaning: "The person is on the sanctions list."
+    security:
+      read: { level: confidential, compartments: [screening] }
+      properties:
+        # Said openly rather than left to the type: whoever may screen people may read their passports too, since a
+        # list entry matched on one would tell them anyway.
+        passport_number: { level: confidential, compartments: [screening] }
+
+  PersonalStake:
+    meaning: "A person's stake in a company."
+    aliases: [beneficial ownership]
+    title: label
+    icon: user_dollar
+    key_properties: [percent]
+    properties:
+      percent:
+        type: decimal
+        unit: percent
+        required: true
+        meaning: "How much of the company the person holds."
+    links:
+      person:
+        to: Person
+        cardinality: one
+        inverse: stakes
+        required: true
+        meaning: "The person who holds the stake."
+      company:
+        to: Company
+        cardinality: one
+        inverse: personal_shareholders
+        required: true
+        meaning: "The company the stake is in."
+    functions:
+      label:
+        returns: string
+        expression: "person.name + ' in ' + company.name"
+        meaning: "Who holds what, to name the stake."
+    security:
+      read: { level: confidential, compartments: [screening] }
+
+  ShipToShipTransfer:
+    meaning: "Two vessels meeting at sea to move cargo from one to the other."
+    aliases: [STS, ship-to-ship transfer]
+    title: event_id
+    icon: arrows_exchange
+    key_properties: [happened_at, first_imo, second_imo, source]
+    when: { from: happened_at, to: ended_at }
+    properties:
+      event_id:
+        type: string
+        search: exact
+        required: true
+        meaning: "The event's number."
+      first_imo:
+        type: string
+        search: exact
+        meaning: "One vessel's IMO number. Which vessel is first means nothing."
+      second_imo:
+        type: string
+        search: exact
+        meaning: "The other vessel's IMO number."
+      happened_at:
+        type: timestamp
+        meaning: "When the transfer started."
+      happened_on:
+        type: date
+        meaning: "The day the transfer happened, in UTC."
+      hours:
+        type: integer
+        unit: hours
+        meaning: "How long it took."
+      ended_at:
+        type: timestamp
+        meaning: "When the transfer ended: when it started and how long it took."
+      position:
+        type: place
+        meaning: "Where the two vessels met, from AIS or a satellite fix."
+      source:
+        type: string
+        meaning: "How it was seen: AIS, SAT (satellite) or MANUAL."
+    links:
+      first_vessel:
+        to: Vessel
+        cardinality: one
+        inverse: transfers_as_first
+        meaning: "The first vessel, if it's in our vessel master."
+      second_vessel:
+        to: Vessel
+        cardinality: one
+        inverse: transfers_as_second
+        meaning: "The second vessel, if it's in our vessel master."
+      first_listing:
+        to: SanctionsEntry
+        cardinality: one
+        inverse: transfers_as_first
+        meaning: "The list entry with the first vessel's IMO, even if that vessel isn't in our vessel master."
+      second_listing:
+        to: SanctionsEntry
+        cardinality: one
+        inverse: transfers_as_second
+        meaning: "The list entry with the second vessel's IMO, even if that vessel isn't in our vessel master."
+    functions:
+      first_side_exposed:
+        returns: boolean
+        expression: "first_listing != null || first_vessel.sanctions_exposed == true"
+        meaning: "The first vessel is listed, or owned, managed or operated by a listed party."
+      second_side_exposed:
+        returns: boolean
+        expression: "second_listing != null || second_vessel.sanctions_exposed == true"
+        meaning: "The second vessel is listed, or owned, managed or operated by a listed party."
+    security:
+      read: { level: internal }
+      # Where a transfer was can come from a satellite fix, which the provider licenses for screening only.
+      properties:
+        position: { level: confidential }
+
+  SanctionsEntry:
+    meaning: "One entry on a sanctions list: a vessel, company or person, under the programme that lists it."
+    aliases: [listing, sanctioned party, designation, list entry]
+    title: name
+    icon: ban
+    key_properties: [kind, programme, listed_on, matched_by]
+    properties:
+      entry_id:
+        type: string
+        search: exact
+        required: true
+        meaning: "The list's own ID for the entry."
+      kind:
+        type: enum
+        required: true
+        values: [vessel, company, person]
+        meaning: "What's listed."
+      name:
+        type: string
+        search: semantic
+        required: true
+        meaning: "The name the list gives."
+      aliases:
+        type: string
+        search: semantic
+        meaning: "Other names on the list, separated by semicolons."
+      countries:
+        type: string
+        meaning: "Countries the list connects to the entry, as lower-case codes separated by semicolons."
+      identifiers:
+        type: string
+        search: exact
+        meaning: "Identifiers on the list, such as IMO9123456 or a registration number, separated by semicolons. A listed person's are passport numbers, which only those cleared for screening people may read, so they're left out here, and used only to match the entry to our person."
+      imo_number:
+        type: string
+        search: exact
+        meaning: "For a vessel, the IMO number on the list, without the IMO prefix."
+      programme:
+        type: string
+        meaning: "The sanctions programme, such as RUSSIA-EO14024 or EU-833/2014."
+      sanctions:
+        type: string
+        meaning: "The list and programme, and when it was listed, as the list writes it."
+      dataset:
+        type: string
+        meaning: "Which list it comes from, such as us_ofac_sdn or eu_fsf."
+      listed_on:
+        type: date
+        meaning: "When it was listed."
+    links:
+      vessel:
+        to: Vessel
+        cardinality: one
+        inverse: listings
+        meaning: "Our vessel this entry is about."
+      company:
+        to: Company
+        cardinality: one
+        inverse: listings
+        meaning: "Our company this entry is about."
+      person:
+        to: Person
+        cardinality: one
+        inverse: listings
+        meaning: "Our person this entry is about."
+      vessel_name:
+        to: VesselName
+        cardinality: one
+        inverse: listings
+        meaning: "For a vessel listed with no IMO, the name of ours, current or former, that's exactly the listed name."
+    functions:
+      matched_by:
+        returns: string
+        expression: >-
+          vessel != null ? 'imo' : company != null ? 'registration_number' : person != null ? 'passport' : vessel_name != null ? 'exact_name' : ''
+        meaning: "How the entry was matched to one of our records: imo, registration_number, passport, or exact_name (no identifier on the list, and one of our vessel's names is the listed name exactly, which a person should confirm). Empty if it matches none."
+    security:
+      read: { level: internal }
+
+  VesselName:
+    meaning: "A name one of our vessels has had, current or former, from when it had it."
+    aliases: [former name, vessel name]
+    title: name
+    icon: tag
+    key_properties: [name]
+    properties:
+      name:
+        type: string
+        search: semantic
+        required: true
+        meaning: "The name, in capitals."
+    links:
+      vessel:
+        to: Vessel
+        cardinality: one
+        inverse: names
+        required: true
+        meaning: "The vessel that had the name."
+    security:
+      read: { level: internal }
+
+  Port:
+    meaning: "A port vessels call at and cargo is loaded or discharged in, known by its UN/LOCODE."
+    aliases: [harbour, terminal]
+    title: name
+    icon: anchor
+    key_properties: [locode, position]
+    properties:
+      locode:
+        type: string
+        search: exact
+        required: true
+        meaning: "The port's UN/LOCODE, such as NLRTM."
+        aliases: [LOCODE]
+      name:
+        type: string
+        search: semantic
+        required: true
+        meaning: "The port's name."
+      position:
+        type: place
+        meaning: "Where the port is."
+    security:
+      read: { level: internal }
+
+  PortCall:
+    meaning: "A vessel's stay in a port, from arriving to leaving, as the port reported it."
+    aliases: [call, port visit]
+    title: label
+    icon: map_pin
+    key_properties: [arrived_at, departed_at, purpose]
+    when: { from: arrived_at, to: departed_at }
+    properties:
+      call_id:
+        type: string
+        search: exact
+        required: true
+        meaning: "The port call's number."
+      port_name:
+        type: string
+        meaning: "The port's name, as the call names it."
+      arrived_at:
+        type: timestamp
+        meaning: "When the vessel arrived."
+      departed_at:
+        type: timestamp
+        meaning: "When the vessel left. Empty while it's still in port."
+      purpose:
+        type: enum
+        values:
+          loading: "Loading cargo."
+          discharging: "Discharging cargo."
+          bunkering: "Taking on fuel."
+          crew_change: "Changing crew."
+          waiting: "Waiting for orders or a berth."
+        meaning: "Why the vessel called."
+    links:
+      vessel:
+        to: Vessel
+        cardinality: one
+        inverse: port_calls
+        meaning: "The vessel that called, found by its IMO number."
+    functions:
+      label:
+        returns: string
+        expression: "port_name == null ? 'Port call' : port_name"
+        meaning: "The port, to name the call."
+    security:
+      read: { level: internal }
+
+  AisGap:
+    meaning: "A stretch when a vessel's AIS transponder sent nothing, so nobody could see where it was. A vessel can go dark to hide a meeting at sea."
+    aliases: [AIS gap, dark period, going dark]
+    title: label
+    icon: antenna_bars_off
+    key_properties: [went_dark_at, hours, position]
+    when: { from: went_dark_at, to: seen_again_at }
+    properties:
+      gap_id:
+        type: string
+        search: exact
+        required: true
+        meaning: "The gap's number."
+      mmsi:
+        type: string
+        search: exact
+        meaning: "The radio identity of the vessel that went dark."
+      went_dark_at:
+        type: timestamp
+        meaning: "When AIS last saw the vessel."
+      seen_again_at:
+        type: timestamp
+        meaning: "When AIS saw it again."
+      hours:
+        type: integer
+        unit: hours
+        meaning: "How long it was dark, in whole hours."
+      position:
+        type: place
+        meaning: "Where it went dark."
+    links:
+      vessel:
+        to: Vessel
+        cardinality: one
+        inverse: ais_gaps
+        meaning: "The vessel that went dark, found by its MMSI."
+    functions:
+      label:
+        returns: string
+        expression: "vessel == null ? 'AIS gap' : vessel.name + ' dark'"
+        meaning: "Which vessel went dark, to name the gap."
+    security:
+      read: { level: internal }
+
+  AisPosition:
+    meaning: "Where AIS saw a vessel at one moment. Together they're its track."
+    aliases: [AIS position, position report, track point]
+    title: label
+    icon: current_location
+    key_properties: [reported_at, position, speed]
+    when: reported_at
+    properties:
+      label:
+        type: string
+        required: true
+        meaning: "The vessel and when it was seen, to name the report."
+      mmsi:
+        type: string
+        search: exact
+        meaning: "The radio identity that sent the report."
+      reported_at:
+        type: timestamp
+        required: true
+        meaning: "When the vessel was seen."
+      position:
+        type: place
+        meaning: "Where it was."
+      speed:
+        type: decimal
+        unit: knots
+        meaning: "Its speed over the ground."
+    links:
+      vessel:
+        to: Vessel
+        cardinality: one
+        inverse: positions
+        meaning: "The vessel seen, found by its MMSI."
+    security:
+      read: { level: internal }

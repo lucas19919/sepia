@@ -1,0 +1,12 @@
+# The sanctions list, the list vendor's daily download: an OpenSanctions `targets.simple` CSV in a folder of its own.
+# The folder comes only from SEPIA_SOURCE_LISTS_DSN. Sepia only reads it, so nothing is ever sent to this system.
+connector: lists
+type: files
+security: { level: public }
+# The file connector's own part, which the language leaves alone: which file is which table, read with the ready
+# profile for OpenSanctions' simplified export, so every column is text and `id` is the key.
+files:
+  tables:
+    sanctions.targets_simple:
+      ready: opensanctions_targets_simple
+      files: targets.simple.csv

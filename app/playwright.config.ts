@@ -1,0 +1,50 @@
+// Targeted browser tests: unseen runs the full suite; maritime, adventureworks and crm run only what proves
+// domainless behaviour or uses their sample-specific story (sanctions matches, record actions, merged duplicates).
+// `e2e/samples.sh` serves them.
+
+import { defineConfig } from "@playwright/test";
+
+export default defineConfig({
+  testDir: "e2e",
+  testMatch: "**/*.e2e.ts",
+  timeout: 60_000,
+  expect: { timeout: 15_000 },
+  workers: 2,
+  reporter: [["list"], ["html", { open: "never" }]],
+  use: process.env.E2E_BROWSER_PATH
+    ? { launchOptions: { executablePath: process.env.E2E_BROWSER_PATH }, headless: true }
+    : { channel: process.env.E2E_BROWSER ?? "msedge", headless: true },
+  projects: [
+    // Full suite on unseen; apps and providers run after, because a pack publishes a new model version and a provider changes the workspace's model.
+    {
+      name: "unseen",
+      testIgnore: ["**/apps.e2e.ts", "**/providers.e2e.ts", "**/quote.e2e.ts"],
+      teardown: "unseen apps",
+      use: { baseURL: process.env.E2E_UNSEEN ?? "http://127.0.0.1:8791" },
+    },
+    {
+      name: "unseen apps",
+      testMatch: ["**/apps.e2e.ts", "**/providers.e2e.ts"],
+      use: { baseURL: process.env.E2E_UNSEEN ?? "http://127.0.0.1:8791" },
+    },
+    // Domainless check + maritime's cross-type sanctions matches.
+    {
+      name: "maritime",
+      testMatch: ["**/core.e2e.ts", "**/explore.e2e.ts", "**/decisions.e2e.ts"],
+      use: { baseURL: process.env.E2E_MARITIME ?? "http://127.0.0.1:8792" },
+    },
+    // Record actions walk + multi-step link following.
+    {
+      name: "adventureworks",
+      metadata: { walk: "actions" },
+      testMatch: ["**/system.e2e.ts", "**/explore.e2e.ts", "**/quote.e2e.ts"],
+      use: { baseURL: process.env.E2E_ADVENTUREWORKS ?? "http://127.0.0.1:8793" },
+    },
+    // Merged customer provenance + duplicate review & undo.
+    {
+      name: "crm",
+      testMatch: ["**/explore.e2e.ts", "**/decisions.e2e.ts"],
+      use: { baseURL: process.env.E2E_CRM ?? "http://127.0.0.1:8795" },
+    },
+  ],
+});

@@ -1,0 +1,319 @@
+language: "0.2"
+levels: [public, internal, confidential, restricted]
+compartments: [finance]
+
+object_types:
+  Customer:
+    meaning: "A firm we sell to. Finance chases it when its invoices are overdue."
+    aliases: [client, Kunde, debtor]
+    title: name
+    icon: users
+    key_properties: [customer_number, city, country, payment_terms_days, blocked]
+    properties:
+      customer_number:
+        type: string
+        search: exact
+        required: true
+        meaning: "The order system's number for this customer."
+        aliases: [Kundennummer, kdnr]
+      name:
+        type: string
+        search: semantic
+        required: true
+        meaning: "The customer's company name."
+      city:
+        type: string
+        meaning: "The city the customer is in."
+      country:
+        type: string
+        meaning: "The customer's country, as a two-letter code such as DE, AT or CH."
+      payment_terms_days:
+        type: integer
+        unit: days
+        meaning: "How many days the customer has to pay an invoice."
+        aliases: [payment terms, Zahlungsziel]
+      blocked:
+        type: boolean
+        meaning: "The order system has blocked this customer, so we take no new orders from them."
+        aliases: [gesperrt, on hold]
+      customer_since:
+        type: date
+        meaning: "When the customer was set up in the order system."
+      contact_email:
+        type: string
+        meaning: "The email address of the person at the customer who pays our invoices. Payment reminders go to it."
+        aliases: [billing email, Ansprechpartner E-Mail]
+      segment:
+        type: enum
+        values:
+          industry: "Manufacturers that use our parts in what they make."
+          wholesale: "Traders who sell our parts on."
+          trades: "Workshops and tradespeople."
+          public_sector: "Public bodies, such as towns and utilities."
+          key_accounts: "Our largest customers, whose terms and figures only finance's seniors see."
+        meaning: "The kind of customer, as sales groups them."
+        aliases: [customer group, Kundengruppe]
+    functions:
+      overdue_invoices:
+        returns: list
+        of: Invoice
+        expression: "invoices.filter(i, i.is_overdue)"
+        meaning: "This customer's invoices that are past due and not fully paid."
+      overdue_invoice_count:
+        returns: integer
+        expression: "count(invoices.filter(i, i.is_overdue))"
+        meaning: "How many of this customer's invoices are overdue."
+      oldest_overdue_due_date:
+        returns: date
+        expression: "min(invoices.filter(i, i.is_overdue).map(i, i.due_date))"
+        meaning: "The due date of this customer's oldest overdue invoice. Empty if nothing is overdue."
+      open_orders:
+        returns: list
+        of: Order
+        expression: "orders.filter(o, o.is_open)"
+        meaning: "This customer's orders that we haven't finished delivering."
+      with_reminder_contact:
+        over: set
+        returns: integer
+        expression: "count(records.filter(c, c.contact_email != null))"
+        meaning: "How many of these customers have an address payment reminders can go to."
+    security:
+      read: { level: internal }
+      # Key accounts are confidential: who they are, and everything billed to them.
+      raise:
+        - when: "segment != null && segment == 'key_accounts'"
+          to: confidential
+      properties:
+        # A person's address, so only finance, at confidential, reads it. A reminder sends it to the mail server
+        # without whoever sends the reminder reading it.
+        contact_email: { level: confidential, compartments: [finance] }
+
+  Order:
+    meaning: "A customer's order with us. It can be open, part-delivered, delivered or cancelled."
+    aliases: [sales order, Auftrag]
+    title: order_number
+    icon: shopping_cart
+    key_properties: [status, ordered_on, delivery_date, order_value, is_open]
+    properties:
+      order_number:
+        type: string
+        search: exact
+        required: true
+        meaning: "The order system's number for this order."
+        aliases: [Belegnummer, belnr]
+      ordered_on:
+        type: date
+        required: true
+        meaning: "The day the customer ordered."
+      delivery_date:
+        type: date
+        meaning: "The delivery date on the order."
+      status:
+        type: enum
+        required: true
+        values:
+          open: "Taken, nothing delivered or invoiced yet."
+          part_delivered: "Some of it has been delivered and invoiced, and the rest is still to come."
+          delivered: "Delivered in full."
+          cancelled: "Cancelled. Nothing will be delivered."
+        meaning: "Where the order is in its life."
+      deleted:
+        type: boolean
+        meaning: "The order system marked this order as deleted. It no longer counts."
+      currency:
+        type: string
+        meaning: "The order's currency, EUR or CHF."
+      order_value:
+        type: money
+        meaning: "The value of the order's lines, quantity times unit price."
+    links:
+      customer:
+        to: Customer
+        cardinality: one
+        inverse: orders
+        meaning: "The customer who placed the order. Empty if the customer no longer exists in the order system."
+    functions:
+      is_open:
+        returns: boolean
+        expression: "source_missing != true && deleted != true && status in ['open', 'part_delivered']"
+        meaning: "We still have to deliver some or all of this order."
+      open_order_count:
+        over: set
+        returns: integer
+        expression: "count(records.filter(o, o.is_open))"
+        meaning: "How many of these orders are still open. Group by customer to see who has open orders."
+        aliases: [open orders]
+    security:
+      read: { level: internal }
+      # An order is as secret as its customer.
+      raise:
+        - from: customer
+    tests:
+      - question: "How many orders do we still have open?"
+        uses: [open_order_count, is_open]
+      - question: "Which open orders does this customer still have?"
+        uses: [Customer.open_orders, is_open]
+
+  Invoice:
+    meaning: "A bill we sent a customer for one order. Money is owed on it until it's paid in full, unless it was cancelled."
+    aliases: [bill, Rechnung, receivable]
+    title: invoice_number
+    icon: file_invoice
+    key_properties: [due_date, amount, outstanding, dunning_level, is_overdue]
+    properties:
+      invoice_number:
+        type: string
+        search: exact
+        required: true
+        meaning: "The order system's number for this invoice."
+        aliases: [Rechnungsnummer, rgnr]
+      invoiced_on:
+        type: date
+        required: true
+        meaning: "The day the invoice was issued."
+      due_date:
+        type: date
+        required: true
+        meaning: "The day payment is due."
+        aliases: [Faelligkeit]
+      amount:
+        type: money
+        required: true
+        meaning: "The invoice's total."
+      paid:
+        type: money
+        required: true
+        meaning: "How much the customer has paid on it so far."
+      currency:
+        type: string
+        required: true
+        meaning: "The invoice's currency, EUR or CHF. Amounts in different currencies can't be added, so group totals by this."
+      dunning_level:
+        type: integer
+        meaning: "How many reminders we've sent, from 0 (none) to 3."
+        aliases: [Mahnstufe, reminders]
+      cancelled:
+        type: boolean
+        meaning: "The invoice was cancelled, so nothing is owed on it."
+        aliases: [storniert]
+      reminded_at:
+        type: timestamp
+        meaning: "When Sepia last emailed the customer a reminder for this invoice. The order system's own reminders are in dunning_level."
+      reminder_message_id:
+        type: string
+        meaning: "The email id of the last reminder Sepia sent, so a reply can be matched to it."
+      paid_on:
+        type: date
+        meaning: "The day the invoice was paid in full. Empty while anything is still owed on it."
+        aliases: [payment date, Zahlungsdatum]
+    links:
+      order:
+        to: Order
+        cardinality: one
+        inverse: invoices
+        required: true
+        meaning: "The order this invoice bills."
+      customer:
+        to: Customer
+        cardinality: one
+        inverse: invoices
+        meaning: "The customer billed, through the invoice's order. Empty if the customer no longer exists."
+    functions:
+      outstanding:
+        returns: money
+        expression: "cancelled == true ? amount * 0 : amount - paid"
+        meaning: "How much is still owed. Nothing on a cancelled invoice."
+        aliases: [open amount, balance]
+      days_overdue:
+        returns: integer
+        unit: days
+        expression: "max(0, days_between(due_date, today()))"
+        meaning: "How many days past its due date the invoice is."
+      is_overdue:
+        returns: boolean
+        expression: "source_missing != true && cancelled != true && due_date < today() && amount > paid"
+        meaning: "Past due, not cancelled, and not paid in full."
+      overdue_total:
+        over: set
+        returns: money
+        expression: "sum(records.filter(i, i.is_overdue).map(i, i.outstanding))"
+        meaning: "How much is overdue on these invoices. Group by currency, because EUR and CHF can't be added; group by customer to see who owes most."
+        aliases: [overdue amount, overdue receivables]
+      overdue_count:
+        over: set
+        returns: integer
+        expression: "count(records.filter(i, i.is_overdue))"
+        meaning: "How many of these invoices are overdue."
+      days_to_get_paid:
+        over: set
+        returns: decimal
+        unit: days
+        expression: "avg(records.filter(i, i.paid_on != null && i.cancelled != true).map(i, days_between(i.invoiced_on, i.paid_on)))"
+        meaning: "From an invoice's date to the day it was paid in full, on average, over the invoices paid in full. Cancelled ones don't count."
+        aliases: [DSO, days sales outstanding, time to pay]
+      reminder_due:
+        returns: boolean
+        expression: "is_overdue && (reminded_at == null || days_between(reminded_at, today()) >= 7)"
+        meaning: "Overdue, and Sepia hasn't sent the customer a reminder for it in the last 7 days."
+    rules:
+      paid_within_amount:
+        kind: invariant
+        must: "paid <= amount"
+        meaning: "A customer can't have paid more than the invoice is for."
+      overdue:
+        kind: flag
+        when: "is_overdue"
+        severity: medium
+        value: "outstanding"
+        meaning: "A problem: money on this invoice is past due. It stays open until it's paid in full or cancelled, even after a reminder."
+        aliases: [overdue invoice]
+    actions:
+      send_reminder:
+        meaning: "Email the customer a payment reminder for this invoice, to the contact on their record."
+        use_when: "The invoice is overdue and no reminder has gone in the last 7 days. Not when the customer has said they dispute it, or a person is already talking to them about it."
+        context: [due_date, days_overdue, outstanding, dunning_level, reminded_at, customer.name, customer.overdue_invoice_count, customer.contact_email]
+        params:
+          note:
+            type: text
+            required: false
+            meaning: "A short line to the customer, put above the reminder, such as that a part payment has arrived. Leave it out for the plain reminder."
+        allowed_if: "reminder_due && customer.contact_email != null"
+        effects:
+          - call: mail.payment_reminder
+            with:
+              to: customer.contact_email
+              customer_name: customer.name
+              invoice_number: invoice_number
+              invoiced_on: invoiced_on
+              due_date: due_date
+              outstanding: outstanding
+              note: params.note
+        on_done:
+          - set: { reminded_at: now(), reminder_message_id: result.message_id }
+        undo: irreversible
+    security:
+      read: { level: internal, compartments: [finance] }
+      # An invoice is as secret as its customer.
+      raise:
+        - from: customer
+      actions:
+        send_reminder:
+          run: { level: internal, compartments: [finance] }
+          # A reminder for less than 5,000 still open goes out with no approval. Above that, a person approves it.
+          # Amounts in two currencies don't compare, so each currency has its own limit.
+          eyes:
+            - when: "outstanding < money(5000, 'EUR') || outstanding < money(5000, 'CHF')"
+              eyes: 0
+            - eyes: 2
+      releases:
+        - to: mail
+          fields: [customer.contact_email, customer.name, invoice_number, invoiced_on, due_date, outstanding, params.note]
+    tests:
+      - question: "How much money is overdue right now, in each currency, and how many invoices is that?"
+        uses: [overdue_total, overdue_count, currency]
+      - question: "Which customer owes us the most that's overdue in euros?"
+        uses: [overdue_total, customer, currency]
+      - question: "Which invoices of this customer are overdue?"
+        uses: [Customer.overdue_invoices, is_overdue, days_overdue]
+      - question: "Which overdue invoices haven't had a reminder this week?"
+        uses: [reminder_due, reminded_at]

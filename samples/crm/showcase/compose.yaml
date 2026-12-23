@@ -1,0 +1,58 @@
+# The master data showcase (samples/crm/SHOWCASE.md), on the install compose.yaml starts, with crm as its sample. From
+# the repository's root, with nothing running yet:
+#
+#     docker compose -f compose.yaml -f samples/crm/showcase/compose.yaml run --rm showcase
+#
+# That starts crm's sales and billing systems beside Sepia, seeds the showcase's story into them, starts Sepia with
+# them, waits for the first sync, and runs the showcase once, to its measured result. Sepia keeps running afterwards,
+# for the browser. `docker compose -f compose.yaml -f samples/crm/showcase/compose.yaml down -v` forgets everything.
+#
+# It's a stack of its own, `sepia-master-data`, with its own store and data, so it never touches another install's.
+# Sales and billing are the local servers in tests/fakes/apis.py, shaped like Salesforce and Stripe, so no real account
+# is needed and nothing leaves the machine. Everything runs in Sepia's own image. The sample, the scripts, the connectors,
+# the fakes and the two start-up files Sepia reads for a sample are read from this checkout, so nothing new is
+# downloaded for it. The image has to be built from a checkout that has types made from several sources and possible
+# duplicates: `docker compose -f compose.yaml -f samples/crm/showcase/compose.yaml build sepia` once, if it's older.
+# SEPIA_IMAGE names the image, `sepia:local` unless it's set, so a branch's own build can run beside main's.
+name: sepia-master-data
+
+services:
+  sepia:
+    image: ${SEPIA_IMAGE:-sepia:local}
+    environment:
+      SEPIA_SAMPLE: crm
+      # Sales and billing, on Sepia's own 127.0.0.1 (showcase/serve.sh). Local servers take the fakes' test logins.
+      SEPIA_SOURCE_CRM_DSN: http://127.0.0.1:8796?client_id=fake-client&client_secret=fake-secret
+      SEPIA_SOURCE_BILLING_DSN: http://127.0.0.1:8795?key=sk_test_fake
+    volumes:
+      - ./samples/crm:/sepia/samples/crm:ro
+      - ./connectors/sepia_connectors:/sepia/connectors/sepia_connectors:ro
+      - ./tests/fakes/apis.py:/sepia/tests/fakes/apis.py:ro
+      - ./deploy/start.sh:/sepia/deploy/start.sh:ro
+      - ./deploy/sample.py:/sepia/deploy/sample.py:ro
+    command: ["sh", "samples/crm/showcase/serve.sh"]
+
+  showcase:
+    image: ${SEPIA_IMAGE:-sepia:local}
+    # Only `docker compose run showcase` starts it, never `up`.
+    profiles: [showcase]
+    # On Sepia's network, so sales, billing and the helpers it starts are on the same 127.0.0.1.
+    network_mode: service:sepia
+    depends_on:
+      sepia:
+        condition: service_started
+    environment:
+      SEPIA_SAMPLE: crm
+      SEPIA_URL: http://127.0.0.1:8787
+      SEPIA_STORE: host=store port=5432 user=sepia password=${SEPIA_STORE_PASSWORD:-sepia-dev} dbname=sepia
+      SEPIA_SOURCE_CRM_DSN: http://127.0.0.1:8796?client_id=fake-client&client_secret=fake-secret
+      SEPIA_SOURCE_BILLING_DSN: http://127.0.0.1:8795?key=sk_test_fake
+      # The password the showcase's three people sign in with. Made up for the run, and printed at its end, if unset.
+      SHOWCASE_PASSWORD: ${SHOWCASE_PASSWORD:-}
+    volumes:
+      - data:/sepia/data
+      - ./samples/crm:/sepia/samples/crm:ro
+      - ./connectors/sepia_connectors:/sepia/connectors/sepia_connectors:ro
+      - ./deploy/sample.py:/sepia/deploy/sample.py:ro
+    command: ["python", "samples/crm/showcase/run.py"]
+    restart: "no"

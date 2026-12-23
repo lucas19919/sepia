@@ -1,0 +1,220 @@
+// Screens are addresses, so a record can be linked to and the back button works.
+
+import { useEffect, useState, type AnchorHTMLAttributes, type FocusEvent, type MouseEvent, type PointerEvent } from "react";
+
+const listeners = new Set<() => void>();
+
+export function navigate(path: string) {
+  if (path !== window.location.pathname + window.location.search) {
+    window.history.pushState(null, "", path);
+  }
+  listeners.forEach((listener) => listener());
+}
+
+/** Changes screen without leaving the old address in the history, for an address that's moved. */
+export function replace(path: string) {
+  window.history.replaceState(null, "", path);
+  listeners.forEach((listener) => listener());
+}
+
+window.addEventListener("popstate", () => listeners.forEach((listener) => listener()));
+
+/** Hears every change of address: a move, a sheet opening or closing, back and forward. */
+export function onAddress(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+let newTab: ((href: string) => void) | undefined;
+
+/** Who opens a link in a tab of its own, when it's opened with Ctrl or a middle click: the frame's tabs. */
+export function onNewTab(open: (href: string) => void) {
+  newTab = open;
+}
+
+export function usePath(): string {
+  const [path, setPath] = useState(window.location.pathname);
+  useEffect(() => {
+    const listener = () => setPath(window.location.pathname);
+    listeners.add(listener);
+    return () => {
+      listeners.delete(listener);
+    };
+  }, []);
+  return path;
+}
+
+/** The address's query, such as a list's filter, which changes without the screen changing. */
+export function useSearch(): URLSearchParams {
+  const [search, setSearch] = useState(window.location.search);
+  useEffect(() => {
+    const listener = () => setSearch(window.location.search);
+    listeners.add(listener);
+    return () => {
+      listeners.delete(listener);
+    };
+  }, []);
+  return new URLSearchParams(search);
+}
+
+// The side sheet is part of the address, as `?open=Type/id` on whatever screen it opens over, so back and forward open
+// and close it, and a link to it opens it. The screen under it keeps its own address, so it isn't opened again.
+
+const SHEET = "open";
+
+/** What the history keeps for an address with the sheet open: the address it opened over, and how many sheets deep. */
+type SheetState = { sheet: true; over: string; depth: number };
+
+/** The address as it is, without the sheet. */
+function withoutSheet(): string {
+  const search = new URLSearchParams(window.location.search);
+  search.delete(SHEET);
+  const rest = search.toString();
+  return `${window.location.pathname}${rest ? `?${rest}` : ""}`;
+}
+
+function sheetState(): SheetState | undefined {
+  const state = window.history.state as Partial<SheetState> | null;
+  return state?.sheet === true && typeof state.over === "string" && typeof state.depth === "number" ? (state as SheetState) : undefined;
+}
+
+/** The record open in the side sheet, as `Type/id`, if there is one. */
+export function useSheet(): string | undefined {
+  return useSearch().get(SHEET) || undefined;
+}
+
+/** Opens a record in the side sheet, over the screen as it is. Another record opened from the sheet goes one deeper. */
+export function openSheet(object: string) {
+  if (new URLSearchParams(window.location.search).get(SHEET) === object) return;
+  const over = withoutSheet();
+  const before = sheetState();
+  // The address keeps a record's slash and colon as they are, so it reads like the record's own.
+  const named = encodeURIComponent(object).replace(/%2F/gi, "/").replace(/%3A/gi, ":");
+  const address = `${over}${over.includes("?") ? "&" : "?"}${SHEET}=${named}`;
+  if (new URLSearchParams(window.location.search).has(SHEET) && !(before && before.over === over)) {
+    // A sheet that came with the address, from a link, has nothing under it to go back to, so the next one takes its
+    // place, and closing leaves the screen it was over.
+    window.history.replaceState(null, "", address);
+  } else {
+    window.history.pushState({ sheet: true, over, depth: before && before.over === over ? before.depth + 1 : 1 } satisfies SheetState, "", address);
+  }
+  listeners.forEach((listener) => listener());
+}
+
+/** Puts another record in the side sheet in place of the one there, as stepping through a queue does, so back and
+ * Close still go to where the sheet was first opened. */
+export function swapSheet(object: string) {
+  if (new URLSearchParams(window.location.search).get(SHEET) === object) return;
+  const over = withoutSheet();
+  const named = encodeURIComponent(object).replace(/%2F/gi, "/").replace(/%3A/gi, ":");
+  window.history.replaceState(window.history.state, "", `${over}${over.includes("?") ? "&" : "?"}${SHEET}=${named}`);
+  listeners.forEach((listener) => listener());
+}
+
+/** Closes the side sheet, back to exactly where it was opened from. Opened here, that's going back past every sheet
+ * opened since, so forward opens it again. Opened from a link, the address loses the sheet instead. */
+export function closeSheet() {
+  const state = sheetState();
+  const over = withoutSheet();
+  if (state && state.over === over) window.history.go(-state.depth);
+  else replace(over);
+}
+
+let hover: ((href: string) => void) | undefined;
+
+/** Who starts a link's screen ahead when the link is pointed at or reached with Tab (see `ahead.ts`). */
+export function onLinkHover(start: (href: string) => void): () => void {
+  hover = start;
+  return () => {
+    if (hover === start) hover = undefined;
+  };
+}
+
+/** How long a pointer rests on a link before its screen is started, so passing over links on the way starts nothing. */
+export const HOVER_MS = 80;
+
+let resting: { href: string; timer: number } | undefined;
+
+function pointedAt(href: string) {
+  if (resting?.href === href) return;
+  if (resting) window.clearTimeout(resting.timer);
+  resting = {
+    href,
+    timer: window.setTimeout(() => {
+      resting = undefined;
+      hover?.(href);
+    }, HOVER_MS),
+  };
+}
+
+/** A press starts the screen at once: the click that follows comes a moment later. */
+function pressed(href: string) {
+  if (resting) window.clearTimeout(resting.timer);
+  resting = undefined;
+  hover?.(href);
+}
+
+function pointedAway(href: string) {
+  if (resting?.href !== href) return;
+  window.clearTimeout(resting.timer);
+  resting = undefined;
+}
+
+type Pointing<E> = {
+  onPointerEnter?: (event: PointerEvent<E>) => void;
+  onPointerLeave?: (event: PointerEvent<E>) => void;
+  onPointerDown?: (event: PointerEvent<E>) => void;
+  onFocus?: (event: FocusEvent<E>) => void;
+  onBlur?: (event: FocusEvent<E>) => void;
+};
+
+/** What makes anything that opens `href`, a link or a button, start that screen's reads ahead: resting on it, reaching
+ * it with Tab, or pressing it. Handlers it's given still run first. */
+export function aheadOn<E>(href: string, own: Pointing<E> = {}): Required<Pointing<E>> {
+  return {
+    onPointerEnter: (event) => {
+      own.onPointerEnter?.(event);
+      pointedAt(href);
+    },
+    onPointerLeave: (event) => {
+      own.onPointerLeave?.(event);
+      pointedAway(href);
+    },
+    onPointerDown: (event) => {
+      own.onPointerDown?.(event);
+      if (event.button === 0) pressed(href);
+    },
+    onFocus: (event) => {
+      own.onFocus?.(event);
+      pointedAt(href);
+    },
+    onBlur: (event) => {
+      own.onBlur?.(event);
+      pointedAway(href);
+    },
+  };
+}
+
+/** A link that changes screen without reloading. With Ctrl, or a middle click, it opens in a tab of the frame's own,
+ * behind this one; with Shift, in a window of the browser's. Pointed at or reached with Tab, it starts its screen's
+ * reads ahead. */
+export function Link({ href, onClick, onAuxClick, onPointerEnter, onPointerLeave, onPointerDown, onFocus, onBlur, ...rest }: AnchorHTMLAttributes<HTMLAnchorElement> & { href: string }) {
+  const go = (event: MouseEvent<HTMLAnchorElement>) => {
+    onClick?.(event);
+    if (event.defaultPrevented || event.button !== 0 || event.shiftKey || event.altKey) return;
+    if ((event.metaKey || event.ctrlKey) && !newTab) return;
+    event.preventDefault();
+    if (event.metaKey || event.ctrlKey) newTab!(href);
+    else navigate(href);
+  };
+  const middle = (event: MouseEvent<HTMLAnchorElement>) => {
+    onAuxClick?.(event);
+    if (event.defaultPrevented || event.button !== 1 || !newTab) return;
+    event.preventDefault();
+    newTab(href);
+  };
+  const ahead = aheadOn(href, { onPointerEnter, onPointerLeave, onPointerDown, onFocus, onBlur });
+  return <a href={href} onClick={go} onAuxClick={middle} {...ahead} {...rest} />;
+}

@@ -1,0 +1,112 @@
+# Billing's screens and documents, for its own place in Sepia. This isn't code and isn't the modelling language: it
+# names views over the types in ontology.yaml beside it, and says how its documents are finalized. Sepia checks all of
+# it against the model as the app installs.
+#
+# `documents` says, for each type the app finalizes, which action finalizes it, the property its number goes in and
+# the sequence it comes from, what's frozen with it, which actions still run on it afterwards, and the template in
+# templates/ its PDF is rendered from. The templates are German, as the firm's clients read them; the firm's own name,
+# address, tax numbers, bank and logo come from its profile in Settings.
+name: Billing
+icon: receipt
+version: 1
+summary: "Quotes, contracts and invoices for CRM's clients: numbered without gaps when they're finalized, frozen with a PDF and an e-invoice, sent by email, paid, and exported for the accountant."
+
+# CRM's Client is who every document is for, and where it's addressed.
+needs: [crm]
+
+entries:
+  - name: invoices
+    label: Invoices
+    view: table
+    type: Invoice
+    columns: [number, name, client, kind, state, total, issued_on, due_on, paid_amount]
+    filters: [state, kind, client, is_overdue]
+    sort: { by: issued_on, descending: true }
+    actions: [new, add_line, remove_line, edit, finalize, send_by_email, record_payment, issue_credit_note]
+  - name: quotes
+    label: Quotes
+    view: table
+    type: Quote
+    columns: [number, name, client, state, total, issued_on, valid_until]
+    filters: [state, client]
+    sort: { by: issued_on, descending: true }
+    actions: [new, add_line, remove_line, edit, finalize, send_by_email, accept, decline]
+  - name: contracts
+    label: Contracts
+    view: table
+    type: Contract
+    columns: [number, name, client, state, total, starts_on, ends_on]
+    filters: [state, client]
+    sort: { by: starts_on, descending: true }
+    actions: [new, add_line, remove_line, edit, finalize, send_by_email, mark_signed, end]
+  - name: payments
+    label: Payments
+    view: table
+    type: Payment
+    columns: [paid_on, amount, invoice]
+    filters: [invoice]
+    sort: { by: paid_on, descending: true }
+  - name: documents
+    label: Documents
+    view: files
+    of: [Invoice, Quote, Contract]
+
+documents:
+  - type: Invoice
+    template: invoice.html
+    finalize: finalize
+    number: number
+    sequence: "RE-{YYYY}-{0000}"
+    corrections: [send_by_email, record_payment, issue_credit_note]
+    parts: [lines]
+    include: [client, corrects, corrects.lines]
+    einvoice: { profile: facturx-en16931, template: factur-x.xml }
+    file: true
+  - type: Quote
+    template: quote.html
+    finalize: finalize
+    number: number
+    sequence: "AN-{YYYY}-{0000}"
+    corrections: [send_by_email, accept, decline]
+    parts: [lines]
+    include: [client]
+    file: true
+  - type: Contract
+    template: contract.html
+    finalize: finalize
+    number: number
+    sequence: "VT-{YYYY}-{000}"
+    corrections: [send_by_email, mark_signed, end]
+    parts: [lines]
+    include: [client]
+    file: true
+
+# Each document's lines are a grid on its dossier and in the dialog that makes it: typed in row by row, each saved by
+# its own action, and locked once the document is finalized. A line comes off a draft by `remove_line`, which unlinks
+# it, so it stays on the history. Each line's total is its quantity times its price, and the grid adds them up.
+inline_parts:
+  - { type: Invoice, link: lines, columns: [name, quantity, unit, unit_price, tax_rate], sort: position, add_action: add_line, edit_action: edit, remove_action: remove_line, total: [quantity, unit_price] }
+  - { type: Quote, link: lines, columns: [name, quantity, unit, unit_price, tax_rate], sort: position, add_action: add_line, edit_action: edit, remove_action: remove_line, total: [quantity, unit_price] }
+  - { type: Contract, link: lines, columns: [name, quantity, unit, unit_price, tax_rate], sort: position, add_action: add_line, edit_action: edit, remove_action: remove_line, total: [quantity, unit_price] }
+
+# The accountant's export: every invoice and credit note finalized in a period, as a DATEV booking batch (EXTF).
+exports:
+  - name: datev
+    label: DATEV
+    type: Invoice
+    template: datev.csv
+    file_name: "EXTF_Buchungsstapel.csv"
+
+# Links for people outside. A finalized contract is sent for signing: its link opens that contract's page and
+# nothing else, showing what `shows` names as it was frozen, and its PDF. The client confirms with a code sent to their
+# address and signs by typing their full name, which runs `mark_signed` and adds the protocol page from
+# templates/signature.html to the signed PDF.
+public:
+  - name: signing
+    kind: sign
+    type: Contract
+    label: "Send for signing"
+    action: mark_signed
+    signer: { name: client.name, email: client.email }
+    shows: [name, number, starts_on, ends_on, total]
+    template: signature.html

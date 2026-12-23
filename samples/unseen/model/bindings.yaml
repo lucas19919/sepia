@@ -1,0 +1,62 @@
+language: "0.1"
+sources:
+  erp: { connector: postgres, timezone: UTC }
+bindings:
+  # ust_id and iban are left out: the goal doesn't need them. ansp_eml is the contact reminders go to, and only
+  # finance reads it.
+  - object_type: Customer
+    from: erp.public.kd_st
+    source_key: kdnr
+    columns:
+      customer_number: { sql: "CAST(kdnr AS VARCHAR)" }
+      name: nm1
+      city: ort
+      country: lkz
+      payment_terms_days: zk
+      blocked: { sql: "sperr = 'J'" }
+      customer_since: { sql: "try_strptime(ang_am, '%d.%m.%Y')::DATE" }
+      contact_email: { sql: "NULLIF(lower(trim(ansp_eml)), '')" }
+      segment:
+        from: kd_grp
+        map: { IND: industry, GH: wholesale, HW: trades, OEH: public_sector, KA: key_accounts }
+
+  # Soft-deleted orders are kept, marked, so nothing that points at them breaks.
+  # vert_pnr, the salesperson, is left out: it points into the staff table, which holds salaries.
+  # The rows come from the `orders` step in transforms.yaml, which adds each order's value from its lines.
+  - object_type: Order
+    source: erp
+    query: |
+      SELECT * FROM transforms.orders
+    source_key: belnr
+    columns:
+      order_number: { sql: "CAST(belnr AS VARCHAR)" }
+      ordered_on: bel_dat
+      delivery_date: lief_dat
+      status:
+        from: st
+        map: { 10: open, 20: part_delivered, 30: delivered, 90: cancelled }
+      deleted: { sql: "del_kz = 'X'" }
+      currency: whrg
+      order_value: { sql: "value_ct / 100.0", currency_from: whrg }
+    links:
+      customer: { column: kdnr }
+
+  # Amounts are in cents. The `invoices` step in transforms.yaml brings in the order's customer.
+  - object_type: Invoice
+    source: erp
+    query: |
+      SELECT * FROM transforms.invoices
+    source_key: rgnr
+    columns:
+      invoice_number: { sql: "CAST(rgnr AS VARCHAR)" }
+      invoiced_on: rg_dat
+      due_date: faell_dat
+      amount: { sql: "betr_ct / 100.0", currency_from: whrg }
+      paid: { sql: "bez_ct / 100.0", currency_from: whrg }
+      currency: whrg
+      dunning_level: mahn
+      cancelled: { sql: "sto_kz = 'X'" }
+      paid_on: bez_dat
+    links:
+      order: { column: belnr }
+      customer: { column: kdnr }

@@ -1,0 +1,50 @@
+# Subscriptions' screens, for its own place in Sepia. This isn't code: it lays out views over the types in ontology.yaml
+# beside it, which says it needs a billing system, and Sepia checks every view against the model as the app installs.
+#
+# Its records come from the firm's billing system, so its tabs only list them: a change is made in the billing
+# system, and the next sync brings it. Its overview shows what the live subscriptions bring in a month, and those whose
+# payments are failing or that are set to end.
+name: Subscriptions
+icon: report_money
+version: 1
+summary: "Your billing system's customers, subscriptions and invoices, with what each subscription brings in a month and when it renews, linked to CRM's clients by their address."
+
+# CRM's Client is who a billing customer is.
+needs: [crm]
+
+entries:
+  # See CRM's app.yaml for what an overview may say.
+  - name: overview
+    label: Overview
+    view: overview
+    period: 12m
+    widgets:
+      - { kind: number, label: "Monthly recurring revenue", measure: Subscription.total_mrr, filter: is_live, width: 3 }
+      - { kind: number, label: "Live subscriptions", measure: Subscription.count, filter: is_live, width: 3 }
+      - { kind: number, label: "Overdue invoices", measure: BillingInvoice.total_due, filter: is_overdue, width: 3 }
+      - { kind: number, label: "Started in the period", measure: Subscription.count, dated_by: started_on, width: 3 }
+      - { kind: bars, label: "Monthly revenue by plan", measure: Subscription.total_mrr, by: plan, filter: is_live, width: 6 }
+      - { kind: bars, label: "Subscriptions by status", measure: Subscription.count, by: status, width: 6 }
+      - { kind: flags, label: "Payments failing", type: Subscription, rule: payment_failing, limit: 6, width: 6 }
+      - { kind: flags, label: "Ending at renewal", type: Subscription, rule: ending, limit: 6, width: 6 }
+  - name: subscriptions
+    label: Subscriptions
+    view: table
+    type: Subscription
+    columns: [plan, customer, status, mrr, interval, renews_on, ends_at_renewal]
+    filters: [status, customer, is_live]
+    sort: { by: renews_on }
+  - name: customers
+    label: Customers
+    view: table
+    type: BillingCustomer
+    columns: [name, client, email, country, delinquent, balance]
+    filters: [client, delinquent, country]
+    sort: { by: name }
+  - name: invoices
+    label: Invoices
+    view: table
+    type: BillingInvoice
+    columns: [number, customer, subscription, status, total, amount_due, due_on]
+    filters: [status, customer, is_overdue]
+    sort: { by: due_on, descending: true }

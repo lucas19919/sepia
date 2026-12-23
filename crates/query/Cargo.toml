@@ -1,0 +1,13 @@
+[package]
+name = "sepia-query"
+version = "0.1.0"
+edition.workspace = true
+publish.workspace = true
+description = "Translates the language's expressions into SQL over the store"
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+sepia-ontology = { path = "../ontology" }
+sepia-schema = { path = "../schema" }

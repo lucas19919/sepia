@@ -1,0 +1,39 @@
+[workspace]
+resolver = "3"
+members = ["crates/actions", "crates/engine", "crates/gateway", "crates/http", "crates/ontology", "crates/query", "crates/schema", "crates/search", "crates/worker"]
+
+# Enough debug info for a backtrace's file and line, and none for dependencies, which makes the test binaries smaller
+# and quicker to link. Dependencies are optimised, since they're built once and cached, while Sepia's own crates stay
+# unoptimised, so they still build again quickly after a change. Unoptimised, DuckDB's C++, arrow and the embedding
+# runtime made each sync and search several times slower.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
+opt-level = 2
+
+# Hashing a password is meant to be slow, and unoptimised it's slow enough to time out a sign-in.
+[profile.dev.package.argon2]
+opt-level = 3
+
+[profile.dev.package.blake2]
+opt-level = 3
+
+# Every login to Postgres hashes the password 4096 times, which unoptimised takes about 70 ms, and a test logs in many
+# times. Optimised it takes a few.
+[profile.dev.package.postgres-protocol]
+opt-level = 3
+
+[profile.dev.package.sha2]
+opt-level = 3
+
+[profile.dev.package.hmac]
+opt-level = 3
+
+[profile.dev.package.digest]
+opt-level = 3
+
+[workspace.package]
+edition = "2024"
+publish = false

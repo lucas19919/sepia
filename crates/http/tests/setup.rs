@@ -1,0 +1,405 @@
+//! The guided first-run setup: only a new, empty install has one, only its first admin sees or
+//! completes it, and its invite links work once and are in no record. Against real Postgres, over HTTP as the browser
+//! uses it. Needs `docker compose up` in `deploy/`.
+
+use crate::store;
+use postgres::{Client, NoTls};
+use sepia_engine::first_run;
+use sepia_engine::live::Live;
+use sepia_engine::{Engine, actors};
+use sepia_http::http;
+use sepia_ontology::Compiled;
+use serde_json::{Value, json};
+use std::io::{Read, Write};
+use std::net::TcpStream;
+
+/// A model that already has a type, as the samples and today's installs do.
+const WITH_TYPES: &str = r#"
+language: "0.1"
+levels: [public, internal, confidential, restricted]
+object_types:
+  Invoice:
+    meaning: "A bill we sent."
+    title: number
+    properties:
+      number: { type: string, required: true, meaning: "Its number." }
+    security:
+      read: { level: internal }
+"#;
+
+const PASSWORD: &str = "a-long-first-password";
+const FROM_SEPIA: &str = "Content-Type: application/json\r\nX-Sepia: 1\r\n";
+
+/// A workspace served over HTTP, from an empty model or one with types, with the code its server printed.
+struct Served {
+    dir: std::path::PathBuf,
+    compiled: &'static Compiled,
+    name: String,
+    dsn: String,
+    code: String,
+    port: u16,
+}
+
+impl Served {
+    fn start(model: Option<&str>) -> Self {
+        let (name, dsn) = store::empty("setup");
+        let dir = std::env::temp_dir().join(format!("{name}-model"));
+        let _ = std::fs::remove_dir_all(&dir);
+        match model {
+            None => assert!(sepia_engine::live::start_empty(&dir).unwrap()),
+            Some(text) => {
+                std::fs::create_dir_all(&dir).unwrap();
+                std::fs::write(dir.join("ontology.yaml"), text).unwrap();
+            }
+        }
+        let compiled: &'static Compiled = Box::leak(Box::new(sepia_engine::live::load(&dir).unwrap()));
+        let code = first_run::new_code(&mut Engine::open(compiled, &dsn).unwrap()).unwrap().expect("a new install has no admin, so it gets a code");
+        let live: &'static Live = Box::leak(Box::new(Live::new(Some(dir.clone()), sepia_engine::live::load(&dir).unwrap())));
+        let server: &'static tiny_http::Server = Box::leak(Box::new(tiny_http::Server::http("127.0.0.1:0").unwrap()));
+        let port = server.server_addr().to_ip().unwrap().port();
+        let served = dsn.clone();
+        std::thread::spawn(move || http::serve(server, live, &served, 2, &http::App { dir: None, secure_cookie: false, worker: None, forwarded_for: false }));
+        Self { dir, compiled, name, dsn, code, port }
+    }
+
+    fn client(&self) -> Client {
+        Client::connect(&self.dsn, NoTls).unwrap()
+    }
+
+    fn get(&self, path: &str, who: &str) -> (u16, Value) {
+        let (status, _, body) = request(self.port, "GET", path, who, "");
+        (status, serde_json::from_str(&body).unwrap_or(Value::Null))
+    }
+
+    fn post(&self, path: &str, who: &str, body: Value) -> (u16, Value) {
+        let (status, _, body) = request(self.port, "POST", path, &format!("{FROM_SEPIA}{who}"), &body.to_string());
+        (status, serde_json::from_str(&body).unwrap_or(Value::Null))
+    }
+
+    /// Makes the first admin with the code, as the setup's first step does, and gives their cookie.
+    fn first_admin(&self, name: &str) -> String {
+        let made = json!({ "code": first_run::shown(&self.code), "name": name, "password": PASSWORD }).to_string();
+        let (status, head, body) = request(self.port, "POST", "/api/first-run", FROM_SEPIA, &made);
+        assert_eq!(status, 200, "{body}");
+        login_from(&head)
+    }
+
+    /// Adds a person with a password and signs them in.
+    fn person(&self, name: &str, level: &str, compartments: &[String]) -> String {
+        actors::add(&mut self.client(), &self.compiled.ontology, name, "person", level, compartments, None).unwrap();
+        actors::set_password(&mut self.client(), name, PASSWORD).unwrap();
+        let (status, head, body) = request(self.port, "POST", "/api/sign-in", FROM_SEPIA, &json!({ "name": name, "password": PASSWORD }).to_string());
+        assert_eq!(status, 200, "{body}");
+        login_from(&head)
+    }
+
+    fn audit(&self) -> String {
+        self.client().query("SELECT tool || ' ' || args::text || ' ' || outcome FROM sepia.audit ORDER BY id", &[]).unwrap().iter().map(|r| r.get::<_, String>(0)).collect::<Vec<_>>().join("\n")
+    }
+}
+
+impl Drop for Served {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.dir);
+        store::drop(&self.name);
+    }
+}
+
+fn request(port: u16, method: &str, path: &str, headers: &str, body: &str) -> (u16, String, String) {
+    let mut stream = TcpStream::connect(("127.0.0.1", port)).unwrap();
+    stream.set_read_timeout(Some(std::time::Duration::from_secs(60))).unwrap();
+    write!(stream, "{method} {path} HTTP/1.0\r\n{headers}Content-Length: {}\r\n\r\n{body}", body.len()).unwrap();
+    let mut reply = String::new();
+    stream.read_to_string(&mut reply).unwrap();
+    let status = reply.split_whitespace().nth(1).and_then(|s| s.parse().ok()).unwrap_or(0);
+    let (head, rest) = reply.split_once("\r\n\r\n").unwrap_or((&reply, ""));
+    (status, head.to_string(), rest.to_string())
+}
+
+fn login_from(head: &str) -> String {
+    let line = head.lines().find(|l| l.to_lowercase().starts_with("set-cookie: sepia_login=")).unwrap_or_else(|| panic!("no login cookie in {head}"));
+    format!("Cookie: {}\r\n", line["set-cookie: ".len()..].split(';').next().unwrap())
+}
+
+#[test]
+fn guard_setup_never_shows_on_an_install_that_already_has_types() {
+    let w = Served::start(Some(WITH_TYPES));
+    // The first admin is still made with the code, on its own screen, not in the setup's frame.
+    assert_eq!(w.get("/api/first-run", ""), (200, json!({ "first_admin": true, "setup": false })));
+    let admin = w.first_admin("rosa");
+    // No setup was begun, so nobody is ever told of one, and asking for it finds none.
+    assert_eq!(w.client().query_opt("SELECT 1 FROM sepia.settings WHERE key = 'setup'", &[]).unwrap().map(|_| ()), None);
+    let (status, me) = w.get("/api/me", &admin);
+    assert_eq!(status, 200, "{me}");
+    assert_eq!(me["setup"], Value::Null, "{me}");
+    assert_eq!(w.get("/api/setup", &admin).0, 404);
+    for what in ["workspace", "skip", "apps", "invite", "dismiss"] {
+        let (status, refused) = w.post("/api/setup", &admin, json!({ "do": what, "people": [{ "email": "ida@firm.example", "level": "admin" }] }));
+        assert_eq!((status, refused["error"].as_str()), (404, Some("no_setup")), "{what}: {refused}");
+    }
+    // Nothing was made or changed by those.
+    assert_eq!(w.client().query_one("SELECT count(*) FROM sepia.actors", &[]).unwrap().get::<_, i64>(0), 1);
+    assert_eq!(w.client().query_one("SELECT count(*) FROM sepia.invites", &[]).unwrap().get::<_, i64>(0), 0);
+    assert!(w.audit().contains("setup.read {} refused"), "a refused look is on the record");
+}
+
+#[test]
+fn guard_setup_refuses_anyone_but_the_first_admin() {
+    let w = Served::start(None);
+    assert_eq!(w.get("/api/first-run", ""), (200, json!({ "first_admin": true, "setup": true })));
+    // Before anyone signs in, setup can't be read or changed at all.
+    assert_eq!(w.get("/api/setup", "").0, 401);
+    assert_eq!(w.post("/api/setup", "", json!({ "do": "skip" })).0, 401);
+
+    let admin = w.first_admin("rosa");
+    let (_, me) = w.get("/api/me", &admin);
+    assert_eq!(me["setup"], json!({ "open": true, "card": false, "left": ["workspace", "model", "data", "apps"] }), "{me}");
+
+    // Another person cleared for everything, who may manage as much as the first admin, isn't told of it.
+    let top = w.compiled.ontology.levels.last().unwrap().clone();
+    let ivo = w.person("ivo", &top, &[]);
+    let (_, me) = w.get("/api/me", &ivo);
+    assert_eq!(me["may_manage"], true, "{me}");
+    assert_eq!(me["setup"], Value::Null, "{me}");
+    // Nor someone at a lower level.
+    let ida = w.person("ida", "internal", &[]);
+    // Nor a service with a token, cleared for everything.
+    let token = actors::add(&mut w.client(), &w.compiled.ontology, "bot", "service", &top, &[], None).unwrap();
+    let bearer = format!("Authorization: Bearer {token}\r\n");
+    for who in [&ivo, &ida, &bearer] {
+        assert_eq!(w.get("/api/setup", who).0, 404, "{who}");
+        for what in ["workspace", "model", "data", "apps", "skip", "dismiss", "invite"] {
+            let (status, refused) = w.post("/api/setup", who, json!({ "do": what, "language": "de", "firm": "Someone else's", "people": [{ "email": "x@firm.example", "level": "admin" }] }));
+            assert_eq!((status, refused["error"].as_str()), (404, Some("no_setup")), "{what} by {who}: {refused}");
+        }
+    }
+    // None of those changed it, or made anyone, or set the workspace's language or firm.
+    let kept: Value = w.client().query_one("SELECT value FROM sepia.settings WHERE key = 'setup'", &[]).unwrap().get(0);
+    assert_eq!(kept, json!({ "admin": "rosa", "done": ["account"] }));
+    assert_eq!(w.client().query_one("SELECT count(*) FROM sepia.settings WHERE key IN ('language', 'firm')", &[]).unwrap().get::<_, i64>(0), 0);
+    assert_eq!(w.client().query_one("SELECT count(*) FROM sepia.invites", &[]).unwrap().get::<_, i64>(0), 0);
+    // And each try is on the record as refused.
+    assert!(w.audit().lines().filter(|l| l.starts_with("setup.") && l.ends_with("refused")).count() >= 3 * 8);
+
+    // Once the first admin may no longer manage, as when they're lowered, setup is gone for them too.
+    w.client().execute("UPDATE sepia.actors SET level = 'internal' WHERE id = 'rosa'", &[]).unwrap();
+    let (_, me) = w.get("/api/me", &admin);
+    assert_eq!(me["setup"], Value::Null, "{me}");
+    assert_eq!(w.get("/api/setup", &admin).0, 404);
+}
+
+#[test]
+fn the_first_admin_walks_the_steps_and_setup_completes() {
+    let w = Served::start(None);
+    let admin = w.first_admin("rosa");
+    let (status, read) = w.get("/api/setup", &admin);
+    assert_eq!(status, 200, "{read}");
+    assert_eq!(read["done"], json!(["account"]));
+    assert_eq!(read["levels"], json!(["public", "internal", "confidential", "restricted"]));
+
+    // Step 2: German for everyone who hasn't chosen, the firm's name in its profile, and the workspace's name.
+    let (status, done) = w.post("/api/setup", &admin, json!({ "do": "workspace", "language": "de", "firm": "Agentur Nordlicht", "workspace": "Nordlicht" }));
+    assert_eq!(status, 200, "{done}");
+    let (_, me) = w.get("/api/me", &admin);
+    assert_eq!((me["language"].as_str(), me["workspace"].as_str()), (Some("de"), Some("Nordlicht")), "{me}");
+    let firm: Value = w.client().query_one("SELECT value FROM sepia.settings WHERE key = 'firm'", &[]).unwrap().get(0);
+    assert_eq!(firm["legal_name"], "Agentur Nordlicht");
+    // A language that isn't one, or a name with a line break, is refused and changes nothing.
+    assert_eq!(w.post("/api/setup", &admin, json!({ "do": "workspace", "language": "fr" })).0, 400);
+    assert_eq!(w.post("/api/setup", &admin, json!({ "do": "workspace", "language": "en", "workspace": "two\nlines" })).0, 400);
+    assert_eq!(w.get("/api/me", &admin).1["language"], "de");
+
+    // Step 3: no model now. Naming one that isn't there is refused.
+    assert_eq!(w.post("/api/setup", &admin, json!({ "do": "model", "endpoint": "nothing-here" })).0, 400);
+    assert_eq!(w.post("/api/setup", &admin, json!({ "do": "model" })).0, 200);
+
+    // Skipping ends the frame, and Home's card lists the steps left, until it's dismissed.
+    assert_eq!(w.post("/api/setup", &admin, json!({ "do": "skip" })).0, 200);
+    let (_, me) = w.get("/api/me", &admin);
+    assert_eq!(me["setup"], json!({ "open": false, "card": true, "left": ["data", "apps"] }), "{me}");
+    assert_eq!(w.post("/api/setup", &admin, json!({ "do": "dismiss" })).0, 200);
+    assert_eq!(w.get("/api/me", &admin).1["setup"], json!({ "open": false, "card": false, "left": ["data", "apps"] }));
+    // It can still be finished from /setup.
+    assert_eq!(w.get("/api/setup", &admin).0, 200);
+
+    // Steps 4 and 5 keep only what to say of what was set up, checked: each only its own kinds.
+    assert_eq!(w.post("/api/setup", &admin, json!({ "do": "data", "made": [{ "what": "rm -rf", "names": [] }] })).0, 400);
+    assert_eq!(w.post("/api/setup", &admin, json!({ "do": "data", "made": [{ "what": "apps", "names": ["CRM"] }] })).0, 400);
+    let (status, done) = w.post("/api/setup", &admin, json!({ "do": "data", "made": [{ "what": "import", "names": ["clients.csv"], "count": 12, "state": "live" }] }));
+    assert_eq!(status, 200, "{done}");
+    assert_eq!(done["left"], json!(["apps"]));
+    // An invite is no step, so it leaves setup where it was.
+    let (status, done) = w.post("/api/setup", &admin, json!({ "do": "invite", "people": [{ "email": "ida@firm.example", "level": "internal" }] }));
+    assert_eq!((status, &done["left"]), (200, &json!(["apps"])), "{done}");
+    assert_eq!(w.post("/api/setup", &admin, json!({ "do": "team" })).0, 400);
+
+    // Step 5 is the last: setup is complete, and gone for good.
+    let (_, done) = w.post("/api/setup", &admin, json!({ "do": "apps", "made": [{ "what": "apps", "names": ["CRM"], "state": "live" }, { "what": "systems", "names": ["Backups"], "state": "waiting" }] }));
+    assert_eq!(done["complete"], true, "{done}");
+    assert_eq!(w.get("/api/me", &admin).1["setup"], Value::Null);
+    assert_eq!(w.get("/api/setup", &admin).0, 404);
+    assert_eq!(w.post("/api/setup", &admin, json!({ "do": "skip" })).0, 404);
+    // Each step is on the record.
+    let audit = w.audit();
+    for what in ["setup.workspace", "setup.model", "setup.skip", "setup.dismiss", "setup.data", "setup.apps"] {
+        assert!(audit.lines().any(|l| l.starts_with(what) && l.ends_with(" ok")), "{what} isn't on the record as done:\n{audit}");
+    }
+}
+
+#[test]
+fn an_invite_link_works_once_and_is_in_no_record() {
+    let w = Served::start(None);
+    let admin = w.first_admin("rosa");
+    // A role is admin or one of the levels, and an address has to be one.
+    assert_eq!(w.post("/api/setup", &admin, json!({ "do": "invite", "people": [{ "email": "ida@firm.example", "level": "boss" }] })).0, 400);
+    assert_eq!(w.post("/api/setup", &admin, json!({ "do": "invite", "people": [{ "email": "not an address", "level": "internal" }] })).0, 400);
+    assert_eq!(w.client().query_one("SELECT count(*) FROM sepia.actors", &[]).unwrap().get::<_, i64>(0), 1, "a refused invite makes nobody");
+
+    let (status, made) = w.post(
+        "/api/setup",
+        &admin,
+        json!({ "do": "invite", "people": [{ "email": "Ida.Berg@firm.example", "level": "internal" }, { "email": "sam@firm.example", "level": "admin" }] }),
+    );
+    assert_eq!(status, 200, "{made}");
+    let invited = made["invited"].as_array().unwrap();
+    assert_eq!(invited.len(), 2);
+    assert_eq!((invited[0]["name"].as_str(), invited[1]["name"].as_str()), (Some("ida.berg"), Some("sam")));
+    let links: Vec<String> = invited.iter().map(|p| p["link"].as_str().unwrap().to_string()).collect();
+    let secret = links[0].trim_start_matches("/invite/").to_string();
+    // Each is made at the clearance asked for, with no password, and their address kept for mail.
+    let row = w.client().query_one("SELECT level, compartments, password_hash IS NULL FROM sepia.actors WHERE id = 'ida.berg'", &[]).unwrap();
+    assert_eq!((row.get::<_, String>(0), row.get::<_, Vec<String>>(1), row.get::<_, bool>(2)), ("internal".to_string(), Vec::new(), true));
+    assert_eq!(w.client().query_one("SELECT level FROM sepia.actors WHERE id = 'sam'", &[]).unwrap().get::<_, String>(0), "restricted");
+    assert_eq!(w.client().query_one("SELECT address FROM sepia.mail_people WHERE person = 'ida.berg'", &[]).unwrap().get::<_, String>(0), "Ida.Berg@firm.example");
+    // The same address again is refused.
+    assert_eq!(w.post("/api/setup", &admin, json!({ "do": "invite", "people": [{ "email": "ida.berg@firm.example", "level": "internal" }] })).0, 400);
+
+    // Its link says whose it is, and choosing a password with it signs them in.
+    assert_eq!(w.get(&format!("/api/invite/{secret}"), ""), (200, json!({ "name": "ida.berg", "workspace": null })));
+    // A password too short is refused, and the link still works.
+    assert_eq!(w.post(&format!("/api/invite/{secret}"), "", json!({ "password": "short" })).0, 400);
+    // Only from Sepia's own page.
+    let (status, _, _) = request(w.port, "POST", &format!("/api/invite/{secret}"), "Content-Type: application/json\r\n", &json!({ "password": PASSWORD }).to_string());
+    assert_eq!(status, 403);
+    let (status, head, body) = request(w.port, "POST", &format!("/api/invite/{secret}"), FROM_SEPIA, &json!({ "password": PASSWORD }).to_string());
+    assert_eq!(status, 200, "{body}");
+    let ida = login_from(&head);
+    assert_eq!(w.get("/api/me", &ida).1["id"], "ida.berg");
+    // They're not the first admin, so setup isn't theirs.
+    assert_eq!(w.get("/api/me", &ida).1["setup"], Value::Null);
+
+    // Used, it opens nothing, the same as one that never was.
+    let never = "0".repeat(64);
+    for link in [secret.as_str(), never.as_str(), "short"] {
+        assert_eq!(w.get(&format!("/api/invite/{link}"), "").0, 404, "{link}");
+        let (status, refused) = w.post(&format!("/api/invite/{link}"), "", json!({ "password": "another-long-password" }));
+        assert_eq!((status, refused["error"].as_str()), (404, Some("not_found")), "{link}");
+    }
+    // The password they chose is still theirs.
+    assert_eq!(request(w.port, "POST", "/api/sign-in", FROM_SEPIA, &json!({ "name": "ida.berg", "password": PASSWORD }).to_string()).0, 200);
+
+    // An ended link opens nothing either.
+    let other = links[1].trim_start_matches("/invite/").to_string();
+    w.client().execute("UPDATE sepia.invites SET ends_at = now() - interval '1 minute' WHERE person = 'sam'", &[]).unwrap();
+    assert_eq!(w.get(&format!("/api/invite/{other}"), "").0, 404);
+
+    // No link, and no address, is in the audit log or kept in the store as it was given.
+    let audit = w.audit();
+    let kept: String = w.client().query("SELECT t::text FROM sepia.invites t", &[]).unwrap().iter().map(|r| r.get::<_, String>(0)).collect();
+    for link in [&secret, &other] {
+        assert!(!audit.contains(link.as_str()), "a link is on the record");
+        assert!(!kept.contains(link.as_str()), "a link is kept as it was given");
+    }
+    assert!(!audit.contains("firm.example"), "an address is on the record:\n{audit}");
+    assert!(audit.contains("invite.accept {} ok") && audit.contains("invite.accept {} not_found"), "{audit}");
+}
+
+/// Asks a tool over HTTP, as Sepia's screens do, and gives its answer.
+fn tool(w: &Served, who: &str, name: &str, args: Value) -> Value {
+    let (status, answer) = w.post(&format!("/tools/{name}"), who, args);
+    assert_eq!(status, 200, "{answer}");
+    answer
+}
+
+#[test]
+fn a_person_gives_their_name_in_setup_and_as_they_accept_an_invite() {
+    let w = Served::start(None);
+    // A name on more than one line is refused, and the code still works.
+    let refused = json!({ "code": first_run::shown(&w.code), "name": "rosa", "full_name": "Rosa\nAdmin", "password": PASSWORD }).to_string();
+    let (status, _, body) = request(w.port, "POST", "/api/first-run", FROM_SEPIA, &refused);
+    assert_eq!(status, 400, "{body}");
+    assert!(!body.contains("Rosa"), "a refusal says the name back: {body}");
+    let made = json!({ "code": first_run::shown(&w.code), "name": "rosa", "full_name": "  Rosa   Admin ", "password": PASSWORD }).to_string();
+    let (status, head, body) = request(w.port, "POST", "/api/first-run", FROM_SEPIA, &made);
+    assert_eq!(status, 200, "{body}");
+    let rosa = login_from(&head);
+    assert_eq!(w.get("/api/me", &rosa).1["name"], "Rosa Admin");
+
+    // An invited person gives theirs as they accept.
+    let (_, invited) = w.post("/api/setup", &rosa, json!({ "do": "invite", "people": [{ "email": "ida@firm.example", "level": "internal" }] }));
+    let secret = invited["invited"][0]["link"].as_str().unwrap().trim_start_matches("/invite/").to_string();
+    let (status, head, body) = request(w.port, "POST", &format!("/api/invite/{secret}"), FROM_SEPIA, &json!({ "password": PASSWORD, "full_name": "Ida Berg" }).to_string());
+    assert_eq!(status, 200, "{body}");
+    let ida = login_from(&head);
+    assert_eq!(w.get("/api/me", &ida).1["name"], "Ida Berg");
+
+    // Settings' people show each person's name.
+    let (_, settings) = w.get("/api/settings", &rosa);
+    let named = |id: &str| settings["accounts"].as_array().unwrap().iter().find(|a| a["id"] == id).unwrap()["name"].clone();
+    assert_eq!((named("rosa"), named("ida")), (json!("Rosa Admin"), json!("Ida Berg")));
+
+    // Each person changes their own; only a manager changes anyone's, and an empty name takes it away.
+    assert_eq!(tool(&w, &ida, "set_name", json!({ "name": "Ida B. Berg" }))["name"], "Ida B. Berg");
+    assert_eq!(tool(&w, &ida, "set_name", json!({ "person": "rosa", "name": "Someone Else" }))["error"], "only_your_own");
+    assert_eq!(w.get("/api/me", &rosa).1["name"], "Rosa Admin");
+    assert_eq!(tool(&w, &rosa, "set_name", json!({ "person": "ida", "name": "Ida Berg" }))["name"], "Ida Berg");
+    assert_eq!(w.post("/api/settings", &rosa, json!({ "do": "change_account", "id": "ida", "name": "" })).0, 200);
+    assert_eq!(w.get("/api/me", &ida).1["name"], Value::Null);
+    // Every change is on the record.
+    let audit = w.audit();
+    assert!(audit.contains("set_name {\"name\": \"Ida B. Berg\"} ok"), "{audit}");
+    assert!(audit.contains("set_name {\"name\": \"Someone Else\", \"person\": \"rosa\"} refused"), "{audit}");
+}
+
+#[test]
+fn guard_a_name_is_only_shown_to_readers_who_may_see_that_person_today() {
+    let w = Served::start(None);
+    let rosa = w.first_admin("rosa");
+    tool(&w, &rosa, "set_name", json!({ "name": "Rosa Admin" }));
+    let ida = w.person("ida", "public", &[]);
+    tool(&w, &ida, "set_name", json!({ "name": "Ida Berg" }));
+    // An agent, and a program with Ida's token.
+    let agent = actors::add(&mut w.client(), &w.compiled.ontology, "helper", "agent", "public", &[], None).unwrap();
+    let (_, ida_token) = actors::make_ai_token(&mut w.client(), "ida", "a script").unwrap();
+
+    // A colleague sees the names of the people they ask about, who see each other's sign-in names on notes, decisions
+    // and work today. An agent, a service and an account that doesn't exist have none.
+    let seen = tool(&w, &ida, "people", json!({ "ids": ["rosa", "helper", "nobody", "ida"] }));
+    assert_eq!(seen["people"], json!({ "rosa": "Rosa Admin", "ida": "Ida Berg" }));
+    // Nobody but a manager lists everyone: it names only those asked about, and not too many at once.
+    assert_eq!(tool(&w, &ida, "people", json!({}))["people"], json!({}));
+    let many: Vec<String> = (0..201).map(|n| format!("p{n}")).collect();
+    assert_eq!(tool(&w, &ida, "people", json!({ "ids": many }))["error"], "too_many");
+
+    // An agent, and a program with a person's token, are told nothing of anyone's name.
+    for who in [format!("Authorization: Bearer {agent}\r\n"), format!("Authorization: Bearer {ida_token}\r\n")] {
+        for (name, args) in [("people", json!({ "ids": ["rosa", "ida"] })), ("set_name", json!({ "name": "Mallory" }))] {
+            let (status, answer) = w.post(&format!("/tools/{name}"), &who, args);
+            // A model working for a person is stopped before it writes, so changing a name may be refused as `reads_only`.
+            assert!(status == 200 && matches!(answer["error"].as_str(), Some("people_only" | "reads_only")), "{name}: {answer}");
+            assert!(!answer.to_string().contains("Rosa") && !answer.to_string().contains("Ida Berg"), "{answer}");
+        }
+    }
+    assert_eq!(w.get("/api/me", &ida).1["name"], "Ida Berg", "a refused change changed nothing");
+
+    // Their own account says only their own name, and Settings' list of everyone is a manager's.
+    let (_, me) = w.get("/api/me", &ida);
+    assert!(!me.to_string().contains("Rosa Admin"), "{me}");
+    let (status, settings) = w.get("/api/settings", &ida);
+    assert_ne!(status, 200);
+    assert!(!settings.to_string().contains("Rosa Admin"), "{settings}");
+    // Nothing of a name is put in a refusal.
+    let refused = tool(&w, &ida, "set_name", json!({ "name": format!("Ida {}", "x".repeat(100)) }));
+    assert_eq!(refused["error"], "bad_name");
+    assert!(!refused.to_string().contains("xxxx"), "{refused}");
+}

@@ -1,0 +1,42 @@
+# The firm's mail server, which sends reminders to customers and Sepia's own digests, and whose inbox holds their
+# replies, which the outbox worker reads back when the login names an IMAP port. Its login, an smtp:// address, comes
+# only from SEPIA_SOURCE_MAIL_DSN. In tests and the browser tests it's the fake in tests/fakes/mail.py.
+connector: mail
+type: mail
+# A message leaves the firm, so only what an action releases to it goes in one.
+security: { level: confidential }
+operations:
+  # A reminder for one overdue invoice. Every value in it comes from the invoice as the action read it, and `note` is
+  # the only text whoever sends it writes. Each paragraph is one line, because a mail program wraps it.
+  payment_reminder:
+    params:
+      to: { type: string }
+      customer_name: { type: string }
+      invoice_number: { type: string }
+      invoiced_on: { type: date }
+      due_date: { type: date }
+      outstanding: { type: money }
+      note: { type: text, required: false }
+    returns:
+      message_id: { type: string }
+    idempotent: false
+    mail:
+      subject: "Payment reminder: invoice {invoice_number}"
+      text: |
+        Dear {customer_name},
+
+        {note}
+
+        Our records show that invoice {invoice_number} of {invoiced_on}, due on {due_date}, still has {outstanding} open.
+
+        If you've already paid, thank you, and please ignore this reminder. Otherwise, please pay it soon, or tell us if anything about the invoice is wrong.
+
+        Kind regards,
+        Accounts receivable
+  # Sepia's own messages, such as a person's digest of their decisions waiting. Sepia writes the subject and text.
+  send:
+    params:
+      to: { type: string }
+      subject: { type: string }
+      text: { type: text }
+    idempotent: false

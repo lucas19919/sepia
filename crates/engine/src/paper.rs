@@ -1,0 +1,579 @@
+//! What a page of a document says, read on this machine and without a model: its
+//! labelled values, such as `Invoice number: NW-0412` or `Fällig am 18.06.2026`, its day and amount as people write
+//! them, what it says it is, and whether it marks itself, as `Confidential` or `Vertraulich` in a letterhead does.
+//!
+//! Each labelled value is a column with one cell, so what it fills in a type is worked out by the same matching a
+//! spreadsheet's columns get (`crate::drop`), in English and German. A read counts as exact only when the page labels the
+//! value as that field and it can be read one way. Anything less is left for a person to check.
+//!
+//! It knows no business: only the words any firm's paper uses.
+
+use crate::drop::{self, Column};
+use crate::import::{Reading, parse_date, squashed};
+use crate::sheets::Cell;
+use sepia_ontology::model::{Action, ObjectType, Ontology};
+use serde_json::Value;
+use std::collections::BTreeSet;
+
+/// The longest a label and a labelled value may be, in characters.
+const LONGEST_LABEL: usize = 40;
+const LONGEST_VALUE: usize = 160;
+
+/// How many of a document's first lines may say what it is, and the most words such a line has.
+const HEADING_LINES: usize = 12;
+const HEADING_WORDS: usize = 5;
+
+/// The most words a line that marks a document has, such as `Vertraulich - nur für den internen Gebrauch`.
+const MARK_WORDS: usize = 7;
+
+/// A passage of a document, as the document engine keeps it, with where it starts and ends in its page's text.
+#[derive(Clone, Debug)]
+pub struct Passage {
+    pub index: i32,
+    pub page: i32,
+    pub start: usize,
+    pub end: usize,
+    pub text: String,
+}
+
+/// One page's text, put back together from its passages, which overlap.
+#[derive(Clone, Debug)]
+pub struct Page {
+    pub number: i32,
+    pub text: Vec<char>,
+}
+
+/// Where some words are: their page, and the characters of it they take up.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct At {
+    pub page: i32,
+    pub start: usize,
+    pub end: usize,
+}
+
+/// A value the document labels.
+#[derive(Clone, Debug)]
+pub struct Said {
+    pub label: String,
+    pub value: String,
+    pub at: At,
+}
+
+/// The passages the document engine gave, or keeps.
+pub fn passages(chunks: &Value) -> Vec<Passage> {
+    let number = |v: &Value| v.as_i64().unwrap_or(0).max(0);
+    chunks
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|c| Passage {
+            index: number(&c["chunk_index"]) as i32,
+            page: number(&c["page"]).max(1) as i32,
+            start: number(&c["char_start"]) as usize,
+            end: number(&c["char_end"]) as usize,
+            text: c["text"].as_str().unwrap_or_default().to_string(),
+        })
+        .collect()
+}
+
+/// Each page's text, with every character where its passages say it is.
+pub fn pages(passages: &[Passage]) -> Vec<Page> {
+    let mut sorted: Vec<&Passage> = passages.iter().collect();
+    sorted.sort_by_key(|p| (p.page, p.start));
+    let mut out: Vec<Page> = Vec::new();
+    for p in sorted {
+        if out.last().is_none_or(|last| last.number != p.page) {
+            out.push(Page { number: p.page, text: Vec::new() });
+        }
+        let page = &mut out.last_mut().expect("just pushed").text;
+        // What's between two passages is the space they were trimmed of.
+        while page.len() < p.start {
+            page.push('\n');
+        }
+        let had = page.len() - p.start;
+        page.extend(p.text.chars().skip(had));
+    }
+    out
+}
+
+/// The passage that holds these words, and where they are in it. Words over two passages are taken as far as the first
+/// goes.
+pub fn passage_at(passages: &[Passage], at: At) -> Option<(i32, usize, usize)> {
+    let whole = passages.iter().find(|p| p.page == at.page && p.start <= at.start && at.end <= p.end);
+    let p = whole.or_else(|| passages.iter().filter(|p| p.page == at.page && p.start <= at.start && at.start < p.end).max_by_key(|p| p.start))?;
+    let start = at.start - p.start;
+    let end = (at.end - p.start).min(p.text.chars().count());
+    (start < end).then_some((p.index, start, end))
+}
+
+/// Where some words of a passage are in its page, as they stand or with their spaces and line breaks written
+/// differently, or nothing if the passage doesn't hold them.
+pub fn words_in(p: &Passage, words: &str) -> Option<At> {
+    let wanted: Vec<char> = words.split_whitespace().collect::<Vec<_>>().join(" ").chars().collect();
+    if wanted.is_empty() {
+        return None;
+    }
+    // The passage with each run of spaces as one, and where each character came from.
+    let mut flat: Vec<(char, usize)> = Vec::new();
+    for (i, c) in p.text.chars().enumerate() {
+        if !c.is_whitespace() {
+            flat.push((c, i));
+        } else if flat.last().is_some_and(|(l, _)| *l != ' ') {
+            flat.push((' ', i));
+        }
+    }
+    let at = flat.windows(wanted.len()).position(|w| w.iter().map(|(c, _)| c).eq(wanted.iter()))?;
+    let (start, end) = (flat[at].1, flat[at + wanted.len() - 1].1 + 1);
+    Some(At { page: p.page, start: p.start + start, end: p.start + end })
+}
+
+/// Each line of the document that holds anything, trimmed, with where it is.
+fn lines(pages: &[Page]) -> Vec<(String, At)> {
+    let mut out = Vec::new();
+    for page in pages {
+        let mut start = 0;
+        for line in page.text.split(|c| *c == '\n') {
+            let lead = line.iter().take_while(|c| c.is_whitespace()).count();
+            let text: String = line.iter().collect::<String>().trim().to_string();
+            if !text.is_empty() {
+                let from = start + lead;
+                out.push((text.clone(), At { page: page.number, start: from, end: from + text.chars().count() }));
+            }
+            start += line.len() + 1;
+        }
+    }
+    out
+}
+
+/// The document's lines as they read, for finding a record's title among them.
+pub fn line_texts(pages: &[Page]) -> Vec<(String, At)> {
+    lines(pages)
+}
+
+fn is_label(text: &str) -> bool {
+    let n = text.chars().count();
+    (2..=LONGEST_LABEL).contains(&n) && text.starts_with(char::is_alphabetic) && text.split_whitespace().count() <= 5
+}
+
+/// Whether a colon is a time's, as in `10:30`, rather than a label's.
+fn is_time(before: &str, after: &str) -> bool {
+    before.ends_with(|c: char| c.is_ascii_digit()) && after.starts_with(|c: char| c.is_ascii_digit())
+}
+
+/// The values the document labels, the first of each label: `Label: value`, `Label:` with its value on the next line,
+/// and, for a label the reader `knows`, the value written after it or under it when it holds a digit, as an amount, a day
+/// or a number does.
+pub fn labelled(pages: &[Page], knows: &dyn Fn(&str) -> bool) -> Vec<Said> {
+    let lines = lines(pages);
+    let mut out: Vec<Said> = Vec::new();
+    let mut seen = BTreeSet::new();
+    let mut add = |label: &str, value: &str, at: At| {
+        let value = value.trim();
+        if value.is_empty() || value.chars().count() > LONGEST_VALUE || !seen.insert(squashed(label)) {
+            return;
+        }
+        out.push(Said { label: label.trim().to_string(), value: value.to_string(), at });
+    };
+    let has_digit = |t: &str| t.chars().any(|c| c.is_ascii_digit());
+    for (i, (line, at)) in lines.iter().enumerate() {
+        let next = lines.get(i + 1).filter(|(_, n)| n.page == at.page);
+        if let Some((label, rest)) = line.split_once(':').filter(|(l, r)| is_label(l.trim()) && !r.starts_with("//") && !is_time(l, r)) {
+            if rest.trim().is_empty() {
+                // The label stands alone, so its value is the line under it, unless that's a label too.
+                if let Some((value, under)) = next.filter(|(v, _)| !v.contains(':')) {
+                    add(label, value, *under);
+                }
+            } else {
+                let value = rest.trim();
+                let start = at.end - value.chars().count();
+                add(label, value, At { page: at.page, start, end: at.end });
+            }
+            continue;
+        }
+        if is_label(line) && knows(line) {
+            if let Some((value, under)) = next.filter(|(v, _)| has_digit(v) && !v.contains(':')) {
+                add(line, value, *under);
+            }
+            continue;
+        }
+        let words: Vec<&str> = line.split_whitespace().collect();
+        for n in (1..=4.min(words.len().saturating_sub(1))).rev() {
+            let (label, value) = (words[..n].join(" "), words[n..].join(" "));
+            let starts = value.chars().next().is_some_and(|c| c.is_ascii_digit() || matches!(c, '€' | '$' | '£' | '¥' | '-')) || words[n].chars().any(|c| c.is_ascii_digit()) || (words[n].len() == 3 && words[n].chars().all(|c| c.is_ascii_uppercase()) && has_digit(&value));
+            if is_label(&label) && !has_digit(&label) && starts && knows(&label) {
+                // The value as the line has it, however its spaces are written.
+                let from = line.char_indices().filter(|(_, c)| !c.is_whitespace()).map(|(at, _)| at).find(|at| line[*at..].split_whitespace().count() == words.len() - n);
+                if let Some(from) = from {
+                    let start = at.start + line[..from].chars().count();
+                    add(&label, &line[from..], At { page: at.page, start, end: at.end });
+                }
+                break;
+            }
+        }
+    }
+    out
+}
+
+/// A day with its month in words, in English or German: `4 June 2026`, `June 4, 2026`, `4. Juni 2026`, `04-Jun-26`.
+pub fn day_in_words(text: &str) -> Option<String> {
+    const MONTHS: [&[&str]; 12] = [
+        &["january", "januar", "jan", "jaenner"],
+        &["february", "februar", "feb"],
+        &["march", "maerz", "mar", "mrz"],
+        &["april", "apr"],
+        &["may", "mai"],
+        &["june", "juni", "jun"],
+        &["july", "juli", "jul"],
+        &["august", "aug"],
+        &["september", "sept", "sep"],
+        &["october", "oktober", "oct", "okt"],
+        &["november", "nov"],
+        &["december", "dezember", "dec", "dez"],
+    ];
+    let snaked = drop::snake(text);
+    let parts: Vec<&str> = snaked.split('_').collect();
+    let [a, b, c] = parts.as_slice() else { return None };
+    let month = |w: &str| MONTHS.iter().position(|names| names.contains(&w)).map(|m| m + 1);
+    let day = |w: &str| w.trim_end_matches("st").trim_end_matches("nd").trim_end_matches("rd").trim_end_matches("th").parse::<u32>().ok();
+    let (day, month) = match (month(a), month(b)) {
+        (None, Some(m)) => (day(a)?, m),
+        (Some(m), None) => (day(b)?, m),
+        _ => return None,
+    };
+    let year: u32 = match c.len() {
+        4 => c.parse().ok()?,
+        2 => 2000 + c.parse::<u32>().ok()?,
+        _ => return None,
+    };
+    parse_date(&format!("{year:04}-{month:02}-{day:02}")).ok()
+}
+
+/// Whether the document writes decimals with a comma, as `1.240,00` does.
+pub fn decimal_comma(pages: &[Page]) -> bool {
+    let ends = |mark: char| -> usize {
+        pages
+            .iter()
+            .map(|p| {
+                p.text
+                    .windows(4)
+                    .enumerate()
+                    .filter(|(i, w)| w[0].is_ascii_digit() && w[1] == mark && w[2].is_ascii_digit() && w[3].is_ascii_digit() && p.text.get(i + 4).is_none_or(|c| !c.is_ascii_digit() && *c != '.' && *c != ','))
+                    .count()
+            })
+            .sum()
+    };
+    ends(',') > ends('.')
+}
+
+/// The one currency the document names, if it names only one.
+pub fn only_currency(pages: &[Page]) -> Option<String> {
+    let mut found = BTreeSet::new();
+    for p in pages {
+        let text: String = p.text.iter().collect();
+        for (sign, code) in [("€", "EUR"), ("$", "USD"), ("£", "GBP"), ("¥", "JPY")] {
+            if text.contains(sign) {
+                found.insert(code.to_string());
+            }
+        }
+        for word in text.split(|c: char| !c.is_ascii_alphabetic()) {
+            if ["EUR", "USD", "GBP", "CHF", "JPY", "SEK", "NOK", "DKK", "PLN", "CZK", "CAD", "AUD"].contains(&word) {
+                found.insert(word.to_string());
+            }
+        }
+    }
+    if found.len() == 1 { found.pop_first() } else { None }
+}
+
+/// Whether a number could be read two ways: one mark, with three digits after it, as `1.500` is.
+pub fn unclear_number(text: &str) -> bool {
+    let marks: Vec<usize> = text.char_indices().filter(|(_, c)| matches!(c, '.' | ',')).map(|(i, _)| i).collect();
+    let [at] = marks.as_slice() else { return false };
+    text[at + 1..].chars().take_while(char::is_ascii_digit).count() == 3
+}
+
+/// What a labelled value is, as a column of a file with one cell.
+fn column(name: &str, said: &Said, reading: Reading<'_>) -> Column {
+    let cell = Cell::Text(said.value.clone());
+    let kind = if day_in_words(&said.value).is_some() { "date".to_string() } else { drop::kind_of(name, &[&cell], reading) };
+    Column { name: name.to_string(), kind, filled: 1, distinct: 1, examples: vec![said.value.clone()], choices: vec![said.value.clone()], either: None, nothing: Vec::new() }
+}
+
+/// Words a firm's paper labels a value with, beyond those its spreadsheets head a column with: the word Sepia names it
+/// by, and the others, each as `squashed` writes it.
+const PAPER_WORDS: [(&str, &[&str]); 4] = [
+    ("number", &["number", "no", "nr", "num", "ref", "reference", "nummer", "referenz", "zeichen"]),
+    ("issued", &["date", "issued", "issuedate", "dated", "datum", "ausgestellt", "ausstellungsdatum"]),
+    ("due", &["payableby", "paymentdue", "payby", "zahlbarbis", "zahlbar", "faelligbis"]),
+    ("amount", &["totaldue", "amountdue", "balancedue", "grandtotal", "totalamount", "endbetrag", "gesamtsumme", "zahlbetrag", "endsumme"]),
+];
+
+/// What a label or a field's name says it holds: its own words without the type's, so `Invoice number` and
+/// `Rechnungsnummer` on an invoice are its number, as the lists of words name it, in English or German.
+fn concepts(name: &str, own: &BTreeSet<String>) -> BTreeSet<String> {
+    let mut words: Vec<String> = drop::snake(name).split('_').filter(|w| !w.is_empty()).map(str::to_string).collect();
+    // The type's own words say nothing of which of its fields it is.
+    if words.len() > 1 {
+        let rest: Vec<String> = words.iter().filter(|w| !own.contains(*w)).cloned().collect();
+        if !rest.is_empty() {
+            words = rest;
+        }
+    }
+    // A German compound starts with them: Rechnungsdatum, Auftragsnummer.
+    if let [one] = words.as_slice() {
+        let rest = own.iter().filter(|w| w.len() >= 4).filter_map(|w| one.strip_prefix(w.as_str())).map(|r| r.strip_prefix('s').unwrap_or(r)).find(|r| r.len() >= 2);
+        if let Some(rest) = rest {
+            words = vec![rest.to_string()];
+        }
+    }
+    while words.len() > 1 && words.last().is_some_and(|w| ["on", "at", "am", "by", "bis", "date", "datum", "the"].contains(&w.as_str())) {
+        words.pop();
+    }
+    let said = words.concat();
+    let mut out = BTreeSet::from([said.clone()]);
+    out.extend(PAPER_WORDS.iter().filter(|(_, all)| all.contains(&said.as_str())).map(|(key, _)| key.to_string()));
+    if let Some((key, true)) = drop::meant(&words.join("_")) {
+        out.insert(squashed(key));
+    }
+    out.extend(drop::kind_named(&said).map(squashed));
+    out
+}
+
+/// The words a type goes by, as a label could start with them: its name, its aliases, and the same in the other
+/// language.
+fn own_words(ty: &str, t: &ObjectType) -> BTreeSet<String> {
+    let mut out: BTreeSet<String> = std::iter::once(ty).chain(t.aliases.iter().map(String::as_str)).map(squashed).collect();
+    for name in out.clone() {
+        out.extend(drop::other_names(&name));
+    }
+    out
+}
+
+/// One input of a type's create action that a labelled value fills.
+pub struct Fill {
+    pub param: String,
+    pub said: Said,
+    /// The label says it's this field, rather than something close to it.
+    pub named: bool,
+}
+
+/// The inputs of a type's create action the labelled values fill, and how many values the document labels. A label that
+/// says a field is matched to it first, and the rest go through the matching a spreadsheet's columns get.
+pub fn fills(ontology: &Ontology, ty: &str, action_name: &str, said: &[Said], reading: Reading<'_>) -> Vec<Fill> {
+    let Some(t) = ontology.object_types.get(ty) else { return Vec::new() };
+    let Some(action) = t.actions.get(action_name) else { return Vec::new() };
+    let own = own_words(ty, t);
+    let fields: Vec<(&String, BTreeSet<String>)> = action.params.iter().map(|(p, _)| (p, field_concepts(ontology, t, action, p, &own))).collect();
+    let mut columns: Vec<Column> = Vec::new();
+    let mut named: BTreeSet<String> = BTreeSet::new();
+    for s in said {
+        let label = concepts(&s.label, &own);
+        // One field only: a label two fields answer to says neither.
+        let mut hits = fields.iter().filter(|(p, words)| !named.contains(*p) && !words.is_disjoint(&label)).map(|(p, _)| (*p).clone());
+        let name = match (hits.next(), hits.next()) {
+            (Some(p), None) => p,
+            _ => s.label.clone(),
+        };
+        if fields.iter().any(|(p, _)| **p == name) {
+            named.insert(name.clone());
+        }
+        columns.push(column(&name, s, reading));
+    }
+    drop::fills(ontology, ty, action_name, &columns)
+        .into_iter()
+        .filter(|f| f.taken)
+        .filter_map(|f| {
+            let at = columns.iter().position(|c| c.name == f.column)?;
+            Some(Fill { named: named.contains(&f.column) && f.column == f.field, param: f.field, said: said[at].clone() })
+        })
+        .collect()
+}
+
+fn field_concepts(ontology: &Ontology, t: &ObjectType, action: &Action, param: &str, own: &BTreeSet<String>) -> BTreeSet<String> {
+    let mut out = concepts(param, own);
+    let aliases = t.properties.get(param).map(|p| &p.aliases).or_else(|| t.links.get(param).map(|l| &l.aliases));
+    for alias in aliases.into_iter().flatten() {
+        out.extend(concepts(alias, own));
+    }
+    // A record is also called what it is: `Supplier: Northwind` names an order's supplier.
+    let of = &action.params[param].ty;
+    if let Some(to) = ontology.object_types.get(of) {
+        for name in std::iter::once(of).chain(&to.aliases) {
+            out.extend(concepts(name, &BTreeSet::new()));
+        }
+    }
+    out
+}
+
+/// Whether a line of its own can be a label of this type's create action, or of any firm's paper.
+pub fn knows(ontology: &Ontology, types: &[(String, String)]) -> impl Fn(&str) -> bool {
+    let mut known: BTreeSet<String> = PAPER_WORDS.iter().flat_map(|(key, all)| std::iter::once(*key).chain(all.iter().copied())).filter(|w| w.len() > 3).map(str::to_string).collect();
+    let mut own_of: Vec<BTreeSet<String>> = Vec::new();
+    for (ty, action) in types {
+        let Some(t) = ontology.object_types.get(ty) else { continue };
+        let own = own_words(ty, t);
+        if let Some(a) = t.actions.get(action) {
+            for p in a.params.keys() {
+                known.insert(squashed(p));
+                known.extend(field_concepts(ontology, t, a, p, &own).into_iter().filter(|w| w.len() > 3));
+            }
+        }
+        own_of.push(own);
+    }
+    move |label: &str| {
+        drop::meant(label).is_some_and(|(_, whole)| whole) || known.contains(&squashed(label)) || own_of.iter().any(|own| concepts(label, own).iter().any(|c| known.contains(c)))
+    }
+}
+
+/// How early in the document a line says it holds one of a type, such as `Rechnung Nr. 2026-0412`: the line's place, from
+/// 0. A labelled value isn't a heading, so `Customer: Acme` doesn't make an invoice a customer.
+pub fn heading(pages: &[Page], ty: &str, aliases: &[String]) -> Option<usize> {
+    lines(pages)
+        .iter()
+        .take(HEADING_LINES)
+        .position(|(line, _)| !line.contains(':') && line.split_whitespace().filter(|w| w.chars().any(char::is_alphabetic)).count() <= HEADING_WORDS && drop::named_for(line, ty, aliases))
+}
+
+/// The word a heading of the document names it by, such as `Rechnung` in `Rechnung Nr. 2026-0412`, when it's a kind of
+/// paper the lists of words know.
+pub fn says_it_is(pages: &[Page]) -> Option<String> {
+    lines(pages)
+        .iter()
+        .take(HEADING_LINES)
+        .filter(|(line, _)| !line.contains(':') && line.split_whitespace().count() <= HEADING_WORDS)
+        .find_map(|(line, _)| line.split_whitespace().find(|w| drop::kind_named(&squashed(w)).is_some()).map(str::to_string))
+}
+
+/// What a document says of how secret it is, which only ever raises the level it's kept at.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Mark {
+    /// The highest of the model's levels it names, or names in German.
+    pub level: Option<usize>,
+    /// It may be marked with something that isn't clearly one of those levels: a word such as `Secret` or `Streng
+    /// vertraulich`, or anything at all on a scan, which has no text to read here.
+    pub unclear: bool,
+}
+
+/// How a document marks itself, in a short line of its own such as `Confidential`, `Classification: Restricted` or
+/// `Vertraulich`, in a sentence about itself (`This document is confidential and ...`), or in its name. Words inside any
+/// other sentence mark nothing.
+pub fn marked(pages: &[Page], file: &str, levels: &[String]) -> Mark {
+    const GERMAN: [(&str, &str); 3] = [("vertraulich", "confidential"), ("intern", "internal"), ("internen", "internal")];
+    // Words that say a document is secret, whether or not the model has a level of that name.
+    const SECRET: [&str; 17] = [
+        "confidential", "vertraulich", "secret", "geheim", "restricted", "classified", "verschlusssache", "privileged", "proprietary", "sensitive", "confidentiel", "confidentielle", "confidencial",
+        "confidenziale", "riservato", "vertrouwelijk", "poufne",
+    ];
+    // The same in scripts that can't be written in Latin letters, and as Russian and its neighbours write it.
+    const SCRIPTS: [&str; 8] = ["机密", "機密", "秘密", "绝密", "保密", "社外秘", "대외비", "기밀"];
+    const ARABIC: [&str; 2] = ["سري", "سرية"];
+    let elsewhere = |line: &str| {
+        let words = line.split_whitespace().count();
+        words <= MARK_WORDS && line.chars().count() <= LONGEST_LABEL && (SCRIPTS.iter().any(|s| line.contains(s)) || line.split_whitespace().any(|w| ARABIC.contains(&w)))
+    };
+    // Words that say it's more secret than the level beside them.
+    const MORE: [&str; 6] = ["strictly", "highly", "most", "top", "streng", "strengstens"];
+    const ITSELF: [&str; 7] = ["this_document", "this_file", "dieses_dokument", "dieses_schreiben", "diese_unterlage", "diese_unterlagen", "diese_datei"];
+    let read = |line: &str| -> Mark {
+        if elsewhere(line) {
+            return Mark { level: None, unclear: true };
+        }
+        let line = drop::snake(line);
+        let words: Vec<&str> = line.split('_').filter(|w| !w.is_empty()).collect();
+        let slavic = words.iter().any(|w| w.starts_with("konfiden") || *w == "sekretno");
+        let secret = slavic || words.iter().any(|w| SECRET.contains(w));
+        if words.is_empty() || words.len() > MARK_WORDS && !(secret && ITSELF.iter().any(|s| line.contains(s))) {
+            return Mark::default();
+        }
+        // The lowest level raises nothing, so naming it says nothing.
+        let at = |name: &str| levels.iter().position(|l| squashed(l) == name);
+        let level = words.iter().filter_map(|w| at(w).or_else(|| GERMAN.iter().find(|(said, _)| said == w).and_then(|(_, level)| at(level)))).filter(|i| *i > 0).max();
+        let clear = words.iter().filter(|w| SECRET.contains(w)).all(|w| at(w).is_some() || GERMAN.iter().any(|(said, level)| said == w && at(level).is_some()));
+        Mark { level, unclear: secret && (!clear || slavic || words.iter().any(|w| MORE.contains(w))) }
+    };
+    let stem = file.rsplit_once('.').map(|(s, _)| s).unwrap_or(file);
+    let unread = !pages.iter().any(|p| p.text.iter().any(|c| !c.is_whitespace()));
+    lines(pages).iter().map(|(line, _)| read(line)).chain([read(stem)]).fold(Mark { level: None, unclear: unread }, |a, b| Mark { level: a.level.max(b.level), unclear: a.unclear || b.unclear })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn page(text: &str) -> Vec<Page> {
+        vec![Page { number: 1, text: text.chars().collect() }]
+    }
+
+    #[test]
+    fn a_page_is_put_back_together_from_passages_that_overlap() {
+        let chunks = json!([
+            { "chunk_index": 0, "page": 1, "char_start": 0, "char_end": 9, "text": "One two t" },
+            { "chunk_index": 1, "page": 1, "char_start": 4, "char_end": 13, "text": "two three" },
+            { "chunk_index": 2, "page": 2, "char_start": 0, "char_end": 4, "text": "Four" }
+        ]);
+        let passages = passages(&chunks);
+        let pages = pages(&passages);
+        let text = |i: usize| pages[i].text.iter().collect::<String>();
+        assert_eq!((pages.len(), text(0).as_str(), text(1).as_str()), (2, "One two three", "Four"));
+        // The words are found in the passage that holds all of them.
+        assert_eq!(passage_at(&passages, At { page: 1, start: 8, end: 13 }), Some((1, 4, 9)));
+        assert_eq!(words_in(&passages[1], "two\n three"), Some(At { page: 1, start: 4, end: 13 }));
+        assert_eq!(words_in(&passages[1], "one"), None);
+    }
+
+    #[test]
+    fn labelled_values_are_found_after_a_colon_after_a_known_label_and_under_one() {
+        let pages = page("Rechnung\nInvoice number: NW-0412\nDue date 18 June 2026\nTotal due €1,240.00\nContact:\nKim Berg\nSee https://example.org\nWe met at 10:30 today");
+        let knows = |l: &str| ["duedate", "totaldue"].contains(&squashed(l).as_str());
+        let said = labelled(&pages, &knows);
+        let pairs: Vec<(&str, &str)> = said.iter().map(|s| (s.label.as_str(), s.value.as_str())).collect();
+        assert_eq!(pairs, [("Invoice number", "NW-0412"), ("Due date", "18 June 2026"), ("Total due", "€1,240.00"), ("Contact", "Kim Berg")]);
+        for s in &said {
+            assert_eq!(pages[0].text[s.at.start..s.at.end].iter().collect::<String>(), s.value);
+        }
+    }
+
+    #[test]
+    fn days_are_read_with_their_month_in_words_in_both_languages() {
+        for (said, day) in [("4 June 2026", "2026-06-04"), ("June 4, 2026", "2026-06-04"), ("4. Juni 2026", "2026-06-04"), ("1. März 2026", "2026-03-01"), ("04-Dez-26", "2026-12-04"), ("3rd May 2026", "2026-05-03")] {
+            assert_eq!(day_in_words(said).as_deref(), Some(day), "{said}");
+        }
+        assert_eq!(day_in_words("31 June 2026"), None);
+        assert_eq!(day_in_words("within 30 days"), None);
+    }
+
+    #[test]
+    fn a_document_marks_itself_in_a_line_of_its_own_and_never_in_someone_elses_sentence() {
+        let levels: Vec<String> = ["public", "internal", "confidential", "restricted"].map(str::to_string).to_vec();
+        let of = |text: &str, file: &str| {
+            let mark = marked(&page(text), file, &levels);
+            (mark.level, mark.unclear)
+        };
+        assert_eq!(of("Invoice\nConfidential", "a.pdf"), (Some(2), false));
+        assert_eq!(of("Classification: Restricted", "a.pdf"), (Some(3), false));
+        assert_eq!(of("Offer", "Vertraulich_Angebot.pdf"), (Some(2), false));
+        assert_eq!(of("Nur für den internen Gebrauch", "a.pdf"), (Some(1), false));
+        assert_eq!(of("This document is confidential and meant only for whoever it is addressed to.", "a.pdf"), (Some(2), false));
+        assert_eq!(of("Both sides keep what they learn of each other confidential for two years.", "a.pdf"), (None, false));
+        assert_eq!(of("Public", "a.pdf"), (None, false), "naming the lowest level never lowers it");
+        // One that isn't clearly a level of the firm's says so, rather than being taken for the nearest.
+        assert_eq!(of("Streng vertraulich\nAngebot", "a.pdf"), (Some(2), true));
+        assert_eq!(of("Offer\nTop secret", "a.pdf"), (None, true));
+        let own: Vec<String> = ["open", "team", "board"].map(str::to_string).to_vec();
+        assert_eq!(marked(&page("Confidential"), "a.pdf", &own), Mark { level: None, unclear: true });
+        // A scan, with no text, can't be checked for one.
+        assert!(marked(&[], "Scan.pdf", &levels).unclear);
+        // A mark in another script isn't one of the firm's levels, so it's unclear and never missed.
+        for line in ["机密", "社外秘", "Строго конфиденциально", "Секретно", "سري", "대외비"] {
+            assert!(marked(&page(line), "a.pdf", &levels).unclear, "{line}");
+        }
+        assert!(!marked(&page("Компания Щукина"), "a.pdf", &levels).unclear && !marked(&page("压缩机"), "a.pdf", &levels).unclear);
+    }
+
+    #[test]
+    fn a_number_with_one_mark_and_three_digits_is_unclear() {
+        assert!(unclear_number("1.500") && unclear_number("EUR 1,500"));
+        assert!(!unclear_number("1,500.00") && !unclear_number("1500.25") && !unclear_number("1500"));
+        assert!(decimal_comma(&page("Netto 1.042,02\nBrutto 1.240,00")) && !decimal_comma(&page("Total 1,240.00")));
+    }
+}

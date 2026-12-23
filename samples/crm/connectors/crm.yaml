@@ -1,0 +1,12 @@
+# Sales, a Salesforce org. Its login comes only from SEPIA_SOURCE_CRM_DSN. In the tests and the showcase it's the local
+# server in tests/fakes/apis.py.
+connector: crm
+type: rest
+security: { level: internal }
+operations:
+  # Who sales writes to at a firm: its contact's address. Setting it twice is harmless.
+  set_contact_email:
+    params:
+      contact_id: { type: string }
+      email: { type: string }
+    idempotent: true

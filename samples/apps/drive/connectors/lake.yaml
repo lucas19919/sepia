@@ -1,0 +1,44 @@
+# The file store, as the `lake` connector reads and changes it: S3-compatible buckets, WebDAV servers, Google Drive, or
+# OneDrive, as the login says. Its login comes only from SEPIA_SOURCE_LAKE_DSN or a login sealed in Build's Sources,
+# never from here.
+connector: lake
+type: lake
+# It meets the language's standard `blob_store`, so a pack that needs a file store can use it, whatever store it is.
+meets: [blob_store]
+# The lake holds the firm's files at every level, so anything may go to it.
+security: { level: restricted }
+operations:
+  # A new file in a folder, written as text or base64 bytes. It's refused if a file is already there.
+  upload:
+    params:
+      folder: { type: string }
+      name: { type: string }
+      text: { type: text, required: false }
+      content_base64: { type: text, required: false }
+      mime_type: { type: string, required: false }
+    returns:
+      path: { type: string }
+    idempotent: false
+  # A file into another folder, keeping its name, which is refused if a file is already there. Done twice, it's done.
+  move:
+    params:
+      path: { type: string }
+      to: { type: string }
+    returns:
+      path: { type: string }
+    idempotent: true
+  # A file's new name, in its folder.
+  rename:
+    params:
+      path: { type: string }
+      name: { type: string }
+    returns:
+      path: { type: string }
+    idempotent: true
+  # A file gone. Deleting what's gone already is done.
+  delete:
+    params:
+      path: { type: string }
+    returns:
+      path: { type: string }
+    idempotent: true

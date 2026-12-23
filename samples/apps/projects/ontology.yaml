@@ -1,0 +1,563 @@
+# Projects, an app for Sepia: the work a firm won, kept as projects with their tasks, deliverables and invoices. No
+# source fills them, so Sepia keeps their records, and only their actions make and change them.
+#
+# It needs CRM: a project is for one of CRM's clients, and is usually started from an opportunity that was won. Where
+# CRM's types were installed under other names, such as Client taking over the firm's Customer or Opportunity installed
+# as Deal, the names here follow them as Projects installs.
+#
+# A firm may bill already, as unseen does from its ERP. Projects' Invoice is then installed under another name and
+# linked to the firm's own Invoice, the way CRM's Client is linked to a Customer: Projects drafts what to bill, and the
+# firm's own invoice, once it's issued there, is linked to it. A firm that has no invoices of its own keeps them here.
+#
+# A project is as secret as its client, and its tasks, deliverables and invoices as secret as their project. What an
+# invoice is for is confidential, so only someone cleared for it sees or counts the amounts, and only they draft an
+# invoice or change one's amount: an action that writes a part is offered only to someone who may read it.
+language: "0.2"
+object_types:
+  Project:
+    meaning: "Work we agreed to do for a client, from start to hand-over, with what it's worth and when it's due."
+    aliases: [engagement, job]
+    title: name
+    key_properties: [state, due_on, budget, owner]
+    # Its dossier opens on what it's linked to, such as its tasks, deliverables and invoices, and then its history.
+    shows_first: { parts: [links, history] }
+    properties:
+      name: { type: string, required: true, search: semantic, meaning: "What the work is." }
+      state:
+        type: enum
+        required: true
+        values:
+          planned: "Agreed, and not started yet."
+          active: "Being worked on."
+          on_hold: "Paused, waiting on the client or on us."
+          delivered: "Done and handed over."
+          cancelled: "Stopped for good before it was done."
+        meaning: "Where the project is."
+      starts_on: { type: date, meaning: "When the work started, or starts." }
+      due_on: { type: date, meaning: "When we promised to hand the work over." }
+      budget: { type: money, meaning: "What the client pays for the work, as agreed." }
+      hours_budget: { type: decimal, unit: hours, meaning: "How many hours of work the budget pays for." }
+      owner: { type: string, meaning: "Who at our firm runs the project." }
+      last_update: { type: text, meaning: "The latest update on the project written for the client." }
+      last_update_on: { type: date, meaning: "When the latest update was written." }
+    links:
+      client:
+        to: Client
+        cardinality: one
+        inverse: projects
+        meaning: "The client the work is for."
+      opportunity:
+        to: Opportunity
+        cardinality: one
+        inverse: project
+        inverse_cardinality: one
+        meaning: "The opportunity the project was won from, if it came from one."
+    functions:
+      is_open:
+        returns: boolean
+        expression: "state != 'delivered' && state != 'cancelled'"
+        meaning: "The work isn't finished or stopped."
+      open_task_count:
+        returns: integer
+        expression: "count(tasks.filter(t, t.is_open))"
+        meaning: "How many of the project's tasks aren't done or dropped."
+      planned_hours:
+        returns: decimal
+        unit: hours
+        expression: "sum(tasks.filter(t, t.state != 'dropped').map(t, t.estimate_hours))"
+        meaning: "The hours the project's tasks are expected to take, all together."
+      logged_hours:
+        returns: decimal
+        unit: hours
+        expression: "sum(tasks.map(t, t.logged_hours))"
+        meaning: "The hours worked on the project's tasks so far."
+      extra_deliverable_count:
+        returns: integer
+        expression: "count(deliverables.filter(d, d.in_scope == false && d.state != 'dropped'))"
+        meaning: "How many deliverables the client asked for after the work was agreed, and that weren't dropped."
+      invoiced:
+        returns: money
+        expression: "sum(invoices.filter(i, i.state != 'cancelled').map(i, i.amount))"
+        meaning: "What we've billed for the project so far, in invoices drafted, sent or paid."
+      days_late:
+        returns: integer
+        unit: days
+        expression: "max(0, days_between(due_on, today()))"
+        meaning: "How many days past its due date the project is."
+      hours_logged:
+        over: set
+        returns: decimal
+        unit: hours
+        expression: "sum(records.map(p, p.logged_hours))"
+        meaning: "The hours worked on these projects' tasks so far, all together."
+      hours_budgeted:
+        over: set
+        returns: decimal
+        unit: hours
+        expression: "sum(records.map(p, p.hours_budget))"
+        meaning: "The hours these projects' budgets pay for, all together."
+    rules:
+      overdue:
+        kind: flag
+        when: "is_open && due_on != null && due_on < today()"
+        severity: medium
+        value: "budget"
+        suggests: [set_state, edit]
+        meaning: "A problem: the project is past the date we promised and isn't delivered. It closes once it's delivered or stopped, or its date moves."
+      scope_creep:
+        kind: flag
+        when: "is_open && ((hours_budget != null && planned_hours > hours_budget * 1.1) || extra_deliverable_count > 0)"
+        severity: medium
+        value: "budget"
+        suggests: [edit]
+        meaning: "A problem: there's more work on the project than was sold, either more than a tenth over its hours or deliverables added after it was agreed. It closes once the hours or the deliverables are back within what was agreed."
+      update_due:
+        kind: flag
+        when: "state == 'active' && days_between(last_update_on != null ? last_update_on : starts_on, today()) >= 7"
+        severity: low
+        suggests: [write_update]
+        meaning: "A task: the client hasn't had an update on the project for a week. It closes once one is written."
+    actions:
+      from_opportunity:
+        meaning: "Start a project from an opportunity we won: it takes the opportunity's name, client, amount and owner, and is linked to it."
+        use_when: "A client said yes to work, and the opportunity is marked won."
+        context: []
+        target: none
+        params:
+          opportunity: { type: Opportunity, meaning: "The opportunity we won." }
+          due_on: { type: date, required: false, meaning: "When we promised to hand the work over." }
+          hours_budget: { type: decimal, unit: hours, required: false, meaning: "How many hours of work the amount pays for." }
+          starts_on: { type: date, required: false, meaning: "When the work starts, if not today." }
+        allowed_if: "params.opportunity.stage == 'won' && params.opportunity.project == null"
+        effects:
+          - create: Project
+            set:
+              name: params.opportunity.name
+              state: "'active'"
+              budget: params.opportunity.amount
+              owner: params.opportunity.owner
+              hours_budget: params.hours_budget
+              due_on: params.due_on
+              starts_on: "params.starts_on != null ? params.starts_on : today()"
+            link: { client: params.opportunity.client, opportunity: params.opportunity }
+        undo: irreversible
+      new:
+        meaning: "Start keeping track of a project that didn't come from an opportunity."
+        use_when: "A client asked for work that wasn't tracked as an opportunity, such as a small job."
+        context: []
+        target: none
+        params:
+          name: { type: string, meaning: "What the work is." }
+          client: { type: Client, meaning: "The client the work is for." }
+          budget: { type: money, required: false, meaning: "What the client pays for the work." }
+          hours_budget: { type: decimal, unit: hours, required: false, meaning: "How many hours of work the budget pays for." }
+          due_on: { type: date, required: false, meaning: "When we promised to hand the work over." }
+          owner: { type: string, required: false, meaning: "Who at our firm runs the project." }
+          starts_on: { type: date, required: false, meaning: "When the work starts, if not today." }
+        effects:
+          - create: Project
+            set:
+              name: params.name
+              state: "'active'"
+              budget: params.budget
+              hours_budget: params.hours_budget
+              due_on: params.due_on
+              owner: params.owner
+              starts_on: "params.starts_on != null ? params.starts_on : today()"
+            link: { client: params.client }
+        undo: irreversible
+      edit:
+        meaning: "Change a project's name, budget, hours, due date or owner. What isn't given stays as it is. Its state is set on its own."
+        use_when: "What was agreed has changed, such as a new date or more hours sold."
+        context: [name, state, due_on, budget, hours_budget, planned_hours, owner]
+        params:
+          name: { type: string, required: false, meaning: "What the work is." }
+          budget: { type: money, required: false, meaning: "What the client pays for the work." }
+          hours_budget: { type: decimal, unit: hours, required: false, meaning: "How many hours of work the budget pays for." }
+          due_on: { type: date, required: false, meaning: "When we promised to hand the work over." }
+          owner: { type: string, required: false, meaning: "Who at our firm runs the project." }
+        effects:
+          - set:
+              name: "params.name != null ? params.name : name"
+              budget: "params.budget != null ? params.budget : budget"
+              hours_budget: "params.hours_budget != null ? params.hours_budget : hours_budget"
+              due_on: "params.due_on != null ? params.due_on : due_on"
+              owner: "params.owner != null ? params.owner : owner"
+        undo: irreversible
+      set_state:
+        meaning: "Move the project on: start it, pause it, hand it over, or stop it."
+        use_when: "The work has started, stopped, or been handed over."
+        context: [name, state, due_on, open_task_count]
+        params:
+          state: { type: enum, values: [planned, active, on_hold, delivered, cancelled], meaning: "Where the project is now." }
+        allowed_if: "params.state != state"
+        effects:
+          - set: { state: params.state }
+        undo: irreversible
+      add_task:
+        meaning: "Add a piece of work to the project."
+        use_when: "Something needs doing for the project that isn't tracked yet."
+        context: [name, state, open_task_count, planned_hours, hours_budget]
+        params:
+          name: { type: string, meaning: "What needs doing." }
+          assignee: { type: string, required: false, meaning: "Who at our firm does it." }
+          due_on: { type: date, required: false, meaning: "When it has to be done." }
+          estimate_hours: { type: decimal, unit: hours, required: false, meaning: "How many hours it should take." }
+        allowed_if: "is_open"
+        effects:
+          - create: Task
+            set: { name: params.name, state: "'todo'", assignee: params.assignee, due_on: params.due_on, estimate_hours: params.estimate_hours }
+            link: { project: this }
+        undo: irreversible
+      add_deliverable:
+        meaning: "Add something the project hands over to the client, such as a design or a site."
+        use_when: "The client should get something from the project that isn't tracked yet. Say whether it was part of what was agreed."
+        context: [name, state, extra_deliverable_count]
+        params:
+          name: { type: string, meaning: "What's handed over." }
+          due_on: { type: date, required: false, meaning: "When it's due." }
+          in_scope: { type: boolean, required: false, meaning: "It was part of what was agreed when the work was won. Leave it out if it was." }
+        allowed_if: "is_open"
+        effects:
+          - create: Deliverable
+            set: { name: params.name, state: "'planned'", due_on: params.due_on, in_scope: "params.in_scope != null ? params.in_scope : true" }
+            link: { project: this }
+        undo: irreversible
+      draft_invoice:
+        meaning: "Draft an invoice for the project: by default for what's left of its budget. It's sent once it's issued."
+        use_when: "A part of the work is done that the client pays for, or the project is handed over."
+        context: [name, state, budget, invoiced, client]
+        params:
+          name: { type: string, meaning: "What the invoice bills for, such as the first half of the work." }
+          amount: { type: money, required: false, meaning: "What the invoice is for. Leave it out to bill what's left of the budget." }
+          due_on: { type: date, required: false, meaning: "When the client has to pay." }
+        allowed_if: "state != 'cancelled'"
+        effects:
+          - create: Invoice
+            set:
+              name: params.name
+              state: "'draft'"
+              amount: "params.amount != null ? params.amount : (invoiced != null ? budget - invoiced : budget)"
+              due_on: params.due_on
+            link: { project: this }
+        undo: irreversible
+      write_update:
+        meaning: "Write the client's update on the project: what was done, what's next, and anything late. A person reads it before it's kept."
+        use_when: "The client hasn't had an update for a week, or something they should know has happened."
+        context: [name, state, due_on, days_late, open_task_count, planned_hours, logged_hours, hours_budget, last_update_on, client]
+        params:
+          text: { type: text, meaning: "The update, in full, as the client will read it." }
+        allowed_if: "is_open"
+        effects:
+          - set: { last_update: params.text, last_update_on: today() }
+        undo: irreversible
+    security:
+      read: { level: internal }
+      # A project is as secret as its client.
+      raise:
+        - from: client
+      actions:
+        from_opportunity: { run: { level: internal }, eyes: 0 }
+        new: { run: { level: internal }, eyes: 0 }
+        edit: { run: { level: internal }, eyes: 0 }
+        set_state: { run: { level: internal }, eyes: 0 }
+        add_task: { run: { level: internal }, eyes: 0 }
+        add_deliverable: { run: { level: internal }, eyes: 0 }
+        # It writes an invoice's amount, which is confidential, so Sepia offers it only to someone cleared for that.
+        draft_invoice: { run: { level: internal }, eyes: 0 }
+        # What goes to a client is read by a person first, whoever wrote it.
+        write_update: { run: { level: internal }, eyes: 2 }
+
+  Task:
+    meaning: "A piece of work on a project, done by someone at our firm."
+    aliases: [to-do, todo]
+    title: name
+    key_properties: [state, assignee, due_on, estimate_hours]
+    properties:
+      name: { type: string, required: true, search: semantic, meaning: "What needs doing." }
+      state:
+        type: enum
+        required: true
+        values:
+          todo: "Not started."
+          doing: "Being worked on."
+          done: "Finished."
+          dropped: "Not needed any more."
+        meaning: "Where the task is."
+      assignee: { type: string, meaning: "Who at our firm does it." }
+      due_on: { type: date, meaning: "When it has to be done." }
+      estimate_hours: { type: decimal, unit: hours, meaning: "How many hours it should take." }
+      logged_hours: { type: decimal, unit: hours, meaning: "How many hours have been worked on it." }
+      done_on: { type: date, meaning: "When it was finished." }
+    links:
+      project:
+        to: Project
+        cardinality: one
+        inverse: tasks
+        meaning: "The project the task is for."
+    functions:
+      is_open:
+        returns: boolean
+        expression: "state != 'done' && state != 'dropped'"
+        meaning: "The task isn't finished or dropped."
+      is_overdue:
+        returns: boolean
+        expression: "is_open && due_on != null && due_on < today()"
+        meaning: "The task is past its date and isn't finished."
+    rules:
+      overdue:
+        kind: flag
+        when: "is_overdue"
+        severity: low
+        suggests: [set_state, edit]
+        meaning: "A task: this piece of work is past its date. It closes once it's done or dropped, or its date moves."
+    actions:
+      new:
+        meaning: "Add a piece of work to a project."
+        use_when: "Something needs doing for a project that isn't tracked yet."
+        context: []
+        target: none
+        params:
+          name: { type: string, meaning: "What needs doing." }
+          project: { type: Project, meaning: "The project it's for." }
+          assignee: { type: string, required: false, meaning: "Who at our firm does it." }
+          due_on: { type: date, required: false, meaning: "When it has to be done." }
+          estimate_hours: { type: decimal, unit: hours, required: false, meaning: "How many hours it should take." }
+        effects:
+          - create: Task
+            set: { name: params.name, state: "'todo'", assignee: params.assignee, due_on: params.due_on, estimate_hours: params.estimate_hours }
+            link: { project: params.project }
+        undo: irreversible
+      edit:
+        meaning: "Change a task's name, assignee, date or estimate. What isn't given stays as it is."
+        use_when: "What the task is, who does it, or when, has changed."
+        context: [name, state, assignee, due_on, estimate_hours]
+        params:
+          name: { type: string, required: false, meaning: "What needs doing." }
+          assignee: { type: string, required: false, meaning: "Who at our firm does it." }
+          due_on: { type: date, required: false, meaning: "When it has to be done." }
+          estimate_hours: { type: decimal, unit: hours, required: false, meaning: "How many hours it should take." }
+        effects:
+          - set:
+              name: "params.name != null ? params.name : name"
+              assignee: "params.assignee != null ? params.assignee : assignee"
+              due_on: "params.due_on != null ? params.due_on : due_on"
+              estimate_hours: "params.estimate_hours != null ? params.estimate_hours : estimate_hours"
+        undo: irreversible
+      set_state:
+        meaning: "Move the task on: start it, finish it, or drop it."
+        use_when: "Work on it has started or finished, or it isn't needed any more."
+        context: [name, state, due_on]
+        params:
+          state: { type: enum, values: [todo, doing, done, dropped], meaning: "Where the task is now." }
+        allowed_if: "params.state != state"
+        effects:
+          - set: { state: params.state, done_on: "params.state == 'done' ? today() : null" }
+        undo: irreversible
+      log_hours:
+        meaning: "Add hours worked to the task."
+        use_when: "Someone worked on the task."
+        context: [name, estimate_hours, logged_hours]
+        params:
+          hours: { type: decimal, unit: hours, meaning: "How many hours were worked." }
+        allowed_if: "params.hours > 0"
+        effects:
+          - set: { logged_hours: "logged_hours != null ? logged_hours + params.hours : params.hours" }
+        undo: irreversible
+    security:
+      read: { level: internal }
+      # A task is as secret as its project.
+      raise:
+        - from: project
+      actions:
+        new: { run: { level: internal }, eyes: 0 }
+        edit: { run: { level: internal }, eyes: 0 }
+        set_state: { run: { level: internal }, eyes: 0 }
+        log_hours: { run: { level: internal }, eyes: 0 }
+
+  Deliverable:
+    meaning: "Something a project hands over to the client, such as a design, a site or a document."
+    title: name
+    key_properties: [state, in_scope, due_on]
+    properties:
+      name: { type: string, required: true, search: semantic, meaning: "What's handed over." }
+      state:
+        type: enum
+        required: true
+        values:
+          planned: "Not started."
+          in_progress: "Being made."
+          delivered: "Handed over to the client."
+          dropped: "Not needed any more."
+        meaning: "Where the deliverable is."
+      in_scope: { type: boolean, meaning: "It was part of what was agreed when the work was won. Something the client asked for later isn't." }
+      due_on: { type: date, meaning: "When it's due." }
+      delivered_on: { type: date, meaning: "When it was handed over." }
+    links:
+      project:
+        to: Project
+        cardinality: one
+        inverse: deliverables
+        meaning: "The project that hands it over."
+    functions:
+      is_open:
+        returns: boolean
+        expression: "state != 'delivered' && state != 'dropped'"
+        meaning: "It isn't handed over or dropped."
+    actions:
+      new:
+        meaning: "Add something a project hands over to the client."
+        use_when: "A project should hand over something that isn't tracked yet. Say whether it was part of what was agreed."
+        context: []
+        target: none
+        params:
+          name: { type: string, meaning: "What's handed over." }
+          project: { type: Project, meaning: "The project that hands it over." }
+          due_on: { type: date, required: false, meaning: "When it's due." }
+          in_scope: { type: boolean, required: false, meaning: "It was part of what was agreed when the work was won. Leave it out if it was." }
+        effects:
+          - create: Deliverable
+            set: { name: params.name, state: "'planned'", due_on: params.due_on, in_scope: "params.in_scope != null ? params.in_scope : true" }
+            link: { project: params.project }
+        undo: irreversible
+      edit:
+        meaning: "Change a deliverable's name, date, or whether it was agreed. What isn't given stays as it is."
+        use_when: "What's handed over, or when, has changed, or it turns out it was or wasn't agreed."
+        context: [name, state, in_scope, due_on]
+        params:
+          name: { type: string, required: false, meaning: "What's handed over." }
+          due_on: { type: date, required: false, meaning: "When it's due." }
+          in_scope: { type: boolean, required: false, meaning: "It was part of what was agreed." }
+        effects:
+          - set:
+              name: "params.name != null ? params.name : name"
+              due_on: "params.due_on != null ? params.due_on : due_on"
+              in_scope: "params.in_scope != null ? params.in_scope : in_scope"
+        undo: irreversible
+      set_state:
+        meaning: "Move the deliverable on: start it, hand it over, or drop it."
+        use_when: "Work on it has started, it was handed over, or it isn't needed any more."
+        context: [name, state, due_on]
+        params:
+          state: { type: enum, values: [planned, in_progress, delivered, dropped], meaning: "Where the deliverable is now." }
+        allowed_if: "params.state != state"
+        effects:
+          - set: { state: params.state, delivered_on: "params.state == 'delivered' ? today() : null" }
+        undo: irreversible
+    security:
+      read: { level: internal }
+      # A deliverable is as secret as its project.
+      raise:
+        - from: project
+      actions:
+        new: { run: { level: internal }, eyes: 0 }
+        edit: { run: { level: internal }, eyes: 0 }
+        set_state: { run: { level: internal }, eyes: 0 }
+
+  Invoice:
+    meaning: "A bill for a project's work: drafted here, then issued to the client and paid."
+    aliases: [project invoice]
+    title: name
+    key_properties: [state, amount, issued_on, due_on]
+    properties:
+      name: { type: string, required: true, search: semantic, meaning: "What the invoice bills for." }
+      number: { type: string, search: exact, meaning: "The invoice's number, given when it's issued." }
+      state:
+        type: enum
+        required: true
+        values:
+          draft: "Written, and not sent yet."
+          issued: "Sent to the client, and not paid yet."
+          paid: "Paid in full."
+          cancelled: "Withdrawn: nothing is owed on it."
+        meaning: "Where the invoice is."
+      amount: { type: money, meaning: "What the invoice is for." }
+      issued_on: { type: date, meaning: "When it was sent to the client." }
+      due_on: { type: date, meaning: "When the client has to pay." }
+      paid_on: { type: date, meaning: "When it was paid in full." }
+    links:
+      project:
+        to: Project
+        cardinality: one
+        inverse: invoices
+        meaning: "The project the invoice bills for."
+    functions:
+      is_outstanding:
+        returns: boolean
+        expression: "state == 'issued'"
+        meaning: "Sent to the client, and not paid yet."
+      total_amount:
+        over: set
+        returns: money
+        expression: "sum(records.map(i, i.amount))"
+        meaning: "What these invoices are for, all together."
+    rules:
+      unpaid:
+        kind: flag
+        when: "state == 'issued' && due_on != null && due_on < today()"
+        severity: low
+        value: "amount"
+        suggests: [mark_paid]
+        meaning: "A problem: the invoice is past its date and hasn't been paid. It closes once it's paid or cancelled."
+    actions:
+      edit:
+        meaning: "Change a draft invoice: what it bills for, its amount or its date. What isn't given stays as it is."
+        use_when: "The draft isn't right yet."
+        context: [name, state, amount, due_on, project]
+        params:
+          name: { type: string, required: false, meaning: "What the invoice bills for." }
+          amount: { type: money, required: false, meaning: "What the invoice is for." }
+          due_on: { type: date, required: false, meaning: "When the client has to pay." }
+        allowed_if: "state == 'draft'"
+        effects:
+          - set:
+              name: "params.name != null ? params.name : name"
+              amount: "params.amount != null ? params.amount : amount"
+              due_on: "params.due_on != null ? params.due_on : due_on"
+        undo: irreversible
+      issue:
+        meaning: "Mark the draft as sent to the client, with its number. It's due in 14 days unless it has a date."
+        use_when: "The invoice has gone to the client, from wherever the firm sends invoices."
+        context: [name, state, amount, due_on, project]
+        params:
+          number: { type: string, meaning: "The invoice's number." }
+          due_on: { type: date, required: false, meaning: "When the client has to pay, if not the date it has." }
+        allowed_if: "state == 'draft' && amount != null"
+        effects:
+          - set:
+              state: "'issued'"
+              number: params.number
+              issued_on: today()
+              due_on: "params.due_on != null ? params.due_on : (due_on != null ? due_on : add_days(today(), 14))"
+        undo: irreversible
+      mark_paid:
+        meaning: "Mark the invoice as paid in full."
+        use_when: "The client's payment for it has arrived."
+        context: [name, state, amount, due_on]
+        params:
+          paid_on: { type: date, required: false, meaning: "When it was paid, if not today." }
+        allowed_if: "state == 'issued'"
+        effects:
+          - set: { state: "'paid'", paid_on: "params.paid_on != null ? params.paid_on : today()" }
+        undo: irreversible
+      cancel:
+        meaning: "Withdraw the invoice: nothing is owed on it."
+        use_when: "The invoice was wrong, or the client won't be billed for it after all."
+        context: [name, state, amount]
+        allowed_if: "state == 'draft' || state == 'issued'"
+        effects:
+          - set: { state: "'cancelled'" }
+        undo: irreversible
+    security:
+      read: { level: internal }
+      # An invoice is as secret as its project, and only someone cleared for what it's for reads or counts its amount.
+      raise:
+        - from: project
+      properties:
+        amount: { level: confidential }
+      actions:
+        # Edit writes the amount, so Sepia offers it only to someone cleared for that. The rest don't touch it.
+        edit: { run: { level: internal }, eyes: 0 }
+        issue: { run: { level: internal }, eyes: 0 }
+        mark_paid: { run: { level: internal }, eyes: 0 }
+        cancel: { run: { level: internal }, eyes: 0 }

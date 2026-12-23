@@ -1,0 +1,397 @@
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { me as whoAmI, signOut, SignedOut, type Me } from "./api";
+import { clearLoadCache, describe, useLoad } from "./load";
+import { navigate, onLinkHover, replace, usePath, useSearch } from "./router";
+import { announceSession, fetchAhead, onSessionChange, standingOf } from "./ahead";
+import { movedTo } from "./spaces";
+import { language, setLanguage, t, useLanguage } from "./i18n";
+import { openCopilot } from "./copilot";
+import { Shell } from "./components/Shell";
+import { Button } from "./ui";
+import { forgetTitles } from "./components/Value";
+import { appsChanged, forgetApps } from "./apps";
+import { onNotices, startEvents, stopEvents } from "./events";
+import { SignIn } from "./pages/SignIn";
+import { RecordList } from "./pages/RecordList";
+import { LinkedPage } from "./pages/Record";
+import { Dossier } from "./pages/Dossier";
+import { Home } from "./pages/Home";
+import { Explorer } from "./pages/Explorer";
+import { Decisions } from "./pages/Decisions";
+import { BuildFrame, type BuildTab } from "./components/BuildTabs";
+import { ExploreFrame } from "./components/ExploreFrame";
+
+// The screens most people open rarely load only when they're opened, so the first load stays small: everything but
+// Home, Explore and Decisions comes in its own chunk, with a skeleton while it loads.
+const FlagList = lazy(() => import("./pages/Flags").then((m) => ({ default: m.FlagList })));
+const Inbox = lazy(() => import("./pages/Inbox").then((m) => ({ default: m.Inbox })));
+const DecidedPage = lazy(() => import("./pages/Decided").then((m) => ({ default: m.DecidedPage })));
+const DossierReport = lazy(() => import("./pages/Exports").then((m) => ({ default: m.DossierReport })));
+const Settings = lazy(() => import("./pages/Settings").then((m) => ({ default: m.Settings })));
+const Guide = lazy(() => import("./pages/Guide").then((m) => ({ default: m.Guide })));
+const AgentList = lazy(() => import("./pages/AgentList").then((m) => ({ default: m.AgentList })));
+const AgentPage = lazy(() => import("./pages/Agents").then((m) => ({ default: m.AgentPage })));
+const NewAgent = lazy(() => import("./pages/AgentList").then((m) => ({ default: m.NewAgent })));
+const SourcesPage = lazy(() => import("./pages/Connect").then((m) => ({ default: m.SourcesPage })));
+const UploadsPage = lazy(() => import("./pages/Uploads").then((m) => ({ default: m.UploadsPage })));
+const QuarantinePage = lazy(() => import("./pages/Manager").then((m) => ({ default: m.QuarantinePage })));
+const ChangePage = lazy(() => import("./pages/Change").then((m) => ({ default: m.ChangePage })));
+const OntologyPage = lazy(() => import("./pages/Build").then((m) => ({ default: m.OntologyPage })));
+const TypePage = lazy(() => import("./pages/Model").then((m) => ({ default: m.TypePage })));
+const ExternalToolsPage = lazy(() => import("./pages/ExternalTools").then((m) => ({ default: m.ExternalToolsPage })));
+const SystemsPage = lazy(() => import("./pages/Systems").then((m) => ({ default: m.SystemsPage })));
+const MailServerPage = lazy(() => import("./pages/MailServer").then((m) => ({ default: m.MailServerPage })));
+const SealPage = lazy(() => import("./pages/Seal").then((m) => ({ default: m.SealPage })));
+const StudioPage = lazy(() => import("./pages/Studio").then((m) => ({ default: m.StudioPage })));
+const AppsPage = lazy(() => import("./pages/Apps").then((m) => ({ default: m.AppsPage })));
+const AppPlace = lazy(() => import("./pages/AppPlace").then((m) => ({ default: m.AppPlace })));
+const Setup = lazy(() => import("./pages/Setup").then((m) => ({ default: m.Setup })));
+
+/** What shows while a screen's chunk loads. */
+function Loading() {
+  return (
+    <div className="page">
+      <div className="skeleton tall" aria-label={t("Loading")} />
+    </div>
+  );
+}
+
+/** Forgets what was read for the last person: record titles and the apps they may see. */
+function forgetPerson() {
+  forgetTitles();
+  forgetApps();
+}
+
+function NotBuilt({ area }: { area: string }) {
+  return (
+    <div className="page">
+      <h1 className="title">{area}</h1>
+      <p className="soft">{t("No page at this address.")}</p>
+    </div>
+  );
+}
+
+/** A dossier, or its export as a PDF with `?report`. The query changes without the path changing, so this follows it. */
+function DossierOrReport(props: { me: Me; onSignedOut: () => void; typeName: string; id: string }) {
+  const search = useSearch();
+  return search.has("report") ? <DossierReport {...props} /> : <Dossier {...props} />;
+}
+
+// Each screen lives in one of the four spaces, and its address starts with the space's name.
+function Screen({ path, me, onSignedOut, onSignOut, onMeChanged }: { path: string; me: Me; onSignedOut: () => void; onSignOut: () => void; onMeChanged: () => void }) {
+  const parts = path.split("/").filter(Boolean).map(decodeURIComponent);
+  const props = { me, onSignedOut };
+  switch (parts[0]) {
+    case undefined:
+      return <Home {...props} />;
+    case "decisions":
+      if (parts[1] === "signals") return <FlagList {...props} typeName={parts[2] ?? ""} rule={parts[3]} />;
+      // Everything open, whoever has it, as it was before the queue.
+      if (parts[1] === "work") return <Inbox {...props} />;
+      // Every decision no longer waiting: who, why, what happened to its write, and its effect.
+      if (parts[1] === "decided") return <DecidedPage {...props} />;
+      return <Decisions {...props} />;
+    case "explore": {
+      // A type's records, one record's dossier, or the records one record links to. The dossier is where Open leads
+      // from everywhere. All of them sit in Explore's frame, whose column lists the types.
+      let content: ReactNode;
+      if (parts[3]) content = <LinkedPage {...props} typeName={parts[1]} id={parts[2]} link={parts[3]} />;
+      else if (parts[2]) content = <DossierOrReport {...props} typeName={parts[1]} id={parts[2]} />;
+      else content = parts[1] ? <RecordList {...props} typeName={parts[1]} /> : <Explorer {...props} />;
+      return (
+        <ExploreFrame me={me} at={parts[1]} routeKey={parts.join("/")} onSignedOut={onSignedOut}>
+          <Suspense fallback={<Loading />}>{content}</Suspense>
+        </ExploreFrame>
+      );
+    }
+    case "build": {
+      // A sealing link is its own page, outside Build's frame: whoever opens it without Build is told there's
+      // nothing here, as for a link that isn't there.
+      if (parts[1] === "data" && parts[2] === "seal") return <SealPage token={parts[3] ?? ""} />;
+      let at: BuildTab = "data";
+      let content: ReactNode;
+      if (parts[1] === "agents") {
+        at = "agents";
+        if (parts[2] === "new") content = <NewAgent {...props} />;
+        else content = parts[2] ? <AgentPage {...props} id={parts[2]} /> : <AgentList {...props} />;
+      } else if (parts[1] === "apps") {
+        at = "apps";
+        content = <AppsPage {...props} tile={parts[2]} onMeChanged={onMeChanged} />;
+      } else if (parts[1] === "studio") {
+        at = "studio";
+        content = <StudioPage {...props} />;
+      } else if (parts[1] === "systems" && parts[2] === "mail") {
+        // The mail server Sepia runs, its setup and its health.
+        at = "systems";
+        content = (
+          <div className="page">
+            <MailServerPage {...props} />
+          </div>
+        );
+      } else if (parts[1] === "systems") {
+        // The systems Sepia runs beside itself, each a tile, with storage's and backups' sheets over the tiles.
+        at = "systems";
+        content = <SystemsPage {...props} sheet={parts[2]} />;
+      } else if (parts[1] === "data" && parts[2] === "quarantine" && parts[3]) {
+        at = "data";
+        content = <QuarantinePage {...props} typeName={parts[3]} />;
+      } else if (parts[1] === "uploads") {
+        at = "uploads";
+        content = <UploadsPage {...props} />;
+      } else if (parts[1] === "connect") {
+        // Connect is Sources' own board, and a system's sheet opens beside it.
+        at = "data";
+        content = <SourcesPage {...props} tile={parts[2] ? decodeURIComponent(parts[2]) : undefined} />;
+      } else if (parts[1] === "tools") {
+        at = "tools";
+        content = <ExternalToolsPage {...props} sheet={parts[2]} id={parts[3] ? decodeURIComponent(parts[3]) : undefined} />;
+      } else if (parts[1] === "changes" && parts[2] === "new") {
+        at = "data";
+        content = <SourcesPage {...props} />;
+      } else if (parts[1] === "changes" && parts[2]) {
+        at = "ontology";
+        content = <ChangePage {...props} name={decodeURIComponent(parts[2])} />;
+      } else if (parts[1] === "changes") {
+        // Changes were a tab of their own, and are Ontology's now.
+        at = "ontology";
+        content = <OntologyPage {...props} view="changes" />;
+      } else if (parts[1] === "model" || parts[1] === "ontology") {
+        at = "ontology";
+        // A type is a page of its own under Ontology, at /build/model/<type>.
+        content = parts[2] ? <TypePage {...props} key={parts[2]} name={parts[2]} /> : <OntologyPage {...props} />;
+      } else if (parts[1] === "grow") {
+        at = "ontology";
+        // Describing a change was a page of its own here, so an old link opens Ontology's Changes with its dialog open.
+        content = <OntologyPage {...props} view="changes" describing />;
+      } else {
+        // Sources, at /build/data, and Build itself, with its older address /build/sources.
+        at = "data";
+        content = <SourcesPage {...props} />;
+      }
+      // The store's sheet opens over its board, and a system's beside Sources, so opening one doesn't load the page again.
+      // Ontology's views are one page.
+      const sources = !parts[1] || parts[1] === "sources" || parts[1] === "connect" || (parts[1] === "data" && parts[2] !== "quarantine") || (parts[1] === "changes" && parts[2] === "new");
+      const ontology = parts[1] === "changes" && !parts[2];
+      const routeKey = sources ? "data" : ontology ? "model" : parts[1] === "apps" || parts[1] === "tools" || (parts[1] === "systems" && parts[2] !== "mail") ? parts[1] : parts.slice(1).join("/");
+      return (
+        <BuildFrame at={at} routeKey={routeKey}>
+          <Suspense fallback={<Loading />}>{content}</Suspense>
+        </BuildFrame>
+      );
+    }
+    case "apps":
+      // An installed app's own place, on one of its tabs.
+      return parts[1] ? <AppPlace {...props} onMeChanged={onMeChanged} app={parts[1]} entry={parts[2]} /> : <NotBuilt area={t("Page not found")} />;
+    case "copilot":
+      // The copilot is a panel now, and its old addresses open it (see `App`).
+      return null;
+    case "settings":
+      return <Settings {...props} onSignOut={onSignOut} onMeChanged={onMeChanged} />;
+    case "guide":
+      // The guide, from setup's welcome and the account menu.
+      return <Guide />;
+    case "setup":
+      // The first-run setup is its own frame (see `App`), so anyone else who comes here lands on Home.
+      return <Home {...props} />;
+    default:
+      return <NotBuilt area={t("Page not found")} />;
+  }
+}
+
+/** What's shown when Sepia can't say who's signed in, for a reason other than the sign-in ending. */
+function Unreachable({ problem, onRetry }: { problem: string; onRetry: () => void }) {
+  return (
+    <div className="page">
+      <h1 className="title">{t("Sepia can't be reached")}</h1>
+      <p className="meaning" role="alert">{problem}</p>
+      <Button variant="primary" onClick={onRetry}>{t("Try again")}</Button>
+    </div>
+  );
+}
+
+export function App() {
+  const path = usePath();
+  // Each sign-in is a round of its own, and what's known about who's signed in belongs to the round it was read in, so
+  // one person's answer is never shown after another signs in.
+  const [round, setRound] = useState(0);
+  const [signedOut, setSignedOut] = useState(false);
+  // Set once the first admin leaves setup, by skipping or finishing, until who they are is read again.
+  const [leftSetup, setLeftSetup] = useState(false);
+  // The setup on screen, by who it's for and where. Its last step marks it finished while it still has what came in to
+  // show, so it stays until the person goes on, whatever is read about them meanwhile.
+  const inSetup = useRef<string | undefined>(undefined);
+  // A problem reading who's signed in is an answer of its own, tagged with its round like a person is, so a problem
+  // from the last sign-in never shows after the next. Only an ended sign-in is thrown, and goes to the sign-in form.
+  const who = useLoad<{ round: number; me?: Me; problem?: string }>(
+    () =>
+      whoAmI().then(
+        (me) => ({ round, me }),
+        (error) => {
+          if (error instanceof SignedOut) throw error;
+          return { round, problem: describe(error) };
+        },
+      ),
+    [round],
+    () => {
+      forgetPerson();
+      clearLoadCache();
+      setSignedOut(true);
+    },
+    // Who's signed in is never shown from the cache: it's what says whose the cache is.
+    { fresh: true },
+  );
+  const answer = who.data?.round === round ? who.data : undefined;
+  // Who's signed in is read again after a change in Settings, so a new role's rail shows at once. While it's read
+  // again, or if that read fails for a moment, the last answer from this sign-in stays on screen.
+  const known = useRef<{ round: number; me: Me } | undefined>(undefined);
+  if (answer?.me) known.current = { round, me: answer.me };
+  const current = signedOut ? undefined : known.current?.round === round ? known.current.me : undefined;
+  // Another tab may have signed out or in as someone else, so who's signed in is read again when this tab comes back.
+  const reread = who.reload;
+  useEffect(() => {
+    const back = () => {
+      if (document.visibilityState === "visible") reread();
+    };
+    const modelChanged = () => reread();
+    // Another tab of Sepia that signs in or out says so at once, so nothing read here for the last person is kept
+    // until this tab is looked at again.
+    const signedElsewhere = () => {
+      forgetPerson();
+      clearLoadCache();
+      reread();
+    };
+    const off = onSessionChange(signedElsewhere);
+    window.addEventListener("focus", back);
+    window.addEventListener("sepia:model-changed", modelChanged);
+    document.addEventListener("visibilitychange", back);
+    return () => {
+      off();
+      window.removeEventListener("focus", back);
+      window.removeEventListener("sepia:model-changed", modelChanged);
+      document.removeEventListener("visibilitychange", back);
+    };
+    // The listener only ever reads again, so it's set up once.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  // When it's someone else now, nothing kept for the last person stays. This happens while rendering, before the
+  // screens below ask for anything as the new person, so their first requests aren't cleared away with the old ones.
+  // The person's language comes with who they are, from any device, and shows before anything is painted.
+  const shown = useLanguage();
+  const chosen = current?.language;
+  useLayoutEffect(() => {
+    if (chosen && chosen !== language()) setLanguage(chosen);
+  }, [chosen]);
+  // The same goes when the person's clearance, role or compartments change: what was read at the old ones goes, and
+  // the screens are drawn again from reads at the new ones.
+  const currentId = current?.id;
+  const standing = current ? standingOf(current) : undefined;
+  const lastStanding = useRef<string | undefined>(undefined);
+  if (standing !== undefined && lastStanding.current !== undefined && standing !== lastStanding.current) {
+    forgetPerson();
+    clearLoadCache();
+  }
+  if (standing !== undefined) lastStanding.current = standing;
+  // A link pointed at starts its screen's reads, as this person, and the screen's code if it isn't loaded yet.
+  useEffect(() => {
+    if (!current) return;
+    const me = current;
+    return onLinkHover((href) => fetchAhead(href, me));
+  }, [current]);
+  // One stream of live updates for whoever is signed in, started again as someone else and closed on sign-out.
+  // An app published elsewhere has the apps and who's signed in read again, so the rail shows it.
+  useEffect(() => {
+    if (currentId === undefined) return;
+    startEvents();
+    const off = onNotices((notices) => {
+      if (!notices.some((n) => n.kind === "apps")) return;
+      appsChanged();
+      reread();
+    });
+    return () => {
+      off();
+      stopEvents();
+    };
+    // `reread` only ever reads again.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentId]);
+  // An address from before the six spaces goes to where its screen lives now.
+  const moved = movedTo(path, window.location.search);
+  useEffect(() => {
+    if (moved) replace(moved);
+  }, [moved]);
+  // The copilot was a page, and is a panel over any screen. An old link to it, or to one of its conversations, opens
+  // the panel over Home, with what it asked for: a conversation, or a question to finish. A link's question is only
+  // put in the box, never sent, so a link someone else made can't make the copilot ask as the person who opens it.
+  const signedIn = current !== undefined;
+  useEffect(() => {
+    if (!signedIn || (path !== "/copilot" && !path.startsWith("/copilot/"))) return;
+    const params = new URLSearchParams(window.location.search);
+    const session = Number(path.split("/")[2]);
+    replace("/");
+    if (Number.isInteger(session) && session > 0) openCopilot({ session });
+    else openCopilot({ about: null, fresh: true, draft: params.get("q") ?? params.get("draft") ?? undefined });
+  }, [path, signedIn]);
+
+  if (moved) return null;
+  if (signedOut) {
+    return (
+      <SignIn
+        onSignedIn={() => {
+          forgetPerson();
+          clearLoadCache();
+          announceSession();
+          setSignedOut(false);
+          setRound((r) => r + 1);
+        }}
+      />
+    );
+  }
+  // The store didn't answer, or the network dropped: the person is still signed in, so they're asked to try again,
+  // not to sign in.
+  if (!current && answer?.problem) return <Unreachable problem={answer.problem} onRetry={who.reload} />;
+  if (!current) return null;
+  const leave = async () => {
+    await signOut().catch(() => undefined);
+    forgetPerson();
+    clearLoadCache();
+    announceSession();
+    setSignedOut(true);
+    navigate("/");
+  };
+  // A sign-in that ended while a screen or the sheet was reading goes to the sign-in form.
+  const ended = () => {
+    forgetPerson();
+    clearLoadCache();
+    setSignedOut(true);
+  };
+  // A new install's first admin sees only the setup frame, with no rail or search, until they finish or skip.
+  // After a skip, Home's popup brings them back to it at /setup. Nobody else is ever told of setup.
+  const here = `${round} ${current.id} ${path === "/setup"}`;
+  if (current.setup && ((current.setup.open && !leftSetup) || path === "/setup")) inSetup.current = here;
+  if (inSetup.current === here) {
+    return (
+      <Suspense fallback={<Loading />}>
+        <Setup
+          me={current}
+          onSignedOut={ended}
+          onDone={(to?: string) => {
+            setLeftSetup(true);
+            inSetup.current = undefined;
+            clearLoadCache();
+            forgetApps();
+            who.reload();
+            navigate(to ?? "/");
+          }}
+        />
+      </Suspense>
+    );
+  }
+  return (
+    // A new language renders every screen again in it, from the frame down.
+    <Shell key={`${shown} ${standing}`} path={path} me={current} onSignedOut={ended} onSignOut={leave}>
+      <Suspense fallback={<Loading />}>
+        <Screen key={`${standing} ${path}`} path={path} me={current} onSignOut={leave} onMeChanged={who.reload} onSignedOut={ended} />
+      </Suspense>
+    </Shell>
+  );
+}

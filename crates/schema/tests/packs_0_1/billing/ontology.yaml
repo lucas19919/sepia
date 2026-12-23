@@ -1,0 +1,646 @@
+# Billing, an app for Sepia: the quotes, contracts and invoices a firm sends its clients, with their lines and the
+# payments that come in. No source fills them, so Sepia keeps their records, and only their actions make and change
+# them.
+#
+# It needs CRM: every document is for one of CRM's clients, and is addressed to the client's address. Where CRM's types
+# were installed under other names, such as Client taking over the firm's Customer, the names here follow them.
+#
+# A document is drafted, given lines, and then finalized. What finalizing does is in app.yaml, not here: Sepia gives
+# it the next number of its sequence, freezes it with its lines, and renders its PDF from the templates beside this
+# file, an invoice's with its e-invoice inside. After that only the corrections app.yaml names still run on it, such as
+# recording a payment or cancelling it with a credit note, and its lines can't be changed at all.
+#
+# A document is as secret as its client. What it's for is internal, but its prices and totals are confidential, so
+# only someone cleared for them reads them, drafts lines or finalizes it, since its PDF shows them all.
+language: "0.1"
+object_types:
+  Quote:
+    meaning: "An offer we make a client: the work and its price, which they can accept until it runs out."
+    aliases: [offer, proposal, estimate]
+    title: name
+    key_properties: [number, state, issued_on, valid_until]
+    shows_first: { parts: [links, history] }
+    properties:
+      name: { type: string, required: true, search: semantic, meaning: "What the quote offers." }
+      number: { type: string, search: exact, meaning: "The quote's number, given when it's finalized." }
+      state:
+        type: enum
+        required: true
+        values:
+          draft: "Being written, and not sent yet."
+          sent: "Finalized and sent to the client, who hasn't decided yet."
+          accepted: "The client said yes."
+          declined: "The client said no, or let it run out."
+        meaning: "Where the quote is."
+      issued_on: { type: date, meaning: "When it was finalized." }
+      valid_until: { type: date, meaning: "Until when the client can accept it." }
+      notes: { type: text, meaning: "What the quote says beside its lines, such as what's included and what isn't." }
+      sent_on: { type: date, meaning: "When it was last sent to the client by email." }
+    links:
+      client:
+        to: Client
+        cardinality: one
+        inverse: quotes
+        meaning: "The client the quote is for."
+    functions:
+      total:
+        returns: money
+        expression: "sum(lines.map(l, l.net))"
+        meaning: "What the quote offers the work for, before any tax: its lines added up."
+      line_count:
+        returns: integer
+        expression: "count(lines)"
+        meaning: "How many lines the quote has."
+    actions:
+      new:
+        meaning: "Start a quote for a client. Its lines are added next, and it's sent once it's finalized."
+        use_when: "A client asked what some work would cost."
+        context: []
+        target: none
+        params:
+          name: { type: string, meaning: "What the quote offers." }
+          client: { type: Client, meaning: "The client it's for." }
+          valid_until: { type: date, required: false, meaning: "Until when the client can accept it. Leave it out for 30 days from when it's finalized." }
+          notes: { type: text, required: false, meaning: "What it says beside its lines." }
+        effects:
+          - create: Quote
+            set: { name: params.name, state: "'draft'", valid_until: params.valid_until, notes: params.notes }
+            link: { client: params.client }
+        undo: irreversible
+      edit:
+        meaning: "Change a draft quote. What isn't given stays as it is."
+        use_when: "The draft isn't right yet."
+        context: [name, state, valid_until]
+        params:
+          name: { type: string, required: false, meaning: "What the quote offers." }
+          valid_until: { type: date, required: false, meaning: "Until when the client can accept it." }
+          notes: { type: text, required: false, meaning: "What it says beside its lines." }
+        allowed_if: "state == 'draft'"
+        effects:
+          - set:
+              name: "params.name != null ? params.name : name"
+              valid_until: "params.valid_until != null ? params.valid_until : valid_until"
+              notes: "params.notes != null ? params.notes : notes"
+        undo: irreversible
+      add_line:
+        meaning: "Add a line to the draft: a piece of work, how much of it, and its price."
+        use_when: "The quote should offer something it doesn't list yet."
+        context: [name, state, line_count]
+        params:
+          name: { type: string, meaning: "What the line is for." }
+          quantity: { type: decimal, meaning: "How much of it, in its unit." }
+          unit:
+            type: enum
+            required: false
+            values: { hour: "Hours of work.", day: "Days of work.", piece: "Pieces.", month: "Months.", flat: "One fixed price." }
+            meaning: "What the quantity counts. Leave it out for one fixed price."
+          unit_price: { type: money, meaning: "The price of one unit, before any tax." }
+          tax_rate: { type: decimal, unit: percent, required: false, meaning: "The VAT rate, if not the firm's own. Ignored for a small business that charges none." }
+        allowed_if: "state == 'draft'"
+        effects:
+          - create: LineItem
+            set: { name: params.name, quantity: params.quantity, unit: "params.unit != null ? params.unit : 'flat'", unit_price: params.unit_price, tax_rate: params.tax_rate, position: "line_count + 1" }
+            link: { quote: this }
+        undo: irreversible
+      remove_line:
+        meaning: "Take a line off the draft. It's no longer on the quote, and stays on its history."
+        use_when: "The draft lists something it shouldn't offer."
+        context: [name, state, line_count]
+        params:
+          line: { type: LineItem, meaning: "The line to take off." }
+        allowed_if: "state == 'draft'"
+        effects:
+          - unlink: { lines: params.line }
+        undo: irreversible
+      finalize:
+        meaning: "Finalize the quote: it takes the next quote number, is frozen with its lines, and its PDF is made. It can't be changed afterwards."
+        use_when: "The quote is ready to go to the client."
+        context: [name, state, total, line_count, client]
+        allowed_if: "state == 'draft' && line_count > 0"
+        effects:
+          - set:
+              state: "'sent'"
+              issued_on: today()
+              valid_until: "valid_until != null ? valid_until : add_days(today(), 30)"
+        undo: irreversible
+      send_by_email:
+        meaning: "Email the finalized quote to the client, with its PDF, from the firm's mailbox."
+        use_when: "The client should have the quote, or asked for it again."
+        context: [name, number, state, client]
+        params:
+          subject: { type: string, meaning: "The email's subject, such as the quote's number and what it's for." }
+          text: { type: text, meaning: "The email, as it's sent: a greeting, a line about the quote, and who it's from." }
+        allowed_if: "number != null && client.email != null"
+        effects:
+          - call: mailbox.compose
+            with:
+              to: client.email
+              subject: params.subject
+              text: params.text
+              attach_finalized: "true"
+        on_done:
+          - set: { sent_on: today() }
+        undo: irreversible
+      accept:
+        meaning: "Mark the quote accepted: the client said yes."
+        use_when: "The client agreed to the quote."
+        context: [name, number, state]
+        allowed_if: "state == 'sent'"
+        effects:
+          - set: { state: "'accepted'" }
+        undo: irreversible
+      decline:
+        meaning: "Mark the quote declined: the client said no, or let it run out."
+        use_when: "The client turned the quote down, or it ran out."
+        context: [name, number, state, valid_until]
+        allowed_if: "state == 'sent'"
+        effects:
+          - set: { state: "'declined'" }
+        undo: irreversible
+    security:
+      read: { level: internal }
+      raise:
+        - from: client
+      # The document goes to its client's address from the firm's mailbox, as Email's replies do, and only once a
+      # second person approves it (send_by_email's eyes: 2).
+      releases:
+        - { to: mailbox, fields: [client.email, params.subject, params.text] }
+      properties:
+        notes: { level: internal }
+      actions:
+        new: { run: { level: internal }, eyes: 0 }
+        edit: { run: { level: internal }, eyes: 0 }
+        add_line: { run: { level: internal }, eyes: 0 }
+        # It changes what the document bills, so only someone cleared for its prices takes a line off.
+        remove_line: { run: { level: confidential }, eyes: 0 }
+        # Its PDF shows every price, so only someone cleared for them finalizes it, on their own word (no second person:
+        # the engine refuses it if anything on it is hidden from them).
+        finalize: { run: { level: confidential }, eyes: 0 }
+        # What goes to a client is read by a second person first.
+        send_by_email: { run: { level: internal }, eyes: 2 }
+        accept: { run: { level: internal }, eyes: 0 }
+        decline: { run: { level: internal }, eyes: 0 }
+
+  Contract:
+    meaning: "An agreement with a client: what we do for them, on what terms, from when to when, and its fees."
+    aliases: [agreement, retainer]
+    title: name
+    key_properties: [number, state, starts_on, ends_on]
+    shows_first: { parts: [links, history] }
+    properties:
+      name: { type: string, required: true, search: semantic, meaning: "What the contract is for." }
+      number: { type: string, search: exact, meaning: "The contract's number, given when it's finalized." }
+      state:
+        type: enum
+        required: true
+        values:
+          draft: "Being written."
+          final: "Finalized, and waiting for the client to sign."
+          signed: "Signed by both sides, and running."
+          ended: "Over, or ended early."
+        meaning: "Where the contract is."
+      starts_on: { type: date, meaning: "When the contract starts." }
+      ends_on: { type: date, meaning: "When it ends, if it has an end." }
+      terms: { type: text, meaning: "What the contract says: the work, the terms and anything else agreed, as it's printed." }
+      issued_on: { type: date, meaning: "When it was finalized." }
+      signed_on: { type: date, meaning: "When the client signed it." }
+      sent_on: { type: date, meaning: "When it was last sent to the client by email." }
+    links:
+      client:
+        to: Client
+        cardinality: one
+        inverse: contracts
+        meaning: "The client the contract is with."
+    functions:
+      total:
+        returns: money
+        expression: "sum(lines.map(l, l.net))"
+        meaning: "What the contract's fees add up to, before any tax."
+      line_count:
+        returns: integer
+        expression: "count(lines)"
+        meaning: "How many fees the contract lists."
+    actions:
+      new:
+        meaning: "Start a contract with a client. Its fees are added as lines, and it's sent once it's finalized."
+        use_when: "We agreed to work for a client on terms that should be written down."
+        context: []
+        target: none
+        params:
+          name: { type: string, meaning: "What the contract is for." }
+          client: { type: Client, meaning: "The client it's with." }
+          starts_on: { type: date, required: false, meaning: "When it starts." }
+          ends_on: { type: date, required: false, meaning: "When it ends, if it has an end." }
+          terms: { type: text, required: false, meaning: "What it says, as it's printed." }
+        effects:
+          - create: Contract
+            set: { name: params.name, state: "'draft'", starts_on: params.starts_on, ends_on: params.ends_on, terms: params.terms }
+            link: { client: params.client }
+        undo: irreversible
+      edit:
+        meaning: "Change a draft contract. What isn't given stays as it is."
+        use_when: "The draft isn't right yet."
+        context: [name, state, starts_on, ends_on]
+        params:
+          name: { type: string, required: false, meaning: "What the contract is for." }
+          starts_on: { type: date, required: false, meaning: "When it starts." }
+          ends_on: { type: date, required: false, meaning: "When it ends." }
+          terms: { type: text, required: false, meaning: "What it says, as it's printed." }
+        allowed_if: "state == 'draft'"
+        effects:
+          - set:
+              name: "params.name != null ? params.name : name"
+              starts_on: "params.starts_on != null ? params.starts_on : starts_on"
+              ends_on: "params.ends_on != null ? params.ends_on : ends_on"
+              terms: "params.terms != null ? params.terms : terms"
+        undo: irreversible
+      add_line:
+        meaning: "Add a fee to the draft: what it's for, how much of it, and its price."
+        use_when: "The contract should list a fee it doesn't yet, such as a monthly retainer."
+        context: [name, state, line_count]
+        params:
+          name: { type: string, meaning: "What the fee is for." }
+          quantity: { type: decimal, meaning: "How much of it, in its unit." }
+          unit:
+            type: enum
+            required: false
+            values: { hour: "Hours of work.", day: "Days of work.", piece: "Pieces.", month: "Months.", flat: "One fixed price." }
+            meaning: "What the quantity counts. Leave it out for one fixed price."
+          unit_price: { type: money, meaning: "The price of one unit, before any tax." }
+          tax_rate: { type: decimal, unit: percent, required: false, meaning: "The VAT rate, if not the firm's own." }
+        allowed_if: "state == 'draft'"
+        effects:
+          - create: LineItem
+            set: { name: params.name, quantity: params.quantity, unit: "params.unit != null ? params.unit : 'flat'", unit_price: params.unit_price, tax_rate: params.tax_rate, position: "line_count + 1" }
+            link: { contract: this }
+        undo: irreversible
+      remove_line:
+        meaning: "Take a line off the draft. It's no longer on the contract, and stays on its history."
+        use_when: "The draft lists something it shouldn't list."
+        context: [name, state, line_count]
+        params:
+          line: { type: LineItem, meaning: "The line to take off." }
+        allowed_if: "state == 'draft'"
+        effects:
+          - unlink: { lines: params.line }
+        undo: irreversible
+      finalize:
+        meaning: "Finalize the contract: it takes the next contract number, is frozen with its fees, and its PDF is made. It can't be changed afterwards."
+        use_when: "The contract is ready for the client to sign."
+        context: [name, state, total, starts_on, client]
+        allowed_if: "state == 'draft'"
+        effects:
+          - set: { state: "'final'", issued_on: today() }
+        undo: irreversible
+      send_by_email:
+        meaning: "Email the finalized contract to the client, with its PDF, from the firm's mailbox."
+        use_when: "The client should have the contract to sign."
+        context: [name, number, state, client]
+        params:
+          subject: { type: string, meaning: "The email's subject." }
+          text: { type: text, meaning: "The email, as it's sent." }
+        allowed_if: "number != null && client.email != null"
+        effects:
+          - call: mailbox.compose
+            with:
+              to: client.email
+              subject: params.subject
+              text: params.text
+              attach_finalized: "true"
+        on_done:
+          - set: { sent_on: today() }
+        undo: irreversible
+      mark_signed:
+        meaning: "Mark the contract signed by the client."
+        use_when: "The signed contract came back."
+        context: [name, number, state]
+        params:
+          signed_on: { type: date, required: false, meaning: "When it was signed, if not today." }
+        allowed_if: "state == 'final'"
+        effects:
+          - set: { state: "'signed'", signed_on: "params.signed_on != null ? params.signed_on : today()" }
+        undo: irreversible
+      end:
+        meaning: "End the contract: it's over, or was ended early."
+        use_when: "The contract ran out, or one side ended it."
+        context: [name, number, state, ends_on]
+        params:
+          ended_on: { type: date, required: false, meaning: "When it ended, if not today." }
+        allowed_if: "state == 'final' || state == 'signed'"
+        effects:
+          - set: { state: "'ended'", ends_on: "params.ended_on != null ? params.ended_on : today()" }
+        undo: irreversible
+    security:
+      read: { level: internal }
+      raise:
+        - from: client
+      # The document goes to its client's address from the firm's mailbox, as Email's replies do, and only once a
+      # second person approves it (send_by_email's eyes: 2).
+      releases:
+        - { to: mailbox, fields: [client.email, params.subject, params.text] }
+      actions:
+        new: { run: { level: internal }, eyes: 0 }
+        edit: { run: { level: internal }, eyes: 0 }
+        add_line: { run: { level: internal }, eyes: 0 }
+        # It changes what the document bills, so only someone cleared for its prices takes a line off.
+        remove_line: { run: { level: confidential }, eyes: 0 }
+        finalize: { run: { level: confidential }, eyes: 0 }
+        send_by_email: { run: { level: internal }, eyes: 2 }
+        mark_signed: { run: { level: internal }, eyes: 0 }
+        end: { run: { level: internal }, eyes: 0 }
+
+  Invoice:
+    meaning: "A bill we send a client: drafted here, finalized with its number, and then paid, or cancelled with a credit note."
+    title: name
+    key_properties: [number, state, issued_on, due_on]
+    shows_first: { parts: [links, history] }
+    properties:
+      name: { type: string, required: true, search: semantic, meaning: "What the invoice bills for." }
+      number: { type: string, search: exact, meaning: "The invoice's number, given when it's finalized." }
+      kind:
+        type: enum
+        required: true
+        values:
+          invoice: "An invoice for work done."
+          credit_note: "A credit note cancelling an invoice that was finalized."
+        meaning: "Whether it bills, or cancels a bill."
+      state:
+        type: enum
+        required: true
+        values:
+          draft: "Being written, and not sent yet."
+          issued: "Finalized and sent to the client, and not paid in full."
+          paid: "Paid in full."
+          cancelled: "Cancelled by a credit note: nothing is owed on it."
+        meaning: "Where the invoice is."
+      issued_on: { type: date, meaning: "When it was finalized." }
+      delivered_on: { type: date, meaning: "When the work it bills was done, or the end of the period it bills." }
+      due_on: { type: date, meaning: "When the client has to pay." }
+      paid_on: { type: date, meaning: "When it was paid in full." }
+      sent_on: { type: date, meaning: "When it was last sent to the client by email." }
+      notes: { type: text, meaning: "What the invoice says beside its lines." }
+    links:
+      client:
+        to: Client
+        cardinality: one
+        inverse: invoices
+        meaning: "The client the invoice is for."
+      corrects:
+        to: Invoice
+        cardinality: one
+        inverse: credit_notes
+        meaning: "For a credit note, the invoice it cancels."
+    functions:
+      total:
+        returns: money
+        expression: "sum(lines.map(l, l.net))"
+        meaning: "What the invoice bills, before any tax: its lines added up."
+      line_count:
+        returns: integer
+        expression: "count(lines)"
+        meaning: "How many lines the invoice has."
+      paid_amount:
+        returns: money
+        expression: "sum(payments.map(p, p.amount))"
+        meaning: "What the client has paid on it so far."
+      is_overdue:
+        returns: boolean
+        expression: "state == 'issued' && due_on != null && due_on < today()"
+        meaning: "It's past its date and isn't paid in full."
+    rules:
+      unpaid:
+        kind: flag
+        when: "kind == 'invoice' && state == 'issued' && due_on != null && due_on < today()"
+        severity: low
+        suggests: [record_payment, send_by_email]
+        meaning: "A problem: the invoice is past its date and isn't paid in full. It closes once it's paid or cancelled."
+    actions:
+      new:
+        meaning: "Start an invoice for a client. Its lines are added next, and it's sent once it's finalized."
+        use_when: "Work for a client is done, or a part of it the client pays for."
+        context: []
+        target: none
+        params:
+          name: { type: string, meaning: "What the invoice bills for." }
+          client: { type: Client, meaning: "The client it's for." }
+          delivered_on: { type: date, required: false, meaning: "When the work was done, or the end of the period it bills." }
+          notes: { type: text, required: false, meaning: "What it says beside its lines." }
+        effects:
+          - create: Invoice
+            set: { name: params.name, kind: "'invoice'", state: "'draft'", delivered_on: params.delivered_on, notes: params.notes }
+            link: { client: params.client }
+        undo: irreversible
+      edit:
+        meaning: "Change a draft invoice. What isn't given stays as it is."
+        use_when: "The draft isn't right yet."
+        context: [name, state, delivered_on, due_on]
+        params:
+          name: { type: string, required: false, meaning: "What the invoice bills for." }
+          delivered_on: { type: date, required: false, meaning: "When the work was done." }
+          due_on: { type: date, required: false, meaning: "When the client has to pay." }
+          notes: { type: text, required: false, meaning: "What it says beside its lines." }
+        allowed_if: "state == 'draft'"
+        effects:
+          - set:
+              name: "params.name != null ? params.name : name"
+              delivered_on: "params.delivered_on != null ? params.delivered_on : delivered_on"
+              due_on: "params.due_on != null ? params.due_on : due_on"
+              notes: "params.notes != null ? params.notes : notes"
+        undo: irreversible
+      add_line:
+        meaning: "Add a line to the draft: a piece of work, how much of it, and its price."
+        use_when: "The invoice should bill something it doesn't list yet."
+        context: [name, state, line_count]
+        params:
+          name: { type: string, meaning: "What the line is for." }
+          quantity: { type: decimal, meaning: "How much of it, in its unit." }
+          unit:
+            type: enum
+            required: false
+            values: { hour: "Hours of work.", day: "Days of work.", piece: "Pieces.", month: "Months.", flat: "One fixed price." }
+            meaning: "What the quantity counts. Leave it out for one fixed price."
+          unit_price: { type: money, meaning: "The price of one unit, before any tax." }
+          tax_rate: { type: decimal, unit: percent, required: false, meaning: "The VAT rate, if not the firm's own. Ignored for a small business that charges none." }
+        allowed_if: "state == 'draft'"
+        effects:
+          - create: LineItem
+            set: { name: params.name, quantity: params.quantity, unit: "params.unit != null ? params.unit : 'flat'", unit_price: params.unit_price, tax_rate: params.tax_rate, position: "line_count + 1" }
+            link: { invoice: this }
+        undo: irreversible
+      remove_line:
+        meaning: "Take a line off the draft. It's no longer on the invoice, and stays on its history."
+        use_when: "The draft lists something it shouldn't bill."
+        context: [name, state, line_count]
+        params:
+          line: { type: LineItem, meaning: "The line to take off." }
+        allowed_if: "state == 'draft'"
+        effects:
+          - unlink: { lines: params.line }
+        undo: irreversible
+      finalize:
+        meaning: "Finalize the invoice: it takes the next invoice number, is frozen with its lines, and its PDF is made with its e-invoice inside. It can't be changed afterwards, only paid or cancelled with a credit note."
+        use_when: "The invoice is ready to go to the client."
+        context: [name, kind, state, total, line_count, client]
+        allowed_if: "state == 'draft' && (line_count > 0 || kind == 'credit_note')"
+        effects:
+          - set:
+              state: "'issued'"
+              issued_on: today()
+              delivered_on: "delivered_on != null ? delivered_on : today()"
+              due_on: "due_on != null ? due_on : add_days(today(), 14)"
+        undo: irreversible
+      send_by_email:
+        meaning: "Email the finalized invoice to the client, with its PDF and e-invoice, from the firm's mailbox."
+        use_when: "The client should have the invoice, or asked for it again."
+        context: [name, number, state, due_on, client]
+        params:
+          subject: { type: string, meaning: "The email's subject, such as the invoice's number and what it's for." }
+          text: { type: text, meaning: "The email, as it's sent: a greeting, a line about the invoice, and who it's from." }
+        allowed_if: "number != null && client.email != null"
+        effects:
+          - call: mailbox.compose
+            with:
+              to: client.email
+              subject: params.subject
+              text: params.text
+              attach_finalized: "true"
+        on_done:
+          - set: { sent_on: today() }
+        undo: irreversible
+      record_payment:
+        meaning: "Record a payment the client made on the invoice, in full or in part. Whoever records it says whether it settles the invoice, since what's paid and what's owed are confidential and its state isn't."
+        use_when: "Money for the invoice arrived."
+        context: [name, number, state, total, paid_amount, due_on]
+        params:
+          amount: { type: money, meaning: "How much came in." }
+          paid_on: { type: date, required: false, meaning: "When it came in, if not today." }
+          settles: { type: boolean, required: false, meaning: "Whether, with what came in before, the invoice is now paid in full." }
+        allowed_if: "kind == 'invoice' && state == 'issued'"
+        effects:
+          - create: Payment
+            set: { amount: params.amount, paid_on: "params.paid_on != null ? params.paid_on : today()" }
+            link: { invoice: this }
+          - set:
+              state: "params.settles == true ? 'paid' : 'issued'"
+              paid_on: "params.settles == true ? (params.paid_on != null ? params.paid_on : today()) : paid_on"
+        undo: irreversible
+      issue_credit_note:
+        meaning: "Cancel the finalized invoice with a credit note for the whole of it. The credit note is drafted, linked to it, and gets its own number when it's finalized."
+        use_when: "The invoice was wrong, or the client won't be billed for it after all. A finalized invoice can't be changed, so it's cancelled and, if need be, billed again."
+        context: [name, number, state, total, paid_amount]
+        allowed_if: "kind == 'invoice' && (state == 'issued' || state == 'paid') && count(credit_notes) == 0"
+        effects:
+          - create: Invoice
+            set: { name: name, kind: "'credit_note'", state: "'draft'", delivered_on: delivered_on }
+            link: { client: client, corrects: this }
+          - set: { state: "'cancelled'" }
+        undo: irreversible
+    security:
+      read: { level: internal }
+      raise:
+        - from: client
+      # The document goes to its client's address from the firm's mailbox, as Email's replies do, and only once a
+      # second person approves it (send_by_email's eyes: 2).
+      releases:
+        - { to: mailbox, fields: [client.email, params.subject, params.text] }
+      actions:
+        new: { run: { level: internal }, eyes: 0 }
+        edit: { run: { level: internal }, eyes: 0 }
+        add_line: { run: { level: internal }, eyes: 0 }
+        # It changes what the document bills, so only someone cleared for its prices takes a line off.
+        remove_line: { run: { level: confidential }, eyes: 0 }
+        finalize: { run: { level: confidential }, eyes: 0 }
+        send_by_email: { run: { level: internal }, eyes: 2 }
+        record_payment: { run: { level: internal }, eyes: 0 }
+        issue_credit_note: { run: { level: internal }, eyes: 2 }
+
+  LineItem:
+    meaning: "One line of a quote, contract or invoice: a piece of work, how much of it, and its price."
+    aliases: [line, position, item]
+    title: name
+    key_properties: [quantity, unit, unit_price, net]
+    properties:
+      name: { type: string, required: true, search: semantic, meaning: "What the line is for." }
+      position: { type: integer, meaning: "Where the line comes on its document: 1 is the first." }
+      quantity: { type: decimal, meaning: "How much of it, in its unit." }
+      unit:
+        type: enum
+        values: { hour: "Hours of work.", day: "Days of work.", piece: "Pieces.", month: "Months.", flat: "One fixed price." }
+        meaning: "What the quantity counts."
+      unit_price: { type: money, meaning: "The price of one unit, before any tax." }
+      tax_rate: { type: decimal, unit: percent, meaning: "The VAT rate, if it isn't the firm's own." }
+    links:
+      quote:
+        to: Quote
+        cardinality: one
+        inverse: lines
+        meaning: "The quote the line is on."
+      contract:
+        to: Contract
+        cardinality: one
+        inverse: lines
+        meaning: "The contract the line is on."
+      invoice:
+        to: Invoice
+        cardinality: one
+        inverse: lines
+        meaning: "The invoice the line is on."
+    functions:
+      net:
+        returns: money
+        expression: "unit_price * quantity"
+        meaning: "What the line comes to before any tax: its quantity times its price."
+    actions:
+      edit:
+        meaning: "Change a line of a draft. What isn't given stays as it is. A line of a finalized document can't be changed."
+        use_when: "The line isn't right yet."
+        context: [name, quantity, unit, unit_price]
+        params:
+          name: { type: string, required: false, meaning: "What the line is for." }
+          quantity: { type: decimal, required: false, meaning: "How much of it." }
+          unit:
+            type: enum
+            required: false
+            values: { hour: "Hours of work.", day: "Days of work.", piece: "Pieces.", month: "Months.", flat: "One fixed price." }
+            meaning: "What the quantity counts."
+          unit_price: { type: money, required: false, meaning: "The price of one unit." }
+          tax_rate: { type: decimal, unit: percent, required: false, meaning: "The VAT rate, if not the firm's own." }
+        effects:
+          - set:
+              name: "params.name != null ? params.name : name"
+              quantity: "params.quantity != null ? params.quantity : quantity"
+              unit: "params.unit != null ? params.unit : unit"
+              unit_price: "params.unit_price != null ? params.unit_price : unit_price"
+              tax_rate: "params.tax_rate != null ? params.tax_rate : tax_rate"
+        undo: irreversible
+    security:
+      read: { level: internal }
+      raise:
+        - from: quote
+        - from: contract
+        - from: invoice
+      properties:
+        unit_price: { level: confidential }
+      actions:
+        edit: { run: { level: internal }, eyes: 0 }
+
+  Payment:
+    meaning: "Money a client paid on an invoice."
+    aliases: [receipt]
+    title: paid_on
+    key_properties: [amount, paid_on]
+    properties:
+      amount: { type: money, required: true, meaning: "How much came in." }
+      paid_on: { type: date, required: true, meaning: "When it came in." }
+    links:
+      invoice:
+        to: Invoice
+        cardinality: one
+        inverse: payments
+        meaning: "The invoice it was paid on."
+    security:
+      read: { level: internal }
+      raise:
+        - from: invoice
+      properties:
+        amount: { level: confidential }

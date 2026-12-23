@@ -1,0 +1,20 @@
+# Backups' screens, for its own place in Sepia: an app on the rail of whoever may manage sources, and nobody else's.
+# `backups` is Backups' own view: the last backup and the last restore checked into a scratch database, every backup
+# with where it went and its check, and the destinations. What it shows is Sepia's own state, read through the engine
+# (crates/engine/src/backups), never a record of the model's. `holders` lists who keeps a copy of the recovery key.
+name: Backups
+icon: database
+version: 1
+summary: "Sepia's own backups, encrypted with a key only you hold and sent to the places you choose, with a restore checked every week."
+
+entries:
+  - name: backups
+    label: Backups
+    view: backups
+  - name: holders
+    label: Key holders
+    view: table
+    type: KeyHolder
+    columns: [name, kept_at, since]
+    sort: { by: since, descending: true }
+    actions: [new, gone]

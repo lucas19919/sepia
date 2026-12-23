@@ -1,0 +1,73 @@
+# The shakedown's mail server: Stalwart, the same image deploy/prod runs, for the domain shakedown.example.com
+# alone, under example.com, which is kept for examples and never gets mail. (Stalwart won't give a mailbox under .test
+# an identity to send as.) shakedown.py makes the domain, its two mailboxes and their identities through the management
+# API and JMAP as it starts.
+#
+# Every listener is plain, because it's only published on this machine (127.0.0.1), where Sepia's mail connectors
+# take a server without TLS, and nowhere else. Each one listens inside on the same port it's published on, so the
+# addresses the JMAP session names are the ones Sepia was given. The admin's secret comes from the stack's values file,
+# which shakedown.py makes with random values; nothing here holds one.
+
+# Stalwart reads only these keys from this file, and keeps the rest in its store. The plain-text sign-ins below are
+# this file's too, so they're added to its own.
+[config]
+local-keys = ["store.*", "directory.*", "tracer.*", "server.*", "!server.blocked-ip.*", "authentication.fallback-admin.*",
+              "cluster.*", "config.local-keys.*", "storage.data", "storage.blob", "storage.lookup", "storage.fts",
+              "storage.directory", "certificate.*", "session.auth.*", "imap.auth.*"]
+
+# Its name is the address it's published at, which is what the JMAP session names as its address, so Sepia calls only
+# the host it was given.
+[server]
+hostname = "127.0.0.1"
+
+# SMTP submission, with a password, as a mail app or Sepia's smtp:// login sends.
+[server.listener.submission]
+bind = ["[::]:55461"]
+protocol = "smtp"
+
+[server.listener.imap]
+bind = ["[::]:55462"]
+protocol = "imap"
+
+# JMAP and the management API.
+[server.listener.http]
+bind = ["[::]:55463"]
+protocol = "http"
+
+# A password over a plain connection, which is only ever this machine's loopback.
+[session.auth]
+mechanisms = "[plain, login]"
+allow-plain-text = true
+# Stalwart 0.11 refuses every JMAP submission with forbiddenMailFrom while this is on, even from the account's own
+# address and identity, though SMTP with the same login sends. A submission is still refused unless its envelope's
+# sender is its identity's address (forbiddenFrom), and Sepia only ever sends as an identity of the login's `from`.
+must-match-sender = false
+
+[imap.auth]
+allow-plain-text = true
+
+[storage]
+data = "rocksdb"
+fts = "rocksdb"
+blob = "rocksdb"
+lookup = "rocksdb"
+directory = "internal"
+
+[store.rocksdb]
+type = "rocksdb"
+path = "/opt/stalwart-mail/data"
+compression = "lz4"
+
+[directory.internal]
+type = "internal"
+store = "rocksdb"
+
+[authentication.fallback-admin]
+user = "admin"
+secret = "%{env:SHAKEDOWN_STALWART_ADMIN}%"
+
+[tracer.stdout]
+type = "stdout"
+level = "info"
+ansi = false
+enable = true

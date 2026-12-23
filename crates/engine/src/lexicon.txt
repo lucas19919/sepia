@@ -1,0 +1,149 @@
+# The words firms head their files with, in the languages Sepia knows besides English and German (drop.rs has those):
+# Spanish, French, Italian, Portuguese, Dutch, Polish and Russian. They know no business: they're the words any firm's
+# export uses. A word that means two things in these languages, such as `estado` or `stato`, is left out, so Sepia asks
+# rather than guesses.
+#
+# Each line is what Sepia names it by, then the words for it, with their accents, split by commas. A word after `=`
+# counts only when it's the whole header, because beside others it says something else: `Nombre` is a name in Spanish, and
+# `Nombre de lots` is a count in French. No word may stand for two things in one part of the file; a test checks it.
+
+[fields]
+name: =nombre, nombre completo, nombre y apellidos, persona de contacto, nombre de contacto, nombre del contacto, nombre del cliente
+name: =nom, nom complet, nom et prénom, nom du contact, personne de contact, interlocuteur, nom du client
+name: =nome, nome completo, nome e cognome, nominativo, referente, persona di contatto, nome cliente
+name: nome do contato, nome do contacto, pessoa de contato, pessoa de contacto, nome do cliente
+name: naam, volledige naam, contactpersoon, naam contactpersoon, klantnaam
+name: imię i nazwisko, osoba kontaktowa, nazwa, nazwa klienta
+name: имя, фио, ф.и.о., полное имя, контактное лицо, наименование, название, имя клиента, имя и фамилия
+first_name: nombre de pila, primer nombre, prénom, nome di battesimo, primeiro nome, voornaam, imię
+last_name: apellido, apellidos, primer apellido, nom de famille, cognome, sobrenome, achternaam, familienaam, nazwisko, фамилия
+company: empresa, compañía, razón social, nombre de la empresa, nombre empresa, sociedad
+company: entreprise, société, raison sociale, nom de l'entreprise, nom de la société, nom entreprise, nom société
+company: azienda, società, ragione sociale, impresa, ditta, nome azienda
+company: companhia, razão social, nome da empresa
+company: bedrijf, bedrijfsnaam, onderneming, organisatie
+company: nazwa firmy, przedsiębiorstwo, spółka
+company: компания, организация, фирма, предприятие, название компании, наименование организации, название организации, юридическое лицо
+email: correo, correo electrónico, dirección de correo, dirección de correo electrónico
+email: courriel, adresse e-mail, adresse mail, adresse courriel, mél
+email: posta elettronica, indirizzo e-mail, indirizzo mail
+email: correio eletrônico, correio eletrónico, endereço de e-mail
+email: e-mailadres, mailadres, adres e-mail, adres mailowy
+email: почта, электронная почта, эл. почта, адрес электронной почты, эл. адрес, имейл
+phone: teléfono, móvil, celular, número de teléfono, teléfono móvil, teléfono de contacto
+phone: téléphone, tél, =portable, numéro de téléphone, téléphone portable, tél portable
+phone: cellulare, numero di telefono, recapito telefonico
+phone: telefone, telemóvel, número de telefone, telefone celular
+phone: telefoon, telefoonnummer, mobiel, mobiel nummer, gsm
+phone: numer telefonu, nr telefonu, komórka, telefon komórkowy, nr tel
+phone: телефон, номер телефона, мобильный, мобильный телефон, тел, сотовый, контактный телефон
+website: sitio web, página web, site web, site internet, sito, sito web, sito internet, webadres, internetadres, strona internetowa, strona www, www, сайт, веб-сайт, адрес сайта
+street: calle, =rue, rua, logradouro, straat, straat en huisnummer, ulica, улица
+address: dirección, dirección postal, domicilio, adresse postale, indirizzo, endereço, morada, adres, адрес, почтовый адрес
+postcode: código postal, code postal, codice postale, cep, kod pocztowy, индекс, почтовый индекс
+city: ciudad, localidad, población, municipio, ville, commune, città, comune, località, cidade, plaats, stad, woonplaats, miasto, miejscowość, город, населенный пункт
+region: provincia, comunidad autónoma, región, région, regione, província, provincie, regio, województwo, область, регион, край
+country: país, pays, paese, nazione, kraj, страна
+vat_id: nif, cif, rfc, identificación fiscal, numéro de tva, n° tva, tva intracommunautaire, partita iva, p. iva, codice fiscale, cnpj, btw-nummer, nip, numer nip, инн
+source: origen, fuente, canal, procedencia, origine, provenance, fonte, provenienza, canale, origem, bron, herkomst, kanaal, źródło, pochodzenie, kanał, источник, канал
+stage: etapa, fase, étape, estágio, etap, этап, стадия
+status: situación, statut, état, situação, статус, состояние
+owner: responsable, propietario, asignado a, vendedor, propriétaire, attribué à, proprietario, responsabile, assegnato a, responsável, proprietário, atribuído a, eigenaar, verantwoordelijke, toegewezen aan, właściciel, opiekun, odpowiedzialny, przypisany do, ответственный, менеджер, владелец
+created: creado, creado el, fecha de creación, fecha creación, fecha de alta, fecha alta
+created: créé, créé le, date de création, date création, ajouté le
+created: creato, creato il, data di creazione, data creazione
+created: criado, criado em, data de criação, data criação, data de cadastro
+created: aangemaakt, aangemaakt op, aanmaakdatum, datum aangemaakt
+created: utworzono, data utworzenia, utworzony, dodano, data dodania
+created: создан, создано, дата создания, добавлен, добавлено, дата добавления
+updated: actualizado, fecha de actualización, modificado, mis à jour, modifié, modifié le, date de modification, aggiornato, modificato, data modifica, atualizado, data de atualização, bijgewerkt, gewijzigd, laatst gewijzigd, zaktualizowano, data aktualizacji, обновлен, обновлено, изменен, изменено, дата изменения, дата обновления
+callback: próximo contacto, seguimiento, relance, prochain contact, richiamare, prossimo contatto, próximo contato, terugbellen, volgend contact, oddzwonić, następny kontakt, перезвонить, следующий контакт
+due: vencimiento, fecha de vencimiento, fecha límite, échéance, date d'échéance, date limite, scadenza, data di scadenza, data scadenza, vencimento, data de vencimento, prazo, vervaldatum, uiterste datum, termin płatności, срок, срок оплаты, крайний срок
+notes: notas, =nota, observaciones, comentario, comentarios, remarque, remarques, commentaire, commentaires, observations, osservazioni, commento, commenti, observação, observações, comentário, obs, opmerking, opmerkingen, notitie, notities, uwagi, uwaga, notatka, notatki, komentarz, komentarze, заметка, заметки, примечание, примечания, комментарий, комментарии
+description: descripción, detalles, désignation, descrizione, descrição, omschrijving, beschrijving, opis, описание
+priority: prioridad, priorité, priorità, prioridade, prioriteit, priorytet, приоритет, важность
+tags: etiquetas, étiquettes, mots-clés, etichette, marcadores, trefwoorden, etykiety, tagi, теги, метки
+category: categoría, =tipo, catégorie, tipologia, categorie, soort, kategoria, rodzaj, категория, =тип, =вид
+trade: oficio, rubro, secteur, secteur d'activité, métier, settore, mestiere, setor, ramo, vakgebied, branża, sektor, отрасль, сфера деятельности
+amount: importe, monto, =valor, =suma, montant, =somme, =valeur, importo, =valore, =somma, =totale, montante, valor total, bedrag, =waarde, totaal, totaalbedrag, kwota, =wartość, сумма, стоимость, итого
+price: precio, precio unitario, prix, prix unitaire, prezzo, prezzo unitario, preço, preço unitário, prijs, stukprijs, cena, cena jednostkowa, цена, цена за единицу
+quantity: cantidad, unidades, quantité, qté, quantità, qtà, quantidade, qtd, =aantal, hoeveelheid, ilość, =liczba, количество, кол-во
+currency: moneda, divisa, devise, valuta, moeda, munteenheid, waluta, валюта
+subject: asunto, =objet, sujet, oggetto, assunto, onderwerp, temat, тема
+birthday: fecha de nacimiento, nacimiento, cumpleaños, date de naissance, anniversaire, né le, data di nascita, compleanno, data de nascimento, nascimento, aniversário, geboortedatum, verjaardag, data urodzenia, urodziny, дата рождения, день рождения
+salutation: tratamiento, civilité, tratamento, aanhef, zwrot grzecznościowy, обращение
+role: cargo, puesto, función, fonction, poste, ruolo, funzione, mansione, função, functie, rol, stanowisko, rola, должность, роль
+department: departamento, reparto, dipartimento, afdeling, dział, отдел, подразделение
+employees: empleados, número de empleados, effectif, nombre d'employés, nombre de salariés, dipendenti, numero dipendenti, número de funcionários, aantal medewerkers, aantal werknemers, liczba pracowników, количество сотрудников, число сотрудников
+revenue: facturación, ingresos, chiffre d'affaires, fatturato, faturamento, receita, omzet, przychód, obrót, выручка, оборот
+customer_number: número de cliente, código de cliente, código cliente, numéro de client, numéro client, code client, codice cliente, numero cliente, código do cliente, número do cliente, klantnummer, klantnr, numer klienta, nr klienta, номер клиента, код клиента
+
+[types]
+lead: cliente potencial, clientes potenciales, prospecto, prospectos, potenziale cliente, potenziali clienti, cliente em potencial, clientes em potencial, potentiële klant, potentiële klanten, potencjalny klient, potencjalni klienci, лид, лиды, потенциальный клиент, потенциальные клиенты
+customer: cliente, clientes, clienti, klant, klanten, klient, klienci, клиент, клиенты, заказчик, заказчики, покупатель, покупатели
+contact: contacto, contactos, contatto, contatti, contato, contatos, contacten, contactpersonen, kontakty, контакт, контакты
+company: empresa, empresas, entreprise, entreprises, société, sociétés, azienda, aziende, bedrijf, bedrijven, firmy, компания, компании, организация, организации
+order: pedido, pedidos, commande, commandes, ordine, ordini, encomenda, encomendas, bestelling, bestellingen, zamówienie, zamówienia, заказ, заказы
+invoice: factura, facturas, facture, factures, fattura, fatture, fatura, faturas, factuur, facturen, faktura, faktury, счет, счета, счет-фактура
+quote: presupuesto, presupuestos, cotización, cotizaciones, devis, preventivo, preventivi, orçamento, orçamentos, offerte, offertes, oferta, ofertas, oferty, коммерческое предложение, коммерческие предложения
+product: producto, productos, produit, produits, prodotto, prodotti, articolo, articoli, produto, produtos, producten, towar, towary, produkty, товар, товары, продукт, продукты
+supplier: proveedor, proveedores, fournisseur, fournisseurs, fornitore, fornitori, fornecedor, fornecedores, leverancier, leveranciers, dostawca, dostawcy, поставщик, поставщики
+employee: empleado, empleados, employé, employés, salarié, salariés, dipendente, dipendenti, funcionário, funcionários, medewerker, medewerkers, werknemer, werknemers, pracownik, pracownicy, сотрудник, сотрудники
+project: proyecto, proyectos, projet, projets, progetto, progetti, projeto, projetos, projecten, projekty, проект, проекты
+task: tarea, tareas, tâche, tâches, compito, compiti, tarefa, tarefas, taak, zadanie, zadania, задача, задачи
+opportunity: oportunidad, oportunidades, opportunité, opportunités, opportunità, oportunidade, kans, kansen, szansa, szanse, сделка, сделки
+appointment: cita, citas, reunión, reuniones, rendez-vous, réunion, réunions, appuntamento, appuntamenti, afspraak, afspraken, spotkanie, spotkania, встреча, встречи
+payment: pago, pagos, paiement, paiements, pagamento, pagamenti, pagamentos, betaling, betalingen, płatność, płatności, платеж, платежи, оплата, оплаты
+interaction: actividad, actividades, activité, activités, attività, atividade, atividades, activiteit, activiteiten, aktywność, активность
+
+[values]
+new: nuevo, nueva, nouveau, nouvelle, nuovo, nuova, novo, nova, nieuw, nowy, nowa, nowe, новый, новая, новое
+open: abierto, abierta, ouvert, ouverte, aperto, aperta, aberto, aberta, otwarty, otwarta, otwarte, открыт, открыта, открыто, открытый
+contacted: contactado, contactada, contacté, contactée, contattato, contattata, contatado, contatada, gecontacteerd, benaderd, skontaktowano, связались, дозвонились
+qualified: cualificado, calificado, qualifié, qualifiée, qualificato, qualificado, gekwalificeerd, zakwalifikowany, квалифицирован, квалифицированный
+lost: perdido, perdida, perdu, perdue, perso, stracony, przegrany, проигран, потерян, отказ, no interesado, sin interés, pas intéressé, non interessato, sem interesse, geen interesse, niezainteresowany, не заинтересован, не интересно, rechazado, refusé, rifiutato, recusado, afgewezen, odrzucony, отклонен
+won: ganado, ganada, gagné, gagnée, vinto, vinta, ganho, ganha, wygrany, wygrana, выигран, успешно реализовано
+converted: convertido, converti, convertito, geconverteerd, omgezet, skonwertowany, конвертирован
+closed: cerrado, cerrada, fermé, clôturé, terminé, chiuso, chiusa, completato, fechado, concluído, completado, finalizado, terminado, gesloten, afgerond, voltooid, zamknięty, zakończony, zakończone, закрыт, закрыта, закрыто, завершен, завершено, выполнено, готово
+in_progress: en curso, en proceso, en progreso, en cours, in corso, in lavorazione, em andamento, em progresso, in behandeling, bezig, w toku, w trakcie, в работе, в процессе, выполняется
+on_hold: en espera, en pausa, pausado, en attente, en pause, in attesa, in pausa, sospeso, em espera, in de wacht, gepauzeerd, wstrzymany, wstrzymane, на паузе, в ожидании, приостановлен, ожидает, ожидание
+cancelled: cancelado, cancelada, anulado, anulada, annulé, annulée, annullato, annullata, geannuleerd, anulowany, anulowane, отменен, отменено, отмена
+paid: pagado, pagada, payé, payée, pagato, pagata, pago, betaald, opłacony, opłacone, zapłacono, оплачен, оплачена, оплачено
+unpaid: impagado, impagada, no pagado, impayé, non payé, non pagato, não pago, onbetaald, niet betaald, nieopłacony, nieopłacone, не оплачен, не оплачена, не оплачено, неоплачен
+draft: borrador, brouillon, bozza, rascunho, concept, szkic, wersja robocza, черновик
+sent: enviado, enviada, envoyé, envoyée, inviato, inviata, verzonden, verstuurd, wysłany, wysłane, отправлен, отправлено
+active: activo, activa, actif, attivo, attiva, ativo, ativa, actief, aktywny, aktywna, активен, активный, активна
+inactive: inactivo, inactiva, inactif, inattivo, inativo, inactief, nieaktywny, неактивен, неактивный
+high: alto, alta, élevé, élevée, haut, haute, hoog, wysoki, wysoka, высокий, высокая
+medium: medio, media, moyen, moyenne, gemiddeld, średni, średnia, средний, средняя
+low: bajo, baja, faible, bas, basse, basso, bassa, baixo, baixa, laag, niski, niska, низкий, низкая
+urgent: urgente, pilne, pilny, срочно, срочный
+website: sitio web, página web, site web, site internet, sito, sito web, site, strona internetowa, strona www, сайт, с сайта
+referral: referido, recomendación, recomendado, recommandation, parrainage, bouche à oreille, raccomandazione, passaparola, indicação, recomendação, aanbeveling, doorverwijzing, polecenie, rekomendacja, рекомендация, по рекомендации, сарафанное радио
+event: evento, feria, salon, événement, foire, fiera, feira, beurs, targi, wydarzenie, выставка, мероприятие, конференция
+outbound: llamada en frío, prospección, prospection, démarchage, prospezione, chiamata a freddo, prospecção, koude acquisitie, acquisitie, zimny telefon, холодный звонок, холодные звонки
+other: otro, otros, otra, autre, autres, altro, altri, outro, outros, overig, anders, inne, inny, другое, прочее, иное
+
+# Words that turn the one beside them into its opposite, those that say nothing of what a file holds, those of a row that
+# adds up the ones above it, and those a column of codes is headed by, whose digits are text.
+[words]
+not: sin, sans, pas, senza, sem, não, niet, geen, zonder, nie, bez, jamais, nunca, nessun, нет, не, без
+noise: exportación, exportacion, lista, listado, datos, copia, última, exportation, données, copie, elenco, esportazione, dati, dados, exportação, cópia, lijst, overzicht, gegevens, wykaz, dane, kopia, eksport, список, выгрузка, экспорт, данные, таблица, отчет, база, копия, de, del, la, las, los, le, les, des, du, di, da, do, dos, van, het, een, по, из, за, и
+total: total, totals, grand total, sum, sum total, subtotal, summe, gesamt, gesamtsumme, insgesamt, zwischensumme, total general, suma, suma total, total général, sous-total, somme, totale, totale generale, somma, soma, total geral, totaal, eindtotaal, subtotaal, razem, ogółem, łącznie, итого, всего, итог, toplam, 合计, 总计, 小计, 合計, 総計, 小計, المجموع, الإجمالي, סה"כ, 합계, 총계
+identifier: id, uid, guid, code, codes, sku, ean, gtin, upc, iban, bic, swift, isbn, imei, vin, barcode, serial, código, codice, kod, код, артикул, nr, nummer, number, номер, numer, n°, nº
+yes: sí, oui, sì, sim, tak, да
+no: non, não, nee, nie, нет
+
+[months]
+1: january, januar, jänner, enero, janvier, gennaio, janeiro, januari, styczeń, stycznia, январь, января, ocak, يناير
+2: february, februar, febrero, février, febbraio, fevereiro, februari, luty, lutego, февраль, февраля, şubat, فبراير
+3: march, märz, marzo, mars, março, maart, marzec, marca, март, марта, mart, مارس
+4: april, abril, avril, aprile, kwiecień, kwietnia, апрель, апреля, nisan, أبريل
+5: may, mai, mayo, maggio, maio, mei, maj, maja, май, мая, mayıs, مايو
+6: june, juni, junio, juin, giugno, junho, czerwiec, czerwca, июнь, июня, haziran, يونيو
+7: july, juli, julio, juillet, luglio, julho, lipiec, lipca, июль, июля, temmuz, يوليو
+8: august, agosto, août, augustus, sierpień, sierpnia, август, августа, ağustos, أغسطس
+9: september, septiembre, setiembre, septembre, settembre, setembro, wrzesień, września, сентябрь, сентября, eylül, سبتمبر
+10: october, oktober, octubre, octobre, ottobre, outubro, październik, października, октябрь, октября, ekim, أكتوبر
+11: november, noviembre, novembre, novembro, listopad, listopada, ноябрь, ноября, kasım, نوفمبر
+12: december, dezember, diciembre, décembre, dicembre, dezembro, grudzień, grudnia, декабрь, декабря, aralık, ديسمبر

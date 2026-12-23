@@ -1,0 +1,56 @@
+# Web delivery's screens, for its own place in Sepia. This isn't code: it lays out views over the types in
+# ontology.yaml beside it, and Sepia checks every view against the model as the app installs.
+#
+# A version goes live from its row with Promote live, which asks the person to confirm the rights to everything in it
+# and then waits in Decisions for another person to approve it, before the hosting service is called.
+name: Web delivery
+icon: world
+version: 1
+summary: "Your clients' websites, each version shared as a preview and put live only once a person approves it and the rights to everything in it are confirmed, with the retainers that pay for their care."
+
+# CRM's Client is who a website and a retainer are for.
+needs: [crm]
+
+entries:
+  # See CRM's app.yaml for what an overview may say.
+  - name: overview
+    label: Overview
+    view: overview
+    period: 12m
+    quick_actions: [Website.new, PreviewVersion.new]
+    widgets:
+      - { kind: number, label: "Live websites", measure: Website.count, filter: is_live, width: 3 }
+      - { kind: number, label: "Previews waiting on the client", measure: PreviewVersion.count, filter: is_waiting, width: 3 }
+      - { kind: number, label: "Active retainers", measure: Retainer.count, filter: is_active, width: 3 }
+      - { kind: number, label: "Retainers a month", measure: Retainer.total_monthly_fee, filter: is_active, width: 3 }
+      - kind: records
+        label: "Approved, not live yet"
+        type: PreviewVersion
+        filter: is_ready
+        columns: [website, open_count, rights_confirmed]
+        limit: 6
+        width: 12
+  - name: websites
+    label: Websites
+    view: table
+    type: Website
+    columns: [name, client, address, state, live_version, version_count]
+    filters: [state, client]
+    sort: { by: name }
+    actions: [new, edit]
+  - name: previews
+    label: Previews
+    view: table
+    type: PreviewVersion
+    columns: [label, website, state, open_count, share_link, rights_confirmed, live_at]
+    filters: [state, website]
+    sort: { by: live_at, descending: true }
+    actions: [new, opened, approve, promote_live]
+  - name: retainers
+    label: Retainers
+    view: table
+    type: Retainer
+    columns: [name, client, website, state, monthly_fee, hours_included, renews_on]
+    filters: [state, client, is_active]
+    sort: { by: renews_on }
+    actions: [new, set_state]

@@ -1,0 +1,15 @@
+[package]
+name = "sepia-actions"
+version = "0.1.0"
+edition.workspace = true
+publish.workspace = true
+description = "What actions do to the store, and which flags are open"
+
+[dependencies]
+indexmap = "2"
+postgres = { version = "0.19", features = ["with-serde_json-1"] }
+serde_json = "1"
+sepia-ontology = { path = "../ontology" }
+sepia-query = { path = "../query" }
+sepia-schema = { path = "../schema" }
+sepia-search = { path = "../search" }

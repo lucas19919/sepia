@@ -1,0 +1,9 @@
+# Where the embedding model is kept, so every crate's tests and runs share one copy. A git worktree without its own
+# copy uses the main checkout's (crates/search/src/embed.rs).
+[env]
+SEPIA_MODELS = { value = "data/models", relative = true }
+
+# rust-lld, which comes with the toolchain, links the test binaries several times faster than MSVC's link.exe, and in
+# far less memory. DuckDB and every test binary link with it.
+[target.x86_64-pc-windows-msvc]
+linker = "rust-lld.exe"

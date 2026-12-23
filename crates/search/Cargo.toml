@@ -1,0 +1,15 @@
+[package]
+name = "sepia-search"
+version = "0.1.0"
+edition.workspace = true
+publish.workspace = true
+description = "The search index: builds it from what's stored, and embeds text with a local model or a configured endpoint"
+
+[dependencies]
+fastembed = { version = "7", default-features = false, features = ["onnx", "ort-download-binaries-native-tls"] }
+postgres = "0.19"
+sepia-gateway = { path = "../gateway" }
+sepia-ontology = { path = "../ontology" }
+sepia-query = { path = "../query" }
+sepia-schema = { path = "../schema" }
+serde_json = "1"

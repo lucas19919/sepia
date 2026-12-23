@@ -1,0 +1,76 @@
+# The shakedown stack: the systems Sepia talks to, each a local stand-in that needs no account or key, beside
+# a store of its own. Sepia itself runs on this machine against it, built from this checkout, so its connectors reach
+# each one on 127.0.0.1. Don't start it by hand: shakedown.py makes its values file and starts it as the project
+# `sepia-shakedown`, so it never touches deploy/'s containers or another stack's.
+#
+#     sh deploy/shakedown/up.sh       # the stack and Sepia, to try by hand (docs/shakedown.md)
+#     sh deploy/shakedown/check.sh    # the same, every path run end to end, then taken down
+#     sh deploy/shakedown/down.sh     # takes the stack and its volumes down
+#
+# Every port is published on 127.0.0.1 only, from 55460 up, clear of deploy/'s 55440-55444:
+#
+#   55460  the store (Postgres with pgvector)
+#   55461  Stalwart's SMTP submission, with a password
+#   55462  Stalwart's IMAP
+#   55463  Stalwart's JMAP and management API
+#   55464  stripe-mock, Stripe's own stand-in for its API, which takes any test key
+#   55465  Dex, the OpenID Connect provider, at /dex
+#   55466  Sepia, run by shakedown.py, not in this file
+#
+# The passwords, the admin's secret and Dex's client secret come from data/shakedown/values.env, made with random
+# values the first time and never printed. `down.sh` forgets every mailbox and record; the values file stays.
+name: sepia-shakedown
+
+services:
+  store:
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_USER: sepia
+      POSTGRES_PASSWORD: ${SHAKEDOWN_STORE_PASSWORD:?Start the stack with shakedown.py, which makes its values file.}
+      POSTGRES_DB: sepia
+    ports:
+      - "127.0.0.1:55460:5432"
+    volumes:
+      - store:/var/lib/postgresql/data
+    # Over TCP, which Postgres only listens on once its first start has made the database, so Sepia never meets the
+    # server that start runs for a moment on its socket alone.
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U sepia -d sepia"]
+      interval: 2s
+      start_period: 120s
+      retries: 30
+
+  stalwart:
+    # Stalwart 0.11, which deploy/prod runs and Sepia's provisioner speaks to. It writes to its own config as it starts,
+    # so it's given a copy of stalwart.toml in its volume each time, and the file here is never changed.
+    image: stalwartlabs/mail-server:v0.11
+    entrypoint: ["/bin/sh", "-c", "mkdir -p /opt/stalwart-mail/etc && cp /shakedown/stalwart.toml /opt/stalwart-mail/etc/config.toml && exec /usr/local/bin/stalwart-mail --config /opt/stalwart-mail/etc/config.toml"]
+    environment:
+      SHAKEDOWN_STALWART_ADMIN: ${SHAKEDOWN_STALWART_ADMIN:?Start the stack with shakedown.py, which makes its values file.}
+    ports:
+      - "127.0.0.1:55461:55461"
+      - "127.0.0.1:55462:55462"
+      - "127.0.0.1:55463:55463"
+    volumes:
+      - ./stalwart.toml:/shakedown/stalwart.toml:ro
+      - stalwart:/opt/stalwart-mail
+
+  stripe:
+    image: stripe/stripe-mock:latest
+    ports:
+      - "127.0.0.1:55464:12111"
+
+  dex:
+    image: ghcr.io/dexidp/dex:v2.41.1
+    command: ["dex", "serve", "/etc/dex/config.yaml"]
+    environment:
+      SHAKEDOWN_DEX_SECRET: ${SHAKEDOWN_DEX_SECRET:?Start the stack with shakedown.py, which makes its values file.}
+      SHAKEDOWN_DEX_HASH: ${SHAKEDOWN_DEX_HASH:?Start the stack with shakedown.py, which makes its values file.}
+    ports:
+      - "127.0.0.1:55465:5556"
+    volumes:
+      - ./dex.yaml:/etc/dex/config.yaml:ro
+
+volumes:
+  store:
+  stalwart:

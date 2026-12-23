@@ -1,0 +1,22 @@
+# A proposed system, not a known one. See "Business guesses" in guesses.md.
+connector: supplier_comms
+type: rest
+security: { level: public }
+operations:
+  request_delivery_date:
+    params:
+      supplier_account: { type: string }
+      order_number: { type: string }
+      part_number: { type: string }
+      open_quantity: { type: decimal }
+      due_date: { type: date }
+    idempotent: true
+  request_expedite:
+    params:
+      supplier_account: { type: string }
+      order_number: { type: string }
+      part_number: { type: string }
+      open_quantity: { type: decimal }
+      needed_by: { type: date, required: false }
+      budget: { type: money }
+    idempotent: false

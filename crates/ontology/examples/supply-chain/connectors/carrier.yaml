@@ -1,0 +1,14 @@
+# The parts of the carrier's connector profile that the language needs.
+connector: carrier
+type: rest
+security: { level: public }
+operations:
+  request_update:
+    params:
+      tracking_number: { type: string }
+    idempotent: true
+  expedite:
+    params:
+      tracking_number: { type: string }
+      budget: { type: money }
+    idempotent: true

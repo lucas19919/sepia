@@ -1,0 +1,109 @@
+# The standard interfaces and capabilities of language 0.2 (spec sections 10 and 14). Every 0.2 file has them without
+# declaring them, so a view, a connector or a pack can rely on their shape whatever business it's for. They're written
+# in the language itself, and the compiler reads them as it reads any file's interfaces.
+interfaces:
+  Threadable:
+    meaning: "A conversation a mailbox fills, one record per thread: what it's about, who it's with, who it waits on, and its messages."
+    properties:
+      subject: { type: string, meaning: "What the thread is about, from its first message." }
+      correspondent: { type: string, meaning: "The address of whoever outside the firm last wrote in it." }
+      state: { type: enum, values: [waiting_on_us, waiting_on_them, closed], meaning: "Whether the thread waits on us or on them, or is closed." }
+      first_message_at: { type: timestamp, meaning: "When its first message came or went." }
+      last_message_at: { type: timestamp, meaning: "When its latest message came or went." }
+      message_count: { type: integer, meaning: "How many messages it holds." }
+      last_message_id: { type: string, meaning: "The id of its latest message, which a reply answers." }
+
+  FileContainer:
+    meaning: "A folder in a file store, which holds files and other folders."
+    properties:
+      path: { type: string, meaning: "Where the folder is in the store, written with /, such as clients/acme." }
+      name: { type: string, meaning: "The folder's own name, the last part of its path." }
+    links:
+      parent: { to: FileContainer, cardinality: one, inverse: folders, meaning: "The folder this one is in. A folder at the top has none." }
+
+  FileItem:
+    meaning: "A file in a file store: its name, size, kind and when it changed. What it holds stays in the store."
+    properties:
+      path: { type: string, meaning: "Where the file is in the store, written with /, such as clients/acme/offer.pdf." }
+      name: { type: string, meaning: "The file's name, with its extension." }
+      size: { type: integer, unit: bytes, meaning: "How big the file is." }
+      kind: { type: string, meaning: "What sort of file it is, as a media type, such as application/pdf." }
+      modified: { type: timestamp, meaning: "When the file last changed in the store." }
+    links:
+      folder: { to: FileContainer, cardinality: one, inverse: files, meaning: "The folder the file is in. A file at the top has none." }
+
+  Schedulable:
+    meaning: "Something that takes up time on a calendar, such as a meeting or an appointment."
+    properties:
+      starts_at: { type: timestamp, meaning: "When it starts." }
+      ends_at: { type: timestamp, meaning: "When it ends. Empty for something that has only a start." }
+
+  BackupSnapshot:
+    meaning: "One backup of the firm's data: when it was taken, where it went, and whether restoring it was checked."
+    properties:
+      taken_at: { type: timestamp, meaning: "When the backup was taken." }
+      destination: { type: string, meaning: "Where the backup went, by the name of the store that holds it." }
+      size: { type: integer, unit: bytes, meaning: "How big the backup is." }
+      state: { type: enum, values: [running, done, failed], meaning: "Whether the backup is still running, finished, or failed." }
+      checked_at: { type: timestamp, meaning: "When a restore of this backup was last checked. Empty if it never was." }
+      restore_ok: { type: boolean, meaning: "Whether the last restore of this backup worked. Empty if it was never checked." }
+
+capabilities:
+  mailbox:
+    meaning: "Mail the firm sends and receives, such as Gmail, Microsoft 365, an IMAP or JMAP server, or one Sepia runs."
+    fills: [Threadable]
+    operations:
+      compose:
+        params:
+          to: { type: string }
+          subject: { type: string }
+          text: { type: text }
+        returns:
+          message_id: { type: string }
+      reply:
+        params:
+          to: { type: string }
+          subject: { type: string }
+          text: { type: text }
+          in_reply_to: { type: string, required: false }
+        returns:
+          message_id: { type: string }
+
+  blob_store:
+    meaning: "A store of files and folders, such as S3, WebDAV, a NAS, Google Drive, OneDrive, or storage Sepia runs."
+    fills: [FileItem, FileContainer]
+    operations:
+      upload:
+        params:
+          folder: { type: string }
+          name: { type: string }
+          text: { type: text, required: false }
+          content_base64: { type: text, required: false }
+          mime_type: { type: string, required: false }
+        returns:
+          path: { type: string }
+      move:
+        params:
+          path: { type: string }
+          to: { type: string }
+        returns:
+          path: { type: string }
+      rename:
+        params:
+          path: { type: string }
+          name: { type: string }
+        returns:
+          path: { type: string }
+      delete:
+        params:
+          path: { type: string }
+        returns:
+          path: { type: string }
+
+  calendar_store:
+    meaning: "Calendars the firm keeps, such as Google Calendar, Microsoft 365, a CalDAV server, or one Sepia runs."
+    fills: [Schedulable]
+
+  backup_store:
+    meaning: "Somewhere the firm's backups go, such as S3, a NAS, a storage box, or storage Sepia runs."
+    fills: [BackupSnapshot]
