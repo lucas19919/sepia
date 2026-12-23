@@ -5,7 +5,7 @@ your CRM, mail, spreadsheets and PDFs, and turns them into one live model: your 
 they're linked, what counts as a problem, and what may be done about it. People, AI agents and apps all work from that
 one model, on a server you run yourself.
 
-<img src="docs/images/decisions.png" alt="Decisions in Sepia: a signal on more than 500 overdue invoices nobody has picked up, what is at stake, and the largest first." width="840">
+<a href="https://github.com/lucas19919/sepia/releases/download/v0.1.0/sepia-launch.mp4"><img src="docs/images/video.png" alt="Watch the video: what Sepia is, in 54 seconds." width="840"></a>
 
 [Documentation](https://getsepia.dev/docs) · [Quickstart](#quickstart) · [Use cases](#use-cases) · [Contributing](CONTRIBUTING.md)
 
@@ -23,6 +23,8 @@ one model, on a server you run yourself.
 - **Works with your tools:** [Slack](docs/slack.md), [Discord](docs/discord.md), [Microsoft Teams](docs/teams.md),
   email, BI tools over SQL, outside agents over MCP, and an HTTP API with TypeScript and Python clients.
 - **English and German** throughout the app.
+
+<img src="docs/images/decisions.png" alt="Decisions in Sepia: a signal on more than 500 overdue invoices nobody has picked up, what is at stake, and the largest first." width="840">
 
 ## Quickstart
 
