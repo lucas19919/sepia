@@ -1,6 +1,6 @@
 """HubSpot's connector, against the fake in tests/fakes/hubspot.py: its login only goes to
 api.hubapi.com, a metadata service is never reached, and no token is ever in an error; contacts, companies and deals are
-read with their types and links; a second read searches only for what changed by `hs_lastmodifieddate`, past HubSpot's
+read with their types and links, and a firm's own fields, with the notes, calls, tasks and meetings about them; a second read searches only for what changed by `hs_lastmodifieddate`, past HubSpot's
 10,000-result limit too; and a token signed in with OAuth is renewed, with a rotated one handed back to be sealed.
 
     cd connectors && py -3 -m unittest tests.test_hubspot
@@ -16,7 +16,7 @@ import sys
 import tempfile
 import unittest
 import urllib.request
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 from unittest import mock
 
@@ -119,7 +119,7 @@ class AgainstTheFake(unittest.TestCase):
         hs = HubSpot(self.login)
         self.assertEqual(hs.check(), {"ok": True})
         found = {e.name: e for e in hs.discover()}
-        self.assertEqual(set(found), {"contacts", "companies", "deals"})
+        self.assertEqual(set(found), {"contacts", "companies", "deals", "notes", "calls", "tasks", "meetings", "owners", "deal_stages"})
         self.assertEqual(found["deals"].keys, ["id"])
         self.assertIn("hs_lastmodifieddate", [c.name for c in found["deals"].columns])
 
@@ -136,6 +136,87 @@ class AgainstTheFake(unittest.TestCase):
         self.assertEqual((loose["amount"], loose["company_id"]), (None, None))
         with self.assertRaises(LookupError):
             hs.read("crm", "tickets", self.out)
+
+    def test_a_firms_own_fields_are_read_as_their_types_and_sensitive_ones_never(self):
+        for name, ty, more in (
+            ("roof_area", "number", {}), ("vip", "bool", {}), ("renewal", "date", {}), ("last_visit", "datetime", {}), ("trades", "enumeration", {}),
+            ("brief", "string", {"fieldType": "html"}), ("company_id", "string", {}), ("secret_note", "string", {"dataSensitivity": "sensitive"}),
+            ("internal", "string", {"hidden": True}), ("hs_forecast_amount", "number", {"hubspotDefined": True}),
+        ):
+            _post(self.port, "/_property", {"object": "deals", "name": name, "type": ty, **more})
+        self.put(deals=[
+            {"properties": {"dealname": "Roof", "roof_area": "84.5", "vip": "true", "renewal": "2026-03-01", "last_visit": "2026-02-03T08:30:00Z", "trades": "Dach;Rinne", "brief": "<p>Rang &amp; Name</p>", "company_id": "K-17", "secret_note": "geheim-7731"}},
+            {"properties": {"dealname": "Loose", "roof_area": "", "vip": "", "renewal": "soon"}},
+        ])
+        hs = HubSpot(self.login)
+        columns = {c.name: c.type for e in hs.discover() if e.name == "deals" for c in e.columns}
+        self.assertEqual({k: columns.get(k) for k in ("roof_area", "vip", "renewal", "last_visit", "trades", "brief", "company_id_property")}, {
+            "roof_area": "double", "vip": "bool", "renewal": "date32[day]", "last_visit": "timestamp[us]", "trades": "string", "brief": "string", "company_id_property": "string"})
+        self.assertFalse({"secret_note", "internal", "hs_forecast_amount"} & set(columns))
+        hs.read("crm", "deals", self.out)
+        roof, loose = sorted(_rows(self.out), key=lambda r: r["dealname"] != "Roof")
+        self.assertEqual((roof["roof_area"], roof["vip"], roof["renewal"], roof["last_visit"], roof["trades"], roof["brief"], roof["company_id_property"], roof["company_id"]),
+                         (84.5, True, date(2026, 3, 1), datetime(2026, 2, 3, 8, 30), "Dach;Rinne", "Rang & Name", "K-17", None))
+        self.assertEqual((loose["roof_area"], loose["vip"], loose["renewal"]), (None, None, None))
+        self.assertNotIn("geheim-7731", str(roof))
+
+    def test_with_hundreds_of_fields_each_page_is_asked_for_in_full(self):
+        names = [f"a_long_name_for_a_field_somebody_added_{n}" for n in range(120)]
+        for name in names:
+            _post(self.port, "/_property", {"object": "contacts", "name": name, "type": "string"})
+        ids = self.put(contacts=[{"properties": {"lastname": f"L{n}", names[-1]: str(n)}} for n in range(5)])["contacts"]
+        with mock.patch.object(hubspot, "PAGE", 2):
+            first = HubSpot(self.login).read_changes("crm", "contacts", self.out, "hs_lastmodifieddate", None)
+            self.assertEqual(sorted(r[names[-1]] for r in _rows(self.out)), ["0", "1", "2", "3", "4"])
+            self.assertEqual(_get(self.port, "/_seen")["batches"], 3)
+            _post(self.port, "/_touch", {"object": "contacts", "id": ids[3], "properties": {names[-1]: "new"}})
+            second = HubSpot(self.login).read_changes("crm", "contacts", self.out, "hs_lastmodifieddate", first.cursor)
+        self.assertEqual((second.rows, [r[names[-1]] for r in _rows(self.out)]), (1, ["new"]))
+
+    def test_notes_calls_tasks_and_meetings_are_read_with_what_theyre_about(self):
+        company = self.put(companies=[{"properties": {"name": "Kessler Bau"}}])["companies"][0]
+        contact = self.put(contacts=[{"properties": {"lastname": "Kessler"}}])["contacts"][0]
+        made = self.put(
+            notes=[{"properties": {"hs_note_body": "<div><p>Wants the roof before May.</p><p>Ask Jo &amp; Kim.</p></div>", "hs_timestamp": "2026-02-01T09:00:00Z"}, "contacts": [contact], "companies": [company]},
+                   {"properties": {"hs_note_body": "On its own"}}],
+            calls=[{"properties": {"hs_call_title": "Price", "hs_call_disposition": "f240bbac-87c9-4f6e-bf70-924b57d47db7", "hs_call_duration": "93000", "hs_call_direction": "INBOUND"}, "contacts": [contact]}],
+            tasks=[{"properties": {"hs_task_subject": "Send the offer", "hs_timestamp": "2026-02-05T08:00:00Z", "hs_task_status": "NOT_STARTED"}, "companies": [company]}],
+            meetings=[{"properties": {"hs_meeting_title": "Site visit", "hs_meeting_start_time": "2026-02-07T10:00:00Z", "hs_meeting_end_time": "2026-02-07T11:00:00Z"}}],
+        )
+        hs = HubSpot(self.login)
+        read = lambda name: (hs.read("crm", name, self.out), sorted(_rows(self.out), key=lambda r: r["id"]))[1]  # noqa: E731
+        note, alone = read("notes")
+        self.assertEqual((note["body"], note["noted_at"], note["contact_id"], note["company_id"], note["deal_id"]), ("Wants the roof before May.\nAsk Jo & Kim.", datetime(2026, 2, 1, 9), contact, company, None))
+        self.assertEqual((alone["body"], alone["contact_id"]), ("On its own", None))
+        [call] = read("calls")
+        self.assertEqual((call["title"], call["outcome"], call["duration_ms"], call["direction"], call["contact_id"]), ("Price", "Connected", 93000, "INBOUND", contact))
+        [task] = read("tasks")
+        self.assertEqual((task["subject"], task["due_at"], task["status"], task["company_id"]), ("Send the offer", datetime(2026, 2, 5, 8), "NOT_STARTED", company))
+        [meeting] = read("meetings")
+        self.assertEqual((meeting["title"], meeting["ends_at"]), ("Site visit", datetime(2026, 2, 7, 11)))
+        self.assertEqual(read("owners"), [{"id": "71", "email": "mara@example.com", "first_name": "Mara", "last_name": "Lind"}])
+        self.assertEqual([(s["id"], s["stage"], s["pipeline"], s["probability"], s["closed"]) for s in read("deal_stages")], [("closedwon", "Won", "Sales", 1.0, True), ("contractsent", "Offer sent", "Sales", 0.6, False)])
+        with self.assertRaisesRegex(HubSpotError, "read whole"):
+            hs.read_changes("crm", "owners", self.out, "hs_lastmodifieddate", None)
+
+        first = hs.read_changes("crm", "notes", self.out, "hs_lastmodifieddate", None)
+        _post(self.port, "/_touch", {"object": "notes", "id": made["notes"][1], "properties": {"hs_note_body": "Changed"}})
+        second = hs.read_changes("crm", "notes", self.out, "hs_lastmodifieddate", first.cursor)
+        self.assertEqual((second.rows, _rows(self.out)[0]["body"]), (1, "Changed"))
+
+    def test_what_the_token_may_not_read_isnt_listed_and_says_so_when_its_asked_for(self):
+        _post(self.port, "/_property", {"object": "contacts", "name": "roof_area", "type": "number"})
+        self.put(contacts=[{"properties": {"lastname": "Kessler"}}])
+        _post(self.port, "/_deny", {"paths": ["notes", "calls", "owners", "properties", "0-3"]})
+        hs = HubSpot(self.login)
+        found = {e.name: [c.name for c in e.columns] for e in hs.discover()}
+        self.assertEqual(set(found), {"contacts", "companies", "deals", "tasks", "meetings", "deal_stages"})
+        self.assertNotIn("roof_area", found["contacts"])
+        self.assertEqual(hs.read("crm", "contacts", self.out), 1)
+        self.put(tasks=[{"properties": {"hs_task_subject": "Call back"}}])
+        self.assertEqual(hs.read("crm", "tasks", self.out), 1)
+        with self.assertRaisesRegex(HubSpotError, "may not read notes"):
+            hs.read("crm", "notes", self.out)
 
     def test_a_second_read_searches_only_for_what_changed(self):
         ids = self.put(contacts=[{"properties": {"lastname": name}} for name in ("Ada", "Bea", "Cem")])["contacts"]

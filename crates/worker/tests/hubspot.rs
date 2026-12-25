@@ -29,6 +29,7 @@ object_types:
     properties:
       name: { type: string, meaning: "Its name." }
       domain: { type: string, meaning: "Its website's domain." }
+      roof_area: { type: decimal, meaning: "How much roof it has, in square metres." }
       country: { type: string, meaning: "Where it is." }
     security:
       read: { level: internal }
@@ -46,6 +47,20 @@ object_types:
         meaning: "The firm they're at."
     security:
       read: { level: internal }
+  Remark:
+    meaning: "Something somebody wrote down about a firm."
+    title: text
+    properties:
+      text: { type: text, meaning: "What they wrote." }
+      at: { type: timestamp, meaning: "When." }
+    links:
+      company:
+        to: Company
+        cardinality: one
+        inverse: remarks
+        meaning: "The firm it's about."
+    security:
+      read: { level: internal }
 "#;
 
 const BINDINGS: &str = r#"
@@ -61,6 +76,7 @@ bindings:
       name: name
       domain: domain
       country: country
+      roof_area: roof_area
   - object_type: Person
     from: crm.crm.contacts
     source_key: id
@@ -68,6 +84,15 @@ bindings:
     columns:
       last_name: lastname
       email: email
+    links:
+      company: { column: company_id }
+  - object_type: Remark
+    from: crm.crm.notes
+    source_key: id
+    incremental: { column: hs_lastmodifieddate, full_every: 50 }
+    columns:
+      text: body
+      at: noted_at
     links:
       company: { column: company_id }
 "#;
@@ -84,13 +109,14 @@ fn put(port: u64, records: Value) -> Value {
     serde_json::from_str(&http(port, "POST", "/_put", &records.to_string())).unwrap()
 }
 
-/// The fake with two companies and three people at them, and a world whose model reads it as `crm`, with its login
+/// The fake with two companies, one with a field the firm made itself, three people at them and a note, and a world whose model reads it as `crm`, with its login
 /// sealed. Gives the fake, the world, the model's folder and the companies' ids.
 fn hubspot_world(label: &str) -> (Fake, World, PathBuf, Vec<String>) {
     let fake = Fake::start("hubspot.py", &[]);
     let port = fake.port("hubspot");
+    http(port, "POST", "/_property", &json!({ "object": "companies", "name": "roof_area", "type": "number" }).to_string());
     let companies = put(port, json!({ "companies": [
-        { "properties": { "name": "Kessler Bau", "domain": "kessler-bau.de", "country": "DE" } },
+        { "properties": { "name": "Kessler Bau", "domain": "kessler-bau.de", "country": "DE", "roof_area": "84.5" } },
         { "properties": { "name": "Vogt Design", "domain": "vogt.example", "country": "AT" } },
     ] }))["companies"]
         .as_array()
@@ -103,6 +129,7 @@ fn hubspot_world(label: &str) -> (Fake, World, PathBuf, Vec<String>) {
         { "properties": { "lastname": "Brandt", "email": "jo@kessler-bau.de", "associatedcompanyid": companies[0] } },
         { "properties": { "lastname": "Vogt", "email": "hi@vogt.example", "associatedcompanyid": companies[1] } },
     ] }));
+    put(port, json!({ "notes": [{ "properties": { "hs_note_body": "<p>Wants the roof before May.</p>", "hs_timestamp": "2026-02-01T09:00:00Z" }, "companies": [companies[0]] }] }));
 
     let model = std::env::temp_dir().join(format!("sepia-hubspot-{label}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&model);
@@ -155,7 +182,11 @@ fn a_hubspot_source_syncs_whole_and_then_only_what_changed() {
     let port = fake.port("hubspot");
 
     let (first, _) = sync(&w);
-    assert_eq!(first["sync"]["source_rows"], 5, "{first}");
+    assert_eq!(first["sync"]["source_rows"], 6, "{first}");
+    let area: f64 = w.client().query_one("SELECT roof_area::float8 FROM objects.\"Company\" WHERE name = 'Kessler Bau'", &[]).unwrap().get(0);
+    assert_eq!(area, 84.5, "the firm's own field is read as a number");
+    let remark = w.client().query_one("SELECT r.text, c.name FROM objects.\"Remark\" r JOIN sepia.links l ON l.from_type = 'Remark' AND l.from_id = r._id JOIN objects.\"Company\" c ON c._id = l.to_id", &[]).unwrap();
+    assert_eq!((remark.get::<_, String>(0).as_str(), remark.get::<_, String>(1).as_str()), ("Wants the roof before May.", "Kessler Bau"));
     assert_eq!(names(&w, "Company", "name"), ["Kessler Bau", "Vogt Design"]);
     assert_eq!(names(&w, "Person", "last_name"), ["Brandt", "Kessler", "Vogt"]);
     let linked = w.count("SELECT count(*) FROM sepia.links WHERE from_type = 'Person' AND link = 'company'");

@@ -57,10 +57,10 @@ fn unanswered_fix(connector: &str, login: &str) -> String {
         "postgres" => format!("Check the database is up and can be reached from Sepia's server, and that the user, password and database in {login} are right and may connect."),
         "stripe" => format!("Check the key in {login} is right, and that Stripe can be reached from Sepia's server."),
         "salesforce" => format!("Check the org's address and token in {login}, and that Salesforce can be reached from Sepia's server."),
-        "hubspot" => format!("Check the private app's token in {login}, that it may read contacts, companies and deals, and that api.hubapi.com can be reached from Sepia's server."),
+        "hubspot" => format!("Check the private app's token in {login}, that it may read contacts, companies and deals and their properties, and that api.hubapi.com can be reached from Sepia's server."),
         "mysql" | "mssql" => format!("Check the database is up, takes TLS and can be reached from Sepia's server, and that the user, password and database in {login} are right and may connect."),
         "rest" => format!("Check the address in {login} is the system's, that it answers there, that its key is right, and that the first entity's path is one it serves."),
-        "files" => format!("Check the folder in {login} is on Sepia's server and Sepia may read it, and that the source's profile names only files inside it."),
+        "files" => format!("Check the folder in {login} is there and Sepia may read it, that a file store's address and login are right, and that the source's profile names only files inside the folder."),
         "lake" => format!("Check the file store's address in {login} is right and reachable from Sepia's server, over https."),
         _ => format!("Check the source is up and can be reached from Sepia's server, and that what's in {login} is right."),
     }

@@ -18,7 +18,7 @@ import { PDFS, sorted } from "../components/PdfDrop";
 import { type Plan, type Signin, Foot, Head, Line, Problem, Tile } from "./SetupFrame";
 
 /** The systems shown first, in this order; the rest follow as the registry lists them, behind "All". */
-const FIRST = ["postgres", "mysql", "sqlserver", "stripe", "salesforce", "hubspot", "s3", "google_drive", "onedrive", "webdav", "sftp", "files"];
+const FIRST = ["postgres", "mysql", "sqlserver", "stripe", "salesforce", "hubspot", "files", "sheets", "excel", "s3", "google_drive", "onedrive", "webdav", "sftp"];
 /** How many show before "All". */
 const SHOWN = 12;
 /** The most a file may be, as Sepia takes it. */

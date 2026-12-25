@@ -12,8 +12,8 @@
 // as a change. Everything here is read through the engine's tools: `sources`, which never says what a source holds or
 // what its login is, and the manager's pipeline, for whether a sync is running.
 //
-// Live today: PostgreSQL, MySQL, SQL Server, Stripe, Salesforce, HubSpot, files, JSON APIs, OpenSanctions, S3, WebDAV,
-// SFTP, Google Drive, OneDrive, and IMAP/JMAP Mailbox. A database's login goes only to its own host, never a cloud's
+// Live today: PostgreSQL, MySQL, SQL Server, Stripe, Salesforce, HubSpot, files, Google Sheets, Excel in OneDrive, JSON
+// APIs, OpenSanctions, S3, WebDAV, SFTP, Google Drive, OneDrive, and IMAP/JMAP Mailbox. A database's login goes only to its own host, never a cloud's
 // metadata service, over TLS verified for that host; HubSpot's token only ever goes to api.hubapi.com. App sources
 // (file stores for Drive, mailboxes for Email, Stripe for Subscriptions) only sign in here, and installing the app adds
 // the source. A webhook isn't read: it's an outside service Web delivery's actions call, pinned to its one address, and
@@ -477,7 +477,7 @@ function LiveSheet({ tile, found, onConnected, onSignedOut, onClose }: { tile: T
   const env = `SEPIA_SOURCE_${name.toUpperCase()}_DSN`;
   const base: SourceSettings = { name, connector: tile.connector!, ...(tile.preset ? { preset: tile.preset } : {}), ...(tile.connector === "rest" ? { entities } : {}) };
   // Where a login can't be typed here, it comes from its variable, which is checked as it is.
-  const fromVariable = offered && (!offered.sealing || ((tile.connector === "files") && !offered.files));
+  const fromVariable = offered && (!offered.sealing || (tile.connector === "files" && !tile.login?.secret && !offered.files));
   const withSalesforce = tile.connector === "salesforce" && offered?.sealing && offered.salesforce;
 
   const answered = (result: Checked) => {

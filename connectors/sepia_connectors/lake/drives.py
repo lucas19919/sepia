@@ -6,9 +6,11 @@ import http.client
 import json
 import os
 import posixpath
+import re
 import uuid
 from urllib.parse import quote, urlencode, urlsplit
 
+from ..base import OAuth, OwnError
 from .common import (
     MOST_BYTES, ALLOW_LOCAL, ALREADY_THERE, GONE, LakeError, Unanswered, Address, _local, _segments, kind_of, _moment,
     _connection, _read_capped, Backend, MOST_ENTRIES, DEEPEST,
@@ -42,6 +44,8 @@ class GoogleDrive(Backend):
         self.root_id = address.one("folder") or None
         self.api_prefix = (address.path or "/drive/v3").rstrip("/")
         self._local = local
+        # What the last listing found, so reading several of its files doesn't list the drive again for each.
+        self._found: dict[str, dict] = {}
 
     def _token(self) -> str:
         if self.access_token:
@@ -182,6 +186,7 @@ class GoogleDrive(Backend):
 
     def listing(self, limit: int | None) -> tuple[list[dict], set[str]]:
         files_by_path, folders_by_path = self._tree()
+        self._found = files_by_path
         files: list[dict] = []
         for path in sorted(files_by_path):
             it = files_by_path[path]
@@ -202,8 +207,7 @@ class GoogleDrive(Backend):
         return files, set(folders_by_path.keys())
 
     def fetch(self, path: str) -> tuple[bytes, dict]:
-        files_by_path, _ = self._tree()
-        it = files_by_path.get(path)
+        it = self._found.get(path) or self._tree()[0].get(path)
         if not it:
             raise LakeError(GONE)
         if int(it.get("size") or 0) > MOST_BYTES:
@@ -317,6 +321,7 @@ class GoogleDrive(Backend):
 # OneDrive / SharePoint (Microsoft Graph)
 
 
+MS_SCOPE = "offline_access https://graph.microsoft.com/.default"
 MS_DOWNLOAD_HOSTS = (".sharepoint.com", ".1drv.com", ".microsoft.com", ".live.com", ".windows.net")
 
 
@@ -327,8 +332,17 @@ class OneDrive(Backend):
         if not local and not (address.host == "graph.microsoft.com" or address.host.endswith(".microsoft.com")):
             raise LakeError("OneDrive's login must use graph.microsoft.com")
         self.access_token = address.one("access_token")
-        if not self.access_token:
-            raise LakeError("the OneDrive login needs an access token")
+        refresh, client_id, client_secret = address.one("refresh_token"), address.one("client_id"), address.one("client_secret")
+        if not self.access_token and not (refresh and client_id and client_secret):
+            raise LakeError("the OneDrive login needs an access token or refresh credentials")
+        tenant = address.one("tenant") or "common"
+        if not re.fullmatch(r"[A-Za-z0-9.-]{1,100}", tenant):
+            raise LakeError("the OneDrive login's tenant isn't a tenant id or domain")
+        # The refresh token goes only to Microsoft's sign-in for the tenant, or to the local fake's own. Microsoft
+        # rotates it, and the worker keeps the new one sealed.
+        here = f"{address.scheme}://{address.host}" + (f":{address.port}" if address.port else "")
+        token_url = f"{here}/token" if local else f"https://login.microsoftonline.com/{tenant}/oauth2/v2.0/token"
+        self.oauth = None if self.access_token else OAuth(token_url, client_id, client_secret, refresh, "OneDrive", scope=address.one("scope") or MS_SCOPE)
         self.drive_id = address.one("drive_id") or None
         self.root = "/".join(_segments(address.one("folder"), "folder"))
         self.api_prefix = (address.path or "/v1.0").rstrip("/")
@@ -349,8 +363,23 @@ class OneDrive(Backend):
         encoded = "/".join(quote(seg, safe="-_.~") for seg in full.split("/"))
         return f"{self._drive_base()}/root:/{encoded}:{suffix}" if suffix else f"{self._drive_base()}/root:/{encoded}"
 
+    def _token(self, renew: bool = False) -> str:
+        if self.oauth is None:
+            return self.access_token
+        try:
+            return self.oauth.renew() if renew else self.oauth.token()
+        except OwnError:
+            raise LakeError("the lake refused the login while signing in to OneDrive. Sign in again in Build's Connect") from None
+
     def _request(self, method: str, target: str, headers: dict[str, str] | None = None, body: bytes | None = None, most: int | None = None) -> tuple[int, dict, bytes]:
-        hdrs = {"authorization": f"Bearer {self.access_token}"}
+        found = self._ask(method, target, headers, body, most)
+        # A token that ran out is renewed once. A refused one changed nothing, so asking again is safe.
+        if found[0] == 401 and self.oauth is not None:
+            found = self._ask(method, target, headers, body, most, renew=True)
+        return found
+
+    def _ask(self, method: str, target: str, headers: dict[str, str] | None, body: bytes | None, most: int | None, renew: bool = False) -> tuple[int, dict, bytes]:
+        hdrs = {"authorization": f"Bearer {self._token(renew)}"}
         if headers:
             hdrs.update(headers)
         conn = _connection(self.address.scheme, self.address.host, self.address.port)

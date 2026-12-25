@@ -504,6 +504,94 @@ fn over_jmap_stalwarts_mail_is_kept_as_threads_and_an_approved_reply_is_submitte
     assert!(stalwart.get("/_requests").iter().all(|r| r["host"].as_str().is_some_and(|h| h.starts_with("127.0.0.1"))));
 }
 
+/// Outlook, over Microsoft Graph: what came in is kept as threads with what the firm sent from Outlook itself, even weeks
+/// before; an approved reply goes, is known again in Sent Items under an id of Exchange's own, and an answer to that id
+/// answers it; and the calendar's meetings are kept, never a private one, until they're called off. Nobody below the
+/// mailbox's level sees any of it.
+#[test]
+fn over_microsoft_365_threads_hold_what_the_firm_sent_from_outlook_and_meetings_go_when_theyre_called_off() {
+    let w = World::new("samples/maritime/model", "");
+    with_email(&w, json!({}));
+    let outlook = crate::billing::Fake::start("m365.py", &[]);
+    let port = outlook.port("http");
+    let post = |path: &str, body: Value| http(port, "POST", path, &body.to_string());
+    let login = format!("m365://127.0.0.1:{port}?access_token=m365-test-token&from=hello%40agency.example");
+    let env = [("SEPIA_SOURCE_MAILBOX_DSN", login.as_str()), ("SEPIA_ALLOW_LOCAL_SERVICES", "1")];
+    let day = |days: i32, hour: i32| one(&w, &format!("SELECT to_char(now() + interval '{days} days', 'YYYY-MM-DD') || 'T{hour:02}:00:00'")).unwrap();
+
+    // The firm wrote first, long before Sepia was here; the crew answers now. Its newsletter isn't a thread.
+    post("/_state", json!({ "renames": true }));
+    post("/_receive", json!({ "from": "hello@agency.example", "to": "crew@kestrel.example", "subject": "Berth for Kestrel", "text": "Berth 4 is free.", "message_id": "<o1@agency.example>", "thread": "c1", "received": format!("{}Z", day(-80, 9)) }));
+    post("/_receive", json!({ "from": "hello@agency.example", "to": "list@agency.example", "subject": "Our news", "text": "News.", "thread": "c2" }));
+    post("/_receive", json!({ "from": "crew@kestrel.example", "subject": "Re: Berth for Kestrel", "text": "We'll take it. CREW-SAYS-1", "message_id": "<a1@kestrel.example>", "in_reply_to": "<o1@agency.example>", "thread": "c1" }));
+    let event = |id: &str, title: &str, days: i32, more: Value| {
+        let mut given = json!({ "id": id, "iCalUId": format!("uid-{id}"), "type": "singleInstance", "subject": title, "start": { "dateTime": day(days, 9) }, "end": { "dateTime": day(days, 10) }, "sensitivity": "normal",
+            "organizer": { "emailAddress": { "address": "hello@agency.example" } }, "attendees": [{ "status": { "response": "accepted" }, "emailAddress": { "name": "Crew", "address": "crew@kestrel.example" } }] });
+        given.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        given
+    };
+    post("/_event", event("berth", "Berth visit", 3, json!({})));
+    post("/_event", event("dock", "Dock talk", 5, json!({})));
+    post("/_event", event("doctor", "DOCTOR-7731", 4, json!({ "sensitivity": "private" })));
+
+    let read = mailbox_read(&round(&w, &env));
+    assert_eq!((read["filed"].as_i64(), read["threads"].as_i64(), read["meetings"].as_i64()), (Some(2), Some(1), Some(2)), "{read}");
+    assert!(["problem", "sent_problem", "calendar_problem"].iter().all(|p| read.get(*p).is_none()), "{read}");
+    let crew = thread_of(&w, "crew@kestrel.example");
+    let live = w.live_model();
+    let mut e = Engine::open(&live, &w.store).unwrap();
+    let (fiona, paul) = (w.person(&mut e, "fiona"), w.person(&mut e, "paul"));
+    let directions = |e: &mut Engine<'_>, who: &Actor| {
+        let thread = e.call(who, "thread", &json!({ "object": crew }));
+        thread["messages"].as_array().unwrap_or_else(|| panic!("{thread}")).iter().map(|m| m["direction"].as_str().unwrap().to_string()).collect::<Vec<_>>()
+    };
+    assert_eq!(directions(&mut e, &fiona), ["out", "in"]);
+    assert_eq!(e.call(&paul, "thread", &json!({ "object": crew }))["error"], "not_found");
+    let meetings = |e: &mut Engine<'_>, who: &Actor| e.call(who, "query", &json!({ "type": "Meeting", "fields": ["title"] }));
+    let hers = meetings(&mut e, &fiona);
+    assert_eq!(hers["total"], 2, "{hers}");
+    let his = meetings(&mut e, &paul);
+    assert!(his["total"].as_i64().unwrap_or(0) == 0 && !his.to_string().contains("Berth visit"), "{his}");
+    assert_eq!(w.count("SELECT count(*) FROM objects.\"Meeting\" WHERE title LIKE '%7731%'"), 0, "a private meeting is never read");
+
+    // A person's reply goes after its two minutes, and is known again in Sent Items, whatever id it was given there.
+    let reply = run(&mut e, &fiona, json!({ "object": crew }), "send_reply", json!({ "text": "Nine o'clock. Fiona" }), "reply-1");
+    time_up(&w, &mut e, &reply);
+    let sent_round = round(&w, &env);
+    assert_eq!(sent_round["sent"][0]["state"], "done", "{sent_round}");
+    let sent: Value = serde_json::from_str(&http(port, "GET", "/_sent", "")).unwrap();
+    assert_eq!((sent[0]["to"].as_str(), sent[0]["in_reply_to"].as_str()), (Some("crew@kestrel.example"), Some("<a1@kestrel.example>")), "{sent}");
+    assert!(sent[0]["message_id"].as_str().unwrap().starts_with("<RENAMED"), "{sent}");
+    post("/_receive", json!({ "from": "crew@kestrel.example", "subject": "Re: Berth for Kestrel", "text": "Fine.", "message_id": "<a2@kestrel.example>", "in_reply_to": sent[0]["message_id"], "thread": "c1" }));
+    let read = mailbox_read(&round(&w, &env));
+    assert_eq!((read["filed"].as_i64(), read["threads"].as_i64(), read["answered"].as_i64()), (Some(1), Some(0), Some(1)), "{read}");
+    assert_eq!(directions(&mut e, &fiona), ["out", "in", "out", "in"], "the copy in Sent Items is the reply Sepia already keeps");
+
+    // The firm answers from Outlook: their turn. One meeting is called off and one moves, and ten minutes on the
+    // calendar is read again.
+    post("/_receive", json!({ "from": "hello@agency.example", "to": "crew@kestrel.example", "subject": "Re: Berth for Kestrel", "text": "See you.", "in_reply_to": "<a2@kestrel.example>", "thread": "c1" }));
+    post("/_event", json!({ "id": "dock", "gone": true }));
+    post("/_event", event("berth", "Berth visit, moved", 6, json!({})));
+    let earlier = r#"UPDATE sepia.mail_inbox SET cursor = regexp_replace(cursor, '"calendar":"[^"]*"', '"calendar":"2026-01-01T00:00:00Z"')"#;
+    w.client().execute(earlier, &[]).unwrap();
+    let read = mailbox_read(&round(&w, &env));
+    assert_eq!(read["meetings"].as_i64(), Some(1), "{read}");
+    let opened = e.call(&fiona, "open", &json!({ "object": crew }));
+    assert_eq!((opened["properties"]["state"].as_str(), opened["properties"]["message_count"].as_i64()), (Some("waiting_on_them"), Some(5)), "{opened}");
+
+    let on = |e: &mut Engine<'_>, off: bool| e.call(&fiona, "query", &json!({ "type": "Meeting", "filter": format!("called_off == {off}"), "fields": ["title"] }));
+    let (still, off) = (on(&mut e, false), on(&mut e, true));
+    assert!(still["total"] == 1 && still.to_string().contains("Berth visit, moved"), "{still}");
+    assert!(off["total"] == 1 && off.to_string().contains("Dock talk"), "{off}");
+
+    // Without the permission for the calendar, mail is still read, and it says so.
+    post("/_state", json!({ "no_calendar": true }));
+    w.client().execute(earlier, &[]).unwrap();
+    let read = mailbox_read(&round(&w, &env));
+    assert!(read["calendar_problem"].as_str().is_some_and(|p| p.contains("Calendars.Read")), "{read}");
+    assert_eq!(on(&mut e, false)["total"], 1);
+}
+
 /// The outbox worker as Sepia runs it: started once, with no `--once`, its error output kept in a file. It's stopped
 /// when dropped.
 struct Running {

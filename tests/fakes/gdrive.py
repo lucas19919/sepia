@@ -9,9 +9,12 @@ from urllib.parse import parse_qs, urlsplit
 
 TOKEN = "gd-test-token"
 FOLDER_MIME = "application/vnd.google-apps.folder"
+SHEET_MIME = "application/vnd.google-apps.spreadsheet"
 
 items: dict[str, dict] = {}
 blobs: dict[str, bytes] = {}
+# The files whose contents were asked for, by name.
+fetched: list[str] = []
 _seq = 0
 
 
@@ -25,6 +28,7 @@ def reset():
     global _seq
     items.clear()
     blobs.clear()
+    fetched.clear()
     _seq = 0
 
 
@@ -54,8 +58,19 @@ def add_file(name: str, data: bytes, parent: str | None = None, mime: str = "tex
         "owners": [{"displayName": owner}],
         "md5Checksum": hashlib.md5(data).hexdigest(),
     }
+    # A Google Sheet has no size and no checksum of its own.
+    if mime == SHEET_MIME:
+        items[fid].pop("size")
+        items[fid].pop("md5Checksum")
     blobs[fid] = data
     return fid
+
+
+def change(fid: str, data: bytes, modified: str = "2026-06-02T10:00:00Z"):
+    blobs[fid] = data
+    items[fid]["modifiedTime"] = modified
+    if "md5Checksum" in items[fid]:
+        items[fid].update(size=str(len(data)), md5Checksum=hashlib.md5(data).hexdigest())
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -95,6 +110,7 @@ class Handler(BaseHTTPRequestHandler):
                 return
             if qs.get("alt") == ["media"] or rest.endswith("/export"):
                 data = blobs.get(fid, b"")
+                fetched.append(items[fid]["name"])
                 self.send_response(200)
                 self.send_header("Content-Type", items[fid].get("mimeType") or "application/octet-stream")
                 self.send_header("Content-Length", str(len(data)))

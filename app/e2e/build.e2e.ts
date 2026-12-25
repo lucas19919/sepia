@@ -239,7 +239,7 @@ test("Dropped spreadsheets: two files make one new type, a list takes a new fiel
   if (shots) await page.screenshot({ path: `${shots}/working-import-${info.project.name}.png` });
   await page.keyboard.press("Escape");
   const imported = await (await importing).json();
-  expect(imported.done, JSON.stringify(imported).slice(0, 400)).toBe(600);
+  expect(imported.done, JSON.stringify(imported.refusals ?? imported).slice(0, 600)).toBe(600);
   await expect(page.locator(".work-sign.done")).toHaveAttribute("href", `/explore/${type}`, { timeout: 10_000 });
 
   // The clerk, a level lower and without Build, brings rows in but adds no field: a column the type lacks is left out.

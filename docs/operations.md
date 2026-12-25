@@ -516,9 +516,9 @@ each connector, and every system on Build's Connect.
 | `mssql` | A SQL Server database's tables, read-only | `mssql://USER:PASSWORD@HOST:1433/DATABASE` |
 | `stripe` | Customers, invoices and subscriptions | `sk_test_...` or `rk_test_...`. **Test keys only** |
 | `salesforce` | An org's objects | `https://ORG.my.salesforce.com?access_token=TOKEN` |
-| `hubspot` | Contacts, companies and deals | `https://api.hubapi.com?token=TOKEN` |
+| `hubspot` | Contacts, companies, deals, notes, calls, tasks and meetings, with the fields a firm added itself | `https://api.hubapi.com?token=TOKEN` |
 | `rest` | Any REST API, by the entities its profile lists | `https://HOST?key=KEY` |
-| `files` | CSV, JSON, JSON lines and Parquet in a folder | `/path/to/folder` |
+| `files` | Excel, CSV, JSON, JSON lines and Parquet in a folder, here or in a file store | `/path/to/folder`, or the file store's own login |
 | `lake` | The files and folders of a file store, and what the files say | `https://ENDPOINT/BUCKET[/FOLDER]?key=KEY&secret=SECRET[&region=REGION]`, or an `sftp://` one, below |
 | `mail` | A mailbox, and sends from it | `smtp://USER:PASSWORD@HOST:587?from=ADDRESS&imap=993`, and others in [Mail](#mail) |
 | `webhook` | Nothing: an outside service that actions call | `https://HOST/PATH?auth=bearer&token=TOKEN` |
@@ -529,6 +529,8 @@ each connector, and every system on Build's Connect.
 - **Stripe** tracks `created`. With a restricted key that can't read events, only new records are read between whole
   reads. Amounts are in cents, so a zero-decimal currency like JPY needs its own `sql` in the binding.
 - **Salesforce** tracks `SystemModstamp`, and **HubSpot** `hs_lastmodifieddate`.
+- **HubSpot** lists only what the token may read. A field marked as sensitive isn't read, and tickets, products, quotes,
+  emails and custom objects aren't either.
 - **Retries.** A web API that answers 429 or 5xx is tried up to five times, never more than a minute apart.
 - **Refresh tokens.** When a system rotates one, Sepia seals the new one into the source's login. It can't change a
   login that comes from a variable, so give a login with a refresh token in Connect.
@@ -536,11 +538,20 @@ each connector, and every system on Build's Connect.
 
 ### Files in a folder
 
+The folder is on Sepia's own machine, or in a file store: **Google Sheets** and **Excel in OneDrive** in Connect read a
+folder there, and `files` takes any login of [the file stores](#file-stores). A sheet somebody keeps up to date then
+keeps its records up to date.
+
 Each file is a table, `files.<name>` at the top of the folder and `<folder>.<name>` one folder down. Or a profile,
 `connectors/<source>.yaml` with `type: files`, names each table's file or pattern, such as `exports/*.csv`, with its
 format, delimiter, encoding, key and column types. A column's type is otherwise found from its first 10,000 values, and
 a postcode with a leading zero stays text. Each table also has `_file` and `_file_modified`: a binding that tracks
-`_file_modified` reads only files whose contents changed.
+`_file_modified` reads only files whose contents changed. A row taken out of a file goes at the next sync when the table
+is one file, and at the next whole read when it's several.
+
+In a workbook each visible sheet is a table: `files.<name>` for the only one, or else `files.<name>_<sheet>`. The
+headings are found under a title, and a profile's `sheet` and `header` name them when they aren't. A formula is read as
+the value Excel last worked out, and a time of day as a fraction of a day.
 
 Nothing outside the folder is read: a pattern can't hold `..` or an absolute path, and a link out of it is skipped. An
 error names the file and line, and never quotes a value.
@@ -648,11 +659,15 @@ says how:
 | `smtp://user:password@host:587?from=sender@firm.example` | SMTP with STARTTLS unless `security` says `tls`. Without TLS only to a server on this machine |
 | the same with `&imap=993` | Replies too, over IMAP. `imap_host` is the SMTP server unless it's set, `imap_security` is TLS unless it says `starttls`, and `mailbox` is `INBOX` unless it says another |
 | `jmaps://user:password@mail.firm.example?from=hello@firm.example`, or `jmaps://:API_KEY@...` | JMAP, for a server such as Stalwart |
-| `gmails://`, `m365s://` | Gmail and Microsoft 365, over their own APIs |
+| `gmails://`, `m365s://` | Gmail and Microsoft 365, over their own APIs. Microsoft 365 needs Mail.Read, Mail.Send and, for meetings, Calendars.Read |
 
 - **It only reads.** The worker reads every half minute, and marks, moves and deletes nothing. The first read of an
   app's mailbox goes back 30 days. That mailbox is given in Settings, Channels, Mailbox, or as
   `SEPIA_SOURCE_MAILBOX_DSN`.
+- **What the firm sent** from its own mailbox joins its thread, over JMAP and with Microsoft 365. Mail nobody outside
+  wrote back to isn't kept.
+- **Meetings** come from the same two, from 30 days back to 90 ahead. One marked private, personal or confidential in
+  Outlook is never read. One that's called off, or goes from the calendar, stays in Sepia as called off.
 - **A reply** is matched to the message it answers by In-Reply-To or References only, never by sender or subject. One
   that names nothing Sepia sent is held in Settings for someone who may manage.
 - **A message that may have been sent** but was never confirmed is settled by a person, because mail can't be safely
@@ -826,8 +841,9 @@ test fails with Playwright's "msedge is not found". `E2E_PORT` moves the samples
   `invariants_not_checked`.
 - **The first source** can't be a JSON API or OpenSanctions, which can only join a live model. Connect takes a database
   host by name or IPv4 address, not IPv6.
-- **Files:** the `files` connector reads no Excel or XML, and reads each file whole into memory. SMB shares aren't read.
+- **Files:** the `files` connector reads no XML, `.xls` or hidden sheets, and reads each file whole into memory. SMB shares aren't read.
   SFTP signs in with a password, not a key.
+- **Mail:** what a rule moves out of the inbox isn't read. With Gmail and IMAP, neither is what was sent, nor a calendar.
 - **PDFs:** a scanned PDF or a picture is kept, but its text isn't read. A PDF makes one record, without its line items.
 - **Signatures** are a typed name and an emailed code: a simple electronic signature, with no qualified certificate.
 - **Public pages** have no captcha, and their rate limits are kept in memory, so two servers keep theirs apart. An

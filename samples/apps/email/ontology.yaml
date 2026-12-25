@@ -238,12 +238,13 @@ object_types:
     # Something on a calendar, as the language's standard interface says it, which a calendar store fills.
     implements: [Schedulable]
     title: title
-    key_properties: [starts_at, ends_at, location, calendar]
+    key_properties: [starts_at, ends_at, location, called_off, calendar]
     properties:
       title: { type: string, required: true, search: semantic, meaning: "What the meeting is called, as whoever made it wrote it." }
       starts_at: { type: timestamp, required: true, meaning: "When it starts." }
       ends_at: { type: timestamp, meaning: "When it ends." }
       location: { type: string, meaning: "Where it is: a place, or a link to a call." }
+      called_off: { type: boolean, meaning: "Whether it was called off or taken off the calendar, so it won't happen." }
       calendar: { type: string, search: exact, meaning: "The mailbox whose calendar it's on." }
       organizer: { type: string, search: exact, meaning: "The address of whoever made it." }
       attendees: { type: text, meaning: "Who's invited, each with whether they accepted, as the calendar says." }

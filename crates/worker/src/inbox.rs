@@ -22,9 +22,9 @@
 //!   they are, or, over JMAP, the thread the server put it in. Sepia itself never joins two messages by their subject
 //!   or sender. A message that refers to none of the thread's starts a new one. A reply to Sepia's own still answers
 //!   its decision as above, and joins its thread too.
-//! - Over JMAP, what the firm sent from its own mailbox, outside Sepia, is read from Sent too: it joins its thread as
-//!   the firm's, and if it's the latest, it's their turn. It's never a reply to anything, and it starts a thread only
-//!   when someone outside wrote back in it, so the firm's other mail isn't kept.
+//! - Over JMAP and with Microsoft 365, what the firm sent from its own mailbox, outside Sepia, is read from Sent too:
+//!   it joins its thread as the firm's, and if it's the latest, it's their turn. It's never a reply to anything, and it
+//!   starts a thread only when someone outside wrote back in it, so the firm's other mail isn't kept.
 //! - A thread is linked to whoever wrote, through each of its type's links to a type with an `email`: where exactly one
 //!   record has the sender's address, it's linked, and what that record links to, the thread's other links follow,
 //!   such as a contact's client. Where only the sender's domain matches a record's address or website, it's a
@@ -39,11 +39,12 @@
 //!   domain is made to look like one the firm writes with. A thread with such a message is marked `warned`, where its
 //!   type has that, which its pack can flag for a person.
 //!
-//! **Calendars and address books**. A mail server that keeps them, as the one Sepia runs does, gives its meetings
-//! and cards with its mail. A meeting is filed into the model's type that is the language's `Schedulable` and keeps an
-//! `event_uid`, one record per meeting, linked to whoever comes by their address as a thread is. A card whose address no
-//! record has yet becomes one of the type that thread links to by address, such as CRM's contacts. Each takes the
-//! level of the mailbox it came from, held for that mailbox's readers as its threads are.
+//! **Calendars and address books**. A mail server that keeps them, as the one Sepia runs does, gives its meetings and
+//! cards with its mail, and Microsoft 365 its meetings. A meeting is filed into the model's type that is the language's
+//! `Schedulable` and keeps an `event_uid`, one record per meeting, linked to whoever comes by their address as a thread
+//! is. One that's called off, or goes from its calendar, stays as a record that's gone from its source, and its
+//! `called_off` says so, where its type has that. A card whose address no record has yet becomes one of the type that thread links to by address, such as CRM's
+//! contacts. Each takes the level of the mailbox it came from, held for that mailbox's readers as its threads are.
 
 use crate::source::Connectors;
 use postgres::Client;
@@ -58,6 +59,8 @@ use std::collections::HashSet;
 
 /// How many reads of one inbox a round makes at most, each of up to the connector's own limit of messages.
 const MOST_READS_PER_ROUND: usize = 4;
+/// The most meetings one read of a mail system files.
+const MOST_MEETINGS: usize = 500;
 /// How far back the first read of a mailbox kept as threads goes.
 const THREAD_DAYS: i32 = 30;
 /// Free mail providers, whose domain says nothing about who wrote.
@@ -164,6 +167,12 @@ pub fn read_replies(client: &mut Client, compiled: &Compiled, connectors: &Conne
             if read["off"] == true {
                 found["off"] = json!(true);
                 break;
+            }
+            // A part a mail service wouldn't give, such as its calendar, is said, and what it gave is kept.
+            for part in ["sent_problem", "calendar_problem", "contacts_problem"] {
+                if let Some(said) = read[part].as_str() {
+                    found[part] = json!(said);
+                }
             }
             let kept = keep(client, compiled, &checker, &system, level, thread.as_deref(), &read)?;
             // A server that keeps calendars and address books gives them with its mail.
@@ -522,8 +531,8 @@ fn keep(client: &mut Client, compiled: &Compiled, checker: &Checker<'_>, system:
         }
     }
     // A cursor cut short would point nowhere, so one too long to keep isn't kept, and the next read starts from a day.
-    // A Microsoft 365 delta link is a few hundred characters.
-    let cursor = read["cursor"].as_str().filter(|c| c.len() <= 4000).map(str::to_string);
+    // A Microsoft 365 delta link can be a few thousand characters, and its cursor holds one for each of two folders.
+    let cursor = read["cursor"].as_str().filter(|c| c.len() <= 16_000).map(str::to_string);
     txn.execute(
         "INSERT INTO sepia.mail_inbox (system, validity, last_uid, cursor, read_at, problem) VALUES ($1, $2, $3, $4, now(), NULL)
          ON CONFLICT (system) DO UPDATE SET validity = EXCLUDED.validity, last_uid = EXCLUDED.last_uid, cursor = EXCLUDED.cursor, read_at = now(), problem = NULL",
@@ -600,11 +609,19 @@ fn mail_history(txn: &mut postgres::Transaction<'_>, ty: &str, id: &str, propert
 /// thread, or a new one. Gives the thread's id and whether it's new, or nothing if the message was filed before, or is
 /// the firm's own and in no thread someone outside wrote in (`written_to`).
 fn file(txn: &mut postgres::Transaction<'_>, system: &str, ty: &str, key: &str, message: &Value, written_to: &HashSet<&str>, known: &[String]) -> Result<Option<(String, bool)>, postgres::Error> {
+    let text = |name: &str| message[name].as_str().map(str::to_string);
     let there = txn.query_opt("SELECT 1 FROM sepia.email_messages WHERE system = $1 AND message_key = $2", &[&system, &key])?;
     if there.is_some() {
+        // One Sepia sent, now read back from Sent: the server's thread for it wasn't known until now, and what comes
+        // next in that thread joins this one.
+        if message["own"] == true
+            && let Some(server_thread) = text("thread").filter(|t| !t.is_empty())
+        {
+            let server_thread: String = server_thread.chars().take(200).collect();
+            txn.execute("UPDATE sepia.email_messages SET thread_key = $3 WHERE system = $1 AND message_key = $2 AND thread_key IS NULL", &[&system, &key, &server_thread])?;
+        }
         return Ok(None);
     }
-    let text = |name: &str| message[name].as_str().map(str::to_string);
     let flag = |name: &str| message[name].as_bool().unwrap_or(false);
     let refers_to: Vec<String> = message["refers_to"].as_array().into_iter().flatten().filter_map(|k| k.as_str()).map(|k| k.chars().take(300).collect()).collect();
     let recipients: Vec<String> = message["to"].as_array().into_iter().flatten().filter_map(|k| k.as_str()).map(str::to_string).collect();
@@ -846,10 +863,15 @@ fn link_by_addresses(txn: &mut postgres::Transaction<'_>, compiled: &Compiled, t
     Ok(())
 }
 
+/// A meeting's record id, from the mail system, the mailbox whose calendar it's on and the calendar's own id for it.
+fn meeting_id(system: &str, account: &str, uid: &str) -> String {
+    format!("meet-{}", &format!("{:x}", Sha256::digest(format!("{system}\n{account}\n{uid}").as_bytes()))[..20])
+}
+
 /// Files a mail server's meetings and cards that came with a read of its mail, and says how many of each. `managed`
 /// is whether the server is the one Sepia runs, whose mailboxes give each its level.
 pub(crate) fn file_calendars(client: &mut Client, compiled: &Compiled, system: &str, managed: bool, read: &Value) -> Result<(i64, i64), Box<dyn std::error::Error>> {
-    let (mut meetings, mut cards) = (0i64, 0i64);
+    let (mut meetings, mut cards, mut gone) = (0i64, 0i64, 0i64);
     let mut txn = client.transaction()?;
     let last = "(SELECT COALESCE(max(id), 0) FROM sepia.syncs)";
     // The firm's own addresses, which say nothing about who a meeting is with.
@@ -905,10 +927,12 @@ pub(crate) fn file_calendars(client: &mut Client, compiled: &Compiled, system: &
                 sepia_schema::events::notify(&mut txn, "records", Some(&people))?;
             }
         }
-        for event in read["events"].as_array().into_iter().flatten().take(500) {
+        let says_off = t.properties.get("called_off").is_some_and(|p| p.ty == "boolean");
+        let mut given: HashSet<String> = HashSet::new();
+        for event in read["events"].as_array().into_iter().flatten().take(MOST_MEETINGS) {
             let (Some(uid), Some(starts)) = (event["uid"].as_str(), event["starts_at"].as_str()) else { continue };
             let account = event["account"].as_str().unwrap_or_default().to_lowercase();
-            let id = format!("meet-{}", &format!("{:x}", Sha256::digest(format!("{system}\n{account}\n{uid}").as_bytes()))[..20]);
+            let id = meeting_id(system, &account, uid);
             let attendees: Vec<&Value> = event["attendees"].as_array().into_iter().flatten().take(100).collect();
             let listed = attendees
                 .iter()
@@ -918,7 +942,7 @@ pub(crate) fn file_calendars(client: &mut Client, compiled: &Compiled, system: &
                 })
                 .collect::<Vec<_>>()
                 .join("\n");
-            let addresses: Vec<String> = attendees.iter().filter_map(|a| a["email"].as_str()).map(str::to_lowercase).filter(|a| !own.contains(a)).collect();
+            let addresses: Vec<String> = attendees.iter().filter_map(|a| a["email"].as_str()).map(str::to_lowercase).filter(|a| !own.contains(a) && *a != account).collect();
             let mut values: Vec<(String, Value)> = vec![(title.clone(), json!(event["title"].as_str().unwrap_or("(no title)").chars().take(300).collect::<String>()))];
             for (property, value) in [
                 ("starts_at", json!(starts)),
@@ -928,6 +952,7 @@ pub(crate) fn file_calendars(client: &mut Client, compiled: &Compiled, system: &
                 ("organizer", event["organizer"].clone()),
                 ("attendees", json!(listed)),
                 ("event_uid", json!(uid)),
+                ("called_off", json!(false)),
             ] {
                 if t.properties.contains_key(property) && property != title {
                     values.push((property.to_string(), value));
@@ -940,7 +965,11 @@ pub(crate) fn file_calendars(client: &mut Client, compiled: &Compiled, system: &
                 .enumerate()
                 .map(|(i, (n, _))| {
                     let kind = t.properties.get(n).map(|p| p.ty.as_str()).unwrap_or("string");
-                    let cast = if kind == "timestamp" { "timestamptz" } else { "text" };
+                    let cast = match kind {
+                        "timestamp" => "timestamptz",
+                        "boolean" => "boolean",
+                        _ => "text",
+                    };
                     format!("${}::text::{cast}", i + 2)
                 })
                 .collect();
@@ -960,18 +989,49 @@ pub(crate) fn file_calendars(client: &mut Client, compiled: &Compiled, system: &
                 ),
                 &params,
             )?;
+            if txn.execute(&format!("UPDATE {} SET _source_missing = false WHERE _id = $1 AND _source_missing", table(&ty)), &[&id])? > 0 {
+                mail_history(&mut txn, &ty, &id, "source_missing", Some(json!(true)), Some(json!(false)))?;
+                if says_off {
+                    mail_history(&mut txn, &ty, &id, "called_off", Some(json!(true)), Some(json!(false)))?;
+                }
+            }
+            given.insert(id.clone());
             link_by_addresses(&mut txn, compiled, &ty, &id, &addresses)?;
             if managed && !account.is_empty() {
                 mailbox_floor(&mut txn, &ty, &id, &account)?;
             }
             meetings += 1;
         }
-        if meetings > 0 {
+        // Where a calendar was read whole between two times, a meeting kept from it that starts between them and wasn't
+        // given has been deleted, called off or made private since.
+        let whole = read["events"].as_array().is_some_and(|e| e.len() <= MOST_MEETINGS) && ["starts_at", "event_uid"].iter().all(|p| t.properties.contains_key(*p));
+        for calendar in read["calendars"].as_array().into_iter().flatten().filter(|_| whole) {
+            let (Some(account), Some(from), Some(to)) = (calendar["account"].as_str().map(str::to_lowercase), calendar["from"].as_str(), calendar["to"].as_str()) else { continue };
+            let there = txn.query(
+                &format!("SELECT _id, event_uid FROM {} WHERE NOT _source_missing AND event_uid IS NOT NULL AND starts_at >= $1::text::timestamptz AND starts_at < $2::text::timestamptz", table(&ty)),
+                &[&from, &to],
+            )?;
+            for row in there {
+                let (id, uid): (String, String) = (row.get(0), row.get(1));
+                // Its id says which system's calendar and whose it's from.
+                if given.contains(&id) || id != meeting_id(system, &account, &uid) {
+                    continue;
+                }
+                let off = if says_off { ", called_off = true" } else { "" };
+                txn.execute(&format!("UPDATE {} SET _source_missing = true{off}, _last_change = {last} WHERE _id = $1", table(&ty)), &[&id])?;
+                mail_history(&mut txn, &ty, &id, "source_missing", Some(json!(false)), Some(json!(true)))?;
+                if says_off {
+                    mail_history(&mut txn, &ty, &id, "called_off", Some(json!(false)), Some(json!(true)))?;
+                }
+                gone += 1;
+            }
+        }
+        if meetings + gone > 0 {
             sepia_schema::events::notify(&mut txn, "records", Some(&ty))?;
         }
     }
     // Each takes the level its links and its mailbox give it in the same step, so a person's own is never listed.
-    if meetings + cards > 0 {
+    if meetings + cards + gone > 0 {
         sepia_schema::apply_levels(&mut txn, &compiled.ontology, None)?;
     }
     txn.commit()?;

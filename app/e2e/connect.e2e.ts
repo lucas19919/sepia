@@ -37,7 +37,7 @@ test("the board connects a system with a login that's sealed and never shown aga
   const tabs = page.getByRole("navigation", { name: "Build" });
   await expect(tabs.getByRole("link")).toHaveText([/^Sources/, /^Uploads/, /^Systems/, /^Ontology/, /^Apps/, /^Agents/, /^Studio/, /^External tools/]);
   await expect(tabs.locator('[aria-current="page"]')).toHaveAttribute("data-tab", "data");
-  for (const live of ["postgres", "mysql", "sqlserver", "stripe", "salesforce", "hubspot", "files", "rest", "opensanctions", "s3", "webdav", "sftp", "google_drive", "onedrive", "mailbox", "gmail", "m365", "webhook"]) await expect(board.locator(`[data-tile="${live}"]`)).toHaveAttribute("data-state", "live");
+  for (const live of ["postgres", "mysql", "sqlserver", "stripe", "salesforce", "hubspot", "files", "rest", "opensanctions", "s3", "webdav", "sftp", "google_drive", "onedrive", "sheets", "excel", "mailbox", "gmail", "m365", "webhook"]) await expect(board.locator(`[data-tile="${live}"]`)).toHaveAttribute("data-state", "live");
   // Chat channels and SSO sign-in are Settings', so they have no tiles here.
   for (const gone of ["slack", "teams", "discord", "email", "workos", "okta", "entra"]) await expect(page.locator(`[data-tile="${gone}"]`)).toHaveCount(0);
   await expect(page.getByRole("group", { name: "Kinds of system" }).getByRole("button")).toHaveText(["All", "CRM", "Billing", "Finance", "ERP", "Warehouses", "Databases", "Files", "Mail", "Services", "Backups"]);
@@ -155,6 +155,23 @@ test("the board connects a system with a login that's sealed and never shown aga
     await page.screenshot({ path: `${shots}/connect-hubspot-${info.project.name}.png` });
   }
   await page.keyboard.press("Escape");
+  // Google Sheets and Excel in OneDrive ask for the folder their files are in, and nothing is checked until it's given.
+  for (const [tile, asked] of [["sheets", ["Folder ID"]], ["excel", ["Folder", "Drive ID"]]] as const) {
+    await board.locator(`[data-tile="${tile}"]`).click();
+    const kept = page.locator(`[data-sheet="${tile}"]`);
+    for (const field of [...asked, "Access token"]) await expect(kept.getByLabel(field, { exact: false }).first()).toBeVisible();
+    await kept.getByLabel("Access token", { exact: true }).fill("sheet-e2e-never-shown");
+    await expect(kept.getByRole("button", { name: "Check" })).toBeDisabled();
+    await kept.getByLabel(asked[0], { exact: true }).fill("prices");
+    await expect(kept.getByRole("button", { name: "Check" })).toBeEnabled();
+    if (shots) {
+      await settled();
+      await page.screenshot({ path: `${shots}/connect-${tile}-${info.project.name}.png` });
+    }
+    expect(await page.locator("body").innerText()).not.toContain("e2e-never-shown");
+    await page.keyboard.press("Escape");
+    await expect(page).toHaveURL(/\/build\/data$/);
+  }
   for (const db of ["mysql", "sqlserver"]) {
     await board.locator(`[data-tile="${db}"]`).click();
     const sheet = page.locator(`[data-sheet="${db}"]`);

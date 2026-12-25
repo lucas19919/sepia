@@ -801,8 +801,9 @@ it; the engine only reads it:
   Sepia's screens, counts as their approval and goes after its window, so a person's own reply from their personal
   mailbox needs nobody else. A model's draft waits for a person's approval, then its window, in which `stop_run` stops
   it. Every other approved run still goes ahead at once.
-- **Calendars and address books**: a JMAP server's events become the pack's `Schedulable` type (Email's
-  `Meeting`), linked by attendee address and held as their mailbox is, and a card from a shared address book nobody
+- **Calendars and address books**: a JMAP server's or Microsoft 365's events become the pack's `Schedulable` type (Email's
+  `Meeting`), linked by attendee address and held as their mailbox is. One that's called off says so in `called_off`.
+  A card from a shared JMAP address book nobody
   has a record of becomes a contact. A held address book's cards aren't filed: a contact held from everyone else
   would be in nobody's list and would hold every thread linked to it.
 

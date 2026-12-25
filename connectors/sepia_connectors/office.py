@@ -1,4 +1,4 @@
-"""Reads the text of Word, PowerPoint and Excel files, for `documents`.
+"""Reads the text of Word, PowerPoint and Excel files, for `documents`, and Excel's sheets as tables, for `files`.
 
 Each is a zip of XML parts, read here with `lxml` and nothing else. What comes back is the file's pages as text:
 
@@ -6,6 +6,9 @@ Each is a zip of XML parts, read here with `lxml` and nothing else. What comes b
   or the whole file where it marks none.
 - **PowerPoint:** a page for each slide, in the order they're shown, with its speaker's notes.
 - **Excel:** a page for each sheet, with a line for each row.
+
+As a table (`sheets_of`), a sheet is its headings and the rows under them, each cell as text: a date as YYYY-MM-DD and a
+number with all its digits, whatever Excel shows.
 
 A heading comes out as Markdown's `#`, so a passage is cut at it and says which section it's in. A table's row is one
 line, its cells split by ` | `, so what stands beside a number stays beside it.
@@ -18,7 +21,9 @@ from __future__ import annotations
 
 import io
 import posixpath
+import re
 import zipfile
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 
 from .base import OwnError
@@ -28,6 +33,14 @@ MOST_PART = 50 * 1024 * 1024
 MOST_ALL = 150 * 1024 * 1024
 # The most characters read of one file. A spreadsheet can hold far more than anyone would search as text.
 MOST_CHARS = 4_000_000
+# The most columns a sheet is read across, the most rows a merged cell is written on, and how far down a sheet its
+# headings are looked for.
+MOST_COLUMNS = 500
+MOST_MERGED = 10_000
+HEADING_ROWS = 100
+# A cell that holds a figure or a date rather than words, and a range such as `A3:F20`.
+_FIGURE = re.compile(r"[-+]?[0-9][0-9.,]*%?|[0-9]{4}-[0-9]{2}-[0-9]{2}.*|true|false")
+_RANGE = re.compile(r"([A-Z]{1,3})([0-9]{1,7})(?::([A-Z]{1,3})([0-9]{1,7}))?")
 
 _W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
 _A = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
@@ -350,9 +363,13 @@ def _column(ref: str) -> int:
     return n - 1
 
 
-def _excel(parts: _Parts) -> list[str]:
+def _workbook(parts: _Parts):
+    """Each visible sheet, one at a time: its name, its part, and its rows as `(number, cells)`, each cell as text under
+    its own column. A row with no cells isn't in the file, so its number is skipped."""
     main = _MAIN["xlsx"]
     root, related = parts.xml(main), parts.related(main)
+    if root is None:
+        return
     shared_root = parts.xml(next((path for kind, path in related.values() if kind == "sharedStrings"), "xl/sharedStrings.xml"))
     # A string's own runs, without the reading marks some languages add.
     words = lambda item: "".join(t.text or "" for t in item.iter(f"{_S}t") if next(t.iterancestors(f"{_S}rPh"), None) is None)  # noqa: E731
@@ -361,14 +378,11 @@ def _excel(parts: _Parts) -> list[str]:
     book = root.find(f"{_S}workbookPr")
     # A workbook from an old Mac counts its days from 1904.
     since = datetime(1904, 1, 1) if book is not None and book.get("date1904") in ("1", "true") else datetime(1899, 12, 30)
-    pages, left = [], MOST_CHARS
-    for sheet in root.iter(f"{_S}sheet"):
-        kind, path = related.get(sheet.get(f"{_R}id", ""), ("", ""))
-        found = parts.xml(path) if kind == "worksheet" and sheet.get("state", "visible") == "visible" else None
-        if found is None:
-            continue
-        lines = [f"# {sheet.get('name', '')}"]
+
+    def rows_of(found):
+        number = 0
         for row in found.iter(f"{_S}row"):
+            number = int(row.get("r")) if row.get("r", "").isdigit() else number + 1
             cells: list[str] = []
             for cell in row.iter(f"{_S}c"):
                 kind, value = cell.get("t", "n"), cell.find(f"{_S}v")
@@ -388,9 +402,23 @@ def _excel(parts: _Parts) -> list[str]:
                     text = raw
                 at = _column(cell.get("r", ""))
                 # Cells with nothing in them aren't in the file. A gap is kept, so a value stays under its heading.
-                if len(cells) < at < 500:
+                if len(cells) < at < MOST_COLUMNS:
                     cells += [""] * (at - len(cells))
                 cells.append(text)
+            yield number, cells
+
+    for sheet in root.iter(f"{_S}sheet"):
+        kind, path = related.get(sheet.get(f"{_R}id", ""), ("", ""))
+        found = parts.xml(path) if kind == "worksheet" and sheet.get("state", "visible") == "visible" else None
+        if found is not None:
+            yield sheet.get("name", ""), path, found, rows_of(found)
+
+
+def _excel(parts: _Parts) -> list[str]:
+    pages, left = [], MOST_CHARS
+    for name, _, _, rows in _workbook(parts):
+        lines = [f"# {name}"]
+        for _, cells in rows:
             if line := _row(cells):
                 lines.append(line)
                 left -= len(line)
@@ -401,3 +429,110 @@ def _excel(parts: _Parts) -> list[str]:
         if left < 0:
             break
     return pages
+
+
+# A sheet as a table
+
+
+@dataclass
+class Sheet:
+    """A sheet's table: its headings, its rows as text, one value a heading, and the row of the sheet each is on."""
+
+    name: str
+    columns: list[str]
+    rows: list[list[str]]
+    places: list[int]
+
+
+def _span(ref: str) -> tuple[int, int, int, int] | None:
+    """A range such as `A3:F20`: its first column and row, and its last."""
+    match = _RANGE.fullmatch(ref or "")
+    if not match:
+        return None
+    left, top, right, bottom = match.groups()
+    return _column(left), int(top), _column(right or left), int(bottom or top)
+
+
+def _table_on(parts: _Parts, path: str) -> tuple[int, int, int, int] | None:
+    """The range a sheet was given as a table in Excel, without its totals row: the first, if it has several."""
+    spans = []
+    for kind, part in parts.related(path).values():
+        root = parts.xml(part) if kind == "table" else None
+        span = _span(root.get("ref", "")) if root is not None and root.get("headerRowCount", "1") != "0" else None
+        if span:
+            totals = root.get("totalsRowCount", "0")
+            left, top, right, bottom = span
+            spans.append((left, top, right, bottom - (int(totals) if totals.isdigit() else 0)))
+    return min(spans, key=lambda s: (s[1], s[0])) if spans else None
+
+
+def _heading_row(rows: list[tuple[int, list[str]]]) -> int:
+    """Which row names the columns: the first that fills more than half of the widest row and is mostly words. What's
+    above it, such as a title or who the list is from, isn't part of the table. With no such row, the first."""
+    filled = lambda cells: [c for c in cells if c.strip()]  # noqa: E731
+    seen = rows[:HEADING_ROWS]
+    widest = max((len(filled(cells)) for _, cells in seen), default=0)
+    for n, (_, cells) in enumerate(seen):
+        named = filled(cells)
+        if len(named) * 2 > widest and sum(not _FIGURE.fullmatch(c.strip()) for c in named) * 2 >= len(named):
+            return n
+    return 0
+
+
+def sheets_of(data: bytes, only: str | None = None, heading: int | None = None) -> list[Sheet]:
+    """Each visible sheet that holds a table, in order. A sheet with a table made in Excel is read as that table, without
+    its totals row. Otherwise its headings are found, or are on the row `heading`. A cell merged over several rows is
+    on each of them. With `only`, just that sheet."""
+    parts, out = _Parts(data), []
+    if _MAIN["xlsx"] not in parts.names:
+        raise OfficeError("the file isn't an Excel workbook")
+    for name, path, found, all_rows in _workbook(parts):
+        if only is not None and name != only:
+            continue
+        rows = [(n, cells) for n, cells in all_rows if any(c.strip() for c in cells)]
+        by_number = dict(rows)
+        for merge in found.iter(f"{_S}mergeCell"):
+            span = _span(merge.get("ref", ""))
+            if not span or span[3] == span[1]:
+                continue
+            left, top, _, bottom = span
+            value = by_number.get(top, [])[left:left + 1]
+            for n in range(top + 1, min(bottom, top + MOST_MERGED) + 1) if value and value[0] else ():
+                if n in by_number:
+                    cells = by_number[n]
+                    cells += [""] * (left + 1 - len(cells))
+                    cells[left] = cells[left] or value[0]
+        table = _table_on(parts, path) if heading is None else None
+        if table:
+            left, top, right, bottom = table
+            rows = [(n, cells[left:right + 1]) for n, cells in rows if top <= n <= bottom]
+            at = 0
+        elif heading is not None:
+            at = next((i for i, (n, _) in enumerate(rows) if n == heading), len(rows))
+        else:
+            at = _heading_row(rows)
+        if at >= len(rows):
+            continue
+        headings, body = rows[at][1], [r for r in rows[at + 1:] if any(c.strip() for c in r[1])]
+        width = max(len(headings), max((len(cells) for _, cells in body), default=0))
+        # A column nobody named and nobody filled isn't one.
+        used = [i for i in range(width) if (i < len(headings) and headings[i].strip()) or any(i < len(cells) and cells[i].strip() for _, cells in body)]
+        columns = unique_names([headings[i] if i < len(headings) else "" for i in used], used)
+        filled = [[cells[i] if i < len(cells) else "" for i in used] for _, cells in body]
+        if columns:
+            out.append(Sheet(name, columns, filled, [n for n, _ in body]))
+    return out
+
+
+def unique_names(headings: list[str], places: list[int] | None = None) -> list[str]:
+    """A name for each column: its heading on one line, `column_3` for one with none, and a number after one that's
+    there twice."""
+    names, seen = [], set()
+    for i, raw in enumerate(headings):
+        place = (places[i] if places else i) + 1
+        name = " ".join(raw.split()) or f"column_{place}"
+        while name in seen:
+            name = f"{name}_{place}"
+        seen.add(name)
+        names.append(name)
+    return names

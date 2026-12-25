@@ -352,6 +352,9 @@ class MeetingsAndContacts(FakeServer, unittest.TestCase):
         self.assertNotIn("calendar_problem", read)
         events = {e["uid"]: e for e in read["events"]}
         self.assertEqual(sorted(events), ["kickoff-1", "review-2"], "only the window, and nothing cancelled")
+        # Which days of whose calendar were read whole, so a meeting that's gone from them is known to be.
+        self.assertEqual([c["account"] for c in read["calendars"]], ["info@agency.example", "anna@agency.example"])
+        self.assertTrue(all(c["from"] < e["starts_at"] < c["to"] for c in read["calendars"] for e in read["events"]), read["calendars"])
         self.assertEqual(events["kickoff-1"], {
             "uid": "kickoff-1", "account": "info@agency.example", "title": "Kickoff",
             "starts_at": _z(berlin_utc), "ends_at": _z(berlin_utc + timedelta(minutes=90)),

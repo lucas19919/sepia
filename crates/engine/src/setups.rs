@@ -1031,7 +1031,7 @@ pub(crate) fn check_mailbox_fields(preset: Option<&str>, fields: &Value) -> Resu
     }
     if preset == Some("m365") {
         let (address, _) = email_parts(fields)?;
-        let token = typed(fields, "token", "Access token")?.ok_or_else(|| no("missing_field", "Give the Microsoft 365 access token.", "Paste an OAuth access token with Mail.Read and Mail.Send permissions."))?;
+        let token = typed(fields, "token", "Access token")?.ok_or_else(|| no("missing_field", "Give the Microsoft 365 access token.", "Paste an OAuth access token with the Mail.Read, Mail.Send and Calendars.Read permissions."))?;
         let api = api_base(fields, "api_url", "https://graph.microsoft.com", &[".microsoft.com"])?;
         let resp = call("GET", &format!("{api}/v1.0/me"), &[("Authorization", format!("Bearer {token}"))], None, "Microsoft 365")?;
         if resp.status == 401 || resp.status == 403 {

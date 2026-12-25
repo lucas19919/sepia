@@ -334,8 +334,9 @@ pub fn compose(connector: &str, preset: Option<&str>, login: &Value) -> Result<S
             let port = if port == 22 { String::new() } else { format!(":{port}") };
             Ok(format!("sftp://{host}{port}/{path}?user={}&password={}&host_key={}", encoded(user), encoded(password), encoded(key)))
         }
-        // Google Drive, host-pinned to googleapis.com (or local fake when allowed).
-        ("lake", Some("google_drive")) => {
+        // Google Drive, host-pinned to googleapis.com (or local fake when allowed). Its sheets are read as tables only
+        // from a folder somebody named.
+        ("lake" | "files", Some("google_drive")) => {
             let given_addr = login["address"].as_str().map(str::trim).filter(|s| !s.is_empty());
             let base = match given_addr {
                 Some(raw) => address_with_path(raw, "Address", Some(&GOOGLE_API_HOSTS))?,
@@ -346,7 +347,11 @@ pub fn compose(connector: &str, preset: Option<&str>, login: &Value) -> Result<S
                 return Err(no("bad_field", "Access token holds characters a token can't.", "Paste the token whole, with no spaces."));
             }
             let mut dsn = format!("{base}?backend=google_drive&access_token={}", encoded(token));
-            if let Some(folder) = login["folder"].as_str().map(str::trim).filter(|s| !s.is_empty()) {
+            let folder = login["folder"].as_str().map(str::trim).unwrap_or("");
+            if folder.is_empty() && connector == "files" {
+                return Err(no("missing_field", "Fill in Folder ID.", "Give the ID of the folder the sheets are in: the last part of its address in Google Drive."));
+            }
+            if !folder.is_empty() {
                 if folder.chars().any(|c| c.is_whitespace() || c.is_control() || c == '/' || c == '\\') {
                     return Err(no("bad_field", "Folder ID holds characters an ID can't.", "Give a Google Drive folder ID, or leave it empty for all files."));
                 }
@@ -355,7 +360,7 @@ pub fn compose(connector: &str, preset: Option<&str>, login: &Value) -> Result<S
             Ok(dsn)
         }
         // OneDrive / SharePoint via Microsoft Graph, host-pinned to microsoft.com (or local fake when allowed).
-        ("lake", Some("onedrive")) => {
+        ("lake" | "files", Some("onedrive")) => {
             let given_addr = login["address"].as_str().map(str::trim).filter(|s| !s.is_empty());
             let base = match given_addr {
                 Some(raw) => address_with_path(raw, "Address", Some(&MS_GRAPH_HOSTS))?,
@@ -372,9 +377,12 @@ pub fn compose(connector: &str, preset: Option<&str>, login: &Value) -> Result<S
                 }
                 dsn.push_str(&format!("&drive_id={}", encoded(drive_id)));
             }
-            let folder = login["folder"].as_str().map(|p| p.trim_matches('/')).unwrap_or("");
+            let folder = login["folder"].as_str().map(|p| p.trim().trim_matches('/')).unwrap_or("");
             if folder.split('/').any(|part| part == "." || part == "..") || folder.contains('\\') || folder.chars().any(char::is_control) {
                 return Err(no("bad_field", "Folder isn't a valid folder path.", "Give a path such as Clients/Active, or leave it empty for the whole drive."));
+            }
+            if folder.is_empty() && connector == "files" {
+                return Err(no("missing_field", "Fill in Folder.", "Give the folder the workbooks are in, such as Lists/Prices."));
             }
             if !folder.is_empty() {
                 dsn.push_str(&format!("&folder={}", encoded(folder)));
@@ -740,6 +748,12 @@ mod tests {
             assert!(!refused.to_string().contains("hunter2"), "{refused}");
         }
         assert_eq!(onedrive, "https://graph.microsoft.com/v1.0?backend=onedrive&access_token=eyJ.abc&folder=Clients%2FAcme");
+        // Sheets in a drive are read from the same place with the same login, and only from a folder that's named.
+        assert_eq!(compose("files", Some("onedrive"), &json!({ "token": "eyJ.abc", "folder": "Clients/Acme" })).unwrap(), onedrive);
+        assert_eq!(compose("files", Some("google_drive"), &json!({ "token": "ya29.abc", "folder": "1FolderId" })).unwrap(), gdrive);
+        for preset in ["onedrive", "google_drive"] {
+            assert_eq!(compose("files", Some(preset), &json!({ "token": "hunter2", "folder": " " })).unwrap_err()["error"], "missing_field");
+        }
         let hubspot = compose("hubspot", None, &json!({ "token": "pat-na1-abc_1" })).unwrap();
         assert_eq!(hubspot, "https://api.hubapi.com?token=pat-na1-abc_1");
         assert_eq!(compose("hubspot", None, &json!({ "address": "api.hubapi.com", "token": "pat" })).unwrap(), "https://api.hubapi.com?token=pat");
@@ -766,6 +780,8 @@ mod tests {
             compose("lake", Some("google_drive"), &json!({ "address": "https://evil.example/drive/v3", "token": "hunter2" })),
             compose("lake", Some("onedrive"), &json!({ "address": "https://evil.example/v1.0", "token": "hunter2" })),
             compose("lake", Some("onedrive"), &json!({ "token": "hunter2", "folder": "../x" })),
+            compose("files", Some("onedrive"), &json!({ "address": "https://evil.example/v1.0", "token": "hunter2", "folder": "x" })),
+            compose("files", Some("google_drive"), &json!({ "address": "https://evil.example/drive/v3", "token": "hunter2", "folder": "x" })),
             compose("hubspot", None, &json!({ "address": "https://evil.example", "token": "hunter2" })),
             compose("hubspot", None, &json!({ "address": "https://app.hubapi.com", "token": "hunter2" })),
             compose("hubspot", None, &json!({ "address": "https://api.hubapi.com.evil.example", "token": "hunter2" })),
