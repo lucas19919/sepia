@@ -10,7 +10,7 @@
 #     sh scripts/test.sh full --all                 # everything, whatever changed
 #     sh scripts/test.sh full --dry-run             # says what `full` would run, and runs nothing
 #
-# `full` runs what the branch's changes since main touch. Only docs or design: nothing. Only some test suites: those
+# `full` runs what the branch's changes since staging touch. Only docs or design: nothing. Only some test suites: those
 # suites. Anything else, such as `app/`, `crates/`, `connectors/`, `samples/`, `tests/fakes/` or a script: everything,
 # which is the whole workspace's tests, the app's unit tests and build, and then the browser tests on all four samples.
 # It says what it skipped and why. A suite that fails doesn't stop the rest: every test binary, the app's tests and the
@@ -220,9 +220,9 @@ free_lock() {
   fi
 }
 
-# What the branch changed since it left main, committed or not: one path a line.
+# What the branch changed since it left staging, committed or not: one path a line. Without a staging branch, since main.
 changed_files() {
-  base=$(git merge-base HEAD origin/main 2> /dev/null || git merge-base HEAD main)
+  base=$(git merge-base HEAD origin/staging 2> /dev/null || git merge-base HEAD origin/main 2> /dev/null || git merge-base HEAD main)
   { git diff --name-only "$base"; git ls-files --others --exclude-standard; } | sort -u
 }
 
@@ -312,9 +312,9 @@ full() {
     # shellcheck disable=SC2086
     quick $suites
   elif [ -n "$changed" ]; then
-    echo "Only docs and design changed since main, so there's nothing to test. \`full --all\` runs everything anyway."
+    echo "Only docs and design changed since staging, so there's nothing to test. \`full --all\` runs everything anyway."
   else
-    echo "Nothing changed since main, so there's nothing to test. \`full --all\` runs everything anyway."
+    echo "Nothing changed since staging, so there's nothing to test. \`full --all\` runs everything anyway."
   fi
   echo "The full run took $(( $(date +%s) - started ))s."
 }

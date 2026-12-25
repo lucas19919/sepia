@@ -168,7 +168,20 @@ and pushes to `ghcr.io/lucas19919/sepia`:
 | `VERSION` and `latest` | The server's image, `deploy/prod/Dockerfile`, for Intel and AMD |
 | `VERSION-quickstart` and `latest-quickstart` | The one `docker compose up` runs, for Intel, AMD and ARM |
 
-A version with a pre-release part doesn't move `latest`. To run the server's image instead of building it, set `image:`
+A version with a pre-release part doesn't move `latest`.
+
+To make a release:
+
+1. On `staging`, run `sh scripts/test.sh full --all`. GitHub's own checks leave out the tests that need the databases, and
+   the browser tests.
+2. To try the images first, run the workflow by hand on `staging` with a version such as `v0.4.0-rc.1`.
+3. Open a pull request from `staging` into `main`, and merge it with a merge commit, never squashed, so the two branches
+   keep the same history.
+4. Tag `main` with the version, such as `v0.4.0`.
+
+A fix that can't wait goes from a branch of `main` into `main`, is released, and then `main` is merged into `staging`.
+
+To run the server's image instead of building it, set `image:`
 in `deploy/prod/docker-compose.yml` and drop `--build`. None has SQL Server's driver, which is Microsoft's: for that,
 build the server's image with `SEPIA_SQLSERVER_ODBC=1`.
 
@@ -755,7 +768,7 @@ until it's published or abandoned. So anyone with the store's login can read wha
 sh scripts/test.sh quick guard::                 # one suite, named after its file: crates/http/tests/guard.rs
 sh scripts/test.sh quick guard::a_viewer sync::  # a single test, and a worker suite, in one go
 sh scripts/test.sh e2e unseen                    # the browser tests on one sample
-sh scripts/test.sh full                          # what the branch's changes since main need
+sh scripts/test.sh full                          # what the branch's changes since staging need
 sh scripts/test.sh full --all                    # everything, whatever changed
 sh scripts/test.sh full --dry-run                # what `full` would run, and why, running nothing
 ```
