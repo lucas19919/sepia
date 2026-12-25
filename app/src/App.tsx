@@ -46,6 +46,7 @@ const StudioPage = lazy(() => import("./pages/Studio").then((m) => ({ default: m
 const AppsPage = lazy(() => import("./pages/Apps").then((m) => ({ default: m.AppsPage })));
 const AppPlace = lazy(() => import("./pages/AppPlace").then((m) => ({ default: m.AppPlace })));
 const Setup = lazy(() => import("./pages/Setup").then((m) => ({ default: m.Setup })));
+const SignedIn = lazy(() => import("./pages/SignedIn").then((m) => ({ default: m.SignedIn })));
 
 /** What shows while a screen's chunk loads. */
 function Loading() {
@@ -364,6 +365,8 @@ export function App() {
     clearLoadCache();
     setSignedOut(true);
   };
+  // A tab that setup opened to sign in to a system, back from there.
+  if (path === "/signed-in") return <Suspense fallback={<Loading />}><SignedIn /></Suspense>;
   // A new install's first admin sees only the setup frame, with no rail or search, until they finish or skip.
   // After a skip, Home's popup brings them back to it at /setup. Nobody else is ever told of setup.
   const here = `${round} ${current.id} ${path === "/setup"}`;

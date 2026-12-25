@@ -23,6 +23,8 @@
 # unseen's, from the purchasing desk's own address. It has the fake Slack on 8799 and the fake model on 8800, as an
 # endpoint no job uses, for the test of an agent asking a person and the answer coming back.
 #
+# unseen signs in to a stand-in for Google, `tests/fakes/accounts.py`, whose drive holds one folder of prices.
+#
 # unseen sends its payment reminders and digests to the fake mail server, `tests/fakes/mail.py`, on 8796 for SMTP,
 # 8797 for what it took (GET /_sent) and for putting replies in its inbox (POST /_receive), and 8798 for IMAP, so no
 # mail leaves this machine. Its outbox runs beside its server, and reads the replies back every half minute.
@@ -85,6 +87,14 @@ taken_ports() {
       if [ -n "$held" ]; then echo "  $p: $(echo "$held" | sed -n 's/.*users:(("\([^"]*\)",pid=\([0-9]*\).*/\1 (process \2)/p')"; fi
     done
   fi
+}
+
+# Google's stand-in, which prints its ports first and runs while its stdin stays open.
+google_start() {
+  rm -f data/e2e/accounts.json
+  (while true; do sleep 3600; done) | $PY tests/fakes/accounts.py > data/e2e/accounts.json &
+  while [ ! -s data/e2e/accounts.json ]; do sleep 1; done
+  google=$($PY -c "import json; print(json.load(open('data/e2e/accounts.json'))['gdrive'])")
 }
 
 # Every port the samples and their fakes listen on must be free, or the tests would sign in against whatever holds it.
@@ -210,12 +220,21 @@ for sample in unseen maritime; do
       $ENGINE mail setup "$served_model" --system mail --app-url "http://127.0.0.1:$port" --digest-hour 0 --store "$store" > /dev/null
       $WORKER outbox "$served_model" --store "$store" --python "$PY" > /dev/null &
     fi
+    # Google's app is set for unseen alone, so elsewhere its tiles still take a pasted token.
+    unset SEPIA_KEY_GOOGLE_CLIENT_ID SEPIA_KEY_GOOGLE_CLIENT_SECRET SEPIA_GOOGLE_LOGIN_URL
+    if [ "$sample" = unseen ]; then
+      google_start
+      # At localhost, which a browser takes for another site than 127.0.0.1, as Google is.
+      export SEPIA_KEY_GOOGLE_CLIENT_ID=gd-client SEPIA_KEY_GOOGLE_CLIENT_SECRET=gd-client-secret SEPIA_GOOGLE_LOGIN_URL="http://localhost:$google"
+    fi
     # Each sample's SQL server for BI tools on its own port, a thousand past its web server's, so they don't meet on 5433.
     SEPIA_STORE="$store" $ENGINE http "$served_model" --port "$port" --sql-port $((port + 1000)) &
     echo "$sample on http://127.0.0.1:$port"
   fi
   port=$((port + 1))
 done
+
+unset SEPIA_KEY_GOOGLE_CLIENT_ID SEPIA_KEY_GOOGLE_CLIENT_SECRET SEPIA_GOOGLE_LOGIN_URL
 
 # AdventureWorks, restored into a database of its own on the sample ERP, so the one the worker's tests copy isn't
 # touched. With E2E_PORT it's named after it, as the stores are, so two checkouts' browser tests can run at once.

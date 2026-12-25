@@ -8,34 +8,21 @@
 //!
 //! Giving, checking or replacing a login is for whoever may add a source: they may manage and have Build.
 //!
-//! Signing in with the system is Salesforce's OAuth web-server flow, with PKCE, when its connected app is set where
-//! Sepia runs (`SEPIA_KEY_SALESFORCE_CLIENT_ID` and `SEPIA_KEY_SALESFORCE_CLIENT_SECRET`). The code and the token only
-//! go to Salesforce's own hosts. Without the app, the sheet takes a pasted token instead.
+//! Signing in with Salesforce, Google or Microsoft themselves is `crate::signing_in`, which seals what they give here.
 
 use crate::manager::{self, Worker};
 use crate::{Actor, Engine};
 use sepia_gateway::sealed::{self, Key};
 use serde_json::{Value, json};
-use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 
-/// The variables that hold Salesforce's connected app, for signing in with Salesforce.
-pub const SALESFORCE_CLIENT_ID: &str = "SEPIA_KEY_SALESFORCE_CLIENT_ID";
-pub const SALESFORCE_CLIENT_SECRET: &str = "SEPIA_KEY_SALESFORCE_CLIENT_SECRET";
-/// Where Salesforce signs people in, if not `https://login.salesforce.com`: a sandbox's `https://test.salesforce.com`,
-/// or a My Domain.
-pub const SALESFORCE_LOGIN: &str = "SEPIA_SALESFORCE_LOGIN_URL";
 /// The folder a files source chosen in the browser has to be inside. Without it, a folder only comes from the variable.
 pub const FILES_ROOT: &str = "SEPIA_FILES_ROOT";
-
-/// How long a sign-in with a system can take, from start to finish.
-const MINUTES_TO_FINISH: i32 = 10;
 
 /// The most characters a typed field may hold.
 const LONGEST_FIELD: usize = 2000;
 
-fn no(code: &str, message: impl Into<String>, fix: impl Into<String>) -> Value {
+pub(crate) fn no(code: &str, message: impl Into<String>, fix: impl Into<String>) -> Value {
     json!({ "error": code, "message": message.into(), "fix": fix.into() })
 }
 
@@ -66,9 +53,10 @@ pub fn line(client: &mut postgres::Client, name: &str) -> Value {
     json!({ "env": crate::sources::dsn_env(name), "set": from.is_some(), "sealed": sealed, "from": from, "how": how })
 }
 
-/// What Connect can offer here: sealing logins, signing in with Salesforce, choosing a folder.
+/// What Connect can offer here: sealing logins, and choosing a folder. Which systems sign people in themselves is on
+/// each system's own entry (`crate::signing_in::offered`).
 pub fn offered() -> Value {
-    json!({ "sealing": Key::is_set(), "salesforce": salesforce_app().is_some(), "files": files_root().is_some() })
+    json!({ "sealing": Key::is_set(), "files": files_root().is_some() })
 }
 
 /// What goes on the record of a step with a login: which source and connector, never a field of the login.
@@ -84,7 +72,7 @@ pub fn on_record(body: &Value) -> Value {
 }
 
 /// Percent-encodes everything but what an address keeps as it is.
-fn encoded(text: &str) -> String {
+pub(crate) fn encoded(text: &str) -> String {
     text.bytes()
         .map(|b| match b {
             b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' => (b as char).to_string(),
@@ -107,7 +95,7 @@ fn field<'v>(login: &'v Value, name: &str, label: &str) -> Result<&'v str, Value
 
 /// A system's address as a connector takes it, `scheme://host[:port]`: https, or http only to this machine when the
 /// operator allows local services. `hosts` limits it to a vendor's own, by suffix.
-fn address(text: &str, label: &str, hosts: Option<&[&str]>) -> Result<String, Value> {
+pub(crate) fn address(text: &str, label: &str, hosts: Option<&[&str]>) -> Result<String, Value> {
     let text = if text.contains("://") { text.to_string() } else { format!("https://{text}") };
     let Some(parsed) = sepia_gateway::hosts::parse(&text) else {
         return Err(no("bad_address", format!("{label} isn't an address Sepia can use."), format!("Give {label} as https://host, with no name or password in it.")));
@@ -126,8 +114,6 @@ fn address(text: &str, label: &str, hosts: Option<&[&str]>) -> Result<String, Va
     Ok(format!("{}://{}{port}", if parsed.https { "https" } else { "http" }, parsed.host))
 }
 
-/// Salesforce's own hosts, which a Salesforce login and code may go to.
-const SALESFORCE_HOSTS: [&str; 1] = [".salesforce.com"];
 const GOOGLE_API_HOSTS: [&str; 1] = [".googleapis.com"];
 const MS_GRAPH_HOSTS: [&str; 1] = [".microsoft.com"];
 
@@ -235,7 +221,7 @@ pub fn compose(connector: &str, preset: Option<&str>, login: &Value) -> Result<S
             Ok(key.to_string())
         }
         ("salesforce", None) => {
-            let base = address(field(login, "address", "Address")?, "Address", Some(&SALESFORCE_HOSTS))?;
+            let base = address(field(login, "address", "Address")?, "Address", Some(&crate::signing_in::SALESFORCE_HOSTS))?;
             Ok(format!("{base}?access_token={}", encoded(field(login, "token", "Access token")?)))
         }
         // A HubSpot private app's token, which only ever goes to api.hubapi.com. An address is only taken for a HubSpot
@@ -334,60 +320,14 @@ pub fn compose(connector: &str, preset: Option<&str>, login: &Value) -> Result<S
             let port = if port == 22 { String::new() } else { format!(":{port}") };
             Ok(format!("sftp://{host}{port}/{path}?user={}&password={}&host_key={}", encoded(user), encoded(password), encoded(key)))
         }
-        // Google Drive, host-pinned to googleapis.com (or local fake when allowed). Its sheets are read as tables only
-        // from a folder somebody named.
-        ("lake" | "files", Some("google_drive")) => {
-            let given_addr = login["address"].as_str().map(str::trim).filter(|s| !s.is_empty());
-            let base = match given_addr {
-                Some(raw) => address_with_path(raw, "Address", Some(&GOOGLE_API_HOSTS))?,
-                None => "https://www.googleapis.com/drive/v3".to_string(),
-            };
+        // A drive, with a pasted token. Signing in with Google or Microsoft writes the same login with one that renews
+        // itself (`crate::signing_in`).
+        ("lake" | "files", Some(drive @ ("google_drive" | "onedrive"))) => {
             let token = field(login, "token", "Access token")?;
             if token.chars().any(|c| c.is_whitespace() || c.is_control()) {
                 return Err(no("bad_field", "Access token holds characters a token can't.", "Paste the token whole, with no spaces."));
             }
-            let mut dsn = format!("{base}?backend=google_drive&access_token={}", encoded(token));
-            let folder = login["folder"].as_str().map(str::trim).unwrap_or("");
-            if folder.is_empty() && connector == "files" {
-                return Err(no("missing_field", "Fill in Folder ID.", "Give the ID of the folder the sheets are in: the last part of its address in Google Drive."));
-            }
-            if !folder.is_empty() {
-                if folder.chars().any(|c| c.is_whitespace() || c.is_control() || c == '/' || c == '\\') {
-                    return Err(no("bad_field", "Folder ID holds characters an ID can't.", "Give a Google Drive folder ID, or leave it empty for all files."));
-                }
-                dsn.push_str(&format!("&folder={}", encoded(folder)));
-            }
-            Ok(dsn)
-        }
-        // OneDrive / SharePoint via Microsoft Graph, host-pinned to microsoft.com (or local fake when allowed).
-        ("lake" | "files", Some("onedrive")) => {
-            let given_addr = login["address"].as_str().map(str::trim).filter(|s| !s.is_empty());
-            let base = match given_addr {
-                Some(raw) => address_with_path(raw, "Address", Some(&MS_GRAPH_HOSTS))?,
-                None => "https://graph.microsoft.com/v1.0".to_string(),
-            };
-            let token = field(login, "token", "Access token")?;
-            if token.chars().any(|c| c.is_whitespace() || c.is_control()) {
-                return Err(no("bad_field", "Access token holds characters a token can't.", "Paste the token whole, with no spaces."));
-            }
-            let mut dsn = format!("{base}?backend=onedrive&access_token={}", encoded(token));
-            if let Some(drive_id) = login["drive_id"].as_str().map(str::trim).filter(|s| !s.is_empty()) {
-                if drive_id.chars().any(|c| c.is_whitespace() || c.is_control() || c == '/') {
-                    return Err(no("bad_field", "Drive ID holds characters an ID can't.", "Give a SharePoint/OneDrive drive ID, or leave it empty for your drive."));
-                }
-                dsn.push_str(&format!("&drive_id={}", encoded(drive_id)));
-            }
-            let folder = login["folder"].as_str().map(|p| p.trim().trim_matches('/')).unwrap_or("");
-            if folder.split('/').any(|part| part == "." || part == "..") || folder.contains('\\') || folder.chars().any(char::is_control) {
-                return Err(no("bad_field", "Folder isn't a valid folder path.", "Give a path such as Clients/Active, or leave it empty for the whole drive."));
-            }
-            if folder.is_empty() && connector == "files" {
-                return Err(no("missing_field", "Fill in Folder.", "Give the folder the workbooks are in, such as Lists/Prices."));
-            }
-            if !folder.is_empty() {
-                dsn.push_str(&format!("&folder={}", encoded(folder)));
-            }
-            Ok(dsn)
+            drive_login(connector, drive, login, &format!("access_token={}", encoded(token)))
         }
         // An S3-compatible file store: its address, the bucket, and a key that may list, read and change it.
         ("lake", None) => {
@@ -410,6 +350,51 @@ pub fn compose(connector: &str, preset: Option<&str>, login: &Value) -> Result<S
         }
         _ => Err(no("bad_connector", "This system can't be signed in to here.", "Choose one of the systems on the board.")),
     }
+}
+
+/// A drive's login as its connector reads it: where it is, `access`, which signs in to it and is already written as a
+/// login's parts, and the folder it's read from. Google Drive's goes only to googleapis.com and OneDrive's or
+/// SharePoint's only to microsoft.com, or to a stand-in on this machine when local services are allowed. Sheets are read
+/// as tables only from a folder somebody named.
+pub(crate) fn drive_login(connector: &str, drive: &str, login: &Value, access: &str) -> Result<String, Value> {
+    let given = login["address"].as_str().map(str::trim).filter(|s| !s.is_empty());
+    let named = login["folder"].as_str().map(str::trim).unwrap_or_default();
+    if drive == "google_drive" {
+        let base = match given {
+            Some(raw) => address_with_path(raw, "Address", Some(&GOOGLE_API_HOSTS))?,
+            None => "https://www.googleapis.com/drive/v3".to_string(),
+        };
+        if named.is_empty() && connector == "files" {
+            return Err(no("missing_field", "Fill in Folder ID.", "Give the ID of the folder the sheets are in: the last part of its address in Google Drive."));
+        }
+        if named.chars().any(|c| c.is_whitespace() || c.is_control() || c == '/' || c == '\\') {
+            return Err(no("bad_field", "Folder ID holds characters an ID can't.", "Give a Google Drive folder ID, or leave it empty for all files."));
+        }
+        let folder = if named.is_empty() { String::new() } else { format!("&folder={}", encoded(named)) };
+        return Ok(format!("{base}?backend=google_drive&{access}{folder}"));
+    }
+    let base = match given {
+        Some(raw) => address_with_path(raw, "Address", Some(&MS_GRAPH_HOSTS))?,
+        None => "https://graph.microsoft.com/v1.0".to_string(),
+    };
+    let mut dsn = format!("{base}?backend=onedrive&{access}");
+    if let Some(drive_id) = login["drive_id"].as_str().map(str::trim).filter(|s| !s.is_empty()) {
+        if drive_id.chars().any(|c| c.is_whitespace() || c.is_control() || c == '/') {
+            return Err(no("bad_field", "Drive ID holds characters an ID can't.", "Give a SharePoint/OneDrive drive ID, or leave it empty for your drive."));
+        }
+        dsn.push_str(&format!("&drive_id={}", encoded(drive_id)));
+    }
+    let folder = named.trim_matches('/');
+    if folder.split('/').any(|part| part == "." || part == "..") || folder.contains('\\') || folder.chars().any(char::is_control) {
+        return Err(no("bad_field", "Folder isn't a valid folder path.", "Give a path such as Clients/Active, or leave it empty for the whole drive."));
+    }
+    if folder.is_empty() && connector == "files" {
+        return Err(no("missing_field", "Fill in Folder.", "Give the folder the workbooks are in, such as Lists/Prices."));
+    }
+    if !folder.is_empty() {
+        dsn.push_str(&format!("&folder={}", encoded(folder)));
+    }
+    Ok(dsn)
 }
 
 /// The host and port a login composed here goes to, for an address-shaped one: a database's, a store's, a service's or
@@ -452,8 +437,17 @@ pub(crate) fn seal_login(engine: &mut Engine<'_>, actor: &Actor, name: &str, con
     keep(engine, actor, name, connector, how, login)
 }
 
+/// Seals the firm's mailbox's login, and keeps what was found of it, so its sheet shows it: the server, and the address.
+/// Never the login.
+pub(crate) fn keep_mailbox(engine: &mut Engine<'_>, actor: &Actor, name: &str, how: &str, found: &Value, login: &str) -> Result<(), Value> {
+    keep(engine, actor, name, "mail", how, login)?;
+    let shown = json!({ "system": name, "line": found["line"], "address": found["address"], "kind": found["kind"] });
+    engine.client.execute("INSERT INTO sepia.settings (key, value) VALUES ('mailbox', $1) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value", &[&shown]).ok();
+    Ok(())
+}
+
 /// Refuses a login given here when the variable is set, because the variable wins.
-fn variable_wins(name: &str) -> Option<Value> {
+pub(crate) fn variable_wins(name: &str) -> Option<Value> {
     crate::sources::login_set(name).then(|| {
         let env = crate::sources::dsn_env(name);
         no("variable_set", format!("{env} is set where Sepia runs, and it wins over a login given here."), format!("Check {name} with it, or remove {env} where Sepia runs to give its login here."))
@@ -484,11 +478,9 @@ pub fn give(engine: &mut Engine<'_>, actor: &Actor, worker: &Worker, body: &Valu
             Err(no) => return no,
         };
         let how = preset.unwrap_or("typed");
-        if let Err(no) = keep(engine, actor, name, "mail", how, &login) {
+        if let Err(no) = keep_mailbox(engine, actor, name, how, &found, &login) {
             return no;
         }
-        let shown = json!({ "system": name, "line": found["line"], "address": found["address"], "kind": found["kind"] });
-        engine.client.execute("INSERT INTO sepia.settings (key, value) VALUES ('mailbox', $1) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value", &[&shown]).ok();
         return json!({ "ok": true, "sealed": true, "source": name, "connector": "mail", "line": found["line"], "address": found["address"] });
     }
     // An outside service an action calls isn't read, so it's checked here, by its address, and nothing is sent to it.
@@ -564,148 +556,6 @@ pub fn give(engine: &mut Engine<'_>, actor: &Actor, worker: &Worker, body: &Valu
         outcome["sealed"] = json!(true);
     }
     outcome
-}
-
-/// Salesforce's connected app, if it's set where Sepia runs: its client id and secret, and where it signs people in.
-struct SalesforceApp {
-    client_id: String,
-    client_secret: String,
-    login: String,
-}
-
-fn salesforce_app() -> Option<SalesforceApp> {
-    let client_id = sepia_gateway::keys::value(SALESFORCE_CLIENT_ID)?;
-    let client_secret = sepia_gateway::keys::value(SALESFORCE_CLIENT_SECRET)?;
-    let login = std::env::var(SALESFORCE_LOGIN).ok().map(|l| l.trim().trim_end_matches('/').to_string()).filter(|l| !l.is_empty()).unwrap_or_else(|| "https://login.salesforce.com".to_string());
-    // The code and the app's secret only go to Salesforce's own hosts.
-    let login = address(&login, SALESFORCE_LOGIN, Some(&SALESFORCE_HOSTS)).ok()?;
-    Some(SalesforceApp { client_id, client_secret, login })
-}
-
-fn agent() -> ureq::Agent {
-    ureq::Agent::config_builder().timeout_global(Some(Duration::from_secs(20))).http_status_as_error(false).max_redirects(0).build().into()
-}
-
-/// A word Salesforce said, such as `invalid_grant`, kept only if it's a plain code.
-fn plain_code(said: &str) -> String {
-    let code: String = said.chars().take(60).filter(|c| c.is_ascii_alphanumeric() || *c == '_').collect();
-    if code.is_empty() { "no reason".to_string() } else { code }
-}
-
-/// `POST /api/manager/sources/salesforce`: starts signing in with Salesforce for a source. Gives the address to send
-/// the browser to. `origin` is Sepia's own address as the browser has it, which Salesforce sends the browser back to.
-pub fn salesforce_start(engine: &mut Engine<'_>, actor: &Actor, body: &Value) -> Value {
-    let asked = json!({ "name": body["name"], "connector": "salesforce" });
-    if let Err(no) = manager::sourcing(engine, actor, "source.sign_in", &asked) {
-        return no;
-    }
-    let lowest = engine.compiled.ontology.levels.first().cloned().unwrap_or_else(|| "public".to_string());
-    let source = match crate::sources::given(&asked, &lowest) {
-        Ok(source) => source,
-        Err(no) => return no,
-    };
-    if let Some(no) = variable_wins(&source.name) {
-        return no;
-    }
-    if let Err(why) = Key::from_env() {
-        return no("no_secrets_key", why.message(), sealed::HOW_TO_SET);
-    }
-    let Some(app) = salesforce_app() else {
-        return no("no_sign_in", "Signing in with Salesforce isn't set up here.", format!("Set {SALESFORCE_CLIENT_ID} and {SALESFORCE_CLIENT_SECRET} where Sepia runs to its connected app, or paste a token."));
-    };
-    let origin = body["origin"].as_str().unwrap_or_default().trim_end_matches('/');
-    let plain_origin = sepia_gateway::hosts::parse(origin).is_some_and(|a| a.https || sepia_gateway::hosts::is_local(&a.host)) && !origin.contains(['?', '#', '@']) && origin.matches('/').count() == 2;
-    if !plain_origin {
-        return no("bad_origin", "Sepia's address isn't one Salesforce can send you back to.", "Open Sepia over https, or on this machine, and start again.");
-    }
-    let redirect = format!("{origin}/api/manager/sources/salesforce/callback");
-    let (state, verifier) = match (crate::oidc::random(24), crate::oidc::random(48)) {
-        (Ok(state), Ok(verifier)) => (state, verifier),
-        _ => return no("failed", "A sign-in couldn't be started.", "Try again."),
-    };
-    let challenge = crate::oidc::base64url(&Sha256::digest(verifier.as_bytes()));
-    let kept = engine
-        .client
-        .batch_execute(&format!("DELETE FROM sepia.source_sign_ins WHERE started_at < now() - interval '{MINUTES_TO_FINISH} minutes'"))
-        .and_then(|_| {
-            engine.client.execute(
-                "INSERT INTO sepia.source_sign_ins (state, source, connector, verifier, redirect, started_by) VALUES ($1, $2, 'salesforce', $3, $4, $5)",
-                &[&state, &source.name, &verifier, &redirect, &actor.id],
-            )
-        });
-    if kept.is_err() {
-        return no("failed", "A sign-in couldn't be started.", "Try again in a minute.");
-    }
-    let location = format!(
-        "{}/services/oauth2/authorize?response_type=code&client_id={}&redirect_uri={}&scope={}&state={state}&code_challenge={challenge}&code_challenge_method=S256",
-        app.login,
-        encoded(&app.client_id),
-        encoded(&redirect),
-        encoded("api refresh_token"),
-    );
-    json!({ "location": location, "source": source.name })
-}
-
-/// `GET /api/manager/sources/salesforce/callback`: finishes signing in with Salesforce, in the browser of whoever
-/// started it. Seals what Salesforce gave and gives the source's name, or says what went wrong in Sepia's words.
-pub fn salesforce_finish(engine: &mut Engine<'_>, actor: &Actor, query: &str) -> Result<String, String> {
-    let params: Vec<(String, String)> = query.split('&').filter_map(|p| p.split_once('=')).map(|(k, v)| (crate::oidc::decoded(k), crate::oidc::decoded(v))).collect();
-    let param = |k: &str| params.iter().find(|(name, _)| name == k).map(|(_, v)| v.clone());
-    let refused = |engine: &mut Engine<'_>, source: &Value, why: String| {
-        engine.log_helper(actor, "manager.source.signed_in", &json!({ "name": source, "connector": "salesforce" }), "refused");
-        why
-    };
-    let Some(state) = param("state") else { return Err(refused(engine, &Value::Null, "Salesforce gave no state. Start again.".to_string())) };
-    // Each sign-in is finished once, soon after it started, and only by whoever started it.
-    let pending = engine.client.query_opt(
-        &format!("DELETE FROM sepia.source_sign_ins WHERE state = $1 AND started_at > now() - interval '{MINUTES_TO_FINISH} minutes' RETURNING source, verifier, redirect, started_by"),
-        &[&state],
-    );
-    let Ok(Some(pending)) = pending else { return Err(refused(engine, &Value::Null, "This sign-in ran out, or was already used. Start again.".to_string())) };
-    let (name, verifier, redirect, started_by): (String, String, String, String) = (pending.get(0), pending.get(1), pending.get(2), pending.get(3));
-    let named = json!(name);
-    if started_by != actor.id {
-        return Err(refused(engine, &named, "This sign-in was started by someone else. Start again.".to_string()));
-    }
-    if let Some(error) = param("error") {
-        return Err(refused(engine, &named, format!("Salesforce said no: {}.", plain_code(&error))));
-    }
-    let Some(code) = param("code") else { return Err(refused(engine, &named, "Salesforce gave no code. Start again.".to_string())) };
-    if let Err(no) = manager::sourcing(engine, actor, "source.signed_in", &json!({ "name": name, "connector": "salesforce" })) {
-        return Err(no["message"].as_str().unwrap_or("This isn't yours to connect.").to_string());
-    }
-    if let Some(no) = variable_wins(&name) {
-        return Err(no["message"].as_str().unwrap_or_default().to_string());
-    }
-    let app = salesforce_app().ok_or("Signing in with Salesforce isn't set up here any more.")?;
-    let form = [
-        ("grant_type", "authorization_code".to_string()),
-        ("code", code),
-        ("client_id", app.client_id.clone()),
-        ("client_secret", app.client_secret.clone()),
-        ("redirect_uri", redirect),
-        ("code_verifier", verifier),
-    ];
-    let body: String = form.iter().map(|(k, v)| format!("{k}={}", encoded(v))).collect::<Vec<_>>().join("&");
-    let mut response = agent()
-        .post(&format!("{}/services/oauth2/token", app.login))
-        .header("Content-Type", "application/x-www-form-urlencoded")
-        .send(&body)
-        .map_err(|_| "Salesforce can't be reached from Sepia's server. Try again.".to_string())?;
-    let status = response.status().as_u16();
-    let answer: Value = serde_json::from_str(&response.body_mut().read_to_string().unwrap_or_default()).unwrap_or(Value::Null);
-    if !(200..300).contains(&status) {
-        return Err(format!("Salesforce wouldn't give a token: {}.", plain_code(answer["error"].as_str().unwrap_or_default())));
-    }
-    // The token is only ever sent to the org's own Salesforce address.
-    let instance = address(answer["instance_url"].as_str().unwrap_or_default(), "The org's address", Some(&SALESFORCE_HOSTS)).map_err(|_| "Salesforce named an org address that isn't its own, so nothing was kept.".to_string())?;
-    let login = match (answer["refresh_token"].as_str(), answer["access_token"].as_str()) {
-        (Some(refresh), _) => format!("{instance}?refresh_token={}&client_id={}&client_secret={}", encoded(refresh), encoded(&app.client_id), encoded(&app.client_secret)),
-        (None, Some(access)) => format!("{instance}?access_token={}", encoded(access)),
-        _ => return Err("Salesforce gave no token, so nothing was kept. Start again.".to_string()),
-    };
-    keep(engine, actor, &name, "salesforce", "salesforce", &login).map_err(|no| no["message"].as_str().unwrap_or_default().to_string())?;
-    Ok(name)
 }
 
 #[cfg(test)]

@@ -9,11 +9,12 @@
 //! one world is open at a time: it holds `ONE_WORLD` until it's dropped, and the others wait.
 //!
 //! A login given in Build's Connect is sealed with the test key in `SEPIA_SECRETS_KEY`, and the worker opens it
-//! when it starts a connector. Signing in with Salesforce goes to the fake in `tests/fakes/apis.py`.
+//! when it starts a connector. Signing in with Salesforce goes to the fake in `tests/fakes/apis.py`, and with Google and
+//! Microsoft to those in `tests/fakes/accounts.py`.
 
 use crate::store;
 use postgres::{Client, NoTls};
-use sepia_engine::{Actor, Engine, actors, logins, manager};
+use sepia_engine::{Actor, Engine, actors, logins, manager, signing_in};
 use sepia_gateway::sealed::{self, Key};
 use serde_json::{Value, json};
 use std::io::{BufRead, BufReader, Read, Write};
@@ -371,9 +372,9 @@ fn a_login_given_in_connect_is_sealed_checked_and_read_and_never_comes_back() {
     let (mut apis, salesforce) = fake_apis();
     unsafe {
         std::env::set_var(sealed::KEY_ENV, TEST_KEY);
-        std::env::set_var(logins::SALESFORCE_CLIENT_ID, "fake-client");
-        std::env::set_var(logins::SALESFORCE_CLIENT_SECRET, "fake-secret");
-        std::env::set_var(logins::SALESFORCE_LOGIN, format!("http://127.0.0.1:{salesforce}"));
+        std::env::set_var("SEPIA_KEY_SALESFORCE_CLIENT_ID", "fake-client");
+        std::env::set_var("SEPIA_KEY_SALESFORCE_CLIENT_SECRET", "fake-secret");
+        std::env::set_var(signing_in::SALESFORCE_LOGIN, format!("http://127.0.0.1:{salesforce}"));
         std::env::set_var("SEPIA_ALLOW_LOCAL_SERVICES", "1");
     }
     let compiled = sepia_ontology::compile_full(&sepia_ontology::read_dir(&w.live).unwrap()).unwrap_or_else(|o| panic!("{:?}", o.errors));
@@ -399,7 +400,7 @@ fn a_login_given_in_connect_is_sealed_checked_and_read_and_never_comes_back() {
     let checked = manager::check_source(&mut e, &rosa, &worker, &json!({ "name": "cx_vault", "connector": "postgres" }));
     assert_eq!(checked["ok"], true, "{checked}");
     let lines = e.call(&rosa, "sources", &json!({}));
-    assert_eq!(lines["connect"], json!({ "sealing": true, "salesforce": true, "files": false }), "{lines}");
+    assert_eq!(lines["connect"], json!({ "sealing": true, "files": false }), "{lines}");
 
     // Adding it reads only the tables that were ticked.
     let started = manager::start_onboarding(
@@ -428,23 +429,25 @@ fn a_login_given_in_connect_is_sealed_checked_and_read_and_never_comes_back() {
 
     // Signing in with Salesforce: Sepia sends the browser to Salesforce, which sends it back with a code. Sepia trades
     // the code, with the verifier only it holds, and seals what Salesforce gave.
-    let start = logins::salesforce_start(&mut e, &rosa, &json!({ "name": "cx_crm", "origin": "http://127.0.0.1:9131" }));
+    let start = signing_in::start(&mut e, &rosa, &json!({ "name": "cx_crm", "connector": "salesforce", "origin": "http://127.0.0.1:9131" }));
     let location = start["location"].as_str().unwrap_or_else(|| panic!("{start}"));
     assert!(location.starts_with(&format!("http://127.0.0.1:{salesforce}/services/oauth2/authorize?")), "{location}");
     assert!(!location.contains("fake-secret"), "the app's secret stays on the server: {location}");
     let back = sent_to(location);
     let query = back.strip_prefix("http://127.0.0.1:9131/api/manager/sources/salesforce/callback?").unwrap_or_else(|| panic!("{back}"));
-    assert_eq!(logins::salesforce_finish(&mut e, &rosa, query), Ok("cx_crm".to_string()));
+    let landed = signing_in::finish(&mut e, &rosa, &worker, "salesforce", query);
+    assert_eq!(landed.came, Ok("cx_crm".to_string()));
+    assert_eq!(landed.location(), "/build/connect/salesforce?signed_in=cx_crm");
     let how: String = w.client().query_one("SELECT how FROM sepia.source_logins WHERE source = 'cx_crm'", &[]).unwrap().get(0);
     assert_eq!(how, "salesforce");
     // A code is used once.
-    let again = logins::salesforce_finish(&mut e, &rosa, query).unwrap_err();
+    let again = signing_in::finish(&mut e, &rosa, &worker, "salesforce", query).came.unwrap_err();
     // Someone else can't finish what Rosa started.
     let token = actors::add(&mut w.client(), &compiled.ontology, "dana", "person", "internal", &[], None).unwrap();
     let dana = e.authenticate(&token).unwrap();
-    let start = logins::salesforce_start(&mut e, &rosa, &json!({ "name": "cx_crm", "origin": "http://127.0.0.1:9131" }));
+    let start = signing_in::start(&mut e, &rosa, &json!({ "name": "cx_crm", "connector": "salesforce", "origin": "http://127.0.0.1:9131" }));
     let back = sent_to(start["location"].as_str().unwrap());
-    let theirs = logins::salesforce_finish(&mut e, &dana, back.split_once('?').unwrap().1).unwrap_err();
+    let theirs = signing_in::finish(&mut e, &dana, &worker, "salesforce", back.split_once('?').unwrap().1).came.unwrap_err();
     assert!(theirs.contains("someone else"), "{theirs}");
 
     // The worker reads Salesforce with what was sealed, trading the refresh token at the org's own address.
@@ -468,6 +471,189 @@ fn a_login_given_in_connect_is_sealed_checked_and_read_and_never_comes_back() {
     }
     let _ = apis.kill();
     let _ = apis.wait();
+}
+
+/// Google's and Microsoft's stand-ins, `tests/fakes/accounts.py`, and where each answers.
+struct Accounts {
+    child: Child,
+    at: Value,
+}
+
+impl Accounts {
+    fn start() -> Self {
+        let py = python();
+        let parts: Vec<&str> = py.split_whitespace().collect();
+        let (program, prefix) = parts.split_first().unwrap();
+        let mut child = Command::new(program).args(prefix).arg(repo().join("tests/fakes/accounts.py")).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().expect("python runs");
+        let mut line = String::new();
+        BufReader::new(child.stdout.take().unwrap()).read_line(&mut line).unwrap();
+        Accounts { at: serde_json::from_str(&line).unwrap_or_else(|_| panic!("the accounts didn't start: {line}")), child }
+    }
+
+    fn url(&self, fake: &str) -> String {
+        format!("http://127.0.0.1:{}", self.at[fake])
+    }
+
+    /// Sets this stand-in's app where Sepia runs, as an operator sets Google's or Microsoft's.
+    fn use_app(&self, system: &str, fake: &str) {
+        let client = &self.at["clients"][fake];
+        unsafe {
+            std::env::set_var(format!("SEPIA_KEY_{system}_CLIENT_ID"), client[0].as_str().unwrap());
+            std::env::set_var(format!("SEPIA_KEY_{system}_CLIENT_SECRET"), client[1].as_str().unwrap());
+            std::env::set_var(format!("SEPIA_{system}_LOGIN_URL"), self.url(fake));
+        }
+    }
+
+    /// What only a test does, such as ending every access token a stand-in gave.
+    fn tell(&self, fake: &str, what: &str, said: &str) {
+        let mut stream = std::net::TcpStream::connect(format!("127.0.0.1:{}", self.at["desk"])).unwrap();
+        write!(stream, "POST /{fake}/{what} HTTP/1.0\r\nContent-Length: {}\r\n\r\n{said}", said.len()).unwrap();
+        stream.read_to_string(&mut String::new()).unwrap();
+    }
+}
+
+impl Drop for Accounts {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+#[test]
+fn signing_in_with_google_or_microsoft_seals_a_login_that_renews_itself_and_shows_no_part_of_it() {
+    let w = World::new("accounts");
+    let accounts = Accounts::start();
+    unsafe {
+        std::env::set_var(sealed::KEY_ENV, TEST_KEY);
+        std::env::set_var("SEPIA_ALLOW_LOCAL_SERVICES", "1");
+    }
+    let compiled = sepia_ontology::compile_full(&sepia_ontology::read_dir(&w.live).unwrap()).unwrap_or_else(|o| panic!("{:?}", o.errors));
+    let mut e = Engine::open(&compiled, &w.store).unwrap();
+    let rosa = rosa(&w, &mut e, &compiled);
+    let worker = w.worker();
+    let origin = "http://localhost:9131";
+    let mut said: Vec<String> = Vec::new();
+    let sealed_as = |name: &str| -> Option<(String, String)> {
+        let row = w.client().query_opt("SELECT how, connector, key_id, nonce, sealed FROM sepia.source_logins WHERE source = $1", &[&name]).unwrap()?;
+        let key = Key::from_text(TEST_KEY).unwrap_or_else(|_| panic!("the test key is 64 hex digits"));
+        let connector: String = row.get(1);
+        let login = key.open(&sealed::source_login(name, &connector), &sealed::Sealed { key_id: row.get(2), nonce: row.get(3), sealed: row.get(4) }).expect("the test key opens it");
+        Some((row.get(0), login))
+    };
+    let query_of = |location: &str| sent_to(location).split_once('?').unwrap().1.to_string();
+
+    // Without the app set, each system says what sets it, and starting says the same.
+    let ask = json!({ "name": "cx_sheets", "connector": "files", "preset": "google_drive", "login": { "folder": "x" }, "origin": origin });
+    let unset = signing_in::start(&mut e, &rosa, &ask);
+    assert_eq!(unset["error"], "no_sign_in", "{unset}");
+    assert!(unset["fix"].as_str().unwrap().contains("SEPIA_KEY_GOOGLE_CLIENT_ID"), "{unset}");
+    accounts.use_app("GOOGLE", "gdrive");
+    accounts.use_app("MICROSOFT", "onedrive");
+    let sources = e.call(&rosa, "sources", &json!({}));
+    let sheets = sources["systems"].as_array().unwrap().iter().find(|s| s["id"] == "sheets").unwrap().clone();
+    assert_eq!(sheets["sign_in"], json!({ "with": "Google", "set": true, "needs": ["SEPIA_KEY_GOOGLE_CLIENT_ID", "SEPIA_KEY_GOOGLE_CLIENT_SECRET"], "fields": [["folder", "Folder ID"]] }));
+
+    // Google Sheets and Excel in OneDrive: read only, from the folder that was named.
+    let (gdrive, onedrive) = (format!("{}/drive/v3", accounts.url("gdrive")), format!("{}/v1.0", accounts.url("onedrive")));
+    let folder = accounts.at["folder"].as_str().unwrap();
+    for (name, preset, fake, login, system, asks, tile) in [
+        ("cx_sheets", "google_drive", "gdrive", json!({ "address": gdrive, "folder": folder }), "google", "auth%2Fdrive.readonly", "sheets"),
+        ("cx_excel", "onedrive", "onedrive", json!({ "address": onedrive, "folder": "Lists" }), "microsoft", "Files.Read.All", "excel"),
+    ] {
+        let start = signing_in::start(&mut e, &rosa, &json!({ "name": name, "connector": "files", "preset": preset, "login": login, "origin": origin }));
+        let location = start["location"].as_str().unwrap_or_else(|| panic!("{start}"));
+        assert!(location.starts_with(&accounts.url(fake)) && location.contains(asks) && location.contains("code_challenge_method=S256"), "{location}");
+        let query = query_of(location);
+        let landed = signing_in::finish(&mut e, &rosa, &worker, system, &query);
+        assert_eq!(landed.came, Ok(name.to_string()));
+        assert_eq!(landed.location(), format!("/build/connect/{tile}?signed_in={name}"));
+        let (how, login) = sealed_as(name).unwrap();
+        assert_eq!(how, preset);
+        assert!(login.contains("refresh_token=") && !login.contains("access_token="), "the login that lasts is the one that's kept");
+
+        // An hour later its access token is over. The worker signs in with what was sealed, each time, and Microsoft's
+        // new refresh token is kept, or the second time would be refused.
+        for _ in 0..2 {
+            accounts.tell(fake, "expire", "");
+            let checked = manager::check_source(&mut e, &rosa, &worker, &json!({ "name": name, "connector": "files", "preset": preset }));
+            assert_eq!(checked["ok"], true, "{checked}");
+            assert!(checked["names"].to_string().contains("prices"), "{checked}");
+            said.push(checked.to_string());
+        }
+        // A code is used once.
+        let again = signing_in::finish(&mut e, &rosa, &worker, system, &query).came.unwrap_err();
+        assert!(again.contains("already used"), "{again}");
+        said.extend([start["source"].to_string(), again]);
+    }
+    let renewed = sealed_as("cx_excel").unwrap().1;
+    assert!(renewed.contains("refresh_token=rotated-refresh-"), "Microsoft's newest refresh token is the one that's kept");
+
+    // What goes wrong says so in Sepia's words, and what was sealed stays as it was.
+    let start_excel = |e: &mut Engine<'_>, folder: &str| signing_in::start(e, &rosa, &json!({ "name": "cx_excel", "connector": "files", "preset": "onedrive", "login": { "address": onedrive, "folder": folder }, "origin": origin }));
+    let nowhere = start_excel(&mut e, "Nowhere");
+    let missing = signing_in::finish(&mut e, &rosa, &worker, "microsoft", &query_of(nowhere["location"].as_str().unwrap())).came.unwrap_err();
+    let unnamed = start_excel(&mut e, " ");
+    assert_eq!(unnamed["error"], "missing_field", "nobody signs in for a folder that isn't named: {unnamed}");
+    let elsewhere = signing_in::start(&mut e, &rosa, &json!({ "name": "cx_sheets", "connector": "files", "preset": "google_drive", "login": { "address": "https://evil.example/drive/v3", "folder": "x" }, "origin": origin }));
+    assert_eq!(elsewhere["error"], "not_its_host", "{elsewhere}");
+    // A code from Microsoft is never handed to Google, whatever address the browser comes back to.
+    let mixed = start_excel(&mut e, "Lists");
+    let crossed = signing_in::finish(&mut e, &rosa, &worker, "google", &query_of(mixed["location"].as_str().unwrap())).came.unwrap_err();
+    assert!(crossed.contains("wasn't started with Google"), "{crossed}");
+    // Only whoever started it can finish it.
+    let token = actors::add(&mut w.client(), &compiled.ontology, "dana", "person", "internal", &[], None).unwrap();
+    let dana = e.authenticate(&token).unwrap();
+    let hers = start_excel(&mut e, "Lists");
+    let theirs = signing_in::finish(&mut e, &dana, &worker, "microsoft", &query_of(hers["location"].as_str().unwrap())).came.unwrap_err();
+    assert!(theirs.contains("someone else"), "{theirs}");
+    accounts.tell("onedrive", "refuse", "");
+    let start = start_excel(&mut e, "Lists");
+    let refused = signing_in::finish(&mut e, &rosa, &worker, "microsoft", &query_of(start["location"].as_str().unwrap())).came.unwrap_err();
+    assert_eq!(refused, "Microsoft said no: access_denied.");
+    assert_eq!(sealed_as("cx_excel").unwrap().1, renewed, "a sign-in that failed changed nothing");
+    said.extend([missing, unnamed.to_string(), elsewhere.to_string(), crossed, theirs, refused]);
+
+    // A mailbox says its own address, so nobody types it. Leaving a box unticked is noticed, and nothing is kept.
+    for (preset, fake, system, app, tile) in [("gmail", "gmail", "google", "GOOGLE", "gmail"), ("m365", "m365", "microsoft", "MICROSOFT", "m365")] {
+        accounts.use_app(app, fake);
+        let ask = json!({ "name": "cx_mailbox", "connector": "mail", "preset": preset, "login": { "api_url": accounts.url(fake) }, "origin": origin, "setup": true });
+        if preset == "gmail" {
+            accounts.tell(fake, "untick", "https://www.googleapis.com/auth/gmail.send");
+            let start = signing_in::start(&mut e, &rosa, &ask);
+            let part = signing_in::finish(&mut e, &rosa, &worker, system, &query_of(start["location"].as_str().unwrap_or_else(|| panic!("{start}")))).came.unwrap_err();
+            assert!(part.contains("tick each box"), "{part}");
+            assert!(sealed_as("cx_mailbox").is_none());
+            accounts.tell(fake, "reset", "");
+            said.push(part);
+        }
+        let start = signing_in::start(&mut e, &rosa, &ask);
+        let landed = signing_in::finish(&mut e, &rosa, &worker, system, &query_of(start["location"].as_str().unwrap_or_else(|| panic!("{start}"))));
+        assert_eq!(landed.came, Ok("cx_mailbox".to_string()), "{tile}");
+        assert_eq!(landed.location(), "/signed-in?signed_in=cx_mailbox", "started in the first setup, it lands on the page that tells setup");
+        let (how, login) = sealed_as("cx_mailbox").unwrap();
+        assert_eq!(how, preset);
+        assert!(login.contains("refresh_token=") && login.contains("&from=") && login.contains("%40"), "{tile} keeps a login that lasts, and the account's own address");
+        // The mail connector signs in with it, once the token from the sign-in is over.
+        accounts.tell(fake, "expire", "");
+        unsafe { std::env::set_var("CX_MAILBOX_LOGIN", &login) };
+        let class = if preset == "gmail" { "from sepia_connectors.gmail import Gmail as Mailbox" } else { "from sepia_connectors.m365 import M365 as Mailbox" };
+        let opened = run_python(&format!("import os\n{class}\nprint(Mailbox(os.environ['CX_MAILBOX_LOGIN']).check()['ok'])"));
+        unsafe { std::env::remove_var("CX_MAILBOX_LOGIN") };
+        assert_eq!(opened, "True");
+        let shown: Value = w.client().query_one("SELECT value FROM sepia.settings WHERE key = 'mailbox'", &[]).unwrap().get(0);
+        assert_eq!(shown["kind"], preset);
+        assert!(shown["address"].as_str().unwrap().contains('@'), "{shown}");
+        said.push(landed.location());
+    }
+
+    // Nothing that came back, and nothing kept, holds any part of a login: not in the sources, the audit log or a check.
+    let everything = format!("{} {} {}", said.join(" "), e.call(&rosa, "sources", &json!({})), w.kept());
+    let secrets = accounts.at["clients"].as_object().unwrap().values().map(|c| c[1].as_str().unwrap().to_string());
+    for secret in secrets.chain(["desk-code-", "refresh-secret", "rotated-refresh-", "access-1", "access-2"].map(String::from)) {
+        assert!(!everything.contains(&secret), "{secret} came back: {everything}");
+    }
+    let refusals: i64 = w.client().query_one("SELECT count(*) FROM sepia.audit WHERE tool = 'manager.source.signed_in' AND outcome = 'refused'", &[]).unwrap().get(0);
+    assert_eq!(refusals, 7, "each sign-in that wasn't finished is on the record");
 }
 
 /// Every connector speaks the verbs its manifest in the registry declares: `sepia_connectors verbs` says the same

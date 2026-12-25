@@ -1007,6 +1007,29 @@ fn jmap_server(given: &str, user: &str, password: &str) -> Result<Option<JmapSer
     Ok(None)
 }
 
+/// Asks Gmail or Microsoft 365 whose mailbox an access token opens: its address, as the account has it, and where the
+/// mail connector reaches it, `gmails://host` or `m365s://host`. The token only goes to the provider's own host.
+pub(crate) fn api_mailbox(kind: &str, fields: &Value, token: &str) -> Result<(String, String), Value> {
+    let (who, scheme, base, own, path, needs) = if kind == "gmail" {
+        ("Gmail", "gmail", "https://gmail.googleapis.com", ".googleapis.com", "/gmail/v1/users/me/profile", "is valid and has the Gmail scopes gmail.readonly and gmail.send")
+    } else {
+        ("Microsoft 365", "m365", "https://graph.microsoft.com", ".microsoft.com", "/v1.0/me", "is valid and has the permissions User.Read, Mail.Read, Mail.Send and Calendars.Read")
+    };
+    let api = api_base(fields, "api_url", base, &[own])?;
+    let answer = call("GET", &format!("{api}{path}"), &[("Authorization", format!("Bearer {token}"))], None, who)?;
+    if answer.status == 401 || answer.status == 403 {
+        return Err(no("refused", format!("{who} refused the access token."), format!("Check the token {needs}.")));
+    }
+    if !answer.ok() {
+        return Err(no("refused", format!("{who} answered {}.", answer.status), "Try again in a minute."));
+    }
+    let address = ["emailAddress", "mail", "userPrincipalName"].iter().filter_map(|f| answer.body[*f].as_str()).find(|a| a.contains('@') && a.len() <= 320 && a.chars().all(|c| c.is_ascii_graphic()));
+    let address = address.ok_or_else(|| no("refused", format!("{who} named no mailbox for this account."), "Sign in with an account that has a mailbox."))?.to_lowercase();
+    let parsed = hosts::parse(&api).ok_or_else(|| no("bad_address", format!("{who}'s address couldn't be read."), "Leave the address empty to use its own."))?;
+    let port = parsed.port.map(|p| format!(":{p}")).unwrap_or_default();
+    Ok((address, format!("{scheme}{}://{}{port}", if parsed.https { "s" } else { "" }, parsed.host)))
+}
+
 /// Checks the firm's mailbox signs in, and gives the login to seal (without requiring Email to be installed yet).
 /// A server that speaks JMAP, such as Stalwart, is read and sent through over JMAP; any other sends over SMTP and is
 /// read over IMAP, on the provider's IMAP server unless one is given. `kind` may say `jmap` or `smtp` to skip trying
@@ -1015,35 +1038,15 @@ pub(crate) fn check_mailbox_fields(preset: Option<&str>, fields: &Value) -> Resu
     if preset == Some("gmail") {
         let (address, _) = email_parts(fields)?;
         let token = typed(fields, "token", "Access token")?.ok_or_else(|| no("missing_field", "Give the Gmail access token.", "Paste an OAuth access token with Gmail read/send scope."))?;
-        let api = api_base(fields, "api_url", "https://gmail.googleapis.com", &[".googleapis.com"])?;
-        let resp = call("GET", &format!("{api}/gmail/v1/users/me/profile"), &[("Authorization", format!("Bearer {token}"))], None, "Gmail")?;
-        if resp.status == 401 || resp.status == 403 {
-            return Err(no("refused", "Gmail refused the access token.", "Check the token is valid and has Gmail scopes."));
-        }
-        if !resp.ok() {
-            return Err(no("refused", format!("Gmail answered {}.", resp.status), "Check the Gmail token and try again."));
-        }
-        let parsed = hosts::parse(&api).ok_or_else(|| no("bad_address", "Gmail address couldn't be parsed.", "Leave the address empty to use Gmail's own."))?;
-        let scheme = if parsed.https { "gmails" } else { "gmail" };
-        let port = parsed.port.map(|p| format!(":{p}")).unwrap_or_default();
-        let login = format!("{scheme}://{}{port}?access_token={}&from={}", parsed.host, encoded(token), encoded(&address));
+        let (_, at) = api_mailbox("gmail", fields, token)?;
+        let login = format!("{at}?access_token={}&from={}", encoded(token), encoded(&address));
         return Ok((json!({ "line": format!("Gmail ({address})"), "address": address, "kind": "gmail" }), login));
     }
     if preset == Some("m365") {
         let (address, _) = email_parts(fields)?;
         let token = typed(fields, "token", "Access token")?.ok_or_else(|| no("missing_field", "Give the Microsoft 365 access token.", "Paste an OAuth access token with the Mail.Read, Mail.Send and Calendars.Read permissions."))?;
-        let api = api_base(fields, "api_url", "https://graph.microsoft.com", &[".microsoft.com"])?;
-        let resp = call("GET", &format!("{api}/v1.0/me"), &[("Authorization", format!("Bearer {token}"))], None, "Microsoft 365")?;
-        if resp.status == 401 || resp.status == 403 {
-            return Err(no("refused", "Microsoft 365 refused the access token.", "Check the token is valid and has Mail.Read and Mail.Send permissions."));
-        }
-        if !resp.ok() {
-            return Err(no("refused", format!("Microsoft 365 answered {}.", resp.status), "Check the Microsoft 365 token and try again."));
-        }
-        let parsed = hosts::parse(&api).ok_or_else(|| no("bad_address", "Microsoft 365 address couldn't be parsed.", "Leave the address empty to use Microsoft Graph."))?;
-        let scheme = if parsed.https { "m365s" } else { "m365" };
-        let port = parsed.port.map(|p| format!(":{p}")).unwrap_or_default();
-        let login = format!("{scheme}://{}{port}?access_token={}&from={}", parsed.host, encoded(token), encoded(&address));
+        let (_, at) = api_mailbox("m365", fields, token)?;
+        let login = format!("{at}?access_token={}&from={}", encoded(token), encoded(&address));
         return Ok((json!({ "line": format!("Microsoft 365 ({address})"), "address": address, "kind": "m365" }), login));
     }
     let (address, domain) = email_parts(fields)?;
@@ -1136,10 +1139,7 @@ fn on_mailbox(engine: &mut Engine<'_>, actor: &Actor, body: &Value) -> Result<Va
         return Err(no("no_secrets_key", why.message(), sealed::HOW_TO_SET));
     }
     let (found, login) = check_mailbox(engine, &body["fields"])?;
-    crate::logins::seal_login(engine, actor, &system, "mail", "typed", &login)?;
-    // What was found, so its sheet shows it: the server and how it's reached, and the address. Never the login.
-    let shown = json!({ "system": system, "line": found["line"], "address": found["address"], "kind": found["kind"] });
-    engine.client.execute("INSERT INTO sepia.settings (key, value) VALUES ('mailbox', $1) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value", &[&shown]).ok();
+    crate::logins::keep_mailbox(engine, actor, &system, "typed", &found, &login)?;
     Ok(json!({ "on": "mailbox", "system": system, "line": found["line"] }))
 }
 

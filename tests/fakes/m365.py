@@ -41,6 +41,7 @@ TOKEN = "m365-test-token"
 ADDRESS = "hello@agency.example"
 CLIENT = ("m365-client", "m365-client-secret")
 REFRESH = "m365-refresh-secret"
+CONSENT = "/oauth2/v2.0/authorize"
 FOLDER = re.compile(r"/v1\.0/me/mailFolders/(inbox|sentitems)/messages(/delta)?")
 
 messages: dict[str, dict] = {}
@@ -226,6 +227,9 @@ class Handler(BaseHTTPRequestHandler):
         if parsed.path == "/_sent":
             self._json(200, sent)
             return
+        if parsed.path.endswith(CONSENT):
+            desk.answer_consent(self, parsed.query)
+            return
         if not self._auth():
             return
         if parsed.path == "/v1.0/me":
@@ -268,7 +272,7 @@ class Handler(BaseHTTPRequestHandler):
         parsed = urlsplit(self.path)
         length = int(self.headers.get("Content-Length") or 0)
         raw = self.rfile.read(length)
-        if parsed.path == "/token":
+        if parsed.path == "/token" or parsed.path.endswith("/oauth2/v2.0/token"):
             status, answer = desk.exchange(raw)
             self._json(status, answer)
             return

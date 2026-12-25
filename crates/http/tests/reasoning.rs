@@ -2214,6 +2214,29 @@ fn serve_here(f: &Fixture, secure_cookie: bool, forwarded_for: bool) -> u64 {
 }
 
 #[test]
+fn guard_coming_back_from_another_systems_sign_in_needs_sepias_own() {
+    let f = Fixture::new();
+    let port = serve_here(&f, false, false);
+    // A browser sends no cookie when another site's page sent it, so it's only sent to the same address again, and
+    // nothing the address holds is run, or told to anyone else.
+    let asked = "/api/manager/sources/google/callback?state=s1&code=c1%22&x=\"><script>'";
+    let (status, head, page) = http_full(port, "GET", asked, "", "");
+    assert_eq!(status, 200, "{page}");
+    assert!(page.contains("content=\"0;url=/api/manager/sources/google/callback?again=1&amp;state=s1&amp;code=c1%22&amp;x=&quot;&gt;&lt;script&gt;&#39;\""), "{page}");
+    assert!(!page.contains("<script"), "{page}");
+    assert!(head.contains("referrer-policy: no-referrer") && head.contains("cache-control: no-store") && head.contains("default-src 'none'"), "{head}");
+    // Still without one, nobody is signed in here, so it goes no further.
+    let (status, head, _) = http_full(port, "GET", "/api/manager/sources/google/callback?again=1&state=s1&code=c1", "", "");
+    assert_eq!(status, 302);
+    assert!(head.contains("location: /?sign_in_problem=your%20sign-in") && !head.contains("c1"), "{head}");
+    // Only these addresses, only read, and only with no sign-in at all: anything else is refused as before.
+    assert_eq!(http_call(port, "GET", "/api/manager/sources/other/callback?state=s1", "", "").0, 401);
+    assert_eq!(http_call(port, "POST", "/api/manager/sources/google/callback?state=s1", "", "").0, 401);
+    assert_eq!(http_call(port, "GET", "/api/manager/ontology", "", "").0, 401);
+    assert_eq!(http_call(port, "GET", "/api/manager/sources/google/callback?state=s1", "Cookie: sepia_login=wrong\r\n", "").0, 401);
+}
+
+#[test]
 fn signing_in_only_comes_from_sepias_own_screen_and_is_on_the_record() {
     let f = Fixture::new();
     actors::add(&mut f.client(), &f.compiled.ontology, "dana", "person", "internal", &["procurement".to_string()], None).unwrap();

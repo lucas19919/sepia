@@ -4,8 +4,8 @@
 // connector, preset and login fields come from there, so a new kind of system needs no change here. A tile opens one
 // docked sheet at `/build/connect/<tile>`: sign in, tick what to read, how often, Connect. Connect reads the system on
 // this machine and drafts its types as a change, which opens like any other. A login typed here is checked, then sealed
-// in Sepia and never shown again; Salesforce can be signed in to with Salesforce. SEPIA_SOURCE_<NAME>_DSN still works,
-// and wins.
+// in Sepia and never shown again. Salesforce, Google and Microsoft sign people in themselves, once Sepia's app there is
+// set where Sepia runs. SEPIA_SOURCE_<NAME>_DSN still works, and wins.
 //
 // A connected tile says so, or says its problem in a few words, and its sheet holds its sources instead: how each is
 // doing, Update login (the same sheet, signing in again), how often it checks, Sync now and Disconnect, which is prompted
@@ -33,7 +33,7 @@ import { DescribeDialog } from "../components/DescribeChange";
 import { SyncNow, useData } from "../components/DataNow";
 import { useSheetDrop } from "../components/SheetDrop";
 import { ImportMenu, toUploads } from "./Uploads";
-import { every as everyLabel, PRESET_TABLES, SCHEDULES, type Sources, type System } from "../components/Sources";
+import { every as everyLabel, PRESET_TABLES, SCHEDULES, type SignsIn, type Sources, type System } from "../components/Sources";
 import { k, t } from "../i18n";
 import { DockedSheet, DockFull } from "../components/Dock";
 
@@ -54,6 +54,8 @@ type Tile = {
   preset?: string;
   source?: string;
   login?: Login;
+  /** How it signs people in itself, if it does. */
+  signsIn?: SignsIn;
   /** The app whose own source reads this login, such as Drive's file store or Email's mailbox: the sheet signs in to
    * it, and installing the app adds the source. */
   app?: string;
@@ -89,6 +91,7 @@ function tileOf(system: System): Tile {
     ...(system.preset ? { preset: system.preset } : {}),
     ...(system.source ? { source: system.source } : {}),
     ...(system.app ? { app: system.app, appName: system.app_name ?? system.app } : {}),
+    ...(system.sign_in ? { signsIn: system.sign_in } : {}),
     ...(system.live && login
       ? { login: { fields: login.fields, optional: login.optional, ...(login.choice ? { choice: login.choice } : {}), ...(login.secret ? { secret: login.secret } : {}) } }
       : {}),
@@ -238,7 +241,7 @@ function Board({ me, found, tile: picked, syncing, onSignedOut, onChanged }: {
   const close = () => navigate("/build/data");
   // A connected tile's sheet holds its sources, unless it's signing one in again or connecting another.
   const openLines = open ? linesOf(open) : [];
-  const toSources = openLines.length > 0 && !search.get("source") && !search.has("new");
+  const toSources = openLines.length > 0 && !["source", "new", "signed_in", "sign_in_problem"].some((p) => search.has(p));
 
   return (
     <div data-loaded={found ? true : undefined} data-sources={found ? found.sources.length : undefined}>
@@ -462,23 +465,24 @@ function LiveSheet({ tile, found, onConnected, onSignedOut, onClose }: { tile: T
     return given && /^[a-z][a-z0-9_]*$/.test(given) ? given : freeName(tile.source ?? tile.id, found);
   });
   const updating = Boolean(found?.sources.some((s) => s.name === name));
-  // Back from signing in with the system, which sealed its login there.
+  // Back from signing in with the system, whose login was checked and sealed on the way.
   const [cameBack] = useState(Boolean(returned));
   const [login, setLogin] = useState<Record<string, string>>({});
   const [entities, setEntities] = useState(ENDPOINTS);
-  const [checked, setChecked] = useState<Checked>();
+  const [checked, setChecked] = useState<Checked | undefined>(returned && tile.app ? { ok: true, sealed: true } : undefined);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | undefined>(problemBack ?? undefined);
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [every, setEvery] = useState("60");
   const [done, setDone] = useState<string>();
-  const [sealed, setSealed] = useState(false);
+  const [sealed, setSealed] = useState(Boolean(returned && tile.app));
   const offered = found?.connect;
   const env = `SEPIA_SOURCE_${name.toUpperCase()}_DSN`;
   const base: SourceSettings = { name, connector: tile.connector!, ...(tile.preset ? { preset: tile.preset } : {}), ...(tile.connector === "rest" ? { entities } : {}) };
   // Where a login can't be typed here, it comes from its variable, which is checked as it is.
   const fromVariable = offered && (!offered.sealing || (tile.connector === "files" && !tile.login?.secret && !offered.files));
-  const withSalesforce = tile.connector === "salesforce" && offered?.sealing && offered.salesforce;
+  // The system signs the person in itself, where Sepia's app there is set. Otherwise a token is pasted.
+  const signsIn = offered?.sealing && tile.signsIn?.set ? tile.signsIn : undefined;
 
   const answered = (result: Checked) => {
     setChecked(result);
@@ -510,21 +514,24 @@ function LiveSheet({ tile, found, onConnected, onSignedOut, onClose }: { tile: T
       return result;
     });
   };
-  const signIn = async () => {
+  const signIn = async (event: FormEvent) => {
+    event.preventDefault();
     setBusy(true);
     setProblem(undefined);
     try {
-      const started = await manager.salesforce({ name, origin: window.location.origin });
+      const started = await manager.signIn({ ...base, login, origin: window.location.origin });
       window.location.assign(started.location);
     } catch (error) {
       setProblem(describe(error));
       setBusy(false);
     }
   };
-  // Back from signing in with the system: check what was sealed, and tidy the address.
+  // Back from signing in with the system: read what there is to tick, or for an app's source just show it's signed in,
+  // and tidy the address.
   useEffect(() => {
-    if (returned || problemBack) replace(`/build/connect/${tile.id}${returned ? "" : search.get("source") ? `?source=${encodeURIComponent(name)}` : ""}`);
-    if (returned) check();
+    if (returned || problemBack) replace(`/build/connect/${tile.id}${returned || search.get("source") ? `?source=${encodeURIComponent(name)}` : ""}`);
+    if (returned && tile.app) onConnected();
+    else if (returned) check();
     // Once, when the sheet opens.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -602,7 +609,7 @@ function LiveSheet({ tile, found, onConnected, onSignedOut, onClose }: { tile: T
     <p className="connect-signed" data-signed={checked?.sealed ? "sealed" : "checked"}>
       <IconCheck size={16} aria-hidden="true" />
       <span className="grow">{checked?.read_only === true ? t("Signed in, read only") : t("Signed in")}</span>
-      {!fromVariable && !withSalesforce ? <Button variant="ghost" onClick={() => { setChecked(undefined); setPicked(new Set()); }}>{t("Change")}</Button> : null}
+      {!fromVariable && !signsIn ? <Button variant="ghost" onClick={() => { setChecked(undefined); setPicked(new Set()); }}>{t("Change")}</Button> : null}
     </p>
   );
 
@@ -619,8 +626,18 @@ function LiveSheet({ tile, found, onConnected, onSignedOut, onClose }: { tile: T
         <Button className="wide" disabled={busy} onClick={check}>{busy ? t("Checking…") : t("Check")}</Button>
       </>
     );
-  } else if (withSalesforce) {
-    signInPart = <Button variant="primary" className="wide" disabled={busy} onClick={signIn}>{t("Sign in with Salesforce")}</Button>;
+  } else if (signsIn) {
+    const filled = signsIn.fields.every(([f]) => tile.login?.optional?.includes(f) || login[f]?.trim());
+    signInPart = (
+      <form className="connect-fields" onSubmit={signIn} autoComplete="off">
+        {signsIn.fields.map(([f, label]) => (
+          <Field key={f} label={t(label)}>
+            <TextInput value={login[f] ?? ""} onChange={(e) => setLogin({ ...login, [f]: e.target.value })} spellCheck={false} autoComplete="off" />
+          </Field>
+        ))}
+        <Button variant="primary" type="submit" className="wide" disabled={busy || !filled}>{t("Sign in with {provider}", { provider: signsIn.with })}</Button>
+      </form>
+    );
   } else {
     const filled = tile.login!.fields.every(([f]) => tile.login!.optional?.includes(f) || login[f]?.trim()) && (!tile.login!.secret || login[tile.login!.secret[0]]);
     signInPart = (
@@ -645,6 +662,7 @@ function LiveSheet({ tile, found, onConnected, onSignedOut, onClose }: { tile: T
             <TextInput type="password" value={login[tile.login!.secret[0]] ?? ""} onChange={(e) => setLogin({ ...login, [tile.login!.secret![0]]: e.target.value })} placeholder={t("Sealed, never shown again")} autoComplete="new-password" />
           </Field>
         ) : null}
+        {tile.signsIn ? <p className="small connect-env">{fill(t("A pasted token soon runs out. Set {needs} where Sepia runs to sign in with {provider}."), { needs: <span className="source">{tile.signsIn.needs.join(", ")}</span>, provider: tile.signsIn.with })}</p> : null}
         {tile.connector === "rest" ? (
           <Field label={t("Endpoints")}>
             <TextArea className="mono" rows={7} value={entities} onChange={(e) => setEntities(e.target.value)} spellCheck={false} />

@@ -36,52 +36,36 @@ class GoogleDrive(Backend):
         if not local and not (address.host == "www.googleapis.com" or address.host.endswith(".googleapis.com")):
             raise LakeError("Google Drive's login must use googleapis.com")
         self.access_token = address.one("access_token")
-        self.refresh_token = address.one("refresh_token")
-        self.client_id = address.one("client_id")
-        self.client_secret = address.one("client_secret")
-        if not self.access_token and not (self.refresh_token and self.client_id and self.client_secret):
+        refresh, client_id, client_secret = address.one("refresh_token"), address.one("client_id"), address.one("client_secret")
+        if not self.access_token and not (refresh and client_id and client_secret):
             raise LakeError("the Google Drive login needs an access token or refresh credentials")
+        # The refresh token goes only to Google's token endpoint, or to the local fake's own.
+        here = f"{address.scheme}://{address.host}" + (f":{address.port}" if address.port else "")
+        token_url = f"{here}/token" if local else "https://oauth2.googleapis.com/token"
+        self.oauth = None if self.access_token else OAuth(token_url, client_id, client_secret, refresh, "Google Drive")
         self.root_id = address.one("folder") or None
         self.api_prefix = (address.path or "/drive/v3").rstrip("/")
         self._local = local
         # What the last listing found, so reading several of its files doesn't list the drive again for each.
         self._found: dict[str, dict] = {}
 
-    def _token(self) -> str:
-        if self.access_token:
+    def _token(self, renew: bool = False) -> str:
+        if self.oauth is None:
             return self.access_token
-        host = self.address.host if self._local else "oauth2.googleapis.com"
-        port = self.address.port if self._local else 443
-        scheme = self.address.scheme if self._local else "https"
-        body = urlencode({
-            "grant_type": "refresh_token",
-            "refresh_token": self.refresh_token,
-            "client_id": self.client_id,
-            "client_secret": self.client_secret,
-        }).encode("utf-8")
-        conn = _connection(scheme, host, port)
         try:
-            conn.request("POST", "/token", body=body, headers={"content-type": "application/x-www-form-urlencoded"})
-            reply = conn.getresponse()
-            raw = _read_capped(reply, 1024 * 1024)
-        except (OSError, http.client.HTTPException):
-            raise Unanswered("Google Drive couldn't be reached to refresh the token") from None
-        finally:
-            conn.close()
-        if reply.status != 200:
-            raise LakeError("the lake refused the login (401) while refreshing the Google Drive token")
-        try:
-            parsed = json.loads(raw)
-        except ValueError:
-            raise LakeError("Google Drive's token response couldn't be read") from None
-        tok = parsed.get("access_token")
-        if not tok:
-            raise LakeError("the lake refused the login (401) while refreshing the Google Drive token")
-        self.access_token = str(tok)
-        return self.access_token
+            return self.oauth.renew() if renew else self.oauth.token()
+        except OwnError:
+            raise LakeError("the lake refused the login while signing in to Google Drive. Sign in again in Build's Connect") from None
 
     def _request(self, method: str, target: str, headers: dict[str, str] | None = None, body: bytes | None = None, most: int | None = None) -> tuple[int, dict, bytes]:
-        hdrs = {"authorization": f"Bearer {self._token()}"}
+        found = self._ask(method, target, headers, body, most)
+        # A token that ran out is renewed once. A refused one changed nothing, so asking again is safe.
+        if found[0] == 401 and self.oauth is not None:
+            found = self._ask(method, target, headers, body, most, renew=True)
+        return found
+
+    def _ask(self, method: str, target: str, headers: dict[str, str] | None, body: bytes | None, most: int | None, renew: bool = False) -> tuple[int, dict, bytes]:
+        hdrs = {"authorization": f"Bearer {self._token(renew)}"}
         if headers:
             hdrs.update(headers)
         conn = _connection(self.address.scheme, self.address.host, self.address.port)

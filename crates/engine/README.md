@@ -692,13 +692,20 @@ checked against it before anything is sealed (`private_not_pinned`), and each so
 `src/logins.rs` is a login given in Build's Connect. `POST /api/manager/sources/login` takes a login
 typed for a source, writes it as its connector reads it, checks it with the worker, and only if the source answers seals
 it (`sepia_gateway::sealed`, ChaCha20-Poly1305 from `ring`, keyed by `SEPIA_SECRETS_KEY` and bound to the source and
-connector) into `sepia.source_logins`. `POST /api/manager/sources/salesforce` starts Salesforce's OAuth web-server flow
-with PKCE, and `GET /api/manager/sources/salesforce/callback` finishes it in the browser that started it, sealing the
-refresh token. The engine never opens a sealed login: the worker does (`crates/worker/src/logins.rs`), when it starts a
+connector) into `sepia.source_logins`. The engine never opens a sealed login: the worker does (`crates/worker/src/logins.rs`), when it starts a
 connector, and passes it as `SEPIA_SOURCE_<SOURCE>_DSN`, unless that's set, which wins. A login goes only to its own
 system: a Salesforce address and code only to `*.salesforce.com`, any address only over https unless it's on this
 machine and `SEPIA_ALLOW_LOCAL_SERVICES=1`, and a folder only inside `SEPIA_FILES_ROOT`. The record of each step names
 the source and connector, never the login. Only someone who may manage and has Build gives, checks or replaces one.
+
+`src/signing_in.rs` signs in with Salesforce, Google or Microsoft instead: OAuth's web-server flow with PKCE, offered once
+Sepia's app there is set (`SEPIA_KEY_GOOGLE_CLIENT_ID` and the like, `sign_in` on each system in `sources`).
+`POST /api/manager/sources/sign-in` starts it, asking only for what that source needs, and
+`GET /api/manager/sources/<system>/callback` finishes it, once, within minutes, and only for the person who started it. The
+new login is checked with its first access token, and what's sealed is the refresh token. The connectors renew with it, and the
+worker seals the new one when Microsoft gives one. A browser leaves Sepia's `SameSite=Strict` cookie out when another site
+sends it back, so the server first answers with a page that only comes back to the same address, and the sign-in is finished on that second
+request, signed in. The first setup does it in a tab of its own (`/signed-in`), since what was dropped there is only on the page.
 
 Only whoever may manage and has Build on their rail is given any of it, because a failed row can hold anything a
 source does. Everyone else's queue has none and counts none, and `data_health` refuses them. Read through mail, or for

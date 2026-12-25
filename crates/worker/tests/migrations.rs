@@ -157,6 +157,7 @@ const PINNED: &[(i32, &str)] = &[
     (68, "cef7e3883bd0cdd69629801c07ada777304606d38a64a1e83811f1a25346c6b6"),
     (69, "93e4f52c2cb95f8e703f4bcbfee904296cf74d41a6c21fb58d7ce111e1332022"),
     (70, "b0860d8f6bfffe845e79317b3b114f2e92fa29a863526ea0901816eecedff96a"),
+    (71, "baa34ee74b21ea3732df2d9d66f49fe2edbce936058d45edfd06f9d3e41ebba9"),
 ];
 
 /// A migration's statements, each as its words in upper case with its commas and brackets, leaving out comments, string literals, quoted names and

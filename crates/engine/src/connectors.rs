@@ -431,6 +431,11 @@ fn login_json(login: &Login) -> Value {
     })
 }
 
+/// The system on Connect's board that's read with this connector and preset.
+pub fn system_id(connector: &str, preset: Option<&str>) -> Option<&'static str> {
+    SYSTEMS.iter().find(|s| s.connector == Some(connector) && s.preset == preset).map(|s| s.id)
+}
+
 /// Connect's board, as the screen draws it.
 pub fn systems() -> Value {
     json!(SYSTEMS
@@ -450,6 +455,7 @@ pub fn systems() -> Value {
             "app_name": s.app.map(|(_, n)| n),
             "meets": s.connector.and_then(manifest).map(|m| m.meets).unwrap_or(&[]),
             "login": s.login.as_ref().map(login_json),
+            "sign_in": s.connector.map(|c| crate::signing_in::offered(c, s.preset, s.login.as_ref().map(|l| l.fields).unwrap_or(&[]))),
         }))
         .collect::<Vec<_>>())
 }

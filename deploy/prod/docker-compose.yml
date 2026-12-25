@@ -112,6 +112,15 @@ services:
       SEPIA_SECRETS_KEY: ${SEPIA_SECRETS_KEY:?Set SEPIA_SECRETS_KEY in deploy/prod/.env to 64 hex digits, such as from `openssl rand -hex 32`.}
       # The sign-in provider's client secret, if it isn't pasted in Settings instead. Empty means unset.
       SEPIA_KEY_SIGN_IN_SECRET: ${SEPIA_KEY_SIGN_IN_SECRET:-}
+      # Sepia's own app at Salesforce, Google or Microsoft, to sign in with them in Connect. Empty means unset.
+      SEPIA_KEY_SALESFORCE_CLIENT_ID: ${SEPIA_KEY_SALESFORCE_CLIENT_ID:-}
+      SEPIA_KEY_SALESFORCE_CLIENT_SECRET: ${SEPIA_KEY_SALESFORCE_CLIENT_SECRET:-}
+      SEPIA_KEY_GOOGLE_CLIENT_ID: ${SEPIA_KEY_GOOGLE_CLIENT_ID:-}
+      SEPIA_KEY_GOOGLE_CLIENT_SECRET: ${SEPIA_KEY_GOOGLE_CLIENT_SECRET:-}
+      SEPIA_KEY_MICROSOFT_CLIENT_ID: ${SEPIA_KEY_MICROSOFT_CLIENT_ID:-}
+      SEPIA_KEY_MICROSOFT_CLIENT_SECRET: ${SEPIA_KEY_MICROSOFT_CLIENT_SECRET:-}
+      SEPIA_KEY_MICROSOFT_TENANT_ID: ${SEPIA_KEY_MICROSOFT_TENANT_ID:-}
+      SEPIA_SALESFORCE_LOGIN_URL: ${SEPIA_SALESFORCE_LOGIN_URL:-}
       # The managed services: where Sepia writes their keys as it starts, and what Backups takes of them.
       SEPIA_MANAGED_DIR: /sepia/managed
       SEPIA_MANAGED_GARAGE_URL: http://garage:3903

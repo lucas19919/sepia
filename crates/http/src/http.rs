@@ -42,8 +42,10 @@
 //!   /api/manager/onboardings` starts an onboarding, `GET /api/manager/onboardings/NAME` shows one, and `POST` to it takes
 //!   its next step. `POST /api/manager/sources/check` checks a source's login is set and it answers, before it's
 //!   connected or again after. `POST /api/manager/sources/login` checks a login typed in Build's Connect and keeps it
-//!   sealed, and `POST /api/manager/sources/salesforce` starts signing in with Salesforce, which sends the browser back
-//!   to `GET /api/manager/sources/salesforce/callback`. None of them ever gives a login back. `POST
+//!   sealed, and `POST /api/manager/sources/sign-in` starts signing in with Salesforce, Google or Microsoft, which
+//!   send the browser back to `GET /api/manager/sources/<salesforce|google|microsoft>/callback`. None of them ever gives
+//!   a login back. A browser doesn't send Sepia's cookie when it comes from another site, so the way back first answers,
+//!   to anyone, with a page that only comes back to it (see `come_back`), and does the rest signed in. `POST
 //!   /api/manager/sources/peer` pins a private `host:port` for one source, which production reaches only then.
 //!
 //! - `/api/public/sign/SECRET` is a signing link's page: `GET` it, `GET .../document` for its PDF, and `POST`
@@ -136,6 +138,46 @@ fn bearer(request: &Request) -> Option<String> {
 fn cookie(request: &Request, wanted: &str) -> Option<String> {
     let cookies = header_value(request, "Cookie")?;
     cookies.split(';').filter_map(|pair| pair.trim().split_once('=')).find(|(name, _)| *name == wanted).map(|(_, value)| value.to_string()).filter(|v| !v.is_empty())
+}
+
+/// Whether this is a system sending the browser back from signing in to it, such as Google.
+fn comes_back(method: &Method, url: &str) -> bool {
+    *method == Method::Get && url.strip_prefix("/api/manager/sources/").and_then(|r| r.strip_suffix("/callback")).is_some_and(sepia_engine::signing_in::is_system)
+}
+
+/// Sends a browser that came back from another site to the same address again. It leaves Sepia's cookie out of a request
+/// another site's page started, and sends it with one Sepia's own page starts, so this page only starts that one. If
+/// there's still no sign-in then, there isn't one in this browser, and it's sent to sign in.
+fn come_back(request: Request, url: &str) {
+    let query = request.url().split_once('?').map(|(_, q)| q.to_string()).unwrap_or_default();
+    if query.split('&').any(|p| p == "again=1") {
+        let why = query_text("Your sign-in to Sepia had ended, so nothing was connected. Sign in, then start again.");
+        return reply_with(request, 302, &json!({}), vec![header("Location", &format!("/?sign_in_problem={why}"))]);
+    }
+    let query: String = query
+        .chars()
+        .map(|c| match c {
+            '&' => "&amp;".to_string(),
+            '<' => "&lt;".to_string(),
+            '>' => "&gt;".to_string(),
+            '"' => "&quot;".to_string(),
+            '\'' => "&#39;".to_string(),
+            c => c.to_string(),
+        })
+        .collect();
+    let to = format!("{url}?again=1&amp;{query}");
+    let page = format!("<!doctype html><meta charset=\"utf-8\"><title>Sepia</title><meta http-equiv=\"refresh\" content=\"0;url={to}\"><a href=\"{to}\">Sepia</a>");
+    let mut response = Response::from_string(page)
+        .with_header(header("Content-Type", "text/html; charset=utf-8"))
+        .with_header(header("Cache-Control", "no-store"))
+        .with_header(header("X-Content-Type-Options", "nosniff"))
+        // The address holds the code, so it's told to nobody, and the page runs and loads nothing.
+        .with_header(header("Referrer-Policy", "no-referrer"))
+        .with_header(header("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'"));
+    if OVER_HTTPS.with(std::cell::Cell::get) {
+        response.add_header(header("Strict-Transport-Security", HSTS));
+    }
+    let _ = request.respond(response);
 }
 
 fn login_cookie(request: &Request) -> Option<String> {
@@ -799,6 +841,9 @@ fn handle(engine: &mut Engine<'_>, app: &App, mut request: Request, asking: &Ato
     // A program says who it is with its token, and a browser with the cookie it got when it signed in.
     let token = bearer(&request);
     let login = if token.is_none() { login_cookie(&request) } else { None };
+    if token.is_none() && login.is_none() && comes_back(&method, &url) {
+        return come_back(request, &url);
+    }
     let actor = match (&token, &login) {
         (Some(token), _) => engine.authenticate(token),
         (None, Some(login)) => engine.signed_in(login),
@@ -915,15 +960,15 @@ fn handle(engine: &mut Engine<'_>, app: &App, mut request: Request, asking: &Ato
                 return reply(request, 404, &json!({ "error": "not_found", "message": "The manager isn't running here." }));
             };
             let rest = path.trim_start_matches("/api/manager/");
-            // Salesforce sends the browser back here once someone has signed in, and the page it lands on says what
-            // came of it: the source's name, or what went wrong in Sepia's words. Never the code or the token.
-            if method == Method::Get && rest == "sources/salesforce/callback" {
+            // Salesforce, Google and Microsoft send the browser back here once someone has signed in, and the page it
+            // lands on says what came of it: the source's name, or what went wrong in Sepia's words. Never the code or
+            // a token.
+            if method == Method::Get
+                && let Some(system) = rest.strip_prefix("sources/").and_then(|r| r.strip_suffix("/callback")).filter(|s| sepia_engine::signing_in::is_system(s))
+            {
                 let query = request.url().split_once('?').map(|(_, q)| q.to_string()).unwrap_or_default();
-                let location = match sepia_engine::logins::salesforce_finish(engine, &actor, &query) {
-                    Ok(name) => format!("/build/connect/salesforce?signed_in={}", query_text(&name)),
-                    Err(why) => format!("/build/connect/salesforce?sign_in_problem={}", query_text(&why)),
-                };
-                return reply_with(request, 302, &json!({}), vec![header("Location", &location)]);
+                let landing = sepia_engine::signing_in::finish(engine, &actor, worker, system, &query);
+                return reply_with(request, 302, &json!({}), vec![header("Location", &landing.location())]);
             }
             let body = if method == Method::Post {
                 match body_of(&mut request) {
@@ -945,7 +990,7 @@ fn handle(engine: &mut Engine<'_>, app: &App, mut request: Request, asking: &Ato
                 (Method::Post, "schedule") => manager::set_schedule(engine, &actor, &body),
                 (Method::Post, "sources/check") => manager::check_source(engine, &actor, worker, &body),
                 (Method::Post, "sources/login") => sepia_engine::logins::give(engine, &actor, worker, &body),
-                (Method::Post, "sources/salesforce") => sepia_engine::logins::salesforce_start(engine, &actor, &body),
+                (Method::Post, "sources/sign-in") => sepia_engine::signing_in::start(engine, &actor, &body),
                 // Build's operations go through their tools, as an AI's do, so they're checked and logged one way.
                 (Method::Post, "sources/peer") => engine.call(&actor, "pin_private_host", &json!({ "source": body["name"], "host": body["host"], "port": body["port"] })),
                 (Method::Post, "onboardings") => manager::start_onboarding(engine, &actor, worker, &body),

@@ -187,6 +187,27 @@ class InAStore(Folder):
             Files(bad).check()
         self.assertNotIn("wrong-token-991", str(caught.exception))
 
+    def test_google_drive_signs_in_again_when_its_token_runs_out(self):
+        drive = self.mods["gdrive"]
+        drive.reset()
+        base._ACCESS.clear()
+        lists = drive.add_folder("Lists")
+        drive.add_file("stock.csv", b"sku,count\nP-1,4\n", lists, "text/csv")
+        login = f"http://127.0.0.1:{self.ports['gdrive']}/drive/v3?backend=google_drive&refresh_token={drive.REFRESH}&client_id={drive.CLIENT[0]}&client_secret={drive.CLIENT[1]}&folder={lists}"
+        reader = Files(login)
+        self.assertEqual(self.rows("files.stock", reader), [{"sku": "P-1", "count": 4}])
+        self.assertEqual(drive.desk.exchanges, 1)
+        # An hour into a long read, Google refuses the token. The same reader gets a new one and goes on.
+        drive.desk.expire_access()
+        self.assertEqual(reader.check()["tables"], 1)
+        self.assertEqual(drive.desk.exchanges, 2)
+        base._ACCESS.clear()
+        with self.assertRaises(LakeError) as caught:
+            Files(login.replace(drive.REFRESH, "stale-refresh-771")).check()
+        self.assertIn("Sign in again", str(caught.exception))
+        for secret in ("stale-refresh-771", drive.CLIENT[1]):
+            self.assertNotIn(secret, str(caught.exception))
+
     def test_excel_in_onedrive_is_read_with_a_login_thats_renewed_and_a_profile_reads_across_folders(self):
         drive = self.mods["onedrive"]
         drive.reset()

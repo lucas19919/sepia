@@ -12,6 +12,7 @@ from urllib.parse import unquote, urlsplit
 TOKEN = "od-test-token"
 CLIENT = ("od-client", "od-client-secret")
 REFRESH = "od-refresh-secret"
+CONSENT = "/oauth2/v2.0/authorize"
 
 files: dict[str, tuple[bytes, str]] = {}
 dirs: set[str] = set()
@@ -87,6 +88,10 @@ class Handler(BaseHTTPRequestHandler):
         return "", "unknown"
 
     def do_GET(self):
+        parsed = urlsplit(self.path)
+        if parsed.path.endswith(CONSENT):
+            desk.answer_consent(self, parsed.query)
+            return
         if not self._auth():
             return
         rel, action = self._parse()
@@ -136,7 +141,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
-        if urlsplit(self.path).path == "/token":
+        path = urlsplit(self.path).path
+        if path == "/token" or path.endswith("/oauth2/v2.0/token"):
             self._json(*desk.exchange(body))
             return
         self.send_response(404)

@@ -1,4 +1,5 @@
-"""Minimal in-memory Google Drive v3 API fake for connector tests."""
+"""Minimal in-memory Google Drive v3 API fake for connector tests. It signs in with a fixed token, or by refresh token at
+`/token` (tests/fakes/oauth.py)."""
 
 from __future__ import annotations
 
@@ -8,6 +9,9 @@ from http.server import BaseHTTPRequestHandler
 from urllib.parse import parse_qs, urlsplit
 
 TOKEN = "gd-test-token"
+CLIENT = ("gd-client", "gd-client-secret")
+REFRESH = "gd-refresh-secret"
+CONSENT = "/o/oauth2/v2/auth"
 FOLDER_MIME = "application/vnd.google-apps.folder"
 SHEET_MIME = "application/vnd.google-apps.spreadsheet"
 
@@ -18,6 +22,19 @@ fetched: list[str] = []
 _seq = 0
 
 
+def _load_desk():
+    import importlib.util
+    from pathlib import Path
+
+    spec = importlib.util.spec_from_file_location("fake_oauth_gdrive", Path(__file__).resolve().parent / "oauth.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module.Desk(CLIENT, REFRESH, TOKEN)
+
+
+desk = _load_desk()
+
+
 def _next_id() -> str:
     global _seq
     _seq += 1
@@ -26,6 +43,7 @@ def _next_id() -> str:
 
 def reset():
     global _seq
+    desk.reset()
     items.clear()
     blobs.clear()
     fetched.clear()
@@ -78,7 +96,7 @@ class Handler(BaseHTTPRequestHandler):
         pass
 
     def _auth(self) -> bool:
-        if self.headers.get("Authorization") != f"Bearer {TOKEN}":
+        if not desk.authorised(self.headers.get("Authorization")):
             self.send_response(401)
             self.end_headers()
             return False
@@ -93,10 +111,13 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_GET(self):
-        if not self._auth():
-            return
         parsed = urlsplit(self.path)
         qs = parse_qs(parsed.query)
+        if parsed.path.endswith(CONSENT):
+            desk.answer_consent(self, parsed.query)
+            return
+        if not self._auth():
+            return
         if parsed.path == "/drive/v3/files":
             live = [it for it in items.values() if not it.get("trashed")]
             self._json(200, {"files": live})
@@ -121,11 +142,14 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
 
     def do_POST(self):
-        if not self._auth():
-            return
         parsed = urlsplit(self.path)
         length = int(self.headers.get("Content-Length") or 0)
         body = self.rfile.read(length)
+        if parsed.path == "/token":
+            self._json(*desk.exchange(body))
+            return
+        if not self._auth():
+            return
         if parsed.path == "/drive/v3/files":
             meta = json.loads(body)
             fid = add_folder(meta["name"], (meta.get("parents") or [None])[0])

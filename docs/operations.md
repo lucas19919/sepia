@@ -48,6 +48,7 @@ Set these before `docker compose up`:
 | `SEPIA_SECRETS_KEY` | 64 hex digits (`openssl rand -hex 32`) that seal the logins and keys pasted in the browser. Unset, `deploy/start.sh` makes a random one the first time and keeps it in the `data` volume. The image names that file in `SEPIA_SECRETS_KEY_FILE`, so a command run with `docker compose exec sepia` finds the key too |
 | `SEPIA_STORE_PASSWORD`, `SEPIA_SAMPLE_PASSWORD` | The store's and the sample's passwords, only before the first start |
 | `SEPIA_IMAGE` | The image to run, the latest release's unless it's set. `ghcr.io/lucas19919/sepia:0.1.0-quickstart` stays on one version |
+| `SEPIA_KEY_GOOGLE_CLIENT_ID` and the like | Sepia's app at Google, Microsoft or Salesforce, for [signing in with them](#signing-in-with-google-microsoft-or-salesforce) |
 | `SEPIA_BUILD_JOBS` | How many jobs the image's build runs at once. Unset means one per core, and each takes about 1.5 GB |
 
 An install keeps what it started with. `docker compose down -v` forgets everything, to start again.
@@ -277,8 +278,46 @@ and have it sent somewhere.
 | `SEPIA_KEY_SIGN_IN_SECRET` | The sign-in provider's client secret |
 | `SEPIA_KEY_SCIM_TOKEN` | The directory's SCIM token |
 | `SEPIA_KEY_SIEM_TOKEN` | The SIEM the audit log is sent to |
-| `SEPIA_KEY_SALESFORCE_CLIENT_ID`, `SEPIA_KEY_SALESFORCE_CLIENT_SECRET` | The connected app for "Sign in with Salesforce", with `SEPIA_SALESFORCE_LOGIN_URL` for a sandbox or My Domain |
+| `SEPIA_KEY_GOOGLE_CLIENT_ID`, `SEPIA_KEY_GOOGLE_CLIENT_SECRET` | Sepia's app at Google, for [signing in with Google](#signing-in-with-google-microsoft-or-salesforce) |
+| `SEPIA_KEY_MICROSOFT_CLIENT_ID`, `SEPIA_KEY_MICROSOFT_CLIENT_SECRET`, `SEPIA_KEY_MICROSOFT_TENANT_ID` | The same at Microsoft. The tenant is only for an app of your own organisation |
+| `SEPIA_KEY_SALESFORCE_CLIENT_ID`, `SEPIA_KEY_SALESFORCE_CLIENT_SECRET` | The same at Salesforce, with `SEPIA_SALESFORCE_LOGIN_URL` for a sandbox or My Domain |
 | any other `SEPIA_KEY_` name | A model endpoint's key, named with `--key-env` |
+
+### Signing in with Google, Microsoft or Salesforce
+
+An access token pasted in Connect runs out, Google's and Microsoft's after about an hour. Signing in with the system
+itself lasts: Sepia seals a login that renews itself. Each firm registers its own app for this, once per system. Give it
+this address to come back to, exactly:
+
+`https://<your Sepia>/api/manager/sources/<google|microsoft|salesforce>/callback`
+
+On your own machine that's `http://localhost:8080/...`, with Sepia opened at `localhost` too. Then set the app's client id and
+secret where Sepia runs and start it again. The tiles then say "Sign in with Google" or "Sign in with Microsoft".
+
+**Google**, in the Google Cloud console:
+
+1. Turn on the Google Drive API and the Gmail API, whichever you connect.
+2. Set up the consent screen, and add the scopes you need: `drive.readonly` for Google Sheets, `drive` for the Drive app,
+   `gmail.readonly` and `gmail.send` for Email.
+3. Make an OAuth client of the type "Web application" with the address above.
+
+Choose "Internal" if the firm has Google Workspace. While an "External" app is in "Testing", Google ends each sign-in after
+seven days. Published, it shows a warning until Google has reviewed it, since it reads Drive or Gmail. A sign-in also ends when
+somebody takes it back, after six months unused and, for Gmail, when the password changes.
+
+**Microsoft**, in the Entra admin centre, under App registrations:
+
+1. Register an app with the platform "Web" and the address above. For your own organisation only, set
+   `SEPIA_KEY_MICROSOFT_TENANT_ID` to its directory (tenant) ID.
+2. Add these delegated permissions of Microsoft Graph, with `offline_access`: `Files.Read.All` for Excel in OneDrive,
+   `Files.ReadWrite.All` for the Drive app, and `User.Read`, `Mail.Read`, `Mail.Send` and `Calendars.Read` for Email.
+3. Make a client secret. It runs out on the date you choose, and connections stop until a new one is set and they're signed in
+   to again.
+
+**Salesforce:** a connected app with the address above and the scopes `api` and `refresh_token`.
+
+Whoever signs in decides what Sepia can read, so use an account that sees only what it should. Nothing of a login is shown
+again, and only the person who started a sign-in, still signed in to Sepia, can finish it.
 
 ### Where Sepia runs
 
@@ -828,8 +867,8 @@ test fails with Playwright's "msedge is not found". `E2E_PORT` moves the samples
 
 ## Known limits
 
-- **Tried only against stand-ins:** Stripe, Salesforce, HubSpot, Gmail, Microsoft 365, Teams, and Entra's and Okta's
-  SCIM. [samples/crm](../samples/crm/README.md) says how to run Stripe and Salesforce for real.
+- **Tried only against stand-ins:** Stripe, Salesforce, HubSpot, Google Drive, Gmail, OneDrive, Microsoft 365, and signing in
+  with any of them, Teams, and Entra's and Okta's SCIM. [samples/crm](../samples/crm/README.md) says how to run Stripe and Salesforce for real.
 - **Production:** `deploy/prod` hasn't run on a real server with a real certificate, and its backups were tested with a
   stand-in for age that doesn't encrypt. The image with SQL Server's driver hasn't been built.
 - **E-invoices:** Factur-X XML is checked in Sepia's own code, not with the official XSD and Schematron, and the

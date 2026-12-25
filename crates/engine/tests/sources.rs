@@ -13,7 +13,7 @@
 
 use crate::store;
 use postgres::{Client, NoTls};
-use sepia_engine::{Actor, Engine, actors, logins, manager, peers, tools};
+use sepia_engine::{Actor, Engine, actors, logins, manager, peers, signing_in, tools};
 use sepia_gateway::sealed::{self, Key};
 use sepia_ontology::{Compiled, Inputs, compile_full};
 use serde_json::{Value, json};
@@ -296,7 +296,7 @@ fn who_may_not_manage_cant_read_add_or_change_a_source() {
         let given = logins::give(&mut e, who, &worker, &login);
         assert_eq!(given["error"], "not_a_data_manager", "{}: {given}", who.id);
         says_nothing_secret("a refused login", &given.to_string());
-        let signing = logins::salesforce_start(&mut e, who, &json!({ "name": "sx_crm", "origin": "https://sepia.example" }));
+        let signing = signing_in::start(&mut e, who, &json!({ "name": "sx_crm", "connector": "salesforce", "origin": "https://sepia.example" }));
         assert_eq!(signing["error"], "not_a_data_manager", "{}: {signing}", who.id);
     }
     // Nothing was kept or changed, and each refusal is on the record.
@@ -457,7 +457,7 @@ fn the_variable_wins_over_a_sealed_login() {
     let given = logins::give(&mut e, &rosa, &worker, &typed);
     assert_eq!(given["error"], "variable_set", "{given}");
     assert!(given["fix"].as_str().unwrap().contains("SEPIA_SOURCE_SX_ERP_DSN"), "{given}");
-    let signing = logins::salesforce_start(&mut e, &rosa, &json!({ "name": "sx_erp", "origin": "https://sepia.example" }));
+    let signing = signing_in::start(&mut e, &rosa, &json!({ "name": "sx_erp", "connector": "salesforce", "origin": "https://sepia.example" }));
     assert_eq!(signing["error"], "variable_set", "{signing}");
     says_nothing_secret("a refusal", &format!("{given} {signing}"));
 

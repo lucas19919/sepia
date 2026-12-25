@@ -1,6 +1,7 @@
 // Setup's data: every place the firm's data lives, picked at
 // once from the connector registry's live systems with search, spreadsheets and PDFs dropped anywhere, then each
-// system signed in to in turn. Signing in is Build's Connect's: the login is checked, then sealed. Each spreadsheet is
+// system signed in to in turn. Signing in is Build's Connect's: the login is checked, then sealed. A system that signs
+// people in itself, such as Google, does it in a tab of its own, since what was dropped here is only on this page. Each spreadsheet is
 // planned as Build's drop plans it, a line saying where it goes, and one that needs a look opens the drop's own view.
 // Nothing is drafted or imported here unless that view does it: Building imports the rest and drafts the model from every
 // system signed in to, as one change.
@@ -16,6 +17,7 @@ import type { Sources, System } from "../components/Sources";
 import { QueueRow, SHEETS, SheetDrop, itemFor, planned, readiness, type Item as SheetItem } from "../components/SheetDrop";
 import { PDFS, sorted } from "../components/PdfDrop";
 import { type Plan, type Signin, Foot, Head, Line, Problem, Tile } from "./SetupFrame";
+import { SIGNED_IN, type SignedInSaid } from "./SignedIn";
 
 /** The systems shown first, in this order; the rest follow as the registry lists them, behind "All". */
 const FIRST = ["postgres", "mysql", "sqlserver", "stripe", "salesforce", "hubspot", "files", "sheets", "excel", "s3", "google_drive", "onedrive", "webdav", "sftp"];
@@ -235,6 +237,9 @@ export function SigninStep({ plan, onPlan, onBack, onNext, onSignedOut }: {
   const system = item ? systemOf(item) : undefined;
   const sealing = found.data?.connect?.sealing ?? false;
   const shape = system?.login;
+  // The system signs the person in itself, where Sepia's app there is set. Otherwise the login is typed.
+  const signsIn = sealing && system?.sign_in?.set ? system.sign_in : undefined;
+  const fields = signsIn ? signsIn.fields : shape?.fields ?? [];
 
   const open = (q: Signin | undefined) => {
     setAt(q?.key);
@@ -254,30 +259,82 @@ export function SigninStep({ plan, onPlan, onBack, onNext, onSignedOut }: {
     onward(queue, q.key);
   };
 
+  const baseFor = (q: Signin, s: System): SourceSettings => {
+    const taken = new Set([
+      ...(found.data?.sources ?? []).map((x) => x.name),
+      ...(found.data?.adding ?? []).map((x) => x.name),
+      ...(found.data?.sealed_logins ?? []).map((x) => x.source),
+      ...plan.queue.filter((x) => x.key !== q.key && x.source).map((x) => x.source!),
+    ]);
+    const name = s.app ? s.source! : q.source ?? freeName(login.database?.trim() || s.source || s.id, taken);
+    return { name, connector: s.connector!, ...(s.preset ? { preset: s.preset } : {}) };
+  };
+  const signedIn = (q: Signin, s: System, name: string, tables: number) => {
+    setLogin({});
+    const connected = { system: s.name, id: s.id, logo: s.logo ?? undefined, name, connector: s.connector!, preset: s.preset ?? undefined, app: s.app ?? undefined, tables };
+    settle(q, { state: "done", source: name, tables }, { connected: [...plan.connected.filter((c) => c.name !== name), connected] });
+  };
+
+  // What was last sent to its own system to sign in to, until that tab says what came of it.
+  const [waiting, setWaiting] = useState<{ key: string; base: SourceSettings }>();
+  const heard = useRef<(said: SignedInSaid) => void>(() => {});
+  heard.current = async (said) => {
+    const q = plan.queue.find((x) => x.key === waiting?.key);
+    const s = q ? systemOf(q) : undefined;
+    if (!waiting || !q || !s || said.source !== waiting.base.name) return;
+    setWaiting(undefined);
+    if (said.problem) {
+      setAt(q.key);
+      setProblem(said.problem);
+      return;
+    }
+    // It was checked on the way. Its tables are counted here, where Sepia reads it itself.
+    const checked = s.app ? undefined : ((await manager.checkSource(waiting.base).catch(() => undefined)) as Checked | undefined);
+    signedIn(q, s, waiting.base.name, checked?.names?.length ?? 0);
+  };
+  useEffect(() => {
+    const channel = new BroadcastChannel(SIGNED_IN);
+    channel.onmessage = (event: MessageEvent<SignedInSaid>) => heard.current(event.data);
+    return () => channel.close();
+  }, []);
+  const signIn = async (q: Signin, s: System) => {
+    // The tab is opened first, because a browser only lets a click open one.
+    const tab = window.open("", "_blank");
+    if (!tab) {
+      setProblem(t("Your browser blocked the new tab. Allow it for this page, then try again."));
+      return;
+    }
+    tab.opener = null;
+    setBusy(true);
+    try {
+      const base = baseFor(q, s);
+      const started = await manager.signIn({ ...base, login, origin: window.location.origin, setup: true });
+      setWaiting({ key: q.key, base });
+      tab.location.assign(started.location);
+    } catch (error) {
+      tab.close();
+      if (error instanceof SignedOut) onSignedOut();
+      setProblem(describe(error));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   // Signs in as Connect does: the login is checked, then sealed, and never kept on the page once it is.
   const connect = async (event: FormEvent) => {
     event.preventDefault();
     if (!item || !system || busy) return;
-    setBusy(true);
     setProblem(undefined);
+    if (signsIn) return signIn(item, system);
+    setBusy(true);
     try {
-      const taken = new Set([
-        ...(found.data?.sources ?? []).map((s) => s.name),
-        ...(found.data?.adding ?? []).map((s) => s.name),
-        ...(found.data?.sealed_logins ?? []).map((s) => s.source),
-        ...plan.queue.filter((q) => q.key !== item.key && q.source).map((q) => q.source!),
-      ]);
-      const name = system.app ? system.source! : item.source ?? freeName(login.database?.trim() || system.source || system.id, taken);
-      const base: SourceSettings = { name, connector: system.connector!, ...(system.preset ? { preset: system.preset } : {}) };
+      const base = baseFor(item, system);
       const checked = (sealing ? await manager.giveLogin({ ...base, login }) : await manager.checkSource(base)) as Checked;
       if (!checked.ok) {
         setProblem([checked.message, checked.fix].filter(Boolean).join(" "));
         return;
       }
-      setLogin({});
-      const tables = checked.names?.length ?? 0;
-      const connected = { system: system.name, id: system.id, logo: system.logo ?? undefined, name, connector: system.connector!, preset: system.preset ?? undefined, app: system.app ?? undefined, tables };
-      settle(item, { state: "done", source: name, tables }, { connected: [...plan.connected.filter((c) => c.name !== name), connected] });
+      signedIn(item, system, base.name, checked.names?.length ?? 0);
     } catch (error) {
       if (error instanceof SignedOut) onSignedOut();
       setProblem(describe(error));
@@ -299,9 +356,9 @@ export function SigninStep({ plan, onPlan, onBack, onNext, onSignedOut }: {
   };
 
   const label = (q: Signin) => (q.state === "done" && !systemOf(q)?.app ? q.source! : q.key === at && login.database?.trim() ? login.database.trim() : q.prefill?.database ?? systemOf(q)?.name ?? q.system);
-  const filled = shape ? shape.fields.every(([f]) => shape.optional.includes(f) || login[f]?.trim()) && (!shape.secret || login[shape.secret[0]]) : false;
+  const filled = shape ? fields.every(([f]) => shape.optional.includes(f) || login[f]?.trim()) && (signsIn || !shape.secret || login[shape.secret[0]]) : false;
   // The cursor starts in the first field not filled in, such as the database when the host was carried over.
-  const firstEmpty = shape?.fields.find(([f]) => !login[f]?.trim())?.[0];
+  const firstEmpty = fields.find(([f]) => !login[f]?.trim())?.[0];
   const connectedNow = plan.connected.find((c) => c.name === item?.source);
 
   return (
@@ -340,16 +397,16 @@ export function SigninStep({ plan, onPlan, onBack, onNext, onSignedOut }: {
             </div>
             {item.state === "done" ? (
               <Line data="connected">
-                {connectedNow?.app ? t("Signed in. {app} reads it once it's installed.", { app: system.app_name ?? system.app ?? "" }) : t("Signed in: {n} tables.", { n: item.tables ?? 0 })}
+                {connectedNow?.app ? t("Signed in. {app} reads it once it's installed.", { app: system.app_name ?? system.app ?? "" }) : item.tables === 1 ? t("Signed in: 1 table.") : t("Signed in: {n} tables.", { n: item.tables ?? 0 })}
               </Line>
             ) : sealing ? (
               <div className="wz-two">
-                {shape.fields.map(([f, fieldLabel]) => (
+                {fields.map(([f, fieldLabel]) => (
                   <Field key={f} label={t(fieldLabel)}>
                     <TextInput autoFocus={f === firstEmpty} spellCheck={false} autoComplete="off" value={login[f] ?? ""} onChange={(e) => setLogin({ ...login, [f]: e.target.value })} />
                   </Field>
                 ))}
-                {shape.choice ? (
+                {shape.choice && !signsIn ? (
                   <Field label={t(shape.choice[1])}>
                     <Segmented
                       aria-label={t(shape.choice[1])}
@@ -359,7 +416,7 @@ export function SigninStep({ plan, onPlan, onBack, onNext, onSignedOut }: {
                     />
                   </Field>
                 ) : null}
-                {shape.secret ? (
+                {shape.secret && !signsIn ? (
                   <Field label={t(shape.secret[1])}>
                     <TextInput type="password" autoFocus={!firstEmpty} autoComplete="new-password" value={login[shape.secret[0]] ?? ""} onChange={(e) => setLogin({ ...login, [shape.secret![0]]: e.target.value })} />
                   </Field>
@@ -368,13 +425,14 @@ export function SigninStep({ plan, onPlan, onBack, onNext, onSignedOut }: {
             ) : (
               <p className="small connect-env">{t("Set {needs} where Sepia runs to sign in here, or {env}.", { needs: "SEPIA_SECRETS_KEY", env: `SEPIA_SOURCE_${(system.source ?? system.id).toUpperCase()}_DSN` })}</p>
             )}
+            {waiting?.key === item.key ? <p className="meta" role="status">{t("Finish signing in in the other tab.")}</p> : null}
             <Problem text={problem} />
             {item.state === "done" ? null : (
               <div className="wz-card-foot">
                 <Button variant="ghost" onClick={() => settle(item, { state: "skipped" })} data-skip-one="">{t("Skip this one")}</Button>
                 <span className="grow" />
                 {system.kind === "db" ? <Button onClick={another} data-another="">{t("+ Another database here")}</Button> : null}
-                <Button variant="primary" type="submit" disabled={busy || (sealing && !filled)}>{busy ? t("Connecting…") : t("Connect")}</Button>
+                <Button variant="primary" type="submit" disabled={busy || (sealing && !filled)}>{busy ? t("Connecting…") : signsIn ? t("Sign in with {provider}", { provider: signsIn.with }) : t("Connect")}</Button>
               </div>
             )}
           </form>

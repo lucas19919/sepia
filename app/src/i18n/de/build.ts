@@ -245,7 +245,7 @@ const build: Record<string, string> = {
   "Signed in": "Angemeldet",
   Change: "Ändern",
   Check: "Prüfen",
-  "Sign in with Salesforce": "Mit Salesforce anmelden",
+  "A pasted token soon runs out. Set {needs} where Sepia runs to sign in with {provider}.": "Ein eingefügtes Token läuft bald ab. Setzen Sie {needs} dort, wo Sepia läuft, um sich mit {provider} anzumelden.",
   "Sealed, never shown again": "Versiegelt, nie wieder angezeigt",
   Endpoints: "Endpunkte",
   "Nothing to tick.": "Nichts auszuwählen.",
