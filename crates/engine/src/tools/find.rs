@@ -1,10 +1,12 @@
-//! Search from anywhere: what Ctrl+K finds, by title or key, at the searcher's clearance. Each kind of thing it finds
-//! is a source, and the search only asks each source in turn, so a new kind, such as investigations, is one more
-//! source in `SOURCES` and nothing else here changes. A source only ever returns what the searcher may read, or for an
-//! action, may run, and never says how many it left out.
+//! Search from anywhere: what Ctrl+K finds, by title, key or the words in it, at the searcher's clearance. Each kind of
+//! thing it finds is a source, and the search only asks each source in turn, so a new kind, such as investigations, is
+//! one more source in `SOURCES` and nothing else here changes. A source only ever returns what the searcher may read,
+//! or for an action, may run, and never says how many it left out.
 
 use super::*;
 use crate::dashboards;
+use passages::{Looking, Shelf};
+use std::collections::BTreeSet;
 
 /// The most each source gives back. The palette shows a few of each, and the full search is one step away in Explore.
 const MOST_EACH: usize = 8;
@@ -20,8 +22,10 @@ struct Source {
     find: for<'a, 'c> fn(&mut Engine<'a>, &mut Call<'c>, &str) -> Result<Vec<Value>, Refusal>,
 }
 
-const SOURCES: [Source; 3] = [
+const SOURCES: [Source; 5] = [
     Source { kind: "record", find: records },
+    Source { kind: "document", find: documents },
+    Source { kind: "email", find: email },
     Source { kind: "board", find: boards },
     Source { kind: "action", find: actions },
 ];
@@ -34,9 +38,12 @@ impl<'a> Engine<'a> {
             return Err(Refusal::new("too_long", format!("Search for at most {LONGEST} characters."), "Type less."));
         }
         let mut groups = Vec::new();
+        let mut listed = BTreeSet::new();
         if length >= SHORTEST || (length > 0 && text.chars().all(|c| c.is_ascii_digit() || is_a_word(c))) {
             for source in &SOURCES {
-                let found = (source.find)(self, call, &text)?;
+                let mut found = (source.find)(self, call, &text)?;
+                // A thread found by its subject is a record already.
+                found.retain(|f| f["object"].as_str().is_none_or(|object| listed.insert(object.to_string())));
                 if !found.is_empty() {
                     groups.push(json!({ "kind": source.kind, "found": found }));
                 }
@@ -62,6 +69,29 @@ fn named(name: &str, text: &str) -> bool {
 fn records(engine: &mut Engine<'_>, call: &mut Call<'_>, text: &str) -> Result<Vec<Value>, Refusal> {
     let found = engine.search_records(call, text, None, false)?;
     Ok(found["results"].as_array().into_iter().flatten().take(MOST_EACH).map(|r| json!({ "object": r["object"], "title": r["title"] })).collect())
+}
+
+/// Documents, by their names or the words in them, each at its best passage.
+fn documents(engine: &mut Engine<'_>, call: &mut Call<'_>, text: &str) -> Result<Vec<Value>, Refusal> {
+    let passages = said_in(engine, call, text, Shelf::Documents, "document_id")?;
+    let given = ["document_id", "title", "filename", "source", "page", "page_count"];
+    Ok(passages.iter().map(|p| given.iter().map(|key| (key.to_string(), p[*key].clone())).collect::<Map<String, Value>>().into()).collect())
+}
+
+/// Email threads, by the words in their messages.
+fn email(engine: &mut Engine<'_>, call: &mut Call<'_>, text: &str) -> Result<Vec<Value>, Refusal> {
+    let passages = said_in(engine, call, text, Shelf::Messages, "object")?;
+    Ok(passages.iter().map(|p| json!({ "object": p["object"], "title": p["title"], "at": p["at"] })).collect())
+}
+
+/// The best passage of each document or thread that has the words, best first.
+fn said_in(engine: &mut Engine<'_>, call: &mut Call<'_>, text: &str, shelf: Shelf, each: &str) -> Result<Vec<Value>, Refusal> {
+    let looking = Looking { query: text, shelves: &[shelf], object: None, document: None, thoroughly: false, limit: MOST_EACH * 3 };
+    let (mut passages, _) = engine.find_passages(call, &looking)?;
+    let mut seen = BTreeSet::new();
+    passages.retain(|p| p[each].as_str().is_some_and(|of| seen.insert(of.to_string())));
+    passages.truncate(MOST_EACH);
+    Ok(passages)
 }
 
 /// The person's boards and the ones shared with them, by the title they're shown, which for a board written above

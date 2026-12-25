@@ -47,6 +47,7 @@
 
 use crate::source::Connectors;
 use postgres::Client;
+use sepia_engine::tools::document_records::settle_kind;
 use sepia_ontology::Compiled;
 use sepia_ontology::check::Checker;
 use sepia_ontology::model::Effect;
@@ -261,6 +262,12 @@ fn held_mailbox(txn: &mut postgres::Transaction<'_>, mailbox: &str) -> Result<bo
     Ok(row.map(|r| r.get(0)).unwrap_or(true))
 }
 
+/// Keeps an attachment's passages, as the connector read them.
+fn keep_passages(txn: &mut postgres::Transaction<'_>, document: &str, passages: &Value) -> Result<(), postgres::Error> {
+    let pieces: Vec<_> = passages.as_array().into_iter().flatten().enumerate().filter_map(|(n, p)| sepia_search::passages::Piece::read(p, n)).collect();
+    sepia_search::passages::keep(txn, document, &pieces)
+}
+
 /// Indexes the attachments of a message filed into a thread, as a reply's are: kept at least at the thread's
 /// level, and held for nobody's search when the thread is held for its mailbox's readers.
 fn persist_thread_attachments(txn: &mut postgres::Transaction<'_>, compiled: &Compiled, system: &str, ty: &str, id: &str, mail_level: i32, message_key: &str, message: &Value) -> Result<(), postgres::Error> {
@@ -301,20 +308,8 @@ fn persist_thread_attachments(txn: &mut postgres::Transaction<'_>, compiled: &Co
         if added == 0 {
             continue;
         }
-        for (idx, chunk) in item["chunks"].as_array().into_iter().flatten().enumerate() {
-            let Some(text) = chunk["text"].as_str() else { continue };
-            txn.execute(
-                "INSERT INTO sepia.document_chunks (document_id, chunk_index, page, char_start, char_end, text) VALUES ($1, $2, $3, $4, $5, $6)",
-                &[
-                    &doc_id,
-                    &(chunk["chunk_index"].as_i64().unwrap_or(idx as i64) as i32),
-                    &(chunk["page"].as_i64().unwrap_or(1).max(1) as i32),
-                    &(chunk["char_start"].as_i64().unwrap_or(0).max(0) as i32),
-                    &(chunk["char_end"].as_i64().unwrap_or(text.len() as i64) as i32),
-                    &text,
-                ],
-            )?;
-        }
+        settle_kind(txn, compiled, &doc_id)?;
+        keep_passages(txn, &doc_id, &item["chunks"])?;
     }
     Ok(())
 }
@@ -373,20 +368,9 @@ fn persist_reply_attachments(
              ON CONFLICT (document_id, object_type, object_id) DO NOTHING",
             &[&doc_id, &ty, &oid],
         )?;
-        if let Some(chunks) = item.get("chunks").and_then(Value::as_array) {
-            txn.execute("DELETE FROM sepia.document_chunks WHERE document_id = $1", &[&doc_id])?;
-            for (idx, chunk) in chunks.iter().enumerate() {
-                let Some(chunk_text) = chunk.get("text").and_then(Value::as_str) else { continue };
-                let chunk_index = chunk.get("chunk_index").and_then(Value::as_i64).unwrap_or(idx as i64) as i32;
-                let page = chunk.get("page").and_then(Value::as_i64).unwrap_or(1).max(1) as i32;
-                let char_start = chunk.get("char_start").and_then(Value::as_i64).unwrap_or(0).max(0) as i32;
-                let char_end = chunk.get("char_end").and_then(Value::as_i64).unwrap_or(chunk_text.len() as i64) as i32;
-                txn.execute(
-                    "INSERT INTO sepia.document_chunks (document_id, chunk_index, page, char_start, char_end, text)
-                     VALUES ($1, $2, $3, $4, $5, $6)",
-                    &[&doc_id, &chunk_index, &page, &char_start, &char_end, &chunk_text],
-                )?;
-            }
+        settle_kind(txn, compiled, &doc_id)?;
+        if item["chunks"].is_array() {
+            keep_passages(txn, &doc_id, &item["chunks"])?;
         }
     }
     Ok(())

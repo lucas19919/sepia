@@ -7,7 +7,7 @@
 // now. It says so at the top, and it says which parts are worked out on today's data. Nothing can be done from it.
 
 import { useState, type ReactNode } from "react";
-import { IconDownload, IconFlag, IconPrinter, IconShare } from "@tabler/icons-react";
+import { IconDownload, IconFileText, IconFlag, IconPrinter, IconShare } from "@tabler/icons-react";
 import { tool, type Me } from "../api";
 import { useLoad } from "../load";
 import { Link, useSearch } from "../router";
@@ -20,7 +20,7 @@ import { NotesSection } from "../components/Notes";
 import { Moves } from "../components/Moves";
 import { appHref, entryOf, featuredActions, useApps } from "../apps";
 import { RecordGraph } from "./Graph";
-import { RecordFiles } from "../components/Documents";
+import { DocumentReader, RecordFiles } from "../components/Documents";
 import { RecordWork } from "../components/Work";
 import { typeLinks } from "../components/ModelGraph";
 import { RecordNotices } from "../components/RecordParts";
@@ -34,6 +34,9 @@ import { fill, MeasuresSection, ValuesSection, LinksSection } from "./DossierSec
 import { HistorySection, UndoMerge } from "./DossierTimeline";
 import { QuoteProvider, QuoteSheet, type Opened } from "../components/Quote";
 import { Signals, AsOf } from "./DossierSignals";
+
+/** A title or a value as plain text, whether or not somebody outside wrote it. */
+const plainText = (value: unknown): string => (value && typeof value === "object" && "untrusted_text" in value ? String((value as { untrusted_text: unknown }).untrusted_text) : String(value ?? ""));
 
 /** A dossier's read, as it is or as it stood on a date, shared with `ahead.ts`. */
 export const dossierRead = (object: string, asOf?: string): Promise<SemanticObject> => tool("read", asOf ? { object, as_of: asOf } : { object });
@@ -64,6 +67,8 @@ export function Dossier({ me, typeName, id, onSignedOut }: { me: Me; typeName: s
   const eraser = Boolean(me.may_manage) && me.kind === "person" && !type?.builtin;
   const erasures = useErasures(object, eraser, round);
   const [erasing, setErasing] = useState(false);
+  // A document's own text, open over its dossier.
+  const [reading, setReading] = useState(false);
   // A document open beside the dossier at a passage a value or a note cites.
   const [opened, setOpened] = useState<Opened | null>(null);
   // The tab is named after the record, as the person may read its title; a withheld or erased one leaves the tab's
@@ -101,12 +106,17 @@ export function Dossier({ me, typeName, id, onSignedOut }: { me: Me; typeName: s
   const asked = requests.find((q) => q.state === "asked");
   const erased = requests.find((q) => q.state === "done");
   const keptUntil = erased?.kept_erased ? null : erased?.kept_until;
-  const hasGraph = typeLinks(me.catalog.types).some((p) => p.from === typeName || p.to === typeName);
+  const isDocument = Boolean(type?.builtin) && typeName === "Document";
+  const kept = (name: string) => r.values?.values.find((v) => v.name === name)?.value;
+  const hasGraph = isDocument || typeLinks(me.catalog.types).some((p) => p.from === typeName || p.to === typeName);
   // Sepia's own things, such as a decision or an agent, open the same way, but nothing raises a signal on them.
   const own = !!type?.builtin;
+  // A document's page leaves out what its name and its Read button already say, and a kind it hasn't got.
+  const beside = (v: { name: string; value: unknown }) => !(v.name === "has_text" || (v.name === "filename" && plainText(v.value) === plainText(r.identity.title)) || (v.name === "kind" && !v.value));
+  const shown = isDocument && r.values ? { ...r, values: { ...r.values, values: r.values.values.filter(beside) } } : r;
   const sections: Record<SectionName, ReactNode> = {
     measures: <MeasuresSection key="measures" r={r} type={type} />,
-    values: <ValuesSection key="values" r={r} type={type} me={me} object={object} />,
+    values: <ValuesSection key="values" r={shown} type={type} me={me} object={object} />,
     links: <LinksSection key="links" r={r} object={object} />,
     history: <HistorySection key="history" r={r} type={type} onChanged={reload} />,
   };
@@ -131,7 +141,7 @@ export function Dossier({ me, typeName, id, onSignedOut }: { me: Me; typeName: s
             )}
             <span>/</span>
             <span className="type">
-              {[typeLabel(typeName), knownId(id)].filter(Boolean).join(" · ")}
+              {[typeLabel(typeName), isDocument ? "" : knownId(id)].filter(Boolean).join(" · ")}
             </span>
           </div>
           <h1 className="h1">
@@ -144,6 +154,9 @@ export function Dossier({ me, typeName, id, onSignedOut }: { me: Me; typeName: s
       <div className="btn-row dossier-moves">
         {past || !outside.data ? null : <SendForSigning object={object} outside={outside.data} onSent={reload} />}
         {past ? null : <Moves me={me} target={{ kind: "record", object, actions: r.actions?.actions ?? [] }} featured={featured} onActed={reload} />}
+        {isDocument && kept("has_text") ? (
+          <Button variant="primary" icon={<IconFileText size={16} aria-hidden="true" />} onClick={() => setReading(true)}>{t("Read")}</Button>
+        ) : null}
         {!past && r.identity.can_download ? (
           <a className="btn" href={`/api/files/download?object=${encodeURIComponent(object)}`} download>
             <IconDownload size={16} aria-hidden="true" />
@@ -235,6 +248,7 @@ export function Dossier({ me, typeName, id, onSignedOut }: { me: Me; typeName: s
         </div>
       ))}
 
+      {reading ? <DocumentReader doc={{ id, filename: plainText(kept("filename")), title: plainText(r.identity.title), source: String(kept("source") ?? ""), page_count: Number(kept("pages") ?? 1) }} onClose={() => setReading(false)} /> : null}
       {sharing ? <ShareDossier object={object} title={<Value value={r.identity.title} />} onClose={() => setSharing(false)} /> : null}
       <div className="fold-box">
         <div className={aside ? "with-aside section" : "section"}>

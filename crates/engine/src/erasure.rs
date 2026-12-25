@@ -573,14 +573,15 @@ impl<'a> Engine<'a> {
         Ok((rows.len() as u64, rows.iter().map(|r| r.get::<_, i64>(0)).sum()))
     }
 
-    /// Deletes the search entries of these records, then builds those of every record that still says anything again,
-    /// from what they hold now. Returns how many entries were deleted.
+    /// Deletes the search entries of these records and which documents name them, then builds the entries of every record
+    /// that still says anything again, from what they hold now. Returns how many entries were deleted.
     fn forget_search(&mut self, addresses: &[Address]) -> Result<u64, Refusal> {
         let (types, ids) = columns(addresses);
         let deleted = self.client.execute(
             "DELETE FROM sepia.search s USING unnest($1::text[], $2::text[]) AS r (t, i) WHERE s.object_type = r.t AND s.object_id = r.i",
             &[&types, &ids],
         )?;
+        self.client.execute("DELETE FROM sepia.document_mentions m USING unnest($1::text[], $2::text[]) AS r (t, i) WHERE m.object_type = r.t AND m.object_id = r.i", &[&types, &ids])?;
         let compiled = self.compiled;
         sepia_search::index::refresh_records(&mut self.client, compiled, &self.checker, addresses).map_err(|_| could_not())?;
         Ok(deleted)

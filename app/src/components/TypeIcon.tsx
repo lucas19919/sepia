@@ -32,6 +32,7 @@ const OWN: Record<string, Icon> = {
   Agent: IconRobot,
   Source: IconPlugConnected,
   Sync: IconRefresh,
+  Document: IconFileText,
   Board: IconChartBar,
   Investigation: IconChartDots3,
   ModelChange: IconGitPullRequest,

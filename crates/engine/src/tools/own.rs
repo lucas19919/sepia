@@ -275,6 +275,32 @@ pub(crate) const OWN_TYPES: &[OwnType] = &[
         who: Who::Managers,
     },
     OwnType {
+        name: "Document",
+        meaning: "A contract, an invoice, a letter or any other file whose text Sepia keeps: from the file store, from an email, or put on a record. It's read with `read_document` and searched with `search_documents`.",
+        aliases: &["file", "contract", "attachment", "paper", "pdf"],
+        key: &["format", "source", "added_at", "kind"],
+        props: &[
+            val("kind", "string", "What kind of document it is, one of the kinds the model names, once its name or a person says so."),
+            choice("format", &["pdf", "word", "table", "slides", "text", "other"], "What sort of file it is."),
+            val("source", "string", "Where it came from, such as the file store or the mailbox."),
+            written("filename", "The file's name."),
+            val("pages", "integer", "How many pages it has."),
+            val("has_text", "boolean", "Sepia found text in it, so what it says can be searched. A scan has none."),
+            val("level", "string", "The level it's kept at. Whoever can't read all it's filed on can't read it either."),
+            val("added_at", "timestamp", "When Sepia first kept it."),
+        ],
+        links: &[
+            Link { name: "about", to: None, many: true, meaning: "What it's filed on, such as the record it was put on, the thread it came with, or the file it's the text of." },
+            Link { name: "mentions", to: None, many: true, meaning: "The records its words name, which Sepia found by a number or a name of theirs. You see the ones you may read." },
+        ],
+        measures: &[],
+        metrics: &[Measure { name: "without_text", returns: "integer", unit: None, meaning: "How many of these have no text Sepia could read, such as scans." }],
+        first: &["values", "links", "history"],
+        questions: &["Which documents mention this customer?", "Which documents came in this month?"],
+        table: "sepia.documents",
+        who: Who::Anyone,
+    },
+    OwnType {
         name: "Board",
         meaning: "A board of numbers and charts, a person's own or shared with them.",
         aliases: &["dashboard"],
@@ -335,7 +361,7 @@ pub fn reserved_type_names() -> Vec<&'static str> {
 }
 
 /// The most records of one of these types a read looks at. Past it, a list says there are more.
-const MOST_OWN: usize = 2000;
+pub(super) const MOST_OWN: usize = 2000;
 /// How many runs are read from the store at a time, looking for ones the reader may see.
 const PAGE: i64 = 500;
 const FIRST_PER_LINK: usize = 5;
@@ -398,11 +424,11 @@ pub(crate) struct Own {
 }
 
 impl Own {
-    fn new(id: impl Into<String>) -> Self {
+    pub(super) fn new(id: impl Into<String>) -> Self {
         Own { id: id.into(), title: Value::Null, values: Map::new(), links: BTreeMap::new(), measures: Map::new(), history: Vec::new(), runs: Vec::new(), more: BTreeMap::new() }
     }
 
-    fn set(&mut self, name: &str, value: Value) {
+    pub(super) fn set(&mut self, name: &str, value: Value) {
         self.values.insert(name.to_string(), value);
     }
 }
@@ -527,6 +553,7 @@ impl<'a> Engine<'a> {
             "Source" => self.load_sources(call, owns)?,
             "Sync" => self.load_syncs(call)?,
             "Board" => self.load_boards(call)?,
+            "Document" => self.documents_set(call, &json!({}))?,
             "ModelChange" => self.load_changes(call, owns)?,
             _ => (Vec::new(), false),
         };
@@ -1133,6 +1160,12 @@ impl<'a> Engine<'a> {
             let run: i64 = id.parse().map_err(|_| Refusal::not_found())?;
             return self.decisions_of(call, owns, Runs::Ids(&[run]))?.pop().ok_or_else(Refusal::not_found);
         }
+        if t.name == "Document" {
+            let mut found = [self.one_document(call, id)?];
+            in_iso(t.name, &mut found);
+            let [found] = found;
+            return Ok(found);
+        }
         self.own_rows(call, owns, t.name)?;
         Self::rows_of(owns, t.name).iter().find(|o| o.id == id).cloned().ok_or_else(Refusal::not_found)
     }
@@ -1181,6 +1214,7 @@ impl<'a> Engine<'a> {
             "search" => self.own_search(call, &mut owns, t, args),
             "linked" => self.own_linked(call, &mut owns, t, args),
             "compute" => self.own_compute(call, &mut owns, t, args),
+            "neighbourhood" if t.name == "Document" => self.document_around(call, &mut owns, t, args),
             "prepare_action" | "run_action" | "flag" => Err(Refusal::new(
                 "sepias_own",
                 format!("A {} is one of Sepia's own things, so it has no actions in the model, and nothing raises a signal on it.", t.name),
@@ -1196,7 +1230,18 @@ impl<'a> Engine<'a> {
 
     /// Sepia's own types the reader may read, as the catalog lists a model's types, marked `builtin`.
     pub(crate) fn own_catalog(&self, call: &Call<'_>) -> Vec<Value> {
-        OWN_TYPES.iter().filter(|t| self.may_read_own(call.actor, t)).map(|t| own_described(t, true)).collect()
+        let mut types: Vec<Value> = OWN_TYPES.iter().filter(|t| self.may_read_own(call.actor, t)).map(|t| own_described(t, true)).collect();
+        // A model that names no kinds of document has none to show.
+        if self.compiled.ontology.documents.is_empty() {
+            for t in types.iter_mut().filter(|t| t["name"] == "Document") {
+                for list in ["members", "key_properties"] {
+                    if let Some(list) = t[list].as_array_mut() {
+                        list.retain(|m| m != "kind" && m["name"] != "kind");
+                    }
+                }
+            }
+        }
+        types
     }
 
     /// Sepia's own types and their members that match what was asked, for `search_model`.
@@ -1299,7 +1344,9 @@ impl<'a> Engine<'a> {
                             call.records.push(target.clone());
                             shown.push(json!({ "object": target, "title": title }));
                         }
-                        let to = l.to.map(str::to_string).or_else(|| targets.first().and_then(|o| o.split_once('/')).map(|(ty, _)| ty.to_string()));
+                        // One that leads to records of several types names none of them.
+                        let types: BTreeSet<&str> = targets.iter().filter_map(|o| o.split_once('/')).map(|(ty, _)| ty).collect();
+                        let to = l.to.or_else(|| types.first().copied().filter(|_| types.len() == 1));
                         links.push(json!({
                             "part": item("links", l.name),
                             "link": l.name,
@@ -1389,6 +1436,13 @@ impl<'a> Engine<'a> {
     /// The records of a set, picked out the way `query` picks a model's records: `ids`, words in `text`, the link it
     /// came by in `via`, and a `filter`, all over what the reader may see.
     fn own_set(&mut self, call: &mut Call<'_>, owns: &mut Owns, t: &'static OwnType, args: &Value) -> Result<(Vec<Own>, bool), Refusal> {
+        // There can be any number of documents, so the store picks these out, and only a filter reads what it found.
+        if t.name == "Document" {
+            let (mut set, more) = self.documents_set(call, args)?;
+            in_iso(t.name, &mut set);
+            self.own_filtered(owns, t, args, &mut set)?;
+            return Ok((set, more));
+        }
         self.own_rows(call, owns, t.name)?;
         let (mut set, more) = owns.rows.get(t.name).map(|(rows, more)| (rows.clone(), *more)).unwrap_or_default();
         if let Some(ids) = args.get("ids").filter(|v| !v.is_null()) {
@@ -1400,22 +1454,29 @@ impl<'a> Engine<'a> {
             set.retain(|o| own_words(t, o).contains(&words));
         }
         if let Some(via) = args.get("via").filter(|v| !v.is_null()) {
-            let (to, ids) = self.own_via(call, owns, via, 1)?;
+            let (to, ids) = self.own_via(call, owns, via, 1, Some(t.name))?;
             if to != t.name {
                 return Err(Refusal::new("wrong_type", format!("That link leads to {to}, not {}.", t.name), format!("Ask for type `{to}`.")));
             }
             set.retain(|o| ids.contains(&o.id));
         }
+        self.own_filtered(owns, t, args, &mut set)?;
+        Ok((set, more))
+    }
+
+    /// Keeps the records of a set its `filter` holds for.
+    fn own_filtered(&mut self, owns: &mut Owns, t: &'static OwnType, args: &Value, set: &mut Vec<Own>) -> Result<(), Refusal> {
         if let Some(filter) = optional_string(args, "filter") {
             let today = self.clock(owns)?;
             let expr = own_cel::parse(filter, &Fields { t, own: None, clock: today }, "filter")?;
             set.retain(|o| own_cel::holds(&expr, &Fields { t, own: Some(o), clock: today }));
         }
-        Ok((set, more))
+        Ok(())
     }
 
-    /// The ids a link leads to from every record of a set of Sepia's own things, and the type they're of.
-    pub(crate) fn own_via(&mut self, call: &mut Call<'_>, owns: &mut Owns, via: &Value, hop: usize) -> Result<(String, BTreeSet<String>), Refusal> {
+    /// The ids a link leads to from every record of a set of Sepia's own things, and the type they're of: `wanted`, when
+    /// the link leads to records of several types and that's one of them.
+    pub(crate) fn own_via(&mut self, call: &mut Call<'_>, owns: &mut Owns, via: &Value, hop: usize, wanted: Option<&str>) -> Result<(String, BTreeSet<String>), Refusal> {
         if hop > 6 {
             return Err(Refusal::new("too_many_hops", "A query can follow at most 6 links.", "Follow fewer links."));
         }
@@ -1436,6 +1497,7 @@ impl<'a> Engine<'a> {
             Some(to) => to.to_string(),
             // A decision's or a signal's record can be of any type, so the set goes to the one type they share.
             None if targets.len() <= 1 => targets.keys().next().cloned().unwrap_or_default(),
+            None if wanted.is_some_and(|ty| targets.contains_key(ty)) => wanted.unwrap_or_default().to_string(),
             None => return Err(Refusal::new("mixed_types", format!("These lead to records of {} types.", targets.len()), "Narrow the set to one `record_type` first.")),
         };
         Ok((to.clone(), targets.remove(&to).unwrap_or_default()))
@@ -1451,6 +1513,12 @@ impl<'a> Engine<'a> {
             let wanted: Vec<i64> = ids.iter().skip(offset).take(limit).copied().collect();
             let page = if wanted.is_empty() { Vec::new() } else { self.decisions_of(call, owns, Runs::Ids(&wanted))? };
             (page, ids.len(), more)
+        } else if t.name == "Document" && ["filter", "sort"].iter().all(|k| args.get(*k).is_none_or(Value::is_null)) {
+            // Documents newest first, a page at a time, however many there are.
+            let wheres = self.documents_picked(call, args)?;
+            let mut page = self.load_documents(call, &wheres, limit, offset)?;
+            in_iso(t.name, &mut page);
+            (page, self.documents_counted(&wheres)?, false)
         } else {
             let (mut set, more) = self.own_set(call, owns, t, args)?;
             if let Some(sort) = optional_string(args, "sort") {
@@ -1497,6 +1565,11 @@ impl<'a> Engine<'a> {
     fn own_search(&mut self, call: &mut Call<'_>, owns: &mut Owns, t: &'static OwnType, args: &Value) -> Result<Value, Refusal> {
         let asked = string_arg(args, "query")?.trim().to_lowercase();
         let words: Vec<String> = asked.split_whitespace().map(str::to_string).collect();
+        // Documents are found by their names among all of them, not only the newest.
+        if t.name == "Document" {
+            let found = self.documents_set(call, &json!({ "text": asked }))?;
+            owns.rows.insert(t.name, found);
+        }
         self.own_rows(call, owns, t.name)?;
         let mut found: Vec<(usize, &Own)> = Self::rows_of(owns, t.name)
             .iter()
@@ -1549,6 +1622,36 @@ impl<'a> Engine<'a> {
         }
     }
 
+    /// The records around a document in the graph: what it's filed on, and what it mentions, of those the reader may read.
+    fn document_around(&mut self, call: &mut Call<'_>, owns: &mut Owns, t: &'static OwnType, args: &Value) -> Result<Value, Refusal> {
+        let given = string_arg(args, "object")?;
+        let (_, id) = given.split_once('/').unwrap_or_default();
+        let own = self.own_one(call, owns, t, id)?;
+        let object = format!("{}/{}", t.name, own.id);
+        let per_link = args.get("per_link").and_then(Value::as_u64).unwrap_or(25).clamp(1, 100) as usize;
+        let only: Option<Vec<&str>> = args.get("links").and_then(Value::as_array).map(|l| l.iter().filter_map(Value::as_str).collect());
+        call.records.push(object.clone());
+        let mut links = Vec::new();
+        for l in t.links.iter().filter(|l| only.as_ref().is_none_or(|o| o.contains(&l.name))) {
+            let mut by_type: BTreeMap<&str, Vec<&String>> = BTreeMap::new();
+            for target in own.links.get(l.name).into_iter().flatten() {
+                by_type.entry(target.split_once('/').map_or("", |(ty, _)| ty)).or_default().push(target);
+            }
+            for (ty, targets) in by_type {
+                let mut records = Vec::new();
+                for target in targets.iter().take(per_link) {
+                    let title = self.any_title(call, owns, target)?.unwrap_or(Value::Null);
+                    call.records.push(target.to_string());
+                    let ids = [target[ty.len() + 1..].to_string()];
+                    let flags = self.flags_on(call, ty, &ids)?.remove(&ids[0]).unwrap_or_default();
+                    records.push(json!({ "object": target, "title": title, "flags": flags }));
+                }
+                links.push(json!({ "link": l.name, "to": ty, "cardinality": "many", "total": targets.len(), "records": records }));
+            }
+        }
+        Ok(json!({ "object": object, "type": t.name, "title": own.title, "flags": [], "links": links }))
+    }
+
     fn own_compute(&mut self, call: &mut Call<'_>, owns: &mut Owns, t: &'static OwnType, args: &Value) -> Result<Value, Refusal> {
         let given = string_arg(args, "object")?;
         let function = string_arg(args, "function")?;
@@ -1569,11 +1672,17 @@ impl<'a> Engine<'a> {
             None if function == "count" => ("How many of these records there are.", None),
             None => return Err(Refusal::new("unknown_metric", format!("There's no metric `{name}` that you can read."), format!("Use {}.count{}.", t.name, t.metrics.iter().map(|m| format!(" or {}.{}", t.name, m.name)).collect::<String>()))),
         };
-        let (set, _) = self.own_set(call, owns, t, args)?;
         let mut out = json!({ "metric": name, "meaning": meaning, "counts_only_what_you_may_read": true });
         if let Some(unit) = unit {
             out["unit"] = json!(unit);
         }
+        // How many documents there are is counted by the store, past the most a set reads.
+        if t.name == "Document" && function == "count" && ["filter", "group_by"].iter().all(|k| args.get(*k).is_none_or(Value::is_null)) {
+            let wheres = self.documents_picked(call, args)?;
+            out["value"] = json!(self.documents_counted(&wheres)?);
+            return Ok(out);
+        }
+        let (set, _) = self.own_set(call, owns, t, args)?;
         let Some(group_by) = optional_string(args, "group_by") else {
             out["value"] = own_set_value(function, &set.iter().collect::<Vec<_>>());
             return Ok(out);
@@ -1729,6 +1838,7 @@ fn own_set_value(function: &str, set: &[&Own]) -> Value {
             let (closed, open) = (count("effect", "closed"), count("effect", "open"));
             if closed + open == 0 { Value::Null } else { rounded(closed as f64 / (closed + open) as f64, 3) }
         }
+        "without_text" => json!(set.iter().filter(|o| o.values.get("has_text") == Some(&json!(false))).count()),
         "open_count" => json!(set.iter().filter(|o| o.values.get("open") == Some(&json!(true))).count()),
         "unhealthy_count" => json!(set.iter().filter(|o| o.values.get("healthy") == Some(&json!(false))).count()),
         "rows_in_quarantine_total" => json!(set.iter().filter_map(|o| o.measures.get("rows_in_quarantine").and_then(Value::as_i64)).sum::<i64>()),
@@ -1776,6 +1886,9 @@ fn own_described(t: &OwnType, for_screens: bool) -> Value {
         let mut m = json!({ "name": p.name, "kind": "property", "type": p.ty, "meaning": p.meaning });
         if !p.values.is_empty() {
             m["values"] = json!(p.values);
+            if for_screens && p.values.contains(&"pdf") {
+                m["value_labels"] = json!({ "pdf": "PDF" });
+            }
         }
         if let Some(unit) = p.unit {
             m["unit"] = json!(unit);

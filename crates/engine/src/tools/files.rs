@@ -1,7 +1,8 @@
-//! Opening a file a source lists but never copies: a record of a type a data lake fills, such as
-//! Files' `File`. A sync keeps only what the lake says about each file. Its contents are fetched here, when someone
-//! opens it, and only once the guard has let them read the record: its type, its own level after any raise, and its
-//! compartments. The call is on the audit log like every other, with the record it opened.
+//! Opening a file a source lists: a record of a type a data lake fills, such as Files' `File`. A sync keeps only what
+//! the lake says about each file. The outbox worker reads what the files say after that, unless reading is turned off
+//! (`sepia-worker`'s `reading`), so search finds them. Here, someone opens one: it's fetched as it is now, and only once
+//! the guard has let them read the record: its type, its own level after any raise, and its compartments. The call is on
+//! the audit log like every other, with the record it opened.
 //!
 //! Nothing here knows files. A record can be opened when its type is filled by a source whose connector is a lake: its
 //! id is that source's name and the file's key, as every synced record's is, and that key is the only thing the worker
@@ -21,6 +22,8 @@ use sha2::{Digest, Sha256};
 const LAKE: &str = "lake";
 /// The lake connector's table of files, as a binding reads it. Its folders are records too, but have nothing to open.
 const FILES: &str = "lake.files";
+/// The setting that says whether the worker reads files before anyone opens them: `{ "on": false }` turns it off.
+pub const READING: &str = "reading";
 /// The most passages one opening shows; the rest are read with `read_document`.
 const MOST_CHUNKS: usize = 20;
 
@@ -39,6 +42,27 @@ pub fn definition() -> Value {
     })
 }
 
+/// The types whose records are files of a file store, each with the source that lists them: a binding filled from the
+/// lake connector's table of files, by its path.
+pub fn file_types(compiled: &sepia_ontology::Compiled) -> Vec<(String, String)> {
+    let Some(bindings) = compiled.bindings.as_ref() else { return Vec::new() };
+    bindings
+        .bindings
+        .iter()
+        .filter(|b| b.source_key.len() == 1)
+        .filter_map(|b| {
+            let source = b.record_source();
+            let lists = b.from.as_deref() == Some(&format!("{source}.{FILES}")) && bindings.sources.get(&source).is_some_and(|s| s.connector == LAKE);
+            lists.then(|| (b.object_type.clone(), source))
+        })
+        .collect()
+}
+
+/// The document a file's text is kept as, by the file's record, so reading a file again keeps it in the same place.
+pub fn document_of(object: &str) -> String {
+    format!("{}{}", super::documents::OPENED, &format!("{:x}", Sha256::digest(object.as_bytes()))[..20])
+}
+
 fn cant_open(message: impl Into<String>, fix: impl Into<String>) -> Refusal {
     Refusal::new("cant_open", message, fix)
 }
@@ -46,15 +70,9 @@ fn cant_open(message: impl Into<String>, fix: impl Into<String>) -> Refusal {
 impl<'a> Engine<'a> {
     /// The source a record's file comes from and its key there, if the record's type is filled by a lake.
     pub(super) fn lake_of(&self, ty: &str, id: &str) -> Option<(String, String)> {
-        let bindings = self.compiled.bindings.as_ref()?;
-        bindings.bindings.iter().filter(|b| b.object_type == ty && b.source_key.len() == 1).find_map(|b| {
-            let source = b.record_source();
-            if b.from.as_deref() != Some(&format!("{source}.{FILES}")) {
-                return None;
-            }
-            let connector = &bindings.sources.get(&source)?.connector;
-            let key = id.strip_prefix(&format!("{source}:"))?;
-            (connector == LAKE && !key.is_empty()).then(|| (source, key.to_string()))
+        file_types(self.compiled).into_iter().filter(|(filled, _)| filled == ty).find_map(|(_, source)| {
+            let key = id.strip_prefix(&format!("{source}:")).filter(|key| !key.is_empty())?.to_string();
+            Some((source, key))
         })
     }
 
@@ -97,7 +115,7 @@ impl<'a> Engine<'a> {
             out["no_text"] = json!(format!("Sepia can't read text from this file ({}), so only what's known about it is shown.", opened["no_text"].as_str().unwrap_or("its kind has none")));
             return Ok(out);
         };
-        let doc_id = format!("{}{}", super::documents::OPENED, &format!("{:x}", Sha256::digest(object.as_bytes()))[..20]);
+        let doc_id = document_of(&object);
         let chunks = document.get("chunks").cloned().unwrap_or_else(|| json!([]));
         let kept = self.keep_document(
             call,

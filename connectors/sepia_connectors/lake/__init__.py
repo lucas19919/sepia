@@ -1,6 +1,6 @@
-"""The file-store (lake) connector: where a firm keeps its files, read for what it holds and never for its contents.
+"""The file-store (lake) connector: where a firm keeps its files: a sync lists it, and one file is read at a time.
 
-A file store sits behind one `Backend` interface: list what it holds, fetch one file when opened through Sepia's guard,
+A file store sits behind one `Backend` interface: list what it holds, fetch one file,
 and create, move or rename, and remove a file. Currently supports S3-compatible object stores (AWS, MinIO, Wasabi,
 Cloudflare R2, and others); WebDAV, SFTP, Google Drive and OneDrive backends live beside it. A firm's own NAS, on
 Tailscale, WireGuard or its LAN, is reached over WebDAV or SFTP, and in production only once an admin has pinned its
@@ -15,8 +15,8 @@ A sync lists the store and writes two tables, each a row per item, with no byte 
 the folder a file is in, and `parent` the folder a folder is in, both empty at the top. `top` is the folder at the top
 that a file or folder is under, so a model can raise everything in one folder, such as `top == 'finance'`.
 
-A file's contents are fetched only when someone opens it (`fetch`), through Sepia's guard, one file at a time and never
-more than 25 MB. Nothing here makes a link that reaches the store without Sepia, and nothing passes one on. Writes are
+A file's contents are fetched (`fetch`) when the outbox worker reads it for search, which can be turned off, and when
+someone opens it through Sepia's guard: one file at a time and never more than 25 MB. Nothing here makes a link that reaches the store without Sepia, and nothing passes one on. Writes are
 actions through the outbox: `upload`, `move`, `rename` and `delete`, each of one file.
 
 The login, `SEPIA_SOURCE_<SOURCE>_DSN` or sealed in Build's Sources:

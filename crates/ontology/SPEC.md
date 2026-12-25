@@ -799,8 +799,9 @@ documents:
       read: { level: confidential, compartments: [procurement] }
 ```
 
-A document of an unknown kind stays at the highest level until a person classifies it. Facts that AI
-extracts from a document are proposals, not data.
+A document is read at the level of what it's filed on. Its kind, from its file's name or a person, can raise that
+and never lowers it, and a document of an unknown kind keeps the level it has. Facts that AI extracts from a
+document are proposals, not data.
 
 ## 12. Tests
 

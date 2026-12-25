@@ -37,7 +37,7 @@ export default defineConfig({
     {
       name: "adventureworks",
       metadata: { walk: "actions" },
-      testMatch: ["**/system.e2e.ts", "**/explore.e2e.ts", "**/quote.e2e.ts"],
+      testMatch: ["**/system.e2e.ts", "**/explore.e2e.ts", "**/quote.e2e.ts", "**/passages.e2e.ts"],
       use: { baseURL: process.env.E2E_ADVENTUREWORKS ?? "http://127.0.0.1:8793" },
     },
     // Merged customer provenance + duplicate review & undo.

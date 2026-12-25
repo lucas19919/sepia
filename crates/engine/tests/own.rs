@@ -492,7 +492,7 @@ fn sources_syncs_and_changes_are_only_for_whoever_may_manage() {
     assert_eq!(ok(e.call(&p.rosa, "query", &json!({ "type": "Source" })))["total"], 0, "this model reads no sources");
     let catalog = ok(e.call(&p.rosa, "catalog", &json!({})));
     let own: Vec<&str> = catalog["types"].as_array().unwrap().iter().filter(|t| t["builtin"] == true).map(|t| t["name"].as_str().unwrap()).collect();
-    assert_eq!(own, ["Decision", "Signal", "Agent", "Source", "Sync", "Board", "ModelChange"]);
+    assert_eq!(own, ["Decision", "Signal", "Agent", "Source", "Sync", "Document", "Board", "ModelChange"]);
 }
 
 #[test]

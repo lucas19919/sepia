@@ -282,7 +282,7 @@ fn resolve(engine: &Engine<'_>, calls: &[Made], fact: &Value) -> Result<(i64, Va
         source["part"] = json!(part);
     }
     // One from a document points at the passage it was read in, which a reader cleared for the document can open.
-    if matches!(made.tool.as_str(), "read_document" | "search_documents" | "open_file")
+    if matches!(made.tool.as_str(), "read_document" | "search_documents" | "search" | "open_file")
         && let Some(part) = part_of(&made.result, &parts).filter(|p| crate::quotes::parse_citation(p).is_some())
     {
         source["part"] = json!(part);

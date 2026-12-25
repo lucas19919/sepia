@@ -69,7 +69,7 @@ fn evidence_from(calls: &[Made], named: Option<&Value>, facts: Vec<Value>) -> Re
 }
 
 /// The tools that give a document's passages, each with its citation and words.
-const PASSAGE_TOOLS: [&str; 3] = ["read_document", "search_documents", "open_file"];
+const PASSAGE_TOOLS: [&str; 4] = ["read_document", "search_documents", "search", "open_file"];
 
 /// Checks each quote an action is given against the passages the session read: its citation is one a read gave back,
 /// and its words are in that passage. Each keeps the model's name, and only what's needed of what the model sent.

@@ -30,6 +30,8 @@ export type Passage = {
   /** The quoted words, as characters into the chunk's text. */
   start?: number;
   end?: number;
+  /** The passage as it was read, when the document says something else there now. The span is into this. */
+  was?: unknown;
 };
 
 /** Who read a value from a document, how sure a model was, and the passage, or only that it's withheld. */
@@ -205,7 +207,9 @@ export type Quoted = { name: string; kind: string; unit?: string; now: unknown; 
 export function QuoteSheet({ opened, quoted, runs, onClose, onDecided }: { opened: Opened; quoted?: Quoted; runs: Run[]; onClose: () => void; onDecided: () => void }) {
   const p = opened.passage;
   const [page, setPage] = useState(p.page);
-  const read = useLoad<{ chunks: Chunk[] }>(() => tool("read_document", { id: p.id, page, limit: 50 }) as Promise<{ chunks: Chunk[] }>, [p.id, page]);
+  // A passage that has changed since is shown as it was, so what was read there still stands beside the value.
+  const was = p.was === undefined ? undefined : { part: p.cite, chunk_index: p.chunk, page: p.page, text: p.was };
+  const read = useLoad<{ chunks: Chunk[] }>(() => (was ? Promise.resolve({ chunks: [was] }) : (tool("read_document", { id: p.id, page, limit: 50 }) as Promise<{ chunks: Chunk[] }>)), [p.id, page, p.cite, !!was]);
   const run = quoted ? runs.find((r) => r.run === quoted.read.run) : undefined;
   const at = page === p.page ? p : { ...p, start: undefined, end: undefined };
   return (
@@ -218,7 +222,8 @@ export function QuoteSheet({ opened, quoted, runs, onClose, onDecided }: { opene
       <div className="sheet-body">
         <p className="eyebrow sheet-what">{p.kind === "email" ? t("Email") : p.kind === "pdf" ? t("PDF") : t("File")} · {formatStamp(p.at)}</p>
         {quoted ? <Extract key={`${quoted.read.run}-${quoted.read.state}`} name={quoted.name} kind={quoted.kind} unit={quoted.unit} now={quoted.now} read={quoted.read} run={run} onDecided={onDecided} /> : null}
-        {p.pages > 1 ? (
+        {was ? <p className="meta" data-changed>{t("The file has changed since. This is what it said on page {n}.", { n: p.page })}</p> : null}
+        {p.pages > 1 && !was ? (
           <div className="doc-pager">
             <Button variant="ghost" icon={<IconChevronLeft size={16} aria-hidden="true" />} label={t("Previous page")} disabled={page <= 1} onClick={() => setPage(page - 1)} />
             <span className="meta num">{t("Page {n} of {total}", { n: page, total: p.pages })}</span>

@@ -29,7 +29,8 @@ export type SemanticValue = {
 export type SemanticLink = {
   part: string;
   link: string;
-  to: string;
+  /** The type it leads to, unless it leads to records of several. */
+  to: string | null;
   cardinality: "one" | "many";
   meaning: string;
   /** How many of its records the reader can read. Records they can't aren't counted. */

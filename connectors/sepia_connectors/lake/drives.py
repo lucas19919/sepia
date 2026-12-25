@@ -20,9 +20,10 @@ from .common import (
 
 GOOGLE_FOLDER_MIME = "application/vnd.google-apps.folder"
 GOOGLE_EXPORT_MIME = {
-    "application/vnd.google-apps.document": "text/plain",
-    "application/vnd.google-apps.spreadsheet": "text/csv",
-    "application/vnd.google-apps.presentation": "text/plain",
+    # As Office files, which keep headings, tables, every sheet and each slide. As text, a spreadsheet is its first sheet.
+    "application/vnd.google-apps.document": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "application/vnd.google-apps.spreadsheet": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    "application/vnd.google-apps.presentation": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
 }
 
 

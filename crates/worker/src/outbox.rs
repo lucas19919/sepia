@@ -20,6 +20,8 @@
 //! And it reads replies to that mail back in, every half minute, onto the decision each answers, and the firm's own
 //! mailbox into its threads where an app keeps one: see `inbox`.
 //!
+//! Beside all that it reads what the firm's files say, for search, on a thread and a connection of its own: see `reading`.
+//!
 //! It sends only with the model the store was last loaded with. When a publish or a sync moves the store to the model
 //! now in its folder, such as when an app is installed, it moves to that model too, without a restart, and goes on
 //! with the new model's actions, releases and systems.
@@ -33,6 +35,7 @@ use sepia_ontology::check::Checker;
 use sepia_ontology::{Compiled, compile_full, read_dir};
 use serde_json::{Value, json};
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 const MOST_ATTEMPTS: i32 = 5;
@@ -65,6 +68,9 @@ fn load(dir: &Path) -> Result<Compiled, Vec<Failure>> {
 /// How often the folder is looked at again for a model the store was loaded with and the folder didn't hold yet.
 const LOOK_AGAIN: Duration = Duration::from_secs(10);
 
+/// How long the search over documents and email waits after it couldn't be brought up to date.
+const PASSAGES_AGAIN: Duration = Duration::from_secs(600);
+
 /// What carries over from one model to the next.
 struct Rounds {
     /// The newest change an action made that the flags were checked after.
@@ -72,11 +78,23 @@ struct Rounds {
     last_full: Instant,
     first: bool,
     inbox_read: Option<Instant>,
+    /// When the search over documents and email may next be brought up to date. It waits longer after a failure, such
+    /// as when the embedding model isn't there.
+    passages_due: Option<Instant>,
     /// The store's version last looked for in the folder and not found there, and when.
     tried: Option<(String, Instant)>,
     /// The store's version the log last said nothing was sent for, so it says so once rather than every round, such
     /// as for a new install that hasn't been synced yet.
     said: Option<Option<String>>,
+}
+
+/// Tells the thread reading files to end once the rounds beside it have, however they did.
+struct Ends<'a>(&'a AtomicBool);
+
+impl Drop for Ends<'_> {
+    fn drop(&mut self) {
+        self.0.store(true, Ordering::SeqCst);
+    }
 }
 
 /// What one model's rounds ended in.
@@ -100,9 +118,18 @@ pub fn run(args: &Args) -> Result<Value, Vec<Failure>> {
         return Err(problem("already_running", "Another outbox worker is running on this store.".to_string(), "Stop it, or leave it to do the work."));
     }
     let connectors = Connectors::new(args.python.clone(), args.connectors.clone(), Some(args.model.join("connectors")));
-    let mut rounds = Rounds { seen: None, last_full: Instant::now(), first: true, inbox_read: None, tried: None, said: None };
+    let mut rounds = Rounds { seen: None, last_full: Instant::now(), first: true, inbox_read: None, passages_due: None, tried: None, said: None };
     loop {
-        match serve(&mut client, args, &compiled, &connectors, &mut rounds)? {
+        // Reading files goes on beside the rounds, with the same model, and ends when they do.
+        let over = AtomicBool::new(false);
+        let served = std::thread::scope(|scope| {
+            let _ends = Ends(&over);
+            if !args.once {
+                scope.spawn(|| crate::reading::keep_reading(args, &compiled, &over));
+            }
+            serve(&mut client, args, &compiled, &connectors, &mut rounds)
+        });
+        match served? {
             Served::Done(result) => return Ok(result),
             Served::Moved(next) => {
                 eprintln!("sepia: the outbox now sends with model {}", next.version);
@@ -200,8 +227,24 @@ fn serve(client: &mut Client, args: &Args, compiled: &Compiled, connectors: &Con
         } else {
             Value::Null
         };
+        // Files are read here only for `--once`. Otherwise they're read beside this.
+        let read = if args.once { json!(crate::reading::read_once(client, compiled, connectors).map_err(|e| failed(&e))?) } else { Value::Null };
+        // What was just kept is found by meaning too, without waiting for the next sync.
+        let passages = if rounds.passages_due.is_none_or(|due| due <= Instant::now()) {
+            rounds.passages_due = Some(Instant::now() + READ_INBOX_EVERY);
+            match sepia_search::passages::catch_up(client, compiled, &checker) {
+                Ok(embedded) => json!({ "embedded": embedded }),
+                Err(e) => {
+                    rounds.passages_due = Some(Instant::now() + PASSAGES_AGAIN);
+                    eprintln!("sepia: new documents and email are found by their words only for now: {e}");
+                    json!({ "problem": e.to_string() })
+                }
+            }
+        } else {
+            Value::Null
+        };
         if args.once {
-            return Ok(Served::Done(json!({ "sent": sent, "mail": mail, "public": public, "filed": filed, "siem": siem, "replies": replies, "flags": flags })));
+            return Ok(Served::Done(json!({ "sent": sent, "mail": mail, "read": read, "passages": passages, "public": public, "filed": filed, "siem": siem, "replies": replies, "flags": flags })));
         }
         std::thread::sleep(TICK);
     }

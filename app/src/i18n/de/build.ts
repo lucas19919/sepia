@@ -597,6 +597,11 @@ const build: Record<string, string> = {
   "Placeholders:": "Platzhalter:",
   "Leave empty to keep files in Sepia only.": "Leer lassen, um Dateien nur in Sepia zu behalten.",
   "Waiting to be filed: {n}": "Warten auf Ablage: {n}",
+  "Search inside files": "In Dateien suchen",
+  "Read: {n}": "Gelesen: {n}",
+  "still to read: {n}": "noch zu lesen: {n}",
+  "no text found: {n}": "ohne Text: {n}",
+  "couldn't be read: {n}": "nicht lesbar: {n}",
   try: "Versuch",
   tries: "Versuche",
 

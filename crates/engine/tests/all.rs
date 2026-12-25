@@ -12,7 +12,7 @@ macro_rules! suites {
     };
 }
 
-suites!(acting, agent_evals, analysis, attachments, batch, datasets, decided, decision, documents, duplicates, evals, explore, exports, feedback, gaps, health, home, impact, known, lineage, matches, meaning, model, notes, orient, own, past, paths, questions, queue, quotes, real, security_audit, setups, sources, studio, toolkit, trust, undo, value, working);
+suites!(acting, agent_evals, analysis, attachments, batch, datasets, decided, decision, documents, duplicates, evals, explore, exports, feedback, gaps, health, home, impact, known, lineage, matches, meaning, model, notes, orient, own, past, paths, questions, queue, quotes, real, retrieval, security_audit, setups, sources, studio, toolkit, trust, undo, value, working);
 
 #[path = "../../../tests/fakes/model.rs"]
 mod fake_model;

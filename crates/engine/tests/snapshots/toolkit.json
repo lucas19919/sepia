@@ -30,7 +30,7 @@
     },
     {
       "name": "search",
-      "description": "Finds records by an exact identifier, the words in their titles, or what they mean, in any language. Give a type to look in just that type. For a question with conditions, such as open orders from one supplier, use `query` instead.",
+      "description": "Finds records by an exact identifier, the words in their titles, or what they mean, in any language, and in `passages` what documents and email say about it, each with its citation or its thread. Give a type to look in just that type's records. For a question with conditions, such as open orders from one supplier, use `query` instead.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -81,7 +81,7 @@
           },
           "via": {
             "type": "object",
-            "description": "Only the records a link leads to from a set of others: `type`, `filter` and `ids` pick that set, and `link` is followed from each of them, as in {\"type\": \"PortCall\", \"filter\": \"arrived_on >= date(\\\"2026-01-01\\\")\", \"link\": \"vessel\"} to get those calls' vessels. `via` can hold another `via`, up to six links in all.",
+            "description": "Only the records a link leads to from a set of others: `type`, `filter` and `ids` pick that set, and `link` is followed from each of them, as in {\"type\": \"PortCall\", \"filter\": \"arrived_on >= date(\\\"2026-01-01\\\")\", \"link\": \"vessel\"} to get those calls' vessels. The link `Document.about` leads from any records to the documents filed on them, and `Document.mentions` to those that name them, both with type `Document`. `via` can hold another `via`, up to six links in all.",
             "properties": {
               "type": {
                 "type": "string"
@@ -707,17 +707,21 @@
     },
     {
       "name": "search_documents",
-      "description": "Searches extracted documents (PDFs, email attachments, text) by keywords or exact reference numbers and returns matching passages with page numbers and citation IDs (`Document/<id>#chunk.<n>`). Optionally scope to one record (`object: \"Type/id\"`). Only returns documents you are cleared to read.",
+      "description": "Finds passages in documents (PDFs, email attachments, text) by their words, exact reference numbers or what they mean, in any language, best first, with page numbers and citation IDs (`Document/<id>#chunk.<n>`). Ask in full, naming the firm or document you mean. `matched` says whether a passage was found by its words or only by its meaning, so read one found only by meaning before relying on it. Optionally scope to one record (`object: \"Type/id\"`). Only returns documents you are cleared to read.",
       "inputSchema": {
         "type": "object",
         "properties": {
           "query": {
             "type": "string",
-            "description": "Keywords, clause text, or reference numbers (such as an invoice or PO number)."
+            "description": "A question, keywords, clause text, or a reference number (such as an invoice or PO number)."
           },
           "object": {
             "type": "string",
             "description": "Optional record written Type/id to restrict search to documents attached to that record."
+          },
+          "document": {
+            "type": "string",
+            "description": "Optional document id (or `Document/<id>`) to search in that one alone."
           },
           "limit": {
             "type": "integer",
@@ -979,7 +983,7 @@
     },
     {
       "name": "search",
-      "description": "Finds records by an exact identifier, the words in their titles, or what they mean, in any language. Give a type to look in just that type. For a question with conditions, such as open orders from one supplier, use `query` instead.",
+      "description": "Finds records by an exact identifier, the words in their titles, or what they mean, in any language, and in `passages` what documents and email say about it, each with its citation or its thread. Give a type to look in just that type's records. For a question with conditions, such as open orders from one supplier, use `query` instead.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -1030,7 +1034,7 @@
           },
           "via": {
             "type": "object",
-            "description": "Only the records a link leads to from a set of others: `type`, `filter` and `ids` pick that set, and `link` is followed from each of them, as in {\"type\": \"PortCall\", \"filter\": \"arrived_on >= date(\\\"2026-01-01\\\")\", \"link\": \"vessel\"} to get those calls' vessels. `via` can hold another `via`, up to six links in all.",
+            "description": "Only the records a link leads to from a set of others: `type`, `filter` and `ids` pick that set, and `link` is followed from each of them, as in {\"type\": \"PortCall\", \"filter\": \"arrived_on >= date(\\\"2026-01-01\\\")\", \"link\": \"vessel\"} to get those calls' vessels. The link `Document.about` leads from any records to the documents filed on them, and `Document.mentions` to those that name them, both with type `Document`. `via` can hold another `via`, up to six links in all.",
             "properties": {
               "type": {
                 "type": "string"
@@ -1656,17 +1660,21 @@
     },
     {
       "name": "search_documents",
-      "description": "Searches extracted documents (PDFs, email attachments, text) by keywords or exact reference numbers and returns matching passages with page numbers and citation IDs (`Document/<id>#chunk.<n>`). Optionally scope to one record (`object: \"Type/id\"`). Only returns documents you are cleared to read.",
+      "description": "Finds passages in documents (PDFs, email attachments, text) by their words, exact reference numbers or what they mean, in any language, best first, with page numbers and citation IDs (`Document/<id>#chunk.<n>`). Ask in full, naming the firm or document you mean. `matched` says whether a passage was found by its words or only by its meaning, so read one found only by meaning before relying on it. Optionally scope to one record (`object: \"Type/id\"`). Only returns documents you are cleared to read.",
       "inputSchema": {
         "type": "object",
         "properties": {
           "query": {
             "type": "string",
-            "description": "Keywords, clause text, or reference numbers (such as an invoice or PO number)."
+            "description": "A question, keywords, clause text, or a reference number (such as an invoice or PO number)."
           },
           "object": {
             "type": "string",
             "description": "Optional record written Type/id to restrict search to documents attached to that record."
+          },
+          "document": {
+            "type": "string",
+            "description": "Optional document id (or `Document/<id>`) to search in that one alone."
           },
           "limit": {
             "type": "integer",
@@ -2707,6 +2715,7 @@
     "decide_duplicate",
     "decide_erasure",
     "decide_match",
+    "decide_mention",
     "decided",
     "decision",
     "decisions",
@@ -2793,12 +2802,14 @@
     "send_files",
     "send_for_signing",
     "session_feedback",
+    "set_document_kind",
     "set_filing",
     "set_gap_aside",
     "set_language",
     "set_name",
     "set_notifications",
     "set_public_form",
+    "set_reading",
     "settle",
     "share",
     "show_images",

@@ -89,6 +89,8 @@ pub struct Call<'c> {
     pub withheld: Vec<String>,
     /// What this call sent to a model, to go on the record once the snapshot is over.
     pub model_calls: Vec<(Purpose, Exchange)>,
+    /// The question a search last made a vector of, and the vector, if there's one.
+    pub asked: Option<(String, Option<String>)>,
     /// Where a governed view's rows go, as lines of Postgres's COPY text. Only the SQL server gives one.
     pub copy: Option<&'c mut (dyn FnMut(&[u8]) -> std::io::Result<()> + 'c)>,
     /// What a read of a governed view gave, for its audit line: how many rows, and a hash of their ids.
@@ -97,7 +99,7 @@ pub struct Call<'c> {
 
 impl<'c> Call<'c> {
     pub fn new(actor: &'c Actor) -> Self {
-        Call { actor, hidden: BTreeSet::new(), records: Vec::new(), withheld: Vec::new(), model_calls: Vec::new(), copy: None, disclosed: None }
+        Call { actor, hidden: BTreeSet::new(), records: Vec::new(), withheld: Vec::new(), model_calls: Vec::new(), asked: None, copy: None, disclosed: None }
     }
 }
 

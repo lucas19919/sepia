@@ -1,8 +1,8 @@
 # Drive, an app for Sepia: the firm's connected file store as `File` and `Folder` records. Unlike CRM's, these types
 # are filled by a source, the lake in bindings.yaml beside this, which a sync lists for its files' names, sizes, kinds,
 # owners and when they changed. The store may be S3, WebDAV, Google Drive, or OneDrive, as its login says. A sync never
-# reads a file. Its contents are fetched only when someone opens it, through Sepia's guard, at the file's level, and
-# that's on the audit log (`open_file`). Nothing makes a link that reaches the store without Sepia.
+# reads a file. After it, Sepia reads what each file says, kept at the file's level so search finds it for whoever may
+# read the file, unless that's turned off in Build's Systems. Each file read or opened is on the audit log. Nothing makes a link that reaches the store without Sepia.
 #
 # Changing the store is an action, through approvals and the outbox, like any write to another system: uploading,
 # moving, renaming and deleting a file, each calling the store's own operation in connectors/lake.yaml.
@@ -14,7 +14,7 @@ language: "0.2"
 needs_capability: [blob_store]
 object_types:
   Folder:
-    meaning: "A folder in the firm's data lake. Sepia lists it, and never copies what's in it."
+    meaning: "A folder in the firm's data lake. Sepia lists what's in it."
     aliases: [directory]
     # A file store's folder, as the language's standard interface says it, so any store that meets `blob_store` fills it.
     implements: [FileContainer]
@@ -57,7 +57,7 @@ object_types:
         upload: { run: { level: internal }, eyes: 2 }
 
   File:
-    meaning: "A file in the firm's data lake: its name, size, kind, owner and when it last changed. What it holds stays in the lake, and is fetched only when someone opens it through Sepia."
+    meaning: "A file in the firm's data lake: its name, size, kind, owner and when it last changed. Search finds what it says, and opening it shows it as it is now."
     aliases: [document, attachment]
     # A file store's file, as the language's standard interface says it.
     implements: [FileItem]

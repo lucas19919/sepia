@@ -246,6 +246,22 @@ impl<'a> Engine<'a> {
         Ok(r.get::<_, bool>(2) && self.importable(call.actor).contains(&(ty, action)))
     }
 
+    /// `dropped_seen` as SQL, for a query over documents `d`: true of any that wasn't dropped, and of the dropped ones
+    /// this reader may see.
+    pub(super) fn dropped_seen_sql(&self, actor: &Actor) -> String {
+        let decides: Vec<String> = self.importable(actor).iter().map(|(ty, action)| format!("({}, {})", text(ty), text(action))).collect();
+        let sent = if decides.is_empty() {
+            String::new()
+        } else {
+            format!(" OR ((f.sent_at IS NOT NULL OR f.run_id IS NOT NULL) AND (f.object_type, f.action) IN ({}))", decides.join(", "))
+        };
+        format!(
+            "(NOT starts_with(d.id, {}) OR EXISTS (SELECT 1 FROM sepia.dropped_files f WHERE f.document_id = d.id AND (f.object_id IS NOT NULL OR f.dropped_by = {}{sent})))",
+            text(DROPPED),
+            text(&actor.id),
+        )
+    }
+
     /// The files a condition finds that this reader may read. One they can't isn't counted or named.
     fn files(&mut self, call: &mut Call<'_>, sql: &str, params: &[&(dyn postgres::types::ToSql + Sync)]) -> Result<Vec<Dropped>, Refusal> {
         // Those above the reader are left out before the limit, so they never push out one that isn't.

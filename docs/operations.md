@@ -86,7 +86,8 @@ py -3 deploy/get_model.py
 docker compose cp data/models sepia:/sepia/data/
 ```
 
-Both images look for it in `/sepia/data/models`, and never download anything for it while they run.
+Both images look for it in `/sepia/data/models`, and never download anything for it while they run. Once it has used
+the model, the outbox worker holds about 450 MB of memory.
 
 ### The showcases and the shakedown
 
@@ -518,7 +519,7 @@ each connector, and every system on Build's Connect.
 | `hubspot` | Contacts, companies and deals | `https://api.hubapi.com?token=TOKEN` |
 | `rest` | Any REST API, by the entities its profile lists | `https://HOST?key=KEY` |
 | `files` | CSV, JSON, JSON lines and Parquet in a folder | `/path/to/folder` |
-| `lake` | The files and folders of a file store, never their contents | `https://ENDPOINT/BUCKET[/FOLDER]?key=KEY&secret=SECRET[&region=REGION]`, or an `sftp://` one, below |
+| `lake` | The files and folders of a file store, and what the files say | `https://ENDPOINT/BUCKET[/FOLDER]?key=KEY&secret=SECRET[&region=REGION]`, or an `sftp://` one, below |
 | `mail` | A mailbox, and sends from it | `smtp://USER:PASSWORD@HOST:587?from=ADDRESS&imap=993`, and others in [Mail](#mail) |
 | `webhook` | Nothing: an outside service that actions call | `https://HOST/PATH?auth=bearer&token=TOKEN` |
 
@@ -551,8 +552,20 @@ OneDrive, for the Drive app. An SFTP login is
 `sftp://HOST[:PORT]/FOLDER?user=USER&password=PASSWORD&host_key=SHA256:...`, and the server's host key is checked before
 the password goes anywhere. There's one file store per firm: giving another login replaces the first.
 
-A sync lists the store and never reads a file. A file is read only when someone opens it, after the guard has checked
-its record, at most 25 MB. Upload, move, rename and delete are actions, through approvals and the outbox. When a folder
+A sync lists the store. The outbox worker then reads what each new or changed file says, one at a time and at most
+25 MB each, and keeps its text at the file's own level, so search finds it for whoever may read the file. The file
+itself isn't kept.
+
+- **What's read:** PDF, Word, PowerPoint, Excel, text, CSV, HTML and JSON, and Google Docs, Sheets and Slides. Hidden sheets are
+  left out. Scans, pictures, `.doc`, `.xls`, `.ppt` and LibreOffice's files have no text Sepia finds.
+- **When a file goes** from the store, its text goes from Sepia after the next sync. A value read from it keeps the
+  passage it was read from, for whoever could read the file.
+- **When a file can't be read,** it's tried again after 1, 5, 15 and 60 minutes, then once a day.
+- **To turn it off,** use **Search inside files** under Filing on Build's Systems. Then a file is read only when somebody
+  opens it. What has been read stays until its file goes.
+- **On the audit log,** each file read is `read_file` by `outbox`, with its path and never what it says.
+
+Upload, move, rename and delete are actions, through approvals and the outbox. When a folder
 is set under Filing on Build's Systems, such as `{type}/{title}`, files put on records and finalized documents are also
 filed there, tried again after 1, 5, 15 and 60 minutes.
 
@@ -730,12 +743,28 @@ A record frozen by a finalized document stays as it is until 31 December of the 
 ## Search
 
 Searching combines exact values, words and meaning, with security in the same query, so what's hidden is never ranked.
-The local model is `paraphrase-multilingual-MiniLM-L12-v2`, quantized, on this machine. A match by meaning has to be
-within a distance of 0.65. It's a small model, and misses some short German nouns, such as `Reifen` for tires.
+One search covers records, and what documents and email say. A document is found by its words as soon as it's kept. The
+outbox worker adds its meaning, and the email that came in, every half minute.
 
-Giving the `embeddings` job an endpoint in Settings uses that instead. **Record text and search queries then go there,**
-up to the level and compartments it may receive. Anything above goes by exact values and words only. An endpoint can set
-`--closest`, because each model has its own scale, and `--dimensions`, because the index takes at most 2,000.
+A document is cut into passages of up to 900 characters, each within one section and one page, and each is searched
+together with the name of its document and section. So a question about one of ten alike contracts finds the right one.
+The worker also looks through each document for the records it names, by number, email address or name, and shows it
+beside them in Explore. After an update it goes through the documents already there, 200 at a time.
+
+A document kept by an earlier version is searched the same way, but stays cut as it was until its file is read again.
+
+The local model is `paraphrase-multilingual-MiniLM-L12-v2`, quantized, on this machine. A match by meaning has to be
+within a distance of 0.65, and a passage's within 0.8. It's a small model, and misses some short German nouns, such as
+`Reifen` for tires, and some questions asked in another language than the document's.
+
+`crates/engine/tests/retrieval.rs` asks it 76 questions of 41 made-up documents and 8 emails, and fails if clearly
+fewer than now find their answer among the first five passages. Run it after changing the model, the cutting or the ranking:
+`sh scripts/test.sh quick retrieval::`.
+
+Giving the `embeddings` job an endpoint in Settings uses that instead. **Record text, passages of documents and
+email, and search queries then go there,** up to the level and compartments it may receive. Anything above goes by exact
+values and words only. An endpoint can set `--closest`, because each model has its own scale, and `--dimensions`, because
+the index takes at most 2,000.
 
 ## The store
 
@@ -805,8 +834,8 @@ test fails with Playwright's "msedge is not found". `E2E_PORT` moves the samples
   embedded board can be framed by any site.
 - **SCIM** has no bulk operations, sorting, ETags, `/Schemas` or `/ResourceTypes`, and a filter is one attribute with
   `eq`. Accounts aren't made on a first sign-in with a provider.
-- **An erasure** leaves the reasons people gave for runs and decisions, signals' messages, agents' conversations with
-  models, rows in quarantine, and copies filed to a file store.
+- **An erasure** leaves email kept as threads, the reasons people gave for runs and decisions, signals' messages, agents'
+  conversations with models, rows in quarantine, and copies filed to a file store.
 - **Rolling back:** only the latest version of the model rolls back, to the one before it. Apps have no upgrade between
   versions.
 

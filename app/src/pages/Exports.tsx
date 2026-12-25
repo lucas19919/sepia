@@ -206,7 +206,7 @@ export function DossierReport({ me, onSignedOut, typeName, id }: { me: Me; onSig
                   <div key={l.link} className="report-record" data-link={l.link}>
                     <dt>{label(l.link)}</dt>
                     <dd>
-                      <span data-count>{plural(l.count, typeLabel(l.to).toLowerCase(), typePlural(l.to).toLowerCase())}</span>
+                      <span data-count>{l.to ? plural(l.count, typeLabel(l.to).toLowerCase(), typePlural(l.to).toLowerCase()) : plural(l.count, t("record"), t("records"))}</span>
                       {l.first.length ? <span className="meta"> · {l.first.map((x, i) => <span key={x.object}>{i ? ", " : ""}<Value value={x.title} /></span>)}{l.count > l.first.length ? ", …" : ""}</span> : null}
                     </dd>
                   </div>
