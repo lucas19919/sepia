@@ -183,7 +183,7 @@ impl<'a> Engine<'a> {
         // A number read in a document opens at its passage for a reader who may read the document now. Anyone else
         // gets nothing of it, not even the number, since it's the document's.
         let passage = match fact["source"]["part"].as_str().and_then(crate::quotes::parse_citation) {
-            Some((document, chunk)) => match self.passage_for(call, &document, chunk, None)? {
+            Some((document, chunk)) => match self.passage_for(call, &document, chunk, None, None)? {
                 Some(passage) => Some(passage),
                 None => {
                     call.withheld.push(format!("fact/{}", fact["id"]));

@@ -20,6 +20,7 @@ mod comments;
 mod decided;
 mod decision;
 mod documents;
+pub mod document_records;
 mod duplicates;
 mod matches;
 mod explore;
@@ -35,6 +36,7 @@ mod model;
 mod object;
 mod parts;
 mod paths;
+mod passages;
 mod pdfs;
 pub mod public_links;
 mod orient;
@@ -49,6 +51,7 @@ mod sources;
 mod trust;
 mod value;
 
+pub use files::{READING, document_of, file_types};
 pub use governed::MOST_LISTED;
 pub(crate) use value::summed;
 pub use object::{PARTS, part_id};
@@ -61,6 +64,8 @@ const MOST_RECORDS: i64 = 200;
 pub(crate) const MOST_OFFSET: i64 = 100_000;
 const LINK_PREVIEW: usize = 10;
 const MOST_FOUND: usize = 20;
+/// The most passages of documents and email a search gives beside the records. `search_documents` gives more.
+const MOST_PASSAGES: usize = 5;
 const MOST_CHANGES: usize = 100;
 /// How many lines of history `history` reads at a time, while those the actor may read are picked out.
 const CHANGES_PAGE: i64 = 200;
@@ -163,6 +168,7 @@ const REGISTRY: &[&[Tool]] = &[
     apps::TOOLS,
     files::TOOLS,
     attachments::TOOLS,
+    document_records::TOOLS,
     finalized::TOOLS,
     parts::TOOLS,
     pdfs::TOOLS,
@@ -704,6 +710,10 @@ impl<'a> Engine<'a> {
     /// wrote back, which could repeat the query.
     fn query_vector(&mut self, call: &mut Call<'_>, embedder: Option<&Embedder>, query: &str) -> Option<String> {
         let embedder = embedder?;
+        // A search looks in several places, and asks the model once.
+        if let Some((_, vector)) = call.asked.as_ref().filter(|(asked, _)| asked == query) {
+            return vector.clone();
+        }
         if embedder.highest_level().is_some_and(|limit| call.actor.clearance.level > limit) {
             return None;
         }
@@ -715,13 +725,15 @@ impl<'a> Engine<'a> {
             let purpose = Purpose { job: "embeddings".to_string(), actor_id: Some(call.actor.id.clone()), session_id: None, level_cap: Some(call.actor.clearance.level as i32) };
             call.model_calls.push((purpose, exchange));
         }
-        match vectors {
+        let vector = match vectors {
             Ok(vectors) => vectors.first().map(|v| embed::as_sql(v)),
             Err(why) => {
                 eprintln!("sepia: searching by words only: {why}");
                 None
             }
-        }
+        };
+        call.asked = Some((query.to_string(), vector.clone()));
+        vector
     }
 
     /// The nearest records by words and by meaning, as `Type/id`, with what each matched on. Security is
@@ -786,8 +798,21 @@ impl<'a> Engine<'a> {
     }
 
     fn search(&mut self, call: &mut Call<'_>, args: &Value) -> Result<Value, Refusal> {
-        let asked = string_arg(args, "query")?.trim().to_string();
-        self.search_records(call, &asked, optional_string(args, "type"), true)
+        let asked = crate::text::clean(string_arg(args, "query")?.trim());
+        let only = optional_string(args, "type");
+        let mut out = self.search_records(call, &asked, only, true)?;
+        // Asked about one type, it's that type's records that are wanted.
+        if only.is_none() {
+            let shelves = [passages::Shelf::Documents, passages::Shelf::Messages];
+            let (found, understood) = self.find_passages(call, &passages::Looking { query: &asked, shelves: &shelves, object: None, document: None, thoroughly: true, limit: MOST_PASSAGES })?;
+            if !found.is_empty() {
+                out["passages"] = json!(found);
+            }
+            if !understood {
+                out["searched_by_meaning"] = json!(false);
+            }
+        }
+        Ok(out)
     }
 
     /// The newest line of the history now, taken before something works levels out again, for [`Self::search_follows`].
@@ -934,7 +959,7 @@ impl<'a> Engine<'a> {
     pub(crate) fn set_wheres(&mut self, call: &mut Call<'_>, ty: &str, args: &Value) -> Result<Vec<String>, Refusal> {
         let mut wheres = Vec::new();
         if let Some(via) = args.get("via").filter(|v| !v.is_null()) {
-            let (to, ids) = self.via_ids(call, via, 1)?;
+            let (to, ids) = self.via_ids(call, via, 1, ty)?;
             // An empty set of Sepia's own things leads nowhere, whatever type was asked for.
             if to != ty && !to.is_empty() {
                 return Err(Refusal::new("wrong_type", format!("That link leads to {to}, not {ty}."), format!("Ask for type `{to}`.")));
@@ -964,8 +989,9 @@ impl<'a> Engine<'a> {
     }
 
     /// The ids a link leads to from every record of a set, and the type they're of. Only records the actor may
-    /// read make up the set, so a hidden record leads nowhere. A set can itself come from a link, as `via.via`.
-    fn via_ids(&mut self, call: &mut Call<'_>, via: &Value, hop: usize) -> Result<(String, String), Refusal> {
+    /// read make up the set, so a hidden record leads nowhere. A set can itself come from a link, as `via.via`. `wanted`
+    /// is the type asked for, for a link that leads to records of several.
+    fn via_ids(&mut self, call: &mut Call<'_>, via: &Value, hop: usize, wanted: &str) -> Result<(String, String), Refusal> {
         if hop > MOST_HOPS {
             return Err(Refusal::new("too_many_hops", format!("A query can follow at most {MOST_HOPS} links."), "Follow fewer links."));
         }
@@ -973,20 +999,27 @@ impl<'a> Engine<'a> {
         let link = string_arg(via, "link")?;
         // A set of Sepia's own things, such as decisions, leads to the records they're about.
         if own_type(from).is_some() {
-            let (to, ids) = self.own_via(call, &mut own::Owns::default(), via, hop)?;
+            let (to, ids) = self.own_via(call, &mut own::Owns::default(), via, hop, Some(wanted))?;
             let listed: Vec<String> = ids.iter().map(|id| text(id)).collect();
             let set = if listed.is_empty() { "SELECT NULL::text WHERE FALSE".to_string() } else { format!("SELECT unnest(ARRAY[{}]::text[])", listed.join(", ")) };
             return Ok((to, set));
         }
         self.readable_type(call, from)?;
+        // Any record leads to the documents filed on it, or that mention it, by the name of the link from them.
+        let to_documents = matches!(link, document_records::ABOUT | document_records::MENTIONS);
         let leads_to = match self.checker.member(from, link) {
             Mem::One(target) | Mem::Many(target) => target,
+            _ if to_documents => "Document".to_string(),
             _ => return Err(Refusal::new("unknown_link", format!("{from} has no link `{link}`."), "Use a link from the type's catalog.")),
         };
-        if leads_to == "Document" {
-            return Err(Refusal::new("unknown_link", "Documents aren't stored yet, so there's nothing to follow to.", "Follow a link to a type."));
+        if leads_to == "Document" && !to_documents {
+            return Err(Refusal::new(
+                "unknown_link",
+                format!("`{link}` leads to documents, which are followed by where they're filed."),
+                format!("Follow `{}` for the documents filed on these records, or `{}` for the ones that mention them.", document_records::ABOUT, document_records::MENTIONS),
+            ));
         }
-        if !call.actor.clearance.covers(&self.checker.member_need(from, link)) {
+        if !to_documents && !call.actor.clearance.covers(&self.checker.member_need(from, link)) {
             call.withheld.push(format!("{from}.{link}"));
             return Err(Refusal::new("withheld", format!("You can't follow `{link}` from {}.", from), "Follow a link you can read."));
         }
@@ -1005,13 +1038,16 @@ impl<'a> Engine<'a> {
             wheres.push(self.text_sql(call, from, text)?);
         }
         if let Some(inner) = via.get("via").filter(|v| !v.is_null()) {
-            let (to, ids) = self.via_ids(call, inner, hop + 1)?;
+            let (to, ids) = self.via_ids(call, inner, hop + 1, from)?;
             if to != from && !to.is_empty() {
                 return Err(Refusal::new("wrong_type", format!("The link before leads to {to}, not {from}."), format!("Start this step from `{to}`.")));
             }
             wheres.push(hop_sql(&ids));
         }
         let set = format!("SELECT r._id FROM {} r WHERE {}", table(from), wheres.join(" AND "));
+        if let Some(documents) = Self::documents_of(link, from, &set) {
+            return Ok(("Document".to_string(), documents));
+        }
         let translator = Translator::new(&self.compiled.ontology, Mode::Guarded(call.actor.clearance.level), None, &self.next);
         translator.set_link_ids(from, link, &set).map_err(cant_translate)
     }
@@ -1461,9 +1497,12 @@ impl<'a> Engine<'a> {
             call.withheld.push(format!("{object}.{link}"));
             return Ok(json!({ "object": object, "link": link, "value": withheld() }));
         }
-        // The store holds no documents yet.
+        // A link to documents leads to the ones filed on the record.
         if target == "Document" {
-            return Ok(json!({ "type": target, "total": 0, "returned": 0, "records": [] }));
+            let mut asked = args.clone();
+            asked["type"] = json!(target);
+            asked["via"] = json!({ "type": ty, "ids": [id], "link": document_records::ABOUT });
+            return self.own_tool(call, "query", &asked).unwrap_or_else(|| Err(Refusal::not_found()));
         }
         // An empty one link and one into a hidden record must not look the same.
         if matches!(self.checker.member(ty, link), Mem::One(_)) {
@@ -1776,7 +1815,7 @@ fn search_model_definition() -> Value {
 fn search_definition() -> Value {
     json!({
         "name": "search",
-        "description": "Finds records by an exact identifier, the words in their titles, or what they mean, in any language. Give a type to look in just that type. For a question with conditions, such as open orders from one supplier, use `query` instead.",
+        "description": "Finds records by an exact identifier, the words in their titles, or what they mean, in any language, and in `passages` what documents and email say about it, each with its citation or its thread. Give a type to look in just that type's records. For a question with conditions, such as open orders from one supplier, use `query` instead.",
         "inputSchema": { "type": "object", "properties": { "query": { "type": "string" }, "type": { "type": "string" } }, "required": ["query"] }
     })
 }
@@ -1797,7 +1836,7 @@ fn query_definition() -> Value {
                 "offset": { "type": "integer" },
                 "via": {
                     "type": "object",
-                    "description": "Only the records a link leads to from a set of others: `type`, `filter` and `ids` pick that set, and `link` is followed from each of them, as in {\"type\": \"PortCall\", \"filter\": \"arrived_on >= date(\\\"2026-01-01\\\")\", \"link\": \"vessel\"} to get those calls' vessels. `via` can hold another `via`, up to six links in all.",
+                    "description": "Only the records a link leads to from a set of others: `type`, `filter` and `ids` pick that set, and `link` is followed from each of them, as in {\"type\": \"PortCall\", \"filter\": \"arrived_on >= date(\\\"2026-01-01\\\")\", \"link\": \"vessel\"} to get those calls' vessels. The link `Document.about` leads from any records to the documents filed on them, and `Document.mentions` to those that name them, both with type `Document`. `via` can hold another `via`, up to six links in all.",
                     "properties": {
                         "type": { "type": "string" },
                         "filter": { "type": "string" },

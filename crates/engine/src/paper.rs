@@ -127,19 +127,23 @@ pub fn words_in(p: &Passage, words: &str) -> Option<At> {
     Some(At { page: p.page, start: p.start + start, end: p.start + end })
 }
 
-/// Each line of the document that holds anything, trimmed, with where it is.
+/// Each line of the document that holds anything, trimmed, with where it is. A table's row comes as one line with its
+/// cells split by ` | `, and each cell counts as a line here: a label's value is in the cell after it, and a cell that
+/// says `Confidential` marks the document as much as a line that does.
 fn lines(pages: &[Page]) -> Vec<(String, At)> {
     let mut out = Vec::new();
     for page in pages {
         let mut start = 0;
-        for line in page.text.split(|c| *c == '\n') {
+        let ends = |at: usize| page.text[at] == '\n' || (page.text[at] == '|' && at > 0 && page.text[at - 1] == ' ' && page.text.get(at + 1).is_none_or(|c| c.is_whitespace()));
+        for end in (0..page.text.len()).filter(|at| ends(*at)).chain([page.text.len()]) {
+            let line = &page.text[start..end];
             let lead = line.iter().take_while(|c| c.is_whitespace()).count();
             let text: String = line.iter().collect::<String>().trim().to_string();
             if !text.is_empty() {
                 let from = start + lead;
                 out.push((text.clone(), At { page: page.number, start: from, end: from + text.chars().count() }));
             }
-            start += line.len() + 1;
+            start = end + 1;
         }
     }
     out
@@ -531,6 +535,19 @@ mod tests {
         for s in &said {
             assert_eq!(pages[0].text[s.at.start..s.at.end].iter().collect::<String>(), s.value);
         }
+    }
+
+    #[test]
+    fn a_tables_cells_are_read_as_lines_of_their_own() {
+        let pages = page("Invoice number: | NW-0412\nDue date | 18 June 2026\nPos | Item | Confidential\nA|B stays whole");
+        let said = labelled(&pages, &|l: &str| squashed(l) == "duedate");
+        let pairs: Vec<(&str, &str)> = said.iter().map(|s| (s.label.as_str(), s.value.as_str())).collect();
+        assert_eq!(pairs, [("Invoice number", "NW-0412"), ("Due date", "18 June 2026")]);
+        for s in &said {
+            assert_eq!(pages[0].text[s.at.start..s.at.end].iter().collect::<String>(), s.value);
+        }
+        assert_eq!(marked(&pages, "a.pdf", &["public", "internal", "confidential"].map(str::to_string)), Mark { level: Some(2), unclear: false });
+        assert!(line_texts(&pages).iter().any(|(l, _)| l == "A|B stays whole"));
     }
 
     #[test]

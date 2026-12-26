@@ -383,10 +383,18 @@ fn the_production_compose_file_exposes_no_store_port_and_sets_no_default_passwor
 
     // The example settings hold no secret to copy: each is empty until it's made.
     let example = read("deploy/prod/.env.example");
-    for secret in ["SEPIA_STORE_PASSWORD", "SEPIA_SECRETS_KEY", "SEPIA_BACKUP_AGE_RECIPIENT", "SEPIA_KEY_SIGN_IN_SECRET"] {
+    let apps = ["SEPIA_KEY_GOOGLE_CLIENT_SECRET", "SEPIA_KEY_MICROSOFT_CLIENT_SECRET", "SEPIA_KEY_SALESFORCE_CLIENT_SECRET"];
+    for secret in ["SEPIA_STORE_PASSWORD", "SEPIA_SECRETS_KEY", "SEPIA_BACKUP_AGE_RECIPIENT", "SEPIA_KEY_SIGN_IN_SECRET"].into_iter().chain(apps) {
         assert!(example.lines().any(|l| l == format!("{secret}=")), "{secret} isn't there, empty, in .env.example");
     }
     assert!(example.contains("openssl rand -hex 32"));
+    // What the example offers for signing in to Google, Microsoft and Salesforce reaches Sepia, here and in the trial.
+    let trial: Value = serde_norway::from_str(&read("compose.yaml")).unwrap();
+    for name in example.lines().filter_map(|l| l.split_once('=')).map(|(n, _)| n).filter(|n| ["_GOOGLE_", "_MICROSOFT_", "_SALESFORCE_"].iter().any(|s| n.contains(s))) {
+        for given in [&compose, &trial] {
+            assert_eq!(given["services"]["sepia"]["environment"][name], format!("${{{name}:-}}"), "{name}");
+        }
+    }
 }
 
 // --- The trial image -------------------------------------------------------------------------------------------------

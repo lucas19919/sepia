@@ -1,14 +1,18 @@
 """A local server shaped like the parts of HubSpot's CRM API that Sepia uses, for tests.
 
-Contacts, companies and deals, listed a page at a time and searched by when they last changed, as HubSpot's
-`/crm/v3/objects/{object}` and `/search` do, with deals' companies and contacts from `/crm/v4/associations`. It signs in
+Contacts, companies, deals, notes, calls, tasks and meetings, listed a page at a time and searched by when they last
+changed, as HubSpot's `/crm/v3/objects/{object}` and `/search` do, read by id in a batch, and with what they're
+associated with from `/crm/v4/associations`, which answers 207 when some have nothing. Which properties an object has, the
+owners and the deal pipelines are read as HubSpot gives them. It signs in
 with a private app's token, `pat-fake-hubspot`, or by refresh token at `/oauth/v1/token` (tests/fakes/oauth.py). Every
 write moves its clock on a second, from 2026-01-01, so each change is later than the last. Its search stops at
 `search_limit` results a query, 10,000 as HubSpot's does unless a test lowers it.
 
 What tests use besides: `/_put` adds records, `{"contacts": [{"properties": {...}}], "deals": [{..., "companies": [id]}]}`,
 `/_touch` changes one, `{"object": "contacts", "id": "1", "properties": {...}}`, `/_archive` archives one, `/_limit`
-sets the search limit, `/_busy` makes it busy, `/_reset` empties it, and `/_seen` says what it was asked.
+sets the search limit, `/_busy` makes it busy, `/_reset` empties it, and `/_seen` says what it was asked. `/_property`
+adds a property a firm made, `{"object": "deals", "name": "roof_area", "type": "number"}`, and `/_deny` takes the scope for
+some paths away, `{"paths": ["notes"]}`.
 
     py -3 tests/fakes/hubspot.py     # prints {"hubspot": port}, and runs until stdin closes
 """
@@ -29,7 +33,15 @@ from urllib.parse import parse_qs, urlsplit
 TOKEN = "pat-fake-hubspot"
 CLIENT = ("hubspot-fake-client", "hubspot-fake-secret")
 REFRESH = "hubspot-fake-refresh"
-OBJECTS = ("contacts", "companies", "deals")
+TYPE_IDS = {"0-1": "contacts", "0-2": "companies", "0-3": "deals", "0-46": "notes", "0-47": "meetings", "0-48": "calls", "0-27": "tasks"}
+OBJECTS = tuple(TYPE_IDS.values())
+# As long as an address, and a search, may be.
+LONGEST_ADDRESS, LONGEST_SEARCH = 4_000, 3_000
+OWNERS = [{"id": "71", "email": "mara@example.com", "firstName": "Mara", "lastName": "Lind", "userId": 7, "archived": False}]
+PIPELINES = [{"id": "default", "label": "Sales", "displayOrder": 0, "stages": [
+    {"id": "contractsent", "label": "Offer sent", "displayOrder": 0, "metadata": {"isClosed": "false", "probability": "0.6"}},
+    {"id": "closedwon", "label": "Won", "displayOrder": 1, "metadata": {"isClosed": "true", "probability": "1.0"}},
+]}]
 START = datetime(2026, 1, 1, tzinfo=timezone.utc)
 
 
@@ -53,6 +65,9 @@ class State:
         self.search_limit = 10_000
         self.searches: list[dict] = []
         self.lists = 0
+        self.batches = 0
+        self.properties = {name: [{"name": "hs_object_id", "label": "Record ID", "type": "number", "fieldType": "number", "hubspotDefined": True, "hidden": False}] for name in OBJECTS}
+        self.denied: set[str] = set()
         self.desk.reset()
 
     def stamp(self) -> str:
@@ -120,6 +135,12 @@ class Handler(BaseHTTPRequestHandler):
             # HubSpot's own refusal names what it was given, which a connector must never pass on.
             self.reply(401, {"status": "error", "message": f"Authentication credentials not found: {self.headers.get('Authorization')}", "category": "INVALID_AUTHENTICATION"})
             return False
+        if any(part in STATE.denied for part in self.path.split("?", 1)[0].split("/")):
+            self.reply(403, {"status": "error", "message": "This app hasn't been granted all required scopes to make this call.", "category": "MISSING_SCOPES"})
+            return False
+        if len(self.path) > LONGEST_ADDRESS:
+            self.reply(414)
+            return False
         return True
 
     def do_GET(self):
@@ -127,7 +148,7 @@ class Handler(BaseHTTPRequestHandler):
         query = parse_qs(parts.query)
         if parts.path == "/_seen":
             with STATE.lock:
-                return self.reply(200, {"searches": STATE.searches, "lists": STATE.lists, "exchanges": STATE.desk.exchanges, "every_refresh": STATE.desk.every_refresh, "turned_away": STATE.desk.turned_away})
+                return self.reply(200, {"searches": STATE.searches, "lists": STATE.lists, "batches": STATE.batches, "exchanges": STATE.desk.exchanges, "every_refresh": STATE.desk.every_refresh, "turned_away": STATE.desk.turned_away})
         if not self.authorised():
             return
         segments = parts.path.strip("/").split("/")
@@ -144,6 +165,13 @@ class Handler(BaseHTTPRequestHandler):
             if offset + limit < len(records):
                 page["paging"] = {"next": {"after": str(offset + limit), "link": f"https://api.hubapi.com{parts.path}?after={offset + limit}"}}
             return self.reply(200, page)
+        if len(segments) == 4 and segments[:3] == ["crm", "v3", "properties"] and segments[3] in OBJECTS:
+            with STATE.lock:
+                return self.reply(200, {"results": STATE.properties[segments[3]]})
+        if parts.path == "/crm/v3/owners":
+            return self.reply(200, {"results": OWNERS})
+        if parts.path == "/crm/v3/pipelines/deals":
+            return self.reply(200, {"results": PIPELINES})
         return self.reply(404, {"status": "error", "message": "Not found"})
 
     def do_POST(self):
@@ -155,19 +183,40 @@ class Handler(BaseHTTPRequestHandler):
             return self.control(parts.path, json.loads(self.body() or b"{}"))
         if not self.authorised():
             return
-        given = json.loads(self.body() or b"{}")
+        raw = self.body()
+        given = json.loads(raw or b"{}")
         segments = parts.path.strip("/").split("/")
         if len(segments) == 5 and segments[:3] == ["crm", "v3", "objects"] and segments[3] in OBJECTS and segments[4] == "search":
+            if len(raw) > LONGEST_SEARCH:
+                return self.reply(400, {"status": "error", "message": "The request body is too long.", "category": "VALIDATION_ERROR"})
             return self.search(segments[3], given)
-        if len(segments) == 7 and segments[:3] == ["crm", "v4", "associations"] and segments[5:] == ["batch", "read"]:
-            name, other = segments[3], segments[4]
+        if len(segments) == 6 and segments[:3] == ["crm", "v3", "objects"] and segments[3] in OBJECTS and segments[4:] == ["batch", "read"]:
+            wanted = [str(item.get("id")) for item in given.get("inputs") or []]
+            if len(wanted) > 100:
+                return self.reply(400, {"status": "error", "message": "Too many inputs", "category": "VALIDATION_ERROR"})
             with STATE.lock:
-                results = []
+                STATE.batches += 1
+                there = [STATE.records[segments[3]].get(i) for i in wanted]
+                results = [_shown(r, given.get("properties") or []) for r in there if r and not r["archived"]]
+            missing = len(wanted) - len(results)
+            answer = {"status": "COMPLETE", "results": results}
+            if missing:
+                answer.update(numErrors=missing, errors=[{"status": "error", "category": "OBJECT_NOT_FOUND", "message": "Could not get some objects"}])
+            return self.reply(207 if missing else 200, answer)
+        if len(segments) == 7 and segments[:3] == ["crm", "v4", "associations"] and segments[5:] == ["batch", "read"]:
+            name, other = (TYPE_IDS.get(s, s) for s in segments[3:5])
+            with STATE.lock:
+                results, errors = [], []
                 for item in given.get("inputs") or []:
                     record = STATE.records.get(name, {}).get(str(item.get("id")))
                     if record and record["links"].get(other):
                         results.append({"from": {"id": record["id"]}, "to": [{"toObjectId": int(i), "associationTypes": [{"category": "HUBSPOT_DEFINED", "typeId": 1}]} for i in record["links"][other]]})
-            return self.reply(200, {"status": "COMPLETE", "results": results})
+                    else:
+                        errors.append({"status": "error", "category": "OBJECT_NOT_FOUND", "subCategory": "crm.associations.NO_ASSOCIATIONS_FOUND", "message": f"No {other} is associated with {name} {item.get('id')}."})
+            answer = {"status": "COMPLETE", "results": results}
+            if errors:
+                answer.update(numErrors=len(errors), errors=errors)
+            return self.reply(207 if errors else 200, answer)
         return self.reply(404, {"status": "error", "message": "Not found"})
 
     def search(self, name: str, given: dict):
@@ -206,6 +255,12 @@ class Handler(BaseHTTPRequestHandler):
                 record = STATE.records[given["object"]][str(given["id"])]
                 record["archived"] = True
                 record["updatedAt"] = STATE.stamp()
+                return self.reply(200, {})
+            if path == "/_property":
+                STATE.properties[given.pop("object")].append({"label": given["name"], "fieldType": "text", "hubspotDefined": False, "hidden": False, **given})
+                return self.reply(200, {})
+            if path == "/_deny":
+                STATE.denied = set(given.get("paths") or [])
                 return self.reply(200, {})
             if path == "/_limit":
                 STATE.search_limit = int(given["limit"])

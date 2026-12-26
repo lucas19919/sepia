@@ -1,17 +1,18 @@
 // Search from anywhere: a window in the middle of the screen, which the search button in the frame's top row or Ctrl+K
-// opens. What it finds is listed under the question. It finds records and actions by title or key, at the searcher's
-// clearance, through the engine's `find`. Each kind it finds has one entry in KINDS, saying what its group is called,
-// how a result reads and where it leads, so a new kind is one more entry here and one more source in the engine. A kind
-// this screen doesn't know yet isn't shown.
+// opens. What it finds is listed under the question. It finds records and actions by title or key, and documents and
+// email by the words in them, at the searcher's clearance, through the engine's `find`. Each kind it finds has one entry
+// in KINDS, saying what its group is called, how a result reads and where it leads, so a new kind is one more entry here
+// and one more source in the engine. A kind this screen doesn't know yet isn't shown.
 
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { IconBolt, IconListSearch, IconSearch } from "@tabler/icons-react";
+import { IconBolt, IconFileText, IconListSearch, IconMail, IconSearch } from "@tabler/icons-react";
 import { tool } from "../api";
 import { describe } from "../load";
 import { closePalette, openPalette, usePalette } from "../copilot";
-import { label, typeLabel, typePlural } from "../format";
+import { formatStamp, label, typeLabel, typePlural } from "../format";
 import { k, t } from "../i18n";
 import { navigate, openSheet } from "../router";
+import { DocumentReader, type DocToRead } from "./Documents";
 
 type Found = Record<string, unknown>;
 type Group = { kind: string; found: Found[] };
@@ -27,7 +28,8 @@ type Kind = {
   group: string;
   /** What one result reads as: its name, and what it is. */
   shows: (found: Found) => { icon?: ReactNode; name: string; what: string };
-  go: (found: Found) => void;
+  /** Opens it. A document has no page of its own, so it opens in the reader, through `read`. */
+  go: (found: Found, read: (doc: DocToRead) => void) => void;
 };
 
 const KINDS: Record<string, Kind> = {
@@ -39,6 +41,16 @@ const KINDS: Record<string, Kind> = {
       return { name: text(r.title) || object.slice(object.indexOf("/") + 1), what: typeLabel(type) };
     },
     go: (r) => openSheet(String(r.object)),
+  },
+  document: {
+    group: k("Documents"),
+    shows: (d) => ({ icon: <IconFileText className="icon" aria-hidden="true" />, name: String(d.title || d.filename), what: t("Page {n}", { n: Number(d.page) }) }),
+    go: (d, read) => read({ id: String(d.document_id), filename: String(d.filename), title: String(d.title), source: String(d.source), page_count: Number(d.page_count) }),
+  },
+  email: {
+    group: k("Email"),
+    shows: (m) => ({ icon: <IconMail className="icon" aria-hidden="true" />, name: text(m.title) || t("Email"), what: m.at ? formatStamp(String(m.at)) : "" }),
+    go: (m) => openSheet(String(m.object)),
   },
   action: {
     group: k("Actions"),
@@ -59,6 +71,7 @@ export function TopSearch({ keys: keyName }: { keys: string }) {
   const [groups, setGroups] = useState<Group[]>([]);
   const [problem, setProblem] = useState<string>();
   const [at, setAt] = useState(0);
+  const [reading, setReading] = useState<{ doc: DocToRead; asked: string } | null>(null);
   const asked = useRef(0);
   const input = useRef<HTMLInputElement>(null);
 
@@ -99,7 +112,7 @@ export function TopSearch({ keys: keyName }: { keys: string }) {
       items.push({
         key: `${group.kind} ${i}`,
         group: i === 0 ? t(kind.group) : undefined,
-        go: () => kind.go(found),
+        go: () => kind.go(found, (doc) => setReading({ doc, asked: wanted })),
         row: (
           <>
             {shown.icon}
@@ -162,7 +175,7 @@ export function TopSearch({ keys: keyName }: { keys: string }) {
                 type="search"
                 value={typed}
                 onChange={(e) => setTyped(e.target.value)}
-                placeholder={t("Search records and actions")}
+                placeholder={t("Search records, documents and email")}
                 aria-label={t("Search")}
                 aria-keyshortcuts={keyName}
                 role="combobox"
@@ -195,6 +208,7 @@ export function TopSearch({ keys: keyName }: { keys: string }) {
           </div>
         </div>
       ) : null}
+      {reading ? <DocumentReader doc={reading.doc} asked={reading.asked} onClose={() => setReading(null)} /> : null}
     </>
   );
 }

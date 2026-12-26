@@ -2214,6 +2214,29 @@ fn serve_here(f: &Fixture, secure_cookie: bool, forwarded_for: bool) -> u64 {
 }
 
 #[test]
+fn guard_coming_back_from_another_systems_sign_in_needs_sepias_own() {
+    let f = Fixture::new();
+    let port = serve_here(&f, false, false);
+    // A browser sends no cookie when another site's page sent it, so it's only sent to the same address again, and
+    // nothing the address holds is run, or told to anyone else.
+    let asked = "/api/manager/sources/google/callback?state=s1&code=c1%22&x=\"><script>'";
+    let (status, head, page) = http_full(port, "GET", asked, "", "");
+    assert_eq!(status, 200, "{page}");
+    assert!(page.contains("content=\"0;url=/api/manager/sources/google/callback?again=1&amp;state=s1&amp;code=c1%22&amp;x=&quot;&gt;&lt;script&gt;&#39;\""), "{page}");
+    assert!(!page.contains("<script"), "{page}");
+    assert!(head.contains("referrer-policy: no-referrer") && head.contains("cache-control: no-store") && head.contains("default-src 'none'"), "{head}");
+    // Still without one, nobody is signed in here, so it goes no further.
+    let (status, head, _) = http_full(port, "GET", "/api/manager/sources/google/callback?again=1&state=s1&code=c1", "", "");
+    assert_eq!(status, 302);
+    assert!(head.contains("location: /?sign_in_problem=your%20sign-in") && !head.contains("c1"), "{head}");
+    // Only these addresses, only read, and only with no sign-in at all: anything else is refused as before.
+    assert_eq!(http_call(port, "GET", "/api/manager/sources/other/callback?state=s1", "", "").0, 401);
+    assert_eq!(http_call(port, "POST", "/api/manager/sources/google/callback?state=s1", "", "").0, 401);
+    assert_eq!(http_call(port, "GET", "/api/manager/ontology", "", "").0, 401);
+    assert_eq!(http_call(port, "GET", "/api/manager/sources/google/callback?state=s1", "Cookie: sepia_login=wrong\r\n", "").0, 401);
+}
+
+#[test]
 fn signing_in_only_comes_from_sepias_own_screen_and_is_on_the_record() {
     let f = Fixture::new();
     actors::add(&mut f.client(), &f.compiled.ontology, "dana", "person", "internal", &["procurement".to_string()], None).unwrap();
@@ -2780,6 +2803,12 @@ fn embeddings_can_go_to_an_endpoint_and_nothing_above_its_limit_is_sent() {
     let (buyer, senior) = (f.actor(&mut e, "buyer", "agent", "internal", &["procurement"]), f.actor(&mut e, "senior", "agent", "confidential", &["procurement", "finance"]));
     f.add_endpoint("embedder", "internal");
     sepia_gateway::assign(&mut f.client(), "embeddings", "embedder").unwrap();
+    // A document says no more than its records may: this one's own level is within the limit, and Bolt's isn't.
+    for (id, on, text) in [("offer", "Supplier/S1", "Forty crates by Friday."), ("warning", "Supplier/S2", "They are insolvent.")] {
+        let kept = e.call(&senior, "ingest_document", &json!({ "id": id, "source": "files", "filename": id, "level": "internal", "compartments": ["procurement"], "links": [{ "object": on }], "chunks": [{ "text": text }] }));
+        assert!(kept.get("error").is_none(), "{kept}");
+    }
+    f.client().batch_execute("UPDATE sepia.documents SET level = 1 WHERE id = 'warning'").unwrap();
     let index = compiled_index(&f);
     assert_eq!(index.get("problem"), None, "{index}");
     assert!(index["embedded"].as_i64().unwrap() > 0, "{index}");
@@ -2788,6 +2817,8 @@ fn embeddings_can_go_to_an_endpoint_and_nothing_above_its_limit_is_sent() {
     let embedded = f.sent()["embedded"].to_string();
     assert!(embedded.contains("Acme"), "{embedded}");
     assert!(!embedded.contains("Bolt"), "{embedded}");
+    assert!(embedded.contains("Forty crates") && !embedded.contains("insolvent"), "{embedded}");
+    assert_eq!(f.count("SELECT count(*) FROM sepia.document_chunks WHERE embedding IS NOT NULL"), 1);
     let column: i32 = f.client().query_one("SELECT atttypmod FROM pg_attribute WHERE attrelid = 'sepia.search'::regclass AND attname = 'embedding'", &[]).unwrap().get(0);
     assert_eq!(column, 16, "the column follows the model");
     assert_eq!(f.count("SELECT count(*) FROM sepia.search WHERE object_id = 'S2' AND embedding IS NOT NULL"), 0);
@@ -2819,6 +2850,7 @@ fn embeddings_can_go_to_an_endpoint_and_nothing_above_its_limit_is_sent() {
     let column: i32 = f.client().query_one("SELECT atttypmod FROM pg_attribute WHERE attrelid = 'sepia.search'::regclass AND attname = 'embedding'", &[]).unwrap().get(0);
     assert_eq!(column, 384);
     assert_eq!(f.count("SELECT count(*) FROM sepia.search WHERE object_id = 'S2' AND embedding IS NOT NULL"), 1);
+    assert_eq!(f.count("SELECT count(*) FROM sepia.document_chunks WHERE embedded_with = 'paraphrase-multilingual-MiniLM-L12-v2'"), 2);
 }
 
 #[test]

@@ -34,8 +34,11 @@ type Table = {
 type Login = { env: string; set: boolean; sealed?: boolean; from?: "env" | "sealed" | null; how?: string | null };
 type Adding = { name: string; connector: string; change: string; change_state: string; login: Login; check?: Check | null };
 export type Connector = { name: string; reads: string; login: string; needs_entities: boolean };
-/** What Build's Connect can offer here: sealing logins, signing in with Salesforce, choosing a folder. */
-export type Offered = { sealing: boolean; salesforce: boolean; files: boolean };
+/** What Build's Connect can offer here: sealing logins, choosing a folder. */
+export type Offered = { sealing: boolean; files: boolean };
+/** How a system signs people in itself: with whom, whether Sepia's app there is set where Sepia runs, the variables
+ * that set it, and the fields still asked for beside the button, such as a folder. */
+export type SignsIn = { with: string; set: boolean; needs: string[]; fields: [string, string][] };
 export type SealedLogin = { source: string; connector: string; how?: string | null; set: boolean };
 /** How a live system on Connect's board signs in, from the connector registry: its fields, each `[name, label]`, the
  * ones that may be left empty, a choice between a few ways, `[name, label, options]`, and its secret's. */
@@ -56,6 +59,7 @@ export type System = {
   app_name?: string | null;
   meets: string[];
   login?: SystemLogin | null;
+  sign_in?: SignsIn | null;
 };
 /** A spreadsheet brought in: the type its rows went into, how many records it made, and when. */
 type Imported = { file: string; type: string; records: number; at: string };

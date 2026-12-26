@@ -1,5 +1,5 @@
-// Explore's front page: a search that narrows the types as it's typed
-// and finds records on Enter, the types the reader may read with their meaning, biggest open signal and how many of
+// Explore's front page: a search that narrows the types as it's typed, and on Enter finds records and what documents
+// and email say. Under it are the types the reader may read with their meaning, biggest open signal and how many of
 // each they may read, Sepia's own folded away under System, and beside them one card of the person's own: their lists,
 // what's shared with them, what they opened lately and the sets they carried in. Every count is read now, at the
 // reader's clearance, and a set comes back as its question, never as what it held when it was carried.
@@ -17,9 +17,13 @@ import { RecordTitle, SheetLink, Withheld } from "../components/Value";
 import { fromWords, setWords } from "../components/SetPath";
 import { useTypeCounts } from "../components/ExploreFrame";
 import { TypeIcon, useTypeGlyphs } from "../components/TypeIcon";
+import { DocumentReader, type DocToRead } from "../components/Documents";
 import { RETIRED_TYPES } from "../spaces";
 
 type Found = { object: string; title: unknown };
+
+/** What a document or an email says that a search found: a document's has its citation, and an email's its thread. */
+type Said = { title: unknown; text: { untrusted_text: string }; citation?: string; document_id?: string; filename?: string; source?: string; page?: number; page_count?: number; object?: string; at?: string };
 
 /** What a search found, by type, in the order each type first came up. */
 function groups(results: Found[]): [string, Found[]][] {
@@ -176,7 +180,8 @@ export function Explorer({ me, onSignedOut }: { me: Me; onSignedOut: () => void 
   useEffect(() => setTyped(asked), [asked]);
   const search = (words: string) => replace(words ? `/explore?search=${encodeURIComponent(words)}` : "/explore");
 
-  const found = useLoad<{ results: Found[] }>(() => (asked ? tool("search", { query: asked }) : Promise.resolve({ results: [] })), [asked], onSignedOut);
+  const found = useLoad<{ results: Found[]; passages?: Said[] }>(() => (asked ? tool("search", { query: asked }) : Promise.resolve({ results: [] })), [asked], onSignedOut);
+  const [reading, setReading] = useState<DocToRead | null>(null);
   const types = me.catalog.types;
   const counts = useTypeCounts(me, onSignedOut);
   const glyphOf = useTypeGlyphs(me);
@@ -244,7 +249,7 @@ export function Explorer({ me, onSignedOut }: { me: Me; onSignedOut: () => void 
           {asked ? (
             <section className="ex-found" aria-label={t("Found for {name}", { name: asked })}>
               {found.problem ? <p className="problem">{found.problem}</p> : null}
-              {found.data && found.data.results.length === 0 && !found.loading ? <p className="ex-none">{t("No matches.")}</p> : null}
+              {found.data && found.data.results.length === 0 && !found.data.passages?.length && !found.loading ? <p className="ex-none">{t("No matches.")}</p> : null}
               {found.data && found.data.results.length > 0
                 ? groups(found.data.results).map(([typeName, results]) => (
                     // What a search found of one type is a set: it opens as a list, and the copilot and actions take it whole.
@@ -270,8 +275,42 @@ export function Explorer({ me, onSignedOut }: { me: Me; onSignedOut: () => void 
                     </div>
                   ))
                 : null}
+              {found.data?.passages?.length ? (
+                <div className="pv-card found-group" aria-label={t("In documents and email")} role="group">
+                  <div className="found-head">
+                    <h3 className="found-type grow">{t("In documents and email")}</h3>
+                  </div>
+                  <div className="rows">
+                    {found.data.passages.map((p, i) => {
+                      const said = (
+                        <span className="grow min-w-0">
+                          <span className="row-title">{titleText(p.title) || p.filename || t("Email")}</span>
+                          <span className="row-sub found-said" data-said>{p.text.untrusted_text}</span>
+                        </span>
+                      );
+                      return p.document_id ? (
+                        <button
+                          key={p.citation}
+                          type="button"
+                          className="row"
+                          onClick={() => setReading({ id: p.document_id!, filename: p.filename ?? "", title: titleText(p.title), source: p.source ?? "", page_count: p.page_count ?? 1 })}
+                        >
+                          {said}
+                          <span className="soft nowrap">{t("Page {n}", { n: p.page ?? 1 })}</span>
+                        </button>
+                      ) : (
+                        <SheetLink key={`${p.object} ${i}`} object={p.object ?? ""} className="row">
+                          {said}
+                          <span className="soft nowrap">{t("Email")}</span>
+                        </SheetLink>
+                      );
+                    })}
+                  </div>
+                </div>
+              ) : null}
             </section>
           ) : null}
+          {reading ? <DocumentReader doc={reading} asked={asked} onClose={() => setReading(null)} /> : null}
 
           {shown.length ? (
             <div className="pv-card ex-types" aria-label={t("Types")}>

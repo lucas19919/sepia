@@ -426,6 +426,26 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "connections_of",
         sql: include_str!("../migrations/0067_connections_of.sql"),
     },
+    Migration {
+        number: 68,
+        name: "passage_search",
+        sql: include_str!("../migrations/0068_passage_search.sql"),
+    },
+    Migration {
+        number: 69,
+        name: "files_read",
+        sql: include_str!("../migrations/0069_files_read.sql"),
+    },
+    Migration {
+        number: 70,
+        name: "document_records",
+        sql: include_str!("../migrations/0070_document_records.sql"),
+    },
+    Migration {
+        number: 71,
+        name: "sign_ins_asked",
+        sql: include_str!("../migrations/0071_sign_ins_asked.sql"),
+    },
 ];
 
 /// Two processes starting at once take this lock before migrating, so only one of them runs each migration.

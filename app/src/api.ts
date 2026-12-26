@@ -289,8 +289,9 @@ export const manager = {
   checkSource: (body: SourceSettings) => send("/api/manager/sources/check", body),
   /** A login typed in Connect: checked, then sealed in Sepia if the source answers. It's never sent back. */
   giveLogin: (body: SourceSettings & { login: Record<string, string> }) => send("/api/manager/sources/login", body),
-  /** Starts signing in with Salesforce for a source, and gives the address to send the browser to. */
-  salesforce: (body: { name: string; origin: string }): Promise<{ location: string }> => send("/api/manager/sources/salesforce", body),
+  /** Starts signing in to a source with its own system, such as Google, and gives the address to send the browser to.
+   * `login` holds what the system doesn't settle, such as a folder. With `setup`, it lands on the page that tells setup. */
+  signIn: (body: SourceSettings & { login?: Record<string, string>; origin: string; setup?: boolean }): Promise<{ location: string }> => send("/api/manager/sources/sign-in", body),
   onboarding: (name: string) => send(`/api/manager/onboardings/${encodeURIComponent(name)}`),
   step: (name: string, body: Record<string, unknown>) => send(`/api/manager/onboardings/${encodeURIComponent(name)}`, body),
   /** Watch, the fourth move: drafts a rule from a record, a set or a number, as a change for whoever looks after the

@@ -38,6 +38,7 @@ Meetings and contacts: when the session offers JMAP for Calendars (`urn:ietf:par
 Contacts (RFC 9610, `urn:ietf:params:jmap:contacts`), a read that isn't the next page of an earlier one also gives each
 mailbox's `events`, from `EVENTS_BACK` days back to `EVENTS_AHEAD` ahead, at most `MOST_EVENTS`, with their times in
 UTC, and its `cards`, at most `MOST_CARDS`. The worker keeps them by their `uid`, so reading them again changes nothing.
+`calendars` says which days of whose calendar were read whole, so a meeting that's gone from them is known to be gone.
 A server that fails at either only loses that part: the mail read stands, and the answer says why in
 `calendar_problem` or `contacts_problem`, in Sepia's own words.
 """
@@ -234,7 +235,16 @@ def _card(card: dict, account: str) -> dict | None:
     }
 
 
+def whole_calendar(account: str, now: datetime) -> dict:
+    """The days a calendar was read whole, so the worker can tell a meeting that's gone from one that wasn't read. A day
+    is left out at each end, where a server may count an event by another zone."""
+    return {"account": account, "from": _iso(now - timedelta(days=EVENTS_BACK - 1)), "to": _iso(now + timedelta(days=EVENTS_AHEAD - 1))}
+
+
 class Jmap(Mail):
+    # The days of the calendar just read, when it was read whole.
+    _whole: dict | None = None
+
     def __init__(self, dsn: str, profile: dict | None = None):
         parts = urllib.parse.urlsplit(dsn)
         if parts.scheme not in ("jmaps", "jmap"):
@@ -502,6 +512,8 @@ class Jmap(Mail):
             what = "no meetings were read" if key == "events" else "no contacts were read"
             try:
                 read[key] += take(address, what)
+                if key == "events" and self._whole:
+                    read.setdefault("calendars", []).append(self._whole)
             except MailError as e:
                 said = str(e)
             except (_Unsent, _NoAnswer) as e:
@@ -548,6 +560,7 @@ class Jmap(Mail):
             if "invalidArguments" not in str(e):
                 raise
             found = self._all("CalendarEvent", account, arguments, MOST_EVENTS, wanted, what)
+        self._whole = whole_calendar(address, now) if len(found) < MOST_EVENTS else None
         events, seen = [], set()
         for event in found:
             made = _event(event, address)

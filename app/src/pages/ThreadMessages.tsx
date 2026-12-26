@@ -238,7 +238,7 @@ export function OpenThread({
           )}
         </aside>
       </div>
-      {doc ? <DocumentReader doc={doc} object={row.object} onClose={() => setDoc(undefined)} /> : null}
+      {doc ? <DocumentReader doc={doc} onClose={() => setDoc(undefined)} /> : null}
     </div>
   );
 }

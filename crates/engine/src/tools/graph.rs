@@ -82,6 +82,7 @@ impl<'a> Engine<'a> {
                 .collect();
             links.push(json!({ "link": name, "to": target, "cardinality": if one { "one" } else { "many" }, "total": total, "records": records }));
         }
+        links.extend(self.documents_around(call, &ty, &id, per_link as usize, only.as_ref())?);
         let mut out = json!({ "object": object, "type": ty, "title": title, "flags": flags, "links": links });
         if links_withheld > 0 {
             out["links_withheld"] = json!(links_withheld);

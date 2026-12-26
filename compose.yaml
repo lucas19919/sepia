@@ -74,6 +74,15 @@ services:
       # What seals the logins and keys pasted in Build's Connect and Settings. Unset, deploy/start.sh makes one the
       # first time and keeps it in the data volume.
       SEPIA_SECRETS_KEY: ${SEPIA_SECRETS_KEY:-}
+      # Sepia's own app at Salesforce, Google or Microsoft, to sign in with them in Connect. Empty means unset.
+      SEPIA_KEY_SALESFORCE_CLIENT_ID: ${SEPIA_KEY_SALESFORCE_CLIENT_ID:-}
+      SEPIA_KEY_SALESFORCE_CLIENT_SECRET: ${SEPIA_KEY_SALESFORCE_CLIENT_SECRET:-}
+      SEPIA_KEY_GOOGLE_CLIENT_ID: ${SEPIA_KEY_GOOGLE_CLIENT_ID:-}
+      SEPIA_KEY_GOOGLE_CLIENT_SECRET: ${SEPIA_KEY_GOOGLE_CLIENT_SECRET:-}
+      SEPIA_KEY_MICROSOFT_CLIENT_ID: ${SEPIA_KEY_MICROSOFT_CLIENT_ID:-}
+      SEPIA_KEY_MICROSOFT_CLIENT_SECRET: ${SEPIA_KEY_MICROSOFT_CLIENT_SECRET:-}
+      SEPIA_KEY_MICROSOFT_TENANT_ID: ${SEPIA_KEY_MICROSOFT_TENANT_ID:-}
+      SEPIA_SALESFORCE_LOGIN_URL: ${SEPIA_SALESFORCE_LOGIN_URL:-}
       # The sample's own systems. deploy/start.sh gives them to Sepia as its sources' logins only when it starts with a
       # sample, with the sample's database, so an empty workspace has no sources but those connected in Build.
       SEPIA_SAMPLE_ERP_DSN: host=sample-erp port=5432 user=erp password=${SEPIA_SAMPLE_PASSWORD:-erp-dev}

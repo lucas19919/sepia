@@ -494,7 +494,7 @@ function FilesView({ entry, onSignedOut }: { entry: AppEntry; onSignedOut: () =>
           </table>
         </div>
       ) : null}
-      {open ? <DocumentReader doc={open} object={(open.links ?? [])[0]?.object ?? ""} onClose={() => setOpen(undefined)} /> : null}
+      {open ? <DocumentReader doc={open} onClose={() => setOpen(undefined)} /> : null}
     </section>
   );
 }

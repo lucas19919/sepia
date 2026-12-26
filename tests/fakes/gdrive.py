@@ -1,4 +1,5 @@
-"""Minimal in-memory Google Drive v3 API fake for connector tests."""
+"""Minimal in-memory Google Drive v3 API fake for connector tests. It signs in with a fixed token, or by refresh token at
+`/token` (tests/fakes/oauth.py)."""
 
 from __future__ import annotations
 
@@ -8,11 +9,30 @@ from http.server import BaseHTTPRequestHandler
 from urllib.parse import parse_qs, urlsplit
 
 TOKEN = "gd-test-token"
+CLIENT = ("gd-client", "gd-client-secret")
+REFRESH = "gd-refresh-secret"
+CONSENT = "/o/oauth2/v2/auth"
 FOLDER_MIME = "application/vnd.google-apps.folder"
+SHEET_MIME = "application/vnd.google-apps.spreadsheet"
 
 items: dict[str, dict] = {}
 blobs: dict[str, bytes] = {}
+# The files whose contents were asked for, by name.
+fetched: list[str] = []
 _seq = 0
+
+
+def _load_desk():
+    import importlib.util
+    from pathlib import Path
+
+    spec = importlib.util.spec_from_file_location("fake_oauth_gdrive", Path(__file__).resolve().parent / "oauth.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module.Desk(CLIENT, REFRESH, TOKEN)
+
+
+desk = _load_desk()
 
 
 def _next_id() -> str:
@@ -23,8 +43,10 @@ def _next_id() -> str:
 
 def reset():
     global _seq
+    desk.reset()
     items.clear()
     blobs.clear()
+    fetched.clear()
     _seq = 0
 
 
@@ -54,8 +76,19 @@ def add_file(name: str, data: bytes, parent: str | None = None, mime: str = "tex
         "owners": [{"displayName": owner}],
         "md5Checksum": hashlib.md5(data).hexdigest(),
     }
+    # A Google Sheet has no size and no checksum of its own.
+    if mime == SHEET_MIME:
+        items[fid].pop("size")
+        items[fid].pop("md5Checksum")
     blobs[fid] = data
     return fid
+
+
+def change(fid: str, data: bytes, modified: str = "2026-06-02T10:00:00Z"):
+    blobs[fid] = data
+    items[fid]["modifiedTime"] = modified
+    if "md5Checksum" in items[fid]:
+        items[fid].update(size=str(len(data)), md5Checksum=hashlib.md5(data).hexdigest())
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -63,7 +96,7 @@ class Handler(BaseHTTPRequestHandler):
         pass
 
     def _auth(self) -> bool:
-        if self.headers.get("Authorization") != f"Bearer {TOKEN}":
+        if not desk.authorised(self.headers.get("Authorization")):
             self.send_response(401)
             self.end_headers()
             return False
@@ -78,10 +111,13 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_GET(self):
-        if not self._auth():
-            return
         parsed = urlsplit(self.path)
         qs = parse_qs(parsed.query)
+        if parsed.path.endswith(CONSENT):
+            desk.answer_consent(self, parsed.query)
+            return
+        if not self._auth():
+            return
         if parsed.path == "/drive/v3/files":
             live = [it for it in items.values() if not it.get("trashed")]
             self._json(200, {"files": live})
@@ -95,6 +131,7 @@ class Handler(BaseHTTPRequestHandler):
                 return
             if qs.get("alt") == ["media"] or rest.endswith("/export"):
                 data = blobs.get(fid, b"")
+                fetched.append(items[fid]["name"])
                 self.send_response(200)
                 self.send_header("Content-Type", items[fid].get("mimeType") or "application/octet-stream")
                 self.send_header("Content-Length", str(len(data)))
@@ -105,11 +142,14 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
 
     def do_POST(self):
-        if not self._auth():
-            return
         parsed = urlsplit(self.path)
         length = int(self.headers.get("Content-Length") or 0)
         body = self.rfile.read(length)
+        if parsed.path == "/token":
+            self._json(*desk.exchange(body))
+            return
+        if not self._auth():
+            return
         if parsed.path == "/drive/v3/files":
             meta = json.loads(body)
             fid = add_folder(meta["name"], (meta.get("parents") or [None])[0])

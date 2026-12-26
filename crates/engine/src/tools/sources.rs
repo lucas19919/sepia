@@ -4,7 +4,7 @@
 //! Nothing here quotes what a source or its connector said. A failed source says what went wrong by its kind, in
 //! Sepia's words, with what to check, because a connector's words can quote the login and a sync's can quote a row.
 //! Only whether a login is set or sealed is read, never what it is. It also says what Build's Connect can offer here:
-//! sealing logins, signing in with Salesforce, choosing a folder.
+//! sealing logins, choosing a folder, and which systems sign people in themselves.
 
 use crate::tools::Tool;
 use crate::engine::{Call, Engine, Refusal};

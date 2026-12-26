@@ -18,6 +18,10 @@ pub const BATCH: usize = 64;
 /// at 0.56 or less, and unrelated ones at 0.73 or more.
 pub const LOCAL_CLOSEST: f64 = 0.65;
 
+/// How much further a passage may be than a title. A passage says more than the question does, so it's further from it:
+/// on 42 questions about 41 documents, this lost none of the right passages, and most nonsense found nothing.
+pub const PASSAGES_FURTHER: f64 = 0.15;
+
 /// How long the local model's vectors are.
 pub const LOCAL_LENGTH: i32 = 384;
 

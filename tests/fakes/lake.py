@@ -16,7 +16,9 @@ What only a test does, over plain HTTP with no signature:
     POST /_put       {"path": "a/b.txt", "text": "..." or "base64": "...", "owner": "dana", "kind": "text/plain"}
     GET  /_requests  every request so far: method, path, query names, and whether it was signed and presigned
     GET  /_objects   every object's path and size
-    POST /_fail      {"times": 1}: the next requests that change something get no answer, as a lost connection would
+    POST /_drop      {"path": "a/b.txt"}: the file goes, as when somebody deletes it in the store itself
+    POST /_fail      {"times": 1}: the next requests that change something get no answer, as a lost connection would.
+                     With "reads": true, it's the next requests for a file's contents instead
 """
 
 import base64
@@ -38,7 +40,7 @@ NS = "http://s3.amazonaws.com/doc/2006-03-01/"
 
 objects: dict[str, dict] = {}
 requests: list[dict] = []
-failing = {"times": 0}
+failing = {"times": 0, "reads": False}
 lock = threading.Lock()
 
 
@@ -113,7 +115,7 @@ class Handler(BaseHTTPRequestHandler):
         if segments[0] != BUCKET:
             return self._reply(*_error("NoSuchBucket", 404))
         key = unquote(segments[1]) if len(segments) > 1 else ""
-        if self.command in ("PUT", "DELETE"):
+        if (self.command == "GET" and bool(key)) if failing["reads"] else self.command in ("PUT", "DELETE"):
             with lock:
                 if failing["times"] > 0:
                     failing["times"] -= 1
@@ -170,12 +172,15 @@ class Handler(BaseHTTPRequestHandler):
                 data = base64.b64decode(given["base64"]) if "base64" in given else str(given.get("text", "")).encode()
                 objects[given["path"]] = {"data": data, "kind": given.get("kind") or "application/octet-stream", "owner": given.get("owner") or "nobody", "modified": given.get("modified") or _now(), "etag": hashlib.md5(data).hexdigest()}
                 answer = {"ok": True}
+            elif path == "/_drop":
+                answer = {"ok": objects.pop(json.loads(body)["path"], None) is not None}
             elif path == "/_requests":
                 answer = {"requests": requests}
             elif path == "/_objects":
                 answer = {"objects": {k: len(o["data"]) for k, o in sorted(objects.items())}}
             elif path == "/_fail":
-                failing["times"] = int(json.loads(body or b"{}").get("times", 1))
+                given = json.loads(body or b"{}")
+                failing.update(times=int(given.get("times", 1)), reads=bool(given.get("reads")))
                 answer = {"ok": True}
             else:
                 answer = {"error": "no such control"}

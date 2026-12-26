@@ -50,6 +50,7 @@ pub mod settings;
 pub mod setup;
 pub mod setups;
 pub mod sheets;
+pub mod signing_in;
 pub mod slack;
 pub mod socket;
 pub mod sources;

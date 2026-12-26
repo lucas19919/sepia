@@ -1,8 +1,10 @@
 //! Search by meaning. `embed` turns text into vectors with a model kept on this machine, so a firm's data
-//! never leaves it, and `index` keeps the search tables up to date with what's stored.
+//! never leaves it, `index` keeps the search tables up to date with what's stored, and `passages` does the same for what
+//! documents and email say.
 
 pub mod embed;
 pub mod index;
+pub mod passages;
 
 /// SQL that gives text as search compares it: without case, accents or full-width letters, so `Pena` finds `Peña`,
 /// `Елкин` finds `Ёлкин` and `Strasse` finds `Straße`. Both sides are folded, and what's stored and shown isn't. Plain

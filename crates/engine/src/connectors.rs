@@ -94,11 +94,11 @@ pub const CONNECTORS: &[Manifest] = &[
     Manifest { name: "postgres", reads: "A Postgres database's tables", login: "postgresql://USER:PASSWORD@HOST:5432/DATABASE", needs_entities: false, reads_tables: true, meets: &[], verbs: &["discover", "read_changes", "probe"] },
     Manifest { name: "stripe", reads: "Stripe's customers, invoices and payments, in test mode", login: "sk_test_… or rk_test_…", needs_entities: false, reads_tables: true, meets: &[], verbs: &["discover", "read_changes", "write", "probe"] },
     Manifest { name: "salesforce", reads: "A Salesforce org's objects", login: "https://ORG.my.salesforce.com?access_token=TOKEN", needs_entities: false, reads_tables: true, meets: &[], verbs: &["discover", "read_changes", "write", "probe"] },
-    Manifest { name: "hubspot", reads: "HubSpot's contacts, companies and deals", login: "https://api.hubapi.com?token=TOKEN", needs_entities: false, reads_tables: true, meets: &[], verbs: &["discover", "read_changes", "probe"] },
+    Manifest { name: "hubspot", reads: "HubSpot's contacts, companies and deals with your own fields, and their notes, calls, tasks and meetings", login: "https://api.hubapi.com?token=TOKEN", needs_entities: false, reads_tables: true, meets: &[], verbs: &["discover", "read_changes", "probe"] },
     Manifest { name: "mysql", reads: "A MySQL database's tables, read-only, over verified TLS", login: "mysql://USER:PASSWORD@HOST:3306/DATABASE", needs_entities: false, reads_tables: true, meets: &[], verbs: &["discover", "read_changes", "probe"] },
     Manifest { name: "mssql", reads: "A SQL Server database's tables, read-only, over verified TLS", login: "mssql://USER:PASSWORD@HOST:1433/DATABASE", needs_entities: false, reads_tables: true, meets: &[], verbs: &["discover", "read_changes", "probe"] },
     Manifest { name: "rest", reads: "Any REST API, by the entities you list", login: "https://HOST?key=KEY", needs_entities: true, reads_tables: true, meets: &[], verbs: &["discover", "read_changes", "write", "probe"] },
-    Manifest { name: "files", reads: "CSV, JSON and Parquet files in a folder, each file a table", login: "/path/to/folder", needs_entities: false, reads_tables: true, meets: &[], verbs: &["discover", "read_changes", "probe"] },
+    Manifest { name: "files", reads: "Excel, CSV, JSON and Parquet files in a folder, on Sepia's server or in a file store, each file or sheet a table", login: "/path/to/folder, or a file store's login", needs_entities: false, reads_tables: true, meets: &[], verbs: &["discover", "read_changes", "probe"] },
     Manifest {
         name: "lake",
         reads: "Files and folders in a connected file store (S3, WebDAV, SFTP, Google Drive, OneDrive), never their contents",
@@ -292,7 +292,34 @@ pub const SYSTEMS: &[System] = &[
         app: EMAIL,
         login: Some(Login { fields: &[("address", "Address")], optional: &[], choice: None, secret: Some(("token", "Access token")) }),
     },
-    soon("sheets", "Google Sheets", "sheets", "files", None),
+    // Sheets kept in a drive, each a table of a source of its own, read again when it changes. The folder has to be
+    // named, so only the lists somebody chose are read as tables.
+    System {
+        id: "sheets",
+        name: "Google Sheets",
+        logo: Some("sheets"),
+        glyph: None,
+        kind: "files",
+        size: None,
+        connector: Some("files"),
+        preset: Some("google_drive"),
+        source: Some("sheets"),
+        app: None,
+        login: Some(Login { fields: &[("folder", "Folder ID")], optional: &[], choice: None, secret: Some(("token", "Access token")) }),
+    },
+    System {
+        id: "excel",
+        name: "Excel in OneDrive",
+        logo: Some("microsoft"),
+        glyph: None,
+        kind: "files",
+        size: None,
+        connector: Some("files"),
+        preset: Some("onedrive"),
+        source: Some("excel"),
+        app: None,
+        login: Some(Login { fields: &[("folder", "Folder"), ("drive_id", "Drive ID")], optional: &["drive_id"], choice: None, secret: Some(("token", "Access token")) }),
+    },
     System { id: "files", name: "Files", logo: None, glyph: Some("file"), kind: "files", size: None, connector: Some("files"), preset: None, source: Some("files"), app: None, login: Some(FOLDER) },
     System {
         id: "rest",
@@ -404,6 +431,11 @@ fn login_json(login: &Login) -> Value {
     })
 }
 
+/// The system on Connect's board that's read with this connector and preset.
+pub fn system_id(connector: &str, preset: Option<&str>) -> Option<&'static str> {
+    SYSTEMS.iter().find(|s| s.connector == Some(connector) && s.preset == preset).map(|s| s.id)
+}
+
 /// Connect's board, as the screen draws it.
 pub fn systems() -> Value {
     json!(SYSTEMS
@@ -423,6 +455,7 @@ pub fn systems() -> Value {
             "app_name": s.app.map(|(_, n)| n),
             "meets": s.connector.and_then(manifest).map(|m| m.meets).unwrap_or(&[]),
             "login": s.login.as_ref().map(login_json),
+            "sign_in": s.connector.map(|c| crate::signing_in::offered(c, s.preset, s.login.as_ref().map(|l| l.fields).unwrap_or(&[]))),
         }))
         .collect::<Vec<_>>())
 }
@@ -451,8 +484,8 @@ pub fn fixed_hosts(system: &str) -> &'static [&'static str] {
         "hubspot" => &["api.hubapi.com"],
         "salesforce" => &["*.salesforce.com"],
         "gmail" => &["gmail.googleapis.com"],
-        "m365" | "onedrive" => &["graph.microsoft.com"],
-        "google_drive" => &["www.googleapis.com"],
+        "m365" | "onedrive" | "excel" => &["graph.microsoft.com"],
+        "google_drive" | "sheets" => &["www.googleapis.com"],
         _ => &[],
     }
 }
@@ -510,7 +543,7 @@ mod tests {
 
     #[test]
     fn the_presets_and_app_sources_come_from_the_board() {
-        for (preset, connector) in [("opensanctions", "files"), ("webdav", "lake"), ("sftp", "lake"), ("google_drive", "lake"), ("onedrive", "lake")] {
+        for (preset, connector) in [("opensanctions", "files"), ("google_drive", "files"), ("onedrive", "files"), ("webdav", "lake"), ("sftp", "lake"), ("google_drive", "lake"), ("onedrive", "lake")] {
             assert!(is_preset(preset, connector), "{preset}");
         }
         // Mail's presets are signed in for Email, not read as a source's tables.

@@ -1,4 +1,5 @@
-"""Minimal in-memory OneDrive / Microsoft Graph Drive fake for connector tests."""
+"""Minimal in-memory OneDrive / Microsoft Graph Drive fake for connector tests. It signs in with a fixed token, or by
+refresh token at `/token` (tests/fakes/oauth.py)."""
 
 from __future__ import annotations
 
@@ -9,12 +10,29 @@ from http.server import BaseHTTPRequestHandler
 from urllib.parse import unquote, urlsplit
 
 TOKEN = "od-test-token"
+CLIENT = ("od-client", "od-client-secret")
+REFRESH = "od-refresh-secret"
+CONSENT = "/oauth2/v2.0/authorize"
 
 files: dict[str, tuple[bytes, str]] = {}
 dirs: set[str] = set()
 
 
+def _load_desk():
+    import importlib.util
+    from pathlib import Path
+
+    spec = importlib.util.spec_from_file_location("fake_oauth_onedrive", Path(__file__).resolve().parent / "oauth.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module.Desk(CLIENT, REFRESH, TOKEN)
+
+
+desk = _load_desk()
+
+
 def reset():
+    desk.reset()
     files.clear()
     dirs.clear()
     dirs.add("")
@@ -34,7 +52,7 @@ class Handler(BaseHTTPRequestHandler):
         pass
 
     def _auth(self) -> bool:
-        if self.headers.get("Authorization") != f"Bearer {TOKEN}":
+        if not desk.authorised(self.headers.get("Authorization")):
             self.send_response(401)
             self.end_headers()
             return False
@@ -70,6 +88,10 @@ class Handler(BaseHTTPRequestHandler):
         return "", "unknown"
 
     def do_GET(self):
+        parsed = urlsplit(self.path)
+        if parsed.path.endswith(CONSENT):
+            desk.answer_consent(self, parsed.query)
+            return
         if not self._auth():
             return
         rel, action = self._parse()
@@ -114,6 +136,15 @@ class Handler(BaseHTTPRequestHandler):
             if rel in files:
                 self._json(200, {"name": posixpath.basename(rel)})
                 return
+        self.send_response(404)
+        self.end_headers()
+
+    def do_POST(self):
+        body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
+        path = urlsplit(self.path).path
+        if path == "/token" or path.endswith("/oauth2/v2.0/token"):
+            self._json(*desk.exchange(body))
+            return
         self.send_response(404)
         self.end_headers()
 

@@ -385,6 +385,68 @@ fn a_folder_syncs_on_its_own_and_a_sync_reads_again_only_what_changed() {
     assert_eq!(parts, 3);
 }
 
+const SHEET_BINDINGS: &str = r#"
+language: "0.1"
+sources:
+  fx_prices: { connector: files, timezone: UTC }
+bindings:
+  - object_type: Part
+    from: fx_prices.files.price_list
+    source_key: "Part no."
+    incremental: { column: _file_modified }
+    columns:
+      sku: "Part no."
+      name: "Name"
+      price: "Price"
+      valid_from: "Valid from"
+"#;
+
+/// Writes a workbook as Excel does, from its sheets' rows.
+fn write_workbook(path: &Path, sheets: &Value) {
+    let python = python();
+    let parts: Vec<&str> = python.split_whitespace().collect();
+    let mut command = Command::new(parts[0]);
+    command.args(&parts[1..]).arg(repo().join("tests/fakes/workbook.py")).arg(path).stdin(std::process::Stdio::piped());
+    let mut child = command.spawn().unwrap();
+    child.stdin.take().unwrap().write_all(sheets.to_string().as_bytes()).unwrap();
+    assert!(child.wait().unwrap().success(), "the workbook wasn't written");
+}
+
+/// A price list somebody keeps in Excel: its headings stand under a title, a price they change is on the record at the
+/// next sync, a part they take out has gone, and one with a price that isn't a number leaves the records as they were.
+#[test]
+fn a_sheet_somebody_keeps_in_excel_keeps_its_records_up_to_date() {
+    let s = Synced::new("sheet");
+    let list = s.folder.join("Price list.xlsx");
+    write(&s.model.join("bindings.yaml"), SHEET_BINDINGS);
+    let _ = std::fs::remove_dir_all(s.model.join("connectors"));
+    let title = json!(["Price list 2027", null, null, null]);
+    let headings = json!(["Part no.", "Name", "Price", "Valid from"]);
+    write_workbook(&list, &json!({ "Tabelle1": [title, [], headings, ["0042", "Bolt M8", 0.12, "2026-12-01"], ["0043", "Nut M8", 0.05, "2026-12-01"], ["0044", "Washer", 0.02, "2026-12-01"]] }));
+    let first = s.sync();
+    assert_eq!((first["ok"].as_bool(), first["sync"]["types"]["Part"]["created"].as_i64()), (Some(true), Some(3)), "{first}");
+    assert_eq!(s.sync()["sync"]["sources"]["fx_prices"]["rows"], 0, "nothing changed, so nothing is read");
+
+    // A sheet is added beside it, a price changes, and a part is taken out.
+    write_workbook(&list, &json!({ "Notes": [["Ask Kim before changing"]], "Tabelle1": [title, [], headings, ["0042", "Bolt M8", 0.14, "2027-01-01"], ["0043", "Nut M8", 0.05, "2026-12-01"]] }));
+    let changed = s.sync();
+    let part = &changed["sync"]["types"]["Part"];
+    assert_eq!((part["changed"].as_i64(), part["missing"].as_i64()), (Some(1), Some(1)), "{changed}");
+    let mut store = s.store();
+    let row = store.query_one("SELECT price::float8, valid_from::text FROM objects.\"Part\" WHERE sku = '0042'", &[]).unwrap();
+    assert_eq!((row.get::<_, f64>(0), row.get::<_, String>(1).as_str()), (0.14, "2027-01-01"));
+    let gone: bool = store.query_one("SELECT _source_missing FROM objects.\"Part\" WHERE sku = '0044'", &[]).unwrap().get(0);
+    assert!(gone, "the part taken out of the sheet has gone from its source");
+
+    // A sheet with two parts of one number, or none, can't be told apart, and saying so names no value.
+    write_workbook(&list, &json!({ "Tabelle1": [title, [], ["Part no.", "Name", "Cost", "Valid from"], ["0042", SECRET_PART, 0.14, "2027-01-01"]] }));
+    let broken = s.sync();
+    assert!(broken["errors"][0]["message"].as_str().is_some(), "a column that's gone from the sheet is said: {broken}");
+    says_nothing_held("a sync's error", &broken.to_string(), &s.folder);
+    let left: i64 = store.query_one("SELECT count(*) FROM objects.\"Part\" WHERE NOT _source_missing", &[]).unwrap().get(0);
+    assert_eq!(left, 2, "what it gave before stays");
+}
+
 // Onboarding a folder, and what nobody has classified.
 
 fn http(port: u16, request: String) -> Value {

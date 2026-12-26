@@ -1,10 +1,21 @@
-"""The file connector: CSV, JSON, JSON lines and Parquet files in a folder, read on the source's schedule like any other
-source. The login, `SEPIA_SOURCE_<SOURCE>_DSN`, is the folder, as a path or a `file://` address. Nothing outside it is
-ever read: a profile's pattern can't hold `..` or an absolute path, and a file or folder that links outside is skipped.
+"""The file connector: Excel, CSV, JSON, JSON lines and Parquet files in a folder, read on the source's schedule like any
+other source, so a sheet somebody keeps up to date keeps the records up to date. The login, `SEPIA_SOURCE_<SOURCE>_DSN`,
+is the folder, as a path or a `file://` address. Nothing outside it is ever read: a profile's pattern can't hold `..` or
+an absolute path, and a file or folder that links outside is skipped.
+
+The folder can also be in a file store (`lake`): give the store's own login, such as Google Drive's or OneDrive's with
+its `folder`. Google Sheets there are read as Excel. Each file read is at most 25 MB, and there at most `MOST_FILES`.
 
 Without a profile, each file is a table: those at the top of the folder in the schema `files`, and those one folder down
 in a schema named after that folder. A table's name is the file's name without its extension, in lowercase letters,
-digits and underscores. A CSV shaped like a ready profile, such as an OpenSanctions `targets.simple` export, is read
+digits and underscores.
+
+In a workbook each visible sheet is a table, with more than one column if any sheet has. The only one, or the one still
+called Sheet1 (or Tabelle1, and so on), has the workbook's name, and the others that name and their own, such as
+`files.prices_spare_parts`. A sheet formatted as a table in Excel is that table, without its totals row. In any other the
+headings are found, so a title above them is left out. Formulas are read as the value Excel last worked out.
+
+A CSV shaped like a ready profile, such as an OpenSanctions `targets.simple` export, is read
 with it. A source's profile, `connectors/<source>.yaml`, can instead name its tables, each a file or a pattern of them:
 
     connector: lists
@@ -17,20 +28,25 @@ with it. A source's profile, `connectors/<source>.yaml`, can instead name its ta
           files: targets.simple.csv           # a file, or a pattern such as exports/*.csv, inside the folder
         prices.daily:
           files: "prices/*.csv"
-          format: csv                         # csv, json, jsonl or parquet; from the extension if left out
+          format: csv                         # excel, csv, json, jsonl or parquet; from the extension if left out
           delimiter: ";"                      # found from the header if left out
           encoding: latin-1                   # utf-8 if left out
           key: [sku, day]
           columns: { sku: string, day: date, price: decimal }   # any column not named has its type found
+        prices.weekly:
+          files: "weekly/*.xlsx"
+          sheet: Prices                       # which sheet; the only one, or Sheet1, if left out
+          header: 4                           # the row its headings are on; found if left out
 
 Each table also has `_file`, the file a row came from, and `_file_modified`, when that file last changed, in UTC. A
 binding that reads by what changed tracks `_file_modified`, and then only the files that changed since the last read
-are read again: a file is unchanged when its contents are, whatever its modified time says. A deleted file's rows stay
-until the next whole read, every `full_every` syncs.
+are read again: a file is unchanged when its contents are, whatever its modified time says. When that's every file of the
+table, as it is for a table of one file, it's a whole read, so a row taken out of the file goes. Otherwise a row that's
+gone, or a deleted file's rows, stay until the next whole read, every `full_every` syncs.
 
 A column's type comes from the profile, or else from the values in its first rows: whole numbers, decimals, `true` and
 `false`, dates (YYYY-MM-DD) or times (ISO 8601, read as UTC without a zone) when every value there is one, and text
-otherwise. Text keeps an empty value as an empty string, as a CSV holds it.
+otherwise. Text keeps an empty value as an empty string, as a CSV holds it. An empty cell in Excel is no value.
 
 A value in a file is data, so nothing here quotes one: a file that won't read says which file, and which line or
 record, and what to change, and never what's in it. Nor does anything here say where the folder is.
@@ -53,9 +69,18 @@ import pyarrow.compute as pc
 import pyarrow.csv as pcsv
 import pyarrow.parquet as pq
 
-from .base import TIME, Column, Connector, Entity, OwnError
+from . import office
+from .base import TIME, Changes, Column, Connector, Entity, OwnError
 
-FORMATS = {".csv": "csv", ".tsv": "csv", ".json": "json", ".jsonl": "jsonl", ".ndjson": "jsonl", ".parquet": "parquet"}
+FORMATS = {
+    ".csv": "csv", ".tsv": "csv", ".json": "json", ".jsonl": "jsonl", ".ndjson": "jsonl", ".parquet": "parquet",
+    ".xlsx": "excel", ".xlsm": "excel",
+}
+GOOGLE_SHEET = "application/vnd.google-apps.spreadsheet"
+# The most files of a file store that are read as tables, since each is fetched to know its columns.
+MOST_FILES = 200
+# What Excel, Google Sheets and the like call a workbook's first sheet until somebody names it.
+FIRST_SHEET = re.compile(r"(sheet|tabelle|tabellenblatt|feuil|feuille|hoja|foglio|blad|planilha|folha|arkusz|ark|list) ?1", re.IGNORECASE)
 # The column that says when a row's file last changed, which a binding reads by what changed tracks.
 CHANGED = "_file_modified"
 EXTRA = [("_file", pa.string()), (CHANGED, TIME)]
@@ -113,11 +138,79 @@ class FileError(OwnError):
     a value or where the folder is."""
 
 
+class OnDisk:
+    """A file in a folder on this machine."""
+
+    def __init__(self, path: Path, name: str):
+        self._path = path
+        # Where it is in the source's folder, written with `/`, which is all an error or a row says of where it is.
+        self.path = name
+        self.suffix = path.suffix.lower()
+        self.format = FORMATS.get(self.suffix)
+
+    def read(self) -> bytes:
+        return self._path.read_bytes()
+
+    def modified(self) -> datetime:
+        return datetime.fromtimestamp(self._path.stat().st_mtime, tz=timezone.utc).replace(tzinfo=None)
+
+    def digest(self) -> str:
+        """What changes when the file's contents do."""
+        sha = hashlib.sha256()
+        with open(self._path, "rb") as f:
+            for block in iter(lambda: f.read(1 << 20), b""):
+                sha.update(block)
+        return sha.hexdigest()
+
+
+class InStore:
+    """A file in a file store, as its listing gave it. It's fetched only when it's read."""
+
+    def __init__(self, backend, listed: dict):
+        self._backend, self._listed = backend, listed
+        self.path = listed["path"]
+        self.suffix = PurePosixPath(self.path).suffix.lower()
+        self.format = FORMATS.get(self.suffix)
+        # A Google Sheet's name has no extension, and what looks like one is part of its name.
+        if listed.get("kind") == GOOGLE_SHEET:
+            self.suffix, self.format = "", "excel"
+
+    def read(self) -> bytes:
+        return self._backend.fetch(self.path)[0]
+
+    def modified(self) -> datetime:
+        when = self._listed.get("modified") or datetime(1970, 1, 1)
+        return when.astimezone(timezone.utc).replace(tzinfo=None) if when.tzinfo else when
+
+    def digest(self) -> str:
+        """The store's own mark of the file's version, so a file that hasn't changed isn't fetched to find out."""
+        listed = self._listed
+        return str(listed.get("etag") or f"{listed.get('modified')} {listed.get('size')}")
+
+
+def stem_of(item) -> str:
+    name = PurePosixPath(item.path).name
+    return name[: -len(item.suffix)] if item.suffix else name
+
+
+def _matches(pattern: str, path: str) -> bool:
+    """Whether a file store's path is one a pattern names, folder by folder, as a pattern on disk reads."""
+
+    def fits(wanted: tuple, given: tuple) -> bool:
+        if not wanted:
+            return not given
+        if wanted[0] == "**":
+            return any(fits(wanted[1:], given[n:]) for n in range(len(given) + 1))
+        return bool(given) and fnmatch.fnmatchcase(given[0], wanted[0]) and fits(wanted[1:], given[1:])
+
+    return fits(PurePosixPath(pattern).parts, PurePosixPath(path).parts)
+
+
 @dataclass
 class Table:
     schema: str
     name: str
-    files: list[Path]
+    files: list
     format: str
     delimiter: str | None = None
     encoding: str = "utf-8"
@@ -128,6 +221,9 @@ class Table:
     required: set[str] = field(default_factory=set)
     # For a JSON file that's an object: the key holding its records.
     records: str | None = None
+    # For Excel: the sheet, and the row its headings are on, when they aren't to be found.
+    sheet: str | None = None
+    heading: int | None = None
 
 
 def plain(text: str) -> str:
@@ -162,21 +258,20 @@ def check_pattern(pattern: str) -> str:
     return text
 
 
-def _modified(path: Path) -> datetime:
-    return datetime.fromtimestamp(path.stat().st_mtime, tz=timezone.utc).replace(tzinfo=None)
-
-
-def _digest(path: Path) -> str:
-    sha = hashlib.sha256()
-    with open(path, "rb") as f:
-        for block in iter(lambda: f.read(1 << 20), b""):
-            sha.update(block)
-    return sha.hexdigest()
-
-
 class Files(Connector):
     def __init__(self, dsn: str, profile: dict | None = None):
-        self.root = folder_of(dsn)
+        # A file store's login, or a folder on this machine.
+        self.store = None
+        if re.match(r"(https?|sftp)://", dsn.strip(), re.IGNORECASE):
+            from .lake import backend_of
+
+            self.store = backend_of(dsn)
+        else:
+            self.root = folder_of(dsn)
+        self._listed: list[InStore] | None = None
+        # The last file read, and the last workbook's sheets, since a workbook's tables are read one after another.
+        self._held: tuple[str, bytes] | None = None
+        self._book: tuple[tuple, list[office.Sheet]] | None = None
         # Reading only what changed: the column tracked, the last read's mark, and the mark this read leaves.
         self.track: str | None = None
         self.since: str | None = None
@@ -188,6 +283,8 @@ class Files(Connector):
         self._totals: dict[tuple[str, str], int | None] = {}
         # Tables whose files wouldn't read, with why, so one broken file doesn't hide the rest of the folder.
         self._broken: dict[tuple[str, str], str] = {}
+        # Whether a read by what changed read every file of its table.
+        self._reread = False
 
     # The folder, and what's in it
 
@@ -208,15 +305,40 @@ class Files(Connector):
         name = path.name
         return path.is_file() and not name.startswith((".", "~")) and self._inside(base, path)
 
-    def _relative(self, path: Path) -> str:
-        """A file as the folder names it, which is all an error or a row says of where it is."""
-        base = self.root.resolve()
-        try:
-            return path.resolve().relative_to(base).as_posix()
-        except ValueError:
-            return path.name
+    def _items(self) -> list:
+        """The files at the top of the folder and one folder down that a table can be read from, in order."""
+        if self.store is not None:
+            return [i for i in self._in_store() if i.path.count("/") <= 1]
+        base, out = self._base(), []
+        for entry in sorted(base.iterdir()):
+            if entry.is_dir() and not entry.name.startswith(".") and self._inside(base, entry):
+                out.extend(OnDisk(f, f"{entry.name}/{f.name}") for f in sorted(entry.iterdir()) if f.suffix.lower() in FORMATS and self._readable(base, f))
+            elif entry.suffix.lower() in FORMATS and self._readable(base, entry):
+                out.append(OnDisk(entry, entry.name))
+        return out
 
-    def _declared_tables(self, base: Path) -> list[Table]:
+    def _in_store(self) -> list[InStore]:
+        """Every file of the store's folder that can hold a table, listed once."""
+        if self._listed is None:
+            files, _ = self.store.listing(None)
+            found = [InStore(self.store, f) for f in files if not any(p.startswith((".", "~")) for p in f["path"].split("/"))]
+            self._listed = sorted((i for i in found if i.format), key=lambda i: i.path)
+        return self._listed
+
+    def _named(self, pattern: str) -> list:
+        """The files a profile's pattern names."""
+        if self.store is not None:
+            return [i for i in self._in_store() if _matches(pattern, i.path)]
+        base = self._base()
+        return [OnDisk(p, p.relative_to(base).as_posix()) for p in sorted(base.glob(pattern)) if self._readable(base, p)]
+
+    def _bytes(self, item) -> bytes:
+        if self._held is None or self._held[0] != item.path:
+            self._held = None
+            self._held = (item.path, item.read())
+        return self._held[1]
+
+    def _declared_tables(self) -> list[Table]:
         tables = []
         declared = self.profile.get("tables") or {}
         if not isinstance(declared, dict):
@@ -232,10 +354,10 @@ class Files(Connector):
                     raise FileError(f"there's no ready profile called `{spec['ready']}`. There's: {', '.join(READY)}")
                 ready = READY[spec["ready"]]
             pattern = check_pattern(spec.get("files") or ready.get("files") or "")
-            files = sorted(p for p in base.glob(pattern) if self._readable(base, p))
-            fmt = spec.get("format") or ready.get("format") or (FORMATS.get(files[0].suffix.lower()) if files else None) or FORMATS.get(PurePosixPath(pattern).suffix.lower())
-            if fmt not in ("csv", "json", "jsonl", "parquet"):
-                raise FileError(f"`{full}` needs a `format`: csv, json, jsonl or parquet")
+            files = self._named(pattern)
+            fmt = spec.get("format") or ready.get("format") or (files[0].format if files else None) or FORMATS.get(PurePosixPath(pattern).suffix.lower())
+            if fmt not in ("excel", "csv", "json", "jsonl", "parquet"):
+                raise FileError(f"`{full}` needs a `format`: excel, csv, json, jsonl or parquet")
             columns = {**(ready.get("columns") or {}), **(spec.get("columns") or {})}
             unknown = [c for c, t in columns.items() if t not in TYPES]
             if unknown:
@@ -244,61 +366,113 @@ class Files(Connector):
             delimiter = spec.get("delimiter")
             if delimiter is not None and (not isinstance(delimiter, str) or len(delimiter) != 1):
                 raise FileError(f"`{full}`'s delimiter has to be one character")
+            heading = spec.get("header")
+            if heading is not None and (not isinstance(heading, int) or isinstance(heading, bool) or heading < 1):
+                raise FileError(f"`{full}`'s header has to be the number of the row its headings are on, such as 4")
             tables.append(
                 Table(
                     schema, name, files, fmt, delimiter=delimiter, encoding=str(spec.get("encoding") or "utf-8"),
                     key=[key] if isinstance(key, str) else list(key), declared={c: TYPES[t] for c, t in columns.items()},
                     required=set(spec.get("columns") or {}) | set(ready.get("recognised_by") or ()), records=spec.get("records"),
+                    sheet=str(spec["sheet"]) if spec.get("sheet") is not None else None, heading=heading,
                 )
             )
         return tables
 
-    def _found_tables(self, base: Path) -> list[Table]:
-        """Each file at the top of the folder, or one folder down, as a table of its own."""
-        found: list[tuple[str, str, Path]] = []
-        for entry in sorted(base.iterdir()):
-            if entry.is_dir() and not entry.name.startswith(".") and self._inside(base, entry):
-                found.extend((plain(entry.name), plain(f.stem), f) for f in sorted(entry.iterdir()) if f.suffix.lower() in FORMATS and self._readable(base, f))
-            elif entry.suffix.lower() in FORMATS and self._readable(base, entry):
-                found.append(("files", plain(entry.stem), entry))
+    def _found(self) -> list[tuple[str, str, object]]:
+        """Each file as a table's schema and name. Two with the same name in one folder, such as prices.csv and
+        prices.json, each say their format too."""
+        found = []
+        for item in self._items():
+            folder = PurePosixPath(item.path).parent.name
+            found.append((plain(folder) if folder else "files", plain(stem_of(item)), item))
+        if self.store is not None and len(found) > MOST_FILES:
+            raise FileError(f"the folder holds {len(found)} files that can be read as tables, and at most {MOST_FILES} are. Give a folder with only the ones to read")
         names = [(s, n) for s, n, _ in found]
-        tables = []
-        for schema, name, path in found:
-            fmt = FORMATS[path.suffix.lower()]
-            # Two files with the same name in one folder, such as prices.csv and prices.json, each keep their format.
-            if names.count((schema, name)) > 1:
-                name = f"{name}_{path.suffix.lower().lstrip('.')}"
-            table = Table(schema, name, [path], fmt, delimiter="\t" if path.suffix.lower() == ".tsv" else None)
-            if fmt == "csv":
-                try:
-                    header = set(self._header(table, path))
-                except FileError:
-                    # A file that won't read says why when it's read, and doesn't stop the rest of the folder.
-                    header = set()
-                for ready in READY.values():
-                    if ready["format"] == "csv" and ready["recognised_by"] <= header:
-                        table.key = list(ready["key"])
-                        table.declared = {c: TYPES[t] for c, t in ready["columns"].items()}
-                        table.required = set(ready["recognised_by"])
-                        break
-            tables.append(table)
-        return tables
+        return [(s, f"{n}_{i.suffix.lstrip('.') or 'sheet'}" if names.count((s, n)) > 1 else n, i) for s, n, i in found]
+
+    def _found_table(self, schema: str, name: str, item) -> Table:
+        table = Table(schema, name, [item], item.format, delimiter="\t" if item.suffix == ".tsv" else None)
+        if table.format == "csv":
+            try:
+                header = set(self._header(table, item))
+            except FileError:
+                # A file that won't read says why when it's read, and doesn't stop the rest of the folder.
+                header = set()
+            for ready in READY.values():
+                if ready["format"] == "csv" and ready["recognised_by"] <= header:
+                    table.key = list(ready["key"])
+                    table.declared = {c: TYPES[t] for c, t in ready["columns"].items()}
+                    table.required = set(ready["recognised_by"])
+                    break
+        return table
+
+    def _tables_in(self, schema: str, name: str, item) -> list[Table]:
+        """A file's tables: one, or for a workbook, one for each sheet that holds one."""
+        if item.format != "excel":
+            return [self._found_table(schema, name, item)]
+        try:
+            sheets = self._sheets(item)
+        except FileError:
+            sheets = []
+        if not sheets:
+            # Listed as it is, so reading it says what's wrong.
+            return [self._found_table(schema, name, item)]
+        out, taken = [], set()
+        for sheet in sheets:
+            called = name if len(sheets) == 1 or FIRST_SHEET.fullmatch(sheet.name.strip()) else plain(f"{name} {sheet.name}")
+            called = next(c for c in (called, *(f"{called}_{n}" for n in range(2, len(sheets) + 2))) if c not in taken)
+            taken.add(called)
+            table = self._found_table(schema, called, item)
+            table.sheet = sheet.name
+            out.append(table)
+        return out
+
+    def _found_tables(self) -> list[Table]:
+        """Each file at the top of the folder, or one folder down, as a table of its own, or as one for each sheet."""
+        return [table for schema, name, item in self._found() for table in self._tables_in(schema, name, item)]
 
     def _tables(self) -> list[Table]:
-        base = self._base()
-        return self._declared_tables(base) if "tables" in self.profile else self._found_tables(base)
+        return self._declared_tables() if "tables" in self.profile else self._found_tables()
 
     def _table(self, schema: str, name: str) -> Table:
-        for table in self._tables():
-            if table.schema == schema and table.name == name:
-                return table
+        """One table by its name, opening only the files that could hold it."""
+        if "tables" in self.profile:
+            for table in self._declared_tables():
+                if table.schema == schema and table.name == name:
+                    return table
+            raise FileError(f"{schema}.{name} isn't a table in the source's folder")
+        books = []
+        for in_schema, called, item in self._found():
+            if in_schema != schema:
+                continue
+            if called == name and item.format != "excel":
+                return self._found_table(schema, name, item)
+            if item.format == "excel" and (called == name or name.startswith(f"{called}_")):
+                books.append((called, item))
+        # The workbook whose name is nearest first, so prices_2026.xlsx is asked before a sheet of prices.xlsx.
+        for called, item in sorted(books, key=lambda b: -len(b[0])):
+            tables = self._tables_in(schema, called, item)
+            found = next((t for t in tables if t.name == name), None)
+            # Its only sheet, asked for by the name it had when there were others.
+            if found is None and len(tables) == 1 and tables[0].sheet and plain(f"{called} {tables[0].sheet}") == name:
+                found = tables[0]
+                found.name = name
+            if found:
+                return found
+            if called == name:
+                names = ", ".join(f"{schema}.{t.name}" for t in tables)
+                raise FileError(f"`{item.path}` has several sheets now, each a table: {names}. Read the one that's meant, or name its `sheet` in the source's profile")
+        if books:
+            called, item = max(books, key=lambda b: len(b[0]))
+            raise FileError(f"`{item.path}` has no sheet that's {schema}.{name} any more. Give the sheet its name back, or read the table it's now")
         raise FileError(f"{schema}.{name} isn't a table in the source's folder")
 
     # Reading one file into columns of text, or for Parquet, of its own types
 
-    def _text(self, table: Table, path: Path) -> bytes:
+    def _text(self, table: Table, item) -> bytes:
         """A text file's bytes as UTF-8, without a byte order mark."""
-        data = path.read_bytes()
+        data = self._bytes(item)
         if data.startswith(b"\xef\xbb\xbf"):
             data = data[3:]
         encoding = table.encoding.lower().replace("_", "-")
@@ -311,7 +485,7 @@ class Files(Connector):
             raise FileError(f"`{table.schema}.{table.name}`'s encoding isn't one Sepia knows. Use one such as utf-8, latin-1 or cp1252") from None
         except UnicodeDecodeError as e:
             line = data[: e.start].count(b"\n") + 1
-            raise FileError(f"`{self._relative(path)}` isn't {table.encoding} at line {line}. Set the table's `encoding` in the source's profile, such as `encoding: latin-1`") from None
+            raise FileError(f"`{item.path}` isn't {table.encoding} at line {line}. Set the table's `encoding` in the source's profile, such as `encoding: latin-1`") from None
 
     def _delimiter(self, table: Table, first_line: str) -> str:
         if table.delimiter:
@@ -320,26 +494,19 @@ class Files(Connector):
         best = max(counts, key=counts.get)
         return best if counts[best] > 0 else ","
 
-    def _header(self, table: Table, path: Path) -> list[str]:
-        data = self._text(table, path)
+    def _header(self, table: Table, item) -> list[str]:
+        data = self._text(table, item)
         first = data.split(b"\n", 1)[0].decode("utf-8").rstrip("\r")
         row = next(csv.reader([first], delimiter=self._delimiter(table, first)), [])
-        names, seen = [], set()
-        for i, raw in enumerate(row):
-            name = raw.strip() or f"column_{i + 1}"
-            while name in seen:
-                name = f"{name}_{i + 1}"
-            seen.add(name)
-            names.append(name)
-        return names
+        return office.unique_names(row)
 
-    def _csv(self, table: Table, path: Path) -> tuple[pa.Table, list[int] | None]:
-        data = self._text(table, path)
+    def _csv(self, table: Table, item) -> tuple[pa.Table, list[int] | None]:
+        data = self._text(table, item)
         first = data.split(b"\n", 1)[0].decode("utf-8").rstrip("\r")
         delimiter = self._delimiter(table, first)
-        names = self._header(table, path)
+        names = self._header(table, item)
         if not names:
-            raise FileError(f"`{self._relative(path)}` has no header row. A CSV's first line names its columns")
+            raise FileError(f"`{item.path}` has no header row. A CSV's first line names its columns")
         try:
             read = pcsv.read_csv(
                 io.BytesIO(data),
@@ -348,24 +515,24 @@ class Files(Connector):
                 convert_options=pcsv.ConvertOptions(column_types={n: pa.string() for n in names}, strings_can_be_null=False, quoted_strings_can_be_null=False),
             )
         except (pa.ArrowInvalid, pa.ArrowException):
-            raise self._csv_problem(path, data, delimiter, len(names)) from None
+            raise self._csv_problem(item, data, delimiter, len(names)) from None
         return read, None
 
-    def _csv_problem(self, path: Path, data: bytes, delimiter: str, width: int) -> FileError:
+    def _csv_problem(self, item, data: bytes, delimiter: str, width: int) -> FileError:
         """Which line of a CSV that wouldn't read is wrong, found again with Python's own reader, since what the faster
         one says quotes the line."""
         reader = csv.reader(io.StringIO(data.decode("utf-8"), newline=""), delimiter=delimiter)
         try:
             for row in reader:
                 if row and len(row) != width:
-                    return FileError(f"`{self._relative(path)}` line {reader.line_num} has {len(row)} values where the header names {width}. Check its quotes and delimiters")
+                    return FileError(f"`{item.path}` line {reader.line_num} has {len(row)} values where the header names {width}. Check its quotes and delimiters")
         except csv.Error:
-            return FileError(f"`{self._relative(path)}` line {reader.line_num} isn't CSV that can be read, often because of a quote that isn't closed")
-        return FileError(f"`{self._relative(path)}` isn't CSV that can be read. Check it has a header row, and one delimiter throughout")
+            return FileError(f"`{item.path}` line {reader.line_num} isn't CSV that can be read, often because of a quote that isn't closed")
+        return FileError(f"`{item.path}` isn't CSV that can be read. Check it has a header row, and one delimiter throughout")
 
-    def _json(self, table: Table, path: Path) -> tuple[pa.Table, list[int]]:
+    def _json(self, table: Table, item) -> tuple[pa.Table, list[int]]:
         """JSON's records as columns of text, with the line, or for a JSON document the record, each row came from."""
-        data = self._text(table, path).decode("utf-8")
+        data = self._text(table, item).decode("utf-8")
         records: list = []
         places: list[int] = []
         if table.format == "jsonl":
@@ -375,52 +542,83 @@ class Files(Connector):
                 try:
                     records.append(json.loads(line))
                 except json.JSONDecodeError:
-                    raise FileError(f"`{self._relative(path)}` line {n} isn't JSON. Each line of a JSON lines file is one object") from None
+                    raise FileError(f"`{item.path}` line {n} isn't JSON. Each line of a JSON lines file is one object") from None
                 places.append(n)
         else:
             try:
                 document = json.loads(data)
             except json.JSONDecodeError as e:
-                raise FileError(f"`{self._relative(path)}` isn't JSON: it stops making sense at line {e.lineno}, column {e.colno}") from None
+                raise FileError(f"`{item.path}` isn't JSON: it stops making sense at line {e.lineno}, column {e.colno}") from None
             if isinstance(document, dict):
                 if table.records:
                     document = document.get(table.records)
                     if not isinstance(document, list):
-                        raise FileError(f"`{self._relative(path)}` holds no list of records under `{table.records}`")
+                        raise FileError(f"`{item.path}` holds no list of records under `{table.records}`")
                 else:
                     lists = [v for v in document.values() if isinstance(v, list) and v and all(isinstance(r, dict) for r in v)]
                     document = lists[0] if len(lists) == 1 else [document]
             if not isinstance(document, list):
-                raise FileError(f"`{self._relative(path)}` holds neither records nor a list of them")
+                raise FileError(f"`{item.path}` holds neither records nor a list of them")
             records = document
             places = list(range(1, len(records) + 1))
         columns: dict[str, list] = {}
         for i, record in enumerate(records):
             if not isinstance(record, dict):
                 where = f"line {places[i]}" if table.format == "jsonl" else f"record {places[i]}"
-                raise FileError(f"`{self._relative(path)}` {where} isn't an object with named values")
+                raise FileError(f"`{item.path}` {where} isn't an object with named values")
             for name in record:
                 columns.setdefault(str(name), [None] * i)
             for name, values in columns.items():
                 values.append(_as_text(record.get(name)))
         return pa.table({n: pa.array(v, type=pa.string()) for n, v in columns.items()}), places
 
-    def _parquet(self, path: Path) -> pa.Table:
+    def _parquet(self, item) -> pa.Table:
         try:
-            read = pq.read_table(path)
+            read = pq.read_table(pa.BufferReader(self._bytes(item)))
         except (pa.ArrowException, OSError):
-            raise FileError(f"`{self._relative(path)}` isn't a Parquet file that can be read") from None
+            raise FileError(f"`{item.path}` isn't a Parquet file that can be read") from None
         columns = {}
         for name, column in zip(read.column_names, read.columns):
             columns[name] = _native(column)
         return pa.table(columns)
 
-    def _load(self, table: Table, path: Path) -> tuple[pa.Table, list[int] | None]:
+    def _sheets(self, item, only: str | None = None, heading: int | None = None) -> list[office.Sheet]:
+        """A workbook's sheets that hold a table. One with a single column, such as a sheet of notes, doesn't count
+        beside one with more."""
+        asked = (item.path, only, heading)
+        if self._book is None or self._book[0] != asked:
+            try:
+                self._book = (asked, office.sheets_of(self._bytes(item), only, heading))
+            except office.OfficeError as e:
+                raise FileError(f"`{item.path}` can't be read: {e}") from None
+        sheets = self._book[1]
+        return [s for s in sheets if len(s.columns) > 1] or sheets
+
+    def _excel(self, table: Table, item) -> tuple[pa.Table, list[int]]:
+        """A sheet as columns of text, with the row of the sheet each of its rows is on."""
+        # A found table's sheet is one of those already read, and a profile's is asked for by name.
+        sheets = self._sheets(item, None if table.heading is None else table.sheet, table.heading)
+        if table.sheet is not None:
+            sheets = [s for s in sheets if s.name == table.sheet] or [s for s in self._sheets(item, table.sheet, table.heading)]
+            if not sheets:
+                raise FileError(f"`{item.path}` has no sheet called `{table.sheet}` that holds a table. Check the sheet's name, and that it isn't hidden")
+        if not sheets:
+            raise FileError(f"`{item.path}` holds no table. A sheet needs a row of headings, with its rows under them")
+        chosen = sheets if len(sheets) == 1 else [s for s in sheets if FIRST_SHEET.fullmatch(s.name.strip())]
+        if len(chosen) != 1:
+            raise FileError(f"`{item.path}` has several sheets, and nothing says which one `{table.schema}.{table.name}` is. Name its `sheet` in the source's profile")
+        sheet = chosen[0]
+        columns = zip(*sheet.rows) if sheet.rows else [()] * len(sheet.columns)
+        return pa.table({n: pa.array([v if v.strip() else None for v in c], pa.string()) for n, c in zip(sheet.columns, columns)}), sheet.places
+
+    def _load(self, table: Table, item) -> tuple[pa.Table, list[int] | None]:
         if table.format == "csv":
-            return self._csv(table, path)
+            return self._csv(table, item)
         if table.format in ("json", "jsonl"):
-            return self._json(table, path)
-        return self._parquet(path), None
+            return self._json(table, item)
+        if table.format == "excel":
+            return self._excel(table, item)
+        return self._parquet(item), None
 
     # Columns and their types
 
@@ -433,8 +631,8 @@ class Files(Connector):
         native: dict[str, pa.DataType] = {}
         samples: dict[str, list] = {}
         seen = 0
-        for path in table.files:
-            read, _ = self._load(table, path)
+        for item in table.files:
+            read, _ = self._load(table, item)
             for name in read.column_names:
                 if name in (n for n, _ in EXTRA):
                     continue
@@ -463,7 +661,10 @@ class Files(Connector):
         return types
 
     def check(self) -> dict:
-        tables = self._tables()
+        if self.store is not None:
+            self.store.check()
+        # A file counts once however many sheets it has, so checking a store's login fetches nothing.
+        tables = self._declared_tables() if "tables" in self.profile else self._found()
         # Sepia only ever reads a folder, whatever the folder allows.
         return {"ok": True, "read_only": None, "tables": len(tables)}
 
@@ -511,7 +712,14 @@ class Files(Connector):
 
     # Reading by what changed
 
-    def _changed(self, table: Table) -> list[Path]:
+    def read_changes(self, schema: str, name: str, out: Path, track: str, cursor: str | None) -> Changes:
+        """Reads only the files that changed. When that was all of them the table is replaced, so a row somebody took
+        out of a sheet goes."""
+        self._reread = False
+        found = super().read_changes(schema, name, out, track, cursor)
+        return Changes(found.rows, found.cursor, whole=found.whole or self._reread, expired=found.expired)
+
+    def _changed(self, table: Table) -> list:
         """The files to read: all of them, or for a read by what changed, those whose contents changed since the mark.
         The mark is the newest file's modified time and a digest of every file's contents, taken before reading, so a
         file that changes while this reads is read again next time."""
@@ -519,10 +727,10 @@ class Files(Connector):
             return table.files
         if self.track != CHANGED:
             raise FileError(f"a file source is read by what changed only by `{CHANGED}`, so set the binding's `incremental` column to it")
-        stamps = {path: (_modified(path), _digest(path)) for path in table.files}
+        stamps = {item.path: (item.modified(), item.digest()) for item in table.files}
         whole = hashlib.sha256()
-        for path in sorted(table.files, key=self._relative):
-            whole.update(f"{self._relative(path)}\0{stamps[path][1]}\n".encode("utf-8"))
+        for path in sorted(stamps):
+            whole.update(f"{path}\0{stamps[path][1]}\n".encode("utf-8"))
         newest = max((m for m, _ in stamps.values()), default=None)
         self.high_water = f"{newest.isoformat(timespec='microseconds')} {whole.hexdigest()}" if newest else None
         if not self.since:
@@ -533,11 +741,13 @@ class Files(Connector):
         try:
             after = datetime.fromisoformat(last_time)
         except ValueError:
+            self._reread = True
             return table.files
-        newer = [path for path in table.files if stamps[path][0] > after]
-        # Contents can change and keep an older modified time, such as when a file is copied with its times. Then
-        # every file is read again.
-        return newer or table.files
+        newer = [item for item in table.files if stamps[item.path][0] > after]
+        # Contents can change and keep an older modified time, such as when a file is copied with its times, and a
+        # file can be deleted. Then every file is read again.
+        self._reread = len(newer) in (0, len(table.files))
+        return table.files if self._reread else newer
 
     def _write(self, table: Table, out: Path) -> int:
         types = self._columns(table)
@@ -546,29 +756,29 @@ class Files(Connector):
         rows = 0
         total: int | None = 0
         with pq.ParquetWriter(out, schema, compression="zstd") as writer:
-            for path in self._changed(table):
+            for item in self._changed(table):
                 if self.limit is not None and rows >= self.limit:
                     total = None
                     break
-                read, places = self._load(table, path)
-                fitted = self._fit(table, path, read, types, places)
+                read, places = self._load(table, item)
+                fitted = self._fit(table, item, read, types, places)
                 total = None if total is None else total + fitted.num_rows
                 if self.limit is not None:
                     fitted = fitted.slice(0, self.limit - rows)
-                modified = _modified(path)
-                fitted = fitted.append_column(pa.field("_file", pa.string()), pa.array([self._relative(path)] * fitted.num_rows, pa.string()))
+                modified = item.modified()
+                fitted = fitted.append_column(pa.field("_file", pa.string()), pa.array([item.path] * fitted.num_rows, pa.string()))
                 fitted = fitted.append_column(pa.field(CHANGED, TIME), pa.array([modified] * fitted.num_rows, TIME))
                 writer.write_table(fitted.select(schema.names).cast(schema))
                 rows += fitted.num_rows
         self._totals[(table.schema, table.name)] = total
         return rows
 
-    def _fit(self, table: Table, path: Path, read: pa.Table, types: dict[str, pa.DataType], places: list[int] | None) -> pa.Table:
+    def _fit(self, table: Table, item, read: pa.Table, types: dict[str, pa.DataType], places: list[int] | None) -> pa.Table:
         """One file's rows in the table's columns and types. A value that doesn't fit stops the read, saying where."""
         missing = sorted(table.required - set(read.column_names))
         if missing:
             raise FileError(
-                f"`{self._relative(path)}` has no column {', '.join(f'`{m}`' for m in missing)}, which `{table.schema}.{table.name}` has to hold. "
+                f"`{item.path}` has no column {', '.join(f'`{m}`' for m in missing)}, which `{table.schema}.{table.name}` has to hold. "
                 "Check the file's header, or take the column out of the source's profile"
             )
         columns = []
@@ -583,21 +793,23 @@ class Files(Connector):
             try:
                 columns.append(_convert(column, ty))
             except _Misfit as misfit:
-                raise FileError(f"`{self._relative(path)}` {self._where(table, path, misfit.row, places)}: the column `{name}` holds a value that isn't {_kind(ty)}. Fix the file, or give `{name}` another type in the source's profile, such as `{name}: string`") from None
+                raise FileError(f"`{item.path}` {self._where(table, item, misfit.row, places)}: the column `{name}` holds a value that isn't {_kind(ty)}. Fix the file, or give `{name}` another type in the source's profile, such as `{name}: string`") from None
         return pa.Table.from_arrays(columns, names=list(types))
 
-    def _where(self, table: Table, path: Path, row: int, places: list[int] | None) -> str:
+    def _where(self, table: Table, item, row: int, places: list[int] | None) -> str:
         if table.format == "csv":
-            return f"line {self._csv_line(table, path, row)}"
+            return f"line {self._csv_line(table, item, row)}"
         if table.format == "jsonl" and places:
             return f"line {places[row]}"
         if table.format == "json":
             return f"record {row + 1}"
+        if table.format == "excel" and places:
+            return f"row {places[row]}"
         return f"row {row + 1}"
 
-    def _csv_line(self, table: Table, path: Path, row: int) -> int:
+    def _csv_line(self, table: Table, item, row: int) -> int:
         """The line a CSV's row starts on, counting the header, since a quoted value can span lines."""
-        data = self._text(table, path).decode("utf-8")
+        data = self._text(table, item).decode("utf-8")
         first = data.split("\n", 1)[0].rstrip("\r")
         reader = csv.reader(io.StringIO(data, newline=""), delimiter=self._delimiter(table, first))
         start = 1

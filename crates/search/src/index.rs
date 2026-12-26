@@ -243,14 +243,14 @@ fn update_catalog(client: &mut Client, compiled: &Compiled) -> Result<(), Box<dy
     Ok(())
 }
 
-/// Embeds whatever needs it, in batches, so a long run doesn't hold one transaction. A vector that's the wrong
+/// Embeds whatever needs it, or about `most` of it, in batches, so a long run doesn't hold one transaction. A vector that's the wrong
 /// length for the column would fail every time, so that's said plainly.
-fn embed_missing(client: &mut Client, embedder: &Embedder, select: &str, update: &str) -> Result<u64, Box<dyn Error>> {
+pub(crate) fn embed_missing(client: &mut Client, embedder: &Embedder, select: &str, update: &str, most: u64) -> Result<u64, Box<dyn Error>> {
     let name = embedder.name();
     let mut embedded = 0;
     loop {
         let rows = client.query_typed(&format!("{select} LIMIT {BATCH}"), &[])?;
-        if rows.is_empty() {
+        if rows.is_empty() || embedded >= most {
             return Ok(embedded);
         }
         let texts: Vec<String> = rows.iter().map(|r| r.get(0)).collect();
@@ -270,16 +270,20 @@ fn embed_missing(client: &mut Client, embedder: &Embedder, select: &str, update:
     }
 }
 
-/// How long the vector columns are now.
-fn column_length(client: &mut Client) -> Result<i32, Box<dyn Error>> {
-    Ok(client.query_typed_one("SELECT atttypmod FROM pg_attribute WHERE attrelid = 'sepia.search'::regclass AND attname = 'embedding'", &[])?.get(0))
+/// The tables that hold vectors, and the index over each. The model's catalog is small enough to go without one.
+const VECTORS: [(&str, Option<&str>); 4] =
+    [("search", Some("search_embedding")), ("model_search", None), ("document_chunks", Some("document_chunks_embedding")), ("message_passages", Some("message_passages_embedding"))];
+
+/// How long a table's vectors are now.
+fn column_length(client: &mut Client, held_in: &str) -> Result<i32, Box<dyn Error>> {
+    Ok(client.query_typed_one(&format!("SELECT atttypmod FROM pg_attribute WHERE attrelid = 'sepia.{held_in}'::regclass AND attname = 'embedding'"), &[])?.get(0))
 }
 
 /// The most the vector index takes.
 const LONGEST_INDEXED: usize = 2000;
 
 /// Makes the vector columns fit this embedder, which empties them, because vectors from another model mean nothing.
-fn fit_columns(client: &mut Client, embedder: &Embedder) -> Result<(), Box<dyn Error>> {
+pub(crate) fn fit_columns(client: &mut Client, embedder: &Embedder) -> Result<(), Box<dyn Error>> {
     let wanted = match embedder {
         Embedder::Local => LOCAL_LENGTH as usize,
         Embedder::Hosted(_) => {
@@ -293,25 +297,29 @@ fn fit_columns(client: &mut Client, embedder: &Embedder) -> Result<(), Box<dyn E
     if wanted > LONGEST_INDEXED {
         return Err(format!("This endpoint's vectors are {wanted} long, and the index takes at most {LONGEST_INDEXED}. Set its dimensions lower in AI setup.").into());
     }
-    if column_length(client)? == wanted as i32 {
-        return Ok(());
+    for (held_in, index) in VECTORS {
+        if column_length(client, held_in)? == wanted as i32 {
+            continue;
+        }
+        let (drop, create) = match index {
+            Some(index) => (format!("DROP INDEX IF EXISTS sepia.{index};"), format!("CREATE INDEX {index} ON sepia.{held_in} USING hnsw (embedding vector_cosine_ops);")),
+            None => (String::new(), String::new()),
+        };
+        let mut txn = client.transaction()?;
+        txn.batch_execute(&format!(
+            "{drop}
+             UPDATE sepia.{held_in} SET embedding = NULL, embedded_with = NULL;
+             ALTER TABLE sepia.{held_in} ALTER COLUMN embedding TYPE vector({wanted});
+             {create}"
+        ))?;
+        txn.commit()?;
     }
-    let mut txn = client.transaction()?;
-    txn.batch_execute(&format!(
-        "DROP INDEX IF EXISTS sepia.search_embedding;
-         UPDATE sepia.search SET embedding = NULL, embedded_with = NULL;
-         ALTER TABLE sepia.search ALTER COLUMN embedding TYPE vector({wanted});
-         CREATE INDEX search_embedding ON sepia.search USING hnsw (embedding vector_cosine_ops);
-         UPDATE sepia.model_search SET embedding = NULL, embedded_with = NULL;
-         ALTER TABLE sepia.model_search ALTER COLUMN embedding TYPE vector({wanted});"
-    ))?;
-    txn.commit()?;
     Ok(())
 }
 
 /// Embeds what the current embedder may receive. An entry above its limit, or in a compartment it doesn't hold, keeps
 /// no vector, so it's found by exact values and words only, and nothing beyond the limit is ever sent.
-fn embed_all(client: &mut Client, compiled: &Compiled) -> Result<u64, Box<dyn Error>> {
+fn embed_all(client: &mut Client, compiled: &Compiled, checker: &Checker<'_>) -> Result<u64, Box<dyn Error>> {
     let embedder = Embedder::for_store(client, &compiled.ontology.levels)?;
     fit_columns(client, &embedder)?;
     let name = text(&embedder.name());
@@ -330,14 +338,17 @@ fn embed_all(client: &mut Client, compiled: &Compiled) -> Result<u64, Box<dyn Er
         &embedder,
         &format!("SELECT concat_ws(' | ', text, about), object_type, object_id, part FROM sepia.search WHERE vectorised AND embedding IS NULL{within}"),
         "UPDATE sepia.search SET embedding = $1::text::vector, embedded_with = $2 WHERE object_type = $3 AND object_id = $4 AND part = $5",
+        u64::MAX,
     )?;
     let catalog = embed_missing(
         client,
         &embedder,
         &format!("SELECT text, version, name, '' FROM sepia.model_search WHERE embedding IS NULL{within}"),
         "UPDATE sepia.model_search SET embedding = $1::text::vector, embedded_with = $2 WHERE version = $3 AND name = $4 AND $5 = ''",
+        u64::MAX,
     )?;
-    Ok(records + catalog)
+    let passages = crate::passages::embed(client, compiled, checker, &embedder, u64::MAX)?;
+    Ok(records + catalog + passages)
 }
 
 /// Brings the index up to date. If the model can't run, what can be found by words is still current, and
@@ -347,8 +358,9 @@ pub fn update(client: &mut Client, compiled: &Compiled) -> Result<Value, Box<dyn
     checker.run();
     let (changed, removed) = update_entries(client, compiled, &checker)?;
     update_catalog(client, compiled)?;
+    crate::passages::lay_out(client, compiled, &checker)?;
     let (mut embedded, mut problem) = (0, None);
-    match embed_all(client, compiled) {
+    match embed_all(client, compiled, &checker) {
         Ok(n) => embedded = n,
         Err(e) => problem = Some(e.to_string()),
     }

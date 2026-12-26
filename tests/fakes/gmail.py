@@ -26,6 +26,7 @@ TOKEN = "gmail-test-token"
 ADDRESS = "hello@agency.example"
 CLIENT = ("gmail-client", "gmail-client-secret")
 REFRESH = "gmail-refresh-secret"
+CONSENT = "/o/oauth2/v2/auth"
 HISTORY_PAGE = 2
 
 messages: dict[str, dict] = {}
@@ -116,10 +117,13 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_GET(self):
-        if not self._auth():
-            return
         parsed = urlsplit(self.path)
         qs = parse_qs(parsed.query)
+        if parsed.path.endswith(CONSENT):
+            desk.answer_consent(self, parsed.query)
+            return
+        if not self._auth():
+            return
         if parsed.path == "/gmail/v1/users/me/profile":
             self._json(200, {"emailAddress": ADDRESS, "historyId": str(history_id)})
             return

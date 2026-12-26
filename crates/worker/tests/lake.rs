@@ -1,7 +1,7 @@
 //! Drive: the Drive pack in `samples/apps/drive`, installed into a firm's model, reads an
 //! S3-compatible bucket (the fake in `tests/fakes/lake.py`) or any supported file store. A sync lists files and folders
-//! and never reads one. A file is fetched only when someone opens it (`open_file`), through the guard and on the audit
-//! log, at the file's own level, and its text reaches a model only if that model is cleared for it. Changing the store
+//! and never reads one. The outbox worker then reads each for search, unless that's turned off, and someone opening one
+//! (`open_file`) fetches it as it is now, both through the guard and on the audit log, at the file's own level, and its text reaches a model only if that model is cleared for it. Changing the store
 //! is an action, through approvals and the outbox. The store's login never shows in what comes back. Needs the store
 //! from `docker compose up` in `deploy/`, and Python with the connectors' packages.
 //!
@@ -512,6 +512,148 @@ fn changing_drive_goes_through_approvals_and_the_outbox() {
     assert_eq!(there, ["lake:shared/archive/notes.md", "lake:shared/clients/acme/brief.md", "lake:shared/clients/acme/offer-2025.txt"]);
     let gone: Vec<String> = w.client().query("SELECT _id FROM objects.\"File\" WHERE _source_missing ORDER BY _id", &[]).unwrap().iter().map(|r| r.get(0)).collect();
     assert_eq!(gone, ["lake:shared/clients/acme/notes.md", "lake:shared/clients/acme/offer.txt", "lake:shared/readme.txt"]);
+}
+
+/// The files the store was asked for by name, rather than listed.
+fn fetched(w: &World) -> Vec<String> {
+    let bucket = format!("/{BUCKET}/");
+    w.requests().iter().filter(|r| r["method"] == "GET").filter_map(|r| r["path"].as_str().unwrap().strip_prefix(&bucket).filter(|p| !p.is_empty()).map(str::to_string)).collect()
+}
+
+/// How reading the files went in a round, as each file's path and state.
+fn read_in(round: &Value) -> Vec<(String, String)> {
+    let mut read: Vec<(String, String)> = round["read"]
+        .as_array()
+        .unwrap_or_else(|| panic!("{round}"))
+        .iter()
+        .map(|r| (r["object"].as_str().unwrap().replace("File/lake:", ""), r["state"].as_str().unwrap().to_string()))
+        .collect();
+    read.sort();
+    read
+}
+
+#[test]
+fn files_are_read_for_search_at_their_own_level_and_whoever_may_not_read_one_never_finds_it() {
+    let w = World::new("read");
+    let compiled = w.compiled();
+    let mut e = w.engine(&compiled);
+    let clara = w.person(&mut e, &compiled, "clara", "internal");
+    let fiona = w.person(&mut e, &compiled, "fiona", "confidential");
+    let ada = w.person(&mut e, &compiled, "ada", "restricted");
+    http(w.port, "POST", "/_put", &json!({ "path": "shared/logo.png", "text": "not a picture", "kind": "image/png" }).to_string());
+    w.sync();
+
+    // Nobody opens anything, and each file is fetched once. A picture isn't fetched at all.
+    let round = w.outbox();
+    let all = ["fiona/payroll.txt", "shared/clients/acme/notes.md", "shared/clients/acme/offer.txt", "shared/readme.txt"];
+    assert_eq!(read_in(&round), all.map(|p| (p.to_string(), "read".to_string())), "{round}");
+    let mut asked = fetched(&w);
+    asked.sort();
+    assert_eq!(asked, all);
+    assert_eq!(read_in(&w.outbox()), [], "a file that hasn't changed isn't read again");
+    assert_eq!(fetched(&w).len(), 4);
+
+    // Search finds the offer by what it says, and the payroll only for Fiona, by any way of asking.
+    let found = |e: &mut Engine<'_>, who: &Actor, words: &str| e.call(who, "search_documents", &json!({ "query": words })).to_string();
+    assert!(found(&mut e, &clara, "blue widgets before the summer").contains("Acme asks for the blue widgets"));
+    assert!(found(&mut e, &fiona, "secret salary").contains("99999"));
+    let payroll = sepia_engine::tools::document_of(PAYROLL_FILE);
+    let level: i32 = w.client().query_one("SELECT level FROM sepia.documents WHERE id = $1", &[&payroll]).unwrap().get(0);
+    assert_eq!(compiled.ontology.levels[level as usize], "confidential");
+    for (tool, args) in [
+        ("search_documents", json!({ "query": "secret salary of Ines Duarte" })),
+        ("search", json!({ "query": "secret salary of Ines Duarte" })),
+        ("documents", json!({})),
+        ("documents", json!({ "object": PAYROLL_FILE })),
+        ("read_document", json!({ "id": payroll })),
+        ("open_file", json!({ "object": PAYROLL_FILE })),
+    ] {
+        let said = e.call(&clara, tool, &args).to_string();
+        assert!(!said.contains("99999") && !said.contains("Duarte is paid") && !said.contains("payroll.txt\""), "{tool}: {said}");
+    }
+
+    // Each is on the audit log by its path, never by what it says, and the store's login is nowhere.
+    assert_eq!(w.count("SELECT count(*) FROM sepia.audit WHERE tool = 'read_file' AND actor_id = 'outbox' AND outcome = 'read'"), 4);
+    let log: String = w.client().query_one("SELECT string_agg(to_jsonb(a)::text, ' ') FROM sepia.audit a WHERE tool = 'read_file'", &[]).unwrap().get(0);
+    assert!(log.contains("payroll.txt") && !log.contains("99999") && !log.contains(SECRET), "{log}");
+
+    // A file that changes is read again, alone, and what it said before isn't found any more.
+    http(w.port, "POST", "/_put", &json!({ "path": "shared/clients/acme/offer.txt", "text": "Acme now asks for green ladders.", "kind": "text/plain" }).to_string());
+    w.sync();
+    assert_eq!(read_in(&w.outbox()), [("shared/clients/acme/offer.txt".to_string(), "read".to_string())]);
+    assert!(found(&mut e, &clara, "green ladders").contains("green ladders"));
+    assert!(!found(&mut e, &clara, "blue widgets").contains("before the summer"));
+
+    // One that goes from the store takes its text with it.
+    http(w.port, "POST", "/_drop", &json!({ "path": "fiona/payroll.txt" }).to_string());
+    w.sync();
+    assert_eq!(read_in(&w.outbox()), [("fiona/payroll.txt".to_string(), "gone".to_string())]);
+    assert!(!found(&mut e, &fiona, "secret salary").contains("99999"));
+    assert_eq!(w.count("SELECT count(*) FROM sepia.document_chunks WHERE text LIKE '%99999%'"), 0);
+    assert_eq!(read_in(&w.outbox()), []);
+
+    // How it stands is for whoever manages Sepia, who can turn it off. Then a file is read only when it's opened.
+    assert_eq!(e.call(&clara, "set_reading", &json!({ "on": false }))["error"], "not_a_manager");
+    assert_eq!(e.call(&ada, "filings", &json!({}))["reading"], json!({ "on": true, "read": 3, "waiting": 0, "failed": 0, "no_text": 1 }));
+    assert_eq!(e.call(&ada, "set_reading", &json!({ "on": false }))["on"], false);
+    http(w.port, "POST", "/_put", &json!({ "path": "shared/later.txt", "text": "Purple barrels.", "kind": "text/plain" }).to_string());
+    w.sync();
+    assert_eq!(read_in(&w.outbox()), []);
+    assert!(!fetched(&w).contains(&"shared/later.txt".to_string()));
+    assert!(e.call(&clara, "open_file", &json!({ "object": "File/lake:shared/later.txt" })).to_string().contains("Purple barrels"));
+}
+
+#[test]
+fn a_store_that_stops_answering_is_left_alone_and_its_files_are_read_later() {
+    let w = World::new("readfail");
+    let state = |w: &World| -> Vec<(String, i32)> { w.client().query("SELECT state, attempts FROM sepia.file_reads ORDER BY state, object_id", &[]).unwrap().iter().map(|r| (r.get(0), r.get(1))).collect() };
+    // After three files in a row that don't come, the rest aren't asked for.
+    http(w.port, "POST", "/_fail", &json!({ "times": 3, "reads": true }).to_string());
+    let round = w.outbox();
+    assert_eq!(round["read"].as_array().unwrap().len(), 3, "{round}");
+    assert_eq!(state(&w), [("waiting".to_string(), 1), ("waiting".to_string(), 1), ("waiting".to_string(), 1)]);
+    // The next round reads the one that wasn't, and leaves the others until their time.
+    assert_eq!(w.outbox()["read"].as_array().unwrap().len(), 1);
+    assert_eq!(w.outbox()["read"], json!([]));
+    w.client().execute("UPDATE sepia.file_reads SET next_attempt = now() WHERE state = 'waiting'", &[]).unwrap();
+    assert_eq!(w.outbox()["read"].as_array().unwrap().len(), 3);
+    assert_eq!(state(&w).iter().filter(|s| s.0 == "read").count(), 4);
+    assert_eq!(w.count("SELECT count(*) FROM sepia.audit WHERE tool = 'read_file' AND outcome = 'waiting'"), 3);
+}
+
+#[test]
+fn a_quote_keeps_its_words_when_its_file_changes_or_goes_and_only_for_who_may_read_it() {
+    let w = World::new("quoted");
+    let compiled = w.compiled();
+    let mut e = w.engine(&compiled);
+    let clara = w.person(&mut e, &compiled, "clara", "internal");
+    let fiona = w.person(&mut e, &compiled, "fiona", "confidential");
+    w.outbox();
+    let quoting = |e: &mut Engine<'_>, who: &Actor, file: &str, words: &str, key: &str| {
+        let cite = format!("Document/{}#chunk.0", sepia_engine::tools::document_of(file));
+        let run = e.call(who, "run_action", &json!({ "object": file, "action": "move", "params": { "to": words }, "quotes": { "to": { "cite": cite, "text": words } }, "reason": "Where the file says.", "key": key }));
+        assert_eq!(run["state"], "waiting", "{run}");
+        run["run"].clone()
+    };
+    let offer = quoting(&mut e, &clara, OFFER_FILE, "blue widgets", "move-offer");
+    let payroll = quoting(&mut e, &fiona, PAYROLL_FILE, "secret salary", "move-payroll");
+    let passage = |e: &mut Engine<'_>, who: &Actor, run: &Value| e.call(who, "proposal", &json!({ "id": run }))["quotes"]["to"]["passage"].clone();
+    assert!(passage(&mut e, &clara, &offer)["was"].is_null(), "the file still says it");
+
+    // Both files change, and one goes altogether. Each quote still shows the words it was given.
+    http(w.port, "POST", "/_put", &json!({ "path": "shared/clients/acme/offer.txt", "text": "Nothing like it was.", "kind": "text/plain" }).to_string());
+    http(w.port, "POST", "/_drop", &json!({ "path": "fiona/payroll.txt" }).to_string());
+    w.sync();
+    w.outbox();
+    for (who, run, text, words) in [(&clara, &offer, OFFER, "blue widgets"), (&fiona, &payroll, PAYROLL, "secret salary")] {
+        let shown = passage(&mut e, who, run);
+        assert_eq!(shown["was"], json!({ "untrusted_text": text }), "{shown}");
+        let (start, end) = (shown["start"].as_u64().unwrap() as usize, shown["end"].as_u64().unwrap() as usize);
+        assert_eq!(&text[start..end], words);
+    }
+    // Clara never sees the payroll's words this way either.
+    let hidden = e.call(&clara, "proposal", &json!({ "id": payroll }));
+    assert!(!hidden.to_string().contains("salary"), "{hidden}");
 }
 
 /// Build's Connect: the lake's login is typed in its S3 tile, checked against the lake, sealed, and

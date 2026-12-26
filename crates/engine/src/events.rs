@@ -217,7 +217,7 @@ pub fn kinds_of(tool: &str) -> &'static [&'static str] {
         "flag" | "close_flag" | "check_again" => &["records", "decisions"],
         "open_work" | "update_work" | "hand_over" | "close_work" | "ask_access" | "ask_person" | "answer_question" | "report_gap" | "set_gap_aside" | "send_files" => &["decisions"],
         "comment" => &["notes"],
-        "attach" | "set_filing" | "retry_filing" | "send_for_signing" | "revoke_public_link" => &["records"],
+        "attach" | "set_filing" | "retry_filing" | "set_reading" | "set_document_kind" | "decide_mention" | "send_for_signing" | "revoke_public_link" => &["records"],
         _ => &[],
     }
 }

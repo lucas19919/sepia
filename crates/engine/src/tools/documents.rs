@@ -1,5 +1,5 @@
 //! Semantic document engine tools: ingesting extracted documents with page/span chunks, listing
-//! documents on an ontology object, searching chunks with citation IDs (`Document/<id>#chunk.<n>`),
+//! documents on an ontology object, searching chunks (see `passages.rs`) with citation IDs (`Document/<id>#chunk.<n>`),
 //! and reading document passages — all enforced by Sepia's clearance guard.
 //!
 //! Security guarantees:
@@ -14,6 +14,7 @@
 //!   written only by opening the file again, so nobody can put other words in a document's place.
 
 use super::*;
+use sepia_search::passages::Piece;
 use sha2::{Digest, Sha256};
 use std::collections::BTreeSet;
 
@@ -24,12 +25,13 @@ const MOST_CHUNKS: i64 = 50;
 pub fn search_definition() -> Value {
     json!({
         "name": "search_documents",
-        "description": "Searches extracted documents (PDFs, email attachments, text) by keywords or exact reference numbers and returns matching passages with page numbers and citation IDs (`Document/<id>#chunk.<n>`). Optionally scope to one record (`object: \"Type/id\"`). Only returns documents you are cleared to read.",
+        "description": "Finds passages in documents (PDFs, email attachments, text) by their words, exact reference numbers or what they mean, in any language, best first, with page numbers and citation IDs (`Document/<id>#chunk.<n>`). Ask in full, naming the firm or document you mean. `matched` says whether a passage was found by its words or only by its meaning, so read one found only by meaning before relying on it. Optionally scope to one record (`object: \"Type/id\"`). Only returns documents you are cleared to read.",
         "inputSchema": {
             "type": "object",
             "properties": {
-                "query": { "type": "string", "description": "Keywords, clause text, or reference numbers (such as an invoice or PO number)." },
+                "query": { "type": "string", "description": "A question, keywords, clause text, or a reference number (such as an invoice or PO number)." },
                 "object": { "type": "string", "description": "Optional record written Type/id to restrict search to documents attached to that record." },
+                "document": { "type": "string", "description": "Optional document id (or `Document/<id>`) to search in that one alone." },
                 "limit": { "type": "integer", "description": "At most 25. Defaults to 10." }
             },
             "required": ["query"]
@@ -99,7 +101,7 @@ fn strip_doc_prefix(raw: &str) -> &str {
     raw.strip_prefix("Document/").unwrap_or(raw)
 }
 
-fn citation_id(doc_id: &str, chunk_index: i32) -> String {
+pub(super) fn citation_id(doc_id: &str, chunk_index: i32) -> String {
     format!("Document/{doc_id}#chunk.{chunk_index}")
 }
 
@@ -188,20 +190,13 @@ impl<'a> Engine<'a> {
             .and_then(Value::as_array)
             .ok_or_else(|| Refusal::new("missing_argument", "`chunks` is required, as a list of extracted text chunks.", "Pass `chunks` from the document extractor."))?;
 
-        let mut parsed_chunks: Vec<(i32, i32, i32, i32, String)> = Vec::with_capacity(chunks_arr.len());
+        let mut pieces: Vec<Piece> = Vec::with_capacity(chunks_arr.len());
         let mut content_hasher = Sha256::new();
         for (idx, item) in chunks_arr.iter().enumerate() {
-            let text_val = item
-                .get("text")
-                .and_then(Value::as_str)
-                .ok_or_else(|| Refusal::new("bad_chunk", "Each chunk must include a string `text`.", "Check the extracted chunks."))?;
-            let chunk_index = item.get("chunk_index").and_then(Value::as_i64).unwrap_or(idx as i64) as i32;
-            let page = item.get("page").and_then(Value::as_i64).unwrap_or(1).max(1) as i32;
-            let char_start = item.get("char_start").and_then(Value::as_i64).unwrap_or(0).max(0) as i32;
-            let char_end = item.get("char_end").and_then(Value::as_i64).unwrap_or(text_val.len() as i64).max(char_start as i64) as i32;
-            content_hasher.update(text_val.as_bytes());
+            let piece = Piece::read(item, idx).ok_or_else(|| Refusal::new("bad_chunk", "Each chunk must include a string `text`.", "Check the extracted chunks."))?;
+            content_hasher.update(piece.text.as_bytes());
             content_hasher.update(b"\n");
-            parsed_chunks.push((chunk_index, page, char_start, char_end, text_val.to_string()));
+            pieces.push(piece);
         }
 
         let sha256 = match optional_string(args, "sha256") {
@@ -287,14 +282,9 @@ impl<'a> Engine<'a> {
             &[&doc_id, &source, &filename, &mime_type, &sha256, &page_count, &byte_size, &level_i32, &comps_vec, &title, &reply_id, &metadata, &call.actor.id],
         )?;
 
-        self.client.execute("DELETE FROM sepia.document_chunks WHERE document_id = $1", &[&doc_id])?;
-        for (chunk_index, page, char_start, char_end, text_val) in &parsed_chunks {
-            self.client.execute(
-                "INSERT INTO sepia.document_chunks (document_id, chunk_index, page, char_start, char_end, text)
-                 VALUES ($1, $2, $3, $4, $5, $6)",
-                &[&doc_id, chunk_index, page, char_start, char_end, text_val],
-            )?;
-        }
+        let compiled = self.compiled;
+        super::document_records::settle_kind(&mut self.client, compiled, &doc_id)?;
+        sepia_search::passages::keep(&mut self.client, &doc_id, &pieces)?;
 
         for (ty, oid, role) in &resolved_links {
             self.client.execute(
@@ -314,7 +304,7 @@ impl<'a> Engine<'a> {
             "title": title,
             "mime_type": mime_type,
             "page_count": page_count,
-            "chunks": parsed_chunks.len(),
+            "chunks": pieces.len(),
             "level": level_name,
             "compartments": comps_vec,
             "links": resolved_links.iter().map(|(ty, oid, role)| json!({ "object": format!("{ty}/{oid}"), "role": role })).collect::<Vec<_>>(),
@@ -445,114 +435,28 @@ impl<'a> Engine<'a> {
         Ok(json!({ "documents": out, "total": total }))
     }
 
-    /// Searches document chunks visible to the actor using full-text (simple/English/German) plus
-    /// exact substring matching for reference numbers, returning exact page and citation IDs.
+    /// Finds the passages of the documents the reader may read that best answer a question, by words and by meaning, with
+    /// each one's page and citation. `passages.rs` does the looking.
     pub(super) fn search_documents(&mut self, call: &mut Call<'_>, args: &Value) -> Result<Value, Refusal> {
         let query = string_arg(args, "query")?.trim();
         if query.is_empty() {
             return Ok(json!({ "hits": [], "total": 0 }));
         }
-        let limit = args.get("limit").and_then(Value::as_i64).unwrap_or(10).clamp(1, MOST_HITS);
-        let object_filter = match optional_string(args, "object") {
+        let limit = args.get("limit").and_then(Value::as_i64).unwrap_or(10).clamp(1, MOST_HITS) as usize;
+        let object = match optional_string(args, "object") {
             Some(obj) => match self.visible(call, obj) {
                 Ok((ty, oid)) => Some((ty.to_string(), oid)),
                 Err(_) => return Ok(json!({ "hits": [], "total": 0 })),
             },
             None => None,
         };
-
-        let actor_level = call.actor.clearance.level as i32;
-        let actor_comps: Vec<String> = call.actor.clearance.compartments.iter().cloned().collect();
-        let like_pattern = format!("%{}%", query.replace('\\', "\\\\").replace('%', "\\%").replace('_', "\\_"));
-
-        let rows = match &object_filter {
-            Some((ty, oid)) => self.rows(
-                "SELECT d.id, d.filename, d.title, d.source, d.level, d.compartments,
-                        c.chunk_index, c.page, c.char_start, c.char_end, c.text,
-                        (
-                            ts_rank_cd(c.words, websearch_to_tsquery('simple', $1))
-                          + ts_rank_cd(c.words, websearch_to_tsquery('english', $1))
-                          + ts_rank_cd(c.words, websearch_to_tsquery('german', $1))
-                          + CASE WHEN c.text ILIKE $2 ESCAPE '\\' THEN 0.5 ELSE 0.0 END
-                        )::float8 AS score
-                 FROM sepia.document_chunks c
-                 JOIN sepia.documents d ON d.id = c.document_id
-                 JOIN sepia.document_links l ON l.document_id = d.id
-                 WHERE l.object_type = $3 AND l.object_id = $4
-                   AND d.level <= $5 AND d.compartments <@ $6
-                   AND (
-                        c.words @@ websearch_to_tsquery('simple', $1)
-                     OR c.words @@ websearch_to_tsquery('english', $1)
-                     OR c.words @@ websearch_to_tsquery('german', $1)
-                     OR c.text ILIKE $2 ESCAPE '\\'
-                   )
-                 ORDER BY score DESC, d.created_at DESC, c.chunk_index ASC
-                 LIMIT $7",
-                &[&query, &like_pattern, ty, oid, &actor_level, &actor_comps, &(limit * 3)],
-            )?,
-            None => self.rows(
-                "SELECT d.id, d.filename, d.title, d.source, d.level, d.compartments,
-                        c.chunk_index, c.page, c.char_start, c.char_end, c.text,
-                        (
-                            ts_rank_cd(c.words, websearch_to_tsquery('simple', $1))
-                          + ts_rank_cd(c.words, websearch_to_tsquery('english', $1))
-                          + ts_rank_cd(c.words, websearch_to_tsquery('german', $1))
-                          + CASE WHEN c.text ILIKE $2 ESCAPE '\\' THEN 0.5 ELSE 0.0 END
-                        )::float8 AS score
-                 FROM sepia.document_chunks c
-                 JOIN sepia.documents d ON d.id = c.document_id
-                 WHERE d.level <= $3 AND d.compartments <@ $4
-                   AND (
-                        c.words @@ websearch_to_tsquery('simple', $1)
-                     OR c.words @@ websearch_to_tsquery('english', $1)
-                     OR c.words @@ websearch_to_tsquery('german', $1)
-                     OR c.text ILIKE $2 ESCAPE '\\'
-                   )
-                 ORDER BY score DESC, d.created_at DESC, c.chunk_index ASC
-                 LIMIT $5",
-                &[&query, &like_pattern, &actor_level, &actor_comps, &(limit * 3)],
-            )?,
-        };
-
-        let mut hits = Vec::new();
-        for row in rows {
-            if hits.len() >= limit as usize {
-                break;
-            }
-            let doc_id: String = row.get(0);
-            let doc_level: i32 = row.get(4);
-            let doc_comps: Vec<String> = row.get(5);
-            let Some(links) = self.document_visible_links(call, &doc_id, doc_level, &doc_comps)? else {
-                continue;
-            };
-            let chunk_index: i32 = row.get(6);
-            let page: i32 = row.get(7);
-            let char_start: i32 = row.get(8);
-            let char_end: i32 = row.get(9);
-            let chunk_text: String = row.get(10);
-            let score: f64 = row.get(11);
-            let part = citation_id(&doc_id, chunk_index);
-            call.records.push(format!("Document/{doc_id}"));
-            hits.push(json!({
-                "part": part,
-                "citation": part,
-                "document_id": doc_id,
-                "document": format!("Document/{doc_id}"),
-                "filename": row.get::<_, String>(1),
-                "title": row.get::<_, String>(2),
-                "source": row.get::<_, String>(3),
-                "chunk_index": chunk_index,
-                "page": page,
-                "char_start": char_start,
-                "char_end": char_end,
-                "score": score,
-                "text": untrusted(json!(chunk_text)),
-                "links": links,
-            }));
+        let document = optional_string(args, "document").map(strip_doc_prefix);
+        let (hits, understood) = self.find_passages(call, &passages::Looking { query, shelves: &[passages::Shelf::Documents], object, document, thoroughly: true, limit })?;
+        let mut out = json!({ "total": hits.len(), "hits": hits });
+        if !understood {
+            out["searched_by_meaning"] = json!(false);
         }
-
-        let total = hits.len();
-        Ok(json!({ "hits": hits, "total": total }))
+        Ok(out)
     }
 
     /// Reads one document and its citation-indexed chunks through the security guard.

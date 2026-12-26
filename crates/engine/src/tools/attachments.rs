@@ -379,7 +379,44 @@ impl<'a> Engine<'a> {
                 "created_at": row.get::<_, String>(11),
             }));
         }
-        Ok(json!({ "store": self.file_store(), "folder": setting["folder"], "types": setting.get("types").cloned().unwrap_or_else(|| json!({})), "filings": out }))
+        let reading = self.reading_stands()?;
+        Ok(json!({ "store": self.file_store(), "reading": reading, "folder": setting["folder"], "types": setting.get("types").cloned().unwrap_or_else(|| json!({})), "filings": out }))
+    }
+
+    /// How reading the file store's files for search stands: whether it's on, how many files have been read, are waiting,
+    /// couldn't be read, or have no text Sepia finds. `None` where no file store fills a type.
+    fn reading_stands(&mut self) -> Result<Option<Value>, Refusal> {
+        let types = super::file_types(self.compiled);
+        if types.is_empty() {
+            return Ok(None);
+        }
+        let on = self.rows("SELECT value FROM sepia.settings WHERE key = $1", &[&super::READING])?.first().is_none_or(|r| r.get::<_, Value>(0)["on"] != false);
+        let mut counts = [0i64; 4];
+        for (ty, _) in &types {
+            let rows = self.rows(
+                &format!(
+                    "SELECT count(*) FILTER (WHERE r.state = 'read'), count(*) FILTER (WHERE r.state IS NULL OR r.state = 'waiting'), count(*) FILTER (WHERE r.state = 'failed'), count(*) FILTER (WHERE r.state IN ('no_text', 'too_big'))
+                     FROM {} t LEFT JOIN sepia.file_reads r ON r.object_type = $1 AND r.object_id = t._id WHERE NOT t._source_missing",
+                    table(ty)
+                ),
+                &[ty],
+            )?;
+            for (n, count) in counts.iter_mut().enumerate() {
+                *count += rows.first().map(|r| r.get::<_, i64>(n)).unwrap_or(0);
+            }
+        }
+        Ok(Some(json!({ "on": on, "read": counts[0], "waiting": counts[1], "failed": counts[2], "no_text": counts[3] })))
+    }
+
+    /// Sets whether the files of the firm's file store are read before anyone opens them, so search finds what they say
+    /// (`on`). Off, a file is read only when somebody opens it, and what has been read stays until its file goes.
+    pub(super) fn set_reading(&mut self, call: &mut Call<'_>, args: &Value) -> Result<Value, Refusal> {
+        if !crate::manager::may_manage(self, call.actor) {
+            return Err(Refusal::new("not_a_manager", "Reading files for search is for whoever may manage Sepia.", "Ask whoever manages Sepia."));
+        }
+        let on = args.get("on").and_then(Value::as_bool).ok_or_else(|| Refusal::new("missing_argument", "`on` is required, as true or false.", "Give `on: true` to read files for search, or `on: false` to read them only when they're opened."))?;
+        self.client.execute("INSERT INTO sepia.settings (key, value) VALUES ($1, $2) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value", &[&super::READING, &json!({ "on": on })])?;
+        Ok(json!({ "on": on }))
     }
 
     /// Sets where documents are filed: `folder`, a pattern such as `Clients/{title}` for every record, and `types`, a
@@ -432,6 +469,7 @@ pub(crate) const TOOLS: &[Tool] = &[
     Tool::unlisted("filings", |e, c, a| e.filings(c, a)),
     Tool::unlisted("set_filing", |e, c, a| e.set_filing(c, a)),
     Tool::unlisted("retry_filing", |e, c, a| e.retry_filing(c, a)),
+    Tool::unlisted("set_reading", |e, c, a| e.set_reading(c, a)),
 ];
 
 #[cfg(test)]

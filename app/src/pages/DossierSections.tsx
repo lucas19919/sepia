@@ -312,21 +312,24 @@ export function LinksSection({ r, object }: { r: SemanticObject; object: string 
         <h2 className="h2">{t("Linked")}</h2>
       </div>
       <div className="dossier-links">
-        {links.map((l, i) => (
+        {links.map((l, i) => {
+          // One that leads to records of several types, as a document's do, has no list of its own in Explore.
+          const count = l.to ? plural(l.count, typeLabel(l.to).toLowerCase(), typePlural(l.to).toLowerCase()) : plural(l.count, t("record"), t("records"));
+          return (
           <div className="card" key={l.link} data-link={l.link} data-shows={l.shows}>
             <div className="group-head">
               <span className={`type t${(i % 3) + 1}`} title={l.meaning}>{label(l.link)}</span>
-              {l.cardinality === "many" && l.count > 0 && !r.as_of ? (
+              {l.to && l.cardinality === "many" && l.count > 0 && !r.as_of ? (
                 // The count is a set: it opens in Explore, carried from this record, and is read again there.
-                <Link className="meta" href={`/explore/${typeName}/${encodeURIComponent(id)}/${l.link}`} aria-label={t("Open the {name} in Explore", { name: plural(l.count, typeLabel(l.to).toLowerCase(), typePlural(l.to).toLowerCase()) })}>
-                  {plural(l.count, typeLabel(l.to).toLowerCase(), typePlural(l.to).toLowerCase())}
+                <Link className="meta" href={`/explore/${typeName}/${encodeURIComponent(id)}/${l.link}`} aria-label={t("Open the {name} in Explore", { name: count })}>
+                  {count}
                 </Link>
               ) : (
-                <span className="meta">{plural(l.count, typeLabel(l.to).toLowerCase(), typePlural(l.to).toLowerCase())}</span>
+                <span className="meta">{count}</span>
               )}
               <span className="grow" />
               {l.shows === "today" ? <span className="meta" title={t("Current link state")}>{t("Current")}</span> : null}
-              {l.cardinality === "many" && l.count > l.first.length && !r.as_of ? (
+              {l.to && l.cardinality === "many" && l.count > l.first.length && !r.as_of ? (
                 <Link className="small" href={`/explore/${typeName}/${encodeURIComponent(id)}/${l.link}`}>{t("All")}</Link>
               ) : null}
             </div>
@@ -338,13 +341,14 @@ export function LinksSection({ r, object }: { r: SemanticObject; object: string 
                     <span className="grow">
                       <Value value={record.title} />
                     </span>
-                    <span className="meta">{typeLabel(l.to)}</span>
+                    <span className="meta">{typeLabel(record.object.slice(0, record.object.indexOf("/")))}</span>
                   </SheetLink>
                 ))}
               </div>
             ) : null}
           </div>
-        ))}
+          );
+        })}
       </div>
       {withheldLine(r.links?.withheld, t("link"), t("links"))}
     </section>

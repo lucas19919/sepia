@@ -1,0 +1,10 @@
+[
+ {"id": "mail-1", "subject": "Ersatzteile Förderband", "sender": "einkauf@moorbach.example", "body": "Guten Tag, können Sie uns bis Freitag zwei Zahnriemen auf Lager legen? Beim letzten Ausfall standen wir sechs Stunden. Viele Grüße, Moorbach Papier"},
+ {"id": "mail-2", "subject": "Audit next month", "sender": "quality@elbtal.example", "body": "Hello, our food safety audit is on 14 January. Please send us the certificate for the new seal before then. Best regards, Elbtal Getränke"},
+ {"id": "mail-3", "subject": "Preise ab Januar", "sender": "tour@ammerland.example", "body": "Sehr geehrte Damen und Herren, ab Januar berechnen wir einen Dieselzuschlag von drei Prozent auf jede Tour. Mit freundlichen Grüßen, Ammerland Logistik"},
+ {"id": "mail-4", "subject": "Planned maintenance", "sender": "noc@wolkenstein.example", "body": "Dear customer, we will switch your servers off on Sunday from two to four in the morning. Your data stays where it is. Wolkenstein Hosting"},
+ {"id": "mail-5", "subject": "Bewerbung", "sender": "bewerbung@post.example", "body": "Guten Tag, ich bewerbe mich auf die Stelle in der Montage. Ich bin gelernte Mechatronikerin und könnte im April anfangen."},
+ {"id": "mail-6", "subject": "Termin", "sender": "technik@uferpark.example", "body": "Der Einbau der neuen Dämpfer passt uns am besten in der zweiten Januarwoche. Nachts bitte nicht, die Station ist belegt. Uferpark Kliniken"},
+ {"id": "mail-7", "subject": "Jahresabschluss", "sender": "kanzlei@steuer.example", "body": "Für den Abschluss fehlen uns noch die Inventurliste und die Kontoauszüge vom Dezember. Bitte schicken Sie beides bis zum 20. Januar."},
+ {"id": "mail-8", "subject": "Discontinued colour", "sender": "sales@falkenried.example", "body": "The grey RAL 7016 you order from us is discontinued in March. The closest match is RAL 7021, at the same price. Falkenried Lacke"}
+]

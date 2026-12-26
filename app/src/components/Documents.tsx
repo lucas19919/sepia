@@ -2,7 +2,7 @@
 // Files: a dropzone that puts a file on the record, a preview of pictures and PDFs, and a download, each through
 // the guard. Reads through `attachments`, `read_document`, and `search_documents` under the reader's clearance.
 
-import { useRef, useState, type DragEvent, type FormEvent } from "react";
+import { useEffect, useRef, useState, type DragEvent, type FormEvent } from "react";
 import { IconDownload, IconEye, IconFile, IconFileText, IconPhoto, IconSearch, IconUpload } from "@tabler/icons-react";
 import { attachments, tool, type RecordFile } from "../api";
 import { describe, useLoad } from "../load";
@@ -52,15 +52,18 @@ function chunkText(raw: DocChunk["text"]): string {
   return raw?.untrusted_text ?? "";
 }
 
-export function DocumentReader({ doc, object, onClose }: { doc: DocSummary; object: string; onClose: () => void }) {
+/** What the reader opens a document from. */
+export type DocToRead = Pick<DocSummary, "id" | "filename" | "title" | "source" | "page_count">;
+
+/** A document's passages, and a search in it. With `asked`, it opens on what that finds in it. */
+export function DocumentReader({ doc, asked = "", onClose }: { doc: DocToRead; asked?: string; onClose: () => void }) {
   const detail = useLoad<DocDetail>(() => tool("read_document", { id: doc.id, limit: 50 }) as Promise<DocDetail>, [doc.id]);
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(asked);
   const [hits, setHits] = useState<SearchHit[] | null>(null);
   const [searching, setSearching] = useState(false);
   const [problem, setProblem] = useState<string>();
 
-  const search = async (event: FormEvent) => {
-    event.preventDefault();
+  const search = async () => {
     const q = query.trim();
     if (!q) {
       setHits(null);
@@ -69,21 +72,32 @@ export function DocumentReader({ doc, object, onClose }: { doc: DocSummary; obje
     setSearching(true);
     setProblem(undefined);
     try {
-      const res = (await tool("search_documents", { query: q, object, limit: 20 })) as { hits?: SearchHit[] };
-      setHits((res.hits ?? []).filter((h) => h.document_id === doc.id));
+      const res = (await tool("search_documents", { query: q, document: doc.id, limit: 20 })) as { hits?: SearchHit[] };
+      setHits(res.hits ?? []);
     } catch (error) {
       setProblem(describe(error));
     } finally {
       setSearching(false);
     }
   };
+  // Opened from a search, it starts with what that finds here.
+  useEffect(() => {
+    if (asked) void search();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [doc.id]);
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()} title={doc.title || doc.filename} wide footer={<Button onClick={onClose}>{t("Close")}</Button>}>
       <p className="meta mb-3">
         {doc.filename} · {doc.source} · {plural(doc.page_count, t("page"), t("pages"))}
       </p>
-      <form className="btn-row mb-3" onSubmit={search}>
+      <form
+        className="btn-row mb-3"
+        onSubmit={(event: FormEvent) => {
+          event.preventDefault();
+          void search();
+        }}
+      >
         <TextInput
           className="grow"
           value={query}
@@ -317,7 +331,7 @@ export function RecordFiles({ object, canAdd }: { object: string; canAdd: boolea
           })}
         </div>
       ) : null}
-      {reading ? <DocumentReader doc={reading} object={object} onClose={() => setReading(null)} /> : null}
+      {reading ? <DocumentReader doc={reading} onClose={() => setReading(null)} /> : null}
       {showing ? <FilePreview object={object} file={showing} onClose={() => setShowing(null)} /> : null}
     </section>
   );

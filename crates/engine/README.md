@@ -112,7 +112,8 @@ through the guard, so an older session carries on and screens keep using them.
 |---|---|
 | `orient(type?)` | The orientation, or with `type`, everything the actor may do with one type and the tools it gains for it. See [above](#the-orientation-and-tools-that-grow) |
 | `search_model(query)` | Finds types, properties, links, functions, metrics, rules and actions by what they mean, in the actor's own words and any language, and says what's related to each |
-| `search(query, type?)` | Finds records by exact identifier, the words in their titles, or what they mean |
+| `search(query, type?)` | Finds records by exact identifier, the words in their titles, or what they mean, and without `type`, up to 5 `passages` of documents and email that answer it (`src/tools/passages.rs`), each with its citation or its thread. A message is found by whoever may read its thread now, and one held for its mailbox's readers by nobody here |
+| `search_documents(query, object?, document?, limit?)` | Finds passages of documents by their words, an exact number or what they mean, best first, in every document, those on one record, or one. `matched` says which it was. Each comes back as untrusted text with its page, section and citation, and only from a document the reader may read together with every record it's linked to |
 | `query(type, filter?, fields?, sort?, descending?, limit?, offset?)` | Filters records with CEL. `fields` are CEL too. An expression an actor sends may be at most 4 KB and nest at most 64 deep, counting brackets and `!` or `-` in front of a value, so one can't overflow a request's stack; a number has to fit in an `f64`, a `matches` pattern is at most 200 characters, and `offset` here and in `linked` and `flags` is at most 100,000. Each id in `ids`, at the top or in `via`, is at most 256 characters |
 | `metric(name, filter?, group_by?)` | Runs a metric named `Type.function` |
 | `read(object, parts?, first?, history?, as_of?)` | Returns a record's semantic object, in the same parts for every type: `identity`, `values` (each with the system, table and column it came from, when it last changed, and for a merged record what each system holds and which won; a value of a type made from several sources names the source and row its column says, and one the reader can't read names neither), `links` (handles with counts), `measures` (each record function, with the read that gives it again), `signals` (open and past), `history` (values changing, signals, actions proposed, decided and done, agents' notes and people's comments, with the signals and actions on what it links to) and `actions` (typed parameters, who may run them, approvals, context). `parts` asks for only some. Each part and item has an id, `Type/id#part.item`, to cite. `as_of` reads it as it stood at a past time: values from the history, the signals open then, the history up to then, and links where the history holds them (`shows: "then"`). Measures, actions and other links are today's and say `shows: "today"`. Sepia's own types aren't in the history, so they refuse `as_of` |
@@ -130,7 +131,7 @@ through the guard, so an older session carries on and screens keep using them.
 | `thread(object)` | The messages of a thread an app keeps as one, such as Email's (`src/tools/threads.rs`), oldest first: each one's direction, when, and whether it quoted earlier mail, was cut short, was sent by a machine, had attachments or was sent by a run. Its subject and text come back as `untrusted_text`, as do its HTML (`images: true` shows its remote images once), cleaned by `src/mailsafe.rs` with its tracking images counted and gone, and its attachments' names. Each message gives its `cc`, `files` and `warnings`; the thread gives `warned`, its `drafts` waiting for a person's Send and what's `proposed` from it. Read only through `visible`, or for a held thread through a mailbox the reader may open, so a thread raised above the reader is `not_found`, the addresses only to a reader cleared for the thread's `correspondent`, and each message's subject only to one cleared for its `subject`. See [Mail kept as threads](#mail-kept-as-threads) |
 | `show_images(sender)` | Always shows the remote images in one sender's mail, for this person alone (`sepia.mail_image_senders`). Tracking images never show. Only a person, from their own account |
 | `mailboxes(address?)` | The mailboxes on the mail server Sepia runs that the reader may open (`src/tools/mailboxes.rs`): their own, those shared with them, and the shared ones their role and clearance read, each with how many threads they can read in it. With `address`, one mailbox's threads, newest first. A mailbox they may not open is answered as one that isn't there |
-| `open_file(object, limit?)` | Opens a file a data lake lists, such as Files' `File` (`src/tools/files.rs`): a record of a type a binding fills from a source whose connector is `lake`. The guard checks the record first, then the worker fetches that one file with the source's login, which the engine never holds, and reads its text. The document engine keeps it at the record's level after any raise and its type's compartments, linked to it as `contents`, and it comes back as passages marked untrusted, cited `Document/<id>#chunk.<n>`, with `read_document` for more. Only opening the file writes that document: `ingest_document` refuses its id (`open:...`), and the id of any document the caller can't read, as `id_taken`. A file someone may not read is refused as one that isn't there, and the lake is never asked. The copilot and agents may open a file too, at what their model may receive, and it's on the audit log with the record it opened. Nothing that reaches the lake without Sepia comes back |
+| `open_file(object, limit?)` | Opens a file as it is now, which a data lake lists, such as Files' `File` (`src/tools/files.rs`): a record of a type a binding fills from a source whose connector is `lake`. The guard checks the record first, then the worker fetches that one file with the source's login, which the engine never holds, and reads its text. The document engine keeps it at the record's level after any raise and its type's compartments, linked to it as `contents`, and it comes back as passages marked untrusted, cited `Document/<id>#chunk.<n>`, with `read_document` for more. Only opening the file, and the outbox worker reading it for search, write that document: `ingest_document` refuses its id (`open:...`), and the id of any document the caller can't read, as `id_taken`. A file someone may not read is refused as one that isn't there, and the lake is never asked. The copilot and agents may open a file too, at what their model may receive, and it's on the audit log with the record it opened. Nothing that reaches the lake without Sepia comes back |
 
 People get more, which agents aren't offered and can't call, because only people count as eyes, or because they're
 a person's own:
@@ -171,7 +172,7 @@ a person's own:
 
 ## Sepia's own things
 
-Decisions, signals, agents, sources, syncs, boards, investigations and changes to the model are types built into Sepia
+Decisions, signals, agents, documents, sources, syncs, boards, investigations and changes to the model are types built into Sepia
 (`src/tools/own.rs`), in every model's catalog the same way, marked `builtin`. Nobody reviews or changes their
 definitions, and a model can't use their names: the engine won't start on one that does, and says to rename it. They're read with the same tools as a model's types: `read` gives the same seven
 parts, `query` lists them with `filter`, `fields`, `sort`, `ids`, `text` and `via`, `spread` counts their values,
@@ -187,6 +188,7 @@ see (`src/tools/own_cel.rs`). The records behind a set of decisions or signals a
 | `Agent` | agent, with its known world as `known_types` and `dropped_types`, each discovery on its timeline | `decisions` | `decision_count`, `approved_count`, `declined_count`, `alone_count`, `approval_rate`, `done_count`, `closed_count`, `closed_rate`, `last_proposed_at`, `known_type_count`, `tool_count`, and `by_action` in its measures part, the same for each action it proposed | Whoever is cleared for all of it, and the agent itself at what its session may read. Its measures count only the decisions the reader may see, and its known world only types both the agent and the reader may read now |
 | `Source` | source the live model reads | `syncs` | `hours_since_read`, `sync_count`, `rows_in_quarantine`; over a set, `unhealthy_count`, `rows_in_quarantine_total` | Whoever may manage |
 | `Sync` | load of the store | `sources` | `type_count`; over a set, `quarantined_total` | Whoever may manage |
+| `Document` | document: its kind, format, source, pages, level and when it was added | `about`, the records it's filed on; `mentions`, the records it names; each can lead to several types | over a set, `without_text` | Whoever may read the document and everything it's filed on. See [Documents as records](#documents-as-records) |
 | `Board` | board | | | Its owner, and people it's shared with, under the title they may read |
 | `Investigation` | case: its question, owner, and how many records, pins and notes the reader may read, with who opened it and each pin and note on its timeline | `records` | | Its owner, and people it's shared with, each counting only what they may read of it. See [Investigations](#investigations) |
 | `ModelChange` | onboarding, fix or growth | | `days_open` | Whoever may manage |
@@ -203,6 +205,24 @@ month, and why?" from them is in `tests/reasoning.rs`.
 is set up, how reading replies is going, and the replies held because they named nothing Sepia sent (`drop_reply`, and
 `reply_answers` with the `decision`). See [Email to people](#email-to-people) and
 [Replies to mail Sepia sent](#replies-to-mail-sepia-sent).
+
+### Documents as records
+
+A document is listed, counted, filtered, opened and followed like any record (`src/tools/document_records.rs`), read by one
+rule: the reader needs the document's level and compartments, and every record it's filed on. One they can't read isn't
+listed, counted or in the graph, and opening it says the same as for one that isn't there.
+
+- **`about`** is what somebody, or the folder it came from, filed it on. A record raised above a reader takes its
+  documents with it.
+- **`mentions`** is what the outbox worker found in its text (`crates/worker/src/mentions.rs`): the records whose number,
+  email address or name it gives, with the words and the passage. A name or number that two records of a type share counts
+  for neither. A mention shows only to someone who may read both, and never files the document there, so it never hides it.
+  Documents are looked through again when their text changes, and all of them for a record that's new or renamed.
+- **From any records to their documents:** `via` with the link `Document.about` or `Document.mentions`, and in the graph.
+- **`set_document_kind(document, kind)`** says what a document is, as one of the model's `documents: kinds:`. A file whose
+  name says exactly one gets it by itself. A kind can raise a document's level and compartments, and never lowers them.
+- **`decide_mention(document, object, right)`** says a mention is right or wrong, for a person only. A wrong one is gone for
+  everyone, and isn't found again.
 
 ## Investigations
 
@@ -672,13 +692,20 @@ checked against it before anything is sealed (`private_not_pinned`), and each so
 `src/logins.rs` is a login given in Build's Connect. `POST /api/manager/sources/login` takes a login
 typed for a source, writes it as its connector reads it, checks it with the worker, and only if the source answers seals
 it (`sepia_gateway::sealed`, ChaCha20-Poly1305 from `ring`, keyed by `SEPIA_SECRETS_KEY` and bound to the source and
-connector) into `sepia.source_logins`. `POST /api/manager/sources/salesforce` starts Salesforce's OAuth web-server flow
-with PKCE, and `GET /api/manager/sources/salesforce/callback` finishes it in the browser that started it, sealing the
-refresh token. The engine never opens a sealed login: the worker does (`crates/worker/src/logins.rs`), when it starts a
+connector) into `sepia.source_logins`. The engine never opens a sealed login: the worker does (`crates/worker/src/logins.rs`), when it starts a
 connector, and passes it as `SEPIA_SOURCE_<SOURCE>_DSN`, unless that's set, which wins. A login goes only to its own
 system: a Salesforce address and code only to `*.salesforce.com`, any address only over https unless it's on this
 machine and `SEPIA_ALLOW_LOCAL_SERVICES=1`, and a folder only inside `SEPIA_FILES_ROOT`. The record of each step names
 the source and connector, never the login. Only someone who may manage and has Build gives, checks or replaces one.
+
+`src/signing_in.rs` signs in with Salesforce, Google or Microsoft instead: OAuth's web-server flow with PKCE, offered once
+Sepia's app there is set (`SEPIA_KEY_GOOGLE_CLIENT_ID` and the like, `sign_in` on each system in `sources`).
+`POST /api/manager/sources/sign-in` starts it, asking only for what that source needs, and
+`GET /api/manager/sources/<system>/callback` finishes it, once, within minutes, and only for the person who started it. The
+new login is checked with its first access token, and what's sealed is the refresh token. The connectors renew with it, and the
+worker seals the new one when Microsoft gives one. A browser leaves Sepia's `SameSite=Strict` cookie out when another site
+sends it back, so the server first answers with a page that only comes back to the same address, and the sign-in is finished on that second
+request, signed in. The first setup does it in a tab of its own (`/signed-in`), since what was dropped there is only on the page.
 
 Only whoever may manage and has Build on their rail is given any of it, because a failed row can hold anything a
 source does. Everyone else's queue has none and counts none, and `data_health` refuses them. Read through mail, or for
@@ -781,8 +808,9 @@ it; the engine only reads it:
   Sepia's screens, counts as their approval and goes after its window, so a person's own reply from their personal
   mailbox needs nobody else. A model's draft waits for a person's approval, then its window, in which `stop_run` stops
   it. Every other approved run still goes ahead at once.
-- **Calendars and address books**: a JMAP server's events become the pack's `Schedulable` type (Email's
-  `Meeting`), linked by attendee address and held as their mailbox is, and a card from a shared address book nobody
+- **Calendars and address books**: a JMAP server's or Microsoft 365's events become the pack's `Schedulable` type (Email's
+  `Meeting`), linked by attendee address and held as their mailbox is. One that's called off says so in `called_off`.
+  A card from a shared JMAP address book nobody
   has a record of becomes a contact. A held address book's cards aren't filed: a contact held from everyone else
   would be in nobody's list and would hold every thread linked to it.
 
@@ -1394,7 +1422,9 @@ includes what it replaced. A hidden record's old ID looks like nothing, the same
   and the second is refused when it's given.
 - **Search for what an action changed:** the index catches up at the next sync, except for changes of level, which it
   follows at once. A record an action made isn't found by `search` until then, though `query` and `open` find it.
-- **Documents:** the `Document` type isn't stored yet, so links to it come back empty.
+- **Documents:** scans, pictures and the old `.doc`, `.xls` and `.ppt` files are kept but not read, so nothing in them is
+  found. A record is looked for by its number, or by a name of two words or more, and `Müller` isn't found as `Mueller`.
+  A path between two records doesn't go through a document. What a document says of a record isn't compared with it yet.
 - **Roles in Postgres:** the engine connects as a role that can write. Each read runs in a read-only
   transaction, but a separate read-only role isn't built.
 - **Check order:** the guard is the first and cheapest condition in each query, and Postgres runs conditions

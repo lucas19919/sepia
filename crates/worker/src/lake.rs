@@ -1,13 +1,14 @@
 //! A file store: S3-compatible buckets, WebDAV, Google Drive, or OneDrive, which the `lake`
-//! connector lists for what it holds, never for its contents. Two things here keep that so.
+//! connector lists. What its files say is read one file at a time, by `reading` for search and here when someone opens
+//! one.
 //!
 //! - **Where its login may go.** Before a lake's connector starts, for a sync, a check, an opening or a write, its
 //!   address is checked with `sepia_gateway::hosts`: https, and never a cloud's metadata service, or this machine only
 //!   when the operator says so with `SEPIA_ALLOW_LOCAL_SERVICES=1`. The connector sends its token or signature only in
 //!   a request's headers, to that host, and follows no redirect, so the login only ever reaches that address. A link
 //!   Drive gives for one file is followed only on that same host.
-//! - **Opening one file** (`sepia-worker open-file`), which only the engine asks for, once its guard has let someone
-//!   open a record of the lake. The file's path comes on stdin, never as an argument, and what comes back is its text
+//! - **Opening one file** (`sepia-worker open-file`), which the engine asks for once its guard has let someone open a
+//!   record of the lake. The file's path comes on stdin, never as an argument, and what comes back is its text
 //!   as the document engine reads it, and with `--raw`, its bytes in a file for the engine to stream. Nothing makes or
 //!   passes on a presigned or direct link to the lake.
 //!
@@ -130,15 +131,21 @@ pub fn open(connectors: &Connectors, model: &std::path::Path, source: &str, path
     if connector != CONNECTOR {
         return Err(problem("not_a_lake", source, format!("`{source}` isn't a data lake, so it has no files to open."), "Only records read from a lake, such as files, can be opened."));
     }
+    open_in(connectors, source, &connector, path, raw)
+}
+
+/// Opens one file of a source whose connector is known to be the lake's, for the engine once its guard has let someone
+/// through, or to be read for search (`reading`).
+pub fn open_in(connectors: &Connectors, source: &str, connector: &str, path: &str, raw: Option<&std::path::Path>) -> Result<Value, Vec<Problem>> {
     let env = dsn_env(source);
-    if let Some(why) = refused(source, &connector) {
+    if let Some(why) = refused(source, connector) {
         return Err(problem("lake_refused", source, format!("Nothing was opened: {why}."), format!("Fix the login in {env}, or sign in to `{source}` again in Build's Connect.")));
     }
     let login = login_of(source);
     if login.is_none() {
         return Err(problem("login_missing", source, format!("`{source}` has no login, so nothing was opened."), format!("Sign in to `{source}` in Build's Connect, or set {env} where Sepia runs.")));
     }
-    let answer = connectors.stream(source, &connector, path, raw).map_err(|said| {
+    let answer = connectors.stream(source, connector, path, raw).map_err(|said| {
         let said = scrubbed(&said, login.as_deref());
         // The lake's own words are Sepia's; anything else is only its kind.
         let message = said.strip_prefix("LakeError: ").map(|m| format!("The file couldn't be opened: {m}.")).unwrap_or_else(|| "The file couldn't be opened.".to_string());
@@ -147,6 +154,8 @@ pub fn open(connectors: &Connectors, model: &std::path::Path, source: &str, path
             "lake_refused"
         } else if message.contains("no file at that path") {
             "not_in_lake"
+        } else if message.contains("larger than") {
+            "too_big"
         } else {
             "not_opened"
         };

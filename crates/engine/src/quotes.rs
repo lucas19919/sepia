@@ -8,6 +8,8 @@
 //! - A value a model read and nobody accepted is a proposal: the run waits for a person, whatever eyes the action asks,
 //!   unless its agent has earned room to run it alone. How sure the model was never decides it. A rule's read is
 //!   exact, the quoted words being the value itself, and confirms itself.
+//! - A quote keeps its words: when its document is read again and says something else there, the quote is shown from the
+//!   passage as it was, which `sepia_search::passages::keep` gives it, and says so.
 //! - A quote is shown to a reader only as far as they may read the document now. Anyone else is told only that the
 //!   source is withheld: not the document's name, its page, the span, or what kind of file it is.
 
@@ -184,7 +186,7 @@ impl Engine<'_> {
     /// person, with the value that was read there kept beside it.
     pub(crate) fn correct_quotes(&mut self, run: i64, corrected: i64, person: &str, inputs: &[String], was: &Value) -> Result<(), Refusal> {
         let rows = self.rows(
-            "SELECT param, document_id, chunk_index, quote_start, quote_end, read_by_kind, read_by, model, confidence FROM sepia.run_quotes WHERE run_id = $1",
+            "SELECT param, document_id, chunk_index, quote_start, quote_end, read_by_kind, read_by, model, confidence, passage, passage_page FROM sepia.run_quotes WHERE run_id = $1",
             &[&corrected],
         )?;
         for row in &rows {
@@ -194,17 +196,21 @@ impl Engine<'_> {
                 if fixed { ("person".to_string(), person.to_string(), None, None) } else { (row.get(5), row.get(6), row.get(7), row.get(8)) };
             let read_value = fixed.then(|| was.get(&param).cloned().unwrap_or(Value::Null));
             self.client.execute(
-                "INSERT INTO sepia.run_quotes (run_id, param, document_id, chunk_index, quote_start, quote_end, read_by_kind, read_by, model, confidence, corrects, read_value)
-                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) ON CONFLICT (run_id, param) DO NOTHING",
-                &[&run, &param, &row.get::<_, String>(1), &row.get::<_, i32>(2), &row.get::<_, i32>(3), &row.get::<_, i32>(4), &kind, &by, &model, &confidence, &corrected, &read_value],
+                "INSERT INTO sepia.run_quotes (run_id, param, document_id, chunk_index, quote_start, quote_end, read_by_kind, read_by, model, confidence, corrects, read_value, passage, passage_page)
+                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14) ON CONFLICT (run_id, param) DO NOTHING",
+                &[
+                    &run, &param, &row.get::<_, String>(1), &row.get::<_, i32>(2), &row.get::<_, i32>(3), &row.get::<_, i32>(4), &kind, &by, &model, &confidence, &corrected, &read_value,
+                    &row.get::<_, Option<String>>(9), &row.get::<_, Option<i32>>(10),
+                ],
             )?;
         }
         Ok(())
     }
 
     /// Where a passage is, as this reader may know it: the document, its title and kind, the page and the span, if they
-    /// may read the document now, and `None` otherwise.
-    pub(crate) fn passage_for(&mut self, call: &mut Call<'_>, document: &str, chunk: i32, span: Option<(i32, i32)>) -> Result<Option<Value>, Refusal> {
+    /// may read the document now, and `None` otherwise. `was` is a quote's passage and page as they were read, when the
+    /// document says something else there now.
+    pub(crate) fn passage_for(&mut self, call: &mut Call<'_>, document: &str, chunk: i32, span: Option<(i32, i32)>, was: Option<(String, i32)>) -> Result<Option<Value>, Refusal> {
         let rows = self.rows(
             "SELECT d.level, d.compartments, d.title, d.filename, d.mime_type, d.source, d.page_count, d.created_at::text, c.page
              FROM sepia.documents d LEFT JOIN sepia.document_chunks c ON c.document_id = d.id AND c.chunk_index = $2 WHERE d.id = $1",
@@ -215,7 +221,7 @@ impl Engine<'_> {
         if self.document_visible_links(call, document, level, &compartments)?.is_none() {
             return Ok(None);
         }
-        let Some(page) = row.get::<_, Option<i32>>(8) else { return Ok(None) };
+        let Some(page) = was.as_ref().map(|(_, page)| *page).or_else(|| row.get(8)) else { return Ok(None) };
         call.records.push(format!("Document/{document}"));
         let (title, filename): (String, String) = (row.get(2), row.get(3));
         let mut out = json!({
@@ -232,6 +238,9 @@ impl Engine<'_> {
         if let Some((start, end)) = span {
             out["start"] = json!(start);
             out["end"] = json!(end);
+        }
+        if let Some((text, _)) = was {
+            out["was"] = untrusted(json!(text));
         }
         Ok(Some(out))
     }
@@ -252,7 +261,7 @@ impl Engine<'_> {
         if let Some(was) = q.read_value {
             out["read_value"] = was;
         }
-        match self.passage_for(call, &q.document, q.chunk, Some((q.start, q.end)))? {
+        match self.passage_for(call, &q.document, q.chunk, Some((q.start, q.end)), q.passage)? {
             Some(passage) => out["passage"] = passage,
             None => {
                 call.withheld.push(format!("run/{run}.quotes.{}", q.param));
@@ -332,7 +341,7 @@ impl Engine<'_> {
 }
 
 /// The columns of `sepia.run_quotes` a quote is shown from, in `Kept`'s order.
-const KEPT: &str = "param, document_id, chunk_index, quote_start, quote_end, read_by_kind, read_by, model, confidence, corrects, read_value";
+const KEPT: &str = "param, document_id, chunk_index, quote_start, quote_end, read_by_kind, read_by, model, confidence, corrects, read_value, passage, passage_page";
 
 /// A quote as it's kept.
 struct Kept {
@@ -347,6 +356,8 @@ struct Kept {
     confidence: Option<f32>,
     corrects: Option<i64>,
     read_value: Option<Value>,
+    /// The passage and its page as they were read, when the document says something else there now.
+    passage: Option<(String, i32)>,
 }
 
 impl Kept {
@@ -364,6 +375,7 @@ impl Kept {
             confidence: row.get(at + 8),
             corrects: row.get(at + 9),
             read_value: row.get(at + 10),
+            passage: row.get::<_, Option<String>>(at + 11).map(|text| (text, row.get::<_, Option<i32>>(at + 12).unwrap_or(1))),
         }
     }
 }

@@ -37,7 +37,7 @@ test("the board connects a system with a login that's sealed and never shown aga
   const tabs = page.getByRole("navigation", { name: "Build" });
   await expect(tabs.getByRole("link")).toHaveText([/^Sources/, /^Uploads/, /^Systems/, /^Ontology/, /^Apps/, /^Agents/, /^Studio/, /^External tools/]);
   await expect(tabs.locator('[aria-current="page"]')).toHaveAttribute("data-tab", "data");
-  for (const live of ["postgres", "mysql", "sqlserver", "stripe", "salesforce", "hubspot", "files", "rest", "opensanctions", "s3", "webdav", "sftp", "google_drive", "onedrive", "mailbox", "gmail", "m365", "webhook"]) await expect(board.locator(`[data-tile="${live}"]`)).toHaveAttribute("data-state", "live");
+  for (const live of ["postgres", "mysql", "sqlserver", "stripe", "salesforce", "hubspot", "files", "rest", "opensanctions", "s3", "webdav", "sftp", "google_drive", "onedrive", "sheets", "excel", "mailbox", "gmail", "m365", "webhook"]) await expect(board.locator(`[data-tile="${live}"]`)).toHaveAttribute("data-state", "live");
   // Chat channels and SSO sign-in are Settings', so they have no tiles here.
   for (const gone of ["slack", "teams", "discord", "email", "workos", "okta", "entra"]) await expect(page.locator(`[data-tile="${gone}"]`)).toHaveCount(0);
   await expect(page.getByRole("group", { name: "Kinds of system" }).getByRole("button")).toHaveText(["All", "CRM", "Billing", "Finance", "ERP", "Warehouses", "Databases", "Files", "Mail", "Services", "Backups"]);
@@ -155,6 +155,26 @@ test("the board connects a system with a login that's sealed and never shown aga
     await page.screenshot({ path: `${shots}/connect-hubspot-${info.project.name}.png` });
   }
   await page.keyboard.press("Escape");
+  // Excel in OneDrive asks for the folder its files are in, and nothing is checked until it's given. Microsoft's app isn't
+  // set here, so it takes a pasted token, and says what would let it sign in with Microsoft instead.
+  for (const [tile, asked] of [["excel", ["Folder", "Drive ID"]]] as const) {
+    await board.locator(`[data-tile="${tile}"]`).click();
+    const kept = page.locator(`[data-sheet="${tile}"]`);
+    await expect(kept).toContainText("SEPIA_KEY_MICROSOFT_CLIENT_ID");
+    await expect(kept.getByRole("button", { name: "Sign in with Microsoft" })).toHaveCount(0);
+    for (const field of [...asked, "Access token"]) await expect(kept.getByLabel(field, { exact: false }).first()).toBeVisible();
+    await kept.getByLabel("Access token", { exact: true }).fill("sheet-e2e-never-shown");
+    await expect(kept.getByRole("button", { name: "Check" })).toBeDisabled();
+    await kept.getByLabel(asked[0], { exact: true }).fill("prices");
+    await expect(kept.getByRole("button", { name: "Check" })).toBeEnabled();
+    if (shots) {
+      await settled();
+      await page.screenshot({ path: `${shots}/connect-${tile}-${info.project.name}.png` });
+    }
+    expect(await page.locator("body").innerText()).not.toContain("e2e-never-shown");
+    await page.keyboard.press("Escape");
+    await expect(page).toHaveURL(/\/build\/data$/);
+  }
   for (const db of ["mysql", "sqlserver"]) {
     await board.locator(`[data-tile="${db}"]`).click();
     const sheet = page.locator(`[data-sheet="${db}"]`);
@@ -229,11 +249,93 @@ test("the board connects a system with a login that's sealed and never shown aga
     const refused = await (await view.request.post("/api/manager/sources/login", { headers: SEPIA, data: { name: "e2e_vault", connector: "postgres", login } })).json();
     expect(refused.error).toBe("not_a_data_manager");
     expect(JSON.stringify(refused)).not.toContain(ERP.password);
-    const signing = await (await view.request.post("/api/manager/sources/salesforce", { headers: SEPIA, data: { name: "e2e_crm", origin: baseURL } })).json();
+    const signing = await (await view.request.post("/api/manager/sources/sign-in", { headers: SEPIA, data: { name: "e2e_crm", connector: "salesforce", origin: baseURL } })).json();
     expect(signing.error).toBe("not_a_data_manager");
   } finally {
     await other.close();
   }
+});
+
+test("Google signs the person in itself, and its sheets are there to tick", async ({ page }, info) => {
+  await signIn(page);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/build/connect/sheets");
+  const sheet = page.locator('[data-sheet="sheets"]');
+  const button = sheet.getByRole("button", { name: "Sign in with Google" });
+  await expect(button).toBeDisabled();
+  await expect(sheet.getByLabel("Access token")).toHaveCount(0);
+  await sheet.getByLabel("Folder ID").fill("gd_1");
+  await expect(button).toBeEnabled();
+  if (shots) await page.screenshot({ path: `${shots}/connect-google-${info.project.name}.png` });
+
+  // To Google's stand-in, on another site as Google is, and back to the same sheet, signed in, with what there is to read.
+  await button.click();
+  await expect(page).toHaveURL(/^http:\/\/localhost:/);
+  await page.getByRole("link", { name: "Allow" }).click();
+  await expect(sheet.locator("[data-signed]")).toContainText("Signed in", { timeout: 60_000 });
+  await expect(page).toHaveURL(/\/build\/connect\/sheets\?source=sheets$/);
+  await expect(sheet.locator('[data-part="read"]')).toContainText("prices");
+  await expect(sheet.getByRole("button", { name: "Connect", exact: true })).toBeEnabled();
+  if (shots) await page.screenshot({ path: `${shots}/connect-google-back-${info.project.name}.png` });
+  const answer = await (await page.request.post("/tools/sources", { headers: SEPIA, data: {} })).text();
+  expect(answer).toContain('"source":"sheets"');
+  for (const secret of ["gd-client-secret", "gd-refresh-secret", "desk-code-"]) expect(answer).not.toContain(secret);
+
+  // One that didn't work says why, in the sheet it was started from.
+  await page.goto("/build/connect/sheets?sign_in_problem=Google%20said%20no%3A%20access_denied.&source=sheets");
+  await expect(sheet.getByRole("alert")).toContainText("Google said no: access_denied.");
+  await expect(button).toBeVisible();
+  // An app's login is only sealed here. Installing the app is what reads it.
+  await page.goto("/build/connect/google_drive?signed_in=lake");
+  const drive = page.locator('[data-sheet="google_drive"]');
+  await expect(drive.locator("[data-sealed]")).toContainText("Login sealed");
+  await expect(drive.getByRole("link", { name: "Install Drive" })).toBeVisible();
+});
+
+test("Google signs the person in from the first setup in a tab of its own, and setup carries on", async ({ page }, info) => {
+  test.setTimeout(150_000);
+  await signIn(page);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  // The samples are set up already, so the page is told it's at setup's data step. The sign-in itself is real.
+  await page.route("**/api/me", async (route) => {
+    const answer = await route.fetch();
+    await route.fulfill({ response: answer, json: { ...(await answer.json()), setup: { open: true, card: false, left: ["data", "apps"] } } });
+  });
+  await page.route("**/api/setup", (route) =>
+    route.fulfill({ json: { done: ["account", "workspace", "model"], left: ["data", "apps"], skipped: false, language: "en", firm: "Unseen", sealing: true, how_to_seal: "", models: [], levels: ["public"], compartments: [], invite_days: 7 } }),
+  );
+  await page.goto("/");
+  await page.getByLabel("Search systems").fill("google sheets");
+  await page.getByRole("group", { name: "Systems" }).getByRole("button", { name: "Google Sheets" }).click();
+  await page.getByRole("button", { name: "Continue" }).click();
+  const card = page.locator('[data-system="sheets"]');
+  await card.getByLabel("Folder ID").fill("gd_1");
+  if (shots) await page.screenshot({ path: `${shots}/setup-google-${info.project.name}.png` });
+
+  // Saying no first: that tab is closed with nothing done, and the button is still there.
+  const button = card.getByRole("button", { name: "Sign in with Google" });
+  const first = page.waitForEvent("popup");
+  await button.click();
+  await (await first).getByRole("link", { name: "Allow" }).waitFor();
+  await (await first).close();
+  await expect(card.getByRole("status")).toContainText("Finish signing in in the other tab.");
+  // And again, agreeing this time: the tab closes itself, and setup, never left, goes on, since that was the last one.
+  const second = page.waitForEvent("popup");
+  await button.click();
+  const tab = await second;
+  const closed = tab.waitForEvent("close", { timeout: 60_000 });
+  await tab.getByRole("link", { name: "Allow" }).click();
+  await closed;
+  await expect(page.getByRole("heading", { name: "Apps and systems" })).toBeVisible({ timeout: 60_000 });
+  await page.getByRole("button", { name: "Back", exact: true }).click();
+  await expect(page.locator('[data-line="connected"]')).toContainText(/Signed in: [1-9]/);
+  if (shots) await page.screenshot({ path: `${shots}/setup-google-back-${info.project.name}.png` });
+
+  // A sign-in that didn't work stays open in its tab and says why.
+  const failed = await page.context().newPage();
+  await failed.goto("/signed-in?sign_in_problem=Google%20said%20no%3A%20access_denied.&source=sheets");
+  await expect(failed.getByText("Google said no: access_denied.")).toBeVisible();
+  if (shots) await failed.screenshot({ path: `${shots}/setup-google-no-${info.project.name}.png` });
 });
 
 test("a sheet opens beside Sources; it drags wider, goes full screen and back", async ({ page }) => {

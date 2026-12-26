@@ -1,6 +1,6 @@
 // Filing on Build's Systems: where files put on a record, and documents Sepia
 // makes, are filed in the firm's connected file store, and the ones that couldn't be filed, each with why and a way to
-// try again. Only whoever may manage sees it, since `filings` refuses anyone else, and then this shows nothing.
+// try again. And whether the store's own files are read, so search finds what they say. Only whoever may manage sees it, since `filings` refuses anyone else, and then this shows nothing.
 
 import { useEffect, useState } from "react";
 import { IconFolder } from "@tabler/icons-react";
@@ -8,10 +8,20 @@ import { tool } from "../api";
 import { describe, useLoad } from "../load";
 import { formatStamp, plural } from "../format";
 import { t } from "../i18n";
-import { Button, TextInput } from "../ui";
+import { Button, Switch, TextInput } from "../ui";
 
 type Filing = { id: number; object: string; folder: string; name: string; state: string; attempts: number; problem?: string | null; next_attempt: string; path?: string | null };
-type Filings = { store: string | null; folder?: string | null; types: Record<string, string>; filings: Filing[] };
+type Reading = { on: boolean; read: number; waiting: number; failed: number; no_text: number };
+type Filings = { store: string | null; reading?: Reading | null; folder?: string | null; types: Record<string, string>; filings: Filing[] };
+
+/** How far reading the files has got, leaving out what there's none of. */
+function readingWords(r: Reading): string {
+  const said = [t("Read: {n}", { n: r.read })];
+  if (r.on && r.waiting) said.push(t("still to read: {n}", { n: r.waiting }));
+  if (r.no_text) said.push(t("no text found: {n}", { n: r.no_text }));
+  if (r.failed) said.push(t("couldn't be read: {n}", { n: r.failed }));
+  return said.join(" · ");
+}
 
 export function FilingSection({ onSignedOut }: { onSignedOut: () => void }) {
   const found = useLoad<Filings | null>(() => (tool("filings", {}) as Promise<Filings>).catch(() => null), [], onSignedOut);
@@ -46,6 +56,14 @@ export function FilingSection({ onSignedOut }: { onSignedOut: () => void }) {
         {failed.length ? <span className="count">{failed.length}</span> : null}
       </div>
       <div className="card rows">
+        {data.reading ? (
+          <div className="row" data-reading={data.reading.on ? "on" : "off"}>
+            <span className="grow">
+              <Switch checked={data.reading.on} disabled={busy} onChange={(on) => void act(() => tool("set_reading", { on }))} label={t("Search inside files")} />
+              <span className="row-sub block">{readingWords(data.reading)}</span>
+            </span>
+          </div>
+        ) : null}
         <form
           className="row"
           onSubmit={(e) => {
