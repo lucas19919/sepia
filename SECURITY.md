@@ -10,4 +10,4 @@ passwords or keys.
 
 ## Supported versions
 
-Fixes go to `main` and into the next release. Only the latest release is supported.
+Fixes are released from `main`. Only the latest release is supported.

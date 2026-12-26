@@ -15,6 +15,13 @@ Install the app's packages with `npm ci` in `app/`, and the connectors' with
 `pip install -r connectors/requirements.txt`. [docs/operations.md](docs/operations.md) says how to run each part, and the
 [README](README.md#technical-details) where everything is.
 
+## Branches
+
+- **`main`** is the latest release. It's what people clone, so it always matches the image they download.
+- **`staging`** is what's coming next. Every change lands here first.
+
+Branch from `staging` and open your pull request into it, not into `main`.
+
 ## Testing
 
 ```bash
@@ -44,5 +51,5 @@ New behaviour comes with its own test, and every new read with a guard test that
 
 ## Sending it
 
-Open a pull request that says what's now true and how you tested it, with screenshots when a screen changed. By sending
+Open a pull request into `staging` that says what's now true and how you tested it, with screenshots when a screen changed. By sending
 one you agree that your contribution is under the [Apache License 2.0](LICENSE).
