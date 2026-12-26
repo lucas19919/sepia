@@ -9,6 +9,7 @@
 use crate::actors::{self, Actor};
 use crate::engine::Engine;
 use crate::manager::may_manage;
+use sepia_search::local;
 use serde_json::{Value, json};
 
 /// The four spaces, in the rail's order. A role names the ones its people see, and Home is always one of them.
@@ -537,8 +538,8 @@ fn tried(engine: &mut Engine<'_>, what: &str, body: &Value, actor: &Actor) -> Va
         "assign" => {
             let job = body["job"].as_str().unwrap_or_default();
             let for_agents = job == sepia_gateway::AGENTS || job.starts_with("agent:");
-            if !(["copilot", "embeddings", "modelling", "documents"].contains(&job) || for_agents) {
-                Err("A job is copilot, embeddings, modelling, documents, agents, or agent:ID.".to_string())
+            if !(["copilot", "embeddings", "reranking", "scans", "modelling", "documents"].contains(&job) || for_agents) {
+                Err("A job is copilot, embeddings, reranking, scans, modelling, documents, agents, or agent:ID.".to_string())
             } else if for_agents
                 && matches!(sepia_gateway::load(&mut engine.client, &levels, &id), Ok(Some(e)) if e.trained_level.is_some())
                 && !crate::evals::has_passing_eval(engine, &id)
@@ -548,7 +549,7 @@ fn tried(engine: &mut Engine<'_>, what: &str, body: &Value, actor: &Actor) -> Va
                 (|| {
                     let mut txn = engine.client.transaction().map_err(store_failed)?;
                     crate::agents::end_rooms_for(&mut txn, job, Some(&id), &actor.id).map_err(store_failed)?;
-                    sepia_gateway::assign(&mut txn, job, &id)?;
+                    local::assign(&mut txn, job, &id)?;
                     txn.commit().map_err(store_failed)?;
                     Ok(json!({ "job": job, "endpoint": id }))
                 })()
@@ -558,10 +559,12 @@ fn tried(engine: &mut Engine<'_>, what: &str, body: &Value, actor: &Actor) -> Va
             let job = body["job"].as_str().unwrap_or_default();
             let mut txn = engine.client.transaction().map_err(store_failed)?;
             crate::agents::end_rooms_for(&mut txn, job, None, &actor.id).map_err(store_failed)?;
-            sepia_gateway::unassign(&mut txn, job)?;
+            local::unassign(&mut txn, job)?;
             txn.commit().map_err(store_failed)?;
             Ok(json!({ "unassigned": job }))
         })(),
+        // How many passages the reranking model reads for one search.
+        "set_reads" => local::set_reads(&mut engine.client, body["reads"].as_u64().unwrap_or_default() as usize).map(|_| json!({ "reads": body["reads"] })),
         "test_endpoint" => match sepia_gateway::load(&mut engine.client, &levels, &id) {
             Ok(Some(endpoint)) => sepia_gateway::test_chat(&mut engine.client, &endpoint).map(|_| json!({ "tested": id, "ok": true })),
             _ => Err(format!("There's no model endpoint called `{id}`.")),

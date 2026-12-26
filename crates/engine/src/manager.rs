@@ -58,9 +58,10 @@ impl Worker {
     }
 
     /// Reads the text of a file put on a record, as the document engine reads a file a lake holds: `{"document": ...}`,
-    /// or `"document": null` with `no_text` for a file it can't read text from. The file is only read, on this machine.
-    pub(crate) fn extract_file(&self, file: &std::path::Path) -> Value {
-        self.run(&["extract-file".to_string(), file.display().to_string()])
+    /// or `"document": null` with `no_text` for a file it can't read text from. At most `scans` of its scanned pages are
+    /// read now. The file is only read, on this machine.
+    pub(crate) fn extract_file(&self, file: &std::path::Path, scans: usize) -> Value {
+        self.run(&["extract-file".to_string(), file.display().to_string(), "--scans".to_string(), scans.to_string()])
     }
 
     /// A finalized record's PDF, written to `out`, or an export's text: the request goes on stdin, since it holds the
@@ -1795,7 +1796,7 @@ pub fn onboarding_step(engine: &mut Engine<'_>, actor: &Actor, worker: &Worker, 
             if let Some(endpoint) = body["endpoint"].as_str().filter(|e| !e.is_empty()) {
                 let current = engine.client.query_opt("SELECT endpoint FROM sepia.ai_jobs WHERE job = 'modelling'", &[]).ok().flatten().map(|r| r.get::<_, String>(0));
                 if current.as_deref() != Some(endpoint) {
-                    // Which model drafts is a setting for every change, and what it may receive is set in Settings.
+                    // Which model drafts is a setting for every change, and what it may receive is set in Studio.
                     if !everything {
                         return refused_with_fix("not_cleared_for_everything", "Choosing which model drafts changes is for someone cleared for everything.", "Draft with the model set for modelling, or ask someone cleared for everything to choose another.");
                     }

@@ -99,8 +99,8 @@ is refused, and says to ask a manager.
 
 Nothing in the stack stands in for a model. To try OpenCode Go, once the stack is up:
 
-1. In Settings, AI & Spend, open Any other API and give:
-   - Address: `https://opencode.ai/zen/go/v1`. If Sepia says it didn't list its models, use
+1. In Build's Studio, open Any other API and give:
+   - Address: `https://opencode.ai/zen/go/v1`. If Sepia shows no list of its models, use
      `https://opencode.ai/inference/go/v1`.
    - Key: your OpenCode Go key, pasted once. It's sealed with `SEPIA_SECRETS_KEY` from the values file and never shown
      again.

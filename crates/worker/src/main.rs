@@ -11,8 +11,8 @@
 //! `sepia-worker open-file MODEL_DIR --source SOURCE` opens one file of a data lake, for the engine once its guard has
 //! let someone through. See `lake`.
 //!
-//! `sepia-worker extract-file FILE` reads a file put on a record, and `sepia-worker render-document OUT` makes a
-//! finalized record's PDF, for the engine. See `filing`, which also files
+//! `sepia-worker extract-file FILE` reads a file put on a record, with `--scans N` its first scanned pages too, and
+//! `sepia-worker render-document OUT` makes a finalized record's PDF, for the engine. See `filing`, which also files
 //! documents into the firm's file store from the outbox.
 //!
 //! `sepia-worker eval run MODEL_DIR --store CONNECTION --as PERSON --agent AGENT --set SET` replays an agent on one of
@@ -36,6 +36,7 @@ mod profile;
 mod public;
 mod push;
 mod reading;
+mod scans;
 mod source;
 mod staging;
 mod store;

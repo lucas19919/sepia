@@ -51,6 +51,10 @@ INSERT INTO sepia.ai_jobs (job, endpoint) VALUES ('modelling', 'drafter');
 INSERT INTO sepia.onboardings (name, goal, levels, sources, state, seed, started_by) VALUES
   ('grow_1', 'Track leads', '{public,internal,confidential,restricted}', '[]', 'drafting', '{"kind": "grow", "wanted": "Track leads"}', 'rosa'),
   ('vault_1', 'Keep the vault', '{public,internal,confidential,restricted}', '[]', 'drafting', '{"kind": "grow", "wanted": "Keep the vault"}', 'rosa');
+"#;
+
+/// Written for each test, since its database is copied from one kept between runs, where a few minutes ago is long ago.
+const RUNS: &str = r#"
 INSERT INTO sepia.pipeline_runs (kind, about, started_by, started_at) VALUES
   ('draft', 'grow_1', 'rosa', now() - interval '2 minutes'),
   ('draft', 'vault_1', 'rosa', now() - interval '1 minute'),
@@ -72,6 +76,7 @@ impl Fixture {
         let compiled = compile_full(&inputs).unwrap_or_else(|outcome| panic!("the test model doesn't compile: {:#?}", outcome.errors));
         let (name, dsn) = store::seeded("working", &compiled.ontology, &DATA.replace("{version}", &compiled.version));
         let f = Self { compiled, name, dsn };
+        f.client().batch_execute(RUNS).unwrap();
         // The vault's change holds the live model and its type above Olga.
         let vault = format!("{MODEL}{VAULT}");
         f.client().execute("UPDATE sepia.onboardings SET ontology = $1, seed = seed || jsonb_build_object('ontology', $2::text, 'bindings', '') WHERE name = 'vault_1'", &[&vault, &MODEL]).unwrap();

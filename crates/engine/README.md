@@ -1071,7 +1071,7 @@ is on record, so it treats it the same way.
 - **It says when it cuts something off.** A list of over 100 items comes back as `{"first": [...], "more": true}`.
   Metrics return the top 100 groups with `groups_total`, history the newest 100 with `more_changes`, and searches
   the top 20 with `more`. If search can't use the embedding model, it carries on by words and says
-  `searched_by_meaning: false`.
+  `searched_by_meaning: false`. If it can't use the reranker, it keeps its own order.
   What the reader can't see is left out before anything is counted, so `more` and `more_changes` never stand for a
   hidden row, and `history` no longer marks a change to a value they can't read (the audit log's withheld does).
 - **A sync doesn't hold up reads.** It only creates what's missing, because re-creating what exists would lock
@@ -1085,7 +1085,7 @@ gets one. Any OpenAI-compatible endpoint works, which covers hosted routers, hos
 key lives in an environment variable, and only that variable's name is stored. Only variables named `SEPIA_KEY_*` are
 read as a key (`sepia_gateway::keys`), checked when the key is read, so an endpoint can't name `SEPIA_STORE`, a source's
 login or any other setting, even one saved before the rule. When an endpoint fails, a session keeps only the reply's
-status, never what the provider wrote back, which can repeat what it was sent; testing the endpoint in Settings shows
+status, never what the provider wrote back, which can repeat what it was sent; pasting the key again in Studio shows
 the whole reply, since a test sends nothing of the firm's.
 
 ```bash
@@ -1093,6 +1093,7 @@ sepia-engine ai add samples/adventureworks router --url https://openrouter.ai/ap
 sepia-engine ai test samples/adventureworks router
 sepia-engine ai assign samples/adventureworks copilot router
 sepia-engine ai assign samples/adventureworks embeddings router    # sepia-engine ai unassign to go back to the local model
+sepia-engine ai assign samples/adventureworks reranking ranker     # or local:NAME for one on this machine, or off
 ```
 
 **The copilot.** A person asks, with `sepia-engine ask` or `POST /copilot`, and it works at that person's clearance,
@@ -1239,7 +1240,7 @@ installed apps, and is kept in the `setup` setting; `GET /api/first-run` says `s
 would begin one. Only that admin, while they may manage, is told of it, in `/api/me`'s `setup` (whether the frame shows,
 or Home's card after a skip, and the steps left), and only they may use `GET /api/setup` and `POST /api/setup`: anyone
 else gets `no_setup`, as if there were none. The steps keep the workspace's language (everyone's until they choose their
-own), the firm's legal name and the workspace's name, give the model added in Settings' setups the modelling job, keep
+own), the firm's legal name and the workspace's name, give the model added in Studio's setups the modelling job, keep
 what step 4 set up for Ready to list, and invite people: each is made an account at the level asked for (or as an admin)
 with no password and their address for mail, and a link, `/invite/SECRET`, lets them choose a password once within 7
 days and signs them in (`GET` and `POST /api/invite/SECRET`, rate-limited like the public pages). Only the link's hash is
@@ -1422,8 +1423,8 @@ includes what it replaced. A hidden record's old ID looks like nothing, the same
   and the second is refused when it's given.
 - **Search for what an action changed:** the index catches up at the next sync, except for changes of level, which it
   follows at once. A record an action made isn't found by `search` until then, though `query` and `open` find it.
-- **Documents:** scans, pictures and the old `.doc`, `.xls` and `.ppt` files are kept but not read, so nothing in them is
-  found. A record is looked for by its number, or by a name of two words or more, and `Müller` isn't found as `Mueller`.
+- **Documents:** the old `.doc`, `.xls` and `.ppt` files are kept but not read, so nothing in them is found, and nor is
+  handwriting on a scan. A record is looked for by its number, or by a name of two words or more, and `Müller` isn't found as `Mueller`.
   A path between two records doesn't go through a document. What a document says of a record isn't compared with it yet.
 - **Roles in Postgres:** the engine connects as a role that can write. Each read runs in a read-only
   transaction, but a separate read-only role isn't built.

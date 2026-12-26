@@ -248,6 +248,16 @@ fn on_maritime_a_dropped_pdf_becomes_a_record_with_its_passages_once_a_person_ac
     assert_eq!(e.call(&fiona, "drop_file", &not)["error"], "not_a_pdf");
     let broken = json!({ "name": "b.pdf", "content_base64": base64::engine::general_purpose::STANDARD.encode(b"%PDF-1.4 and nothing after") });
     assert_eq!(e.call(&fiona, "drop_file", &broken)["error"], "not_opened");
+
+    // The same invoice as a scan gives the same values, at all Fiona is cleared for.
+    if crate::lake::reads_scans() {
+        let lines: Vec<&str> = NORTHWIND.lines().collect();
+        let scan = ok(e.call(&fiona, "drop_file", &json!({ "name": "Scanned.pdf", "type": "Invoice", "content_base64": crate::lake::scanned("pdf", &lines) })));
+        assert_eq!((scan["state"].as_str(), scan["level"].as_str()), (Some("ready"), Some("confidential")), "{scan}");
+        for name in [&number, &due, &amount] {
+            assert_eq!(field(&scan, name)["value"], field(&f, name)["value"], "{scan}");
+        }
+    }
 }
 
 #[test]
@@ -380,6 +390,19 @@ fn guard_a_model_below_a_file_is_sent_nothing_and_what_a_file_says_only_fills_it
     let plain = dropped(&mut e, &fiona, "Plain.pdf", Some("Invoice"), &["Invoice PL-9 for the crane"]);
     assert_eq!(plain["level"], "internal", "{plain}");
     assert!(heard(&model).contains("PL-9"), "a file with no mark is as confidential as its list");
+
+    // A scan's words are read here, but a stamp on it may not be, so it's kept at all its dropper is cleared for.
+    let scan = json!({ "name": "Scan 4417.pdf", "type": "Invoice", "content_base64": crate::lake::scanned("pdf", &["Osprey Works", "Invoice number: SC-4417"]) });
+    let scanned = ok(e.call(&fiona, "drop_file", &scan));
+    assert_eq!(scanned["level"], "confidential", "{scanned}");
+    if crate::lake::reads_scans() {
+        assert!(scanned["pages"][0]["text"].as_str().unwrap_or_default().contains("SC-4417"), "{scanned}");
+        assert_eq!((scanned["state"].as_str(), scanned["why"].as_str()), (Some("not_read"), Some("not_cleared")), "{scanned}");
+    }
+    let once_more = ok(e.call(&fiona, "drop_file", &json!({ "id": scanned["id"], "type": "Invoice" })));
+    assert_eq!(once_more["level"], "confidential", "reading it again never lowers it: {once_more}");
+    let sent = heard(&model);
+    assert!(!sent.contains("4417") && !sent.contains("Osprey"), "a model below the scan was sent something of it: {sent}");
 
     // With one that's cleared, the list says it can be read now, and it reads it. The document told it to do more than
     // that, and it did: none of it lands anywhere but in the type's own inputs, from words on the page.

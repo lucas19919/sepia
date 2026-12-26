@@ -2,7 +2,7 @@
 // time, until they finish or leave it for later. No rail, no search: nothing of the workbench until it's ready.
 //
 // Each step uses what the rest of Sepia uses, with the same checks: the first admin is made with the code from the
-// server's log, a model is added through Settings' AI setups and sealed the same way, a system signs in through Build's
+// server's log, a model is added through Studio's setups and sealed the same way, a system signs in through Build's
 // Connect, apps install and publish as in Build's Apps, and the systems Sepia runs turn on as in Build's Systems. Then
 // "Building" drafts the firm's model from every system signed in to, as one change that waits in Build to be reviewed,
 // says what came in and what didn't, and waits there until the person goes on. Every one of those calls is on the audit

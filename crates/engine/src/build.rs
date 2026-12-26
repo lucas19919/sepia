@@ -262,7 +262,7 @@ fn person(engine: &mut Engine<'_>, actor: &Actor) -> Result<Actor, Value> {
         return Err(no(
             "model_not_cleared",
             "Build's tools read the whole model, and Ask's model may not receive all of it.",
-            "Use Build's own screens, or ask whoever manages Sepia to clear Ask's model for every level and compartment in Settings' AI.",
+            "Use Build's own screens, or ask whoever manages Sepia to clear Ask's model for every level and compartment in Studio.",
         ));
     }
     Ok(now)

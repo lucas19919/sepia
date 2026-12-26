@@ -120,12 +120,13 @@ pub fn run(args: &Args) -> Result<Value, Vec<Failure>> {
     let connectors = Connectors::new(args.python.clone(), args.connectors.clone(), Some(args.model.join("connectors")));
     let mut rounds = Rounds { seen: None, last_full: Instant::now(), first: true, inbox_read: None, passages_due: None, tried: None, said: None };
     loop {
-        // Reading files goes on beside the rounds, with the same model, and ends when they do.
+        // Reading files and scans goes on beside the rounds, with the same model, and ends when they do.
         let over = AtomicBool::new(false);
         let served = std::thread::scope(|scope| {
             let _ends = Ends(&over);
             if !args.once {
                 scope.spawn(|| crate::reading::keep_reading(args, &compiled, &over));
+                scope.spawn(|| crate::scans::keep_reading(args, &compiled, &over));
             }
             serve(&mut client, args, &compiled, &connectors, &mut rounds)
         });
@@ -229,11 +230,18 @@ fn serve(client: &mut Client, args: &Args, compiled: &Compiled, connectors: &Con
         };
         // Files are read here only for `--once`. Otherwise they're read beside this.
         let read = if args.once { json!(crate::reading::read_once(client, compiled, connectors).map_err(|e| failed(&e))?) } else { Value::Null };
+        let scans = if args.once { json!(crate::scans::read_once(client, compiled, connectors).map_err(|e| failed(&e))?) } else { Value::Null };
         // What was just kept is found by meaning too, without waiting for the next sync.
         let passages = if rounds.passages_due.is_none_or(|due| due <= Instant::now()) {
             rounds.passages_due = Some(Instant::now() + READ_INBOX_EVERY);
             match sepia_search::passages::catch_up(client, compiled, &checker) {
-                Ok(embedded) => json!({ "embedded": embedded }),
+                Ok(embedded) => {
+                    // There's more than one round's worth, such as after another model was chosen for search.
+                    if embedded >= sepia_search::passages::MOST_A_ROUND {
+                        rounds.passages_due = None;
+                    }
+                    json!({ "embedded": embedded })
+                }
                 Err(e) => {
                     rounds.passages_due = Some(Instant::now() + PASSAGES_AGAIN);
                     eprintln!("sepia: new documents and email are found by their words only for now: {e}");
@@ -244,7 +252,7 @@ fn serve(client: &mut Client, args: &Args, compiled: &Compiled, connectors: &Con
             Value::Null
         };
         if args.once {
-            return Ok(Served::Done(json!({ "sent": sent, "mail": mail, "read": read, "passages": passages, "public": public, "filed": filed, "siem": siem, "replies": replies, "flags": flags })));
+            return Ok(Served::Done(json!({ "sent": sent, "mail": mail, "read": read, "scans": scans, "passages": passages, "public": public, "filed": filed, "siem": siem, "replies": replies, "flags": flags })));
         }
         std::thread::sleep(TICK);
     }

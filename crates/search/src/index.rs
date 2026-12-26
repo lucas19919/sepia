@@ -7,7 +7,8 @@
 //! its own at that clearance, and a linked record above this one's level is left out, so finding a record
 //! never reveals what it's linked to. A vector is only rebuilt when its text or the model changes.
 
-use crate::embed::{self, BATCH, Embedder, LOCAL_LENGTH};
+use crate::embed::{self, BATCH, Embedder};
+use crate::local;
 use postgres::types::Type;
 use postgres::{Client, GenericClient};
 use sepia_ontology::Compiled;
@@ -280,13 +281,17 @@ fn column_length(client: &mut Client, held_in: &str) -> Result<i32, Box<dyn Erro
 }
 
 /// The most the vector index takes.
-const LONGEST_INDEXED: usize = 2000;
+pub const LONGEST_INDEXED: usize = 2000;
 
 /// Makes the vector columns fit this embedder, which empties them, because vectors from another model mean nothing.
 pub(crate) fn fit_columns(client: &mut Client, embedder: &Embedder) -> Result<(), Box<dyn Error>> {
-    let wanted = match embedder {
-        Embedder::Local => LOCAL_LENGTH as usize,
-        Embedder::Hosted(_) => {
+    let known = match embedder {
+        Embedder::Local(model) => local::length(&model.name),
+        Embedder::Hosted(_) => None,
+    };
+    let wanted = match known {
+        Some(length) => length,
+        None => {
             let (vectors, exchange) = embedder.embed(&["Sepia".to_string()]);
             if let Some(exchange) = exchange {
                 sepia_gateway::log(client, &embed::purpose(), &exchange)?;
@@ -295,7 +300,7 @@ pub(crate) fn fit_columns(client: &mut Client, embedder: &Embedder) -> Result<()
         }
     };
     if wanted > LONGEST_INDEXED {
-        return Err(format!("This endpoint's vectors are {wanted} long, and the index takes at most {LONGEST_INDEXED}. Set its dimensions lower in AI setup.").into());
+        return Err(format!("This model's vectors are {wanted} long, and the index takes at most {LONGEST_INDEXED}. Choose another one for search in Studio.").into());
     }
     for (held_in, index) in VECTORS {
         if column_length(client, held_in)? == wanted as i32 {
@@ -317,38 +322,55 @@ pub(crate) fn fit_columns(client: &mut Client, embedder: &Embedder) -> Result<()
     Ok(())
 }
 
-/// Embeds what the current embedder may receive. An entry above its limit, or in a compartment it doesn't hold, keeps
-/// no vector, so it's found by exact values and words only, and nothing beyond the limit is ever sent.
-fn embed_all(client: &mut Client, compiled: &Compiled, checker: &Checker<'_>) -> Result<u64, Box<dyn Error>> {
-    let embedder = Embedder::for_store(client, &compiled.ontology.levels)?;
-    fit_columns(client, &embedder)?;
-    let name = text(&embedder.name());
+/// The entries of records and of the model's catalog that have no vector and that this embedder may receive, as
+/// `embed_missing` reads them. An entry above its limit, or in a compartment it doesn't hold, keeps no vector, so it's
+/// found by exact values and words only, and nothing beyond the limit is ever sent.
+fn waiting(embedder: &Embedder) -> [String; 2] {
     let mut within = embedder.highest_level().map(|limit| format!(" AND level <= {limit}")).unwrap_or_default();
     if let Some(held) = embedder.compartments() {
         let held: Vec<String> = held.iter().map(|c| text(c)).collect();
         within.push_str(&format!(" AND compartments <@ ARRAY[{}]::text[]", held.join(", ")));
     }
+    [
+        format!("SELECT concat_ws(' | ', text, about), object_type, object_id, part FROM sepia.search WHERE vectorised AND embedding IS NULL{within}"),
+        format!("SELECT text, version, name, '' FROM sepia.model_search WHERE embedding IS NULL{within}"),
+    ]
+}
+
+/// Whether records or the catalog have anything to embed: entries without a vector, or vectors another model made. Those
+/// all go at once, so any one of them says.
+pub(crate) fn behind(client: &mut Client, embedder: &Embedder) -> Result<bool, Box<dyn Error>> {
+    let made_with = client.query_opt("SELECT embedded_with FROM sepia.search WHERE embedding IS NOT NULL LIMIT 1", &[])?.and_then(|r| r.get::<_, Option<String>>(0));
+    if made_with.is_some_and(|by| by != embedder.name()) {
+        return Ok(true);
+    }
+    for select in waiting(embedder) {
+        if client.query_one(&format!("SELECT EXISTS ({select})"), &[])?.get(0) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+/// Embeds the entries of records and the catalog that the embedder may receive, up to about `most` of each.
+pub(crate) fn embed_entries(client: &mut Client, embedder: &Embedder, most: u64) -> Result<u64, Box<dyn Error>> {
+    let name = text(&embedder.name());
     // Any vector from another model is useless now, and one above the limit shouldn't stay at all.
     client.batch_execute(&format!(
         "UPDATE sepia.search SET embedding = NULL, embedded_with = NULL WHERE embedding IS NOT NULL AND embedded_with IS DISTINCT FROM {name};
          UPDATE sepia.model_search SET embedding = NULL, embedded_with = NULL WHERE embedding IS NOT NULL AND embedded_with IS DISTINCT FROM {name};"
     ))?;
-    let records = embed_missing(
-        client,
-        &embedder,
-        &format!("SELECT concat_ws(' | ', text, about), object_type, object_id, part FROM sepia.search WHERE vectorised AND embedding IS NULL{within}"),
-        "UPDATE sepia.search SET embedding = $1::text::vector, embedded_with = $2 WHERE object_type = $3 AND object_id = $4 AND part = $5",
-        u64::MAX,
-    )?;
-    let catalog = embed_missing(
-        client,
-        &embedder,
-        &format!("SELECT text, version, name, '' FROM sepia.model_search WHERE embedding IS NULL{within}"),
-        "UPDATE sepia.model_search SET embedding = $1::text::vector, embedded_with = $2 WHERE version = $3 AND name = $4 AND $5 = ''",
-        u64::MAX,
-    )?;
-    let passages = crate::passages::embed(client, compiled, checker, &embedder, u64::MAX)?;
-    Ok(records + catalog + passages)
+    let [records, catalog] = waiting(embedder);
+    let records = embed_missing(client, embedder, &records, "UPDATE sepia.search SET embedding = $1::text::vector, embedded_with = $2 WHERE object_type = $3 AND object_id = $4 AND part = $5", most)?;
+    let catalog = embed_missing(client, embedder, &catalog, "UPDATE sepia.model_search SET embedding = $1::text::vector, embedded_with = $2 WHERE version = $3 AND name = $4 AND $5 = ''", most)?;
+    Ok(records + catalog)
+}
+
+/// Embeds everything the current embedder may receive.
+fn embed_all(client: &mut Client, compiled: &Compiled, checker: &Checker<'_>) -> Result<u64, Box<dyn Error>> {
+    let embedder = Embedder::for_store(client, &compiled.ontology.levels)?;
+    fit_columns(client, &embedder)?;
+    Ok(embed_entries(client, &embedder, u64::MAX)? + crate::passages::embed(client, compiled, checker, &embedder, u64::MAX)?)
 }
 
 /// Brings the index up to date. If the model can't run, what can be found by words is still current, and

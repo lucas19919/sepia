@@ -1293,13 +1293,13 @@ fn handle(engine: &mut Engine<'_>, app: &App, mut request: Request, asking: &Ato
         (Method::Get, "/api/ai/endpoints") => {
             let listed = sepia_gateway::list(&mut engine.client).map(|all| {
                 // Only what someone choosing one needs, not which variable holds its key, nor which agents use it. One for
-                // search can't answer, so it's no choice.
+                // search or reranking can't answer, so it's no choice.
                 let jobs = |e: &Value| -> Vec<Value> { e["jobs"].as_array().into_iter().flatten().filter(|j| !j.as_str().unwrap_or_default().starts_with("agent:")).cloned().collect() };
                 let endpoints: Vec<Value> = all["endpoints"]
                     .as_array()
                     .into_iter()
                     .flatten()
-                    .filter(|e| e["search"] != true)
+                    .filter(|e| e["does"] == "chat")
                     .map(|e| json!({ "name": e["name"], "model": e["model"], "runs": e["runs"], "highest_level": e["highest_level"], "jobs": jobs(e) }))
                     .collect();
                 json!({ "endpoints": endpoints })

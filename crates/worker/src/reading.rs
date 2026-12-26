@@ -6,6 +6,7 @@
 //!   record's level and its type's compartments. Every read of it goes through the guard, which asks for the record as
 //!   it is then, so raising a folder hides what its files say at once.
 //! - **What's on record.** Each file read is on the audit log, by its record, and never what it says.
+//! - **A scan** has no text in it, so it's queued, and read after by the model for scans (`scans`).
 //! - **A file that goes.** Once a sync finds a file gone from the store, its text goes from Sepia. A value somebody read
 //!   from it keeps the passage it was read from (`sepia_search::passages::keep`).
 //! - **A file that can't be read** is tried again after 1, 5, 15 and 60 minutes, then daily, and again as soon as it
@@ -23,6 +24,7 @@ use sepia_ontology::Compiled;
 use sepia_ontology::check::Checker;
 use sepia_schema::{table, text};
 use sepia_search::passages::{Piece, keep};
+use sepia_search::scan;
 use serde_json::{Value, json};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
@@ -42,12 +44,17 @@ const A_BATCH: usize = 100;
 /// The most files `--once` reads.
 const MOST_ONCE: usize = 500;
 
-/// The ends of the names of files Sepia finds no text in, which aren't fetched: pictures, sound, film, archives,
-/// programs, drawings, and the office formats it doesn't read.
-const NOT_READ: [&str; 57] = [
-    "png", "jpg", "jpeg", "gif", "bmp", "tif", "tiff", "webp", "svg", "heic", "ico", "psd", "ai", "eps", "raw", "mp3", "wav", "flac", "ogg", "m4a", "aac", "mp4", "mov", "avi", "mkv", "webm", "wmv", "zip", "rar", "7z",
+/// The ends of the names of files Sepia finds no text in, which aren't fetched: sound, film, archives, programs,
+/// drawings, pictures that are never a page, and the office formats it doesn't read.
+const NOT_READ: [&str; 50] = [
+    "gif", "svg", "heic", "ico", "psd", "ai", "eps", "raw", "mp3", "wav", "flac", "ogg", "m4a", "aac", "mp4", "mov", "avi", "mkv", "webm", "wmv", "zip", "rar", "7z",
     "gz", "tar", "tgz", "bz2", "iso", "dmg", "exe", "dll", "msi", "apk", "jar", "bin", "dwg", "dxf", "step", "stp", "stl", "ttf", "otf", "woff", "woff2", "doc", "xls", "ppt", "odt", "ods", "odp",
 ];
+
+/// The ends of the names of pictures, which are read as scans, and not fetched while those aren't read.
+const PICTURES: [&str; 7] = ["png", "jpg", "jpeg", "tif", "tiff", "webp", "bmp"];
+/// What's said of a picture that wasn't fetched, so it is once scans are read.
+const PASSED: &str = "It's a picture, and Sepia isn't reading scans.";
 
 /// A file to read: its record, the source that lists it, and how reading it has gone so far.
 struct Due {
@@ -64,6 +71,8 @@ struct Due {
 /// What became of one file.
 enum Outcome {
     Read,
+    /// It's a scan, which `scans` reads next.
+    Scan,
     NoText(String),
     TooBig(String),
     Failed(String),
@@ -140,9 +149,16 @@ fn read_due(client: &mut Client, compiled: &Compiled, connectors: &Connectors, o
     if !wanted(client)? {
         return Ok((out, None));
     }
+    let scans = match sepia_search::scan::model(client) {
+        Ok(model) => model.is_some(),
+        Err(e) => {
+            eprintln!("sepia: which model reads scans couldn't be told, so pictures wait: {e}");
+            false
+        }
+    };
     let mut failing = 0;
     for (ty, source) in &types {
-        pass_over(client, ty, source)?;
+        pass_over(client, ty, source, scans)?;
         loop {
             let due = due(client, ty, source)?;
             if due.is_empty() {
@@ -152,7 +168,7 @@ fn read_due(client: &mut Client, compiled: &Compiled, connectors: &Connectors, o
                 if over() || out.len() >= most {
                     return Ok((out, None));
                 }
-                let state = match read(client, compiled, connectors, file)? {
+                let state = match read(client, compiled, connectors, file, scans)? {
                     Outcome::Refused => {
                         eprintln!("sepia: files in `{source}` weren't read, because it has no login or refused it. Sign in to it again in Build's Connect.");
                         return Ok((out, Some(STORE_AGAIN)));
@@ -181,7 +197,7 @@ fn state_of(outcome: &Outcome) -> &'static str {
         Outcome::Read => "read",
         Outcome::NoText(_) => "no_text",
         Outcome::TooBig(_) => "too_big",
-        Outcome::Failed(_) | Outcome::Refused => "waiting",
+        Outcome::Scan | Outcome::Failed(_) | Outcome::Refused => "waiting",
     }
 }
 
@@ -201,30 +217,40 @@ fn due(client: &mut Client, ty: &str, source: &str) -> Result<Vec<Due>, postgres
     Ok(rows.iter().map(|r| Due { ty: ty.to_string(), source: source.to_string(), id: r.get(0), seen: r.get(1), attempts: r.get(2), known: r.get(3) }).collect())
 }
 
-/// Marks the files whose kind has no text Sepia reads, without fetching them.
-fn pass_over(client: &mut Client, ty: &str, source: &str) -> Result<u64, postgres::Error> {
-    let kinds: Vec<&str> = NOT_READ.to_vec();
+/// Marks the files whose kind has no text Sepia reads, without fetching them, and pictures too while scans aren't read.
+/// Those are looked at again once they are.
+fn pass_over(client: &mut Client, ty: &str, source: &str, scans: bool) -> Result<(), postgres::Error> {
+    passed(client, ty, source, &NOT_READ, "Sepia doesn't read text from this kind of file.")?;
+    if scans {
+        client.execute("DELETE FROM sepia.file_reads WHERE object_type = $1 AND starts_with(object_id, $2) AND state = 'no_text' AND problem = $3", &[&ty, &format!("{source}:"), &PASSED])?;
+    } else {
+        passed(client, ty, source, &PICTURES, PASSED)?;
+    }
+    Ok(())
+}
+
+fn passed(client: &mut Client, ty: &str, source: &str, kinds: &[&str], why: &str) -> Result<u64, postgres::Error> {
     client.execute(
         &format!(
             "INSERT INTO sepia.file_reads (object_type, object_id, seen, state, problem)
-             SELECT $1, t._id, t._last_change, 'no_text', 'Sepia doesn''t read text from this kind of file.'
+             SELECT $1, t._id, t._last_change, 'no_text', $4
              FROM {} t LEFT JOIN sepia.file_reads r ON r.object_type = $1 AND r.object_id = t._id
              WHERE NOT t._source_missing AND starts_with(t._id, $2) AND lower(substring(t._id FROM '\\.([A-Za-z0-9]+)$')) = ANY($3) AND r.seen IS DISTINCT FROM t._last_change
              ON CONFLICT (object_type, object_id) DO UPDATE SET seen = EXCLUDED.seen, state = EXCLUDED.state, problem = EXCLUDED.problem, attempts = 0, next_attempt = NULL, at = now()",
             table(ty)
         ),
-        &[&ty, &format!("{source}:"), &kinds],
+        &[&ty, &format!("{source}:"), &kinds, &why],
     )
 }
 
 /// Fetches one file, keeps what it says, and says how it went, with a line on the audit log.
-fn read(client: &mut Client, compiled: &Compiled, connectors: &Connectors, file: &Due) -> Result<Outcome, postgres::Error> {
+fn read(client: &mut Client, compiled: &Compiled, connectors: &Connectors, file: &Due, scans: bool) -> Result<Outcome, postgres::Error> {
     let connector = crate::outbox::connector_of(compiled, &file.source);
     let path = &file.id[file.source.len() + 1..];
     let opened = crate::lake::open_in(connectors, &file.source, &connector, path, None);
     let mut txn = client.transaction()?;
     let outcome = match &opened {
-        Ok(answer) if answer["document"].is_object() => keep_text(&mut txn, compiled, file, answer)?,
+        Ok(answer) if answer["document"].is_object() => keep_text(&mut txn, compiled, file, answer, scans)?,
         Ok(answer) => Outcome::NoText(answer["no_text"].as_str().unwrap_or("its kind has none").to_string()),
         Err(problems) => {
             let first = problems.first();
@@ -237,8 +263,8 @@ fn read(client: &mut Client, compiled: &Compiled, connectors: &Connectors, file:
         }
     };
     let object = format!("{}/{}", file.ty, file.id);
-    // What the file said before is out of date once it's something Sepia can't read.
-    if matches!(outcome, Outcome::NoText(_) | Outcome::TooBig(_)) {
+    // What the file said before is out of date once it's something Sepia can't read, or hasn't yet.
+    if matches!(outcome, Outcome::NoText(_) | Outcome::TooBig(_) | Outcome::Scan) {
         keep(&mut txn, &document_of(&object), &[])?;
     }
     let (attempts, wait, problem) = match &outcome {
@@ -275,8 +301,9 @@ fn log(txn: &mut Transaction<'_>, compiled: &Compiled, object: &str, outcome: &s
     sepia_engine::audit::append(txn, &entry).map(|_| ())
 }
 
-/// Keeps what a file says as the document `open_file` keeps, at its record's level as it is now.
-fn keep_text(txn: &mut Transaction<'_>, compiled: &Compiled, file: &Due, answer: &Value) -> Result<Outcome, postgres::Error> {
+/// Keeps what a file says as the document `open_file` keeps, at its record's level as it is now, and queues its scanned
+/// pages to be read.
+fn keep_text(txn: &mut Transaction<'_>, compiled: &Compiled, file: &Due, answer: &Value, scans: bool) -> Result<Outcome, postgres::Error> {
     let (said, about) = (&answer["document"], &answer["file"]);
     let pieces: Vec<Piece> = said["chunks"].as_array().into_iter().flatten().enumerate().filter_map(|(n, c)| Piece::read(c, n)).collect();
     // Held until this is kept, so a sync can't raise the record between the two.
@@ -290,8 +317,9 @@ fn keep_text(txn: &mut Transaction<'_>, compiled: &Compiled, file: &Due, answer:
     let document = document_of(&object);
     let sha256 = said["sha256"].as_str().unwrap_or_default();
     let name = about["name"].as_str().unwrap_or(&file.id);
-    let same: bool = file.known
-        && !pieces.is_empty()
+    // What was read of its scans is more than the file says by itself, so it stays while the file is the same.
+    let was_read = scan::was_read(txn, &document, sha256)?;
+    let same: bool = (was_read || file.known && !pieces.is_empty())
         && txn
             .query_one("SELECT EXISTS (SELECT 1 FROM sepia.documents d WHERE d.id = $1 AND d.sha256 = $2 AND EXISTS (SELECT 1 FROM sepia.document_chunks c WHERE c.document_id = d.id))", &[&document, &sha256])?
             .get::<_, bool>(0);
@@ -323,7 +351,16 @@ fn keep_text(txn: &mut Transaction<'_>, compiled: &Compiled, file: &Due, answer:
     if !same {
         keep(txn, &document, &pieces)?;
     }
-    Ok(if pieces.is_empty() { Outcome::NoText("It has no text, as a scan hasn't.".to_string()) } else { Outcome::Read })
+    let waits = scan::note(txn, &document, said, None)?;
+    Ok(if same || !pieces.is_empty() {
+        Outcome::Read
+    } else if waits && scans {
+        Outcome::Scan
+    } else if waits {
+        Outcome::NoText("It's a scan, and Sepia isn't reading scans.".to_string())
+    } else {
+        Outcome::NoText("There are no words in it.".to_string())
+    })
 }
 
 /// Takes out what files that have gone from the store said. A document somebody quoted stays, without its text, so the
@@ -347,6 +384,7 @@ fn forget_gone(client: &mut Client, compiled: &Compiled, ty: &str) -> Result<Vec
         let mut txn = client.transaction()?;
         let document = document_of(&object);
         keep(&mut txn, &document, &[])?;
+        txn.execute("DELETE FROM sepia.scans WHERE document_id = $1", &[&document])?;
         txn.execute("DELETE FROM sepia.documents d WHERE d.id = $1 AND NOT EXISTS (SELECT 1 FROM sepia.run_quotes q WHERE q.document_id = d.id)", &[&document])?;
         mark(&mut txn, &file, "gone", 0, None, None)?;
         log(&mut txn, compiled, &object, "gone", std::slice::from_ref(&object))?;

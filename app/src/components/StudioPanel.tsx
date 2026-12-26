@@ -1,4 +1,4 @@
-// Fine-Tune Studio panel under Settings -> AI & Spend:
+// Fine-tuning, in Build's Studio:
 // Lets managers freeze clearance-checked datasets, register training servers, start and sync LoRA/DPO jobs,
 // inspect registered fine-tuned models with their eval scores, promote with optional clearance-tiered routing,
 // and roll back in one click.

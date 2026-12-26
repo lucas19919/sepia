@@ -143,7 +143,7 @@ export function NewAgentDialog({
     >
       <form className="ui-form" onSubmit={submit}>
         {!model && endpoints.data ? (
-          <p className="problem t-s">{t("Add an AI model in")} <Link href="/settings?tab=ai">{t("Settings → AI & Spend")}</Link> {t("first.")}</p>
+          <p className="problem t-s">{t("Add an AI model in")} <Link href="/build/studio">{t("Studio")}</Link> {t("first.")}</p>
         ) : null}
 
         <Field label={t("Name")}>

@@ -1,4 +1,4 @@
-// Model evaluations under Settings -> AI & Spend: lets a manager check any configured model endpoint against the live
+// Model evaluations, in Build's Studio: lets a manager check any configured model endpoint against the live
 // ontology's test questions, inspect case-by-case grounding and tool usage, and verify pass rates before agent use.
 
 import { useState } from "react";

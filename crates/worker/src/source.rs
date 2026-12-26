@@ -126,6 +126,32 @@ impl Connectors {
         answer(source, &stdout, "")
     }
 
+    /// Runs a step of the connectors that only touches files on this machine, and gives its answer, or nothing if it
+    /// couldn't run.
+    fn here(&self, args: &[&std::ffi::OsStr]) -> Option<Value> {
+        let (program, prefix) = self.python.split_first()?;
+        let mut command = Command::new(program);
+        command.args(prefix).args(["-m", "sepia_connectors"]).args(args).env("PYTHONPATH", &self.path);
+        let output = command.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).output().ok()?;
+        String::from_utf8_lossy(&output.stdout).lines().last().and_then(|l| serde_json::from_str(l).ok())
+    }
+
+    /// What a file on this machine says, as the document engine reads it, with what was read on its scanned pages where
+    /// `read` is a file that says so. `None` means the reader couldn't start.
+    pub fn extract(&self, file: &Path, read: Option<&Path>) -> Option<Value> {
+        let mut args = vec!["extract".as_ref(), "--path".as_ref(), file.as_os_str()];
+        if let Some(read) = read {
+            args.extend(["--read-pages".as_ref(), read.as_os_str()]);
+        }
+        self.here(&args)
+    }
+
+    /// Draws these pages of a file into a folder, and says which each is.
+    pub fn draw(&self, file: &Path, into: &Path, pages: &[i64]) -> Option<Value> {
+        let pages = pages.iter().map(i64::to_string).collect::<Vec<_>>().join(",");
+        self.here(&["pages".as_ref(), "--path".as_ref(), file.as_os_str(), "--out-dir".as_ref(), into.as_os_str(), "--pages".as_ref(), pages.as_ref()])
+    }
+
     /// Reads a mailbox's messages that changed: those past `since` (`validity:uid`, or the system's own place), or from
     /// the day `after` when there's no place to start from. It only reads: nothing in the mailbox changes.
     /// From each of `accounts` when a system reads several of a server's mailboxes, as the mail server Sepia runs does,

@@ -79,16 +79,18 @@ machine's cargo cache and downloads nothing, so it fails if the cache lacks one,
 
 ### Search by meaning
 
-Search goes by exact values and words until the local embedding model is there. This fetches it from Hugging Face into
-`data/models`, checks each file against its known hash, and puts it in the `data` volume:
+Search goes by exact values and words until the local models are there: one that finds passages by meaning, and one that
+puts the best of them first. A third reads [scans](#scans). This fetches all three from Hugging Face into `data/models`,
+about 300 MB, checks each file against its known hash, and puts them in the `data` volume:
 
 ```bash
 py -3 deploy/get_model.py
 docker compose cp data/models sepia:/sepia/data/
 ```
 
-Both images look for it in `/sepia/data/models`, and never download anything for it while they run. Once it has used
-the model, the outbox worker holds about 450 MB of memory.
+Both images look for them in `/sepia/data/models`, and never download anything for them while they run. Once it has used
+the search model, the outbox worker holds about 450 MB of memory. Without the second, search keeps its own order, and
+without the third, nothing in a scan is found.
 
 ### The showcases and the shakedown
 
@@ -274,7 +276,7 @@ set the variable instead, with `?sslmode=disable`.
 
 ### Keys and secrets
 
-Chat tokens, model keys and sign-in secrets are pasted once in Settings, checked with their own system, and sealed in
+Chat tokens and sign-in secrets are pasted once in Settings, and model keys in Studio, checked with their own system, and sealed in
 `sepia.sealed_keys` under `SEPIA_SECRETS_KEY` (ChaCha20-Poly1305, bound to what each key is for). A sealed key is never
 shown again, logged, put in an error or the audit log, or given to a model, and goes only to its own system's hosts. If
 `SEPIA_SECRETS_KEY` changes, what was sealed with the old one has to be given again.
@@ -338,7 +340,7 @@ again, and only the person who started a sign-in, still signed in to Sepia, can 
 |---|---|
 | `SEPIA_PUBLIC_URL` | The address people open Sepia at |
 | `SEPIA_PYTHON` | How Python is run for the connectors, `python` unless it's set |
-| `SEPIA_MODELS` | The folder that holds the local embedding model |
+| `SEPIA_MODELS` | The folder that holds the models Sepia runs itself |
 | `SEPIA_APPS` | The folder that holds the app packs, such as `samples/apps`. Unset, it's looked for above the program |
 | `SEPIA_FILES_ROOT` | The folder a Files or OpenSanctions source chosen in Connect has to be inside |
 | `SEPIA_FACTURX_XSD` | Factur-X's official schema, to check e-invoices against, if you have it |
@@ -357,18 +359,19 @@ again, and only the person who started a sign-in, still signed in to Sepia, can 
 
 ### AI models
 
-Models are added in Settings, AI & Spend, or from the command line. Each says the highest level it may receive, and the
+Every model is managed in Build's Studio, or from the command line: the ones that answer, draft and read PDFs, the ones
+for search, reranking and scans, and those Sepia runs itself, under This machine. A provider's model says the highest level it may receive, and the
 compartments, none until they're named. Nothing above that is ever sent to it.
 
 ```bash
 sepia-engine ai add MODEL_DIR ours --url https://... --model ... --runs external --highest-level internal --key-env SEPIA_KEY_OURS
-sepia-engine ai assign MODEL_DIR copilot ours      # a job is copilot, embeddings, modelling, or agent:ID
+sepia-engine ai assign MODEL_DIR copilot ours      # a job is copilot, modelling, documents, agents, agent:ID, embeddings, reranking or scans
+sepia-engine ai assign MODEL_DIR reranking local:bge-reranker-v2-m3   # one on this machine, or off
 sepia-engine ai test MODEL_DIR ours
 sepia-engine ai list
 ```
 
-Settings also sets a model for reading PDFs (`documents`) and one for agents without their own (`agents`). When an
-agent's model changes, any room it earned to act alone ends. Fine-tuning a model of your own needs a GPU server, which
+`documents` reads PDFs, and `agents` is for every agent without its own. When an agent's model changes, any room it earned to act alone ends. Fine-tuning a model of your own needs a GPU server, which
 [deploy/fine-tune-runner](../deploy/fine-tune-runner/README.md) describes.
 
 ## Sign-in and the directory
@@ -620,7 +623,8 @@ A sync lists the store. The outbox worker then reads what each new or changed fi
 itself isn't kept.
 
 - **What's read:** PDF, Word, PowerPoint, Excel, text, CSV, HTML and JSON, and Google Docs, Sheets and Slides. Hidden sheets are
-  left out. Scans, pictures, `.doc`, `.xls`, `.ppt` and LibreOffice's files have no text Sepia finds.
+  left out. `.doc`, `.xls`, `.ppt` and LibreOffice's files have no text Sepia finds. [Scans](#scans) are read on this
+  machine, once their model is there.
 - **When a file goes** from the store, its text goes from Sepia after the next sync. A value read from it keeps the
   passage it was read from, for whoever could read the file.
 - **When a file can't be read,** it's tried again after 1, 5, 15 and 60 minutes, then once a day.
@@ -649,8 +653,8 @@ action. A type a source fills can't be imported into, since its next sync would 
 
 A PDF is read on this machine first, then by the model set for `documents`, or for modelling when none is. **Its level
 is settled before any model is asked:** the higher of the list's type and the type its wording matches, raised by a mark
-of its own such as `Confidential` or `Vertraulich`. A file with an unclear mark, or a scan, is kept at all its dropper
-is cleared for. A model not cleared for that is sent nothing, not even the name.
+of its own such as `Confidential` or `Vertraulich`. A file with an unclear mark, or a scan, where a stamp may not have
+been read, is kept at all its dropper is cleared for. A model not cleared for that is sent nothing, not even the name.
 
 ## How rows become one record
 
@@ -820,18 +824,67 @@ beside them in Explore. After an update it goes through the documents already th
 
 A document kept by an earlier version is searched the same way, but stays cut as it was until its file is read again.
 
-The local model is `paraphrase-multilingual-MiniLM-L12-v2`, quantized, on this machine. A match by meaning has to be
-within a distance of 0.65, and a passage's within 0.8. It's a small model, and misses some short German nouns, such as
-`Reifen` for tires, and some questions asked in another language than the document's.
+When Ask, an agent or a tool searches, a second model then reads the first 10 passages against the question and puts the
+best first. What a person types in the search box keeps search's own order, so it stays quick.
 
-`crates/engine/tests/retrieval.rs` asks it 76 questions of 41 made-up documents and 8 emails, and fails if clearly
-fewer than now find their answer among the first five passages. Run it after changing the model, the cutting or the ranking:
-`sh scripts/test.sh quick retrieval::`.
+### The models for search
 
-Giving the `embeddings` job an endpoint in Settings uses that instead. **Record text, passages of documents and
-email, and search queries then go there,** up to the level and compartments it may receive. Anything above goes by exact
-values and words only. An endpoint can set `--closest`, because each model has its own scale, and `--dimensions`, because
-the index takes at most 2,000.
+Two jobs in Build's Studio, each with a model of its own:
+
+| Job | What does it until you choose | What else may |
+|---|---|---|
+| Search | `paraphrase-multilingual-MiniLM-L12-v2`, on this machine | One of your own, or a provider's embedding model |
+| Reranking | `mmarco-mMiniLMv2-L12-H384-v1`, on this machine, a third of a second on a laptop | `bge-reranker-v2-m3`, one of your own, a provider's, or off |
+
+The usual search model is small. It misses some short German nouns, such as `Reifen` for tires, and some questions asked
+in another language than the document's. `bge-reranker-v2-m3` puts more right answers first, but took over two seconds a
+search on a laptop's processor, so it's for a fast machine: `py -3 deploy/get_model.py bge-reranker-v2-m3`.
+
+**After another search model is chosen,** the outbox worker reads every record, document and email again with it. Until
+that's done, what isn't read yet is found by its words.
+
+**A model of your own** goes in a folder in `SEPIA_MODELS`, named as you want to see it, with `model.onnx`,
+`tokenizer.json`, `config.json`, `special_tokens_map.json` and `tokenizer_config.json`, and a `sepia.json` that says what
+it does: `{"does": "search", "question": "query: ", "passage": "passage: "}`, where `question` and `passage` are what the
+model expects before each, or `{"does": "rerank"}`.
+
+**A provider's model** is tried as it's added. For reranking, Cohere (`https://api.cohere.com/v1`), Voyage
+(`https://api.voyageai.com/v1`), Jina (`https://api.jina.ai/v1`), or a server of your own with vLLM or llama.cpp goes
+under Any other API. **Record text, passages of documents and email, and search queries then go to a search model, and the
+question and the passages it reads to a reranker,** up to the level and compartments each may receive. Anything above goes
+by exact values and words only, and keeps search's order. Neither is sent a question from someone cleared for more than it. A
+reranker that fails or takes over 10 seconds is left out of that search.
+
+How close a match by meaning has to be differs from model to model, so Sepia measures it as a model is added, with
+questions of its own. `--closest` sets it by hand, and `--dimensions` is for one whose vectors are longer than the index
+takes, 2,000.
+
+`crates/engine/tests/retrieval.rs` asks 76 questions of 41 made-up documents and 8 emails, and fails if clearly fewer than
+now find their answer among the first five passages, or first. Run it after changing a model, the cutting or the ranking:
+`sh scripts/test.sh quick retrieval::`. `SEPIA_TRY_SEARCH` and `SEPIA_TRY_RERANK` put the same questions to another model
+on this machine.
+
+### Scans
+
+A page that's only a picture is read on this machine: a scanned PDF or a photo in the file store, on a record or in an
+email, and a PDF dropped on a list. A file dropped on a list is read while its dropper waits, up to 20 pages or a
+minute. Everything else is read by the outbox worker, one file at a time, PDFs before pictures. The picture
+never leaves the machine. What it says is then searched like any file's text, at the file's own level.
+
+| Model | Read right, of 159 names, numbers and amounts on 15 test scans | A page, on a laptop |
+|---|---|---|
+| `PP-OCRv6-small`, used until you choose | 147 | 1.9 seconds |
+| `PP-OCRv6-medium`, from `py -3 deploy/get_model.py PP-OCRv6-medium` | 145 | 4.6 seconds |
+
+Choose one, or turn it off, under Scans in Build's Studio, or with `sepia-engine ai assign MODEL_DIR scans off`. A file
+already read isn't read again by the new one.
+
+- **What counts:** a PDF's page with hardly any text of its own that's mostly a picture, and a picture of at least 500 by
+  700 dots, so not a logo. The first 300 pages of a file are read.
+- **How well:** clean scans and phone photos came out almost without a mistake. On poor, coarse ones almost a quarter of
+  the values were wrong or missing. Sideways and upside-down pages are read.
+- **When a scan can't be read,** it's tried again after 1, 5, 15 and 60 minutes.
+- **On the audit log,** each is `read_scan` by `outbox`, with the document and the model, never what it says.
 
 ## The store
 
@@ -896,7 +949,9 @@ test fails with Playwright's "msedge is not found". `E2E_PORT` moves the samples
 - **Files:** the `files` connector reads no XML, `.xls` or hidden sheets, and reads each file whole into memory. SMB shares aren't read.
   SFTP signs in with a password, not a key.
 - **Mail:** what a rule moves out of the inbox isn't read. With Gmail and IMAP, neither is what was sent, nor a calendar.
-- **PDFs:** a scanned PDF or a picture is kept, but its text isn't read. A PDF makes one record, without its line items.
+- **PDFs:** a PDF makes one record, without its line items.
+- **Scans:** handwriting isn't read. Scans that came by email before scans were read aren't either, since their files
+  weren't kept. An unclear scan can be read wrongly, so check what matters against the scan itself.
 - **Signatures** are a typed name and an emailed code: a simple electronic signature, with no qualified certificate.
 - **Public pages** have no captcha, and their rate limits are kept in memory, so two servers keep theirs apart. An
   embedded board can be framed by any site.

@@ -20,6 +20,8 @@ use std::time::{Duration, Instant};
 const ATTEMPTS: u32 = 3;
 const TIMEOUT: Duration = Duration::from_secs(180);
 const TEST_TIMEOUT: Duration = Duration::from_secs(30);
+/// Somebody waits on a search, and what was found is there without this, so it's asked once and not waited on for long.
+const RERANK_TIMEOUT: Duration = Duration::from_secs(10);
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Endpoint {
@@ -215,7 +217,7 @@ pub fn set_trained_clearance<C: GenericClient>(
     Ok(())
 }
 
-/// Gives a job an endpoint: `copilot`, `embeddings`, `modelling`, `agents` for every agent without its own, or
+/// Gives a job an endpoint: `copilot`, `embeddings`, `reranking`, `modelling`, `agents` for every agent without its own, or
 /// `agent:ID`.
 pub fn assign<C: GenericClient>(client: &mut C, job: &str, endpoint: &str) -> Result<(), String> {
     let known = client.query_opt("SELECT 1 FROM sepia.ai_endpoints WHERE name = $1", &[&endpoint]).map_err(|e| e.to_string())?;
@@ -228,7 +230,7 @@ pub fn assign<C: GenericClient>(client: &mut C, job: &str, endpoint: &str) -> Re
     Ok(())
 }
 
-/// Takes a job back to its default: for embeddings, the built-in local model.
+/// Takes a job back to its default: for embeddings and reranking, a model on this machine.
 pub fn unassign<C: GenericClient>(client: &mut C, job: &str) -> Result<(), String> {
     client.execute("DELETE FROM sepia.ai_jobs WHERE job = $1", &[&job]).map_err(|e| e.to_string())?;
     Ok(())
@@ -298,7 +300,8 @@ pub fn for_job<C: GenericClient>(client: &mut C, levels: &[String], job: &str) -
 pub fn list<C: GenericClient>(client: &mut C) -> Result<Value, String> {
     let rows = client
         .query(
-            "SELECT e.name, e.url, e.model, e.runs, e.highest_level, e.key_env, COALESCE((SELECT array_agg(j.job ORDER BY j.job) FROM sepia.ai_jobs j WHERE j.endpoint = e.name), '{}'), e.compartments, e.trained_level, e.trained_compartments, e.dimensions IS NOT NULL
+            "SELECT e.name, e.url, e.model, e.runs, e.highest_level, e.key_env, COALESCE((SELECT array_agg(j.job ORDER BY j.job) FROM sepia.ai_jobs j WHERE j.endpoint = e.name), '{}'), e.compartments, e.trained_level, e.trained_compartments,
+                    COALESCE((SELECT s.value->>'does' FROM sepia.settings s WHERE s.key = 'model:' || e.name), CASE WHEN e.dimensions IS NOT NULL OR e.closest_distance IS NOT NULL THEN 'search' ELSE 'chat' END)
              FROM sepia.ai_endpoints e ORDER BY e.name",
             &[],
         )
@@ -310,7 +313,7 @@ pub fn list<C: GenericClient>(client: &mut C) -> Result<Value, String> {
             // A name Sepia may not read as a key counts as unset, and is never looked up.
             let key_is_set = key_env.as_deref().map(|name| keys::value(name).is_some() || keys::open_sealed(client, name, &model_use(&r.get::<_, String>(0), &r.get::<_, String>(1))).is_some());
             let key_allowed = key_env.as_deref().map(keys::may_read);
-            json!({ "name": r.get::<_, String>(0), "url": r.get::<_, String>(1), "model": r.get::<_, String>(2), "runs": r.get::<_, String>(3), "highest_level": r.get::<_, String>(4), "compartments": r.get::<_, Vec<String>>(7), "trained_level": r.get::<_, Option<String>>(8), "trained_compartments": r.get::<_, Vec<String>>(9), "key_env": key_env, "key_is_set": key_is_set, "key_allowed": key_allowed, "jobs": r.get::<_, Vec<String>>(6), "search": r.get::<_, bool>(10) })
+            json!({ "name": r.get::<_, String>(0), "url": r.get::<_, String>(1), "model": r.get::<_, String>(2), "runs": r.get::<_, String>(3), "highest_level": r.get::<_, String>(4), "compartments": r.get::<_, Vec<String>>(7), "trained_level": r.get::<_, Option<String>>(8), "trained_compartments": r.get::<_, Vec<String>>(9), "key_env": key_env, "key_is_set": key_is_set, "key_allowed": key_allowed, "jobs": r.get::<_, Vec<String>>(6), "does": r.get::<_, String>(10) })
         })
         .collect();
     Ok(json!({ "endpoints": endpoints }))
@@ -378,6 +381,11 @@ enum Said {
 }
 
 fn post(endpoint: &Endpoint, path: &str, body: &Value, items: i32, said: Said) -> (Result<Value, String>, Exchange) {
+    // A test is waited on by a person, so it gives up sooner.
+    post_within(endpoint, path, body, items, said, ATTEMPTS, if said == Said::Shown { TEST_TIMEOUT } else { TIMEOUT })
+}
+
+fn post_within(endpoint: &Endpoint, path: &str, body: &Value, items: i32, said: Said, attempts: u32, timeout: Duration) -> (Result<Value, String>, Exchange) {
     let text = body.to_string();
     let mut exchange = Exchange {
         endpoint: endpoint.name.clone(),
@@ -398,7 +406,7 @@ fn post(endpoint: &Endpoint, path: &str, body: &Value, items: i32, said: Said) -
                 Some(opened) => Some(opened.0.clone()),
                 None => {
                     exchange.outcome = "no_key".to_string();
-                    return (Err(format!("This model has no key, so nothing was sent. Paste its key in Settings, AI & Spend, or set {name} where Sepia runs.")), exchange);
+                    return (Err(format!("This model has no key, so nothing was sent. Paste its key in Studio, or set {name} where Sepia runs.")), exchange);
                 }
             },
             Err(why) => {
@@ -412,12 +420,10 @@ fn post(endpoint: &Endpoint, path: &str, body: &Value, items: i32, said: Said) -
         return (Err(why), exchange);
     }
     // No redirects: a reply from the endpoint can't send the request, or its key, somewhere `check_url` didn't look at.
-    // A test is waited on by a person, so it gives up sooner.
-    let timeout = if said == Said::Shown { TEST_TIMEOUT } else { TIMEOUT };
     let agent: ureq::Agent = ureq::Agent::config_builder().timeout_global(Some(timeout)).http_status_as_error(false).max_redirects(0).build().into();
     let url = format!("{}/{path}", endpoint.url);
     let mut last = String::new();
-    for attempt in 0..ATTEMPTS {
+    for attempt in 0..attempts {
         exchange.attempts = attempt as i32 + 1;
         let mut request = agent.post(&url).header("Content-Type", "application/json");
         if let Some(key) = &key {
@@ -450,7 +456,7 @@ fn post(endpoint: &Endpoint, path: &str, body: &Value, items: i32, said: Said) -
                 }
                 last = match said {
                     Said::Shown => format!("{status} {}", scrub(&reply, key.as_deref())),
-                    Said::StatusOnly => format!("status {status}. Test the endpoint in Settings to see what it says"),
+                    Said::StatusOnly => format!("status {status}. Paste its key again in Studio to see what it says"),
                 };
                 if said == Said::Shown {
                     exchange.said = last.clone();
@@ -563,6 +569,44 @@ fn embed_with(endpoint: &Endpoint, texts: &[String], said: Said) -> (Result<Vec<
     (Ok(found.into_iter().map(|(_, v)| v).collect()), exchange)
 }
 
+/// Asks how well each passage answers a question, in the order they were given, more for better. It speaks the one way of
+/// asking that Cohere, Jina, Voyage, vLLM and llama.cpp share: `POST /rerank` with a question and documents, and nothing
+/// that only some of them know. A failure says only the reply's status, as `chat` does.
+pub fn rerank(endpoint: &Endpoint, question: &str, passages: &[String]) -> (Result<Vec<f64>, String>, Exchange) {
+    rerank_with(endpoint, question, passages, Said::StatusOnly)
+}
+
+fn rerank_with(endpoint: &Endpoint, question: &str, passages: &[String], said: Said) -> (Result<Vec<f64>, String>, Exchange) {
+    let body = json!({ "model": endpoint.model, "query": question, "documents": passages });
+    let timeout = if said == Said::Shown { TEST_TIMEOUT } else { RERANK_TIMEOUT };
+    let (reply, mut exchange) = post_within(endpoint, "rerank", &body, passages.len() as i32, said, 1, timeout);
+    let value = match reply {
+        Ok(value) => value,
+        Err(why) => return (Err(why), exchange),
+    };
+    exchange.prompt_tokens = ["/usage/total_tokens", "/usage/prompt_tokens", "/meta/billed_units/input_tokens", "/meta/tokens/input_tokens"]
+        .iter()
+        .find_map(|at| value.pointer(at).and_then(Value::as_f64))
+        .map(|n| n as i32);
+    let found = value["results"].as_array().or(value["data"].as_array()).or(value.as_array());
+    let mut scores: Vec<Option<f64>> = vec![None; passages.len()];
+    for item in found.into_iter().flatten() {
+        let score = item["relevance_score"].as_f64().or(item["score"].as_f64()).filter(|s| s.is_finite());
+        if let (Some(index), Some(score)) = (item["index"].as_u64(), score)
+            && let Some(place) = scores.get_mut(index as usize)
+        {
+            *place = Some(score);
+        }
+    }
+    match scores.into_iter().collect::<Option<Vec<f64>>>() {
+        Some(scores) => (Ok(scores), exchange),
+        None => {
+            exchange.outcome = "bad_reply".to_string();
+            (Err("The reranking endpoint didn't give one score for each passage.".to_string()), exchange)
+        }
+    }
+}
+
 /// Puts a call on the record.
 pub fn log<C: GenericClient>(client: &mut C, purpose: &Purpose, exchange: &Exchange) -> Result<(), postgres::Error> {
     client.execute(
@@ -590,7 +634,8 @@ pub fn log<C: GenericClient>(client: &mut C, purpose: &Purpose, exchange: &Excha
     Ok(())
 }
 
-fn test_purpose() -> Purpose {
+/// What a test is on the record as.
+pub fn test_purpose() -> Purpose {
     Purpose { job: "test".to_string(), ..Purpose::default() }
 }
 
@@ -607,6 +652,20 @@ pub fn test_embed<C: GenericClient>(client: &mut C, endpoint: &Endpoint) -> Resu
     let (vectors, exchange) = embed_with(endpoint, &["ok".to_string()], Said::Shown);
     log(client, &test_purpose(), &exchange).map_err(|e| e.to_string())?;
     vectors.map(|v| v[0].len())
+}
+
+/// The same for a reranking endpoint: whether it puts the one of two passages that answers a question first.
+pub fn test_rerank<C: GenericClient>(client: &mut C, endpoint: &Endpoint) -> Result<(), String> {
+    let (order, exchange) = small_rerank(endpoint);
+    log(client, &test_purpose(), &exchange).map_err(|e| e.to_string())?;
+    order
+}
+
+fn small_rerank(endpoint: &Endpoint) -> (Result<(), String>, Exchange) {
+    let passages = ["The sky is blue.", "Two and two make four."].map(str::to_string);
+    let (scores, exchange) = rerank_with(endpoint, "How much is two and two?", &passages, Said::Shown);
+    let sorted = scores.and_then(|s| if s[1] > s[0] { Ok(()) } else { Err("It put the wrong one of two passages first, so it may not be a model for reranking.".to_string()) });
+    (sorted, exchange)
 }
 
 /// How a tiny request to a model went: how long it took, and if it failed, why in Sepia's words, the last status and
@@ -644,6 +703,18 @@ pub fn try_embed<C: GenericClient>(client: &mut C, endpoint: &Endpoint) -> Tried
     let _ = log(client, &test_purpose(), &exchange);
     let (vectors, mut tried) = tried(vectors, exchange);
     tried.length = vectors.map(|v| v[0].len());
+    tried
+}
+
+/// The same for a reranking model.
+pub fn try_rerank<C: GenericClient>(client: &mut C, endpoint: &Endpoint) -> Tried {
+    let (order, exchange) = small_rerank(endpoint);
+    let _ = log(client, &test_purpose(), &exchange);
+    let mut tried = tried(order, exchange).1;
+    // It answered, and it's what it answered that's wrong, which Sepia's own words say.
+    if tried.failed.is_some() && tried.outcome == "ok" {
+        tried.outcome = "refused".to_string();
+    }
     tried
 }
 

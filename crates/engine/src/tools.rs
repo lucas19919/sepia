@@ -678,7 +678,7 @@ impl<'a> Engine<'a> {
             return Ok((Vec::new(), true));
         }
         let Some(vector) = self.query_vector(call, embedder.as_ref(), query) else { return Ok((Vec::new(), false)) };
-        let closest = embedder.as_ref().map(Embedder::closest).unwrap_or(embed::LOCAL_CLOSEST);
+        let closest = embedder.as_ref().map(Embedder::closest).unwrap_or(embed::CLOSEST);
         let level = call.actor.clearance.level as i32;
         let held: Vec<String> = call.actor.clearance.compartments.iter().cloned().collect();
         let rows = self.rows(
@@ -720,7 +720,7 @@ impl<'a> Engine<'a> {
         if embedder.compartments().is_some_and(|held| call.actor.clearance.compartments.iter().any(|c| !held.contains(c))) {
             return None;
         }
-        let (vectors, exchange) = embedder.embed(&[query.to_string()]);
+        let (vectors, exchange) = embedder.ask(query);
         if let Some(exchange) = exchange {
             let purpose = Purpose { job: "embeddings".to_string(), actor_id: Some(call.actor.id.clone()), session_id: None, level_cap: Some(call.actor.clearance.level as i32) };
             call.model_calls.push((purpose, exchange));
@@ -777,7 +777,7 @@ impl<'a> Engine<'a> {
             return Ok((by_words, Vec::new(), true));
         }
         let Some(vector) = self.query_vector(call, embedder.as_ref(), query) else { return Ok((by_words, Vec::new(), false)) };
-        let closest = embedder.as_ref().map(Embedder::closest).unwrap_or(embed::LOCAL_CLOSEST);
+        let closest = embedder.as_ref().map(Embedder::closest).unwrap_or(embed::CLOSEST);
         let near = self.rows(
             &format!(
                 "SELECT s.object_type || '/' || s.object_id, s.embedding <=> $5::text::vector AS distance

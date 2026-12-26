@@ -1867,6 +1867,8 @@ a.ex-item:hover { background: var(--paper-2); text-decoration: none; }
 .setup-row.of-agents { padding-left: var(--s8); }
 .setup-row.of-agents .row-title { font-weight: 400; }
 .setup-rows .job-model { width: 260px; max-width: 100%; }
+.job-name { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); }
+.setup-rows .job-reads { flex: none; width: 96px; }
 .provider-models .setup-ceiling { margin-top: var(--s2); }
 .provider-models .row { padding-right: var(--s2); }
 .provider-add { margin-top: var(--s3); }

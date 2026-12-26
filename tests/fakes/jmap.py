@@ -27,7 +27,7 @@ What a test can do, on the same port:
 Several mailboxes, as the mail server Sepia runs has: the master user `sepia-master` with `master-test-secret`
 signs in to any address's own mailbox as `ADDRESS%sepia-master`, with that address as its account and identity.
 `/_receive` with `account: ADDRESS` puts a message in that mailbox, `cc` (addresses, separated by commas) adds a Cc
-header, `html` adds an HTML part beside its text, and `attachments: [{name, type, text}]` attaches files to it. `GET /jmap/eventsource/` streams `state` events as
+header, `html` adds an HTML part beside its text, and `attachments: [{name, type, text}]` attaches files to it, or `base64` in place of `text`. `GET /jmap/eventsource/` streams `state` events as
 the signed-in mailbox's mail changes, for at most ten seconds.
 
 Sending: `/_sent` also gives each message's `cc`, the Cc it was made with, `bcc`, the envelope's recipients that are in
@@ -138,7 +138,8 @@ def keep(sender: str, to: list, subject: str, text: str, message_id: str, in_rep
         message.add_alternative(html, subtype="html")
     for part in attached or []:
         maintype, _, subtype = (part.get("type") or "text/plain").partition("/")
-        message.add_attachment(part.get("text", "").encode(), maintype=maintype, subtype=subtype or "plain", filename=part.get("name") or "file.txt")
+        data = base64.b64decode(part["base64"]) if "base64" in part else part.get("text", "").encode()
+        message.add_attachment(data, maintype=maintype, subtype=subtype or "plain", filename=part.get("name") or "file.txt")
     raw = bytes(message)
     email_id = f"e{STATE.next_id}"
     STATE.next_id += 1

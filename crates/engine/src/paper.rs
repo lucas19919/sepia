@@ -453,8 +453,15 @@ pub struct Mark {
     /// The highest of the model's levels it names, or names in German.
     pub level: Option<usize>,
     /// It may be marked with something that isn't clearly one of those levels: a word such as `Secret` or `Streng
-    /// vertraulich`, or anything at all on a scan, which has no text to read here.
+    /// vertraulich`, or anything at all on a scan, where a stamp may not have been read.
     pub unclear: bool,
+}
+
+impl Mark {
+    /// The same mark, on a document some of whose pages are scans, if they are.
+    pub fn on_a_scan(self, scanned: bool) -> Self {
+        Mark { unclear: self.unclear || scanned, ..self }
+    }
 }
 
 /// How a document marks itself, in a short line of its own such as `Confidential`, `Classification: Restricted` or

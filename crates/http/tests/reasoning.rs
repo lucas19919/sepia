@@ -2868,6 +2868,138 @@ fn a_failing_embedding_endpoint_leaves_search_working_by_words() {
     assert!(found["results"].to_string().contains("Supplier/S1"), "{found}");
 }
 
+/// Three documents about one thing, found by the same words. `Supplier/S2` is raised above internal, and so is what's on it.
+fn three_documents(f: &Fixture, e: &mut Engine<'_>, by: &Actor) {
+    for (id, on, text) in [
+        ("offer", "Supplier/S1", "Pallets: we offer forty pallets by Friday, pallets and more pallets."),
+        ("terms", "Supplier/S1", "Whoever loses pallets pays nine euros each."),
+        ("warning", "Supplier/S2", "They sold our pallets twice."),
+    ] {
+        let kept = e.call(by, "ingest_document", &json!({ "id": id, "source": "files", "filename": id, "level": "internal", "compartments": ["procurement"], "links": [{ "object": on }], "chunks": [{ "text": text }] }));
+        assert!(kept.get("error").is_none(), "{kept}");
+    }
+    sepia_search::local::assign(&mut f.client(), "reranking", "off").unwrap();
+}
+
+fn passages_of(found: &Value) -> Vec<&str> {
+    found["passages"].as_array().into_iter().flatten().map(|p| p["document_id"].as_str().unwrap()).collect()
+}
+
+#[test]
+fn guard_a_reranking_endpoint_gets_only_what_it_and_the_asker_may_read() {
+    let f = Fixture::new();
+    let mut e = f.engine();
+    let (buyer, senior) = (f.actor(&mut e, "buyer", "agent", "internal", &["procurement"]), f.actor(&mut e, "senior", "agent", "confidential", &["procurement", "finance"]));
+    three_documents(&f, &mut e, &senior);
+    let ask = json!({ "query": "pallets" });
+    assert_eq!(passages_of(&e.call(&buyer, "search", &ask)), ["offer", "terms"], "off, search's own order stays");
+    assert_eq!(f.sent()["reranked"], json!([]));
+
+    f.add_endpoint("ranker", "internal");
+    sepia_search::local::assign(&mut f.client(), "reranking", "ranker").unwrap();
+    f.settings(json!({ "first": "nine euros" }));
+    for tool in ["search", "search_documents"] {
+        let found = e.call(&buyer, tool, &ask);
+        let first = &found[if tool == "search" { "passages" } else { "hits" }][0];
+        assert_eq!(first["document_id"], "terms", "{found}");
+    }
+    // It was sent the question and what the buyer may read, and it's on the record who asked.
+    let sent = f.sent()["reranked"].to_string();
+    assert!(sent.contains("nine euros") && !sent.contains("sold our pallets"), "{sent}");
+    assert_eq!(f.count("SELECT count(*) FROM sepia.model_calls WHERE job = 'reranking' AND endpoint = 'ranker' AND actor_id = 'buyer' AND items = 2"), 2);
+
+    // What someone cleared for more types and may read doesn't go to it, and they find it all the same.
+    let before = f.sent()["reranked"].as_array().unwrap().len();
+    let found = e.call(&senior, "search", &ask);
+    assert!(passages_of(&found).contains(&"warning"), "{found}");
+    // Nor does what's typed in Search from anywhere.
+    e.call(&buyer, "find", &json!({ "text": "pallets" }));
+    assert_eq!(f.sent()["reranked"].as_array().unwrap().len(), before);
+
+    // One trained on what the buyer may not read doesn't answer them.
+    let known = &f.compiled.ontology;
+    sepia_gateway::set_trained_clearance(&mut f.client(), &known.levels, &known.compartments, "ranker", Some("internal"), &["finance".to_string()]).unwrap();
+    assert_eq!(passages_of(&e.call(&buyer, "search", &ask)), ["offer", "terms"]);
+    assert_eq!(f.sent()["reranked"].as_array().unwrap().len(), before);
+}
+
+#[test]
+fn search_goes_on_when_the_reranking_endpoint_fails() {
+    let f = Fixture::new();
+    let mut e = f.engine();
+    let senior = f.actor(&mut e, "senior", "agent", "confidential", &["procurement", "finance"]);
+    three_documents(&f, &mut e, &senior);
+    let as_found = e.call(&senior, "search", &json!({ "query": "pallets" }));
+    f.add_endpoint("ranker", "restricted");
+    sepia_search::local::assign(&mut f.client(), "reranking", "ranker").unwrap();
+    f.settings(json!({ "fail_with": 500 }));
+    let found = e.call(&senior, "search", &json!({ "query": "pallets" }));
+    assert_eq!(passages_of(&found), passages_of(&as_found), "{found}");
+    // It was asked once, because somebody is waiting.
+    assert_eq!(f.count("SELECT count(*) FROM sepia.model_calls WHERE job = 'reranking' AND attempts = 1 AND outcome <> 'ok'"), 1);
+}
+
+#[test]
+fn the_models_for_search_are_chosen_where_every_other_one_is() {
+    let f = Fixture::new();
+    let mut e = f.engine();
+    let rosa = f.actor(&mut e, "rosa", "person", "restricted", &["procurement", "finance"]);
+    let dana = f.person(&mut e, "dana");
+    let mut change = |by: &Actor, body: Value| sepia_engine::settings::change(&mut e, by, &body);
+    assert_eq!(change(&dana, json!({ "do": "assign", "job": "reranking", "id": "off" }))["error"], "not_a_manager");
+    for (job, model, why) in [
+        ("embeddings", "off", "Only reranking and reading scans can be off."),
+        ("copilot", "local:bge-reranker-v2-m3", "Only search, reranking and reading scans use a model Sepia runs itself, or none."),
+        ("scans", "local:bge-reranker-v2-m3", "There's no model called `bge-reranker-v2-m3` on this machine that does this."),
+        ("reranking", "local:nobodys", "There's no model called `nobodys` on this machine that does this."),
+        ("embeddings", "local:mmarco-mMiniLMv2-L12-H384-v1", "There's no model called `mmarco-mMiniLMv2-L12-H384-v1` on this machine that does this."),
+    ] {
+        let refused = change(&rosa, json!({ "do": "assign", "job": job, "id": model }));
+        assert_eq!(refused["message"], why, "{refused}");
+    }
+    assert_eq!(change(&rosa, json!({ "do": "set_reads", "reads": 500 }))["message"], "A reranker reads from 2 to 50 passages for a search.");
+    assert_eq!(change(&rosa, json!({ "do": "set_reads", "reads": 20 }))["reads"], 20);
+    // An endpoint that has the job comes first, and choosing none takes it from it.
+    f.add_endpoint("ranker", "internal");
+    let of = |job: &str| f.one(&format!("SELECT endpoint FROM sepia.ai_jobs WHERE job = '{job}'"));
+    assert_eq!(change(&rosa, json!({ "do": "assign", "job": "reranking", "id": "ranker" }))["endpoint"], "ranker");
+    assert_eq!(of("reranking").as_deref(), Some("ranker"));
+    assert_eq!(change(&rosa, json!({ "do": "assign", "job": "reranking", "id": "off" }))["endpoint"], "off");
+    assert_eq!(of("reranking"), None);
+    // Scans are read on this machine or not at all, never by an endpoint.
+    assert!(change(&rosa, json!({ "do": "assign", "job": "scans", "id": "ranker" }))["error"].is_string());
+    assert_eq!(of("scans"), None);
+    assert_eq!(change(&dana, json!({ "do": "assign", "job": "scans", "id": "off" }))["error"], "not_a_manager");
+    assert_eq!(change(&rosa, json!({ "do": "assign", "job": "scans", "id": "off" }))["endpoint"], "off");
+    let scans = sepia_engine::setups::read(&mut e, &rosa)["local"]["scans"].clone();
+    assert_eq!((&scans["model"], &scans["chosen"]), (&Value::Null, &json!(true)), "{scans}");
+    let chosen = sepia_engine::setups::read(&mut e, &rosa)["local"].clone();
+    assert_eq!((&chosen["reranking"]["model"], &chosen["reranking"]["chosen"], &chosen["reads"]), (&Value::Null, &json!(true), &json!(20)), "{chosen}");
+    sepia_engine::settings::change(&mut e, &rosa, &json!({ "do": "unassign", "job": "reranking" }));
+    let chosen = sepia_engine::setups::read(&mut e, &rosa)["local"].clone();
+    assert_eq!((&chosen["reranking"]["chosen"], &chosen["embeddings"]["model"]), (&json!(false), &json!("paraphrase-multilingual-MiniLM-L12-v2")), "{chosen}");
+}
+
+/// Another model for search makes every vector anew, and the outbox worker sees to it without a sync.
+#[test]
+fn another_model_for_search_is_worked_through_without_a_sync() {
+    let f = Fixture::new();
+    let mut e = f.engine();
+    let senior = f.actor(&mut e, "senior", "agent", "confidential", &["procurement", "finance"]);
+    three_documents(&f, &mut e, &senior);
+    compiled_index(&f);
+    let made_by = |name: &str| f.count(&format!("SELECT (SELECT count(*) FROM sepia.search WHERE embedded_with = '{name}') + (SELECT count(*) FROM sepia.document_chunks WHERE embedded_with = '{name}')"));
+    let (own, all) = ("paraphrase-multilingual-MiniLM-L12-v2", made_by("paraphrase-multilingual-MiniLM-L12-v2"));
+    assert!(all > 3);
+    f.add_endpoint("embedder", "restricted");
+    sepia_search::local::assign(&mut f.client(), "embeddings", "embedder").unwrap();
+    let checker = sepia_ontology::check::Checker::new(&f.compiled.ontology, f.compiled.bindings.as_ref(), &f.compiled.profiles);
+    checker.run();
+    assert!(sepia_search::passages::catch_up(&mut f.client(), &f.compiled, &checker).unwrap() >= all as u64);
+    assert_eq!((made_by(own), made_by("embedder/fake-model")), (0, all));
+    assert_eq!(sepia_search::passages::catch_up(&mut f.client(), &f.compiled, &checker).unwrap(), 0, "nothing is left to do");
+}
+
 // The manager
 
 #[test]

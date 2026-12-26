@@ -3,7 +3,8 @@
 //!
 //! Nothing here knows a business. A file goes on any record the person may read, and becomes a document of the document
 //! engine (`documents`), linked to that record and kept at the record's level and its type's compartments, whoever put
-//! it there. Its text, where Sepia can read some, is searched and cited like any document's, always marked untrusted.
+//! it there. Its text, where Sepia can read some, is searched and cited like any document's, always marked untrusted. A
+//! scan is read just after, by the outbox worker.
 //! Its bytes are kept in Sepia's store (`sepia.attachment_files`), and given back only by `attachment_file`, to someone
 //! who may read the document and every record it's linked to, now: a record raised since hides its files at once. A
 //! file someone may not read looks the same as one that isn't there, in a listing, a count and an error.
@@ -164,9 +165,9 @@ impl<'a> Engine<'a> {
         // One document per record and file, so a file on two records of different levels is two documents, each at its
         // own record's level.
         let doc_id = format!("{ATTACHED}{}", &format!("{:x}", Sha256::digest(format!("{object}\n{sha}").as_bytes()))[..24]);
-        let read = self.read_text(&bytes, &name, &kind);
-        let (chunks, page_count, no_text) = match &read {
-            Ok(document) => (document["chunks"].clone(), document["page_count"].as_i64().unwrap_or(1), None),
+        let read = self.read_text(&bytes, &name, &kind, 0);
+        let (chunks, page_count, mut no_text) = match &read {
+            Ok(document) => (self.with_scans(&doc_id, document)?, document["page_count"].as_i64().unwrap_or(1), None),
             Err(why) => (json!([]), 1, Some(why.clone())),
         };
         let kept = self.keep_document(
@@ -191,6 +192,11 @@ impl<'a> Engine<'a> {
             "INSERT INTO sepia.attachment_files (document_id, bytes) VALUES ($1, $2) ON CONFLICT (document_id) DO UPDATE SET bytes = EXCLUDED.bytes",
             &[&doc_id, &bytes],
         )?;
+        if let Ok(document) = &read {
+            let empty = chunks.as_array().is_none_or(Vec::is_empty);
+            let stands = self.queue_scans(&doc_id, document, empty)?;
+            no_text = stands.filter(|_| empty).map(str::to_string);
+        }
         let filing = self.file_to_drive(call, &doc_id, ty, &id, &name)?;
         call.records.push(object.clone());
         Ok(json!({
@@ -208,15 +214,42 @@ impl<'a> Engine<'a> {
         }))
     }
 
+    /// Queues a document's scanned pages for the outbox worker, and says how reading them stands: that some wait, or that
+    /// they were read and the document is still `empty`.
+    pub(super) fn queue_scans(&mut self, doc_id: &str, document: &Value, empty: bool) -> Result<Option<&'static str>, Refusal> {
+        use sepia_search::scan;
+        if scan::note(&mut self.client, doc_id, document, None)? {
+            // Which model reads scans is a setting, so not knowing it is said as off.
+            let read = scan::model(&mut self.client).ok().flatten().is_some();
+            return Ok(Some(if read { "Its scanned pages are read in the background. Look again in a minute." } else { "Its pages are scans, and Sepia isn't reading scans." }));
+        }
+        let scanned = document["scans"].as_array().is_some_and(|s| !s.is_empty());
+        Ok((scanned && empty).then_some("It's a scan, and Sepia couldn't read any words on it."))
+    }
+
+    /// The passages to keep of a document read from its file again: the ones it has, where its scans have been read since
+    /// and the file is the same, because the file by itself says less.
+    pub(super) fn with_scans(&mut self, doc_id: &str, document: &Value) -> Result<Value, Refusal> {
+        if !sepia_search::scan::was_read(&mut self.client, doc_id, document["sha256"].as_str().unwrap_or_default())? {
+            return Ok(document.get("chunks").cloned().unwrap_or_else(|| json!([])));
+        }
+        let rows = self.rows("SELECT chunk_index, page, char_start, char_end, text, section FROM sepia.document_chunks WHERE document_id = $1 ORDER BY chunk_index", &[&doc_id])?;
+        Ok(rows
+            .iter()
+            .map(|r| json!({ "chunk_index": r.get::<_, i32>(0), "page": r.get::<_, i32>(1), "char_start": r.get::<_, i32>(2), "char_end": r.get::<_, i32>(3), "text": r.get::<_, String>(4), "section": r.get::<_, Option<String>>(5) }))
+            .collect())
+    }
+
     /// What a file says, as the document engine reads it: through the worker, which reads PDFs and more, or for plain
-    /// text without it. `Err` says why there's no text, in Sepia's words.
-    pub(super) fn read_text(&self, bytes: &[u8], name: &str, kind: &str) -> Result<Value, String> {
+    /// text without it. At most `scans` of its scanned pages are read now. `Err` says why there's no text, in Sepia's
+    /// words.
+    pub(super) fn read_text(&self, bytes: &[u8], name: &str, kind: &str, scans: usize) -> Result<Value, String> {
         if let Some(worker) = self.worker.clone() {
             let ext = name.rsplit_once('.').map(|(_, e)| e.chars().filter(char::is_ascii_alphanumeric).take(8).collect::<String>()).unwrap_or_default();
             let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
             let file = std::env::temp_dir().join(format!("sepia-attach-{}-{stamp}.{}", std::process::id(), if ext.is_empty() { "bin" } else { &ext }));
             if std::fs::write(&file, bytes).is_ok() {
-                let said = worker.extract_file(&file);
+                let said = worker.extract_file(&file, scans);
                 let _ = std::fs::remove_file(&file);
                 if said["ok"] == true && said["document"].is_object() {
                     return Ok(said["document"].clone());

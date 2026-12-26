@@ -1,11 +1,11 @@
 // Settings. Me is everyone's own: where their notices go, and their accounts on the channels the firm set up. Someone
-// who may manage also has Firm (the firm's profile its documents show), Access (sign-in, the directory, people, roles and teams), Routing, AI & Spend, and Channels. Each chat,
-// model and sign-in is set up from its tile's sheet (`components/Setups.tsx`), with its keys pasted once and sealed. Every change is on the record. A role decides which spaces a person's rail shows, and nothing
+// who may manage also has Firm (the firm's profile its documents show), Access (sign-in, the directory, people, roles and teams), Routing, Spend, and Channels. Each chat
+// and sign-in is set up from its tile's sheet (`components/Setups.tsx`), with its keys pasted once and sealed. Every change is on the record. A role decides which spaces a person's rail shows, and nothing
 // they may read: the guard decides that from their clearance alone.
 
 import { ColumnTop, useColumnFolded } from "../components/ColumnFold";
 import { useEffect, useId, useState, type FormEvent, type ReactNode } from "react";
-import { IconAdjustmentsHorizontal, IconBuilding, IconMessage, IconPlus, IconRoute, IconShieldLock, IconSparkles, IconTrash, IconUser } from "@tabler/icons-react";
+import { IconBuilding, IconCoins, IconMessage, IconPlus, IconRoute, IconShieldLock, IconTrash, IconUser } from "@tabler/icons-react";
 import { agents, settings, setups, type Me } from "../api";
 import { describe, useLoad } from "../load";
 import { Link, replace, useSearch } from "../router";
@@ -18,9 +18,8 @@ import { YourAI } from "../components/YourAI";
 import { YourMail } from "../components/YourMail";
 import { LanguageSetting } from "../components/LanguageSetting";
 import { NameSetting } from "../components/NameSetting";
-import { ProvidersBoard } from "../components/Providers";
 import { AuditBoard, ChannelsBoard, SignInBoard, setupFromAddress } from "../components/Setups";
-import type { SetupsRead } from "../components/SetupSpecs";
+import { pathFor, type SetupsRead } from "../components/SetupSpecs";
 import { DirectoryView } from "../components/Directory";
 import { SpendSettings, type SpendRead } from "../components/SpendSettings";
 import { FirmProfile, type Firm } from "../components/FirmProfile";
@@ -34,7 +33,7 @@ type SignInSetup = { name: string; issuer: string; client_id: string; claim: str
 type Route = { rule: string; meaning: string; severity?: string | null; owner_kind?: string | null; owner?: string | null; due_days?: number | null };
 type Read = { levels: string[]; compartments: string[]; accounts: Account[]; teams: Team[]; endpoints: Endpoint[]; jobs: { job: string; endpoint: string }[]; sign_in?: SignInSetup | null; external_ids?: Record<string, string>; routing?: Route[]; spend?: SpendRead; roles?: Role[]; firm?: Firm };
 
-type SettingsTab = "me" | "firm" | "channels" | "ai" | "access" | "routing";
+type SettingsTab = "me" | "firm" | "channels" | "spend" | "access" | "routing";
 type ListedAgent = {
   id: string;
   enabled: boolean;
@@ -363,7 +362,7 @@ const SETTINGS_TITLE: Record<SettingsTab, string> = {
   me: k("Me"),
   firm: k("Firm"),
   channels: k("Channels"),
-  ai: k("AI & Spend"),
+  spend: k("Spend"),
   access: k("Access"),
   routing: k("Routing"),
 };
@@ -381,7 +380,7 @@ function SettingsNav({ at }: { at: SettingsTab }) {
       {item("/settings", "me", t("Me"), <IconUser size={16} aria-hidden="true" />)}
       {item("/settings?tab=firm", "firm", t("Firm"), <IconBuilding size={16} aria-hidden="true" />)}
       {item("/settings?tab=channels", "channels", t("Channels"), <IconMessage size={16} aria-hidden="true" />)}
-      {item("/settings?tab=ai", "ai", t("AI & Spend"), <IconSparkles size={16} aria-hidden="true" />)}
+      {item("/settings?tab=spend", "spend", t("Spend"), <IconCoins size={16} aria-hidden="true" />)}
       {item("/settings?tab=access", "access", t("Access"), <IconShieldLock size={16} aria-hidden="true" />)}
       {item("/settings?tab=routing", "routing", t("Routing"), <IconRoute size={16} aria-hidden="true" />)}
     </nav>
@@ -392,8 +391,7 @@ function SettingsNav({ at }: { at: SettingsTab }) {
  * Channels' name before, and links to it still open Channels. */
 function tabOf(raw: string | null, manager: boolean): SettingsTab {
   if (!manager) return "me";
-  if (raw === "access" || raw === "routing" || raw === "ai" || raw === "firm") return raw;
-  if (raw === "spend") return "ai";
+  if (raw === "access" || raw === "routing" || raw === "spend" || raw === "firm") return raw;
   if (raw === "channels" || raw === "integrations") return "channels";
   return "me";
 }
@@ -448,7 +446,6 @@ function ManagerShell({ tab, me, open, onSignedOut, onSignOut, onMeChanged }: {
   const agentsRead = useLoad<{ agents: ListedAgent[] }>({ key: "agents list", load: () => agents.list().catch(() => ({ agents: [] })) }, []);
   const toast = useToast();
   const [problem, setProblem] = useState<string>();
-  const [spendOpen, setSpendOpen] = useState(false);
   const [accessView, setAccessView] = useState<AccessView>(() => accessViewOf(open) ?? "people");
 
   // Form states for header dialogs on Access pills
@@ -496,13 +493,6 @@ function ManagerShell({ tab, me, open, onSignedOut, onSignOut, onMeChanged }: {
   let headerActions: ReactNode;
   if (tab === "me") {
     headerActions = <SignOut me={me} onSignOut={onSignOut} />;
-  } else if (tab === "ai" && r?.spend) {
-    headerActions = (
-      <Button variant="ghost" size="s" onClick={() => setSpendOpen(true)}>
-        <IconAdjustmentsHorizontal size={15} aria-hidden="true" />
-        {t("Spend & cap")}
-      </Button>
-    );
   } else if (tab === "access" && r) {
     if (accessView === "people") {
       const add = () => attempt({ do: "add_person", id: person.id.trim(), name: person.name.trim(), level: person.level || r.levels[0], compartments: [], password: person.password }, t("Added {name}.", { name: person.name.trim() || person.id.trim() }));
@@ -619,10 +609,7 @@ function ManagerShell({ tab, me, open, onSignedOut, onSignOut, onMeChanged }: {
     body = (
       <>
         {problem ? <p className="problem mb-4" role="alert">{problem}</p> : null}
-        <ProvidersBoard open={open} data={s} agents={agentsRead.data?.agents} reload={setupsRead.reload} onChanged={() => { settingsRead.reload(); agentsRead.reload(); }} onSignedOut={onSignedOut} />
-        <Dialog open={spendOpen} onOpenChange={setSpendOpen} wide title={t("Model spend & cap")}>
-          <SpendSettings bare spend={r.spend} endpoints={r.endpoints.map((e) => e.name)} activeAgents={agentsRead.data?.agents} onChange={change} />
-        </Dialog>
+        <SpendSettings bare spend={r.spend} endpoints={r.endpoints.map((e) => e.name)} activeAgents={agentsRead.data?.agents} onChange={change} />
       </>
     );
   }
@@ -641,11 +628,14 @@ export function Settings({ me, onSignedOut, onSignOut, onMeChanged }: { me: Me; 
   const manager = Boolean(me.may_manage);
   const rawTab = search.get("tab");
   const connectTile = search.get("connect") ?? undefined;
+  const setup = search.get("setup") ?? undefined;
   useEffect(() => {
     if (manager && rawTab === "sources") {
       replace(connectTile ? `/build/data?connect=${encodeURIComponent(connectTile)}` : "/build/data");
     }
-  }, [manager, rawTab, connectTile]);
+    // Models are in Build's Studio, and older links to them still open there.
+    if (manager && rawTab === "ai") replace(pathFor("ai", setup));
+  }, [manager, rawTab, connectTile, setup]);
   const tab = tabOf(rawTab, manager);
   const folded = useColumnFolded();
   // A setup's sheet opens from the address: `setup`, or `channel` and the hash older links to Integrations carried.

@@ -29,7 +29,7 @@ function CeilingChoice({ label, value, onChange, levels, compartments }: { label
   );
 }
 
-function CopyField({ value, label }: { value: string; label: string }) {
+export function CopyField({ value, label }: { value: string; label: string }) {
   const toast = useToast();
   return (
     <>
@@ -118,6 +118,7 @@ export function SetupSheet({ spec, read, onChanged, onSignedOut }: { spec: Spec;
   const [ceiling, setCeiling] = useState<Ceiling>({ level: read.levels[0] ?? "", compartments: [] });
   const [places, setPlaces] = useState<Set<string>>(new Set());
   const [model, setModel] = useState("");
+  const [does, setDoes] = useState<string>();
   const [digest, setDigest] = useState("7");
   const [approve, setApprove] = useState(false);
   const [finished, setFinished] = useState<string>();
@@ -139,6 +140,8 @@ export function SetupSheet({ spec, read, onChanged, onSignedOut }: { spec: Spec;
       setBusy(false);
     }
   };
+  // What a model does is told by its name, and can be put right where the provider isn't one Sepia knows.
+  const guessed = checked?.rerankers?.includes(model) || /rerank/i.test(model) ? "rerank" : checked?.vectors?.includes(model) || /embed/i.test(model) ? "search" : "chat";
   const fields = () => ({ ...values, ...(address ? { address: address.address } : {}) });
 
   // Teams reaches Sepia at its own address: when this page is on https away from this machine, that's checked at once.
@@ -161,7 +164,7 @@ export function SetupSheet({ spec, read, onChanged, onSignedOut }: { spec: Spec;
     if (result) setAddress(result as { line: string; address: string });
   };
   const finish = async () => {
-    const choices = { ceiling, places: [...places], digest_hour: Number(digest), model, approve };
+    const choices = { ceiling, places: [...places], digest_hour: Number(digest), model, approve, ...(spec.id === "other" ? { does: does ?? guessed } : {}) };
     const body = spec.where === "ai" ? { do: "add_model", fields: fields(), choices } : { do: "turn_on", origin, fields: fields(), choices };
     const result = await send(body);
     if (!result) return;
@@ -391,7 +394,21 @@ export function SetupSheet({ spec, read, onChanged, onSignedOut }: { spec: Spec;
         </>
       );
     }
-    if (c === "model") return <>{title(t("Model"))}<Select value={model} onChange={setModel} options={(checked?.models ?? []).map((m: string) => ({ value: m, label: shortModel(m) }))} aria-label={t("Model")} /></>;
+    if (c === "model") {
+      return (
+        <>
+          {title(t("Model"))}
+          {checked?.unlisted ? (
+            <TextInput value={model} onChange={(e) => setModel(e.target.value)} placeholder={t("Its name")} aria-label={t("Model")} spellCheck={false} autoComplete="off" />
+          ) : (
+            <Select value={model} onChange={(m) => { setModel(m); setDoes(undefined); }} options={(checked?.models ?? []).map((m: string) => ({ value: m, label: shortModel(m) }))} aria-label={t("Model")} />
+          )}
+          {spec.id === "other" ? (
+            <div className="mt-3"><Segmented value={does ?? guessed} onChange={setDoes} options={[{ value: "chat", label: t("Answers") }, { value: "search", label: t("Search") }, { value: "rerank", label: t("Reranking") }]} aria-label={t("What it does")} /></div>
+          ) : null}
+        </>
+      );
+    }
     if (c === "runs") return <>{title(t("Hosted at"))}<p className="setup-line">{checked?.runs ?? read.providers.find((p) => p.id === spec.id)?.runs}</p></>;
     return <>{title(t("Who gets in"))}<p className="setup-line">{t("Anyone whose account here has the same email as their {name} account. Passwords keep working for everyone else.", { name: shortOf(spec) })}</p></>;
   };

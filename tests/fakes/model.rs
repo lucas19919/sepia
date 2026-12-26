@@ -2,11 +2,12 @@
 //! does what `model.py` does without `--relay`, so a test needs no Python to talk to a model.
 //!
 //! For chat, it gives the replies a test scripted, in order, and for embeddings, vectors worked out from the words, so
-//! the same words give the same vector and shared words give close ones. It keeps every request, so a test can check
-//! exactly what would have left the firm. It can't prove how a real model behaves. Only a real model can.
+//! the same words give the same vector and shared words give close ones. For reranking, a passage scores by how many of
+//! the question's words it has, or a test names words that put a passage first. It keeps every request, so a test can
+//! check exactly what would have left the firm. It can't prove how a real model behaves. Only a real model can.
 //!
 //! A test drives it over HTTP, as it would `model.py`: `POST /_script` with the turns, `POST /_settings` with
-//! `require_key`, `fail_with`, `delay_ms` or `fail_after`, and `GET /_requests` for what was sent.
+//! `require_key`, `fail_with`, `delay_ms`, `fail_after` or `first`, and `GET /_requests` for what was sent.
 #![allow(dead_code)]
 
 use serde_json::{Value, json};
@@ -22,6 +23,8 @@ struct State {
     script: Vec<Value>,
     requests: Vec<Value>,
     embedded: Vec<Value>,
+    reranked: Vec<Value>,
+    first: Option<String>,
     require_key: bool,
     fail_with: Option<u16>,
     delay_ms: u64,
@@ -81,7 +84,7 @@ fn error(message: &str) -> Value {
 fn get(path: &str, state: &Mutex<State>) -> (u16, Value) {
     if path == "/_requests" {
         let state = state.lock().unwrap();
-        return (200, json!({ "chat": state.requests, "embedded": state.embedded }));
+        return (200, json!({ "chat": state.requests, "embedded": state.embedded, "reranked": state.reranked }));
     }
     (404, error("no such route"))
 }
@@ -97,6 +100,7 @@ fn post(path: &str, body: Value, authorization: Option<&str>, state: &Mutex<Stat
         state.fail_with = body["fail_with"].as_u64().filter(|s| *s != 0).map(|s| s as u16);
         state.delay_ms = body["delay_ms"].as_u64().unwrap_or(0);
         state.fail_after = body["fail_after"].as_i64();
+        state.first = body["first"].as_str().map(str::to_string);
         return (200, json!({ "ok": true }));
     }
     let (need_key, fail_with) = {
@@ -123,6 +127,22 @@ fn post(path: &str, body: Value, authorization: Option<&str>, state: &Mutex<Stat
         state.lock().unwrap().embedded.extend(inputs.iter().cloned());
         let data: Vec<Value> = inputs.iter().enumerate().map(|(i, t)| json!({ "index": i, "embedding": vector_of(t.as_str().unwrap_or_default()) })).collect();
         return (200, json!({ "object": "list", "model": body["model"], "data": data, "usage": { "prompt_tokens": 1, "total_tokens": 1 } }));
+    }
+    if path == "/v1/rerank" {
+        let words = |text: &str| -> Vec<String> { text.to_lowercase().split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).map(str::to_string).collect() };
+        let first = {
+            let mut state = state.lock().unwrap();
+            state.reranked.push(body.clone());
+            state.first.clone()
+        };
+        let asked = words(body["query"].as_str().unwrap_or_default());
+        let score = |passage: &str| match &first {
+            Some(first) if passage.contains(first) => 1.0,
+            _ => asked.iter().filter(|w| words(passage).contains(w)).count() as f64 / (asked.len() + 1) as f64,
+        };
+        let results: Vec<Value> =
+            body["documents"].as_array().into_iter().flatten().enumerate().map(|(i, d)| json!({ "index": i, "relevance_score": score(d.as_str().unwrap_or_default()) })).collect();
+        return (200, json!({ "model": body["model"], "results": results, "usage": { "total_tokens": 7 } }));
     }
     if path == "/v1/chat/completions" {
         let messages = body["messages"].as_array().cloned().unwrap_or_default();

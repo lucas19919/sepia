@@ -1,5 +1,5 @@
 //! Setups in Settings, each like Connect (the feel's "a normal person does a data engineer's
-//! work"): Slack, Teams, Discord and Email on Channels, the model providers on AI & Spend, and the sign-in
+//! work"): Slack, Teams, Discord and Email on Channels, the model providers in Build's Studio, and the sign-in
 //! providers on Access. Each is a tile and one sheet, which asks only for what Sepia can't find itself, checks it with
 //! the system, and says in plain words what's wrong.
 //!
@@ -25,6 +25,9 @@ use crate::engine::Engine;
 use crate::manager::may_manage;
 use crate::{discord, mail, oidc, slack, teams};
 use sepia_gateway::{hosts, keys, sealed};
+use sepia_search::embed::Embedder;
+use sepia_search::index::LONGEST_INDEXED;
+use sepia_search::local;
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
 use std::io::{Read, Write};
@@ -1253,9 +1256,13 @@ fn model_access(engine: &mut Engine<'_>, id: &str, fields: &Value) -> Result<Acc
     Ok(Access { base, key, set_in: None })
 }
 
-/// The jobs a model can be given in setup: answers and agents, drafting the firm's model, and search. The one for
-/// answers is every agent's too, until agents are given another.
-const JOBS: [&str; 3] = ["copilot", "modelling", "embeddings"];
+/// The jobs a model can be given as it's added: answers and agents, drafting the firm's model, search, and reranking
+/// what search finds. The one for answers is every agent's too, until agents are given another.
+const JOBS: [&str; 4] = ["copilot", "modelling", "embeddings", "reranking"];
+
+fn bad_job() -> Value {
+    no("bad_job", "That isn't a job a model can be given here.", "Use copilot, modelling, embeddings or reranking.")
+}
 
 /// The models Sepia suggests for each job, by provider (or, for any other API, its host), best first: answers and
 /// agents, drafting, then search. One is only suggested when the provider lists it, so a list that's out of date
@@ -1275,16 +1282,21 @@ fn is_named(listed: &str, name: &str) -> bool {
     rest.is_empty() || rest.starts_with(':') || rest.strip_prefix('-').is_some_and(|r| r.len() >= 4 && r.starts_with("20") && r[..4].bytes().all(|b| b.is_ascii_digit()))
 }
 
+/// Whether a model says how well a text answers a question, by its name.
+fn reranks(model: &str) -> bool {
+    model.to_lowercase().contains("rerank")
+}
+
 /// Whether a model turns text into vectors, by its name.
 fn embeds(model: &str) -> bool {
     let m = model.to_lowercase();
-    m.contains("embed") || m.starts_with("bge-") || m.starts_with("all-minilm")
+    !reranks(&m) && (m.contains("embed") || m.starts_with("bge-") || m.starts_with("all-minilm"))
 }
 
-/// Whether a model can't hold a conversation, by its name: speech, images, moderation, or vectors.
+/// Whether a model can't hold a conversation, by its name: speech, images, moderation, vectors, or reranking.
 fn cant_chat(model: &str) -> bool {
     let m = model.to_lowercase();
-    embeds(&m) || ["tts", "whisper", "dall-e", "moderation", "transcribe", "realtime", "audio", "image", "davinci", "babbage", "sora"].iter().any(|w| m.contains(w))
+    embeds(&m) || reranks(&m) || ["tts", "whisper", "dall-e", "moderation", "transcribe", "realtime", "audio", "image", "davinci", "babbage", "sora"].iter().any(|w| m.contains(w))
 }
 
 /// The model Sepia suggests for each job from those listed, where it knows one.
@@ -1318,7 +1330,9 @@ fn list_models(id: &str, access: &Access) -> Result<Value, Value> {
         headers.push(("Authorization", format!("Bearer {key}")));
         headers.extend(sepia_gateway::provider_headers(base, key));
     }
-    let listed = call("GET", &format!("{base}/models"), &headers, None, &who)?;
+    // Cohere lists twenty at a time unless it's asked for more.
+    let all = if hosts::parse(base).is_some_and(|a| a.host == "api.cohere.com") { "?page_size=1000" } else { "" };
+    let listed = call("GET", &format!("{base}/models{all}"), &headers, None, &who)?;
     // What the provider said goes behind Details, the key taken out of it.
     let said = || sepia_gateway::scrub(&format!("{} {}", listed.status, listed.text.trim()), key.as_deref());
     if listed.status == 401 || listed.status == 403 {
@@ -1326,6 +1340,10 @@ fn list_models(id: &str, access: &Access) -> Result<Value, Value> {
         let mut refused = no("refused", "The key was refused.", format!("Copy it again from {console}."));
         refused["said"] = json!(said());
         return Err(refused);
+    }
+    // Some have no list, such as a server that only reranks. Its model is typed, and tried as it's added.
+    if id == "other" && [404, 405, 501].contains(&listed.status) {
+        return Ok(json!({ "line": "It has no list of models", "unlisted": true, "models": [], "chat": [], "vectors": [], "rerankers": [], "suggested": {}, "runs": region, "url": base }));
     }
     if !listed.ok() {
         let mut refused = no("refused", format!("{who} didn't list its models."), "Check the address, then try again.");
@@ -1339,51 +1357,120 @@ fn list_models(id: &str, access: &Access) -> Result<Value, Value> {
     let line = if key.is_some() { format!("Key works · {} models", models.len()) } else { format!("Found {} models", models.len()) };
     let chat: Vec<String> = models.iter().filter(|m| !cant_chat(m)).cloned().collect();
     let vectors: Vec<String> = models.iter().filter(|m| embeds(m)).cloned().collect();
+    let rerankers: Vec<String> = models.iter().filter(|m| reranks(m)).cloned().collect();
     let suggested = suggested(id, base, &chat, &vectors);
-    Ok(json!({ "line": line, "models": models, "chat": chat, "vectors": vectors, "suggested": suggested, "runs": region, "url": base }))
+    Ok(json!({ "line": line, "models": models, "chat": chat, "vectors": vectors, "rerankers": rerankers, "suggested": suggested, "runs": region, "url": base }))
 }
 
-/// How long Sepia's search vectors are: a model for search has to give these, or ask for them.
-const SEARCH_LENGTH: usize = sepia_search::embed::LOCAL_LENGTH as usize;
+/// What a provider's model does, which is what it's tried with and which jobs it's offered for.
+#[derive(Clone, Copy, PartialEq)]
+enum Does {
+    Chat,
+    Search,
+    Rerank,
+}
 
-/// Tries one model for one job with a tiny request that holds nothing of the firm's, before anything is kept. The key
-/// as pasted, or as its variable has it, goes only to the provider's own address. Says how long it took to answer, or
-/// in plain words why it didn't, with what the provider said, the key taken out, for Details.
-fn try_model(engine: &mut Engine<'_>, id: &str, body: &Value) -> Result<Value, Value> {
-    let Access { base, key, set_in } = model_access(engine, id, &body["fields"])?;
-    let model = typed(&body["choices"], "model", "The model")?.ok_or_else(|| no("missing_field", "Pick a model.", "Choose one from the list."))?.to_string();
-    let job = body["choices"]["job"].as_str().unwrap_or("copilot");
-    if !JOBS.contains(&job) {
-        return Err(no("bad_job", "That isn't a job a model can be given here.", "Use copilot, modelling or embeddings."));
+impl Does {
+    /// As somebody said, by the jobs it's given, or by its name.
+    fn of(model: &str, said: &Value, jobs: &[&str]) -> Self {
+        match said.as_str() {
+            Some("chat") => Does::Chat,
+            Some("search") => Does::Search,
+            Some("rerank") => Does::Rerank,
+            _ if jobs.contains(&"embeddings") => Does::Search,
+            _ if jobs.contains(&"reranking") || reranks(model) => Does::Rerank,
+            _ if embeds(model) => Does::Search,
+            _ => Does::Chat,
+        }
     }
-    let name = endpoint_name(&model);
-    let runs = if hosts::parse(&base).is_some_and(|a| hosts::is_local(&a.host)) { "inside" } else { provider(id).map(|p| p.runs).unwrap_or("external") };
-    let search = job == "embeddings";
-    let endpoint = sepia_gateway::Endpoint {
-        key_env: key.as_ref().map(|_| set_in.unwrap_or_else(|| sepia_gateway::model_slot(&name))),
-        sealed_key: key.map(keys::Opened),
-        name,
-        url: base.clone(),
-        model,
-        runs: runs.to_string(),
+
+    fn said(self) -> &'static str {
+        match self {
+            Does::Chat => "chat",
+            Does::Search => "search",
+            Does::Rerank => "rerank",
+        }
+    }
+}
+
+/// How long a model's vectors are asked to be, when what it gives by itself is longer than the index takes.
+const SHORTER: i32 = 1536;
+
+/// Tries a model for search with a few titles of Sepia's own, and measures how close a match has to be with it. One
+/// whose vectors are longer than the index takes is asked for shorter ones. Gives the lengths it's asked for and gave.
+fn try_search(engine: &mut Engine<'_>, endpoint: &mut sepia_gateway::Endpoint) -> sepia_gateway::Tried {
+    let mut tried = sepia_gateway::try_embed(&mut engine.client, endpoint);
+    if tried.length.is_some_and(|l| l > LONGEST_INDEXED) {
+        endpoint.dimensions = Some(SHORTER);
+        tried = sepia_gateway::try_embed(&mut engine.client, endpoint);
+    }
+    let too_long = |length: usize| format!("Its vectors are {length} long, and Sepia's search takes at most {LONGEST_INDEXED}.");
+    if let (None, Some(length)) = (&tried.failed, tried.length)
+        && length > LONGEST_INDEXED
+    {
+        tried.failed = Some(too_long(length));
+        tried.outcome = "refused".to_string();
+    }
+    if tried.failed.is_none() {
+        let (scale, exchanges) = sepia_search::scale::measure(&Embedder::Hosted(endpoint.clone()));
+        for exchange in exchanges {
+            let _ = sepia_gateway::log(&mut engine.client, &sepia_gateway::test_purpose(), &exchange);
+        }
+        endpoint.closest_distance = scale.ok().map(|s| s.closest);
+    }
+    tried
+}
+
+/// Tries a model with what it does, holding nothing of the firm's.
+fn try_it(engine: &mut Engine<'_>, does: Does, endpoint: &mut sepia_gateway::Endpoint) -> sepia_gateway::Tried {
+    match does {
+        Does::Chat => sepia_gateway::try_chat(&mut engine.client, endpoint),
+        Does::Search => try_search(engine, endpoint),
+        Does::Rerank => sepia_gateway::try_rerank(&mut engine.client, endpoint),
+    }
+}
+
+/// A provider's model as it's tried before anything of it is kept.
+fn candidate(id: &str, access: &Access, model: &str, name: &str) -> sepia_gateway::Endpoint {
+    let local = hosts::parse(&access.base).is_some_and(|a| hosts::is_local(&a.host));
+    sepia_gateway::Endpoint {
+        key_env: access.key.as_ref().map(|_| access.set_in.clone().unwrap_or_else(|| sepia_gateway::model_slot(name))),
+        sealed_key: access.key.clone().map(keys::Opened),
+        name: name.to_string(),
+        url: access.base.clone(),
+        model: model.to_string(),
+        runs: if local { "inside" } else { provider(id).map(|p| p.runs).unwrap_or("external") }.to_string(),
         // Nothing of the firm's is sent, so the lowest level is enough.
         highest_level: 0,
         compartments: Vec::new(),
         trained_level: None,
         trained_compartments: Vec::new(),
-        dimensions: search.then_some(SEARCH_LENGTH as i32),
+        dimensions: None,
         closest_distance: None,
+    }
+}
+
+/// Tries one model for one job with a tiny request that holds nothing of the firm's, before anything is kept. The key
+/// as pasted, or as its variable has it, goes only to the provider's own address. Says how long it took to answer, or
+/// in plain words why it didn't, with what the provider said, the key taken out, for Details.
+fn try_model(engine: &mut Engine<'_>, id: &str, body: &Value) -> Result<Value, Value> {
+    let access = model_access(engine, id, &body["fields"])?;
+    let model = typed(&body["choices"], "model", "The model")?.ok_or_else(|| no("missing_field", "Pick a model.", "Choose one from the list."))?.to_string();
+    let job = body["choices"]["job"].as_str().unwrap_or("copilot");
+    if !JOBS.contains(&job) {
+        return Err(bad_job());
+    }
+    let mut endpoint = candidate(id, &access, &model, &endpoint_name(&model));
+    let does = match job {
+        "embeddings" => Does::Search,
+        "reranking" => Does::Rerank,
+        _ => Does::Chat,
     };
-    let tried = if search { sepia_gateway::try_embed(&mut engine.client, &endpoint) } else { sepia_gateway::try_chat(&mut engine.client, &endpoint) };
+    let tried = try_it(engine, does, &mut endpoint);
     let seconds = (f64::from(tried.millis) / 100.0).round() / 10.0;
-    let why = match (&tried.failed, tried.length) {
-        (Some(_), _) => Some(plainly(&known_as(id, &base), &tried)),
-        (None, Some(length)) if length != SEARCH_LENGTH => Some(format!("Its vectors are {length} long, and Sepia's search needs {SEARCH_LENGTH}.")),
-        _ => None,
-    };
-    Ok(match why {
+    Ok(match tried.failed {
         None => json!({ "works": true, "seconds": seconds }),
-        Some(why) => json!({ "works": false, "why": why, "said": tried.said }),
+        Some(_) => json!({ "works": false, "why": plainly(&known_as(id, &access.base), &tried), "said": tried.said }),
     })
 }
 
@@ -1447,19 +1534,34 @@ fn add_model(engine: &mut Engine<'_>, actor: &Actor, id: &str, body: &Value) -> 
     let fields = &body["fields"];
     let access = model_access(engine, id, fields)?;
     let found = list_models(id, &access)?;
-    let model = body["choices"]["model"].as_str().unwrap_or_default().to_string();
-    if !found["models"].as_array().is_some_and(|m| m.iter().any(|x| x == &json!(model))) {
+    let model = body["choices"]["model"].as_str().unwrap_or_default().trim().to_string();
+    if model.is_empty() {
+        return Err(no("missing_field", "Pick a model.", "Choose one from the list, or type its name."));
+    }
+    let unlisted = found["unlisted"] == true;
+    if !unlisted && !found["models"].as_array().is_some_and(|m| m.iter().any(|x| x == &json!(model))) {
         return Err(no("bad_model", "Choose one of the models the provider listed.", "Pick it from Model."));
     }
     let ceiling = ceiling_of(engine, &body["choices"])?;
     // The jobs it's given, if any are named, as setup does: each is checked before anything is kept.
     let jobs: Option<Vec<&str>> = body["choices"]["jobs"].as_array().map(|j| j.iter().filter_map(Value::as_str).collect());
     if jobs.as_ref().is_some_and(|j| j.iter().any(|job| !JOBS.contains(job))) {
-        return Err(no("bad_job", "That isn't a job a model can be given here.", "Use copilot, modelling or embeddings."));
+        return Err(bad_job());
     }
-    let search = embeds(&model) || jobs.as_ref().is_some_and(|j| j.contains(&"embeddings"));
+    let does = Does::of(&model, &body["choices"]["does"], jobs.as_deref().unwrap_or_default());
+    let name = free_name(engine, &endpoint_name(&model), &access.base)?;
+    // One for search is measured, one that reranks has to put the right one of two first, and one no list names has to
+    // answer at all.
+    let mut tried_as = candidate(id, &access, &model, &name);
+    if does != Does::Chat || unlisted {
+        let tried = try_it(engine, does, &mut tried_as);
+        if tried.failed.is_some() {
+            let mut refused = no("refused", plainly(&known_as(id, &access.base), &tried), "Check the model's name and what it does, then add it again.");
+            refused["said"] = json!(tried.said);
+            return Err(refused);
+        }
+    }
     let url = access.base;
-    let name = free_name(engine, &endpoint_name(&model), &url)?;
     let key = access.key.as_deref().filter(|_| access.set_in.is_none());
     let slot = access.set_in.clone().unwrap_or_else(|| sepia_gateway::model_slot(&name));
     if key.is_some() && keys::value(&slot).is_none() && sealed::Key::from_env().is_err() {
@@ -1467,18 +1569,16 @@ fn add_model(engine: &mut Engine<'_>, actor: &Actor, id: &str, body: &Value) -> 
     }
     let levels = engine.compiled.ontology.levels.clone();
     let compartments: Vec<String> = ceiling.compartments.iter().cloned().collect();
-    let runs = provider(id).map(|p| p.runs).unwrap_or("external");
-    let runs = if hosts::parse(&url).is_some_and(|a| hosts::is_local(&a.host)) { "inside" } else { runs };
     let new = sepia_gateway::NewEndpoint {
         name: &name,
         url: &url,
         model: &model,
-        runs,
+        runs: &tried_as.runs,
         highest_level: &levels[ceiling.level.min(levels.len().saturating_sub(1))],
         compartments: &compartments,
         key_env: access.key.as_ref().map(|_| slot.as_str()),
-        dimensions: search.then_some(SEARCH_LENGTH as i32),
-        closest_distance: None,
+        dimensions: tried_as.dimensions,
+        closest_distance: tried_as.closest_distance,
     };
     sepia_gateway::add(&mut engine.client, &levels, &new).map_err(|why| no("refused", why, "Check the address, then add it again."))?;
     if let Some(key) = key {
@@ -1494,7 +1594,7 @@ fn add_model(engine: &mut Engine<'_>, actor: &Actor, id: &str, body: &Value) -> 
             }
         }
         // Otherwise the first model answers the copilot, so asking works as soon as one's added.
-        None if cant_chat(&model) => {}
+        None if does != Does::Chat || cant_chat(&model) => {}
         None => {
             let copilot = engine.client.query_opt("SELECT 1 FROM sepia.ai_jobs WHERE job = 'copilot'", &[]).ok().flatten().is_some();
             if !copilot {
@@ -1503,7 +1603,7 @@ fn add_model(engine: &mut Engine<'_>, actor: &Actor, id: &str, body: &Value) -> 
             }
         }
     }
-    engine.client.execute("INSERT INTO sepia.settings (key, value) VALUES ($1, $2) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value", &[&format!("model:{name}"), &json!({ "provider": id })]).ok();
+    engine.client.execute("INSERT INTO sepia.settings (key, value) VALUES ($1, $2) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value", &[&format!("model:{name}"), &json!({ "provider": id, "does": does.said() })]).ok();
     Ok(json!({ "added": name, "model": model }))
 }
 
@@ -1779,6 +1879,15 @@ fn email_state(engine: &mut Engine<'_>) -> Value {
     })
 }
 
+/// The models Sepia runs itself, for search, reranking and scans: each, whether its files are there, which are in use where no
+/// provider's model has the job, and whether somebody chose them.
+fn on_this_machine(engine: &mut Engine<'_>) -> Value {
+    let models: Vec<Value> = local::all().iter().map(|m| json!({ "name": m.name, "job": m.does.job(), "there": m.there })).collect();
+    let Ok(chosen) = local::chosen(&mut engine.client) else { return json!({ "models": models }) };
+    let uses = |does: local::Does| json!({ "model": chosen.local(does).map(|m| m.name), "chosen": chosen.by_somebody(does) });
+    json!({ "models": models, "embeddings": uses(local::Does::Search), "reranking": uses(local::Does::Rerank), "scans": uses(local::Does::Scans), "reads": chosen.reads() })
+}
+
 /// `GET /api/setups`: every setup's tile, for whoever may manage: on or not, what it shows once on, and where each key
 /// comes from (its variable, or sealed here), never the key.
 pub fn read(engine: &mut Engine<'_>, actor: &Actor) -> Value {
@@ -1790,7 +1899,7 @@ pub fn read(engine: &mut Engine<'_>, actor: &Actor) -> Value {
         return no("failed", "This couldn't be put on the record, so it isn't shown.", "Try again in a minute.");
     }
     let chats: Vec<Value> = SETUPS.iter().filter_map(|s| s.state).map(|state| state(engine)).collect();
-    let rows = engine.client.query("SELECT e.name, e.model, e.highest_level, e.compartments, e.key_env, e.url, s.value->>'provider', e.dimensions IS NOT NULL FROM sepia.ai_endpoints e LEFT JOIN sepia.settings s ON s.key = 'model:' || e.name ORDER BY e.name", &[]).unwrap_or_default();
+    let rows = engine.client.query("SELECT e.name, e.model, e.highest_level, e.compartments, e.key_env, e.url, s.value->>'provider', e.dimensions IS NOT NULL OR e.closest_distance IS NOT NULL, s.value->>'does' FROM sepia.ai_endpoints e LEFT JOIN sepia.settings s ON s.key = 'model:' || e.name ORDER BY e.name", &[]).unwrap_or_default();
     let mut connections: Vec<(String, Value)> = Vec::new();
     let models: Vec<Value> = rows
         .iter()
@@ -1806,7 +1915,12 @@ pub fn read(engine: &mut Engine<'_>, actor: &Actor) -> Value {
             let given_by = given_by.as_deref().map(|id| whose(id, &url).to_string());
             let runs = given_by.as_deref().and_then(provider).map(|p| p.region).unwrap_or("Where its address points");
             let model: String = r.get(1);
-            let search = r.get::<_, bool>(7) || embeds(&model);
+            let (search, rerank) = match r.get::<_, Option<String>>(8).as_deref() {
+                Some("search") => (true, false),
+                Some("rerank") => (false, true),
+                Some("chat") => (false, false),
+                _ => (r.get::<_, bool>(7) || embeds(&model), reranks(&model)),
+            };
             // Models called at one address are one provider's, connected once.
             match connections.iter_mut().find(|(at, _)| *at == url) {
                 Some((_, c)) => {
@@ -1823,7 +1937,7 @@ pub fn read(engine: &mut Engine<'_>, actor: &Actor) -> Value {
                     connections.push((url.clone(), json!({ "id": name, "provider": id, "name": known_as(id, &url), "host": host, "key": key, "keyless": key_env.is_none(), "models": [name] })));
                 }
             }
-            json!({ "name": name, "model": model, "search": search, "chat": !search && !cant_chat(&model), "provider": given_by, "sees": sees, "level": level, "compartments": compartments, "key": key, "keyless": key_env.is_none(), "jobs": jobs, "runs": runs })
+            json!({ "name": name, "model": model, "search": search, "rerank": rerank, "chat": !search && !rerank && !cant_chat(&model), "provider": given_by, "sees": sees, "level": level, "compartments": compartments, "key": key, "keyless": key_env.is_none(), "jobs": jobs, "runs": runs })
         })
         .collect();
     // The model each job uses unless an agent has its own.
@@ -1853,6 +1967,7 @@ pub fn read(engine: &mut Engine<'_>, actor: &Actor) -> Value {
         "models": models,
         "connections": connections.into_iter().map(|(_, c)| c).collect::<Vec<_>>(),
         "defaults": defaults,
+        "local": on_this_machine(engine),
         "providers": ids(Kind::Model).map(|id| { let p = provider(id).expect("each provider is known"); json!({ "id": id, "name": p.name, "runs": p.region }) }).collect::<Vec<_>>(),
         "sign_in": sign_in,
         "siem": siem_state(engine),
