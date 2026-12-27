@@ -511,7 +511,8 @@ from the new live model.
 
 `--add-types YAML` and `--add-fields JSON` add [types Sepia owns](#types-with-several-sources-or-none) and fields to
 them with no model drafting. `--install-app PACK_DIR [--joins JSON]`, `--install-custom-app APP [--joins JSON]`,
-`--uninstall-app APP` and `--edit-views APP --views JSON` change the [apps](#apps). All go through the same review.
+`--update-app PACK_DIR`, `--update-custom-app APP`, `--uninstall-app APP` and `--edit-views APP --views JSON` change the
+[apps](#apps). All go through the same review.
 
 ## How a sync works
 
@@ -675,9 +676,14 @@ packs in `samples/apps` are `crm`, `projects`, `email`, `billing`, `subscription
 `backups`. The second to the sixth need CRM installed first. Email also needs a mailbox, Subscriptions a billing system,
 Drive a file store and Backups a destination.
 
-Installing or uninstalling one is a change to the live model, reviewed and published like any other. A type an app takes
+Installing, updating or uninstalling one is a change to the live model, reviewed and published like any other. A type an app takes
 over is no longer written by a sync, so sync first for the latest. Uninstalling drops no rows, so installing it again
 finds them.
+
+When a new version of Sepia brings a newer version of an app, or you save a new version of your own, Build's Apps offers
+to update it. An update brings in what the app changed and keeps what you changed: fields and rules added to its types,
+its tabs, and who may see what. Where both changed the same thing, yours stays. One that lets anyone see more of what's
+there already waits for review, and so does one of your own that sends something nobody has reviewed. An update can't turn a field into another kind of value, so give the new one its own name.
 
 Save a pack of your own from Build, or with `POST /api/manager/apps/save`, and it's checked as an install would check
 it. Three rules hold for every pack: a system's profile never says where the system is or how to sign in; each new
@@ -959,7 +965,6 @@ test fails with Playwright's "msedge is not found". `E2E_PORT` moves the samples
   `eq`. Accounts aren't made on a first sign-in with a provider.
 - **An erasure** leaves email kept as threads, the reasons people gave for runs and decisions, signals' messages, agents'
   conversations with models, rows in quarantine, and copies filed to a file store.
-- **Rolling back:** only the latest version of the model rolls back, to the one before it. Apps have no upgrade between
-  versions.
+- **Rolling back:** only the latest version of the model rolls back, to the one before it.
 
 [The engine's README](../crates/engine/README.md#whats-not-built-yet) lists what the engine itself doesn't do yet.

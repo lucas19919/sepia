@@ -597,3 +597,182 @@ fn a_packs_transforms_join_the_models_and_leave_with_it() {
     let clash = pack_from_files("visits", &files).unwrap();
     assert!(install_transforms(Some(live), &clash).unwrap_err().contains("already has a transform step called `orders`"));
 }
+
+/// The model a sample has with an app installed, and what the install recorded.
+struct Live {
+    inputs: sepia_ontology::Inputs,
+    record: Value,
+}
+
+fn installed_in(model: &str, pack: &Pack, joins: Value) -> Live {
+    let inputs = sample(model);
+    let installed = install_with(&inputs.ontology, inputs.bindings.as_deref().unwrap(), &inputs.connectors, pack, &joins, &[]).unwrap();
+    Live { inputs: sepia_ontology::Inputs { ontology: installed.ontology, bindings: Some(installed.bindings), connectors: installed.connectors }, record: installed.record }
+}
+
+/// Updates the app in it as the worker would, and compiles the result with the app's views checked against it.
+fn updated(live: &Live, was: &Pack, pack: &Pack) -> (sepia_ontology::Compiled, Live) {
+    let Updated { installed, .. } = update(&live.inputs, live.inputs.bindings.as_deref().unwrap(), None, &live.record, was, pack, &Value::Null, &[]).unwrap_or_else(|why| panic!("{why}"));
+    let inputs = sepia_ontology::Inputs { ontology: installed.ontology.clone(), bindings: Some(installed.bindings.clone()), connectors: installed.connectors.clone() };
+    let compiled = sepia_ontology::compile_full(&inputs).unwrap_or_else(|o| panic!("the updated model doesn't compile: {:#?}", o.errors));
+    assert_eq!(installed_problems(&installed, &compiled), Vec::<String>::new());
+    (compiled, Live { inputs, record: installed.record })
+}
+
+/// Changes one text to another in what the firm holds, as a change of its own would.
+fn change(text: &mut String, pairs: &[(&str, &str)]) {
+    for (from, to) in pairs {
+        assert_eq!(text.matches(from).count(), 1, "`{from}` isn't there once: {text}");
+        *text = text.replace(from, to);
+    }
+}
+
+fn yaml_of(text: &str) -> Yaml {
+    serde_norway::from_str(text).unwrap()
+}
+
+/// Sets what's at a path in a YAML document, or takes it out.
+fn set(text: &mut String, path: &[&str], value: Option<Value>) {
+    let mut doc = yaml_of(text);
+    let (last, up) = path.split_last().unwrap();
+    let at = up.iter().fold(&mut doc, |y, key| y.as_mapping_mut().unwrap().entry(yaml_string(*key)).or_insert_with(|| Yaml::Mapping(Default::default())));
+    match value {
+        Some(value) => at.as_mapping_mut().unwrap().insert(yaml_string(*last), serde_norway::to_value(value).unwrap()),
+        None => at.as_mapping_mut().unwrap().remove(*last),
+    };
+    *text = serde_norway::to_string(&doc).unwrap();
+}
+
+/// An update brings in what the app's new version changed, and keeps every change the firm made to it itself: a field
+/// and a rule of its own, a meaning, a tab's name, who may read what, and a field the new version no longer has. It's
+/// the same whatever the model is, and under another name.
+#[test]
+fn an_update_brings_what_the_app_changed_and_keeps_what_the_firm_did() {
+    let v1 = parse_pack("visits", VISITS_ONTOLOGY, VISITS_APP, None).unwrap();
+    let mut ontology = VISITS_ONTOLOGY.to_string();
+    set(&mut ontology, &["object_types", "Visit", "aliases"], Some(json!(["site call"])));
+    set(&mut ontology, &["object_types", "Visit", "properties", "site"], Some(json!({ "type": "string", "required": true, "meaning": "Where it is." })));
+    set(&mut ontology, &["object_types", "Visit", "properties", "due_on", "meaning"], Some(json!("The day it's planned for.")));
+    set(&mut ontology, &["object_types", "Visit", "properties", "name", "meaning"], Some(json!("What the visit is about.")));
+    set(&mut ontology, &["object_types", "Visit", "properties", "cost"], None);
+    set(&mut ontology, &["object_types", "Visit", "security", "properties"], None);
+    let app = VISITS_APP.replace("[name, due_on, state, cost]", "[name, site, due_on, state]").replace("name: Visits\n", "name: Visits\nversion: 2\n");
+    let v2 = parse_pack("visits", &ontology, &app, None).unwrap();
+    assert!(!same_files(&v1.files, &v2.files));
+    assert!(same_files(&v1.files, &parse_pack("visits", &format!("# Only a comment.\n{}", VISITS_ONTOLOGY.replace('\n', "\r\n")), VISITS_APP, None).unwrap().files), "a comment is no update");
+
+    for (model, joins, ty) in [("unseen/model", json!({}), "Visit"), ("crm", json!({}), "Visit"), ("maritime/model", json!({ "Visit": { "as": "Trip" } }), "Trip")] {
+        let mut live = installed_in(model, &v1, joins);
+        let before = live.inputs.ontology.clone();
+        let own = &mut live.inputs.ontology;
+        set(own, &["object_types", ty, "aliases"], Some(json!(["appointment"])));
+        set(own, &["object_types", ty, "properties", "region"], Some(json!({ "type": "string", "meaning": "Which region it's in." })));
+        set(own, &["object_types", ty, "rules", "unplanned"], Some(json!({ "kind": "flag", "severity": "low", "when": "due_on == null", "meaning": "Nobody has said when it should happen." })));
+        set(own, &["object_types", ty, "properties", "name", "meaning"], Some(json!("What we call the visit.")));
+        set(own, &["object_types", ty, "properties", "cost", "meaning"], Some(json!("What it cost us, without tax.")));
+        set(own, &["object_types", ty, "security", "properties", "due_on"], Some(json!({ "level": "confidential" })));
+        live.record["entries"][0]["label"] = json!("Our visits");
+        live.record["entries"][0]["columns"] = json!(["name", "due_on", "state", "cost", "region"]);
+        live.record["installed_by"] = json!("ana");
+
+        let (compiled, after) = updated(&live, &v1, &v2);
+        let visit = &compiled.ontology.object_types[ty];
+        assert_eq!(visit.aliases, ["appointment", "site call"], "{model}: both added a name");
+        assert!(visit.properties.contains_key("region") && visit.rules.contains_key("unplanned"), "{model}: what the firm added went");
+        assert_eq!(visit.properties["due_on"].meaning, "The day it's planned for.", "{model}: what the app changed didn't come in");
+        assert_eq!(visit.properties["name"].meaning, "What we call the visit.", "{model}: both changed it, so the firm's stays");
+        // None of the records there has a value for a field that's new, so it isn't required of them.
+        assert!(visit.properties.contains_key("site") && !visit.properties["site"].required, "{model}");
+        // The firm changed `cost`, so it stays though the new version hasn't got it, and stays as secret as it was.
+        assert_eq!(visit.properties["cost"].meaning, "What it cost us, without tax.");
+        assert_eq!((visit.security.properties["cost"].level.as_str(), visit.security.properties["due_on"].level.as_str()), ("confidential", "confidential"), "{model}");
+        assert_eq!((after.record["entries"][0]["label"].as_str(), &after.record["entries"][0]["columns"]), (Some("Our visits"), &json!(["name", "due_on", "state", "region", "site"])), "{model}");
+        assert_eq!((after.record["version"].as_i64(), after.record["updated_from"].as_i64(), after.record["installed_by"].as_str()), (Some(2), Some(1), Some("ana")));
+        assert_eq!(after.record["types"], json!({ "Visit": ty }));
+        // Nothing else in the model changed, and the type keeps its place in it.
+        let types = |text: &str| yaml_of(text).get("object_types").and_then(Yaml::as_mapping).cloned().unwrap();
+        let (was, now) = (types(&before), types(&after.inputs.ontology));
+        assert_eq!(was.keys().collect::<Vec<_>>(), now.keys().collect::<Vec<_>>(), "{model}");
+        assert!(was.iter().all(|(k, t)| k.as_str() == Some(ty) || now[k] == *t), "{model}: another type changed");
+        assert_eq!(update_changes(&live.inputs.ontology, &after.inputs.ontology, &live.record, &after.record)[0], format!("changes {ty}"));
+
+        // The next update tells the firm's changes from this one's: `site` goes with the version that had it.
+        let v3 = parse_pack("visits", &ontology.replace("      site:\n", "      place:\n"), &app.replace("site", "place").replace("version: 2", "version: 3"), None).unwrap();
+        let (compiled, _) = updated(&after, &v2, &v3);
+        let visit = &compiled.ontology.object_types[ty];
+        assert!(visit.properties.contains_key("place") && !visit.properties.contains_key("site"), "{model}: {:?}", visit.properties.keys());
+        assert!(visit.properties.contains_key("region") && visit.properties.contains_key("cost"), "{model}: {:?}", visit.properties.keys());
+    }
+}
+
+/// An app a type of which took over the firm's own, and one that's linked, stay joined as they were, and an app a file
+/// store fills keeps what the firm changed in how it's read.
+#[test]
+fn an_update_keeps_how_an_apps_types_joined_the_model() {
+    let v1 = read_pack(&repo().join("samples/apps/crm")).unwrap();
+    let mut files = v1.files.clone();
+    set(files.get_mut("ontology.yaml").unwrap(), &["object_types", "Client", "properties", "nickname"], Some(json!({ "type": "string", "meaning": "What we call them." })));
+    let v2 = pack_from_files("crm", &files).unwrap();
+    let live = installed_in("crm", &v1, json!({ "Client": { "take_over": "Customer" }, "Opportunity": { "as": "Deal" } }));
+    let (compiled, after) = updated(&live, &v1, &v2);
+    assert!(compiled.ontology.object_types["Customer"].properties.contains_key("nickname"));
+    assert!(!compiled.ontology.object_types.contains_key("Client") && compiled.ontology.object_types.contains_key("Deal"));
+    assert!(crate::owned_types(&compiled.ontology, compiled.bindings.as_ref()).contains("Customer"));
+    assert_eq!((&after.record["taken_over"], &after.record["added"]), (&live.record["taken_over"], &live.record["added"]));
+    assert!(after.record["merged"]["Customer"]["properties"].as_array().unwrap().contains(&json!("nickname")), "so uninstalling takes it out again");
+    let live = installed_in("unseen/model", &v1, json!({ "Client": { "link": "Customer" } }));
+    let (compiled, after) = updated(&live, &v1, &v2);
+    assert_eq!(compiled.ontology.object_types["Client"].links["customer"].to, "Customer");
+    assert!(compiled.ontology.object_types["Client"].actions.contains_key("link_customer"));
+    assert_eq!(after.record["links"], live.record["links"]);
+
+    let v1 = read_pack(&repo().join("samples/apps/drive")).unwrap();
+    let mut files = v1.files.clone();
+    change(files.get_mut("bindings.yaml").unwrap(), &[("      kind: kind\n", ""), ("      size: size\n", "      size: bytes\n")]);
+    let v2 = pack_from_files("drive", &files).unwrap();
+    for model in ["unseen/model", "maritime/model"] {
+        let mut live = installed_in(model, &v1, json!({}));
+        change(live.inputs.bindings.as_mut().unwrap(), &[("extension: extension", "extension: ending"), ("lake:\n    connector: lake\n    timezone: UTC", "lake:\n    connector: lake\n    timezone: Europe/Berlin")]);
+        let (compiled, after) = updated(&live, &v1, &v2);
+        let bindings = compiled.bindings.as_ref().unwrap();
+        assert_eq!(bindings.sources.len(), sample_sources(model) + 1);
+        let text = after.inputs.bindings.unwrap();
+        assert!(text.contains("size: bytes") && text.contains("extension: ending") && text.contains("Europe/Berlin") && !text.contains("kind: kind"), "{model}: {text}");
+        assert_eq!(bindings.bindings.iter().filter(|b| b.object_type == "File").count(), 1);
+        assert_eq!(after.record["bound"], json!(["Folder", "File"]));
+    }
+}
+
+fn sample_sources(model: &str) -> usize {
+    sepia_ontology::compile_full(&sample(model)).unwrap().bindings.unwrap().sources.len()
+}
+
+/// CRM is updated under Email, which links to its types, and Email with it, each keeping what the other added.
+#[test]
+fn an_app_others_need_is_updated_under_them() {
+    let (crm, email) = (read_pack(&repo().join("samples/apps/crm")).unwrap(), read_pack(&repo().join("samples/apps/email")).unwrap());
+    let changed = |pack: &Pack, ty: &str| {
+        let mut files = pack.files.clone();
+        set(files.get_mut("ontology.yaml").unwrap(), &["object_types", ty, "properties", "nickname"], Some(json!({ "type": "string", "meaning": "What we call it." })));
+        pack_from_files(&pack.id, &files).unwrap()
+    };
+    let (crm2, mut email2) = (changed(&crm, "Client"), changed(&email, "Email"));
+    // Its mailbox's profile changes too.
+    let mut files = email2.files.clone();
+    let profile = files.get_mut("connectors/mailbox.yaml").unwrap();
+    *profile = format!("{profile}\n# Newer.\n");
+    email2 = pack_from_files("email", &files).unwrap();
+    for (model, joins, client) in [("unseen/model", json!({ "Client": { "link": "Customer" } }), "Client"), ("crm", json!({ "Client": { "take_over": "Customer" }, "Opportunity": { "as": "Deal" } }), "Customer")] {
+        let first = installed_in(model, &crm, joins);
+        let over = install_with(&first.inputs.ontology, first.inputs.bindings.as_deref().unwrap(), &first.inputs.connectors, &email, &json!({}), std::slice::from_ref(&first.record)).unwrap();
+        let both = sepia_ontology::Inputs { ontology: over.ontology, bindings: Some(over.bindings), connectors: over.connectors };
+        let (compiled, after) = updated(&Live { inputs: both, record: first.record.clone() }, &crm, &crm2);
+        assert!(compiled.ontology.object_types[client].properties.contains_key("nickname"), "{model}");
+        assert_eq!(compiled.ontology.object_types["Email"].links[&snake(client)].to, client, "{model}");
+        let next = update(&after.inputs, after.inputs.bindings.as_deref().unwrap(), None, &over.record, &email, &email2, &Value::Null, std::slice::from_ref(&after.record)).unwrap().installed;
+        let compiled = sepia_ontology::compile_full(&sepia_ontology::Inputs { ontology: next.ontology, bindings: Some(next.bindings), connectors: next.connectors.clone() }).unwrap_or_else(|o| panic!("{:#?}", o.errors));
+        assert!(compiled.ontology.object_types["Email"].properties.contains_key("nickname") && compiled.ontology.object_types[client].properties.contains_key("nickname"), "{model}");
+        assert!(next.connectors.iter().any(|(system, text)| system == "mailbox" && text.contains("# Newer.")), "{model}");
+        assert_eq!(next.record["connectors_added"], json!(["mailbox"]));
+    }
+}

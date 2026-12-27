@@ -52,6 +52,12 @@ const apps: Record<string, string> = {
   "Review in Changes": "In Änderungen prüfen",
   "{name} is installed": "{name} ist installiert",
   "{name} is uninstalled": "{name} ist deinstalliert",
+  "{name} is updated": "{name} ist aktualisiert",
+  "New version": "Neue Version",
+  "Update to version {n}": "Auf Version {n} aktualisieren",
+  "Updating…": "Wird aktualisiert…",
+  "What you changed stays.": "Was Sie geändert haben, bleibt.",
+  "Once it's published, {name} is up to date.": "Sobald es veröffentlicht ist, ist {name} auf dem neuesten Stand.",
   "{name} is ready on your rail.": "{name} ist in Ihrer Leiste bereit.",
   "{name} has been removed from the rail. Its stored records stay safe in the database.":
     "{name} wurde aus der Leiste entfernt. Die gespeicherten Datensätze bleiben sicher in der Datenbank.",

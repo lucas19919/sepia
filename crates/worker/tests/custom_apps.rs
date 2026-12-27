@@ -334,6 +334,125 @@ fn on_maritime_a_workspace_profile_holds_no_host_or_secret_and_its_new_writes_wa
     a_workspace_profile_holds_no_host_or_secret_and_its_new_writes_wait_for_a_person("samples/maritime/model", "");
 }
 
+/// An installed app is updated to its pack's newer version, as a change like any other: what the firm changed itself
+/// stays, and so do its records. Nobody who may not manage apps sees that there's one or makes it, an update that lets
+/// anyone see more waits for someone to look at it whoever asks, and so does one that sends something nobody reviewed.
+fn an_installed_app_is_updated_and_keeps_what_was_changed(model: &str, data: &str) {
+    let w = World::new(model, data);
+    let live = w.live_model();
+    let mut e = Engine::open(&live, &w.store).unwrap();
+    let rosa = w.person(&mut e, "rosa");
+    let pack = |ontology: &str, app: &str, profile: &str| json!({ "id": "tickets", "files": { "ontology.yaml": ontology, "app.yaml": app, "connectors/helpdesk.yaml": profile } });
+    let save = |e: &mut Engine<'_>, who: &sepia_engine::Actor, body: &Value| {
+        let saved = manager::save_custom_app(e, who, &w.worker(), body);
+        assert_eq!(saved["saved"], "tickets", "{saved}");
+        saved
+    };
+    let listed = |e: &mut Engine<'_>, who: &sepia_engine::Actor| -> Value { manager::app_store(e, who)["apps"].as_array().unwrap().iter().find(|a| a["app"] == "tickets").cloned().unwrap() };
+    let ontology = TICKETS_ONTOLOGY.replace("    actions:\n      new:\n        meaning: \"Note", "      cost: { type: money, meaning: \"What it cost.\" }\n    actions:\n      new:\n        meaning: \"Note").replace("      read: { level: internal }\n", "      read: { level: internal }\n      properties: { cost: { level: confidential } }\n");
+    save(&mut e, &rosa, &pack(&ontology, TICKETS_APP, HELPDESK));
+    w.change(json!({ "install_app": "tickets" }));
+
+    // A ticket, the firm's own name for the tab, and the operation reviewed.
+    let live = w.live_model();
+    let mut e = Engine::open(&live, &w.store).unwrap();
+    let (rosa, fiona) = (w.person(&mut e, "rosa"), w.person(&mut e, "fiona"));
+    let made = e.call(&rosa, "run_action", &json!({ "type": "Ticket", "action": "new", "params": { "subject": "Printer" }, "reason": "Testing.", "key": "t1" }));
+    let ticket = made["changed"].as_array().and_then(|c| c.iter().find_map(|c| c["object"].as_str().filter(|o| o.starts_with("Ticket/")).map(str::to_string))).unwrap_or_else(|| panic!("{made}"));
+    assert!(manager::review_operations(&mut e, &rosa, &json!({ "id": "tickets", "operations": ["helpdesk.open_ticket"] })).get("error").is_none());
+    let renamed = manager::edit_app_views(&mut e, &rosa, &w.worker(), &json!({ "app": "tickets", "publish": true, "app_yaml": TICKETS_APP.replace("label: Tickets", "label: Our tickets") }));
+    assert!(renamed["published"].get("error").is_none() && renamed["published"].is_object(), "{renamed}");
+    assert_eq!(listed(&mut e, &rosa)["update"], Value::Null, "a change of its tabs is no update");
+    let nothing = manager::start_onboarding(&mut e, &rosa, &w.worker(), &json!({ "update_app": "tickets" }));
+    assert!(nothing["message"].as_str().unwrap_or_default().contains("up to date already"), "{nothing}");
+
+    // Its new version has a field and an operation more.
+    let ontology2 = ontology.replace("      opened: { type: boolean", "      priority: { type: string, meaning: \"How soon.\" }\n      opened: { type: boolean");
+    let app2 = TICKETS_APP.replace("name: Tickets\n", "name: Tickets\nversion: 2\n").replace("[subject, opened]", "[subject, priority, opened]");
+    let helpdesk2 = HELPDESK.replace("operations:\n", "operations:\n  close_ticket:\n    params:\n      id: { type: string }\n    returns:\n      id: { type: string }\n    idempotent: true\n");
+    save(&mut e, &rosa, &pack(&ontology2, &app2, &helpdesk2));
+    assert_eq!(listed(&mut e, &rosa)["update"], json!({ "from": 1, "to": 2 }));
+    // The guard: someone who may not manage apps isn't told of it, and can't make it.
+    assert_eq!(manager::app_store(&mut e, &fiona)["error"], "not_an_app_manager");
+    let refused = manager::start_onboarding(&mut e, &fiona, &w.worker(), &json!({ "update_app": "tickets", "publish": true }));
+    assert_eq!(refused["error"], "not_an_app_manager", "{refused}");
+
+    // What it could already send stays reviewed, and what it adds waits in Changes until a person has looked at it.
+    let raise = json!({ "object": ticket, "action": "raise", "reason": "Testing.", "key": "r1" });
+    assert_eq!(e.call(&rosa, "run_action", &raise)["state"], "pending");
+    let updated = manager::start_onboarding(&mut e, &rosa, &w.worker(), &json!({ "update_app": "tickets", "publish": true }));
+    assert!(updated.get("error").is_none() && updated.get("published").is_none(), "{updated}");
+    let waiting = e.call(&rosa, "change", &json!({ "name": updated["name"] }));
+    assert_eq!((waiting["installs_pack"].as_str(), &waiting["writes_to_review"]), (Some("tickets"), &json!(["helpdesk.close_ticket"])), "{waiting}");
+    assert!(manager::review_operations(&mut e, &rosa, &json!({ "id": "tickets", "operations": ["helpdesk.close_ticket"] })).get("error").is_none());
+    for step in ["approve", "publish"] {
+        let done = manager::onboarding_step(&mut e, &rosa, &w.worker(), updated["name"].as_str().unwrap(), &json!({ "do": step }));
+        assert!(done.get("error").is_none(), "{done}");
+    }
+    let live = w.live_model();
+    let mut e = Engine::open(&live, &w.store).unwrap();
+    let rosa = w.person(&mut e, "rosa");
+    assert!(live.ontology.object_types["Ticket"].properties.contains_key("priority"));
+    let shown = apps(&mut e, &rosa);
+    let tickets = shown["apps"].as_array().unwrap().iter().find(|a| a["app"] == "tickets").unwrap_or_else(|| panic!("{shown}"));
+    assert_eq!(tickets["entries"][0]["label"], "Our tickets", "{tickets}");
+    assert_eq!(tickets["entries"][0]["columns"].as_array().unwrap().iter().map(|c| c["path"].as_str().unwrap()).collect::<Vec<_>>(), ["subject", "priority", "opened"]);
+    let opened = e.call(&rosa, "open", &json!({ "object": ticket }));
+    assert_eq!((opened["properties"]["subject"].as_str(), &opened["properties"]["priority"]), (Some("Printer"), &Value::Null), "{opened}");
+    assert_eq!(listed(&mut e, &rosa)["update"], Value::Null);
+    let titled = e.call(&rosa, "change", &json!({ "name": updated["name"] }));
+    assert_eq!(titled["title"], "Update Tickets", "{titled}");
+
+    // A version that lets more people see the cost isn't published at once, whoever asks: it waits in Changes.
+    let ontology3 = ontology2.replace("cost: { level: confidential }", "cost: { level: internal }");
+    let app3 = app2.replace("version: 2", "version: 3");
+    save(&mut e, &rosa, &pack(&ontology3, &app3, &helpdesk2));
+    let waits = manager::start_onboarding(&mut e, &rosa, &w.worker(), &json!({ "update_app": "tickets", "publish": true }));
+    assert_eq!((waits["lowers"].as_i64(), waits.get("published")), (Some(1), None), "{waits}");
+    assert_eq!(w.live_model().ontology.object_types["Ticket"].security.properties["cost"].level, "confidential");
+    assert_eq!(listed(&mut e, &rosa)["in_review"], waits["name"]);
+    let name = waits["name"].as_str().unwrap();
+    // Published once someone approved it.
+    for step in ["approve", "publish"] {
+        let done = manager::onboarding_step(&mut e, &rosa, &w.worker(), name, &json!({ "do": step }));
+        assert!(done.get("error").is_none(), "{done}");
+    }
+    let live = w.live_model();
+    assert_eq!(live.ontology.object_types["Ticket"].security.properties["cost"].level, "internal");
+
+    // One that makes a field another kind of value is refused, since the records there hold the old kind.
+    let mut e = Engine::open(&live, &w.store).unwrap();
+    let rosa = w.person(&mut e, "rosa");
+    save(&mut e, &rosa, &pack(&ontology3.replace("priority: { type: string", "priority: { type: integer"), &app3.replace("version: 3", "version: 4"), &helpdesk2));
+    let refused = manager::start_onboarding(&mut e, &rosa, &w.worker(), &json!({ "update_app": "tickets", "publish": true }));
+    assert!(refused["message"].as_str().unwrap_or_default().contains("changes Ticket's `priority` from one kind of value to another"), "{refused}");
+    // An earlier version is no update.
+    save(&mut e, &rosa, &pack(&ontology2, &app2, &helpdesk2));
+    assert_eq!(listed(&mut e, &rosa)["update"], Value::Null);
+
+    // Rolled back, it can be updated again from what it was.
+    save(&mut e, &rosa, &pack(&ontology3, &app3, &helpdesk2));
+    let releases: i32 = w.client().query_one("SELECT max(number) FROM sepia.model_releases", &[]).unwrap().get(0);
+    let back = manager::start_onboarding(&mut e, &rosa, &w.worker(), &json!({ "roll_back": releases - 1, "reason": "Not yet." }));
+    assert!(back["published"].get("error").is_none() && !back["published"].is_null(), "{back}");
+    let live = w.live_model();
+    let mut e = Engine::open(&live, &w.store).unwrap();
+    let rosa = w.person(&mut e, "rosa");
+    assert_eq!(live.ontology.object_types["Ticket"].security.properties["cost"].level, "confidential");
+    assert_eq!(listed(&mut e, &rosa)["update"], json!({ "from": 2, "to": 3 }));
+    assert_eq!(w.count("SELECT count(*) FROM objects.\"Ticket\""), 1);
+}
+
+#[test]
+fn on_crm_an_installed_app_is_updated_and_keeps_what_was_changed() {
+    an_installed_app_is_updated_and_keeps_what_was_changed("samples/crm", CRM_CUSTOMERS);
+}
+
+#[test]
+fn on_maritime_an_installed_app_is_updated_and_keeps_what_was_changed() {
+    an_installed_app_is_updated_and_keeps_what_was_changed("samples/maritime/model", "");
+}
+
 const TEAMS_ONTOLOGY: &str = r#"
 language: "0.2"
 object_types:

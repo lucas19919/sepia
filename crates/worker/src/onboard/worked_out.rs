@@ -385,7 +385,7 @@ pub(super) fn start_installing(client: &mut Client, name: &str, flags: &Flags, l
     }
     let mut apps = sepia_schema::apps::installed(review);
     if apps.iter().any(|a| a["app"] == pack.id.as_str()) {
-        return Err(format!("{} is installed already. Uninstall it first to install it again.", pack.id));
+        return Err(format!("{} is installed already. Update it instead, if there's a newer version, or uninstall it first to install it again.", pack.id));
     }
     for needed in pack.app.get("needs").and_then(Yaml::as_sequence).into_iter().flatten().filter_map(Yaml::as_str) {
         if !apps.iter().any(|a| a["app"] == needed) {
@@ -485,9 +485,127 @@ pub(super) fn start_installing(client: &mut Client, name: &str, flags: &Flags, l
     }
     let trial = json!({ "app": pack.id, "adds": added, "taken_over": installed.record["taken_over"], "reads": installed.record["sources_added"], "loads_nothing": true });
     let carried = save_worked_out(client, name, flags, live, review, &installed.ontology, &installed.bindings, &drafted.version, &goal, &summary, seed, trial)?;
+    keep_files(client, name, &pack)?;
     Ok(json!({
         "name": name, "state": "drafted", "kind": "app", "starts_from": live.version, "version": drafted.version, "approvals_carried": carried,
         "installs": pack.id, "adds": added, "links": installed.record["links"], "taken_over": installed.record["taken_over"],
+    }))
+}
+
+/// Keeps the files a change installs or updates an app from, so a later update can tell what the app put in the model
+/// from what the firm changed since.
+fn keep_files(client: &mut Client, change: &str, pack: &sepia_schema::apps::Pack) -> Result<(), String> {
+    client
+        .execute(
+            "INSERT INTO sepia.app_files (change, app, files) VALUES ($1, $2, $3) ON CONFLICT (change, app) DO UPDATE SET files = EXCLUDED.files, at = now()",
+            &[&change, &pack.id, &json!(pack.files)],
+        )
+        .map(|_| ())
+        .map_err(store_problem)
+}
+
+/// Starts a change that updates an installed app to `pack`, its newer version, keeping what the firm changed itself. Its
+/// types keep the names and links they have, `--joins` says how any it adds join the model, and it's reviewed and
+/// published like an install. Says which parts of the live model it would let anyone see more of, so those are looked
+/// at before it's published.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn start_updating(client: &mut Client, name: &str, flags: &Flags, live: &Compiled, inputs: &Inputs, live_bindings: &str, review: &Value, pack: sepia_schema::apps::Pack, written_in_sepia: bool) -> Result<Value, String> {
+    let mut apps = sepia_schema::apps::installed(review);
+    let Some(at) = apps.iter().position(|a| a["app"] == pack.id.as_str()) else {
+        return Err(format!("`{}` isn't installed, so there's nothing to update. Install it from Build's Apps.", pack.id));
+    };
+    let record = apps[at].clone();
+    let app_name = record["name"].as_str().unwrap_or(&pack.id).to_string();
+    let problems = sepia_schema::apps::custom_problems(&pack, live_bindings);
+    if !problems.is_empty() {
+        return Err(format!("{app_name} isn't updated, because {}", problems.join(" ")));
+    }
+    let change = record["change"].as_str().unwrap_or_default().to_string();
+    let files: Option<Value> = client.query_opt("SELECT files FROM sepia.app_files WHERE change = $1 AND app = $2", &[&change, &pack.id]).map_err(store_problem)?.map(|r| r.get(0));
+    let Some(files) = files else {
+        return Err(format!("Sepia didn't keep the files {app_name} was installed from, so it can't tell what was changed since. Uninstall {app_name} and install it again: its records stay."));
+    };
+    let files: std::collections::BTreeMap<String, String> = files.as_object().into_iter().flatten().filter_map(|(path, text)| Some((path.clone(), text.as_str()?.to_string()))).collect();
+    let was = sepia_schema::apps::pack_from_files(&pack.id, &files)?;
+    if sepia_schema::apps::same_files(&was.files, &pack.files) {
+        return Err(format!("{app_name} is up to date already."));
+    }
+    if sepia_schema::apps::version_of(&pack) < sepia_schema::apps::version_of(&was) {
+        return Err(format!("The installed {app_name} is newer than this one, so there's nothing to update. To go back to an earlier version, roll the change that updated it back in Build's Changes."));
+    }
+    let needs: Vec<&str> = pack.app.get("needs").and_then(Yaml::as_sequence).into_iter().flatten().filter_map(Yaml::as_str).collect();
+    if let Some(missing) = needs.iter().find(|n| !apps.iter().any(|a| a["app"] == **n)) {
+        return Err(format!("The new version of {app_name} needs `{missing}`, which isn't installed. Install it first, from Build's Apps, then update {app_name}."));
+    }
+    let needed: Vec<Value> = apps.iter().filter(|a| needs.iter().any(|n| a["app"] == *n)).cloned().collect();
+    let joins: Value = match flags.one("joins") {
+        Some(given) => serde_json::from_str(&given).map_err(|e| format!("`--joins` isn't JSON: {e}"))?,
+        None => Value::Null,
+    };
+    let live_transforms = flags.one("from").and_then(|dir| std::fs::read_to_string(Path::new(&dir).join(sepia_schema::transforms::FILE)).ok()).filter(|t| !t.trim().is_empty());
+    let sepia_schema::apps::Updated { installed, transforms } = sepia_schema::apps::update(inputs, live_bindings, live_transforms.as_deref(), &record, &was, &pack, &joins, &needed)?;
+    let drafted = compile_full(&Inputs { ontology: installed.ontology.clone(), bindings: Some(installed.bindings.clone()), connectors: installed.connectors.clone() })
+        .map_err(|outcome| format!("With {app_name} updated, the model doesn't compile, so it isn't updated: {} Something in the model uses what the new version changed. Change that first, by growing the model, then update again.", compile_problems(&outcome)))?;
+    let mut problems = sepia_schema::apps::installed_problems(&installed, &drafted);
+    problems.extend(sepia_schema::apps::floor_problems(&drafted, transforms.as_deref()));
+    // The store keeps a value as the kind it is, so a property its records hold already can't become another.
+    for (ty, t) in &drafted.ontology.object_types {
+        for (property, p) in &t.properties {
+            let was = live.ontology.object_types.get(ty).and_then(|t| t.properties.get(property));
+            if was.is_some_and(|was| sepia_schema::columns_of(property, was) != sepia_schema::columns_of(property, p)) {
+                problems.push(format!("it changes {ty}'s `{property}` from one kind of value to another, which Sepia can't do to records it holds. Give the new one its own name in the app's files."));
+            }
+        }
+    }
+    if !problems.is_empty() {
+        return Err(format!("{app_name} isn't updated, because {}", problems.join(" ")));
+    }
+    let mut entries = installed.record.clone();
+    entries["change"] = json!(name);
+    entries["updated_by"] = json!(flags.one("by"));
+    if written_in_sepia {
+        let without = sepia_schema::apps::uninstall_connectors(&inputs.connectors, &record, "{}");
+        entries["reviews_needed"] = json!(sepia_schema::apps::new_operations(&pack, &without));
+    }
+    let said = sepia_schema::apps::update_changes(&inputs.ontology, &installed.ontology, &record, &entries);
+    let before = Checker::new(&live.ontology, live.bindings.as_ref(), &live.profiles);
+    before.run();
+    let after = Checker::new(&drafted.ontology, drafted.bindings.as_ref(), &drafted.profiles);
+    after.run();
+    let lowers: Vec<String> = parts_of(&installed.ontology, &installed.bindings)?.into_iter().map(|(part, _)| part).filter(|part| sepia_schema::review::lowers(&before, &after, part)).collect();
+    apps[at] = entries;
+    let mut summary = format!("Updates the app {app_name} to version {}", installed.record["version"]);
+    summary.push_str(&if said.is_empty() { ".".to_string() } else { format!(": it {}.", said.join("; it ")) });
+    summary.push_str(" What was changed here since it was installed stays, and so do its records.");
+    if !lowers.is_empty() {
+        summary.push_str(" It lets people see or do more with something they have already, so someone looks at it before it's published.");
+    }
+    let goal = format!("Update {app_name}.");
+    let live_parts: Map<String, Value> = parts_of(&inputs.ontology, live_bindings)?.into_iter().map(|(part, hash)| (part, json!(hash))).collect();
+    let mut seed = json!({
+        "kind": "app",
+        "version": live.version,
+        "live_goal": review["goal"],
+        "wanted": goal,
+        "app": { "update": pack.id, "name": app_name },
+        "apps": apps,
+        // The change that published the live model, so publishing this can tell another change published since.
+        "apps_from": review["onboarding"],
+        "parts": live_parts,
+        "ontology": inputs.ontology,
+        "bindings": live_bindings,
+        "connectors": installed.connectors,
+        "added_sources": [],
+    });
+    if was.transforms.is_some() || pack.transforms.is_some() {
+        seed["transforms"] = json!(transforms);
+    }
+    let trial = json!({ "app": pack.id, "changes": said, "loads_nothing": true });
+    let carried = save_worked_out(client, name, flags, live, review, &installed.ontology, &installed.bindings, &drafted.version, &goal, &summary, seed, trial)?;
+    keep_files(client, name, &pack)?;
+    Ok(json!({
+        "name": name, "state": "drafted", "kind": "app", "starts_from": live.version, "version": drafted.version, "approvals_carried": carried,
+        "updates": pack.id, "changes": said, "lowers": lowers.len(),
     }))
 }
 

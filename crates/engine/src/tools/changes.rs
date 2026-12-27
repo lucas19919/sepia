@@ -632,6 +632,7 @@ impl<'a> Engine<'a> {
             // The app's name is the pack's own, which says nothing about the firm's records.
             "app" => match (s.app["name"].as_str(), s.app["uninstall"].is_string()) {
                 (Some(name), _) if s.app["edit_views"].is_string() => format!("Change {name}'s tabs"),
+                (Some(name), _) if s.app["update"].is_string() => format!("Update {name}"),
                 (Some(name), false) => format!("Install {name}"),
                 (Some(name), true) => format!("Uninstall {name}"),
                 (None, _) => "Install or uninstall an app".to_string(),
@@ -904,6 +905,7 @@ impl<'a> Engine<'a> {
             "watch" => "watched something, and Sepia wrote the rule from it",
             "types" => "added types Sepia keeps, which no source fills",
             "app" if s.app["edit_views"].is_string() => "changed an app's tabs from its settings",
+            "app" if s.app["update"].is_string() => "updated an app from Build's Apps",
             "app" => "installed or uninstalled an app from Build's Apps",
             _ => "started it by adding a source",
         };

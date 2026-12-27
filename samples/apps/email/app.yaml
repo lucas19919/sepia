@@ -6,7 +6,7 @@
 # mailbox fills, and Sepia checks that too. The actions show as buttons on each thread, and a reply waits for a person's approval in Decisions.
 name: Email
 icon: mail
-version: 1
+version: 2
 summary: "The firm's mailbox as threads, linked to the clients, contacts and leads who wrote. Agents draft replies, and a person approves each before it's sent."
 
 # CRM's Contact, Client and Lead are what a thread links to.
