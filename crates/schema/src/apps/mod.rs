@@ -17,6 +17,9 @@
 //! The same goes for the types of an app it `needs`: Email names CRM's `Client`, and where CRM's Client took over the
 //! firm's `Customer`, Email's link to it is installed as `customer`, to `Customer`.
 //!
+//! An installed app is updated to its pack's newer version by a change too: the model with the app as it was installed is
+//! compared with the live one, so what the app changed comes in and what the firm changed itself stays (`update`).
+//!
 //! Most packs' types are Sepia's own. A pack whose types a system fills, such as Files from a data lake, also holds a
 //! `bindings.yaml` with its `sources` and `bindings`, and the profile of each source it reads in `connectors/`. Installing
 //! adds them to the model's, and uninstalling takes out what it added. Such a type can be linked to the firm's types,
@@ -53,12 +56,14 @@ use serde_norway::Value as Yaml;
 mod catalog;
 mod install;
 mod manifest;
+mod update;
 mod views;
 
 pub use catalog::*;
 pub use install::*;
 pub(crate) use install::rename_in;
 pub use manifest::*;
+pub use update::*;
 pub use views::*;
 
 fn text_of(y: &Yaml) -> Option<&str> {

@@ -124,6 +124,20 @@ pub fn new_operations(pack: &Pack, live_connectors: &[(String, String)]) -> Vec<
     pack.operations().into_iter().filter(|op| operation_text(live_connectors, op).is_none_or(|theirs| Some(theirs) != operation_text(&pack.connectors, op))).collect()
 }
 
+/// The operations people reviewed, as `sepia.packs` keeps them, that are the same in the pack's new profiles, and so is
+/// everything else their profile says. A review is of an operation as it was, so any other is asked for again.
+pub fn still_reviewed(reviewed: &serde_json::Value, before: &[(String, String)], after: &[(String, String)]) -> serde_json::Value {
+    let around = |profiles: &[(String, String)], operation: &str| -> Option<Yaml> {
+        let (system, _) = operation.split_once('.')?;
+        let (_, text) = profiles.iter().find(|(s, _)| s == system)?;
+        let mut profile: Yaml = serde_norway::from_str(text).ok()?;
+        profile.as_mapping_mut()?.remove("operations");
+        Some(profile)
+    };
+    let same = |op: &str| operation_text(before, op).is_some_and(|was| operation_text(after, op).as_ref() == Some(&was)) && around(before, op) == around(after, op);
+    serde_json::Value::Object(reviewed.as_object().into_iter().flatten().filter(|(op, _)| same(op)).map(|(op, by)| (op.clone(), by.clone())).collect())
+}
+
 /// The most files a pack may hold, and the most it may weigh in all.
 pub const MOST_FILES: usize = 64;
 pub const LARGEST_PACK: usize = 4 * 1024 * 1024;

@@ -111,12 +111,12 @@ pub fn all_definitions() -> Vec<Value> {
         ),
         tool(
             "install_pack",
-            "Drafts installing a pack as a change to the live model, for a person to review and publish in Build's Changes. It never publishes. `joins` says how each of the pack's types joins the model, such as { \"Client\": { \"link\": \"Customer\" } }; leave it out to add every type as it is.",
+            "Drafts installing a pack as a change to the live model, or updating it to its newer version if it's installed, for a person to review and publish in Build's Changes. It never publishes. An update keeps what was changed here since. `joins` says how each of the pack's types joins the model, such as { \"Client\": { \"link\": \"Customer\" } }; leave it out to add every type as it is.",
             schema(json!({ "app": { "type": "string", "description": "The pack's id, from list_packs." }, "joins": { "type": "object" } }), &["app"]),
         ),
         tool(
             "edit_pack",
-            "Changes a pack. With `views` or `app_yaml`, an installed app's tabs, drafted as a change for a person to publish. With `files`, a pack you or the workspace wrote, saved again and checked; install it again with install_pack to bring the installed app up to date.",
+            "Changes a pack. With `views` or `app_yaml`, an installed app's tabs, drafted as a change for a person to publish. With `files`, a pack you or the workspace wrote, saved again and checked; call install_pack to bring the installed app up to date.",
             schema(
                 json!({
                     "app": { "type": "string", "description": "The pack's id." },
@@ -448,7 +448,9 @@ impl Engine<'_> {
             "list_packs" => manager::app_store(self, &person),
             "save_pack" => manager::save_pack(self, &person, &worker, args, if by_ai { "ai" } else { "workspace" }),
             "install_pack" => {
-                let mut body = json!({ "install_app": args["app"], "joins": args["joins"] });
+                let installed = self.installed_apps().unwrap_or_default().iter().any(|a| !args["app"].is_null() && a["app"] == args["app"]);
+                let what = if installed { "update_app" } else { "install_app" };
+                let mut body = json!({ what: args["app"], "joins": args["joins"] });
                 // Installing at once is a person's own one click on the screens, never an AI's.
                 if !by_ai && args["publish"] == true {
                     body["publish"] = json!(true);

@@ -8,7 +8,7 @@
 # Sepia's guard, at its level, never by a direct link to the store.
 name: Drive
 icon: folder
-version: 1
+version: 2
 summary: "Your firm's files and folders from any connected file store. Search finds what they say, for whoever may read them."
 
 entries:

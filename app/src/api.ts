@@ -301,7 +301,7 @@ export const manager = {
   apps: () => send("/api/manager/apps"),
   /** Starts the change that installs an app, with how each of its types joins the model, or uninstalls one. With
    * `publish: true`, a clean built-in pack install publishes in one step. */
-  appChange: (body: { install_app: string; joins?: Record<string, Record<string, string>>; publish?: boolean } | { uninstall_app: string }): Promise<{ name?: string; published?: { version?: string; error?: string; message?: string } }> => send("/api/manager/onboardings", body),
+  appChange: (body: { install_app: string; joins?: Record<string, Record<string, string>>; publish?: boolean } | { update_app: string; joins?: Record<string, Record<string, string>>; publish?: boolean } | { uninstall_app: string }): Promise<{ name?: string; published?: { version?: string; error?: string; message?: string } }> => send("/api/manager/onboardings", body),
   /** An installed app's tabs as its settings edit them: its app.yaml as installed, and what each tab's type could show. */
   appViews: (app: string) => send(`/api/manager/apps/views/${encodeURIComponent(app)}`),
   /** Changes an installed app's tabs, as a change in Build's Changes, checked against the live model. With

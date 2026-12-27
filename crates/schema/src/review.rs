@@ -133,6 +133,28 @@ fn lower(to: &Need, from: &Need) -> bool {
     !to.covers(from)
 }
 
+/// Whether a part, as `to` has it, lets anyone see or do more of what the live model `from` already holds: it, one of its
+/// members or an action needs less than it did, or a condition that raised records is gone. What's new isn't counted,
+/// as it isn't when an app that only adds is installed.
+pub fn lowers(from: &Checker<'_>, to: &Checker<'_>, part: &str) -> bool {
+    match part.split_once('.') {
+        _ if part == SHARED => to.ont.documents.iter().any(|(name, kind)| from.ont.documents.get(name).is_some_and(|was| lower(&to.need_of(&kind.read), &from.need_of(&was.read)))),
+        None => {
+            let (Some(now), Some(was)) = (to.ont.object_types.get(part), from.ont.object_types.get(part)) else { return false };
+            let members = from.member_names(part);
+            let raises = |t: &sepia_ontology::model::ObjectType| t.security.raise.iter().map(|r| format!("{r:?}")).collect::<Vec<_>>();
+            let kept = raises(now);
+            lower(&to.read_need(part), &from.read_need(part))
+                || to.member_names(part).iter().any(|m| members.contains(m) && lower(&to.member_need(part, m), &from.member_need(part, m)))
+                || raises(was).iter().any(|r| !kept.contains(r))
+        }
+        Some((ty, action)) => {
+            let has = |c: &Checker<'_>| c.ont.object_types.get(ty).is_some_and(|t| t.actions.contains_key(action));
+            has(from) && has(to) && lower(&to.run_need(ty, action), &from.run_need(ty, action))
+        }
+    }
+}
+
 /// Whether bringing a part back as `to` has it lets anyone see or do more than the live model `from` does: it's new to
 /// the live model, it or a member of it needs less, a member is new, a condition that raised records is gone, or for
 /// an action, anything about it differs, since an older action may send or show more. What the types share widens

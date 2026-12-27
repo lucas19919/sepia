@@ -475,12 +475,12 @@ fn publish_alone(client: &mut Client, job: &mut Onboarding, by: &str, out: &Path
             ));
         }
     }
-    // A change of an app's tabs keeps the model's version, so it checks the change it started from is still the live
-    // one's: publishing it after another would undo that one.
-    if job.seed["app"]["edit_views"].is_string() {
+    // A change of an app's tabs keeps the model's version, and an update may, so it checks the change it started from is
+    // still the live one's: publishing it after another would undo that one.
+    if job.seed["app"]["edit_views"].is_string() || job.seed["app"]["update"].is_string() {
         let live_review: Value = std::fs::read_to_string(out.join("review.json")).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or(Value::Null);
         if live_review["onboarding"] != job.seed["apps_from"] {
-            return Err("The live model changed since this change of the app's tabs started, so publishing it would undo that change. Change the tabs again from the app's settings.".to_string());
+            return Err("The live model changed since this change of the app started, so publishing it would undo that change. Make it again from the app in Build's Apps, or from its settings.".to_string());
         }
     }
     let reviews = reviews_of(client, &job.name)?;

@@ -36,7 +36,7 @@ use std::path::{Path, PathBuf};
 use apply::{approve, packet, publish, remove_samples};
 use draft::{draft, run_profile, seed_without_values};
 pub use draft::{compile_draft, try_draft};
-use worked_out::{custom_pack, start_adding, start_adding_fields, start_editing_views, start_installing, start_rollback, start_uninstalling, start_watch};
+use worked_out::{custom_pack, start_adding, start_adding_fields, start_editing_views, start_installing, start_rollback, start_uninstalling, start_updating, start_watch};
 
 pub const USAGE: &str = "  sepia-worker onboard start NAME --goal TEXT --source NAME=CONNECTOR ... [--levels a,b,c]
   sepia-worker onboard start NAME --from LIVE_DIR --fix-run RUN | --fix-quarantine TYPE | --goal TEXT [--goal-level N] [--by PERSON]
@@ -46,6 +46,7 @@ pub const USAGE: &str = "  sepia-worker onboard start NAME --goal TEXT --source 
   sepia-worker onboard start NAME --from LIVE_DIR --add-fields JSON [--goal TEXT] [--by PERSON]
   sepia-worker onboard start NAME --from LIVE_DIR --install-app PACK_DIR [--joins JSON] [--by PERSON]
   sepia-worker onboard start NAME --from LIVE_DIR --install-custom-app APP [--joins JSON] [--by PERSON]
+  sepia-worker onboard start NAME --from LIVE_DIR --update-app PACK_DIR | --update-custom-app APP [--joins JSON] [--by PERSON]
   sepia-worker onboard start NAME --from LIVE_DIR --uninstall-app APP [--by PERSON]
   sepia-worker onboard start NAME --from LIVE_DIR --edit-views APP --views JSON [--by PERSON]
   sepia-worker onboard profile NAME
@@ -340,6 +341,8 @@ fn start_from_live(client: &mut Client, name: &str, flags: &Flags, dir: &Path) -
         && flags.one("add-fields").is_none()
         && flags.one("install-app").is_none()
         && flags.one("install-custom-app").is_none()
+        && flags.one("update-app").is_none()
+        && flags.one("update-custom-app").is_none()
         && flags.one("uninstall-app").is_none()
         && flags.one("edit-views").is_none();
     let bindings = match inputs.bindings.clone().filter(|b| !b.trim().is_empty()) {
@@ -368,6 +371,14 @@ fn start_from_live(client: &mut Client, name: &str, flags: &Flags, dir: &Path) -
     if let Some(app) = flags.one("install-custom-app") {
         let pack = custom_pack(client, &app)?;
         return start_installing(client, name, flags, &compiled, &inputs, &bindings, &review, pack, None, true);
+    }
+    if let Some(pack) = flags.one("update-app") {
+        let read = sepia_schema::apps::read_pack(Path::new(&pack))?;
+        return start_updating(client, name, flags, &compiled, &inputs, &bindings, &review, read, false);
+    }
+    if let Some(app) = flags.one("update-custom-app") {
+        let pack = custom_pack(client, &app)?;
+        return start_updating(client, name, flags, &compiled, &inputs, &bindings, &review, pack, true);
     }
     if let Some(app) = flags.one("edit-views") {
         return start_editing_views(client, name, flags, &compiled, &inputs, &bindings, &review, &app);

@@ -1012,26 +1012,29 @@ fn managing_apps(engine: &mut Engine<'_>, actor: &Actor, what: &str, args: &Valu
 }
 
 /// Starts a change that installs an app (`install_app`, the pack's name, with `joins` saying how each of its types
-/// joins the model) or uninstalls one (`uninstall_app`). Either is a change to the live model, reviewed part by part
-/// and published like any other, and the person reviews and publishes it in Build's Changes. The worker works it out,
+/// joins the model), updates one to its pack's newer version (`update_app`, with `joins` for the types that adds) or
+/// uninstalls one (`uninstall_app`). Each is a change to the live model, reviewed part by part and published like any other, and the person reviews and publishes it in Build's Changes. The worker works it out,
 /// and checks the app's views against the model it makes.
 fn start_app_change(engine: &mut Engine<'_>, actor: &Actor, worker: &Worker, body: &Value) -> Value {
     let name = next_name(engine, "app");
     let mut args = onboard("start", &name);
     args.extend(["--from".to_string(), worker.model_dir.display().to_string()]);
+    let update = body.get("update_app").is_some();
+    let given = body.get("install_app").or_else(|| body.get("update_app"));
     let is_install = body.get("install_app").is_some();
     let has_take_over = body
         .get("joins")
         .and_then(Value::as_object)
         .is_some_and(|m| m.values().any(|v| v.get("take_over").and_then(Value::as_str).is_some_and(|s| !s.is_empty())));
-    if let Some(app) = body.get("install_app") {
+    if let Some(app) = given {
         let Some(app) = app.as_str().filter(|a| is_a_plain_name(a)) else {
-            return refused_with_fix("bad_app", "Say which app to install, by its name.", "Send `install_app` with an app's name from Build's Apps, such as `crm`.");
+            let (what, key) = if update { ("update", "update_app") } else { ("install", "install_app") };
+            return refused_with_fix("bad_app", format!("Say which app to {what}, by its name."), &format!("Send `{key}` with an app's name from Build's Apps, such as `crm`."));
         };
         match packs_dir().map(|d| d.join(app)).filter(|d| d.join("app.yaml").is_file()) {
-            Some(pack) => args.extend(["--install-app".to_string(), pack.display().to_string()]),
+            Some(pack) => args.extend([if update { "--update-app" } else { "--install-app" }.to_string(), pack.display().to_string()]),
             // An app the workspace wrote is read from the store by the worker, and checked again as it installs.
-            None if is_custom_app(engine, app) => args.extend(["--install-custom-app".to_string(), app.to_string()]),
+            None if is_custom_app(engine, app) => args.extend([if update { "--update-custom-app" } else { "--install-custom-app" }.to_string(), app.to_string()]),
             None => return refused_with_fix("no_such_app", format!("There's no app called `{app}`."), "Pick one from Build's Apps."),
         }
         if let Some(joins) = body.get("joins").filter(|j| !j.is_null()) {
@@ -1050,13 +1053,16 @@ fn start_app_change(engine: &mut Engine<'_>, actor: &Actor, worker: &Worker, bod
     let mut started = answer(worker.run(&args), "onboard");
     if started.get("error").is_none() {
         keep_starter(engine, actor, &name);
-        if let Some(app) = body["install_app"].as_str() {
+        if let Some(app) = given.and_then(Value::as_str) {
             let _ = engine.client.execute("UPDATE sepia.onboardings SET installs_pack = $2 WHERE name = $1", &[&name, &app]);
         }
-        // A clean built-in pack install (no take-overs) or uninstall requested with `publish: true` by an admin
-        // cleared for everything approves and publishes immediately so installing/uninstalling takes one click while
-        // still keeping the full versioned record in Build's Changes for rollback.
-        let can_quick_publish = body["publish"] == true && may_manage(engine, actor) && (!is_install || !has_take_over);
+        // A clean built-in pack install (no take-overs), update or uninstall requested with `publish: true` by an admin
+        // cleared for everything approves and publishes immediately so it takes one click while still keeping the full
+        // versioned record in Build's Changes for rollback. An update that lets anyone see or do more with what's there
+        // already waits for someone to look at it, and so does an app that sends something nobody has reviewed.
+        let lowers = started["lowers"].as_i64().unwrap_or(0) > 0;
+        let sends = given.and_then(Value::as_str).is_some_and(|app| !crate::build::writes_waiting(engine, app).is_empty());
+        let can_quick_publish = body["publish"] == true && may_manage(engine, actor) && (!is_install || !has_take_over) && !lowers && !sends;
         if can_quick_publish {
             if let Some(published) = approve_and_publish(engine, actor, worker, &name, true) {
                 started["published"] = published;
@@ -1136,6 +1142,16 @@ fn mirror_builtin_packs(engine: &mut Engine<'_>, packs: &[Result<sepia_schema::a
     }
 }
 
+/// The version of an installed app and of its pack where the pack's is newer, so it can be updated: the pack says
+/// something else than the files the app was installed from, and isn't an earlier version. `None` when there's nothing
+/// newer, or Sepia didn't keep those files.
+fn newer(engine: &mut Engine<'_>, record: &Value, pack: &sepia_schema::apps::Pack) -> Option<Value> {
+    let change = record["change"].as_str()?.to_string();
+    let files: Value = engine.client.query_opt("SELECT files FROM sepia.app_files WHERE change = $1 AND app = $2", &[&change, &pack.id]).ok().flatten()?.get(0);
+    let (from, to) = (record["version"].as_i64().unwrap_or(1), sepia_schema::apps::version_of(pack));
+    (to >= from && !sepia_schema::apps::same_files(&files_of(&files), &pack.files)).then(|| json!({ "from": from, "to": to }))
+}
+
 /// The live model's staged transforms, as its folder holds them.
 fn live_transforms(worker: &Worker) -> Option<String> {
     std::fs::read_to_string(worker.model_dir.join(sepia_schema::transforms::FILE)).ok().filter(|t| !t.trim().is_empty())
@@ -1212,11 +1228,10 @@ pub(crate) fn save_pack(engine: &mut Engine<'_>, actor: &Actor, worker: &Worker,
         Err(problems) => return unsaved(problems),
     };
     let name = pack.app.get("name").and_then(serde_norway::Value::as_str).unwrap_or(&id).to_string();
-    // A review is of the operations as they were: saving the profiles otherwise asks for it again.
+    // A review is of an operation as it was: one saved otherwise asks for it again.
     let before = engine.client.query_opt("SELECT files, reviewed_operations FROM sepia.packs WHERE id = $1", &[&id]).ok().flatten();
-    let profiles = |files: &std::collections::BTreeMap<String, String>| files.iter().filter(|(p, _)| p.starts_with("connectors/")).map(|(p, t)| (p.clone(), t.clone())).collect::<Vec<_>>();
-    let reviewed = match &before {
-        Some(row) if profiles(&files_of(&row.get::<_, Value>(0))) == profiles(&pack.files) => row.get::<_, Value>(1),
+    let reviewed = match before.as_ref().map(|row| (sepia_schema::apps::pack_from_files(&id, &files_of(&row.get::<_, Value>(0))), row.get::<_, Value>(1))) {
+        Some((Ok(was), reviewed)) => sepia_schema::apps::still_reviewed(&reviewed, &was.connectors, &pack.connectors),
         _ => json!({}),
     };
     let saved = engine.client.execute(
@@ -1445,7 +1460,7 @@ pub fn app_store(engine: &mut Engine<'_>, actor: &Actor) -> Value {
         let was = installed.iter().find(|a| a["app"] == pack.id.as_str());
         let waiting: Option<String> = engine
             .client
-            .query_opt("SELECT name FROM sepia.onboardings WHERE seed->'app'->>'install' = $1 AND state NOT IN ('published', 'abandoned') ORDER BY name DESC LIMIT 1", &[&pack.id])
+            .query_opt("SELECT name FROM sepia.onboardings WHERE $1 IN (seed->'app'->>'install', seed->'app'->>'update') AND state NOT IN ('published', 'abandoned') ORDER BY name DESC LIMIT 1", &[&pack.id])
             .ok()
             .flatten()
             .map(|r| r.get(0));
@@ -1459,6 +1474,7 @@ pub fn app_store(engine: &mut Engine<'_>, actor: &Actor) -> Value {
                 }
             }
         }
+        let update = was.and_then(|record| newer(engine, record, &pack));
         let source_ready = needs_capability.iter().all(|c| !connected_for(c, &pack).is_empty());
         let needs_source = needs_capability.iter().find(|c| connected_for(c, &pack).is_empty()).or(needs_capability.first()).cloned();
         let optional_source = optional_capability.first().cloned();
@@ -1494,6 +1510,8 @@ pub fn app_store(engine: &mut Engine<'_>, actor: &Actor) -> Value {
             "flags": flags,
             "agents": serde_json::to_value(app.get("agents")).unwrap_or(Value::Null),
             "installed": was.map(|a| json!({ "version": a["version"], "change": a["change"], "by": a["installed_by"], "types": a["types"], "links": a["links"], "taken_over": a["taken_over"] })),
+            // The version it can be updated from and to, when the pack is newer than what's installed.
+            "update": update,
             "in_review": waiting,
             "problems": problems,
             "custom": if custom.is_null() { Value::Null } else { custom },
@@ -1609,7 +1627,7 @@ pub fn start_onboarding(engine: &mut Engine<'_>, actor: &Actor, worker: &Worker,
     if body.get("from_file").is_some() || body.get("add_fields").is_some() {
         return start_from_a_file(engine, actor, worker, body);
     }
-    if body.get("install_app").is_some() || body.get("uninstall_app").is_some() {
+    if ["install_app", "update_app", "uninstall_app"].iter().any(|key| body.get(key).is_some()) {
         if let Err(no) = managing_apps(engine, actor, "onboarding.app", body) {
             return no;
         }

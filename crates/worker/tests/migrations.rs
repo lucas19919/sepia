@@ -160,6 +160,7 @@ const PINNED: &[(i32, &str)] = &[
     (71, "baa34ee74b21ea3732df2d9d66f49fe2edbce936058d45edfd06f9d3e41ebba9"),
     (72, "97ddc9bc986860ce13507b8b47ea543f300641862ee7eeae3aa2f7fc99392233"),
     (73, "db1aaf18bbe05d11c5c0a51746cbf770e98e728f9da0ec915a8bc9189284decf"),
+    (74, "844b4cff276552675f9b33b865a6f2ae0f084a906b63d1b5324ddebf75c0af20"),
 ];
 
 /// A migration's statements, each as its words in upper case with its commas and brackets, leaving out comments, string literals, quoted names and
@@ -563,6 +564,34 @@ fn a_store_from_an_early_version_upgrades_and_keeps_its_rows() {
         assert_eq!(after.get(table), Some(n), "{table} lost rows");
     }
     assert_eq!(after.get("runs"), Some(&0));
+}
+
+/// An app installed before Sepia kept what each was installed from: its files are still in `sepia.packs`, so it can be
+/// updated too. One the workspace saved again after installing it may not be what was installed, so it's left out.
+#[test]
+fn the_apps_installed_already_keep_the_files_they_were_installed_from() {
+    let store = Store::new();
+    let mut client = store.client();
+    let at = MIGRATIONS.iter().position(|m| m.name == "app_files").unwrap();
+    migrate(&mut client, &MIGRATIONS[..at]).unwrap();
+    client
+        .batch_execute(
+            r#"INSERT INTO sepia.packs (id, origin, files, updated_at) VALUES
+                 ('crm', 'builtin', '{"app.yaml": "name: CRM"}', now()),
+                 ('visits', 'workspace', '{"app.yaml": "name: Visits"}', now() - interval '2 days'),
+                 ('tickets', 'workspace', '{"app.yaml": "name: Tickets, saved again"}', now()),
+                 ('unused', 'builtin', '{}', now());
+               INSERT INTO sepia.model_releases (number, version, kind, published_at, ontology, bindings, review) VALUES
+                 (1, 'v1', 'new', now() - interval '3 days', '', '', '{}'),
+                 (2, 'v2', 'app', now() - interval '1 day', '', '', '{"apps": [{"app": "crm", "change": "app_1"}]}'),
+                 (3, 'v3', 'app', now() - interval '1 day', '', '', '{"apps": [{"app": "crm", "change": "app_1"}, {"app": "visits", "change": "app_2"}, {"app": "tickets", "change": "app_3"}]}');"#,
+        )
+        .unwrap();
+    ensure_system_tables(&mut client).unwrap();
+    let kept: Vec<(String, String, String)> =
+        client.query("SELECT change, app, files->>'app.yaml' FROM sepia.app_files ORDER BY change", &[]).unwrap().iter().map(|r| (r.get(0), r.get(1), r.get(2))).collect();
+    let s = |a: &str, b: &str, c: &str| (a.to_string(), b.to_string(), c.to_string());
+    assert_eq!(kept, [s("app_1", "crm", "name: CRM"), s("app_2", "visits", "name: Visits")]);
 }
 
 #[test]

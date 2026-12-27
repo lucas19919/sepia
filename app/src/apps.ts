@@ -95,6 +95,8 @@ export type StoreApp = {
   flags?: number;
   agents?: { id: string; task?: string; level?: string; handles?: string[] }[] | null;
   installed?: { version?: number; change?: string; by?: string; types?: Record<string, string>; links?: { type: string; link: string; to: string }[]; taken_over?: Record<string, string> } | null;
+  /** The version it can be updated from and to, when the pack is newer than what's installed. */
+  update?: { from: number; to: number } | null;
   in_review?: string | null;
   problems?: string[];
   /** An app the workspace wrote and saved in Sepia: its text, who saved it last and when. Built-in apps have none. */

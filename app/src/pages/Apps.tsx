@@ -170,7 +170,9 @@ export function AppsPage({ me, onSignedOut, onMeChanged, tile }: { me: Me; onSig
                 onClick={() => navigate(`/build/apps/${app.app}`)}
               >
                 <Glyph app={app} big={size === "big"} />
-                {app.installed ? (
+                {app.installed && app.update && !app.in_review ? (
+                  <span className="app-state"><span className="tag" data-update="">{t("New version")}</span></span>
+                ) : app.installed ? (
                   <span className="bento-on">{t("Installed")}</span>
                 ) : app.in_review ? (
                   <span className="app-state"><span className="tag decide">{t("In review")}</span></span>
@@ -301,42 +303,54 @@ function Frame({
   );
 }
 
-/** The change an install or uninstall started, waiting for review. */
-function Waiting({ app, change, uninstalling }: { app: StoreApp; change?: string | null; uninstalling?: boolean }) {
+/** What a change to an app does to it. */
+type Doing = "install" | "update" | "uninstall";
+
+/** The change an install, update or uninstall started, waiting for review. */
+function Waiting({ app, change, doing }: { app: StoreApp; change?: string | null; doing: Doing }) {
+  const name = nameOf(app);
+  const then = {
+    install: t("Once it's published, {name} is on the rail.", { name }),
+    update: t("Once it's published, {name} is up to date.", { name }),
+    uninstall: t("Once it's published, {name} is gone from the rail.", { name }),
+  };
   return (
     <div className="app-done" data-waiting={change ?? ""}>
       <span className="connect-tick"><IconCheck size={22} aria-hidden="true" /></span>
-      <p className="soft small app-done-line">{uninstalling ? t("Once it's published, {name} is gone from the rail.", { name: nameOf(app) }) : t("Once it's published, {name} is on the rail.", { name: nameOf(app) })}</p>
+      <p className="soft small app-done-line">{then[doing]}</p>
     </div>
   );
 }
 
-/** The app installed or uninstalled immediately. */
-function DoneNow({ app, uninstalling }: { app: StoreApp; uninstalling?: boolean }) {
+/** The app installed, updated or uninstalled immediately. */
+function DoneNow({ app, doing }: { app: StoreApp; doing: Doing }) {
   const name = nameOf(app);
+  const now = {
+    install: t("{name} is ready on your rail.", { name }),
+    update: t("What you changed stays."),
+    uninstall: t("{name} has been removed from the rail. Its stored records stay safe in the database.", { name }),
+  };
   return (
-    <div className="app-done" data-installed-now={uninstalling ? undefined : app.app} data-uninstalled-now={uninstalling ? app.app : undefined}>
+    <div className="app-done" data-installed-now={doing === "install" ? app.app : undefined} data-updated-now={doing === "update" ? app.app : undefined} data-uninstalled-now={doing === "uninstall" ? app.app : undefined}>
       <span className="connect-tick"><IconCheck size={22} aria-hidden="true" /></span>
-      <p className="soft small app-done-line">
-        {uninstalling ? t("{name} has been removed from the rail. Its stored records stay safe in the database.", { name }) : t("{name} is ready on your rail.", { name })}
-      </p>
+      <p className="soft small app-done-line">{now[doing]}</p>
     </div>
   );
 }
 
 function AppSheet({ app, all, onChanged, onMeChanged, onClose, onEdit }: { app: StoreApp; all: StoreApp[]; onChanged: () => void; onMeChanged?: () => void; onClose: () => void; onEdit?: () => void }) {
-  const [started, setStarted] = useState<{ change?: string; uninstalling?: boolean; published?: boolean }>();
+  const [started, setStarted] = useState<{ change?: string; doing: Doing; published?: boolean }>();
   const [confirmUninstall, setConfirmUninstall] = useState(false);
   const [problem, setProblem] = useState<string>();
   const [busy, setBusy] = useState(false);
   const name = nameOf(app);
-  const start = async (body: Record<string, unknown>, uninstalling?: boolean) => {
+  const start = async (body: Record<string, unknown>, doing: Doing = "install") => {
     setBusy(true);
     setProblem(undefined);
     try {
       const made = await manager.appChange(body as Parameters<typeof manager.appChange>[0]);
       const published = Boolean(made.published && !made.published.error);
-      setStarted({ change: made.name, uninstalling, published });
+      setStarted({ change: made.name, doing, published });
       if (published) {
         clearLoadCache();
         window.dispatchEvent(new Event("sepia:model-changed"));
@@ -355,10 +369,10 @@ function AppSheet({ app, all, onChanged, onMeChanged, onClose, onEdit }: { app: 
     return (
       <Frame
         app={app}
-        heading={started.uninstalling ? t("{name} is uninstalled", { name }) : t("{name} is installed", { name })}
+        heading={{ install: t("{name} is installed", { name }), update: t("{name} is updated", { name }), uninstall: t("{name} is uninstalled", { name }) }[started.doing]}
         onClose={onClose}
         footer={
-          started.uninstalling ? (
+          started.doing === "uninstall" ? (
             <>
               <Button variant="primary" className="wide" onClick={onClose}>{t("Done")}</Button>
               {started.change ? <Link className="btn wide" href={`/build/changes/${encodeURIComponent(started.change)}`}>{t("View in Changes")}</Link> : null}
@@ -371,7 +385,7 @@ function AppSheet({ app, all, onChanged, onMeChanged, onClose, onEdit }: { app: 
           )
         }
       >
-        <DoneNow app={app} uninstalling={started.uninstalling} />
+        <DoneNow app={app} doing={started.doing} />
       </Frame>
     );
   }
@@ -388,7 +402,7 @@ function AppSheet({ app, all, onChanged, onMeChanged, onClose, onEdit }: { app: 
           </>
         }
       >
-        <Waiting app={app} change={started.change} uninstalling={started.uninstalling} />
+        <Waiting app={app} change={started.change} doing={started.doing} />
       </Frame>
     );
   }
@@ -405,7 +419,7 @@ function AppSheet({ app, all, onChanged, onMeChanged, onClose, onEdit }: { app: 
           </>
         }
       >
-        <Waiting app={app} change={app.in_review} uninstalling={Boolean(app.installed)} />
+        <Waiting app={app} change={app.in_review} doing={app.installed ? "update" : "install"} />
       </Frame>
     );
   }
@@ -423,14 +437,19 @@ function AppSheet({ app, all, onChanged, onMeChanged, onClose, onEdit }: { app: 
         footer={
           confirmUninstall ? (
             <>
-              <Button variant="danger" className="wide" disabled={busy} onClick={() => start({ uninstall_app: app.app, publish: true }, true)}>
+              <Button variant="danger" className="wide" disabled={busy} onClick={() => start({ uninstall_app: app.app, publish: true }, "uninstall")}>
                 {busy ? t("Uninstalling…") : t("Confirm uninstall")}
               </Button>
               <Button className="wide" disabled={busy} onClick={() => setConfirmUninstall(false)}>{t("Cancel")}</Button>
             </>
           ) : (
             <>
-              <Link className="btn primary wide" href={appHref(app.app)}>{t("Open {name}", { name })}</Link>
+              {app.update ? (
+                <Button variant="primary" className="wide" disabled={busy} onClick={() => start({ update_app: app.app, joins: defaultJoins(app), publish: true }, "update")}>
+                  {busy ? t("Updating…") : app.update.to > app.update.from ? t("Update to version {n}", { n: app.update.to }) : t("Update")}
+                </Button>
+              ) : null}
+              <Link className={`btn wide${app.update ? "" : " primary"}`} href={appHref(app.app)}>{t("Open {name}", { name })}</Link>
               <Button variant="ghost" className="wide" disabled={busy} onClick={() => setConfirmUninstall(true)}>{t("Uninstall")}</Button>
             </>
           )
