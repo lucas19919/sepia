@@ -12,6 +12,7 @@ const shoot = async (page: Page, name: string) => {
 };
 
 test("What a document says is found from anywhere and in Explore, and never by someone below it", async ({ page, browser, baseURL }) => {
+  test.setTimeout(120_000);
   await signIn(page);
   await makeClerk(page.request);
   const { levels } = (await me(page.request)) as { levels: string[] };
@@ -54,7 +55,8 @@ test("What a document says is found from anywhere and in Explore, and never by s
   // In Explore, what the documents say is listed under the records.
   await page.goto("/explore?search=quokka%20keys");
   const said = page.getByRole("group", { name: "In documents and email" });
-  await expect(said.getByRole("button").first()).toContainText("hand the quokka keys back");
+  // The first search loads the models that search by meaning.
+  await expect(said.getByRole("button").first()).toContainText("hand the quokka keys back", { timeout: 60_000 });
   await shoot(page, "explore");
   await said.getByRole("button").first().click();
   await expect(reader).toContainText("hand the quokka keys back");
