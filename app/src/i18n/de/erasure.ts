@@ -55,7 +55,6 @@ const erasure: Record<string, string> = {
   "The law no longer keeps these, so their documents and what they were issued to can go now.":
     "Das Gesetz verlangt keine Aufbewahrung mehr, ihre Dokumente und Empfängerangaben können jetzt gelöscht werden.",
   "They asked {how} on {date}. The law gives a month to answer.": "Die Anfrage kam {how} am {date}. Das Gesetz gibt einen Monat für die Antwort.",
-  "Optional. Whoever asked reads it.": "Optional. Wer angefragt hat, liest sie.",
   "You asked for this, so another manager approves it.": "Sie haben dies angefragt, daher gibt eine weitere Führungskraft frei.",
   "Approve and erase": "Freigeben und löschen",
   "Erase now": "Jetzt löschen",

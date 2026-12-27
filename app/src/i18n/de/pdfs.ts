@@ -39,7 +39,6 @@ const pdfs: Record<string, string> = {
   "Records from PDFs": "Datensätze aus PDFs",
   "record from a PDF": "Datensatz aus einer PDF",
   "records from PDFs": "Datensätze aus PDFs",
-  "Dropped on {place}": "Abgelegt unter {place}",
   "Dropped on {place} by you": "Von Ihnen unter {place} abgelegt",
   "Dropped on {place} by {name}": "Von {name} unter {place} abgelegt",
   "Check what's marked, then accept.": "Prüfen Sie das Markierte und nehmen Sie dann an.",

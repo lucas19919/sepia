@@ -2,7 +2,7 @@
 // record's. Use sets the value through the model's own action.
 
 import { useState, type ReactNode } from "react";
-import { IconCheck, IconFileText } from "@tabler/icons-react";
+import { IconFileText } from "@tabler/icons-react";
 import { tool, type Me } from "../api";
 import { describe, useLoad, useTry } from "../load";
 import { formatAmount, formatDate, formatNumber, formatStamp, isDateLike, label, memberOf, plural, recordPath, typeLabel, typeOf } from "../format";
@@ -12,7 +12,7 @@ import { Button, Checkbox, useToast } from "../ui";
 import { Words, useOpenQuote, type Passage } from "./Quote";
 import { SheetLink, Value } from "./Value";
 import { plainText } from "../values";
-import { usePageKeys } from "../keys";
+import { Compare, Decision, Unread } from "./Decision";
 
 type Doc = { id: string; title: unknown; kind?: string | null };
 
@@ -76,21 +76,6 @@ function useDecide(onDecided: () => void, reload: () => void) {
   return { decide, busy, problem };
 }
 
-/** A uses what the document says, and D keeps the record as it is. */
-function useKeys(mayDecide: boolean, use: (() => void) | undefined, keep: () => void) {
-  usePageKeys((key) => {
-    if (!mayDecide) return false;
-    if (key === "a" && use) use();
-    else if (key === "d") keep();
-    else return false;
-    return true;
-  });
-}
-
-function Shown({ problem, children }: { problem?: string; children?: ReactNode }) {
-  return <div className="detail-inner">{problem ? <p className="problem">{problem}</p> : (children ?? <div className="skeleton tall" aria-label={t("Loading")} />)}</div>;
-}
-
 /** The record it's about: its type and title, opening beside the queue. */
 function OnRecord({ object, title }: { object: string; title?: unknown }) {
   return (
@@ -113,11 +98,8 @@ export function FactView({ id, me, eyebrow, onDecided, onSignedOut }: { id: numb
   const read = useLoad<FactRead>(() => tool("fact", { id }), [id], onSignedOut);
   const { decide, busy, problem } = useDecide(onDecided, read.reload);
   const d = read.data;
-  const mayDecide = !!d?.you_can_decide && !busy;
-  const use = d?.use ? () => void decide({ ids: [id], decision: "use" }) : undefined;
-  const keep = () => void decide({ ids: [id], decision: "keep" });
-  useKeys(mayDecide, use, keep);
-  if (read.problem || !d) return <Shown problem={read.problem} />;
+  if (read.problem || !d) return <Unread problem={read.problem} />;
+  const move = (decision: "use" | "keep" | "not_about") => () => void decide({ ids: [id], decision });
 
   const member = memberOf(me.catalog.types.find((x) => x.name === d.type), d.property);
   const says = valueWords(d.value, d.unit, member?.values);
@@ -129,53 +111,32 @@ export function FactView({ id, me, eyebrow, onDecided, onSignedOut }: { id: numb
     d.use?.wider ? t("Visible to everyone who can read this record.") : null,
     !d.use ? t("Change it in {system}; this clears on the next sync.", { system }) : null,
   ].filter(Boolean);
+  const mine = d.you_can_decide;
   return (
-    <div className="detail-inner decision-view fact-view" data-fact={d.id} data-state={d.state}>
-      <div className="eyebrow">{eyebrow}</div>
-      <h1 className="h1">{label(d.property, d.unit ?? undefined)}</h1>
-      <p className="lead">
-        <OnRecord object={d.object} title={d.title} />
-      </p>
-
-      <div className="card fact-two">
-        <div data-says>
-          <span className="meta" data-said>{plainText(d.document.title)}</span>
-          <b>{says}</b>
-          <span className="meta">
-            {[d.page ? t("Page {n}", { n: d.page }) : null, dated, d.valid_to ? t("until {date}", { date: formatDate(d.valid_to) }) : null].filter(Boolean).join(" · ")}
-          </span>
-        </div>
-        <div data-holds>
-          <span className="meta">{system}</span>
-          <b>{holds}</b>
-          <span className="meta">{d.holds.since ? t("Since {date}", { date: formatDate(d.holds.since) }) : null}</span>
-        </div>
-      </div>
-
-      {d.you_can_decide ? (
-        <div className="btn-row decision-buttons">
-          {use ? (
-            <Button variant="primary" disabled={busy} onClick={use} data-tip="A" data-tip-below>
-              <IconCheck size={16} aria-hidden="true" />
-              {short(says) ? t("Use {value}", { value: says }) : t("Use document value")}
-            </Button>
-          ) : null}
-          <Button disabled={busy} onClick={keep} data-tip="D" data-tip-below>
-            {short(holds) ? t("Keep {value}", { value: holds }) : t("Keep current value")}
-          </Button>
-          <Button variant="ghost" disabled={busy} onClick={() => void decide({ ids: [id], decision: "not_about" })}>
-            {notAbout(d.title)}
-          </Button>
-        </div>
-      ) : d.decided ? (
-        <p className="meta">
-          {d.decided.by ? t("Decided by {name}", { name: d.decided.by }) : t("Decided")}
-          {d.decided.at ? `, ${formatStamp(d.decided.at)}` : ""}
-        </p>
-      ) : null}
-      {problem ? <p className="problem" role="alert">{problem}</p> : null}
-      {d.you_can_decide && notes.length ? <p className="meta fact-note">{notes.join(" ")}</p> : null}
-
+    <Decision
+      data-fact={d.id}
+      data-state={d.state}
+      title={label(d.property, d.unit ?? undefined)}
+      from={<><OnRecord object={d.object} title={d.title} /> · {eyebrow}</>}
+      yes={mine && d.use ? { label: short(says) ? t("Use {value}", { value: says }) : t("Use document value"), run: move("use") } : undefined}
+      no={mine ? { label: short(holds) ? t("Keep {value}", { value: holds }) : t("Keep current value"), run: move("keep") } : undefined}
+      others={mine ? <Button variant="ghost" disabled={busy} onClick={move("not_about")}>{notAbout(d.title)}</Button> : null}
+      said={d.decided ? `${d.decided.by ? t("Decided by {name}", { name: d.decided.by }) : t("Decided")}${d.decided.at ? `, ${formatStamp(d.decided.at)}` : ""}` : undefined}
+      note={mine && notes.length ? notes.join(" ") : undefined}
+      busy={busy}
+      problem={problem}
+    >
+      <Compare
+        sides={[
+          {
+            key: "says",
+            head: <span data-said>{plainText(d.document.title)}</span>,
+            sub: [d.page ? t("Page {n}", { n: d.page }) : null, dated, d.valid_to ? t("until {date}", { date: formatDate(d.valid_to) }) : null].filter(Boolean).join(" · "),
+          },
+          { key: "holds", head: system, sub: d.holds.since ? t("Since {date}", { date: formatDate(d.holds.since) }) : null },
+        ]}
+        value={[says, holds]}
+      />
       {d.passage ? (
         <>
           <div className="section-head fact-page">
@@ -188,7 +149,7 @@ export function FactView({ id, me, eyebrow, onDecided, onSignedOut }: { id: numb
           </article>
         </>
       ) : null}
-    </div>
+    </Decision>
   );
 }
 
@@ -200,34 +161,22 @@ export function NewValuesView({ document, object, me, eyebrow, onDecided, onSign
   const says = (read.data?.says ?? []).filter((s) => s.stands === "new" && s.state === "found" && s.can_use);
   const all = says.map((s) => s.id);
   const picked = all.filter((id) => !left.includes(id));
-  // What isn't added is kept out in the same step, so the document doesn't come back with the rest.
-  const add = picked.length ? () => void decide({ ids: picked, keep: left.filter((id) => all.includes(id)), decision: "use" }) : undefined;
-  const leave = () => void decide({ ids: all, decision: "keep" });
   const mayDecide = me.kind === "person" && all.length > 0;
-  useKeys(mayDecide && !busy, add, leave);
-  if (read.problem || !read.data) return <Shown problem={read.problem} />;
+  if (read.problem || !read.data) return <Unread problem={read.problem} />;
   const first = says[0];
   const type = me.catalog.types.find((x) => x.name === typeOf(object));
   return (
-    <div className="detail-inner decision-view fact-view" data-new-values={document}>
-      <div className="eyebrow">{eyebrow}</div>
-      <h1 className="h1">
-        {first ? <Link className="plain" href={recordPath(`Document/${document}`)}><span data-said>{plainText(first.document.title)}</span></Link> : t("Decided")}
-      </h1>
-      <p className="lead">
-        <OnRecord object={object} title={first?.title} />
-      </p>
-      {mayDecide ? (
-        <div className="btn-row decision-buttons">
-          <Button variant="primary" disabled={busy || !add} onClick={add} data-tip="A" data-tip-below>
-            <IconCheck size={16} aria-hidden="true" />
-            {t("Add {count}", { count: plural(picked.length, t("value"), t("values")) })}
-          </Button>
-          <Button disabled={busy} onClick={leave} data-tip="D" data-tip-below>{t("Leave them out")}</Button>
-          <Button variant="ghost" disabled={busy} onClick={() => void decide({ ids: all, decision: "not_about" })}>{notAbout(first?.title)}</Button>
-        </div>
-      ) : null}
-      {problem ? <p className="problem" role="alert">{problem}</p> : null}
+    <Decision
+      data-new-values={document}
+      title={first ? <Link className="plain" href={recordPath(`Document/${document}`)}><span data-said>{plainText(first.document.title)}</span></Link> : t("Decided")}
+      from={<><OnRecord object={object} title={first?.title} /> · {eyebrow}</>}
+      // What isn't added is kept out in the same step, so the document doesn't come back with the rest.
+      yes={mayDecide ? { label: t("Add {count}", { count: plural(picked.length, t("value"), t("values")) }), disabled: !picked.length, run: () => void decide({ ids: picked, keep: left.filter((id) => all.includes(id)), decision: "use" }) } : undefined}
+      no={mayDecide ? { label: t("Leave them out"), run: () => void decide({ ids: all, decision: "keep" }) } : undefined}
+      others={mayDecide ? <Button variant="ghost" disabled={busy} onClick={() => void decide({ ids: all, decision: "not_about" })}>{notAbout(first?.title)}</Button> : null}
+      busy={busy}
+      problem={problem}
+    >
       <div className="table-wrap fact-table">
         <table className="table">
           <tbody>
@@ -248,7 +197,7 @@ export function NewValuesView({ document, object, me, eyebrow, onDecided, onSign
           </tbody>
         </table>
       </div>
-    </div>
+    </Decision>
   );
 }
 

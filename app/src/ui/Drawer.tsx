@@ -6,17 +6,15 @@ import { t } from "../i18n";
 import { Button } from "./Button";
 import { useSheetKeys } from "./sheetkeys";
 
-export function Drawer({ onClose, title, eyebrow, label, className, children, ...rest }: Omit<HTMLAttributes<HTMLElement>, "title"> & { onClose: () => void; title: ReactNode; eyebrow?: ReactNode; label: string; children: ReactNode }) {
+export function Drawer({ onClose, title, what, label, className, children, ...rest }: Omit<HTMLAttributes<HTMLElement>, "title"> & { onClose: () => void; title: ReactNode; what?: ReactNode; label: string; children: ReactNode }) {
   const panel = useSheetKeys(onClose);
   return (
     <aside ref={panel} className={`sheet ${className ?? ""}`} aria-label={label} {...rest}>
       <div className="sheet-head">
-        <div className="grow">
-          {eyebrow ? <div className="eyebrow"><span className="type">{eyebrow}</span></div> : null}
-          <h2 className="h2">{title}</h2>
-        </div>
+        <h2>{title}</h2>
         <Button variant="ghost" icon={<IconX size={16} aria-hidden="true" />} label={t("Close")} onClick={onClose} />
       </div>
+      {what ? <p className="sheet-what">{what}</p> : null}
       <div className="sheet-body">{children}</div>
     </aside>
   );

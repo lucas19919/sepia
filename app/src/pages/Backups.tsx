@@ -2,12 +2,13 @@
 // sent, so what's on this server alone can't read a backup.
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { IconCheck, IconCircleDot, IconDownload, IconHistory, IconLock, IconPlus, IconServer, IconX } from "@tabler/icons-react";
+import { IconCheck, IconCircleDot, IconDownload, IconHistory, IconLock, IconPlus, IconRefresh, IconServer, IconX } from "@tabler/icons-react";
 import { backupsApi, SignedOut, type CheckStep } from "../api";
 import { describe, useLoad, useTry } from "../load";
 import { Link } from "../router";
 import { formatStamp, formatBytes } from "../format";
 import { t } from "../i18n";
+import { Decision, Unread } from "../components/Decision";
 import { Button, Checkbox, Drawer, Field, Segmented, Select, TextInput, useToast } from "../ui";
 
 type Check = { id: number; ok: boolean | null; at?: string | null; dismissed?: boolean } | null;
@@ -625,23 +626,25 @@ export function BackupDecision({ choice, eyebrow, onChanged, onSignedOut }: { ch
       onChanged();
     });
   const check = read.data;
+  if (id !== undefined && !check) return <Unread problem={read.problem} />;
   return (
-    <div className="detail-inner" data-backup-decision={id ?? choice.opens.backup_run}>
-      <div className="eyebrow">{eyebrow}</div>
-      <h1 className="h1">{typeof choice.title === "string" ? t(choice.title) : t("Restore check failed")}</h1>
-      {id === undefined ? (
+    <Decision
+      data-backup-decision={id ?? choice.opens.backup_run}
+      title={typeof choice.title === "string" ? t(choice.title) : t("Restore check failed")}
+      from={eyebrow}
+      yes={
+        check
+          ? { label: t("Check again"), icon: <IconRefresh size={16} aria-hidden="true" />, mark: "check-again", run: () => void act(() => backupsApi.run("check"), "Checking a restore now.") }
+          : { label: t("Back up now"), icon: <IconRefresh size={16} aria-hidden="true" />, run: () => void act(() => backupsApi.run("backup"), "Backing up now.") }
+      }
+      no={check ? { label: t("Dismiss"), mark: "dismiss", run: () => void act(() => backupsApi.dismiss(check.id), "Dismissed.") } : undefined}
+      others={check ? <Button variant="ghost" onClick={() => setLog((l) => !l)} data-open-log>{log ? t("Hide log") : t("Open log")}</Button> : null}
+      busy={busy}
+      problem={problem}
+    >
+      {check ? (
         <>
-          {choice.problem ? <p className="small mt-2" data-said>{choice.problem}</p> : null}
-          <div className="backups-foot">
-            <span className="grow" />
-            <Button variant="primary" onClick={() => act(() => backupsApi.run("backup"), "Backing up now.")} disabled={busy}>{t("Back up now")}</Button>
-          </div>
-        </>
-      ) : !check ? (
-        <p className="soft small">{read.problem ?? t("Loading…")}</p>
-      ) : (
-        <>
-          <p className="small mt-2">
+          <p className="lead">
             {check.tables ? t("Backup of {when}: {matched} of {tables} tables match.", { when: formatStamp(check.backup.replace(/^(\d{4})(\d\d)(\d\d)T(\d\d)(\d\d)(\d\d)Z$/, "$1-$2-$3T$4:$5:$6Z")), matched: check.matched ?? 0, tables: check.tables }) : null}{" "}
             {check.mismatched.map((m) => shortWords(m)).join(" · ")}
             {check.problem && !check.mismatched.length ? <span data-said>{check.problem}</span> : null}
@@ -659,15 +662,10 @@ export function BackupDecision({ choice, eyebrow, onChanged, onSignedOut }: { ch
             <dd>{formatBytes(check.size)} · {t("{n} of {of}", { n: check.sent_to, of: check.sent_of })}</dd>
           </dl>
           {log ? <Steps steps={check.steps} labels={check.steps.map((s) => s.label)} /> : null}
-          {problem ? <p className="problem" role="alert">{problem}</p> : null}
-          <div className="backups-foot">
-            <Button onClick={() => setLog((l) => !l)} data-open-log>{log ? t("Hide log") : t("Open log")}</Button>
-            <span className="grow" />
-            <Button onClick={() => act(() => backupsApi.dismiss(check.id), "Dismissed.")} disabled={busy} data-dismiss>{t("Dismiss")}</Button>
-            <Button variant="primary" onClick={() => act(() => backupsApi.run("check"), "Checking a restore now.")} disabled={busy} data-check-again>{t("Check again")}</Button>
-          </div>
         </>
-      )}
-    </div>
+      ) : choice.problem ? (
+        <p className="lead" data-said>{choice.problem}</p>
+      ) : null}
+    </Decision>
   );
 }
