@@ -433,3 +433,22 @@ fn losing_a_group_at_sign_in_lowers_the_person_and_ends_their_other_access() {
         assert_eq!((s.me(&second), s.me(&third)), (200, 200));
     }
 }
+
+/// While a change is published, the store has a newer model than the server for a moment. Who someone is says so whole,
+/// rather than as a person with a refusal where their model goes, which no screen could be drawn from.
+#[test]
+fn who_someone_is_isnt_given_without_the_model() {
+    for sample in SAMPLES {
+        let s = Served::start(sample);
+        let (_, cookie) = s.manager();
+        assert_eq!(s.me(&cookie), 200);
+        s.client()
+            .batch_execute("INSERT INTO sepia.model_versions (version, language, model) VALUES ('another', '0.1', '{}'); INSERT INTO sepia.syncs (version) VALUES ('another')")
+            .unwrap();
+        let (status, _, refused) = request(s.port, "GET", "/api/me", &cookie, "");
+        let refused: Value = serde_json::from_str(&refused).unwrap();
+        assert_eq!((status, &refused["error"], refused.get("id")), (503, &json!("model_mismatch"), None), "{sample}: {refused}");
+        s.client().execute("DELETE FROM sepia.syncs WHERE version = 'another'", &[]).unwrap();
+        assert_eq!(s.me(&cookie), 200, "{sample}: the next one is answered");
+    }
+}

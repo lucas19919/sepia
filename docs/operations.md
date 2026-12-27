@@ -686,6 +686,9 @@ is settled before any model is asked:** the higher of the list's type and the ty
 of its own such as `Confidential` or `Vertraulich`. A file with an unclear mark, or a scan, where a stamp may not have
 been read, is kept at all its dropper is cleared for. A model not cleared for that is sent nothing, not even the name.
 
+Once it's read, it waits in the Decisions of whoever dropped it, each value beside where it stands on the page. Nobody else is
+told of it until it's a record.
+
 ## How rows become one record
 
 Rows match when they hold equal, non-null values for every property of an `identity` key, and that carries through a

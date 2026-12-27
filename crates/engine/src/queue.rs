@@ -327,13 +327,12 @@ fn from_documents(e: &mut Engine<'_>, call: &mut Call<'_>, stands: &str, kind: &
     Ok((out, more))
 }
 
-/// Records read from dropped PDFs, waiting for someone to accept them: one choice for the files sent together, for
-/// whoever may read them and make their type. It counts only the files its reader may read (`src/tools/pdfs.rs`).
+/// Making a record from what a dropped PDF says, for whoever dropped it (`src/tools/pdfs.rs`).
 fn dropped_files(e: &mut Engine<'_>, call: &mut Call<'_>, _waiting: &Waiting) -> Result<(Vec<Choice>, bool), Refusal> {
     let (found, more) = e.files_waiting(call)?;
     let out = found
         .into_iter()
-        .map(|(since, view)| Choice { kind: "files", object: None, due_at: None, late: false, since, param_amount: None, record_stakes: false, view })
+        .map(|(since, view, param_amount)| Choice { kind: "files", object: None, due_at: None, late: false, since, param_amount, record_stakes: false, view })
         .collect();
     Ok((out, more))
 }

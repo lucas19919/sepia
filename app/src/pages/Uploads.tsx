@@ -1,4 +1,4 @@
-// Uploads, in Build's Data: every file brought in by hand. PDFs still being read or looked over come first, then each spreadsheet
+// Uploads, in Build's Data: every file brought in by hand. PDFs being read or that couldn't be come first, then each spreadsheet
 // and PDF that's in, newest first, with what it became. Files are chosen from Import or dropped anywhere on the page.
 // Sources has the same Import, and brings what's chosen there here. The spreadsheets are for whoever looks after the
 // data; the PDFs are the reader's own (`dropped_files`).
@@ -61,7 +61,7 @@ export function ImportMenu({ onFiles }: { onFiles: (files: File[]) => void }) {
   );
 }
 
-type Gone = { id: number; name: string; at: string; object?: string | null; waits: boolean };
+type Gone = { id: number; name: string; at: string; object?: string | null; waits: boolean; run?: number | null };
 type Upload = { key: string; name: string; at: string; pdf?: boolean; href?: string; became: string };
 
 export function UploadsPage({ me, onSignedOut }: { me: Me; onSignedOut: () => void }) {
@@ -87,6 +87,12 @@ export function UploadsPage({ me, onSignedOut }: { me: Me; onSignedOut: () => vo
     data.reload();
     gone.reload();
   };
+  // One that's just been read is listed below, waiting in Decisions.
+  const ready = pdfs.files.filter((f) => f.state === "ready").length;
+  useEffect(() => {
+    if (ready) gone.reload();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready]);
 
   if (data.restricted) return <Restricted needs="data" />;
   const uploads: Upload[] = [
@@ -102,7 +108,7 @@ export function UploadsPage({ me, onSignedOut }: { me: Me; onSignedOut: () => vo
       name: f.name,
       at: f.at,
       pdf: true,
-      href: f.object ? recordPath(f.object) : f.waits ? "/decisions" : undefined,
+      href: f.object ? recordPath(f.object) : f.waits ? (f.run ? "/decisions" : `/decisions?choice=file:${f.id}`) : undefined,
       became: f.object ? typeLabel(typeOf(f.object)) : f.waits ? t("In Decisions") : "",
     })),
   ].sort((a, b) => new Date(b.at).getTime() - new Date(a.at).getTime());
@@ -113,7 +119,7 @@ export function UploadsPage({ me, onSignedOut }: { me: Me; onSignedOut: () => vo
     <BuildShell at="data" view="uploads" actions={<ImportMenu onFiles={add} />} loaded={loaded}>
       {data.problem ?? gone.problem ? <p className="problem mt-4" role="alert">{data.problem ?? gone.problem}</p> : null}
       <div className={`uploads${drop.over ? " sd-over" : ""}`} {...drop.props} data-uploads={uploads.length}>
-        <PdfQueue pdfs={pdfs} me={me} onMade={reload} />
+        <PdfQueue pdfs={pdfs} me={me} lists onChanged={reload} />
         {uploads.length ? (
           <section className="card rows" aria-label={t("Uploads")}>
             {uploads.map((u) => {

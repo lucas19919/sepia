@@ -3,8 +3,9 @@
 // in Decisions.
 
 import { Link } from "../router";
-import { formatAmount, label, plural, typeLabel, typePlural } from "../format";
+import { formatAmount, label, plural, typeLabel } from "../format";
 import { k, t } from "../i18n";
+import { plainText } from "../values";
 import { Value } from "./Value";
 import { valueWords } from "./FactView";
 import type { DataChoice } from "./DataProblem";
@@ -36,10 +37,11 @@ export type Choice = {
   /** A possible duplicate's or match's two records, and its score from what the reader may read. */
   records?: { object: string; title: unknown }[];
   score?: number;
-  /** Records read from dropped PDFs: how many the reader may accept, the type they were dropped on, and if by them. */
+  /** How many new values a document has. */
   count?: number;
-  on?: string | null;
-  mine?: boolean;
+  /** A file's record: how many of its values to look at, and whether it has all it needs. */
+  checks?: number;
+  complete?: boolean;
   /** What a document says beside what the record holds, and the document. */
   property?: string;
   unit?: string | null;
@@ -48,7 +50,7 @@ export type Choice = {
   document?: { id: string; title: unknown; kind?: string | null };
   /** An erasure's step: the person's erasure, or what was kept by law once its retention ends. */
   phase?: "erase" | "kept";
-  opens: { run?: number; work?: number; change?: string; data?: string; duplicate?: number; match?: number; erasure?: number; files?: number; fact?: number; document?: string; about?: string; backup_check?: number; backup_run?: number; set?: { type: string; flagged: string } };
+  opens: { run?: number; work?: number; change?: string; data?: string; duplicate?: number; match?: number; erasure?: number; file?: number; fact?: number; document?: string; about?: string; backup_check?: number; backup_run?: number; set?: { type: string; flagged: string } };
   /** The same signal on three or more records nobody has picked up, folded into one choice (`fold`). */
   group?: { type: string; rule: string; count: number; more?: boolean; oldest?: string; amounts: Record<string, number>; largest: Choice[] };
 } & Partial<Omit<DataChoice, "key" | "title" | "type" | "since">>;
@@ -72,7 +74,7 @@ export const KIND_WORDS: Record<Kind, string> = {
   new_values: k("New from a document"),
   duplicate: k("Possible duplicate"),
   match: k("Possible match"),
-  files: k("PDFs"),
+  files: k("From a PDF"),
   data: k("Data problem"),
   model_change: k("Model change"),
   grant: k("Grant access"),
@@ -94,12 +96,6 @@ function eitherWords(choice: Choice): string | undefined {
   return words.length <= 28 ? words : undefined;
 }
 
-/** Where a card of PDFs was dropped, and by whom: "Dropped on Invoices by you". */
-export function droppedWords(choice: Choice): string {
-  const place = choice.on ? typePlural(choice.on) : t("Sources");
-  return choice.mine ? t("Dropped on {place} by you", { place }) : t("Dropped on {place} by {name}", { place, name: `${choice.from?.name ?? ""}` });
-}
-
 /** When it's due, said plainly, or nothing if it isn't. */
 export function dueWords(choice: Choice): string | undefined {
   if (!choice.due_at) return undefined;
@@ -114,9 +110,9 @@ export function ChoiceRow({ choice }: { choice: Choice }) {
   const amount = choice.stake.amount;
   const fact = choice.kind === "differs" || choice.kind === "new_values";
   const either = eitherWords(choice);
-  const what = choice.kind === "files" ? t("Records from PDFs") : fact ? factTitle(choice) : choice.action ? label(choice.action) : choice.rule ? label(choice.rule) : null;
+  const what = choice.kind === "files" ? typeLabel(choice.type ?? "") : fact ? factTitle(choice) : choice.action ? label(choice.action) : choice.rule ? label(choice.rule) : null;
   const name = choice.from?.name;
-  const from = choice.kind === "files" ? droppedWords(choice) : name ? (choice.kind === "grant" ? t("asked by {name}", { name }) : choice.kind === "approve" ? t("proposed by {name}", { name }) : t("from {name}", { name })) : choice.kind === "model_change" ? t("waiting for review") : null;
+  const from = choice.kind === "files" ? plainText(choice.title) : name ? (choice.kind === "grant" ? t("asked by {name}", { name }) : choice.kind === "approve" ? t("proposed by {name}", { name }) : t("from {name}", { name })) : choice.kind === "model_change" ? t("waiting for review") : null;
   const due = dueWords(choice);
   return (
     <Link className="row" href={`/decisions?choice=${encodeURIComponent(choice.key)}`}>

@@ -623,6 +623,8 @@ struct Chunk {
     waiting: usize,
     made: Vec<Value>,
     refusals: Vec<Value>,
+    /// A change to the model was published, so the rows after these need the new one.
+    moved: bool,
 }
 
 impl Engine<'_> {
@@ -1062,6 +1064,7 @@ impl Engine<'_> {
         let mut done = 0usize;
         let new: Vec<(usize, Map<String, Value>)> = rows.into_iter().filter_map(|(line, row)| if let Row::New(params) = row { Some((line, params)) } else { None }).collect();
         let (mut next, mut singly, mut failing) = (0usize, 0usize, 0usize);
+        let mut stopped = None;
         while next < new.len() {
             let most = if next < singly { 1 } else { CHUNK_ROWS };
             let chunk = match self.import_chunk(actor, &name, &ty, &action_name, &key, &new[next..], most) {
@@ -1097,6 +1100,14 @@ impl Engine<'_> {
             made.extend(chunk.made.into_iter().take(MOST_LISTED.saturating_sub(made.len())));
             refused_rows += chunk.refusals.len();
             refusals.extend(chunk.refusals.into_iter().take(MOST_LISTED.saturating_sub(refusals.len())));
+            if chunk.moved {
+                stopped = Some(json!({
+                    "row": new[next].0,
+                    "message": "A change to the model was published while this file was going in, so it stopped at this row.",
+                    "fix": "Import the file again with the same key: what's already made is matched and skipped, and the rest is made.",
+                }));
+                break;
+            }
         }
         answer["dry_run"] = json!(false);
         answer["done"] = json!(done);
@@ -1104,6 +1115,9 @@ impl Engine<'_> {
         answer["refused"] = json!(refused_rows);
         answer["made"] = json!(made);
         answer["refusals"] = json!(refusals);
+        if let Some(stopped) = stopped {
+            answer["stopped"] = stopped;
+        }
         Ok(answer)
     }
 
@@ -1122,6 +1136,12 @@ impl Engine<'_> {
             chunk.took += 1;
             let one = json!({ "type": ty, "action": action, "params": params, "reason": format!("Imported from {file}, row {line}."), "key": format!("import:{key}:{line}") });
             let ran = self.call(actor, "run_action", &one);
+            // Nothing is wrong with the row: every one after it would be refused too, until the new model answers.
+            if ran["error"] == "model_mismatch" {
+                chunk.took -= 1;
+                chunk.moved = true;
+                break;
+            }
             if let Some(code) = ran.get("error") {
                 chunk.refusals.push(json!({ "row": line, "error": code, "message": ran["message"], "fix": ran["fix"] }));
                 continue;

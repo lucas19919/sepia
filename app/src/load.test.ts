@@ -3,7 +3,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { requestKey, tool } from "./api";
-import { cacheSize, clearLoadCache, MOST, prefetch, recall } from "./load";
+import { cacheSize, clearLoadCache, MOST, prefetch, recall, turns } from "./load";
 
 type Pending = { path: string; body: unknown; answer: (value: unknown) => void };
 
@@ -104,5 +104,27 @@ describe("the cache of reads", () => {
     clearLoadCache();
     await tool("read", { object: "Invoice/2" });
     expect(fetched).toHaveBeenCalledTimes(4);
+  });
+});
+
+describe("updates that come faster than answers", () => {
+  it("wait for the answer on its way, and are one read after it, however many there were", () => {
+    const turn = turns();
+    expect(turn.arrived()).toBe(true);
+    turn.began();
+    // None of these starts a read, which would drop the answer of the one that's going on.
+    expect([turn.arrived(), turn.arrived(), turn.arrived()]).toEqual([false, false, false]);
+    expect(turn.ended()).toBe(true);
+    turn.began();
+    expect(turn.ended()).toBe(false);
+    expect(turn.arrived()).toBe(true);
+  });
+
+  it("forget what waited when something else is read, which has it already", () => {
+    const turn = turns();
+    turn.began();
+    expect(turn.arrived()).toBe(false);
+    turn.began();
+    expect(turn.ended()).toBe(false);
   });
 });
