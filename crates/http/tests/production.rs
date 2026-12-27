@@ -367,7 +367,7 @@ fn the_production_compose_file_exposes_no_store_port_and_sets_no_default_passwor
         assert!(volumes.iter().any(|v| v.ends_with(&format!(":{kept}"))), "{kept} isn't a volume: {volumes:?}");
     }
     assert!(sepia["healthcheck"]["test"].as_array().unwrap().iter().any(|t| t.as_str().unwrap().contains("ready.py")));
-    assert!(read("deploy/prod/ready.py").contains("/api/health"));
+    assert!(read("deploy/ready.py").contains("/api/health"));
 
     // Garage answers only Sepia, on a network with no way out, as a user that isn't root, and its config holds no
     // secret: Sepia writes its keys, read-only to Garage.
@@ -412,6 +412,33 @@ fn both_images_have_the_apps_and_only_the_trial_names_a_key_file() {
     assert!(start.contains("cd /sepia\n") && start.contains("> data/secrets-key.new") && start.contains("mv data/secrets-key.new data/secrets-key"));
     for file in ["deploy/prod/Dockerfile", "deploy/prod/docker-compose.yml", "deploy/prod/.env.example", "deploy/prod/run.sh"] {
         assert!(!read(file).contains("SEPIA_SECRETS_KEY_FILE"), "{file} takes the key from a file");
+    }
+}
+
+/// Search by meaning, scans, approved calls and agents all work from the first start, with nothing to fetch or run.
+#[test]
+fn both_images_have_the_models_and_run_the_outbox_beside_the_engine() {
+    for (name, starts) in [("deploy/Dockerfile", "deploy/start.sh"), ("deploy/prod/Dockerfile", "deploy/prod/run.sh")] {
+        let image = read(name);
+        for line in ["RUN python deploy/get_model.py", "COPY --from=models /src/data/models models", "COPY deploy/MODELS.md models/README.md"] {
+            assert!(image.lines().any(|l| l == line), "{name} has no line `{line}`");
+        }
+        assert!(image.contains("SEPIA_SHIPPED_MODELS=/sepia/models"), "{name} doesn't say where its models are");
+        assert!(image.contains("deploy/serve.sh") && image.contains("deploy/ready.py"), "{name} leaves out what starts the outbox");
+        assert!(read(starts).contains("exec bash deploy/serve.sh"), "{starts} doesn't start the outbox");
+    }
+    let serve = read("deploy/serve.sh");
+    assert!(serve.contains("--agents") && serve.contains("sepia-worker outbox data/model"));
+    // Every model the images have is named with where it's from and its licence.
+    let (fetched, said) = (read("deploy/get_model.py"), read("deploy/MODELS.md"));
+    let usual = fetched.lines().find_map(|l| l.strip_prefix("USUAL = [")).unwrap().trim_end_matches(']');
+    let models: Vec<&str> = usual.split(',').map(|m| m.trim().trim_matches('"')).collect();
+    assert_eq!(models.len(), 3, "{models:?}");
+    assert!(models.iter().all(|m| said.contains(&format!("| `{m}` |"))), "deploy/MODELS.md leaves out one of {models:?}");
+    // A showcase runs each round itself, and only one outbox may run on a store.
+    for sample in ["unseen", "adventureworks", "crm", "maritime"] {
+        let stack: Value = serde_norway::from_str(&read(&format!("samples/{sample}/showcase/compose.yaml"))).unwrap();
+        assert_eq!(stack["services"]["sepia"]["environment"]["SEPIA_BACKGROUND"], "off", "{sample}");
     }
 }
 

@@ -4,6 +4,7 @@
 //! the models on this machine, and `scale` is how close a match has to be with a model Sepia doesn't know.
 
 pub mod embed;
+mod held;
 pub mod index;
 pub mod local;
 pub mod passages;

@@ -7,7 +7,7 @@
 #
 # Released images are built the same way by .github/workflows/release.yml, scanned and pushed to GHCR.
 #
-# The two build stages are deploy/Dockerfile's, so the same crates and the same app go into both: see there for where
+# The first stages are deploy/Dockerfile's, so the same crates, app and models go into both: see there for where
 # crates come from, and why it's Debian trixie. Nothing here holds a login: the store's,
 # the secrets key and every source's come from the environment the container runs in.
 
@@ -40,6 +40,13 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
     mkdir -p /out; \
     cp target/release/sepia-engine target/release/sepia-worker /out/
 
+# The models Sepia runs itself, each file checked against its known hash, so search, reranking and scans work from the first
+# start and nothing is fetched while Sepia runs.
+FROM python:3.12-slim-trixie AS models
+WORKDIR /src
+COPY deploy/get_model.py deploy/
+RUN python deploy/get_model.py
+
 FROM python:3.12-slim-trixie
 WORKDIR /sepia
 # SQL Server's ODBC driver, for the `mssql` connector, only when built with `--build-arg SQLSERVER_ODBC=1`: it's
@@ -70,7 +77,11 @@ COPY --from=build /out/ /usr/local/bin/
 COPY --from=app /src/app/dist app/dist
 COPY connectors connectors
 COPY samples/apps samples/apps
-COPY deploy/prod/run.sh deploy/prod/ready.py deploy/prod/
+COPY deploy/serve.sh deploy/ready.py deploy/
+COPY deploy/prod/run.sh deploy/prod/
+COPY LICENSE ./
+COPY deploy/MODELS.md models/README.md
+COPY --from=models /src/data/models models
 # Sepia runs as its own user, which owns only /sepia/data: everything else is root's, and read-only when it runs. The
 # folders are made here, owned by that user, so the volumes compose mounts on them start out owned by it too.
 RUN groupadd --system --gid 10001 sepia \
@@ -78,11 +89,11 @@ RUN groupadd --system --gid 10001 sepia \
     && mkdir -p /sepia/data/model /sepia/data/blobs /sepia/data/models /sepia/managed/garage /sepia/managed-data/garage /sepia/backup-work \
     && chown -R sepia:sepia /sepia/data /sepia/managed /sepia/managed-data /sepia/backup-work
 # What Sepia keeps beside its store, all under /sepia/data: its model, which changes as it's changed from the browser,
-# what each sync read, and the local embedding model if it's wanted. HOME is there too, for anything a connector
+# what each sync read, and a firm's own models, which come before those the image has in models. HOME is there too, for anything a connector
 # caches. Python writes no bytecode, since the code is read-only.
-ENV SEPIA_MODELS=/sepia/data/models SEPIA_APPS=/sepia/samples/apps HOME=/sepia/data PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+ENV SEPIA_MODELS=/sepia/data/models SEPIA_SHIPPED_MODELS=/sepia/models SEPIA_APPS=/sepia/samples/apps HOME=/sepia/data PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 USER sepia
 VOLUME /sepia/data
 EXPOSE 8787
-HEALTHCHECK --interval=15s --timeout=5s --start-period=60s --retries=4 CMD ["python", "deploy/prod/ready.py"]
+HEALTHCHECK --interval=15s --timeout=5s --start-period=60s --retries=4 CMD ["python", "deploy/ready.py"]
 CMD ["bash", "deploy/prod/run.sh"]

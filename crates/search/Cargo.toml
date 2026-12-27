@@ -17,3 +17,7 @@ sepia-ontology = { path = "../ontology" }
 sepia-query = { path = "../query" }
 sepia-schema = { path = "../schema" }
 serde_json = "1"
+
+# Only to hand a model's memory back once it's let go.
+[target.'cfg(all(target_os = "linux", target_env = "gnu"))'.dependencies]
+libc = "0.2"
