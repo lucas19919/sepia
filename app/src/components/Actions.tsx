@@ -5,6 +5,7 @@ import { Fragment, useId, useState, type FormEvent } from "react";
 import { tool, type TypeAction } from "../api";
 import { describe, useLoad, useTry } from "../load";
 import { label } from "../format";
+import { columnLabel } from "../listquery";
 import { t } from "../i18n";
 import { Button, Combobox, Field, Segmented, Select, TextArea, TextInput, type Option } from "../ui";
 import { Value } from "./Value";
@@ -259,6 +260,8 @@ export function ActionForm({ object, type, action, onDone, onCancel, runFor, ini
   const p = prepared.data;
   if (!p) return <div className="action-form quiet">{t("Preparing…")}</div>;
   const params = Object.entries(p.params ?? {}).map(([name, param]) => ({ ...param, name }));
+  // What the record holds that this depends on. One that's empty says nothing here.
+  const facts = Object.entries(p.context ?? {}).filter(([, value]) => value !== null && value !== undefined && value !== "");
   // Once it's prepared, each field nobody suggested a value for starts at the record's value now, where there is one.
   if (!started) {
     const now = params.filter((param) => param.now !== undefined && param.now !== null && !(param.name in values));
@@ -319,11 +322,11 @@ export function ActionForm({ object, type, action, onDone, onCancel, runFor, ini
   return (
     <form className="action-form ui-form" onSubmit={submit}>
       <p className="soft small mt-0 mb-0">{p.use_when}</p>
-      {Object.keys(p.context ?? {}).length > 0 ? (
+      {facts.length ? (
         <div className="pairs">
-          {Object.entries(p.context).map(([name, value]) => (
+          {facts.map(([name, value]) => (
             <Fragment key={name}>
-              <div className="label">{label(name)}</div>
+              <div className="label">{columnLabel(name)}</div>
               <div><Value value={value} /></div>
             </Fragment>
           ))}
@@ -338,9 +341,9 @@ export function ActionForm({ object, type, action, onDone, onCancel, runFor, ini
       )}
       {problem ? <p className="problem mb-0" role="alert">{problem}</p> : null}
       <div className="ui-actions">
-        <Button variant="primary" type="submit" disabled={busy} data-create>{busy ? t("Working…") : made ? t("Add the rest") : p.eyes > 0 ? t("Propose") : t("Execute")}</Button>
+        {progress ? <span className="grow small soft" role="status" data-progress>{progress}</span> : <span className="grow quiet t-s">{eyesText(p.eyes)}</span>}
         <Button onClick={made ? () => onDone("done") : onCancel}>{made ? t("Close") : t("Cancel")}</Button>
-        {progress ? <span className="small soft" role="status" data-progress>{progress}</span> : <span className="quiet t-s">{eyesText(p.eyes)}</span>}
+        <Button variant="primary" type="submit" disabled={busy} data-create>{busy ? t("Working…") : made ? t("Add the rest") : p.eyes > 0 ? t("Propose") : t("Execute")}</Button>
       </div>
     </form>
   );
@@ -420,9 +423,9 @@ export function BulkActionForm({ objects, action, onDone, onCancel, onBusy, plai
           {refused.length > 0 ? `${outcomes.length > refused.length ? ", " : ""}${t("{n} refused: {problem}", { n: refused.length, problem: refused[0].problem ?? "" })}` : ""}
         </p>
       ) : null}
-      <div className="ui-actions">
-        {!outcomes ? <Button variant="primary" type="submit" disabled={busy}>{busy ? t("Working…") : plain ? (action.eyes > 0 ? t("Propose") : label(action.name)) : action.eyes > 0 ? t("Propose all") : t("Execute all")}</Button> : null}
+      <div className="ui-actions push-end">
         <Button onClick={onCancel} disabled={busy}>{outcomes ? t("Close") : t("Cancel")}</Button>
+        {!outcomes ? <Button variant="primary" type="submit" disabled={busy}>{busy ? t("Working…") : plain ? (action.eyes > 0 ? t("Propose") : label(action.name)) : action.eyes > 0 ? t("Propose all") : t("Execute all")}</Button> : null}
       </div>
     </form>
   );

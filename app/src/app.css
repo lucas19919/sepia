@@ -45,6 +45,7 @@ p:last-child { margin-bottom: 0; }
 .link-button { margin-left: auto; border: 0; background: none; color: var(--brand); font-size: var(--t-meta); padding: 0; display: inline-flex; align-items: center; gap: var(--s1); }
 .link-button > svg:first-child { vertical-align: -2px; margin-right: var(--s1); }
 .action-form { padding: var(--s3); background: var(--paper-2); border-top: 1px solid var(--rule); }
+.ui-dialog .action-form { padding: 0; border: 0; background: none; }
 .action-form.bulk { border: 1px solid var(--rule); border-radius: var(--r-control); }
 
 /* What's picked in a list, on the rail's colour, with what can be done to it. */
@@ -326,10 +327,18 @@ p:last-child { margin-bottom: 0; }
 .sheet-moves { margin: 0 0 var(--s5); }
 /* A move waiting for approval, on one line under the record's moves. */
 .sheet-wait { display: flex; align-items: center; gap: var(--s2); margin: calc(var(--s5) * -1 + var(--s2)) 0 var(--s4); padding: var(--s2) var(--s3); border-radius: var(--r-control); background: var(--decide-wash); font-size: var(--t-small); }
-.sheet-moves .action-form, .mt-4 { margin-top: var(--s4); }
+.mt-4 { margin-top: var(--s4); }
 /* The moves every record has stay together as one line falls to the next. */
 .moves-icons { display: inline-flex; gap: var(--s1); }
-.sheet-pairs { margin: var(--s5) 0 0; }
+.sheet-pairs { margin: 0; }
+.sheet .sheet-record { align-items: center; gap: var(--s3); height: auto; margin: 0 calc(var(--s2) - var(--sheet-pad)) var(--s4) 0; }
+.sheet-record .record-who { flex: 1; }
+.sheet-record h2 { line-height: 24px; }
+.sheet-record .meta { overflow: hidden; margin: 1px 0 0; line-height: 18px; text-overflow: ellipsis; white-space: nowrap; }
+.sheet-record .btn { margin-left: calc(-1 * var(--s2)); }
+/* What needs someone, over its values, both on the same lines. */
+.sheet-lines { --card-pad: 0px; border-bottom: 1px solid var(--rule); font-size: var(--t-small); }
+.sheet-lines:empty { display: none; }
 .sheet-withheld { display: flex; align-items: center; gap: var(--s1); margin-top: var(--s3); }
 .list-moves { display: flex; align-items: center; gap: var(--s2); }
 
@@ -398,7 +407,7 @@ p:last-child { margin-bottom: 0; }
 .decision-why .btn-row { margin-top: var(--s2); }
 
 /* A record's parts as a grid to type in. */
-.pg-card { padding: var(--s5); }
+.pg-card { padding: var(--card-pad); }
 .pg-head { display: flex; align-items: center; gap: var(--s3); margin-bottom: var(--s3); }
 .pg-currency { width: 72px; flex: none; }
 .pg-draft { margin-top: var(--s5); }
@@ -470,49 +479,109 @@ p:last-child { margin-bottom: 0; }
 .timeline-head.static { cursor: default; }
 .timeline-said { padding-left: var(--s6); }
 
-/* The dossier. Only the system's tokens. */
-.dossier-moves { margin-top: var(--s3); align-items: center; }
-.dossier-moves ~ .fold-box > .section { margin-top: var(--s4); }
-.dossier-moves ~ .fold-box > .section .section { margin-top: var(--s6); }
-.dossier-moves ~ .fold-box > .section > * > .section:first-child { margin-top: 0; }
+/* A record's page: its name and moves, then cards on one grid, every gap the same. */
+.record-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); margin-bottom: var(--s4); }
+.record-who { flex: 1 1 260px; min-width: 0; }
+.record-line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s3); }
+.record-line .h1 { min-width: 0; line-height: 24px; overflow-wrap: anywhere; }
+.record-name { padding: 0; border: 0; border-radius: var(--r-inset); background: none; font: inherit; letter-spacing: inherit; color: inherit; text-align: left; cursor: pointer; }
+.record-name:hover { color: var(--brand-ink); }
+.record-sub { display: flex; flex-wrap: wrap; gap: 0 var(--s3); margin-top: 1px; line-height: 18px; }
+.record-tags { display: flex; flex-wrap: wrap; gap: var(--s1); }
+.record-tags .tag { border: 0; font-family: inherit; cursor: pointer; }
+.record-tags .tag:hover { color: var(--ink); background: var(--rule); }
+.record-moves { display: contents; }
+.record-moves > * { flex: none; }
+/* What an action did is on a line of its own under the head. */
+.record-head [role="status"] { order: 1; flex-basis: 100%; }
 
-/* An action's form, and what it did, open on a line of their own under the moves, not between their buttons. */
-.dossier-moves > .action-form, .dossier-moves > [role="status"] { order: 1; flex-basis: 100%; }
+.record { container-type: inline-size; }
+.record, .record-main, .record-side { display: flex; flex-direction: column; gap: var(--s4); min-width: 0; }
+.record-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, min(340px, 34%)); gap: var(--s4); align-items: start; }
+.record .decision { margin: 0; }
+@container (max-width: 700px) {
+  /* One column: what the record holds comes first, then what it leads to and what happened, then its files. */
+  .record-grid { display: flex; flex-direction: column; align-items: stretch; }
+  .record-main, .record-side { display: contents; }
+  .record-details { order: -1; }
+}
 
-/* The title, with the control that sets the dossier to a date beside it, as the mock has it. */
-.dossier-head { display: flex; align-items: center; gap: var(--s3); min-height: var(--row); }
+/* One part of the page. */
+.block-head { display: flex; align-items: center; gap: var(--s2); min-height: var(--line); padding: 0 var(--card-pad); border-bottom: 1px solid var(--rule); }
+.block-title { margin: 0; font-size: var(--t-small); font-weight: 600; }
+.block-head .btn.ghost:last-child { margin-right: calc(-1 * var(--s3)); }
+/* Linked rows: what doesn't fit is left to the record's own page, the last column first. */
+.record-linked { container: linked / inline-size; }
+.record-linked > :is(.table-wrap, .phone-rows) { border: 0; border-radius: 0; box-shadow: none; }
+@container linked (max-width: 640px) { .record-linked :is(th, td):nth-child(5) { display: none; } }
+@container linked (max-width: 500px) { .record-linked :is(th, td):nth-child(4) { display: none; } }
+.block-more { display: flex; align-items: center; width: 100%; min-height: var(--head); padding: 0 var(--card-pad); border: 0; border-top: 1px solid var(--rule); background: none; font: inherit; font-size: var(--t-small); color: var(--ink-3); text-align: left; cursor: pointer; transition: background-color 140ms ease, color 140ms ease; }
+.block-more:hover { background: var(--paper-2); color: var(--ink); text-decoration: none; }
+.block-foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1); min-height: var(--head); padding: var(--s2) var(--card-pad); }
+.block > :not(.block-head) + .block-foot { border-top: 1px solid var(--rule); }
+
+/* What needs someone. It isn't drawn when nothing does. */
+.record-attention:empty { display: none; }
+.record-attention .row { font-size: var(--t-small); }
+.attention-work { padding: 0; border: 0; border-radius: var(--r-inset); background: none; font: inherit; cursor: pointer; }
+.attention-work::after { content: ""; position: absolute; inset: 0; }
+.attention-work:hover .work-owner { color: var(--ink); }
+.record-attention .row:has(.attention-work) { position: relative; }
+.record-attention .row:has(.attention-work):hover { background: var(--paper-2); }
+.record-attention .row :is(a, .btn) { position: relative; z-index: 1; }
+
+/* The main numbers: one band, its hairlines the gaps between them, so they hold however the numbers wrap. */
+.record-figures { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 1px; background: var(--rule); }
+.record-figure { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: var(--s3) var(--card-pad); border: 0; background: var(--paper); font: inherit; color: inherit; text-align: left; cursor: pointer; transition: background-color 140ms ease; }
+.record-figure:hover { background: var(--paper-2); }
+.record-figure .figure-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.record-figure .figure-value { margin: 0; font-size: var(--t-h2); line-height: 24px; }
+@container (max-width: 620px) {
+  .record-figures { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .record-figure:last-child:nth-child(odd) { grid-column: 1 / -1; }
+  /* A map needs more room than a phone has, and its lists are the tabs beside it. */
+  .record-tab.record-map { display: none; }
+}
+
+/* What it leads to: a tab for each link, over that link's table. */
+.record-tabs { gap: var(--s5); overflow-x: auto; }
+.record-tab { position: relative; display: inline-flex; flex: none; align-items: center; gap: 6px; height: var(--line); padding: 0; border: 0; background: none; font: inherit; font-size: var(--t-small); font-weight: 500; color: var(--ink-3); cursor: pointer; }
+.record-tab:hover { color: var(--ink); }
+.record-tab[aria-selected="true"] { color: var(--ink); font-weight: 600; }
+.record-tab[aria-selected="true"]::after { content: ""; position: absolute; right: 0; bottom: 0; left: 0; height: 2px; background: var(--brand); }
+.record-tab .count { font-size: var(--t-meta); }
+.record-related .graph-frame { border: 0; border-radius: 0; box-shadow: none; }
+
+/* What it holds: a name and its value on one line, a hairline between lines and none between the two. */
+.facts > * + * { border-top: 1px solid var(--rule); }
+.fact { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 8fr); gap: var(--s3); width: 100%; min-height: var(--row); padding: 9px var(--card-pad); border: 0; background: none; font: inherit; font-size: var(--t-small); line-height: 18px; color: var(--ink); text-align: left; transition: background-color 140ms ease; }
+.facts > .fact + .fact { border-top: 1px solid var(--rule); }
+button.fact { cursor: pointer; }
+:is(a, button).fact:hover { background: var(--paper-2); text-decoration: none; }
+a.fact .fact-value { color: var(--brand-ink); }
+.fact-name { color: var(--ink-3); }
+.fact-value { min-width: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.fact-from { display: block; color: var(--ink-3); font-size: var(--t-meta); }
+.fact-value .link-button { margin: 0; }
+.fact-marks { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s2); padding: 0 var(--card-pad) var(--s2); }
+
+/* What happened, newest first, on one thread: a dot for an event, a face for what someone wrote. */
+.activity { position: relative; padding: var(--s3) var(--card-pad); }
+.activity::before { content: ""; position: absolute; top: var(--s5); bottom: var(--s5); left: calc(var(--card-pad) + 11.5px); width: 1px; background: var(--rule); }
+.activity li { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; gap: 0 var(--s3); padding: 7px 0; font-size: var(--t-small); line-height: 18px; }
+.activity .dot { margin: 6px 0 0 9px; }
+.activity .when { line-height: 18px; }
+.activity .avatar { position: relative; width: 24px; height: 24px; margin-top: -3px; box-shadow: 0 0 0 3px var(--paper); }
+.activity-what { min-width: 0; color: var(--ink-2); overflow-wrap: anywhere; }
+.activity-group { display: inline-flex; align-items: center; justify-self: start; gap: var(--s1); padding: 0; border: 0; border-radius: var(--r-inset); background: none; font: inherit; cursor: pointer; }
+.activity-group:hover { color: var(--ink); }
+.activity-group[aria-expanded="true"] svg { transform: rotate(180deg); }
+.record-files { border-radius: var(--r-surface); }
+.record-files.over { outline: 2px solid var(--brand); outline-offset: 1px; }
+
 .dossier-strong { font-weight: 600; color: var(--ink); }
-.dossier-withheld { display: flex; align-items: center; gap: var(--s1); margin-top: var(--s2); }
-.dossier-figures { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: var(--s3); margin-bottom: var(--s2); }
-/* Four go two by two, so none is left alone on a line. */
-.dossier-figures:has(> :nth-child(4)) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-@container (min-width: 1160px) {
-  .dossier-figures:has(> :nth-child(4)) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-}
-.dossier-figure { display: flex; flex-direction: column; align-items: flex-start; gap: var(--s1); padding: var(--s3) var(--s4); font: inherit; color: inherit; text-align: left; cursor: pointer; transition: border-color 140ms ease, background-color 140ms ease; }
-.dossier-figure .figure-value { font-size: var(--t-h2); line-height: 1.2; }
-.dossier-figure:hover { border-color: var(--rule-2); background: var(--paper-2); }
-.dossier-figure:hover .figure-label { color: var(--brand-ink); }
 .dossier-cite { display: grid; gap: var(--s1); max-width: 320px; }
-.dossier-chips { display: flex; flex-wrap: wrap; gap: var(--s2); margin-top: var(--s4); }
-.dossier-chip { display: inline-flex; align-items: center; height: 26px; padding: 0 var(--s3); border: 1px solid var(--rule); border-radius: var(--r-round); background: var(--paper-2); color: var(--ink-2); font: inherit; font-size: var(--t-meta); font-weight: 500; cursor: pointer; transition: border-color 140ms ease, background-color 140ms ease, color 140ms ease; }
-.dossier-chip:hover { border-color: var(--rule-2); background: var(--paper-3); color: var(--ink); }
-.dossier-kv { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); overflow: hidden; }
-@media (max-width: 720px) {
-  .dossier-kv { grid-template-columns: minmax(0, 1fr); }
-}
-.dossier-kv-item { display: flex; flex-direction: column; justify-content: center; align-items: flex-start; min-width: 0; min-height: var(--line-2); padding: var(--s2) var(--card-pad); border: 0; border-bottom: 1px solid var(--rule); border-right: 1px solid var(--rule); background: transparent; text-align: left; font: inherit; color: inherit; cursor: pointer; transition: background-color 140ms ease; }
-.dossier-kv-item:hover { background: var(--paper-2); }
-.dossier-kv-item:nth-child(2n) { border-right: 0; }
-.dossier-kv-item:last-child, .dossier-kv-item:nth-last-child(2):nth-child(odd) { border-bottom: 0; }
-@media (max-width: 720px) {
-  .dossier-kv-item { border-right: 0; }
-}
-.dossier-kv-value { font-size: var(--t-body); font-weight: 500; color: var(--ink); word-break: break-word; }
-.dossier-kv-source { margin-top: 2px; font-size: var(--t-meta); color: var(--ink-3); }
-/* Click to quote: a value read from a document, with a mark of where, opening the document beside the dossier. */
-.dossier-kv-item.quoted { cursor: default; }
-.dossier-kv-open { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 0; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+/* Click to quote: a value read from a document, with a mark of where, opening the document beside the record. */
 .src-mark { display: inline-flex; align-items: center; gap: var(--s1); height: 22px; padding: 0 var(--s2); border: 0; border-radius: var(--r-tag); background: var(--paper-3); color: var(--ink-2); font: inherit; font-size: var(--t-meta); cursor: pointer; }
 button.src-mark:hover { color: var(--brand-ink); background: var(--brand-wash); }
 .src-mark.on { color: var(--brand-ink); background: var(--brand-wash); box-shadow: inset 0 0 0 1px var(--brand); }
@@ -559,19 +628,20 @@ mark.quote { padding: 1px 2px; border-radius: var(--r-tag); background: var(--br
 }
 .dossier-offers { margin: var(--s1) 0 0; }
 .dossier-won { color: var(--ok); }
-.dossier-rows { border-top: 1px solid var(--rule); }
 
-/* A record's notes: comments and agents' answers, oldest first, and the box to write one. */
-.note-card { overflow: visible; padding: var(--card-pad); }
-.note { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: var(--s3); padding: var(--s3) 0; border-top: 1px solid var(--rule); }
-.note:first-child { border-top: 0; padding-top: 0; }
+/* What people and agents wrote on a record, and the box to write in, which is a line of the card. */
+.record-activity { overflow: visible; }
 .note-body { min-width: 0; }
 .note-body .tag { margin-left: var(--s2); }
 .note-text { margin: var(--s1) 0 0; line-height: 1.55; }
 .note-text.thinking { color: var(--ink-3); font-size: var(--t-small); }
 .note-mention { color: var(--brand-ink); background: var(--brand-wash); border-radius: var(--r-tag); padding: 0 3px; font-weight: 500; }
-.note-compose-row { position: relative; display: flex; gap: var(--s2); }
-.note-suggest { position: absolute; left: 0; bottom: calc(100% + 4px); min-width: 260px; padding: var(--s1); border: 1px solid var(--rule); border-radius: var(--r-control); background: var(--paper); box-shadow: var(--shadow-2); display: grid; z-index: 5; }
+.note-compose { border-bottom: 1px solid var(--rule); }
+.note-compose .problem { padding: 0 var(--card-pad) var(--s2); }
+.note-compose-row { position: relative; display: flex; align-items: center; gap: var(--s2); min-height: 52px; padding: 0 var(--card-pad); }
+.note-compose-row input, .note-compose-row input:focus-visible { flex: 1; min-width: 0; height: var(--control); padding: 0; border: 0; outline: 0; background: none; box-shadow: none; }
+.note-compose:focus-within { box-shadow: inset 0 -2px 0 var(--brand); }
+.note-suggest { position: absolute; left: var(--card-pad); top: calc(100% - 4px); min-width: 260px; padding: var(--s1); border: 1px solid var(--rule); border-radius: var(--r-control); background: var(--paper); box-shadow: var(--shadow-2); display: grid; z-index: 5; }
 .note-suggest button { display: flex; gap: var(--s2); align-items: center; border: 0; background: none; text-align: left; padding: var(--s1) var(--s2); border-radius: var(--r-tag); font: inherit; font-size: var(--t-small); color: var(--ink); cursor: pointer; }
 .note-suggest button:hover, .note-suggest button.on { background: var(--paper-2); }
 

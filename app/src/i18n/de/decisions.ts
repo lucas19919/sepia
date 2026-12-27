@@ -84,14 +84,11 @@ const decisions: Record<string, string> = {
   "Show more": "Mehr anzeigen",
 
   // All work.
-  "No open work.": "Keine offenen Aufgaben.",
   "Whose work": "Wessen Aufgaben",
   Mine: "Meine",
   Unassigned: "Nicht zugewiesen",
   "Opened by me": "Von mir eröffnet",
   Closed: "Geschlossen",
-  "{n} closed": "{n} geschlossen",
-  "1 closed": "1 geschlossen",
   "{n} late": "{n} überfällig",
 
   // Signals of a type.
@@ -242,7 +239,6 @@ const decisions: Record<string, string> = {
   Title: "Titel",
   Assignee: "Zuständig",
   "Due in days": "Fällig in Tagen",
-  "last {ago}": "zuletzt {ago}",
 
   // A possible duplicate.
   "the same, ignoring spaces, case and punctuation": "gleich, ohne Leerzeichen, Groß-/Kleinschreibung und Satzzeichen",

@@ -3,12 +3,13 @@
 // the guard. Reads through `attachments`, `read_document`, and `search_documents` under the reader's clearance.
 
 import { useEffect, useRef, useState, type DragEvent, type FormEvent } from "react";
-import { IconDownload, IconEye, IconFile, IconFileText, IconPhoto, IconSearch, IconUpload } from "@tabler/icons-react";
+import { IconDownload, IconEye, IconFile, IconFileText, IconPhoto, IconSearch } from "@tabler/icons-react";
 import { attachments, tool, type RecordFile } from "../api";
 import { describe, useLoad } from "../load";
 import { formatStamp, plural } from "../format";
 import { t } from "../i18n";
 import { Button, Dialog, TextInput } from "../ui";
+import { Block } from "./RecordParts";
 import { asBase64 } from "../files";
 
 export type DocSummary = {
@@ -248,27 +249,26 @@ export function RecordFiles({ object, canAdd }: { object: string; canAdd: boolea
     if (canAdd && !busy) void add(Array.from(event.dataTransfer.files));
   };
 
-  // Nothing to show and nothing to add: the record's dossier stays as it was.
+  // Nothing to show and nothing to add: the page stays as it was.
   if (!canAdd && !files.length) return null;
+  const adding = canAdd
+    ? {
+        onDragOver: (e: DragEvent) => {
+          e.preventDefault();
+          setOver(true);
+        },
+        onDragLeave: () => setOver(false),
+        onDrop: dropped,
+      }
+    : {};
   return (
-    <section aria-label={t("Files")} data-files>
-      <div className="section-head">
-        <h2 className="h2">{t("Files")}</h2>
-        {files.length ? <span className="count">{files.length}</span> : null}
-      </div>
-      {canAdd ? (
-        <div
-          className={over ? "dropzone over" : "dropzone"}
-          data-dropzone
-          onDragOver={(e) => {
-            e.preventDefault();
-            setOver(true);
-          }}
-          onDragLeave={() => setOver(false)}
-          onDrop={dropped}
-        >
-          <IconUpload size={20} className="meta" aria-hidden="true" />
-          <span className="small">{busy ? t("Adding {name}…", { name: busy }) : t("Drop files here")}</span>
+    <div className={over ? "record-files over" : "record-files"} {...adding}>
+    <Block
+      title={t("Files")}
+      count={files.length}
+      data-files=""
+      end={canAdd ? (
+        <>
           <input
             ref={picker}
             type="file"
@@ -281,14 +281,15 @@ export function RecordFiles({ object, canAdd }: { object: string; canAdd: boolea
               if (chosen.length) void add(chosen);
             }}
           />
-          <Button size="s" disabled={!!busy} onClick={() => picker.current?.click()}>{t("Choose files")}</Button>
-          <span className="meta">{t("Up to 25 MB each, kept at this record's clearance.")}</span>
-        </div>
+          <Button variant="ghost" aria-label={t("Add files")} disabled={!!busy} onClick={() => picker.current?.click()}>{t("Add")}</Button>
+        </>
       ) : null}
-      {problem ? <p className="problem mt-2" role="alert">{problem}</p> : null}
-      {listed.problem ? <p className="problem mt-2" role="alert">{listed.problem}</p> : null}
+    >
+      {problem ? <p className="problem block-foot" role="alert">{problem}</p> : null}
+      {listed.problem ? <p className="problem block-foot" role="alert">{listed.problem}</p> : null}
+      {busy ? <p className="meta block-foot">{t("Adding {name}…", { name: busy })}</p> : listed.data && !files.length ? <p className="meta block-foot">{t("Drop files here")}</p> : null}
       {files.length ? (
-        <div className="card rows mt-2">
+        <div className="rows">
           {files.map((f) => {
             const filing = filingLine(f.filing);
             return (
@@ -321,6 +322,7 @@ export function RecordFiles({ object, canAdd }: { object: string; canAdd: boolea
       ) : null}
       {reading ? <DocumentReader doc={reading} onClose={() => setReading(null)} /> : null}
       {showing ? <FilePreview object={object} file={showing} onClose={() => setShowing(null)} /> : null}
-    </section>
+    </Block>
+    </div>
   );
 }

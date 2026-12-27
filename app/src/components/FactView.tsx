@@ -11,6 +11,7 @@ import { Link } from "../router";
 import { Button, Checkbox, useToast } from "../ui";
 import { Words, useOpenQuote, type Passage } from "./Quote";
 import { SheetLink, Value } from "./Value";
+import { Block } from "./RecordParts";
 import { plainText } from "../values";
 import { Compare, Decision, Unread } from "./Decision";
 
@@ -237,10 +238,7 @@ export function WhatItSays({ document, me }: { document: string; me: Me }) {
   if (!says.length) return null;
   const several = says.some((s) => s.object !== says[0].object);
   return (
-    <section className="section" aria-label={t("What it says")} data-section="says">
-      <div className="section-head">
-        <h2 className="h2">{t("What it says")}</h2>
-      </div>
+    <Block title={t("What it says")} data-section="says">
       <div className="table-wrap">
         <table className="table">
           <tbody>
@@ -259,7 +257,7 @@ export function WhatItSays({ document, me }: { document: string; me: Me }) {
           </tbody>
         </table>
       </div>
-    </section>
+    </Block>
   );
 }
 
@@ -282,12 +280,9 @@ export function MentionedIn({ object, round, canDecide }: { object: string; roun
     read.reload();
   };
   return (
-    <section className="section" aria-label={t("Mentioned in")} data-section="mentioned">
-      <div className="section-head">
-        <h2 className="h2">{t("Mentioned in")}</h2>
-      </div>
-      {problem ? <p className="problem" role="alert">{problem}</p> : null}
-      <div className="card rows">
+    <Block title={t("Mentioned in")} count={found.length} data-section="mentioned">
+      {problem ? <p className="problem block-foot" role="alert">{problem}</p> : null}
+      <div className="rows">
         {found.map((m) => (
           <div className="row mention-row" key={m.document.id} data-mention={m.document.id}>
             <IconFileText size={16} className="meta" aria-hidden="true" />
@@ -300,7 +295,7 @@ export function MentionedIn({ object, round, canDecide }: { object: string; roun
           </div>
         ))}
       </div>
-      {read.data?.more ? <p className="meta mt-2">{t("The newest {n} are shown", { n: found.length })}</p> : null}
-    </section>
+      {read.data?.more ? <p className="meta block-foot">{t("The newest {n} are shown", { n: found.length })}</p> : null}
+    </Block>
   );
 }

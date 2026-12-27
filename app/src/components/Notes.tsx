@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { tool } from "../api";
 import { describe } from "../load";
-import { useIsLive, useLive } from "../events";
+import { useIsLive } from "../events";
 import { Link } from "../router";
 import { formatAmount, formatNumber, formatStamp, label, recordPath, typeLabel } from "../format";
 import { t } from "../i18n";
@@ -139,7 +139,7 @@ function Note({ e }: { e: HistoryEvent }) {
       <div className="note-body">
         <div>
           <b title={name ? e.by ?? undefined : undefined}>{by}</b>
-          {agent ? <span className="tag">{t("Agent")}</span> : null} <span className="meta">{formatStamp(e.at)}</span>
+          {agent ? <span className="tag">{t("Agent")}</span> : null}
         </div>
         {agent && isWithheld(e.text) ? (
           <p className="note-text">
@@ -150,6 +150,7 @@ function Note({ e }: { e: HistoryEvent }) {
         )}
         {agent ? <NoteSources facts={(e.facts ?? []) as NoteFact[]} at={e.at} /> : null}
       </div>
+      <span className="when">{formatStamp(e.at)}</span>
     </li>
   );
 }
@@ -171,7 +172,7 @@ function Reading({ agent }: { agent: string }) {
 }
 
 /** Writing a note, with `@` suggestions of who may read the record and which agents could answer. */
-function Compose({ object, onWritten }: { object: string; onWritten: () => void }) {
+export function Compose({ object, onWritten }: { object: string; onWritten: () => void }) {
   const [text, setText] = useState("");
   const [problem, setProblem] = useState<string>();
   const [sending, setSending] = useState(false);
@@ -215,14 +216,14 @@ function Compose({ object, onWritten }: { object: string; onWritten: () => void 
   };
   const open = suggested.length > 0;
   return (
-    <form className="mt-4" aria-label={t("Write a note")} onSubmit={send}>
+    <form className="note-compose" aria-label={t("Write a note")} onSubmit={send}>
       <div className="note-compose-row">
         <TextInput
           className="grow"
           aria-label={t("Note")}
           value={text}
           maxLength={2000}
-          placeholder={t("Write a note. @ mentions a colleague or an agent")}
+          placeholder={t("Write a note, @ to mention someone")}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {
             if (!open) return;
@@ -235,7 +236,7 @@ function Compose({ object, onWritten }: { object: string; onWritten: () => void 
             } else if (e.key === "Escape") setSuggested([]);
           }}
         />
-        <Button variant="primary" type="submit" disabled={!text.trim() || sending}>{t("Post")}</Button>
+        {text.trim() ? <Button variant="primary" type="submit" disabled={sending}>{t("Post")}</Button> : null}
         {open ? (
           <div className="note-suggest" role="listbox" aria-label={t("Who to mention")}>
             {suggested.map((who, i) => (
@@ -252,35 +253,36 @@ function Compose({ object, onWritten }: { object: string; onWritten: () => void 
   );
 }
 
-/** The record's notes: its thread, oldest first, and, for a person, the box to add one. Notes others write, agents'
- * answers and runs on the record arrive as live updates, and the record is read again. Without the stream, while an
- * agent is reading, it's read again every few seconds, so the answer still appears when it's written. */
-export function NotesSection({ object, events, canWrite, onChanged }: { object: string; events: HistoryEvent[]; canWrite: boolean; onChanged: () => void }) {
-  const thread = events.filter((e) => e.kind === "comment" || e.kind === "answer").slice().reverse();
-  const reading = thread.some((e) => (e.asked ?? []).some((a) => a.state === "reading"));
+/** What people wrote on a record: each question or comment with the answers it got under it, newest first. */
+export type Thread = { at: string; key: string; note: HistoryEvent; answers: HistoryEvent[] };
+
+export function threads(events: HistoryEvent[]): Thread[] {
+  const asked = new Set(events.filter((e) => e.kind === "comment").map((e) => e.part));
+  return events
+    .filter((e) => e.kind === "comment" || (e.kind === "answer" && !(e.answers && asked.has(e.answers))))
+    .map((e) => ({ at: e.at, key: e.part, note: e, answers: events.filter((a) => a.kind === "answer" && a.answers === e.part).reverse() }));
+}
+
+/** One of them, as lines of the activity. An agent still reading what it was asked has a line of its own. */
+export function ThreadLines({ thread }: { thread: Thread }) {
+  return (
+    <>
+      <Note e={thread.note} />
+      {thread.answers.map((a) => <Note key={a.part} e={a} />)}
+      {(thread.note.asked ?? []).filter((a) => a.state === "reading").map((a) => <Reading key={a.agent} agent={a.agent} />)}
+    </>
+  );
+}
+
+/** Without live updates, a record an agent is reading is read again every few seconds, so its answer still appears. */
+export function useAnswers(events: HistoryEvent[], refresh: () => void) {
+  const reading = events.some((e) => (e.asked ?? []).some((a) => a.state === "reading"));
   const live = useIsLive();
-  useLive({ kinds: ["notes", "runs", "records"], types: [object.split("/")[0]] }, onChanged);
   useEffect(() => {
     if (!reading || live) return;
-    const timer = window.setInterval(onChanged, 3000);
+    const timer = window.setInterval(refresh, 3000);
     return () => window.clearInterval(timer);
+    // Only while an agent is reading and nothing else says when it's done.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [reading, live]);
-  if (thread.length === 0 && !canWrite) return null;
-  return (
-    <section className="section" aria-label={t("Notes")} data-section="notes">
-      <div className="section-head">
-        <h2 className="h2">{t("Notes")}</h2>
-      </div>
-      <div className="card note-card">
-        {thread.length === 0 ? <p className="meta">{t("No notes yet.")}</p> : null}
-        <ul className="note-thread">
-          {thread.flatMap((e) => [
-            <Note key={e.part} e={e} />,
-            ...(e.asked ?? []).filter((a) => a.state === "reading").map((a) => <Reading key={`${e.part}-${a.agent}`} agent={a.agent} />),
-          ])}
-        </ul>
-        {canWrite ? <Compose object={object} onWritten={onChanged} /> : null}
-      </div>
-    </section>
-  );
 }

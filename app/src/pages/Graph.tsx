@@ -1,24 +1,20 @@
-// The records around one, drawn as a graph, as a dossier's neighbourhood shows it. Expanding a record shows what it's
-// linked to, a link with more records than are drawn shows as a pill that opens the full list, and two records can be
-// joined by the shortest path between them. Investigate's canvas is `Case.tsx`. Nothing here knows a business: the shapes and colours come from the model.
+// The records around one, drawn as a map: the record in the middle and a few of each link beside it, as cards that say
+// which link they're from. Nothing here knows a business: the shapes and colours come from the model.
 
-import { useEffect, useMemo, useState } from "react";
-import { SignedOut, tool, type Me } from "../api";
-import { describe } from "../load";
-import { openSheet } from "../router";
-import { label, plural } from "../format";
+import { useMemo, useRef, useState } from "react";
+import { tool, type Me } from "../api";
+import { useLoad } from "../load";
+import { navigate, openSheet } from "../router";
+import { idOf, label, plural, typeOf } from "../format";
 import { t } from "../i18n";
-import { GraphCanvas, type GEdge, type GNode } from "../components/GraphCanvas";
+import { extent, GraphCanvas, short, type GEdge, type GNode } from "../components/GraphCanvas";
+import type { Pos } from "../graphlayout";
 import { plainText } from "../values";
 
 type Flag = { rule: string; severity?: string | null };
 type Shown = { object: string; title: unknown; flags?: Flag[] };
 type NbLink = { link: string; to: string; cardinality: string; total?: number; records?: Shown[]; withheld?: boolean };
 type Neighbourhood = { object: string; type: string; title: unknown; flags: Flag[]; links: NbLink[]; links_withheld?: number };
-
-type RecordNode = { kind: "record"; object: string; type: string; title: unknown; flags: Flag[]; expanded: boolean };
-type GroupNode = { kind: "group"; id: string; from: string; link: string; to: string; remaining: number; withheld?: boolean };
-type Edge = { from: string; to: string; link: string; locked?: boolean };
 
 const RANK: Record<string, number> = { high: 3, medium: 2, low: 1 };
 
@@ -34,107 +30,79 @@ export function useTypeColours(me: Me): (type: string) => string {
   }, [me]);
 }
 
-/** The records around one, drawn as a compact neighbourhood graph. */
-export function RecordGraph({ me, start, height = 560, onSignedOut }: {
-  me: Me;
-  start: string;
-  height?: number;
-  onSignedOut: () => void;
-  compact?: boolean;
-}) {
+/** How many records of one link the map draws, and how many when the record has more links than this. */
+const MOST_OF_A_LINK = 3;
+const MANY_LINKS = 4;
+/** How far apart cards are, down a side and from the record in the middle. */
+const DOWN = 58;
+const ACROSS = 72;
+
+/** The map of a record. A record on it opens beside, and a link with more records than are drawn opens as a list. */
+export function RecordGraph({ me, object, onSignedOut }: { me: Me; object: string; onSignedOut: () => void }) {
   const colourOf = useTypeColours(me);
-  const [records, setRecords] = useState<Map<string, RecordNode>>(new Map());
-  const [groups, setGroups] = useState<Map<string, GroupNode>>(new Map());
-  const [edges, setEdges] = useState<Map<string, Edge>>(new Map());
+  const read = useLoad<Neighbourhood>(() => tool("neighbourhood", { object }), [object], onSignedOut);
   const [selected, setSelected] = useState<string>();
-  const [problem, setProblem] = useState<string>();
-  // Links the person can't read at all, from the records opened so far, which are counted but never named.
-  const [unreadable, setUnreadable] = useState<Map<string, number>>(new Map());
-
-  const expand = async (object: string) => {
-    setProblem(undefined);
-    try {
-      const nb: Neighbourhood = await tool("neighbourhood", { object });
-      setUnreadable((all) => new Map(all).set(nb.object, nb.links_withheld ?? 0));
-      setRecords((all) => {
-        const next = new Map(all);
-        next.set(nb.object, { kind: "record", object: nb.object, type: nb.type, title: nb.title, flags: nb.flags ?? [], expanded: true });
-        for (const l of nb.links) {
-          for (const r of l.records ?? []) {
-            const had = next.get(r.object);
-            next.set(r.object, { kind: "record", object: r.object, type: l.to, title: r.title, flags: r.flags ?? [], expanded: had?.expanded ?? false });
-          }
-        }
-        return next;
-      });
-      setGroups((all) => {
-        const next = new Map(all);
-        for (const l of nb.links) {
-          const id = `group:${nb.object}:${l.link}`;
-          const remaining = (l.total ?? 0) - (l.records?.length ?? 0);
-          if (l.withheld) next.set(id, { kind: "group", id, from: nb.object, link: l.link, to: l.to, remaining: 0, withheld: true });
-          else if (remaining > 0) next.set(id, { kind: "group", id, from: nb.object, link: l.link, to: l.to, remaining });
-        }
-        return next;
-      });
-      setEdges((all) => {
-        const next = new Map(all);
-        for (const l of nb.links) {
-          for (const r of l.records ?? []) {
-            const key = [nb.object, r.object].sort().join("|") + `|${l.link}`;
-            if (![...next.values()].some((e) => (e.from === r.object && e.to === nb.object) || (e.from === nb.object && e.to === r.object))) {
-              next.set(key, { from: nb.object, to: r.object, link: l.link });
-            }
-          }
-          const id = `group:${nb.object}:${l.link}`;
-          if (l.withheld || (l.total ?? 0) > (l.records?.length ?? 0)) next.set(id, { from: nb.object, to: id, link: l.link, locked: l.withheld });
-        }
-        return next;
-      });
-    } catch (error) {
-      if (error instanceof SignedOut) onSignedOut();
-      setProblem(describe(error));
-    }
-  };
-
-  useEffect(() => {
-    setRecords(new Map());
-    setGroups(new Map());
-    setEdges(new Map());
-    setSelected(start || undefined);
-    if (start) void expand(start);
-    // Only when the starting record changes.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [start]);
-
-  const gNodes: GNode[] = [
-    ...[...records.values()].map((r) => ({ id: r.object, label: plainText(r.title) || r.object, type: r.type, severity: worst(r.flags), focus: r.object === start })),
-    ...[...groups.values()].filter((g) => records.has(g.from)).map((g) => ({ id: g.id, label: g.withheld ? t("Withheld") : t("{n} more", { n: g.remaining }), type: g.to, group: true })),
-  ];
-  const ids = new Set(gNodes.map((n) => n.id));
-  const gEdges: GEdge[] = [...edges.values()]
-    .filter((e) => ids.has(e.from) && ids.has(e.to))
-    .map((e) => ({ from: e.from, to: e.to, label: label(e.link), locked: e.locked }));
-
-  const withheldLinks = [...unreadable.entries()].filter(([object]) => records.has(object)).reduce((n, [, count]) => n + count, 0);
-
+  const places = useRef(new Map<string, Pos>());
+  const drawn = useMemo(() => (read.data ? around(read.data) : undefined), [read.data]);
+  if (!drawn) return read.problem ? <p className="problem block-foot">{read.problem}</p> : <div className="skeleton tall" aria-label={t("Loading")} />;
+  places.current = drawn.places;
+  const withheld = read.data?.links_withheld ?? 0;
   return (
-    <div>
-      {problem ? <p className="problem">{problem}</p> : null}
+    <>
       <GraphCanvas
-        nodes={gNodes}
-        edges={gEdges}
+        nodes={drawn.nodes}
+        edges={drawn.edges}
         selected={selected}
         colourOf={colourOf}
+        places={places}
+        columns
         onSelect={(id) => {
+          const list = id ? drawn.lists.get(id) : undefined;
+          if (list) return navigate(`/explore/${typeOf(object)}/${encodeURIComponent(idOf(object))}/${list}`);
           setSelected(id);
-          if (id && id !== start && records.has(id)) openSheet(id);
+          if (id && id !== object && drawn.records.has(id)) openSheet(id);
         }}
-        onOpen={(id) => (records.has(id) ? void expand(id) : undefined)}
-        height={height}
-        spring={120}
+        height={drawn.height}
       />
-      {withheldLinks > 0 ? <p className="meta">{plural(withheldLinks, t("withheld link"), t("withheld links"))}</p> : null}
-    </div>
+      {withheld > 0 ? <p className="meta block-foot">{plural(withheld, t("withheld link"), t("withheld links"))}</p> : null}
+    </>
   );
+}
+
+/** Where everything on a record's map goes: each link's records in one column, the links shared between the two sides. */
+function around(nb: Neighbourhood) {
+  const links = nb.links.filter((l) => l.withheld || (l.total ?? 0) > 0);
+  const most = links.length > MANY_LINKS ? 1 : MOST_OF_A_LINK;
+  const middle: GNode = { id: nb.object, label: short(plainText(nb.title) || nb.object), sub: label(nb.type), type: nb.type, severity: worst(nb.flags ?? []), card: true, focus: true };
+  const sides: GNode[][] = [[], []];
+  const edges: GEdge[] = [];
+  const lists = new Map<string, string>();
+  const records = new Set<string>();
+  for (const l of links) {
+    const side = sides[0].length <= sides[1].length ? sides[0] : sides[1];
+    const add = (node: GNode, locked?: boolean) => {
+      side.push(node);
+      edges.push({ from: nb.object, to: node.id, label: "", locked });
+    };
+    const shown = (l.records ?? []).slice(0, most).filter((r) => r.object !== nb.object && !records.has(r.object));
+    for (const r of shown) {
+      records.add(r.object);
+      add({ id: r.object, label: short(plainText(r.title) || r.object), sub: label(l.link), type: l.to, severity: worst(r.flags ?? []), card: true });
+    }
+    const more = (l.total ?? 0) - shown.length;
+    const id = `more:${l.link}`;
+    if (l.withheld) add({ id, label: t("Withheld"), type: l.to, group: true, withheld: true }, true);
+    else if (more > 0) {
+      lists.set(id, l.link);
+      add({ id, label: t("{n} more", { n: more }), type: l.to, group: true });
+    }
+  }
+  const places = new Map<string, Pos>([[nb.object, { x: 0, y: 0, vx: 0, vy: 0, pinned: true }]]);
+  sides.forEach((side, i) => side.forEach((node, at) => {
+    // Cards on a side start at one line, so the column has a straight edge towards the record.
+    const x = extent(middle).w + ACROSS + extent(node).w;
+    places.set(node.id, { x: i ? x : -x, y: (at - (side.length - 1) / 2) * DOWN, vx: 0, vy: 0, pinned: true });
+  }));
+  const height = Math.max(240, Math.max(...sides.map((side) => side.length)) * DOWN + 48);
+  return { nodes: [middle, ...sides.flat()], edges, places, lists, records, height };
 }

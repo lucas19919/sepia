@@ -18,7 +18,6 @@ export function settle(
   steps = 260,
   /** How much room each node needs around its centre, for nodes bigger than a dot. */
   room?: Map<string, number>,
-  spring = SPRING,
 ): void {
   const neighbours = new Map<string, string[]>();
   for (const [a, b] of edges) {
@@ -30,7 +29,7 @@ export function settle(
     const placed = (neighbours.get(id) ?? []).map((n) => positions.get(n)).find(Boolean);
     const angle = Math.random() * Math.PI * 2;
     const at = placed ?? { x: 0, y: 0 };
-    positions.set(id, { x: at.x + Math.cos(angle) * spring * 0.7, y: at.y + Math.sin(angle) * spring * 0.7, vx: 0, vy: 0 });
+    positions.set(id, { x: at.x + Math.cos(angle) * SPRING * 0.7, y: at.y + Math.sin(angle) * SPRING * 0.7, vx: 0, vy: 0 });
   }
   for (const id of [...positions.keys()]) {
     if (!ids.includes(id)) positions.delete(id);
@@ -68,7 +67,7 @@ export function settle(
       const dx = b.x - a.x;
       const dy = b.y - a.y;
       const d = Math.sqrt(dx * dx + dy * dy) || 1;
-      const force = (d - spring) * PULL;
+      const force = (d - SPRING) * PULL;
       a.vx += (dx / d) * force;
       a.vy += (dy / d) * force;
       b.vx -= (dx / d) * force;

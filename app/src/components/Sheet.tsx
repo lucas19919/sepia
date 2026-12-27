@@ -15,11 +15,12 @@ import { queueChanged, stepQueue, useQueue, type Queue } from "../queue";
 import { describe } from "../load";
 import { Dialog } from "../ui";
 import { ActionForm, outcomeText } from "./Actions";
-import { Value } from "./Value";
+import { SheetLink, Value } from "./Value";
 import type { ShownFlag } from "../pages/Record";
 import type { SemanticObject } from "../pages/DossierTypes";
 import { DockFull, useDock } from "./Dock";
-import { RecordNotices, Withheld } from "./RecordParts";
+import { Notice, RecordNotices, Withheld } from "./RecordParts";
+import { TypeIcon } from "./TypeIcon";
 
 /** A signal as one line: the rule that raised it or who did, with its message. */
 export function signalText(f: ShownFlag): string {
@@ -57,14 +58,12 @@ export function SideSheet({ me, onSignedOut }: { me: Me; onSignedOut?: () => voi
     wasOpen.current = false;
     opener.current = null;
   }, [object]);
-  // Escape closes it, unless a menu or dialog over it is open, which Escape closes first, or someone is typing in an
-  // action's form, whose draft closing would lose.
+  // Escape closes it, unless a menu or dialog over it is open, which Escape closes first.
   useEffect(() => {
     if (!object) return;
     const key = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || event.defaultPrevented) return;
       if (document.querySelector("[role=menu], .ui-dialog, .ui-overlay")) return;
-      if (event.target instanceof Element && event.target.closest(".action-form") && event.target.matches("input, textarea, select, [contenteditable]")) return;
       closeSheet();
     };
     document.addEventListener("keydown", key);
@@ -75,7 +74,7 @@ export function SideSheet({ me, onSignedOut }: { me: Me; onSignedOut?: () => voi
 }
 
 function Sheet({ me, object, onSignedOut }: { me: Me; object: string; onSignedOut?: () => void }) {
-  const opened = useLoad<SemanticObject>(() => tool("read", { object, parts: ["values", "signals", "actions"] }), [object], onSignedOut);
+  const opened = useLoad<SemanticObject>(() => tool("read", { object, parts: ["values", "signals", "actions", "links"] }), [object], onSignedOut);
   const panel = useRef<HTMLElement>(null);
   useEffect(() => {
     panel.current?.focus({ preventScroll: true });
@@ -101,13 +100,19 @@ function Sheet({ me, object, onSignedOut }: { me: Me; object: string; onSignedOu
     ...keys.map((name): [string, unknown] => [name, values[name]]),
     ...(r?.values?.values ?? []).filter((v) => filled(v.value) && v.name !== type?.title && !(v.name in values)).map((v): [string, unknown] => [v.name, v.value]),
   ].slice(0, MOST_PAIRS);
+  // The records it belongs to, one of each, as the first lines of its page's details.
+  const ones = (r?.links?.links ?? []).filter((l) => l.cardinality === "one" && l.to && l.first.length > 0);
 
   return (
     <aside ref={panel} className={`sheet docked${dock.full ? " full" : ""}`} style={dock.full ? undefined : { width: dock.width }} role="dialog" aria-modal="false" aria-label={typeLabel(typeName)} tabIndex={-1} data-sheet={object}>
       {dock.grip}
-      {/* As the mock draws it: the title on the frame's row with Close at its end, then what it is, then its moves and values. */}
-      <div className="sheet-head">
-        <h2>{r ? <Value value={r.identity.title} /> : opened.problem ? t("Not found") : null}</h2>
+      {/* Its name over what it is, as its page has them, with Close at the end, then its moves, signals and values. */}
+      <div className="sheet-head sheet-record">
+        <TypeIcon me={me} type={typeName} size={36} />
+        <div className="record-who">
+          <h2>{r ? <Value value={r.identity.title} /> : opened.problem ? t("Not found") : null}</h2>
+          <p className="meta">{[typeLabel(typeName), knownId(id)].filter(Boolean).join(" · ")}</p>
+        </div>
         {queued ? (
           <span className="sheet-stepper" data-queue={queued.type}>
             <Button variant="ghost" icon={<IconChevronLeft size={16} aria-hidden="true" />} label={t("Previous")} disabled={at === 0} onClick={() => stepQueue(object, -1)} />
@@ -120,9 +125,6 @@ function Sheet({ me, object, onSignedOut }: { me: Me; object: string; onSignedOu
         <DockFull dock={dock} />
         <Button variant="ghost" icon={<IconX className="icon" aria-hidden="true" />} label={t("Close")} onClick={closeSheet} />
       </div>
-      <p className="eyebrow sheet-what">
-        <span className="type">{[typeLabel(typeName), knownId(id)].filter(Boolean).join(" ")}</span>
-      </p>
       {opened.problem ? <p className="soft small sheet-gap">{opened.problem}</p> : r ? null : <div className="skeleton tall" aria-label={t("Loading")} />}
       {r ? (
         <>
@@ -143,19 +145,23 @@ function Sheet({ me, object, onSignedOut }: { me: Me; object: string; onSignedOu
           </div>
           <WaitingMoves type={type} runs={r.actions?.runs ?? []} onSignedOut={onSignedOut} />
           {queued?.mode.log ? <QueueLog object={object} queue={queued} onLogged={opened.reload} /> : null}
-          <RecordNotices state={r.identity.state} className="sheet-gap" />
-          {signals.length ? <section className="stack-2" aria-label={t("Open signals")}>
+          <div className="rows sheet-lines">
+            <RecordNotices state={r.identity.state} />
             {signals.map((f, i) => (
-              <div key={f.id ?? `${f.rule}-${i}`} className={`signal${f.severity === "low" ? " info" : ""}`}>
-                <span className="grow">
-                  {signalText(f)}
-                  {f.message ? <> · <Value value={f.message} /></> : null}
-                </span>
-              </div>
+              <Notice key={f.id ?? `${f.rule}-${i}`} wrong={f.severity !== "low"}>
+                <span className="row-title">{signalText(f)}</span>
+                {f.message ? <span className="soft"> · <Value value={f.message} /></span> : null}
+              </Notice>
             ))}
-          </section> : null}
-          {pairs.length > 0 ? (
+          </div>
+          {pairs.length > 0 || ones.length > 0 ? (
             <dl className="pairs sheet-pairs" aria-label={t("Key values")}>
+              {ones.map((l) => (
+                <Fragment key={l.link}>
+                  <dt title={l.meaning}>{label(l.link)}</dt>
+                  <dd><SheetLink object={l.first[0].object}><Value value={l.first[0].title} /></SheetLink></dd>
+                </Fragment>
+              ))}
               {pairs.map(([name, value]) => {
                 const m = memberOf(type, name);
                 return (

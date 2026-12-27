@@ -62,7 +62,41 @@ test("Explore front page, type search, spreads filter, follow link, and side she
   await expect(page).toHaveURL(/\?open=/);
   await page.locator("aside.sheet").getByRole("button", { name: "Open record" }).click();
   await expect(page).toHaveURL(/\/explore\/\w+\/[^/?]+$/);
-  await expect(page.getByRole("region", { name: "Neighbourhood" }).locator(".graph-node.focus")).toHaveCount(1);
+  await expect(page.locator("[data-dossier] .record-head")).toBeVisible();
+});
+
+test("A record's page has each thing once: what needs someone, its details, its links as tabs with a map, and its activity", async ({ page }) => {
+  await signIn(page);
+  // The record of any type with the most records behind one of its links.
+  let best = { object: "", link: "", count: 0 };
+  for (const type of await catalog(page)) {
+    const first = (await call(page, "query", { type: type.name, limit: 1, fields: [] })).records?.[0]?.object;
+    const links: { link: string; cardinality: string; count: number }[] = first ? ((await call(page, "read", { object: first, parts: ["links"] })).links?.links ?? []) : [];
+    for (const l of links) if (l.cardinality === "many" && l.count > best.count) best = { object: first, link: l.link, count: l.count };
+  }
+  expect(best.count, "a record with links").toBeGreaterThan(0);
+  await page.goto(`/explore/${best.object}`);
+  const linked = page.getByRole("region", { name: "Linked" });
+  await linked.locator(`[data-link="${best.link}"]`).click();
+  await expect(linked.locator("tbody tr").first()).toBeVisible();
+  expect(await linked.locator("tbody tr").count()).toBeLessThanOrEqual(6);
+  await linked.getByRole("tab", { name: "Map" }).click();
+  await expect(linked.getByRole("region", { name: "Neighbourhood" }).locator(".graph-node.focus")).toHaveCount(1);
+
+  // A signal raised by hand is a line at the top until it's closed, and what's written is the newest of the activity.
+  const said = `Checked by phone ${Date.now().toString(36)}`;
+  await page.getByRole("button", { name: "More", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Raise a signal" }).click();
+  await page.getByLabel("Reason").fill(said);
+  await page.getByRole("dialog").getByRole("button", { name: "Raise a signal" }).click();
+  const line = page.locator(".record-attention .row").filter({ hasText: said });
+  await expect(line).toHaveCount(1);
+  await line.getByRole("button", { name: "Close" }).click();
+  await expect(line).toHaveCount(0);
+  const activity = page.getByRole("region", { name: "Activity" });
+  await activity.getByLabel("Note", { exact: true }).fill(said);
+  await activity.getByRole("button", { name: "Post" }).click();
+  await expect(activity.locator("li").first()).toContainText(said);
 });
 
 test("A long list says how many of its rows are shown, in the card's foot, and shows more past 200", async ({ page }) => {

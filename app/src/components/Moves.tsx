@@ -76,10 +76,10 @@ type Acting =
   | { kind: "new"; action: string; round: number };
 
 /**
- * The moves on one thing, as a row of buttons and the form an action opens below it. `lead` and `trail` sit in the
+ * The moves on one thing, as a row of buttons, with the form an action opens in a dialog, or below it for a set. `lead` and `trail` sit in the
  * row before and after the moves, and `row` is the row's own class, so the moves fit the bar or page they're on.
  */
-export function Moves({ me, target, lead, trail, row = "btn-row", featured = [], quiet, onActed, onClosed, onRunning }: {
+export function Moves({ me, target, lead, trail, row = "btn-row", featured = [], quiet, page, onActed, onClosed, onRunning }: {
   me: Me;
   target: Target;
   lead?: ReactNode;
@@ -90,6 +90,8 @@ export function Moves({ me, target, lead, trail, row = "btn-row", featured = [],
   featured?: string[];
   /** Where room is short, the moves every record has, such as Ask and Watch, are icons once it has its own. */
   quiet?: boolean;
+  /** On a record's own page: Act keeps its word, and Ask and Watch are icons after a line, beside the page's own. */
+  page?: boolean;
   /** Called once an action has run, so what's shown can be read again. */
   onActed?: () => void;
   /** Called when a form on a set is closed, which is when its records are done with. */
@@ -139,6 +141,23 @@ export function Moves({ me, target, lead, trail, row = "btn-row", featured = [],
   };
 
   const icons = quiet && (buttons.length > 0 || Boolean(lead));
+  const asks = me.kind === "person" ? (
+    <Button key="ask" className="moves-ask" variant={icons || page ? "ghost" : "secondary"} label={t("Ask")} icon={<IconSparkles className="icon" aria-hidden="true" />} onClick={() => ask(target)}>
+      {icons || page ? null : t("Ask")}
+    </Button>
+  ) : null;
+  const acts = items.length > 0 ? (
+    <Menu
+      key="act"
+      align="start"
+      items={items}
+      trigger={
+        <Button variant={icons ? "ghost" : "secondary"} label={t("Act")} icon={<IconBolt className="icon" aria-hidden="true" />} className={acting ? "active" : undefined} disabled={running}>
+          {icons ? null : t("Act")}
+        </Button>
+      }
+    />
+  ) : null;
   const every = (
     <>
       {opens ? (
@@ -167,25 +186,10 @@ export function Moves({ me, target, lead, trail, row = "btn-row", featured = [],
           {label(a.name)}
         </Button>
       ))}
-      {me.kind === "person" ? (
-        <Button className="moves-ask" variant={icons ? "ghost" : "secondary"} label={t("Ask")} icon={<IconSparkles className="icon" aria-hidden="true" />} onClick={() => ask(target)}>
-          {icons ? null : t("Ask")}
-        </Button>
-      ) : null}
-      {items.length > 0 ? (
-        <Menu
-          align="start"
-          items={items}
-          trigger={
-            <Button variant={icons ? "ghost" : "secondary"} label={t("Act")} icon={<IconBolt className="icon" aria-hidden="true" />} className={acting ? "active" : undefined} disabled={running}>
-              {icons ? null : t("Act")}
-            </Button>
-          }
-        />
-      ) : null}
+      {page ? [acts, acts || buttons.length ? <span key="sep" className="ex-sep" aria-hidden="true" /> : null, asks] : [asks, acts]}
       {me.kind === "person" && (target.kind === "record" || target.objects?.length || target.query) ? (
         <Button variant="ghost" label={t("Watch")} icon={<IconEye className="icon" aria-hidden="true" />} onClick={() => setWatching(true)}>
-          {icons ? null : t("Watch")}
+          {icons || page ? null : t("Watch")}
         </Button>
       ) : null}
     </>
@@ -214,25 +218,11 @@ export function Moves({ me, target, lead, trail, row = "btn-row", featured = [],
         {trail}
       </div>
       {watching ? <WatchDialog me={me} watched={watchedOf(target)} onClose={() => setWatching(false)} /> : null}
-      {acting?.kind === "record" && target.kind === "record" ? (
-        <ActionForm
-          key={acting.round}
-          object={target.object}
-          action={acting.action}
-          onCancel={() => setActing(undefined)}
-          onDone={(state) => {
-            setActing(undefined);
-            setOutcome(outcomeText(state));
-            onActed?.();
-          }}
-        />
-      ) : null}
-      {/* In a dialog of its own, since a list's moves sit in its toolbar, where a form has no room. */}
-      {acting?.kind === "new" && target.kind === "set" ? (
-        <Dialog open onOpenChange={(o) => (o ? null : setActing(undefined))} title={`${label(acting.action)} · ${typeLabel(target.type)}`}>
+      {(acting?.kind === "record" && target.kind === "record") || (acting?.kind === "new" && target.kind === "set") ? (
+        <Dialog open onOpenChange={(o) => (o ? null : setActing(undefined))} title={target.kind === "set" ? `${label(acting.action)} · ${typeLabel(target.type)}` : label(acting.action)}>
           <ActionForm
             key={acting.round}
-            type={target.type}
+            {...(target.kind === "record" ? { object: target.object } : { type: target.type })}
             action={acting.action}
             onCancel={() => setActing(undefined)}
             onDone={(state) => {

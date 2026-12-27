@@ -1,12 +1,16 @@
-// A dossier's timeline: each event on a record as a sentence, with the dot that marks its kind.
+// A record's activity: what happened to it, each event a sentence with the dot that marks its kind, and what people and
+// agents wrote on it, in one card.
 
 import { useState, type ReactNode } from "react";
+import { IconChevronDown } from "@tabler/icons-react";
 import { tool, type TypeInfo } from "../api";
 import { useTry } from "../load";
 import { formatStamp, label, memberOf, typeLabel, typeOf } from "../format";
 import { t, fill } from "../i18n";
 import { Value } from "../components/Value";
 import { AnswerHead, AnswerText, type Answer } from "../components/Answers";
+import { Compose, ThreadLines, threads, useAnswers, type Thread } from "../components/Notes";
+import { Block, More } from "../components/RecordParts";
 import { signalText } from "../components/Sheet";
 import type { ShownFlag } from "./Record";
 import type { HistoryEvent, SemanticObject } from "./DossierTypes";
@@ -137,26 +141,74 @@ export function dotOf(e: HistoryEvent): string {
   return "person";
 }
 
-export function HistorySection({ r, type, onChanged }: { r: SemanticObject; type?: TypeInfo; onChanged: () => void }) {
-  // Comments and agents' answers are in the record's notes, above.
-  const events = (r.history?.events ?? []).filter((e) => e.kind !== "comment" && e.kind !== "answer");
+/** The most entries the activity opens with. */
+const MOST_ENTRIES = 12;
+
+type Entry = { at: string; key: string; thread?: Thread; events: HistoryEvent[] };
+
+/** Everything that happened to a record, newest first. What one read of a source brought in at once is one entry. */
+export function entries(events: HistoryEvent[]): Entry[] {
+  const out: Entry[] = threads(events).map((thread) => ({ at: thread.at, key: thread.key, thread, events: [] }));
+  let open: Entry | undefined;
+  for (const e of events) {
+    if (e.kind === "comment" || e.kind === "answer") continue;
+    const first = isFirstRead(e);
+    const last = open?.events[0];
+    if (first && open && last && last.source === e.source && last.at.slice(0, 16) === e.at.slice(0, 16)) open.events.push(e);
+    else {
+      const made: Entry = { at: e.at, key: e.part, events: [e] };
+      out.push(made);
+      open = first ? made : undefined;
+    }
+  }
+  const time = (at: string) => new Date(at.replace(" ", "T").replace(/\+00$/, "Z")).getTime();
+  return out.map((entry, i) => ({ entry, i })).sort((a, b) => time(b.entry.at) - time(a.entry.at) || a.i - b.i).map(({ entry }) => entry);
+}
+
+/** A value read for the first time, rather than one that changed or a mark the sync keeps. */
+const isFirstRead = (e: HistoryEvent) => e.kind === "value" && (e.from === null || e.from === undefined) && !["source_missing", "merged_from", "merge_undone"].includes(e.property ?? "");
+
+/** What happened to a record and what people said about it, in one card: writing a note first, then the newest. */
+export function Activity({ r, type, object, canWrite, onChanged, refresh }: { r: SemanticObject; type?: TypeInfo; object: string; canWrite: boolean; onChanged: () => void; /** Reads the record again without dropping what's on screen or on its way. */ refresh: () => void }) {
+  const events = r.history?.events ?? [];
+  const [all, setAll] = useState(false);
+  const [opened, setOpened] = useState<string[]>([]);
+  useAnswers(events, refresh);
+  const found = entries(events);
+  const shown = all ? found : found.slice(0, MOST_ENTRIES);
+  const line = (e: HistoryEvent) => (
+    <li key={e.part} data-event={e.kind}>
+      <span className={`dot ${dotOf(e)}`} aria-hidden="true" />
+      <span className="activity-what">{eventText(e, type, onChanged)}</span>
+      <span className="when">{formatStamp(e.at)}</span>
+    </li>
+  );
   return (
-    <section className="section" aria-label={t("Timeline")} data-section="history">
-      <div className="section-head">
-        <h2 className="h2">{t("Timeline")}</h2>
-      </div>
-      {events.length === 0 ? <p className="meta">{t("No activity yet.")}</p> : null}
-      <ul className="timeline">
-        {events.map((e) => (
-          <li key={e.part} data-event={e.kind}>
-            <span className={`dot ${dotOf(e)}`} />
-            <span>{eventText(e, type, onChanged)}</span>
-            <span className="when">{formatStamp(e.at)}</span>
-          </li>
-        ))}
-      </ul>
-      {r.history?.more ? <p className="meta mt-2">{t("Showing latest events.")}</p> : null}
-    </section>
+    <Block title={t("Activity")} className="record-activity" data-section="history">
+      {canWrite ? <Compose object={object} onWritten={onChanged} /> : null}
+      {found.length ? (
+        <ul className="activity">
+          {shown.flatMap((entry) => {
+            if (entry.thread) return [<ThreadLines key={entry.key} thread={entry.thread} />];
+            const [e] = entry.events;
+            if (entry.events.length === 1) return [line(e)];
+            const open = opened.includes(entry.key);
+            return [
+              <li key={entry.key} data-event="read">
+                <span className="dot data" aria-hidden="true" />
+                <button type="button" className="activity-what activity-group" aria-expanded={open} onClick={() => setOpened(open ? opened.filter((k) => k !== entry.key) : [...opened, entry.key])}>
+                  {e.source ? t("{n} values read from {source}", { n: entry.events.length, source: e.source }) : t("{n} values read", { n: entry.events.length })}
+                  <IconChevronDown size={14} aria-hidden="true" />
+                </button>
+                <span className="when">{formatStamp(e.at)}</span>
+              </li>,
+              ...(open ? entry.events.map(line) : []),
+            ];
+          })}
+        </ul>
+      ) : <p className="meta block-foot">{t("No activity yet.")}</p>}
+      {found.length > shown.length ? <More onClick={() => setAll(true)}>{t("{n} more", { n: found.length - shown.length })}</More> : r.history?.more ? <p className="meta block-foot">{t("Showing latest events.")}</p> : null}
+    </Block>
   );
 }
 
