@@ -2814,7 +2814,6 @@
     "search_documents",
     "search_model",
     "seen",
-    "send_files",
     "send_for_signing",
     "session_feedback",
     "set_document_kind",

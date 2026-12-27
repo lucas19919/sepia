@@ -314,7 +314,6 @@ p:last-child { margin-bottom: 0; }
 .work-owner, .work-due { display: inline-flex; align-items: center; gap: var(--s1); font-size: var(--t-small); color: var(--ink-2); white-space: nowrap; }
 .work-owner.unowned { color: var(--ink-3); }
 .work-due.late { color: var(--alert); font-weight: 500; }
-.work-panel { display: flex; flex-direction: column; gap: var(--s2); }
 .work-facts { display: flex; align-items: center; flex-wrap: wrap; gap: var(--s3); }
 .work-thread { padding: 0 0 0 var(--s3); border-left: 2px solid var(--rule-2); display: flex; flex-direction: column; gap: var(--s3); }
 .work-note-form { display: flex; align-items: flex-end; gap: var(--s2); margin-top: var(--s3); }
@@ -1652,29 +1651,22 @@ a.ex-item:hover { background: var(--paper-2); text-decoration: none; }
 .sd-ask { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); font-size: var(--t-small); }
 @media (max-width: 640px) { .sd-map > li, .sd-fields > li { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .sd-map .sd-arrow { display: none; } .sd-two { grid-template-columns: minmax(0, 1fr); } }
 
-/* PDFs dropped where spreadsheets are: a short queue, and one reviewed beside its page. */
+/* PDFs dropped where spreadsheets are: those being read or that couldn't be, and in Decisions, a file's values with its page. */
 .pd-drop { margin-bottom: var(--s4); flex: none; }
-.pd-drop-head { display: flex; align-items: center; gap: var(--s2); padding: var(--s4); }
-.pd-drop-head .grow { display: grid; gap: var(--s1); }
-.pd-drop .row { min-height: 64px; border-top: 1px solid var(--rule); }
-.pd-drop .row:has(.pd-open:hover) { background: var(--paper-2); }
-.pd-drop .grow, .pd-lines .grow { display: grid; min-width: 0; }
+.pd-drop .row { min-height: 64px; }
+.pd-drop .row + .row { border-top: 1px solid var(--rule); }
+.pd-drop .grow { display: grid; min-width: 0; }
 .pd-problem { margin: 0; padding: 0 var(--s4) var(--s3); }
-.pd-open { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--s3); padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .pd-go { flex: none; color: var(--ink-4); }
 .pd-drop .glyph .spinner { width: 12px; height: 12px; }
 .pd-off { color: var(--ink-4); }
 .pd-off:hover { color: var(--ink); }
-
-.ui-dialog.pd-review { width: min(1120px, calc(100vw - var(--s8))); height: calc(100vh - 2 * var(--s8)); }
-.pd-review .ui-dialog-body { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 360px; margin-top: var(--s4); padding: 0; border-top: 1px solid var(--rule); overflow: hidden; }
-.pd-review .ui-dialog-foot { align-items: center; }
-.pd-doc { display: grid; align-content: start; gap: var(--s5); overflow: auto; padding: var(--s8); background: var(--paper-2); }
-.pd-sheet { width: 100%; max-width: 520px; min-height: 560px; margin: 0 auto; padding: var(--s10) var(--s8); border: 1px solid var(--rule); border-radius: var(--r-tag); background: var(--paper); box-shadow: var(--shadow-1); font-size: var(--t-small); line-height: 1.6; color: var(--ink-2); white-space: pre-wrap; overflow-wrap: anywhere; }
-.pd-empty { margin: var(--s12) auto; }
+.file-two { display: grid; gap: var(--s5); margin-top: var(--s5); }
+.d-panel.full .file-two { grid-template-columns: 360px minmax(0, 1fr); align-items: start; }
+.pd-doc { display: grid; align-content: start; gap: var(--s4); padding: var(--s4); border-radius: var(--r-surface); background: var(--paper-2); }
+.pd-sheet { width: 100%; max-width: 640px; margin: 0 auto; padding: var(--s6) var(--s5); border: 1px solid var(--rule); border-radius: var(--r-tag); background: var(--paper); box-shadow: var(--shadow-1); font-size: var(--t-small); line-height: 1.6; color: var(--ink-2); white-space: pre-wrap; overflow-wrap: anywhere; }
 .pd-q { margin: 0 calc(-1 * var(--s1)); padding: 0 var(--s1); border-radius: var(--r-tag); background: var(--paper-3); color: var(--ink); cursor: pointer; }
 .pd-q.on { background: var(--brand-wash); box-shadow: inset 0 -2px 0 var(--brand); }
-.pd-side { overflow: auto; padding: var(--s6); border-left: 1px solid var(--rule); }
 .pd-fields { display: grid; gap: var(--s1); margin: 0 calc(-1 * var(--s3)); }
 .pd-field { border-radius: var(--r-control); }
 .pd-field:hover { background: var(--paper-2); }
@@ -1683,15 +1675,6 @@ a.ex-item:hover { background: var(--paper-2); text-decoration: none; }
 .pd-value { grid-column: 1 / -1; font-weight: 500; overflow-wrap: anywhere; }
 .pd-value.muted { font-weight: 400; }
 .pd-edit { display: grid; gap: var(--s2); padding: 0 var(--s3) var(--s3); }
-.pd-blocked { display: grid; justify-items: center; gap: var(--s3); padding-top: var(--s12); text-align: center; }
-.pd-blocked .btn { margin-top: var(--s3); }
-.pd-lines .row { gap: var(--s3); }
-@media (max-width: 860px) {
-  .pd-review .ui-dialog-body { grid-template-columns: minmax(0, 1fr); overflow: auto; }
-  .pd-side { border-left: 0; border-top: 1px solid var(--rule); overflow: visible; }
-  .pd-doc { overflow: visible; padding: var(--s4); }
-  .pd-sheet { min-height: 0; padding: var(--s6) var(--s5); }
-}
 
 /* Home: what waits and what changed down the middle, and beside it the pinned charts, the lists and the data. */
 .home-front .timeline li:last-child { padding-bottom: 0; }

@@ -68,7 +68,7 @@ async function reader() {
 
 const row = (at: Locator | Page, name: string) => at.locator(`[data-file="${name}"]`);
 
-test("Dropped PDFs: one becomes a type, one is reviewed and made, the rest go to Decisions, and nothing reaches who's below a file", async ({ page, browser, baseURL }, info) => {
+test("Dropped PDFs: one becomes a type, the rest wait in their dropper's Decisions beside their pages, and nothing reaches who's below a file", async ({ page, browser, baseURL }, info) => {
   test.setTimeout(300_000);
   const shoot = async (of: Page, name: string) => {
     if (shots) await of.screenshot({ path: `${shots}/pdf-${name}-${info.project.name}.png`, animations: "disabled" });
@@ -131,9 +131,18 @@ test("Dropped PDFs: one becomes a type, one is reviewed and made, the rest go to
     await shoot(page, "draft");
     await draft.getByRole("button", { name: `Create ${type}` }).click();
     await expect(draft).toHaveCount(0, { timeout: 180_000 });
-    await expect(row(queue, "Scan_0412.pdf")).toHaveAttribute("data-state", "ready", { timeout: 30_000 });
-    await row(queue, "Scan_0412.pdf").getByRole("button", { name: "Remove Scan_0412.pdf" }).click();
-    await expect(queue).toHaveCount(0);
+    // Read into its type, it's in the list below, waiting in Decisions, where it's taken off again.
+    await expect(queue).toHaveCount(0, { timeout: 30_000 });
+    const waits = page.locator('[data-uploads] [data-file="Scan_0412.pdf"]');
+    await expect(waits).toContainText("In Decisions");
+    await waits.click();
+    const file = (name: string) => page.locator(`[data-file-decision="${name}"]`);
+    await expect(file("Scan_0412.pdf")).toBeVisible({ timeout: 30_000 });
+    // Taking it off is for good, so its key only picks the button.
+    await page.keyboard.press("d");
+    await expect(file("Scan_0412.pdf").getByRole("button", { name: "Remove" })).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(file("Scan_0412.pdf")).toHaveCount(0);
 
     // The model for documents may read up to the clerk's level. On the type's list, several dropped together.
     await settings({ do: "add_endpoint", id: `reader-${stamp}`, url: model.url, model: "reader", runs: "inside", highest_level: levels[1], compartments });
@@ -149,45 +158,40 @@ test("Dropped PDFs: one becomes a type, one is reviewed and made, the rest go to
       pdf(secret, ["Confidential", ...bill("ZM-7781", "EUR 9,900.00", ["Due date: 1 July 2026"])]),
       pdf("Scan_0091.pdf", ["Confidential", customer, "Statement of the audit, for the board", "Balance to be agreed"]),
     ]);
-    await expect(queue.locator('[data-state="ready"]')).toHaveCount(5, { timeout: 90_000 });
-    await expect(queue.locator("h2")).toHaveText("6 PDFs");
-    await expect(row(queue, "Invoice_0413.pdf")).toContainText(customer);
-    await expect(row(queue, "Scan_0091.pdf")).toContainText("Needs a model cleared for it");
+    await expect(queue.locator('[data-ready="5"]')).toBeVisible({ timeout: 90_000 });
+    // One nothing cleared for it could read stays here, with why.
+    await expect(row(queue, "Scan_0091.pdf")).toContainText(new RegExp(`can read up to ${levels[1]}, so nothing was sent to it`, "i"));
+    expect(model.heard.join(""), "the model below the file was sent nothing of it").not.toMatch(/Scan_0091|Statement of the audit|Zephyr|ZM-7781/);
     await shoot(page, "dropped");
+    await queue.locator("[data-ready]").click();
+    await expect(page.locator("[data-choice]")).toHaveCount(5);
+    await shoot(page, "waiting");
 
-    // Reviewed beside its page: a labelled value needs no look, one the model worked out does, and each lights up with
-    // the words it was read from, from either side.
-    const review = page.locator('[data-sheet="pdf-review"]');
-    const title = review.locator(".ui-dialog-title");
-    // Two files are sent at a time, so which comes next can differ.
-    const skipTo = async (name: string) => {
-      for (let i = 0; i < 6 && (await title.innerText()) !== name; i++) {
-        const now = await title.innerText();
-        await review.getByRole("button", { name: "Skip" }).click();
-        await expect(title).not.toHaveText(now);
-      }
-      await expect(title).toHaveText(name);
+    // Each opens with its page: a labelled value needs no look, one the model worked out does, and each lights up with the
+    // words it was read from, from either side.
+    const open = async (name: string) => {
+      await page.locator("[data-choice]", { hasText: name }).click();
+      await expect(file(name)).toBeVisible();
+      return file(name);
     };
-    await row(queue, "Invoice_0413.pdf").locator(".pd-open").click();
-    await expect(review.locator(".ui-dialog-title")).toHaveText("Invoice_0413.pdf");
-    const due = review.locator('[data-field="due_date"], [data-field="due"], [data-field="due_on"]');
+    const first = await open("Invoice_0413.pdf");
+    const due = first.locator('[data-field="due_date"], [data-field="due"], [data-field="due_on"]');
     await expect(due).toContainText("Check this");
-    await expect(review.locator('[data-field="amount"]')).not.toContainText("Check this");
+    await expect(first.locator('[data-field="amount"]')).not.toContainText("Check this");
     await due.locator(".pd-pick").click();
     await expect(due).toContainText("88% sure");
-    await expect(review.locator(".pd-q.on")).toHaveText("within 30 days");
+    await expect(first.locator(".pd-q.on")).toHaveText("within 30 days");
     await shoot(page, "review");
-    await review.locator('.pd-q[data-q="amount"]').click();
-    await expect(review.locator('[data-field="amount"]')).toContainText("Read word for word.");
-    await review.getByRole("button", { name: /^Make / }).click();
+    await page.getByRole("button", { name: "Full screen" }).click();
+    await shoot(page, "review-full");
+    await first.locator('.pd-q[data-q="amount"]').click();
+    await expect(first.locator('[data-field="amount"]')).toContainText("Read word for word.");
+    await first.getByRole("button", { name: /^Make / }).click();
+    await expect(page.locator("[data-choice]")).toHaveCount(4, { timeout: 30_000 });
 
     // One whose customer is two customers' name, which the person says.
-    await expect(row(queue, "Invoice_0413.pdf")).toHaveCount(0, { timeout: 30_000 });
-    await review.getByRole("button", { name: "Close" }).click();
-    await expect(review).toHaveCount(0);
-    await row(queue, "Rechnung_0077.pdf").locator(".pd-open").click();
-    await expect(title).toHaveText("Rechnung_0077.pdf");
-    const who = review.locator('[data-field="customer"]');
+    const second = await open("Rechnung_0077.pdf");
+    const who = second.locator('[data-field="customer"]');
     await expect(who).toContainText("Not matched");
     await who.locator(".pd-pick").click();
     await who.getByRole("button", { name: "Customer" }).last().click();
@@ -196,49 +200,22 @@ test("Dropped PDFs: one becomes a type, one is reviewed and made, the rest go to
     await shoot(page, "pick");
     await page.getByRole("option").filter({ hasText: shared }).first().click();
     await expect(who).toContainText("Changed by you.");
-    await review.getByRole("button", { name: /^Make / }).click();
+    await second.getByRole("button", { name: /^Make / }).click();
+    await expect(page.locator("[data-choice]")).toHaveCount(3, { timeout: 30_000 });
 
-    // One nothing cleared for it could read, reached with Skip: why, and its page still there for them.
-    await expect(row(queue, "Rechnung_0077.pdf")).toHaveCount(0, { timeout: 30_000 });
-    await review.getByRole("button", { name: "Close" }).click();
-    await expect(review).toHaveCount(0);
-    await queue.getByRole("button", { name: "Review", exact: true }).click();
-    await skipTo("Scan_0091.pdf");
-    await expect(review.locator('[data-why="not_cleared"]')).toContainText(new RegExp(`can read up to ${levels[1]}, so nothing was sent to it`, "i"));
-    await expect(review.locator(".pd-sheet")).toContainText("Statement of the audit");
-    await expect(review.getByRole("button", { name: /^Make / })).toHaveCount(0);
-    await shoot(page, "not-cleared");
-    await review.getByRole("button", { name: "Close" }).click();
-    expect(model.heard.join(""), "the model below the file was sent nothing of it").not.toMatch(/Scan_0091|Statement of the audit|Zephyr|ZM-7781/);
-
-    // The rest go on as one card.
-    await expect(row(queue, "Invoice_0413.pdf")).toHaveCount(0);
-    await queue.getByRole("button", { name: "Send the rest to Decisions" }).click();
-    await expect(queue.locator("h2")).toHaveText("1 PDF");
-    await page.goto("/decisions");
-    await page.locator('.pv [data-group="check/files"]').first().click();
-    const card = page.locator("[data-card]");
-    await expect(card.locator("h1")).toHaveText("3 records from PDFs");
-    await expect(card.locator("[data-file]")).toHaveCount(3);
-    await expect(card.locator("[data-stayed]")).toContainText("Scan_0091.pdf needs a model cleared for it");
-    await shoot(page, "decisions");
-
-    // The clerk, a level below the marked ones, sees a card of two, with no word or count of the others anywhere.
+    // The clerk, who may read two of these three and make a bill, is told of none before they're records.
     const nothing = async (of: Page) => expect(await of.locator("body").innerText()).not.toMatch(/Zephyr|ZM-7781|Scan_0091/);
+    const theirs = await (await clerk.request.post("/tools/decisions", { headers: SEPIA, data: { kind: "files" } })).json();
+    expect(theirs.choices).toEqual([]);
     await clerk.goto("/decisions");
-    await clerk.locator('.pv [data-group="check/files"]').first().click();
-    const theirs = clerk.locator("[data-card]");
-    await expect(theirs.locator("h1")).toHaveText("2 records from PDFs");
-    await expect(theirs.locator("[data-stayed]")).toHaveCount(0);
+    await expect(clerk.getByRole("heading", { name: "Waiting" })).toBeVisible();
     await nothing(clerk);
-    await shoot(clerk, "decisions-clerk");
-    await row(theirs, "Invoice_0414.pdf").getByRole("button", { name: "Accept" }).click();
-    await expect(theirs.locator("h1")).toHaveText("1 record from a PDF", { timeout: 30_000 });
-    await row(theirs, "Invoice_0416.pdf").getByRole("button", { name: "Open" }).click();
-    await clerk.locator('[data-sheet="pdf-review"]').getByRole("button", { name: /^Make / }).click();
-    await expect(theirs).toHaveCount(0, { timeout: 30_000 });
-    await row(card, secret).getByRole("button", { name: "Accept" }).click();
-    await expect(card).toHaveCount(0, { timeout: 30_000 });
+    await expect(clerk.locator('[data-group="check/files"]')).toHaveCount(0);
+
+    // The rest are ticked and accepted together.
+    for (const box of await page.locator("[data-choice]").getByRole("checkbox").all()) if (!(await box.isChecked())) await box.click();
+    await page.getByRole("button", { name: "Accept 3" }).click();
+    await expect(page).toHaveURL(/\/decisions$/, { timeout: 30_000 });
 
     // All five are records, and the marked one kept its file's level: the clerk's list has four.
     const count = async (of: Page) => ((await (await of.request.post("/tools/query", { headers: SEPIA, data: { type, limit: 20 } })).json()).records as unknown[]).length;

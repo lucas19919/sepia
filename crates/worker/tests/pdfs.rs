@@ -195,9 +195,16 @@ fn on_maritime_a_dropped_pdf_becomes_a_record_with_its_passages_once_a_person_ac
     assert_eq!(e.call(&clara, "dropped_files", &json!({ "id": id }))["error"], "not_found");
     assert_eq!(e.call(&clara, "read_document", &json!({ "id": f["document"].as_str().unwrap().trim_start_matches("Document/") }))["error"], "not_found");
 
-    // A model working for her can't accept it, and nor can a client with her token.
+    // It waits in her Decisions, with what it's about and what it's worth, and in no one else's.
+    let waits = files_choices(&mut e, &fiona);
+    assert_eq!((waits.len(), waits[0]["opens"]["file"].as_i64(), waits[0]["checks"].as_i64(), waits[0]["complete"].as_bool()), (1, Some(id), Some(1), Some(true)), "{waits:?}");
+    assert!(waits[0]["record"].to_string().contains("Northwind Supplies") && waits[0]["stake"]["amount"]["currency"] == "EUR", "{waits:?}");
+    assert!(files_choices(&mut e, &clara).is_empty());
+
+    // A model working for her can't accept it, or learn it's there, and nor can a client with her token.
     let mut copilot = fiona.clone();
     copilot.via = Some("copilot".to_string());
+    assert!(files_choices(&mut e, &copilot).is_empty());
     assert_eq!(e.call(&copilot, "make_from_file", &json!({ "id": id }))["error"], "reads_only");
     e.set_through(Some("api"));
     assert_eq!(e.call(&fiona, "make_from_file", &json!({ "id": id }))["error"], "not_over_api");
@@ -308,23 +315,25 @@ fn guard_nobody_below_a_dropped_file_learns_of_it_before_or_after_its_a_record()
             }
         }
     }
-    let by_id = [("dropped_files", json!({ "id": id })), ("make_from_file", json!({ "id": id })), ("remove_file", json!({ "id": id })), ("send_files", json!({ "ids": [id] })), ("drop_file", json!({ "id": id })), ("drop_file", json!({ "id": id, "draft": true }))];
+    let by_id = [("dropped_files", json!({ "id": id })), ("make_from_file", json!({ "id": id })), ("remove_file", json!({ "id": id })), ("drop_file", json!({ "id": id })), ("drop_file", json!({ "id": id, "draft": true }))];
     nothing_said(&mut e, &ines, &document, &by_id);
     // A file she can't read is said just as one that isn't there.
     assert_eq!(e.call(&ines, "dropped_files", &json!({ "id": id })), e.call(&ines, "dropped_files", &json!({ "id": 999_999 })));
 
-    // Both sent to Decisions, as one card: Rosa sees two files, and Ines one, with no word of another.
-    let sent = ok(e.call(&fiona, "send_files", &json!({ "ids": [id, open["id"]] })));
-    assert_eq!(sent["sent"], 2, "{sent}");
-    let card = sent["card"].as_i64().unwrap();
-    assert_eq!(files_choices(&mut e, &rosa)[0]["count"], 2);
+    // Both wait in Fiona's Decisions, and in no one else's, though Rosa may read both and Ines one.
+    assert_eq!(files_choices(&mut e, &fiona).len(), 2);
+    assert!(files_choices(&mut e, &rosa).is_empty() && files_choices(&mut e, &ines).is_empty());
+    assert_eq!(e.call(&rosa, "make_from_file", &json!({ "id": id }))["error"], "not_found");
+    assert_eq!(e.call(&ines, "remove_file", &json!({ "id": open["id"] }))["error"], "not_found");
+
+    // Those a version before this sent on still wait for whoever may read them: two for Rosa, and one for Ines, with no
+    // word of another.
+    w.client().execute("UPDATE sepia.dropped_files SET sent_at = now() WHERE id = ANY($1)", &[&vec![id, open["id"].as_i64().unwrap()]]).unwrap();
+    assert_eq!(files_choices(&mut e, &rosa).len(), 2);
     let hers = files_choices(&mut e, &ines);
-    assert_eq!((hers.len(), hers[0]["count"].as_i64()), (1, Some(1)), "{hers:?}");
-    assert!(![id, open["id"].as_i64().unwrap()].contains(&card), "the card's number is no file's, which would say there's another");
-    let shown = ok(e.call(&ines, "dropped_files", &json!({ "card": card })));
-    assert_eq!((shown["files"].as_array().unwrap().len(), shown["files"][0]["name"].as_str(), shown["stayed"].as_array().unwrap().len()), (1, Some("Plain-0002.pdf"), 0), "{shown}");
+    assert!(hers.len() == 1 && hers[0]["title"].to_string().contains("Plain-0002.pdf"), "{hers:?}");
     nothing_said(&mut e, &ines, &document, &by_id);
-    nothing_said(&mut e, &ines, &document, &[("dropped_files", json!({ "card": card }))]);
+    assert_eq!(e.call(&ines, "remove_file", &json!({ "id": open["id"] }))["error"], "cant_remove");
 
     // Ines accepts hers. Rosa accepts the other, and its record is kept at the file's level, not its type's.
     let made = ok(e.call(&ines, "make_from_file", &json!({ "id": open["id"] })));
@@ -489,9 +498,11 @@ fn guard_on_unseen_a_german_pdf_is_read_and_a_client_above_its_reader_is_never_m
     assert_eq!(refused, nobody);
     assert_eq!(refused["error"], "not_found", "{refused}");
     // A file sent on with a client its next reader can't read says it as one that isn't matched.
-    let sent = ok(e.call(&rosa, "send_files", &json!({ "ids": [hers["id"]] })));
-    let theirs = ok(e.call(&ines, "dropped_files", &json!({ "card": sent["card"] })));
-    assert!(field(&theirs["files"][0], "client")["value"].is_null() && !theirs.to_string().contains(&secret), "{theirs}");
+    w.client().execute("UPDATE sepia.dropped_files SET sent_at = now() WHERE id = $1", &[&hers["id"].as_i64()]).unwrap();
+    let theirs = ok(e.call(&ines, "dropped_files", &json!({ "id": hers["id"] })));
+    assert!(field(&theirs, "client")["value"].is_null() && !theirs.to_string().contains(&secret), "{theirs}");
+    let waits = json!(files_choices(&mut e, &ines)).to_string();
+    assert!(waits.contains("Kaimauer.pdf") && !waits.contains(&secret), "{waits}");
 }
 
 #[test]

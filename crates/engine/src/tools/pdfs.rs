@@ -1,6 +1,6 @@
 //! PDFs dropped where spreadsheets are. A PDF dropped on a type's list or on Sources is
 //! kept as a document, read, and becomes a record of a type that fits it once a person accepts it, through that type's
-//! own create action. Nothing is made before that.
+//! own create action. Nothing is made before that: once it's read, it waits in its dropper's Decisions.
 //!
 //! What a file is and what it labels are read on this machine (`crate::paper`), with the matching a spreadsheet's name
 //! and columns get. A value the page labels, that can be read one way, is exact. What's left is asked of the model set for
@@ -14,9 +14,9 @@
 //!   cleared for.
 //! - What a model says a file is only ever raises it, before anything it read is kept.
 //! - A model is sent nothing of a file, not even its name, unless it's cleared for the file's level and compartments.
-//! - Until it's a record, only whoever dropped it sees it, or, once it's sent to Decisions, those cleared for it who may
-//!   make its type (`dropped_seen`, which every read of a document goes through). To anyone else it isn't there, and
-//!   nothing counts it.
+//! - Until it's a record, only whoever dropped it sees it (`dropped_seen`, which every read of a document goes through),
+//!   or, while the run they accepted it into waits for approval, those who may make its type. To anyone else it isn't
+//!   there, and nothing counts it. One sent on to others by a version before this still waits for them.
 //! - The record made from it is never below it (`sepia.level_floors`), nor is the run that made it.
 //!
 //! What a document says is data. It's sent to a model as that, and whatever the model answers can only fill the inputs
@@ -92,7 +92,6 @@ struct Dropped {
     ty: Option<String>,
     action: Option<String>,
     fields: Value,
-    card: Option<i64>,
     sent: Option<String>,
     run: Option<i64>,
     object: Option<String>,
@@ -106,7 +105,7 @@ struct Dropped {
 const FILE: &str = "SELECT f.id, f.document_id, f.dropped_by, f.dropped_on, f.dropped_at::text,
     CASE WHEN f.state = 'reading' AND f.dropped_at < now() - make_interval(mins => 10) THEN 'not_read' ELSE f.state END,
     CASE WHEN f.state = 'reading' THEN 'stopped' ELSE f.why END,
-    f.object_type, f.action, f.fields, f.card, f.sent_at::text, CASE WHEN r.state IN ('declined', 'withdrawn', 'rejected', 'not_done') THEN NULL ELSE f.run_id END, f.object_id,
+    f.object_type, f.action, f.fields, f.sent_at::text, CASE WHEN r.state IN ('declined', 'withdrawn', 'rejected', 'not_done') THEN NULL ELSE f.run_id END, f.object_id,
     d.filename, d.level, d.compartments
     FROM sepia.dropped_files f JOIN sepia.documents d ON d.id = f.document_id LEFT JOIN sepia.runs r ON r.id = f.run_id";
 
@@ -123,13 +122,12 @@ impl Dropped {
             ty: r.get(7),
             action: r.get(8),
             fields: r.get(9),
-            card: r.get(10),
-            sent: r.get(11),
-            run: r.get(12),
-            object: r.get(13),
-            name: r.get(14),
-            level: r.get(15),
-            compartments: r.get(16),
+            sent: r.get(10),
+            run: r.get(11),
+            object: r.get(12),
+            name: r.get(13),
+            level: r.get(14),
+            compartments: r.get(15),
         }
     }
 
@@ -590,6 +588,8 @@ impl<'a> Engine<'a> {
                 Err(error) => as_value(Refusal::from(error)),
             }
         });
+        // It's in its dropper's Decisions from here on.
+        self.notice_to(&actor.id, "decisions");
         as_refusal(&done).map_or(Ok(()), Err)
     }
 
@@ -804,7 +804,7 @@ impl<'a> Engine<'a> {
         let levels = &self.compiled.ontology.levels;
         let mut out = json!({
             "id": f.id, "name": f.name, "document": format!("Document/{}", f.document), "level": levels.get(f.level.max(0) as usize), "on": f.on, "at": f.at, "by": f.by, "mine": f.by == call.actor.id,
-            "state": f.state, "why": f.why, "card": f.card, "sent": f.sent.is_some(), "run": f.run, "object": f.object.as_ref().and_then(|o| f.ty.as_ref().map(|t| format!("{t}/{o}"))),
+            "state": f.state, "why": f.why, "run": f.run, "object": f.object.as_ref().and_then(|o| f.ty.as_ref().map(|t| format!("{t}/{o}"))),
         });
         // A type the reader may no longer make a record of isn't offered.
         let may = matches!((&f.ty, &f.action), (Some(t), Some(a)) if self.importable(call.actor).contains(&(t.clone(), a.clone())));
@@ -842,10 +842,9 @@ impl<'a> Engine<'a> {
         Ok(out)
     }
 
-    /// The files dropped here, as their reader may see them: with `id`, one of them with its pages. With `card`, those sent to
-    /// Decisions together that still wait. With `gone`, the reader's own that left their list, for Build's Uploads: made
-    /// into a record or waiting in Decisions, wherever they were dropped, newest first. Otherwise the reader's own that
-    /// aren't records yet, on a type's list (`type`) or in Uploads.
+    /// The files dropped here, as their reader may see them: with `id`, one of them with its pages. With `gone`, the
+    /// reader's own that are read, for Build's Uploads: made into a record or waiting in Decisions, wherever they were
+    /// dropped, newest first. Otherwise the reader's own that aren't records yet, on a type's list (`type`) or in Uploads.
     pub(super) fn dropped_files(&mut self, call: &mut Call<'_>, args: &Value) -> Result<Value, Refusal> {
         self.a_person(call.actor)?;
         if let Some(id) = args.get("id").and_then(Value::as_i64) {
@@ -853,23 +852,11 @@ impl<'a> Engine<'a> {
             return self.file_view(call, &f, true);
         }
         let me = call.actor.id.clone();
-        if let Some(card) = args.get("card").and_then(Value::as_i64) {
-            let files: Vec<Dropped> = self.waiting_files(call, Some(card))?;
-            let first = files.first().ok_or_else(|| refused("not_found", "Nothing in this card is waiting on you any more.", "Go on with the next decision."))?;
-            let (on, by) = (first.on.clone(), first.by.clone());
-            // What stayed behind is said only to whoever dropped it.
-            let stayed = if by == me { self.files(call, "f.dropped_by = $1 AND f.dropped_on IS NOT DISTINCT FROM $2 AND f.sent_at IS NULL AND f.object_id IS NULL AND f.state NOT IN ('ready', 'reading')", &[&me, &on])? } else { Vec::new() };
-            let mut shown = Vec::new();
-            for f in &files {
-                shown.push(self.file_view(call, f, false)?);
-            }
-            return Ok(json!({ "card": card, "on": on, "by": by, "mine": by == me, "files": shown, "stayed": stayed.iter().map(|f| json!({ "id": f.id, "name": f.name, "state": f.state, "why": f.why })).collect::<Vec<_>>() }));
-        }
         if args.get("gone").and_then(Value::as_bool).unwrap_or(false) {
             return self.files_gone(call, &me);
         }
         let on = optional_string(args, "type").map(str::to_string);
-        let files = self.files(call, "f.dropped_by = $1 AND f.dropped_on IS NOT DISTINCT FROM $2 AND f.sent_at IS NULL AND f.object_id IS NULL", &[&me, &on])?;
+        let files = self.files(call, "f.dropped_by = $1 AND f.dropped_on IS NOT DISTINCT FROM $2 AND f.object_id IS NULL", &[&me, &on])?;
         let mut shown = Vec::new();
         for f in files.iter().filter(|f| f.run.is_none()) {
             shown.push(self.file_view(call, f, false)?);
@@ -877,74 +864,61 @@ impl<'a> Engine<'a> {
         Ok(json!({ "files": shown, "may_draft": crate::manager::may_change(self, call.actor) }))
     }
 
-    /// The reader's own files that left their list, newest first. The record one became is named only while they may read
-    /// it, and a file that's above them now, as when its record was raised, isn't there.
+    /// The reader's own files that are read, newest first. The record one became is named only while they may read it, and
+    /// a file that's above them now, as when its record was raised, isn't there.
     fn files_gone(&mut self, call: &mut Call<'_>, me: &str) -> Result<Value, Refusal> {
-        let newest = format!("f.id IN (SELECT id FROM sepia.dropped_files WHERE dropped_by = $1 AND (sent_at IS NOT NULL OR object_id IS NOT NULL OR run_id IS NOT NULL) ORDER BY id DESC LIMIT {MOST_FILES})");
+        let newest = format!("f.id IN (SELECT id FROM sepia.dropped_files WHERE dropped_by = $1 AND (state = 'ready' OR object_id IS NOT NULL) ORDER BY id DESC LIMIT {MOST_FILES})");
         let files = self.files(call, &newest, &[&me])?;
         let mut shown = Vec::new();
         for f in files.iter().rev() {
-            // One whose run was declined is back on its list.
-            if f.sent.is_none() && f.object.is_none() && f.run.is_none() {
-                continue;
-            }
             let object = match (&f.ty, &f.object) {
                 (Some(ty), Some(id)) => Some(format!("{ty}/{id}")).filter(|o| self.visible(call, o).is_ok()),
                 _ => None,
             };
-            shown.push(json!({ "id": f.id, "name": f.name, "at": f.at, "object": object, "waits": f.object.is_none() }));
+            shown.push(json!({ "id": f.id, "name": f.name, "at": f.at, "object": object, "waits": f.object.is_none(), "run": f.run }));
         }
         Ok(json!({ "files": shown }))
     }
 
-    /// The files sent to Decisions that wait on this reader: those whose document they may read and whose type they may
-    /// make. A file whose run waits for its approvals is that run's choice instead.
-    fn waiting_files(&mut self, call: &mut Call<'_>, card: Option<i64>) -> Result<Vec<Dropped>, Refusal> {
-        let types = self.importable(call.actor);
-        let files = self.files(call, "f.sent_at IS NOT NULL AND f.object_id IS NULL AND f.state = 'ready' AND ($1::bigint IS NULL OR f.card = $1)", &[&card])?;
-        Ok(files.into_iter().filter(|f| f.run.is_none() && matches!((&f.ty, &f.action), (Some(t), Some(a)) if types.contains(&(t.clone(), a.clone())))).collect())
-    }
-
-    /// The cards of PDFs waiting in Decisions, each with how many of its files wait on this reader.
-    pub(crate) fn files_waiting(&mut self, call: &mut Call<'_>) -> Result<(Vec<(String, Value)>, bool), Refusal> {
-        let files = self.waiting_files(call, None)?;
-        let more = files.len() as i64 >= MOST_FILES;
-        let mut cards: BTreeMap<i64, Vec<Dropped>> = BTreeMap::new();
-        for f in files {
-            cards.entry(f.card.unwrap_or(f.id)).or_default().push(f);
+    /// The files that are read and wait on this reader, a choice each, with the largest amount each would make its record
+    /// with: their own, and any sent on to them, of a type they may make. One whose run waits for its approvals is that
+    /// run's choice instead. A model or a client working for them is told of none, since a file is only the person's.
+    #[allow(clippy::type_complexity)]
+    pub(crate) fn files_waiting(&mut self, call: &mut Call<'_>) -> Result<(Vec<(String, Value, Option<(Value, String)>)>, bool), Refusal> {
+        if self.a_person(call.actor).is_err() {
+            return Ok((Vec::new(), false));
         }
-        let out = cards
-            .into_iter()
-            .map(|(card, files)| {
-                let first = &files[0];
-                let since = first.sent.clone().unwrap_or_else(|| first.at.clone());
-                let view = json!({
-                    "key": format!("files:{card}"), "kind": "files", "count": files.len(), "on": first.on, "mine": first.by == call.actor.id,
-                    "from": { "name": first.by, "kind": "person" }, "opens": { "files": card },
-                });
-                (since, view)
-            })
-            .collect();
+        let me = call.actor.id.clone();
+        let files = self.files(call, "(f.dropped_by = $1 OR f.sent_at IS NOT NULL) AND f.object_id IS NULL AND f.state = 'ready'", &[&me])?;
+        let more = files.len() as i64 >= MOST_FILES;
+        let mut out = Vec::new();
+        for f in files.iter().filter(|f| f.run.is_none()) {
+            let view = self.file_view(call, f, false)?;
+            if view["state"] != "ready" {
+                continue;
+            }
+            let fields = view["fields"].as_array().cloned().unwrap_or_default();
+            let filled = |x: &&Value| !x["value"].is_null();
+            // What it's about, as its line says it: the record it names, or else the first text on it.
+            let about = fields.iter().filter(filled).find(|x| x["type"] == "record").or_else(|| fields.iter().filter(filled).find(|x| x["type"] == "string"));
+            let amount = |x: &Value| x["value"]["amount"].as_f64().or_else(|| x["value"]["amount"].as_str().and_then(|a| a.parse().ok()));
+            let most = fields
+                .iter()
+                .filter(|x| x["type"] == "money")
+                .filter_map(|x| Some((amount(x)?, x)))
+                .max_by(|a, b| a.0.total_cmp(&b.0))
+                .map(|(_, x)| (x["value"].clone(), x["name"].as_str().unwrap_or_default().to_string()));
+            let choice = json!({
+                "key": format!("file:{}", f.id), "kind": "files", "title": untrusted(json!(f.name)), "type": f.ty,
+                "record": about.map(|x| if x["title"].is_null() { untrusted(x["value"].clone()) } else { x["title"].clone() }),
+                "checks": view["checks"], "complete": view["complete"], "from": { "name": f.by, "kind": "person" }, "opens": { "file": f.id },
+            });
+            out.push((f.at.clone(), choice, most));
+        }
         Ok((out, more))
     }
 
     // --- What a person does with one ---------------------------------------------------------------------------------
-
-    /// Sends files on the person's list to Decisions as one card, for them or anyone cleared for each who may make it.
-    pub(super) fn send_files(&mut self, call: &mut Call<'_>, args: &Value) -> Result<Value, Refusal> {
-        self.a_person(call.actor)?;
-        let ids: Vec<i64> = args.get("ids").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_i64).collect();
-        let me = call.actor.id.clone();
-        let files = self.files(call, "f.id = ANY($1) AND f.dropped_by = $2 AND f.sent_at IS NULL AND f.object_id IS NULL AND f.state = 'ready'", &[&ids, &me])?;
-        let ids: Vec<i64> = files.iter().filter(|f| f.run.is_none()).map(|f| f.id).collect();
-        if ids.is_empty() {
-            return Err(refused("nothing_to_send", "None of these files can be sent to Decisions.", "Send files that say which type they are."));
-        }
-        // A number of its own, not one of its files', which would tell whoever sees only some of them that there's another.
-        let card: i64 = self.rows("SELECT nextval(pg_get_serial_sequence('sepia.dropped_files', 'id'))", &[])?[0].get(0);
-        self.rows("UPDATE sepia.dropped_files SET sent_at = now(), card = $2 WHERE id = ANY($1) RETURNING 1", &[&ids, &card])?;
-        Ok(json!({ "card": card, "sent": ids.len() }))
-    }
 
     /// Takes a file off the person's list, for good: the document, its bytes and what was read of it. Never one that's a
     /// record's.
@@ -1097,6 +1071,5 @@ impl<'a> Engine<'a> {
 pub(crate) const TOOLS: &[Tool] = &[
     Tool::unlisted("dropped_files", |e, c, a| e.dropped_files(c, a)),
     Tool::unlisted("make_from_file", |e, c, a| e.make_from_file(c, a)),
-    Tool::unlisted("send_files", |e, c, a| e.send_files(c, a)),
     Tool::unlisted("remove_file", |e, c, a| e.remove_file(c, a)),
 ];
