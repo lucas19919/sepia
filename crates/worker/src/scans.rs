@@ -1,6 +1,6 @@
 //! Reading scans: the pages of a PDF that are only a picture, and pictures of a page. Whatever keeps a document says which
 //! have some (`sepia_search::scan::note`), and this reads them after, one at a time and beside everything else, with the
-//! model chosen for scans in Studio. Nothing leaves this machine to be read.
+//! model chosen for scans in Build's Agents. Nothing leaves this machine to be read.
 //!
 //! - **Who may see it.** What's read becomes the document's passages. The document's level and links don't change, so every
 //!   read of it goes through the guard as before.

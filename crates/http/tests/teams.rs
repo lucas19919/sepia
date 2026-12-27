@@ -1110,6 +1110,8 @@ fn guard_a_link_a_manager_asks_for_waits_until_the_person_confirms_it() {
     // Dana confirms with a code of her own, in her own chat with Sepia. Only then does approving act as her.
     let code = teams::change(&mut e, &dana, &json!({ "do": "code" }))["code"].as_str().unwrap().to_string();
     f.send(said(DANA, &format!("link {code}")), json!({}));
+    // Teams gets its answer before the code is used, so the reply that follows says when it has been.
+    f.wait_until(&format!("SELECT person FROM sepia.teams_messages WHERE kind = 'link' AND to_user = '{DANA}'"), "dana");
     assert_eq!(f.one("SELECT person FROM sepia.teams_links WHERE linked_by = 'dana'").as_deref(), Some("dana"));
     assert_eq!(f.count("SELECT count(*) FROM sepia.channel_link_requests"), 0);
     assert_eq!(f.count(&format!("SELECT count(*) FROM sepia.audit WHERE actor_id = 'dana' AND tool = 'teams.linked_with_code' AND args->>'account' = '{DANA}' AND args->>'asked_by' = 'boss'")), 1);

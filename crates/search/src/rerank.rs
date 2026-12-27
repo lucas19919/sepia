@@ -1,7 +1,7 @@
 //! Sorts what a search found, best first: a model reads the question together with each passage, and says how well the
 //! passage answers it. Searching compares two texts read apart, which is quick over everything there is, and this is
 //! slower and much more exact, so it reads only the first few. The model is one on this machine by default, or whichever
-//! endpoint AI Studio gives the job.
+//! endpoint Build's Agents gives the job.
 
 use crate::held::{Held, IDLE};
 use crate::local::{self, Does, Local, chosen};

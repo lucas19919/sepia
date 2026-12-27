@@ -142,7 +142,7 @@ function Fix({ choice, onChanged }: { choice: DataChoice; onChanged: () => void 
   } else {
     words =
       fix.waiting_for === "a_model" ? (
-        fill(t("Needs a model change. Set up an AI model in {settings} to draft it."), { settings: <Link href="/build/studio">{t("Studio")}</Link> })
+        fill(t("Needs a model change. Set up an AI model in {settings} to draft it."), { settings: <Link href="/build/agents?view=models">{t("Agents")}</Link> })
       ) : (
         t("Drafting model fix…")
       );

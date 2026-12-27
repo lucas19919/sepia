@@ -1,4 +1,4 @@
-// Studio's Models: a provider, more of its models, and what each job and agent uses. It runs after the rest, since while
+// Agents' Models: a provider, more of its models, and what each job and agent uses. It runs after the rest, since while
 // it does, the workspace's model is one that can't answer.
 
 import { createServer } from "node:http";
@@ -34,7 +34,7 @@ test("A connected provider adds more of its models with the key it has, and each
     await signIn(page);
     // The address models had in Settings still leads to them.
     await page.goto("/settings?tab=ai");
-    await expect(page).toHaveURL(/\/build\/studio$/);
+    await expect(page).toHaveURL(/\/build\/agents\?view=models$/);
     await page.locator('[data-setup="other"]').click();
     const sheet = page.locator("aside.setup-sheet");
     await sheet.getByLabel("Address").fill(`http://127.0.0.1:${(provider.address() as AddressInfo).port}/v1`);
@@ -94,7 +94,7 @@ test("A connected provider adds more of its models with the key it has, and each
     await expect(pick("rerank-one")).toHaveCount(0);
     await pick("Off").click();
     await expect(pick("Off")).toBeChecked();
-    await page.goto("/build/studio");
+    await page.goto("/build/agents?view=models");
     await expect(job("scans")).toContainText("Off");
 
     // The copilot's box offers the models that answer, and keeps the one picked.
@@ -107,7 +107,7 @@ test("A connected provider adds more of its models with the key it has, and each
     await page.reload();
     if (!(await chosen.isVisible())) await page.getByRole("button", { name: "Ask", exact: true }).first().click();
     await expect(chosen).toContainText("small");
-    await page.goto("/build/studio");
+    await page.goto("/build/agents?view=models");
 
     // What an agent or a draft picks from: the models that answer, with the one agents use by default, and none for search.
     const { endpoints } = (await (await page.request.get("/api/ai/endpoints")).json()) as { endpoints: { model: string; jobs: string[] }[] };

@@ -15,7 +15,7 @@ import { shortModel } from "../components/SetupSpecs";
 
 type Provider = {
   id: string;
-  /** The setup in Studio's setups it's added through. */
+  /** The setup in Agents' setups it's added through. */
   setup: string;
   name: string;
   line: string;

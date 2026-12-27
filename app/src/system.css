@@ -591,7 +591,8 @@ button.row { width: 100%; border-width: 0; background: none; color: inherit; fon
 
 /* Connect: every system as its logo on one board, and the sheet a tile opens. */
 .connect-filter { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3); min-height: var(--head); margin-bottom: var(--s4); }
-.connect-filter .ui-search { width: 240px; }
+.connect-filter .ui-search { width: 200px; }
+.connect-find { display: flex; align-items: center; gap: var(--s2); margin-left: auto; }
 .connect-chips { display: flex; flex-wrap: wrap; gap: var(--s1); }
 .connect-chip { height: var(--control); padding: 0 var(--s3); border: 0; border-radius: var(--r-round); background: none; font: inherit; font-size: var(--t-small); color: var(--ink-2); cursor: pointer; }
 .connect-chip:hover { background: var(--paper-2); color: var(--ink); }
@@ -650,7 +651,9 @@ button.row { width: 100%; border-width: 0; background: none; color: inherit; fon
   .bento { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .bento-tile.big { grid-row: span 1; padding: var(--s4); }
   .bento-tile.big .logo { height: 32px; }
-  .connect-filter .ui-search { width: 100%; }
+  .connect-filter .ui-search { flex: 1; width: auto; }
+  .connect-find { width: 100%; margin-left: 0; }
+  .connect-find .ui-select { flex: none; width: auto; }
   .connect-sheet { left: var(--s2); width: auto; }
 }
 @media (max-width: 900px) {

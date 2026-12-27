@@ -308,7 +308,7 @@ pub(crate) fn fit_columns(client: &mut Client, embedder: &Embedder) -> Result<()
         }
     };
     if wanted > LONGEST_INDEXED {
-        return Err(format!("This model's vectors are {wanted} long, and the index takes at most {LONGEST_INDEXED}. Choose another one for search in Studio.").into());
+        return Err(format!("This model's vectors are {wanted} long, and the index takes at most {LONGEST_INDEXED}. Choose another one for search in Build's Agents.").into());
     }
     for (held_in, index) in VECTORS {
         if column_length(client, held_in)? == wanted as i32 {

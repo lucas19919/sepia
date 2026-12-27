@@ -60,9 +60,9 @@ test("every page fits a phone", async ({ page }) => {
   const own = (await catalog(page)).find((t) => !t.builtin)!;
   await page.setViewportSize({ width: 390, height: 844 });
   const pages = [
-    "/", "/decisions", "/decisions/decided", "/explore", `/explore/${own.name}`, "/build", "/build/uploads", "/build/model",
-    `/build/model/${own.name}`, "/build/apps", "/build/agents", "/build/agents/new", "/build/studio", "/build/studio?setup=fireworks",
-    "/build/tools", "/build/systems", "/settings", "/settings?sheet=notifications", "/settings?tab=firm&sheet=firm", "/settings?tab=access",
+    "/", "/decisions", "/decisions/decided", "/explore", `/explore/${own.name}`, "/build", "/build/data?view=uploads", "/build/model",
+    `/build/model/${own.name}`, "/build/apps", "/build/agents", "/build/agents/new", "/build/agents?view=models", "/build/agents?view=models&setup=fireworks", "/build/agents?view=training", "/build/agents?view=evals",
+    "/build/data?view=tools", "/build/apps?view=systems", "/settings", "/settings?sheet=notifications", "/settings?tab=firm&sheet=firm", "/settings?tab=access",
     "/settings?tab=routing", "/settings?tab=spend", "/guide",
   ];
   const wrong: string[] = [];

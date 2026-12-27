@@ -32,7 +32,7 @@ export type Agent = {
   compartments: string[];
   works_for?: string | null;
   endpoint?: string | null;
-  /** Whether that's the model set for agents in Studio, rather than its own. */
+  /** Whether that's the model set for agents in Build's Agents, rather than its own. */
   uses_default?: boolean;
   eval?: { id: number; total: number; passed: number; pass_rate: number; ok: boolean; finished_at: string } | null;
   may_do?: { type: string; action: string; eyes: number; eyes_when?: EyesCase[] }[];

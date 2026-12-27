@@ -3,7 +3,7 @@
 //! `sepia_engine::facts`, and what a person sees and decides is in the engine's `tools/facts.rs`.
 //!
 //! - **On this machine first.** Labels and plain sentences need no model, and that's all that happens until someone
-//!   sets one for documents in Studio.
+//!   sets one for documents in Build's Agents.
 //! - **Then the model set for documents,** one document at a time, newest first, and only one of a kind the model names
 //!   or one filed on a record. It's asked only if it's cleared for the document and what it's asked about, and told no
 //!   record's name or value. Each document is sent once, until its text changes.

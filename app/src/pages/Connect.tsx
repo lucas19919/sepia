@@ -45,7 +45,7 @@ type Tile = {
 type Line = Sources["sources"][number];
 
 const KINDS: [Kind | "all", string][] = [
-  ["all", k("All")],
+  ["all", k("All kinds")],
   ["crm", k("CRM")],
   ["billing", k("Billing")],
   ["finance", k("Finance")],
@@ -167,6 +167,13 @@ export function SourcesPage({ me, onSignedOut, tile: picked }: { me: Me; onSigne
     if (oldTile) replace(`/build/connect/${encodeURIComponent(oldTile)}`);
   }, [oldTile]);
 
+  const asked = search.get("kind");
+  const [kind, setKind] = useState<Kind | "all">(asked && KINDS.some(([id]) => id === asked) ? (asked as Kind) : "all");
+  const [query, setQuery] = useState("");
+  useEffect(() => {
+    if (asked && KINDS.some(([id]) => id === asked)) setKind(asked as Kind);
+  }, [asked]);
+
   const data = useData(onSignedOut);
   const { found, syncing } = data;
   // Files aren't a source: they're brought in, and kept in view, on Uploads.
@@ -175,13 +182,15 @@ export function SourcesPage({ me, onSignedOut, tile: picked }: { me: Me; onSigne
   if (data.restricted) return <Restricted needs="data" />;
 
   return (
-    <BuildShell at="data" title={t("Sources")} actions={<>{found?.sources.length ? <SyncNow syncing={syncing} onSync={() => void data.sync()} /> : null}<ImportMenu onFiles={toUploads} /></>} loaded={Boolean(found || data.problem)}>
+    <BuildShell at="data" view="sources" find={<><Select aria-label={t("Kinds of system")} size="s" value={kind} onChange={(v) => setKind(v as Kind | "all")} options={KINDS.map(([id, label]) => ({ value: id, label: t(label) }))} /><SearchField value={query} onChange={setQuery} placeholder={t("Search")} label={t("Search systems")} /></>} actions={<>{found?.sources.length ? <SyncNow syncing={syncing} onSync={() => void data.sync()} /> : null}<ImportMenu onFiles={toUploads} /></>} loaded={Boolean(found || data.problem)}>
       {data.problem ? <p className="problem mt-4" role="alert">{data.problem}</p> : null}
       <div className={drop.over ? "sd-over" : undefined} {...drop.props}>
       <Board
         me={me}
         found={found}
         tile={picked}
+        kind={kind}
+        query={query}
         syncing={syncing}
         onSignedOut={onSignedOut}
         onChanged={data.reload}
@@ -191,21 +200,17 @@ export function SourcesPage({ me, onSignedOut, tile: picked }: { me: Me; onSigne
   );
 }
 
-function Board({ me, found, tile: picked, syncing, onSignedOut, onChanged }: {
+function Board({ me, found, tile: picked, kind, query, syncing, onSignedOut, onChanged }: {
   me: Me;
   found?: Sources;
   tile?: string;
+  kind: Kind | "all";
+  query: string;
   syncing: boolean;
   onSignedOut: () => void;
   onChanged: () => void;
 }) {
   const search = useSearch();
-  const asked = search.get("kind");
-  const [kind, setKind] = useState<Kind | "all">(asked && KINDS.some(([id]) => id === asked) ? (asked as Kind) : "all");
-  const [query, setQuery] = useState("");
-  useEffect(() => {
-    if (asked && KINDS.some(([id]) => id === asked)) setKind(asked as Kind);
-  }, [asked]);
 
   const tiles = (found?.systems ?? []).map(tileOf);
   const linesOf = (tile: Tile) => (found?.sources ?? []).filter((line) => tileFor(line, tiles)?.id === tile.id);
@@ -221,14 +226,6 @@ function Board({ me, found, tile: picked, syncing, onSignedOut, onChanged }: {
 
   return (
     <div data-loaded={found ? true : undefined} data-sources={found ? found.sources.length : undefined}>
-      <div className="connect-filter">
-        <SearchField value={query} onChange={setQuery} placeholder={t("Search")} label={t("Search systems")} />
-        <div className="connect-chips" role="group" aria-label={t("Kinds of system")}>
-          {KINDS.map(([id, label]) => (
-            <button key={id} type="button" className={`connect-chip${id === kind ? " on" : ""}`} aria-pressed={id === kind} onClick={() => setKind(id)}>{t(label)}</button>
-          ))}
-        </div>
-      </div>
       <div className="bento" aria-label={t("Systems")}>
         {!found ? null : shown.length ? (
           <>

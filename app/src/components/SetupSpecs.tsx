@@ -263,8 +263,8 @@ export function Mark({ spec, logo }: { spec?: Spec; logo?: string }) {
 /** Sepia's sign-in address, which a provider sends the browser back to. */
 export const callbackOf = (origin: string) => `${origin}/api/sign-in/oidc/callback`;
 
-/** Where a kind of setup is, and one's sheet over it: models are in Build's Studio, and the rest in Settings. */
+/** Where a kind of setup is, and one's sheet over it: models are in Build's Agents, and the rest in Settings. */
 export const pathFor = (where: Where, setup?: string) => {
   const sheet = setup ? `setup=${encodeURIComponent(setup)}` : "";
-  return where === "ai" ? `/build/studio${sheet && `?${sheet}`}` : `/settings?tab=${where}${sheet && `&${sheet}`}`;
+  return where === "ai" ? `/build/agents?view=models${sheet && `&${sheet}`}` : `/settings?tab=${where}${sheet && `&${sheet}`}`;
 };

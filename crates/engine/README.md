@@ -236,7 +236,7 @@ A contract says 21 days, and billing says 30. The outbox worker reads what each 
 on or names (`src/facts.rs`, `crates/worker/src/facts.rs`, migration 73), and compares it with what they hold.
 
 - **What's read:** labels such as "Payment terms: 21 days" and plain sentences, in English and German, on this machine.
-  With a model set for documents in Studio, that reads the rest, if it's cleared for the document and for the properties
+  With a model set for documents in Build's Agents, that reads the rest, if it's cleared for the document and for the properties
   it's asked about. It's told no record's name or value, and a value counts only if its words are in the document.
 - **What's kept** (`sepia.facts`): the value, its words, their passage and page, who read it, and the dates it holds from
   and to when the document gives them. When several documents say it of one record, the latest that's in force counts.
@@ -1136,7 +1136,7 @@ gets one. Any OpenAI-compatible endpoint works, which covers hosted routers, hos
 key lives in an environment variable, and only that variable's name is stored. Only variables named `SEPIA_KEY_*` are
 read as a key (`sepia_gateway::keys`), checked when the key is read, so an endpoint can't name `SEPIA_STORE`, a source's
 login or any other setting, even one saved before the rule. When an endpoint fails, a session keeps only the reply's
-status, never what the provider wrote back, which can repeat what it was sent; pasting the key again in Studio shows
+status, never what the provider wrote back, which can repeat what it was sent; pasting the key again in Build's Agents shows
 the whole reply, since a test sends nothing of the firm's.
 
 ```bash
@@ -1296,7 +1296,7 @@ installed apps, and is kept in the `setup` setting; `GET /api/first-run` says `s
 would begin one. Only that admin, while they may manage, is told of it, in `/api/me`'s `setup` (whether the frame shows,
 or Home's card after a skip, and the steps left), and only they may use `GET /api/setup` and `POST /api/setup`: anyone
 else gets `no_setup`, as if there were none. The steps keep the workspace's language (everyone's until they choose their
-own), the firm's legal name and the workspace's name, give the model added in Studio's setups the modelling job, keep
+own), the firm's legal name and the workspace's name, give the model added in Agents' setups the modelling job, keep
 what step 4 set up for Ready to list, and invite people: each is made an account at the level asked for (or as an admin)
 with no password and their address for mail, and a link, `/invite/SECRET`, lets them choose a password once within 7
 days and signs them in (`GET` and `POST /api/invite/SECRET`, rate-limited like the public pages). Only the link's hash is

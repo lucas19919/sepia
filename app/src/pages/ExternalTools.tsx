@@ -8,7 +8,7 @@ import { aiTokens, external, type AiClient, type AiToken, type BiAccount, type G
 import { describe, useLoad, useTry } from "../load";
 import { Link, navigate } from "../router";
 import { ago, clearanceName, formatDate, levelName, typePlural } from "../format";
-import { BuildShell, isRestricted, Restricted } from "../components/BuildTabs";
+import { BuildShell, isRestricted, Restricted, viewPath } from "../components/BuildTabs";
 import { useNames } from "../people";
 import { Button, Field, SearchField, Segmented, Select, TextInput } from "../ui";
 import { k, t } from "../i18n";
@@ -20,7 +20,7 @@ type Made = Awaited<ReturnType<typeof external.make>>;
 type Tokens = { tokens: AiToken[]; address?: string | null; path: string };
 
 const HOME = "/build/tools";
-const close = () => navigate(HOME);
+const close = () => navigate(viewPath("data", "tools"));
 
 /** The BI tools a connection may be for, as `crates/http/src/external.rs` knows them. */
 const BI_TOOLS: [string, string][] = [
@@ -83,7 +83,7 @@ export function ExternalToolsPage({ me, onSignedOut, sheet, id }: { me: Me; onSi
   ];
   const account = sheet === "sql" && id ? accounts.find((a) => a.id === id) : undefined;
   return (
-    <BuildShell at="tools" loaded={Boolean(data || read.problem)}>
+    <BuildShell at="data" view="tools" loaded={Boolean(data || read.problem)}>
       {read.problem ? <p className="problem mb-4" role="alert">{read.problem}</p> : null}
       <div className="x-tiles" aria-label={t("External tools")}>
         <ToolTile go="sql" icon={<IconDatabase size={18} aria-hidden="true" />} name={t("BI & SQL")} what={t("Power BI, Metabase, Tableau, Excel, Looker and psql, over PostgreSQL")} state={accounts.length ? t("{n} connected", { n: accounts.length }) : undefined} />
@@ -113,14 +113,10 @@ function Connected({ all, open }: { all: Row[]; open?: string }) {
   const [query, setQuery] = useState("");
   const people = useMemo(() => [...new Set(all.map((r) => r.person ?? ""))].filter(Boolean), [all]);
   const q = query.trim().toLowerCase();
-  const fits = (r: Row, by: "tool" | "person" | "both") =>
-    (by === "person" || !tool || r.tool === tool) &&
-    (by === "tool" || !person || r.person === person) &&
-    (!q || [r.name, r.tool, nameOf(r.person)].some((text) => text.toLowerCase().includes(q)));
-  // Each tool's count is of what the other filters leave, so it says what picking it will show.
-  const tools = [...new Set(all.map((r) => r.tool))].map((name) => ({ name, n: all.filter((r) => r.tool === name && fits(r, "person")).length, of: all.filter((r) => r.tool === name).length }));
-  tools.sort((a, b) => b.of - a.of || a.name.localeCompare(b.name));
-  const shown = all.filter((r) => fits(r, "both")).sort((a, b) => (b.used ?? "").localeCompare(a.used ?? "") || a.name.localeCompare(b.name));
+  const tools = [...new Set(all.map((r) => r.tool))].sort((a, b) => a.localeCompare(b));
+  const shown = all
+    .filter((r) => (!tool || r.tool === tool) && (!person || r.person === person) && (!q || [r.name, r.tool, nameOf(r.person)].some((text) => text.toLowerCase().includes(q))))
+    .sort((a, b) => (b.used ?? "").localeCompare(a.used ?? "") || a.name.localeCompare(b.name));
   const chips = tools.length > 1;
   const pick = people.length > 1;
   const find = all.length > 8;
@@ -134,24 +130,13 @@ function Connected({ all, open }: { all: Row[]; open?: string }) {
       <h2 className="h2">{t("Connected")}</h2>
       {chips || pick || find ? (
         <div className="connect-filter x-filter">
-          {chips ? (
-            <div className="connect-chips" role="group" aria-label={t("Tool")}>
-              <button type="button" className={`connect-chip${tool ? "" : " on"}`} aria-pressed={!tool} onClick={() => setTool("")}>{t("All")}</button>
-              {tools.map((x) => (
-                <button key={x.name} type="button" className={`connect-chip${x.name === tool ? " on" : ""}`} aria-pressed={x.name === tool} data-tool-chip={x.name} onClick={() => setTool(x.name === tool ? "" : x.name)}>
-                  {x.name} <span className="num muted">{x.n}</span>
-                </button>
-              ))}
-            </div>
-          ) : null}
-          {pick || find ? (
-            <div className="x-filter-end">
+          <div className="connect-find">
+              {chips ? <Select aria-label={t("Tool")} size="s" value={tool} onChange={setTool} options={[{ value: "", label: t("Any tool") }, ...tools.map((name) => ({ value: name, label: name }))]} /> : null}
               {pick ? <Select aria-label={t("Person")} size="s" value={person} onChange={setPerson} options={[{ value: "", label: t("Anyone") }, ...people.map((id) => ({ value: id, label: nameOf(id) })).sort((a, b) => a.label.localeCompare(b.label))]} /> : null}
               {find ? (
                 <SearchField value={query} onChange={setQuery} placeholder={t("Search")} label={t("Search connections")} />
               ) : null}
-            </div>
-          ) : null}
+          </div>
         </div>
       ) : null}
       {shown.length ? (
@@ -237,7 +222,7 @@ function NewConnection({ read, me, onMade }: { read: Read; me: Me; onMade: () =>
         title={made.name}
         what={t("BI & SQL, reads at {clearance}", { clearance: clearanceName(made.level, made.compartments) })}
         icon={<IconDatabase size={16} aria-hidden="true" />}
-        foot={<Button variant="primary" onClick={() => navigate(HOME)}>{t("Done")}</Button>}
+        foot={<Button variant="primary" onClick={close}>{t("Done")}</Button>}
       >
         <Made made={made} tool={tool} />
       </TitledSheet>
@@ -255,7 +240,7 @@ function NewConnection({ read, me, onMade }: { read: Read; me: Me; onMade: () =>
       icon={<IconDatabase size={16} aria-hidden="true" />}
       foot={
         <>
-          <Button onClick={() => navigate(HOME)}>{t("Cancel")}</Button>
+          <Button onClick={close}>{t("Cancel")}</Button>
           <Button variant="primary" disabled={!name.trim() || busy} onClick={() => void create()}>{t("Create connection")}</Button>
         </>
       }
@@ -396,7 +381,7 @@ function Connection({ account, people, onChanged }: { account: BiAccount; people
     try {
       await external.revoke(account.id);
       onChanged();
-      navigate(HOME);
+      close();
     } catch (error) {
       setProblem(describe(error));
       setBusy(false);
@@ -457,7 +442,7 @@ function Client({ client, onRevoked }: { client: AiClient; onRevoked: () => void
     try {
       await external.revokeToken(client.id);
       onRevoked();
-      navigate(HOME);
+      close();
     } catch (error) {
       setProblem(describe(error));
       setBusy(false);

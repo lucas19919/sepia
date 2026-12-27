@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Sepia Fine-Tune Studio Reference Runner.
+"""Sepia's reference training server.
 
 Implements the pluggable runner HTTP API expected by `crates/engine/src/studio.rs`:
 - `POST /jobs`              — accepts `{ base_model, method: "lora" | "dpo", dataset, dataset_hash, params }`,

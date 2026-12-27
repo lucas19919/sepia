@@ -120,7 +120,7 @@ fn not_a_service() -> Refusal {
     Refusal::new(
         "services_only",
         "Only a service account reads governed views.",
-        "Make a BI connection in Build's External tools, and connect as it.",
+        "Make a BI connection in Build's Data, under External tools, and connect as it.",
     )
 }
 

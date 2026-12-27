@@ -250,7 +250,7 @@ test("Dropped PDFs: one becomes a type, one is reviewed and made, the rest go to
     await shoot(clerk, "list-clerk");
 
     // Uploads keeps every file its person brought in, with what it became.
-    await page.goto("/build/uploads");
+    await page.goto("/build/data?view=uploads");
     await expect(page.locator(`[data-uploads] [data-file="${secret}"]`)).toHaveAttribute("href", new RegExp(`^/explore/${type}/`));
     await shoot(page, "uploads");
   } finally {

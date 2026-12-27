@@ -174,7 +174,7 @@ services:
       start_period: 60s
       retries: 4
 
-  # File storage on this server, for Drive and Backups, which Sepia turns on in Build's Sources. It answers only Sepia,
+  # File storage on this server, for Drive and Backups, which Sepia turns on in Build's Apps, under Systems. It answers only Sepia,
   # on the managed network, which has no way out. Its admin token and RPC secret are files Sepia makes and seals the
   # first time it starts, in garage-keys; nobody types them. Its files and metadata, with the snapshots it takes of its
   # metadata, are in the garage volume, which Backups and backup.sh take.

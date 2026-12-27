@@ -428,7 +428,7 @@ impl Provisioner for Stalwart {
         let Some(domain) = resource.details["domain"].as_str() else { return steps };
         match api.principal(domain) {
             Ok(Some(_)) => steps.push(Step::passed("domain", "Domain")),
-            Ok(None) => steps.push(Step::failed("domain", "Domain", "Turn the mail server on again in Build's Systems, so Sepia makes the domain.")),
+            Ok(None) => steps.push(Step::failed("domain", "Domain", "Turn the mail server on again in Build's Apps, under Systems, so Sepia makes the domain.")),
             Err(p) => steps.push(Step::failed("domain", "Domain", p.fix)),
         }
         // The records, each checked live, as Build's Systems shows them.

@@ -145,9 +145,9 @@ export function BuildingStep({ me, firm, person, plan, onOpen }: { me: Me; firm?
         if (now.state === "done" && now.outcome) {
           arrive({ key: `sheet:${now.key}`, name: typePlural(now.outcome.type), records: now.outcome.done, from: [{ name: now.file.name, sheet: true }] });
           data.push({ what: "import", names: [now.file.name], count: now.outcome.done, state: "live" });
-          if (now.outcome.left.length) left.push({ id: `sheet:${now.key}`, text: t("{file}: {n} rows weren't made", { file: now.file.name, n: now.outcome.left.length }), href: "/build/uploads" });
+          if (now.outcome.left.length) left.push({ id: `sheet:${now.key}`, text: t("{file}: {n} rows weren't made", { file: now.file.name, n: now.outcome.left.length }), href: "/build/data?view=uploads" });
         } else {
-          if (readiness(now) !== "nothing" || !now.checked) left.push({ id: `sheet:${now.key}`, text: now.problem ? `${now.file.name}: ${now.problem}` : t("{file} needs a look", { file: now.file.name }), href: "/build/uploads", file: now.file });
+          if (readiness(now) !== "nothing" || !now.checked) left.push({ id: `sheet:${now.key}`, text: now.problem ? `${now.file.name}: ${now.problem}` : t("{file} needs a look", { file: now.file.name }), href: "/build/data?view=uploads", file: now.file });
         }
       }
 
@@ -162,12 +162,12 @@ export function BuildingStep({ me, firm, person, plan, onOpen }: { me: Me; firm?
             await tool("drop_file", { name, content_base64: await asBase64(file) });
             kept += 1;
           } catch (error) {
-            left.push({ id: `pdf:${name}`, text: `${name}: ${describe(error)}`, href: "/build/uploads" });
+            left.push({ id: `pdf:${name}`, text: `${name}: ${describe(error)}`, href: "/build/data?view=uploads" });
           }
         }
       };
       await Promise.all([readPapers(), readPapers()]);
-      if (kept) left.push({ id: "pdfs", text: t("{pdfs} to review", { pdfs: plural(kept, "PDF", t("PDFs")) }), href: "/build/uploads", fine: true });
+      if (kept) left.push({ id: "pdfs", text: t("{pdfs} to review", { pdfs: plural(kept, "PDF", t("PDFs")) }), href: "/build/data?view=uploads", fine: true });
 
       // The model, drafted from every system Sepia reads, as one change, which waits in Build.
       const read = plan.connected.filter((c) => !c.app);
