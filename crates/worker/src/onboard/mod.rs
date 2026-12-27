@@ -1,24 +1,12 @@
-//! Onboarding: a connection and a goal become a reviewed model.
+//! Onboarding: a connection and a goal become a reviewed model. The profiler reads the sources on this machine, a model
+//! drafts types and bindings until they compile and a trial load works, and a person reviews them part by part. What
+//! nobody reviewed is published at the highest level, and a part that changes needs reviewing again.
 //!
-//! A person names the sources and says what the firm wants to achieve. The profiler reads what's there, on this
-//! machine. The modelling agent drafts an ontology and bindings from that, and keeps going until the compiler accepts
-//! them and a trial load works. A person then reviews it, one type or action at a time. Publishing writes the model
-//! to a folder, and the normal sync takes it from there. Anything nobody reviewed goes out at the highest level, and
-//! an approval only holds for what was approved: change a part, and it needs reviewing again.
-//!
-//! This is the command line, so a reviewer only says who they are with `--by`, until the app signs people in.
-//!
-//! It's in five parts:
-//!
-//! - this one: an onboarding as it's saved, the command line, and starting a change, from nothing or from the live
-//!   model;
-//! - `draft`: what a model drafts from, and only what it may see of it: profiling the sources, the task it's given,
-//!   the checks on what reaches it, and compiling and trying what it writes;
+//! - this one: an onboarding as it's saved, the command line, and starting a change;
+//! - `draft`: what a model drafts from, and only what it may see of it;
 //! - `together`: what joins a change after it started, and putting a change on top of what was published since;
-//! - `worked_out`: the changes Sepia works out whole from the live model, with no model drafting them: a rollback, a
-//!   watch's rule, types added, and installing, changing or uninstalling an app;
-//! - `apply`: what a person reviews, the draft beside the live model, and publishing it: what nobody approved raised
-//!   to the top, the folder written whole, the version kept, and the model applied to the store.
+//! - `worked_out`: changes no model drafts: a rollback, a watch's rule, types added, and installing or removing an app;
+//! - `apply`: the review, and publishing.
 
 mod apply;
 mod draft;

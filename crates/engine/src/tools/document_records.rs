@@ -1,22 +1,13 @@
-//! Documents as records. A contract, an invoice or a letter Sepia keeps is a `Document`, one of Sepia's own types
-//! (`own.rs`), so it's listed, filtered, counted, opened and followed like a customer or an order is, and it stands in
-//! the graph beside the records it's on.
+//! Documents as records: a `Document` is one of Sepia's own types (`own.rs`), listed, filtered, counted and followed
+//! like any other.
 //!
-//! Two links lead from it:
-//! - `about` is what it's filed on: the record it was put on, the thread it came with, or the file it's the text of;
-//! - `mentions` is what its words name, which the worker found by a number or a name (`sepia.document_mentions`).
-//!
-//! They're followed back the same way, by the link's whole name: a set of customers leads by `Document.about` to the
-//! documents filed on them, and by `Document.mentions` to the ones that name them.
-//!
-//! The guard:
-//! - A document is here only for whoever may read it now, by the one rule every read of a document keeps
-//!   (`documents_seen`): its own level and compartments, and every record it's filed on. It's part of each query, so a
-//!   count, a page and a total say only what the reader may see.
-//! - A mention shows only to someone who may read the record too, and one they can't read isn't counted either. Taking a
-//!   mention for right never files the document on the record, which would hide it from whoever can't read that.
-//! - Its title and its file's name are whatever somebody outside called it, so they come back marked as untrusted.
-//! - A kind can only raise what a document needs, never lower it.
+//! - `about` is what it's filed on. `mentions` is what its words name, which the worker found
+//!   (`sepia.document_mentions`).
+//! - A document shows only to whoever may read it by the one rule every read of one keeps (`documents_seen`), as part
+//!   of each query, so a count says only what the reader may see.
+//! - A mention shows only to someone who may read the record too. Confirming one never files the document on the
+//!   record, which would hide it from whoever can't read that.
+//! - Its title and file name are marked untrusted. Its kind can only raise what it needs.
 
 use super::own::{MOST_OWN, Own};
 use super::*;

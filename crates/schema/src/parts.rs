@@ -1,8 +1,7 @@
-//! Inline child grids: a record's parts, such as an invoice's lines or a project's tasks, as a grid on
-//! its dossier and in the dialog that makes it. Nothing here knows any kind of record or any business: a pack names its
-//! own types, links and actions, and these are only the shape and the checks.
+//! Inline grids: a record's parts, such as an invoice's lines, as a grid on its page and in the dialog that makes it.
+//! Nothing here knows any kind of record or any business.
 //!
-//! A pack declares a grid in an `inline_parts` block of `app.yaml`, which Sepia reads itself, as it does `documents`:
+//! A pack declares one in `app.yaml`:
 //!
 //! ```yaml
 //! inline_parts:
@@ -16,16 +15,11 @@
 //!     total: [quantity, unit_price]   # each row's total is these multiplied, and the grid adds them up
 //! ```
 //!
-//! `remove_action` is the parent's action that takes the row as its one parameter of the row's type, such as one that
-//! unlinks it, or the row's own action with the values it's run with: `{ action: set_state, params: { state: dropped } }`.
-//! A row that already has those values is taken as removed, and isn't a row of the grid.
+//! A `remove_action` of the row's own comes with its values: `{ action: set_state, params: { state: dropped } }`. A row
+//! that has those values already counts as removed.
 //!
-//! A part a `documents` entry names that has no `inline_parts` entry gets a grid too, found from the model: its columns
-//! are the parameters of the parent's action that makes it, its edit is the row's `edit`, and its remove is the
-//! parent's action that unlinks it, if there's one.
-//!
-//! Each change a grid makes is its own action, run as the person through the guard, which checks it as any run: who
-//! may run it, whether its record is frozen, and whether it's allowed now. Each is a line on the audit log.
+//! A part a `documents` entry names gets a grid from the model when none is declared. Every change a grid makes is an
+//! action of its own, run as the person through the guard.
 
 use crate::apps::{Reached, reach};
 use sepia_ontology::model::{Effect, Ontology};

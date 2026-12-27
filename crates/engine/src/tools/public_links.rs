@@ -1,29 +1,15 @@
-//! Links for people outside: a finalized record sent for signing, and an app's request form. Nothing
-//! here knows a business: an installed app's `public` says which type, action and values (see `sepia_schema::public`).
+//! Links for people outside: a finalized record sent for signing, and an app's request form. Which type, action and
+//! values is the app's to say (`sepia_schema::public`).
 //!
-//! Inside Sepia, through the guard as anyone's calls are:
-//!
-//! - **`public_links`** lists a record's links, each with its state, whether it was opened, when it expires, and once
-//!   it's signed, its protocol: who, when, the code's address, the SHA-256 of the document as signed and the link's
-//!   events. Its document's hashes only for someone who may read the document. It says too whether the reader may send
-//!   one, and if not, why.
-//! - **`send_for_signing`** makes a link to the record's signing page. Only someone who may read its whole frozen
-//!   document and run the action signing runs sends one, since the link lets its signer do both. Sepia keeps no secret:
-//!   the email waits in `sepia.public_messages` with a blank, and the outbox worker makes the secret as it sends it and
-//!   keeps only its hash. **`revoke_public_link`** ends one.
-//! - **`public_forms`** and **`set_public_form`** are an app's request forms, for whoever may manage Sepia.
-//!
-//! Outside, as the link or the form (`crate::public`): an actor cleared for exactly what its one page shows, which can
-//! call only these tools, each of which reads only its own record or form, whatever it's asked.
-//!
-//! - **`public_page`** is the signing page: the values its app's `shows` names, as they were frozen, and who it's for.
-//!   **`public_document`** is its frozen PDF, or the signed one just after signing.
-//! - **`public_send_code`** asks the outbox to email a six-digit code, at most one a minute and ten in all, and the old
-//!   code stops working. **`public_confirm`** checks one: five wrong tries lock the link.
-//! - **`public_sign`** takes the typed full name, once the code is confirmed, runs the app's action on the record as
-//!   the link, adds the protocol page to the frozen PDF, keeps that on the record and files it, and emails it.
-//! - **`public_form`** and **`public_request`** are a request form and a request, which runs the form's action as the
-//!   form with what was typed, and says nothing back about what it made.
+//! - Only someone who may read the whole frozen document, and run the action signing runs, can send one, since the link
+//!   lets its signer do both.
+//! - Sepia keeps no secret: the outbox worker makes it as it sends the email, and keeps only its hash.
+//! - A link or a form is an actor cleared for exactly what its one page shows, which can call only `public_*`, and
+//!   reads only its own record or form, whatever it's asked.
+//! - A code goes out at most once a minute and ten times in all, and five wrong tries lock the link.
+//! - Signing runs the app's action as the link, adds the protocol page to the frozen PDF, and keeps, files and emails
+//!   that.
+//! - A request says nothing back about what it made.
 //!
 //! Expired, revoked, never-sent and mistyped links all answer the same `not_found`, which names nothing.
 

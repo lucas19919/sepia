@@ -1,22 +1,14 @@
 //! The tools an agent, the copilot or an outside MCP client is shown. They start small and grow as it discovers the
-//! model, so a model has room to think, and its tools are a picture of what it knows.
+//! model, so it has room to think.
 //!
-//! Everyone starts with the core: `orient`, `search_model`, `search`, `read`, `work`, `report_gap` to say what it
-//! needed and couldn't find in the model, and, for whoever may ask a person for something, `open_work`. When it discovers a type, by reading one of its records, following a link to one, or
-//! asking `orient` about it, it gains that type's own tools, made from the model:
-//! - `find_<Type>`, with a filter for each value it may read, so it asks for `is_overdue: true` and a customer instead
-//!   of writing an expression;
-//! - `measure_<Type>`, for the type's measures;
-//! - `<Type>_<action>` for each action on it that it may run, with typed parameters and the approval it needs.
+//! Everyone starts with the core: `orient`, `search_model`, `search`, `read`, `work`, `report_gap`, and `open_work` for
+//! whoever may ask a person for something. Discovering a type adds `find_<Type>`, `measure_<Type>` and a
+//! `<Type>_<action>` for each action it may run. The first type also adds what follows from having a record, such as
+//! following links.
 //!
-//! With the first type it discovers come the tools that follow from having a record: following links, checking a run,
-//! and, for an agent, noting and coming back to a record and keeping its work up to date.
-//!
-//! A type it may not read never becomes a tool, and asking for one by name is refused the same way as a tool that
-//! doesn't exist. A type's tools are only another way to call `query`, `metric` and `run_action`: each is turned into
-//! one of those before it runs (see `resolve`), so it goes through the same guard and onto the audit log as the call
-//! it stands for. The general tools a type's tools stand in for aren't offered any more, but still answer through the
-//! same guard, so an older session carries on.
+//! A type's tools are other ways to call `query`, `metric` and `run_action`, and are turned into those before they run
+//! (`resolve`), so they go through the same guard and audit log. A type it may not read never becomes a tool, and
+//! asking for one by name is refused like a tool that doesn't exist.
 
 use crate::actors::Actor;
 use crate::engine::{Engine, Refusal};

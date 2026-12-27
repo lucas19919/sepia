@@ -1,23 +1,13 @@
-//! Trust that's earned: an agent's record on each action it proposed, as measures over its
-//! decisions, and the room a person may give it from that record to go ahead alone, up to a limit.
+//! Trust that's earned: an agent's record on each action it proposed, and the room a person may give it to go ahead
+//! alone, up to a limit. The record counts only decisions and amounts the reader may see.
 //!
-//! The record is read from the same loader as `query` on `Decision` and as Decided, so it counts only decisions the
-//! reader may see: one on a record they can't read, or an action they may not see, is never counted, and a decider's
-//! note shows only to someone cleared as high as whoever wrote it. The amounts it names come from the same guarded
-//! reads as the queue's, so an amount the reader can't read is never named, and never sets a limit.
+//! A clean run is the last `CLEAN_RUN` decisions on an action, all approved by people, with no write refused or found
+//! not done. After one, Sepia suggests room up to the most a person approved in it, in each currency. An action with no
+//! amount is suggested within the agent's daily limit, so it needs one.
 //!
-//! A clean run is the last `CLEAN_RUN` decisions on one action that a person decided, all approved, with no write
-//! the other system refused or that was found not done. After one, Sepia suggests letting the agent run that action
-//! alone up to the most a person approved in the run, in each currency. An action that declares no amount is
-//! suggested alone within the agent's daily limit, so it can only go alone once it has one.
-//!
-//! A person decides, in Build. Room is a change to what an agent may do without a person, so whoever gives it must
-//! be someone who may manage, and not the person the agent works for, who never counts as eyes on what it proposes.
-//! It's given only on a clean run as the giver reads it, never above what the run supports. Giving it and taking it
-//! away are calls like any other, so each is in the audit log, and every room an agent had stays on its record.
-//!
-//! While it holds, an agent's run of that action within the limit needs no approval. What's at stake is worked out
-//! on the full data, the way an action's own `eyes` cases are, and the agent's daily limit still applies.
+//! Whoever gives room has to be allowed to manage, and can't be the person the agent works for. It's never above what
+//! the run they can read supports. While it holds, a run within the limit needs no approval. What's at stake is worked
+//! out on the full data, and the daily limit still applies.
 
 use crate::tools::{Tool, Who};
 use super::own::{Own, Owns};

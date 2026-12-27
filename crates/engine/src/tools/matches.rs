@@ -1,20 +1,10 @@
-//! Possible matches across types, confirmed as links.
+//! Possible matches across types, confirmed as links. The worker suggests them, and keeps what matched, never a value
+//! (`sepia.matches`). `possible_match` gives the two records side by side. Confirmed, it's the link the binding would
+//! have made, with who confirmed it and why, and signals follow it at once. A rejected pair is never suggested again.
 //!
-//! The worker suggests that a record of one type may be about a record of another, such as a list entry and a company,
-//! through a link the model matches on an identifier, where the identifiers weren't the same: a transliterated or
-//! misspelt name, or an identifier with two digits the wrong way round. It keeps what matched in `sepia.matches`, each
-//! with a weight, never a value. Here a person reviews one in Decisions, from one read, `possible_match`: the two records
-//! side by side, what matched, and what confirming does. They confirm it, saying why, and it becomes the link the
-//! binding would have made, with who confirmed it and why; or they reject it, and the pair is never suggested again.
-//! Screening follows a confirmed link like any other, so its signals are worked out again straight away.
-//!
-//! The guard:
-//! - A possible match shows only to someone who may read both records and the link itself, and only from what they may
-//!   read: a match on a property they can't read isn't shown, and the score is worked out without it. One whose
-//!   readable score falls short isn't shown either. Otherwise it isn't there, in the queue, its counts, Home or a
-//!   digest, which all read the queue.
-//! - Only a person confirms or rejects, never an agent or the copilot, and each is a call in the audit log. Nothing is
-//!   written to any source system: the link is Sepia's own.
+//! - One shows only to someone who may read both records and the link. A match on a property they can't read isn't
+//!   shown and doesn't count towards its score, and one whose readable score falls short isn't there.
+//! - Only a person confirms or rejects. Nothing is written to a source.
 
 use super::*;
 use super::duplicates::PAGE;

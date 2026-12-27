@@ -1,19 +1,9 @@
-//! Opening a file a source lists: a record of a type a data lake fills, such as Files' `File`. A sync keeps only what
-//! the lake says about each file. The outbox worker reads what the files say after that, unless reading is turned off
-//! (`sepia-worker`'s `reading`), so search finds them. Here, someone opens one: it's fetched as it is now, and only once
-//! the guard has let them read the record: its type, its own level after any raise, and its compartments. The call is on
-//! the audit log like every other, with the record it opened.
+//! Opening a file a source lists, such as a data lake's. It's fetched as it is now, by the worker with the source's
+//! login, once the guard has let the person read its record. A record can be opened when a lake fills its type: its id
+//! holds the source's name and the file's key. There's no link to the lake, so the bytes come only through Sepia.
 //!
-//! Nothing here knows files. A record can be opened when its type is filled by a source whose connector is a lake: its
-//! id is that source's name and the file's key, as every synced record's is, and that key is the only thing the worker
-//! is told. The worker fetches it through the lake's connector with the source's login, which never reaches the engine.
-//! There's no link to the lake, presigned or direct: the bytes come only through Sepia.
-//!
-//! What a file holds is read by the document engine (`documents`), kept at the record's level and compartments and
-//! linked to the record, so it can be searched and cited as `Document/<id>#chunk.<n>` like any document, and hidden
-//! again the moment the record is raised. Its text is someone else's words, so it always comes back marked untrusted.
-//! A model gets it only through this call, as an actor capped at what its endpoint may receive, so a file above that
-//! never reaches it.
+//! What it says is kept as a document at the record's level and compartments, so raising the record hides it again.
+//! It's always untrusted, and a model gets it only through this call, capped at what its endpoint may receive.
 
 use super::*;
 use sha2::{Digest, Sha256};

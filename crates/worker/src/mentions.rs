@@ -1,22 +1,14 @@
-//! Which records a document names. A contract, an invoice or a letter says who and what it's about in its own words, and
-//! this looks for the records those words name: by a number of theirs first, such as an invoice's or a VAT number, then by
-//! their name. It works on this machine, without a model, in what `sepia.documents` already keeps.
+//! Which records a document names, found on this machine without a model, by a number of theirs first and then by their
+//! name.
 //!
-//! What to look for comes from the model alone:
-//! - **a number** is a property searched by its exact value, or one a record is told apart by. One made of letters and
-//!   digits counts however it's spaced or hyphenated. One of digits alone has to be long, and written the way the record
-//!   has it, so a postcode or an amount isn't a customer number;
-//! - **a name** is a record's title, when it's a name of two words or more. The end that says what kind of company it is,
-//!   such as GmbH, may be left out if two words are left. One word alone names too many things, and a name two records of a
-//!   type share says neither, so neither counts.
+//! - **A number** is a property searched by exact value, or one a record is told apart by, however it's spaced. One of
+//!   digits alone has to be long and written the record's way, so a postcode isn't a customer number.
+//! - **A name** is a title of two words or more. An ending such as GmbH may be missing if two words are left. A name
+//!   two records of a type share counts for neither.
 //!
-//! A property that needs more clearance than its record isn't looked for, since a mention says the document holds it.
-//!
-//! What's found is only ever a mention (`sepia.document_mentions`), shown to whoever may read both. It's never a link of
-//! the document, because that would hide the document from whoever can't read the record.
-//!
-//! A new document is looked through for every record. After a sync or an action, the records whose name or number is new
-//! are looked for in every document there is.
+//! A property that needs more clearance than its record isn't looked for. What's found is a mention
+//! (`sepia.document_mentions`), never a link, since that would hide the document from whoever can't read the record.
+//! After a sync or an action, new names and numbers are looked for in every document.
 
 use crate::duplicates::plain_name;
 use postgres::Client;

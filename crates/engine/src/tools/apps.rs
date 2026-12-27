@@ -1,23 +1,12 @@
-//! The apps the live model has installed, and their views, for an app's own place: each entry a tab,
-//! with its columns, filters and buttons. It's read at the reader's clearance. A view over a type they can't read, a
-//! column or filter that reads what they can't, an action they can't run and an agent that handles a flag they can't
-//! see are left out, and nothing says how many were. An app with nothing left for them isn't listed at all.
+//! The installed apps and their views, as each reader may see them. A view, column, filter, action or agent they aren't
+//! cleared for is left out, and nothing says so. An app with nothing left isn't listed. Which apps there are comes from
+//! the review the live model was published with.
 //!
-//! The apps come from the review the live model was published with, which says which apps it has, what each one's
-//! views are over, and under which names its types were installed.
-//!
-//! An overview tab is its widgets and quick actions, each shown only to someone cleared for everything it reads or
-//! runs. One that isn't is left out with no trace: the others in its row widen to fill it,
-//! and a tab with no widget left isn't there. `overview` reads the widgets left, each through
-//! `analysis`, `query`, `flags` or `decisions` in the same call, so every number is the reader's own and every number,
-//! bar and row opens its records.
-//!
-//! A calendar is a type's records placed on days by a date: it's there only for someone who may read that date,
-//! and its late and open marks only when they may read those too. Its records are read through `query`, as a table's
-//! are, so one above the reader's clearance is on no day. A table's `quick_edit` fields are each given with the first of
-//! the field's own actions the reader may run (see `sepia_schema::apps::field_actions`), and whether it needs its form:
-//! one that asks for more than the value, or has to be approved, isn't run in place. Its `queue_mode` names the property
-//! to call and the action that logs a call, each only if the reader may read or run it.
+//! - **An overview's** widgets are each read through `analysis`, `query`, `flags` or `decisions` in the same call, so
+//!   every number is the reader's own. The others in a row widen where one is left out.
+//! - **A calendar** is there only for someone who may read its date.
+//! - **A table's `quick_edit`** gives each field the first of its actions the reader may run
+//!   (`sepia_schema::apps::field_actions`). One that asks for more than the value, or needs approval, opens its form.
 
 use super::*;
 use super::analysis::last_months;

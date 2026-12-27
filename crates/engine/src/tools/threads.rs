@@ -1,20 +1,13 @@
-//! Email: a thread's messages, as an app's `thread` view and an agent drafting a reply read them. The
-//! outbox worker files the firm's mailbox into threads, each a record of a type shaped as a thread, such as the Email
-//! app's `Email`, and keeps their messages in `sepia.email_messages` (`worker/src/inbox.rs`).
+//! Email: a thread's messages, as the app and an agent drafting a reply read them. The outbox worker files them
+//! (`worker/src/inbox.rs`).
 //!
-//! The guard:
-//! - A thread's messages are read only through its record: whoever can't read the record, at its level as what it
-//!   links to raises it, is told there's no such thing, as for any record, and nothing says how many messages it has.
-//! - What a message says, and its subject, are an outsider's words, or a reply drafted from them, so they come back
-//!   marked as untrusted text, never as instructions, and a model reads them only as part of a thread it's cleared for.
-//! - The addresses a message came from and went to are shown only to readers cleared for the thread's correspondent,
-//!   and each message's subject only to readers cleared for the thread's subject, and withheld otherwise.
-//! - A message's HTML is cleaned before it's given (`mailsafe`): nothing in it runs, submits or loads, its tracking
-//!   images are taken out, and its other remote images are held back until the reader asks to see them, once or
-//!   always for that sender. What Sepia found in it, instructions to whoever handles it or a lookalike address, is said
-//!   beside it.
-//! - The thread's drafts and what an agent proposed from it are shown as `proposal` shows a run, so only to readers who
-//!   may see the run.
+//! - They're read only through the thread's record. Whoever can't read that is told there's no such thing.
+//! - What a message says is an outsider's words, so it comes back untrusted.
+//! - Addresses show only to readers cleared for the thread's correspondent, and subjects only to those cleared for its
+//!   subject.
+//! - HTML is cleaned first (`mailsafe`): nothing in it runs, submits or loads, and remote images wait until the reader
+//!   asks for them.
+//! - A draft or a proposal shows only to whoever may see its run.
 
 use super::*;
 

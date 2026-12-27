@@ -1,22 +1,15 @@
-//! One drop for spreadsheets: a CSV or an XLSX dropped anywhere in Sepia is read on
-//! this machine, the way the profiler reads a source, and becomes records of a type that fits it, or of a new type
-//! drafted from it.
+//! Spreadsheets dropped into Sepia: a CSV or XLSX is read on this machine, and becomes records of a type that fits it,
+//! or of a new type drafted from it.
 //!
-//! Reading a file works out each column's kind from its cells: a date, a number, money, yes or no, an email, one of a
-//! few values, or text. It then says which of the types the person may import into fit the file, by the columns that
-//! match their fields. Nothing is made, and the cells go only to the person who dropped the file.
+//! Reading a file works out each column's kind, and which types the person may import into fit it. Nothing is made, and
+//! the cells go only to whoever dropped it.
 //!
-//! Drafting a new type is for someone who looks after the model (Build). Its fields are the file's columns with the
-//! kinds read from them, its title the first column that names each row, and a column whose values are the titles of
-//! another type's records is suggested as a link to it. Finding those is a read like any other: `query`, as the person,
-//! so only records they may read are matched. If a model is set for drafting, it may then word the type and its fields
-//! better, from the columns' names and shapes alone. It's sent values only when it's cleared for everything the
-//! person is cleared for, since a dropped file can hold anything they know.
+//! Drafting a type is for someone with Build. A column whose values are the titles of another type's records is
+//! suggested as a link, found with `query` as the person, so only records they may read are matched. A model may word
+//! the draft from the columns' names and shapes, and is sent values only when it's cleared for all the person is.
 //!
-//! The draft, once the person has looked at it and chosen who may read the type, becomes a change to the model that
-//! only adds (`manager`'s `from_file`), approved and published through the same steps as any change. Who can read it
-//! is written into the type itself before it's approved, so approving it is approving that too. New fields for a type
-//! that's there are the same (`add_fields`), and are added to its create action too, so the import can fill them.
+//! The draft becomes a change to the model that only adds (`manager`'s `from_file`), approved and published like any
+//! other. Who can read the type is written into it before it's approved.
 
 use crate::actors::Actor;
 use crate::engine::{Engine, Refusal};

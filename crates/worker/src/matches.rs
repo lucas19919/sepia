@@ -1,22 +1,13 @@
-//! Possible matches across types: a record of one type that may be about a record of another, such as a list entry and
-//! a company, suggested after a sync for a person to confirm or reject in Decisions. A confirmed one becomes a link between the two, which screening then follows like any other. They're
-//! worked out here, from the store, without a model, after the sync has committed.
+//! Possible matches across types: a record that may be about a record of another type, such as a list entry and a
+//! company, suggested after a sync, without a model, for a person to confirm or reject. A confirmed one becomes a link.
 //!
-//! Where to look comes from the model and its bindings alone, never from what a business is: a `one` link that a
-//! binding matches `on` an identifier of its target (a property searched by exact value), declared on a type whose title
-//! is a name, to a type whose title is a name too. The binding links the two when the identifiers are the same. Here,
-//! a record whose links are all empty is compared with the target's records:
-//! - **the names** are the two titles, compared word by word with case, accents, punctuation and the common ways one
-//!   alphabet is written in another left out (`ks` and `x`, `v` and `w`, `ou` and `u`, doubled letters, and so on), so
-//!   that a transliterated name or a misspelt one still matches. Words of three letters or fewer, such as a company's
-//!   form, only count when the name has no longer word;
-//! - **the identifier** is the one the link matches on, compared with each of the source record's identifiers of the
-//!   same shape (as long, and digits or not). Two that are the same but for one digit, or two digits the wrong way
-//!   round, are similar. Two of the same shape that differ more say these are two, and they aren't suggested.
+//! Where to look comes from the model: a `one` link matched `on` an identifier of its target, between two types whose
+//! titles are names. A record whose links are all empty is compared with the target's:
+//! - **by name**, word by word, without case, accents, punctuation or the common ways one alphabet is written in
+//!   another. Words of three letters or fewer count only when there's no longer one;
+//! - **by identifier**, with those of the same shape. One digit off, or two swapped, is similar. More says they're two.
 //!
-//! What's kept says what matched, never a value, with a weight for each, so the engine works out the score from what a
-//! reader may read. A pair a person rejected is never suggested again, a confirmed one stays a link, and a suggestion
-//! that no longer holds is marked gone.
+//! What's kept says what matched and its weight, never a value. A rejected pair is never suggested again.
 
 use crate::duplicates::{names_compare, other_names, plain_identifier, plain_name};
 use postgres::Client;

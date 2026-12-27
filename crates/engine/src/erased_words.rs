@@ -1,17 +1,11 @@
-//! What Sepia keeps about a person besides their records, for an erasure (`erasure.rs`): what they wrote, and what
-//! people, models and other systems wrote about them.
+//! What Sepia keeps about a person besides their records, for an erasure (`erasure.rs`).
 //!
-//! It goes in two ways:
-//!
-//! - **What's about their records is cleared:** the runs on them and what those sent, signals, tasks, questions, links
-//!   for people outside, and the rows quarantine kept. A conversation with Ask or an agent that read one of them is
-//!   deleted.
-//! - **Anywhere else, their name and address are taken out** of what somebody wrote, and the rest of it stays. A name
-//!   counts only if it's the person's own: the record erased, or one of theirs that holds an email address, with more
-//!   than one word, and no other record of its type called the same.
-//!
-//! Their email threads are records of theirs (`Engine::threads_with`), and lose their messages. A message they sent in
-//! somebody else's thread loses its words too. A message's key stays, so the mailbox isn't read into Sepia again.
+//! - **What's about their records goes:** the runs on them and what those sent, signals, tasks, questions, links for
+//!   people outside, quarantined rows, and any conversation with a model that read one of them.
+//! - **Anywhere else, their name and address are taken out,** and the rest stays. A name counts only if it has more
+//!   than one word and no other record of its type is called the same.
+//! - **Their email threads** lose their messages, and so does what they sent in somebody else's. A message's key stays,
+//!   so it isn't read in again.
 //!
 //! What a frozen record holds, the audit log and backups are never changed here.
 

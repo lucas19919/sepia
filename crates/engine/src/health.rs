@@ -1,23 +1,16 @@
-//! Data health: whether the data can be trusted right now, as measures over sources and their syncs,
-//! and each problem as a choice in the data manager's Decisions, with a fix already drafted.
+//! Data health: each problem with a source or its syncs, as a choice in the data manager's Decisions, with a fix
+//! drafted.
 //!
-//! Three kinds of problem, each read from what the syncs keep:
-//! - a sync that stopped, so nothing was loaded: the last sync to finish, if it failed;
-//! - a source left out of its last sync, because it couldn't be read or has changed shape;
-//! - the rows of one type waiting in quarantine, because they failed their checks;
-//! - a staged transform held at the last sync, because a check failed, a column it reads is gone or its SQL failed, so
-//!   the types it fills kept their last good rows.
+//! - a sync that stopped, so nothing was loaded;
+//! - a source left out, because it couldn't be read or has changed shape;
+//! - one type's rows in quarantine, because they failed their checks;
+//! - a staged transform held, so the types it fills kept their last good rows.
 //!
-//! A problem a change to the model can fix gets a fix drafted from the live model, the same draft "Propose a fix"
-//! starts, once a model is set for modelling: `fixes_due` says which to start, and the manager starts them on the
-//! server's minute. The draft goes through the worker's own rules for what a model may see, so a model not cleared
-//! for values gets what failed by its shape only, and no person's permission to show it values is ever assumed. A
-//! problem no change to the model fixes, such as a source that can't be reached, gets its fix in words: what to check,
-//! and to sync again.
+//! What a change to the model can fix is drafted as one, once a model is set for modelling (`fixes_due`). A model that
+//! isn't cleared for values gets what failed by its shape only. Anything else gets its fix in words.
 //!
-//! A problem, its source's words and a failed row's reasons can hold anything a source does, so they're only ever for
-//! someone whose job is data: who may manage, and whose rail shows Build. Everyone else's queue has none and counts
-//! none.
+//! A problem can hold anything a source does, so it's only for whoever may manage and has Build. Everyone else's queue
+//! has none and counts none.
 
 use crate::tools::{Tool, Who};
 use crate::engine::{Call, Engine, Refusal, untrusted};

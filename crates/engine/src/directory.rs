@@ -1,20 +1,14 @@
 //! The firm's directory: what its identity provider says about people, and what Sepia does with it.
 //!
-//! - **Groups decide clearance, once they're mapped.** Settings' Access maps a group, by its name or its provider id,
-//!   to a role and the most its members are cleared for. Once any group is mapped, a person the provider keeps here
-//!   (provisioned over SCIM, or whose sign-in named their groups) is cleared for exactly what their mapped groups give
-//!   together: the highest level among them and every compartment any of them gives. A group that isn't mapped gives
-//!   nothing, so a person is never raised above what their groups map to. A person nobody's provider keeps, such as the
-//!   first admin, is left as a manager set them.
-//! - **Access ends at once.** Deactivating or deleting a person over SCIM, or their losing a group at sign-in, ends
-//!   every browser sign-in they have, every live-update stream they have open on any server, and their token, so an
-//!   MCP or API client gets 401 on its next call. A person who is only lowered keeps their sign-ins, which read at the
-//!   new clearance from the next request, and their streams end so the page reconnects at it.
-//! - **Nobody is locked out.** Nothing here lowers, disables or deletes the last person who may manage Sepia: it's
-//!   refused, and the refusal is on the record.
-//! - **The SCIM token** is made by Sepia, shown once, and sealed under `SEPIA_SECRETS_KEY` in the slot
-//!   `SEPIA_KEY_SCIM_TOKEN`, for SCIM alone. The variable wins when it's set. Only someone who may manage reads where
-//!   it comes from or makes a new one, and every look and change is on the record.
+//! - **Groups decide clearance once any is mapped.** A person the provider keeps is cleared for exactly what their
+//!   mapped groups give together. A group that isn't mapped gives nothing. A person no provider keeps, such as the
+//!   first admin, stays as a manager set them.
+//! - **Access ends at once.** Deactivating or deleting a person, or their losing a group, ends their sign-ins, streams
+//!   and token. Someone who is only lowered keeps their sign-ins, which read at the new clearance from the next
+//!   request.
+//! - **Nobody is locked out:** the last person who may manage Sepia is never lowered, disabled or deleted.
+//! - **The SCIM token** is made by Sepia, shown once and sealed as `SEPIA_KEY_SCIM_TOKEN`. The variable wins when it's
+//!   set.
 
 use crate::actors::{self, Actor};
 use crate::engine::Engine;

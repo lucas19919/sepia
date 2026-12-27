@@ -1,21 +1,12 @@
-//! Saved work for readers who never open Sepia: a board exported as the person exporting
-//! reads it, a board's weekly digest, a board embedded in another page, and a dossier exported. Each is `export`, or
-//! changes made through `digest`, `embed` and `share`, so it's one mechanism with lists and investigations.
+//! Saved work for readers who never open Sepia: `export`, `digest` and `embed`.
 //!
-//! - **A board's export** (`export` with `board`) runs every widget again as the person exporting, at their clearance,
-//!   through the same one rule a board does (`dashboards::withheld`): a widget withheld from them on the board is
-//!   withheld in the export, and isn't run. What comes back says whose view it is, and the call is on the record. The
-//!   app's printable page saves it as a PDF, as the case report does.
-//! - **A board's digest** (`digest`) is a person who gets it each week. The mail round reads the board as each of them,
-//!   through `export`, never as whoever set it up, so each gets their own numbers (see `mail::run_once`). Its owner may
-//!   send it to anyone the board is shared with, and anyone may get one of a board they may open, or stop their own.
-//! - **An embed** (`embed`) is a link with a secret, made by a board's owner for a level no higher than their own. The
-//!   embed's route checks the secret and opens the board through `export` as whoever is signed in to Sepia in that
-//!   browser, or, with nobody signed in, as the embed's own account: cleared for that level and no compartments, and
-//!   only reading. The host page never says who's looking, because it could say anyone.
-//! - **A dossier's export** (`export` with `object`) is the record read as the person exporting, every part of it, as
-//!   the dossier reads it. A dossier is shared through `share` with `object`, as its address, so whoever opens it reads
-//!   it again at their own clearance, as a shared list is.
+//! - **An export** of a board or a record is read again as whoever exports it, at their clearance. A widget withheld
+//!   from them on the board is withheld here, and isn't run.
+//! - **A digest** is the board as each person who gets it reads it, never as whoever set it up (`mail::run_once`). Its
+//!   owner may send it to anyone it's shared with, and anyone may stop their own.
+//! - **An embed** is a link with a secret, for a level no higher than its maker's. It opens as whoever is signed in to
+//!   Sepia in that browser, or else as an account of its own with that level and no compartments. The host page never
+//!   says who's looking, because it could say anyone.
 
 use super::explore::people_only;
 use super::*;

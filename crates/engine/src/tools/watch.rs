@@ -1,23 +1,11 @@
-//! Watch, the fourth move: "tell me when this changes or crosses a
-//! line", on a record, a set or a number. A watch drafts a rule, written by Sepia from the watch itself, never by a
-//! model, so it works where no model is set. The rule goes to whoever looks after the model as a change, which they
-//! review and publish like any other, and it does nothing until it's published. Once it's live, its signals go to
-//! whoever watched, unless routing in Settings says otherwise.
+//! Watch: "tell me when this changes or crosses a line", on a record, a set or one of the model's measures. Sepia
+//! writes a rule from it, with no model, as a change somebody reviews and publishes. Until then it does nothing. Its
+//! signals go to whoever watched, unless routing says otherwise.
 //!
-//! - A record: a flag on its type whose condition names that record, raised when a value of it changes from what it
-//!   is now, or goes above or below a line.
-//! - A set: a flag on each record that's in it, now or later, by the list's conditions or the records picked.
-//! - A number: a threshold on one of the model's measures, over the records the analysis's conditions pick, by its
-//!   breakdown or for one group of it, raised while the number is past the line.
-//!
-//! The rules it keeps:
-//! - A watch is read at the clearance of whoever made it: everything it names has to be something they may read, a
-//!   record they may read and a condition on what they may read, so nobody can name or count what's above them.
-//! - The rule is kept at the clearance of whoever watched, through its entry under `security.rules`, since what it
-//!   names came from what they read. So the rule, its signals and the change it's drafted in show only to readers
-//!   cleared as they are, and a threshold is worked out at that clearance, counting what they could count.
-//! - A condition can't name a record by hand, with `record(...)`, since nothing here could check it's one the person
-//!   may read. Sepia names the records itself, from the ones it checked.
+//! - Everything a watch names has to be something its maker may read, so nobody can name or count what's above them.
+//! - The rule is kept at their clearance (`security.rules`), and so are its signals and the change it's drafted in. A
+//!   threshold counts what they could count.
+//! - A condition can't use `record(...)`, since nothing here could check that record. Sepia names the ones it checked.
 
 use super::*;
 use sepia_ontology::check::Need;

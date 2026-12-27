@@ -1,10 +1,11 @@
-//! Documents that are finalized: what a pack's `app.yaml` says about the quotes, invoices or
-//! contracts it keeps, and the numbers they're given. Nothing here knows any kind of document or any business: a pack
-//! names its own types, actions and templates, and these are only the shapes and checks.
+//! Documents that are finalized: which types, actions and templates a pack names for them. Nothing here knows any kind
+//! of document or any business.
 //!
-//! Since language `0.2`, a pack says this on the action that finalizes, with `freeze`, `sequence`, `render` and
-//! `archive_to`, and `crate::meaning` reads it into the same entries. A `0.1` pack declares them beside its screens,
-//! in a `documents` block of `app.yaml`, which still installs:
+//! Finalizing takes the next number, writes it, freezes the record and its parts with the SHA-256 of what they hold,
+//! and keeps the PDF its template makes. After that only its corrections run on it, and nothing runs on its parts.
+//!
+//! A pack says this on the action that finalizes (`freeze`, `sequence`, `render`, `archive_to`), which `crate::meaning`
+//! reads into these entries. A pack for language `0.1` lists them in `app.yaml`, which still installs:
 //!
 //! ```yaml
 //! documents:
@@ -17,21 +18,9 @@
 //!     parts: [lines]                  # the records that are frozen with it
 //!     include: [client]               # what else the template reads
 //!     einvoice: { profile: facturx-en16931, template: factur-x.xml }
-//!     file: true                      # file the PDF in the firm's file store, as `file_to_drive` does
-//! ```
-//!
-//! Finalizing takes the next number, writes it, freezes the record and its parts with the SHA-256 of what they hold,
-//! and renders the template into a PDF kept with the record. After that, only its corrections run on it, and nothing
-//! runs on its parts. An `exports` block declares a file made from finalized records as they were frozen, such as an
-//! accountant's CSV, so each record in it holds what its document read:
-//!
-//! ```yaml
-//! exports:
-//!   - name: datev
-//!     label: DATEV
-//!     type: Invoice
-//!     template: datev.csv
-//!     file_name: EXTF_Buchungsstapel.csv
+//!     file: true                      # file the PDF in the firm's file store
+//! exports:                            # a file made from finalized records, as they were frozen
+//!   - { name: datev, label: DATEV, type: Invoice, template: datev.csv, file_name: EXTF_Buchungsstapel.csv }
 //! ```
 
 use sepia_ontology::model::Ontology;

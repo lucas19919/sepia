@@ -1,55 +1,27 @@
-//! Apps: an app is a pack of types, written as any model's `object_types` are, and an
-//! `app.yaml` beside it that describes its screens. Installing one is a change to the live model, reviewed and published
-//! like any other: this works out what that change is, and the worker drafts it. Uninstalling is a change too, worked
-//! out from what the install recorded. Nothing here knows any app or any business: CRM is a pack in `samples/apps`.
+//! Apps: an app is a pack of types, written as any model's are, with an `app.yaml` that describes its screens.
+//! Installing, updating and uninstalling one are changes to the live model, reviewed and published like any other. This
+//! works out what each change is, and the worker drafts it. Nothing here knows any app or any business.
 //!
-//! A pack's type joins the firm's model in one of three ways, chosen as it installs:
+//! A pack's type joins the firm's model in one of three ways:
 //!
-//! - **Added**, under its own name or another one (`as`), when the model has no type of that name.
-//! - **Linked** to one of the firm's types (`link`): it gets a link to that type and an action that sets it, so each
-//!   record shows the other.
-//! - **Taking over** one of the firm's types (`take_over`): the pack's type becomes that type. What the pack's type has
-//!   and the firm's doesn't is added to it, what both have stays the firm's, and its bindings go, so Sepia keeps its
-//!   records from then on and a sync no longer writes them. The rows the store holds are where Sepia starts.
+//! - **Added**, under its own name or another (`as`).
+//! - **Linked** to one of the firm's types (`link`), with an action that sets the link.
+//! - **Taking over** one of the firm's types (`take_over`): what the firm's type lacks is added, what both have stays
+//!   the firm's, and its bindings go, so Sepia keeps its records from then on.
 //!
-//! When a pack's type takes another name, the pack's own names that come from it follow: Opportunity installed as
-//! Deal turns the pack's `opportunity` and `opportunities` into `deal` and `deals`, in its links, expressions and views.
-//! The same goes for the types of an app it `needs`: Email names CRM's `Client`, and where CRM's Client took over the
-//! firm's `Customer`, Email's link to it is installed as `customer`, to `Customer`.
+//! When a type takes another name, the pack's names made from it follow, in links, expressions and views, and so do
+//! those of an app that `needs` it. An update compares the pack as it was installed with the live model, so what the
+//! pack changed comes in and what the firm changed stays (`update`).
 //!
-//! An installed app is updated to its pack's newer version by a change too: the model with the app as it was installed is
-//! compared with the live one, so what the app changed comes in and what the firm changed itself stays (`update`).
+//! A pack can bring its own `bindings.yaml` and `connectors/`. A type a system fills can't take one of the firm's over,
+//! since the source would write over what Sepia keeps. A system's login never comes from the pack.
 //!
-//! Most packs' types are Sepia's own. A pack whose types a system fills, such as Files from a data lake, also holds a
-//! `bindings.yaml` with its `sources` and `bindings`, and the profile of each source it reads in `connectors/`. Installing
-//! adds them to the model's, and uninstalling takes out what it added. Such a type can be linked to the firm's types,
-//! but can't take one over, because a source would write over what Sepia keeps. A pack may also bring, in `connectors/`,
-//! the profile of a system its actions only call, with no bindings, such as Email's mailbox: it's added and taken out
-//! the same way. A system's login comes from where Sepia runs or is sealed in Sepia, as any system's does, never from
-//! the pack.
+//! A pack for language `0.1` says its capabilities in `app.yaml` ([`MEANING_KEYS`]) rather than in `ontology.yaml`. It
+//! still installs, so a rollback to an older version keeps working.
 //!
-//! A `thread` view lists a type whose records the mailbox fills, one thread each, so its type has to be the language's
-//! standard `Threadable`, which says what the worker writes. A `files` view over a type that says it's a `FileItem` or
-//! a `FileContainer` has to fit that too.
-//!
-//! Since language `0.2`, a pack says what it means in its ontology.yaml: the capabilities it needs
-//! (`needs_capability`, `optional_capability`, and any it declares under `capabilities`), and on its actions how long
-//! they wait, what they finalize and the pages people outside open. Its app.yaml is only how its screens are laid out.
-//! A `0.1` pack still says those in app.yaml (see [`MEANING_KEYS`]), and installs as it always has, so a rollback to a
-//! version installed from one, and a workspace's pack saved before, keep working.
-//!
-//! Every pack is its files, by path, whether Sepia ships it in a folder or a workspace or an AI wrote it
-//! ([`pack_from_files`]), and one checker checks them all. A pack a workspace or an AI writes may do all a built-in one
-//! does, behind three gates ([`custom_problems`]): a system's profile it brings holds no host and no secret, and each of
-//! its operations the model didn't have runs only once a person has reviewed it; its `transforms.yaml` fills no type less
-//! protected than the sources it reads, unless a step releases what it makes (`transforms::below_floor`); and its
-//! templates are filled in the worker's sandbox, can't reach another file, and an e-invoice's XML is checked against its
-//! schema as a built-in one's is.
-//!
-//! An `overview` view is an app's numbers and queues on one tab: `widgets` from the dashboards' vocabulary, each a
-//! measure, a list of records or the open flags, as wide as a board's widgets are, the `period` it's read over first, and
-//! `quick_actions` that make a record, written `Type.action`. Everything a widget names is a plain name of the model,
-//! checked here as a table's columns are, so it follows a renamed type as they do.
+//! One checker checks every pack, whoever wrote it. One a workspace or an AI wrote has three more gates
+//! ([`custom_problems`]): no host or secret in a system's profile, a person's review before a new operation runs, and
+//! no type less protected than the sources it reads.
 
 use serde_norway::Value as Yaml;
 

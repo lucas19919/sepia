@@ -1,24 +1,13 @@
-//! Paths on the canvas: from one record, every record within so many steps that matches what was
-//! asked, each with the chain of links that reaches it. What matches is anything a model gives, never a business:
-//! records of a type, records where a yes-or-no value of the model is true, such as `is_listed`, or records with an
-//! open signal. `path_targets` offers what the reader's model has, with a default worked out from the model alone.
+//! Paths on the canvas: from one record, every record within so many steps that matches what was asked, with the chain
+//! of links that reaches it. What can be asked for comes from the model alone (`path_targets`).
 //!
-//! - **Steps** are links between records, as for the shortest path, with one exception: a record that only joins two
-//!   others, such as a stake between two companies, is passed through as part of one step. Its type has exactly two
-//!   links, both to one record and required, and no type links to it. So a company three owners up is three steps
-//!   away, not six, and the stakes are still drawn on the chain.
-//! - **A chain doesn't pass through another record of the type it starts from**: a shipment's other shipments are its
-//!   siblings, not what connects it. Such a record can still be found, if it matches, but nothing is reached through it.
-//! - **A dead end isn't visited** unless it could be what's asked for: a record whose type's one link is its own, to
-//!   one record, and no type links to it, such as a vessel's positions or port calls, can't be passed through, so it
-//!   would only use up the search. A type that's only linked to, such as a segment many customers share, or whose one
-//!   link is to many records, such as a fleet, can be passed through, from one of its records' neighbours to another.
-//! - **Through the guard.** A chain only goes through records the reader may read, and links they may read. A record
-//!   or link above them is never walked, counted or hinted at, so the reply is the same as if it weren't there: the
-//!   search never touches a hidden record's links, and every count counts only records the reader may read.
-//! - **Bounded.** It visits at most `MOST_VISITED` records, and says so if it stopped there, with the step it reached.
-//!   It returns the nearest chains first, at most `MOST_CHAINS` of them and `MOST_RECORDS` records in all, and says
-//!   how many more it found.
+//! - A record that only joins two others, such as a stake between two companies, is passed through as part of one step.
+//! - A chain doesn't pass through another record of the type it starts from: those are its siblings.
+//! - A record with one link to one other, and none to it, is a dead end, and is visited only if it could be what's
+//!   asked for.
+//! - Only records and links the reader may read are walked, so the answer is as if a hidden one weren't there.
+//! - It visits at most `MOST_VISITED` records, and says so if it stopped there. The nearest chains come first, at most
+//!   `MOST_CHAINS` with `MOST_RECORDS` records, and it says how many more it found.
 
 use super::*;
 use std::collections::{HashMap, HashSet};

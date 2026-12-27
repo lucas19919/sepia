@@ -1,26 +1,18 @@
-//! Stalwart (https://stalw.art), the mail and calendar server Sepia runs for a firm that has none,
-//! meeting `mailbox` and `calendar_store`: one server for both, its mail read and sent over JMAP and its calendars over
-//! CalDAV. It runs as the `stalwart` Compose service in `deploy/prod/docker-compose.yml`, under the `mail` profile, on
-//! the internal `managed` network, with its management API and JMAP on port 8080 there. Its own ports 25, 465, 587,
-//! 993 and 443 face the internet, for mail and for people's phones and mail apps.
+//! Stalwart (https://stalw.art), the mail and calendar server Sepia runs for a firm that has none. It's the `stalwart`
+//! service in `deploy/prod/docker-compose.yml`, under the `mail` profile. Its management API and JMAP are on port 8080
+//! of the internal `managed` network, and its ports 25, 465, 587, 993 and 443 face the internet.
 //!
-//! Sepia calls its management API as its fallback admin, with the `admin_token` Sepia made and wrote to its key folder.
-//! It reads every mailbox over JMAP as the master user `sepia-master`, with the `master_secret` it made the same way, so
-//! no person's password is ever needed. What it does there, each call one request to the server's own address:
-//! - **The domain and its DKIM key.** Provisioning makes the domain and a DKIM key for it on the server, by Stalwart
-//!   itself, so the private half never leaves the server. Sepia reads back only the DNS records the server says the
-//!   domain needs, which are public, and checks them live (`dns.rs`, `mail.rs`).
-//! - **Mailboxes.** A person's own is an `individual` account at their address; a shared one is a `group` whose members
-//!   are the accounts of the people who read it. A mailbox is suspended by taking away its `authenticate` permission
-//!   and every app password, so no phone or mail app signs in with it any more, while mail sent to it is still kept.
-//!   Resuming gives sign-in back, never the old app passwords.
-//! - **App passwords.** Made by Sepia, shown once, and given to the server only as an Argon2 hash under an id of Sepia's
-//!   own, so the server holds no password it could show, and Sepia keeps none at all.
-//! - **How mail goes out.** Directly, or through a relay at the relay's own fixed host, with the relay's key from where
-//!   it's sealed. Nothing else is ever sent there.
+//! Sepia manages it with the `admin_token` it made, and reads every mailbox as `sepia-master` with the `master_secret`
+//! it made, so no person's password is ever needed.
+//! - The server makes its own DKIM key, and the private half never leaves it.
+//! - A person's mailbox is an `individual` account, and a shared one a `group` of its readers. Suspending one takes
+//!   away sign-in and every app password, while mail to it is still kept. Resuming never gives the old app passwords
+//!   back.
+//! - An app password is shown once, and given to the server only as an Argon2 hash.
+//! - A relay is reached only at its own fixed host.
 //!
-//! Nothing the server says is passed on: a failure is said in Sepia's words with the step and the status only, since a
-//! server's answer can quote what it was sent. The admin key only ever goes in a request's header.
+//! Nothing the server says is passed on, since its answer can quote what it was sent. A failure is said in Sepia's
+//! words, with the step and the status.
 
 use super::{Admin, Login, Problem, Provisioned, Provisioner, Resource, Secret, Status, Step};
 use base64::Engine as _;

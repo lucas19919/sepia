@@ -1,20 +1,9 @@
-//! The connector registry: every connector the worker runs, and every system Build's Connect shows,
-//! declared once here. Connect's tiles, the sources a login can be given for, the presets a connector reads, the app
-//! sources a sealed login stands in for, and the worker's own list of readers all come from it, so adding a kind of
-//! system is one manifest here and its connector in `connectors/`, with no new screen code.
+//! The connector registry: every connector the worker runs, and every system Connect shows, declared once. Adding a
+//! kind of system is a manifest here and its connector in `connectors/`, with no new screen.
 //!
-//! A connector's manifest says what it reads, what its login looks like, whether it reads a source's tables, the
-//! capabilities it meets (`blob_store`, `mailbox`, as a pack asks for them in language `0.2`), and the verbs it speaks.
-//! Every connector speaks the same verbs (`VERBS`): `discover`, `read_changes`, `stream`, `watch`, `write`, `probe`
-//! and, optionally, `provision`. `connectors/sepia_connectors/base.py` has the same list, and the worker's `connect`
-//! suite checks each Python connector declares the verbs its manifest says.
-//!
-//! A system is one tile: its name, logo or glyph, kind and size on the board, and, when it's live, the connector it's
-//! read with, its preset, the source it starts as, the app whose source it signs in for, and its login's fields. A
-//! system with no connector is coming soon. Nothing here is secret: a login's fields are only their names and labels.
-//!
-//! The registry is read through `Engine::call`, as the `connectors` tool, and in the `sources` tool's answer, both on
-//! the audit log.
+//! A manifest says what a connector reads, its login's fields, the capabilities it meets and which of the `VERBS` it
+//! speaks. `connectors/sepia_connectors/base.py` has the same verbs, and the worker's `connect` suite checks that the
+//! two agree. A system with no connector is coming soon. Nothing here is secret.
 
 use serde_json::{Value, json};
 

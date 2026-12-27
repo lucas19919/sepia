@@ -1,19 +1,14 @@
-//! Passages: finds what documents and email say, by their words and by what they mean, for `search`,
-//! `search_documents` and Search from anywhere.
+//! Passages: finds what documents and email say, by their words and by meaning, for `search` and `search_documents`.
 //!
-//! The guard:
-//! - What the reader may read is part of every query, as it is now: a document at its own level and compartments and
-//!   that of every record it's linked to, and a message at its thread's. So what's hidden is never ranked, never takes a
-//!   place from what isn't, and doesn't count towards how rare a word is.
-//! - Each passage found is checked again on its own, by the same check that opens it, before anything of it is given.
-//! - A thread held for its mailbox's readers is found by nobody here. They read it in their mailbox.
-//! - What a passage says is an outsider's words, so it comes back marked as untrusted text.
+//! - What the reader may read is part of every query. What's hidden is never ranked, never takes a place, and doesn't
+//!   count towards how rare a word is. Each passage found is checked again by the check that opens it.
+//! - A thread held for its mailbox's readers is found by nobody here.
+//! - What a passage says comes back untrusted.
 //!
-//! How it ranks: a passage scores for each of the question's words it has, more for a rare word than a common one, and
-//! a little less for a word that's only in what the passage is from, such as its document's title. That list and the
-//! nearest passages by meaning are mixed evenly, by place rather than by score. Words alone miss a question asked in
-//! another language, and meaning alone misses a number. The first few are then sorted by a model that reads each with the
-//! question, where there is one. `tests/retrieval.rs` holds it to that.
+//! A rare word counts more than a common one, and one that's only in the document's title a little less. That list and
+//! the nearest by meaning are mixed evenly, by place, because words miss a question in another language and meaning
+//! misses a number. A model that reads each with the question sorts the first few, where there is one.
+//! `tests/retrieval.rs` holds it to that.
 
 use super::*;
 use sepia_search::passages::{THREAD_TYPES, messages_within};

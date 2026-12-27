@@ -1,20 +1,16 @@
-//! Build as tools: every Build operation as a tool, called through `Engine::call`, so it's checked
-//! against who's calling and is on the audit log, whoever calls it: Build's own screens, Ask scoped to Build, or any AI
-//! over MCP (stdio, or Streamable HTTP at `/api/mcp`) with a person's token, acting as them.
+//! Build as tools: every Build operation, called through `Engine::call`, whether from Build's screens, Ask, or an AI
+//! over MCP with a person's token.
 //!
-//! The tools draft, check and probe; a person decides. An AI may read Build's state, save and install packs, change an
-//! app's tabs, start connecting a system and probe a source. Three things are only ever a person's own, signed in to
-//! Sepia: publishing a change, pinning a private host, and reviewing a write to another system a pack brings.
-//! The person whose AI drafted a change may publish it: the AI was their hands, and they're the reviewer.
-//! An agent of Sepia's own uses none of these tools.
+//! An AI may read Build's state, save and install packs, start connecting a system and probe a source. Publishing a
+//! change, pinning a private host, and reviewing a write a pack brings are only ever a person's own, signed in.
+//! Whoever's AI drafted a change may publish it. Sepia's own agents use none of these tools.
 //!
-//! No login passes through a tool. `start_connect` makes a sealing link, `/build/data/seal/<token>`, that a person who
-//! may manage sources opens signed in, where they type the login themselves; it's checked and sealed there, and the
-//! link works once, for 15 minutes. Only the link's hash is kept. A tool's answer, its error and its line on the audit
-//! log never hold a login, and what's put on the record of a call is only the arguments each tool names.
+//! No login passes through a tool. `start_connect` makes a sealing link, `/build/data/seal/<token>`, that works once,
+//! for 15 minutes, where a person who may manage sources types it. Only its hash is kept, and only the arguments a tool
+//! names go on the audit log.
 //!
-//! What the tools answer is the model's own names and Sepia's own state, never a source's values. Ask's model reads it
-//! only when it may receive everything the model has, since Build's state covers the whole model.
+//! What the tools answer is the model's names and Sepia's state, never a source's values. Ask's model reads it only
+//! when it may receive everything the model has.
 
 use crate::actors::{self, Actor};
 use crate::connectors::{self, System};

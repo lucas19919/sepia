@@ -1,20 +1,17 @@
-//! Evidence clearance per path: a rule's signal carries the path that explains it, and its clearance is
-//! that path's, not the highest of everything its rule could read. So a vessel hit is visible to people who may see
-//! vessels, while a hit through a person's stake is only for those who may read people.
+//! Evidence clearance per path: a signal needs the clearance of the path that explains it, not of everything its rule
+//! could read. So a hit through a person's stake is only for those who may read people, and one through a vessel for
+//! those who may read vessels.
 //!
-//! The path is found from the model alone, never from what a business is:
-//! - **What the rule follows:** every link its condition reads, through the functions it reads, as the compiler sees it.
-//! - **Where a path ends:** at a record of a type the rule reaches but follows no link from, such as a list entry.
-//! - **The search:** outwards from the signal's record, along only those links, nearest first, up to `MOST_STEPS`
-//!   links and `MOST_VISITED` records. The paths it finds are tried in order of the clearance they need, then length.
-//! - **The proof:** a path explains the signal only if the rule still holds with nothing but the path's records
-//!   ([`sepia_query::Mode::Only`]). A path that reaches a listed party but wouldn't make the rule true, such as a stake
-//!   that was sold, never explains it.
-//! - **Its clearance:** what the path's records need, each at its own level and its type's compartments, with what the
-//!   rule reads of their properties and the links the path follows. Never more than the rule's own.
+//! - **The path** follows only links the rule's condition reads, outwards from the signal's record, nearest first, up
+//!   to `MOST_STEPS` links and `MOST_VISITED` records. It ends at a record of a type the rule reaches but follows no
+//!   link from.
+//! - **The proof:** it explains the signal only if the rule still holds with nothing but its records
+//!   ([`sepia_query::Mode::Only`]).
+//! - **Its clearance** is what its records, the values the rule reads of them and its links need, never more than the
+//!   rule's own. The path that needs least is tried first.
 //!
-//! Only a rule that reads something its record's readers may not is explained, since otherwise the path's clearance
-//! can't be lower than the rule's. One whose signal has no path that explains it keeps the rule's clearance, and says so.
+//! Only a rule that reads something its record's readers may not is explained. With no path that explains it, a signal
+//! keeps the rule's clearance, and says so.
 
 use postgres::GenericClient;
 use sepia_ontology::Compiled;

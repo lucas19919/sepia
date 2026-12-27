@@ -1,20 +1,13 @@
 //! SCIM 2.0 (RFC 7643 and 7644), so the firm's identity provider, such as Entra ID or Okta, adds, changes and removes
-//! people and groups here. It serves the parts a provider needs: `/scim/v2/Users` and
-//! `/scim/v2/Groups` to create, get, list with a filter on one attribute (`userName eq "..."` and the like), replace
-//! with `PUT`, change with `PATCH`, and delete, and `/scim/v2/ServiceProviderConfig` to say so.
+//! people and groups: `/scim/v2/Users`, `/scim/v2/Groups` and `/scim/v2/ServiceProviderConfig`. Lists filter on one
+//! attribute.
 //!
-//! - **Signed in with the SCIM token** that someone who may manage made in Settings' Access (see `directory`), as a
-//!   bearer token. Any other token, or none, is refused with 401, and nothing else is said.
-//! - **Every call is on the audit log**, as `scim`: what was asked of which resource, and how it went, never a token.
-//! - **People are ordinary accounts.** A person made over SCIM is a person account named from their `userName`, at the
-//!   lowest level until their groups say more (see `directory`), with no password: they sign in with the provider. The
-//!   `userName` is the account's link to the provider, which a sign-in is matched on. SCIM only ever sees people linked
-//!   to the provider, so an account a manager made here and never linked, such as the first admin, is out of its reach.
-//! - **Ending access is at once.** `active: false` or deleting a person ends every sign-in, token and live-update stream
-//!   they have before the answer goes back. Deleting disables the account and unlinks it: it stays for the audit log.
-//!   The last person who may manage Sepia is never deactivated or deleted this way.
-//! - Attributes Sepia doesn't keep, such as a title or an address, are taken and dropped, so a provider that sends
-//!   everything it has doesn't stop.
+//! - It needs the SCIM token (`directory`). Anything else gets 401. Every call is on the audit log, never with a token.
+//! - A person made here is an ordinary account at the lowest level until their groups say more, with no password. SCIM
+//!   sees only people linked to the provider, never an account a manager made here.
+//! - `active: false` or deleting ends every sign-in, token and stream before the answer goes back. The account stays
+//!   for the audit log. The last person who may manage Sepia is never removed this way.
+//! - Attributes Sepia doesn't keep are taken and dropped.
 
 use sepia_engine::actors::{self, Actor};
 use sepia_engine::directory::{self, store_failed};

@@ -1,25 +1,18 @@
-//! Managed services: the few standard systems Sepia may run itself, beside it,
-//! for a firm that has none: file storage with Garage (`blob_store`), and mail and calendars with Stalwart (`mailbox`,
-//! `calendar_store`). It isn't a hosting platform: each service is one opt-in Compose service in
-//! `deploy/prod/docker-compose.yml`, on an internal network with no way out, that Sepia drives over its admin API with
-//! an admin key only Sepia and that service hold. Sepia never has a Docker socket, so it never starts, stops or reads a
-//! container: a service is started by whoever runs Sepia, with its Compose profile, and Sepia provisions inside it.
+//! Managed services: the few standard systems Sepia may run itself, for a firm that has none. Garage keeps files
+//! (`blob_store`), and Stalwart mail and calendars (`mailbox`, `calendar_store`). Each is a Compose service in
+//! `deploy/prod/docker-compose.yml` that whoever runs Sepia starts, on an internal network with no way out. Sepia
+//! drives it over its admin API and never has a Docker socket.
 //!
-//! One lifecycle serves every kind, through the [`Provisioner`] trait: `provision` (make what a capability needs, such
-//! as a bucket and a key for it), `status`, `suspend` (stop Sepia using it, keeping what it holds), `resume`, `remove`,
-//! and `probe` (step-by-step checks a screen shows). What a provisioner makes is a row in `sepia.managed_resources`,
-//! read as a source like any other: its login is sealed in `sepia.source_logins` and its host pinned for that source, so
-//! the connector reaches it in production (`crate::peers`).
+//! Every kind goes through [`Provisioner`]: `provision`, `status`, `suspend`, `resume`, `remove` and `probe`. What one
+//! makes is a row in `sepia.managed_resources`, read as a source like any other, with its login sealed and its host
+//! pinned.
 //!
-//! The secrets: each service's are made once by Sepia, at random, sealed under `SEPIA_SECRETS_KEY` in
-//! `sepia.managed_services`, and written to the service's own key folder (`SEPIA_MANAGED_DIR/<kind>/<name>`), which only
-//! Sepia and that service mount, as Garage reads its `admin_token_file`. An [`Admin`] holds the key only inside the
-//! engine: it has no `Debug` that shows it, and no answer, error, log line or audit row ever holds it, or a login a
-//! provisioner made.
+//! Each service's secrets are made once by Sepia, sealed under `SEPIA_SECRETS_KEY`, and written to a key folder only
+//! Sepia and that service mount (`SEPIA_MANAGED_DIR/<kind>/<name>`). No answer, error, log line or audit row ever holds
+//! one.
 //!
-//! Who: provisioning, suspending, resuming and removing open a host to a source or change another system, so they're a
-//! person's own on Sepia's screens, who may manage sources (they may manage and have Build), never an agent, Ask or an
-//! AI over MCP. Reading the state is for whoever may manage sources, and every step is on the audit log.
+//! Changing a service is a person's own, on Sepia's screens, for whoever may manage sources, never an agent's or an
+//! AI's. Every step is on the audit log.
 
 pub mod dns;
 pub mod garage;

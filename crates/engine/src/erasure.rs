@@ -1,25 +1,18 @@
 //! Erasing a person under the GDPR, keeping what GoBD retains.
 //!
-//! A person asks to be forgotten. Someone cleared for the highest level and every compartment opens the record that is
-//! them, such as a client, and sees everything erasing it touches (`erasure_preview`): the records that belong to it,
-//! with the properties the model marks `personal` and every version of them in the history, to be blanked; their notes,
-//! attachments and search entries, to be deleted; and the records frozen under GoBD (`sepia.frozen_records`), to be
-//! kept as they are with their documents until their retention ends, eight years after the end of the year each was
-//! finalized (§ 147 AO). Asking for approval (`start_erasure`) puts it in Decisions, where another person cleared for
-//! everything approves it (`decide_erasure`), never the one who asked. Approved, it runs in the call's one
-//! transaction, and a certificate goes on the audit log: what was erased, by count and address, never the values. The
-//! audit log itself is never changed. Once the last kept record's retention ends, Decisions offers to erase those too.
+//! Someone cleared for everything opens the record that is them and sees all that erasing touches (`erasure_preview`):
+//! the records that belong to it, whose `personal` properties are blanked in every version; notes, attachments and
+//! search entries, which go; and records frozen under GoBD, which stay until eight years after the end of the year each
+//! was finalized (§ 147 AO). They ask (`start_erasure`), and another person cleared for everything approves
+//! (`decide_erasure`). It runs in that call's transaction, and a certificate goes on the audit log, by count and
+//! address, never the values. When the last retention ends, Decisions offers to erase the rest.
 //!
-//! Anyone else never sees any of it: every tool here refuses them in the same words as a record that isn't there.
+//! Every tool here refuses anyone else in the same words as a record that isn't there.
 //!
-//! Which records belong to the one erased is worked out from the model's links alone, so nothing here knows a
-//! business: the records with a `one` link to it (a client's contacts, interactions and invoices), the record that's
-//! the same thing in another form through a one-to-one link (the lead a client came from), theirs in turn, and the
-//! email threads with their address. The values of a record a source fills are listed, not changed: the source holds
-//! them and would bring them back on the next sync. Once the source has dropped it, they're blanked like any other.
-//!
-//! What else Sepia keeps about any of them goes with it (`erased_words.rs`): email, conversations with Ask and agents,
-//! signals, tasks, what runs were given and sent, and their name wherever somebody wrote it.
+//! What belongs to a person comes from the model's links alone: records with a `one` link to them, the record they are
+//! in another form through a one-to-one link, theirs in turn, and the email threads with their address. What a source
+//! fills is listed, not changed, since a sync would bring it back. Once the source has dropped it, it's blanked too.
+//! What was written about them elsewhere goes with it (`erased_words.rs`).
 
 use crate::tools::Tool;
 use crate::engine::{Call, Engine, Refusal};

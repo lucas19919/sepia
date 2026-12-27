@@ -1,22 +1,12 @@
-//! `sepia-worker sync MODEL_DIR --raw DIR --store CONNECTION` reads each source through its connector,
-//! transforms and checks the rows in embedded DuckDB, and loads them into Postgres. It prints one line
-//! of JSON: `ok`, and either the sync's numbers or `errors`, each with its `path` and a `fix`.
+//! The worker's commands. Each `--store` is a Postgres connection.
 //!
-//! `sepia-worker outbox MODEL_DIR --store CONNECTION` sends what actions call out for, and reads replies to mail back
-//! in, until it's stopped.
-//! With `--once`, it sends what's due and prints what became of it.
-//!
-//! `sepia-worker onboard COMMAND NAME ...` turns a connection and a goal into a reviewed model. See `onboard`.
-//!
-//! `sepia-worker open-file MODEL_DIR --source SOURCE` opens one file of a data lake, for the engine once its guard has
-//! let someone through. See `lake`.
-//!
-//! `sepia-worker extract-file FILE` reads a file put on a record, with `--scans N` its first scanned pages too, and
-//! `sepia-worker render-document OUT` makes a finalized record's PDF, for the engine. See `filing`, which also files
-//! documents into the firm's file store from the outbox.
-//!
-//! `sepia-worker eval run MODEL_DIR --store CONNECTION --as PERSON --agent AGENT --set SET` replays an agent on one of
-//! its eval sets in a dry run, and scores it. See `evals`.
+//! - `sync MODEL_DIR --raw DIR` reads each source through its connector, checks the rows in DuckDB and loads them. It
+//!   prints a line of JSON: `ok`, and the numbers or `errors`, each with a `path` and a `fix`.
+//! - `outbox MODEL_DIR` sends what actions call out for and reads replies, until it's stopped, or once with `--once`.
+//! - `onboard COMMAND NAME` turns a connection and a goal into a reviewed model (`onboard`).
+//! - `eval run MODEL_DIR --as PERSON --agent AGENT --set SET` replays an agent on an eval set, and scores it (`evals`).
+//! - For the engine: `open-file` opens a data lake's file (`lake`), `extract-file` reads a file put on a record, and
+//!   `render-document` makes a finalized record's PDF (`filing`).
 
 mod check;
 mod duplicates;

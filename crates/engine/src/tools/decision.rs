@@ -1,22 +1,10 @@
-//! The decision view: everything a person needs to decide one choice, in one read, so nobody goes
-//! looking. It's the decision's own dossier, for the person deciding:
-//! - what's proposed: what changes on the record, as before and after, what it sends to which system, and with what;
-//! - why: who proposed it and their reason, the numbers it cites with where each was read, the parts of records the
-//!   agent read and when, and the signals open on the record;
-//! - context: what the action itself says matters before doing it, read on the record now;
-//! - impact: the money involved, other records it names, whether it can be undone, and who else must approve;
-//! - before: what happened to the record before, and how earlier decisions on the same action went;
-//! - answers: emailed replies to what it sent, such as a customer saying an invoice was paid, which can settle an
-//!   outcome nobody knew.
+//! The decision view: what a person needs to decide one choice, in one read. What would change, and what it sends
+//! where. Why: who proposed it, the numbers cited, and what the agent read. What the action says matters, the money
+//! involved, who else must approve, how earlier ones went, and replies to what it sent.
 //!
-//! It's read through the guard, as the person asking, with the same checks as everywhere a decision shows. A shared
-//! channel may read it too, as its own account at its ceiling, so everyone there sees what a person would at that
-//! clearance; it never decides. A decision
-//! about a record they can't read looks the same as one that doesn't exist. Every value is read at their clearance,
-//! so the before of a property they can't read is withheld. The reason and its evidence need the clearance of whoever
-//! wrote them, as anywhere a run shows, and on top of that, a number the agent read from a record the person can't
-//! read now is withheld, and so is the reason that holds it. A record the agent read that the person can't read now
-//! isn't named or counted.
+//! It's read as the person asking. A decision about a record they can't read looks the same as one that doesn't exist.
+//! A reason and its evidence need their writer's clearance, and a number the agent read from a record the person can't
+//! read is withheld with the reason that holds it. A shared channel may read one at its ceiling, and never decides.
 
 use super::*;
 use crate::acting::{VIEW, calls_out, no_such_run};
