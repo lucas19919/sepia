@@ -1,19 +1,12 @@
-// An installed app's own place: one page with a tab for each entry in its app.yaml, as the app's segmented choice
-// with counts. A table lists a type's records with the entry's columns and narrows like a list in Explore; a thread
-// is worked in three panes, its mailboxes, its threads and the open thread (ThreadPlace.tsx); files lists the
-// documents linked to records of the entry's types; an overview shows the app's numbers and queues (Overview.tsx); a
-// calendar places records on days by a date (Calendar.tsx); a board puts them in columns by an enum (Board.tsx);
-// backups is the Backups app's own view of Sepia's backups (Backups.tsx). A table's `quick_edit` fields are changed in
-// place (QuickEdit.tsx), and with `queue_mode` its records are worked one after another in the side sheet (queue.ts).
-// A record opens in the side sheet, and its title opens the dossier. Everything comes from the `apps` read, at the
-// reader's clearance: nothing here knows any app, and a tab, column or button the reader may not see isn't there.
+// An installed app's own place: a tab for each entry in its app.yaml, drawn by the kind it is. Nothing here knows any
+// app, and what the reader may not see isn't there.
 
 import { useEffect, useRef, useState } from "react";
 import { IconArrowUpRight, IconDatabase, IconFileText, IconPhone, IconPlus, IconRobot, IconSchema, IconSettings, IconTrash } from "@tabler/icons-react";
 import { manager, tool, type Me, type QueryArgs, type TypeInfo } from "../api";
 import { appHref, appIcon, appsChanged, connectKind, useApps, type AppEntry, type InstalledApp, type StoreApp } from "../apps";
-import { clearLoadCache, describe, useLoad } from "../load";
-import { Link, navigate, openSheet, replace, useSearch } from "../router";
+import { clearLoadCache, useLoad, useTry } from "../load";
+import { Link, navigate, replace, useSearch } from "../router";
 import { formatStamp, label, plural, typeLabel, typePlural } from "../format";
 import { readState, stateQuery, type ListState } from "../listquery";
 import { language, t } from "../i18n";
@@ -28,7 +21,7 @@ import { CalendarView } from "./Calendar";
 import { BoardView } from "./Board";
 import { ThreadPlace } from "./ThreadPlace";
 import { QuickEdit } from "../components/QuickEdit";
-import { startQueue, useQueueRound } from "../queue";
+import { useQueueRound, workThrough } from "../queue";
 import { AppTabsEditor } from "./AppEditing";
 import { OverviewView, QuickActions, type OverviewEntry } from "./Overview";
 import { BackupsView } from "./Backups";
@@ -91,7 +84,7 @@ export function AppPlace({ me, onSignedOut, onMeChanged, app: id, entry: picked 
     appsChanged();
   }, [id]);
 
-  if (!apps) return <div className="page quiet">{t("Loading…")}</div>;
+  if (!apps) return <div className="page"><div className="skeleton tall" aria-label={t("Loading")} /></div>;
   if (!app || !entry) {
     return (
       <div className="page">
@@ -110,7 +103,7 @@ export function AppPlace({ me, onSignedOut, onMeChanged, app: id, entry: picked 
         actions={
           <>
             {type && entry.queue_mode ? (
-              <Button icon={<IconPhone size={16} aria-hidden="true" />} data-queue-start onClick={() => openQueue(type.name, entry, stateQuery(me, type, readState(search)))}>
+              <Button icon={<IconPhone size={16} aria-hidden="true" />} data-queue-start onClick={() => openQueue(entry, stateQuery(me, type, readState(search)))}>
                 {t(entry.queue_mode.label || "Start")}
               </Button>
             ) : null}
@@ -126,6 +119,7 @@ export function AppPlace({ me, onSignedOut, onMeChanged, app: id, entry: picked 
       />
       <div className="app-tabs">
         <Segmented
+          views
           aria-label={app.name}
           value={entry.name}
           onChange={(name) => navigate(appHref(app.app, name))}
@@ -181,18 +175,15 @@ function AppSettingsDialog({
   const store = useLoad<{ apps: StoreApp[] }>(() => manager.apps() as Promise<{ apps: StoreApp[] }>, [app.app], onSignedOut, { live: { kinds: ["apps"] } });
   const info = store.data?.apps.find((a) => a.app === app.app);
   const [confirmUninstall, setConfirmUninstall] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState<string>();
+  const { busy, problem, attempt } = useTry();
 
   const sourceKind = info?.needs_source ?? info?.optional_source ?? undefined;
   const connected = info?.connected_sources ?? [];
   const typeNames = Object.values(app.types ?? {});
   const agents = app.suggested_agents ?? [];
 
-  const uninstall = async () => {
-    setBusy(true);
-    setProblem(undefined);
-    try {
+  const uninstall = () =>
+    attempt(async () => {
       const made = await manager.appChange({ uninstall_app: app.app, publish: true });
       const published = Boolean(made.published && !made.published.error);
       if (published) {
@@ -203,12 +194,7 @@ function AppSettingsDialog({
       if (published) navigate("/build/apps");
       else if (made.name) navigate(`/build/changes/${encodeURIComponent(made.name)}`);
       else navigate("/build/apps");
-    } catch (error) {
-      setProblem(describe(error));
-    } finally {
-      setBusy(false);
-    }
-  };
+    });
 
   return (
     <Dialog
@@ -245,11 +231,11 @@ function AppSettingsDialog({
         </div>
       }
     >
-      <div className="app-settings-sections">
+      <div className="stack-3">
         <AppTabsEditor app={app.app} onSignedOut={onSignedOut} onDone={onClose} />
 
         {sourceKind ? (
-          <div className="app-settings-card">
+          <div className="card app-settings-card">
             <div className="app-settings-row">
               <span className="app-settings-icon"><IconDatabase size={16} aria-hidden="true" /></span>
               <div className="grow">
@@ -270,7 +256,7 @@ function AppSettingsDialog({
           </div>
         ) : null}
 
-        <div className="app-settings-card">
+        <div className="card app-settings-card">
           <div className="app-settings-row">
             <span className="app-settings-icon"><IconSchema size={16} aria-hidden="true" /></span>
             <div className="grow">
@@ -297,7 +283,7 @@ function AppSettingsDialog({
         <RequestForms app={app.app} />
 
         {agents.length ? (
-          <div className="app-settings-card">
+          <div className="card app-settings-card">
             <div className="app-settings-row">
               <span className="app-settings-icon"><IconRobot size={16} aria-hidden="true" /></span>
               <div className="grow">
@@ -388,21 +374,10 @@ function CalendarPlace({ me, type, entry, made, onSignedOut }: { me: Me; type: T
   return <CalendarView me={me} type={type} entry={entry} made={made} state={state} setState={setState} onSignedOut={onSignedOut} />;
 }
 
-/** The most records a queue holds. */
-const QUEUED = 500;
-
 /** Starts a table's queue: its records as the reader may read them, in the table's order, opened at `at` or at
  * the first. */
-async function openQueue(type: string, entry: AppEntry, query: QueryArgs, sort?: { by: string; descending: boolean }, at?: string) {
-  // A record opened from the table opens at once, and the queue forms around it.
-  if (at) openSheet(at);
-  const by = sort ?? entry.sort ?? undefined;
-  const read = (await tool("query", { ...query, fields: [], sort: by?.by, descending: by ? by.descending : undefined, limit: QUEUED }).catch(() => ({ total: 0, records: [] }))) as { total: number; records: Row[] };
-  const objects = read.records.map((r) => r.object);
-  const first = at ?? objects[0];
-  if (!first) return;
-  startQueue({ type, objects, total: read.total, mode: entry.queue_mode ?? {}, quick: entry.quick_edit ?? [] }, first);
-}
+const openQueue = (entry: AppEntry, query: QueryArgs, sort?: { by: string; descending: boolean }, at?: string) =>
+  workThrough(query, { mode: entry.queue_mode ?? {}, quick: entry.quick_edit ?? [] }, sort ?? entry.sort ?? undefined, at);
 
 /** The values other records shown have for a field, to offer when it has no fixed values. */
 function knownValues(rows: Row[], path: string): string[] {
@@ -444,7 +419,7 @@ function TableView({ me, type, entry, made, onMade, onSignedOut }: { me: Me; typ
               }
             : undefined
         }
-        onOpen={entry.queue_mode ? (object, sort) => void openQueue(type.name, entry, query, sort, object) : undefined}
+        onOpen={entry.queue_mode ? (object, sort) => void openQueue(entry, query, sort, object) : undefined}
       />
     </section>
   );

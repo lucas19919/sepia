@@ -4,7 +4,7 @@
 
 import type { ButtonHTMLAttributes, ReactNode, Ref } from "react";
 
-export type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
+type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
   variant?: "primary" | "secondary" | "ghost" | "danger";
   size?: "m" | "s";
   icon?: ReactNode;

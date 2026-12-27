@@ -134,7 +134,7 @@ export function AppsStep({ services, plan, onPlan, onBack, onFinish, onSignedOut
         </div>
       ) : null}
       {mail ? (
-        <div className="wz-panel">
+        <div className="card wz-panel">
           <Field label={t("Your domain")} hint={t("Mail is sent and received at it, such as firm.example.")}>
             <TextInput autoFocus spellCheck={false} value={domain} onChange={(e) => setDomain(e.target.value)} />
           </Field>

@@ -1,14 +1,15 @@
 // Whether the spaces' own columns are folded to their icons: one choice for every space, kept on this browser as the
 // sidebar's is. The frame (Shell) marks itself with it, and each column's title carries the button that changes it.
 
-import { createContext, useContext, useEffect, useRef, useState } from "react";
+import { createContext, useContext, useSyncExternalStore, type ReactNode } from "react";
 import { IconLayoutSidebar } from "@tabler/icons-react";
 import { t } from "../i18n";
-import { usePath } from "../router";
-import { keepInView } from "../slide";
+import { usePhone } from "../phone";
+import { PhoneSections } from "./PhoneFrame";
+import { watchers } from "../store";
 
 const KEPT = "sepia.column.folded";
-const listeners = new Set<() => void>();
+const { tell, subscribe } = watchers();
 
 function read(): boolean {
   try {
@@ -21,15 +22,7 @@ function read(): boolean {
 let folded = read();
 
 export function useColumnFolded(): boolean {
-  const [, redraw] = useState(0);
-  useEffect(() => {
-    const listener = () => redraw((n) => n + 1);
-    listeners.add(listener);
-    return () => {
-      listeners.delete(listener);
-    };
-  }, []);
-  return folded;
+  return useSyncExternalStore(subscribe, () => folded);
 }
 
 function setFolded(next: boolean) {
@@ -39,7 +32,7 @@ function setFolded(next: boolean) {
   } catch {
     // A browser that keeps nothing keeps it folded or open until it reloads.
   }
-  listeners.forEach((listener) => listener());
+  tell();
 }
 
 /** A page's own fold, for a page that folds its column by default, such as a case's canvas: folded or not, and the
@@ -47,24 +40,31 @@ function setFolded(next: boolean) {
 export const PageFold = createContext<{ folded: boolean; toggle: () => void } | null>(null);
 
 /** Whether this column is folded: by its page, when the page folds it, or as the person chose for every space. */
-export function useFolded(): boolean {
+function useFolded(): boolean {
   const page = useContext(PageFold);
   const chosen = useColumnFolded();
   return page ? page.folded : chosen;
 }
 
+/** A space's sections: the column beside its pages, or on a phone the sheet the top bar's title opens. */
+export function Column({ title, children }: { title: string; children: ReactNode }) {
+  if (usePhone()) return <PhoneSections title={title}>{children}</PhoneSections>;
+  return (
+    <nav className="subnav-rail" aria-label={title}>
+      <ColumnTop title={title} />
+      {children}
+    </nav>
+  );
+}
+
 /** A column's title row, in its first row's place, level with the rail's first: the button that folds it, its icon on
  * the line the rows' icons are on, and the space's name. */
-export function ColumnTop({ title }: { title: string }) {
+function ColumnTop({ title }: { title: string }) {
   const page = useContext(PageFold);
   const isFolded = useFolded();
-  const top = useRef<HTMLDivElement>(null);
-  const path = usePath();
-  // On a phone the column is a row that slides, so the open section is brought into it.
-  useEffect(() => keepInView(top.current?.parentElement, ".subnav-item.active"), [path]);
   const name = isFolded ? t("Expand {name}", { name: title }) : t("Collapse {name}", { name: title });
   return (
-    <div ref={top} className="subnav-top">
+    <div className="subnav-top">
       <button
         type="button"
         className="subnav-fold"

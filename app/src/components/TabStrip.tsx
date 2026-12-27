@@ -1,8 +1,4 @@
-// The tab strip in the frame's top row, as a browser's: the open tab a rounded tab in the lighter teal, the others as
-// text on the strip. Pressing a tab opens it; dragging it past the middle of another moves it there,
-// the others sliding aside; × or a middle click closes it; + or a double click on the empty strip opens a new one,
-// on Home. Each tab is named after its page: the page's own title when it gives one, otherwise its space and what's
-// open in it.
+// The tabs in the frame's top row, as a browser's: press, drag, close, and + for a new one on Home.
 
 import { useLayoutEffect, useRef, type PointerEvent as ReactPointerEvent } from "react";
 import {
@@ -18,9 +14,9 @@ import {
 } from "@tabler/icons-react";
 import type { Me } from "../api";
 import { appIcon, useApps, type InstalledApp } from "../apps";
+import { groupTitle, namedBy } from "../decisions";
 import { typeLabel, typePlural } from "../format";
 import { k, t } from "../i18n";
-import { keepInView } from "../slide";
 import { closeTab, moveTab, openTab, showTab, useTabs, type Tab } from "../tabs";
 import { useTypeGlyphs } from "./TypeIcon";
 
@@ -35,7 +31,7 @@ const SPACE: Record<string, { label: string; Glyph: Icon }> = {
 
 // Each section's name as the space's own column gives it.
 const BUILD: Record<string, string> = { data: k("Sources"), sources: k("Sources"), connect: k("Sources"), model: k("Ontology"), ontology: k("Ontology"), apps: k("Apps"), agents: k("Agents"), studio: k("Studio"), changes: k("Changes") };
-const DECISIONS: Record<string, string> = { signals: k("Signals"), decided: k("Decided"), work: k("All work") };
+const DECISIONS: Record<string, string> = { signals: k("Signals"), decided: k("Decided"), work: k("Assigned to me") };
 
 type Face = { name: string; Glyph: Icon; /** The space it's in, when its name isn't the space's own. */ space?: string };
 
@@ -57,6 +53,10 @@ function face(tab: Tab, glyphOf: (type: string) => Icon, apps: InstalledApp[] | 
   }
   if (!space) return { name: own ?? t("Page not found"), Glyph: IconHome };
   if (parts[0] === "explore" && parts[1]) return { name: own ?? (parts[2] ? `${typeLabel(parts[1])} ${parts[2]}` : typePlural(parts[1])), Glyph: glyphOf(parts[1]), space: t(space.label) };
+  if (parts[0] === "decisions" && parts[2] && parts[1] !== "signals") {
+    const group = namedBy(`${parts[1]}/${parts[2]}`);
+    return { name: own ?? groupTitle(group), Glyph: group.type ? glyphOf(group.type) : space.Glyph, space: t(space.label) };
+  }
   let name = t(space.label);
   if (parts[0] === "decisions" && parts[1] && DECISIONS[parts[1]]) name = t(DECISIONS[parts[1]]!);
   if (parts[0] === "build" && parts[1] && BUILD[parts[1]]) name = t(BUILD[parts[1]]!);
@@ -97,9 +97,6 @@ export function TabStrip({ me }: { me: Me }) {
     });
     if (dropped) dropped.style.transform = "";
   }, [tabs.map((tab) => tab.id).join(" ")]);
-
-  // On a phone the strip slides, so the open tab is brought into it.
-  useLayoutEffect(() => keepInView(strip.current, ".frame-tab.on"), [active, tabs.length]);
 
   const press = (event: ReactPointerEvent<HTMLDivElement>, tab: Tab) => {
     if (event.button !== 0 || (event.target as HTMLElement).closest(".frame-tab-close")) return;

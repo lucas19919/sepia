@@ -107,7 +107,7 @@ export function Frame({ step, wide, language, children }: { step: string; wide?:
     <div className="wz" data-step={step}>
       <header className="wz-top">
         <Wordmark height={24} />
-        <span className="wz-later" ref={setLater}>{language ? <LanguagePick /> : null}</span>
+        <span className="push" ref={setLater}>{language ? <LanguagePick /> : null}</span>
       </header>
       <main className="wz-main" aria-live="polite" data-scrolls="">
         <section key={step} className={`wz-step${wide ? " wide" : ""}`}>

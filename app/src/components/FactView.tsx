@@ -1,23 +1,18 @@
-// What a document says about a record, beside what the record holds. Four places show it, each from one read through the
-// guard at the reader's clearance:
-// - Decisions, when the two differ (`fact`): both values, the page with the words marked, and the buttons. Use runs the
-//   model's own action that sets the value, Keep leaves the record as it is, and Not about says the document meant
-//   somebody else.
-// - Decisions, when the record has nothing there (`document_says`): a document's new values in one table, to add together.
-// - The document's page: everything it says, and where that stands.
-// - The record's page: the documents that mention it, with the way to say one doesn't mean it.
+// What a document says about a record, beside what the record holds: in Decisions, on the document's page and on the
+// record's. Use sets the value through the model's own action.
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { IconCheck, IconFileText } from "@tabler/icons-react";
 import { tool, type Me } from "../api";
-import { describe, useLoad } from "../load";
-import { formatAmount, formatDate, formatNumber, formatStamp, isDateLike, label, memberOf, plural, recordPath, typeLabel } from "../format";
+import { describe, useLoad, useTry } from "../load";
+import { formatAmount, formatDate, formatNumber, formatStamp, isDateLike, label, memberOf, plural, recordPath, typeLabel, typeOf } from "../format";
 import { t } from "../i18n";
 import { Link } from "../router";
 import { Button, Checkbox, useToast } from "../ui";
-import { forThePage } from "./DecisionView";
 import { Words, useOpenQuote, type Passage } from "./Quote";
 import { SheetLink, Value } from "./Value";
+import { plainText } from "../values";
+import { usePageKeys } from "../keys";
 
 type Doc = { id: string; title: unknown; kind?: string | null };
 
@@ -50,9 +45,6 @@ type FactRead = Said & {
   you_can_decide: boolean;
 };
 
-/** A value's own words, without the mark that says someone outside wrote them. */
-export const plainText = (v: unknown): string => (typeof v === "string" ? v : v && typeof v === "object" && "untrusted_text" in v ? String((v as { untrusted_text: unknown }).untrusted_text) : "");
-
 /** A value in a few words, for a button or a line. */
 export function valueWords(value: unknown, unit?: string | null, values?: string[]): string {
   if (value === null || value === undefined || value === "") return "—";
@@ -69,47 +61,30 @@ const SHORT = 24;
 const short = (words: string) => words.length <= SHORT;
 
 /** What a document is called in a line: its kind, or simply a document. */
-export const documentWord = (d: Doc) => (d.kind ? label(d.kind) : t("Document"));
+const documentWord = (d: Doc) => (d.kind ? label(d.kind) : t("Document"));
 
 /** Runs a decision, says when someone else has to approve it, and keeps what went wrong. */
 function useDecide(onDecided: () => void, reload: () => void) {
   const toast = useToast();
-  const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState<string>();
-  const decide = async (step: { ids: number[]; keep?: number[]; decision: "use" | "keep" | "not_about" }) => {
-    setBusy(true);
-    setProblem(undefined);
-    try {
+  const { busy, problem, attempt } = useTry();
+  const decide = (step: { ids: number[]; keep?: number[]; decision: "use" | "keep" | "not_about" }) =>
+    attempt(async () => {
       const done = (await tool("decide_facts", step)) as { state: string };
       if (done.state === "waiting") toast({ text: t("Waiting for someone else to approve.") });
       onDecided();
-    } catch (error) {
-      setProblem(describe(error));
-      reload();
-    } finally {
-      setBusy(false);
-    }
-  };
+    }, () => reload());
   return { decide, busy, problem };
 }
 
 /** A uses what the document says, and D keeps the record as it is. */
 function useKeys(mayDecide: boolean, use: (() => void) | undefined, keep: () => void) {
-  const keys = useRef({ mayDecide, use, keep });
-  keys.current = { mayDecide, use, keep };
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      const { mayDecide, use, keep } = keys.current;
-      if (!mayDecide || !forThePage(event)) return;
-      const key = event.key.toLowerCase();
-      if (key === "a" && use) use();
-      else if (key === "d") keep();
-      else return;
-      event.preventDefault();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  usePageKeys((key) => {
+    if (!mayDecide) return false;
+    if (key === "a" && use) use();
+    else if (key === "d") keep();
+    else return false;
+    return true;
+  });
 }
 
 function Shown({ problem, children }: { problem?: string; children?: ReactNode }) {
@@ -120,7 +95,7 @@ function Shown({ problem, children }: { problem?: string; children?: ReactNode }
 function OnRecord({ object, title }: { object: string; title?: unknown }) {
   return (
     <>
-      {typeLabel(object.slice(0, object.indexOf("/")))}{" "}
+      {typeLabel(typeOf(object))}{" "}
       <SheetLink object={object}>
         <Value value={title ?? object} />
       </SheetLink>
@@ -149,6 +124,11 @@ export function FactView({ id, me, eyebrow, onDecided, onSignedOut }: { id: numb
   const holds = valueWords(d.holds.value, d.unit, member?.values);
   const system = d.holds.system ? label(d.holds.system) : "Sepia";
   const dated = d.said_on ? formatDate(d.said_on) : d.passage ? formatStamp(d.passage.at) : undefined;
+  const notes = [
+    d.use?.writes_to.length ? t("Also updates {systems}.", { systems: d.use.writes_to.map((s) => label(s)).join(", ") }) : null,
+    d.use?.wider ? t("Visible to everyone who can read this record.") : null,
+    !d.use ? t("Change it in {system}; this clears on the next sync.", { system }) : null,
+  ].filter(Boolean);
   return (
     <div className="detail-inner decision-view fact-view" data-fact={d.id} data-state={d.state}>
       <div className="eyebrow">{eyebrow}</div>
@@ -194,16 +174,7 @@ export function FactView({ id, me, eyebrow, onDecided, onSignedOut }: { id: numb
         </p>
       ) : null}
       {problem ? <p className="problem" role="alert">{problem}</p> : null}
-      {d.you_can_decide ? (
-        (() => {
-          const notes = [
-            d.use?.writes_to.length ? t("Also updates {systems}.", { systems: d.use.writes_to.map((s) => label(s)).join(", ") }) : null,
-            d.use?.wider ? t("Visible to everyone who can read this record.") : null,
-            !d.use ? t("Change it in {system}; this clears on the next sync.", { system }) : null,
-          ].filter(Boolean);
-          return notes.length ? <p className="meta fact-note">{notes.join(" ")}</p> : null;
-        })()
-      ) : null}
+      {d.you_can_decide && notes.length ? <p className="meta fact-note">{notes.join(" ")}</p> : null}
 
       {d.passage ? (
         <>
@@ -229,14 +200,14 @@ export function NewValuesView({ document, object, me, eyebrow, onDecided, onSign
   const says = (read.data?.says ?? []).filter((s) => s.stands === "new" && s.state === "found" && s.can_use);
   const all = says.map((s) => s.id);
   const picked = all.filter((id) => !left.includes(id));
-  const keepRest = left.filter((id) => all.includes(id));
-  const add = picked.length ? () => void decide({ ids: picked, keep: keepRest.length ? keepRest : undefined, decision: "use" }) : undefined;
+  // What isn't added is kept out in the same step, so the document doesn't come back with the rest.
+  const add = picked.length ? () => void decide({ ids: picked, keep: left.filter((id) => all.includes(id)), decision: "use" }) : undefined;
   const leave = () => void decide({ ids: all, decision: "keep" });
   const mayDecide = me.kind === "person" && all.length > 0;
   useKeys(mayDecide && !busy, add, leave);
   if (read.problem || !read.data) return <Shown problem={read.problem} />;
   const first = says[0];
-  const type = me.catalog.types.find((x) => x.name === object.slice(0, object.indexOf("/")));
+  const type = me.catalog.types.find((x) => x.name === typeOf(object));
   return (
     <div className="detail-inner decision-view fact-view" data-new-values={document}>
       <div className="eyebrow">{eyebrow}</div>
@@ -257,24 +228,26 @@ export function NewValuesView({ document, object, me, eyebrow, onDecided, onSign
         </div>
       ) : null}
       {problem ? <p className="problem" role="alert">{problem}</p> : null}
-      <table className="table fact-table">
-        <tbody>
-          {says.map((s) => {
-            const name = label(s.property, s.unit ?? undefined);
-            return (
-              <tr key={s.id} data-new-value={s.property}>
-                <td className="pick">
-                  <Checkbox checked={!left.includes(s.id)} onChange={(on) => setLeft((l) => (on ? l.filter((id) => id !== s.id) : [...l, s.id]))} aria-label={name} disabled={busy || !mayDecide} />
-                </td>
-                <td className="soft">{name}</td>
-                <td><b>{valueWords(s.value, s.unit, memberOf(type, s.property)?.values)}</b></td>
-                <td className="soft" data-said>“{plainText(s.said)}”</td>
-                <td className="end meta">{s.page ? t("Page {n}", { n: s.page }) : null}</td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
+      <div className="table-wrap fact-table">
+        <table className="table">
+          <tbody>
+            {says.map((s) => {
+              const name = label(s.property, s.unit ?? undefined);
+              return (
+                <tr key={s.id} data-new-value={s.property}>
+                  <td className="pick">
+                    <Checkbox checked={!left.includes(s.id)} onChange={(on) => setLeft((l) => (on ? l.filter((id) => id !== s.id) : [...l, s.id]))} aria-label={name} disabled={busy || !mayDecide} />
+                  </td>
+                  <td className="soft">{name}</td>
+                  <td><b>{valueWords(s.value, s.unit, memberOf(type, s.property)?.values)}</b></td>
+                  <td className="soft" data-said>“{plainText(s.said)}”</td>
+                  <td className="end meta">{s.page ? t("Page {n}", { n: s.page }) : null}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }
@@ -319,22 +292,24 @@ export function WhatItSays({ document, me }: { document: string; me: Me }) {
       <div className="section-head">
         <h2 className="h2">{t("What it says")}</h2>
       </div>
-      <table className="table fact-table">
-        <tbody>
-          {says.map((s) => {
-            const member = memberOf(me.catalog.types.find((x) => x.name === s.type), s.property);
-            return (
-              <tr key={s.id} data-says-value={s.property}>
-                {several ? <td><SheetLink object={s.object}><Value value={s.title ?? s.object} /></SheetLink></td> : null}
-                <td className="soft">{label(s.property, s.unit ?? undefined)}</td>
-                <td><b>{valueWords(s.value, s.unit, member?.values)}</b></td>
-                <td className="meta">{s.page ? t("Page {n}", { n: s.page }) : null}</td>
-                <td className="end"><Stands s={s} values={member?.values} /></td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
+      <div className="table-wrap">
+        <table className="table">
+          <tbody>
+            {says.map((s) => {
+              const member = memberOf(me.catalog.types.find((x) => x.name === s.type), s.property);
+              return (
+                <tr key={s.id} data-says-value={s.property}>
+                  {several ? <td><SheetLink object={s.object}><Value value={s.title ?? s.object} /></SheetLink></td> : null}
+                  <td className="soft">{label(s.property, s.unit ?? undefined)}</td>
+                  <td><b>{valueWords(s.value, s.unit, member?.values)}</b></td>
+                  <td className="meta">{s.page ? t("Page {n}", { n: s.page }) : null}</td>
+                  <td className="end"><Stands s={s} values={member?.values} /></td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
     </section>
   );
 }

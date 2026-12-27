@@ -379,6 +379,7 @@ pub fn task_for_a_model(job: &Onboarding) -> Option<String> {
     let built_for = job.seed["live_goal"].as_str().map(|g| format!("The live model was built for this: {g}\n\n")).unwrap_or_default();
     let failed = &job.seed["failed"];
     let task = if let Some(wanted) = job.seed["wanted"].as_str() {
+        let wanted = std::iter::once(wanted.to_string()).chain(super::together::goals(&job.joined)).collect::<Vec<_>>().join("\n");
         let added: Vec<String> = job.seed["added_sources"].as_array().into_iter().flatten().map(|s| format!("`{}` ({})", s["name"].as_str().unwrap_or_default(), s["connector"].as_str().unwrap_or_default())).collect();
         let more = if added.is_empty() { String::new() } else { format!(" It can read more sources for that now, which the profile holds too: {}. Add each to the bindings' `sources` to use it.", added.join(", ")) };
         format!("The firm wants it to do more: {wanted}\n\nExtend the model for that.{more}")
@@ -486,13 +487,7 @@ pub(super) fn run_profile(client: &mut Client, job: &mut Onboarding) -> Result<V
         std::fs::remove_dir_all(&work).map_err(|e| format!("Can't clear the last samples: {e}"))?;
     }
     // A source added in Connect reads only the tables that were ticked there.
-    let only: std::collections::HashMap<String, Vec<String>> = job.seed["added_sources"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(|s| Some((s["name"].as_str()?.to_string(), s["tables"].as_array()?.iter().filter_map(|t| t.as_str().map(str::to_string)).collect())))
-        .collect();
-    job.profile = profile::profile(&job.place.connectors, &job.sources, &only, &work)?;
+    job.profile = profile::profile(&job.place.connectors, &job.sources, &job.tables, &work)?;
     job.state = "profiled".to_string();
     job.trial = Value::Null;
     job.save(client)?;
@@ -534,7 +529,7 @@ pub(super) fn draft(client: &mut Client, job: &mut Onboarding, flags: &Flags) ->
     let samples_allowed = cleared || allowed_by.is_some();
     if job.draft_saw_values && !samples_allowed && !job.ontology.trim().is_empty() {
         let who = if job.starts_from_live() { "This draft, or the live model it starts from, was written by someone who saw values" } else { "A model that saw values wrote this draft" };
-        return Err(format!("{who}, and it may quote them, so only a model cleared for values can carry on with it. Use one, or let this one see them with --allow-samples --by NAME."));
+        return Err(format!("{who}, and it may quote them, so only a model cleared for values can carry on with it. Use one, or let this one see values when you draft it again (`--allow-samples --by NAME` on the command line)."));
     }
     job.samples_allowed_by = allowed_by;
     job.draft_saw_values |= samples_allowed;
@@ -547,9 +542,16 @@ pub(super) fn draft(client: &mut Client, job: &mut Onboarding, flags: &Flags) ->
     let result = modeller::run(client, job, &endpoint, samples_allowed, notes, task);
     if result.is_ok() {
         job.state = "drafted".to_string();
+        // Someone who asked for changes read what it assumed, so what's left of that is the model's to say.
+        if job.notes.is_none() {
+            job.guesses = super::together::still_assumed(&job.joined, &job.guesses);
+        }
         job.notes = None;
     }
     job.save(client)?;
+    if result.is_ok() {
+        super::together::covered(client, job)?;
+    }
     let mut done = result?;
     done["samples_seen"] = json!(samples_allowed);
     Ok(done)

@@ -1,7 +1,8 @@
-// Making an agent: when it runs, what it watches and what it may do, tried on the real data before it's saved.
+// Making an agent, in the sheet beside the agents, a step at a time: when it starts, what it does, what it may do, and
+// its name, tried on the real data before it's saved.
 
-import { useMemo, useState, type FormEvent } from "react";
-import { IconChevronDown, IconChevronRight, IconFlask } from "@tabler/icons-react";
+import { useMemo, useState } from "react";
+import { IconFlask, IconRobot } from "@tabler/icons-react";
 import { agents, ai, type Me } from "../api";
 import { describe, useLoad } from "../load";
 import { Link } from "../router";
@@ -9,14 +10,14 @@ import { label, levelName, plural, typePlural } from "../format";
 import { t } from "../i18n";
 import { FilterBar } from "../components/Filters";
 import { stateFilter, type Row } from "../listquery";
-import { Button, Checkbox, Dialog, Field, Segmented, Select, TextArea, TextInput } from "../ui";
+import { ChoiceRows, SheetSteps, SideSheet, type SheetStep } from "../components/SideSheet";
+import { Button, Checkbox, Field, Select, TextArea, TextInput } from "../ui";
 import { shortModel } from "../components/SetupSpecs";
 import { type Trigger, type Tried, everyOptions, MayDo, PreviewResults, alonePerDayOptions, type Endpoints } from "./AgentShared";
 
 type When = "flags" | "every" | "changed" | "goal";
 
-export function NewAgentDialog({
-  open,
+export function NewAgentSheet({
   me,
   suggest,
   initialHandles,
@@ -24,7 +25,6 @@ export function NewAgentDialog({
   onCreated,
   onSignedOut,
 }: {
-  open: boolean;
   me: Me;
   suggest?: string;
   initialHandles?: string[];
@@ -62,7 +62,8 @@ export function NewAgentDialog({
   const [testing, setTesting] = useState(false);
   const [creating, setCreating] = useState(false);
   const [tried, setTried] = useState<Tried[]>();
-  const [advancedOpen, setAdvancedOpen] = useState(false);
+  // One Sepia suggests comes with when it starts and what it does already said.
+  const [step, setStep] = useState(fromSuggestion ? 2 : 0);
   const type = me.catalog.types.find((ty) => ty.name === typeName);
   // The model set for agents, unless another is picked; without one, the first there is.
   const usual = endpoints.data?.endpoints.find((e) => e.jobs?.includes("agents"))?.name;
@@ -95,8 +96,7 @@ export function NewAgentDialog({
   };
   const ready = Boolean(trigger && task.trim() && model);
 
-  const submit = async (event?: FormEvent) => {
-    event?.preventDefault();
+  const submit = async () => {
     if (busy || !trigger || !task.trim() || !id.trim()) return;
     setCreating(true);
     setProblem(undefined);
@@ -122,158 +122,123 @@ export function NewAgentDialog({
   };
   const flip = (list: string[], value: string) => (list.includes(value) ? list.filter((v) => v !== value) : [...list, value]);
 
-  return (
-    <Dialog
-      open={open}
-      wide
-      onOpenChange={(next) => (next ? undefined : onClose())}
-      title={fromSuggestion ? label(fromSuggestion.name) : t("New agent")}
-      footer={
-        <>
-          <Button icon={<IconFlask size={14} aria-hidden="true" />} onClick={tryIt} disabled={busy || !ready}>
-            {testing ? t("Previewing…") : t("Preview (5)")}
-          </Button>
-          <span className="grow" />
-          <Button variant="ghost" onClick={onClose}>{t("Cancel")}</Button>
-          <Button variant="primary" disabled={busy || !trigger || !task.trim() || !id.trim()} onClick={() => void submit()}>
-            {creating ? t("Creating…") : t("Create agent")}
-          </Button>
-        </>
-      }
-    >
-      <form className="ui-form" onSubmit={submit}>
-        {!model && endpoints.data ? (
-          <p className="problem t-s">{t("Add an AI model in")} <Link href="/build/studio">{t("Studio")}</Link> {t("first.")}</p>
-        ) : null}
+  const starts: [When, string, string][] = [
+    ["flags", t("Signal"), t("When Sepia raises one")],
+    ["changed", t("Record change"), t("When a record is new or different")],
+    ["every", t("Schedule"), t("Every so often, over a list")],
+    ["goal", t("Goal scan"), t("It finds the work itself")],
+  ];
+  const everyName = everyOptions().find((o) => o.value === every)?.label;
+  const whenSaid =
+    when === "flags" ? handles.map((h) => label(h.split(".")[1])).join(", ")
+    : when === "changed" ? typePlural(typeName)
+    : when === "every" ? `${typePlural(typeName)} · ${everyName}`
+    : `${t("Goal scan")} · ${everyName}`;
+  /** A name to start from, once it's known when the agent starts. */
+  const named = () => {
+    if (id) return;
+    const from = when === "flags" ? handles[0]?.split(".")[1] : when === "goal" ? "goal_scan" : `${typeName.replace(/(?!^)([A-Z])/g, "_$1").toLowerCase()}_agent`;
+    setId((from ?? "").slice(0, 40));
+  };
 
-        <Field label={t("Name")}>
-          <TextInput value={id} onChange={(e) => setId(e.target.value.toLowerCase().replace(/[\s-]+/g, "_").replace(/[^a-z0-9_]/g, ""))} placeholder="late_order_helper" autoComplete="off" spellCheck={false} autoFocus />
-        </Field>
-
-        <div className="ui-field">
-          <span className="ui-label">{t("Trigger")}</span>
-          <Segmented
-            aria-label={t("Trigger")}
-            size="s"
-            value={when}
-            onChange={setWhen}
-            options={[
-              { value: "flags", label: t("Signal") },
-              { value: "every", label: t("Schedule") },
-              { value: "changed", label: t("Record change") },
-              { value: "goal", label: t("Goal scan") },
-            ]}
-          />
-        </div>
-
-        {when === "flags" ? (
-          <div className="card stat-grid">
-            {rules.length === 0 ? <div className="soft small">{t("No signals in the model.")}</div> : null}
-            {rules.map((r) => (
-              <Checkbox
-                key={r.handle}
-                checked={handles.includes(r.handle)}
-                onChange={() => setHandles((h) => flip(h, r.handle))}
-                label={<>{label(r.name)} <span className="quiet">· {typePlural(r.type.name).toLowerCase()}</span></>}
-              />
-            ))}
-          </div>
-        ) : null}
-
-        {when === "every" || when === "changed" ? (
-          <>
-            <div className="ui-form-row">
-              <Field label={t("Records")}>
-                <Select value={typeName} onChange={(v) => { setTypeName(v); setRows([]); setCel(""); }} options={me.catalog.types.map((ty) => ({ value: ty.name, label: typePlural(ty.name) }))} />
-              </Field>
-              {when === "every" ? (
-                <Field label={t("Interval")}>
-                  <Select value={every} onChange={setEvery} options={everyOptions()} />
-                </Field>
-              ) : null}
-            </div>
-            {type ? (
-              <div className="builder-filters">
-                <span className="ui-label">{t("Filter")}</span>
-                <div className="list-filters mb-0">
-                  <FilterBar me={me} type={type} rows={rows} cel={cel} onChange={(r, c) => { setRows(r); setCel(c); }} />
+  const steps: SheetStep[] = [
+    {
+      title: t("When it starts"),
+      ready: Boolean(trigger),
+      said: whenSaid,
+      body: (
+        <div className="stack-3">
+          <ChoiceRows label={t("When it starts")} value={when} choices={starts.map(([value, name, from]) => ({ value, name, from }))} onChange={setWhen} />
+          {when === "flags" ? (
+            <div className="card connect-checks" role="group" aria-label={t("Signals")}>
+              {rules.length === 0 ? <div className="connect-check soft">{t("No signals in the model.")}</div> : null}
+              {rules.map((r) => (
+                <div key={r.handle} className="connect-check">
+                  <Checkbox checked={handles.includes(r.handle)} onChange={() => setHandles((h) => flip(h, r.handle))} label={<>{label(r.name)} <span className="quiet">· {typePlural(r.type.name)}</span></>} />
                 </div>
-              </div>
-            ) : null}
-          </>
-        ) : null}
-
-        {when === "goal" ? (
-          <div className="ui-form-row">
-            <Field label={t("Interval")}>
-              <Select value={every} onChange={setEvery} options={everyOptions()} />
+              ))}
+            </div>
+          ) : null}
+          {when === "every" || when === "changed" ? (
+            <Field label={t("Records")}>
+              <Select value={typeName} onChange={(v) => { setTypeName(v); setRows([]); setCel(""); }} options={me.catalog.types.map((ty) => ({ value: ty.name, label: typePlural(ty.name) }))} />
             </Field>
+          ) : null}
+          {(when === "every" || when === "changed") && type ? (
+            <div className="ui-field">
+              <span className="ui-label">{t("Filter")}</span>
+              <div className="list-filters mb-0"><FilterBar me={me} type={type} rows={rows} cel={cel} onChange={(r, c) => { setRows(r); setCel(c); }} /></div>
+            </div>
+          ) : null}
+          {when === "every" || when === "goal" ? (
+            <Field label={t("Interval")}><Select value={every} onChange={setEvery} options={everyOptions()} /></Field>
+          ) : null}
+          {when === "goal" ? (
             <Field label={t("Max/day")}>
               <Select value={perDay} onChange={setPerDay} options={["1", "2", "4", "8", "24"].map((n) => ({ value: n, label: n === "1" ? t("Once") : t("{n} times", { n }) }))} />
             </Field>
-          </div>
-        ) : null}
-
-        <Field label={t("Instructions")}>
-          <TextArea aria-label={t("Instructions")} rows={4} value={task} onChange={(e) => setTask(e.target.value)} placeholder={t("Describe what this agent should check and do.")} />
-        </Field>
-
-        <Button
-          variant="ghost"
-          size="s"
-          className="settings-toggle self-start"
-          icon={advancedOpen ? <IconChevronDown size={14} aria-hidden="true" /> : <IconChevronRight size={14} aria-hidden="true" />}
-          aria-expanded={advancedOpen}
-          aria-controls="agent-settings"
-          onClick={() => setAdvancedOpen((o) => !o)}
-        >
-          {t("Limits & access")}
-          <span className="quiet t-s">· {levelName(level)} · {chosen ? shortModel(chosen.model) : t("no model")} · {plural(actions.length, t("action"), t("actions"))}</span>
-        </Button>
-
-        {advancedOpen ? (
-          <div id="agent-settings" className="ui-form">
-            <div className="ui-form-row">
-              <Field label={t("Clearance")}>
-                <Select value={level} onChange={setLevel} options={me.levels.slice(0, most + 1).map((l) => ({ value: l, label: levelName(l) }))} />
-              </Field>
-              <Field label={t("Model")}>
-                {model ? (
-                  <Select value={model} onChange={setEndpoint} options={(endpoints.data?.endpoints ?? []).map((e) => ({ value: e.name, label: shortModel(e.model), hint: t("Up to {level}", { level: levelName(e.highest_level) }) }))} />
-                ) : (
-                  <TextInput value={endpoints.data ? t("No models configured") : t("Loading…")} readOnly disabled />
-                )}
-              </Field>
+          ) : null}
+        </div>
+      ),
+    },
+    {
+      title: t("What it does"),
+      ready: Boolean(task.trim()),
+      said: task.trim().split("\n")[0].slice(0, 90),
+      body: <TextArea aria-label={t("Instructions")} rows={8} value={task} onChange={(e) => setTask(e.target.value)} placeholder={t("Describe what this agent should check and do.")} autoFocus />,
+    },
+    {
+      title: t("What it may do"),
+      ready: Boolean(model),
+      said: [levelName(level), chosen ? shortModel(chosen.model) : t("no model"), plural(actions.length, t("action"), t("actions"))].join(" · "),
+      body: (
+        <div className="stack-3">
+          {!model && endpoints.data ? <Link className="btn wide" href="/build/studio">{t("Connect a model")}</Link> : null}
+          {model ? (
+            <Field label={t("Model")}>
+              <Select value={model} onChange={setEndpoint} options={(endpoints.data?.endpoints ?? []).map((e) => ({ value: e.name, label: shortModel(e.model), hint: t("Up to {level}", { level: levelName(e.highest_level) }) }))} />
+            </Field>
+          ) : null}
+          <Field label={t("Clearance")}>
+            <Select value={level} onChange={setLevel} options={me.levels.slice(0, most + 1).map((l) => ({ value: l, label: levelName(l) }))} />
+          </Field>
+          {me.compartments.length > 0 ? (
+            <div className="card connect-checks" role="group" aria-label={t("Compartments")}>
+              {me.compartments.map((c) => (
+                <div key={c} className="connect-check"><Checkbox checked={compartments.includes(c)} onChange={() => setCompartments((all) => flip(all, c))} label={c} /></div>
+              ))}
             </div>
-            <div className="ui-form-row">
-              <Field label={t("Daily autonomous cap")}>
-                <Select value={alonePerDay} onChange={setAlonePerDay} options={alonePerDayOptions()} />
-              </Field>
-              <Field label={t("Monthly spend cap")}>
-                <TextInput inputMode="decimal" placeholder={t("No cap")} value={spendCap} onChange={(e) => setSpendCap(e.target.value.replace(/[^\d.]/g, ""))} />
-              </Field>
-            </div>
-            {me.compartments.length > 0 ? (
-              <div className="ui-field">
-                <span className="ui-label">{t("Compartments")}</span>
-                <div className="settings-compartments">
-                  {me.compartments.map((c) => (
-                    <Checkbox key={c} checked={compartments.includes(c)} onChange={() => setCompartments((all) => flip(all, c))} label={c} />
-                  ))}
-                </div>
-              </div>
-            ) : null}
-            {actions.length > 0 ? (
-              <div className="card rows">
-                <MayDo actions={actions} />
-              </div>
-            ) : null}
-          </div>
-        ) : null}
-
-        {tried ? <PreviewResults tried={tried} /> : null}
-        {problem ? <p className="problem" role="alert">{problem}</p> : null}
-      </form>
-    </Dialog>
+          ) : null}
+          {actions.length > 0 ? <dl className="pairs mb-0"><MayDo actions={actions} /></dl> : null}
+          <Field label={t("Daily autonomous cap")}><Select value={alonePerDay} onChange={setAlonePerDay} options={alonePerDayOptions()} /></Field>
+          <Field label={t("Monthly spend cap")}>
+            <TextInput inputMode="decimal" placeholder={t("No cap")} value={spendCap} onChange={(e) => setSpendCap(e.target.value.replace(/[^\d.]/g, ""))} />
+          </Field>
+        </div>
+      ),
+    },
+    {
+      title: t("Name"),
+      ready: Boolean(id.trim()),
+      said: id,
+      body: (
+        <div className="stack-3">
+          <TextInput aria-label={t("Name")} value={id} onChange={(e) => setId(e.target.value.toLowerCase().replace(/[\s-]+/g, "_").replace(/[^a-z0-9_]/g, ""))} placeholder="late_order_helper" autoComplete="off" spellCheck={false} autoFocus />
+          <Button className="wide" icon={<IconFlask size={14} aria-hidden="true" />} onClick={() => void tryIt()} disabled={busy || !ready}>{testing ? t("Trying…") : t("Try it on 5 records")}</Button>
+          {tried ? <PreviewResults tried={tried} /> : null}
+        </div>
+      ),
+    },
+  ];
+  const title = fromSuggestion ? label(fromSuggestion.name) : t("New agent");
+  return (
+    <SideSheet mark={<span className="glyph brand"><IconRobot size={16} aria-hidden="true" /></span>} label={title} onClose={onClose}>
+      <h2 className="h2 connect-title">{title}</h2>
+      <SheetSteps steps={steps} at={step} onAt={(next) => { if (next === steps.length - 1) named(); setStep(next); }} />
+      {problem ? <p className="problem mt-4" role="alert">{problem}</p> : null}
+      <div className="connect-foot">
+        <Button className="wide" variant="primary" disabled={busy || step < steps.length - 1 || !ready || !id.trim()} onClick={() => void submit()}>{creating ? t("Creating…") : t("Create agent")}</Button>
+      </div>
+    </SideSheet>
   );
 }

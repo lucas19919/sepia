@@ -3,57 +3,31 @@
 
 import { useState, type FormEvent } from "react";
 import { tool, type Me } from "../api";
-import { describe } from "../load";
+import { useTry } from "../load";
 import { rememberNames } from "../people";
 import { t } from "../i18n";
-import { Button, Section, TextInput, useToast } from "../ui";
+import { Button, Field, TextInput, useToast } from "../ui";
 
-export function NameSetting({ me, onChanged }: { me: Me; onChanged?: () => void }) {
+export function NameSetting({ me, onSaved }: { me: Me; onSaved: () => void }) {
   const toast = useToast();
-  const [editing, setEditing] = useState(false);
   const [name, setName] = useState(me.name ?? "");
-  const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState<string>();
+  const { busy, problem, attempt } = useTry();
   const save = async (event: FormEvent) => {
     event.preventDefault();
-    setBusy(true);
-    setProblem(undefined);
-    try {
+    await attempt(async () => {
       const kept = (await tool("set_name", { name })) as { name?: string | null };
       rememberNames({ [me.id]: kept.name ?? null });
-      setEditing(false);
       toast({ text: t("Name saved.") });
-      onChanged?.();
-    } catch (error) {
-      setProblem(describe(error));
-    } finally {
-      setBusy(false);
-    }
+      onSaved();
+    });
   };
   return (
-    <Section>
-      {problem ? <p className="problem mb-3" role="alert">{problem}</p> : null}
-      <div className="card rows">
-        {editing ? (
-          <form className="row" onSubmit={save} aria-label={t("Your name")}>
-            <TextInput className="grow" autoFocus autoComplete="name" maxLength={80} aria-label={t("Your name")} value={name} onChange={(e) => setName(e.target.value)} />
-            <div className="settings-row-actions">
-              <Button variant="ghost" onClick={() => { setEditing(false); setName(me.name ?? ""); }}>{t("Cancel")}</Button>
-              <Button variant="primary" type="submit" disabled={busy}>{t("Save")}</Button>
-            </div>
-          </form>
-        ) : (
-          <div className="row" data-my-name="">
-            <div className="grow">
-              <div className={`row-title${me.name ? "" : " muted"}`}>{me.name ?? t("No name yet")}</div>
-              <div className="row-sub">{t("Signs in as {name}", { name: me.id })}</div>
-            </div>
-            <div className="settings-row-actions">
-              <Button variant="ghost" size="s" onClick={() => setEditing(true)}>{me.name ? t("Change") : t("Add your name")}</Button>
-            </div>
-          </div>
-        )}
-      </div>
-    </Section>
+    <form className="sheet-form" onSubmit={save}>
+      <Field label={t("Your name")} hint={t("Signs in as {name}", { name: me.id })}>
+        <TextInput autoComplete="name" maxLength={80} value={name} onChange={(e) => setName(e.target.value)} />
+      </Field>
+      {problem ? <p className="problem" role="alert">{problem}</p> : null}
+      <div className="connect-foot"><Button className="wide" variant="primary" type="submit" disabled={busy || name.trim() === (me.name ?? "")}>{t("Save")}</Button></div>
+    </form>
   );
 }

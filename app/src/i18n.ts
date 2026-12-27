@@ -1,13 +1,9 @@
-// The app's own words, in English or German. English is written in the code as it reads, and is its own key: `t()`
-// gives it back as it is in English, and looks it up in the German catalogue (`i18n/de/*.ts`) in German. The model's
-// own text, such as type names, labels, values and anything a firm wrote, never goes through `t()`. Nor do messages
-// from the engine, such as a refusal, which stay English for now.
-//
-// Each person's language is kept with them (`set_language`, read back in `/api/me`), so it follows them across
-// devices. Until /api/me answers, such as on the sign-in page, the language this browser last used is shown.
+// The app's own words. English is written in the code and is its own key, and German is in `i18n/de/*.ts`. The model's
+// text, the firm's data and the engine's messages never go through `t()`.
 
-import { useSyncExternalStore } from "react";
+import { createElement, Fragment, useSyncExternalStore, type ReactNode } from "react";
 import { AREAS } from "./i18n/de";
+import { watchers } from "./store";
 
 export type Language = "en" | "de";
 
@@ -32,7 +28,7 @@ function stored(): Language {
 }
 
 let current: Language = typeof window === "undefined" ? "en" : stored();
-const listeners = new Set<() => void>();
+const { tell, subscribe } = watchers();
 
 if (typeof document !== "undefined") document.documentElement.lang = current;
 
@@ -56,12 +52,7 @@ export function setLanguage(next: Language) {
   if (next === current) return;
   current = next;
   if (typeof document !== "undefined") document.documentElement.lang = next;
-  for (const listener of listeners) listener();
-}
-
-function subscribe(listener: () => void) {
-  listeners.add(listener);
-  return () => listeners.delete(listener);
+  tell();
 }
 
 /** The language shown, which renders again when it changes. */
@@ -76,6 +67,12 @@ export function t(text: string, values?: Record<string, string | number>): strin
   const said = current === "de" ? (GERMAN[text] ?? english(text)) : english(text);
   if (!values) return said;
   return said.replace(/\{(\w+)\}/g, (whole, name: string) => (name in values ? String(values[name]) : whole));
+}
+
+/** The app's words with each `{blank}` filled by something on screen, such as a link, where the reader's language puts
+ * it. A blank nothing was given for shows as it's written. */
+export function fill(text: string, parts: Record<string, ReactNode>): ReactNode {
+  return text.split(/\{(\w+)\}/).map((piece, i) => createElement(Fragment, { key: i }, i % 2 === 0 ? piece : piece in parts ? parts[piece] : `{${piece}}`));
 }
 
 /** The English of a key, without the context some keys end in, such as `Change#noun`, where one English word needs

@@ -107,11 +107,8 @@ export function bounds(positions: Iterable<Pos>, pad = 70): { x: number; y: numb
   return { x: minX - pad, y: minY - pad, w: maxX - minX + pad * 2, h: maxY - minY + pad * 2 };
 }
 
-/**
- * Places nodes in rows, for a small graph with a direction, such as a model's types. A node that points at nothing
- * sits in the top row, and every other sits one row below the lowest row it points at, so each arrow points up:
- * from what holds a link to what it links to. Within a row, nodes sit near the middle of their neighbours.
- */
+/** Places nodes in rows: each sits one below the lowest it points at, so every arrow points up, and near the middle of
+ * its neighbours. */
 export function layered(
   ids: string[],
   arrows: [string, string][],
@@ -175,4 +172,16 @@ export function layered(
   }
   const x = place();
   return new Map(ids.map((id) => [id, { x: x.get(id) ?? 0, y: (rank.get(id) ?? 0) * gapY }]));
+}
+
+/** How many times bigger boxes can be drawn where they sit before two of them touch, and never less than once. `w` and
+ * `h` are half a box. */
+export function roomToGrow(boxes: { x: number; y: number; w: number; h: number }[], gap = 4): number {
+  let most = Infinity;
+  for (const [i, a] of boxes.entries()) {
+    for (const b of boxes.slice(i + 1)) {
+      most = Math.min(most, Math.max(Math.abs(a.x - b.x) / (a.w + b.w + gap), Math.abs(a.y - b.y) / (a.h + b.h + gap)));
+    }
+  }
+  return Math.max(1, most);
 }

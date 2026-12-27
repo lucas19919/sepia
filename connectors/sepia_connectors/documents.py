@@ -271,6 +271,16 @@ def guess_mime(filename: str, mime_type: str | None = None) -> str:
     return "application/octet-stream"
 
 
+def _decoded(data: bytes) -> str:
+    """A text file's words. Older Windows programs save them in their own encoding, where `ä` isn't what it is in UTF-8."""
+    if data[:2] in (b"\xff\xfe", b"\xfe\xff"):
+        return data.decode("utf-16", errors="replace")
+    try:
+        return data.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        return data.decode("cp1252", errors="replace")
+
+
 def extract_bytes(
     data: bytes,
     filename: str,
@@ -309,12 +319,12 @@ def extract_bytes(
         resolved_mime, count = found
         pages, pictures = [""] * count, list(range(1, count + 1))
     elif resolved_mime == "text/html" or filename.lower().endswith((".html", ".htm")):
-        text = _strip_html(data.decode("utf-8", errors="replace"))
+        text = _strip_html(_decoded(data))
         pages = [text] if text else [""]
     elif resolved_mime.startswith("text/") or resolved_mime in ("application/json", "application/xml") or filename.lower().endswith(
         (".txt", ".md", ".markdown", ".csv", ".tsv", ".json", ".xml")
     ):
-        text = clean_text(data.decode("utf-8", errors="replace"))
+        text = clean_text(_decoded(data))
         pages = [text] if text else [""]
     else:
         raise DocumentError(f"unsupported document type: {resolved_mime}")

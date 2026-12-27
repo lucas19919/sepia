@@ -1,8 +1,5 @@
-// The sign in the frame that Sepia is working in the background: a soft pulsing mark by the account menu, with
-// what's in progress in a few words, or how many things are. It opens a small list of each job, with how far it has
-// got, which AI is on it, and where its result will be. A job that ends says Done for a moment, then the sign fades;
-// one that stopped says so until it's looked at. It reads `working` again when a `work` notice comes, and only polls
-// while the live updates are down and something is in progress.
+// The sign that Sepia is working in the background, and the list it opens. It reads again on a `work` notice, and polls
+// only while live updates are down and something is in progress.
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { IconAlertTriangle, IconCheck, IconSparkles } from "@tabler/icons-react";
@@ -72,10 +69,10 @@ function JobRow({ job }: { job: Job }) {
   return (
     <li className={`work-job${failed ? " stopped" : ""}`} data-job={job.kind} data-state={isRunning(job) ? "working" : failed ? "stopped" : "done"}>
       <div className="work-job-head">
-        <span className="work-job-what">{what(job)}</span>
+        <span className="truncate">{what(job)}</span>
         {failed ? <IconAlertTriangle size={14} className="work-job-alert" aria-hidden="true" /> : isRunning(job) ? null : <IconCheck size={14} className="work-job-ok" aria-hidden="true" />}
       </div>
-      {job.title ? <div className="work-job-title" data-said>{job.title}</div> : null}
+      {job.title ? <div className="soft small break" data-said>{job.title}</div> : null}
       {p !== undefined && isRunning(job) ? (
         <div className="work-bar" role="progressbar" aria-valuenow={p} aria-valuemin={0} aria-valuemax={100} aria-label={what(job)}>
           <span style={{ width: `${p}%` }} />

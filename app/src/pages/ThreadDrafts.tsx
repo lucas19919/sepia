@@ -3,15 +3,17 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { IconCheck, IconSend } from "@tabler/icons-react";
 import { tool } from "../api";
-import { describe, useLoad } from "../load";
-import { label, typeLabel } from "../format";
+import { describe, useLoad, useTry } from "../load";
+import { label, typeLabel, typeOf } from "../format";
 import { t } from "../i18n";
 import { Button } from "../ui";
 import { outcomeText } from "../components/Actions";
 import { Value, Withheld } from "../components/Value";
 import { clock, type Run } from "../components/Runs";
-import { isWithheld, plain } from "../threads";
-import { type Fact, runId, initials } from "./ThreadShared";
+import { plain } from "../threads";
+import { type Fact, runId } from "./ThreadShared";
+import { personInitials } from "../people";
+import { isWithheld } from "../values";
 
 /** What the agents proposed from the thread, each waiting for a person's Approve. */
 export function Proposals({ runs, onChanged }: { runs: Run[]; onChanged: () => void }) {
@@ -98,16 +100,13 @@ function CitedText({ text, facts }: { text: string; facts: Fact[] }) {
 /** An agent's drafted message, waiting for a person's Send. One that cites what the reader can't read can't be sent
  * by them. */
 export function Draft({ run, mine, to, onEdit, onSent, onGone }: { run: Run; mine: boolean; to: string; onEdit: (text: string) => void; onSent: () => void; onGone: () => void }) {
-  const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState<string>();
+  const { busy, problem, attempt } = useTry();
   const { facts, hidden } = factsOf(run);
   const textWithheld = isWithheld(run.params?.text);
   const text = textWithheld ? "" : plain(run.params?.text);
   const blocked = hidden || textWithheld;
-  const decide = async (decision: "approve" | "decline") => {
-    setBusy(true);
-    setProblem(undefined);
-    try {
+  const decide = (decision: "approve" | "decline") =>
+    attempt(async () => {
       if (decision === "approve") {
         await tool("decide", { id: runId(run), decision });
         onSent();
@@ -117,16 +116,11 @@ export function Draft({ run, mine, to, onEdit, onSent, onGone }: { run: Run; min
       if (mine) await tool("proposal", { id: runId(run), withdraw: true });
       else await tool("decide", { id: runId(run), decision });
       onGone();
-    } catch (error) {
-      setProblem(describe(error));
-    } finally {
-      setBusy(false);
-    }
-  };
+    });
   return (
     <section className="card tp-card stack-3" aria-label={t("Drafted reply")} data-draft={runId(run)}>
       <div className="tp-card-head">
-        <span className="avatar agent">{initials(label(run.proposed_by ?? ""))}</span>
+        <span className="avatar agent">{personInitials(label(run.proposed_by ?? ""))}</span>
         <b>{label(run.proposed_by ?? "")}</b>
         <span className="grow" />
         <span className="meta">{t("Draft to {to}", { to })}</span>
@@ -141,7 +135,7 @@ export function Draft({ run, mine, to, onEdit, onSent, onGone }: { run: Run; min
                 <Withheld />
               ) : (
                 <span>
-                  {f.about ? <>{typeLabel(f.about.object.slice(0, f.about.object.indexOf("/")))} <Value value={f.about.title} /></> : f.tool ? label(f.tool) : t("Read")}
+                  {f.about ? <>{typeLabel(typeOf(f.about.object))} <Value value={f.about.title} /></> : f.tool ? label(f.tool) : t("Read")}
                   {f.field ? ` · ${label(f.field)}` : ""}
                 </span>
               )}
@@ -149,7 +143,7 @@ export function Draft({ run, mine, to, onEdit, onSent, onGone }: { run: Run; min
           ))}
         </ol>
       ) : null}
-      <div className="tp-foot">
+      <div className="btn-row mt-1">
         {blocked ? <span className="meta grow" data-blocked>{t("Cites a read above your clearance.")}</span> : <span className="grow" />}
         <Button variant="ghost" disabled={busy} onClick={() => void decide("decline")}>{t("Discard")}</Button>
         {mine ? null : (
@@ -171,8 +165,7 @@ export function Draft({ run, mine, to, onEdit, onSent, onGone }: { run: Run; min
  * again when its time is up, and while it's being sent. */
 export function RunWindow({ id, going, gone, waiting, onSettled }: { id: number; going: ReactNode; gone: ReactNode; waiting?: ReactNode; onSettled?: (state: string) => void }) {
   const [round, setRound] = useState(0);
-  const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState<string>();
+  const { busy, problem, attempt } = useTry();
   const read = useLoad<Run>(() => tool("proposal", { id }) as Promise<Run>, [id, round], undefined, { live: { kinds: ["runs"] }, fresh: true });
   const run = read.data;
   const state = run?.state ?? "";
@@ -192,18 +185,11 @@ export function RunWindow({ id, going, gone, waiting, onSettled }: { id: number;
       return () => window.clearTimeout(timer);
     }
   }, [settled, state]);
-  const stop = async () => {
-    setBusy(true);
-    setProblem(undefined);
-    try {
+  const stop = () =>
+    attempt(async () => {
       await tool("stop_run", { id });
       setRound((n) => n + 1);
-    } catch (error) {
-      setProblem(describe(error));
-    } finally {
-      setBusy(false);
-    }
-  };
+    });
   if (!run) return read.problem ? <p className="problem">{read.problem}</p> : null;
   let body: ReactNode;
   if (inWindow) body = <WindowClock key={`${id}:${round}`} run={run} going={going} busy={busy} onStop={() => void stop()} onUp={() => setRound((n) => n + 1)} />;

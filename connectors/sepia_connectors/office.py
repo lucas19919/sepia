@@ -33,6 +33,8 @@ MOST_PART = 50 * 1024 * 1024
 MOST_ALL = 150 * 1024 * 1024
 # The most characters read of one file. A spreadsheet can hold far more than anyone would search as text.
 MOST_CHARS = 4_000_000
+# What a list or a section starts with, before its words.
+_LISTED = re.compile(r"\W+|(?:§+ ?|[^\W\d_]+\.? )?\d+(?:\.\d+)*[a-z]?[.:)]?|[a-zA-Z][.)]")
 # The most columns a sheet is read across, the most rows a merged cell is written on, and how far down a sheet its
 # headings are looked for.
 MOST_COLUMNS = 500
@@ -145,6 +147,15 @@ def _row(cells: list[str]) -> str:
 # Word
 
 
+def _tabbed(line: str) -> str:
+    """A line whose tabs stand between columns, as a letter's `Datum` and its day do, as a table's row. One after a
+    number, such as `§ 6` or `3.`, only sets the words after it in."""
+    parts = [" ".join(p.split()) for p in line.split("\t")]
+    parts = [p for p in parts if p]
+    start = parts[0] if parts and _LISTED.fullmatch(parts[0]) else ""
+    return " ".join(p for p in (start, _row(parts[1:] if start else parts)) if p)
+
+
 def _headings(parts: _Parts) -> dict[str, int]:
     """The styles that are headings, whatever language Word named them in, by the outline level each has."""
     root = parts.xml("word/styles.xml")
@@ -195,7 +206,7 @@ class _Word:
             if tag == f"{_W}t":
                 out.append(child.text or "")
             elif tag == f"{_W}tab":
-                out.append(" ")
+                out.append("\t")
             elif tag == f"{_W}noBreakHyphen":
                 out.append("-")
             elif tag == f"{_W}lastRenderedPageBreak" or (tag == f"{_W}br" and child.get(f"{_W}type") == "page"):
@@ -229,7 +240,7 @@ class _Word:
             if own is not None and (own.get(f"{_W}val") or "").isdigit():
                 level = int(own.get(f"{_W}val")) if int(own.get(f"{_W}val")) < 6 else None
             heading = level is not None and "\n" not in text and len(text) <= 90
-            self.pages[-1].append(f"{'#' * (level + 1)} {text}" if heading else text)
+            self.pages[-1].append(f"{'#' * (level + 1)} {' '.join(text.split())}" if heading else "\n".join(map(_tabbed, text.split("\n"))))
         if broke:
             self.new_page()
 

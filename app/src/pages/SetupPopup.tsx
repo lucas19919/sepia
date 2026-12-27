@@ -22,7 +22,7 @@ export function SetupPopup({ me }: { me: Me }) {
     <aside className="setup-popup" aria-label={t("Finish setting up")} data-setup-card="">
       <header>
         <h2>{t("Finish setting up")}</h2>
-        <span className="hb-count">{`${STEPS.length - left.length}/${STEPS.length}`}</span>
+        <span className="pv-count">{`${STEPS.length - left.length}/${STEPS.length}`}</span>
         <Button variant="ghost" icon={<IconX size={16} />} label={t("Dismiss")} onClick={() => void dismiss()} />
       </header>
       <ul>

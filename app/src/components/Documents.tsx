@@ -9,6 +9,7 @@ import { describe, useLoad } from "../load";
 import { formatStamp, plural } from "../format";
 import { t } from "../i18n";
 import { Button, Dialog, TextInput } from "../ui";
+import { asBase64 } from "../files";
 
 export type DocSummary = {
   id: string;
@@ -184,19 +185,6 @@ function filingLine(filing: RecordFile["filing"]): string | null {
   return t("Filing in {folder}", { folder });
 }
 
-/** Reads a file the browser was given as base64. */
-function asBase64(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      const raw = typeof reader.result === "string" ? reader.result : "";
-      resolve(raw.slice(raw.indexOf(",") + 1));
-    };
-    reader.onerror = () => reject(new Error(t("That file couldn't be read.")));
-    reader.readAsDataURL(file);
-  });
-}
-
 /** A picture or PDF on the record, shown through the guard, never from anywhere else. */
 function FilePreview({ object, file, onClose }: { object: string; file: RecordFile; onClose: () => void }) {
   const href = attachments.href(object, file.id, true);
@@ -217,9 +205,9 @@ function FilePreview({ object, file, onClose }: { object: string; file: RecordFi
       }
     >
       {file.mime_type.startsWith("image/") ? (
-        <img className="file-preview" src={href} alt={file.filename} data-preview={file.id} />
+        <img className="card file-preview" src={href} alt={file.filename} data-preview={file.id} />
       ) : (
-        <iframe className="file-preview" src={href} title={file.filename} data-preview={file.id} />
+        <iframe className="card file-preview" src={href} title={file.filename} data-preview={file.id} />
       )}
     </Dialog>
   );

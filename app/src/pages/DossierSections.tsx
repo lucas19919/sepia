@@ -1,25 +1,19 @@
 // A dossier's sections: its measures, its values with where each came from, and its links.
 
-import { Fragment, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { tool, type Me, type TypeInfo } from "../api";
-import { describe } from "../load";
+import { describe, useTry } from "../load";
 import { Link } from "../router";
-import { formatDate, formatStamp, label, plural, typeLabel, typePlural } from "../format";
+import { formatDate, formatStamp, label, plural, typeLabel, typePlural, formatShare, idOf, typeOf } from "../format";
 import { t } from "../i18n";
 import { IconX } from "@tabler/icons-react";
 import { SheetLink, Value } from "../components/Value";
 import { Badge, Button, Field, Popover, TextInput } from "../ui";
 import { SourceMark } from "../components/Quote";
-import { DocumentSays, plainText } from "../components/FactView";
+import { DocumentSays } from "../components/FactView";
 import { Withheld } from "../components/RecordParts";
 import type { ValueSource, Measure, ActionRecord, OtherName, SemanticObject } from "./DossierTypes";
-
-export { plainText };
-
-/** The app's words with each `{blank}` filled by a node, such as a value, where the reader's language puts it. */
-export function fill(text: string, parts: Record<string, ReactNode>): ReactNode {
-  return text.split(/\{(\w+)\}/).map((piece, i) => <Fragment key={i}>{i % 2 ? parts[piece] : piece}</Fragment>);
-}
+import { plainText } from "../values";
 
 /** "1 value withheld" */
 function withheldLine(n: number | undefined, one: string, many: string): ReactNode {
@@ -44,7 +38,7 @@ function Cited({ measure, children }: { measure: Measure; children: ReactNode })
   return (
     <Popover
       trigger={
-        <button type="button" className="dossier-figure" aria-label={t("{name}: source", { name: label(measure.name, measure.unit) })}>
+        <button type="button" className="card dossier-figure" aria-label={t("{name}: source", { name: label(measure.name, measure.unit) })}>
           {children}
         </button>
       }
@@ -57,11 +51,6 @@ function Cited({ measure, children }: { measure: Measure; children: ReactNode })
       </div>
     </Popover>
   );
-}
-
-/** A share from 0 to 1, as a percentage, or a dash when there's nothing to share. */
-function percent(share: number | null): string {
-  return share === null || share === undefined ? "–" : `${Math.round(share * 100)}%`;
 }
 
 /** An agent's record for each action it proposed: how often a person approved it, and how often the signals on its
@@ -85,10 +74,10 @@ function ByAction({ records }: { records: ActionRecord[] }) {
           <tr key={a.action} data-action={a.action}>
             <td title={a.meaning ?? undefined}>{label(a.action.slice(a.action.indexOf(".") + 1))}</td>
             <td>{a.decision_count}</td>
-            <td>{percent(a.approval_rate)}</td>
+            <td>{formatShare(a.approval_rate)}</td>
             <td>{a.alone_count}</td>
             <td>{a.done_count}</td>
-            <td>{percent(a.closed_rate)}</td>
+            <td>{formatShare(a.closed_rate)}</td>
           </tr>
         ))}
       </tbody>
@@ -175,21 +164,13 @@ export function MeasuresSection({ r, type }: { r: SemanticObject; type?: TypeInf
 /** What else a record is called, behind its name: people add one, or take one off, and search and documents know it by it. */
 function OtherNames({ object, names, onChanged }: { object: string; names: OtherName[]; onChanged: () => void }) {
   const [name, setName] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState<string>();
-  const change = async (args: { name: string; remove?: boolean }) => {
-    setBusy(true);
-    setProblem(undefined);
-    try {
+  const { busy, problem, attempt } = useTry();
+  const change = (args: { name: string; remove?: boolean }) =>
+    attempt(async () => {
       await tool("set_other_name", { object, ...args });
       setName("");
       onChanged();
-    } catch (error) {
-      setProblem(describe(error));
-    } finally {
-      setBusy(false);
-    }
-  };
+    });
   return (
     <form className="other-names" onSubmit={(e) => { e.preventDefault(); if (name.trim()) void change({ name }); }}>
       {names.map((n) => (
@@ -303,7 +284,7 @@ export function ValuesSection({ r, type, me, object, names }: { r: SemanticObjec
               )}
               {says ? <DocumentSays says={says} object={object} unit={v.unit} values={type?.members.find((m) => m.name === v.name)?.values} /> : null}
               {read ? (
-                <span className="kv-foot">
+                <span className="flex-row mt-1">
                   <SourceMark quote={read.quote} value={v.name} />
                   {waiting ? <Badge tone="decide">{t("To confirm")}</Badge> : null}
                 </span>
@@ -350,14 +331,14 @@ export function LinksSection({ r, object }: { r: SemanticObject; object: string 
   // A link with nothing at its end says nothing.
   const links = (r.links?.links ?? []).filter((l) => l.count > 0);
   if (links.length === 0 && !r.links?.withheld) return null;
-  const typeName = object.slice(0, object.indexOf("/"));
-  const id = object.slice(object.indexOf("/") + 1);
+  const typeName = typeOf(object);
+  const id = idOf(object);
   return (
     <section className="section" aria-label={t("Linked")} data-section="links">
       <div className="section-head">
         <h2 className="h2">{t("Linked")}</h2>
       </div>
-      <div className="dossier-links">
+      <div className="stack-3">
         {links.map((l, i) => {
           // One that leads to records of several types, as a document's do, has no list of its own in Explore.
           const count = l.to ? plural(l.count, typeLabel(l.to).toLowerCase(), typePlural(l.to).toLowerCase()) : plural(l.count, t("record"), t("records"));
@@ -388,7 +369,7 @@ export function LinksSection({ r, object }: { r: SemanticObject; object: string 
                       <Value value={record.title} />
                     </span>
                     {record.from?.since ? <span className="meta" title={record.from.source ? label(record.from.source) : undefined}>{t("since {date}", { date: formatDate(record.from.since) })}</span> : null}
-                    <span className="meta">{typeLabel(record.object.slice(0, record.object.indexOf("/")))}</span>
+                    <span className="meta">{typeLabel(typeOf(record.object))}</span>
                   </SheetLink>
                 ))}
               </div>

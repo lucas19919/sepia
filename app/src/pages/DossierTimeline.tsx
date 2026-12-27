@@ -2,22 +2,22 @@
 
 import { useState, type ReactNode } from "react";
 import { tool, type TypeInfo } from "../api";
-import { describe } from "../load";
-import { formatStamp, label, memberOf, typeLabel } from "../format";
-import { t } from "../i18n";
+import { useTry } from "../load";
+import { formatStamp, label, memberOf, typeLabel, typeOf } from "../format";
+import { t, fill } from "../i18n";
 import { Value } from "../components/Value";
 import { AnswerHead, AnswerText, type Answer } from "../components/Answers";
 import { signalText } from "../components/Sheet";
 import type { ShownFlag } from "./Record";
 import type { HistoryEvent, SemanticObject } from "./DossierTypes";
-import { fill } from "./DossierSections";
+import { plainText } from "../values";
 
 /** One event on the timeline, as a sentence. */
 export function eventText(e: HistoryEvent, type?: TypeInfo, onChanged?: () => void): ReactNode {
   const on = e.about ? (
     <>
       {" "}
-      {fill(t("on {type} {record}"), { type: typeLabel(e.about.slice(0, e.about.indexOf("/"))).toLowerCase(), record: <Value value={e.about} /> })}
+      {fill(t("on {type} {record}"), { type: typeLabel(typeOf(e.about)).toLowerCase(), record: <Value value={e.about} /> })}
     </>
   ) : null;
   const action = e.action ? label(e.action) : "";
@@ -120,8 +120,7 @@ export function eventText(e: HistoryEvent, type?: TypeInfo, onChanged?: () => vo
 
 /** A comment's words, with the colleagues it mentions picked out. Comments are text people wrote, shown as text. */
 export function Said({ text }: { text: unknown }) {
-  const words = typeof text === "string" ? text : text && typeof text === "object" && "untrusted_text" in text ? String((text as { untrusted_text: unknown }).untrusted_text) : "";
-  const parts = words.split(/(?<![\w.@-])(@[A-Za-z0-9_.-]*[A-Za-z0-9_])/);
+  const parts = plainText(text).split(/(?<![\w.@-])(@[A-Za-z0-9_.-]*[A-Za-z0-9_])/);
   return (
     <span className="break pre-wrap">
       {parts.map((part, n) => (n % 2 === 1 ? <b key={n} className="dossier-strong" data-mention>{part}</b> : part))}
@@ -164,21 +163,13 @@ export function HistorySection({ r, type, onChanged }: { r: SemanticObject; type
 /** Undoes a merge, after asking once: the record folded in is its own again, and the two are never joined again. */
 export function UndoMerge({ object, merged, onDone }: { object: string; merged: string; onDone: () => void }) {
   const [asking, setAsking] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState<string>();
-  const undo = async () => {
-    setBusy(true);
-    setProblem(undefined);
-    try {
+  const { busy, problem, attempt } = useTry();
+  const undo = () =>
+    attempt(async () => {
       await tool("undo_merge", { object, merged });
       setAsking(false);
       onDone();
-    } catch (error) {
-      setProblem(describe(error));
-    } finally {
-      setBusy(false);
-    }
-  };
+    });
   return (
     <span className="undo-merge">
       {" "}

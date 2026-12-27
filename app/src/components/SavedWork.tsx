@@ -1,8 +1,5 @@
-// Saved work, one way for everything saved: keeping a list as its question, sharing it, and exporting its rows. A
-// board is shared and its charts exported through the same `share` and `export` calls.
-//
-// Sharing sends the question, never the rows, so each person reads it again at their own clearance. An export runs
-// as the person exporting, says whose view it is, and is on the record.
+// Keeping a list as its question, sharing it and exporting it. Sharing sends the question, never the rows, so each person
+// reads it at their own clearance.
 
 import { useState } from "react";
 import { saved, type KeptList, type QueryArgs, type TypeInfo } from "../api";

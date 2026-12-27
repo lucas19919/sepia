@@ -3,17 +3,19 @@
 // apart from the question, never inside it, and Sepia reads it again at what the copilot's model may receive. What it
 // suggests doing is only ever a suggestion: running it is the person's call.
 
-import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
-import { IconArrowUp, IconExternalLink, IconHistory, IconLock, IconMessageCircle, IconPin, IconPlus, IconThumbDown, IconThumbUp, IconX } from "@tabler/icons-react";
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type MouseEvent } from "react";
+import { IconChevronDown, IconExternalLink, IconHistory, IconLock, IconPin, IconPlus, IconThumbDown, IconThumbUp, IconX } from "@tabler/icons-react";
 import { copilot, dashboards, tool, type Me } from "../api";
-import { aboutArg, closeCopilot, onScreen, openCopilot, usePanel, type About } from "../copilot";
+import { aboutArg, closeCopilot, onScreen, usePanel, type About } from "../copilot";
 import { Link, navigate, usePath, useSearch } from "../router";
-import { describe, useLoad } from "../load";
+import { describe, useLoad, useTry } from "../load";
 import { formatAmount, formatNumber, label, typeLabel, typePlural } from "../format";
 import { t } from "../i18n";
+import { usePhone } from "../phone";
 import { RecordLink } from "./Value";
 import { ActionForm, eyesText, outcomeText } from "./Actions";
 import { Button, Field, TextInput } from "../ui";
+import { Composer, useModelChoice } from "./Composer";
 import { DockFull, useDock } from "./Dock";
 
 type Fact = { id: number; shown: string; value: unknown; source: { tool: string; args: Record<string, unknown>; path: string; objects?: string[] } };
@@ -105,11 +107,11 @@ function PinPanel({ fact, session, onClose }: { fact: Fact; session?: number; on
   };
   if (pinned) return <div className="pin-done" role="status">{pinned} <Button variant="ghost" size="s" onClick={onClose}>{t("Close")}</Button></div>;
   return (
-    <form className="pin-form" onSubmit={pin}>
+    <form className="card pin-form" onSubmit={pin}>
       <Field label={t("Chart title")} className="pin-title">
         <TextInput value={title} onChange={(e) => setTitle(e.target.value)} />
       </Field>
-      <div className="form-actions">
+      <div className="btn-row">
         <Button variant="primary" type="submit">{kindOf(fact.source) === "bars" ? t("Pin bars") : kindOf(fact.source) === "number" ? t("Pin number") : t("Pin table")}</Button>
         <Button onClick={onClose}>{t("Cancel")}</Button>
       </div>
@@ -163,7 +165,7 @@ function Suggestion({ suggested }: { suggested: Suggested }) {
   const [open, setOpen] = useState(false);
   const [outcome, setOutcome] = useState<string>();
   return (
-    <div className="suggestion">
+    <div className="card suggestion">
       <div className="suggestion-line">
         <div className="grow">
           <div className="small strong">
@@ -196,45 +198,42 @@ function Suggestion({ suggested }: { suggested: Suggested }) {
   );
 }
 
-/** Lets a person mark a copilot answer as right or wrong (with an optional note), kept at their clearance. */
-function AnswerFeedback({ session, turn }: { session: number; turn: number }) {
+/** Under an answer, one line: what its numbers were read from, a click away, and whether it was right, with a note when
+ * it wasn't, kept at the person's clearance. */
+function AnswerFoot({ facts, session, turn }: { facts: Fact[]; session?: number; turn: number }) {
+  const [open, setOpen] = useState(false);
   const [saved, setSaved] = useState<"right" | "wrong" | null>(null);
   const [askingWhy, setAskingWhy] = useState(false);
   const [note, setNote] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState<string>();
+  const { busy, problem, attempt } = useTry();
 
-  const send = async (rating: "right" | "wrong", text = "") => {
-    setBusy(true);
-    setProblem(undefined);
-    try {
+  const send = (rating: "right" | "wrong", text = "") =>
+    attempt(async () => {
       await tool("rate_answer", { session, turn, rating, ...(text.trim() ? { note: text.trim() } : {}) });
       setSaved(rating);
       setAskingWhy(false);
-    } catch (error) {
-      setProblem(describe(error));
-    } finally {
-      setBusy(false);
-    }
-  };
+    });
 
-  if (saved) {
-    return (
-      <p className="quiet note-line" role="status">
-        {saved === "right" ? t("Marked helpful.") : t("Marked wrong. Thank you.")}
-      </p>
-    );
-  }
   return (
-    <div className="mt-2">
-      <div className="btn-row">
-        <Button variant="ghost" size="s" icon={<IconThumbUp size={14} aria-hidden="true" />} disabled={busy} onClick={() => void send("right")}>
-          {t("Right")}
-        </Button>
-        <Button variant="ghost" size="s" icon={<IconThumbDown size={14} aria-hidden="true" />} disabled={busy} onClick={() => setAskingWhy((w) => !w)}>
-          {t("Wrong")}
-        </Button>
+    <>
+      <div className="answer-foot">
+        {facts.length ? (
+          <button type="button" className="answer-sources" aria-expanded={open} onClick={() => setOpen((on) => !on)}>
+            {facts.length === 1 ? t("1 source") : t("{n} sources", { n: facts.length })}
+            <IconChevronDown size={14} aria-hidden="true" />
+          </button>
+        ) : null}
+        <span className="grow" />
+        {saved ? (
+          <span className="quiet t-s" role="status">{saved === "right" ? t("Marked helpful.") : t("Marked wrong. Thank you.")}</span>
+        ) : session ? (
+          <>
+            <Button variant="ghost" size="s" icon={<IconThumbUp size={16} aria-hidden="true" />} label={t("Right")} disabled={busy} onClick={() => void send("right")} />
+            <Button variant="ghost" size="s" icon={<IconThumbDown size={16} aria-hidden="true" />} label={t("Wrong")} aria-pressed={askingWhy} disabled={busy} onClick={() => setAskingWhy((w) => !w)} />
+          </>
+        ) : null}
       </div>
+      {open ? <Sources facts={facts} session={session} /> : null}
       {askingWhy ? (
         <form
           className="btn-row mt-2"
@@ -244,11 +243,11 @@ function AnswerFeedback({ session, turn }: { session: number; turn: number }) {
           }}
         >
           <TextInput className="grow" value={note} onChange={(e) => setNote(e.target.value)} placeholder={t("What was wrong? (optional)")} aria-label={t("What was wrong?")} />
-          <Button type="submit" size="s" variant="primary" disabled={busy}>{t("Send")}</Button>
+          <Button type="submit" variant="primary" disabled={busy}>{t("Send")}</Button>
         </form>
       ) : null}
       {problem ? <p className="problem mt-1" role="alert">{problem}</p> : null}
-    </div>
+    </>
   );
 }
 
@@ -294,14 +293,14 @@ function BuildCalls({ calls }: { calls: Call[] }) {
     <div className="build-calls">
       {calls.map((c) =>
         c.result == null ? (
-          <div key={c.call} className="build-call-plain"><code>{c.tool}</code></div>
+          <div key={c.call} className="break min-w-0"><code>{c.tool}</code></div>
         ) : (
           <details key={c.call} className="step-call" data-call={c.tool} data-ok={c.ok ? "" : undefined}>
             <summary>
               <code>{c.tool}({callArgs(c)})</code>
               <span className="quiet">{callLine(c)}</span>
             </summary>
-            <pre className="step-result">{JSON.stringify(c.result, null, 2)}</pre>
+            <pre className="card step-result">{JSON.stringify(c.result, null, 2)}</pre>
           </details>
         ),
       )}
@@ -350,7 +349,6 @@ function TurnView({ turn, session, n }: { turn: Turn; session?: number; n: numbe
       {answer ? (
         <div className="answer">
           <Cited answer={answer} />
-          <Sources facts={answer.facts} session={session} />
           {answer.some_values_were_withheld ? (
             <p className="quiet note-line"><IconLock size={13} aria-hidden="true" /> {t("Some values withheld.")}</p>
           ) : null}
@@ -365,7 +363,7 @@ function TurnView({ turn, session, n }: { turn: Turn; session?: number; n: numbe
             </p>
           ) : null}
           {answer.suggested?.map((s, i) => <Suggestion key={i} suggested={s} />)}
-          {session ? <AnswerFeedback session={session} turn={n} /> : null}
+          <AnswerFoot facts={answer.facts} session={session} turn={n} />
         </div>
       ) : null}
     </div>
@@ -379,7 +377,7 @@ function useThread(onAnswered?: (session: number | undefined) => void) {
   const [asking, setAsking] = useState(false);
   // A new conversation drops the answer still on its way for the last one.
   const round = useRef(0);
-  const ask = async (text: string, about?: About | null) => {
+  const ask = async (text: string, about?: About | null, model?: string) => {
     const asked = text.trim();
     if (!asked || asking) return;
     const mine = round.current;
@@ -387,7 +385,7 @@ function useThread(onAnswered?: (session: number | undefined) => void) {
     const shown = about ?? undefined;
     setTurns((all) => [...all, { question: asked, asking: true, about: shown }]);
     try {
-      const reply = await copilot.ask(asked, session, about ? aboutArg(about) : undefined);
+      const reply = await copilot.ask(asked, session, about ? aboutArg(about) : undefined, model);
       if (mine !== round.current) return;
       const answered: Turn = reply.state === "answered" ? { question: asked, answer: reply, about: shown } : { question: asked, problem: reply.problem ?? t("No answer returned."), about: shown };
       setTurns((all) => [...all.slice(0, -1), answered]);
@@ -411,7 +409,7 @@ function useThread(onAnswered?: (session: number | undefined) => void) {
 }
 
 /** What's on screen, named the way the person sees it. */
-export function AboutName({ about }: { about: About }) {
+function AboutName({ about }: { about: About }) {
   switch (about.kind) {
     case "record":
       return <RecordLink object={about.object} />;
@@ -426,6 +424,26 @@ export function AboutName({ about }: { about: About }) {
       return <>{about.title ?? t("this decision")}</>;
     case "build":
       return <>{t("Build")}</>;
+  }
+}
+
+/** Questions to start with, about what's on screen: Sepia's own words, so they fit any firm. */
+function starters(me: Me, about: About | null): string[] {
+  switch (about?.kind) {
+    case "record":
+      return [t("Sum this up"), t("What changed lately?"), t("What should happen next?")];
+    case "set":
+      return [t("Which of these need attention?"), t("What stands out here?")];
+    case "board":
+      return [t("What stands out here?"), t("What changed lately?")];
+    case "decision":
+      return [t("What should I decide?"), t("What happens if I wait?")];
+    case "build":
+      return [t("What's left to set up?"), t("What isn't used yet?")];
+    default: {
+      const type = me.catalog.types.find((x) => x.rules?.length) ?? me.catalog.types[0];
+      return [t("What needs a decision today?"), ...(type ? [t("How many {things} are there?", { things: typePlural(type.name).toLowerCase() })] : [])];
+    }
   }
 }
 
@@ -445,17 +463,28 @@ export function CopilotPanel({ me }: { me: Me }) {
   const [earlier, setEarlier] = useState(false);
   const [problem, setProblem] = useState<string>();
   const [listRound, setListRound] = useState(0);
-  const input = useRef<HTMLInputElement>(null);
+  const input = useRef<HTMLTextAreaElement>(null);
+  // The model the open conversation last ran on, until another is picked.
+  const [held, setHeld] = useState<string>();
+  const choice = useModelChoice(state.open, held);
   const end = useRef<HTMLDivElement>(null);
   const thread = useThread(() => setListRound((n) => n + 1));
   const listed = useLoad<{ sessions: Listed[] }>(() => (state.open ? copilot.list() : Promise.resolve({ sessions: [] })), [listRound, state.open]);
+
+  const startOver = () => {
+    thread.restart();
+    setHeld(undefined);
+  };
 
   const openEarlier = (session: number) => {
     setEarlier(false);
     setProblem(undefined);
     setPinned(undefined);
     copilot.read(session).then(
-      (read: { turns: Turn[] }) => thread.restart({ session, turns: read.turns }),
+      (read: { turns: Turn[]; model?: string }) => {
+        thread.restart({ session, turns: read.turns });
+        setHeld(read.model);
+      },
       (error) => setProblem(describe(error)),
     );
   };
@@ -469,11 +498,11 @@ export function CopilotPanel({ me }: { me: Me }) {
     if (state.session !== undefined) {
       openEarlier(state.session);
     } else {
-      if (state.fresh) thread.restart();
+      if (state.fresh) startOver();
       setPinned(state.about);
       setDropped(undefined);
       if (state.draft !== undefined) setQuestion(state.draft);
-      if (state.ask) void thread.ask(state.ask, state.about === undefined ? onScreen(me) : state.about);
+      if (state.ask) void thread.ask(state.ask, state.about === undefined ? onScreen(me) : state.about, choice.name);
     }
     window.setTimeout(() => input.current?.focus(), 0);
     // Only when it's opened again.
@@ -485,12 +514,12 @@ export function CopilotPanel({ me }: { me: Me }) {
   }, [thread.turns.length, thread.asking]);
 
   const dock = useDock("ask");
+  const phone = usePhone();
   if (!state.open) return null;
-  const submit = (event: FormEvent) => {
-    event.preventDefault();
-    const asked = question;
+  const submit = (asked: string) => {
+    setEarlier(false);
     setQuestion("");
-    void thread.ask(asked, about);
+    void thread.ask(asked, about, choice.name);
   };
   const leave = (event: KeyboardEvent) => {
     if (event.key === "Escape") {
@@ -498,11 +527,15 @@ export function CopilotPanel({ me }: { me: Me }) {
       closeCopilot();
     }
   };
+  // On a phone it fills the screen, so a link in it closes it to show where it leads.
+  const follow = (event: MouseEvent) => {
+    if (phone && event.target instanceof Element && event.target.closest("a[href^='/']")) closeCopilot();
+  };
   // Ask in Build: its tools are Build's, and what it drafts waits in Changes for a person to publish.
   const building = about?.kind === "build";
   const sessions = listed.data?.sessions ?? [];
   return (
-    <aside className={`panel copilot-panel docked${dock.full ? " full" : ""}`} style={dock.full ? undefined : { width: dock.width }} aria-label={t("Copilot")} onKeyDown={leave}>
+    <aside className={`panel copilot-panel docked${dock.full ? " full" : ""}`} style={dock.full ? undefined : { width: dock.width }} aria-label={t("Copilot")} onKeyDown={leave} onClick={follow}>
       {dock.grip}
       <div className="panel-head">
         <span className="grow strong panel-title">
@@ -517,7 +550,7 @@ export function CopilotPanel({ me }: { me: Me }) {
           onClick={() => {
             setEarlier(false);
             setProblem(undefined);
-            thread.restart();
+            startOver();
             input.current?.focus();
           }}
         />
@@ -527,7 +560,7 @@ export function CopilotPanel({ me }: { me: Me }) {
       <>
         <div className="panel-body">
           {earlier ? (
-            <nav aria-label={t("Earlier conversations")} className="conversations-list">
+            <nav aria-label={t("Earlier conversations")} className="stack-1">
               {sessions.length === 0 ? <p className="quiet t-s">{t("Nothing yet.")}</p> : null}
               {sessions.map((s) => (
                 <button
@@ -543,19 +576,18 @@ export function CopilotPanel({ me }: { me: Me }) {
             </nav>
           ) : (
             <>
-              {thread.turns.length === 0 ? (
-                <div className="empty-thread">
-                  <IconMessageCircle size={24} color="var(--brand)" aria-hidden="true" />
-                  <p className="ui-empty-text">
-                    {about ? <>{t("Ask about")} <AboutName about={about} />.</> : t("Ask a question.")}
-                  </p>
+              {thread.turns.length === 0 && choice.name ? (
+                <div className="starters">
+                  {starters(me, about).map((question) => (
+                    <button key={question} type="button" className="starter" onClick={() => submit(question)}>{question}</button>
+                  ))}
                 </div>
               ) : null}
               {thread.turns.map((turn, i) => <TurnView key={i} turn={turn} session={thread.session} n={i} />)}
               {problem ? <p className="problem">{problem}</p> : null}
               {building ? (
                 <p className="quiet t-s build-mcp-line">
-                  {t("Any AI can do this over MCP.")} <Link href="/settings#your-ai">{t("Connect yours")}</Link>
+                  {t("Any AI can do this over MCP.")} <Link href="/settings?sheet=ai">{t("Connect yours")}</Link>
                 </p>
               ) : null}
               <div ref={end} />
@@ -563,47 +595,18 @@ export function CopilotPanel({ me }: { me: Me }) {
           )}
         </div>
       </>
-      <form className="panel-foot" onSubmit={submit}>
-        {about ? (
-          <div className="about-chip t-s" role="group" aria-label={t("What the question is about")}>
-            <span className="quiet">{t("About")}</span>
-            <span className="about-name"><AboutName about={about} /></span>
-            <button type="button" className="icon-button" aria-label={t("Remove context")} title={t("Remove context")} onClick={() => setDropped(JSON.stringify(about))}>
-              <IconX size={12} aria-hidden="true" />
-            </button>
-          </div>
-        ) : null}
-        <div className="input-wrap">
-          <input
-            ref={input}
-            value={question}
-            onChange={(e) => setQuestion(e.target.value)}
-            placeholder={building ? t("Ask Build to do something") : about ? t("Ask about this…") : thread.session ? t("Ask a follow-up") : t("Ask anything")}
-            aria-label={t("Your question")}
-            disabled={thread.asking}
-          />
-          <Button variant="primary" type="submit" disabled={thread.asking || !question.trim()} icon={<IconArrowUp size={16} aria-hidden="true" />} label={t("Ask")} />
-        </div>
-      </form>
+      <Composer
+        ref={input}
+        me={me}
+        value={question}
+        onChange={setQuestion}
+        onSend={() => submit(question)}
+        busy={thread.asking}
+        placeholder={building ? t("Ask Build to do something") : thread.session ? t("Ask a follow-up") : t("Ask anything")}
+        about={about ? <AboutName about={about} /> : undefined}
+        onDropAbout={() => setDropped(JSON.stringify(about))}
+        choice={{ ...choice, pick: (name) => { setHeld(undefined); choice.pick(name); } }}
+      />
     </aside>
-  );
-}
-
-/** The box on home that starts a question, in the panel. */
-export function AskBox(_props: { me?: Me }) {
-  const [question, setQuestion] = useState("");
-  return (
-    <form
-      className="ask-box"
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (!question.trim()) return;
-        openCopilot({ ask: question.trim(), about: null, fresh: true });
-        setQuestion("");
-      }}
-    >
-      <IconMessageCircle size={17} stroke={1.75} color="var(--brand)" aria-hidden="true" />
-      <TextInput value={question} onChange={(e) => setQuestion(e.target.value)} placeholder={t("Ask anything")} aria-label={t("Ask the copilot")} />
-    </form>
   );
 }

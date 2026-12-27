@@ -20,4 +20,4 @@ docker run --gpus all -p 127.0.0.1:8090:8090 \
   sepia-fine-tune-runner
 ```
 
-Register `http://127.0.0.1:8090` (or its internal HTTPS URL) under **Settings → AI & Spend → Fine-tune studio → Training → Add training server**.
+Register `http://127.0.0.1:8090` (or its internal HTTPS URL) in **Build → Studio → Training → Add server**.

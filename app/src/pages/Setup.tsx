@@ -1,16 +1,9 @@
-// The guided first-run setup: a new install's first admin sees only this, in the whole window, one question at a
-// time, until they finish or leave it for later. No rail, no search: nothing of the workbench until it's ready.
-//
-// Each step uses what the rest of Sepia uses, with the same checks: the first admin is made with the code from the
-// server's log, a model is added through Studio's setups and sealed the same way, a system signs in through Build's
-// Connect, apps install and publish as in Build's Apps, and the systems Sepia runs turn on as in Build's Systems. Then
-// "Building" drafts the firm's model from every system signed in to, as one change that waits in Build to be reviewed,
-// says what came in and what didn't, and waits there until the person goes on. Every one of those calls is on the audit
-// log as itself.
+// The first-run setup: what a new install's first admin sees, one question at a time, until they finish or leave it for
+// later. Each step makes the same calls as the rest of Sepia, with the same checks.
 
 import { useEffect, useState, type FormEvent } from "react";
 import { Refused, makeFirstAdmin, managed, setup as setupApi, tool, type Me, type SetupRead, type SetupStep } from "../api";
-import { describe, useLoad } from "../load";
+import { describe, useLoad, useTry } from "../load";
 import { language, t, useLanguage } from "../i18n";
 import { Button, Field, TextInput } from "../ui";
 import { type Added, type Plan, NO_PLAN, BrandMark, Foot, Frame, Head, Problem } from "./SetupFrame";
@@ -44,7 +37,7 @@ export function Setup({ me, onSignedIn, onDone, onSignedOut }: { me?: Me; onSign
       </Frame>
     );
   }
-  return <SignedInSetup name={me.name ?? undefined} onDone={(to) => onDone?.(to)} onSignedOut={() => onSignedOut?.()} />;
+  return <SignedInSetup me={me} name={me.name ?? undefined} onDone={(to) => onDone?.(to)} onSignedOut={() => onSignedOut?.()} />;
 }
 
 /** The first question: their name, as people will read it, in large type. */
@@ -124,23 +117,16 @@ function AccountStep({ fullName, onBack, onSignedIn }: { fullName: string; onBac
  * one everyone sees until they choose their own. */
 function FirmStep({ read, onNext }: { read: SetupRead; onNext: (firm: string) => void }) {
   const [name, setName] = useState(read.firm ?? "");
-  const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState<string>();
+  const { busy, problem, attempt } = useTry();
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    setBusy(true);
-    setProblem(undefined);
-    try {
+    await attempt(async () => {
       const firm = name.trim();
       // A workspace's name is at most 60 characters: a longer firm's name leaves the tab saying Sepia.
       await setupApi.change({ do: "workspace", language: language(), firm, ...(firm && firm.length <= 60 ? { workspace: firm } : {}) });
       await tool("set_language", { language: language() }).catch(() => undefined);
       onNext(firm);
-    } catch (error) {
-      setProblem(describe(error));
-    } finally {
-      setBusy(false);
-    }
+    });
   };
   return (
     <>
@@ -157,7 +143,7 @@ function FirmStep({ read, onNext }: { read: SetupRead; onNext: (firm: string) =>
 /** The order the questions come in. Sign-in only follows the data step when something there needs it. */
 const ORDER: At[] = ["workspace", "model", "data", "signin", "apps", "building"];
 
-function SignedInSetup({ name: person, onDone, onSignedOut }: { name?: string; onDone: (to?: string) => void; onSignedOut: () => void }) {
+function SignedInSetup({ me, name: person, onDone, onSignedOut }: { me: Me; name?: string; onDone: (to?: string) => void; onSignedOut: () => void }) {
   const read = useLoad<SetupRead>(() => setupApi.read(), [], onSignedOut);
   const [at, setAt] = useState<At>();
   const [done, setDone] = useState<SetupStep[]>([]);
@@ -216,7 +202,7 @@ function SignedInSetup({ name: person, onDone, onSignedOut }: { name?: string; o
   let step;
   let wide = false;
   if (at === "building") {
-    step = <BuildingStep firm={firm} person={person} plan={plan} onOpen={onDone} />;
+    step = <BuildingStep me={me} firm={firm} person={person} plan={plan} onOpen={onDone} />;
     wide = true;
   } else if (at === "workspace") {
     step = <FirmStep read={data} onNext={(f) => { setFirm(f); on("workspace", "workspace"); }} />;

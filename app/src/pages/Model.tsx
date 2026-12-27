@@ -1,26 +1,24 @@
-// Build -> Ontology, a type on its own page: where it sits,
-// what it means, then four tabs. Properties are its values, each with where it's read from (which system, table and
-// column), and its links; Logic its measures, rules and actions; Access who may see which of its parts; Relations the
-// type and the types it links to. It's all from `model_map`, read at the reader's own clearance: a type they can't read
-// shows only as withheld, with what it needs, and a part of a type they can't read is counted, never named.
+// A type on its own page: its properties, logic, access and relations, all from `model_map` at the reader's clearance. A
+// type they can't read shows only as withheld, with what it needs.
 
-import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { IconCheck, IconChevronRight, IconDatabase, IconListSearch, IconLock, IconShield, IconArrowUp, IconArrowFork } from "@tabler/icons-react";
+import { Fragment, useEffect, useMemo, useState, type ReactNode } from "react";
+import { IconCheck, IconChevronRight, IconDatabase, IconListSearch, IconLock, IconShield, IconArrowUp, IconArrowFork, IconBolt, IconFlag, IconMathFunction, IconTag } from "@tabler/icons-react";
 import { Refused, SignedOut, tool, type Me } from "../api";
 import { describe } from "../load";
 import { Link, navigate, replace, useSearch } from "../router";
-import { formatNumber, label, plural, typeLabel, typePlural } from "../format";
+import { formatNumber, label, plural, typeLabel, typePlural, andList } from "../format";
 import { BuildShell, Restricted } from "../components/BuildTabs";
 import { GraphCanvas, type GEdge, type GNode } from "../components/GraphCanvas";
 import { TypeIcon } from "../components/TypeIcon";
 import { DescribeChange } from "../components/DescribeChange";
-import { Segmented } from "../ui";
+import { SideSheet } from "../components/SideSheet";
+import { EmptyState, Segmented } from "../ui";
 import { useTypeColours } from "./Graph";
 import { k, t } from "../i18n";
 
 export type Needs = { level: string; compartments: string[] };
-export type MapType = { name: string; withheld?: boolean; needs: Needs; meaning?: string; records?: number; values?: number; measures?: number; links?: number; rules?: number; actions?: number; parts_withheld?: number; sources?: string[] };
-export type MapLink = { from: string; to: string; name: string; inverse: string; many: boolean };
+type MapType = { name: string; withheld?: boolean; needs: Needs; meaning?: string; records?: number; values?: number; measures?: number; links?: number; rules?: number; actions?: number; parts_withheld?: number; sources?: string[] };
+type MapLink = { from: string; to: string; name: string; inverse: string; many: boolean };
 export type ModelMap = { version: string; live_since?: string | null; levels: string[]; types: MapType[]; links: MapLink[]; sources: { name: string; connector: string }[] };
 
 type From = { source: string; table: string; query: boolean; column?: string | null; sql?: string | null; map?: Record<string, string>; currency?: string; currency_from?: string };
@@ -50,10 +48,6 @@ function capital(text: string): string {
 /** A clearance as a person reads it: "Internal · finance". */
 export function needWords(n: Needs): string {
   return [capital(n.level ?? t("any level")), ...n.compartments].join(" · ");
-}
-
-function and(items: string[]): string {
-  return items.length <= 1 ? (items[0] ?? "") : `${items.slice(0, -1).join(", ")} ${t("and")} ${items[items.length - 1]}`;
 }
 
 /** A condition from the model in words: `segment != null && segment == 'key_accounts'` reads "segment is key accounts". */
@@ -87,7 +81,7 @@ export function typeWords(type: string, values?: Record<string, string> | string
 }
 
 /** A read of the map, which tells a refusal apart from a failure, so someone who may not look after the model is told so. */
-export function useMap<T>(args: Record<string, unknown>, key: string, onSignedOut: () => void): { data?: T; refused?: boolean; problem?: string } {
+function useMap<T>(args: Record<string, unknown>, key: string, onSignedOut: () => void): { data?: T; refused?: boolean; problem?: string } {
   const [state, setState] = useState<{ data?: T; refused?: boolean; problem?: string; key?: string }>({});
   useEffect(() => {
     let current = true;
@@ -136,8 +130,6 @@ export function TypePage({ me, name, onSignedOut }: { me: Me; name: string; onSi
   const held = info?.withheld === true;
   const title = (
     <span className="o-title">
-      <Link href="/build/model" className="o-crumb">{t("Ontology")}</Link>
-      <span className="o-slash" aria-hidden="true">/</span>
       <span className={held ? "o-held-mark" : undefined}><TypeIcon me={me} type={name} size={24} /></span>
       <span>{typePlural(name)}</span>
     </span>
@@ -181,8 +173,9 @@ function TypeBody({ me, name, info, tab }: { me: Me; name: string; info: TypeMap
         <li><IconShield size={16} aria-hidden="true" />{needWords(info.needs)}</li>
         {sources.length ? <li><IconDatabase size={16} aria-hidden="true" />{sources.join(", ")}</li> : null}
       </ul>
-      <div className="mb-4">
+      <div className="connect-filter">
         <Segmented
+          views
           aria-label={t("Type details")}
           value={tab}
           onChange={(v) => replace(`${typePath(name)}${v === "properties" ? "" : `?tab=${v}`}`)}
@@ -200,6 +193,7 @@ function TypeBody({ me, name, info, tab }: { me: Me; name: string; info: TypeMap
         {tab === "access" ? <Access me={me} info={info} /> : null}
         {tab === "relations" ? <Relations me={me} name={name} info={info} withheld={withheld} /> : null}
       </div>
+      <PartSheet name={name} info={info} />
     </section>
   );
 }
@@ -229,7 +223,7 @@ function WithheldRows({ groups, kind, span }: { groups?: Withheld; kind: string;
 
 function Card({ title, count, label: named, children }: { title: string; count?: number; label?: string; children: ReactNode }) {
   return (
-    <section className="pv-card" aria-label={named ?? title}>
+    <section className="card" aria-label={named ?? title}>
       <h2>{title}{count !== undefined ? <span className="num">{formatNumber(count)}</span> : null}</h2>
       {children}
     </section>
@@ -241,7 +235,7 @@ function Card({ title, count, label: named, children }: { title: string; count?:
 function fromWords(from: From[], written: string[]): { text: string; how?: string; source: boolean } {
   const f = from[0];
   if (!f) {
-    const actions = and(written.map((a) => label(a.split(".").pop() ?? a)));
+    const actions = andList(written.map((a) => label(a.split(".").pop() ?? a)));
     return { text: written.length ? t("Written by {actions}", { actions }) : t("Computed"), source: false };
   }
   const how: string[] = [];
@@ -252,37 +246,45 @@ function fromWords(from: From[], written: string[]): { text: string; how?: strin
   return { text: `${f.source} · ${f.table}${f.column ? `.${f.column}` : ""}`, how: how.join("\n") || undefined, source: true };
 }
 
+/** A part's row, opening its sheet. The name is the button, so it's reached from the keyboard too. */
+function PartRow({ kind, name, title, children }: { kind: PartKind; name: string; title: string; children: ReactNode }) {
+  const open = useOpenPart();
+  const at = `${kind}:${name}`;
+  return (
+    <tr className="clickable" data-part={at} onClick={() => open(at)}>
+      <td data-said><button type="button" className="link quiet-link" onClick={(e) => { e.stopPropagation(); open(at); }}>{title}</button></td>
+      {children}
+      <td className="go"><IconChevronRight size={16} aria-hidden="true" /></td>
+    </tr>
+  );
+}
+
 function Properties({ me, info, withheld }: { me: Me; info: TypeMap; withheld: Record<string, Withheld> }) {
   const values = info.values ?? [];
   const links = info.links ?? [];
-  // A clearance only where a value needs more than its type: the rest read as the type does.
-  const raised = values.some((v) => v.needs);
   return (
     <>
       <Card title={t("Values")} count={values.length}>
         <table className="table data" aria-label={t("Values")}>
-          <thead><tr><th>{t("Value")}</th><th>{t("Meaning")}</th><th>{t("Type")}</th>{raised ? <th>{t("Clearance")}</th> : null}<th>{t("From")}</th></tr></thead>
+          <thead><tr><th>{t("Value")}</th><th>{t("Type")}</th><th className="hide-narrow">{t("From")}</th><th className="go" /></tr></thead>
           <tbody>
             {values.map((v) => {
               const from = fromWords(v.from, v.written_by);
               return (
-                <tr key={v.name} data-value={v.name}>
-                  <td data-said>{label(v.name, v.unit)}</td>
-                  <td className="wrap" data-said>{v.meaning}</td>
+                <PartRow key={v.name} kind="value" name={v.name} title={label(v.name, v.unit)}>
                   <td>{typeWords(v.type, v.values)}</td>
-                  {raised ? <td>{v.needs ? needWords(v.needs) : null}</td> : null}
-                  <td title={from.how} data-said>{from.source ? <span className="source">{from.text}</span> : <span className="muted">{from.text}</span>}</td>
-                </tr>
+                  <td className="hide-narrow" data-said>{from.source ? <span className="source">{from.text}</span> : <span className="muted">{from.text}</span>}</td>
+                </PartRow>
               );
             })}
-            <WithheldRows groups={withheld.values} kind="values" span={raised ? 5 : 4} />
+            <WithheldRows groups={withheld.values} kind="values" span={4} />
           </tbody>
         </table>
       </Card>
       {links.length || withheld.links ? (
         <Card title={t("Links")} count={links.length}>
           <table className="table data" aria-label={t("Links")}>
-            <thead><tr><th>{t("Link")}</th><th>{t("To")}</th><th>{t("Meaning")}</th><th className="go" /></tr></thead>
+            <thead><tr><th>{t("Link")}</th><th>{t("To")}</th><th className="go" /></tr></thead>
             <tbody>
               {links.map((l) => (
                 <tr key={l.name} className="clickable" data-link={l.name} onClick={() => navigate(typePath(l.to))}>
@@ -290,11 +292,10 @@ function Properties({ me, info, withheld }: { me: Me; info: TypeMap; withheld: R
                   <td>
                     <span className="o-to"><TypeIcon me={me} type={l.to} size={20} />{l.many ? t("Many {types}", { types: typePlural(l.to).toLowerCase() }) : t("One {type}", { type: typeLabel(l.to).toLowerCase() })}</span>
                   </td>
-                  <td className="wrap" data-said>{l.meaning}</td>
                   <td className="go"><IconChevronRight size={16} aria-hidden="true" /></td>
                 </tr>
               ))}
-              <WithheldRows groups={withheld.links} kind="links" span={4} />
+              <WithheldRows groups={withheld.links} kind="links" span={3} />
             </tbody>
           </table>
         </Card>
@@ -314,31 +315,101 @@ function approvalWords(approval: Approval): string {
   return one(approval.eyes ?? 0);
 }
 
+const overWords = (name: string, over: "set" | "record") => (over === "set" ? t("Across {types}", { types: typePlural(name).toLowerCase() }) : t("Per {type}", { type: typeLabel(name).toLowerCase() }));
+const kindWords = (r: { kind: string; severity?: string | null }) => (r.kind === "flag" ? (r.severity ? t("Signal · {severity}", { severity: r.severity }) : t("Signal")) : t("Check"));
+
+type PartKind = "value" | "measure" | "rule" | "action";
+
+/** Opens a part's sheet, or closes it, keeping the tab the page is on. */
+function useOpenPart(): (part?: string) => void {
+  const search = useSearch();
+  return (part) => {
+    const next = new URLSearchParams(search);
+    if (part) next.set("sheet", part);
+    else next.delete("sheet");
+    const said = next.toString();
+    replace(`${window.location.pathname}${said ? `?${said}` : ""}`);
+  };
+}
+
+/** Everything about the part the address names: what it means, and its facts a line each. */
+function PartSheet({ name, info }: { name: string; info: TypeMap }) {
+  const open = useOpenPart();
+  const [kind, part] = (useSearch().get("sheet") ?? "").split(":");
+  const fields = (paths: string[]) => capital(andList(paths.map((p) => label(p.replace(/^params\./, "").replace(/\./g, " ")).toLowerCase())));
+  const facts: [string, ReactNode][] = [];
+  let title = "";
+  let meaning = "";
+  let icon = <IconTag size={16} aria-hidden="true" />;
+  const value = kind === "value" ? info.values?.find((v) => v.name === part) : undefined;
+  const measure = kind === "measure" ? info.measures?.find((m) => m.name === part) : undefined;
+  const rule = kind === "rule" ? info.rules?.find((r) => r.name === part) : undefined;
+  const action = kind === "action" ? info.actions?.find((a) => a.name === part) : undefined;
+  if (value) {
+    title = label(value.name, value.unit);
+    meaning = value.meaning;
+    const from = fromWords(value.from, value.written_by);
+    const oneOf = Array.isArray(value.values) ? value.values : Object.keys(value.values ?? {});
+    facts.push([t("Type"), typeWords(value.type, value.values)]);
+    if (oneOf.length) facts.push([t("One of"), oneOf.map((o) => label(o)).join(", ")]);
+    facts.push([t("From"), from.source ? <span className="source">{from.text}</span> : from.text]);
+    if (from.how) facts.push([t("Read as"), <span className="source">{from.how}</span>]);
+    facts.push([t("Clearance"), needWords(value.needs ?? info.needs)]);
+  } else if (measure) {
+    title = label(measure.name, measure.unit);
+    meaning = measure.meaning;
+    icon = <IconMathFunction size={16} aria-hidden="true" />;
+    facts.push([t("Over"), overWords(name, measure.over)], [t("Clearance"), needWords(measure.needs ?? info.needs)]);
+  } else if (rule) {
+    title = label(rule.name);
+    meaning = rule.meaning;
+    icon = <IconFlag size={16} aria-hidden="true" />;
+    facts.push([t("Kind"), kindWords(rule)]);
+  } else if (action) {
+    title = label(action.name);
+    meaning = action.meaning;
+    icon = <IconBolt size={16} aria-hidden="true" />;
+    if (action.use_when) facts.push([t("When"), action.use_when]);
+    facts.push([t("Approval"), approvalWords(action.approval)], [t("Clearance"), needWords(action.runs_at)]);
+    for (const s of action.sends) facts.push([t("Sends to {system}", { system: label(s.system) }), <>{s.fields.length ? fields(s.fields) : "—"}{s.fields_withheld ? <span className="muted"> {t("+{n} withheld", { n: s.fields_withheld })}</span> : null}</>]);
+    if (action.afterwards.length) facts.push([t("Afterwards"), t("Sets {values}", { values: andList(action.afterwards.map((p) => label(p).toLowerCase())) })]);
+    facts.push([t("Undo"), action.undo ? label(action.undo) : t("Not reversible")]);
+  } else {
+    return null;
+  }
+  return (
+    <SideSheet key={`${kind}:${part}`} mark={<span className="glyph brand">{icon}</span>} label={title} onClose={() => open()}>
+      <h2 className="h2 connect-title" data-said>{title}</h2>
+      {meaning ? <p className="soft small mt-1" data-said>{meaning}</p> : null}
+      <dl className="pairs setup-pairs" data-said>
+        {facts.map(([what, said]) => (
+          <Fragment key={what}><dt>{what}</dt><dd>{said}</dd></Fragment>
+        ))}
+      </dl>
+    </SideSheet>
+  );
+}
+
 function Logic({ name, info, withheld }: { name: string; info: TypeMap; withheld: Record<string, Withheld> }) {
   const measures = info.measures ?? [];
   const rules = info.rules ?? [];
   const actions = info.actions ?? [];
-  const raisedMeasures = measures.some((m) => m.needs);
-  const fields = (paths: string[]) => capital(and(paths.map((p) => label(p.replace(/^params\./, "").replace(/\./g, " ")).toLowerCase())));
   if (!measures.length && !rules.length && !actions.length && !withheld.measures && !withheld.rules && !withheld.actions) {
-    return <p className="pv-quiet">{t("No measures, rules or actions.")}</p>;
+    return <EmptyState>{t("No measures, rules or actions.")}</EmptyState>;
   }
   return (
     <>
       {measures.length || withheld.measures ? (
         <Card title={t("Measures")} count={measures.length}>
           <table className="table data" aria-label={t("Measures")}>
-            <thead><tr><th>{t("Measure")}</th><th>{t("Meaning")}</th><th>{t("Over")}</th>{raisedMeasures ? <th>{t("Clearance")}</th> : null}</tr></thead>
+            <thead><tr><th>{t("Measure")}</th><th>{t("Over")}</th><th className="go" /></tr></thead>
             <tbody>
               {measures.map((m) => (
-                <tr key={m.name} data-measure={m.name}>
-                  <td data-said>{label(m.name, m.unit)}</td>
-                  <td className="wrap" data-said>{m.meaning}</td>
-                  <td>{m.over === "set" ? t("Across {types}", { types: typePlural(name).toLowerCase() }) : t("Per {type}", { type: typeLabel(name).toLowerCase() })}</td>
-                  {raisedMeasures ? <td>{m.needs ? needWords(m.needs) : null}</td> : null}
-                </tr>
+                <PartRow key={m.name} kind="measure" name={m.name} title={label(m.name, m.unit)}>
+                  <td>{overWords(name, m.over)}</td>
+                </PartRow>
               ))}
-              <WithheldRows groups={withheld.measures} kind="measures" span={raisedMeasures ? 4 : 3} />
+              <WithheldRows groups={withheld.measures} kind="measures" span={3} />
             </tbody>
           </table>
         </Card>
@@ -346,14 +417,12 @@ function Logic({ name, info, withheld }: { name: string; info: TypeMap; withheld
       {rules.length || withheld.rules ? (
         <Card title={t("Rules")} count={rules.length}>
           <table className="table data" aria-label={t("Rules")}>
-            <thead><tr><th>{t("Rule")}</th><th>{t("Kind")}</th><th>{t("Meaning")}</th></tr></thead>
+            <thead><tr><th>{t("Rule")}</th><th>{t("Kind")}</th><th className="go" /></tr></thead>
             <tbody>
               {rules.map((r) => (
-                <tr key={r.name} data-rule={r.name}>
-                  <td data-said>{label(r.name)}</td>
-                  <td><span className="kind">{r.kind === "flag" ? (r.severity ? t("Signal · {severity}", { severity: r.severity }) : t("Signal")) : t("Check")}</span></td>
-                  <td className="wrap" data-said>{r.meaning}</td>
-                </tr>
+                <PartRow key={r.name} kind="rule" name={r.name} title={label(r.name)}>
+                  <td>{kindWords(r)}</td>
+                </PartRow>
               ))}
               <WithheldRows groups={withheld.rules} kind="rules" span={3} />
             </tbody>
@@ -362,36 +431,17 @@ function Logic({ name, info, withheld }: { name: string; info: TypeMap; withheld
       ) : null}
       {actions.length || withheld.actions ? (
         <Card title={t("Actions")} count={actions.length}>
-          {actions.map((a) => {
-            const facts: [string, ReactNode][] = [];
-            if (a.use_when) facts.push([t("When"), a.use_when]);
-            facts.push([t("Approval"), approvalWords(a.approval)]);
-            for (const s of a.sends) facts.push([t("Sends to {system}", { system: label(s.system) }), <>{s.fields.length ? fields(s.fields) : "—"}{s.fields_withheld ? <span className="muted"> {t("+{n} withheld", { n: s.fields_withheld })}</span> : null}</>]);
-            if (a.afterwards.length) facts.push([t("Afterwards"), t("Sets {values}", { values: and(a.afterwards.map((p) => label(p).toLowerCase())) })]);
-            return (
-              <div className="o-action" key={a.name} data-action={a.name}>
-                <div className="o-action-top">
-                  <b data-said>{label(a.name)}</b>
-                  <span className="o-tags">
-                    <span className="kind">{t("Runs at {needs}", { needs: needWords(a.runs_at) })}</span>
-                    <span className="kind">{a.undo ? t("Undone by {action}", { action: label(a.undo) }) : t("Not reversible")}</span>
-                  </span>
-                </div>
-                <p data-said>{a.meaning}</p>
-                <div className="o-facts-grid" style={{ ["--facts" as string]: Math.min(facts.length, 4) }}>
-                  {facts.map(([what, said]) => (
-                    <div className="o-fact" key={what} data-said><span>{what}</span>{said}</div>
-                  ))}
-                </div>
-              </div>
-            );
-          })}
-          {(withheld.actions ?? []).map((g, i) => (
-            <div className="o-held-line" key={`w${i}`} data-withheld="">
-              <IconLock size={14} aria-hidden="true" />
-              {t("{parts} withheld · requires {needs}", { parts: plural(g.count, t("action"), t("actions")), needs: needWords(g.needs) })}
-            </div>
-          ))}
+          <table className="table data" aria-label={t("Actions")}>
+            <thead><tr><th>{t("Action")}</th><th>{t("Approval")}</th><th className="go" /></tr></thead>
+            <tbody>
+              {actions.map((a) => (
+                <PartRow key={a.name} kind="action" name={a.name} title={label(a.name)}>
+                  <td className="wrap" data-said>{approvalWords(a.approval)}</td>
+                </PartRow>
+              ))}
+              <WithheldRows groups={withheld.actions} kind="actions" span={3} />
+            </tbody>
+          </table>
         </Card>
       ) : null}
     </>
@@ -410,7 +460,7 @@ function Access({ me, info }: { me: Me; info: TypeMap }) {
     <>
       {matrix ? (
         <Card title={t("Who sees what")} label={t("Access matrix")}>
-          <div className="o-scroll">
+          <div className="scroll-x">
             <table className="table data o-matrix" aria-label={t("Access matrix")}>
               <thead>
                 <tr>
@@ -418,7 +468,7 @@ function Access({ me, info }: { me: Me; info: TypeMap }) {
                   {matrix.columns.map((c, i) => (
                     <th key={i}>
                       <b data-said>
-                        {c.parts.length ? capital(and(shortList(c.parts.map((p) => label(p.name).toLowerCase())))) : null}
+                        {c.parts.length ? capital(andList(shortList(c.parts.map((p) => label(p.name).toLowerCase())))) : null}
                         {c.withheld ? `${c.parts.length ? ", " : ""}${t("+{n} withheld", { n: c.withheld })}` : null}
                       </b>
                       <em>{needWords(c.needs)}</em>
@@ -493,9 +543,9 @@ function Relations({ me, name, info, withheld }: { me: Me; name: string; info: T
   const held = (withheld.links ?? []).reduce((n, g) => n + g.count, 0);
   return (
     <>
-      {graph.nodes.length > 1 ? <TypeGraph me={me} nodes={graph.nodes} edges={graph.edges} focus={name} height={360} label={t("Relations")} /> : <p className="pv-quiet">{t("No links.")}</p>}
+      {graph.nodes.length > 1 ? <TypeGraph me={me} nodes={graph.nodes} edges={graph.edges} focus={name} height={360} label={t("Relations")} /> : <EmptyState>{t("No links.")}</EmptyState>}
       {held ? (
-        <div className="pv-card">
+        <div className="card">
           {(withheld.links ?? []).map((g, i) => (
             <div className="o-held-line" key={i} data-withheld="">
               <IconLock size={14} aria-hidden="true" />

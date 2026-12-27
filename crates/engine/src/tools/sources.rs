@@ -228,9 +228,12 @@ impl Engine<'_> {
         let live: Vec<String> = self.compiled.bindings.iter().flat_map(|b| b.sources.keys().cloned()).collect();
         let mut out = Vec::new();
         for r in self.rows(
-            "SELECT name, state, seed->'added_sources' FROM sepia.onboardings
-             WHERE state NOT IN ('published', 'abandoned') AND jsonb_typeof(seed->'added_sources') = 'array' AND jsonb_array_length(seed->'added_sources') > 0
-             ORDER BY started_at DESC",
+            // What a change adds, the first model's own sources, and what joined a change and isn't in it yet.
+            "SELECT name, state, added FROM (
+                 SELECT name, state, started_at, CASE WHEN seed IS NULL THEN sources ELSE COALESCE(seed->'added_sources', '[]') END
+                     || COALESCE((SELECT jsonb_agg(s) FROM jsonb_array_elements(joined) j, jsonb_array_elements(j->'sources') s WHERE j->>'state' = 'waiting'), '[]') AS added
+                 FROM sepia.onboardings WHERE state NOT IN ('published', 'abandoned')
+             ) open WHERE jsonb_array_length(added) > 0 ORDER BY started_at DESC",
             &[],
         )? {
             let (change, state, added): (String, String, Value) = (r.get(0), r.get(1), r.get(2));

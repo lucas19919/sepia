@@ -15,16 +15,18 @@ export default defineConfig({
     ? { launchOptions: { executablePath: process.env.E2E_BROWSER_PATH }, headless: true }
     : { channel: process.env.E2E_BROWSER ?? "msedge", headless: true },
   projects: [
-    // Full suite on unseen; apps and providers run after, because a pack publishes a new model version and a provider changes the workspace's model.
+    // Full suite on unseen; apps, proposal and providers run after, because the first two publish new model versions and a provider changes the workspace's model.
     {
       name: "unseen",
-      testIgnore: ["**/apps.e2e.ts", "**/providers.e2e.ts", "**/quote.e2e.ts", "**/erasure.e2e.ts"],
+      testIgnore: ["**/apps.e2e.ts", "**/providers.e2e.ts", "**/quote.e2e.ts", "**/erasure.e2e.ts", "**/proposal.e2e.ts"],
       teardown: "unseen apps",
       use: { baseURL: process.env.E2E_UNSEEN ?? "http://127.0.0.1:8791" },
     },
     {
       name: "unseen apps",
-      testMatch: ["**/apps.e2e.ts", "**/providers.e2e.ts"],
+      testMatch: ["**/apps.e2e.ts", "**/proposal.e2e.ts", "**/providers.e2e.ts"],
+      // One at a time, since proposal and providers both change which model does what.
+      workers: 1,
       use: { baseURL: process.env.E2E_UNSEEN ?? "http://127.0.0.1:8791" },
     },
     // Domainless check + maritime's cross-type sanctions matches.
@@ -33,11 +35,11 @@ export default defineConfig({
       testMatch: ["**/core.e2e.ts", "**/explore.e2e.ts", "**/decisions.e2e.ts"],
       use: { baseURL: process.env.E2E_MARITIME ?? "http://127.0.0.1:8792" },
     },
-    // Record actions walk + multi-step link following.
+    // Record actions walk + multi-step link following + alike records acted on together, which only this sample has.
     {
       name: "adventureworks",
       metadata: { walk: "actions" },
-      testMatch: ["**/system.e2e.ts", "**/explore.e2e.ts", "**/quote.e2e.ts", "**/passages.e2e.ts", "**/facts.e2e.ts"],
+      testMatch: ["**/system.e2e.ts", "**/explore.e2e.ts", "**/quote.e2e.ts", "**/passages.e2e.ts", "**/facts.e2e.ts", "**/decisions.e2e.ts"],
       use: { baseURL: process.env.E2E_ADVENTUREWORKS ?? "http://127.0.0.1:8793" },
     },
     // Merged customer provenance + duplicate review & undo + erasing a customer, the sample that marks what's personal.

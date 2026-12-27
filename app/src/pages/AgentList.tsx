@@ -10,7 +10,7 @@ import { t } from "../i18n";
 import { Button } from "../ui";
 import { BuildShell } from "../components/BuildTabs";
 import { type Agent, triggerWords } from "./AgentShared";
-import { NewAgentDialog } from "./AgentNew";
+import { NewAgentSheet } from "./AgentNew";
 
 /** Jobs the model itself suggests: a flag rule that names actions to take, which no agent handles yet. */
 function suggestions(me: Me, taken: string[]): { key: string; type: TypeInfo; rule: string; meaning: string; actions: TypeInfo["actions"] }[] {
@@ -41,7 +41,7 @@ export function AgentList({
   );
   const all = listed.data?.agents ?? [];
   const suggested = listed.data ? suggestions(me, all.flatMap((a) => ("flags" in (a.trigger ?? { flags: a.handles }) ? a.handles : []))) : [];
-  const closeModal = () => {
+  const closeSheet = () => {
     setCreating({ open: false });
     if (initialCreate) navigate("/build/agents");
   };
@@ -84,7 +84,7 @@ export function AgentList({
               {a.enabled ? <span className="bento-on">{t("Active")}</span> : <span className="setup-flag"><span className="meta">{t("Paused")}</span></span>}
               <span className="setup-tile-text">
                 <span className="bento-name">{a.id}</span>
-                <span className="setup-tile-state">{t("{n} resolved", { n: a.week?.dealt_with ?? 0 })} · {triggerWords(a)}</span>
+                <span className="meta truncate">{t("{n} resolved", { n: a.week?.dealt_with ?? 0 })} · {triggerWords(a)}</span>
               </span>
             </Link>
           ))}
@@ -100,26 +100,25 @@ export function AgentList({
               </span>
               <span className="setup-tile-text">
                 <span className="bento-name">{label(s.rule)}</span>
-                <span className="setup-tile-state">{typePlural(s.type.name)} · {s.actions.map((a) => label(a.name)).join(", ")}</span>
+                <span className="meta truncate">{typePlural(s.type.name)} · {s.actions.map((a) => label(a.name)).join(", ")}</span>
               </span>
             </button>
           ))}
         </div>
       ) : null}
-      <NewAgentDialog
+      {creating.open ? <NewAgentSheet
         key={creating.suggest ?? "blank"}
-        open={creating.open}
         me={me}
         suggest={creating.suggest}
         initialHandles={creating.handles}
-        onClose={closeModal}
+        onClose={closeSheet}
         onCreated={(newId) => {
           setCreating({ open: false });
           listed.reload();
           navigate(`/build/agents/${encodeURIComponent(newId)}`);
         }}
         onSignedOut={onSignedOut}
-      />
+      /> : null}
     </BuildShell>
   );
 }

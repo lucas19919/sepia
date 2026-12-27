@@ -48,7 +48,7 @@ function Steps({ agent, session, calls }: { agent: string; session: number; call
   return (
     <div className="steps">
       {answer?.written_as ? (
-        <div className="agent-answer">
+        <div className="card agent-answer">
           <Cited answer={answer} />
           <Sources facts={answer.facts} />
         </div>
@@ -71,7 +71,7 @@ function Steps({ agent, session, calls }: { agent: string; session: number; call
                     <Link href={asOfPath(readObject(step)!, step.at)} data-saw={readObject(step)}>{t("Record as of {when}", { when: formatStamp(step.at!) })}</Link>
                   </p>
                 ) : null}
-                <pre className="step-result" data-said>{JSON.stringify(step.result, null, 2)}</pre>
+                <pre className="card step-result" data-said>{JSON.stringify(step.result, null, 2)}</pre>
               </details>
             </li>
           );
@@ -108,7 +108,7 @@ export function Timeline({ agent }: { agent: Full }) {
                   {m.session.rule ? label(m.session.rule) : m.session.reason === "goal" ? t("Scan") : m.session.reason === "check_again" ? t("Follow-up") : t("Action")}
                   {m.session.object ? <> · <RecordLink object={m.session.object} /></> : null}
                 </span>
-                <span className={`badge${m.session.state === "gave_up" || m.session.state === "failed" ? " decision-badge" : ""}`}>{STATES[m.session.state] ? t(STATES[m.session.state]) : label(m.session.state)}</span>
+                <span className={`tag${m.session.state === "gave_up" || m.session.state === "failed" ? " decide" : ""}`}>{STATES[m.session.state] ? t(STATES[m.session.state]) : label(m.session.state)}</span>
                 <span className="quiet t-s push nowrap">{plural(m.session.tool_calls, t("step"), t("steps"))} · {ago(m.at)}</span>
               </button>
               <div className="soft t-s timeline-said">
@@ -120,7 +120,7 @@ export function Timeline({ agent }: { agent: Full }) {
             <div className="timeline-body">
               <div className="timeline-head static">
                 <span className="small">{label(m.run.action)}{m.run.object ? <> · <RecordLink object={m.run.object} /></> : null}</span>
-                <span className="badge">{ACTION_STATES[m.run.state] ? t(ACTION_STATES[m.run.state]) : label(m.run.state)}</span>
+                <span className="tag">{ACTION_STATES[m.run.state] ? t(ACTION_STATES[m.run.state]) : label(m.run.state)}</span>
                 <span className="quiet t-s push nowrap">{ago(m.at)}</span>
               </div>
               {m.run.state === "stopped" && m.run.stopped_by ? (

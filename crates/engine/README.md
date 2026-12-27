@@ -138,7 +138,7 @@ a person's own:
 
 | Tool | What it does |
 |---|---|
-| `decisions(kind?, limit?)` | The decisions queue: every choice waiting on this person, ordered by what's at stake and when it's due, with how many of each kind. See [The decisions queue](#the-decisions-queue) |
+| `decisions(kind?, limit?, groups?, group?, choice?)` | The decisions queue: every choice waiting on this person, ordered by what's at stake and when it's due, with how many of each kind; or by what to do, with one group in full. See [The decisions queue](#the-decisions-queue) |
 | `decision(id)` | The decision view: everything needed to decide one proposal or outcome. See [The decision view](#the-decision-view) |
 | `decide(id, decision, note?)` | Approves or declines a proposal |
 | `batches(key?)` | Alike proposals waiting on this person, to decide together. See [Batches](#batches) |
@@ -168,6 +168,7 @@ a person's own:
 | `make_from_file(id, params?)` | Accepts a file: runs its type's create action once with what was read and what the person changed, and puts the file on the record. Only a person, from Sepia's own screens |
 | `send_files(ids)`, `remove_file(id)` | Sends the person's own read files to Decisions as one card; takes one off their list, with its document |
 | `filings()`, `set_filing(folder?, types?)`, `retry_filing(id)` | Filing, on Build's Systems, for whoever may manage: the folder pattern documents are filed under (`{title}`, `{type}` and `{id}` of their record, set per type with `types`, empty for nowhere), what's waiting or failed with why, and trying a failed one again. The outbox worker files each through the connected store's `upload`, which never replaces a file, after 1, 5, 15 and 60 minutes on a failure, and then gives up as `failed` |
+| `counts()` | Every count Explore shows, in one read (`src/tools/explore.rs`): how many records of each type the reader may read, Sepia's own types among them, and on how many each flag rule's signal is open, from the signals Sepia keeps, under the same conditions as `flags` |
 | `what_changed(visit?)` | What changed since this person was last on Home: signals opened, choices others and agents made, and, if data is their job, what the syncs found. See [What changed since last time](#what-changed-since-last-time) |
 
 ## Sepia's own things
@@ -246,7 +247,7 @@ on or names (`src/facts.rs`, `crates/worker/src/facts.rs`, migration 73), and co
 - **`document_says(document, object?)`** is what one document says, or what it says of one record. A record's
   `values` carry `document_says` where one says otherwise.
 - **`fact(id)`** is one of them beside what the record holds, with the page it's on.
-- **`decide_facts(ids, decision)`** uses the document's value, keeps the record's, or says the document isn't about this record. Only
+- **`decide_facts(ids, decision, keep)`** uses the document's value, keeps the record's, or says the document isn't about this record. Only
   a person decides, never a model. Using one runs the model's own action that sets the property, so its checks, its
   approvals and its writeback apply, and the value keeps its source. Where no action sets it, it's changed in its own
   system.
@@ -357,6 +358,24 @@ way, and only from what the model declares:
 The order is one rule for every model: what's late first, then the more severe signal, then the bigger amount,
 ranked within its own currency, since two currencies can't be compared, then what's due sooner, then what's waited
 longest. `kind` narrows the list, and the counts stay those of the whole queue. `limit: 0` gives only the counts.
+
+The screen reads the queue by what to do (`src/queue/groups.rs`), so 247 late order lines are one row, "Ask supplier
+for date". `groups: true` gives `groups`, in the order to approve, to do and to check, each with how many it holds, the
+amounts by currency, its signals with the most severe first, and who it's from when that's one person or agent:
+
+| Group | What's in it |
+|---|---|
+| `approve/Type.action` | Proposals to run one action on one type |
+| `do/Type.action` | Records with a signal that suggests the action, if the reader may run it. A record counts once, however many signals it has |
+| `signal/Type.rule` | Records with a signal that suggests nothing the reader can do |
+| `do/tasks` | What people raised or opened by hand |
+| `approve/<kind>`, `check/<kind>` | Every other kind |
+
+`group: KEY` gives one in full: its `choices`, or for records, each with its signals and work, and the `columns` that
+tell them apart, up to four the reader may read: a linked record's name in the action's `context`, what the commonest
+signal's `when` names, the context and key properties, and last the signal's `value`. `choice: KEY` says which group a
+choice is `in_group`, and null for one that isn't waiting on the reader, hidden or not. Groups are made from the queue
+the reader already has, so none counts or names a record they can't read.
 
 ## The decision view
 
@@ -486,10 +505,13 @@ what's being drafted or waits for review, with how it started, who started it, a
 review are reviewed, and the published versions from `sepia.model_releases`, newest first, saying which is live.
 `change` with `name` gives one: its title, the words it was described in, how it started, where it has got to, what
 Sepia drafted, each part with its plain diff (`lines`, each `+`, `-` or `~`, with where a new value comes from, and a
-new field's `field`: its name in words, its kind and how many values a choice has), the part as written in the draft and
+new field's `field`: its name in words, its kind and how many values a choice has, and a new link's, rule's or
+worked-out value's `member`), the part as written in the draft and
 live, its review, whether bringing it back in a rollback widens who sees it, and what the trial loaded of it; the change
 on the map; its history; whether it's published, live, and whether the store has followed; whether it was rolled back;
-and whether it can be rolled back, to which version.
+and whether it can be rolled back, to which version. The map is every type the reader may read, or in a model of more
+than 40 types those the change touches and what they link to. `joined` is what people added to it after it started:
+the sources, who and when, `open` until it's drafted, and their words only for a reader cleared for what that person was.
 
 `touches` is what the change touches (in `src/tools/changes/impact.rs`), from the parts the reader may
 read, and null until it's drafted, compiles and changes something the reader may read. `measures`, `rules` and `actions`
@@ -1136,6 +1158,11 @@ session, at the capped clearance, before the question. The model gets only what 
 own, and a list's definition only if it's built from the model's names alone. What the session can't read isn't sent
 at all, and the answer says `on_screen_withheld`.
 
+A person may pick the model for a question: `POST /api/copilot` takes `model`, one of those `GET /api/copilot/models`
+gives. Those are the models that answer, without a fine-tuned one that learned from more than the person may read. The
+session is capped at what the picked one may receive. A follow-up may go to another model only if that one may receive
+everything the conversation read, and starts again otherwise.
+
 **Search from anywhere.** `find`, with `text`, is a screen-only tool behind Ctrl+K. It asks each of its sources in turn
 (records by exact values and words, the person's boards by the title they're shown, and the actions they may run) in one
 guarded, audited call, and counts nothing it leaves out. A new kind is one more source in `src/tools/find.rs`.
@@ -1282,7 +1309,10 @@ are, and only the person it works for can change it. Each flag it handles must b
 `/api/manager/` is the manager: `ontology` and `pipeline` are its two views, `quarantine/TYPE` gives one type's failed
 rows raw, `sync` runs a sync, and `onboardings` starts and steps through onboarding. Posting `{"fix": {"run": N}}` or
 `{"fix": {"type": "Order"}}` to `onboardings` starts a draft from the live model to fix a sync that stopped or a type's rows
-in quarantine, and `{"grow": "...", "sources": [...]}` starts one for a new goal, with any sources it brings in, and
+in quarantine, and `{"grow": "...", "sources": [...]}` starts one for a new goal, with any sources it brings in, or adds
+both to the change already open for what people ask (`joined: true`), which reads and drafts them in turn; its step
+`leave_out` takes out what isn't drafted yet, and `again` reads and drafts it again. A person who may read none of the
+open change starts one of their own.
 `sources/check` checks a source (see Sources). Each gets
 a name like `fix_3`, and its profile starts at once, because its sources are known. A sync the manager starts is kept as
 its run, and one from the command line keeps itself. It starts `sepia-worker` from beside
@@ -1399,6 +1429,8 @@ cargo test -p sepia-engine --test all questions:: -- --ignored --nocapture  # Th
 py -3 tests/agent/run.py claude                         # Outside agents, with an account that has credit
 cargo run --release -p sepia-engine --example raise_benchmark
 cargo run --release -p sepia-http --example governed_benchmark -- million
+py -3 scripts/messy_nas.py OUT                          # Makes a small firm's messy file server, with what each file holds
+py -3 scripts/read_nas.py OUT                           # Reads it as Sepia does, and scores what it got: about ten minutes
 ```
 
 Every suite is a module of one test binary, `tests/all.rs`, so the crate's tests link once, and each runs as

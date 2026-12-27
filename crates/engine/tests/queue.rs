@@ -25,14 +25,15 @@ object_types:
       days_late: { type: integer, required: true, meaning: "Days past due." }
       secret: { type: boolean, required: true, meaning: "Nobody below confidential may know of it." }
       note: { type: string, meaning: "A note." }
+      cost: { type: money, meaning: "What it cost us." }
     rules:
-      late: { kind: flag, when: "days_late > 0", severity: medium, meaning: "A problem: it's late." }
-      very_late: { kind: flag, when: "days_late > 30", severity: high, meaning: "A problem: it's very late." }
+      late: { kind: flag, when: "days_late > 0", severity: medium, suggests: [remind], meaning: "A problem: it's late." }
+      very_late: { kind: flag, when: "days_late > 30", severity: high, suggests: [remind], meaning: "A problem: it's very late." }
     actions:
       remind:
         meaning: "Send a reminder."
         use_when: "It's late."
-        context: [days_late]
+        context: [days_late, cost]
         effects:
           - set: { note: "'Reminded.'" }
         undo: irreversible
@@ -59,6 +60,8 @@ object_types:
       raise:
         - when: "secret"
           to: confidential
+      properties:
+        cost: { level: confidential }
       actions:
         remind: { run: { level: internal }, eyes: 2 }
         write_off: { run: { level: internal }, eyes: 2 }
@@ -425,10 +428,7 @@ fn a_boards_queue_is_the_viewers_own_and_shows_nothing_above_them() {
 #[test]
 fn whats_at_stake_is_only_what_the_reader_may_read() {
     // A model where the amount is confidential: the same rows, read by Dana, have no amount to order by.
-    let hidden_amount = MODEL.replace(
-        "      read: { level: internal }\n      raise:",
-        "      read: { level: internal }\n      properties:\n        amount: { level: confidential }\n      raise:",
-    );
+    let hidden_amount = MODEL.replace("        cost: { level: confidential }\n", "        cost: { level: confidential }\n        amount: { level: confidential }\n");
     assert_ne!(hidden_amount, MODEL);
     let f = Fixture::with(&hidden_amount);
     let mut e2 = f.engine();
@@ -439,37 +439,105 @@ fn whats_at_stake_is_only_what_the_reader_may_read() {
         assert!(choice["stake"].get("amount").is_none(), "{choice}");
     }
     names_nothing_of(&reply, &["9000", "500.0", "\"500\""]);
+    let opened = e2.call(&dana, "decisions", &json!({ "group": "do/Invoice.remind" }));
+    assert_eq!(opened["columns"], json!(["days_late"]), "nor a column for it: {opened}");
     let rosa = p.rosa;
     let theirs = e2.call(&rosa, "decisions", &json!({}));
     assert!(theirs["choices"][0]["stake"]["amount"].is_object(), "{theirs}");
 }
 
-/// The same signal on three or more records that nobody has picked up folds into one choice, made only from what the
-/// reader may read: its count, amounts and largest records leave out a record above them, and the counts stay those of
-/// every choice.
+fn group<'a>(reply: &'a Value, key: &str) -> &'a Value {
+    reply["groups"].as_array().unwrap().iter().find(|g| g["key"] == key).unwrap_or_else(|| panic!("no {key}: {reply}"))
+}
+
+fn group_keys(reply: &Value) -> Vec<&str> {
+    reply["groups"].as_array().unwrap().iter().map(|g| g["key"].as_str().unwrap()).collect()
+}
+
+/// By what to do: records whose signals suggest the same action are one group, each counted once however many signals
+/// it has, and made only from what the reader may read. A record above them is in no count, amount or list, and a
+/// group they can see nothing in reads the same as one that was never there.
 #[test]
-fn the_same_signal_on_many_records_folds_into_one_choice_counting_only_what_the_reader_may_read() {
+fn the_queue_by_what_to_do_counts_each_record_once_and_only_what_the_reader_may_read() {
     let f = Fixture::new();
     let mut e = f.engine();
     let p = people(&f, &mut e);
-    let late = |reply: &Value| reply["choices"].as_array().unwrap().iter().find(|c| c["group"]["rule"] == "late").cloned().unwrap_or_else(|| panic!("nothing folded: {reply}"));
-    let alike = |reply: &Value| reply["choices"].as_array().unwrap().iter().filter(|c| c["kind"] == "handle" && c["rule"] == "late" && c["owner"].is_null() && c["group"].is_null()).count();
+    let dana = queue(&mut e, &p.dana, json!({ "groups": true }));
+    assert_eq!(group_keys(&dana), ["do/Invoice.remind"], "{dana}");
+    let remind = group(&dana, "do/Invoice.remind");
+    assert_eq!(remind["count"], 3, "I1, I2 and I4, though I2 has two signals: {remind}");
+    assert_eq!(remind["amounts"], json!({ "EUR": 9500.0, "CHF": 300.0 }), "{remind}");
+    assert_eq!(remind["rules"], json!([{ "rule": "very_late", "severity": "high", "count": 1 }, { "rule": "late", "severity": "medium", "count": 3 }]), "{remind}");
+    names_nothing_of(&dana, &["I3", "I-3", "70000", "Payslip", "disputed"]);
+    // The counts of each kind stay those of every choice.
+    assert_eq!(dana["kinds"], queue(&mut e, &p.dana, json!({}))["kinds"], "{dana}");
 
-    let plain = queue(&mut e, &p.dana, json!({}));
-    let dana = queue(&mut e, &p.dana, json!({ "fold": true }));
-    assert_eq!(dana["kinds"], plain["kinds"], "{dana}");
-    assert_eq!(dana["total"], plain["total"], "{dana}");
-    let group = late(&dana);
-    assert_eq!(group["group"]["count"], alike(&plain), "{plain}");
-    assert_eq!(group["opens"]["set"], json!({ "type": "Invoice", "flagged": "late" }));
-    assert_eq!(alike(&dana), 0, "the folded ones aren't listed again: {dana}");
-    names_nothing_of(&dana, &["I3", "I-3"]);
-    assert!(group["group"]["amounts"]["EUR"].as_f64().is_some_and(|a| a < 70000.0), "{group}");
-    assert_eq!(group["group"]["largest"][0]["record"], "I-2", "the largest are named through the guard: {group}");
+    let open = queue(&mut e, &p.dana, json!({ "group": "do/Invoice.remind" }));
+    let objects: Vec<&str> = open["records"].as_array().unwrap().iter().map(|r| r["object"].as_str().unwrap()).collect();
+    assert_eq!(objects[0], "Invoice/I2", "the most severe is first: {open}");
+    assert_eq!(objects.len(), 3, "{open}");
+    assert_eq!(open["records"][0]["rules"].as_array().unwrap().len(), 2, "{open}");
+    names_nothing_of(&open, &["I3", "I-3", "70000", "cost"]);
+    assert_eq!(open["columns"], json!(["days_late", "amount"]), "what the signal looks at, then what the type shows first: {open}");
+    let more = queue(&mut e, &p.rosa, json!({ "group": "do/Invoice.remind" }));
+    assert_eq!(more["columns"], json!(["days_late", "amount", "cost"]), "and what the action reads, for whoever may read it: {more}");
 
-    let rosa_plain = queue(&mut e, &p.rosa, json!({}));
-    let rosa = late(&queue(&mut e, &p.rosa, json!({ "fold": true })));
-    assert_eq!(rosa["group"]["count"], alike(&rosa_plain), "{rosa}");
-    assert_eq!(rosa["group"]["count"].as_u64(), group["group"]["count"].as_u64().map(|n| n + 1), "{rosa}");
-    assert_eq!(rosa["group"]["largest"][0]["object"], "Invoice/I3", "{rosa}");
+    // A link that names one choice finds its group, and says the same of a hidden choice as of one that isn't there.
+    let all = queue(&mut e, &p.rosa, json!({}));
+    let on = |object: &str| all["choices"].as_array().unwrap().iter().find(|c| c["object"] == object).unwrap()["key"].clone();
+    assert_eq!(queue(&mut e, &p.dana, json!({ "choice": on("Invoice/I4") })), json!({ "in_group": "do/Invoice.remind" }));
+    assert_eq!(queue(&mut e, &p.dana, json!({ "choice": on("Payslip/P1") })), json!({ "in_group": null }));
+    assert_eq!(queue(&mut e, &p.dana, json!({ "choice": "work:99999" })), json!({ "in_group": null }));
+
+    let hidden = queue(&mut e, &p.dana, json!({ "group": "signal/Payslip.disputed" }));
+    let never = queue(&mut e, &p.dana, json!({ "group": "signal/Payslip.no_such_rule" }));
+    assert!(hidden["group"].is_null(), "{hidden}");
+    assert_eq!(hidden, never, "a group they can't see reads the same as one that isn't there");
+
+    let rosa = queue(&mut e, &p.rosa, json!({ "groups": true }));
+    assert_eq!(group(&rosa, "do/Invoice.remind")["count"], 4, "{rosa}");
+    assert_eq!(group(&rosa, "do/Invoice.remind")["amounts"]["EUR"], 79500.0, "{rosa}");
+    let disputed = group(&rosa, "signal/Payslip.disputed");
+    assert_eq!(disputed["one"]["record"], "Ida, October", "a group of one names it: {disputed}");
+}
+
+/// A proposal waiting moves its record from what's to do to what's to approve, and what someone raised by hand is a task.
+#[test]
+fn proposals_and_tasks_are_groups_of_their_own() {
+    let f = Fixture::new();
+    let mut e = f.engine();
+    let p = people(&f, &mut e);
+    propose(&mut e, &p.agent, "Invoice/I2", "remind", json!({}));
+    propose(&mut e, &p.agent, "Invoice/I1", "write_off", json!({ "amount": { "amount": 40, "currency": "EUR" } }));
+    // What a person opens by hand is theirs, so it's Dana's own that waits on her.
+    assert!(e.call(&p.dana, "open_work", &json!({ "object": "Invoice/I5", "title": "Call them" })).get("error").is_none());
+
+    let dana = queue(&mut e, &p.dana, json!({ "groups": true }));
+    assert_eq!(group_keys(&dana), ["approve/Invoice.remind", "approve/Invoice.write_off", "do/Invoice.remind", "do/tasks"], "to approve comes first: {dana}");
+    let remind = group(&dana, "approve/Invoice.remind");
+    assert_eq!(remind["from"]["name"], "chaser", "{remind}");
+    assert_eq!(remind["one"]["record"], "I-2", "{remind}");
+    assert_eq!(group(&dana, "do/Invoice.remind")["count"], 1, "only I4 is left to do: {dana}");
+    assert_eq!(group(&dana, "do/tasks")["one"]["title"], "Call them", "{dana}");
+
+    let open = queue(&mut e, &p.dana, json!({ "group": "approve/Invoice.write_off" }));
+    assert_eq!(open["choices"][0]["params"]["amount"]["amount"], 40, "{open}");
+    // Whoever proposed it can't approve it, so it's in no group of theirs, which only people have anyway.
+    let sam = queue(&mut e, &p.sam, json!({ "groups": true }));
+    assert_eq!(group(&sam, "approve/Invoice.write_off")["count"], 1, "{sam}");
+}
+
+/// A signal that suggests an action the reader may not run isn't put to them as that action: it's under its own name.
+#[test]
+fn a_signal_is_grouped_by_its_action_only_for_whoever_may_run_it() {
+    let f = Fixture::with(&MODEL.replace("remind: { run: { level: internal }, eyes: 2 }", "remind: { run: { level: confidential }, eyes: 2 }"));
+    let mut e = f.engine();
+    let p = people(&f, &mut e);
+    let dana = queue(&mut e, &p.dana, json!({ "groups": true }));
+    let mut keys = group_keys(&dana);
+    keys.sort();
+    assert_eq!(keys, ["signal/Invoice.late", "signal/Invoice.very_late"], "{dana}");
+    names_nothing_of(&dana, &["remind"]);
+    let rosa = queue(&mut e, &p.rosa, json!({ "groups": true }));
+    assert_eq!(group(&rosa, "do/Invoice.remind")["count"], 4, "{rosa}");
 }

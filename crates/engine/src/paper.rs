@@ -13,7 +13,7 @@ use crate::import::{Reading, parse_date, squashed};
 use crate::sheets::Cell;
 use sepia_ontology::model::{Action, ObjectType, Ontology};
 use serde_json::Value;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// The longest a label and a labelled value may be, in characters.
 const LONGEST_LABEL: usize = 40;
@@ -179,8 +179,12 @@ pub fn labelled(pages: &[Page], knows: &dyn Fn(&str) -> bool) -> Vec<Said> {
         out.push(Said { label: label.trim().to_string(), value: value.to_string(), at });
     };
     let has_digit = |t: &str| t.chars().any(|c| c.is_ascii_digit());
+    // Whether two cells stand in one row, with nothing but the row's own marks between them.
+    let one_row = |a: &At, b: &At| a.page == b.page && pages.iter().find(|p| p.number == a.page).is_some_and(|p| !p.text[a.end.min(b.start)..b.start].contains(&'\n'));
     for (i, (line, at)) in lines.iter().enumerate() {
-        let next = lines.get(i + 1).filter(|(_, n)| n.page == at.page);
+        // What's under a label is its value only where the label stands alone: under a table's heading are its rows.
+        let in_a_row = i > 0 && one_row(&lines[i - 1].1, at);
+        let next = lines.get(i + 1).filter(|(_, n)| n.page == at.page && (!in_a_row || one_row(at, n)));
         if let Some((label, rest)) = line.split_once(':').filter(|(l, r)| is_label(l.trim()) && !r.starts_with("//") && !is_time(l, r)) {
             if rest.trim().is_empty() {
                 // The label stands alone, so its value is the line under it, unless that's a label too.
@@ -215,8 +219,53 @@ pub fn labelled(pages: &[Page], knows: &dyn Fn(&str) -> bool) -> Vec<Said> {
             }
         }
     }
+    // A heading over one row of values, such as `Beleg-Nr. | Belegdatum` over `8045765 | 09.05.2022`. More rows are a
+    // table of goods, and an amount there is one good's, unless the heading splits what's to pay: `Netto | Brutto`.
+    let mut rows: Vec<&[(String, At)]> = Vec::new();
+    let mut from = 0;
+    for i in 1..=lines.len() {
+        if i == lines.len() || !one_row(&lines[i - 1].1, &lines[i].1) {
+            rows.push(&lines[from..i]);
+            from = i;
+        }
+    }
+    let heads = |row: &[(String, At)]| row.len() > 1 && row.iter().all(|(cell, _)| !has_digit(cell) || cell.contains('%'));
+    for (i, head) in rows.iter().enumerate().filter(|(_, row)| heads(row)) {
+        let Some(under) = rows.get(i + 1).filter(|under| under.len() == head.len() && rows.get(i + 2).is_none_or(|after| after.len() != head.len() || heads(after))) else { continue };
+        let none = BTreeSet::new();
+        let sums = head.iter().any(|(cell, _)| concepts(cell, &none).contains("beforetax"));
+        for ((label, _), (value, at)) in head.iter().zip(under.iter()) {
+            if is_label(label) && knows(label) && has_digit(value) && (sums || !concepts(label, &none).contains("amount")) {
+                add(label, value, *at);
+            }
+        }
+    }
+    // A letter says its day without a label: `Oberquell, 23.06.2023`, `Kaltenried, den 28. August 2026`, `vom 10.06.2022`.
+    if knows("datum") && !out.iter().any(|s| concepts(&s.label, &BTreeSet::new()).contains("issued")) {
+        let day = lines.iter().take(TOP_LINES).find_map(|(line, at)| {
+            let words: Vec<(usize, &str)> = line.split_whitespace().map(|w| (w.as_ptr() as usize - line.as_ptr() as usize, w)).collect();
+            (0..words.len()).filter(|i| has_digit(words[*i].1)).find_map(|i| {
+                let before = i.checked_sub(1).map(|b| words[b].1);
+                if before.is_some_and(|w| !w.ends_with(',') && !["vom", "den", "per", "dated"].contains(&w.to_lowercase().as_str())) {
+                    return None;
+                }
+                [3, 1].iter().filter(|n| i + *n <= words.len()).find_map(|n| {
+                    let last = words[i + n - 1];
+                    let value = &line[words[i].0..last.0 + last.1.len()];
+                    let start = at.start + line[..words[i].0].chars().count();
+                    (day_in_words(value).is_some() || parse_date(value).is_ok()).then(|| (value.to_string(), At { page: at.page, start, end: start + value.chars().count() }))
+                })
+            })
+        });
+        if let Some((value, at)) = day {
+            out.push(Said { label: "Datum".to_string(), value, at });
+        }
+    }
     out
 }
+
+/// How many of a document's first lines may say its day without a label.
+const TOP_LINES: usize = 20;
 
 /// A day with its month in words, in English or German: `4 June 2026`, `June 4, 2026`, `4. Juni 2026`, `04-Jun-26`.
 pub fn day_in_words(text: &str) -> Option<String> {
@@ -305,19 +354,36 @@ fn column(name: &str, said: &Said, reading: Reading<'_>) -> Column {
 /// Words a firm's paper labels a value with, beyond those its spreadsheets head a column with: the word Sepia names it
 /// by, and the others, each as `squashed` writes it.
 const PAPER_WORDS: [(&str, &[&str]); 4] = [
-    ("number", &["number", "no", "nr", "num", "ref", "reference", "nummer", "referenz", "zeichen"]),
-    ("issued", &["date", "issued", "issuedate", "dated", "datum", "ausgestellt", "ausstellungsdatum"]),
+    ("number", &["number", "no", "nr", "num", "ref", "reference", "nummer", "referenz", "zeichen", "beleg", "belegnr", "belegnummer"]),
+    ("issued", &["date", "issued", "issuedate", "dated", "datum", "ausgestellt", "ausstellungsdatum", "belegdatum"]),
     ("due", &["payableby", "paymentdue", "payby", "zahlbarbis", "zahlbar", "faelligbis"]),
-    ("amount", &["totaldue", "amountdue", "balancedue", "grandtotal", "totalamount", "endbetrag", "gesamtsumme", "zahlbetrag", "endsumme"]),
+    ("amount", &["totaldue", "amountdue", "balancedue", "grandtotal", "totalamount", "endbetrag", "gesamtsumme", "zahlbetrag", "endsumme", "zuzahlen"]),
 ];
+
+/// Words for an amount before tax, which is never what a paper comes to.
+const BEFORE_TAX: [&str; 10] = ["net", "netto", "nettobetrag", "nettosumme", "nettowert", "subtotal", "zwischensumme", "warenwert", "nettototal", "netamount"];
+
+/// What a German compound says once the start it shares with the paper's own name is off, where that's a word paper uses:
+/// `Auftragssumme` on an `Auftragsbestätigung`, `Lieferdatum` on a `Lieferschein`. What's left of the name is a word too,
+/// so `Liefernummer` isn't a `Lieferant`'s.
+fn shares_a_start(label: &str, name: &str) -> Option<String> {
+    let same: usize = label.chars().zip(name.chars()).take_while(|(a, b)| a == b).map(|(c, _)| c.len_utf8()).sum();
+    let (rest, left) = (&label[same..], &name[same..]);
+    let known = || PAPER_WORDS.iter().any(|(_, all)| all.contains(&rest)) || drop::meant(rest).is_some_and(|(_, whole)| whole);
+    (same >= 6 && left.len() >= 5 && known()).then(|| rest.to_string())
+}
 
 /// What a label or a field's name says it holds: its own words without the type's, so `Invoice number` and
 /// `Rechnungsnummer` on an invoice are its number, as the lists of words name it, in English or German.
 pub(crate) fn concepts(name: &str, own: &BTreeSet<String>) -> BTreeSet<String> {
     let mut words: Vec<String> = drop::snake(name).split('_').filter(|w| !w.is_empty()).map(str::to_string).collect();
     // The type's own words say nothing of which of its fields it is.
+    if words.iter().any(|w| BEFORE_TAX.contains(&w.as_str())) {
+        return BTreeSet::from([words.concat(), "beforetax".to_string()]);
+    }
     if words.len() > 1 {
-        let rest: Vec<String> = words.iter().filter(|w| !own.contains(*w)).cloned().collect();
+        // `Angebots-Nr.` joins them with an s.
+        let rest: Vec<String> = words.iter().filter(|w| !own.contains(*w) && !w.strip_suffix('s').is_some_and(|w| own.contains(w) || own.iter().any(|o| w.len() >= 6 && o.starts_with(w)))).cloned().collect();
         if !rest.is_empty() {
             words = rest;
         }
@@ -325,15 +391,19 @@ pub(crate) fn concepts(name: &str, own: &BTreeSet<String>) -> BTreeSet<String> {
     // A German compound starts with them: Rechnungsdatum, Auftragsnummer.
     if let [one] = words.as_slice() {
         let rest = own.iter().filter(|w| w.len() >= 4).filter_map(|w| one.strip_prefix(w.as_str())).map(|r| r.strip_prefix('s').unwrap_or(r)).find(|r| r.len() >= 2);
-        if let Some(rest) = rest {
-            words = vec![rest.to_string()];
+        if let Some(rest) = rest.map(str::to_string).or_else(|| own.iter().find_map(|w| shares_a_start(one, w))) {
+            words = vec![rest];
         }
     }
-    while words.len() > 1 && words.last().is_some_and(|w| ["on", "at", "am", "by", "bis", "date", "datum", "the"].contains(&w.as_str())) {
+    while words.len() > 1 && words.last().is_some_and(|w| ["on", "at", "am", "by", "bis", "date", "datum", "the", "in", "eur", "euro", "brutto"].contains(&w.as_str())) {
         words.pop();
     }
     let said = words.concat();
     let mut out = BTreeSet::from([said.clone()]);
+    // The paper's own word before a value is its number, as in `Rechnung 658/2026`, or a kind of it: `Sammelrechnung`.
+    if own.contains(&said) || own.iter().any(|w| w.len() >= 6 && said.ends_with(w.as_str())) {
+        out.insert("number".to_string());
+    }
     out.extend(PAPER_WORDS.iter().filter(|(_, all)| all.contains(&said.as_str())).map(|(key, _)| key.to_string()));
     if let Some((key, true)) = drop::meant(&words.join("_")) {
         out.insert(squashed(key));
@@ -360,6 +430,9 @@ pub struct Fill {
     pub named: bool,
 }
 
+/// The name of a labelled value that's no field's, such as an amount before tax. No field is called this.
+const NOT_IT: &str = "-";
+
 /// The inputs of a type's create action the labelled values fill, and how many values the document labels. A label that
 /// says a field is matched to it first, and the rest go through the matching a spreadsheet's columns get.
 pub fn fills(ontology: &Ontology, ty: &str, action_name: &str, said: &[Said], reading: Reading<'_>) -> Vec<Fill> {
@@ -367,18 +440,37 @@ pub fn fills(ontology: &Ontology, ty: &str, action_name: &str, said: &[Said], re
     let Some(action) = t.actions.get(action_name) else { return Vec::new() };
     let own = own_words(ty, t);
     let fields: Vec<(&String, BTreeSet<String>)> = action.params.iter().map(|(p, _)| (p, field_concepts(ontology, t, action, p, &own))).collect();
+    let mut said: Vec<Said> = said.to_vec();
     let mut columns: Vec<Column> = Vec::new();
-    let mut named: BTreeSet<String> = BTreeSet::new();
-    for s in said {
+    let mut named: BTreeMap<String, usize> = BTreeMap::new();
+    for (i, s) in said.iter_mut().enumerate() {
         let label = concepts(&s.label, &own);
+        // `Rechnung` alone may be its heading, and then what's under it isn't its number.
+        let heading = label.iter().any(|w| own.contains(w)) && !s.value.split_whitespace().next().is_some_and(|w| w.chars().any(|c| c.is_ascii_digit()));
         // One field only: a label two fields answer to says neither.
-        let mut hits = fields.iter().filter(|(p, words)| !named.contains(*p) && !words.is_disjoint(&label)).map(|(p, _)| (*p).clone());
-        let name = match (hits.next(), hits.next()) {
-            (Some(p), None) => p,
+        let mut hits = fields.iter().filter(|(_, words)| !words.is_disjoint(&label)).map(|(p, _)| (*p).clone());
+        let hit = match (hits.next(), hits.next()) {
+            (Some(p), None) if !heading => Some(p),
+            _ => None,
+        };
+        // The first says it, but what a paper comes to stands under the amounts it's made of.
+        let last_says = hit.as_ref().is_some_and(|p| action.params[p].ty == "money");
+        let name = match hit {
+            Some(p) if last_says || !named.contains_key(&p) => {
+                if let Some(earlier) = named.insert(p.clone(), i) {
+                    columns[earlier].name = NOT_IT.to_string();
+                }
+                p
+            }
+            _ if heading || label.contains("beforetax") => NOT_IT.to_string(),
             _ => s.label.clone(),
         };
-        if fields.iter().any(|(p, _)| **p == name) {
-            named.insert(name.clone());
+        // A number ends where the words after it start: `AN-23-034 Oberquell, 23.06.2023`.
+        if label.contains("number")
+            && let Some((number, _)) = s.value.split_once(char::is_whitespace).filter(|(number, rest)| number.chars().any(|c| c.is_ascii_digit()) && rest.chars().any(char::is_alphabetic))
+        {
+            s.value = number.to_string();
+            s.at.end = s.at.start + s.value.chars().count();
         }
         columns.push(column(&name, s, reading));
     }
@@ -387,7 +479,7 @@ pub fn fills(ontology: &Ontology, ty: &str, action_name: &str, said: &[Said], re
         .filter(|f| f.taken)
         .filter_map(|f| {
             let at = columns.iter().position(|c| c.name == f.column)?;
-            Some(Fill { named: named.contains(&f.column) && f.column == f.field, param: f.field, said: said[at].clone() })
+            Some(Fill { named: named.contains_key(&f.column) && f.column == f.field, param: f.field, said: said[at].clone() })
         })
         .collect()
 }
@@ -542,6 +634,76 @@ mod tests {
         for s in &said {
             assert_eq!(pages[0].text[s.at.start..s.at.end].iter().collect::<String>(), s.value);
         }
+    }
+
+    #[test]
+    fn a_papers_number_day_and_total_are_found_however_its_laid_out() {
+        let ontology = sepia_ontology::compile_full(&sepia_ontology::Inputs {
+            ontology: r#"language: "0.2"
+levels: [internal]
+object_types:
+  Invoice:
+    meaning: "A bill."
+    aliases: [Rechnung]
+    title: number
+    properties:
+      number: { type: string, required: true, meaning: "Its number." }
+      issued_on: { type: date, meaning: "The day it was written." }
+      total: { type: money, meaning: "What it comes to." }
+    actions:
+      add:
+        target: none
+        meaning: "Add one."
+        use_when: "There's a new one."
+        context: []
+        undo: irreversible
+        params:
+          number: { type: string, required: true, meaning: "Its number." }
+          issued_on: { type: date, meaning: "The day it was written." }
+          total: { type: money, meaning: "What it comes to." }
+        effects:
+          - create: Invoice
+            set: { number: params.number, issued_on: params.issued_on, total: params.total }
+    security:
+      read: { level: internal }
+      actions:
+        add: { run: { level: internal }, eyes: 0 }
+"#
+            .to_string(),
+            ..Default::default()
+        })
+        .map_err(|no| format!("{:?}", no.errors))
+        .unwrap()
+        .ontology;
+        let types = [("Invoice".to_string(), "add".to_string())];
+        let read = |text: &str| -> Vec<String> {
+            let said = labelled(&page(text), &knows(&ontology, &types));
+            let mut out: Vec<String> = fills(&ontology, "Invoice", "add", &said, Reading { decimal_comma: true, currency: Some("EUR"), ..Reading::default() }).iter().map(|f| format!("{} {}", f.param, f.said.value)).collect();
+            out.sort();
+            out
+        };
+        // The total is what's to pay, never what it is before tax, or the first good's.
+        assert_eq!(
+            read("Rechnungs-Nr.\n2026031\nDatum\n03.06.2026\nArtikel | Menge | Betrag\nBlech | 2 | 60,00\nRohr | 1 | 40,00\nNetto | 100,00\n19 % MwSt. | 19,00\nRechnungsbetrag | 119,00 EUR"),
+            ["issued_on 03.06.2026", "number 2026031", "total 119,00 EUR"]
+        );
+        assert_eq!(read("Rechnung 658/2026\nKaltenried, den 28. August 2026\nWarenwert | 100,00\nEndbetrag in Euro | 119,00"), ["issued_on 28. August 2026", "number 658/2026", "total 119,00"]);
+        assert_eq!(read("Sammelrechnung 202206817 per 10.06.2022\nZwischensumme | 100,00"), ["issued_on 10.06.2022", "number 202206817"]);
+        assert_eq!(read("Rechnung Nr. 2023031 Oberquell, 31.10.2023\nZu zahlen | € 119,00"), ["issued_on 31.10.2023", "number 2023031", "total € 119,00"]);
+        assert_eq!(read("Rechnung\nBauvorhaben Geländer, Gartenstr. 5\nBeleg\nVZ-24/582"), ["number VZ-24/582"]);
+        assert_eq!(read("Beleg-Nr. | Belegdatum\n8045765 | 09.05.2022\nArtikel | Preis\nNetto | Brutto EUR\n100,00 | 119,00"), ["issued_on 09.05.2022", "number 8045765", "total 119,00"]);
+        assert_eq!(read("Beleg-Nr. | Belegdatum | Seite\n8045765 | 09.05.2022 | 1 von 1\nGesamt | 119,00"), ["issued_on 09.05.2022", "number 8045765", "total 119,00"]);
+    }
+
+    #[test]
+    fn a_compound_says_what_it_does_on_the_paper_whose_name_it_shares() {
+        let own = |names: &[&str]| names.iter().map(|n| squashed(n)).collect::<BTreeSet<String>>();
+        let says = |label: &str, name: &str, what: &str| concepts(label, &own(&[name])).contains(what);
+        assert!(says("Auftrags-Nr.", "Auftragsbestätigung", "number") && says("Auftragssumme", "Auftragsbestätigung", "amount"));
+        assert!(says("Lieferdatum", "Lieferschein", "issued"));
+        // Somebody else's number stays theirs.
+        assert!(!says("Liefernummer", "Lieferant", "number") && !says("Auftragsnummer", "Auftraggeber", "number"));
+        assert!(!says("Auftraggeber", "Auftragsbestätigung", "geber"));
     }
 
     #[test]

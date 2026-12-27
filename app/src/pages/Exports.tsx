@@ -16,7 +16,7 @@ import { eventText } from "./DossierTimeline";
 import type { SemanticObject } from "./DossierTypes";
 
 /** "Your view, at Internal", or whose it is when it's someone else's, as every export says at its top. */
-export function whoseView(view: ExportView | undefined, me?: { id: string }): string {
+function whoseView(view: ExportView | undefined, me?: { id: string }): string {
   if (!view) return "";
   const level = levelName(view.level);
   const at = view.compartments.length ? t("{level} with {compartments}", { level, compartments: view.compartments.join(", ") }) : level;
@@ -26,7 +26,7 @@ export function whoseView(view: ExportView | undefined, me?: { id: string }): st
 }
 
 type ExportedChart = { id: number; title: string; kind: string; width: number; withheld?: boolean; source?: Source; result?: ChartResult };
-export type BoardExport = {
+type BoardExport = {
   kind: "board";
   board: number;
   title: string;
@@ -45,14 +45,14 @@ function ExportedCharts({ charts }: { charts: ExportedChart[] }) {
     <div className="board-grid exported-grid">
       {charts.map((c) =>
         c.withheld ? (
-          <div key={c.id} className="chart-card withheld-card" style={{ gridColumn: `span ${c.width}` }} data-withheld>
+          <div key={c.id} className="card chart-card withheld-card" style={{ gridColumn: `span ${c.width}` }} data-withheld>
             <div className="chart-head"><span className="chart-title grow">{c.title}</span></div>
             <p className="withheld-card-text"><IconLock size={13} aria-hidden="true" /> {t("Withheld: needs more clearance.")}</p>
           </div>
         ) : c.kind === "heading" ? (
           <h2 key={c.id} className="board-heading">{c.title}</h2>
         ) : (
-          <div key={c.id} className="chart-card" style={{ gridColumn: `span ${c.width}` }} data-chart={c.id}>
+          <div key={c.id} className="card chart-card" style={{ gridColumn: `span ${c.width}` }} data-chart={c.id}>
             <div className="chart-head"><span className="chart-title grow" title={c.title}>{c.title}</span></div>
             {c.result && "error" in c.result && c.result.error ? (
               <p className="widget-problem">{c.result.error === "needs_record" ? c.result.message : t("Couldn't be read when this was exported.")}</p>
@@ -162,7 +162,7 @@ export function DossierReport({ me, onSignedOut, typeName, id }: { me: Me; onSig
       </header>
       {read.problem ? <p className="problem">{read.problem}</p> : null}
       {r ? (
-        <article className="paper" aria-label={t("Dossier export")}>
+        <article className="card paper" aria-label={t("Dossier export")}>
           <div className="eyebrow">Sepia · {typeLabel(typeName)}</div>
           <h1 className="h1"><Value value={r.identity.title} /></h1>
           <dl className="pairs mt-6">
@@ -176,7 +176,7 @@ export function DossierReport({ me, onSignedOut, typeName, id }: { me: Me; onSig
               <h2 className="h2">{t("Measures")}</h2>
               <dl className="pairs">
                 {r.measures.measures.map((m) => (
-                  <div key={m.name} className="report-record"><dt>{label(m.name, m.unit)}</dt><dd><Value value={m.value} unit={m.unit} /></dd></div>
+                  <div key={m.name} className="contents"><dt>{label(m.name, m.unit)}</dt><dd><Value value={m.value} unit={m.unit} /></dd></div>
                 ))}
               </dl>
               {withheldLine(r.measures.withheld, t("measure"), t("measures"))}
@@ -203,7 +203,7 @@ export function DossierReport({ me, onSignedOut, typeName, id }: { me: Me; onSig
               <h2 className="h2">{t("Linked")}</h2>
               <dl className="pairs">
                 {(r.links?.links ?? []).map((l) => (
-                  <div key={l.link} className="report-record" data-link={l.link}>
+                  <div key={l.link} className="contents" data-link={l.link}>
                     <dt>{label(l.link)}</dt>
                     <dd>
                       <span data-count>{l.to ? plural(l.count, typeLabel(l.to).toLowerCase(), typePlural(l.to).toLowerCase()) : plural(l.count, t("record"), t("records"))}</span>

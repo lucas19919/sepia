@@ -1503,6 +1503,12 @@ impl<'a> Engine<'a> {
         Ok((to.clone(), targets.remove(&to).unwrap_or_default()))
     }
 
+    /// How many of one of Sepia's own types there are for the reader, as its list says.
+    pub(super) fn own_total(&mut self, call: &mut Call<'_>, owns: &mut Owns, name: &str) -> Result<Value, Refusal> {
+        let t = self.readable_own(call, name)?;
+        Ok(self.own_query(call, owns, t, &json!({ "limit": 1, "fields": [] }))?["total"].take())
+    }
+
     fn own_query(&mut self, call: &mut Call<'_>, owns: &mut Owns, t: &'static OwnType, args: &Value) -> Result<Value, Refusal> {
         let limit = args.get("limit").and_then(Value::as_u64).map(|n| n as usize).unwrap_or(DEFAULT_LIMIT).clamp(1, MOST_LIMIT);
         let offset = args.get("offset").and_then(Value::as_u64).unwrap_or(0) as usize;

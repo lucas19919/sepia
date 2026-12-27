@@ -6,15 +6,15 @@
 import { useState } from "react";
 import { IconCopy, IconDownload, IconSend } from "@tabler/icons-react";
 import { attachments, tool } from "../api";
-import { describe, useLoad } from "../load";
+import { describe, useLoad, useTry } from "../load";
 import { formatStamp } from "../format";
 import { t } from "../i18n";
 import { Button, Dialog, Field, Segmented, TextArea, TextInput, useToast } from "../ui";
-import { words as said } from "./Answers";
+import { plainText } from "../values";
 
-export type LinkEvent = { event: string; at: string; detail?: Record<string, unknown> };
+type LinkEvent = { event: string; at: string; detail?: Record<string, unknown> };
 
-export type OutsideLink = {
+type OutsideLink = {
   id: number;
   page: string;
   label: string;
@@ -49,7 +49,7 @@ export type OutsideLink = {
   };
 };
 
-export type SigningOffer = {
+type SigningOffer = {
   app: string;
   page: string;
   label: string;
@@ -63,7 +63,7 @@ export type SigningOffer = {
   fix?: string;
 };
 
-export type RecordOutside = { object: string; links: OutsideLink[]; offers: SigningOffer[] };
+type RecordOutside = { object: string; links: OutsideLink[]; offers: SigningOffer[] };
 
 /** A record's links for people outside, for the types an installed app lets be sent for signing. */
 export function useOutside(object: string, signs: boolean) {
@@ -143,23 +143,15 @@ export function SendForSigning({ object, outside, onSent }: { object: string; ou
 function SendSheet({ object, offer, onClose, onSent }: { object: string; offer: SigningOffer; onClose: () => void; onSent: () => void }) {
   const [days, setDays] = useState(String(offer.default_days));
   const [message, setMessage] = useState("");
-  const [problem, setProblem] = useState<string>();
-  const [busy, setBusy] = useState(false);
+  const { busy, problem, attempt } = useTry();
   const toast = useToast();
-  const send = async () => {
-    setBusy(true);
-    setProblem(undefined);
-    try {
+  const send = () =>
+    attempt(async () => {
       await tool("send_for_signing", { object, page: offer.page, days: Number(days), message });
       toast({ text: t("Sent to {name}.", { name: offer.signer_name ?? offer.address ?? "" }) });
       onSent();
       onClose();
-    } catch (error) {
-      setProblem(describe(error));
-    } finally {
-      setBusy(false);
-    }
-  };
+    });
   return (
     <Dialog
       open
@@ -195,7 +187,7 @@ export function OutsideSignal({ outside }: { outside: RecordOutside }) {
   if (signed?.signed_at) {
     return (
       <div className="signal info mt-2" data-outside-signal="signed">
-        <span className="grow">{t("Signed by {name} on {when}.", { name: said(signed.signed_name) || t("withheld"), when: formatStamp(signed.signed_at) })}</span>
+        <span className="grow">{t("Signed by {name} on {when}.", { name: plainText(signed.signed_name) || t("withheld"), when: formatStamp(signed.signed_at) })}</span>
       </div>
     );
   }
@@ -203,7 +195,7 @@ export function OutsideSignal({ outside }: { outside: RecordOutside }) {
   if (!out) return null;
   return (
     <div className="signal info mt-2" data-outside-signal="waiting">
-      <span className="grow">{t("Waiting for {name} to sign. The link expires on {when}.", { name: said(out.signer_name) || said(out.address) || t("withheld"), when: formatStamp(out.expires_at) })}</span>
+      <span className="grow">{t("Waiting for {name} to sign. The link expires on {when}.", { name: plainText(out.signer_name) || plainText(out.address) || t("withheld"), when: formatStamp(out.expires_at) })}</span>
     </div>
   );
 }
@@ -230,7 +222,7 @@ export function OutsideLinks({ outside, onChanged }: { outside: RecordOutside; o
           <div key={l.id} className="row" data-link={l.id} data-state={l.state}>
             <div className="grow">
               <div className="row-title">
-                {t(l.label)} · {said(l.signer_name) || said(l.address) || t("withheld")} <span className={`badge outside-state ${l.state}`}>{stateLabel(l.state)}</span>
+                {t(l.label)} · {plainText(l.signer_name) || plainText(l.address) || t("withheld")} <span className={`tag outside-state ${l.state}`}>{stateLabel(l.state)}</span>
               </div>
               <div className="row-sub">{linkLine(l)}</div>
             </div>
@@ -248,10 +240,10 @@ export function OutsideLinks({ outside, onChanged }: { outside: RecordOutside; o
 }
 
 function linkLine(l: OutsideLink): string {
-  const parts = [said(l.address) || t("withheld")];
+  const parts = [plainText(l.address) || t("withheld")];
   if (l.sent_at) parts.push(t("sent {when}", { when: formatStamp(l.sent_at) }));
   if (l.state === "revoked" && l.revoked_at) {
-    parts.push(t("revoked {when} by {who}", { when: formatStamp(l.revoked_at), who: l.revoked_by ?? "" }) + (said(l.revoked_why) ? `: ${said(l.revoked_why)}` : ""));
+    parts.push(t("revoked {when} by {who}", { when: formatStamp(l.revoked_at), who: l.revoked_by ?? "" }) + (plainText(l.revoked_why) ? `: ${plainText(l.revoked_why)}` : ""));
   } else if (l.state === "signed" && l.signed_at) {
     parts.push(t("signed {when}", { when: formatStamp(l.signed_at) }));
   } else if (l.state === "stopped") {
@@ -318,12 +310,12 @@ export function SignatureCard({ object, outside }: { object: string; outside: Re
       <div className="section-head">
         <h2 className="h2">{t("Signature")}</h2>
       </div>
-      <div className="card outside-protocol">
+      <div className="card ui-card-pad">
         <dl className="pairs">
           <dt>{t("Signed by")}</dt>
-          <dd>{t("{name}, typing their name", { name: said(p.name) || t("withheld") })}</dd>
+          <dd>{t("{name}, typing their name", { name: plainText(p.name) || t("withheld") })}</dd>
           <dt>{t("Confirmed by")}</dt>
-          <dd>{p.right_first_time ? t("A code sent to {address}, right first time", { address: said(p.address) || t("withheld") }) : t("A code sent to {address}", { address: said(p.address) || t("withheld") })}</dd>
+          <dd>{p.right_first_time ? t("A code sent to {address}, right first time", { address: plainText(p.address) || t("withheld") }) : t("A code sent to {address}", { address: plainText(p.address) || t("withheld") })}</dd>
           <dt>{t("When")}</dt>
           <dd>{formatStamp(p.signed_at)}</dd>
           {p.document_sha256 ? (
@@ -363,7 +355,7 @@ export function SignatureCard({ object, outside }: { object: string; outside: Re
   );
 }
 
-export type RequestForm = {
+type RequestForm = {
   app: string;
   name: string;
   label: string;
@@ -415,7 +407,7 @@ export function RequestForms({ app }: { app: string }) {
           <div key={f.name} className="row" data-form={f.name} data-on={f.on ? "" : undefined}>
             <div className="grow">
               <div className="row-title">
-                {t(f.label)} <span className={`badge outside-state ${f.on ? "waiting" : "revoked"}`}>{f.on ? t("On") : t("Off")}</span>
+                {t(f.label)} <span className={`tag outside-state ${f.on ? "waiting" : "revoked"}`}>{f.on ? t("On") : t("Off")}</span>
               </div>
               <div className="row-sub">
                 {t("Fields from {action}: {fields}", { action: f.action, fields: f.fields.map((x) => x.label).join(", ") })} ·{" "}

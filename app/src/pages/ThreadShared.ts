@@ -58,11 +58,6 @@ export function linkedObject(v: unknown): string | undefined {
 
 export const runId = (r: Run) => r.run ?? (r as unknown as { id: number }).id;
 
-export function initials(text: string): string {
-  const words = text.replace(/@.*$/, "").split(/[^\p{L}]+/u).filter(Boolean);
-  return words.slice(0, 2).map((w) => w[0]).join("").toUpperCase() || "?";
-}
-
 /** The queue a state is, in words. */
 export function queueName(state: string): string {
   return QUEUES[state] ? t(QUEUES[state]) : label(state);

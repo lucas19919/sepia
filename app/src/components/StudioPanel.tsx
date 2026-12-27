@@ -17,7 +17,7 @@ import {
 } from "@tabler/icons-react";
 import { studio, type StudioModel, type StudioOverview } from "../api";
 import { ago, levelName } from "../format";
-import { describe, useLoad } from "../load";
+import { useLoad, useTry } from "../load";
 import { t } from "../i18n";
 import {
   Button,
@@ -30,14 +30,11 @@ import {
   TextInput,
   useToast,
 } from "../ui";
+import { toggled } from "../values";
 
 export type StudioView = "datasets" | "training" | "models";
 
 const levelLabel = (l?: string | null): string => levelName(l) || t("Public");
-
-function toggled(list: string[], item: string): string[] {
-  return list.includes(item) ? list.filter((x) => x !== item) : [...list, item];
-}
 
 export function StudioPanel({
   data,
@@ -69,8 +66,7 @@ export function StudioPanel({
   const [internalView, setInternalView] = useState<StudioView>("datasets");
   const view = controlledView ?? internalView;
   const setView = setInternalView;
-  const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState<string>();
+  const { busy, problem, attempt } = useTry();
 
   // Dialog states
   const [freezeOpen, setFreezeOpen] = useState(false);
@@ -118,20 +114,13 @@ export function StudioPanel({
   const levels = s.levels ?? [];
   const compartments = s.compartments ?? [];
 
-  const perform = async (call: () => Promise<unknown>, okText: string, onDone?: () => void) => {
-    setBusy(true);
-    setProblem(undefined);
-    try {
+  const perform = (call: () => Promise<unknown>, okText: string, onDone?: () => void) =>
+    attempt(async () => {
       await call();
       toast({ text: okText });
       onDone?.();
       refresh();
-    } catch (error) {
-      setProblem(describe(error));
-    } finally {
-      setBusy(false);
-    }
-  };
+    });
 
   const submitFreeze = (e: FormEvent) => {
     e.preventDefault();
@@ -231,7 +220,7 @@ export function StudioPanel({
                       {d.redacted_values ? ` · ${t("{n} redacted", { n: d.redacted_values })}` : ""}
                     </span>
                   </span>
-                  <span className="badge">{levelLabel(d.trained_level)}</span>
+                  <span className="tag">{levelLabel(d.trained_level)}</span>
                   <span className="meta">{d.sha256.slice(0, 10)}</span>
                   <span className="meta">{ago(d.created_at)}</span>
                 </div>
@@ -251,7 +240,7 @@ export function StudioPanel({
                   <span className="grow row-title">
                     {r.name} <span className="quiet t-s">· {r.url}</span>
                   </span>
-                  <span className="badge">{t("Up to {level}", { level: levelLabel(r.highest_level) })}</span>
+                  <span className="tag">{t("Up to {level}", { level: levelLabel(r.highest_level) })}</span>
                   <span className="meta">{r.runs === "inside" ? t("Inside network") : t("External")}</span>
                   <Button
                     variant="ghost"
@@ -284,7 +273,7 @@ export function StudioPanel({
                       · {j.method.toUpperCase()} · {t("{dataset} on {runner}", { dataset: j.dataset_name, runner: j.runner_name })}
                     </span>
                   </span>
-                  <span className={j.state === "failed" ? "badge decision-badge" : "badge"}>
+                  <span className={j.state === "failed" ? "tag decide" : "tag"}>
                     {j.state} · {Math.round(j.progress * 100)}%
                   </span>
                   <Button
@@ -324,9 +313,9 @@ export function StudioPanel({
                         {m.promoted_job ? ` · ${m.promoted_job}` : ""}
                       </span>
                     </span>
-                    <span className="badge">{levelLabel(m.trained_level)}</span>
+                    <span className="tag">{levelLabel(m.trained_level)}</span>
                     {ev ? (
-                      <span className={ev.ok ? "badge" : "badge decision-badge"}>
+                      <span className={ev.ok ? "tag" : "tag decide"}>
                         {t("Eval {pct}% ({passed}/{total})", { pct: String(pct), passed: ev.passed, total: ev.total })}
                       </span>
                     ) : (
@@ -576,7 +565,7 @@ export function StudioPanel({
       title={t("Fine-tune studio")}
       className="setup-section"
       actions={
-        <div className="row-flex">
+        <div className="btn-row">
           <Segmented
             aria-label={t("Studio sections")}
             value={view}

@@ -1,18 +1,11 @@
-// Erasing a person under the GDPR, keeping what GoBD retains. Only someone
-// cleared for the highest level and every compartment sees any of this: the engine refuses anyone else every erasure
-// tool as for a record that isn't there, and the dossier doesn't offer Erase to them.
-//
-// The preview, in a side sheet from the dossier, lists what erasing touches before anything is asked: what's blanked
-// (records and every version of their history), what's deleted (notes, attachments, search entries) and what's kept by
-// law (records frozen under GoBD, with when their retention ends). Asking for approval puts it in Decisions, where
-// whoever asked can't approve it and another manager can. Approved, the dossier says Erased where the values were, with
-// the certificate the audit log holds: what was erased, by count and address, never the values.
+// Erasing a person under the GDPR, keeping what GoBD retains: a preview of what goes and what stays, another manager's
+// approval, and a certificate that lists counts and addresses, never values.
 
 import { useState, type ReactNode } from "react";
 import { tool, type Me } from "../api";
-import { describe, useLoad } from "../load";
+import { useLoad, useTry } from "../load";
 import { Link } from "../router";
-import { formatDate, label, lower, plural, recordPath, typeLabel, typePlural } from "../format";
+import { formatDate, label, lower, plural, recordPath, typeLabel, typePlural, formatBytes, idOf, typeOf } from "../format";
 import { k, t } from "../i18n";
 import { Button, Drawer, Field, Select, TextInput, useToast } from "../ui";
 import { Value } from "./Value";
@@ -21,7 +14,7 @@ import { Value } from "./Value";
  * records, and what somebody else wrote that names them. */
 type Words = { emails: number; conversations: number; about: number; named: number; runs?: number };
 
-export type ErasurePreview = {
+type ErasurePreview = {
   object?: string;
   title?: unknown;
   blank: { type: string; records: number; named: { object: string; title: string | null }[]; fields: string[]; versions: number }[];
@@ -34,7 +27,7 @@ export type ErasurePreview = {
   elsewhere: { object: string; type: string; system: string }[];
 };
 
-export type Certificate = {
+type Certificate = {
   request: number;
   asked_on: string;
   asked_how: string;
@@ -47,7 +40,7 @@ export type Certificate = {
   audit_id: number;
 };
 
-export type ErasureRequest = {
+type ErasureRequest = {
   id: number;
   object: string;
   title: unknown;
@@ -75,12 +68,6 @@ const HOW: Record<string, string> = { email: k("By email"), letter: k("By letter
 /** How they asked, in words. */
 const howWords = (how: string) => t(HOW[how] ?? how);
 
-function bytes(n: number): string {
-  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)} MB`;
-  if (n >= 1_000) return `${Math.round(n / 1_000)} KB`;
-  return `${n} B`;
-}
-
 function today(): string {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
@@ -94,7 +81,7 @@ function Named({ row }: { row: ErasurePreview["blank"][number] }) {
       {row.named.map((n, i) => (
         <span key={n.object}>
           {i ? ", " : ""}
-          <Link href={recordPath(n.object)}>{n.title ?? n.object.slice(n.object.indexOf("/") + 1)}</Link>
+          <Link href={recordPath(n.object)}>{n.title ?? idOf(n.object)}</Link>
         </span>
       ))}
       {more > 0 ? <span className="meta"> {t("and {n} more", { n: more })}</span> : null}
@@ -103,7 +90,7 @@ function Named({ row }: { row: ErasurePreview["blank"][number] }) {
 }
 
 /** Everything erasing touches, grouped as blanked, deleted and kept by law, as the preview and the decision show it. */
-export function PreviewGroups({ p }: { p: ErasurePreview }) {
+function PreviewGroups({ p }: { p: ErasurePreview }) {
   const files = p.delete.attachments;
   const w = p.delete.words;
   const about = w.about + (w.runs ?? 0);
@@ -153,7 +140,7 @@ export function PreviewGroups({ p }: { p: ErasurePreview }) {
             <tr>
               <td className="soft">{t("Attachments")}</td>
               <td>{files.map((f) => f.filename).join(", ")}</td>
-              <td className="end num meta">{`${plural(files.length, t("file"), t("files"))}, ${bytes(p.delete.attachment_bytes)}`}</td>
+              <td className="end num meta">{`${plural(files.length, t("file"), t("files"))}, ${formatBytes(p.delete.attachment_bytes)}`}</td>
             </tr>
           ) : null}
           {words.map(([name, what]) => (
@@ -171,7 +158,7 @@ export function PreviewGroups({ p }: { p: ErasurePreview }) {
           ) : null}
         </tbody>
       </table>
-      {p.delete.filed_copies ? <p className="meta mt-2">{t("{n} filed in the connected file store — delete them there too.", { n: p.delete.filed_copies })}</p> : null}
+      {p.delete.filed_copies ? <p className="meta mt-2">{t("{n} filed in the connected file store. Delete them there too.", { n: p.delete.filed_copies })}</p> : null}
 
       {p.named_in.length ? (
         <>
@@ -195,7 +182,7 @@ export function PreviewGroups({ p }: { p: ErasurePreview }) {
                 <tr key={k.object} data-kept={k.object}>
                   <td className="soft">{typeLabel(k.type)}</td>
                   <td>
-                    <Link href={recordPath(k.object)}>{k.number ?? k.object.slice(k.object.indexOf("/") + 1)}</Link>
+                    <Link href={recordPath(k.object)}>{k.number ?? idOf(k.object)}</Link>
                     <span className="meta"> · {t("finalized {date}", { date: formatDate(k.finalized_on) })}</span>
                   </td>
                   <td className="end num erasure-kept">{t("until {date}", { date: formatDate(k.until) })}</td>
@@ -215,7 +202,7 @@ export function PreviewGroups({ p }: { p: ErasurePreview }) {
                 <tr key={r.object}>
                   <td className="soft">{typeLabel(r.type)}</td>
                   <td>
-                    <Link href={recordPath(r.object)}>{r.object.slice(r.object.indexOf("/") + 1)}</Link>
+                    <Link href={recordPath(r.object)}>{idOf(r.object)}</Link>
                   </td>
                   <td className="end num meta source">{r.system}</td>
                 </tr>
@@ -232,32 +219,24 @@ export function PreviewGroups({ p }: { p: ErasurePreview }) {
 export function EraseSheet({ object, title, onClose, onAsked }: { object: string; title: ReactNode; onClose: () => void; onAsked: () => void }) {
   const [askedOn, setAskedOn] = useState(today());
   const [how, setHow] = useState("email");
-  const [problem, setProblem] = useState<string>();
-  const [busy, setBusy] = useState(false);
+  const { busy, problem, attempt } = useTry();
   const toast = useToast();
   const preview = useLoad<ErasurePreview>(() => tool("erasure_preview", { object }), [object]);
-  const ty = object.slice(0, object.indexOf("/"));
-  const ask = async () => {
-    setBusy(true);
-    setProblem(undefined);
-    try {
+  const ty = typeOf(object);
+  const ask = () =>
+    attempt(async () => {
       await tool("start_erasure", { object, asked_on: askedOn, asked_how: how });
       toast({ text: t("In Decisions. Another manager approves it.") });
       onAsked();
       onClose();
-    } catch (error) {
-      setProblem(describe(error));
-    } finally {
-      setBusy(false);
-    }
-  };
+    });
   return (
     <Drawer
       className="erasure-sheet"
       role="dialog"
       aria-modal="false"
       label={t("Erase personal data")}
-      eyebrow={`${typeLabel(ty)} · ${object.slice(object.indexOf("/") + 1)}`}
+      eyebrow={`${typeLabel(ty)} · ${idOf(object)}`}
       title={fillTitle(title)}
       onClose={onClose}
       data-erase-sheet={object}
@@ -299,29 +278,21 @@ function fillTitle(title: ReactNode) {
 /** One erasure to decide, as the dossier and Decisions show it: whoever asked sees it but can't approve it. */
 export function ErasureDecision({ request, onDecided }: { request: ErasureRequest; onDecided: () => void }) {
   const [note, setNote] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState<string>();
+  const { busy, problem, attempt } = useTry();
   const toast = useToast();
   const kept = Boolean(request.kept_due);
-  const decide = async (decision: "approve" | "decline") => {
-    setBusy(true);
-    setProblem(undefined);
-    try {
+  const decide = (decision: "approve" | "decline") =>
+    attempt(async () => {
       await tool("decide_erasure", { id: request.id, decision, note: note || undefined });
       toast({ text: decision === "decline" ? t("Declined. Nothing was erased.") : kept ? t("Erased what was kept by law.") : t("Erased in one transaction.") });
       onDecided();
-    } catch (error) {
-      setProblem(describe(error));
-    } finally {
-      setBusy(false);
-    }
-  };
+    });
   const mine = request.why_not === "asked_it";
   const title = request.title ? <Value value={request.title} /> : <Link href={recordPath(request.object)}>{request.object}</Link>;
   return (
     <section className="card erasure-card" aria-label={t("Decision")} data-erasure-decision={request.id}>
       <div className="erasure-head">
-        <span className="badge">{t("Erasure")}</span>
+        <span className="tag">{t("Erasure")}</span>
         <h3 className="h3">{kept ? t("Erase what was kept by law") : fillTitle(title)}</h3>
         <span className="grow" />
         <span className="meta">
@@ -336,7 +307,7 @@ export function ErasureDecision({ request, onDecided }: { request: ErasureReques
           : t("They asked {how} on {date}. The law gives a month to answer.", { how: lower(howWords(request.asked_how)), date: formatDate(request.asked_on) })}
       </p>
       {kept ? (
-        <ul className="erasure-kept-list">
+        <ul className="bullets erasure-kept-list">
           {(request.kept ?? []).map((k) => (
             <li key={k.object}>
               <Link href={recordPath(k.object)}>{k.number ?? k.object}</Link> <span className="meta">· {t("until {date}", { date: formatDate(k.until) })}</span>
@@ -377,7 +348,7 @@ export function ErasureCertificate({ request }: { request: ErasureRequest }) {
       <div className="erasure-head">
         <h3 className="h3">{t("Erasure certificate")}</h3>
         <span className="grow" />
-        <span className="badge">ER-{String(request.id).padStart(4, "0")}</span>
+        <span className="tag">ER-{String(request.id).padStart(4, "0")}</span>
       </div>
       <dl className="pairs mt-4">
         <dt>{t("Asked")}</dt>
@@ -434,7 +405,7 @@ export function ErasureView({ id, eyebrow, onDecided, onSignedOut }: { id: numbe
         <>
           <p className="meta">
             <Link href={recordPath(request.object)}>
-              {typeLabel(request.object.slice(0, request.object.indexOf("/")))} · {request.object.slice(request.object.indexOf("/") + 1)}
+              {typeLabel(typeOf(request.object))} · {idOf(request.object)}
             </Link>
           </p>
           <ErasureDecision request={request} onDecided={onDecided} />

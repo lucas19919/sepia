@@ -1,19 +1,12 @@
-// The side sheet: a record opened beside whatever the person was doing, so they never lose their place. It's the top of
-// the record: its title and type, the moves, its open signals, and what's filled in: its key values first, then the rest.
-// The full page is one click further.
-// It lives in the address (`?open=Type/id`), over any screen, and closing it goes back to exactly where it was opened.
-// Everything in it is one `read` of the record's semantic object, through the guard at the reader's clearance: the
-// same read the dossier makes, and an agent. A record opened from a table's queue also has Previous, Next and
-// where it is in the queue, the number to call and the outcomes to log a call with, which stays on the record. A move
-// waiting for approval, such as a card dropped on a board's column, is one line under the moves: where it goes, how
-// many have approved, and the way to it in Decisions.
+// A record opened beside whatever the person was doing. It lives in the address (`?open=Type/id`), so closing it goes
+// back to exactly there, and it's one `read` through the guard, the same the dossier and an agent make.
 
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { IconChevronLeft, IconChevronRight, IconPhone, IconX } from "@tabler/icons-react";
 import { tool, type Me, type TypeInfo } from "../api";
 import { useLoad } from "../load";
 import { closeSheet, Link, useSheet } from "../router";
-import { knownId, label, memberOf, typeLabel } from "../format";
+import { knownId, label, memberOf, typeLabel, idOf, typeOf } from "../format";
 import { t } from "../i18n";
 import { Badge, Button } from "../ui";
 import { Moves } from "./Moves";
@@ -87,8 +80,8 @@ function Sheet({ me, object, onSignedOut }: { me: Me; object: string; onSignedOu
   useEffect(() => {
     panel.current?.focus({ preventScroll: true });
   }, []);
-  const typeName = object.slice(0, object.indexOf("/"));
-  const id = object.slice(object.indexOf("/") + 1);
+  const typeName = typeOf(object);
+  const id = idOf(object);
   const type = me.catalog.types.find((t) => t.name === typeName);
   const r = opened.data;
   const values = r?.identity.key_values ?? {};
@@ -98,7 +91,7 @@ function Sheet({ me, object, onSignedOut }: { me: Me; object: string; onSignedOu
   const at = queue ? queue.objects.indexOf(object) : -1;
   const queued = queue && at >= 0 ? queue : undefined;
   // Logging a call has its own outcomes under the moves, so it isn't a button as well.
-  const featured = featuredActions(useApps(), typeName).filter((name) => name !== queued?.mode.log?.name);
+  const featured = [...new Set([...(queued?.featured ? [queued.featured] : []), ...featuredActions(useApps(), typeName)])].filter((name) => name !== queued?.mode.log?.name);
   const number = useNumber(object, queued, onSignedOut);
   // What's filled in, key values first. A key value the reader may not read isn't in the answer: it's counted once, with
   // the rest of what's withheld.
@@ -114,7 +107,7 @@ function Sheet({ me, object, onSignedOut }: { me: Me; object: string; onSignedOu
       {dock.grip}
       {/* As the mock draws it: the title on the frame's row with Close at its end, then what it is, then its moves and values. */}
       <div className="sheet-head">
-        <h2>{r ? <Value value={r.identity.title} /> : opened.problem ? t("Not found") : t("Loading…")}</h2>
+        <h2>{r ? <Value value={r.identity.title} /> : opened.problem ? t("Not found") : null}</h2>
         {queued ? (
           <span className="sheet-stepper" data-queue={queued.type}>
             <Button variant="ghost" icon={<IconChevronLeft size={16} aria-hidden="true" />} label={t("Previous")} disabled={at === 0} onClick={() => stepQueue(object, -1)} />
@@ -130,7 +123,7 @@ function Sheet({ me, object, onSignedOut }: { me: Me; object: string; onSignedOu
       <p className="eyebrow sheet-what">
         <span className="type">{[typeLabel(typeName), knownId(id)].filter(Boolean).join(" ")}</span>
       </p>
-      {opened.problem ? <p className="soft small sheet-gap">{opened.problem}</p> : null}
+      {opened.problem ? <p className="soft small sheet-gap">{opened.problem}</p> : r ? null : <div className="skeleton tall" aria-label={t("Loading")} />}
       {r ? (
         <>
           <div className="sheet-moves">
@@ -151,7 +144,7 @@ function Sheet({ me, object, onSignedOut }: { me: Me; object: string; onSignedOu
           <WaitingMoves type={type} runs={r.actions?.runs ?? []} onSignedOut={onSignedOut} />
           {queued?.mode.log ? <QueueLog object={object} queue={queued} onLogged={opened.reload} /> : null}
           <RecordNotices state={r.identity.state} className="sheet-gap" />
-          {signals.length ? <section className="sheet-signals" aria-label={t("Open signals")}>
+          {signals.length ? <section className="stack-2" aria-label={t("Open signals")}>
             {signals.map((f, i) => (
               <div key={f.id ?? `${f.rule}-${i}`} className={`signal${f.severity === "low" ? " info" : ""}`}>
                 <span className="grow">
@@ -262,7 +255,7 @@ function QueueLog({ object, queue, onLogged }: { object: string; queue: Queue; o
       <p className="sheet-log-title" title={log.meaning}>
         {label(log.name)}
       </p>
-      <div className="sheet-log-outcomes">
+      <div className="btn-row">
         {log.values.map((v) => (
           <Button key={v} disabled={busy} data-outcome={v} onClick={() => pick(v)}>
             {label(v)}

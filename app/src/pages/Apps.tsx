@@ -1,18 +1,14 @@
-// Build's Apps: every pack Sepia has, as a tile on one board like Connect's, with the installed ones marked. A tile
-// opens one sheet of numbered steps: what the app adds, what it links to in the firm's model, who may see it, and
-// whether it starts empty or takes over a type from a source. Install starts a change to the model, which is reviewed
-// and published in Build's Changes like any other, and uninstalling is a change too. Only whoever may manage and has
-// Build sees the board, as with Connect. Everything shown comes from the store's read: nothing here knows any app.
+// Build's Apps: every pack as a tile. Installing and uninstalling are changes to the model, reviewed like any other.
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import { IconArrowRight, IconCheck, IconCode, IconPlus, IconSearch, IconSparkles, IconX } from "@tabler/icons-react";
+import { useState, type ReactNode } from "react";
+import { IconArrowRight, IconCheck, IconCode, IconPlus, IconSparkles, IconX } from "@tabler/icons-react";
 import { manager, Refused, type Me } from "../api";
 import { appHref, appIcon, appsChanged, connectKind, type StoreApp } from "../apps";
-import { clearLoadCache, describe, useLoad } from "../load";
+import { clearLoadCache, useLoad, useTry } from "../load";
 import { Link, navigate, replace, useSearch } from "../router";
-import { label, typeLabel } from "../format";
+import { label, typeLabel, andList } from "../format";
 import { openCopilot } from "../copilot";
-import { Button, Checkbox, Select, TextInput } from "../ui";
+import { Button, Checkbox, EmptyState, SearchField, Select, TextInput, useSheetKeys } from "../ui";
 import { nextInPack, packApps, PACKS, type Pack } from "../packs";
 import { BuildShell, Restricted } from "../components/BuildTabs";
 import { CustomAppDialog } from "./AppEditing";
@@ -34,12 +30,6 @@ function Glyph({ app, big }: { app: StoreApp; big?: boolean }) {
       <Icon className="icon" aria-hidden="true" />
     </span>
   );
-}
-
-/** "A, B and C", in the reader's language. */
-function andList(items: string[]): string {
-  if (items.length <= 1) return items.join("");
-  return t("{list} and {last}", { list: items.slice(0, -1).join(", "), last: items[items.length - 1] });
 }
 
 function count(n: number, one: string, many: string): string {
@@ -113,10 +103,7 @@ export function AppsPage({ me, onSignedOut, onMeChanged, tile }: { me: Me; onSig
       {read.problem ? <p className="problem mb-4" role="alert">{read.problem}</p> : null}
       {found?.problem ? <p className="problem mb-4" role="alert">{found.problem}</p> : null}
       <div className="connect-filter">
-        <label className="input-wrap">
-          <IconSearch size={16} aria-hidden="true" />
-          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t("Search")} aria-label={t("Search apps")} autoComplete="off" />
-        </label>
+        <SearchField value={query} onChange={setQuery} placeholder={t("Search")} label={t("Search apps")} />
         <div className="connect-chips" role="group" aria-label={t("Which apps")}>
           {([["all", t("All")], ["packs", t("Packs")], ["installed", t("Installed")]] as const).map(([id, text]) => (
             <button key={id} type="button" className={`connect-chip${which === id ? " on" : ""}`} aria-pressed={which === id} onClick={() => setWhich(id)}>
@@ -149,7 +136,7 @@ export function AppsPage({ me, onSignedOut, onMeChanged, tile }: { me: Me; onSig
               );
             })
           ) : (
-            <div className="bento-empty">{t("No packs match.")}</div>
+            <EmptyState>{t("No packs match.")}</EmptyState>
           )}
         </div>
       ) : (
@@ -189,7 +176,7 @@ export function AppsPage({ me, onSignedOut, onMeChanged, tile }: { me: Me; onSig
             );
           })
         ) : (
-          <div className="bento-empty">{words ? t("No apps match.") : which === "installed" ? t("No apps installed.") : t("No apps.")}</div>
+          <EmptyState>{words ? t("No apps match.") : which === "installed" ? t("No apps installed.") : t("No apps.")}</EmptyState>
         )}
       </div>
       )}
@@ -274,15 +261,7 @@ function Frame({
   onEdit?: () => void;
   children: ReactNode;
 }) {
-  const panel = useRef<HTMLElement>(null);
-  useEffect(() => {
-    panel.current?.querySelector<HTMLElement>("button.primary, button:not([aria-label])")?.focus({ preventScroll: true });
-    const key = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !event.defaultPrevented && !document.querySelector("[role=menu], [role=listbox], .ui-dialog")) onClose();
-    };
-    document.addEventListener("keydown", key);
-    return () => document.removeEventListener("keydown", key);
-  }, [onClose]);
+  const panel = useSheetKeys(onClose, "button.primary, button:not([aria-label])");
   return (
     <DockedSheet ref={panel} className="sheet connect-sheet app-sheet side-panel" aria-label={nameOf(app)} data-sheet={app.app}>
       {/* As the copilot draws itself: the title in the head with its buttons, the body that scrolls, and the foot. */}
@@ -341,13 +320,10 @@ function DoneNow({ app, doing }: { app: StoreApp; doing: Doing }) {
 function AppSheet({ app, all, onChanged, onMeChanged, onClose, onEdit }: { app: StoreApp; all: StoreApp[]; onChanged: () => void; onMeChanged?: () => void; onClose: () => void; onEdit?: () => void }) {
   const [started, setStarted] = useState<{ change?: string; doing: Doing; published?: boolean }>();
   const [confirmUninstall, setConfirmUninstall] = useState(false);
-  const [problem, setProblem] = useState<string>();
-  const [busy, setBusy] = useState(false);
+  const { busy, problem, attempt } = useTry();
   const name = nameOf(app);
-  const start = async (body: Record<string, unknown>, doing: Doing = "install") => {
-    setBusy(true);
-    setProblem(undefined);
-    try {
+  const start = (body: Record<string, unknown>, doing: Doing = "install") =>
+    attempt(async () => {
       const made = await manager.appChange(body as Parameters<typeof manager.appChange>[0]);
       const published = Boolean(made.published && !made.published.error);
       setStarted({ change: made.name, doing, published });
@@ -358,12 +334,7 @@ function AppSheet({ app, all, onChanged, onMeChanged, onClose, onEdit }: { app: 
       }
       onChanged();
       appsChanged();
-    } catch (error) {
-      setProblem(describe(error));
-    } finally {
-      setBusy(false);
-    }
-  };
+    });
 
   if (started?.published) {
     return (
@@ -592,9 +563,9 @@ function InstallForm({ app, busy, problem, onInstall, onClose, onEdit }: { app: 
 
   return (
     <Frame app={app} heading={t("Install {name}", { name })} description={app.summary} footer={footer} onClose={onClose} onEdit={onEdit}>
-      <div className="app-install-body">
+      <div className="stack-4">
         {app.needs_source && !app.source_ready ? (
-          <div className="app-source-banner" data-needs-source={app.needs_source}>
+          <div className="card app-source-banner" data-needs-source={app.needs_source}>
             <p className="small">{t("{name} reads from {kind}. Connect one in Sources so its records can sync.", { name, kind: sourceKindLabel(app.needs_source) })}</p>
             <Link className="btn small-btn" href={`/build/data?kind=${encodeURIComponent(connectKind(app.needs_source))}`}>{connectSourceLabel(app.needs_source)}</Link>
             {connectKind(app.needs_source) === "mail" ? (
@@ -608,13 +579,13 @@ function InstallForm({ app, busy, problem, onInstall, onClose, onEdit }: { app: 
             <span className="grow">{t("Connected source: {list}", { list: app.connected_sources!.join(", ") })}</span>
           </p>
         ) : app.optional_source ? (
-          <div className="app-source-banner" data-optional-source={app.optional_source}>
+          <div className="card app-source-banner" data-optional-source={app.optional_source}>
             <p className="small">{t("Starts with Sepia-owned records. You can also connect {kind} in Sources anytime.", { kind: sourceKindLabel(app.optional_source) })}</p>
             <Link className="btn small-btn" href={`/build/data?kind=${encodeURIComponent(connectKind(app.optional_source))}`}>{connectSourceLabel(app.optional_source)}</Link>
           </div>
         ) : null}
 
-        <details className="app-details">
+        <details className="card app-details">
           <summary className="app-details-head">
             <span>{t("What {name} adds", { name })}</span>
             <span className="meta">{andList(summaryBits)}</span>
@@ -652,9 +623,9 @@ function InstallForm({ app, busy, problem, onInstall, onClose, onEdit }: { app: 
         </details>
 
         {linkable.length ? (
-          <div className="app-section" data-section="links">
+          <div className="stack-2" data-section="links">
             <p className="connect-part-title">{t("What it links to")}</p>
-            <div className="app-map">
+            <div className="card app-map">
               {linkable.map((ty) => (
                 <div key={ty.type} className="app-map-row">
                   <span className="type">{typeLabel(ty.type)}</span>
@@ -675,9 +646,9 @@ function InstallForm({ app, busy, problem, onInstall, onClose, onEdit }: { app: 
         ) : null}
 
         {clashing.length ? (
-          <div className="app-section" data-section="clash">
+          <div className="stack-2" data-section="clash">
             {clashing.map((ty) => (
-              <div key={ty.type} className="app-map" role="radiogroup" aria-label={t("The model has {type} already", { type: typeLabel(ty.type) })}>
+              <div key={ty.type} className="card app-map" role="radiogroup" aria-label={t("The model has {type} already", { type: typeLabel(ty.type) })}>
                 <p className="app-map-head">{t("The model has {type} already", { type: typeLabel(ty.type) })}</p>
                 <label className="choice">
                   <input type="radio" name={`clash-${ty.type}`} checked={!clash[ty.type]?.take} onChange={() => setClash({ ...clash, [ty.type]: { ...clash[ty.type], take: false } })} />
@@ -703,7 +674,7 @@ function InstallForm({ app, busy, problem, onInstall, onClose, onEdit }: { app: 
         ) : null}
 
         {takeable.length ? (
-          <div className="app-section" data-section="takeover">
+          <div className="stack-2" data-section="takeover">
             <Checkbox checked={startTake} onChange={setStartTake} label={t("Take over a type from a source")} />
             {startTake ? (
               <div className="app-takeover-box">

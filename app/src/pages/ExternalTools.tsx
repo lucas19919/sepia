@@ -2,23 +2,25 @@
 // clearance someone gives them. BI & SQL over Postgres's protocol, with a service account made here; AI clients over
 // MCP, with the person's own token; and the typed SDK. Only for whoever looks after the data.
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { IconCode, IconCopy, IconDatabase, IconDownload, IconEyeOff, IconRobot, IconSearch, IconX } from "@tabler/icons-react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { IconCode, IconDatabase, IconDownload, IconEyeOff, IconRobot } from "@tabler/icons-react";
 import { aiTokens, external, type AiClient, type AiToken, type BiAccount, type GovernedPreview, type Me, type SqlAddress } from "../api";
-import { describe, useLoad } from "../load";
+import { describe, useLoad, useTry } from "../load";
 import { Link, navigate } from "../router";
 import { ago, clearanceName, formatDate, levelName, typePlural } from "../format";
 import { BuildShell, isRestricted, Restricted } from "../components/BuildTabs";
 import { useNames } from "../people";
-import { Button, Field, Segmented, Select, TextInput, useToast } from "../ui";
+import { Button, Field, SearchField, Segmented, Select, TextInput } from "../ui";
 import { k, t } from "../i18n";
-import { DockedSheet, DockFull } from "../components/Dock";
+import { CopyButton } from "../components/Copy";
+import { TitledSheet } from "../components/SideSheet";
 
 type Read = Awaited<ReturnType<typeof external.read>>;
 type Made = Awaited<ReturnType<typeof external.make>>;
 type Tokens = { tokens: AiToken[]; address?: string | null; path: string };
 
 const HOME = "/build/tools";
+const close = () => navigate(HOME);
 
 /** The BI tools a connection may be for, as `crates/http/src/external.rs` knows them. */
 const BI_TOOLS: [string, string][] = [
@@ -92,9 +94,9 @@ export function ExternalToolsPage({ me, onSignedOut, sheet, id }: { me: Me; onSi
       {data && sheet === "sql" && !id ? <NewConnection read={data} me={me} onMade={read.reload} /> : null}
       {data && account ? <Connection key={account.id} account={account} people={data.people} onChanged={read.reload} /> : null}
       {data && sheet === "sql" && id && !account && !read.loading ? (
-        <Sheet title={t("BI & SQL")} what={t("There's no such connection, or it's revoked already.")} icon={<IconDatabase size={16} aria-hidden="true" />}>
+        <TitledSheet onClose={close} title={t("BI & SQL")} what={t("There's no such connection, or it's revoked already.")} icon={<IconDatabase size={16} aria-hidden="true" />}>
           {null}
-        </Sheet>
+        </TitledSheet>
       ) : null}
       {client ? <Client key={client.id} client={client} onRevoked={read.reload} /> : null}
       {sheet === "mcp" && !client && (!id || (data && !read.loading)) ? <AiClients tokens={tokens.data} /> : null}
@@ -146,10 +148,7 @@ function Connected({ all, open }: { all: Row[]; open?: string }) {
             <div className="x-filter-end">
               {pick ? <Select aria-label={t("Person")} size="s" value={person} onChange={setPerson} options={[{ value: "", label: t("Anyone") }, ...people.map((id) => ({ value: id, label: nameOf(id) })).sort((a, b) => a.label.localeCompare(b.label))]} /> : null}
               {find ? (
-                <label className="input-wrap">
-                  <IconSearch size={16} aria-hidden="true" />
-                  <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t("Search")} aria-label={t("Search connections")} autoComplete="off" />
-                </label>
+                <SearchField value={query} onChange={setQuery} placeholder={t("Search")} label={t("Search connections")} />
               ) : null}
             </div>
           ) : null}
@@ -205,45 +204,6 @@ function ToolTile({ go, icon, name, what, state, quiet }: { go: string; icon: Re
   );
 }
 
-/** The sheet's frame: its title, what it is, and close. Escape closes it. */
-function Sheet({ title, what, icon, children, foot }: { title: string; what: ReactNode; icon: ReactNode; children: ReactNode; foot?: ReactNode }) {
-  const panel = useRef<HTMLElement>(null);
-  useLayoutEffect(() => {
-    panel.current?.querySelector<HTMLElement>("input:not([readonly]), button.primary")?.focus({ preventScroll: true });
-    const key = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !event.defaultPrevented && !document.querySelector("[role=menu], .ui-dialog")) navigate(HOME);
-    };
-    document.addEventListener("keydown", key);
-    return () => document.removeEventListener("keydown", key);
-  }, []);
-  return (
-    <DockedSheet ref={panel} className="sheet connect-sheet x-sheet" aria-label={title} data-x-sheet>
-      <div className="sheet-head">
-        <span className="glyph">{icon}</span>
-        <h2>{title}</h2>
-        <DockFull />
-        <Button variant="ghost" icon={<IconX size={16} />} label={t("Close")} onClick={() => navigate(HOME)} />
-      </div>
-      <p className="sheet-what">{what}</p>
-      <div className="x-body stack-4">{children}</div>
-      {foot ? <div className="x-foot">{foot}</div> : null}
-    </DockedSheet>
-  );
-}
-
-function CopyButton({ value, label }: { value: string; label: string }) {
-  const toast = useToast();
-  return (
-    <Button
-      variant="ghost"
-      className="x-copy"
-      icon={<IconCopy size={14} aria-hidden="true" />}
-      label={label}
-      onClick={() => void navigator.clipboard?.writeText(value).then(() => toast({ text: t("Copied.") }), () => undefined)}
-    />
-  );
-}
-
 /** A new BI connection: its name and clearance, what it will see at that clearance, and Create. */
 function NewConnection({ read, me, onMade }: { read: Read; me: Me; onMade: () => void }) {
   const nameOf = useNames();
@@ -253,8 +213,7 @@ function NewConnection({ read, me, onMade }: { read: Read; me: Me; onMade: () =>
   const [level, setLevel] = useState(() => read.levels[Math.min(1, read.levels.length - 1)] ?? "");
   const [compartments, setCompartments] = useState<string[]>([]);
   const [preview, setPreview] = useState<GovernedPreview>();
-  const [problem, setProblem] = useState<string>();
-  const [busy, setBusy] = useState(false);
+  const { busy, problem, setProblem, attempt } = useTry();
   const [made, setMade] = useState<Made>();
   const asked = compartments.join(",");
   useEffect(() => {
@@ -274,30 +233,23 @@ function NewConnection({ read, me, onMade }: { read: Read; me: Me; onMade: () =>
   }, [level, asked]);
   if (made)
     return (
-      <Sheet
+      <TitledSheet onClose={close}
         title={made.name}
         what={t("BI & SQL, reads at {clearance}", { clearance: clearanceName(made.level, made.compartments) })}
         icon={<IconDatabase size={16} aria-hidden="true" />}
         foot={<Button variant="primary" onClick={() => navigate(HOME)}>{t("Done")}</Button>}
       >
         <Made made={made} tool={tool} />
-      </Sheet>
+      </TitledSheet>
     );
-  const create = async () => {
-    setBusy(true);
-    setProblem(undefined);
-    try {
+  const create = () =>
+    attempt(async () => {
       const answer = await external.make({ name: name.trim(), tool, person, level, compartments });
       setMade(answer);
       onMade();
-    } catch (error) {
-      setProblem(describe(error));
-    } finally {
-      setBusy(false);
-    }
-  };
+    });
   return (
-    <Sheet
+    <TitledSheet onClose={close}
       title={t("New BI connection")}
       what={t("A service account that reads over PostgreSQL")}
       icon={<IconDatabase size={16} aria-hidden="true" />}
@@ -357,7 +309,7 @@ function NewConnection({ read, me, onMade }: { read: Read; me: Me; onMade: () =>
       )}
       <p className="meta">{t("The same guard as in the app: what's withheld here is withheld in every query it runs.")}</p>
       {problem ? <p className="problem" role="alert">{problem}</p> : null}
-    </Sheet>
+    </TitledSheet>
   );
 }
 
@@ -398,7 +350,6 @@ function Made({ made, tool }: { made: Made; tool: string }) {
     [t("Password"), made.password, true],
   ];
   const ssl = sql.tls ? "require" : "disable";
-  const toast = useToast();
   return (
     <>
       <p className="x-warn" role="status">{t("Copy the password now. It isn't shown again.")}</p>
@@ -408,14 +359,14 @@ function Made({ made, tool }: { made: Made; tool: string }) {
             <dt>{label}</dt>
             <dd className={secret ? "mono x-secret" : "mono"}>
               <span data-value={secret ? undefined : value}>{secret ? "•".repeat(20) : value}</span>
-              <CopyButton value={value} label={t("Copy {what}", { what: label })} />
+              <CopyButton className="x-copy" value={value} label={t("Copy {what}", { what: label })} />
             </dd>
           </div>
         ))}
       </dl>
-      <Button className="x-uri" icon={<IconCopy size={14} aria-hidden="true" />} onClick={() => void navigator.clipboard?.writeText(uri(made)).then(() => toast({ text: t("Copied.") }), () => undefined)}>
+      <CopyButton className="x-uri" value={uri(made)}>
         {t("Copy as postgresql:// address")}
-      </Button>
+      </CopyButton>
       {!sql.listening ? <p className="problem" role="alert">{t("Sepia's SQL server isn't running where Sepia runs, so this can't connect yet. Start Sepia without --no-sql, on a free port.")}</p> : null}
       <h3 className="x-h3">{t("In your tool")}</h3>
       <Segmented value={hint} onChange={setHint} options={HINTS.map(([value, label]) => ({ value, label: t(label) }))} aria-label={t("In your tool")} size="s" />
@@ -466,7 +417,7 @@ function Connection({ account, people, onChanged }: { account: BiAccount; people
     ? t("BI & SQL, made by {who} on {date}", { who: nameOf(account.made_by), date: formatDate(account.made_at) })
     : t("BI & SQL, made on {date}", { date: formatDate(account.made_at) });
   return (
-    <Sheet title={account.name} what={made} icon={<IconDatabase size={16} aria-hidden="true" />} foot={<Button variant="danger" disabled={busy} onClick={() => void revoke()}>{t("Revoke")}</Button>}>
+    <TitledSheet onClose={close} title={account.name} what={made} icon={<IconDatabase size={16} aria-hidden="true" />} foot={<Button variant="danger" disabled={busy} onClick={() => void revoke()}>{t("Revoke")}</Button>}>
       <div className="x-pair">
         <Field label={t("Tool")}>
           <Select value={account.tool ?? "other"} onChange={(tool) => void change({ tool })} options={toolOptions()} />
@@ -491,7 +442,7 @@ function Connection({ account, people, onChanged }: { account: BiAccount; people
       </a>
       <p className="meta">{t("Revoking stops new queries at once. Reports built on it stop refreshing.")}</p>
       {problem ? <p className="problem" role="alert">{problem}</p> : null}
-    </Sheet>
+    </TitledSheet>
   );
 }
 
@@ -513,7 +464,7 @@ function Client({ client, onRevoked }: { client: AiClient; onRevoked: () => void
     }
   };
   return (
-    <Sheet title={client.name} what={aiTool(client)} icon={<IconRobot size={16} aria-hidden="true" />} foot={<Button variant="danger" disabled={busy} onClick={() => void revoke()}>{t("Revoke")}</Button>}>
+    <TitledSheet onClose={close} title={client.name} what={aiTool(client)} icon={<IconRobot size={16} aria-hidden="true" />} foot={<Button variant="danger" disabled={busy} onClick={() => void revoke()}>{t("Revoke")}</Button>}>
       <dl className="pairs x-pairs" data-client-sheet={client.id}>
         <dt>{t("Acts as")}</dt>
         <dd>{nameOf(client.person)}</dd>
@@ -527,17 +478,16 @@ function Client({ client, onRevoked }: { client: AiClient; onRevoked: () => void
         <dd>{client.used_at ? ago(client.used_at) : t("Not yet")}</dd>
       </dl>
       {problem ? <p className="problem" role="alert">{problem}</p> : null}
-    </Sheet>
+    </TitledSheet>
   );
 }
 
 /** AI clients: Sepia's MCP address, a config to paste, and where the person makes their own token. */
 function AiClients({ tokens }: { tokens?: Tokens }) {
-  const toast = useToast();
   const address = tokens?.address ?? `${window.location.origin}${tokens?.path ?? "/api/mcp"}`;
   const config = JSON.stringify({ mcpServers: { sepia: { url: address, headers: { Authorization: "Bearer <your token>" } } } }, null, 2);
   return (
-    <Sheet
+    <TitledSheet onClose={close}
       title={t("AI clients")}
       what={t("Over MCP, acting as the person whose token it has")}
       icon={<IconRobot size={16} aria-hidden="true" />}
@@ -546,16 +496,16 @@ function AiClients({ tokens }: { tokens?: Tokens }) {
       <Field label={t("Address")}>
         <div className="x-line mono" data-mcp-address>
           <span className="grow">{address}</span>
-          <CopyButton value={address} label={t("Copy the address")} />
+          <CopyButton className="x-copy" value={address} label={t("Copy the address")} />
         </div>
       </Field>
       <h3 className="x-h3">{t("For Claude Desktop or Cursor")}</h3>
       <pre className="x-code">{config}</pre>
-      <Button className="x-uri" icon={<IconCopy size={14} aria-hidden="true" />} onClick={() => void navigator.clipboard?.writeText(config).then(() => toast({ text: t("Copied.") }), () => undefined)}>
+      <CopyButton className="x-uri" value={config}>
         {t("Copy")}
-      </Button>
+      </CopyButton>
       <p className="meta">{t("The token is yours, made in Settings, Me. The AI then reads and acts only as you may.")}</p>
-    </Sheet>
+    </TitledSheet>
   );
 }
 
@@ -563,7 +513,7 @@ function AiClients({ tokens }: { tokens?: Tokens }) {
 function Code() {
   const about = t("A typed client that calls Sepia with an account's token. It names only what you may read and do.");
   return (
-    <Sheet title={t("Code")} what={t("A typed client for your ontology, with no dependencies")} icon={<IconCode size={16} aria-hidden="true" />}>
+    <TitledSheet onClose={close} title={t("Code")} what={t("A typed client for your ontology, with no dependencies")} icon={<IconCode size={16} aria-hidden="true" />}>
       <div className="x-two">
         <a className="btn" href="/api/sdk?lang=ts" download="sepia_client.ts" title={about} data-sdk="ts">
           <IconDownload size={16} aria-hidden="true" />
@@ -576,6 +526,6 @@ function Code() {
       </div>
       <pre className="x-code">{`const sepia = new Sepia(url, token);\nconst late = await sepia.invoices.query({ status: "overdue" });`}</pre>
       <p className="meta">{t("Made from the ontology as it is now. Download it again after a change is published.")}</p>
-    </Sheet>
+    </TitledSheet>
   );
 }

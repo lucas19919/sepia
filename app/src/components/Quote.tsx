@@ -1,20 +1,17 @@
-// Click to quote: a value read from a document carries a mark of where it was read, "Page 1" or "Email",
-// which opens the document beside the dossier at that page with the quoted words marked, the value, how sure the read
-// was and who read it. A value a model read and nobody accepted is a proposal, the type's action waiting: here it's
-// accepted, corrected or rejected through `decide`. An agent's note citing a passage opens the same view. Everything
-// comes from the engine at the reader's clearance: a reader who may not read the document gets only "Source withheld",
-// and the page itself is read with `read_document`, which refuses a document above them.
+// Click to quote: a value read from a document opens it beside the dossier, at the page and with the words marked. One a
+// model read and nobody accepted yet is accepted, corrected or rejected here.
 
 import { createContext, useContext, useState, type ReactNode } from "react";
 import { IconCheck, IconChevronLeft, IconChevronRight, IconFileText, IconLock, IconMail, IconX } from "@tabler/icons-react";
 import { tool } from "../api";
-import { describe, useLoad } from "../load";
+import { useLoad, useTry } from "../load";
 import { formatStamp, label } from "../format";
 import { t } from "../i18n";
 import { Badge, Button, TextInput } from "../ui";
 import { DockedSheet, DockFull } from "./Dock";
 import { Value } from "./Value";
 import type { Run } from "./Runs";
+import { plainText } from "../values";
 
 /** Where a passage is, as the engine tells a reader cleared for its document. */
 export type Passage = {
@@ -59,8 +56,6 @@ export function QuoteProvider({ opened, open, children }: { opened: Opened | nul
 
 /** Opens a passage beside the dossier, where there's one to open it beside. */
 export const useOpenQuote = () => useContext(Opener);
-
-const plain = (v: unknown): string => (typeof v === "string" ? v : v && typeof v === "object" && "untrusted_text" in v ? String((v as { untrusted_text: unknown }).untrusted_text) : "");
 
 /** The mark on a value of where it was read: the page of a file, or the email, or that its source is withheld. */
 export function SourceMark({ quote, value }: { quote: Quote; value?: string }) {
@@ -117,7 +112,7 @@ function readBy(read: ReadFrom): string {
 /** The words a correction is typed in, as the value's kind takes them. */
 function asInput(value: unknown): string {
   if (value && typeof value === "object" && "amount" in value) return String((value as { amount: unknown }).amount);
-  return value === null || value === undefined ? "" : plain(value) || String(value);
+  return value === null || value === undefined ? "" : plainText(value) || String(value);
 }
 
 function fromInput(kind: string, typed: string, was: unknown): unknown {
@@ -131,25 +126,17 @@ function Extract({ name, kind, unit, now, read, run, onDecided }: { name: string
   const waiting = read.state === "to_confirm";
   const [fixing, setFixing] = useState(false);
   const [typed, setTyped] = useState(() => asInput(read.value));
-  const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState<string>();
-  const decide = async (decision: "approve" | "decline" | "correct") => {
-    setBusy(true);
-    setProblem(undefined);
-    try {
+  const { busy, problem, attempt } = useTry();
+  const decide = (decision: "approve" | "decline" | "correct") =>
+    attempt(async () => {
       await tool("decide", decision === "correct" ? { id: read.run, decision, params: { [read.param]: fromInput(kind, typed, read.value) } } : { id: read.run, decision });
       setFixing(false);
       onDecided();
-    } catch (error) {
-      setProblem(describe(error));
-    } finally {
-      setBusy(false);
-    }
-  };
+    });
   const mine = waiting && run?.you_can_decide;
   return (
-    <section className={waiting ? "extract" : "extract done"} data-extract={name} data-state={read.state}>
-      <div className="extract-head">
+    <section className={waiting ? "card extract" : "card extract done"} data-extract={name} data-state={read.state}>
+      <div className="flex-row">
         <span className="meta">{label(name, unit)}</span>
         {waiting ? <Badge tone="decide">{t("To confirm")}</Badge> : null}
       </div>
@@ -188,7 +175,7 @@ type Chunk = { part: string; chunk_index: number; page: number; text: unknown };
 
 /** A chunk's words, with the quoted span marked when it's the quoted chunk. Offsets count characters, not code units. */
 export function Words({ chunk, passage }: { chunk: Chunk; passage: Passage }) {
-  const words = plain(chunk.text);
+  const words = plainText(chunk.text);
   if (chunk.chunk_index !== passage.chunk || passage.start === undefined || passage.end === undefined) return <p data-said>{words}</p>;
   const chars = Array.from(words);
   return (
@@ -213,9 +200,9 @@ export function QuoteSheet({ opened, quoted, runs, onClose, onDecided }: { opene
   const run = quoted ? runs.find((r) => r.run === quoted.read.run) : undefined;
   const at = page === p.page ? p : { ...p, start: undefined, end: undefined };
   return (
-    <DockedSheet className="sheet doc-sheet" role="dialog" aria-modal="false" aria-label={plain(p.title)} data-quote-sheet={p.cite}>
+    <DockedSheet className="sheet doc-sheet" role="dialog" aria-modal="false" aria-label={plainText(p.title)} data-quote-sheet={p.cite}>
       <div className="sheet-head">
-        <h2 className="grow" data-said>{plain(p.title)}</h2>
+        <h2 className="grow" data-said>{plainText(p.title)}</h2>
         <DockFull />
         <Button variant="ghost" icon={<IconX size={16} aria-hidden="true" />} label={t("Close")} onClick={onClose} />
       </div>

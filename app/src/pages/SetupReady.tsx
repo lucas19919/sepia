@@ -1,21 +1,22 @@
-// Setup's end. "Building" makes live what was picked, each through Build's own calls and checks: apps install and
-// publish, the systems Sepia runs turn on, spreadsheets go in, and then one change drafts the firm's model from every
-// system signed in to. Each type appears once it's in or drafted, with its count and where it came from: nothing is shown
-// that the engine didn't say. The change waits in Build to be reviewed. Once it's done it says so in the same place, with
-// anything that didn't come in and a way to fix it there, and waits until the person goes on to Sepia.
+// Setup's end: what was picked goes live through Build's own calls, each type shown as the engine says it's in, and what
+// didn't come in with a way to fix it. The model drafted from it is drawn, and publishing it is the last step.
 
 import { useEffect, useRef, useState } from "react";
 import { IconFileSpreadsheet } from "@tabler/icons-react";
-import { SignedOut, mailServer, manager, managed, setup as setupApi, tool, type SetupMade } from "../api";
+import { SignedOut, mailServer, manager, managed, setup as setupApi, tool, type Me, type SetupMade } from "../api";
 import { describe } from "../load";
 import { formatNumber, plural, typePlural } from "../format";
 import { t } from "../i18n";
 import { defaultJoins } from "./Apps";
-import { SheetDrop, asBase64, bringIn, planned, readiness, type Outcome } from "../components/SheetDrop";
+import { SheetDrop, bringIn, planned, readiness, type Outcome } from "../components/SheetDrop";
 import type { Change } from "./ChangeShared";
+import { approveAndPublish, modelChanged } from "./Change";
+import { ChangeMap } from "./ChangeParts";
+import { mustApprove } from "./ChangeCheck";
 import { Button } from "../ui";
 import { LONGEST_WAIT_MS, type Plan, appName, BrandMark, Foot, Line, useCountUp } from "./SetupFrame";
 import { firstName } from "../people";
+import { asBase64 } from "../files";
 
 /** A type found: its name, how many records it has, where they came from, and whether it waits in Build. */
 export type Found = { key: string; name: string; records?: number | null; from: { name: string; logo?: string | null; sheet?: boolean }[] };
@@ -25,6 +26,9 @@ type Left = { id: string; text: string; href: string; file?: File; fine?: boolea
 
 /** What Building made: the draft waiting in Build, the apps that are in, and what's left. */
 type Built = { change?: string; apps: string[]; left: Left[] };
+
+/** How tall the model is drawn, so its buttons are in view with it. */
+const MAP_HEIGHT = 380;
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 /** How often the draft is read, and how many reads with nothing running mean no draft follows (no model to draft). */
@@ -36,14 +40,20 @@ const ARRIVING_MS = 450;
 /** The source a field of a drafted type is read from, as the change says it: "erp · clients.name". */
 const sourceOf = (from?: string | null) => (from && from.includes(" · ") ? from.split(" · ")[0] : undefined);
 
-/** Building the firm: everything picked goes live, and the model is drafted, each type appearing as it's found. Then it
- * says it's done, and `onOpen` goes on from there. */
-export function BuildingStep({ firm, person, plan, onOpen }: { firm?: string; person?: string; plan: Plan; onOpen: (to?: string) => void }) {
+/** Building the firm: everything picked goes live, and the model is drafted, each type appearing as it's found. The whole
+ * model is drawn then, to publish from here. Then it says it's done, and `onOpen` goes on from there. */
+export function BuildingStep({ me, firm, person, plan, onOpen }: { me: Me; firm?: string; person?: string; plan: Plan; onOpen: (to?: string) => void }) {
   const [found, setFound] = useState<Found[]>([]);
   const [going, setGoing] = useState<string>(t("Starting"));
   const [waiting, setWaiting] = useState(false);
   const [built, setBuilt] = useState<Built>();
   const [looking, setLooking] = useState<Left>();
+  // The model as it was drafted, until it's published, and the type picked on it.
+  const [drafted, setDrafted] = useState<Change>();
+  const [picked, setPicked] = useState<string>();
+  const [publishing, setPublishing] = useState(false);
+  const [problem, setProblem] = useState<string>();
+  const connected = useRef<SetupMade[]>([]);
   const ran = useRef(false);
   const stop = useRef(false);
   const shown = useRef<Found[]>([]);
@@ -52,7 +62,7 @@ export function BuildingStep({ firm, person, plan, onOpen }: { firm?: string; pe
     if (ran.current) return;
     ran.current = true;
     const left: Left[] = [];
-    const data: SetupMade[] = [];
+    const data = connected.current;
     const apps: SetupMade[] = [];
     // Types arrive one after another, however many a read found at once.
     let queue = Promise.resolve();
@@ -68,8 +78,7 @@ export function BuildingStep({ firm, person, plan, onOpen }: { firm?: string; pe
       });
     };
     const run = async () => {
-      // Apps first, then the systems Sepia runs, then spreadsheets, and the draft last: a draft starts from the live
-      // model, and anything published after it would leave it unpublishable.
+      // Apps first, then the systems Sepia runs, then spreadsheets, and the draft last, so it starts from all of them.
       const installed: string[] = [];
       for (const a of plan.apps) {
         setGoing(t("Installing {app}", { app: appName(a) }));
@@ -204,6 +213,7 @@ export function BuildingStep({ firm, person, plan, onOpen }: { firm?: string; pe
               idle = 0;
               setGoing(c.working.step === "profile" ? t("Reading {names}", { names }) : t("Drafting your model"));
             } else if (c.drafted.at) {
+              setDrafted(c);
               break;
             } else if ((idle += 1) >= IDLE_READS) {
               // Read, with no model to draft from it: it waits in Build to be drafted.
@@ -241,15 +251,42 @@ export function BuildingStep({ firm, person, plan, onOpen }: { firm?: string; pe
     void setupApi.change({ do: "data", made: [{ what: "import", names: [item.file!.name], count: outcome.done, state: "live" }] }).catch(() => undefined);
   };
 
+  // Approves and publishes the model from here, which starts reading its records.
+  const publish = async () => {
+    setPublishing(true);
+    setProblem(undefined);
+    try {
+      await approveAndPublish(drafted!);
+      setDrafted(undefined);
+      setBuilt((now) => (now ? { ...now, change: undefined } : now));
+      const live = connected.current.map((m) => (m.what === "connect" ? { ...m, state: "live" as const } : m));
+      void setupApi.change({ do: "data", made: live }).catch(() => undefined);
+      modelChanged();
+    } catch (error) {
+      setProblem(describe(error));
+      // Somebody may have to look at it again, so it's read as it is now.
+      tool("change", { name: drafted!.name }).then((c) => setDrafted(c as Change), () => undefined);
+    } finally {
+      setPublishing(false);
+    }
+  };
+
+  const model = built && drafted && drafted.map.types.length ? drafted : undefined;
+  const ready = model && model.state === "drafted" && !mustApprove(model) && !model.touches?.above;
   const review = built?.change ? `/build/changes/${encodeURIComponent(built.change)}` : undefined;
   return (
     <>
       <div className="wz-head">
         <BrandMark state={built ? "done" : "working"} />
-        <h1 className="wz-title">{!built ? t("Building {name}", { name: firm || "Sepia" }) : person ? t("Welcome, {name}", { name: firstName(person) }) : t("Welcome to Sepia")}</h1>
+        <h1 className="wz-title">{!built ? t("Building {name}", { name: firm || "Sepia" }) : model ? t("Your model") : person ? t("Welcome, {name}", { name: firstName(person) }) : t("Welcome to Sepia")}</h1>
         {built ? null : <p role="status">{going}</p>}
       </div>
-      {found.length ? (
+      {model ? (
+        <div data-model={model.map.types.length}>
+          <ChangeMap me={me} c={model} selected={picked} onSelect={setPicked} height={MAP_HEIGHT} />
+        </div>
+      ) : null}
+      {found.length && !model ? (
         <div className="wz-found" data-found={found.length}>
           {found.map((f) => <TypeCard key={f.key} found={f} />)}
         </div>
@@ -264,11 +301,16 @@ export function BuildingStep({ firm, person, plan, onOpen }: { firm?: string; pe
           ))}
         </div>
       ) : null}
+      {problem ? <p className="problem" role="alert">{problem}</p> : null}
       {looking?.file ? <SheetDrop files={[looking.file]} onClose={() => setLooking(undefined)} onImported={(_, outcome) => fixed(looking, outcome)} /> : null}
       <Foot>
         {waiting ? <Button variant="ghost" onClick={() => { stop.current = true; }} data-dont-wait="">{t("Don't wait")}</Button> : null}
-        {review ? <Button onClick={() => onOpen(review)} data-review="">{t("Review your model")}</Button> : null}
-        {built ? <Button variant="primary" onClick={() => onOpen()} data-open="">{t("Continue to Sepia")}</Button> : null}
+        {review ? <Button disabled={publishing} onClick={() => onOpen(review)} data-review="">{t("Review your model")}</Button> : null}
+        {ready ? (
+          <Button variant="primary" disabled={publishing} onClick={publish} data-publish="">{publishing ? t("Publishing…") : t("Approve and publish")}</Button>
+        ) : built ? (
+          <Button variant="primary" onClick={() => onOpen()} data-open="">{t("Continue to Sepia")}</Button>
+        ) : null}
       </Foot>
     </>
   );
@@ -279,7 +321,7 @@ function TypeCard({ found }: { found: Found }) {
   const to = found.records ?? undefined;
   const n = useCountUp(to, 1100);
   return (
-    <div className="wz-type" data-type={found.key}>
+    <div className="card wz-type" data-type={found.key}>
       <b>{found.name}</b>
       {to !== undefined ? <span className="n">{formatNumber(n)}</span> : null}
       {found.from.length ? (

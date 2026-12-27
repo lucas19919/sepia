@@ -1,10 +1,5 @@
-// Setup's data: every place the firm's data lives, picked at
-// once from the connector registry's live systems with search, spreadsheets and PDFs dropped anywhere, then each
-// system signed in to in turn. Signing in is Build's Connect's: the login is checked, then sealed. A system that signs
-// people in itself, such as Google, does it in a tab of its own, since what was dropped here is only on this page. Each spreadsheet is
-// planned as Build's drop plans it, a line saying where it goes, and one that needs a look opens the drop's own view.
-// Nothing is drafted or imported here unless that view does it: Building imports the rest and drafts the model from every
-// system signed in to, as one change.
+// Setup's data: the systems and files picked, then each system signed in to in turn. A system that signs people in itself
+// does it in a tab of its own, since what was dropped is only on this page.
 
 import { useEffect, useRef, useState, type Dispatch, type FormEvent, type SetStateAction } from "react";
 import { IconCloud, IconDatabase, IconFile, IconFileSpreadsheet, IconPlus, IconMail, IconSearch, IconServer, IconShield, IconUpload, IconWebhook } from "@tabler/icons-react";
@@ -30,7 +25,7 @@ const SHEET = /\.(csv|tsv|txt|xlsx)$/i;
 const GLYPHS: Record<string, typeof IconFile> = { file: IconFile, shield: IconShield, cloud: IconCloud, server: IconServer, mail: IconMail, webhook: IconWebhook };
 
 /** A system's icon, where it has no logo. */
-export function SystemGlyph({ system, size = 20 }: { system?: System; size?: number }) {
+function SystemGlyph({ system, size = 20 }: { system?: System; size?: number }) {
   const Glyph = GLYPHS[system?.glyph ?? ""] ?? (system?.kind === "db" ? IconDatabase : IconFile);
   return <Glyph size={size} aria-hidden="true" />;
 }
@@ -390,7 +385,7 @@ export function SigninStep({ plan, onPlan, onBack, onNext, onSignedOut }: {
           ) : null}
         </ul>
         {item && system && shape ? (
-          <form key={item.key} className="wz-card" onSubmit={connect} autoComplete="off" data-system={system.id}>
+          <form key={item.key} className="card wz-card" onSubmit={connect} autoComplete="off" data-system={system.id}>
             <div className="wz-card-head">
               {system.logo ? <img src={`/logos/${system.logo}.svg`} alt="" /> : <SystemGlyph system={system} size={28} />}
               <b>{system.name}</b>
@@ -437,7 +432,7 @@ export function SigninStep({ plan, onPlan, onBack, onNext, onSignedOut }: {
             )}
           </form>
         ) : (
-          <div className="wz-card" aria-busy={!found.data}>
+          <div className="card wz-card" aria-busy={!found.data}>
             <Problem text={problem} />
           </div>
         )}

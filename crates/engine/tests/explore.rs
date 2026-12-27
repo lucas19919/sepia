@@ -203,6 +203,38 @@ fn a_spread_narrows_the_way_its_set_does() {
     assert!(names.contains(&"status") && names.contains(&"supplier"), "{chosen}");
 }
 
+#[test]
+fn counts_say_what_each_list_would_and_never_whats_hidden() {
+    let f = Fixture::new();
+    let checker = sepia_ontology::check::Checker::new(&f.compiled.ontology, None, &f.compiled.profiles);
+    sepia_actions::flags::refresh(&mut f.client(), &f.compiled, &checker, None).unwrap();
+    let mut e = f.engine();
+    let (buyer, controller) = f.two(&mut e);
+    for actor in [&buyer, &controller] {
+        let counts = e.call(actor, "counts", &json!({}));
+        let types = counts["types"].as_object().unwrap_or_else(|| panic!("{counts}")).clone();
+        assert!(types.contains_key("Order") && types.contains_key("Signal"), "{counts}");
+        // Each number is the one its list shows, at the same clearance.
+        for (ty, total) in &types {
+            let list = e.call(actor, "query", &json!({ "type": ty, "limit": 1, "fields": [] }));
+            assert_eq!(&list["total"], total, "{ty} for {}: {list}", actor.id);
+        }
+        let open = e.call(actor, "query", &json!({ "type": "Order", "flagged": "still_open", "limit": 1, "fields": [] }));
+        assert_eq!(counts["signals"], json!([{ "type": "Order", "rule": "still_open", "total": open["total"] }]), "{counts}");
+    }
+    // Bolt and its orders are above the buyer, so they're in neither number, and nothing says some are missing.
+    let (theirs, all) = (e.call(&buyer, "counts", &json!({})), e.call(&controller, "counts", &json!({})));
+    for number in ["/types/Order", "/types/Supplier", "/signals/0/total"] {
+        assert!(theirs.pointer(number).and_then(Value::as_i64) < all.pointer(number).and_then(Value::as_i64), "{number}: {theirs} {all}");
+    }
+    assert!(!theirs.to_string().contains("withheld"), "{theirs}");
+    // Someone without the compartment isn't told the types are there.
+    let token = actors::add(&mut f.client(), &f.compiled.ontology, "outsider", "person", "restricted", &[], None).unwrap();
+    let outsider = e.authenticate(&token).unwrap();
+    let none = e.call(&outsider, "counts", &json!({}));
+    assert!(none.get("error").is_none() && !none.to_string().contains("Order") && !none.to_string().contains("Supplier"), "{none}");
+}
+
 // Sets
 
 #[test]

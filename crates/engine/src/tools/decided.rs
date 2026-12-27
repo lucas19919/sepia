@@ -16,8 +16,9 @@ use crate::tools::{Tool, Who};
 use super::own::{Own, Owns};
 use super::own_cel;
 use crate::engine::{Call, Engine, Refusal};
+use crate::queue::money;
 use serde_json::{Map, Value, json};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 
 /// What can happen to a decision's write once nobody's waiting on it, in the order a person reads them.
 pub const OUTCOMES: [&str; 8] = ["done", "rejected", "unknown", "not_done", "pending", "declined", "withdrawn", "stopped"];
@@ -165,9 +166,14 @@ impl Engine<'_> {
         let signals: Vec<Own> = owns.rows.get("Signal").map(|(rows, _)| rows.clone()).unwrap_or_default();
         let by_record = by_record(&signals);
 
+        let amounts = self.amounts_run_with(call, &shown)?;
         let mut listed = Vec::new();
         for own in shown {
-            listed.push(self.decided_one(own, &by_record));
+            let mut one = self.decided_one(own, &by_record);
+            if let Some(amount) = amounts.get(&own.id) {
+                one["amount"] = amount.clone();
+            }
+            listed.push(one);
         }
         let mut filters = Map::new();
         for filter in FILTERS {
@@ -188,6 +194,27 @@ impl Engine<'_> {
         });
         if more {
             out["more"] = json!(true);
+        }
+        Ok(out)
+    }
+
+    /// The largest amount each decision's action was run with, among the inputs the reader may see.
+    fn amounts_run_with(&mut self, call: &Call<'_>, shown: &[&Own]) -> Result<HashMap<String, Value>, Refusal> {
+        let ids: Vec<i64> = shown.iter().filter_map(|o| o.id.parse().ok()).collect();
+        let rows = self.rows("SELECT id, object_type, action, params FROM sepia.runs WHERE id = ANY($1)", &[&ids])?;
+        let mut out = HashMap::new();
+        for row in &rows {
+            let (ty, action, given): (String, String, Value) = (row.get(1), row.get(2), row.get(3));
+            let Some(declared) = self.object_type(&ty).and_then(|t| t.actions.get(&action)) else { continue };
+            let largest = declared
+                .params
+                .iter()
+                .filter(|(name, p)| p.ty == "money" && call.actor.clearance.covers(&self.param_need(&ty, &action, name)))
+                .filter_map(|(name, _)| money(&given[name.as_str()]).map(|(amount, _)| (amount, given[name.as_str()].clone())))
+                .max_by(|a, b| a.0.total_cmp(&b.0));
+            if let Some((_, amount)) = largest {
+                out.insert(row.get::<_, i64>(0).to_string(), amount);
+            }
         }
         Ok(out)
     }
@@ -290,7 +317,7 @@ pub(crate) const TOOLS: &[Tool] = &[
 fn decided_definition() -> Value {
     json!({
         "name": "decided",
-        "description": "Lists the record of every decision that's no longer waiting, newest first: who proposed it and why, who decided it and what they said, what happened to its write (done, rejected by the other system, unknown, not done, being sent, declined or withdrawn), and once its write is done, its effect: the signals open on its record then, and whether each has closed since. Filter by `person` (who proposed or decided it), `agent` (which proposed it), `action` (as Type.action) and `outcome`. `filters` counts each filter's values among what the other filters leave.",
+        "description": "Lists the record of every decision that's no longer waiting, newest first: who proposed it and why, who decided it and what they said, the largest `amount` it was run with, what happened to its write (done, rejected by the other system, unknown, not done, being sent, declined or withdrawn), and once its write is done, its effect: the signals open on its record then, and whether each has closed since. Filter by `person` (who proposed or decided it), `agent` (which proposed it), `action` (as Type.action) and `outcome`. `filters` counts each filter's values among what the other filters leave.",
         "inputSchema": {
             "type": "object",
             "properties": {

@@ -11,9 +11,9 @@ import { valueText } from "./AnalysisCharts";
 
 type Read = { tool: string; args: Record<string, unknown>; part: string };
 type Stake = { rule: string; total: unknown; records: number };
-export type ValueFigure = { value: unknown; count: number; read: Read; ids?: string[]; more?: boolean; set?: string; from?: string; to?: string; at_stake?: Stake[] | null };
-export type AgentValue = { agent: string; share?: number | null; ended?: boolean; since?: string | null; worked: ValueFigure; held_out: ValueFigure; effect?: number };
-export type MeasureValue = {
+type ValueFigure = { value: unknown; count: number; read: Read; ids?: string[]; more?: boolean; set?: string; from?: string; to?: string; at_stake?: Stake[] | null };
+type AgentValue = { agent: string; share?: number | null; ended?: boolean; since?: string | null; worked: ValueFigure; held_out: ValueFigure; effect?: number };
+type MeasureValue = {
   measure: string;
   type: string;
   withheld?: boolean;

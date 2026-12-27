@@ -1,9 +1,5 @@
-// Gaps: what agents, the copilot or outside clients needed and couldn't find in the model, for whoever looks
-// after it, on Build's Changes tab. Several saying the same thing are one group, and each group starts a change in one
-// step, with Sepia's draft of what to ask for. A system asked for in Connect comes as a gap too, but the model's drafter
-// can't build a connector, so those are listed apart, and can only be dismissed. Everything comes from the `gaps` tool,
-// at the reader's own clearance: a gap reported above them, or about a type or record they can't read, isn't shown or
-// counted.
+// What agents and people couldn't find in the model, grouped, each group a step from a change. Missing connectors are
+// listed apart, since the drafter can't build one.
 
 import { useEffect, useState } from "react";
 import { manager, Refused, SignedOut, tool, type Me } from "../api";
@@ -17,7 +13,7 @@ import { k, t } from "../i18n";
 /** Words an agent wrote, which come back marked as untrusted text. */
 type Said = string | { untrusted_text: string } | null | undefined;
 
-export type GapGroup = {
+type GapGroup = {
   key: string;
   kind: "link" | "value" | "measure" | "action" | "type" | "other";
   type?: string | null;
@@ -201,10 +197,10 @@ export function GapsList({ me, onSignedOut, quiet }: { me: Me; onSignedOut: () =
           ) : null
         }
       >
-        {open?.draft ? <p className="gap-draft" data-gap-draft>{open.draft.text}</p> : null}
+        {open?.draft ? <p className="card gap-draft" data-gap-draft>{open.draft.text}</p> : null}
         {open?.draft && open.draft.left_out > 0 ? <p className="meta">{t("{reports} left out (above the model's clearance).", { reports: plural(open.draft.left_out, t("report"), t("reports")) })}</p> : null}
         {open && open.said.length > 0 ? (
-          <ul className="guesses gap-said" aria-label={t("Reports")}>
+          <ul className="bullets guesses gap-said" aria-label={t("Reports")}>
             {open.said.map((r, i) => {
               const why = saidText(r.why).trim();
               const href = r.object ? recordHref(r.object) : undefined;

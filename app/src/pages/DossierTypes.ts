@@ -7,7 +7,7 @@ import type { ReadFrom } from "../components/Quote";
 /** Where a value came from: the system, and the table and column a binding read it from. */
 export type ValueSource = { system: string; row: string; table?: string; column?: string; worked_out?: boolean };
 
-export type SemanticValue = {
+type SemanticValue = {
   part: string;
   name: string;
   type: string;
@@ -30,7 +30,7 @@ export type SemanticValue = {
 
 export type OtherName = { name: unknown; by: string; at: string };
 
-export type SemanticLink = {
+type SemanticLink = {
   part: string;
   link: string;
   /** The type it leads to, unless it leads to records of several. */
@@ -102,7 +102,7 @@ export type ActionRecord = {
   closed_rate: number | null;
 };
 
-export type SemanticAction = { part: string; action: string; meaning: string; use_when: string; allowed_now: unknown; eyes: number; in_progress?: number };
+type SemanticAction = { part: string; action: string; meaning: string; use_when: string; allowed_now: unknown; eyes: number; in_progress?: number };
 
 /** A record as `read` gives it: its semantic object. */
 export type SemanticObject = {
@@ -142,7 +142,7 @@ export type SemanticObject = {
 export type SectionName = "measures" | "values" | "links" | "history";
 
 /** Every type shows these, in this order, unless its model says which come first. */
-export const DEFAULT_SECTIONS: SectionName[] = ["measures", "values", "links", "history"];
+const DEFAULT_SECTIONS: SectionName[] = ["measures", "values", "links", "history"];
 
 /** The order a type's sections come in: the ones its model says come first, then the rest in the default order. What a
  * record holds never comes under its timeline, which is long, unless the model puts it there by name. */

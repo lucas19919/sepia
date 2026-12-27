@@ -9,6 +9,7 @@ import { openCopilot } from "./copilot";
 import { Shell } from "./components/Shell";
 import { Button } from "./ui";
 import { forgetTitles } from "./components/Value";
+import { forgetNames } from "./people";
 import { appsChanged, forgetApps } from "./apps";
 import { onNotices, startEvents, stopEvents } from "./events";
 import { SignIn } from "./pages/SignIn";
@@ -18,7 +19,9 @@ import { Dossier } from "./pages/Dossier";
 import { Home } from "./pages/Home";
 import { Explorer } from "./pages/Explorer";
 import { Decisions } from "./pages/Decisions";
+import { DecisionGroup } from "./pages/DecisionGroup";
 import { BuildFrame, type BuildTab } from "./components/BuildTabs";
+import { DecisionsFrame } from "./components/DecisionsFrame";
 import { ExploreFrame } from "./components/ExploreFrame";
 
 // The screens most people open rarely load only when they're opened, so the first load stays small: everything but
@@ -60,6 +63,7 @@ function Loading() {
 /** Forgets what was read for the last person: record titles and the apps they may see. */
 function forgetPerson() {
   forgetTitles();
+  forgetNames();
   forgetApps();
 }
 
@@ -85,13 +89,24 @@ function Screen({ path, me, onSignedOut, onSignOut, onMeChanged }: { path: strin
   switch (parts[0]) {
     case undefined:
       return <Home {...props} />;
-    case "decisions":
+    case "decisions": {
       if (parts[1] === "signals") return <FlagList {...props} typeName={parts[2] ?? ""} rule={parts[3]} />;
-      // Everything open, whoever has it, as it was before the queue.
-      if (parts[1] === "work") return <Inbox {...props} />;
-      // Every decision no longer waiting: who, why, what happened to its write, and its effect.
-      if (parts[1] === "decided") return <DecidedPage {...props} />;
-      return <Decisions {...props} />;
+      // What waits, one group of it, the work given to the person, or every decision no longer waiting. All of them sit
+      // in Decisions' frame, whose column lists the groups.
+      let at = "waiting";
+      let content: ReactNode = <Decisions {...props} />;
+      if (parts[1] === "work") [at, content] = ["work", <Inbox {...props} />];
+      else if (parts[1] === "decided") [at, content] = ["decided", <DecidedPage {...props} />];
+      else if (parts[2]) {
+        at = `${parts[1]}/${parts[2]}`;
+        content = <DecisionGroup key={at} {...props} groupKey={at} />;
+      }
+      return (
+        <DecisionsFrame me={me} at={at} routeKey={parts.join("/")} onSignedOut={onSignedOut}>
+          <Suspense fallback={<Loading />}>{content}</Suspense>
+        </DecisionsFrame>
+      );
+    }
     case "explore": {
       // A type's records, one record's dossier, or the records one record links to. The dossier is where Open leads
       // from everywhere. All of them sit in Explore's frame, whose column lists the types.
@@ -299,12 +314,13 @@ export function App() {
     return onLinkHover((href) => fetchAhead(href, me));
   }, [current]);
   // One stream of live updates for whoever is signed in, started again as someone else and closed on sign-out.
-  // An app published elsewhere has the apps and who's signed in read again, so the rail shows it.
+  // An app or a model that went live elsewhere has the apps and who's signed in read again, so its types show.
   useEffect(() => {
     if (currentId === undefined) return;
     startEvents();
     const off = onNotices((notices) => {
       if (!notices.some((n) => n.kind === "apps")) return;
+      clearLoadCache();
       appsChanged();
       reread();
     });

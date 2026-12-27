@@ -8,6 +8,7 @@ import { formatAmount, formatDate, formatWhen, label, lower, plural } from "../f
 import { locale, t } from "../i18n";
 import { Withheld } from "./Value";
 import { WorldMap, parsePlace, type LatLon } from "./WorldMap";
+import { isWithheld, plainText, amountOf, keyOf } from "../values";
 
 /** One number: the measure over some records, how many records, and the condition that picks them out, if it can be
  * opened. A group that's withheld can't be. */
@@ -19,33 +20,21 @@ export type Line = { group: unknown; points: Point[] };
 /** What a cell was clicked for: the number, the words that say what it is, and where on the screen it is. */
 export type Picked = { cell: Cell; who: string; when: string; at: DOMRect };
 
-const isWithheld = (v: unknown) => !!v && typeof v === "object" && (v as { withheld?: unknown }).withheld === true;
-const plainText = (v: unknown) => (v && typeof v === "object" && "untrusted_text" in v ? String((v as { untrusted_text: unknown }).untrusted_text) : String(v));
-
-/** A measure's value as a number, for drawing: an amount's amount. */
-export function numberOf(value: unknown): number | undefined {
-  if (typeof value === "number") return value;
-  if (value && typeof value === "object" && "amount" in value) return Number((value as { amount: unknown }).amount);
-  return undefined;
-}
-
-/** A measure's value as it reads: whole days and counts, an amount with its currency, a share as a decimal. In the
- * reader's locale, or `fixed` in one format for a spreadsheet. */
-export function valueText(value: unknown, returns?: string, fixed = false): string {
+/** A measure's value as it reads: whole days and counts, an amount with its currency, a share as a decimal. */
+export function valueText(value: unknown, returns?: string): string {
   if (value === null || value === undefined) return "–";
   if (value && typeof value === "object" && "amount" in value) {
     const m = value as { amount: number; currency: string };
-    return fixed ? `${Number(m.amount).toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${m.currency}` : formatAmount(m.amount, m.currency);
+    return formatAmount(m.amount, m.currency);
   }
   if (typeof value !== "number") return String(value);
-  const at = fixed ? "en-GB" : locale();
-  if (returns === "integer") return value.toLocaleString(at);
-  return value.toLocaleString(at, { maximumFractionDigits: Math.abs(value) >= 10 ? 0 : 1 });
+  if (returns === "integer") return value.toLocaleString(locale());
+  return value.toLocaleString(locale(), { maximumFractionDigits: Math.abs(value) >= 10 ? 0 : 1 });
 }
 
 /** A change between two values, signed, in the measure's own terms. */
 export function changeText(now: unknown, then: unknown, returns?: string): string | undefined {
-  const [a, b] = [numberOf(now), numberOf(then)];
+  const [a, b] = [amountOf(now), amountOf(then)];
   if (a === undefined || b === undefined) return undefined;
   const d = a - b;
   const text = valueText(Math.abs(d), returns === "integer" ? "integer" : "decimal");
@@ -58,12 +47,12 @@ export function groupWords(group: Pick<Group, "group" | "title">): ReactNode {
   return groupText(group);
 }
 
-/** A group's name in the reader's language, or `fixed` in English for a spreadsheet. */
-export function groupText(group: Pick<Group, "group" | "title">, fixed = false): string {
+/** A group's name in the reader's language. */
+export function groupText(group: Pick<Group, "group" | "title">): string {
   const { group: value, title } = group;
-  if (isWithheld(value)) return fixed ? "Withheld" : t("Withheld");
-  if (value === null || value === undefined) return fixed ? "None" : t("None");
-  if (typeof value === "boolean") return fixed ? (value ? "Yes" : "No") : value ? t("Yes") : t("No");
+  if (isWithheld(value)) return t("Withheld");
+  if (value === null || value === undefined) return t("None");
+  if (typeof value === "boolean") return value ? t("Yes") : t("No");
   if (title !== undefined && title !== null) return plainText(title);
   const text = plainText(value);
   // A choice from the model reads as words, as `public_sector` reads "Public sector".
@@ -74,7 +63,7 @@ export function groupText(group: Pick<Group, "group" | "title">, fixed = false):
  * narrow its card. */
 function RowBar({ now, then, most }: { now: unknown; then?: unknown; most: number }) {
   const x = (v: number) => Math.max(0, Math.min(160, (v / most) * 160));
-  const [a, b] = [numberOf(now), numberOf(then)];
+  const [a, b] = [amountOf(now), amountOf(then)];
   return (
     <svg className="chart" viewBox="0 0 160 14" preserveAspectRatio="none" aria-hidden="true" data-drawing>
       <rect className="track" x="0" y="5" width="160" height="4" rx="2" />
@@ -97,11 +86,9 @@ type Shared = {
   onLine?: (key: string | undefined) => void;
 };
 
-export const keyOf = (group: unknown) => JSON.stringify(group ?? null);
-
 export function BreakdownTable({ groups, total, returns, heading, nowWords, thenWords, noun, picked, onPick, onLine }: Shared) {
   const compared = !!total.then;
-  const most = Math.max(1, ...groups.flatMap((g) => [numberOf(g.now.value) ?? 0, numberOf(g.then?.value) ?? 0]), numberOf(total.now.value) ?? 0, numberOf(total.then?.value) ?? 0) * 1.1;
+  const most = Math.max(1, ...groups.flatMap((g) => [amountOf(g.now.value) ?? 0, amountOf(g.then?.value) ?? 0]), amountOf(total.now.value) ?? 0, amountOf(total.then?.value) ?? 0) * 1.1;
   const cell = (c: Cell, text: ReactNode, who: string, when: string, extra = "") =>
     c.set ? (
       <td
@@ -159,10 +146,10 @@ export function BreakdownBars({ groups, total, returns, nowWords, thenWords, onP
   const [W, top, base] = [760, 28, 196];
   const gw = W / Math.max(1, all.length);
   const col = Math.min(compared ? 30 : 40, gw / (compared ? 2.6 : 1.6));
-  const most = Math.max(1, ...all.flatMap((g) => [numberOf(g.now.value) ?? 0, numberOf(g.then?.value) ?? 0])) * 1.1;
+  const most = Math.max(1, ...all.flatMap((g) => [amountOf(g.now.value) ?? 0, amountOf(g.then?.value) ?? 0])) * 1.1;
   const y = (v: number) => base - (v / most) * (base - top);
   const bar = (g: Group, c: Cell, cls: string, when: string, x: number) => {
-    const v = numberOf(c.value);
+    const v = amountOf(c.value);
     if (v === undefined) return null;
     const who = g.group === "__all__" ? t("Total") : groupText(g);
     return (
@@ -208,7 +195,7 @@ export function BreakdownBars({ groups, total, returns, nowWords, thenWords, onP
 export function BreakdownMap({ groups, total, returns, nowWords, noun, picked, onPick }: Omit<Shared, "heading" | "onLine"> & { heading?: string }) {
   const placed = groups.map((g) => ({ g, at: parsePlace(g.group) })).filter((p): p is { g: Group; at: LatLon } => !!p.at);
   const elsewhere = groups.filter((g) => !parsePlace(g.group));
-  const most = Math.max(1, ...placed.map((p) => numberOf(p.g.now.value) ?? 0));
+  const most = Math.max(1, ...placed.map((p) => amountOf(p.g.now.value) ?? 0));
   const left = elsewhere.reduce((n, g) => n + g.now.count, 0);
   if (!placed.length) return <p className="soft small">{t("No {things} with a place {period}.", { things: noun.toLowerCase(), period: lower(nowWords) })}</p>;
   return (
@@ -216,10 +203,10 @@ export function BreakdownMap({ groups, total, returns, nowWords, noun, picked, o
       <WorldMap places={placed.map((p) => p.at)} label={t("The breakdown as a map")}>
         {(project) =>
           [...placed]
-            .sort((a, b) => (numberOf(b.g.now.value) ?? 0) - (numberOf(a.g.now.value) ?? 0))
+            .sort((a, b) => (amountOf(b.g.now.value) ?? 0) - (amountOf(a.g.now.value) ?? 0))
             .map(({ g, at }) => {
               const [cx, cy] = project(at);
-              const v = numberOf(g.now.value) ?? 0;
+              const v = amountOf(g.now.value) ?? 0;
               const who = groupText(g);
               const c = g.now;
               return (
@@ -248,8 +235,8 @@ export function BreakdownMap({ groups, total, returns, nowWords, noun, picked, o
 
 /** A pivot: the measure by two things at once, rows by the breakdown and columns by `across`, each row and column with
  * its total, all in the current period. Every number is a cell that opens its records as a set. */
-export type PivotColumn = { group: unknown; title?: unknown; total: Cell };
-export type PivotRow = { group: unknown; title?: unknown; total: Cell; cells: Cell[] };
+type PivotColumn = { group: unknown; title?: unknown; total: Cell };
+type PivotRow = { group: unknown; title?: unknown; total: Cell; cells: Cell[] };
 export type Pivot = { across: string; columns: PivotColumn[]; columns_total: number; rows: PivotRow[]; rows_total: number };
 
 export function PivotTable({ pivot, total, returns, heading, nowWords, picked, onPick }: {
@@ -310,14 +297,6 @@ export function PivotTable({ pivot, total, returns, heading, nowWords, picked, o
   );
 }
 
-/** What a pivot leaves out, said under it: the rows and columns past the first. */
-export function pivotMore(pivot: Pivot, rowsWord: string, columnsWord: string): string | undefined {
-  const parts: string[] = [];
-  if (pivot.rows_total > pivot.rows.length) parts.push(t("the first {n} of {total} {things}", { n: pivot.rows.length, total: pivot.rows_total, things: rowsWord }));
-  if (pivot.columns_total > pivot.columns.length) parts.push(t("the first {n} of {total} {things}", { n: pivot.columns.length, total: pivot.columns_total, things: columnsWord }));
-  return parts.length ? t("Showing {parts}, each in the totals.", { parts: parts.join(` ${t("and")} `) }) : undefined;
-}
-
 /** A round step for an axis: 1, 2 or 5 times a power of ten. */
 function niceStep(range: number): number {
   const rough = Math.max(range / 4, 1e-9);
@@ -342,7 +321,7 @@ export function OverTime({ step, buckets, total, lines, now, then, picked, highl
   const [W, H, L, T, B, R] = [760, 238, 40, 30, 194, 612];
   const n = Math.max(1, buckets.length - 1);
   const x = (i: number) => L + (i * (R - L)) / n;
-  const values = [...total, ...lines.flatMap((l) => l.points)].map((p) => numberOf(p.value)).filter((v): v is number => v !== undefined);
+  const values = [...total, ...lines.flatMap((l) => l.points)].map((p) => amountOf(p.value)).filter((v): v is number => v !== undefined);
   const low = values.length ? Math.min(...values) : 0;
   const high = values.length ? Math.max(...values) : 1;
   const s = niceStep(Math.max(high - low, Math.abs(high) * 0.2, 1));
@@ -371,14 +350,14 @@ export function OverTime({ step, buckets, total, lines, now, then, picked, highl
     );
   };
   const path = (points: Point[]) => {
-    const drawn = points.map((p) => [index(p.at), numberOf(p.value)] as const).filter(([i, v]) => i >= 0 && v !== undefined) as [number, number][];
+    const drawn = points.map((p) => [index(p.at), amountOf(p.value)] as const).filter(([i, v]) => i >= 0 && v !== undefined) as [number, number][];
     return drawn.map(([i, v], k) => `${k ? "L" : "M"}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(" ");
   };
   const hl = highlight ?? picked;
   const dots = (points: Point[], who: string, on: boolean) =>
     points.map((p) => {
       const i = index(p.at);
-      const v = numberOf(p.value);
+      const v = amountOf(p.value);
       if (i < 0 || v === undefined) return null;
       const words = step === "week" ? t("the week of {day}", { day: formatDate(p.at) }) : t("in {month}", { month: formatWhen(new Date(`${p.at}T00:00:00Z`), { month: "short", year: "numeric", timeZone: "UTC" }) });
       return (
@@ -398,8 +377,8 @@ export function OverTime({ step, buckets, total, lines, now, then, picked, highl
   // Each line's name at its end, nudged apart where two would overlap.
   const labels = [...lines, { key: "__all__", name: t("Total"), group: null, points: total }]
     .map((l) => {
-      const last = [...l.points].reverse().find((p) => numberOf(p.value) !== undefined && index(p.at) >= 0);
-      return last ? { l, y: y(numberOf(last.value)!) + 4 } : undefined;
+      const last = [...l.points].reverse().find((p) => amountOf(p.value) !== undefined && index(p.at) >= 0);
+      return last ? { l, y: y(amountOf(last.value)!) + 4 } : undefined;
     })
     .filter((v): v is { l: (typeof lines)[number]; y: number } => !!v)
     .sort((a, b) => a.y - b.y);

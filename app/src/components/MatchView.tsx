@@ -1,25 +1,20 @@
-// A possible match across types, beside the queue in Decisions, in the way of a possible duplicate (DuplicateView):
-// what matched, the two records side by side, and what confirming does. One read, `possible_match`, gives all of it
-// through the guard: it's there only for someone who may read both records and the link, and only from what they may
-// read.
-//
-// It's decided here, by a person: Confirm (A) asks why, and the two are linked the way the binding would have linked
-// them, with who confirmed it and why; Not the same (D) rejects it, so it's never suggested again.
+// A possible match across types, laid out as a possible duplicate is. Confirm links the two and keeps who and why, and
+// Not the same is never suggested again.
 
 import { Fragment, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { IconCheck } from "@tabler/icons-react";
 import { tool, type Me } from "../api";
-import { describe, useLoad } from "../load";
+import { useLoad, useTry } from "../load";
 import { formatStamp, label, lower, memberOf, typeLabel } from "../format";
-import { t } from "../i18n";
+import { t, fill } from "../i18n";
 import { Button, Field, TextArea } from "../ui";
 import { SheetLink, Value } from "./Value";
-import { forThePage, Sentence } from "./DecisionView";
+import { usePageKeys } from "../keys";
 
 type Reason = { kind: "name" | "identifier"; from: string; to: string; how: "same" | "similar" | "also"; alike?: number };
 type Side = { object: string; type: string; title: unknown; values: Record<string, unknown>; signals: number };
 
-export type MatchRead = {
+type MatchRead = {
   id: number;
   title: string;
   state: "open" | "confirmed" | "rejected" | "gone";
@@ -84,9 +79,8 @@ function ConfirmBox({ busy, onConfirm, onCancel }: { busy: boolean; onConfirm: (
 
 export function MatchView({ id, me, eyebrow, onDecided, onSignedOut }: { id: number; me: Me; eyebrow: ReactNode; onDecided: () => void; onSignedOut: () => void }) {
   const read = useLoad<MatchRead>(() => tool("possible_match", { id }), [id], onSignedOut);
-  const [busy, setBusy] = useState(false);
   const [confirming, setConfirming] = useState(false);
-  const [problem, setProblem] = useState<string>();
+  const { busy, problem, setProblem, attempt } = useTry();
   useEffect(() => {
     setProblem(undefined);
     setConfirming(false);
@@ -94,36 +88,19 @@ export function MatchView({ id, me, eyebrow, onDecided, onSignedOut }: { id: num
   const d = read.data;
   const mayDecide = d?.state === "open" && d.you_can_decide === true;
 
-  const decide = async (decision: "confirm" | "reject", note?: string) => {
-    setBusy(true);
-    setProblem(undefined);
-    try {
+  const decide = (decision: "confirm" | "reject", note?: string) =>
+    attempt(async () => {
       await tool("decide_match", note ? { id, decision, note } : { id, decision });
       onDecided();
-    } catch (error) {
-      setProblem(describe(error));
-      read.reload();
-    } finally {
-      setBusy(false);
-    }
-  };
+    }, () => read.reload());
 
   // A asks why, then confirms; D says they're not the same.
-  const keys = useRef({ decide, mayDecide, busy, confirming });
-  keys.current = { decide, mayDecide, busy, confirming };
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      const k = keys.current;
-      if (k.busy || !k.mayDecide || k.confirming || !forThePage(event)) return;
-      const key = event.key.toLowerCase();
-      if (key === "a") setConfirming(true);
-      else if (key === "d") void k.decide("reject");
-      else return;
-      event.preventDefault();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  usePageKeys((key) => {
+    if (busy || !mayDecide || confirming || !["a", "d"].includes(key)) return false;
+    if (key === "a") setConfirming(true);
+    else void decide("reject");
+    return true;
+  });
 
   if (read.problem) return <div className="detail-inner"><p className="problem">{read.problem}</p></div>;
   if (!d) return <div className="detail-inner"><div className="skeleton tall" aria-label={t("Loading")} /></div>;
@@ -136,7 +113,7 @@ export function MatchView({ id, me, eyebrow, onDecided, onSignedOut }: { id: num
       <div className="eyebrow">{eyebrow}</div>
       <h1 className="h1">{d.title}</h1>
       <p className="lead">
-        <Sentence text={t("{a} may be {b}.")} parts={{ a: <RecordName side={a} />, b: <RecordName side={b} /> }} /> {t("Score {n}%.", { n: Math.round(d.score * 100) })}
+        {fill(t("{a} may be {b}."), { a: <RecordName side={a} />, b: <RecordName side={b} /> })} {t("Score {n}%.", { n: Math.round(d.score * 100) })}
       </p>
 
       <div className="btn-row decision-buttons">
@@ -214,7 +191,7 @@ export function MatchView({ id, me, eyebrow, onDecided, onSignedOut }: { id: num
         <dl className="pairs">
           <dt>{t("Links")}</dt>
           <dd>
-            <Sentence text={t("{a} to {b}, as {link}", { link: lower(label(d.link.name)) })} parts={{ a: <RecordName side={a} />, b: <RecordName side={b} /> }} />
+            {fill(t("{a} to {b}, as {link}", { link: lower(label(d.link.name)) }), { a: <RecordName side={a} />, b: <RecordName side={b} /> })}
             {d.link.meaning ? `: ${d.link.meaning}` : ""}
           </dd>
           <dt>{t("Kept with it")}</dt>

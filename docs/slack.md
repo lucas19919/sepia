@@ -90,7 +90,7 @@ app to the channel too.
 
 ## Linking people
 
-Each person links their own Slack account. In Sepia, they open Settings, where Me lists Slack under My connected accounts, choose **Generate code**, and send
+Each person links their own Slack account. In Sepia, they open Settings, where Me lists Slack under Linked accounts, choose **Generate code**, and send
 `/sepia link CODE` in Slack, or message the app `link CODE`. A code lasts 15 minutes and works once.
 
 Someone who may manage can ask for a person's link, by their Slack member id (in Slack: the person's profile, then

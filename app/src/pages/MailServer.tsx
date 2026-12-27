@@ -1,39 +1,23 @@
-// Build's Systems: the mail server Sepia runs for the firm. Until it's set up, five steps: the domain, the DNS
-// records checked live, how mail goes out, the mailboxes, and a test. Afterwards, the server as a source with its
-// health: its checks, a fix for a record that changed, and every mailbox. Turning it on, choosing how mail goes out
-// and changing who reads a mailbox are a person's own here; an AI over MCP may read where it stands and check DNS.
-// Built.
+// The mail server Sepia runs for the firm: five steps to set it up, then its health. Turning it on and choosing who reads
+// a mailbox are a person's own.
 
 import { useEffect, useState, type ReactNode } from "react";
-import { IconCheck, IconCopy, IconRefresh, IconServer } from "@tabler/icons-react";
+import { IconCheck, IconRefresh, IconServer } from "@tabler/icons-react";
 import { mailServer, type MailDns, type MailRecord, type MailStatus, type MailTest } from "../api";
-import { levelName } from "../format";
-import { describe, useLoad } from "../load";
+import { levelName, formatBytes } from "../format";
+import { describe, useLoad, useTry } from "../load";
 import { k, t } from "../i18n";
 import { Link } from "../router";
-import { Button, Checkbox, Field, PageHead, Section, Select, TextInput, useToast } from "../ui";
-import { sizeOf } from "../components/YourMail";
+import { Button, Checkbox, Field, PageHead, Section, Select, TextInput } from "../ui";
+import { CopyButton } from "../components/Copy";
 
 const STATE_WORD: Record<MailRecord["state"], string> = { found: k("Found"), notyet: k("Not yet"), wrong: k("Wrong"), unknown: k("Checking") };
 // How each state is marked: the system's dot and word, in the colour its meaning has.
 const STATE_KIND: Record<MailRecord["state"], string> = { found: "kind ok", notyet: "kind decide", wrong: "kind alert", unknown: "kind" };
 
-function CopyButton({ value, what }: { value: string; what: string }) {
-  const toast = useToast();
-  return (
-    <Button
-      variant="ghost"
-      className="mail-copy"
-      icon={<IconCopy size={14} aria-hidden="true" />}
-      label={t("Copy {what}", { what })}
-      onClick={() => void navigator.clipboard?.writeText(value).then(() => toast({ text: t("Copied.") }), () => undefined)}
-    />
-  );
-}
-
 function Records({ records }: { records: MailRecord[] }) {
   return (
-    <div className="boxed rows">
+    <div className="card rows">
       {records.map((r) => (
         <div key={`${r.type} ${r.name}`} className="mail-rec" data-record={r.type} data-state={r.state}>
           <span className="mail-rec-type">{r.type}</span>
@@ -45,7 +29,7 @@ function Records({ records }: { records: MailRecord[] }) {
           </span>
           <span className="mail-rec-end">
             <span className={STATE_KIND[r.state]}>{t(STATE_WORD[r.state])}</span>
-            <CopyButton value={r.value} what={t("the value")} />
+            <CopyButton value={r.value} label={t("Copy {what}", { what: t("the value") })} />
           </span>
         </div>
       ))}
@@ -57,21 +41,13 @@ type StepProps = { status: MailStatus; next: () => void; reload: () => void };
 
 function DomainStep({ status, next, reload }: StepProps) {
   const [domain, setDomain] = useState(status.domain ?? "");
-  const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState<string>();
-  const turnOn = async () => {
-    setBusy(true);
-    setProblem(undefined);
-    try {
+  const { busy, problem, attempt } = useTry();
+  const turnOn = () =>
+    attempt(async () => {
       if (!status.on) await mailServer.turnOn(domain.trim());
       reload();
       next();
-    } catch (error) {
-      setProblem(describe(error));
-    } finally {
-      setBusy(false);
-    }
-  };
+    });
   return (
     <>
       <Field label={t("Domain")}>
@@ -106,28 +82,20 @@ function SendingStep({ status, next, reload, dns }: StepProps & { dns?: MailDns 
   const [way, setWay] = useState<"direct" | "relay">(status.sending === "relay" || blocked || suggested === "relay" ? "relay" : "direct");
   const [relay, setRelay] = useState(status.relay?.id ?? status.relays[0]?.id ?? "postmark");
   const [key, setKey] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState<string>();
+  const { busy, problem, attempt } = useTry();
   const sealed = status.relay?.id === relay && status.relay.key === "sealed";
-  const save = async () => {
-    setBusy(true);
-    setProblem(undefined);
-    try {
+  const save = () =>
+    attempt(async () => {
       await mailServer.sending(way === "relay" ? relay : null, way === "relay" && key ? key : undefined);
       setKey("");
       reload();
       next();
-    } catch (error) {
-      setProblem(describe(error));
-    } finally {
-      setBusy(false);
-    }
-  };
+    });
   const chosen = status.relays.find((r) => r.id === relay);
   return (
     <>
       {blocked ? <div className="signal info">{t("Port 25 is blocked here. Use a relay.")}</div> : dns ? <p className="setup-line">{dns.port25 === "open" ? t("Port 25 is open.") : null}{dns.reverse_dns ? null : ` ${t("No reverse DNS yet.")}`}</p> : null}
-      <div className="boxed rows">
+      <div className="card rows">
         <label className={`choice${blocked ? " off" : ""}`}>
           <input type="radio" name="mail-send" value="direct" checked={way === "direct"} disabled={blocked} onChange={() => setWay("direct")} />
           <span className="grow"><span>{t("Direct")}</span>{blocked ? <span className="meta">{t("Port 25 blocked")}</span> : null}</span>
@@ -188,7 +156,7 @@ function MailboxesStep({ status, next, reload }: StepProps) {
   return (
     <>
       <p className="caption mt-2">{t("Everyone in Access")}</p>
-      <div className="boxed rows">
+      <div className="card rows">
         {people.map((m) => (
           <div key={m.address} className="mail-who" data-mailbox={m.address}>
             <span><span>{m.address}</span><span className="meta">{m.owner}{m.state === "active" ? "" : ` · ${m.state === "suspended" ? t("Suspended") : t("Waiting")}`}</span></span>
@@ -197,7 +165,7 @@ function MailboxesStep({ status, next, reload }: StepProps) {
         {people.length === 0 ? <p className="mail-who meta">{t("No one yet.")}</p> : null}
       </div>
       <p className="caption mt-2">{t("Shared")}</p>
-      <div className="boxed rows">
+      <div className="card rows">
         {shared.map((m) => (
           <div key={m.address} className="mail-who top" data-mailbox={m.address}>
             <span>
@@ -350,7 +318,6 @@ function Health({ status, reload, openSetup }: { status: MailStatus; reload: () 
   return (
     <>
       <PageHead
-        eyebrow={<><Link href="/build/systems">{t("Systems")}</Link><span>/</span><span>{t("Mail")}</span></>}
         title={t("Mail on this server")}
         actions={healthy === undefined ? null : <span className={healthy ? "kind ok" : "kind alert"} data-mail-health={healthy ? "ok" : "warn"}>{healthy ? t("Healthy") : t("Needs a fix")}</span>}
         meaning={<span className="meta">{status.domain} · Stalwart</span>}
@@ -389,7 +356,7 @@ function Health({ status, reload, openSetup }: { status: MailStatus; reload: () 
                   <tr key={m.address} data-mailbox={m.address} data-state={m.state}>
                     <td>{m.address}</td>
                     <td className="hide-narrow soft">{m.kind === "personal" ? `${m.owner ?? ""}${m.state === "suspended" ? ` · ${t("Suspended")}` : ""}` : t("Shared · {level}", { level: m.level })}</td>
-                    <td className="num">{sizeOf(m.bytes)}</td>
+                    <td className="num">{formatBytes(m.bytes)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -414,7 +381,7 @@ export function MailServerPage({ onSignedOut }: { onSignedOut?: () => void }) {
     setInSetup(false);
     read.reload();
   };
-  const head = <PageHead eyebrow={<><Link href="/build/systems">{t("Systems")}</Link><span>/</span><span>{t("Mail")}</span></>} title={t("Mail on this server")} />;
+  const head = <PageHead title={t("Mail on this server")} />;
   if (read.problem) {
     return (
       <>

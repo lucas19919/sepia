@@ -1,17 +1,6 @@
-// Loading what a screen shows, so each screen says what it needs and nothing else.
-//
-// Every read a screen makes is kept in one cache, so moving back to a screen shows its last answer at once while the
-// fresh read runs, and the fresh answer replaces it (stale-while-revalidate). A read is keyed by what it asks: a load
-// that makes one request and shows its reply as it came is keyed by that request, its name and arguments, with nothing
-// to set up. A load that puts several requests together is a `Read`, with a key of its own. A load whose answer seeds
-// a form, such as an action's fields, says `fresh`, so a form never starts from an old answer.
-//
-// The cache holds the newest MOST answers, and only for whoever is signed in now: `clearLoadCache()` empties it on
-// sign-out, when someone else signs in, and when the person's clearance, role or compartments change. An answer read for
-// one person that comes back after that is dropped, never kept.
-//
-// `prefetch` starts a screen's reads before it opens, when a link to it is pointed at, through the same requests the
-// screen makes, so the guard reads them at the person's clearance and nothing is read that the screen wouldn't read.
+// Every read a screen makes, kept in one cache: the last answer shows at once while the fresh one is on its way. Emptied
+// when who's signed in or what they may read changes, and an answer that comes back after that is dropped. A load whose
+// answer fills a form says `fresh`, so a form never starts from an old one.
 
 import { useLayoutEffect, useRef, useState } from "react";
 import { forgetAhead, listening, Refused, SignedOut } from "./api";
@@ -150,6 +139,27 @@ export function useLoad<T>(
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [...keys, read?.key, round]);
   return { ...state, reload: () => setRound((r) => r + 1) };
+}
+
+/** Does what a person asked for, such as saving a form: whether it's going on, and what went wrong with the last try.
+ * `failed` hears of a failure once it shows. */
+export function useTry(onSignedOut?: () => void) {
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string>();
+  const attempt = async (work: () => Promise<unknown>, failed?: () => void) => {
+    setBusy(true);
+    setProblem(undefined);
+    try {
+      await work();
+    } catch (error) {
+      if (error instanceof SignedOut) onSignedOut?.();
+      setProblem(describe(error));
+      failed?.();
+    } finally {
+      setBusy(false);
+    }
+  };
+  return { busy, problem, setProblem, attempt };
 }
 
 export function describe(error: unknown): string {

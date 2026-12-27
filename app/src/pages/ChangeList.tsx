@@ -5,34 +5,26 @@
 
 import { useState } from "react";
 import { manager, type Me } from "../api";
-import { clearLoadCache, describe } from "../load";
+import { describe } from "../load";
 import { Link, navigate } from "../router";
 import { ago, formatDate, levelName } from "../format";
-import { appsChanged } from "../apps";
 import { Button } from "../ui";
 import { GapsList } from "../components/Gaps";
 import { t } from "../i18n";
-import { type Change, type Changes, type Part, TOOL_CACHE, useTool, who, HOW } from "./ChangeShared";
+import { type Change, type Changes, type Part, useTool, who, HOW } from "./ChangeShared";
 import { typeWords } from "./Model";
+import { approveAndPublish, modelChanged } from "./Change";
 
 type Found = { data?: Changes; problem?: string; reload: () => void };
 type Waiting = Changes["waiting"][number];
 
 const changePath = (name: string) => `/build/changes/${encodeURIComponent(name)}`;
 
-/** Tells every screen the live model changed, so what they read of it is read again. */
-export function modelChanged() {
-  clearLoadCache();
-  TOOL_CACHE.clear();
-  appsChanged();
-  window.dispatchEvent(new Event("sepia:model-changed"));
-}
-
 /** The changes waiting on the model, then the gaps reported in it. */
 export function OntologyChanges({ me, onSignedOut, found }: { me: Me; onSignedOut: () => void; found: Found }) {
   const c = found.data;
   return (
-    <div className="build-changes" data-changes>
+    <div className="stack-3" data-changes>
       {found.problem ? <p className="problem" role="alert">{found.problem}</p> : null}
       {!c && !found.problem ? <p className="soft" aria-busy="true">{t("Loading…")}</p> : null}
       {c && c.waiting.length === 0 ? <p className="soft">{t("No changes in progress.")}</p> : null}
@@ -52,7 +44,7 @@ function startedLine(me: Me, w: Waiting): string {
 /** What a change adds when all it does is add new types, with their own actions, or new fields to types: the types,
  * whose fields are listed, and every part, which approving approves. Nothing when it does more, when it isn't drafted,
  * or when it waits on something only its own page shows. */
-export function onlyAdds(c: Change): { types: Part[]; parts: Part[] } | null {
+function onlyAdds(c: Change): { types: Part[]; parts: Part[] } | null {
   if (c.published || c.state !== "drafted" || c.working || c.failed || c.compiles === false) return null;
   if (c.kind === "rollback" || c.kind === "app" || c.kind === "watch") return null;
   if (c.writes_to_review?.length || c.touches?.above || c.touches?.breaks.length) return null;
@@ -90,13 +82,11 @@ function ChangeCard({ me, waiting: w, onSignedOut, onDone }: { me: Me; waiting: 
   }
 
   // Approves each part this change adds that isn't approved yet, then publishes, through the change's own steps.
-  const approveAndPublish = async () => {
+  const publish = async () => {
     setBusy(true);
     setProblem(undefined);
     try {
-      const unapproved = adds.parts.filter((p) => p.review.state !== "approved").map((p) => p.part);
-      if (unapproved.length) await manager.step(w.name, { do: "approve", parts: unapproved });
-      await manager.step(w.name, { do: "publish" });
+      await approveAndPublish(full.data!);
       modelChanged();
       onDone();
     } catch (error) {
@@ -121,7 +111,7 @@ function ChangeCard({ me, waiting: w, onSignedOut, onDone }: { me: Me; waiting: 
         <p className="row-sub">{startedLine(me, w)}</p>
       </header>
       {adds.types.map((p) => (
-        <div key={p.part} className="build-fields-of">
+        <div key={p.part} className="stack-2">
           {adds.types.length > 1 ? <h4 className="row-title">{p.name}</h4> : null}
           <ul className="build-fields" aria-label={t("Fields")}>
             {p.lines.filter((l) => l.field).map((l) => (
@@ -136,7 +126,7 @@ function ChangeCard({ me, waiting: w, onSignedOut, onDone }: { me: Me; waiting: 
       {problem ? <p className="problem" role="alert">{problem}</p> : null}
       <footer className="build-change-foot">
         <span data-readers>{t("Who can read: {level}", { level: levelName(readers) })}</span>
-        <Button variant="primary" disabled={busy} onClick={approveAndPublish}>{busy ? t("Publishing…") : t("Approve and publish")}</Button>
+        <Button variant="primary" disabled={busy} onClick={publish}>{busy ? t("Publishing…") : t("Approve and publish")}</Button>
       </footer>
     </article>
   );

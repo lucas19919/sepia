@@ -1,16 +1,16 @@
-// Decided: the record of every decision that's no longer waiting. Each says who proposed it and why,
-// who decided it and what they said, what happened to its write, and its effect once known. It's filtered by person,
-// agent, action and outcome, kept in the address, and each filter counts what the others leave. The engine's `decided`
-// reads it all through the guard, so a decision about a record this person can't read isn't here, or counted.
+// Decided: every decision that's no longer waiting, who made it, and what came of it.
 
 import { Fragment, useEffect, useState } from "react";
-import { IconArrowRight, IconChecks } from "@tabler/icons-react";
 import { tool, type Me } from "../api";
+import { useOnScreen } from "../copilot";
 import { useLoad } from "../load";
 import { navigate, replace, useSearch } from "../router";
-import { ago, formatDate, formatNumber, label, recordPath, typeLabel } from "../format";
+import { formatAmount, formatDate, formatNumber, label, lower, recordPath, typeLabel, whenWords } from "../format";
 import { k, t } from "../i18n";
-import { Button, EmptyState, Segmented, Select, SplitPane } from "../ui";
+import { Button } from "../ui";
+import { SidePanel } from "../components/DecisionPanel";
+import { ListBar } from "../components/ListBar";
+import { RowsTable, type Col } from "../components/RowsTable";
 import { SheetLink, Value } from "../components/Value";
 import { Answers, type Answer } from "../components/Answers";
 import { useNames } from "../people";
@@ -33,6 +33,8 @@ type Decided = {
   hours_to_decide?: number | null;
   write: { state: Outcome; finished_at?: string | null; message?: unknown; settled_by?: string };
   effect?: { known: boolean; signals: { signal: string; rule?: string | null; meaning?: string; severity?: string; closed_at?: string | null; days_after?: number }[] };
+  /** The largest money it was run with, as the reader may see it. */
+  amount?: { amount: number | string; currency: string } | null;
   /** Emailed replies to what it sent, oldest first. */
   answers?: Answer[];
 };
@@ -54,30 +56,14 @@ const OUTCOME_WORDS: Record<Outcome, string> = {
 };
 
 // Red where something went wrong, amber where a person must still settle it, and no colour otherwise.
-const OUTCOME_TONE: Partial<Record<Outcome, string>> = { rejected: "alert", unknown: "decide" };
+const OUTCOME_TONE: Partial<Record<Outcome, string>> = { rejected: "alert", declined: "alert", unknown: "decide" };
 
-const FILTERS: { name: Filter; any: string; label: string }[] = [
-  { name: "person", any: k("Anyone"), label: k("Person") },
-  { name: "agent", any: k("Any agent"), label: k("Agent") },
-  { name: "action", any: k("Any action"), label: k("Action") },
-  { name: "outcome", any: k("Any outcome"), label: k("Outcome") },
+const FILTERS: { name: Filter; label: string }[] = [
+  { name: "person", label: k("Person") },
+  { name: "agent", label: k("Agent") },
+  { name: "action", label: k("Action") },
+  { name: "outcome", label: k("Outcome") },
 ];
-
-/** Waiting and Decided are two views of Decisions, each at its own address. */
-export function DecisionViews({ on }: { on: "waiting" | "decided" }) {
-  return (
-    <Segmented
-      aria-label={t("View")}
-      size="s"
-      value={on}
-      onChange={(v) => navigate(v === "decided" ? "/decisions/decided" : "/decisions")}
-      options={[
-        { value: "waiting", label: t("Waiting") },
-        { value: "decided", label: t("Decided") },
-      ]}
-    />
-  );
-}
 
 /** A filter's value, in words: an action by what it's called on its type, an outcome by what happened. */
 function valueWords(filter: Filter, value: string): string {
@@ -110,36 +96,14 @@ function lastMoved(d: Decided): string {
 
 function Kind({ outcome }: { outcome: Outcome }) {
   const tone = OUTCOME_TONE[outcome];
-  return <span className={`ui-badge${tone ? ` tone-${tone}` : ""}`}>{outcome in OUTCOME_WORDS ? t(OUTCOME_WORDS[outcome]) : label(outcome)}</span>;
-}
-
-function Item({ d, on, onSelect }: { d: Decided; on: boolean; onSelect: () => void }) {
-  const name = useNames();
-  return (
-    <button type="button" className={`row${on ? " on" : ""}`} aria-current={on ? "true" : undefined} onClick={onSelect} data-decision={d.decision}>
-      <div className="grow min-w-0">
-        <div className="row-title">
-          {label(d.action)}
-          {d.answers?.length ? <> <span className="ui-badge">{d.answers.length === 1 ? t("Answered") : t("{n} answers", { n: d.answers.length })}</span></> : null}
-        </div>
-        <div className="row-sub">
-          {d.object ? <>{typeLabel(d.type)} <Value value={d.object} /> · </> : null}
-          {decidedWords(d, name)}
-        </div>
-      </div>
-      <div className="ui-row-end">
-        <Kind outcome={d.write.state} />
-        <span className="meta">{ago(lastMoved(d))}</span>
-      </div>
-    </button>
-  );
+  return <span className={`tag${tone ? ` ${tone}` : ""}`}>{outcome in OUTCOME_WORDS ? t(OUTCOME_WORDS[outcome]) : label(outcome)}</span>;
 }
 
 /** What someone wrote, as words of theirs, or that it's withheld. */
 function Said({ value }: { value: unknown }) {
   if (value === null || value === undefined) return null;
   return (
-    <span className="decided-said" data-said>
+    <span className="soft block mt-1" data-said>
       <Value value={value} />
     </span>
   );
@@ -244,31 +208,19 @@ function Effect({ d }: { d: Decided }) {
 function Detail({ d }: { d: Decided }) {
   const name = useNames();
   return (
-    <article className="choice-detail" data-decided={d.decision}>
-      <header className="choice-head">
-        <div className="eyebrow">
-          <Kind outcome={d.write.state} />
-          <span className="meta">
-            {decidedWords(d, name)} · {formatDate(lastMoved(d))}
-          </span>
-        </div>
-        <h2 className="title">{label(d.action)}</h2>
-        <div className="ui-actions">
-          <Button onClick={() => navigate(recordPath(d.decision))}>
-            {t("View decision")}
-            <IconArrowRight size={16} aria-hidden="true" />
-          </Button>
-        </div>
-      </header>
+    <article className="detail-inner" data-decided={d.decision}>
+      <h1 className="h1">{d.object ? <SheetLink object={d.object}><Value value={d.object} /></SheetLink> : t("A new {type}", { type: lower(typeLabel(d.type)) })}</h1>
+      <div className="eyebrow">
+        <Kind outcome={d.write.state} /> {label(d.action)} · {decidedWords(d, name)}, {formatDate(lastMoved(d))}
+      </div>
+      <div className="btn-row decision-buttons">
+        <Button onClick={() => navigate(recordPath(d.decision))}>{t("Open as a page")}</Button>
+      </div>
       <dl className="pairs">
-        {d.object ? (
+        {d.amount ? (
           <>
-            <dt>{t("About")}</dt>
-            <dd>
-              <SheetLink object={d.object}>
-                {typeLabel(d.type)} <Value value={d.object} />
-              </SheetLink>
-            </dd>
+            <dt>{t("Value")}</dt>
+            <dd className="num">{formatAmount(d.amount.amount, d.amount.currency)}</dd>
           </>
         ) : null}
         {d.hours_to_decide !== null && d.hours_to_decide !== undefined ? (
@@ -330,19 +282,35 @@ function Detail({ d }: { d: Decided }) {
   );
 }
 
+/** What's typed can be found in a decision's own words. A record's title comes by its address, so it isn't searched. */
+const wordsOf = (d: Decided, name: Namer) => [label(d.action), typeLabel(d.type), d.object ?? "", decidedWords(d, name), valueWords("outcome", d.write.state)].join(" ").toLowerCase();
+
+const COLS = (name: Namer): Col<Decided>[] => [
+  { key: "action", label: t("Decision"), cell: (d) => <>{label(d.action)}{d.answers?.length ? <> <span className="tag">{d.answers.length === 1 ? t("Answered") : t("{n} answers", { n: d.answers.length })}</span></> : null}</>, by: (d) => label(d.action) },
+  { key: "about", label: t("About"), cell: (d) => (d.object ? <Value value={d.object} /> : t("A new {type}", { type: lower(typeLabel(d.type)) })) },
+  { key: "by", label: t("Decided by"), cell: (d) => decidedWords(d, name), by: (d) => decidedWords(d, name) },
+  { key: "outcome", label: t("Outcome"), cell: (d) => <Kind outcome={d.write.state} />, by: (d) => d.write.state },
+  { key: "value", label: t("Value"), number: true, cell: (d) => (d.amount ? formatAmount(d.amount.amount, d.amount.currency) : null), by: (d) => (d.amount ? Number(d.amount.amount) : undefined) },
+  { key: "when", label: t("When"), number: true, cell: (d) => whenWords(lastMoved(d)), by: lastMoved },
+];
+
 export function DecidedPage({ onSignedOut }: { me: Me; onSignedOut: () => void }) {
   const search = useSearch();
+  const name = useNames();
   const chosen: Partial<Record<Filter, string>> = {};
   for (const f of FILTERS) {
     const v = search.get(f.name);
     if (v) chosen[f.name] = v;
   }
   const picked = search.get("pick") ?? undefined;
+  const [text, setText] = useState("");
   const [limit, setLimit] = useState(50);
   const key = JSON.stringify(chosen);
   const reply = useLoad<Reply>(() => tool("decided", { ...chosen, limit }), [key, limit], onSignedOut);
   const decisions = reply.data?.decisions ?? [];
-  const selected = decisions.find((d) => d.decision === picked) ?? decisions[0];
+  const shown = decisions.filter((d) => text.toLowerCase().split(/\s+/).every((w) => wordsOf(d, name).includes(w)));
+  const selected = decisions.find((d) => d.decision === picked);
+  useOnScreen(selected ? { kind: "record", object: selected.decision } : undefined);
 
   // The filters and what's picked live in the address, so a view of the record can be linked to.
   const set = (changes: Record<string, string | undefined>) => {
@@ -356,62 +324,56 @@ export function DecidedPage({ onSignedOut }: { me: Me; onSignedOut: () => void }
   };
   useEffect(() => setLimit(50), [key]);
 
-  const counted = (f: Filter) => {
-    const values = reply.data?.filters[f] ?? [];
-    const current = chosen[f];
-    const options = values.map((v) => ({ value: v.value, label: `${valueWords(f, v.value)} · ${v.count}` }));
-    if (current && !values.some((v) => v.value === current)) options.push({ value: current, label: `${valueWords(f, current)} · 0` });
-    return [{ value: "", label: t(FILTERS.find((x) => x.name === f)!.any) }, ...options];
-  };
-
-  const filtered = Object.keys(chosen).length > 0;
-  const totalText = reply.data
-    ? filtered
-      ? `${formatNumber(reply.data.matching)} / ${formatNumber(reply.data.total)}${reply.data.more ? "+" : ""}`
-      : `${formatNumber(reply.data.total)}${reply.data.more ? "+" : ""}`
-    : undefined;
-
-  const top = (
-    <>
-      <div className="ui-page-title-row">
-        <h1 className="title">{t("Decisions")}</h1>
-        <DecisionViews on="decided" />
-        {totalText ? <span className="meta num">{totalText}</span> : null}
+  const plus = reply.data?.more ? "+" : "";
+  const n = text.trim() ? shown.length : reply.data?.matching ?? 0;
+  return (
+    <div className="pv">
+      <div className="pv-head">
+        <h1>{t("Decided")}</h1>
+        {reply.data ? <span className="pv-count">{n !== reply.data.total ? t("{n} of {all}", { n: formatNumber(n), all: `${formatNumber(reply.data.total)}${plus}` }) : `${formatNumber(reply.data.total)}${plus}`}</span> : null}
       </div>
-      <div className="ui-toolbar-group">
-        {FILTERS.map((f) => (
-          <Select key={f.name} aria-label={t(f.label)} size="s" value={chosen[f.name] ?? ""} onChange={(v) => set({ [f.name]: v || undefined, pick: undefined })} options={counted(f.name)} />
-        ))}
-        {filtered ? (
-          <Button variant="ghost" onClick={() => set({ person: undefined, agent: undefined, action: undefined, outcome: undefined, pick: undefined })}>
-            {t("Clear")}
-          </Button>
+      {/* With nothing decided yet there's nothing to find. */}
+      {reply.data?.total === 0 ? null : <ListBar
+        text={text}
+        onText={setText}
+        placeholder={t("Search decisions")}
+        picks={Object.fromEntries(Object.entries(chosen).map(([f, v]) => [f, [v]]))}
+        onPicks={(picks) => set({ ...Object.fromEntries(FILTERS.map((f) => [f.name, picks[f.name]?.[0]])), pick: undefined })}
+        groups={FILTERS.map((f) => ({
+          id: f.name,
+          name: t(f.label),
+          single: true,
+          options: (reply.data?.filters[f.name] ?? []).map((v) => ({ value: v.value, label: f.name === "person" ? name(v.value) : valueWords(f.name, v.value), count: v.count })),
+        }))}
+      />}
+      {reply.problem ? <p className="problem">{reply.problem}</p> : null}
+      <div className="card list-results">
+        {!reply.data ? (
+          reply.problem ? null : <div className="skeleton tall" aria-label={t("Loading")} />
+        ) : (
+          <RowsTable
+            rows={shown}
+            cols={COLS(name)}
+            rowKey={(d) => d.decision}
+            rowName={(d) => `${label(d.action)} ${d.object ?? ""}`}
+            open={selected?.decision}
+            onOpen={(d) => set({ pick: d.decision })}
+            attr="data-decision"
+            empty={reply.data.total ? t("Nothing matches.") : t("No decisions yet.")}
+          />
+        )}
+        {reply.data && reply.data.matching > decisions.length ? (
+          <div className="table-foot">
+            <span className="quiet small">{t("{n} of {all}", { n: formatNumber(decisions.length), all: `${formatNumber(reply.data.matching)}${plus}` })}</span>
+            {limit < 200 ? <Button onClick={() => setLimit((n) => Math.min(n + 50, 200))} disabled={reply.loading}>{t("Show more")}</Button> : null}
+          </div>
         ) : null}
       </div>
-    </>
-  );
-
-  const rail = !reply.data ? (
-    <div className="skeleton tall" aria-label={t("Loading")} />
-  ) : decisions.length === 0 ? (
-    <EmptyState icon={<IconChecks size={28} />}>{filtered ? t("No matching decisions.") : t("No decisions yet.")}</EmptyState>
-  ) : (
-    <>
-      {decisions.map((d) => (
-        <Item key={d.decision} d={d} on={d.decision === selected?.decision} onSelect={() => set({ pick: d.decision })} />
-      ))}
-      {reply.data.matching > decisions.length ? (
-        <Button variant="ghost" onClick={() => setLimit((n) => Math.min(n + 50, 200))} disabled={limit >= 200}>
-          {limit >= 200 ? t("The newest {n} are shown", { n: decisions.length }) : t("Show more")}
-        </Button>
+      {selected ? (
+        <SidePanel name={t("The decision")} onClose={() => set({ pick: undefined })}>
+          <Detail d={selected} />
+        </SidePanel>
       ) : null}
-    </>
-  );
-
-  return (
-    <>
-      {reply.problem ? <p className="problem">{reply.problem}</p> : null}
-      <SplitPane className="decisions-work decided" loaded={reply.data !== undefined} top={top} railLabel={t("Decided")} rail={rail} detailLabel={t("The decision")} detail={selected ? <Detail d={selected} /> : null} />
-    </>
+    </div>
   );
 }

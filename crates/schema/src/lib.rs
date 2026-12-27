@@ -7,6 +7,7 @@ use sha2::{Digest, Sha256};
 use std::error::Error;
 
 pub mod apps;
+pub mod carry;
 pub mod documents;
 pub mod events;
 pub mod meaning;
@@ -460,6 +461,11 @@ pub const MIGRATIONS: &[Migration] = &[
         number: 74,
         name: "app_files",
         sql: include_str!("../migrations/0074_app_files.sql"),
+    },
+    Migration {
+        number: 75,
+        name: "joined_changes",
+        sql: include_str!("../migrations/0075_joined_changes.sql"),
     },
 ];
 

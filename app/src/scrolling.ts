@@ -8,6 +8,9 @@
 const SCROLLERS = [
   ".scroll",
   ".scroll-x",
+  ".connect-chips",
+  ".dossier-moves",
+  ".sheet-moves > .btn-row",
   ".table-wrap",
   ".subnav-rail",
   ".main > .sheet",

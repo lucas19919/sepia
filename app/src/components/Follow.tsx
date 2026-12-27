@@ -11,7 +11,7 @@ import { linkChoices, listHref, typeNamed } from "../listquery";
 
 export type Follow = { steps: Member[]; to: string };
 
-export function followChoices(me: Me, type: TypeInfo): Follow[] {
+function followChoices(me: Me, type: TypeInfo): Follow[] {
   const out: Follow[] = [];
   for (const link of linkChoices(me, type)) {
     out.push({ steps: [link], to: link.to ?? "" });
@@ -26,7 +26,7 @@ export function followChoices(me: Me, type: TypeInfo): Follow[] {
 
 /** The link chain to the set a choice leads to. The set it starts from goes with it whole: its conditions, its signal,
  * its words, the records it names and the links it came by. */
-export function followVia(type: TypeInfo, query: QueryArgs, follow: Follow): Via {
+function followVia(type: TypeInfo, query: QueryArgs, follow: Follow): Via {
   const start: Via = {
     type: type.name,
     link: follow.steps[0].name,

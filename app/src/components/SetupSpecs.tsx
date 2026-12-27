@@ -1,6 +1,5 @@
 // Every setup Settings offers, channels, AI providers, sign-in and the audit feed, as specs: what each asks and where it lives.
 
-import { Fragment, type ReactNode } from "react";
 import { IconInbox, IconKey, IconMail, IconPlugConnected, IconServer, IconShieldCheck } from "@tabler/icons-react";
 import { k, t } from "../i18n";
 
@@ -17,7 +16,7 @@ export type LocalModel = { name: string; job: string; there: boolean };
 
 /** What Sepia runs itself: its models, the one in use for each job a provider's model hasn't got, whether somebody chose
  * it, and how many passages reranking reads for a search. */
-export type LocalModels = { models: LocalModel[]; embeddings: LocalUse; reranking: LocalUse; scans: LocalUse; reads: number };
+type LocalModels = { models: LocalModel[]; embeddings: LocalUse; reranking: LocalUse; scans: LocalUse; reads: number };
 
 type LocalUse = { model?: string | null; chosen: boolean };
 
@@ -51,11 +50,11 @@ export type SetupsRead = {
 
 type ChatId = "slack" | "teams" | "discord" | "email";
 
-type ProviderId = "anthropic" | "openai" | "azure" | "gemini" | "mistral" | "ollama" | "other";
+type ProviderId = "anthropic" | "openai" | "azure" | "gemini" | "mistral" | "fireworks" | "together" | "groq" | "cerebras" | "openrouter" | "deepinfra" | "nebius" | "huggingface" | "ollama" | "other";
 
 type SignInId = "entra" | "okta" | "google" | "oidc";
 
-export type SetupId = ChatId | "mailbox" | ProviderId | SignInId | "siem";
+type SetupId = ChatId | "mailbox" | ProviderId | SignInId | "siem";
 
 export type Where = "channels" | "ai" | "access";
 
@@ -86,6 +85,12 @@ const SLACK_MANIFEST = {
 };
 
 const keyFields = (hint?: string): Ask[] => [{ name: "key", label: k("API key"), hint, secret: true }];
+
+/** A provider that runs other makers' models, which only needs its key. */
+const hosted = (id: ProviderId, name: string, short = name): Spec => ({
+  id, name, short, where: "ai", may: k("It may see"), steps: [{ t: "paste", title: k("Your key"), fields: keyFields() }], choices: ["model", "ceiling", "runs"],
+  ask: [[k("Where's my key?"), k("In its console, under API keys. A key for Sepia alone makes it easy to stop later.")]],
+});
 
 /** Every setup, in the order they show. */
 export const SPECS: Record<SetupId, Spec> = {
@@ -141,6 +146,14 @@ export const SPECS: Record<SetupId, Spec> = {
   },
   gemini: { id: "gemini", name: "Google Gemini", short: "Gemini", logo: "gemini", where: "ai", may: k("It may see"), steps: [{ t: "paste", title: k("Your key"), fields: keyFields() }], choices: ["model", "ceiling", "runs"], ask: [[k("Where's my key?"), k("aistudio.google.com, then Get API key.")]] },
   mistral: { id: "mistral", name: "Mistral", short: "Mistral", logo: "mistral", where: "ai", may: k("It may see"), steps: [{ t: "paste", title: k("Your key"), fields: keyFields() }], choices: ["model", "ceiling", "runs"], ask: [[k("Where's my key?"), k("console.mistral.ai, then API keys.")]] },
+  fireworks: hosted("fireworks", "Fireworks AI", "Fireworks"),
+  together: hosted("together", "Together AI", "Together"),
+  groq: hosted("groq", "Groq"),
+  cerebras: hosted("cerebras", "Cerebras"),
+  openrouter: hosted("openrouter", "OpenRouter"),
+  deepinfra: hosted("deepinfra", "DeepInfra"),
+  nebius: hosted("nebius", "Nebius"),
+  huggingface: hosted("huggingface", "Hugging Face"),
   ollama: {
     id: "ollama", name: "Ollama", short: "Ollama", logo: "ollama", where: "ai", may: k("Clearance ceiling"),
     steps: [{ t: "paste", title: k("Server address"), fields: [{ name: "address", label: k("Address"), value: "http://localhost:11434" }] }],
@@ -217,7 +230,7 @@ export const HERE: Spec = {
 
 export const CHAT_TILES: ChatId[] = ["slack", "teams", "discord", "email"];
 
-export const PROVIDER_TILES: ProviderId[] = ["anthropic", "openai", "azure", "gemini", "mistral", "ollama", "other"];
+export const PROVIDER_TILES: ProviderId[] = ["anthropic", "openai", "gemini", "mistral", "azure", "fireworks", "together", "groq", "cerebras", "openrouter", "huggingface", "nebius", "deepinfra", "ollama", "other"];
 
 export const SIGN_IN_TILES: SignInId[] = ["entra", "okta", "google", "oidc"];
 
@@ -235,17 +248,14 @@ const GLYPHS = { mail: IconMail, inbox: IconInbox, api: IconPlugConnected, key: 
 export const nameOf = (spec: Spec) => t(spec.name);
 
 /** A model's name without the folder some providers list it in. */
-export const shortModel = (model: string) => model.replace(/^models\//, "");
+export const shortModel = (model: string) => model.replace(/^(accounts\/fireworks\/)?models\//, "");
 export const shortOf = (spec: Spec) => t(spec.short);
-
-/** A sentence with parts set into its `{blanks}`, such as a name in a code font. */
-export function fill(text: string, parts: Record<string, ReactNode>): ReactNode {
-  return text.split(/\{(\w+)\}/).map((piece, i) => (i % 2 ? <Fragment key={i}>{parts[piece] ?? `{${piece}}`}</Fragment> : piece));
-}
 
 export function Mark({ spec, logo }: { spec?: Spec; logo?: string }) {
   const src = logo ?? spec?.logo;
   if (src) return <img className="logo" src={`/logos/${src}.svg`} alt="" />;
+  // One without a logo here is its first letter.
+  if (spec && !spec.glyph) return <span className="glyph letter" aria-hidden="true">{nameOf(spec).slice(0, 1)}</span>;
   const Glyph = GLYPHS[spec?.glyph ?? "key"];
   return <span className="glyph"><Glyph size={16} aria-hidden="true" /></span>;
 }

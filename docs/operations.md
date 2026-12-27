@@ -368,6 +368,14 @@ Every model is managed in Build's Studio, or from the command line: the ones tha
 for search, reranking and scans, and those Sepia runs itself, under This machine. A provider's model says the highest level it may receive, and the
 compartments, none until they're named. Nothing above that is ever sent to it.
 
+Studio has a tile for Anthropic, OpenAI, Google Gemini, Mistral, Azure OpenAI, Fireworks AI, Together AI, Groq, Cerebras,
+OpenRouter, Hugging Face, Nebius, DeepInfra and Ollama. Paste a key, and Sepia lists the models it may use. Anything else
+that speaks OpenAI's API goes under Any other API. OpenRouter, Hugging Face and DeepInfra show their list to anyone, so
+a wrong key only shows once the model is asked to answer, before it's added.
+
+Under **Used for**, each job has a tile that says which model does it. Whoever asks the copilot may pick another of the
+models that answer, in the box they ask in. Only models their question may go to are offered.
+
 ```bash
 sepia-engine ai add MODEL_DIR ours --url https://... --model ... --runs external --highest-level internal --key-env SEPIA_KEY_OURS
 sepia-engine ai assign MODEL_DIR copilot ours      # a job is copilot, modelling, documents, agents, agent:ID, embeddings, reranking or scans
@@ -497,7 +505,8 @@ published, and deletes its samples.
 - **What's approved.** A person approves what the types share, each type, and each action on it. If the agent changes a
   part, it needs approving again. Whatever nobody approved is published at the highest level: its records can only be
   read there, and its actions need that level and two people's approval.
-- **Publishing** a new onboarding over the live model takes `--replace`.
+- **Publishing** a first model once something else is live puts the two together. `--replace` writes it over the live
+  model instead.
 
 ### Fixing, growing and rolling back
 
@@ -510,9 +519,24 @@ sepia-worker onboard start grow_1 --from models/firm --goal "Also see the delive
 sepia-worker onboard start back --from models/firm --roll-back 1 --by rosa   # version 1 again, as a change
 ```
 
+**One change is open at a time for what people ask.** While it is, another source or another request in Build joins it
+instead of starting a second one, and is read and drafted on top of it. From the command line that's `join`, and
+`leave-out` takes out what joined and isn't drafted yet, such as a source nobody can reach:
+
+```bash
+sepia-worker onboard join grow_1 --goal "Also see the deliveries." --source crm=postgres --from models/firm
+sepia-worker onboard leave-out grow_1
+```
+
+A fix, a gap, a watch and an app stay changes of their own. If someone publishes another change first, publishing this
+one puts it on top of theirs. What people approved stays approved where it's still exactly that. A part both changed
+waits for a person to look at it again, and if the two don't fit together, it waits to be drafted again.
+
+Publishing or rolling back in Build reads the sources at once, so what the change brings is there when that sync ends,
+without waiting for the next one's turn. From the command line, run `sync` yourself.
+
 A rollback has nothing to draft, and a part of it that lets anyone see more than the live model does waits for review.
-If someone publishes another model first, this one can't be published, since it would undo theirs, so it starts again
-from the new live model.
+A rollback or an app's change can't be put on top of a newer model, so it starts again from that one.
 
 `--add-types YAML` and `--add-fields JSON` add [types Sepia owns](#types-with-several-sources-or-none) and fields to
 them with no model drafting. `--install-app PACK_DIR [--joins JSON]`, `--install-custom-app APP [--joins JSON]`,

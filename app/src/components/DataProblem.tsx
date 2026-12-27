@@ -3,21 +3,20 @@
 // Build to review, and a problem no change fixes, such as a source that can't be reached, says what to check and syncs
 // again. Only whoever may manage and has Build on their rail is ever given one, so what a source said shows as it is.
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 import { IconArrowRight, IconRefresh, IconSparkles } from "@tabler/icons-react";
 import { manager } from "../api";
-import { describe } from "../load";
+import { useTry } from "../load";
 import { Link, navigate } from "../router";
 import { openCopilot } from "../copilot";
 import { ago, plural } from "../format";
-import { t } from "../i18n";
+import { t, fill } from "../i18n";
 import { Button } from "../ui";
 import { Value } from "./Value";
-import { Sentence } from "./DecisionView";
 
 type Said = { code?: string | null; at?: string | null; source?: string | null; message?: unknown; fix?: string | null };
 
-export type DataFix =
+type DataFix =
   | {
       by: "model";
       change: string | null;
@@ -49,7 +48,7 @@ export type DataChoice = {
 };
 
 /** Where a problem is seen in full in Build: the fix to review once it's drafted, or the data itself. */
-export function dataPath(choice: DataChoice): string {
+function dataPath(choice: DataChoice): string {
   const fix = choice.fix;
   if (fix?.by === "model" && fix.change) return `/build/changes/${encodeURIComponent(fix.change)}`;
   if (choice.problem === "quarantined" && choice.type) return `/build/data/quarantine/${encodeURIComponent(choice.type)}`;
@@ -92,25 +91,17 @@ function fixState(fix: Extract<DataFix, { by: "model" }>): string {
 }
 
 function Fix({ choice, onChanged }: { choice: DataChoice; onChanged: () => void }) {
-  const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState<string>();
+  const { busy, problem, attempt } = useTry();
   const fix = choice.fix;
-  const attempt = async (call: () => Promise<unknown>, after?: (reply: any) => void) => {
-    setBusy(true);
-    setProblem(undefined);
-    try {
+  const act = (call: () => Promise<unknown>, after?: (reply: any) => void) =>
+    attempt(async () => {
       const reply = await call();
       after?.(reply);
       onChanged();
-    } catch (error) {
-      setProblem(describe(error));
-    } finally {
-      setBusy(false);
-    }
-  };
+    });
   const propose = (from: { run: number } | { type: string }) =>
-    attempt(() => manager.fromLive({ fix: from }), (started: { name: string }) => navigate(`/build/changes/${started.name}`));
-  const sync = <Button variant="secondary" disabled={busy} onClick={() => attempt(() => manager.sync())} icon={<IconRefresh size={16} aria-hidden="true" />}>{t("Sync now")}</Button>;
+    act(() => manager.fromLive({ fix: from }), (started: { name: string }) => navigate(`/build/changes/${started.name}`));
+  const sync = <Button variant="secondary" disabled={busy} onClick={() => act(() => manager.sync())} icon={<IconRefresh size={16} aria-hidden="true" />}>{t("Sync now")}</Button>;
   if (!fix) return null;
 
   let words: ReactNode;
@@ -121,7 +112,7 @@ function Fix({ choice, onChanged }: { choice: DataChoice; onChanged: () => void 
         {fix.check.map((c, i) => (
           <span key={c.source}>
             {i ? " " : ""}
-            <Sentence text={c.login_set ? t("Check {source} connection and {env}.", { source: c.source }) : t("Set {env} for {source}.", { source: c.source })} parts={{ env: <span className="mono">{c.env}</span> }} />
+            {fill(c.login_set ? t("Check {source} connection and {env}.", { source: c.source }) : t("Set {env} for {source}.", { source: c.source }), { env: <span className="mono">{c.env}</span> })}
           </span>
         ))}{" "}
         {t("Then try syncing again.")}
@@ -151,7 +142,7 @@ function Fix({ choice, onChanged }: { choice: DataChoice; onChanged: () => void 
   } else {
     words =
       fix.waiting_for === "a_model" ? (
-        <Sentence text={t("Needs a model change. Set up an AI model in {settings} to draft it.")} parts={{ settings: <Link href="/build/studio">{t("Studio")}</Link> }} />
+        fill(t("Needs a model change. Set up an AI model in {settings} to draft it."), { settings: <Link href="/build/studio">{t("Studio")}</Link> })
       ) : (
         t("Drafting model fix…")
       );
@@ -194,7 +185,7 @@ export function DataProblem({ choice, eyebrow, onChanged }: { choice: DataChoice
       {said.length ? (
         <>
           <h2 className="h2 mt-6 mb-2">{t("Errors")}</h2>
-          <ul className="problems">
+          <ul className="bullets problems">
             {said.map((s, i) => (
               <li key={i}>
                 <Value value={s.message} />
@@ -208,7 +199,7 @@ export function DataProblem({ choice, eyebrow, onChanged }: { choice: DataChoice
       {reasons.length ? (
         <>
           <h2 className="h2 mt-6 mb-2">{t("Validation errors")}</h2>
-          <ul className="problems">
+          <ul className="bullets problems">
             {reasons.map((r, i) => (
               <li key={i}>
                 <Value value={r.reason} /> <span className="meta">· {plural(r.rows, t("row"), t("rows"))}</span>

@@ -172,7 +172,7 @@ pub fn run(client: &mut Client, job: &mut Onboarding, endpoint: &Endpoint, sampl
     let started = Instant::now();
     let mut n: i32 = client.query_one("SELECT COALESCE(max(n) + 1, 0) FROM sepia.onboarding_steps WHERE name = $1", &[&job.name]).map_err(|e| e.to_string())?.get(0);
     let question = match &task {
-        _ if job.ontology.trim().is_empty() => format!("The firm's goal: {}\n\nStart by listing the tables.", job.goal),
+        _ if job.ontology.trim().is_empty() => format!("The firm's goal: {}\n\nStart by listing the tables.", job.whole_goal()),
         // The first run on the live model: it works, or did, so the job is to change only what the task needs.
         Some(task) if n == 0 => format!(
             "{task}\n\nThis is the firm's live model, which people use now, and it's saved as your draft, so you can change it with replace_in_draft. Change only what that needs. Each part a person approved keeps the approval only while it stays exactly as it is, and whatever nobody has approved goes out at the highest level. Start with try_draft, to see how it loads from what the source holds now.\n\nHere's the ontology:\n{}\n\nAnd the bindings:\n{}",
@@ -180,11 +180,14 @@ pub fn run(client: &mut Client, job: &mut Onboarding, endpoint: &Endpoint, sampl
         ),
         _ => {
             let why = match notes {
-                Some(notes) => format!("A person reviewed it, and asked for changes:\n{notes}"),
-                None => "It wasn't finished, so carry on from where it is.".to_string(),
+                Some(notes) => {
+                    let more = crate::onboard::together::since_last_draft(&job.joined).map(|m| format!("\n\n{m}")).unwrap_or_default();
+                    format!("A person reviewed it, and asked for changes:\n{notes}{more}")
+                }
+                None => crate::onboard::together::since_last_draft(&job.joined).unwrap_or_else(|| "It wasn't finished, so carry on from where it is.".to_string()),
             };
             let what_for = task.as_deref().map(|t| format!("\n\nWhat this draft is for:\n{t}")).unwrap_or_default();
-            format!("The firm's goal: {}{what_for}\n\nYou've drafted this before, and it's saved, so you can change it with replace_in_draft. {why}\n\nHere's the ontology:\n{}\n\nAnd the bindings:\n{}", job.goal, job.ontology, job.bindings)
+            format!("The firm's goal: {}{what_for}\n\nYou've drafted this before, and it's saved, so you can change it with replace_in_draft. {why}\n\nHere's the ontology:\n{}\n\nAnd the bindings:\n{}", job.whole_goal(), job.ontology, job.bindings)
         }
     };
     let mut messages = vec![json!({ "role": "system", "content": prompt(job, samples_allowed) }), json!({ "role": "user", "content": question })];

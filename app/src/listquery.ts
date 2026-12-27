@@ -8,12 +8,8 @@ import { k, t } from "./i18n";
 
 export type Op = "==" | "!=" | ">" | ">=" | "<" | "<=" | "contains" | "in" | "between" | "last_days" | "this_month" | "empty" | "not_empty" | "range" | "is";
 
-/**
- * One condition someone built: a column, how it compares, and to what. Money also needs a currency. `values` holds the
- * choices of "is one of", and `to` the upper end of "between". A click on how values spread makes "range", from `value`
- * up to but not including `to`, and "is", a linked record by its address in `value`, whose title is read again
- * wherever the condition is shown, so a condition never names a record to someone who can't read it.
- */
+/** One condition someone built. A linked record is kept by its address and its title read again wherever it shows, so a
+ * condition never names a record to someone who can't read it. */
 export type Row = { path: string; op: Op; value: string; currency?: string; values?: string[]; to?: string };
 
 /** Where a set came from when it was carried into Explore: a space, and the record and link it was counted on, if any. */
@@ -138,7 +134,7 @@ export function opsFor(kind: string): Op[] {
   return ["==", "!=", ">", ">=", "<", "<=", "between", "empty", "not_empty"];
 }
 
-export const OP_WORDS: Record<Op, string> = {
+const OP_WORDS: Record<Op, string> = {
   "==": k("is"),
   "!=": k("isn't"),
   ">": k("is over"),

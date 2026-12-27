@@ -147,7 +147,7 @@ impl World {
 
     fn worker(&self) -> Command {
         let mut command = Command::new(env!("CARGO_BIN_EXE_sepia-worker"));
-        command.current_dir(repo()).env("SEPIA_SOURCE_ERP_DSN", &self.source).env("SEPIA_SOURCE_CRM_DSN", &self.source).env("SEPIA_PYTHON", python());
+        command.current_dir(repo()).env("SEPIA_SOURCE_ERP_DSN", &self.source).env("SEPIA_SOURCE_CRM_DSN", &self.source).env("SEPIA_SOURCE_DESK_DSN", &self.source).env("SEPIA_PYTHON", python());
         command
     }
 
@@ -1052,7 +1052,7 @@ fn sepia_drafts_a_fix_on_its_own_and_its_model_gets_nothing_above_it() {
 }
 
 #[test]
-fn growing_the_model_needs_only_whats_new_reviewed_and_an_older_draft_cant_undo_it() {
+fn growing_the_model_needs_only_whats_new_reviewed_and_an_older_draft_keeps_what_was_published_since() {
     let w = World::new("grow");
     w.ready("restricted");
     let live = w.live_model(&[]);
@@ -1110,15 +1110,149 @@ fn growing_the_model_needs_only_whats_new_reviewed_and_an_older_draft_cant_undo_
     let compiled = sepia_ontology::compile_full(&sepia_ontology::read_dir(&live).unwrap()).unwrap();
     assert_eq!(compiled.ontology.object_types["OrderLine"].security.read.level, "restricted");
     assert_eq!(compiled.ontology.object_types["Order"].security.read.level, "internal");
-    // Publishing the older draft now would take the order lines out again.
-    let stale = w.onboard(&["publish", "other", "--by", "rosa", "--out", &from]);
-    assert_eq!(stale["ok"], false, "{stale}");
-    assert!(stale["errors"][0]["message"].as_str().unwrap().contains("changed since this draft started from it"), "{stale}");
-    assert_eq!(version_of(&live), compiled.version, "the live model was replaced");
+    // The older draft doesn't hold the order lines, and publishing it doesn't take them out: it's put on top of them.
+    let later = w.ok(&["publish", "other", "--by", "rosa", "--out", &from]);
+    assert_eq!(later["version"], compiled.version.as_str(), "{later}");
+    assert_eq!(version_of(&live), compiled.version, "the older draft undid what was published since");
     // The next sync reads the new source too.
     let synced = w.sync(&live);
     assert_eq!(synced["ok"], true, "{synced}");
     assert_eq!(synced["sync"]["types"]["OrderLine"]["seen"], 120, "{synced}");
+}
+
+/// The steps that add a type read from one table of `source` to a draft.
+fn adds_a_type(ty: &str, source: &str, table: &str, key: &str, column: &str) -> Value {
+    let definition = format!("  {ty}:\n    meaning: \"One {ty}.\"\n    title: name\n    properties:\n      name: {{ type: string, required: true, meaning: \"What it's called.\" }}\n    security:\n      read: {{ level: internal }}\n");
+    let binding = format!("  - object_type: {ty}\n    from: {source}.public.{table}\n    source_key: {key}\n    columns:\n      name: {column}\n");
+    json!([
+        { "calls": [
+            call("replace_in_draft", json!({ "file": "ontology", "find": "  Order:\n", "replace": format!("{definition}  Order:\n") })),
+            call("replace_in_draft", json!({ "file": "bindings", "find": "      customer: { column: kdnr }\n", "replace": format!("      customer: {{ column: kdnr }}\n{binding}") })),
+            call("replace_in_draft", json!({ "file": "bindings", "find": "  erp: { connector: postgres, timezone: UTC }\n", "replace": format!("  erp: {{ connector: postgres, timezone: UTC }}\n  {source}: {{ connector: postgres, timezone: UTC }}\n") })),
+        ] },
+        { "calls": [call("try_draft", json!({}))] },
+        { "calls": [call("finish", json!({ "summary": format!("{ty} is in."), "guesses": [format!("Every {ty} has a name.")] }))] },
+    ])
+}
+
+/// What people ask for while a change waits joins it: the draft carries on with both, and what joined can be left out
+/// again until it's drafted, which brings the draft back exactly as it was reviewed.
+#[test]
+fn a_source_connected_while_a_change_waits_joins_it_and_can_be_left_out() {
+    let w = World::new("joins");
+    w.ready("restricted");
+    let live = w.live_model(&[]);
+    let from = live.to_string_lossy().to_string();
+    w.ok(&["start", "grow_1", "--from", &from, "--goal", "Also see what's on each order.", "--source", "crm=postgres"]);
+    w.ok(&["profile", "grow_1"]);
+    w.script(adds_a_type("OrderLine", "crm", "auf_p", "[belnr, pos]", "artnr"));
+    let drafted = w.onboard(&["draft", "grow_1"]);
+    assert_eq!(drafted["ok"], true, "{drafted} {:?}", w.tool_results_of("grow_1"));
+    w.ok(&["approve", "grow_1", "--by", "rosa"]);
+    let before = w.ok(&["show", "grow_1"]);
+
+    // A source it reads already, or a change that's over, takes nothing in.
+    assert_eq!(w.onboard(&["join", "grow_1", "--goal", "Again.", "--source", "crm=postgres"])["ok"], false);
+    assert_eq!(w.onboard(&["join", "firm", "--goal", "More.", "--source", "desk=postgres"])["ok"], false);
+
+    let joined = w.ok(&["join", "grow_1", "--goal", "Also see the deliveries.", "--source", "desk=postgres", "--from", &from, "--by", "tomas"]);
+    assert_eq!(joined["sources"], json!([{ "name": "erp", "connector": "postgres" }, { "name": "crm", "connector": "postgres" }, { "name": "desk", "connector": "postgres" }]), "{joined}");
+    assert_eq!(w.ok(&["show", "grow_1"])["state"], "connected");
+    // It can't go live half done, and leaving out what joined makes it ready again, with every approval.
+    assert_eq!(w.onboard(&["publish", "grow_1", "--by", "rosa", "--out", &from])["ok"], false);
+    let left = w.ok(&["leave-out", "grow_1"]);
+    assert_eq!((left["state"].as_str(), &left["sources"]), (Some("drafted"), &json!(["desk"])), "{left}");
+    let back = w.ok(&["show", "grow_1"]);
+    assert_eq!((&back["parts"], &back["trial"], &back["goal"]), (&before["parts"], &before["trial"], &before["goal"]));
+    assert_eq!(w.onboard(&["leave-out", "grow_1"])["ok"], false, "there's nothing left to leave out");
+
+    // It joins again, and this time it's drafted: the agent is told what's new, and what was there stays.
+    w.ok(&["join", "grow_1", "--goal", "Also see the deliveries.", "--source", "desk=postgres", "--from", &from, "--by", "tomas"]);
+    w.ok(&["profile", "grow_1"]);
+    w.script(adds_a_type("Delivery", "desk", "lieferung", "id", "id"));
+    let drafted = w.onboard(&["draft", "grow_1"]);
+    assert_eq!(drafted["ok"], true, "{drafted} {:?}", w.tool_results_of("grow_1"));
+    let sent = w.sent_text();
+    assert!(sent.contains("The firm asked for more since: Also see the deliveries.") && sent.contains("`desk` (postgres)"), "the agent wasn't told what joined");
+    let shown = w.ok(&["show", "grow_1"]);
+    for (name, state) in [("OrderLine", "approved"), ("Customer", "approved"), ("Delivery", "not_reviewed")] {
+        assert_eq!(part(&shown, name)["review"]["state"], state, "{name}: {shown}");
+    }
+    // Nobody has checked what the first draft assumed, so it's still there to check.
+    assert_eq!(shown["guesses"], json!(["Every OrderLine has a name.", "Every Delivery has a name."]));
+    // What's drafted is part of the change now, so it's changed by asking, not left out.
+    assert_eq!(w.onboard(&["leave-out", "grow_1"])["ok"], false);
+    w.ok(&["approve", "grow_1", "--by", "rosa"]);
+    w.ok(&["publish", "grow_1", "--by", "rosa", "--out", &from]);
+    let record: Value = serde_json::from_str(&std::fs::read_to_string(live.join("review.json")).unwrap()).unwrap();
+    assert_eq!(record["goal"], format!("{GOAL}\nAlso see what's on each order.\nAlso see the deliveries."));
+    let synced = w.sync(&live);
+    assert_eq!((synced["sync"]["types"]["OrderLine"]["seen"].as_i64(), synced["sync"]["types"]["Delivery"]["seen"].as_i64()), (Some(120), Some(20)), "{synced}");
+}
+
+/// Two changes from the same live model that touch the same type: the second holds both once the first is published,
+/// and waits for a person to look at the type again. One the live model no longer fits goes back to be drafted.
+#[test]
+fn a_change_whose_type_somebody_else_changed_too_waits_for_another_look() {
+    let w = World::new("bothchanged");
+    w.ready("restricted");
+    let live = w.live_model(&[]);
+    let from = live.to_string_lossy().to_string();
+    let edit = |find: &str, replace: &str| {
+        json!([
+            { "calls": [call("replace_in_draft", json!({ "file": "ontology", "find": find, "replace": replace }))] },
+            { "calls": [call("try_draft", json!({}))] },
+            { "calls": [call("finish", json!({ "summary": "Done.", "guesses": [] }))] },
+        ])
+    };
+    let city = "      country: { type: string, meaning: \"Its country.\" }\n";
+    for (name, find, replace) in [
+        ("first", "A firm that buys from us.", "Whoever pays us.".to_string()),
+        ("second", city, format!("{city}      nickname: {{ type: string, meaning: \"What we call it.\" }}\n")),
+        ("third", "    security:\n      read: { level: internal }\n  Order:\n", "    functions:\n      is_local:\n        returns: boolean\n        expression: \"country == 'DE'\"\n        meaning: \"Whether it's in Germany.\"\n    security:\n      read: { level: internal }\n  Order:\n".to_string()),
+    ] {
+        w.ok(&["start", name, "--from", &from, "--goal", "A change."]);
+        w.ok(&["profile", name]);
+        w.script(edit(find, &replace));
+        let drafted = w.onboard(&["draft", name]);
+        assert_eq!(drafted["ok"], true, "{drafted} {:?}", w.tool_results_of(name));
+        w.ok(&["approve", name, "--by", "rosa"]);
+    }
+    w.ok(&["publish", "first", "--by", "rosa", "--out", &from]);
+    let live_now = version_of(&live);
+
+    let again = w.onboard(&["publish", "second", "--by", "rosa", "--out", &from]);
+    assert_eq!(again["ok"], false, "{again}");
+    assert!(again["errors"][0]["message"].as_str().unwrap().contains("published changes to Customer since"), "{again}");
+    assert_eq!(version_of(&live), live_now, "it went out without another look");
+    let shown = w.ok(&["show", "second"]);
+    assert_eq!((shown["state"].as_str(), part(&shown, "Customer")["review"]["state"].as_str()), (Some("drafted"), Some("changed_since_approval")), "{shown}");
+    assert_eq!(part(&shown, "Order")["review"]["state"], "approved");
+    w.ok(&["approve", "second", "--by", "rosa", "--part", "Customer"]);
+    w.ok(&["publish", "second", "--by", "rosa", "--out", &from]);
+    let text = std::fs::read_to_string(live.join("ontology.yaml")).unwrap();
+    assert!(text.contains("Whoever pays us.") && text.contains("nickname"), "{text}");
+
+    // The country goes from the live model, and the third change counts on it.
+    w.ok(&["start", "fourth", "--from", &from, "--goal", "No countries."]);
+    w.ok(&["profile", "fourth"]);
+    w.script(json!([
+        { "calls": [
+            call("replace_in_draft", json!({ "file": "ontology", "find": text.lines().skip_while(|l| l.trim() != "country:").take(3).map(|l| format!("{l}\n")).collect::<String>(), "replace": "" })),
+            call("replace_in_draft", json!({ "file": "bindings", "find": "      country: lkz\n", "replace": "" })),
+        ] },
+        { "calls": [call("try_draft", json!({}))] },
+        { "calls": [call("finish", json!({ "summary": "Done.", "guesses": [] }))] },
+    ]));
+    let drafted = w.onboard(&["draft", "fourth"]);
+    assert_eq!(drafted["ok"], true, "{drafted} {:?}", w.tool_results_of("fourth"));
+    w.ok(&["approve", "fourth", "--by", "rosa"]);
+    w.ok(&["publish", "fourth", "--by", "rosa", "--out", &from]);
+    let live_now = version_of(&live);
+    let refused = w.onboard(&["publish", "third", "--by", "rosa", "--out", &from]);
+    assert!(refused["errors"][0]["message"].as_str().is_some_and(|m| m.contains("needs drafting again")), "{refused}");
+    assert_eq!(version_of(&live), live_now);
+    assert_eq!(w.ok(&["show", "third"])["state"], "changes_requested");
 }
 
 #[test]
@@ -1148,6 +1282,76 @@ fn with_role(client: &mut Client, person: &str, role: &str, spaces: &[&str]) {
     let spaces: Vec<String> = spaces.iter().map(|s| s.to_string()).collect();
     client.execute("INSERT INTO sepia.roles (id, name, spaces) VALUES ($1, $1, $2) ON CONFLICT (id) DO NOTHING", &[&role, &spaces]).unwrap();
     client.execute("UPDATE sepia.actors SET role = $2 WHERE id = $1", &[&person, &role]).unwrap();
+}
+
+/// Two people ask for something while one change is open, so both are in it. The second asks while the first is still
+/// being read and drafted, and is taken in after. Each one's words are read at their own clearance: Olga is told that
+/// Rosa added to her change and which source, and nothing of what Rosa wrote.
+#[test]
+fn what_two_people_ask_for_is_one_change_and_each_reads_only_words_theyre_cleared_for() {
+    let w = World::new("together");
+    unsafe { std::env::set_var("SEPIA_SOURCE_TOGETHER_DSN", &w.source) };
+    unsafe { std::env::set_var("SEPIA_SOURCE_DEPOT_DSN", &w.source) };
+    std::env::set_current_dir(repo()).unwrap();
+    let bindings = BINDINGS.replace("erp: {", "together: {").replace("from: erp.", "from: together.");
+    w.ok(&["start", "firm", "--goal", GOAL, "--source", "together=postgres"]);
+    w.ok(&["profile", "firm"]);
+    let url = format!("http://127.0.0.1:{}/v1", w.port);
+    w.ok(&["endpoint", "firm", "--endpoint", "fake", "--url", &url, "--model", "fake", "--runs", "external", "--highest-level", "internal"]);
+    w.script(draft_script(ONTOLOGY, &bindings));
+    w.ok(&["draft", "firm"]);
+    w.ok(&["approve", "firm", "--by", "rosa"]);
+    let live = w.live();
+    w.ok(&["publish", "firm", "--by", "rosa", "--out", &live.to_string_lossy()]);
+    assert_eq!(w.sync(&live)["ok"], true);
+
+    let compiled = sepia_ontology::compile_full(&sepia_ontology::read_dir(&live).unwrap()).unwrap_or_else(|o| panic!("{:?}", o.errors));
+    let mut e = Engine::open(&compiled, &w.store).unwrap();
+    let mut client = w.client();
+    let rosa = actors::add(&mut client, &compiled.ontology, "rosa", "person", "restricted", &["finance".to_string()], None).unwrap();
+    let olga = actors::add(&mut client, &compiled.ontology, "olga", "person", "internal", &[], None).unwrap();
+    with_role(&mut client, "olga", "data", &["home", "build"]);
+    let (rosa, olga) = (e.authenticate(&rosa).unwrap(), e.authenticate(&olga).unwrap());
+    let worker = manager::Worker { program: PathBuf::from(env!("CARGO_BIN_EXE_sepia-worker")), python: Some(python()), store: w.store.clone(), model_dir: live.clone() };
+
+    let nothing_more = json!([{ "calls": [call("try_draft", json!({}))] }, { "calls": [call("finish", json!({ "summary": "Nothing to change.", "guesses": [] }))] }]);
+    let mut script = nothing_more.as_array().unwrap().clone();
+    let edits = adds_a_type("Delivery", "depot", "lieferung", "id", "id").to_string().replace("  erp: {", "  together: {");
+    script.extend(serde_json::from_str::<Value>(&edits).unwrap().as_array().unwrap().iter().cloned());
+    w.script(Value::Array(script));
+    let olgas = manager::start_onboarding(&mut e, &olga, &worker, &json!({ "grow": "Say whether each order still waits for us." }));
+    let name = olgas["name"].as_str().unwrap_or_else(|| panic!("{olgas}")).to_string();
+    let rosas = manager::start_onboarding(&mut e, &rosa, &worker, &json!({ "grow": "Deliveries, for the salary review.", "sources": [{ "name": "depot", "connector": "postgres", "every_minutes": 60 }] }));
+    assert_eq!((rosas["name"].as_str(), &rosas["joined"]), (Some(name.as_str()), &json!(true)), "{rosas}");
+    // The same source can't be added twice, whether it's waiting or live.
+    for taken in ["depot", "together"] {
+        let refused = manager::start_onboarding(&mut e, &rosa, &worker, &json!({ "grow": "Again.", "sources": [{ "name": taken, "connector": "postgres" }] }));
+        assert_eq!(refused["error"], "source_exists", "{refused}");
+    }
+
+    // Both are read and drafted in turn, and then nothing waits.
+    let mut done = Value::Null;
+    for _ in 0..1200 {
+        done = e.call(&rosa, "change", &json!({ "name": name }));
+        if done["working"].is_null() && done["joined"][0]["open"] == false {
+            break;
+        }
+        assert!(done["failed"].is_null(), "{done} {:?}", w.tool_results_of(&name));
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    assert_eq!((done["state"].as_str(), &done["joined"][0]["open"]), (Some("drafted"), &json!(false)), "{done} {:?}", w.tool_results_of(&name));
+    assert_eq!(done["described"], "Say whether each order still waits for us.\nDeliveries, for the salary review.", "{done}");
+    let drafts: i64 = client.query_one("SELECT count(*) FROM sepia.pipeline_runs WHERE about = $1 AND kind = 'draft' AND ok", &[&name]).unwrap().get(0);
+    assert_eq!(drafts, 2, "one draft for each, one after the other");
+    let open = e.call(&rosa, "changes", &json!({}));
+    assert_eq!((open["waiting"].as_array().map(Vec::len), &open["waiting"][0]["sources"]), (Some(1), &json!(["depot"])), "{open}");
+
+    let hers = e.call(&olga, "change", &json!({ "name": name }));
+    assert_eq!(hers["described"], "Say whether each order still waits for us.", "{hers}");
+    assert_eq!((&hers["joined"][0]["said"], &hers["joined"][0]["by"], &hers["joined"][0]["sources"][0]["name"]), (&Value::Null, &json!("rosa"), &json!("depot")), "{hers}");
+    for said in [hers.to_string(), e.call(&olga, "changes", &json!({})).to_string()] {
+        assert!(!said.contains("salary review"), "words above her reached her: {said}");
+    }
 }
 
 /// A change described by a data manager outside finance touches orders, which they may read, and customers' bank
@@ -1249,8 +1453,12 @@ fn a_change_is_reviewed_at_each_reviewers_clearance_and_a_rollback_that_widens_w
     let tries: i64 = w.client().query_one("SELECT count(*) FROM sepia.audit WHERE actor_id = 'ida' AND outcome = 'refused' AND tool LIKE 'manager.onboarding.%'", &[]).unwrap().get(0);
     assert_eq!(tries, 2, "every refused step is on the record");
 
+    // A sync goes on through both of what's published below, and may have read the model as it was.
+    let going: i64 = w.client().query_one("INSERT INTO sepia.pipeline_runs (kind, started_by) VALUES ('sync', 'olga') RETURNING id", &[]).unwrap().get(0);
+    let next = |over: &str| -> i64 { w.client().query_one(&format!("SELECT count(*) FROM sepia.pipeline_runs WHERE kind = 'sync' AND id > $1 {over}"), &[&going]).unwrap().get(0) };
     // Publishing doesn't wait for the part nobody reviewed: it goes out at restricted, and the review says so.
     let published = manager::onboarding_step(&mut e, &olga, &worker, &name, &json!({ "do": "publish" }));
+    assert_eq!(published["sync"]["started"], true, "{published}");
     assert_eq!(published["not_reviewed"], json!(["Customer"]), "{published}");
     assert_eq!(published["release"], 2, "the version it replaced was kept as 1: {published}");
     let grown = sepia_ontology::compile_full(&sepia_ontology::read_dir(&live).unwrap()).unwrap();
@@ -1283,6 +1491,14 @@ fn a_change_is_reviewed_at_each_reviewers_clearance_and_a_rollback_that_widens_w
     let published = manager::onboarding_step(&mut e, &rosa, &worker, &back, &json!({ "do": "publish" }));
     assert_eq!(published["release"], 3, "{published}");
     assert_eq!(version_of(&live), compiled.version, "it's version 1 again");
+    // Once that sync is over, one more reads what's live now.
+    assert_eq!(next(""), 0, "two syncs don't go at once");
+    w.client().execute("UPDATE sepia.pipeline_runs SET finished_at = now(), ok = true WHERE id = $1", &[&going]).unwrap();
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(60);
+    while next("AND ok") == 0 && std::time::Instant::now() < until {
+        std::thread::sleep(std::time::Duration::from_millis(200));
+    }
+    assert_eq!((next("AND ok"), next("")), (1, 1), "what was published is read as soon as the sync before it is over, once");
     let synced = w.sync(&live);
     assert_eq!(synced["ok"], true, "{synced}");
     let row = w.client().query_one("SELECT version, rolls_back_to FROM sepia.model_releases WHERE number = 3", &[]).unwrap();

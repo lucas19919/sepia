@@ -9,6 +9,7 @@ import { openSheet } from "../router";
 import { label, plural } from "../format";
 import { t } from "../i18n";
 import { GraphCanvas, type GEdge, type GNode } from "../components/GraphCanvas";
+import { plainText } from "../values";
 
 type Flag = { rule: string; severity?: string | null };
 type Shown = { object: string; title: unknown; flags?: Flag[] };
@@ -23,13 +24,6 @@ const RANK: Record<string, number> = { high: 3, medium: 2, low: 1 };
 
 function worst(flags: Flag[]): string | null {
   return flags.reduce<string | null>((w, f) => ((RANK[f.severity ?? "low"] ?? 0) > (RANK[w ?? ""] ?? 0) ? f.severity ?? "low" : w), null);
-}
-
-function titleText(title: unknown): string {
-  if (typeof title === "string") return title;
-  if (typeof title === "number") return String(title);
-  if (title && typeof title === "object" && "untrusted_text" in title) return String((title as { untrusted_text: unknown }).untrusted_text);
-  return "";
 }
 
 /** Colour means type, the same colour for a type everywhere. */
@@ -114,7 +108,7 @@ export function RecordGraph({ me, start, height = 560, onSignedOut }: {
   }, [start]);
 
   const gNodes: GNode[] = [
-    ...[...records.values()].map((r) => ({ id: r.object, label: titleText(r.title) || r.object, type: r.type, severity: worst(r.flags), focus: r.object === start })),
+    ...[...records.values()].map((r) => ({ id: r.object, label: plainText(r.title) || r.object, type: r.type, severity: worst(r.flags), focus: r.object === start })),
     ...[...groups.values()].filter((g) => records.has(g.from)).map((g) => ({ id: g.id, label: g.withheld ? t("Withheld") : t("{n} more", { n: g.remaining }), type: g.to, group: true })),
   ];
   const ids = new Set(gNodes.map((n) => n.id));

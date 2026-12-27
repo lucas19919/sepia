@@ -91,6 +91,12 @@ class DocumentExtractionTests(unittest.TestCase):
         for chunk in chunks:
             self.assertEqual(page[chunk["char_start"] : chunk["char_end"]], chunk["text"])
 
+    def test_reads_text_saved_by_older_windows_programs(self):
+        for encoding in ("utf-8", "utf-8-sig", "cp1252", "utf-16"):
+            with self.subTest(encoding):
+                doc = extract_bytes("Gespräch mit Jörg über die Böden".encode(encoding), "notiz.txt")
+                self.assertEqual(doc["chunks"][0]["text"], "Gespräch mit Jörg über die Böden")
+
     def test_strips_html_scripts_and_tags(self):
         raw = b"<html><head><style>body{color:red}</style><script>alert(1)</script></head><body><h1>Delivery Note</h1><p>Batch 42 shipped.</p></body></html>"
         result = extract_bytes(raw, "notice.html")

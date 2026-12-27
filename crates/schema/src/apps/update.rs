@@ -80,7 +80,7 @@ fn kind(y: Option<&Yaml>) -> Option<&Yaml> {
 /// One thing the three versions may each have: the app's as it was installed, the live one and the app's new one. `None`
 /// when it's gone. What the firm and the new version each added under one name is the firm's, whole, but for the
 /// `open` first levels, which only hold others: a type's `links`, say, where each may have added a link of its own.
-fn merged(base: Option<&Yaml>, live: Option<&Yaml>, new: Option<&Yaml>, open: usize) -> Option<Yaml> {
+pub(crate) fn merged(base: Option<&Yaml>, live: Option<&Yaml>, new: Option<&Yaml>, open: usize) -> Option<Yaml> {
     match (live, new) {
         (Some(live), Some(new)) => Some(if live == new || base == Some(new) {
             live.clone()
@@ -103,7 +103,7 @@ fn merged(base: Option<&Yaml>, live: Option<&Yaml>, new: Option<&Yaml>, open: us
     }
 }
 
-fn merged_maps(base: Option<&Mapping>, live: &Mapping, new: &Mapping, open: usize) -> Mapping {
+pub(crate) fn merged_maps(base: Option<&Mapping>, live: &Mapping, new: &Mapping, open: usize) -> Mapping {
     let mut out = Mapping::new();
     for key in live.keys().chain(new.keys().filter(|k| !live.contains_key(*k))) {
         // A type's security names its members a level further down than the type does.
@@ -155,7 +155,7 @@ fn merged_list(base: &[Yaml], live: &[Yaml], new: &[Yaml], key: &str) -> Vec<Yam
 
 /// Keeps a type's security with its members: one that stayed though the app's new version hasn't got it keeps who may
 /// read or run it, and what's said of one that's gone goes.
-fn keep_security(ty: &mut Yaml, live: Option<&Yaml>, new: &Yaml) {
+pub(crate) fn keep_security(ty: &mut Yaml, live: Option<&Yaml>, new: &Yaml) {
     let has = |y: Option<&Yaml>, section: &str, name: &str| y.and_then(|y| get(y, section)).and_then(|s| get(s, name)).is_some();
     let said = |y: Option<&Yaml>, section: &str, name: &str| y.and_then(|y| get(y, "security")).and_then(|s| get(s, section)).and_then(|s| get(s, name)).cloned();
     let members: Vec<(&str, Vec<String>)> = MEMBERS

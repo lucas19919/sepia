@@ -1947,7 +1947,7 @@
     },
     {
       "name": "decisions",
-      "description": "Lists every choice waiting on you, in one queue: approving what someone proposed, handling a signal nobody has proposed anything for, settling an outcome that came back unknown, and, if you may manage, reviewing a change to the model and granting access someone asked for. If data is your job (you may manage and Build is on your rail), it also has each problem with the data, with its fix drafted: a sync that stopped, a source left out, or a type's rows waiting in quarantine. It's ordered by what's at stake (the most severe signal on the record, then the amount the action or the record declares) and when it's due, with what's late first. `kinds` counts each kind; `kind` lists only one of them.",
+      "description": "Lists every choice waiting on you, in one queue: approving what someone proposed, handling a signal nobody has proposed anything for, settling an outcome that came back unknown, and, if you may manage, reviewing a change to the model and granting access someone asked for. If data is your job (you may manage and Build is on your rail), it also has each problem with the data, with its fix drafted: a sync that stopped, a source left out, or a type's rows waiting in quarantine. It's ordered by what's at stake (the most severe signal on the record, then the amount the action or the record declares) and when it's due, with what's late first. `kinds` counts each kind; `kind` lists only one of them. `groups` gives the queue by what to do.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -1971,9 +1971,17 @@
             "type": "integer",
             "description": "At most 200. Defaults to 100. 0 gives only the counts."
           },
-          "fold": {
+          "groups": {
             "type": "boolean",
-            "description": "Folds the same signal on three or more records that nobody has picked up into one choice, with `group` saying how many, the oldest, the amounts by currency and the five largest. Counts stay those of every choice."
+            "description": "Gives the queue by what to do instead of choice by choice: `groups`, each the choices that ask for the same thing, such as every record whose signal suggests the same action, with how many, the amounts by currency, who from, and its signals. A record is counted once, however many signals it has."
+          },
+          "group": {
+            "type": "string",
+            "description": "One group in full, by its `key` from `groups`: its records, each with its signals and the work on it, and the `columns` that tell them apart, or its choices. `group` is null when nothing waits in it any more."
+          },
+          "choice": {
+            "type": "string",
+            "description": "One choice's `key`: gives only `in_group`, the key of the group it's in, or null when it isn't waiting on you."
           }
         }
       }
@@ -2149,7 +2157,7 @@
     },
     {
       "name": "decided",
-      "description": "Lists the record of every decision that's no longer waiting, newest first: who proposed it and why, who decided it and what they said, what happened to its write (done, rejected by the other system, unknown, not done, being sent, declined or withdrawn), and once its write is done, its effect: the signals open on its record then, and whether each has closed since. Filter by `person` (who proposed or decided it), `agent` (which proposed it), `action` (as Type.action) and `outcome`. `filters` counts each filter's values among what the other filters leave.",
+      "description": "Lists the record of every decision that's no longer waiting, newest first: who proposed it and why, who decided it and what they said, the largest `amount` it was run with, what happened to its write (done, rejected by the other system, unknown, not done, being sent, declined or withdrawn), and once its write is done, its effect: the signals open on its record then, and whether each has closed since. Filter by `person` (who proposed or decided it), `agent` (which proposed it), `action` (as Type.action) and `outcome`. `filters` counts each filter's values among what the other filters leave.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -2711,6 +2719,7 @@
     "comment",
     "compute",
     "connectors",
+    "counts",
     "create_eval_set",
     "data_health",
     "decide",

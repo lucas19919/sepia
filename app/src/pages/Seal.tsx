@@ -6,7 +6,7 @@
 import { useState, type FormEvent } from "react";
 import { IconCheck, IconLock } from "@tabler/icons-react";
 import { Refused, sealing, type SealLink } from "../api";
-import { describe, useLoad } from "../load";
+import { describe, useLoad, useTry } from "../load";
 import { Link } from "../router";
 import { formatStamp } from "../format";
 import { openCopilot } from "../copilot";
@@ -40,8 +40,7 @@ export function SealPage({ token }: { token: string }) {
   // A link that can't be used says why, as a refusal; those are its states here, not problems.
   const read = useLoad<SealLink | { refused: string }>(() => sealing.read(token).catch((error) => (error instanceof Refused ? { refused: error.code } : Promise.reject(error))), [token]);
   const [values, setValues] = useState<Record<string, string>>({});
-  const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState<string>();
+  const { busy, problem, setProblem, attempt } = useTry();
   const [sealed, setSealed] = useState<{ name: string; address?: string }>();
   const [cancelled, setCancelled] = useState(false);
 
@@ -78,9 +77,7 @@ export function SealPage({ token }: { token: string }) {
   const set = (name: string, value: string) => setValues((now) => ({ ...now, [name]: value }));
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    setBusy(true);
-    setProblem(undefined);
-    try {
+    await attempt(async () => {
       // A choice left as it was is its first option.
       const chosen = login.choice ? { [login.choice.name]: login.choice.options[0]?.value ?? "" } : {};
       const said = await sealing.seal(token, { ...chosen, ...values });
@@ -90,11 +87,7 @@ export function SealPage({ token }: { token: string }) {
       } else {
         setProblem(said.message ?? t("The login didn't pass. Try again."));
       }
-    } catch (error) {
-      setProblem(describe(error));
-    } finally {
-      setBusy(false);
-    }
+    });
   };
   const cancel = async () => {
     try {
@@ -123,7 +116,7 @@ export function SealPage({ token }: { token: string }) {
           <dt>{t("Expires")}</dt>
           <dd>{t("{when}, one use", { when: formatStamp(link.ends_at) })}</dd>
         </dl>
-        <form className="seal-fields" onSubmit={submit} autoComplete="off">
+        <form className="stack-3 mt-6" onSubmit={submit} autoComplete="off">
           {login.fields.map((f) => (
             <Field key={f.name} label={f.optional ? t("{label} (optional)", { label: t(f.label) }) : t(f.label)}>
               <TextInput value={values[f.name] ?? ""} onChange={(e) => set(f.name, e.target.value)} autoComplete="off" />

@@ -55,8 +55,6 @@ const outside: Record<string, string> = {
   "Turned off. The link opens nothing from now on.": "Ausgeschaltet. Der Link öffnet ab jetzt nichts mehr.",
   "Copied: {link}": "Kopiert: {link}",
   "Request forms": "Anfrageformulare",
-  "A link anyone can open to send a request. Each request becomes a record at once, marked as from the form.":
-    "Ein Link, den jeder öffnen kann, um eine Anfrage zu senden. Jede Anfrage wird sofort ein Datensatz, als aus dem Formular markiert.",
   Off: "Aus",
   "Fields from {action}: {fields}": "Felder aus {action}: {fields}",
   "Stopped: {who} may no longer run it": "Gestoppt: {who} darf es nicht mehr ausführen",

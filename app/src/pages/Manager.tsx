@@ -90,22 +90,21 @@ export function QuarantinePage({ typeName, onSignedOut }: { me: Me; typeName: st
   return (
     <div className="page" data-loaded={rows ? true : undefined}>
       <PageHead
-        eyebrow={<><Link href="/build">{t("Build")}</Link> <span aria-hidden="true">/</span> <Link href="/build/data">{t("Sources")}</Link></>}
         title={`${typePlural(typeName)} · ${t("Quarantine")}`}
         actions={rows && rows.length > 0 ? <Button disabled={fromLive.busy} onClick={() => fromLive.start({ fix: { type: typeName } })}>{t("Draft fix")}</Button> : undefined}
       />
       {fromLive.problem ? <p className="problem" role="alert">{fromLive.problem}</p> : null}
       {!rows ? <p className="meta">{t("Loading…")}</p> : null}
       {rows && rows.length === 0 ? <p className="soft small">{t("No quarantined rows.")}</p> : null}
-      <div className="quarantine-rows">
+      <div className="stack-3">
         {rows?.map((r) => (
-          <div key={r.id} className="card quarantine-card">
+          <div key={r.id} className="card ui-card-pad">
             <div className="quarantine-head mb-2">
               <span className="mono strong">{typeLabel(typeName)} {r.id}</span>
               {r.id.startsWith("no key") ? null : <Link className="small" href={recordPath(`${typeName}/${r.id}`)}>{t("Current record")}</Link>}
               <span className="meta push">{r.first_sync === r.last_sync ? t("Sync {n}", { n: r.first_sync }) : t("Syncs {from}–{to}", { from: r.first_sync, to: r.last_sync })}</span>
             </div>
-            <ul className="problems mb-2">{r.reasons.map((reason, i) => <li key={i}><Ticked text={reason} /></li>)}</ul>
+            <ul className="bullets problems mb-2">{r.reasons.map((reason, i) => <li key={i}><Ticked text={reason} /></li>)}</ul>
             {r.row ? (
               <div className="pairs small">
                 {Object.entries(r.row).map(([k, v]) => (

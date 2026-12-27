@@ -1,25 +1,5 @@
-// One drop for spreadsheets: one or many CSV or Excel files, from Build's Import or dropped on Ontology or a type's list, open this
-// dialog. Sepia plans each file itself with the engine's `import` tool given the file and no type: the type it fits best,
-// by its columns and its name, with the dry run into it, or else a new type drafted from it. The type is the dialog's
-// title, and choosing another is behind one click. Into a type that's there, the matched columns are a quiet list and
-// only a column that matches nothing asks anything: Ignore, or Add as a field, a small change that only adds, approved
-// and published here as the person imports. A new type's draft has its fields, their kinds, a link it noticed and who can
-// read it, which goes into the type before it's approved. Several files are a queue, each ready or needing a look, and
-// Import all brings the ready ones in, a file at a time; a new type an earlier file made takes the files that fit it.
-//
-// The drop resolves into the right type: the title says where a file goes, "Leads → Lead", from its name with the
-// dates and an export's words left out. Columns match fields by what they mean, in English or German, so `Telefon` fills
-// phone. A field the type has that its create action doesn't take yet, such as a lead's stage, is taken as the file is
-// imported, by the same small change as a new field. A list's values that mean none of the field's are named, and the
-// person may choose one for each.
-//
-// A messy file, or one in any language: Sepia finds its encoding, its delimiter and its header row itself, and
-// says in one quiet line what it left out or read differently. It asks only what the file can't settle, once for the file
-// or the column: which encoding reads right, and whether a column's days or months come first. Nothing is imported while
-// one of those is open. A file named for a type whose columns match nothing goes there, its columns matched by hand.
-//
-// Everything is read through the engine's `import` tool, as the person: only the types they may import into are offered,
-// and a draft is only for someone who looks after the model. Importing runs the type's create action once for each row.
+// One drop for spreadsheets. The engine's `import` plans each file: the type it fits best, or a new one drafted from it.
+// It asks only what the file can't settle, such as which comes first in a date, and nothing goes in while that's open.
 
 import { useEffect, useRef, useState, type DragEvent } from "react";
 import { IconCheck } from "@tabler/icons-react";
@@ -30,11 +10,12 @@ import { formatDate, formatNumber, label as words, levelName, lower, plural, typ
 import { listHref } from "../listquery";
 import { k, t } from "../i18n";
 import { Button, Dialog, Field, Segmented, Select, TextInput } from "../ui";
-import { modelChanged } from "../pages/ChangeList";
+import { modelChanged } from "../pages/Change";
+import { asBase64 } from "../files";
 
 /** A column's days that could be months: one of its cells, read each way. */
 type Days = { example: string; day: string | null; month: string | null };
-export type Profile = { name: string; kind: string; filled: number; distinct: number; examples: string[]; choices: string[]; dates?: Days | null; nothing?: string[] };
+type Profile = { name: string; kind: string; filled: number; distinct: number; examples: string[]; choices: string[]; dates?: Days | null; nothing?: string[] };
 type Param = { name: string; type: string; of?: string | null; required: boolean; matchable: boolean; values?: string[] | null };
 type Importable = { type: string; action: string; params: Param[] };
 type FileInfo = { name: string; called?: string; kind: string; sheets: string[]; sheet?: string | null; rows: number; more: boolean; left_out?: number } & Found;
@@ -84,7 +65,7 @@ type Checked = {
   waiting?: number;
   refusals?: { row: number; message: string }[];
 };
-export type DraftField = { column: string; name: string; label: string; kind: string; to?: string; title: boolean; meaning: string; examples: string[]; choices: string[]; filled: number };
+type DraftField = { column: string; name: string; label: string; kind: string; to?: string; title: boolean; meaning: string; examples: string[]; choices: string[]; filled: number };
 export type Draft = { type: string; label?: string | null; meaning: string; level: string; levels: string[]; fields: DraftField[]; suggestions: { column: string; to: string }[]; link_types: string[] };
 export type Given = { name: string; content: string };
 /** What an import came to: the records made, those waiting for approval, and each row that wasn't made and why. */
@@ -107,19 +88,6 @@ const KINDS: [string, string][] = [
   ["enum", k("one of a list")],
 ];
 const SAME: Record<string, string> = { text: "string", integer: "decimal" };
-
-/** The file's bytes, as the engine takes them. */
-export function asBase64(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      const raw = typeof reader.result === "string" ? reader.result : "";
-      resolve(raw.slice(raw.indexOf(",") + 1));
-    };
-    reader.onerror = () => reject(new Error(t("That file couldn't be read.")));
-    reader.readAsDataURL(file);
-  });
-}
 
 /** A file as the engine takes it, or why it can't. */
 async function given(file: File): Promise<Given> {
@@ -277,7 +245,7 @@ export type Item = {
   outcome?: Outcome;
 };
 
-export type Readiness = "reading" | "working" | "done" | "failed" | "ready" | "look" | "nothing";
+type Readiness = "reading" | "working" | "done" | "failed" | "ready" | "look" | "nothing";
 
 /** The type's fields a file fills that its create action is let take as it's imported: only by someone with Build. */
 function takenToo(c: Checked): Record<string, string> {
@@ -291,7 +259,7 @@ function unmatchedOf(c: Checked): string[] {
 }
 
 /** Where a file goes, as its title says it: "Leads → Lead". */
-export function whereTo(item: Item): string | undefined {
+function whereTo(item: Item): string | undefined {
   const ty = typeFor(item);
   if (!ty || item.state === "reading" || item.state === "failed") return undefined;
   const from = item.plan?.file.called || item.file.name;
@@ -585,7 +553,7 @@ export function SheetDrop({ files, into, onClose, onImported }: { files: File[];
 
 /** A file in the queue: what Sepia will do with it, and whether it's ready. */
 /** The type a file goes into as planned: the one it fits, or the one drafted from it. */
-export function typeFor(item: Item): string | undefined {
+function typeFor(item: Item): string | undefined {
   return item.type === NEW ? (item.draft ? pascalish(item.draft.type) : undefined) : item.type;
 }
 
@@ -669,7 +637,7 @@ function Detail({ item, which, setWhich, onRecheck, onReread, onUpdate }: {
   );
   const r = readiness(item);
   return (
-    <div className="sd-body" data-stage={item.state === "planned" ? (item.type === NEW ? "new" : item.type ? "existing" : "nothing") : item.state} data-into={item.state === "planned" && item.type !== NEW ? item.type : undefined}>
+    <div className="stack-5" data-stage={item.state === "planned" ? (item.type === NEW ? "new" : item.type ? "existing" : "nothing") : item.state} data-into={item.state === "planned" && item.type !== NEW ? item.type : undefined}>
       {item.state === "reading" || item.state === "working" ? (
         <div className="sd-reading"><span className="spinner" aria-hidden="true" /><span>{item.busy ?? t("Reading {file}…", { file: item.file.name })}</span></div>
       ) : null}

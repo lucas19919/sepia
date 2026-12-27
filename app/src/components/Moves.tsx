@@ -1,15 +1,10 @@
-// The four moves, the same on anything a person sees: Open it, Ask the copilot about exactly it, Act on it with what
-// the model allows, and Watch it, which drafts a rule that tells them when it changes or crosses a line. A record and a
-// set each have them, and each move does the same thing wherever it appears.
-//
-// Ask opens the copilot panel about exactly the thing, handing it only what picks the thing out, a record's address or
-// the set's definition, never values read for the screen. That goes to Sepia apart from the question, and Sepia reads
-// it again at what the copilot's model may receive.
+// The four moves, the same on a record or a set: Open, Ask, Act and Watch. Ask hands the copilot only an address or a
+// definition, never values read for the screen, and Sepia reads it again at what the model may receive.
 
 import { useRef, useState, type ReactNode } from "react";
 import { IconBolt, IconExternalLink, IconEye, IconPlus, IconSparkles } from "@tabler/icons-react";
 import type { Me, QueryArgs, TypeAction } from "../api";
-import { label, recordPath, typeLabel } from "../format";
+import { label, recordPath, typeLabel, idOf, typeOf } from "../format";
 import { t } from "../i18n";
 import { openCopilot, type About } from "../copilot";
 import { setHref, type SetFrom } from "../listquery";
@@ -19,7 +14,7 @@ import { ActionForm, BulkActionForm, eyesText, outcomeText, type ActionInfo } fr
 import { WatchDialog, type Watched } from "./Watch";
 
 /** One record, by its address, with the actions `open` says the person may run on it. */
-export type OneRecord = {
+type OneRecord = {
   kind: "record";
   object: string;
   actions: ActionInfo[];
@@ -29,7 +24,7 @@ export type OneRecord = {
 };
 
 /** A set of records of one type: the ones picked or found, by address, or the records a list's definition picks out. */
-export type RecordSet = {
+type RecordSet = {
   kind: "set";
   type: string;
   /** The records, when they're known one by one: picked in a list, or found by a search. */
@@ -41,10 +36,7 @@ export type RecordSet = {
   from?: SetFrom;
 };
 
-export type Target = OneRecord | RecordSet;
-
-/** The id in a record's address, after its type. */
-const idOf = (object: string) => object.slice(object.indexOf("/") + 1);
+type Target = OneRecord | RecordSet;
 
 /** What the copilot is asked about for a target: a record by its address, records by their ids, or a list by what
  * `query` would be asked for it. */
@@ -110,7 +102,7 @@ export function Moves({ me, target, lead, trail, row = "btn-row", featured = [],
   const rounds = useRef(0);
   const [outcome, setOutcome] = useState<string>();
   const [watching, setWatching] = useState(false);
-  const type = me.catalog.types.find((t) => t.name === (target.kind === "record" ? target.object.slice(0, target.object.indexOf("/")) : target.type));
+  const type = me.catalog.types.find((t) => t.name === (target.kind === "record" ? typeOf(target.object) : target.type));
 
   const startRecord = (action: string) => {
     setOutcome(undefined);
@@ -176,7 +168,7 @@ export function Moves({ me, target, lead, trail, row = "btn-row", featured = [],
         </Button>
       ))}
       {me.kind === "person" ? (
-        <Button variant={icons ? "ghost" : "secondary"} label={t("Ask")} icon={<IconSparkles className="icon" aria-hidden="true" />} onClick={() => ask(target)}>
+        <Button className="moves-ask" variant={icons ? "ghost" : "secondary"} label={t("Ask")} icon={<IconSparkles className="icon" aria-hidden="true" />} onClick={() => ask(target)}>
           {icons ? null : t("Ask")}
         </Button>
       ) : null}

@@ -14,6 +14,10 @@
 //! The order is the same everywhere: what's late first, then the more severe signal, then the bigger amount (ranked
 //! within its own currency, since amounts in two currencies can't be compared), then what's due sooner, then what's
 //! waited longest.
+//!
+//! The screen reads it by what to do (`groups.rs`): the choices that ask for the same thing as one group.
+
+mod groups;
 
 use crate::tools::{Tool, Who};
 use crate::engine::{Call, Engine, Refusal};
@@ -98,59 +102,6 @@ pub(crate) fn money(value: &Value) -> Option<(f64, String)> {
     Some((amount, currency))
 }
 
-/// The same signal on three or more records that nobody has picked up, as one choice where its first one stood. It's
-/// made only from choices already read through the guard, so it counts and adds up only what the reader may read. When
-/// a source read stopped at its limit, `more` says the group may hold more than it counts.
-fn fold_signals(shown: Vec<Value>, more: bool) -> Vec<Value> {
-    fn key(view: &Value) -> Option<(String, String)> {
-        if view["kind"] != "handle" || view["from"]["kind"] != "rule" || !view["owner"].is_null() {
-            return None;
-        }
-        let ty = view["object"].as_str().and_then(split)?.0;
-        Some((ty.to_string(), view["rule"].as_str()?.to_string()))
-    }
-    let mut members: HashMap<(String, String), Vec<Value>> = HashMap::new();
-    for view in &shown {
-        if let Some(k) = key(view) {
-            members.entry(k).or_default().push(view.clone());
-        }
-    }
-    let mut out = Vec::new();
-    for view in shown {
-        let Some(k) = key(&view) else {
-            out.push(view);
-            continue;
-        };
-        let Some(group) = members.remove(&k) else { continue };
-        if group.len() < 3 {
-            out.extend(group);
-            continue;
-        }
-        let mut amounts: BTreeMap<String, f64> = BTreeMap::new();
-        for m in &group {
-            if let Some((amount, currency)) = money(&m["stake"]["amount"]) {
-                *amounts.entry(currency).or_default() += amount;
-            }
-        }
-        let oldest = group.iter().filter_map(|m| m["since"].as_str()).min().map(str::to_string);
-        let mut largest = group.clone();
-        largest.sort_by(|a, b| {
-            let (x, y) = (money(&a["stake"]["amount"]).map_or(0.0, |m| m.0), money(&b["stake"]["amount"]).map_or(0.0, |m| m.0));
-            y.total_cmp(&x)
-        });
-        largest.truncate(5);
-        let mut folded = view.clone();
-        folded["key"] = json!(format!("signal:{}.{}", k.0, k.1));
-        folded["object"] = Value::Null;
-        folded["record"] = Value::Null;
-        folded["opens"] = json!({ "set": { "type": k.0, "flagged": k.1 } });
-        folded["group"] = json!({ "type": k.0, "rule": k.1, "count": group.len(), "more": more, "oldest": oldest, "amounts": amounts, "largest": largest });
-        folded["late"] = json!(group.iter().any(|m| m["late"] == true));
-        out.push(folded);
-    }
-    out
-}
-
 fn split(object: &str) -> Option<(&str, &str)> {
     object.split_once('/')
 }
@@ -215,6 +166,8 @@ fn run_choice(e: &Engine<'_>, kind: &'static str, run: &Value) -> Choice {
     }
     if kind == "approve" {
         view["approvals_still_needed"] = run["approvals_still_needed"].clone();
+        // What it would be run with, as the reader may see it, so alike proposals can be told apart in a list.
+        view["params"] = run["params"].clone();
     }
     Choice {
         kind,
@@ -704,16 +657,28 @@ impl Engine<'_> {
         let total = ordered.len();
         let shown: Vec<Value> = ordered.into_iter().filter(|o| only.is_none_or(|k| o.kind == k)).map(|o| o.view).collect();
         let matching = shown.len();
-        let shown = if args.get("fold").and_then(Value::as_bool).unwrap_or(false) { fold_signals(shown, more) } else { shown };
+        // Where one choice is, for a link that names only the choice. One that isn't waiting on them is in no group.
+        if let Some(key) = optional_string(args, "choice") {
+            let found = shown.iter().find(|c| c["key"] == key).map(|c| self.group_key(call, c));
+            return Ok(json!({ "in_group": found }));
+        }
+        let group = optional_string(args, "group");
+        if group.is_some() || args.get("groups").and_then(Value::as_bool).unwrap_or(false) {
+            let mut out = self.by_what_to_do(call, shown, more, group, limit as usize)?;
+            out["total"] = json!(total);
+            out["kinds"] = json!(kinds);
+            if group.is_none() {
+                out["going_ahead_soon"] = json!(soon);
+            }
+            if more {
+                out["more"] = json!(true);
+            }
+            return Ok(out);
+        }
         let mut listed: Vec<Value> = shown.into_iter().take(limit as usize).collect();
         // Work is read without its record's title, so only what's listed has it read, through the guard.
         for view in &mut listed {
             self.name_record(call, view)?;
-            if let Some(largest) = view.get_mut("group").and_then(|g| g.get_mut("largest")).and_then(Value::as_array_mut) {
-                for member in largest {
-                    self.name_record(call, member)?;
-                }
-            }
         }
         let mut out = json!({ "total": total, "kinds": kinds, "matching": matching, "choices": listed, "going_ahead_soon": soon });
         if more {
@@ -731,13 +696,15 @@ pub(crate) const TOOLS: &[Tool] = &[
 fn decisions_definition() -> Value {
     json!({
         "name": "decisions",
-        "description": "Lists every choice waiting on you, in one queue: approving what someone proposed, handling a signal nobody has proposed anything for, settling an outcome that came back unknown, and, if you may manage, reviewing a change to the model and granting access someone asked for. If data is your job (you may manage and Build is on your rail), it also has each problem with the data, with its fix drafted: a sync that stopped, a source left out, or a type's rows waiting in quarantine. It's ordered by what's at stake (the most severe signal on the record, then the amount the action or the record declares) and when it's due, with what's late first. `kinds` counts each kind; `kind` lists only one of them.",
+        "description": "Lists every choice waiting on you, in one queue: approving what someone proposed, handling a signal nobody has proposed anything for, settling an outcome that came back unknown, and, if you may manage, reviewing a change to the model and granting access someone asked for. If data is your job (you may manage and Build is on your rail), it also has each problem with the data, with its fix drafted: a sync that stopped, a source left out, or a type's rows waiting in quarantine. It's ordered by what's at stake (the most severe signal on the record, then the amount the action or the record declares) and when it's due, with what's late first. `kinds` counts each kind; `kind` lists only one of them. `groups` gives the queue by what to do.",
         "inputSchema": {
             "type": "object",
             "properties": {
                 "kind": { "type": "string", "enum": ["approve", "handle", "settle", "differs", "new_values", "duplicate", "match", "files", "data", "model_change", "grant"] },
                 "limit": { "type": "integer", "description": "At most 200. Defaults to 100. 0 gives only the counts." },
-                "fold": { "type": "boolean", "description": "Folds the same signal on three or more records that nobody has picked up into one choice, with `group` saying how many, the oldest, the amounts by currency and the five largest. Counts stay those of every choice." }
+"groups": { "type": "boolean", "description": "Gives the queue by what to do instead of choice by choice: `groups`, each the choices that ask for the same thing, such as every record whose signal suggests the same action, with how many, the amounts by currency, who from, and its signals. A record is counted once, however many signals it has." },
+                "group": { "type": "string", "description": "One group in full, by its `key` from `groups`: its records, each with its signals and the work on it, and the `columns` that tell them apart, or its choices. `group` is null when nothing waits in it any more." },
+                "choice": { "type": "string", "description": "One choice's `key`: gives only `in_group`, the key of the group it's in, or null when it isn't waiting on you." }
             }
         }
     })

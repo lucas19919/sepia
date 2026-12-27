@@ -73,12 +73,12 @@ export function useTypeGlyphs(me: Me): (type: string) => Icon {
 
 /** The tile itself. `size` is the tile's side in pixels; the glyph is about two thirds of it, and a multiple of 4px
  * smaller, so it sits an even number of pixels in and stays sharp at 1.5x. */
-export function TypeIcon({ me, type, size = 20 }: { me: Me; type: string; size?: number }) {
+export function TypeIcon({ me, type, size = 20, colour }: { me: Me; type: string; size?: number; /** For a type that isn't in the live model yet. */ colour?: string }) {
   const glyphOf = useTypeGlyphs(me);
   const colourOf = useTypeColours(me);
   const Glyph = glyphOf(type);
   return (
-    <span className="type-icon" style={{ ["--tile" as string]: colourOf(type), width: size, height: size }} aria-hidden="true">
+    <span className="type-icon" style={{ ["--tile" as string]: colour ?? colourOf(type), width: size, height: size }} aria-hidden="true">
       <Glyph size={size - 4 * Math.round((size * 0.35) / 4)} stroke={2} />
     </span>
   );

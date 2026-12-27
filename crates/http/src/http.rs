@@ -15,7 +15,8 @@
 //! - `GET /api/events` is a stream of live updates for whoever is signed in: notices with no data, each only a
 //!   kind and, if they may read it, a type, so the screens open on it read their views again (see `events`).
 //! - `GET /api/me` says who's signed in, at what clearance, what they can read, and which spaces their role shows.
-//! - `POST /api/copilot` with `question`, `session` to follow up, and `about` for what's on screen, asks the copilot.
+//! - `POST /api/copilot` with `question`, `session` to follow up, `about` for what's on screen, and `model` for one
+//!   picked from `GET /api/copilot/models`, asks the copilot.
 //! - `GET /api/copilot/ID` reads a session again, and `GET /api/copilot` lists the person's own.
 //! - `POST /tools/NAME` runs a tool, with its arguments as the body. `import` takes a file, so its body may be as long
 //!   as a file put on a record; any other's is at most 1 MB.
@@ -384,6 +385,7 @@ fn content_type(path: &Path) -> &'static str {
         "png" => "image/png",
         "ico" => "image/x-icon",
         "json" => "application/json",
+        "webmanifest" => "application/manifest+json",
         "geojson" => "application/geo+json",
         _ => "application/octet-stream",
     }
@@ -1159,7 +1161,7 @@ fn handle(engine: &mut Engine<'_>, app: &App, mut request: Request, asking: &Ato
                 };
                 let question = body["question"].as_str().unwrap_or_default().to_string();
                 let about = body.get("about").filter(|a| !a.is_null());
-                let answer = reason::ask_about(engine, &actor, &question, body["session"].as_i64(), about);
+                let answer = reason::ask_about(engine, &actor, &question, body["session"].as_i64(), about, body["model"].as_str());
                 reply(request, 200, &answer);
             }
             Err(why) => reply(request, 400, &why),
@@ -1590,6 +1592,12 @@ fn handle(engine: &mut Engine<'_>, app: &App, mut request: Request, asking: &Ato
         (Method::Get, "/api/copilot") => {
             let listed = reason::sessions(engine, &actor);
             reply(request, 200, &listed);
+        }
+        (Method::Get, "/api/copilot/models") => {
+            if !engine.log_helper(&actor, "copilot_models", &json!({}), "ok") {
+                return reply(request, 503, &not_on_record());
+            }
+            reply(request, 200, &reason::models(engine, &actor));
         }
         (Method::Get, path) if path.starts_with("/api/copilot/") => match path.trim_start_matches("/api/copilot/").parse::<i64>() {
             Ok(id) => {

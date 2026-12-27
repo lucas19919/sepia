@@ -1,11 +1,4 @@
-// A calendar tab: an app's `calendar` entry places a type's records on days by one of its dates, as a month and a
-// week. A month's day shows three records
-// and then "+N", which opens its week, and the week shows each one's columns under its title. Records the entry marks
-// late stand out in amber, and those it says are no longer open are struck through. A record opens in the side sheet
-// beside it, outlined while it's open, and an empty part of a day opens the entry's first action that makes a record,
-// with that day filled in. Week is the days' records in columns with no hours, unless the entry turns on `hours` for a
-// timestamp. The records are read through `query` for the days shown, at the reader's clearance,
-// so one they may not read is on no day. Nothing here knows what a record is.
+// An app's calendar: a type's records on days by one of its dates, as a month or a week.
 
 import { useState, type ReactNode } from "react";
 import { IconChevronLeft, IconChevronRight } from "@tabler/icons-react";
@@ -153,7 +146,7 @@ export function CalendarView({ me, type, entry, made, state, setState, onSignedO
   let body: ReactNode;
   if (mode === "month") {
     body = (
-      <div className="cal-month">
+      <div className="card cal-month">
         {days.slice(0, 7).map((d) => (
           <div key={`dow-${isoDay(d)}`} className="cal-dow">
             {dayName(d)}
@@ -187,7 +180,7 @@ export function CalendarView({ me, type, entry, made, state, setState, onSignedO
       </div>
     );
   } else if (mode === "week" && !hours) {
-    body = <div className="cal-week">{days.map((d) => day(d, "cal-col", <div className="cal-head meta mb-1">{dayName(d)} {d.getDate()}</div>, on(d).map((r) => chip(r, true))))}</div>;
+    body = <div className="cal-week">{days.map((d) => day(d, "card cal-col", <div className="cal-head meta mb-1">{dayName(d)} {d.getDate()}</div>, on(d).map((r) => chip(r, true))))}</div>;
   } else if (mode === "week") {
     // By the hour, for a moment: each record in the row of its hour, from the first hour anything is in to the last.
     const hourOf = (r: Listed) => new Date(String(r.fields[date]).replace(" ", "T").replace(/\+00$/, "Z")).getHours();
@@ -196,7 +189,7 @@ export function CalendarView({ me, type, entry, made, state, setState, onSignedO
     const to = Math.max(18, ...placed);
     const rows = Array.from({ length: to - from + 1 }, (_, i) => from + i);
     body = (
-      <div className="cal-hours">
+      <div className="card cal-hours">
         <span />
         {days.map((d) => (
           <div key={`h-${isoDay(d)}`} className={`cal-head meta mb-1${sameDay(d, today) ? " today" : ""}`}>
@@ -204,7 +197,7 @@ export function CalendarView({ me, type, entry, made, state, setState, onSignedO
           </div>
         ))}
         {rows.map((h) => (
-          <div key={`row-${h}`} className="cal-hour-row">
+          <div key={`row-${h}`} className="contents">
             <span className="cal-hour">{formatWhen(new Date(2000, 0, 1, h), { hour: "2-digit", minute: "2-digit" })}</span>
             {days.map((d) => day(d, "cal-slot", null, on(d).filter((r) => hourOf(r) === h).map((r) => chip(r)), `${isoDay(d)}T${String(h).padStart(2, "0")}:00`))}
           </div>

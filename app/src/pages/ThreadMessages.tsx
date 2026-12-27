@@ -9,10 +9,12 @@ import { t } from "../i18n";
 import { Button } from "../ui";
 import { Value, Withheld, useTitle } from "../components/Value";
 import { DocumentReader, fileSize, type DocSummary } from "../components/Documents";
-import { addresses, isWithheld, ownAddresses, plain, replyAllCc } from "../threads";
-import { type Row, type File, type Message, type ThreadRead, type Mode, linkedObject, runId, initials } from "./ThreadShared";
+import { addresses, ownAddresses, plain, replyAllCc } from "../threads";
+import { type Row, type File, type Message, type ThreadRead, type Mode, linkedObject, runId } from "./ThreadShared";
 import { Proposals, Draft, RunWindow } from "./ThreadDrafts";
 import { Composer, Context } from "./ThreadComposer";
+import { personInitials } from "../people";
+import { isWithheld } from "../values";
 
 /** The values of the system's tokens a sandboxed frame needs, read from this page, since the frame can't read them. */
 function frameStyle(): string {
@@ -128,7 +130,7 @@ export function OpenThread({
         <div className="stack-2">
           <div className="eyebrow"><span>{mailbox || t("All threads")}</span></div>
           <h2 className="h2 mt-0 mb-0 break"><Value value={row.title} /></h2>
-          <div className="tp-tags">
+          <div className="btn-row min-w-0 mt-1">
             {linked.length ? linked.map((o) => <RecordChip key={o} object={o} />) : <span className="tp-rec none">{t("Not linked")}</span>}
             {typeof chip === "string" && chip ? <span className="tag" data-label={chip}>{label(chip)}</span> : null}
             {[...actions].some((a) => a.startsWith("link_")) ? (
@@ -160,8 +162,8 @@ export function OpenThread({
           {read && messages.length === 0 ? <p className="meta">{t("No messages yet.")}</p> : null}
           {messages.map((m) =>
             m !== last && !opened.has(m.id) ? (
-              <button key={m.id} type="button" className="tp-earlier" data-message={m.id} onClick={() => setOpened((s) => new Set(s).add(m.id))}>
-                <span className="avatar">{initials(plain(m.from))}</span>
+              <button key={m.id} type="button" className="card tp-earlier" data-message={m.id} onClick={() => setOpened((s) => new Set(s).add(m.id))}>
+                <span className="avatar">{personInitials(plain(m.from))}</span>
                 <span className="truncate">
                   {plain(m.from) || (m.direction === "out" ? t("Us") : t("Correspondent"))}
                   {m.at ? ` · ${formatStamp(m.at)}` : ""}
@@ -259,9 +261,9 @@ function MessageCard({ message: m, asked, onImages, onAlways, onFile }: {
   const trackers = m.trackers ?? 0;
   const remote = m.remote_images ?? 0;
   return (
-    <article className="tp-msg" data-message={m.id} data-direction={m.direction}>
+    <article className="card tp-msg" data-message={m.id} data-direction={m.direction}>
       <div className="tp-msg-head">
-        <span className="avatar">{initials(from)}</span>
+        <span className="avatar">{personInitials(from)}</span>
         <div className="min-w-0">
           <div className="truncate">
             <b>{from || (m.direction === "out" ? t("Us") : t("Correspondent"))}</b>

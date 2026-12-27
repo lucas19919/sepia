@@ -89,7 +89,7 @@ export function DataList({ found, empty }: { found: Sources; empty?: ReactNode }
           <Link key={s.name} className="row data-row" href="/build/data" data-source={s.name}>
             <span className={`dot ${bad ? "alert" : s.last_read ? "data" : ""}`} aria-hidden="true" />
             <div className="grow row-title">{system(s.connector) && found.sources.filter((x) => x.connector === s.connector).length === 1 ? system(s.connector) : label(s.name)}</div>
-            <span className="meta">{s.state === "failed" ? t("Sync failed") : s.state === "no_login" ? t("No login") : s.last_read ? t("Synced {ago}", { ago: ago(s.last_read) }) : t("Not synced yet")}</span>
+            <span className="meta">{s.state === "failed" ? t("Sync failed") : s.state === "no_login" ? t("No login") : s.last_read ? ago(s.last_read) : t("Not synced yet")}</span>
           </Link>
         );
       })}

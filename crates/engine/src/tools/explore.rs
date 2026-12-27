@@ -1,6 +1,7 @@
 //! Explore's own reads. `spread` says how a set's values spread, property by property, so a person narrows a set by
-//! clicking rather than writing a condition. `lately` is what the person opened lately and the sets they carried in.
-//! Both read the set again at whoever asks, the same way `query` does, so nothing hidden is ever counted.
+//! clicking rather than writing a condition. `counts` says how many records and open signals there are of each type, all at
+//! once. `lately` is what the person opened lately and the sets they carried in. Each is read again at whoever asks, the
+//! same way `query` does, so nothing hidden is ever counted.
 
 use super::*;
 
@@ -45,6 +46,52 @@ pub(super) fn round_step(low: f64, high: f64, whole: bool) -> f64 {
 }
 
 impl<'a> Engine<'a> {
+    /// How many records there are of each type the actor may read, Sepia's own among them, and on how many records each
+    /// flag rule's signal is open. The signals are the ones Sepia keeps, under the same conditions as `flags`: working
+    /// a rule out again for every record can take many seconds.
+    pub(super) fn counts(&mut self, call: &mut Call<'_>, _args: &Value) -> Result<Value, Refusal> {
+        let compiled = self.compiled;
+        let level = call.actor.clearance.level;
+        let types: Vec<_> = compiled.ontology.object_types.iter().filter(|(ty, _)| self.can_read_type(call.actor, ty)).collect();
+        let each: Vec<String> = types.iter().map(|(ty, _)| format!("(SELECT count(*) FROM {} r WHERE r._level <= {level})", table(ty))).collect();
+        let totals: Vec<i64> = self.rows(&format!("SELECT ARRAY[{}]::bigint[]", each.join(", ")), &[])?[0].get(0);
+        let mut counted: Map<String, Value> = types.iter().zip(totals).map(|((ty, _), total)| (ty.to_string(), json!(total))).collect();
+        let mut owns = own::Owns::default();
+        for name in self.own_type_names(call) {
+            counted.insert(name.to_string(), self.own_total(call, &mut owns, name)?);
+        }
+
+        let level = level as i32;
+        let held: Vec<String> = call.actor.clearance.compartments.iter().cloned().collect();
+        let mut signals = Vec::new();
+        for (ty, t) in types {
+            if !t.rules.values().any(|r| r.kind == "flag") {
+                continue;
+            }
+            let (readable, hidden) = self.rule_reach(call, ty)?;
+            let rows = self.rows(
+                &format!(
+                    "SELECT f.rule, count(DISTINCT r._id)
+                     FROM sepia.flags f
+                     LEFT JOIN sepia.merges m ON m.object_type = f.object_type AND m.from_id = f.object_id
+                     JOIN {target} r ON r._id = COALESCE(m.into_id, f.object_id)
+                     WHERE f.closed_at IS NULL AND f.kind = 'rule' AND f.object_type = $1 AND r._level <= $2 AND f.level <= $2
+                       AND f.compartments <@ $3 AND f.rule = ANY($4){hidden}
+                     GROUP BY 1 ORDER BY 2 DESC, 1",
+                    target = table(ty),
+                ),
+                &[ty, &level, &held, &readable],
+            )?;
+            for row in &rows {
+                let rule: String = row.get(0);
+                if t.rules.get(&rule).is_some_and(|r| r.kind == "flag") {
+                    signals.push(json!({ "type": ty, "rule": rule, "total": row.get::<_, i64>(1) }));
+                }
+            }
+        }
+        Ok(json!({ "types": counted, "signals": signals, "counts_only_what_you_may_read": true }))
+    }
+
     /// How the values of a set's properties spread. The set is picked out the way `query` picks one, `by` names the
     /// properties, functions or `one` links to count by, and each gives the values or ranges that hold the most
     /// records. Only records the actor may read are counted, a property they can't read is withheld, and a record whose
@@ -391,6 +438,7 @@ fn day_text(days: f64) -> String {
 
 /// The tools this answers, as the toolkit lists and runs them (see `crate::tools::Tool`).
 pub(crate) const TOOLS: &[Tool] = &[
+    Tool::unlisted("counts", |e, c, a| e.counts(c, a)),
     Tool::unlisted("spread", |e, c, a| e.spread(c, a)),
     Tool::unlisted("lately", |e, c, a| e.lately(c, a)),
     Tool::unlisted("seen", |e, c, a| e.seen(c, a)),

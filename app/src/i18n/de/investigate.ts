@@ -10,8 +10,6 @@ const investigate: Record<string, string> = {
   "Starting…": "Wird begonnen…",
   "Open signals": "Offene Signale",
   Manual: "Manuell",
-  "No open cases yet. Start one from an open signal or search.":
-    "Noch keine offenen Fälle. Beginnen Sie einen aus einem offenen Signal oder einer Suche.",
   "No open signals.": "Keine offenen Signale.",
   "Shared with you": "Mit Ihnen geteilt",
 
@@ -86,7 +84,6 @@ const investigate: Record<string, string> = {
 
   // The linked views under the canvas.
   "{from} to {to}": "{from} bis {to}",
-  View: "Ansicht",
   Table: "Tabelle",
   place: "Ort",
   places: "Orte",

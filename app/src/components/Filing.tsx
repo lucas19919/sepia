@@ -5,7 +5,7 @@
 import { useEffect, useState } from "react";
 import { IconFolder } from "@tabler/icons-react";
 import { tool } from "../api";
-import { describe, useLoad } from "../load";
+import { useLoad, useTry } from "../load";
 import { formatStamp, plural } from "../format";
 import { t } from "../i18n";
 import { Button, Switch, TextInput } from "../ui";
@@ -26,8 +26,7 @@ function readingWords(r: Reading): string {
 export function FilingSection({ onSignedOut }: { onSignedOut: () => void }) {
   const found = useLoad<Filings | null>(() => (tool("filings", {}) as Promise<Filings>).catch(() => null), [], onSignedOut);
   const [folder, setFolder] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState<string>();
+  const { busy, problem, attempt } = useTry();
   const data = found.data;
   useEffect(() => setFolder(data?.folder ?? ""), [data?.folder]);
 
@@ -36,18 +35,11 @@ export function FilingSection({ onSignedOut }: { onSignedOut: () => void }) {
   const failed = data.filings.filter((f) => f.state === "failed");
   const waiting = data.filings.filter((f) => f.state === "waiting" || f.state === "sending");
 
-  const act = async (fn: () => Promise<unknown>) => {
-    setBusy(true);
-    setProblem(undefined);
-    try {
+  const act = (fn: () => Promise<unknown>) =>
+    attempt(async () => {
       await fn();
       found.reload();
-    } catch (error) {
-      setProblem(describe(error));
-    } finally {
-      setBusy(false);
-    }
-  };
+    });
 
   return (
     <section className="section" aria-label={t("Filing")} data-section="filing">

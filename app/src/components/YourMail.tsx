@@ -3,58 +3,32 @@
 // Built, Anna's Me.
 
 import { useState, type FormEvent } from "react";
-import { IconCopy, IconPlus } from "@tabler/icons-react";
+import { IconPlus } from "@tabler/icons-react";
 import { mailServer, type MyMail } from "../api";
-import { describe, useLoad } from "../load";
-import { formatStamp, levelName } from "../format";
+import { describe, useLoad, useTry } from "../load";
+import { formatStamp, levelName, formatBytes } from "../format";
 import { t } from "../i18n";
-import { Button, Field, Section, TextInput, useToast } from "../ui";
-
-/** A size in bytes, as the mailbox's page shows it. */
-export function sizeOf(bytes?: number | null): string {
-  if (bytes === undefined || bytes === null) return "—";
-  if (bytes >= 1e9) return `${(bytes / 1e9).toFixed(1)} GB`;
-  if (bytes >= 1e6) return `${(bytes / 1e6).toFixed(1)} MB`;
-  return `${Math.max(0, Math.round(bytes / 1e3))} KB`;
-}
-
-function Copy({ value, label }: { value: string; label: string }) {
-  const toast = useToast();
-  return (
-    <Button
-      variant="ghost"
-      icon={<IconCopy size={14} aria-hidden="true" />}
-      label={label}
-      onClick={() => void navigator.clipboard?.writeText(value).then(() => toast({ text: t("Copied.") }), () => undefined)}
-    />
-  );
-}
+import { Button, Field, TextInput } from "../ui";
+import { CopyButton } from "./Copy";
 
 export function YourMail() {
   const read = useLoad<MyMail>(() => mailServer.mine().catch(() => ({ on: false })), []);
   const [naming, setNaming] = useState(false);
   const [name, setName] = useState("");
   const [made, setMade] = useState<{ name: string; user: string; password: string }>();
-  const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState<string>();
+  const { busy, problem, setProblem, attempt } = useTry();
   const mail = read.data;
   if (!mail?.on || !mail.mailbox) return null;
 
   const make = async (event: FormEvent) => {
     event.preventDefault();
-    setBusy(true);
-    setProblem(undefined);
-    try {
+    await attempt(async () => {
       const fresh = await mailServer.makePassword(name.trim());
       setMade({ name: fresh.name, user: fresh.user, password: fresh.password });
       setNaming(false);
       setName("");
       read.reload();
-    } catch (error) {
-      setProblem(describe(error));
-    } finally {
-      setBusy(false);
-    }
+    });
   };
   const revoke = async (id: string) => {
     setProblem(undefined);
@@ -68,15 +42,15 @@ export function YourMail() {
   const host = mail.settings?.host ?? "";
   return (
     <>
-      <Section title={t("Your mailbox")} id="your-mail" className="your-mail">
-        <div className="card mail-card">
+      <div className="your-mail mt-4">
+        <div>
           <dl className="pairs">
             <dt>{t("Address")}</dt>
             <dd data-my-mailbox="">{mail.mailbox.address}</dd>
             <dt>{t("Kept")}</dt>
             <dd>{t("This server")}</dd>
             <dt>{t("Size")}</dt>
-            <dd>{sizeOf(mail.mailbox.bytes)}</dd>
+            <dd>{formatBytes(mail.mailbox.bytes)}</dd>
           </dl>
           {naming ? (
             <form className="btn-row mt-4" onSubmit={make}>
@@ -106,7 +80,7 @@ export function YourMail() {
               </dl>
               <div className="token-copy mt-2">
                 <p className="token-code" data-password="">{made.password}</p>
-                <Copy value={made.password} label={t("Copy password")} />
+                <CopyButton value={made.password} label={t("Copy password")} />
               </div>
               <p className="meta mt-2">{t("For mail, contacts and calendars.")}</p>
             </section>
@@ -114,7 +88,7 @@ export function YourMail() {
           {mail.app_passwords?.length ? (
             <div className="rows mt-4">
               {mail.app_passwords.map((p) => (
-                <div key={p.id} className="token-row" data-app-password-row={p.id}>
+                <div key={p.id} className="row wrap" data-app-password-row={p.id}>
                   <div className="grow">
                     <div className="row-title">{p.name}</div>
                     <div className="row-sub">{t("Made {when}", { when: formatStamp(p.made_at) })}</div>
@@ -125,12 +99,13 @@ export function YourMail() {
             </div>
           ) : null}
         </div>
-      </Section>
+      </div>
       {mail.shared?.length ? (
-        <Section title={t("Shared")} className="your-shared-mail">
+        <div className="connect-part your-shared-mail">
+          <p className="connect-part-title">{t("Shared")}</p>
           <div className="card rows">
             {mail.shared.map((s) => (
-              <div key={s.address} className="token-row" data-shared-mailbox={s.address}>
+              <div key={s.address} className="row wrap" data-shared-mailbox={s.address}>
                 <div className="grow">
                   <div className="row-title">{s.address}</div>
                   <div className="row-sub">{levelName(s.level)}</div>
@@ -138,7 +113,7 @@ export function YourMail() {
               </div>
             ))}
           </div>
-        </Section>
+        </div>
       ) : null}
     </>
   );

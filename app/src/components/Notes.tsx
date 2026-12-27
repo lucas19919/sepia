@@ -1,8 +1,5 @@
-// A record's notes: people's comments and agents' answers, oldest first, and the box to write one. `@` and a
-// name mentions a colleague, who finds it on their Home, or an agent, which reads the record and the thread and answers
-// here. Its answer keeps the clearance it was written at: a reader cleared for that reads its words, with each number
-// cited to where it was read, and anyone else sees that it's withheld. Nothing here knows a
-// business: the names come from `mentionable`, and the answers from the engine, at the reader's clearance.
+// A record's notes: people's comments and agents' answers. `@` mentions a colleague or asks an agent, whose answer keeps
+// the clearance it was written at.
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { tool } from "../api";
@@ -14,11 +11,12 @@ import { t } from "../i18n";
 import { Button, TextInput } from "../ui";
 import { Value } from "./Value";
 import { CitedPassage, useOpenQuote, type Passage } from "./Quote";
-import { usePersonName } from "../people";
+import { usePersonName, personInitials } from "../people";
 import type { HistoryEvent } from "../pages/DossierTypes";
+import { plainText, isWithheld } from "../values";
 
 /** One number in an agent's answer, as this reader may see it. */
-export type NoteFact = {
+type NoteFact = {
   id: number;
   withheld?: boolean;
   shown?: string;
@@ -32,26 +30,6 @@ export type NoteFact = {
 };
 
 type Mentionable = { id: string; kind: "person" | "agent" };
-
-/** The words a note was written in, whatever the engine wrapped them in. */
-function words(text: unknown): string {
-  if (typeof text === "string") return text;
-  if (text && typeof text === "object" && "untrusted_text" in text) {
-    const said = (text as { untrusted_text: unknown }).untrusted_text;
-    return typeof said === "string" ? said : "";
-  }
-  return "";
-}
-
-/** Whether the engine withheld a note's words from this reader. */
-function isWithheld(text: unknown): boolean {
-  return !!text && typeof text === "object" && (text as { withheld?: unknown }).withheld === true;
-}
-
-function initials(name: string): string {
-  const parts = name.split(/[\s_.-]+/).filter(Boolean);
-  return (parts.length > 1 ? parts[0][0] + parts[1][0] : name.slice(0, 2)).toUpperCase();
-}
 
 /** A number as the rest of the app writes it. */
 function shown(fact: NoteFact): string {
@@ -108,7 +86,7 @@ function AnswerWords({ text, facts }: { text: string; facts: NoteFact[] }) {
 /** A passage a number was read in, by its document and page, which opens beside the dossier. */
 function PassageSource({ passage }: { passage: Passage }) {
   const opener = useOpenQuote();
-  const name = `${words(passage.title)} · ${passage.kind === "email" ? t("Email") : t("Page {n}", { n: passage.page })}`;
+  const name = `${plainText(passage.title)} · ${passage.kind === "email" ? t("Email") : t("Page {n}", { n: passage.page })}`;
   if (!opener) return <span data-said>{name}</span>;
   return (
     <button type="button" className="link-button" data-said data-cite={passage.cite} onClick={() => opener.open({ passage })}>
@@ -157,18 +135,18 @@ function Note({ e }: { e: HistoryEvent }) {
   const by = name ?? e.by ?? "";
   return (
     <li className="note" data-note={e.kind} data-part={e.part}>
-      <span className={`avatar${agent ? " agent" : ""}`} aria-hidden="true">{initials(by)}</span>
+      <span className={`avatar${agent ? " agent" : ""}`} aria-hidden="true">{personInitials(by)}</span>
       <div className="note-body">
         <div>
           <b title={name ? e.by ?? undefined : undefined}>{by}</b>
-          {agent ? <span className="badge">{t("Agent")}</span> : null} <span className="meta">{formatStamp(e.at)}</span>
+          {agent ? <span className="tag">{t("Agent")}</span> : null} <span className="meta">{formatStamp(e.at)}</span>
         </div>
         {agent && isWithheld(e.text) ? (
           <p className="note-text">
             <span className="withheld" data-withheld>{t("Written above your clearance")}</span>
           </p>
         ) : (
-          <p className="note-text break pre-wrap">{agent ? <AnswerWords text={words(e.text)} facts={(e.facts ?? []) as NoteFact[]} /> : <Mentions text={words(e.text)} />}</p>
+          <p className="note-text break pre-wrap">{agent ? <AnswerWords text={plainText(e.text)} facts={(e.facts ?? []) as NoteFact[]} /> : <Mentions text={plainText(e.text)} />}</p>
         )}
         {agent ? <NoteSources facts={(e.facts ?? []) as NoteFact[]} at={e.at} /> : null}
       </div>
@@ -180,11 +158,11 @@ function Note({ e }: { e: HistoryEvent }) {
 function Reading({ agent }: { agent: string }) {
   return (
     <li className="note" data-note="reading">
-      <span className="avatar agent" aria-hidden="true">{initials(agent)}</span>
+      <span className="avatar agent" aria-hidden="true">{personInitials(agent)}</span>
       <div className="note-body">
         <div>
           <b>{agent}</b>
-          <span className="badge">{t("Agent")}</span>
+          <span className="tag">{t("Agent")}</span>
         </div>
         <p className="note-text thinking">{t("Reading the record and this thread…")}</p>
       </div>
@@ -237,7 +215,7 @@ function Compose({ object, onWritten }: { object: string; onWritten: () => void 
   };
   const open = suggested.length > 0;
   return (
-    <form className="note-compose" aria-label={t("Write a note")} onSubmit={send}>
+    <form className="mt-4" aria-label={t("Write a note")} onSubmit={send}>
       <div className="note-compose-row">
         <TextInput
           className="grow"
@@ -263,7 +241,7 @@ function Compose({ object, onWritten }: { object: string; onWritten: () => void 
             {suggested.map((who, i) => (
               <button type="button" role="option" aria-selected={i === on} className={i === on ? "on" : ""} key={who.id} onMouseDown={(e) => e.preventDefault()} onClick={() => pick(who)}>
                 {who.id}
-                {who.kind === "agent" ? <span className="badge">{t("Agent")}</span> : null}
+                {who.kind === "agent" ? <span className="tag">{t("Agent")}</span> : null}
               </button>
             ))}
           </div>

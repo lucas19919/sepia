@@ -2,17 +2,10 @@
 // words unwrapped, lists of addresses, the firm's own addresses, and who else a Reply all goes to.
 
 import { t } from "./i18n";
+import { isWithheld, plainText } from "./values";
 
 /** Text as a person reads it: an outsider's words unwrapped, a withheld value said so. */
-export function plain(v: unknown): string {
-  if (v == null) return "";
-  if (typeof v === "string") return v;
-  if (typeof v === "object" && "untrusted_text" in v) return plain((v as { untrusted_text: unknown }).untrusted_text);
-  if (typeof v === "object" && "withheld" in v) return t("Withheld");
-  return String(v);
-}
-
-export const isWithheld = (v: unknown) => typeof v === "object" && v !== null && (v as { withheld?: unknown }).withheld === true;
+export const plain = (v: unknown): string => (isWithheld(v) ? t("Withheld") : plainText(v));
 
 /** A list of addresses, from a list or from text separated by commas. A withheld list has none. */
 export function addresses(v: unknown): string[] {

@@ -5,7 +5,7 @@
 import { useEffect, useState } from "react";
 import { IconAlertTriangle, IconClockPause, IconRobot, IconSend, IconUser, IconUserCheck } from "@tabler/icons-react";
 import { tool } from "../api";
-import { describe } from "../load";
+import { useTry } from "../load";
 import { Link } from "../router";
 import { asOfPath, formatStamp, label, recordPath, typeLabel } from "../format";
 import { t } from "../i18n";
@@ -54,7 +54,7 @@ export function clock(seconds: number): string {
 }
 
 /** How long a scheduled run has left, counting down each second from what the engine said when it was read. */
-export function useSecondsLeft(run: Run): number {
+function useSecondsLeft(run: Run): number {
   const [read] = useState(() => Date.now());
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -68,8 +68,7 @@ export function useSecondsLeft(run: Run): number {
  * time is up it shows that it's going ahead, and reads again once Sepia has taken it ahead. */
 export function Countdown({ run, onChanged, children }: { run: Run; onChanged: () => void; children?: React.ReactNode }) {
   const left = useSecondsLeft(run);
-  const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState<string>();
+  const { busy, problem, attempt } = useTry();
   const total = run.goes_at ? Math.max(1, (stampTime(run.goes_at) - stampTime(run.created_at)) / 1000) : Math.max(1, run.seconds_left ?? 1);
   // Sepia takes a due run ahead within a few seconds, so the record is read again a little after its time.
   useEffect(() => {
@@ -77,18 +76,11 @@ export function Countdown({ run, onChanged, children }: { run: Run; onChanged: (
     const timer = window.setTimeout(onChanged, 6000);
     return () => window.clearTimeout(timer);
   }, [left === 0]);
-  const stop = async () => {
-    setBusy(true);
-    setProblem(undefined);
-    try {
+  const stop = () =>
+    attempt(async () => {
       await tool("stop_run", { id: run.run });
       onChanged();
-    } catch (error) {
-      setProblem(describe(error));
-    } finally {
-      setBusy(false);
-    }
-  };
+    });
   return (
     <div className="countdown" data-run={run.run} data-scheduled>
       <span className="countdown-clock" aria-label={t("Time left")}>{clock(left)}</span>
@@ -144,13 +136,13 @@ function PartsRead({ run }: { run: Run }) {
   );
 }
 
-export function Proposer({ run }: { run: Run }) {
+function Proposer({ run }: { run: Run }) {
   const Icon = run.proposed_by_kind === "agent" ? IconRobot : IconUser;
   return (
     <span className="proposer">
       <Icon size={14} stroke={1.75} aria-hidden="true" />
       {run.proposed_by}
-      {run.proposed_by_kind === "agent" ? <span className="badge">{t("Agent")}</span> : null}
+      {run.proposed_by_kind === "agent" ? <span className="tag">{t("Agent")}</span> : null}
       {run.on_behalf_of ? <span className="quiet"> {t("for {name}", { name: run.on_behalf_of })}</span> : null}
     </span>
   );
@@ -176,20 +168,12 @@ function Params({ params, quotes }: { params: Record<string, unknown>; quotes?: 
 /** A run as a banner on its record, with what the person can do about it. */
 export function RunBanner({ run, me, onChanged }: { run: Run; me: string; onChanged: () => void }) {
   const [note, setNote] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState<string>();
-  const act = async (name: string, args: Record<string, unknown>) => {
-    setBusy(true);
-    setProblem(undefined);
-    try {
+  const { busy, problem, attempt } = useTry();
+  const act = (name: string, args: Record<string, unknown>) =>
+    attempt(async () => {
       await tool(name, args);
       onChanged();
-    } catch (error) {
-      setProblem(describe(error));
-    } finally {
-      setBusy(false);
-    }
-  };
+    });
   const withNote = note.trim() ? { note: note.trim() } : {};
 
   if (run.state === "scheduled") {

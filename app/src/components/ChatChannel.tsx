@@ -4,7 +4,7 @@
 
 import { useState, type ReactNode } from "react";
 import { IconBrandDiscord, IconBrandSlack, IconBrandTeams } from "@tabler/icons-react";
-import { Refused, SignedOut } from "../api";
+import { request } from "../api";
 import { levelName } from "../format";
 import { describe } from "../load";
 import { useToast } from "../ui";
@@ -76,18 +76,7 @@ export function ceilingWords(c?: Ceiling | null) {
 }
 
 /** Reads a chat's settings, or makes one change to them. */
-export async function chatApi(chat: Chat, body?: Record<string, unknown>): Promise<any> {
-  const response = await fetch(`/api/${chat}`, {
-    method: body === undefined ? "GET" : "POST",
-    headers: { "Content-Type": "application/json", "X-Sepia": "1" },
-    body: body === undefined ? undefined : JSON.stringify(body),
-    credentials: "same-origin",
-  });
-  if (response.status === 401) throw new SignedOut();
-  const value = await response.json().catch(() => ({ error: "bad_reply", message: "Sepia's reply couldn't be read." }));
-  if (value && typeof value.error === "string") throw new Refused(value);
-  return value;
-}
+export const chatApi = (chat: Chat, body?: Record<string, unknown>) => request(`/api/${chat}`, body);
 
 /** A change that confirms with a toast, or shows why it failed; the read is loaded again after either. */
 export function useChange(send: (body: Record<string, unknown>) => Promise<any>, reload: () => void) {

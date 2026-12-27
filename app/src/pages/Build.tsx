@@ -1,9 +1,5 @@
-// Build -> Ontology: the live model's types, the
-// changes waiting on it and the versions it has been, behind one switch. A type opens on a page of its own
-// (`TypePage`). A type the reader can't read is faded, with what it needs and nothing counted. Changes are prompted from
-// the head, and a small one that only adds is approved right on its card (`ChangeList.tsx`). A spreadsheet dropped on it
-// opens the spreadsheet drop (`SheetDrop.tsx`). The SDK is downloaded from
-// External tools.
+// Build's Ontology: the live model's types, the changes waiting on it and its versions. A type the reader can't read is
+// faded, with nothing counted.
 
 import { useEffect, useState } from "react";
 import { IconChevronRight } from "@tabler/icons-react";
@@ -24,7 +20,7 @@ import { t } from "../i18n";
 type View = "types" | "changes" | "versions";
 
 /** Where each of Ontology's views is. Types is the page itself. */
-export function ontologyPath(view: View): string {
+function ontologyPath(view: View): string {
   return view === "types" ? "/build/model" : `/build/model?view=${view}`;
 }
 
@@ -67,7 +63,6 @@ export function OntologyPage({ me, onSignedOut, view: given, describing }: { me:
     <BuildShell
       at="ontology"
       title={t("Ontology")}
-      narrow
       loaded={Boolean(map || mapRead.problem)}
       actions={
         empty ? (
@@ -81,7 +76,9 @@ export function OntologyPage({ me, onSignedOut, view: given, describing }: { me:
       {!map && !mapRead.problem ? <p className="quiet small">{t("Loading…")}</p> : null}
       {map ? (
         <div className={drop.over ? "build-body sd-over" : "build-body"} {...drop.props} data-drop="">
+          <div className="connect-filter">
           <Segmented
+            views
             aria-label={t("Show")}
             value={view}
             onChange={(v) => navigate(ontologyPath(v))}
@@ -91,6 +88,7 @@ export function OntologyPage({ me, onSignedOut, view: given, describing }: { me:
               { value: "versions", label: t("Versions") },
             ]}
           />
+          </div>
           {view === "types" ? <TypeRows me={me} types={map.types} /> : null}
           {view === "changes" ? <OntologyChanges me={me} onSignedOut={onSignedOut} found={changes} /> : null}
           {view === "versions" ? <OntologyVersions me={me} found={changes} /> : null}
@@ -110,7 +108,7 @@ function TypeRows({ me, types }: { me: Me; types: ModelMap["types"] }) {
         type.withheld ? (
           // Withheld: named with what it needs, and nothing counted.
           <div key={type.name} className="row build-row build-held" data-type={type.name} data-withheld="">
-            <TypeIcon me={me} type={type.name} size={24} />
+            <TypeIcon me={me} type={type.name} size={32} />
             <span className="grow">
               <span className="row-title">{typePlural(type.name)}</span>
               <span className="row-sub">{t("Requires {needs}", { needs: needWords(type.needs) })}</span>
@@ -118,7 +116,7 @@ function TypeRows({ me, types }: { me: Me; types: ModelMap["types"] }) {
           </div>
         ) : (
           <Link key={type.name} className="row build-row" data-type={type.name} href={typePath(type.name)}>
-            <TypeIcon me={me} type={type.name} size={24} />
+            <TypeIcon me={me} type={type.name} size={32} />
             <span className="grow">
               <span className="row-title">{typePlural(type.name)}</span>
               <span className="row-sub">

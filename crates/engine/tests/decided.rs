@@ -309,6 +309,28 @@ fn every_decision_shows_who_why_what_happened_and_its_effect() {
     assert!(logged >= 8, "{logged}");
 }
 
+/// Each decision shows the amount it was run with, and only to whoever may see that input.
+#[test]
+fn a_decision_shows_the_amount_it_was_run_with_only_to_whoever_may_see_it() {
+    let hidden = MODEL.replace("amount: { type: money, meaning: \"How much.\" }", "amount: { type: money, security: { level: confidential }, meaning: \"How much.\" }");
+    assert_ne!(hidden, MODEL);
+    for (model, dana_sees) in [(MODEL, true), (hidden.as_str(), false)] {
+        let f = Fixture::with(model);
+        let mut e = f.engine();
+        let p = people(&f, &mut e);
+        let off = propose(&mut e, &p.senior, "Invoice/I2", "write_off", json!({ "amount": { "amount": 40.25, "currency": "EUR" } }));
+        decide(&mut e, &p.rosa, off, "decline", None);
+        let rosas = one(&decided(&mut e, &p.rosa, json!({})), off);
+        assert_eq!(rosas["amount"]["currency"], "EUR", "{rosas}");
+        let danas = decided(&mut e, &p.dana, json!({}));
+        let one = one(&danas, off);
+        assert_eq!(one.get("amount").is_some(), dana_sees, "{one}");
+        if !dana_sees {
+            names_nothing_of(&danas, &["40.25"]);
+        }
+    }
+}
+
 /// A decided decision on a record the reader can't read is never listed or counted: not in the list, the total, or
 /// any filter's counts. A reason or a decider's note written above the reader is withheld, though the decision shows.
 #[test]
