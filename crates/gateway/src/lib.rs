@@ -406,7 +406,7 @@ fn post_within(endpoint: &Endpoint, path: &str, body: &Value, items: i32, said: 
                 Some(opened) => Some(opened.0.clone()),
                 None => {
                     exchange.outcome = "no_key".to_string();
-                    return (Err(format!("This model has no key, so nothing was sent. Paste its key in Studio, or set {name} where Sepia runs.")), exchange);
+                    return (Err(format!("This model has no key, so nothing was sent. Paste its key in Build's Agents, or set {name} where Sepia runs.")), exchange);
                 }
             },
             Err(why) => {
@@ -456,7 +456,7 @@ fn post_within(endpoint: &Endpoint, path: &str, body: &Value, items: i32, said: 
                 }
                 last = match said {
                     Said::Shown => format!("{status} {}", scrub(&reply, key.as_deref())),
-                    Said::StatusOnly => format!("status {status}. Paste its key again in Studio to see what it says"),
+                    Said::StatusOnly => format!("status {status}. Paste its key again in Build's Agents to see what it says"),
                 };
                 if said == Said::Shown {
                     exchange.said = last.clone();

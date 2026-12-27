@@ -1,4 +1,4 @@
-// Build's Uploads: every file brought in by hand. PDFs still being read or looked over come first, then each spreadsheet
+// Uploads, in Build's Data: every file brought in by hand. PDFs still being read or looked over come first, then each spreadsheet
 // and PDF that's in, newest first, with what it became. Files are chosen from Import or dropped anywhere on the page.
 // Sources has the same Import, and brings what's chosen there here. The spreadsheets are for whoever looks after the
 // data; the PDFs are the reader's own (`dropped_files`).
@@ -12,7 +12,7 @@ import { ago, formatNumber, lower, recordPath, typeLabel, typePlural, typeOf } f
 import { t } from "../i18n";
 import { listHref } from "../listquery";
 import { Button, Menu } from "../ui";
-import { BuildShell, Restricted } from "../components/BuildTabs";
+import { BuildShell, Restricted, viewPath } from "../components/BuildTabs";
 import { useData } from "../components/DataNow";
 import { SHEETS, SheetDrop, useSheetDrop } from "../components/SheetDrop";
 import { PDFS, PdfQueue, sorted, usePdfs } from "../components/PdfDrop";
@@ -23,7 +23,7 @@ let handed: File[] = [];
 /** Takes files to Uploads, which brings them in. */
 export function toUploads(files: File[]) {
   handed = files;
-  navigate("/build/uploads");
+  navigate(viewPath("data", "uploads"));
 }
 
 /** Import: a spreadsheet or PDFs, as many as there are. */
@@ -110,7 +110,7 @@ export function UploadsPage({ me, onSignedOut }: { me: Me; onSignedOut: () => vo
   const none = loaded && !uploads.length && !pdfs.files.length && !pdfs.sending.length;
 
   return (
-    <BuildShell at="uploads" title={t("Uploads")} actions={<ImportMenu onFiles={add} />} loaded={loaded}>
+    <BuildShell at="data" view="uploads" actions={<ImportMenu onFiles={add} />} loaded={loaded}>
       {data.problem ?? gone.problem ? <p className="problem mt-4" role="alert">{data.problem ?? gone.problem}</p> : null}
       <div className={`uploads${drop.over ? " sd-over" : ""}`} {...drop.props} data-uploads={uploads.length}>
         <PdfQueue pdfs={pdfs} me={me} onMade={reload} />

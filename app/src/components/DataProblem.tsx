@@ -11,7 +11,7 @@ import { Link, navigate } from "../router";
 import { openCopilot } from "../copilot";
 import { ago, plural } from "../format";
 import { t, fill } from "../i18n";
-import { Button } from "../ui";
+import { Decision, type Move } from "./Decision";
 import { Value } from "./Value";
 
 type Said = { code?: string | null; at?: string | null; source?: string | null; message?: unknown; fix?: string | null };
@@ -90,24 +90,31 @@ function fixState(fix: Extract<DataFix, { by: "model" }>): string {
   }
 }
 
-function Fix({ choice, onChanged }: { choice: DataChoice; onChanged: () => void }) {
+/** What to do about a problem: the one move that fixes it, and the words that say how. */
+function useFix(choice: DataChoice, onChanged: () => void): { yes?: Move; words: ReactNode; busy: boolean; problem?: string } {
   const { busy, problem, attempt } = useTry();
-  const fix = choice.fix;
+  const { fix } = choice;
   const act = (call: () => Promise<unknown>, after?: (reply: any) => void) =>
-    attempt(async () => {
+    void attempt(async () => {
       const reply = await call();
       after?.(reply);
       onChanged();
     });
-  const propose = (from: { run: number } | { type: string }) =>
-    act(() => manager.fromLive({ fix: from }), (started: { name: string }) => navigate(`/build/changes/${started.name}`));
-  const sync = <Button variant="secondary" disabled={busy} onClick={() => act(() => manager.sync())} icon={<IconRefresh size={16} aria-hidden="true" />}>{t("Sync now")}</Button>;
-  if (!fix) return null;
-
-  let words: ReactNode;
-  let actions: ReactNode = null;
+  const sync: Move = { label: t("Sync now"), icon: <IconRefresh size={16} aria-hidden="true" />, run: () => act(() => manager.sync()) };
+  const draft = (label: string): Move | undefined =>
+    fix?.by === "model" && fix.from ? { label, icon: <IconSparkles size={16} aria-hidden="true" />, run: () => act(() => manager.fromLive({ fix: fix.from! }), (started: { name: string }) => navigate(`/build/changes/${started.name}`)) } : undefined;
+  if (choice.problem === "transform_held") {
+    const asked = choice.step ? t("Why is the {step} transform held, and what does it feed?", { step: choice.step }) : t("Why is this transform held, and what does it feed?");
+    return {
+      yes: { label: t("Ask why"), icon: <IconSparkles size={16} aria-hidden="true" />, run: () => openCopilot({ about: null, fresh: true, draft: asked }) },
+      words: t("Fix the data in its source, or change transforms.yaml through Changes. The next sync runs it again."),
+      busy,
+      problem,
+    };
+  }
+  if (!fix) return { words: null, busy, problem };
   if (fix.by === "source") {
-    words = fix.check.length ? (
+    const words = fix.check.length ? (
       <>
         {fix.check.map((c, i) => (
           <span key={c.source}>
@@ -120,53 +127,23 @@ function Fix({ choice, onChanged }: { choice: DataChoice; onChanged: () => void 
     ) : (
       t("Check source connectivity and try syncing again.")
     );
-    actions = sync;
-  } else if (fix.change) {
-    words = (
+    return { yes: sync, words, busy, problem };
+  }
+  if (fix.change) {
+    const words = (
       <>
         {fixState(fix)}: <b>{fix.change}</b>
-        {fix.step?.ok === false && fix.step.said ? <span className="soft small block mt-1"><Value value={fix.step.said} /></span> : null}
+        {fix.step?.ok === false && fix.step.said ? <span className="block mt-1"><Value value={fix.step.said} /></span> : null}
       </>
     );
-    actions =
-      fix.state === "abandoned" ? (
-        fix.from ? <Button variant="primary" disabled={busy} onClick={() => propose(fix.from!)}>{t("Draft another fix")}</Button> : null
-      ) : fix.state === "published" ? (
-        sync
-      ) : (
-        <Button variant="primary" onClick={() => navigate(dataPath(choice))} data-tip="Enter" data-tip-below>
-          {fix.state === "drafted" ? t("Review fix") : t("Open fix")}
-          <IconArrowRight size={16} aria-hidden="true" />
-        </Button>
-      );
-  } else {
-    words =
-      fix.waiting_for === "a_model" ? (
-        fill(t("Needs a model change. Set up an AI model in {settings} to draft it."), { settings: <Link href="/build/studio">{t("Studio")}</Link> })
-      ) : (
-        t("Drafting model fix…")
-      );
-    actions = fix.from && fix.waiting_for !== "the_next_minute"
-      ? <Button variant="primary" disabled={busy} onClick={() => propose(fix.from!)}>{t("Draft fix")}</Button>
-      : null;
+    const open: Move = { label: fix.state === "drafted" ? t("Review fix") : t("Open fix"), icon: <IconArrowRight size={16} aria-hidden="true" />, run: () => navigate(dataPath(choice)) };
+    return { yes: fix.state === "abandoned" ? draft(t("Draft another fix")) : fix.state === "published" ? sync : open, words, busy, problem };
   }
-  const toQuarantine = choice.problem === "quarantined" && Boolean(choice.type);
-  return (
-    <>
-      <h2 className="h2 mt-6 mb-2">{t("Fix")}</h2>
-      <p className="small" data-fix={fix.by === "model" ? (fix.change ? fix.state : "not_started") : "check_source"}>{words}</p>
-      {problem ? <p className="problem" role="alert">{problem}</p> : null}
-      <div className="btn-row mt-4">
-        {actions}
-        <Link className="btn ghost" href={toQuarantine ? `/build/data/quarantine/${encodeURIComponent(choice.type!)}` : "/build/data"}>
-          {toQuarantine ? t("View quarantine") : t("View in Data")}
-        </Link>
-      </div>
-    </>
-  );
+  const words = fix.waiting_for === "a_model" ? fill(t("Needs a model change. Set up an AI model in {settings} to draft it."), { settings: <Link href="/build/agents?view=models">{t("Agents")}</Link> }) : t("Drafting model fix…");
+  return { yes: fix.waiting_for === "the_next_minute" ? undefined : draft(t("Draft fix")), words, busy, problem };
 }
 
-/** A problem with the data, opened beside the queue, with its fix. */
+/** A problem with the data, with its fix. */
 export function DataProblem({ choice, eyebrow, onChanged }: { choice: DataChoice; eyebrow: ReactNode; onChanged: () => void }) {
   // While a fix is being drafted, the queue is read again now and then, so this follows it.
   const working = choice.fix?.by === "model" && (choice.fix.step?.working || (!choice.fix.change && choice.fix.waiting_for === "the_next_minute"));
@@ -175,55 +152,42 @@ export function DataProblem({ choice, eyebrow, onChanged }: { choice: DataChoice
     const tick = window.setInterval(onChanged, 5000);
     return () => window.clearInterval(tick);
   }, [working, onChanged]);
+  const { yes, words, busy, problem } = useFix(choice, onChanged);
   const said = choice.said ?? [];
   const reasons = choice.reasons ?? [];
+  const quarantine = choice.problem === "quarantined" && choice.type;
   return (
-    <div className="detail-inner" data-problem={choice.problem}>
-      <div className="eyebrow">{eyebrow}</div>
-      <h1 className="h1">{typeof choice.title === "string" ? choice.title : <Value value={choice.title} />}</h1>
+    <Decision
+      data-problem={choice.problem}
+      title={typeof choice.title === "string" ? choice.title : <Value value={choice.title} />}
+      from={eyebrow}
+      yes={yes}
+      others={
+        <Link className="btn" href={quarantine ? `/build/data/quarantine/${encodeURIComponent(choice.type!)}` : "/build/data"}>
+          {quarantine ? t("View quarantine") : t("View in Data")}
+        </Link>
+      }
+      note={words}
+      busy={busy}
+      problem={problem}
+    >
       <p className="lead">{meaning(choice)}</p>
-      {said.length ? (
-        <>
-          <h2 className="h2 mt-6 mb-2">{t("Errors")}</h2>
-          <ul className="bullets problems">
-            {said.map((s, i) => (
-              <li key={i}>
-                <Value value={s.message} />
-                {s.at ? <span className="meta"> ({s.at})</span> : null}
-                {s.fix ? <span className="soft small block">{s.fix}</span> : null}
-              </li>
-            ))}
-          </ul>
-        </>
+      {said.length || reasons.length ? (
+        <ul className="bullets problems">
+          {said.map((s, i) => (
+            <li key={`said-${i}`}>
+              <Value value={s.message} />
+              {s.at ? <span className="meta"> ({s.at})</span> : null}
+              {s.fix ? <span className="soft small block">{s.fix}</span> : null}
+            </li>
+          ))}
+          {reasons.map((r, i) => (
+            <li key={`reason-${i}`}>
+              <Value value={r.reason} /> <span className="meta">· {plural(r.rows, t("row"), t("rows"))}</span>
+            </li>
+          ))}
+        </ul>
       ) : null}
-      {reasons.length ? (
-        <>
-          <h2 className="h2 mt-6 mb-2">{t("Validation errors")}</h2>
-          <ul className="bullets problems">
-            {reasons.map((r, i) => (
-              <li key={i}>
-                <Value value={r.reason} /> <span className="meta">· {plural(r.rows, t("row"), t("rows"))}</span>
-              </li>
-            ))}
-          </ul>
-        </>
-      ) : null}
-      <Fix choice={choice} onChanged={onChanged} />
-      {choice.problem === "transform_held" ? (
-        <>
-          <h2 className="h2 mt-6 mb-2">{t("Fix")}</h2>
-          <p className="small">{t("Fix the data in its source, or change transforms.yaml through Changes. The next sync runs it again.")}</p>
-          <div className="btn-row mt-4">
-            <Button
-              variant="primary"
-              icon={<IconSparkles size={14} aria-hidden="true" />}
-              onClick={() => openCopilot({ about: null, fresh: true, draft: choice.step ? t("Why is the {step} transform held, and what does it feed?", { step: choice.step }) : t("Why is this transform held, and what does it feed?") })}
-            >
-              {t("Ask why")}
-            </Button>
-          </div>
-        </>
-      ) : null}
-    </div>
+    </Decision>
   );
 }

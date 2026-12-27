@@ -1,4 +1,4 @@
-// Build's Systems: what Sepia runs for a firm that has none of its own. The tiles come from the provisioners' list
+// Systems, in Build's Apps: what Sepia runs for a firm that has none of its own. The tiles come from the provisioners' list
 // (crates/engine/src/managed), so a new kind shows here on its own.
 
 import { useState, type ReactNode } from "react";
@@ -8,7 +8,7 @@ import { useLoad, useTry } from "../load";
 import { Link, navigate } from "../router";
 import { formatStamp, formatBytes } from "../format";
 import { useApps } from "../apps";
-import { BuildShell, isRestricted, Restricted } from "../components/BuildTabs";
+import { BuildShell, isRestricted, Restricted, viewPath } from "../components/BuildTabs";
 import { FilingSection } from "../components/Filing";
 import { Button, Field, TextInput, useToast } from "../ui";
 import { k, t } from "../i18n";
@@ -16,7 +16,7 @@ import { Steps } from "./Backups";
 import { TitledSheet } from "../components/SideSheet";
 
 const HOME = "/build/systems";
-const close = () => navigate(HOME);
+const close = () => navigate(viewPath("apps", "systems"));
 
 type Resource = { name: string; state: string; capability: string; settings: { gigabytes?: number }; details: Record<string, unknown>; healthy?: boolean; now?: { used?: number; space?: number }; problem?: { message?: string; fix?: string } };
 type Service = { kind: string; name: string; meets: string[]; reachable: boolean; resources: Resource[] };
@@ -116,7 +116,7 @@ export function SystemsPage({ me, onSignedOut, sheet }: { me: Me; onSignedOut: (
   const tile = (kind: string, state: State | undefined) => <SystemTile key={kind} id={KNOWN[kind].id} icon={KNOWN[kind].icon} name={t(KNOWN[kind].name)} gives={t(KNOWN[kind].gives)} state={state} />;
 
   return (
-    <BuildShell at="systems" loaded={open || Boolean(read.problem || mail.problem || backups.problem)}>
+    <BuildShell at="apps" view="systems" loaded={open || Boolean(read.problem || mail.problem || backups.problem)}>
       {read.problem ? <p className="problem mb-4" role="alert">{read.problem}</p> : null}
       {open ? (
         <div className="sys-tiles" aria-label={t("Systems")}>
@@ -209,7 +209,7 @@ function StorageSheet({ loaded, problem: unread, service, onChanged, onSignedOut
           <>
             <Button onClick={() => act(() => managed.change("garage", { name: "files", do: "suspend" }), "Off. Its files are kept.")} disabled={busy} data-storage-off>{t("Turn off")}</Button>
             <span className="grow" />
-            <Button onClick={() => navigate(HOME)}>{t("Done")}</Button>
+            <Button onClick={close}>{t("Done")}</Button>
           </>
         }
       >
@@ -234,7 +234,7 @@ function StorageSheet({ loaded, problem: unread, service, onChanged, onSignedOut
       icon={icon}
       foot={
         <>
-          <Button onClick={() => navigate(HOME)}>{t("Cancel")}</Button>
+          <Button onClick={close}>{t("Cancel")}</Button>
           <span className="grow" />
           <Button variant="primary" icon={<IconDatabase size={16} aria-hidden="true" />} onClick={turnOn} disabled={busy || !(Number(gb) > 0)} data-storage-on>{t("Turn on")}</Button>
         </>

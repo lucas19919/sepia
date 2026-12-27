@@ -218,7 +218,7 @@ test("Dropped PDFs: one becomes a type, one is reviewed and made, the rest go to
     await page.goto("/decisions");
     await page.locator('.pv [data-group="check/files"]').first().click();
     const card = page.locator("[data-card]");
-    await expect(card.locator("h2")).toHaveText("3 records from PDFs");
+    await expect(card.locator("h1")).toHaveText("3 records from PDFs");
     await expect(card.locator("[data-file]")).toHaveCount(3);
     await expect(card.locator("[data-stayed]")).toContainText("Scan_0091.pdf needs a model cleared for it");
     await shoot(page, "decisions");
@@ -228,12 +228,12 @@ test("Dropped PDFs: one becomes a type, one is reviewed and made, the rest go to
     await clerk.goto("/decisions");
     await clerk.locator('.pv [data-group="check/files"]').first().click();
     const theirs = clerk.locator("[data-card]");
-    await expect(theirs.locator("h2")).toHaveText("2 records from PDFs");
+    await expect(theirs.locator("h1")).toHaveText("2 records from PDFs");
     await expect(theirs.locator("[data-stayed]")).toHaveCount(0);
     await nothing(clerk);
     await shoot(clerk, "decisions-clerk");
     await row(theirs, "Invoice_0414.pdf").getByRole("button", { name: "Accept" }).click();
-    await expect(theirs.locator("h2")).toHaveText("1 record from a PDF", { timeout: 30_000 });
+    await expect(theirs.locator("h1")).toHaveText("1 record from a PDF", { timeout: 30_000 });
     await row(theirs, "Invoice_0416.pdf").getByRole("button", { name: "Open" }).click();
     await clerk.locator('[data-sheet="pdf-review"]').getByRole("button", { name: /^Make / }).click();
     await expect(theirs).toHaveCount(0, { timeout: 30_000 });
@@ -250,7 +250,7 @@ test("Dropped PDFs: one becomes a type, one is reviewed and made, the rest go to
     await shoot(clerk, "list-clerk");
 
     // Uploads keeps every file its person brought in, with what it became.
-    await page.goto("/build/uploads");
+    await page.goto("/build/data?view=uploads");
     await expect(page.locator(`[data-uploads] [data-file="${secret}"]`)).toHaveAttribute("href", new RegExp(`^/explore/${type}/`));
     await shoot(page, "uploads");
   } finally {

@@ -29,6 +29,8 @@ export function movedTo(path: string, search = ""): string | undefined {
   // The path's parts are still as the address wrote them, so they're kept as they are, not encoded again.
   const rest = (from: number) => parts.slice(from).join("/");
   const at = (base: string, from: number) => `${base}${parts.length > from ? `/${rest(from)}` : ""}${search}`;
+  // A view is in the query, before what was there already.
+  const view = (page: string, name: string) => `/build/${page}?view=${name}${search && `&${search.slice(1)}`}`;
   switch (parts[0]) {
     case "inbox":
       return at("/decisions", 1);
@@ -46,10 +48,15 @@ export function movedTo(path: string, search = ""): string | undefined {
       return "/";
     case "agents":
       return at("/build/agents", 1);
-    // The systems Sepia runs moved from Sources to a tab of their own: mail's page, and storage's tile on Connect.
+    // Build's column has four pages, and what else it had is a view of one of them (2026-12-27). A sheet or a page
+    // inside one keeps its own address. The systems Sepia runs were under Sources before that.
     case "build":
       if (parts[1] === "sources" && parts[2] === "mail") return at("/build/systems/mail", 3);
       if (parts[1] === "connect" && parts[2] === "storage_here") return `/build/systems/storage${search}`;
+      if (parts[1] === "uploads") return view("data", "uploads");
+      if (parts[1] === "studio") return view("agents", "models");
+      if (parts[1] === "tools" && !parts[2]) return view("data", "tools");
+      if (parts[1] === "systems" && !parts[2]) return view("apps", "systems");
       return undefined;
     case "manager":
       if (parts[1] === "pipeline") return at("/build/data", 2);

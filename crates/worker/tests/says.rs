@@ -107,6 +107,12 @@ fn a_contract_that_says_other_terms_than_billing_is_found_and_goes_once_billing_
     // The newest one counts, an older one is past, and one about two customers could mean either, so it's left out.
     assert_eq!(first, ["contract erp:1 payment_terms_days 21 differs `zahlbar innerhalb von 21 Tagen` 2", "old erp:1 payment_terms_days 45 past `45 Tage` 1"], "{first:#?}");
     assert_eq!(f.found(), first, "looking again finds the same");
+    // Read again, as when the model changes, what it still says is the same decision, for whoever has it open.
+    let ids = || f.all("SELECT concat_ws(' ', id, document_id, found_at) FROM sepia.facts ORDER BY id");
+    let before = ids();
+    f.run("UPDATE sepia.documents SET facts_at = NULL");
+    assert_eq!(f.found(), first);
+    assert_eq!(ids(), before, "read again, each keeps its number and since when it waits");
 
     // Billing is put right, and it goes by itself.
     f.synced("UPDATE objects.\"Customer\" SET payment_terms_days = 21 WHERE _id = 'erp:1'");

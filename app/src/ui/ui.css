@@ -184,9 +184,6 @@ span.ui-chip-main { cursor: default; }
 .no-underline { text-decoration: none; color: inherit; }
 
 /* What a card of its own opens as, in a side panel. */
-.choice-detail { max-width: 880px; display: grid; gap: var(--s4); }
-.choice-head { display: grid; gap: var(--s2); }
-.choice-head .ui-actions { margin-top: var(--s2); }
 
 /* Sepia on a phone: a bar on top, the spaces along the bottom, and everything else in sheets from the bottom edge.
    What a finger touches is 44px or, inside a row, 40. Last, since here it wins over everything above. */

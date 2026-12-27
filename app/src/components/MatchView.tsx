@@ -1,15 +1,14 @@
 // A possible match across types, laid out as a possible duplicate is. Confirm links the two and keeps who and why, and
 // Not the same is never suggested again.
 
-import { Fragment, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { IconCheck } from "@tabler/icons-react";
+import type { ReactNode } from "react";
 import { tool, type Me } from "../api";
 import { useLoad, useTry } from "../load";
-import { formatStamp, label, lower, memberOf, typeLabel } from "../format";
-import { t, fill } from "../i18n";
-import { Button, Field, TextArea } from "../ui";
+import { label, lower, memberOf, typeLabel } from "../format";
+import { t } from "../i18n";
 import { SheetLink, Value } from "./Value";
-import { usePageKeys } from "../keys";
+import { Compare, Decision, Unread, type Line } from "./Decision";
+import { decidedWords } from "./DuplicateView";
 
 type Reason = { kind: "name" | "identifier"; from: string; to: string; how: "same" | "similar" | "also"; alike?: number };
 type Side = { object: string; type: string; title: unknown; values: Record<string, unknown>; signals: number };
@@ -38,172 +37,55 @@ function reasonWords(r: Reason): string {
 function RecordName({ side }: { side: Side }) {
   return (
     <SheetLink object={side.object}>
-      {lower(typeLabel(side.type))} <Value value={side.title ?? side.object} />
+      {typeLabel(side.type)} <Value value={side.title ?? side.object} />
     </SheetLink>
-  );
-}
-
-/** Confirming asks why, which is kept with the link. */
-function ConfirmBox({ busy, onConfirm, onCancel }: { busy: boolean; onConfirm: (why: string) => void; onCancel: () => void }) {
-  const [why, setWhy] = useState("");
-  const box = useRef<HTMLTextAreaElement>(null);
-  useEffect(() => box.current?.focus(), []);
-  const send = (event?: FormEvent) => {
-    event?.preventDefault();
-    if (why.trim()) onConfirm(why.trim());
-  };
-  return (
-    <form className="decision-decline" aria-label={t("Confirm")} onSubmit={send}>
-      <Field label={t("Why they're the same")}>
-        <TextArea
-          ref={box}
-          rows={2}
-          value={why}
-          maxLength={2000}
-          onChange={(e) => setWhy(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && !e.shiftKey) send(e);
-            if (e.key === "Escape") onCancel();
-          }}
-        />
-      </Field>
-      <div className="btn-row">
-        <Button type="submit" variant="primary" disabled={busy || !why.trim()}>
-          {t("Confirm and link")}
-        </Button>
-        <Button onClick={onCancel}>{t("Cancel")}</Button>
-      </div>
-    </form>
   );
 }
 
 export function MatchView({ id, me, eyebrow, onDecided, onSignedOut }: { id: number; me: Me; eyebrow: ReactNode; onDecided: () => void; onSignedOut: () => void }) {
   const read = useLoad<MatchRead>(() => tool("possible_match", { id }), [id], onSignedOut);
-  const [confirming, setConfirming] = useState(false);
-  const { busy, problem, setProblem, attempt } = useTry();
-  useEffect(() => {
-    setProblem(undefined);
-    setConfirming(false);
-  }, [id]);
+  const { busy, problem, attempt } = useTry();
   const d = read.data;
-  const mayDecide = d?.state === "open" && d.you_can_decide === true;
-
-  const decide = (decision: "confirm" | "reject", note?: string) =>
-    attempt(async () => {
-      await tool("decide_match", note ? { id, decision, note } : { id, decision });
+  if (read.problem || !d) return <Unread problem={read.problem} />;
+  const mayDecide = d.state === "open" && d.you_can_decide === true;
+  const decide = (decision: "confirm" | "reject") => (why: string) =>
+    void attempt(async () => {
+      await tool("decide_match", why ? { id, decision, note: why } : { id, decision });
       onDecided();
     }, () => read.reload());
 
-  // A asks why, then confirms; D says they're not the same.
-  usePageKeys((key) => {
-    if (busy || !mayDecide || confirming || !["a", "d"].includes(key)) return false;
-    if (key === "a") setConfirming(true);
-    else void decide("reject");
-    return true;
-  });
-
-  if (read.problem) return <div className="detail-inner"><p className="problem">{read.problem}</p></div>;
-  if (!d) return <div className="detail-inner"><div className="skeleton tall" aria-label={t("Loading")} /></div>;
   const [a, b] = d.records;
-  const typeOf = (name: string) => me.catalog.types.find((x) => x.name === name);
-  const name = (ty: string, property: string) => label(property, memberOf(typeOf(ty), property)?.unit);
+  const unit = (side: Side, property: string) => memberOf(me.catalog.types.find((x) => x.name === side.type), property)?.unit;
+  const name = (side: Side, property: string) => label(property, unit(side, property));
+  const cell = (side: Side, property?: string) => (property && property in side.values ? <Value value={side.values[property]} unit={unit(side, property)} /> : null);
+  // What matched first, whatever each type calls it, then the rest, those of one name together.
+  const matched: Line[] = d.reasons.map((r) => {
+    const [first, second] = [name(a, r.from), name(b, r.to)];
+    return { key: `${r.kind}:${r.from}`, name: first === second ? first : t("{first} and {second}", { first, second: lower(second) }), a: cell(a, r.from), b: cell(b, r.to), match: reasonWords(r) };
+  });
+  const rest = (side: Side, done: string[]) => Object.keys(side.values).filter((p) => !done.includes(p));
+  const [ofA, ofB] = [rest(a, d.reasons.map((r) => r.from)), rest(b, d.reasons.map((r) => r.to))];
+  const others: Line[] = [...new Set([...ofA, ...ofB])].map((p) => ({ key: p, name: name(ofA.includes(p) ? a : b, p), a: ofA.includes(p) ? cell(a, p) : null, b: ofB.includes(p) ? cell(b, p) : null }));
 
   return (
-    <div className="detail-inner decision-view match-view" data-match={d.id} data-state={d.state}>
-      <div className="eyebrow">{eyebrow}</div>
-      <h1 className="h1">{d.title}</h1>
-      <p className="lead">
-        {fill(t("{a} may be {b}."), { a: <RecordName side={a} />, b: <RecordName side={b} /> })} {t("Score {n}%.", { n: Math.round(d.score * 100) })}
-      </p>
-
-      <div className="btn-row decision-buttons">
-        {mayDecide ? (
-          <>
-            <Button variant="primary" disabled={busy || confirming} onClick={() => setConfirming(true)} data-tip="A" data-tip-below>
-              <IconCheck size={16} aria-hidden="true" />
-              {t("Confirm")}
-            </Button>
-            <Button disabled={busy} onClick={() => decide("reject")} data-tip="D" data-tip-below>
-              {t("Not the same")}
-            </Button>
-          </>
-        ) : (
-          <span className="meta">
-            {d.state === "open"
-              ? t("Only a person decides")
-              : d.decided?.by
-                ? t("{state} by {name}", { state: label(d.state), name: d.decided.by })
-                : label(d.state)}
-            {d.decided?.at ? `, ${formatStamp(d.decided.at)}` : ""}
-          </span>
-        )}
-      </div>
-      {confirming ? <ConfirmBox busy={busy} onConfirm={(why) => decide("confirm", why)} onCancel={() => setConfirming(false)} /> : null}
-      {problem ? <p className="problem" role="alert">{problem}</p> : null}
+    <Decision
+      data-match={d.id}
+      data-state={d.state}
+      title={d.title}
+      from={<>{eyebrow} · {t("Score {n}%", { n: Math.round(d.score * 100) })}</>}
+      yes={mayDecide ? { label: t("Confirm"), asks: t("Why they're the same"), send: t("Confirm and link"), run: decide("confirm") } : undefined}
+      no={mayDecide ? { label: t("Not the same"), run: decide("reject") } : undefined}
+      said={mayDecide ? undefined : d.state === "open" ? t("Only a person decides") : decidedWords(d)}
+      note={mayDecide ? t("Links the two as {link}. Other systems are unchanged.", { link: lower(label(d.link.name)) }) : undefined}
+      busy={busy}
+      problem={problem}
+    >
       {d.decided?.note ? (
         <p className="decision-reason" data-said>
           <Value value={d.decided.note} />
         </p>
       ) : null}
-
-      <section className="section" aria-label={t("What matches")}>
-        <div className="section-head">
-          <h2 className="h2">{t("What matches")}</h2>
-        </div>
-        <dl className="pairs">
-          {d.reasons.map((r) => (
-            <Fragment key={`${r.kind}:${r.from}`}>
-              <dt>{name(a.type, r.from) === name(b.type, r.to) ? name(a.type, r.from) : t("{first} and {second}", { first: name(a.type, r.from), second: lower(name(b.type, r.to)) })}</dt>
-              <dd>{reasonWords(r)}</dd>
-            </Fragment>
-          ))}
-        </dl>
-      </section>
-
-      <div className="section columns" aria-label={t("Side by side")}>
-        {[a, b].map((side) => (
-          <section key={side.object} aria-label={typeLabel(side.type)} data-side={side.type}>
-            <div className="section-head">
-              <h2 className="h2">
-                <RecordName side={side} />
-              </h2>
-            </div>
-            <dl className="pairs">
-              {Object.entries(side.values).map(([property, value]) => (
-                <Fragment key={property}>
-                  <dt>{name(side.type, property)}</dt>
-                  <dd>
-                    <Value value={value} unit={memberOf(typeOf(side.type), property)?.unit} />
-                  </dd>
-                </Fragment>
-              ))}
-              <dt>{t("Signals open")}</dt>
-              <dd>{side.signals || t("None")}</dd>
-            </dl>
-          </section>
-        ))}
-      </div>
-
-      <section className="section" aria-label={t("What confirming does")}>
-        <div className="section-head">
-          <h2 className="h2">{t("What confirming does")}</h2>
-        </div>
-        <dl className="pairs">
-          <dt>{t("Links")}</dt>
-          <dd>
-            {fill(t("{a} to {b}, as {link}", { link: lower(label(d.link.name)) }), { a: <RecordName side={a} />, b: <RecordName side={b} /> })}
-            {d.link.meaning ? `: ${d.link.meaning}` : ""}
-          </dd>
-          <dt>{t("Kept with it")}</dt>
-          <dd>{t("Who, when and why")}</dd>
-          <dt>{t("Rules")}</dt>
-          <dd>{t("Follow it at once")}</dd>
-          <dt>{t("Other systems")}</dt>
-          <dd>{t("Unchanged")}</dd>
-          <dt>{t("Found")}</dt>
-          <dd>{formatStamp(d.found_at)}</dd>
-        </dl>
-      </section>
-    </div>
+      <Compare sides={[{ key: a.object, head: <RecordName side={a} /> }, { key: b.object, head: <RecordName side={b} /> }]} lines={[...matched, ...others]} />
+    </Decision>
   );
 }

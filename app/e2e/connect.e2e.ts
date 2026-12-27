@@ -32,12 +32,14 @@ test("the board connects a system with a login that's sealed and never shown aga
   const board = page.locator("[data-sources]");
   await expect(board).toBeVisible();
   const tabs = page.getByRole("navigation", { name: "Build" });
-  await expect(tabs.getByRole("link")).toHaveText([/^Sources/, /^Uploads/, /^Systems/, /^Ontology/, /^Apps/, /^Agents/, /^Studio/, /^External tools/]);
+  await expect(tabs.getByRole("link")).toHaveText([/^Data/, /^Ontology/, /^Apps/, /^Agents/]);
   await expect(tabs.locator('[aria-current="page"]')).toHaveAttribute("data-tab", "data");
   for (const live of ["postgres", "mysql", "sqlserver", "stripe", "salesforce", "hubspot", "files", "rest", "opensanctions", "s3", "webdav", "sftp", "google_drive", "onedrive", "sheets", "excel", "mailbox", "gmail", "m365", "webhook"]) await expect(board.locator(`[data-tile="${live}"]`)).toHaveAttribute("data-state", "live");
   // Chat channels and SSO sign-in are Settings', so they have no tiles here.
   for (const gone of ["slack", "teams", "discord", "email", "workos", "okta", "entra"]) await expect(page.locator(`[data-tile="${gone}"]`)).toHaveCount(0);
-  await expect(page.getByRole("group", { name: "Kinds of system" }).getByRole("button")).toHaveText(["All", "CRM", "Billing", "Finance", "ERP", "Warehouses", "Databases", "Files", "Mail", "Services", "Backups"]);
+  await page.getByRole("combobox", { name: "Kinds of system" }).click();
+  await expect(page.getByRole("option")).toHaveText(["All kinds", "CRM", "Billing", "Finance", "ERP", "Warehouses", "Databases", "Files", "Mail", "Services", "Backups"]);
+  await page.keyboard.press("Escape");
   await expect(board.locator('[data-tile="sap"]')).toHaveAttribute("data-state", "soon");
   // A tile says it's connected when a live source reads it: its connector, and for OpenSanctions, its ready table.
   const live = (await (await page.request.post("/tools/sources", { headers: SEPIA, data: {} })).json()).sources as { connector: string; tables: { table: string | null }[] }[];
@@ -55,13 +57,15 @@ test("the board connects a system with a login that's sealed and never shown aga
   if (shots) await page.screenshot({ path: `${shots}/connect-board-${info.project.name}.png`, fullPage: true });
 
   // Search and the kinds narrow the board.
-  await board.getByLabel("Search systems").fill("stripe");
+  await page.getByLabel("Search systems").fill("stripe");
   await expect(board.locator("[data-tile]")).toHaveCount(1);
-  await board.getByLabel("Search systems").fill("");
-  await board.getByRole("group", { name: "Kinds of system" }).getByRole("button", { name: "Databases" }).click();
+  await page.getByLabel("Search systems").fill("");
+  await page.getByRole("combobox", { name: "Kinds of system" }).click();
+  await page.getByRole("option", { name: "Databases" }).click();
   await expect(board.locator('[data-tile="salesforce"]')).toHaveCount(0);
   await expect(board.locator('[data-tile="postgres"]')).toBeVisible();
-  await board.getByRole("group", { name: "Kinds of system" }).getByRole("button", { name: "All" }).click();
+  await page.getByRole("combobox", { name: "Kinds of system" }).click();
+  await page.getByRole("option", { name: "All kinds" }).click();
 
   // A system not built yet says so in a few words, and one that isn't on the board can be asked for.
   await board.locator('[data-tile="sap"]').click();

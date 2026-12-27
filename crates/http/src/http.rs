@@ -1131,7 +1131,7 @@ fn handle(engine: &mut Engine<'_>, app: &App, mut request: Request, asking: &Ato
         // Build's External tools: BI connections, made, listed and revoked by a data manager, only signed in.
         (method, path) if path == "/api/external" || path.starts_with("/api/external/") => {
             if token.is_some() {
-                return reply(request, 403, &json!({ "error": "signed_in_person_only", "message": "BI connections are made and revoked in Sepia, signed in, never with a token.", "fix": "Open Build, External tools, in Sepia." }));
+                return reply(request, 403, &json!({ "error": "signed_in_person_only", "message": "BI connections are made and revoked in Sepia, signed in, never with a token.", "fix": "Open External tools in Build's Data, in Sepia." }));
             }
             let body = if method == Method::Post { body_of(&mut request).unwrap_or_else(|_| json!({})) } else { json!({}) };
             let revoking = path.strip_prefix("/api/external/accounts/").and_then(|r| r.strip_suffix("/revoke")).map(str::to_string);

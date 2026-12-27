@@ -49,7 +49,6 @@ function chunkOf(parts: string[]): (() => Promise<unknown>) | undefined {
     case "build":
       if (parts[1] === "agents") return parts[2] && parts[2] !== "new" ? () => import("./pages/Agents") : () => import("./pages/AgentList");
       if (parts[1] === "apps") return () => import("./pages/Apps");
-      if (parts[1] === "studio") return () => import("./pages/Studio");
       if (!parts[1] || parts[1] === "connect" || (parts[1] === "data" && !parts[2]) || (parts[1] === "changes" && parts[2] === "new")) return () => import("./pages/Connect");
       if (parts[1] === "tools") return () => import("./pages/ExternalTools");
       if (parts[1] === "changes" || parts[1] === "grow") return parts[2] && parts[1] === "changes" ? () => import("./pages/Change") : () => import("./pages/ChangeList");

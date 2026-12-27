@@ -111,11 +111,13 @@ export function WorkingSign({ person }: { person: string }) {
     const before = wasRunning.current;
     const ended = jobs.find((j) => before.has(j.id) && !isRunning(j) && j.ok && where(j));
     wasRunning.current = new Set(jobs.filter(isRunning).map((j) => j.id));
-    if (!ended) return;
-    setDone(ended);
+    if (ended) setDone(ended);
+  }, [jobs]);
+  useEffect(() => {
+    if (!done) return;
     const timer = window.setTimeout(() => setDone(undefined), DONE_MS);
     return () => window.clearTimeout(timer);
-  }, [jobs]);
+  }, [done]);
 
   const running = jobs.filter(isRunning);
   const stopped = jobs.filter((j) => isFailed(j) && !seen.includes(j.id));
@@ -132,10 +134,10 @@ export function WorkingSign({ person }: { person: string }) {
 
   if (!shown && !open) return null;
 
-  // Done, with nothing else going on, is a link to the result. It says so for its moment even if another job stopped
-  // before it: that one shows again after.
+  // Done is a link to the result. It says so for its moment even if other jobs go on or stopped before it: they show
+  // again after.
   const go = done ? where(done) : undefined;
-  if (running.length === 0 && done && go && !open) {
+  if (done && go && !open) {
     return (
       <Link href={go.href} className="frame-btn work-sign done" aria-live="polite" data-tip={go.label} data-tip-below>
         <IconCheck size={14} aria-hidden="true" />

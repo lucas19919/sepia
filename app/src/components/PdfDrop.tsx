@@ -14,6 +14,7 @@ import { ParamInput, givenValue } from "./Actions";
 import { isoDay } from "./QuickEdit";
 import { NewTypeFields, fieldsOf, publishAndWait, type Draft } from "./SheetDrop";
 import { pathFor } from "./SetupSpecs";
+import { Decision, Unread } from "./Decision";
 import { Value } from "./Value";
 import { asBase64 } from "../files";
 import { plainText } from "../values";
@@ -484,7 +485,7 @@ function Blocked({ f, me, busy, onAgain }: { f: DroppedFile; me: Me; busy: boole
       <span className="glyph big">{f.why === "not_cleared" ? <IconLock className="icon" aria-hidden="true" /> : <IconFileUnknown className="icon" aria-hidden="true" />}</span>
       <h3 className="h3">{t("Not read")}</h3>
       <p className="small soft measure">{why}</p>
-      {f.state === "no_text" ? null : settings ? (me.may_manage ? <Link className="btn" href={pathFor("ai")}>{t("Choose a model in Studio")}</Link> : null) : <Button disabled={busy} onClick={onAgain}>{t("Try again")}</Button>}
+      {f.state === "no_text" ? null : settings ? (me.may_manage ? <Link className="btn" href={pathFor("ai")}>{t("Choose a model")}</Link> : null) : <Button disabled={busy} onClick={onAgain}>{t("Try again")}</Button>}
     </div>
   );
 }
@@ -500,7 +501,7 @@ function amountIn(f: DroppedFile): ReactNode {
 const LIVE_CARD: Live = { kinds: ["decisions"] };
 
 /** Files sent to Decisions together: a line for each the reader may read, to accept as it is or open first. */
-export function PdfCard({ card, me, onDecided, onChanged, onSignedOut }: { card: number; me: Me; onDecided: () => void; onChanged: () => void; onSignedOut: () => void }) {
+export function PdfCard({ card, me, from, onDecided, onChanged, onSignedOut }: { card: number; me: Me; from: ReactNode; onDecided: () => void; onChanged: () => void; onSignedOut: () => void }) {
   const read = useLoad<Card>(() => tool("dropped_files", { card }), [card], onSignedOut, { live: LIVE_CARD });
   const [open, setOpen] = useState<number>();
   const [through, setThrough] = useState<DroppedFile[]>([]);
@@ -509,7 +510,7 @@ export function PdfCard({ card, me, onDecided, onChanged, onSignedOut }: { card:
   const left = useRef(0);
   const d = read.data;
   left.current = d?.files.length ?? 0;
-  if (!d) return read.problem ? <p className="problem">{read.problem}</p> : <div className="skeleton tall" aria-label={t("Loading")} />;
+  if (!d) return <Unread problem={read.problem} />;
   // The last one done, the queue goes on to its next choice.
   const done = () => {
     if (left.current <= 1) onDecided();
@@ -525,13 +526,7 @@ export function PdfCard({ card, me, onDecided, onChanged, onSignedOut }: { card:
   };
   const marked = d.files.some((f) => f.checks);
   return (
-    <article className="choice-detail" data-card={card}>
-      <header className="choice-head">
-        <div className="eyebrow">{t("Dropped on {place}", { place: placeOf(d.on) })}</div>
-        <h2 className="title">{plural(d.files.length, t("record from a PDF"), t("records from PDFs"))}</h2>
-        {marked ? <p className="small muted">{t("Check what's marked, then accept.")}</p> : null}
-      </header>
-      {problem ? <p className="problem" role="alert">{problem}</p> : null}
+    <Decision data-card={card} title={plural(d.files.length, t("record from a PDF"), t("records from PDFs"))} from={from} note={marked ? t("Check what's marked, then accept.") : undefined} problem={problem}>
       <div className="card rows pd-lines">
         {d.files.map((f) => (
           <div className="row" key={f.id} data-file={f.name}>
@@ -552,6 +547,6 @@ export function PdfCard({ card, me, onDecided, onChanged, onSignedOut }: { card:
         </p>
       ) : null}
       {open !== undefined ? <PdfReview files={through} at={open} me={me} onAt={setOpen} onClose={() => setOpen(undefined)} onChanged={done} /> : null}
-    </article>
+    </Decision>
   );
 }

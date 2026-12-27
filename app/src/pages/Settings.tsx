@@ -210,7 +210,7 @@ export function Settings({ me, onSignedOut, onSignOut, onMeChanged }: { me: Me; 
     if (manager && rawTab === "sources") {
       replace(connectTile ? `/build/data?connect=${encodeURIComponent(connectTile)}` : "/build/data");
     }
-    // Models are in Build's Studio, and older links to them still open there.
+    // Models are in Build's Agents, and older links to them still open there.
     if (manager && rawTab === "ai") replace(pathFor("ai", setup));
   }, [manager, rawTab, connectTile, setup]);
   const tab = tabOf(rawTab, manager);

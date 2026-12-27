@@ -35,7 +35,6 @@ export function AgentList({
   initialCreate?: { suggest?: string; handles?: string[] };
 }) {
   const listed = useLoad<{ agents: Agent[] }>(() => agents.list(), [], onSignedOut);
-  const [filter, setFilter] = useState<"all" | "active" | "suggested">("all");
   const [creating, setCreating] = useState<{ open: boolean; suggest?: string; handles?: string[] }>(() =>
     initialCreate ? { open: true, ...initialCreate } : { open: false },
   );
@@ -50,25 +49,10 @@ export function AgentList({
       {t("New agent")}
     </Button>
   );
-  const showActive = filter === "all" || filter === "active";
-  const showSuggested = filter === "all" || filter === "suggested";
   return (
-    <BuildShell at="agents" title={t("Agents")} loaded={Boolean(listed.data || listed.problem)} actions={make}>
+    <BuildShell at="agents" view="agents" manages={me.may_manage} loaded={Boolean(listed.data || listed.problem)} actions={make}>
       {listed.problem ? <p className="problem">{listed.problem}</p> : null}
       {!listed.data ? <div className="skeleton tall" aria-label={t("Loading")} /> : null}
-      {listed.data && all.length > 0 && suggested.length > 0 ? (
-        <div className="connect-filter">
-          <div className="connect-chips" role="group" aria-label={t("Filter agents")}>
-            {([
-              ["all", t("All")],
-              ["active", t("Active ({n})", { n: all.length })],
-              ["suggested", t("Suggested ({n})", { n: suggested.length })],
-            ] as const).map(([id, text]) => (
-              <button key={id} type="button" className={`connect-chip${filter === id ? " on" : ""}`} aria-pressed={filter === id} onClick={() => setFilter(id)}>{text}</button>
-            ))}
-          </div>
-        </div>
-      ) : null}
       {listed.data && all.length === 0 && suggested.length === 0 ? (
         <div className="card rows">
           <div className="row soft small">{t("No agents yet.")}</div>
@@ -76,7 +60,7 @@ export function AgentList({
       ) : null}
       {listed.data && (all.length > 0 || suggested.length > 0) ? (
         <div className="setup-board" aria-label={t("Agents")}>
-          {showActive && all.map((a) => (
+          {all.map((a) => (
             <Link key={a.id} href={`/build/agents/${a.id}`} className="bento-tile setup-tile no-underline">
               <span className="glyph">
                 <IconRobot size={16} color={a.enabled ? "var(--brand)" : "var(--ink-3)"} aria-hidden="true" />
@@ -88,7 +72,7 @@ export function AgentList({
               </span>
             </Link>
           ))}
-          {showSuggested && suggested.map((s) => (
+          {suggested.map((s) => (
             <button
               key={s.key}
               type="button"

@@ -3,15 +3,16 @@
 // whoever wrote them; nothing here knows a business.
 
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
-import { IconAlertTriangle, IconCheck, IconClock, IconRobot, IconUser, IconUsers } from "@tabler/icons-react";
+import { IconAlertTriangle, IconClock, IconDots, IconRobot, IconUser, IconUsers } from "@tabler/icons-react";
 import { tool } from "../api";
-import { describe, useLoad } from "../load";
+import { describe, useLoad, useTry } from "../load";
 import { Link } from "../router";
 import { ago, formatNumber, label, lower, recordPath, typeLabel } from "../format";
 import { k, t } from "../i18n";
 import { setHref } from "../listquery";
 import { valueText } from "./AnalysisCharts";
-import { Button, Dialog, Field, Segmented, TextArea, TextInput, useToast } from "../ui";
+import { Button, Dialog, Field, Menu, Segmented, TextArea, TextInput, useToast, type MenuItem } from "../ui";
+import { Decision, Unread } from "./Decision";
 import { Value, Withheld } from "./Value";
 import { usePersonName } from "../people";
 
@@ -183,136 +184,125 @@ export function WorkPanel({ id, me, onClose, onChanged }: { id: number; me: stri
   );
 }
 
-/** One piece of work: what it's about, its thread, and what the reader may do with it. `head` goes over it, for a
- * panel that has no title of its own. */
-export function WorkBody({ id, me, onClosed, onChanged, onRead, head }: { id: number; me: string; onClosed: () => void; onChanged: () => void; onRead?: (item: WorkItem) => void; head?: (item: WorkItem) => ReactNode }) {
+/** One piece of work: what it's about, its thread, and what the reader may do with it. A dialog that has read it with
+ * `onRead` shows its name itself. */
+export function WorkBody({ id, me, from, onClosed, onChanged, onRead }: { id: number; me: string; from?: ReactNode; onClosed: () => void; onChanged: () => void; onRead?: (item: WorkItem) => void }) {
   const found = useLoad<WorkItem>(() => tool("work", { id }), [id]);
   const [note, setNote] = useState("");
   const [handing, setHanding] = useState(false);
-  const [closing, setClosing] = useState(false);
-  const [kind, setKind] = useState<"person" | "team" | "agent">("person");
-  const [owner, setOwner] = useState("");
-  const [handNote, setHandNote] = useState("");
-  const [outcome, setOutcome] = useState("");
-  const [problem, setProblem] = useState<string>();
+  const { busy, problem, attempt } = useTry();
   const toast = useToast();
-  const act = async (name: string, args: Record<string, unknown>, said: string) => {
-    setProblem(undefined);
-    try {
+  const act = (name: string, args: Record<string, unknown>, said: string, done: () => void = found.reload) =>
+    attempt(async () => {
       await tool(name, { id, ...args });
       toast({ text: said });
-      found.reload();
       onChanged();
-      return true;
-    } catch (error) {
-      setProblem(describe(error));
-      return false;
-    }
-  };
+      done();
+    });
   const item = found.data;
   useEffect(() => {
     if (item) onRead?.(item);
     // Only when the work itself is read again.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [item]);
-  const open = item && ["open", "in_progress", "waiting"].includes(item.state);
-  const addNote = async (event: FormEvent) => {
-    event.preventDefault();
-    if (note.trim() && (await act("update_work", { note: note.trim() }, t("Note added.")))) setNote("");
-  };
+  if (!item) return <Unread problem={found.problem} />;
+  const mine = ["open", "in_progress", "waiting"].includes(item.state) && item.may_change;
+  const more: MenuItem[] = [
+    ...(item.state !== "in_progress" ? [{ label: t("Start"), onSelect: () => void act("update_work", { state: "in_progress" }, t("Marked in progress.")) }] : []),
+    ...(item.state !== "waiting" ? [{ label: t("Mark waiting"), onSelect: () => void act("update_work", { state: "waiting" }, t("Marked waiting.")) }] : []),
+    { label: t("Hand over"), onSelect: () => setHanding(true) },
+  ];
   return (
-    <>
-      {found.problem ? <p className="problem">{found.problem}</p> : null}
-      {!item ? <div className="skeleton" aria-label={t("Loading")} /> : (
-        <div className="work-panel">
-          {head?.(item)}
-          <div className="work-facts">
-            <Link href={itemHref(item)} className="strong">
-              {typeLabel(item.object.split("/")[0])} · <Value value={item.record} />
-            </Link>
-            <span className={`tag state-${item.state}`}>{t(STATE_WORDS[item.state])}</span>
-            <Owner item={item} />
-            <Due item={item} />
-          </div>
-          {item.group ? <p className="small" data-said>{groupFigure(item.group)}{item.group.records != null ? ` · ${t("over {n} records", { n: formatNumber(item.group.records) })}` : ""}</p> : null}
-          {item.meaning ? <p className="soft small">{item.meaning}</p> : null}
-          {item.outcome ? <p className="small" data-outcome><span className="quiet">{t("Outcome:")} </span>{typeof item.outcome === "object" && "withheld" in item.outcome ? <Withheld /> : <span data-said>{typeof item.outcome === "string" ? item.outcome : item.outcome.untrusted_text}</span>}</p> : null}
-          {item.evidence ? (
-            <details className="work-evidence">
-              <summary className="small">{t("Evidence")}</summary>
-              <EvidenceView evidence={item.evidence} />
-            </details>
-          ) : null}
-
-          <h3 className="section-title mt-4">{t("Thread")}</h3>
-          <ol className="work-thread">
-            {(item.thread ?? []).map((e, i) => (
-              <li key={i}>
-                <span className="strong small">{e.actor === "rule" ? "Sepia" : e.actor}</span>
-                <span className="quiet t-s"> · {threadWords(e.kind, e.text)} · {ago(e.at)}</span>
-                {e.kind === "note" || e.kind === "access_asked" ? (
-                  <div className="small mt-1 pre-wrap">{typeof e.text === "string" ? e.text : <Value value={e.text} />}</div>
-                ) : null}
-              </li>
-            ))}
-          </ol>
-
-          {open && item.may_change ? (
-            <>
-              <form className="work-note-form" onSubmit={addNote}>
-                <Field label={t("Add a note")}>
-                  <TextArea rows={2} value={note} onChange={(e) => setNote(e.target.value)} />
-                </Field>
-                <Button type="submit" disabled={!note.trim()}>{t("Add note")}</Button>
-              </form>
-              <div className="ui-actions mt-3">
-                {item.state !== "in_progress" ? <Button onClick={() => act("update_work", { state: "in_progress" }, t("Marked in progress."))}>{t("Start")}</Button> : null}
-                {item.state !== "waiting" ? <Button onClick={() => act("update_work", { state: "waiting" }, t("Marked waiting."))}>{t("Mark waiting")}</Button> : null}
-                {!item.owner || item.owner !== me ? <Button onClick={() => act("hand_over", { owner_kind: "person", owner: me }, t("Assigned to you."))}>{t("Claim")}</Button> : null}
-                <Button onClick={() => { setHanding((h) => !h); setClosing(false); }}>{t("Hand over")}</Button>
-                <Button variant="primary" icon={<IconCheck size={15} />} onClick={() => { setClosing((c) => !c); setHanding(false); }}>{t("Close work")}</Button>
-              </div>
-              {handing ? (
-                <form
-                  className="ui-form card ui-card-pad mt-3"
-                  onSubmit={async (e) => {
-                    e.preventDefault();
-                    if (await act("hand_over", { owner_kind: kind, owner: owner.trim(), note: handNote.trim() || undefined }, t("Handed to {name}.", { name: owner.trim() }))) {
-                      setHanding(false);
-                      setHandNote("");
-                    }
-                  }}
-                >
-                  <OwnerFields kind={kind} owner={owner} onKind={setKind} onOwner={setOwner} />
-                  <Field label={t("Note (optional)")}>
-                    <TextInput value={handNote} onChange={(e) => setHandNote(e.target.value)} />
-                  </Field>
-                  <div className="ui-actions push-end"><Button type="submit" variant="primary" disabled={!owner.trim()}>{t("Hand over")}</Button></div>
-                </form>
+    <Decision
+      data-work={id}
+      title={onRead ? undefined : <span data-said={item.rule ? undefined : true}>{workTitle(item)}</span>}
+      from={from}
+      yes={mine ? { label: t("Resolve"), asks: t("Outcome"), run: (outcome) => void act("close_work", { outcome }, t("Resolved."), onClosed) } : undefined}
+      no={mine ? { label: t("Dismiss"), asks: t("Reason"), run: (outcome) => void act("close_work", { outcome, dropped: true }, t("Dropped."), onClosed) } : undefined}
+      others={
+        mine ? (
+          <>
+            {item.owner === me ? null : <Button disabled={busy} onClick={() => void act("hand_over", { owner_kind: "person", owner: me }, t("Assigned to you."))}>{t("Claim")}</Button>}
+            <Menu label={t("More")} items={more} trigger={<Button variant="ghost" icon={<IconDots size={16} aria-hidden="true" />} label={t("More")} />} />
+          </>
+        ) : null
+      }
+      busy={busy}
+      problem={problem}
+    >
+      {handing ? <HandOver busy={busy} onCancel={() => setHanding(false)} onHand={(to) => void act("hand_over", to, t("Handed to {name}.", { name: to.owner }), () => { setHanding(false); found.reload(); })} /> : null}
+      <div className="work-facts">
+        <Link href={itemHref(item)} className="strong">
+          {typeLabel(item.object.split("/")[0])} · <Value value={item.record} />
+        </Link>
+        <span className={`tag state-${item.state}`}>{t(STATE_WORDS[item.state])}</span>
+        <Owner item={item} />
+        <Due item={item} />
+      </div>
+      {item.group ? <p className="small" data-said>{groupFigure(item.group)}{item.group.records != null ? ` · ${t("over {n} records", { n: formatNumber(item.group.records) })}` : ""}</p> : null}
+      {item.meaning ? <p className="soft small">{item.meaning}</p> : null}
+      {item.outcome ? <p className="small" data-outcome><span className="quiet">{t("Outcome:")} </span>{typeof item.outcome === "object" && "withheld" in item.outcome ? <Withheld /> : <span data-said>{typeof item.outcome === "string" ? item.outcome : item.outcome.untrusted_text}</span>}</p> : null}
+      {item.evidence ? (
+        <details className="work-evidence">
+          <summary className="small">{t("Evidence")}</summary>
+          <EvidenceView evidence={item.evidence} />
+        </details>
+      ) : null}
+      <section className="section" aria-label={t("Thread")}>
+        <ol className="work-thread">
+          {(item.thread ?? []).map((e, i) => (
+            <li key={i}>
+              <span className="strong small">{e.actor === "rule" ? "Sepia" : e.actor}</span>
+              <span className="quiet t-s"> · {threadWords(e.kind, e.text)} · {ago(e.at)}</span>
+              {e.kind === "note" || e.kind === "access_asked" ? (
+                <div className="small mt-1 pre-wrap">{typeof e.text === "string" ? e.text : <Value value={e.text} />}</div>
               ) : null}
-              {closing ? (
-                <form
-                  className="ui-form card ui-card-pad mt-3"
-                  onSubmit={async (e) => {
-                    e.preventDefault();
-                    if (await act("close_work", { outcome: outcome.trim() }, t("Resolved."))) onClosed();
-                  }}
-                >
-                  <Field label={t("Outcome")}>
-                    <TextArea rows={2} value={outcome} onChange={(e) => setOutcome(e.target.value)} autoFocus />
-                  </Field>
-                  <div className="ui-actions push-end">
-                    <Button onClick={() => act("close_work", { outcome: outcome.trim() || "Dropped.", dropped: true }, t("Dropped.")).then((ok) => ok && onClosed())}>{t("Drop")}</Button>
-                    <Button type="submit" variant="primary" disabled={!outcome.trim()}>{t("Resolve")}</Button>
-                  </div>
-                </form>
-              ) : null}
-            </>
-          ) : null}
-          {problem ? <p className="problem mt-3">{problem}</p> : null}
-        </div>
-      )}
-    </>
+            </li>
+          ))}
+        </ol>
+        {mine ? (
+          <form
+            className="work-note-form"
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (note.trim()) void act("update_work", { note: note.trim() }, t("Note added."), () => { setNote(""); found.reload(); });
+            }}
+          >
+            <Field label={t("Add a note")}>
+              <TextArea rows={2} value={note} onChange={(e) => setNote(e.target.value)} />
+            </Field>
+            <Button type="submit" disabled={busy || !note.trim()}>{t("Add note")}</Button>
+          </form>
+        ) : null}
+      </section>
+    </Decision>
+  );
+}
+
+type NewOwner = { owner_kind: "person" | "team" | "agent"; owner: string; note?: string };
+
+/** Gives a piece of work to someone else. */
+function HandOver({ busy, onHand, onCancel }: { busy: boolean; onHand: (to: NewOwner) => void; onCancel: () => void }) {
+  const [kind, setKind] = useState<NewOwner["owner_kind"]>("person");
+  const [owner, setOwner] = useState("");
+  const [note, setNote] = useState("");
+  return (
+    <form
+      className="ui-form card ui-card-pad mt-3"
+      onSubmit={(event) => {
+        event.preventDefault();
+        onHand({ owner_kind: kind, owner: owner.trim(), note: note.trim() || undefined });
+      }}
+    >
+      <OwnerFields kind={kind} owner={owner} onKind={setKind} onOwner={setOwner} />
+      <Field label={t("Note (optional)")}>
+        <TextInput value={note} onChange={(e) => setNote(e.target.value)} />
+      </Field>
+      <div className="ui-actions push-end">
+        <Button onClick={onCancel}>{t("Cancel")}</Button>
+        <Button type="submit" variant="primary" disabled={busy || !owner.trim()}>{t("Hand over")}</Button>
+      </div>
+    </form>
   );
 }
 

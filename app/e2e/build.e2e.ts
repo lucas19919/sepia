@@ -54,14 +54,12 @@ test("Build Ontology: Types, Changes and Versions, TypePage, Access Matrix, SDK,
   }
 });
 
-test("Build Sources, External tools, Mail server, Agents, and Changes load cleanly", async ({ page }) => {
+test("Build Data, Mail server, Agents, and Changes load cleanly", async ({ page }) => {
   await signIn(page);
   for (const [path, heading] of [
-    ["/build/data", "Sources"],
+    ["/build/data", "Data"],
     // Connect is Sources' own board.
-    ["/build/connect", "Sources"],
-    ["/build/uploads", "Uploads"],
-    ["/build/tools", "External tools"],
+    ["/build/connect", "Data"],
     ["/build/systems/mail", "Mail on this server"],
     ["/build/agents", "Agents"],
     // Changes were a tab of their own, and their address opens Ontology's.
@@ -72,6 +70,38 @@ test("Build Sources, External tools, Mail server, Agents, and Changes load clean
   }
   await page.goto("/build/changes");
   await expect(page.getByRole("radio", { name: /^Changes/ })).toHaveAttribute("data-state", "on");
+});
+
+test("Build has four pages, each with its views as one row of pills, and the addresses from before lead to them", async ({ page }) => {
+  await signIn(page);
+  const nav = page.getByRole("navigation", { name: "Build" });
+  const pills = page.getByRole("radiogroup", { name: "Show" }).getByRole("radio");
+  for (const [at, item, views] of [
+    ["/build/data", "Data", ["Sources", "Uploads", "External tools"]],
+    ["/build/apps", "Apps", ["All", "Packs", "Installed", "Systems"]],
+    ["/build/agents", "Agents", ["Agents", "Models", "Training", "Evaluations"]],
+  ] as const) {
+    await page.goto(at);
+    await expect(nav.getByRole("link")).toHaveText([/^Data/, /^Ontology/, /^Apps/, /^Agents/]);
+    await expect(pills).toHaveText([...views]);
+    for (const view of views) {
+      await page.getByRole("radio", { name: view, exact: true }).click();
+      await expect(page.getByRole("radio", { name: view, exact: true })).toHaveAttribute("data-state", "on");
+      await expect(page.getByRole("heading", { level: 1, name: item, exact: true })).toBeVisible();
+      await expect(nav.locator('[aria-current="page"]')).toHaveText(new RegExp(`^${item}`));
+    }
+  }
+  for (const [old, now] of [
+    ["/build/uploads", "/build/data?view=uploads"],
+    ["/build/tools", "/build/data?view=tools"],
+    ["/build/systems", "/build/apps?view=systems"],
+    ["/build/studio", "/build/agents?view=models"],
+    ["/build/studio?setup=machine", "/build/agents?view=models&setup=machine"],
+  ] as const) {
+    await page.goto(old);
+    await expect.poll(() => new URL(page.url()).pathname + new URL(page.url()).search).toBe(now);
+  }
+  await expect(page.getByRole("complementary", { name: "This machine" })).toBeVisible();
 });
 
 test("External tools: connections by tool and person, filtered, given to someone else, and revoked", async ({ page }) => {
@@ -88,7 +118,8 @@ test("External tools: connections by tool and person, filtered, given to someone
     await page.goto("/build/tools");
     const list = page.getByRole("region", { name: "Connected" });
     await expect(list.locator(`[data-connection="${report}"]`)).toContainText("Power BI");
-    await list.locator('[data-tool-chip="Metabase"]').click();
+    await list.getByRole("combobox", { name: "Tool" }).click();
+    await page.getByRole("option", { name: "Metabase" }).click();
     await expect(list.locator(`[data-connection="${board}"]`)).toBeVisible();
     await expect(list.locator(`[data-connection="${report}"]`)).toHaveCount(0);
 
@@ -110,11 +141,10 @@ test("Sources: the board, a connected tile's sheet, and Import, which goes to Up
   await page.setViewportSize({ width: 1440, height: 900 });
   const sources = (await (await page.request.post("/tools/sources", { headers: SEPIA, data: {} })).json()) as { sources: { name: string; state: string }[] };
   await page.goto("/build/data");
-  await expect(page.getByRole("heading", { level: 1, name: "Sources" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Data" })).toBeVisible();
   await expect(page.locator("[data-sources]")).toHaveAttribute("data-sources", String(sources.sources.length));
   await expect(page.locator('.bento-tile[data-tile="postgres"]')).toBeVisible();
-  // Build's rail has no Changes: they're Ontology's, which counts what waits. Filing is Systems'.
-  await expect(page.getByRole("navigation", { name: "Build" }).getByRole("link")).toHaveText([/^Sources/, /^Uploads/, /^Systems/, /^Ontology/, /^Apps/, /^Agents/, /^Studio/, /^External tools/]);
+  // Filing is Systems'.
   await expect(page.locator('[data-section="filing"]')).toHaveCount(0);
   // A source with a problem says so on its tile.
   if (sources.sources.some((s) => s.state === "failed" || s.state === "no_login")) await expect(page.locator(".bento-tile[data-problem] .bento-on.alert")).not.toHaveCount(0);

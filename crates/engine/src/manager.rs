@@ -2029,7 +2029,7 @@ pub fn onboarding_step(engine: &mut Engine<'_>, actor: &Actor, worker: &Worker, 
             if let Some(endpoint) = body["endpoint"].as_str().filter(|e| !e.is_empty()) {
                 let current = engine.client.query_opt("SELECT endpoint FROM sepia.ai_jobs WHERE job = 'modelling'", &[]).ok().flatten().map(|r| r.get::<_, String>(0));
                 if current.as_deref() != Some(endpoint) {
-                    // Which model drafts is a setting for every change, and what it may receive is set in Studio.
+                    // Which model drafts is a setting for every change, and what it may receive is set in Build's Agents.
                     if !everything {
                         return refused_with_fix("not_cleared_for_everything", "Choosing which model drafts changes is for someone cleared for everything.", "Draft with the model set for modelling, or ask someone cleared for everything to choose another.");
                     }

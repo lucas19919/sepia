@@ -9,12 +9,12 @@ import { useLoad } from "../load";
 import { formatDate, formatNumber, label, whenWords } from "../format";
 import { k, t } from "../i18n";
 import { replace, useSearch } from "../router";
-import { SidePanel, WorkInPanel } from "../components/DecisionPanel";
+import { SidePanel } from "../components/DecisionPanel";
 import { ListBar } from "../components/ListBar";
 import { QuestionBody, useQuestions, type Question } from "../components/Questions";
 import { RowsTable, type Col } from "../components/RowsTable";
 import { Value } from "../components/Value";
-import { STATE_WORDS, groupFigure, workTitle, type WorkItem } from "../components/Work";
+import { STATE_WORDS, WorkBody, groupFigure, workTitle, type WorkItem } from "../components/Work";
 import { useNames } from "../people";
 import { useOnScreen } from "../copilot";
 import { plainText } from "../values";
@@ -110,7 +110,7 @@ export function Inbox({ me, onSignedOut }: { me: Me; onSignedOut: () => void }) 
       {open ? (
         <SidePanel name={titleOf(open)} onClose={() => show()}>
           {open.work ? (
-            <WorkInPanel id={open.work.id} me={me.id} onClosed={() => { show(); listed.reload(); }} onChanged={listed.reload} />
+            <WorkBody key={open.work.id} id={open.work.id} me={me.id} onClosed={() => { show(); listed.reload(); }} onChanged={listed.reload} />
           ) : (
             <QuestionBody key={open.key} q={open.question!} onAnswered={() => { show(); asked.reload(); listed.reload(); }} />
           )}

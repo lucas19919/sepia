@@ -19,7 +19,7 @@ A file's contents are fetched (`fetch`) when the outbox worker reads it for sear
 someone opens it through Sepia's guard: one file at a time and never more than 25 MB. Nothing here makes a link that reaches the store without Sepia, and nothing passes one on. Writes are
 actions through the outbox: `upload`, `move`, `rename` and `delete`, each of one file.
 
-The login, `SEPIA_SOURCE_<SOURCE>_DSN` or sealed in Build's Sources:
+The login, `SEPIA_SOURCE_<SOURCE>_DSN` or sealed in Build's Data:
 
     https://s3.eu-central-1.amazonaws.com/acme-share?key=AKIA...&secret=...
     https://s3.eu-central-1.amazonaws.com/acme-share/clients?key=...&secret=...&region=eu-central-1

@@ -14,7 +14,6 @@ const apps: Record<string, string> = {
   Document: "Dokument",
   For: "Zu",
   "{list} and {last}": "{list} und {last}",
-  "Which apps": "Welche Apps",
   Installed: "Installiert",
   "Needs {name}": "Braucht {name}",
   "No apps installed.": "Keine Apps installiert.",

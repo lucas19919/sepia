@@ -434,7 +434,7 @@ fn changing(engine: &mut Engine<'_>, actor: &Actor, step: &str, asked: &Value) -
         return Err(no(
             "signed_in_person_only",
             "Turning a service Sepia runs on or off is for a person signed in to Sepia, never an agent or an AI working for them, because it opens a host to a source.",
-            "Ask the person to do it in Build's Systems, signed in as themselves.",
+            "Ask the person to do it in Build's Apps, under Systems, signed in as themselves.",
         ));
     }
     manager::sourcing(engine, actor, step, asked)
@@ -481,7 +481,7 @@ pub(crate) fn backups_bucket(engine: &mut Engine<'_>, actor: &Actor) -> Value {
         return no;
     }
     if running_for(&mut engine.client, "blob_store").is_none() {
-        return no("storage_off", "Storage on this server is off.", "Ask the person to turn it on in Build's Systems first.");
+        return no("storage_off", "Storage on this server is off.", "Ask the person to turn it on in Build's Apps, under Systems, first.");
     }
     // One a person turned off stays off until a person turns it on again.
     if resource(&mut engine.client, "garage", "backups").is_some_and(|r| r.state != "running") {
