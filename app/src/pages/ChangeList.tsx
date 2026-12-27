@@ -7,7 +7,7 @@ import { useState } from "react";
 import { manager, type Me } from "../api";
 import { describe } from "../load";
 import { Link, navigate } from "../router";
-import { ago, formatDate, levelName } from "../format";
+import { ago, formatDay, levelName } from "../format";
 import { Button } from "../ui";
 import { GapsList } from "../components/Gaps";
 import { t } from "../i18n";
@@ -167,7 +167,7 @@ export function OntologyVersions({ me, found }: { me: Me; found: Found }) {
             <b>v{v.number}</b>
             <span className="grow">
               {v.change ? <Link href={changePath(v.change)}>{v.title}</Link> : v.title}
-              <span className="meta ml-2">{formatDate(v.published_at.slice(0, 10))}</span>
+              <span className="meta ml-2">{formatDay(v.published_at)}</span>
             </span>
             {v.live ? (
               <span className="kind ok">{t("Live")}</span>

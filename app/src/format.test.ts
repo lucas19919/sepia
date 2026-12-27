@@ -1,8 +1,8 @@
 // Dates, times, numbers and money read in the reader's locale, English (en-GB) or German (de-DE), and the model's own
 // names read the same in both.
 
-import { afterEach, describe, expect, it } from "vitest";
-import { ago, formatAmount, formatDate, formatNumber, formatStamp, formatWhen, label, learnNames, plural, typeLabel, typePlural } from "./format";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { ago, formatAmount, formatDate, formatNumber, formatWhen, label, learnNames, plural, typeLabel, typePlural } from "./format";
 import { setLanguage, t } from "./i18n";
 
 afterEach(() => setLanguage("en"));
@@ -13,7 +13,6 @@ describe("in English", () => {
     expect(formatAmount(1234.5, "EUR")).toBe("1,234.50 EUR");
     expect(formatAmount("75000", "USD")).toBe("75,000.00 USD");
     expect(formatDate("2026-11-02")).toBe("2 Nov 2026");
-    expect(formatStamp("2026-11-02 15:11:20.12+00")).toBe("2 Nov 2026, 15:11");
     expect(formatWhen(new Date("2026-11-02T12:00:00Z"), { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" })).toBe("Monday 2 November");
   });
 
@@ -24,6 +23,70 @@ describe("in English", () => {
     expect(ago("2026-11-02T11:00:00Z", now)).toBe("1 hour ago");
     expect(ago("2026-10-31T12:00:00Z", now)).toBe("2 days ago");
     expect(plural(1234, t("record"), t("records"))).toBe("1,234 records");
+  });
+});
+
+// The app as someone in a zone has it, whatever zone this PC is in. Each zone's formats are made once, so the app is
+// loaded afresh for each.
+async function readIn(zone: string) {
+  vi.stubEnv("TZ", zone);
+  vi.resetModules();
+  const [format, i18n] = [await import("./format"), await import("./i18n")];
+  return { ...format, setLanguage: i18n.setLanguage };
+}
+
+describe("in the reader's own time zone", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllEnvs();
+    vi.resetModules();
+  });
+
+  it("reads a moment the same, long or short, however it's written", async () => {
+    vi.useFakeTimers({ now: new Date("2026-12-27T21:00:00Z"), toFake: ["Date"] });
+    for (const [zone, clock] of [["Europe/Berlin", "21:49"], ["America/New_York", "15:49"], ["Asia/Kolkata", "02:19"], ["UTC", "20:49"]]) {
+      const f = await readIn(zone);
+      const day = zone === "Asia/Kolkata" ? "28 Dec 2026" : "27 Dec 2026";
+      expect(f.formatStamp("2026-12-27 20:49:20.12+00"), zone).toBe(`${day}, ${clock}`);
+      expect(f.whenWords("2026-12-27 20:49:20.12+00"), zone).toBe(clock);
+      for (const same of ["2026-12-27T20:49:20Z", "2026-12-27T20:49:20.12+00:00", "2026-12-27T22:49:20+02:00", "2026-12-27 22:49:20+02"]) expect(f.formatDate(same), `${same} in ${zone}`).toBe(`${day}, ${clock}`);
+    }
+  });
+
+  it("follows the clocks when they change", async () => {
+    const { formatStamp } = await readIn("Europe/Berlin");
+    expect(formatStamp("2026-07-01 12:00:00+00")).toBe("1 Jul 2026, 14:00");
+    expect(formatStamp("2026-11-02 12:00:00+00")).toBe("2 Nov 2026, 13:00");
+  });
+
+  it("puts a moment on the reader's day across midnight", async () => {
+    const berlin = await readIn("Europe/Berlin");
+    expect(berlin.formatStamp("2026-12-31 23:30:00+00")).toBe("1 Jan 2027, 00:30");
+    expect(berlin.formatDay("2026-12-31 23:30:00+00")).toBe("1 Jan 2027");
+    berlin.setLanguage("de");
+    expect(berlin.formatStamp("2026-12-31 23:30:00+00")).toBe("1. Jan. 2027, 00:30");
+    const newYork = await readIn("America/New_York");
+    expect(newYork.formatStamp("2026-11-03 03:15:00+00")).toBe("2 Nov 2026, 22:15");
+    expect(newYork.formatDay("2026-11-03 03:15:00+00")).toBe("2 Nov 2026");
+  });
+
+  it("never moves a plain date, or a time that says no zone", async () => {
+    for (const zone of ["Pacific/Honolulu", "Europe/Berlin", "Pacific/Auckland"]) {
+      const { formatDate } = await readIn(zone);
+      expect(formatDate("2026-11-02"), zone).toBe("2 Nov 2026");
+      expect(formatDate("2026-11-02 15:11"), zone).toBe("2 Nov 2026, 15:11");
+      expect(formatDate("2026-11-02T15:11:20.5"), zone).toBe("2 Nov 2026, 15:11");
+      // An hour Berlin's clocks skip.
+      expect(formatDate("2026-03-29 02:30:00"), zone).toBe("29 Mar 2026, 02:30");
+    }
+  });
+
+  it("keeps an export in UTC", async () => {
+    const { formatUtc } = await readIn("America/New_York");
+    expect(formatUtc("2026-11-02 01:11:20.12+00")).toBe("2 Nov 2026, 01:11");
+    expect(formatUtc("2026-11-02T01:11:20+02:00")).toBe("1 Nov 2026, 23:11");
+    expect(formatUtc("2026-11-02 01:11:20")).toBe("2 Nov 2026, 01:11");
+    expect(formatUtc("2026-11-02")).toBe("2 Nov 2026");
   });
 });
 
@@ -48,7 +111,6 @@ describe("in German", () => {
     expect(formatAmount(1234.5, "EUR")).toBe("1.234,50 EUR");
     expect(formatAmount("75000", "USD")).toBe("75.000,00 USD");
     expect(formatDate("2026-11-02")).toBe("2. Nov. 2026");
-    expect(formatStamp("2026-11-02 15:11:20.12+00")).toBe("2. Nov. 2026, 15:11");
     expect(formatWhen(new Date("2026-11-02T12:00:00Z"), { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" })).toBe("Montag, 2. November");
   });
 

@@ -7,10 +7,11 @@ import { manager, tool, type Me } from "../api";
 import { describe, useLoad, useTry } from "../load";
 import type { Live } from "../events";
 import { Link } from "../router";
-import { formatNumber, label, levelName, lower, plural, typeLabel, typePlural, idOf } from "../format";
+import { formatNumber, label, levelName, lower, momentOf, plural, typeLabel, typePlural, idOf } from "../format";
 import { t } from "../i18n";
 import { Button, Combobox, Dialog, useToast } from "../ui";
 import { ParamInput, givenValue } from "./Actions";
+import { isoDay } from "./QuickEdit";
 import { NewTypeFields, fieldsOf, publishAndWait, type Draft } from "./SheetDrop";
 import { pathFor } from "./SetupSpecs";
 import { Value } from "./Value";
@@ -288,12 +289,15 @@ type Edit = { text: string; currency: string; title?: string };
 
 const amountOf = (v: unknown): { amount: unknown; currency: string } | undefined => (v && typeof v === "object" && "amount" in v ? (v as { amount: unknown; currency: string }) : undefined);
 
+/** A moment as an input of type datetime-local holds it, in the reader's own zone. */
+const localTime = (at: Date): string => `${isoDay(at)}T${String(at.getHours()).padStart(2, "0")}:${String(at.getMinutes()).padStart(2, "0")}`;
+
 /** A field's value as its input holds it. */
 function asText(f: FileField): Edit {
   const money = amountOf(f.value);
   if (money) return { text: String(money.amount), currency: money.currency };
   if (f.value === null || f.value === undefined) return { text: "", currency: "" };
-  return { text: f.type === "timestamp" ? String(f.value).slice(0, 16) : String(f.value), currency: "" };
+  return { text: f.type === "timestamp" ? localTime(momentOf(String(f.value))) : String(f.value), currency: "" };
 }
 
 /** Choosing the record a field is for, by its name, among all those the person may read. */

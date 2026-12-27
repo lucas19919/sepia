@@ -5,7 +5,7 @@ import { useState, type ReactNode } from "react";
 import { tool, type Me } from "../api";
 import { useLoad, useTry } from "../load";
 import { Link } from "../router";
-import { formatDate, label, lower, plural, recordPath, typeLabel, typePlural, formatBytes, idOf, typeOf } from "../format";
+import { formatDate, formatDay, label, lower, plural, recordPath, typeLabel, typePlural, formatBytes, idOf, typeOf } from "../format";
 import { k, t } from "../i18n";
 import { Button, Drawer, Field, Select, TextInput, useToast } from "../ui";
 import { Value } from "./Value";
@@ -298,7 +298,7 @@ export function ErasureDecision({ request, onDecided }: { request: ErasureReques
         <span className="meta">
           {kept
             ? t("Retention ended {date}", { date: formatDate(request.kept_until ?? "") })
-            : t("Asked by {name} · {date} · due by {due}", { name: request.started_by, date: formatDate(request.started_at.slice(0, 10)), due: formatDate(request.due_on) })}
+            : t("Asked by {name} · {date} · due by {due}", { name: request.started_by, date: formatDay(request.started_at), due: formatDate(request.due_on) })}
         </span>
       </div>
       <p className="small soft erasure-line">
@@ -357,11 +357,11 @@ export function ErasureCertificate({ request }: { request: ErasureRequest }) {
         </dd>
         <dt>{t("Started")}</dt>
         <dd>
-          {c.started_by} · {formatDate(request.started_at.slice(0, 10))}
+          {c.started_by} · {formatDay(request.started_at)}
         </dd>
         <dt>{t("Approved")}</dt>
         <dd>
-          {c.approved_by} · {request.decided_at ? formatDate(request.decided_at.slice(0, 10)) : ""}
+          {c.approved_by} · {request.decided_at ? formatDay(request.decided_at) : ""}
         </dd>
         <dt>{t("Blanked")}</dt>
         <dd>
@@ -376,7 +376,7 @@ export function ErasureCertificate({ request }: { request: ErasureRequest }) {
         <dt>{t("Kept by law")}</dt>
         <dd>
           {request.kept_erased
-            ? t("Erased too, once their retention ended, {date}", { date: formatDate(request.kept_erased.at.slice(0, 10)) })
+            ? t("Erased too, once their retention ended, {date}", { date: formatDay(request.kept_erased.at) })
             : c.kept.length
               ? t("{records}, until {date}", { records: plural(c.kept.length, t("frozen record"), t("frozen records")), date: formatDate(c.kept_until ?? "") })
               : t("Nothing")}
