@@ -193,7 +193,10 @@ impl<'a> Engine<'a> {
             call.records.push(canonical);
             Ok((name, kind, data))
         })();
-        self.log_helper(actor, "download_file", &json!({ "object": object }), if outcome.is_ok() { "ok" } else { "refused" });
+        // As for any call, what can't be put on the record isn't given.
+        if !self.log_helper(actor, "download_file", &json!({ "object": object }), if outcome.is_ok() { "ok" } else { "refused" }) {
+            return Err(Refusal::new("audit_failed", "This download couldn't be put on the record, so it isn't given.", "Try again in a minute. If it keeps failing, tell whoever runs Sepia."));
+        }
         outcome
     }
 }

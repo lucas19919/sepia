@@ -34,7 +34,8 @@ tiny_http = "0.12"
 # Joins accents to their letters, so a name written two ways is the same. Already built for ureq.
 unicode-normalization = "0.1"
 ureq = "3"
-jsonwebtoken = "9"
+# Checks sign-in tokens, with AWS-LC doing the cryptography.
+jsonwebtoken = { version = "12", features = ["aws_lc_rs"] }
 # Slack's Socket Mode and Discord's gateway: a connection Sepia opens, so neither needs a public address. TLS is
 # rustls, as ureq already builds it, with the same roots.
 tungstenite = { version = "0.24", default-features = false, features = ["handshake"] }
@@ -44,6 +45,10 @@ webpki-roots = "1"
 # Only to be told to stop by SIGTERM, as `docker stop` does, and finish what's in hand first.
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
+
+# AWS-LC is partly assembly. On Windows this uses what it comes with, so building Sepia needs no NASM.
+[target.'cfg(windows)'.dependencies]
+aws-lc-rs = { version = "1", default-features = false, features = ["prebuilt-nasm"] }
 
 [[test]]
 name = "all"

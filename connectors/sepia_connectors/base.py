@@ -283,21 +283,33 @@ PRIVATE_PEER = "SEPIA_PRIVATE_PEER"
 METADATA_NAMES = ("metadata.google.internal", "metadata", "instance-data", "instance-data.ec2.internal", "metadata.tencentyun.com")
 
 
-def _canonical(ip):
-    return ip.ipv4_mapped if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped else ip
+# The IPv6 ranges a network translates to IPv4 (NAT64), which hold the IPv4 address in their last 32 bits.
+NAT64 = (ipaddress.ip_network("64:ff9b::/96"), ipaddress.ip_network("64:ff9b:1::/48"))
+
+
+def canonical(ip):
+    """The address a packet ends up at: an IPv4 address written inside an IPv6 one, as a mapped, NAT64 or 6to4 address
+    is, is that IPv4 address."""
+    if not isinstance(ip, ipaddress.IPv6Address):
+        return ip
+    if ip.ipv4_mapped or ip.sixtofour:
+        return ip.ipv4_mapped or ip.sixtofour
+    if any(ip in network for network in NAT64):
+        return ipaddress.IPv4Address(int(ip) & 0xFFFFFFFF)
+    return ip
 
 
 def off_limits_ip(ip) -> bool:
     """A link-local address, where clouds keep the service that answers with the machine's own keys, or one no system
     has."""
-    ip = _canonical(ip)
+    ip = canonical(ip)
     return ip.is_link_local or ip.is_unspecified or ip.is_multicast or str(ip) in ("255.255.255.255", "100.100.100.200", "fd00:ec2::254")
 
 
 def private_ip(ip) -> bool:
     """On a private network a firm runs: RFC 1918, the shared range Tailscale uses, or IPv6's unique local addresses.
     Not this machine."""
-    ip = _canonical(ip)
+    ip = canonical(ip)
     if ip.is_loopback:
         return False
     if isinstance(ip, ipaddress.IPv4Address):
@@ -333,7 +345,7 @@ def reach(host: str, port: int, what: str = "the system") -> list:
             found = []
     if any(off_limits_ip(ip) for ip in found):
         raise OwnError(f"{what}'s address points at a cloud's metadata service, which Sepia never reaches, pinned or not")
-    if name == "localhost" or any(_canonical(ip).is_loopback for ip in found):
+    if name == "localhost" or any(canonical(ip).is_loopback for ip in found):
         if os.environ.get(ALLOW_LOCAL, "").strip() != "1":
             raise OwnError(f"{what} on this machine needs SEPIA_ALLOW_LOCAL_SERVICES=1 where Sepia runs")
         return found
@@ -379,8 +391,18 @@ class _NoRedirects(urllib.request.HTTPRedirectHandler):
         return None
 
 
-# No proxy from the environment and no redirects, so a request only goes to the host its connector named.
-OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirects())
+def web_opener(context=None) -> urllib.request.OpenerDirector:
+    """Opens http and https addresses and nothing else: urllib's own opener also reads `file:`, `ftp:` and `data:` ones.
+    It takes no proxy from the environment and follows no redirect, so a request only goes to the host its connector
+    named."""
+    opener = urllib.request.OpenerDirector()
+    for handler in (urllib.request.UnknownHandler(), urllib.request.HTTPHandler(), urllib.request.HTTPSHandler(context=context),
+                    urllib.request.HTTPDefaultErrorHandler(), _NoRedirects(), urllib.request.HTTPErrorProcessor()):
+        opener.add_handler(handler)
+    return opener
+
+
+OPENER = web_opener()
 
 
 @dataclass

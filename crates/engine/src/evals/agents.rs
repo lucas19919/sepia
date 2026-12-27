@@ -370,7 +370,7 @@ impl Engine<'_> {
         // Each set's cases, as far as the reader may read them.
         let set_rows = self.rows("SELECT id, name, level_cap, compartments, made_by, made_at::text, filters FROM sepia.eval_sets WHERE agent = $1 ORDER BY id DESC LIMIT 50", &[&id])?;
         let mut readable: HashMap<i64, Case> = HashMap::new();
-        let mut set_names: HashMap<i64, String> = HashMap::new();
+        let mut set_names: HashMap<i64, Value> = HashMap::new();
         let mut ceilings: HashMap<i64, Need> = HashMap::new();
         let mut sets = Vec::new();
         for s in &set_rows {
@@ -385,10 +385,15 @@ impl Engine<'_> {
                     readable.insert(case.id, case);
                 }
             }
-            let name: String = s.get(1);
+            // Its name is its maker's words, who may be cleared for more than its cases.
+            let made_by: String = s.get(4);
+            let sees_name = made_by == call.actor.id
+                || (call.actor.clearance.covers(&ceiling)
+                    && crate::actors::current(&mut self.client, &self.compiled.ontology, &made_by).map_or(true, |maker| call.actor.clearance.covers(&maker.clearance)));
+            let name = if sees_name { untrusted(json!(s.get::<_, String>(1))) } else { withheld() };
             sets.push(json!({
                 "set": set,
-                "name": untrusted(json!(name)),
+                "name": name.clone(),
                 "cases": count,
                 "up_to": levels.get(ceiling.level),
                 "only_what_you_may_read": !call.actor.clearance.covers(&ceiling),
@@ -467,7 +472,7 @@ impl Engine<'_> {
             let mut summary = tally.json();
             summary["run"] = json!(run);
             summary["set"] = json!(set);
-            summary["set_name"] = untrusted(json!(set_names.get(&set)));
+            summary["set_name"] = set_names.get(&set).cloned().unwrap_or(Value::Null);
             summary["endpoint"] = json!(r.get::<_, String>(2));
             summary["model"] = json!(r.get::<_, String>(3));
             summary["run_by"] = json!(r.get::<_, String>(4));
@@ -561,12 +566,18 @@ impl Engine<'_> {
             .ok_or_else(|| Refusal::new("store_failed", "The run couldn't be kept.", "Try again in a minute."))?;
 
         let mut tally = Tally::default();
-        let mut skipped = 0i32;
+        // Every case left out, for the run's own row, and those the person running it may read, which is all they're told.
+        let (mut skipped, mut skipped_seen) = (0i32, 0i32);
         let mut sessions: Vec<i64> = Vec::new();
         for case in &cases {
-            // Nothing goes to the model that it isn't cleared for, and a record it can't read now isn't a case for it.
-            if !model.clearance.covers(&case.need) || !self.run_visible(&as_model, &case.ty, Some(&case.object_id), &case.action)? {
+            // Nothing goes to the model that it isn't cleared for, what the case's rule means included, and a record it
+            // can't read now isn't a case for it.
+            let rule_seen = case.rule.as_ref().is_none_or(|rule| model.clearance.covers(&self.checker.member_need(&case.ty, rule)));
+            if !rule_seen || !model.clearance.covers(&case.need) || !self.run_visible(&as_model, &case.ty, Some(&case.object_id), &case.action)? {
                 skipped += 1;
+                if self.case_readable(call, case)? {
+                    skipped_seen += 1;
+                }
                 continue;
             }
             let question = self.replay_question(case);
@@ -627,7 +638,7 @@ impl Engine<'_> {
         out["endpoint"] = json!(endpoint.name);
         out["model"] = json!(endpoint.model);
         out["up_to"] = json!(levels.get(model.clearance.level));
-        out["skipped"] = json!(skipped);
+        out["skipped"] = json!(skipped_seen);
         out["dry"] = json!(dry);
         out["says"] = json!(if dry {
             "Run done. Nothing was written, and nothing went to the outbox."

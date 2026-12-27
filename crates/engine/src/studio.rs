@@ -117,6 +117,9 @@ pub fn overview(engine: &mut Engine<'_>, actor: &Actor) -> Value {
     if actor.kind != "person" || actor.via.is_some() {
         return refused("people_only", "Only a person can open Fine-Tune Studio.");
     }
+    if engine.log_line(actor, "studio", &json!({}), "ok").is_err() {
+        return Engine::not_recorded();
+    }
     let levels = engine.compiled.ontology.levels.clone();
     let manager = is_manager(engine, actor);
 
@@ -281,13 +284,16 @@ pub fn overview(engine: &mut Engine<'_>, actor: &Actor) -> Value {
         )
         .unwrap_or_default()
         .into_iter()
-        .map(|r| {
-            json!({
-                "job": r.get::<_, String>(0),
-                "endpoint": r.get::<_, String>(1),
-                "trained_level": r.get::<_, Option<String>>(2),
-                "trained_compartments": r.get::<_, Vec<String>>(3),
-                "added_at": r.get::<_, String>(4),
+        .filter_map(|r| {
+            let (tl, tc): (Option<String>, Vec<String>) = (r.get(2), r.get(3));
+            actor.clearance.covers(&need_from_opt(&levels, tl.as_deref(), &tc)).then(|| {
+                json!({
+                    "job": r.get::<_, String>(0),
+                    "endpoint": r.get::<_, String>(1),
+                    "trained_level": tl,
+                    "trained_compartments": tc,
+                    "added_at": r.get::<_, String>(4),
+                })
             })
         })
         .collect();
@@ -307,6 +313,10 @@ pub fn overview(engine: &mut Engine<'_>, actor: &Actor) -> Value {
 
 /// Registers (or removes) a fine-tuning runner with gateway URL validation and optional sealed API key.
 pub fn manage_runner(engine: &mut Engine<'_>, actor: &Actor, body: &Value) -> Value {
+    engine.recorded(|engine| change_runner(engine, actor, body))
+}
+
+fn change_runner(engine: &mut Engine<'_>, actor: &Actor, body: &Value) -> Value {
     if !is_manager(engine, actor) {
         return refused("not_a_manager", "Only someone cleared for the whole model can manage training runners.");
     }
@@ -325,7 +335,9 @@ pub fn manage_runner(engine: &mut Engine<'_>, actor: &Actor, body: &Value) -> Va
             Ok(0) => return refused("not_found", format!("There's no training runner called `{name}`.")),
             Ok(_) => {
                 let _ = keys::forget(&mut engine.client, &[slot.as_str()]);
-                let _ = engine.log_line(actor, "remove_ft_runner", &json!({ "name": name }), "ok");
+                if engine.log_line(actor, "remove_ft_runner", &json!({ "name": name }), "ok").is_err() {
+                    return Engine::not_recorded();
+                }
                 return json!({ "ok": true, "removed": name });
             }
             Err(_) => {
@@ -397,12 +409,10 @@ pub fn manage_runner(engine: &mut Engine<'_>, actor: &Actor, body: &Value) -> Va
         return refused("store_failed", "Couldn't save the training runner.");
     }
 
-    let _ = engine.log_line(
-        actor,
-        "add_ft_runner",
-        &json!({ "name": name, "runs": runs, "highest_level": highest_level, "compartments": comps }),
-        "ok",
-    );
+    let added = json!({ "name": name, "runs": runs, "highest_level": highest_level, "compartments": comps });
+    if engine.log_line(actor, "add_ft_runner", &added, "ok").is_err() {
+        return Engine::not_recorded();
+    }
 
     json!({
         "ok": true,
@@ -418,6 +428,10 @@ pub fn manage_runner(engine: &mut Engine<'_>, actor: &Actor, body: &Value) -> Va
 
 /// Freezes a clearance-checked dataset into `sepia.ft_datasets` using the guarded exporter.
 pub fn freeze_dataset(engine: &mut Engine<'_>, actor: &Actor, body: &Value) -> Value {
+    engine.recorded(|engine| freeze(engine, actor, body))
+}
+
+fn freeze(engine: &mut Engine<'_>, actor: &Actor, body: &Value) -> Value {
     if actor.kind != "person" || actor.via.is_some() {
         return refused("people_only", "Only a person can freeze a dataset.");
     }
@@ -474,12 +488,10 @@ pub fn freeze_dataset(engine: &mut Engine<'_>, actor: &Actor, body: &Value) -> V
 
     let id: i64 = row.get(0);
     let created_at: String = row.get(1);
-    let _ = engine.log_line(
-        actor,
-        "freeze_dataset",
-        &json!({ "dataset_id": id, "name": name, "examples": examples, "sha256": sha256, "trained_level": trained_level, "trained_compartments": trained_comps }),
-        "ok",
-    );
+    let frozen = json!({ "dataset_id": id, "name": name, "examples": examples, "sha256": sha256, "trained_level": trained_level, "trained_compartments": trained_comps });
+    if engine.log_line(actor, "freeze_dataset", &frozen, "ok").is_err() {
+        return Engine::not_recorded();
+    }
 
     json!({
         "ok": true,
@@ -551,12 +563,10 @@ pub fn start_job(engine: &mut Engine<'_>, actor: &Actor, body: &Value) -> Value 
 
     // Central rule: a dataset only goes to a runner whose ceiling covers its clearance and compartments.
     if !runner_cap.covers(&ds_need) {
-        let _ = engine.log_line(
-            actor,
-            "start_ft_job",
-            &json!({ "dataset_id": dataset_id, "runner": runner_name, "reason": "runner_ceiling_exceeded" }),
-            "refused",
-        );
+        let asked = json!({ "dataset_id": dataset_id, "runner": runner_name, "reason": "runner_ceiling_exceeded" });
+        if engine.log_line(actor, "start_ft_job", &asked, "refused").is_err() {
+            return Engine::not_recorded();
+        }
         return refused(
             "runner_ceiling_exceeded",
             format!("Runner `{runner_name}` is cleared up to `{r_level}` and doesn't cover this dataset's clearance."),
@@ -566,6 +576,11 @@ pub fn start_job(engine: &mut Engine<'_>, actor: &Actor, body: &Value) -> Value 
         return refused("clearance_exceeded", "This dataset is above your clearance.");
     }
 
+    // The dataset leaves Sepia with the next request, so it's on the record before it's sent.
+    let sending = json!({ "dataset_id": dataset_id, "runner": runner_name, "base_model": base_model, "method": method });
+    if engine.log_line(actor, "start_ft_job", &sending, "asked").is_err() {
+        return Engine::not_recorded();
+    }
     let key = runner_secret(engine, runner_name, &r_url, r_key_env.as_deref());
     let payload = json!({
         "base_model": base_model,
@@ -596,12 +611,10 @@ pub fn start_job(engine: &mut Engine<'_>, actor: &Actor, body: &Value) -> Value 
     let job_id: i64 = row.get(0);
     let created_at: String = row.get(1);
 
-    let _ = engine.log_line(
-        actor,
-        "start_ft_job",
-        &json!({ "job_id": job_id, "dataset_id": dataset_id, "runner": runner_name, "base_model": base_model, "method": method }),
-        "ok",
-    );
+    let started = json!({ "job_id": job_id, "dataset_id": dataset_id, "runner": runner_name, "base_model": base_model, "method": method });
+    if engine.log_line(actor, "start_ft_job", &started, "ok").is_err() {
+        return refused("audit_failed", "The training job was started, but that couldn't be put on the record. Reload Studio to see it.");
+    }
 
     json!({
         "ok": true,
@@ -768,6 +781,10 @@ pub fn sync_job(engine: &mut Engine<'_>, actor: &Actor, job_id: i64) -> Value {
 /// clearance-tiered routing (`tiered: true`). Refuses with `eval_required` until the model's endpoint
 /// has a passing eval recorded against the live model version.
 pub fn promote_model(engine: &mut Engine<'_>, actor: &Actor, model_id: i64, body: &Value) -> Value {
+    engine.recorded(|engine| promote(engine, actor, model_id, body))
+}
+
+fn promote(engine: &mut Engine<'_>, actor: &Actor, model_id: i64, body: &Value) -> Value {
     if !is_manager(engine, actor) {
         return refused("not_a_manager", "Only someone cleared for the whole model can promote fine-tuned models.");
     }
@@ -830,21 +847,19 @@ pub fn promote_model(engine: &mut Engine<'_>, actor: &Actor, model_id: i64, body
         &[&model_id, &target_job, &eval_run_id, &eval_pass_rate],
     );
 
-    let _ = engine.log_line(
-        actor,
-        "promote_ft_model",
-        &json!({
-            "model_id": model_id,
-            "name": name,
-            "endpoint": endpoint_name,
-            "job": target_job,
-            "tiered": tiered,
-            "trained_level": trained_level,
-            "trained_compartments": trained_comps,
-            "eval_pass_rate": eval_pass_rate,
-        }),
-        "ok",
-    );
+    let promoted = json!({
+        "model_id": model_id,
+        "name": name,
+        "endpoint": endpoint_name,
+        "job": target_job,
+        "tiered": tiered,
+        "trained_level": trained_level,
+        "trained_compartments": trained_comps,
+        "eval_pass_rate": eval_pass_rate,
+    });
+    if engine.log_line(actor, "promote_ft_model", &promoted, "ok").is_err() {
+        return Engine::not_recorded();
+    }
 
     json!({
         "ok": true,
@@ -859,6 +874,10 @@ pub fn promote_model(engine: &mut Engine<'_>, actor: &Actor, model_id: i64, body
 
 /// Rolls back a job to a previously retired/ready fine-tuned model in one step, or removes a tiered adapter.
 pub fn rollback_model(engine: &mut Engine<'_>, actor: &Actor, model_id: i64, body: &Value) -> Value {
+    engine.recorded(|engine| roll_back(engine, actor, model_id, body))
+}
+
+fn roll_back(engine: &mut Engine<'_>, actor: &Actor, model_id: i64, body: &Value) -> Value {
     if !is_manager(engine, actor) {
         return refused("not_a_manager", "Only someone cleared for the whole model can roll back models.");
     }
@@ -916,12 +935,10 @@ pub fn rollback_model(engine: &mut Engine<'_>, actor: &Actor, model_id: i64, bod
             None
         };
 
-        let _ = engine.log_line(
-            actor,
-            "rollback_ft_model",
-            &json!({ "rolled_back": model_id, "job": target_job, "restored": restored }),
-            "ok",
-        );
+        let rolled = json!({ "rolled_back": model_id, "job": target_job, "restored": restored });
+        if engine.log_line(actor, "rollback_ft_model", &rolled, "ok").is_err() {
+            return Engine::not_recorded();
+        }
 
         return json!({
             "ok": true,
@@ -944,12 +961,10 @@ pub fn rollback_model(engine: &mut Engine<'_>, actor: &Actor, model_id: i64, bod
         &[&model_id, &target_job],
     );
 
-    let _ = engine.log_line(
-        actor,
-        "rollback_ft_model",
-        &json!({ "restored_id": model_id, "name": name, "endpoint": endpoint_name, "job": target_job }),
-        "ok",
-    );
+    let rolled = json!({ "restored_id": model_id, "name": name, "endpoint": endpoint_name, "job": target_job });
+    if engine.log_line(actor, "rollback_ft_model", &rolled, "ok").is_err() {
+        return Engine::not_recorded();
+    }
 
     json!({
         "ok": true,

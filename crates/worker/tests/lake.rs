@@ -426,6 +426,30 @@ fn a_files_text_never_reaches_a_model_that_isnt_cleared_for_it() {
     // Both are on the record, as the copilot's, the payroll refused.
     assert_eq!(w.count("SELECT count(*) FROM sepia.audit WHERE tool = 'open_file' AND via IS NOT NULL AND outcome = 'ok'"), 1);
     assert_eq!(w.count("SELECT count(*) FROM sepia.audit WHERE tool = 'open_file' AND via IS NOT NULL AND outcome <> 'ok'"), 1);
+
+    // A preview changes nothing, so it only says it would open one: nothing is fetched or kept.
+    let fetched = |w: &World| w.requests().iter().filter(|r| r["path"].as_str().is_some_and(|p| p.ends_with("offer.txt"))).count();
+    let (before, kept) = (fetched(&w), w.count("SELECT count(*) FROM sepia.documents"));
+    http(model.port as u64, "POST", "/_script", &json!([call("open_file", json!({ "object": OFFER_FILE })), { "text": "I'd open Acme's offer." }]).to_string());
+    let endpoint = sepia_gateway::load(&mut e.client, &compiled.ontology.levels, "main").unwrap().unwrap();
+    let job = reason::Job {
+        kind: "copilot",
+        actor_id: "fiona",
+        endpoint,
+        prompt: "Answer using Sepia tools.".to_string(),
+        question: "What does Acme's offer say?".to_string(),
+        flag: None,
+        work: None,
+        most_steps: 5,
+        follows: None,
+        preview: true,
+        clearance: None,
+        about: None,
+    };
+    let previewed = reason::run(&mut e, job);
+    assert_eq!(previewed["state"], "answered", "{previewed}");
+    assert_eq!((fetched(&w), w.count("SELECT count(*) FROM sepia.documents")), (before, kept), "a preview fetched a file");
+    assert!(http(model.port as u64, "GET", "/_requests", "").contains("would_open"));
 }
 
 #[test]

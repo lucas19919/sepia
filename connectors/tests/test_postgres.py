@@ -11,7 +11,30 @@ from unittest import mock
 
 import psycopg
 
+from sepia_connectors.__main__ import _without_login
 from sepia_connectors.postgres import Postgres
+
+
+class WhatAFailedReadSays(unittest.TestCase):
+    LOGIN = "postgresql://rosa:hunter2@10.0.0.4/ledger"
+
+    def test_a_value_from_a_table_is_never_said(self):
+        for kind, words in (
+            (psycopg.errors.InvalidTextRepresentation, 'invalid input syntax for type integer: "Kessler owes 4200"'),
+            (psycopg.errors.DatetimeFieldOverflow, 'date/time field value out of range: "Kessler owes 4200"'),
+            (psycopg.DataError, "can't load Kessler owes 4200"),
+            (ValueError, "Kessler owes 4200"),
+        ):
+            with self.subTest(kind=kind.__name__):
+                self.assertEqual(_without_login(kind(words), self.LOGIN), kind.__name__)
+
+    def test_what_the_connection_or_a_name_got_wrong_still_is_without_the_login(self):
+        said = _without_login(psycopg.errors.UndefinedTable('relation "sales.orders" does not exist'), self.LOGIN)
+        self.assertIn('"sales.orders" does not exist', said)
+        said = _without_login(psycopg.OperationalError('connection to server at "10.0.0.4" failed: password authentication failed for user "rosa"'), self.LOGIN)
+        self.assertIn("password authentication failed", said)
+        for part in ("10.0.0.4", "rosa", "hunter2"):
+            self.assertNotIn(part, said)
 
 
 class NoTls(unittest.TestCase):

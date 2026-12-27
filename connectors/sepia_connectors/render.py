@@ -695,7 +695,19 @@ def check_schema(xml: bytes) -> tuple[bool | None, list[str]]:
 
     schema = etree.XMLSchema(etree.parse(str(path), etree.XMLParser(no_network=True, resolve_entities=False)))
     ok = schema.validate(parse_xml(xml))
-    return ok, [f"line {e.line}: {e.message}" for e in schema.error_log][:20]
+    return ok, [_schema_problem(e) for e in schema.error_log][:20]
+
+
+def _schema_problem(error) -> str:
+    """Where the XML breaks the schema and how, without what's written there: lxml quotes the invoice's own values, and
+    whoever finalizes one may not be cleared for all of them."""
+    element = re.match(r"Element '(?:\{[^}]*\})?([\w.-]+)'", error.message)
+    how = {
+        "ENUMERATION": "isn't one of the values allowed there", "PATTERN": "isn't written the way it has to be", "DATATYPE": "isn't the kind of value it has to be",
+        "COMPLEX": "isn't expected there, or lacks a part before it", "LENGTH": "is too long or too short", "ATTRIBUTE": "has an attribute that's wrong or missing",
+    }
+    said = next((words for kind, words in how.items() if kind in error.type_name), "breaks the schema")
+    return f"Line {error.line}: {element.group(1) if element else 'something'} {said}."
 
 
 def _one(node, path: str):

@@ -29,6 +29,9 @@ use sepia_ontology::check::Need;
 
 const LONGEST_COMMENT: usize = 2000;
 const MOST_MENTIONS: usize = 10;
+/// How many of one person's questions an agent may have waiting, and how many one person may ask agents in a day.
+const MOST_WAITING: i64 = 5;
+const MOST_A_DAY: i64 = 50;
 /// How many mentions Home lists unless asked for another number, and at most.
 const MENTIONS_SHOWN: usize = 10;
 const MOST_MENTIONS_SHOWN: usize = 50;
@@ -110,6 +113,9 @@ impl<'a> Engine<'a> {
                 return Err(refused());
             }
         }
+        for agent in &agents {
+            self.may_ask_again(&call.actor.id, agent)?;
+        }
         let row = self.client.query_one(
             "INSERT INTO sepia.comments (object, author, text, mentions) VALUES ($1, $2, $3, $4) RETURNING id, created_at::text",
             &[&object, &call.actor.id, &text, &names],
@@ -124,6 +130,24 @@ impl<'a> Engine<'a> {
         }
         call.records.push(object.clone());
         Ok(json!({ "comment": comment, "object": object, "part": format!("{object}#history.c{comment}"), "at": row.get::<_, String>(1), "mentions": names, "asked": agents }))
+    }
+
+    /// Refuses a question to an agent from someone who has asked as much as one person may: each costs its model's
+    /// price, out of what the agent and the firm may spend this month, which everyone shares.
+    fn may_ask_again(&mut self, asker: &str, agent: &str) -> Result<(), Refusal> {
+        let row = self.client.query_one(
+            "SELECT count(*) FILTER (WHERE agent = $2 AND state IN ('due', 'running')), count(*) FILTER (WHERE created_at > now() - interval '1 day')
+             FROM sepia.agent_work WHERE asked_by = $1 AND comment_id IS NOT NULL",
+            &[&asker, &agent],
+        )?;
+        let (waiting, today): (i64, i64) = (row.get(0), row.get(1));
+        if waiting >= MOST_WAITING {
+            return Err(Refusal::new("too_many_questions", format!("@{agent} still has {waiting} questions of yours to answer, so your comment wasn't saved."), "Wait for its answers, then ask again."));
+        }
+        if today >= MOST_A_DAY {
+            return Err(Refusal::new("too_many_questions", format!("You've asked agents {today} questions in a day, the most one person may, so your comment wasn't saved."), "Ask again tomorrow, or write the comment without mentioning an agent."));
+        }
+        Ok(())
     }
 
     /// What an agent mentioned by `asker` answers within: what both may read, capped at what its model may receive.

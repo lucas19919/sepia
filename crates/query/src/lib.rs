@@ -30,7 +30,9 @@ pub const DEEPEST_EXPRESSION: usize = 64;
 /// `a || b || c` nests one deeper for each, though it has no brackets.
 pub const MOST_OPERATORS: usize = 128;
 
-/// The longest pattern `matches` takes as written. Postgres runs it with `~`, and a long pattern can take a long time.
+/// The longest pattern `matches` takes. Postgres runs it with `~`, and a long pattern can take a long time. One written
+/// out is refused if it's longer, and one put together or read from a property, which is only known as it runs, matches
+/// nothing if it is.
 pub const LONGEST_PATTERN: usize = 200;
 
 /// Why an expression is too long or nests too deep to parse, if it is. The parser goes one call deeper for every
@@ -839,6 +841,9 @@ impl<'a> Translator<'a> {
                     return Err(format!("a pattern for `matches` can be at most {LONGEST_PATTERN} characters"));
                 }
                 let b = self.scalar_sql(arg)?;
+                if name == "matches" && !matches!(arg, Expr::Str(_)) {
+                    return Ok(scalar(format!("(CASE WHEN length({b}) <= {LONGEST_PATTERN} THEN {a} ~ {b} ELSE FALSE END)"), Kind::Bool));
+                }
                 Ok(scalar(
                     match name {
                         "contains" => format!("(position({b} in {a}) > 0)"),

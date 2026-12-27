@@ -273,6 +273,14 @@ fn studio_enforces_runner_ceiling_gates_promotion_and_routes_tiered_adapters() {
     let resolved_guest = studio::resolve_endpoint(&mut e, &guest, "copilot").unwrap().unwrap();
     assert_eq!(resolved_guest.name, "base", "public guest must fall back to untuned base model");
 
+    // A reader sees only the tiers they're cleared for, and is told of no other. Opening Studio is on the record.
+    let names = |seen: &Value| seen["tiers"].to_string();
+    let (hers, his) = (studio::overview(&mut e, &lead), studio::overview(&mut e, &buyer));
+    assert!(names(&hers).contains(&ep_conf) && names(&hers).contains(&ep_int), "{hers}");
+    assert!(names(&his).contains(&ep_int) && !his.to_string().contains(&ep_conf), "buyer saw the confidential tier: {his}");
+    let opened: i64 = e.client.query_one("SELECT count(*) FROM sepia.audit WHERE tool = 'studio' AND actor_id IN ('ben', 'marta')", &[]).unwrap().get(0);
+    assert_eq!(opened, 2);
+
     // 10. Rollback removes `ep_conf` from tiered routing -> `lead` now drops cleanly down to `ep_int`!
     let rolled = studio::rollback_model(&mut e, &lead, model_conf_id, &json!({ "job": "copilot" }));
     assert_eq!(rolled["ok"], true, "rollback failed: {rolled}");

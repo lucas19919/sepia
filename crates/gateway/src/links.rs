@@ -59,9 +59,11 @@ pub fn code_hash(link: i64, code: &str) -> String {
     sha256(&["sepia public link code", &link.to_string(), code])
 }
 
-/// What a network address is kept as in a signature's protocol.
-pub fn address_hash(address: &str) -> String {
-    sha256(&["sepia signed from", address])
+/// What a network address is kept as in a signature's protocol: hashed with the link's secret, which Sepia doesn't keep.
+/// There are few enough addresses to try them all against a hash of one alone, so nobody can read the address from this,
+/// and whoever holds the link can still show it's theirs.
+pub fn address_hash(secret: &str, address: &str) -> String {
+    sha256(&["sepia signed from", secret, address])
 }
 
 /// A request form's address: 12 random bytes, as 24 hex digits. It isn't a secret, but it isn't guessed either.
@@ -82,6 +84,8 @@ mod tests {
         let code = new_code();
         assert!(is_a_code(&code), "{code}");
         assert_ne!(code_hash(1, &code), code_hash(2, &code), "a code confirms only its own link");
+        assert_eq!(address_hash(&a, "203.0.113.7"), address_hash(&a, "203.0.113.7"));
+        assert_ne!(address_hash(&a, "203.0.113.7"), address_hash(&b, "203.0.113.7"), "an address can't be found by trying them all");
         assert_eq!(new_slug().len(), 24);
     }
 }

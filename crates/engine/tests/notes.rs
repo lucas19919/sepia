@@ -229,6 +229,32 @@ fn an_agent_mentioned_in_the_notes_answers_there_with_every_number_cited() {
     assert_eq!(f.count("SELECT count(*) FROM sepia.comments WHERE author = 'watcher' AND level = 2 AND compartments @> '{finance}'"), 1);
 }
 
+/// Each question costs its agent's model, out of what everyone shares, so one person can't use it all up.
+#[test]
+fn one_person_has_a_few_questions_waiting_at_most_and_so_many_a_day() {
+    let f = Fixture::new();
+    let mut e = f.engine();
+    let (dana, pat) = f.people(&mut e);
+    f.agent(&mut e, "watcher", "confidential", &["procurement", "finance"], true);
+    let ask = |e: &mut Engine<'_>, who: &Actor| e.call(who, "comment", &json!({ "object": "Order/O1", "text": "@watcher anything new?" }));
+    for _ in 0..5 {
+        assert_eq!(ask(&mut e, &dana)["asked"], json!(["watcher"]));
+    }
+    let refused = ask(&mut e, &dana);
+    assert_eq!(refused["error"], "too_many_questions", "{refused}");
+    assert_eq!(f.count("SELECT count(*) FROM sepia.comments WHERE author = 'dana'"), 5, "a refused question isn't kept as a comment");
+    // Dana still writes comments, and someone else still asks.
+    assert!(e.call(&dana, "comment", &json!({ "object": "Order/O1", "text": "I'll wait." })).get("error").is_none());
+    assert_eq!(ask(&mut e, &pat)["asked"], json!(["watcher"]));
+    // Once they're answered Dana asks again, until the day's fifty.
+    f.client().execute("UPDATE sepia.agent_work SET state = 'done' WHERE asked_by = 'dana'", &[]).unwrap();
+    assert_eq!(ask(&mut e, &dana)["asked"], json!(["watcher"]));
+    f.client().execute("INSERT INTO sepia.agent_work (agent, object, reason, asked_by, comment_id, state) SELECT agent, object, reason, asked_by, comment_id, 'done' FROM sepia.agent_work, generate_series(1, 44) WHERE id = (SELECT max(id) FROM sepia.agent_work WHERE asked_by = 'dana')", &[]).unwrap();
+    assert_eq!(ask(&mut e, &dana)["error"], "too_many_questions");
+    f.client().execute("UPDATE sepia.agent_work SET created_at = created_at - interval '1 day' WHERE asked_by = 'dana'", &[]).unwrap();
+    assert_eq!(ask(&mut e, &dana)["asked"], json!(["watcher"]), "the next day it starts again");
+}
+
 #[test]
 fn guard_others_in_the_thread_below_what_the_answer_was_written_at_see_it_withheld() {
     let f = Fixture::new();

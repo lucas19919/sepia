@@ -120,13 +120,13 @@ impl Hub {
         self.streams().iter().filter(|s| person.is_none_or(|p| s.actor.id == p)).count()
     }
 
-    /// Sends a notice to every subscriber who may read its type, decided now, at each one's clearance now. A notice
-    /// with no type goes to everyone.
-    pub fn publish(&self, engine: &Engine<'_>, kind: &str, ty: Option<&str>) {
+    /// Sends a notice to every subscriber who may read its type, decided now, at each one's clearance now. One about a
+    /// record at `level` only goes to those cleared for that. A notice with no type goes to everyone.
+    pub fn publish(&self, engine: &Engine<'_>, kind: &str, ty: Option<&str>, level: Option<i32>) {
         let notice = payload(kind, ty);
         let mut gone = Vec::new();
         for stream in self.streams().iter() {
-            if ty.is_some_and(|ty| !engine.can_read_type(&stream.actor, ty)) {
+            if ty.is_some_and(|ty| !engine.can_read_type(&stream.actor, ty)) || level.is_some_and(|level| level > stream.actor.clearance.level as i32) {
                 continue;
             }
             match stream.sender.try_send(Frame::Notice(notice.clone())) {
@@ -228,36 +228,36 @@ fn may_be_untyped(tool: &str) -> bool {
     matches!(tool, "open_work" | "update_work" | "hand_over" | "close_work" | "ask_access" | "ask_person" | "answer_question" | "report_gap" | "set_gap_aside")
 }
 
-/// The type a change is about, from what it was asked: the record it names, the type it makes a record of, or the
-/// run, flag, duplicate or match it decides. Only a type in the model counts.
-fn about_type(engine: &mut Engine<'_>, tool: &str, args: &Value) -> Option<String> {
+/// The type a change is about, and the record's id if it's one that was there, from what it was asked: the record it
+/// names, the type it makes a record of, or the run, flag, duplicate or match it decides. Only a type in the model counts.
+fn about(engine: &mut Engine<'_>, tool: &str, args: &Value) -> Option<(String, Option<String>)> {
     let known = |engine: &Engine<'_>, ty: &str| engine.compiled.ontology.object_types.contains_key(ty);
-    let of = |engine: &mut Engine<'_>, sql: &str, id: &str| -> Option<String> {
+    let of = |engine: &mut Engine<'_>, sql: &str, id: &str| -> Option<(String, Option<String>)> {
         let id: i64 = id.parse().ok()?;
-        engine.client.query_opt(sql, &[&id]).ok().flatten().map(|row| row.get::<_, String>(0))
+        engine.client.query_opt(sql, &[&id]).ok().flatten().map(|row| (row.get(0), row.get(1)))
     };
-    const RUN: &str = "SELECT object_type FROM sepia.runs WHERE id = $1";
+    const RUN: &str = "SELECT object_type, object_id FROM sepia.runs WHERE id = $1";
     if let Some((ty, id)) = args.get("object").and_then(Value::as_str).and_then(|o| o.split_once('/')) {
         let found = match ty {
             "Decision" => of(engine, RUN, id),
-            _ => Some(ty.to_string()),
+            _ => Some((ty.to_string(), Some(id.to_string()))),
         };
-        return found.filter(|ty| known(engine, ty));
+        return found.filter(|(ty, _)| known(engine, ty));
     }
     if let Some(ty) = args.get("type").and_then(Value::as_str) {
-        return Some(ty.to_string()).filter(|ty| known(engine, ty));
+        return Some((ty.to_string(), None)).filter(|(ty, _)| known(engine, ty));
     }
     // Files sent together are about the type of the first of them.
     let id = args.get("id").or_else(|| args["ids"].get(0)).and_then(|id| id.as_i64().map(|n| n.to_string()).or_else(|| id.as_str().map(str::to_string)))?;
     let sql = match tool {
         "undo" | "stop_run" | "go_ahead" | "decide" | "settle" | "proposal" => RUN,
-        "close_flag" => "SELECT object_type FROM sepia.flags WHERE id = $1",
-        "decide_duplicate" => "SELECT object_type FROM sepia.duplicates WHERE id = $1",
-        "decide_match" => "SELECT from_type FROM sepia.matches WHERE id = $1",
-        "make_from_file" | "send_files" => "SELECT coalesce(object_type, '') FROM sepia.dropped_files WHERE id = $1",
+        "close_flag" => "SELECT object_type, object_id FROM sepia.flags WHERE id = $1",
+        "decide_duplicate" => "SELECT object_type, a_id FROM sepia.duplicates WHERE id = $1",
+        "decide_match" => "SELECT from_type, from_id FROM sepia.matches WHERE id = $1",
+        "make_from_file" | "send_files" => "SELECT coalesce(object_type, ''), NULL::text FROM sepia.dropped_files WHERE id = $1",
         _ => return None,
     };
-    of(engine, sql, &id).filter(|ty| known(engine, ty))
+    of(engine, sql, &id).filter(|(ty, _)| known(engine, ty))
 }
 
 impl Engine<'_> {
@@ -267,12 +267,21 @@ impl Engine<'_> {
         if kinds.is_empty() {
             return;
         }
-        let ty = about_type(self, tool, args);
+        let (ty, id) = about(self, tool, args).unzip();
         if ty.is_none() && !may_be_untyped(tool) {
             return;
         }
+        // A record raised above its type is only spoken of to those cleared for it. One that's merged, or a group's, has
+        // no row of its own, and its notice goes to the type's readers.
+        let level = match (&ty, id.flatten()) {
+            (Some(ty), Some(id)) => {
+                let found = self.client.query_opt(&format!("SELECT _level FROM {} WHERE _id = $1", sepia_schema::table(ty)), &[&id]);
+                found.ok().flatten().map(|row| row.get::<_, i32>(0))
+            }
+            _ => None,
+        };
         for kind in kinds {
-            self.notice(kind, ty.as_deref());
+            self.notice_at(kind, ty.as_deref(), level);
         }
     }
 
@@ -287,10 +296,15 @@ impl Engine<'_> {
     /// is listening. Call it once the change has committed, or inside the transaction making it, where Postgres holds
     /// it until the commit. A notice that can't be sent is only missed: the screens catch up when they're next read.
     pub(crate) fn notice(&mut self, kind: &str, ty: Option<&str>) {
+        self.notice_at(kind, ty, None);
+    }
+
+    /// As `notice`, about one record at `level`.
+    fn notice_at(&mut self, kind: &str, ty: Option<&str>, level: Option<i32>) {
         match self.events.clone() {
-            Some(hub) => hub.publish(self, kind, ty),
+            Some(hub) => hub.publish(self, kind, ty, level),
             None => {
-                if let Err(e) = sepia_schema::events::notify(&mut self.client, kind, ty) {
+                if let Err(e) = sepia_schema::events::notify_at(&mut self.client, kind, ty, level) {
                     eprintln!("sepia: a live update couldn't be sent, so open screens catch up when they're next read: {e}");
                 }
             }
@@ -395,7 +409,7 @@ fn write_stream(mut writer: Box<dyn Write + Send>, receiver: &Receiver<Frame>, o
 
 /// Listens on the store's channel for the notices the worker and the background loops send, passes each on, and
 /// checks the subscribers' sign-ins every `HEARTBEAT`, until `stop` is set. It's optional: if the store won't listen,
-/// the engine's own notices still go out, and it tries again in a minute.
+/// the engine's own notices still go out, the sign-ins are still checked, and it tries again soon.
 pub fn listen(hub: &Hub, live: &Live, store: &str, stop: &AtomicBool) {
     let wait = |seconds: u64| {
         for _ in 0..seconds {
@@ -416,8 +430,9 @@ pub fn listen(hub: &Hub, live: &Live, store: &str, stop: &AtomicBool) {
             }
         };
         if let Err(e) = engine.client.batch_execute(&format!("LISTEN {CHANNEL}")) {
-            eprintln!("sepia: live updates from the worker couldn't listen on the store, so they try again in a minute: {e}");
-            wait(60);
+            eprintln!("sepia: live updates from the worker couldn't listen on the store, so they try again shortly: {e}");
+            hub.check_again(&mut engine);
+            wait(HEARTBEAT.as_secs());
             continue;
         }
         let mut checked = Instant::now();
@@ -449,8 +464,8 @@ pub fn listen(hub: &Hub, live: &Live, store: &str, stop: &AtomicBool) {
             for heard in &heard {
                 if let Some(person) = sepia_schema::events::parse_revoked(heard) {
                     hub.end_person(&person);
-                } else if let Some((kind, ty)) = sepia_schema::events::parse(heard) {
-                    hub.publish(&engine, &kind, ty.as_deref());
+                } else if let Some(notice) = sepia_schema::events::parse(heard) {
+                    hub.publish(&engine, &notice.kind, notice.ty.as_deref(), notice.level);
                 }
             }
             if broken || engine.client.is_closed() {

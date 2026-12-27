@@ -63,6 +63,10 @@ fn missing(program: &str) -> Problem {
 /// Runs a program with an environment of its own and something on stdin, and says only whether it worked.
 fn run(program: &str, args: &[&str], env: &[(String, String)], stdin: Option<&[u8]>, why: Problem) -> Result<Vec<u8>, Problem> {
     let mut command = Command::new(program);
+    // None of these programs reads a setting of Sepia's, so none of its logins or keys goes to them.
+    for (name, _) in std::env::vars_os().filter(|(name, _)| name.to_string_lossy().starts_with("SEPIA_")) {
+        command.env_remove(name);
+    }
     command.args(args).stdin(if stdin.is_some() { Stdio::piped() } else { Stdio::null() }).stdout(Stdio::piped()).stderr(Stdio::piped());
     for (k, v) in env {
         command.env(k, v);

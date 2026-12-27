@@ -438,8 +438,27 @@ fn oidc_cookie_header(app: &App, value: &str, max_age: i64) -> Header {
     header("Set-Cookie", &format!("{OIDC_COOKIE}={value}; HttpOnly; SameSite=Lax; Path=/api/sign-in/oidc; Max-Age={max_age}{secure}"))
 }
 
-/// Holds a place for one copilot question, for as long as it runs.
+/// Holds a place for one request that waits on a model, for as long as it runs.
 struct CopilotPlace<'c>(&'c AtomicUsize);
+
+impl<'c> CopilotPlace<'c> {
+    /// A place, if fewer than `most` are taken. What a model answers can take minutes, so those requests only get some
+    /// of the workers, or a few of them would stop anyone approving anything.
+    fn take(asking: &'c AtomicUsize, most: usize) -> Option<Self> {
+        let place = CopilotPlace(asking);
+        (asking.fetch_add(1, Ordering::SeqCst) < most).then_some(place)
+    }
+}
+
+/// What a request that would run a model is told while others hold every place.
+fn models_busy(request: Request) {
+    reply(request, 429, &json!({ "error": "busy", "message": "Sepia is busy running models for others.", "fix": "Try again in a minute." }));
+}
+
+/// The refusal for an answer that couldn't be put on the record, so it isn't given.
+fn not_on_record() -> Value {
+    json!({ "error": "audit_failed", "message": "This couldn't be put on the record, so it isn't shown.", "fix": "Try again in a minute. If it keeps failing, tell whoever runs Sepia." })
+}
 
 impl Drop for CopilotPlace<'_> {
     fn drop(&mut self) {
@@ -568,7 +587,7 @@ fn public_route(engine: &mut Engine<'_>, app: &App, mut request: Request, method
     let parts: Vec<&str> = parts.iter().map(String::as_str).collect();
     let (reader, tool, args) = match parts.as_slice() {
         ["sign", secret, what @ ..] => {
-            let Some(reader) = sepia_engine::public::link_reader(&mut engine.client, secret) else {
+            let Some(reader) = sepia_engine::public::link_reader(&mut engine.client, &engine.compiled.ontology, secret) else {
                 // A secret that's no link's goes on the record, without the secret.
                 audit(engine, None, "anonymous", "public_page", &json!({ "source": from }), "not_found");
                 return reply(request, 404, &opens_nothing());
@@ -586,7 +605,7 @@ fn public_route(engine: &mut Engine<'_>, app: &App, mut request: Request, method
                         ("public_confirm", json!({ "one_time_code": body["code"].as_str().unwrap_or_default() }))
                     } else {
                         // Where it was signed from is kept only as a hash, never the address itself.
-                        ("public_sign", json!({ "name": body["name"], "agree": body["agree"], "from": sepia_gateway::links::address_hash(&from) }))
+                        ("public_sign", json!({ "name": body["name"], "agree": body["agree"], "from": sepia_gateway::links::address_hash(secret, &from) }))
                     }
                 }
                 _ => return reply(request, 404, &opens_nothing()),
@@ -594,7 +613,7 @@ fn public_route(engine: &mut Engine<'_>, app: &App, mut request: Request, method
             (reader, tool, args)
         }
         ["form", slug] => {
-            let Some(reader) = sepia_engine::public::form_reader(&mut engine.client, slug) else {
+            let Some(reader) = sepia_engine::public::form_reader(&mut engine.client, &engine.compiled.ontology, slug) else {
                 audit(engine, None, "anonymous", "public_form", &json!({ "source": from }), "not_found");
                 return reply(request, 404, &opens_nothing());
             };
@@ -609,6 +628,9 @@ fn public_route(engine: &mut Engine<'_>, app: &App, mut request: Request, method
         }
         _ => return reply(request, 404, &opens_nothing()),
     };
+    if !sepia_engine::public::LIMITER.allow_page(&reader.id) {
+        return reply(request, 429, &json!({ "error": "too_many", "message": "Too many people are asking for this page just now.", "fix": "Wait a minute, then try again." }));
+    }
     engine.set_through(Some("public"));
     let answer = engine.call(&reader, tool, &args);
     engine.set_through(None);
@@ -1132,13 +1154,9 @@ fn handle(engine: &mut Engine<'_>, app: &App, mut request: Request, asking: &Ato
         }
         (Method::Post, "/api/copilot") => match body_of(&mut request) {
             Ok(body) => {
-                // A question can take minutes, so questions only get some of the workers, or a few of them would
-                // stop anyone approving anything.
-                if asking.fetch_add(1, Ordering::SeqCst) >= most_asking {
-                    asking.fetch_sub(1, Ordering::SeqCst);
+                let Some(_place) = CopilotPlace::take(asking, most_asking) else {
                     return reply(request, 429, &json!({ "error": "busy", "message": "The copilot is busy with other questions.", "fix": "Ask again in a minute." }));
-                }
-                let _place = CopilotPlace(asking);
+                };
                 let question = body["question"].as_str().unwrap_or_default().to_string();
                 let about = body.get("about").filter(|a| !a.is_null());
                 let answer = reason::ask_about(engine, &actor, &question, body["session"].as_i64(), about);
@@ -1196,6 +1214,7 @@ fn handle(engine: &mut Engine<'_>, app: &App, mut request: Request, asking: &Ato
             Ok(body) => {
                 // `/api/agents/preview` tries a draft, and `/api/agents/ID/preview` a saved agent.
                 let id = path.trim_start_matches("/api/agents/").strip_suffix("/preview");
+                let Some(_place) = CopilotPlace::take(asking, most_asking) else { return models_busy(request) };
                 let tried = sepia_engine::agents::preview(engine, &actor, id, &body);
                 reply(request, 200, &tried);
             }
@@ -1211,10 +1230,14 @@ fn handle(engine: &mut Engine<'_>, app: &App, mut request: Request, asking: &Ato
         (Method::Get, "/api/evals") => {
             let endpoint = query_param(request.url(), "endpoint");
             let listed = sepia_engine::evals::list(engine, &actor, endpoint.as_deref(), 50);
+            if !engine.log_helper(&actor, "evals", &json!({ "endpoint": endpoint }), "ok") {
+                return reply(request, 503, &not_on_record());
+            }
             reply(request, 200, &listed);
         }
         (Method::Post, "/api/evals") => match body_of(&mut request) {
             Ok(body) => {
+                let Some(_place) = CopilotPlace::take(asking, most_asking) else { return models_busy(request) };
                 let ran = sepia_engine::evals::run_suite(engine, &actor, &body);
                 reply(request, 200, &ran);
             }
@@ -1304,6 +1327,9 @@ fn handle(engine: &mut Engine<'_>, app: &App, mut request: Request, asking: &Ato
                     .collect();
                 json!({ "endpoints": endpoints })
             });
+            if !engine.log_helper(&actor, "ai_endpoints", &json!({}), "ok") {
+                return reply(request, 503, &not_on_record());
+            }
             reply(request, 200, &listed.unwrap_or_else(|_| json!({ "endpoints": [] })));
         }
         (Method::Get, "/api/settings") => {
@@ -1579,6 +1605,12 @@ fn handle(engine: &mut Engine<'_>, app: &App, mut request: Request, asking: &Ato
             let body = if name == "import" || name == "drop_file" { body_upto(&mut request, LONGEST_UPLOAD) } else { body_of(&mut request) };
             match body {
                 Ok(args) => {
+                    // Replaying an agent runs its model once for each case.
+                    let _place = match (name.as_str(), CopilotPlace::take(asking, most_asking)) {
+                        ("run_agent_eval", None) => return models_busy(request),
+                        ("run_agent_eval", place) => place,
+                        _ => None,
+                    };
                     let answer = match &token {
                         Some(token) => {
                             engine.set_through(Some("api"));

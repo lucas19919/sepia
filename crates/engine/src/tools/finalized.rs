@@ -396,7 +396,15 @@ impl<'a> Engine<'a> {
         };
         let mut out = json!({ "object": object, "frozen": true, "frozen_at": row.get::<_, String>(1) });
         if let (Some(pt), Some(pid)) = (row.get::<_, Option<String>>(5), row.get::<_, Option<String>>(6)) {
-            out["part_of"] = json!(format!("{pt}/{pid}"));
+            // A line may be read by someone who may not read what it's part of, who isn't told which that is.
+            let whole = format!("{pt}/{pid}");
+            if self.visible(call, &whole).is_ok() {
+                call.records.push(whole.clone());
+                out["part_of"] = json!(whole);
+            } else {
+                call.withheld.push(format!("{object}#part_of"));
+                out["part_of"] = withheld();
+            }
             return Ok(out);
         }
         let number_readable = spec.as_ref().and_then(|s| s.number.as_ref()).is_some_and(|p| call.actor.clearance.covers(&self.checker.member_need(ty, p)));

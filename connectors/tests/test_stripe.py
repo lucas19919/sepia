@@ -9,10 +9,12 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import os
 import tempfile
 import unittest
 import urllib.request
 from pathlib import Path
+from unittest import mock
 
 from sepia_connectors.rest import RestError
 from sepia_connectors.stripe import Stripe, monthly
@@ -34,6 +36,9 @@ def price(amount, interval, count=1, nickname=None):
 class Billing(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
+        allowed = mock.patch.dict(os.environ, {"SEPIA_ALLOW_LOCAL_SERVICES": "1"})
+        allowed.start()
+        cls.addClassCleanup(allowed.stop)
         cls.port = _fake().serve()["stripe"]
         put = {
             "customers": [

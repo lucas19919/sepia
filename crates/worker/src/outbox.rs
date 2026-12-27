@@ -379,11 +379,15 @@ fn send(client: &mut Client, acting: &Acting<'_>, connectors: &Connectors, id: i
     Ok(state)
 }
 
-/// Tells the screens open on Sepia that a run and its record changed, once this commits. Only the kind of change
-/// and the run's type go, and the engine passes them only to whoever may read that type.
+/// Tells the screens open on Sepia that a run and its record changed, once this commits. Only the kind of change, the
+/// run's type and its record's level go, and the engine passes them only to whoever may read that record.
 fn tell(txn: &mut postgres::Transaction<'_>, run: &Run) -> Result<(), Problem> {
+    let level: Option<i32> = match &run.object_id {
+        Some(id) => txn.query_opt(&format!("SELECT _level FROM {} WHERE _id = $1", sepia_schema::table(&run.ty)), &[id])?.map(|row| row.get(0)),
+        None => None,
+    };
     for kind in ["runs", "records", "decisions"] {
-        sepia_schema::events::notify(txn, kind, Some(&run.ty))?;
+        sepia_schema::events::notify_at(txn, kind, Some(&run.ty), level)?;
     }
     Ok(())
 }

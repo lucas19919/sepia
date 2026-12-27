@@ -61,6 +61,7 @@ impl World {
             .arg(step)
             .env("SEPIA_SOURCE_BILLING_DSN", &self.billing)
             .env("SEPIA_SOURCE_CRM_DSN", &self.crm)
+            .env("SEPIA_ALLOW_LOCAL_SERVICES", "1")
             .output()
             .unwrap();
         assert!(output.status.success(), "seed {step}: {} {}", String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr));
@@ -77,6 +78,7 @@ impl World {
             .arg(&self.raw)
             .env("SEPIA_SOURCE_BILLING_DSN", &self.billing)
             .env("SEPIA_SOURCE_CRM_DSN", &self.crm)
+            .env("SEPIA_ALLOW_LOCAL_SERVICES", "1")
             .output()
             .unwrap();
         let stdout = String::from_utf8_lossy(&output.stdout);
@@ -312,6 +314,7 @@ fn a_login_never_appears_in_an_error() {
             .arg(&world.raw)
             .env("SEPIA_SOURCE_BILLING_DSN", billing)
             .env("SEPIA_SOURCE_CRM_DSN", crm)
+            .env("SEPIA_ALLOW_LOCAL_SERVICES", "1")
             .output()
             .unwrap();
         format!("{}{}", String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr))

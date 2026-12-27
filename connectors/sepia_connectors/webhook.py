@@ -53,12 +53,9 @@ import time
 import urllib.parse
 from pathlib import Path
 
-from .base import Connector, Entity, OwnError, path_part
+from .base import METADATA_NAMES, Connector, Entity, OwnError, canonical, off_limits_ip, path_part
 
 ALLOW_LOCAL = "SEPIA_ALLOW_LOCAL_SERVICES"
-METADATA_NAMES = ("metadata.google.internal", "metadata", "instance-data", "instance-data.ec2.internal", "metadata.tencentyun.com")
-# Alibaba Cloud's metadata service, in the shared range, and AWS's over IPv6.
-METADATA_ADDRESSES = ("100.100.100.200", "fd00:ec2::254")
 CGNAT = ipaddress.ip_network("100.64.0.0/10")
 WRITES = ("POST", "PUT", "PATCH", "DELETE")
 TIMEOUT = 30
@@ -77,13 +74,11 @@ def _local_allowed() -> bool:
 def kind_of(address: str) -> str:
     """`public`, `local` (this machine or a private network, allowed only when the operator says so) or `never` (a
     link-local, metadata, unspecified, multicast or reserved address)."""
-    ip = ipaddress.ip_address(address.split("%", 1)[0])
-    if ip.version == 6 and ip.ipv4_mapped:
-        ip = ip.ipv4_mapped
+    ip = canonical(ipaddress.ip_address(address.split("%", 1)[0]))
     # Python counts IPv6's loopback among the reserved addresses, so it's looked at first.
     if ip.is_loopback:
         return "local"
-    if str(ip) in METADATA_ADDRESSES or ip.is_link_local or ip.is_unspecified or ip.is_multicast or ip.is_reserved:
+    if off_limits_ip(ip) or ip.is_reserved:
         return "never"
     if ip.is_private or (ip.version == 4 and ip in CGNAT) or not ip.is_global:
         return "local"

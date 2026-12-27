@@ -72,7 +72,8 @@ fn id(kind: &str, name: &str) -> String {
     format!("{kind}:{name}")
 }
 
-/// Build's lineage, as the person reading it may see it.
+/// Build's lineage, as the person reading it may see it. How many rows a table, step or type has counts every record,
+/// raised ones too, so only someone cleared for the highest level is told.
 pub fn read(engine: &mut Engine<'_>, actor: &Actor, worker: &Worker) -> Value {
     if !may_change(engine, actor) {
         engine.log_helper(actor, "manager.lineage", &json!({}), "refused");
@@ -162,6 +163,7 @@ pub fn read(engine: &mut Engine<'_>, actor: &Actor, worker: &Worker) -> Value {
     let withheld = all.iter().any(|n| !visible(n));
 
     // The numbers: each table's rows at the last sync that read it, each step's last runs, and each type's rows.
+    let counted = actor.clearance.level + 1 >= compiled.ontology.levels.len();
     let last_sync = engine.client.query_opt("SELECT id, started_at::text, stats FROM sepia.syncs WHERE stats ? 'tables' ORDER BY id DESC LIMIT 1", &[]).ok().flatten();
     let (sync_id, synced_at, stats): (Option<i64>, Option<String>, Value) = match &last_sync {
         Some(r) => (Some(r.get(0)), Some(r.get(1)), r.get::<_, Option<Value>>(2).unwrap_or(Value::Null)),
@@ -182,7 +184,7 @@ pub fn read(engine: &mut Engine<'_>, actor: &Actor, worker: &Worker) -> Value {
                 "state": r.get::<_, String>(1),
                 "why": r.get::<_, Option<String>>(2),
                 "reason": r.get::<_, Option<String>>(3),
-                "rows": r.get::<_, Option<i64>>(4),
+                "rows": r.get::<_, Option<i64>>(4).filter(|_| counted),
                 "millis": r.get::<_, Option<i64>>(5),
                 "checks": r.get::<_, Value>(6),
                 "drift": r.get::<_, Value>(7),
@@ -209,7 +211,7 @@ pub fn read(engine: &mut Engine<'_>, actor: &Actor, worker: &Worker) -> Value {
             continue;
         }
         let source = t.split('.').next().unwrap_or_default();
-        nodes.push(json!({ "id": node, "kind": "table", "name": t, "source": source, "rows": stats["tables"].get(t), "inputs": [] }));
+        nodes.push(json!({ "id": node, "kind": "table", "name": t, "source": source, "rows": stats["tables"].get(t).filter(|_| counted), "inputs": [] }));
     }
     for step in &steps.steps {
         let node = id("step", &step.name);
@@ -279,7 +281,7 @@ pub fn read(engine: &mut Engine<'_>, actor: &Actor, worker: &Worker) -> Value {
             "name": ty,
             "inputs": own.iter().filter(|i| visible(i)).collect::<Vec<_>>(),
             "inputs_withheld": own.iter().any(|i| !visible(i)),
-            "rows": rows,
+            "rows": rows.filter(|_| counted),
             "held": !held_by.is_empty(),
             "held_by": held_by,
             "last_good": since,
