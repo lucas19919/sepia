@@ -81,7 +81,7 @@ static LOADED: Mutex<Option<(String, TextRerank)>> = Mutex::new(None);
 
 fn load(name: &str) -> Result<TextRerank, String> {
     let (model, tokens) = local::files(name)?;
-    TextRerank::try_new_from_user_defined(UserDefinedRerankingModel::new(OnnxSource::File(model), tokens), RerankInitOptionsUserDefined::new().with_max_length(LONGEST))
+    TextRerank::try_new_from_user_defined(UserDefinedRerankingModel::new(OnnxSource::File(model), tokens), RerankInitOptionsUserDefined::new().with_max_length(LONGEST).with_environment(crate::scan::runtime()?))
         .map_err(|e| format!("The model `{name}` didn't load: {e}"))
 }
 

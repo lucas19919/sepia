@@ -2739,6 +2739,7 @@ dependencies = [
  "fastembed",
  "image",
  "oar-ocr",
+ "ort",
  "postgres",
  "sepia-gateway",
  "sepia-ontology",

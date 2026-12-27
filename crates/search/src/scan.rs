@@ -12,10 +12,12 @@ use crate::local::{Does, chosen, found, lacks};
 use crate::passages::{Piece, keep};
 use image::RgbImage;
 use oar_ocr::core::config::OrtSessionConfig;
+use oar_ocr::core::inference::initialize_ort_environment;
 use oar_ocr::domain::TextRegion;
 use oar_ocr::oarocr::{OAROCR, OAROCRBuilder, PageOrientation, ReadingOrder};
 use oar_ocr::predictors::TextDetectionConfig;
 use oar_ocr::processors::LimitType;
+use ort::environment::Environment;
 use postgres::GenericClient;
 use serde_json::Value;
 use std::path::Path;
@@ -30,6 +32,12 @@ const GAP: f32 = 1.0;
 const CELL: &str = " | ";
 /// Fewer letters and digits than this on a page are no text: a house number in a photograph, or a logo.
 const LEAST: usize = 10;
+
+/// What runs every model on this machine. A process may have one, so the models that search and sort share the one the
+/// models for scans start, whichever is loaded first.
+pub(crate) fn runtime() -> Result<Environment, String> {
+    initialize_ort_environment().map_err(|e| format!("The models on this machine couldn't be started: {e}"))
+}
 
 /// A model that reads scans, ready to read.
 pub struct Reader {
@@ -191,6 +199,20 @@ mod tests {
         // Sideways, a row runs down the page.
         let down = [part("Menge", 0.9, 0.0, 0.0, 20.0, 60.0), part("24", 0.9, 0.0, 200.0, 20.0, 30.0)];
         assert_eq!(rows(&down, &[0, 0]), "Menge | 24");
+    }
+
+    /// Search, sorting and scans load through two libraries, and a process has room for one runtime.
+    #[test]
+    fn every_model_loads_beside_one_that_reads_scans() {
+        use crate::local::{Local, all};
+        let there = |does: Does| -> Option<Local> { all().into_iter().find(|m| m.does == does && m.there) };
+        let (Some(scans), Some(search), Some(rerank)) = (there(Does::Scans), there(Does::Search), there(Does::Rerank)) else {
+            eprintln!("The models aren't all here, so this wasn't tested. Run `py -3 deploy/get_model.py`.");
+            return;
+        };
+        Reader::open(&scans.name).unwrap();
+        crate::embed::Embedder::Local(search).embed(&["A pump".to_string()]).0.unwrap();
+        crate::rerank::Reranker::Local(rerank).score("Which pump?", &["A pump".to_string()]).0.unwrap();
     }
 
     #[test]
