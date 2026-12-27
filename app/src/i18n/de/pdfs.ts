@@ -35,7 +35,7 @@ const pdfs: Record<string, string> = {
   "The documents model can read up to {level}, so nothing was sent to it.": "Das Dokumentenmodell darf bis {level} lesen, deshalb wurde nichts dorthin gesendet.",
   "No model is set to read documents.": "Kein Modell ist für Dokumente eingestellt.",
   "The model didn't answer. Nothing was changed.": "Das Modell hat nicht geantwortet. Nichts wurde geändert.",
-  "Choose a model in Studio": "Modell im Studio wählen",
+  "Choose a model": "Modell wählen",
   "Records from PDFs": "Datensätze aus PDFs",
   "record from a PDF": "Datensatz aus einer PDF",
   "records from PDFs": "Datensätze aus PDFs",

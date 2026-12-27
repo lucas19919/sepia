@@ -249,7 +249,7 @@ store as it was is kept as `sepia_before_<time>`, until you drop it by hand.
 
 ## Storage and mail on this server
 
-**Files.** Garage runs beside Sepia, idle, on a network only Sepia shares. Turning on Cloud storage in Build's Systems
+**Files.** Garage runs beside Sepia, idle, on a network only Sepia shares. Turning on Cloud storage in Build's Apps, under Systems
 (`/build/systems/storage`) makes a file store for Drive and a destination for Backups there. Sepia makes and seals its
 secrets. Nobody types them.
 
@@ -260,7 +260,7 @@ server yet.
    open.
 2. Copy `deploy/prod/sites/mail.caddy.example` to `mail.caddy` beside it, so Caddy gets a certificate for that name.
 3. Run `docker compose --profile mail up -d`.
-4. Turn it on in Build's Systems, at `/build/systems/mail`, whose steps cover the domain, the DNS records and the
+4. Turn it on in Build's Apps, under Systems, at `/build/systems/mail`, whose steps cover the domain, the DNS records and the
    mailboxes.
 
 Mail goes out directly, or through Postmark, Amazon SES, Resend or SMTP2GO, which is suggested when port 25 is blocked
@@ -281,7 +281,7 @@ set the variable instead, with `?sslmode=disable`.
 
 ### Keys and secrets
 
-Chat tokens and sign-in secrets are pasted once in Settings, and model keys in Studio, checked with their own system, and sealed in
+Chat tokens and sign-in secrets are pasted once in Settings, and model keys in Build's Agents, checked with their own system, and sealed in
 `sepia.sealed_keys` under `SEPIA_SECRETS_KEY` (ChaCha20-Poly1305, bound to what each key is for). A sealed key is never
 shown again, logged, put in an error or the audit log, or given to a model, and goes only to its own system's hosts. If
 `SEPIA_SECRETS_KEY` changes, what was sealed with the old one has to be given again.
@@ -364,11 +364,11 @@ again, and only the person who started a sign-in, still signed in to Sepia, can 
 
 ### AI models
 
-Every model is managed in Build's Studio, or from the command line: the ones that answer, draft and read PDFs, the ones
+Every model is managed in Build's Agents, under Models, or from the command line: the ones that answer, draft and read PDFs, the ones
 for search, reranking and scans, and those Sepia runs itself, under This machine. A provider's model says the highest level it may receive, and the
 compartments, none until they're named. Nothing above that is ever sent to it.
 
-Studio has a tile for Anthropic, OpenAI, Google Gemini, Mistral, Azure OpenAI, Fireworks AI, Together AI, Groq, Cerebras,
+Models has a tile for Anthropic, OpenAI, Google Gemini, Mistral, Azure OpenAI, Fireworks AI, Together AI, Groq, Cerebras,
 OpenRouter, Hugging Face, Nebius, DeepInfra and Ollama. Paste a key, and Sepia lists the models it may use. Anything else
 that speaks OpenAI's API goes under Any other API. OpenRouter, Hugging Face and DeepInfra show their list to anyone, so
 a wrong key only shows once the model is asked to answer, before it's added.
@@ -658,12 +658,12 @@ itself isn't kept.
 - **When a file goes** from the store, its text goes from Sepia after the next sync. A value read from it keeps the
   passage it was read from, for whoever could read the file.
 - **When a file can't be read,** it's tried again after 1, 5, 15 and 60 minutes, then once a day.
-- **To turn it off,** use **Search inside files** under Filing on Build's Systems. Then a file is read only when somebody
+- **To turn it off,** use **Search inside files** under Filing in Build's Apps, under Systems. Then a file is read only when somebody
   opens it. What has been read stays until its file goes.
 - **On the audit log,** each file read is `read_file` by `outbox`, with its path and never what it says.
 
 Upload, move, rename and delete are actions, through approvals and the outbox. When a folder
-is set under Filing on Build's Systems, such as `{type}/{title}`, files put on records and finalized documents are also
+is set under Filing in Build's Apps, under Systems, such as `{type}/{title}`, files put on records and finalized documents are also
 filed there, tried again after 1, 5, 15 and 60 minutes.
 
 ### Writing a connector
@@ -676,7 +676,7 @@ the login.
 
 ## Imports and dropped files
 
-A spreadsheet is imported from Build's Sources, or by dropping it on a type's list, through the type's own create
+A spreadsheet is imported from Build's Data, or by dropping it on a type's list, through the type's own create
 action. A type a source fills can't be imported into, since its next sync would disagree. The limits are 25 MB a file,
 50,000 rows and 200 columns, as CSV or `.xlsx`, not `.xls`. Columns are recognised in the nine languages of
 `crates/engine/src/lexicon.txt`, where another can be added.
@@ -778,7 +778,7 @@ A BI tool, such as Power BI, Excel, Tableau, Metabase or psql, reads governed vi
 service account, at its clearance. Each type and metric the account may read is a view, with only the columns it may
 read, and each read is in the audit log.
 
-Make the account in Build, External tools, which shows its password once, or from the command line, with a secret of 32
+Make the account in Build's Data, under External tools, which shows its password once, or from the command line, with a secret of 32
 characters or more:
 
 ```bash
@@ -798,7 +798,7 @@ and 11 s over a million. [Governed views](../crates/engine/README.md#governed-vi
 ## The typed SDK
 
 `sepia-engine sdk generate MODEL_DIR --lang ts --out DIR`, or `--lang py`, writes a typed client made from the model.
-Build's External tools, Code (`GET /api/sdk?lang=ts|py`) gives the same, naming only what whoever downloads it may read
+External tools' Code, in Build's Data (`GET /api/sdk?lang=ts|py`) gives the same, naming only what whoever downloads it may read
 or run. It needs nothing but the language, holds no rules, and makes each call through Sepia's guarded tools, with an
 actor's token, which `sepia-engine actor add ... --kind agent` prints. [The engine's
 README](../crates/engine/README.md#the-typed-sdk) says what each method calls.
@@ -869,7 +869,7 @@ beside them in Explore. After an update it goes through the documents already th
 
 It then compares what a document says with what the record holds. If a contract says 21 days and billing says 30, that's in
 Decisions, with the page beside it, for someone who may read both. Labels and plain sentences are read on this machine. For
-the rest, set a model for documents in Build → Studio.
+the rest, set a model for documents in Build → Agents → Models.
 
 A document kept by an earlier version is searched the same way, but stays cut as it was until its file is read again.
 
@@ -878,7 +878,7 @@ best first. What a person types in the search box keeps search's own order, so i
 
 ### The models for search
 
-Two jobs in Build's Studio, each with a model of its own:
+Two jobs under Models in Build's Agents, each with a model of its own:
 
 | Job | What does it until you choose | What else may |
 |---|---|---|
@@ -925,7 +925,7 @@ never leaves the machine. What it says is then searched like any file's text, at
 | `PP-OCRv6-small`, used until you choose | 147 | 1.9 seconds |
 | `PP-OCRv6-medium`, from `py -3 deploy/get_model.py PP-OCRv6-medium` | 145 | 4.6 seconds |
 
-Choose one, or turn it off, under Scans in Build's Studio, or with `sepia-engine ai assign MODEL_DIR scans off`. A file
+Choose one, or turn it off, under Scans in Build's Agents, or with `sepia-engine ai assign MODEL_DIR scans off`. A file
 already read isn't read again by the new one.
 
 - **What counts:** a PDF's page with hardly any text of its own that's mostly a picture, and a picture of at least 500 by

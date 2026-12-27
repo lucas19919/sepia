@@ -193,7 +193,7 @@ export function NewAgentSheet({
       said: [levelName(level), chosen ? shortModel(chosen.model) : t("no model"), plural(actions.length, t("action"), t("actions"))].join(" · "),
       body: (
         <div className="stack-3">
-          {!model && endpoints.data ? <Link className="btn wide" href="/build/studio">{t("Connect a model")}</Link> : null}
+          {!model && endpoints.data ? <Link className="btn wide" href="/build/agents?view=models">{t("Connect a model")}</Link> : null}
           {model ? (
             <Field label={t("Model")}>
               <Select value={model} onChange={setEndpoint} options={(endpoints.data?.endpoints ?? []).map((e) => ({ value: e.name, label: shortModel(e.model), hint: t("Up to {level}", { level: levelName(e.highest_level) }) }))} />

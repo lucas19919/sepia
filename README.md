@@ -49,7 +49,7 @@ SEPIA_SAMPLE=unseen docker compose up      # an order system with overdue invoic
 In Windows PowerShell that is `$env:SEPIA_SAMPLE="unseen"; docker compose up`. The example data only goes into a fresh
 install. If you've already started an empty one, `docker compose down -v` deletes it so you can start again.
 
-Then add an AI model in Build, Studio, hosted or on your own machine. Sepia needs one to turn your systems into a model of
+Then add an AI model in Build, Agents, Models, hosted or on your own machine. Sepia needs one to turn your systems into a model of
 your business, and to run the copilot and the agents.
 
 The first start downloads Sepia, for Intel, AMD and ARM machines, Apple's Macs included. To run your own changes to the

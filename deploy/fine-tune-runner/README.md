@@ -1,6 +1,6 @@
 # Sepia Fine-Tune Reference Runner
 
-Reference GPU runner implementing the Fine-Tune Studio runner contract (`POST /jobs`, `GET /jobs/{id}`, `GET /jobs/{id}/artifact`, `POST /serve`) for LoRA (SFT) and DPO training on private or rented EU GPU hardware.
+Reference GPU runner implementing Sepia's training server contract (`POST /jobs`, `GET /jobs/{id}`, `GET /jobs/{id}/artifact`, `POST /serve`) for LoRA (SFT) and DPO training on private or rented EU GPU hardware.
 
 ## Running locally in dry-run mode (no GPU)
 
@@ -20,4 +20,4 @@ docker run --gpus all -p 127.0.0.1:8090:8090 \
   sepia-fine-tune-runner
 ```
 
-Register `http://127.0.0.1:8090` (or its internal HTTPS URL) in **Build → Studio → Training → Add server**.
+Register `http://127.0.0.1:8090` (or its internal HTTPS URL) in **Build → Agents → Training → Add server**.

@@ -1,4 +1,4 @@
-// Studio's Models: where models come from, and which one does what, each a tile. A provider is connected once, with one
+// Agents' Models: where models come from, and which one does what, each a tile. A provider is connected once, with one
 // key; its sheet adds more of its models with the key it has, says what each may see, replaces the key and disconnects
 // it. This machine is among them, with the models Sepia runs itself. Under them is a tile for each job, with the model
 // that does it; its sheet picks another, and Agents' also picks one for a single agent.

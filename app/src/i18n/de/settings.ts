@@ -430,7 +430,7 @@ const settings: Record<string, string> = {
   "Drafting changes": "Änderungen entwerfen",
   "Reading PDFs": "PDFs lesen",
 
-  // Studio's Models: search, reranking and this machine.
+  // Agents' Models: search, reranking and this machine.
   Spend: "Kosten",
   Reranking: "Neu sortieren",
   Scans: "Scans",

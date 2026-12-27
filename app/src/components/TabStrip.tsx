@@ -30,7 +30,7 @@ const SPACE: Record<string, { label: string; Glyph: Icon }> = {
 };
 
 // Each section's name as the space's own column gives it.
-const BUILD: Record<string, string> = { data: k("Sources"), sources: k("Sources"), connect: k("Sources"), model: k("Ontology"), ontology: k("Ontology"), apps: k("Apps"), agents: k("Agents"), studio: k("Studio"), changes: k("Changes") };
+const BUILD: Record<string, string> = { data: k("Data"), sources: k("Data"), connect: k("Data"), tools: k("Data"), systems: k("Apps"), model: k("Ontology"), ontology: k("Ontology"), apps: k("Apps"), agents: k("Agents"), changes: k("Changes") };
 const DECISIONS: Record<string, string> = { signals: k("Signals"), decided: k("Decided"), work: k("Assigned to me") };
 
 type Face = { name: string; Glyph: Icon; /** The space it's in, when its name isn't the space's own. */ space?: string };

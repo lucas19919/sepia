@@ -1,4 +1,4 @@
-//! Turns text into vectors, with a model on this machine by default (`local`), or whichever endpoint AI Studio gives this
+//! Turns text into vectors, with a model on this machine by default (`local`), or whichever endpoint Build's Agents gives this
 //! job.
 
 use crate::held::{Held, IDLE};

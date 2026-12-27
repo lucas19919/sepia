@@ -1330,9 +1330,6 @@ a.ex-item:hover { background: var(--paper-2); text-decoration: none; }
 .x-tile .bento-on, .x-tile-quiet { position: static; margin-top: auto; padding-top: var(--s3); font-size: var(--t-small); }
 .x-accounts .h2 { margin: 0 0 var(--s3); }
 .x-filter { margin: 0 0 var(--s3); }
-.x-filter .connect-chips { margin-left: calc(-1 * var(--s1)); }
-.x-filter-end { display: flex; align-items: center; gap: var(--s2); margin-left: auto; }
-.x-filter-end .ui-search { width: 200px; }
 .x-tool { display: inline-flex; vertical-align: middle; align-items: center; gap: var(--s2); white-space: nowrap; }
 .x-tool svg { flex: none; color: var(--ink-3); }
 .x-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s4); }

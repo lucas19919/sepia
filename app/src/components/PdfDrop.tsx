@@ -480,7 +480,7 @@ function Blocked({ f, me, busy, onAgain }: { f: DroppedFile; me: Me; busy: boole
       <span className="glyph big">{f.why === "not_cleared" ? <IconLock className="icon" aria-hidden="true" /> : <IconFileUnknown className="icon" aria-hidden="true" />}</span>
       <h3 className="h3">{t("Not read")}</h3>
       <p className="small soft measure">{why}</p>
-      {f.state === "no_text" ? null : settings ? (me.may_manage ? <Link className="btn" href={pathFor("ai")}>{t("Choose a model in Studio")}</Link> : null) : <Button disabled={busy} onClick={onAgain}>{t("Try again")}</Button>}
+      {f.state === "no_text" ? null : settings ? (me.may_manage ? <Link className="btn" href={pathFor("ai")}>{t("Choose a model")}</Link> : null) : <Button disabled={busy} onClick={onAgain}>{t("Try again")}</Button>}
     </div>
   );
 }

@@ -1,9 +1,7 @@
-// Fine-tuning, in Build's Studio:
-// Lets managers freeze clearance-checked datasets, register training servers, start and sync LoRA/DPO jobs,
-// inspect registered fine-tuned models with their eval scores, promote with optional clearance-tiered routing,
-// and roll back in one click.
+// Training a model on the firm's own work, in Agents: datasets frozen from what was asked and answered, checked against
+// clearances, the servers that train, and their jobs. Then the fine-tuned models, each promoted to a job or taken back.
 
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import {
   IconArrowBackUp,
   IconCpu,
@@ -17,7 +15,7 @@ import {
 } from "@tabler/icons-react";
 import { studio, type StudioModel, type StudioOverview } from "../api";
 import { ago, levelName } from "../format";
-import { useLoad, useTry } from "../load";
+import { useTry } from "../load";
 import { t } from "../i18n";
 import {
   Button,
@@ -25,50 +23,31 @@ import {
   Dialog,
   Field,
   Section,
-  Segmented,
   Select,
   TextInput,
   useToast,
 } from "../ui";
 import { toggled } from "../values";
 
-export type StudioView = "datasets" | "training" | "models";
-
 const levelLabel = (l?: string | null): string => levelName(l) || t("Public");
 
-export function StudioPanel({
-  data,
-  reload,
-  onModelsChanged,
-  onSignedOut,
-  controlledView,
-  actionSignal,
-}: {
-  data?: StudioOverview;
-  reload?: () => void;
-  onModelsChanged?: () => void;
-  onSignedOut?: () => void;
-  controlledView?: StudioView;
-  actionSignal?: { kind: "freeze" | "server" | "train"; n: number };
-}) {
+/** Runs a change, says it's done, and reads what changed. */
+function usePerform(onChanged: () => void) {
   const toast = useToast();
-  const own = useLoad<StudioOverview>(
-    () => (data ? Promise.resolve(data) : studio.overview()),
-    [Boolean(data)],
-    onSignedOut,
-  );
-  const s = data ?? own.data;
-  const refresh = () => {
-    (reload ?? own.reload)();
-    onModelsChanged?.();
-  };
-
-  const [internalView, setInternalView] = useState<StudioView>("datasets");
-  const view = controlledView ?? internalView;
-  const setView = setInternalView;
   const { busy, problem, attempt } = useTry();
+  const perform = (call: () => Promise<unknown>, okText: string, onDone?: () => void) =>
+    attempt(async () => {
+      await call();
+      toast({ text: okText });
+      onDone?.();
+      onChanged();
+    });
+  return { busy, problem, perform };
+}
 
-  // Dialog states
+/** `starting` opens Start training, whose button is in the page's head. */
+export function TrainingPanel({ data: s, onChanged, starting: trainOpen, onStarting: setTrainOpen }: { data: StudioOverview; onChanged: () => void; starting: boolean; onStarting: (open: boolean) => void }) {
+  const { busy, problem, perform } = usePerform(onChanged);
   const [freezeOpen, setFreezeOpen] = useState(false);
   const [dsName, setDsName] = useState("");
   const [dsJob, setDsJob] = useState("all");
@@ -84,43 +63,13 @@ export function StudioPanel({
   const [srvComps, setSrvComps] = useState<string[]>([]);
   const [srvKey, setSrvKey] = useState("");
 
-  const [trainOpen, setTrainOpen] = useState(false);
   const [trainDataset, setTrainDataset] = useState("");
   const [trainServer, setTrainServer] = useState("");
   const [trainBase, setTrainBase] = useState("Qwen/Qwen2.5-7B-Instruct");
   const [trainMethod, setTrainMethod] = useState("lora");
 
-  const [promoteTarget, setPromoteTarget] = useState<StudioModel>();
-  const [promoteJob, setPromoteJob] = useState("copilot");
-  const [promoteTiered, setPromoteTiered] = useState(true);
-
-  const lastSignalRef = useRef(actionSignal?.n ?? 0);
-
-  useEffect(() => {
-    if (!actionSignal || actionSignal.n <= lastSignalRef.current) return;
-    lastSignalRef.current = actionSignal.n;
-    if (actionSignal.kind === "freeze") setFreezeOpen(true);
-    if (actionSignal.kind === "server") setServerOpen(true);
-    if (actionSignal.kind === "train") {
-      if (!trainDataset && s?.datasets[0]) setTrainDataset(String(s.datasets[0].id));
-      if (!trainServer && s?.runners[0]) setTrainServer(s.runners[0].name);
-      setTrainOpen(true);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [actionSignal?.kind, actionSignal?.n]);
-
-  if (!s) return null;
-
   const levels = s.levels ?? [];
   const compartments = s.compartments ?? [];
-
-  const perform = (call: () => Promise<unknown>, okText: string, onDone?: () => void) =>
-    attempt(async () => {
-      await call();
-      toast({ text: okText });
-      onDone?.();
-      refresh();
-    });
 
   const submitFreeze = (e: FormEvent) => {
     e.preventDefault();
@@ -182,30 +131,10 @@ export function StudioPanel({
     );
   };
 
-  const submitPromote = (e: FormEvent) => {
-    e.preventDefault();
-    if (!promoteTarget) return;
-    void perform(
-      () =>
-        studio.promoteModel(promoteTarget.id, {
-          job: promoteJob.trim() || "copilot",
-          tiered: promoteTiered,
-        }),
-      t("Promoted {name}.", { name: promoteTarget.name }),
-      () => setPromoteTarget(undefined),
-    );
-  };
-
-  const content = (
+  return (
     <>
-      {problem ? (
-        <p className="problem mb-3" role="alert">
-          {problem}
-        </p>
-      ) : null}
-
-      {view === "datasets" ? (
-        <div key="datasets" className="page-enter">
+      {problem ? <p className="problem mb-3" role="alert">{problem}</p> : null}
+      <Section title={t("Datasets")} className="setup-section" actions={<Button size="s" icon={<IconDatabaseExport size={14} aria-hidden="true" />} disabled={busy} onClick={() => setFreezeOpen(true)}>{t("Freeze dataset")}</Button>}>
           {s.datasets.length === 0 ? (
             <div className="card rows"><div className="row soft small">{t("No frozen datasets yet.")}</div></div>
           ) : (
@@ -227,13 +156,10 @@ export function StudioPanel({
               ))}
             </div>
           )}
-        </div>
-      ) : null}
-
-      {view === "training" ? (
-        <div key="training" className="page-enter">
+      </Section>
+      <Section title={t("Training servers")} className="setup-section" actions={<Button size="s" icon={<IconPlus size={14} aria-hidden="true" />} disabled={busy} onClick={() => setServerOpen(true)}>{t("Add server")}</Button>}>
           {s.runners.length > 0 ? (
-            <div className="card rows setup-rows mb-3">
+            <div className="card rows setup-rows">
               {s.runners.map((r) => (
                 <div key={r.name} className="row setup-row" data-studio-server={r.name}>
                   <IconServer size={16} aria-hidden="true" />
@@ -261,8 +187,9 @@ export function StudioPanel({
           ) : (
             <div className="card rows"><div className="row soft small">{t("No training servers connected yet.")}</div></div>
           )}
-
-          {s.jobs.length > 0 ? (
+      </Section>
+      {s.jobs.length ? (
+        <Section title={t("Jobs")} className="setup-section">
             <div className="card rows setup-rows">
               {s.jobs.map((j) => (
                 <div key={j.id} className="row setup-row" data-studio-job={j.id}>
@@ -290,73 +217,7 @@ export function StudioPanel({
                 </div>
               ))}
             </div>
-          ) : null}
-        </div>
-      ) : null}
-
-      {view === "models" ? (
-        <div key="models" className="page-enter">
-          {s.models.length === 0 ? (
-            <div className="card rows"><div className="row soft small">{t("No fine-tuned models registered yet.")}</div></div>
-          ) : (
-            <div className="card rows setup-rows">
-              {s.models.map((m) => {
-                const ev = m.eval;
-                const pct = ev ? Math.round(ev.pass_rate * 100) : null;
-                return (
-                  <div key={m.id} className="row setup-row" data-studio-model={m.id}>
-                    <IconSparkles size={16} aria-hidden="true" />
-                    <span className="grow row-title">
-                      {m.name}{" "}
-                      <span className="quiet t-s">
-                        · {m.base_model}
-                        {m.promoted_job ? ` · ${m.promoted_job}` : ""}
-                      </span>
-                    </span>
-                    <span className="tag">{levelLabel(m.trained_level)}</span>
-                    {ev ? (
-                      <span className={ev.ok ? "tag" : "tag decide"}>
-                        {t("Eval {pct}% ({passed}/{total})", { pct: String(pct), passed: ev.passed, total: ev.total })}
-                      </span>
-                    ) : (
-                      <span className="meta">{t("Not checked")}</span>
-                    )}
-                    <span className="meta">{m.state}</span>
-                    {m.state !== "live" ? (
-                      <Button
-                        variant="ghost"
-                        size="s"
-                        disabled={busy}
-                        aria-label={t("Promote {name}", { name: m.name })}
-                        onClick={() => {
-                          setPromoteTarget(m);
-                          setPromoteJob(m.promoted_job || "copilot");
-                        }}
-                      >
-                        <IconRocket size={14} aria-hidden="true" /> {t("Promote")}
-                      </Button>
-                    ) : (
-                      <Button
-                        variant="ghost"
-                        size="s"
-                        disabled={busy}
-                        aria-label={t("Roll back {name}", { name: m.name })}
-                        onClick={() =>
-                          void perform(
-                            () => studio.rollbackModel(m.id, { job: m.promoted_job || "copilot" }),
-                            t("Rolled back {name}.", { name: m.name }),
-                          )
-                        }
-                      >
-                        <IconArrowBackUp size={14} aria-hidden="true" /> {t("Roll back")}
-                      </Button>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </div>
+        </Section>
       ) : null}
 
       <Dialog open={freezeOpen} onOpenChange={setFreezeOpen} title={t("Freeze dataset")}>
@@ -491,7 +352,7 @@ export function StudioPanel({
         <form className="ui-form" onSubmit={submitTrain}>
           <Field label={t("Frozen dataset")}>
             <Select
-              value={trainDataset}
+              value={trainDataset || String(s.datasets[0]?.id ?? "")}
               onChange={setTrainDataset}
               options={s.datasets.map((d) => ({
                 value: String(d.id),
@@ -501,7 +362,7 @@ export function StudioPanel({
           </Field>
           <Field label={t("Training server")}>
             <Select
-              value={trainServer}
+              value={trainServer || (s.runners[0]?.name ?? "")}
               onChange={setTrainServer}
               options={s.runners.map((r) => ({
                 value: r.name,
@@ -531,6 +392,90 @@ export function StudioPanel({
           </div>
         </form>
       </Dialog>
+    </>
+  );
+}
+
+/** The models trained here, with how each did when it was checked. */
+export function FineTuned({ models, onChanged }: { models: StudioModel[]; onChanged: () => void }) {
+  const { busy, problem, perform } = usePerform(onChanged);
+  const [promoteTarget, setPromoteTarget] = useState<StudioModel>();
+  const [promoteJob, setPromoteJob] = useState("copilot");
+  const [promoteTiered, setPromoteTiered] = useState(true);
+
+  const submitPromote = (e: FormEvent) => {
+    e.preventDefault();
+    if (!promoteTarget) return;
+    void perform(
+      () =>
+        studio.promoteModel(promoteTarget.id, {
+          job: promoteJob.trim() || "copilot",
+          tiered: promoteTiered,
+        }),
+      t("Promoted {name}.", { name: promoteTarget.name }),
+      () => setPromoteTarget(undefined),
+    );
+  };
+
+  return (
+    <>
+      {problem ? <p className="problem mb-3" role="alert">{problem}</p> : null}
+      <div className="card rows setup-rows">
+              {models.map((m) => {
+                const ev = m.eval;
+                const pct = ev ? Math.round(ev.pass_rate * 100) : null;
+                return (
+                  <div key={m.id} className="row setup-row" data-studio-model={m.id}>
+                    <IconSparkles size={16} aria-hidden="true" />
+                    <span className="grow row-title">
+                      {m.name}{" "}
+                      <span className="quiet t-s">
+                        · {m.base_model}
+                        {m.promoted_job ? ` · ${m.promoted_job}` : ""}
+                      </span>
+                    </span>
+                    <span className="tag">{levelLabel(m.trained_level)}</span>
+                    {ev ? (
+                      <span className={ev.ok ? "tag" : "tag decide"}>
+                        {t("Eval {pct}% ({passed}/{total})", { pct: String(pct), passed: ev.passed, total: ev.total })}
+                      </span>
+                    ) : (
+                      <span className="meta">{t("Not checked")}</span>
+                    )}
+                    <span className="meta">{m.state}</span>
+                    {m.state !== "live" ? (
+                      <Button
+                        variant="ghost"
+                        size="s"
+                        disabled={busy}
+                        aria-label={t("Promote {name}", { name: m.name })}
+                        onClick={() => {
+                          setPromoteTarget(m);
+                          setPromoteJob(m.promoted_job || "copilot");
+                        }}
+                      >
+                        <IconRocket size={14} aria-hidden="true" /> {t("Promote")}
+                      </Button>
+                    ) : (
+                      <Button
+                        variant="ghost"
+                        size="s"
+                        disabled={busy}
+                        aria-label={t("Roll back {name}", { name: m.name })}
+                        onClick={() =>
+                          void perform(
+                            () => studio.rollbackModel(m.id, { job: m.promoted_job || "copilot" }),
+                            t("Rolled back {name}.", { name: m.name }),
+                          )
+                        }
+                      >
+                        <IconArrowBackUp size={14} aria-hidden="true" /> {t("Roll back")}
+                      </Button>
+                    )}
+                  </div>
+                );
+              })}
+      </div>
 
       <Dialog
         open={Boolean(promoteTarget)}
@@ -556,54 +501,5 @@ export function StudioPanel({
         </form>
       </Dialog>
     </>
-  );
-
-  if (controlledView) return content;
-
-  return (
-    <Section
-      title={t("Fine-tune studio")}
-      className="setup-section"
-      actions={
-        <div className="btn-row">
-          <Segmented
-            aria-label={t("Studio sections")}
-            value={view}
-            onChange={(v) => setView(v as StudioView)}
-            options={[
-              { value: "datasets", label: t("Datasets ({n})", { n: s.datasets.length }) },
-              { value: "training", label: t("Training ({n})", { n: s.jobs.length }) },
-              { value: "models", label: t("Models ({n})", { n: s.models.length }) },
-            ]}
-          />
-          {view === "datasets" ? (
-            <Button size="s" variant="primary" disabled={busy} onClick={() => setFreezeOpen(true)}>
-              <IconDatabaseExport size={14} aria-hidden="true" /> {t("Freeze dataset")}
-            </Button>
-          ) : null}
-          {view === "training" ? (
-            <>
-              <Button size="s" disabled={busy} onClick={() => setServerOpen(true)}>
-                <IconPlus size={14} aria-hidden="true" /> {t("Add server")}
-              </Button>
-              <Button
-                size="s"
-                variant="primary"
-                disabled={busy || s.datasets.length === 0 || s.runners.length === 0}
-                onClick={() => {
-                  if (!trainDataset && s.datasets[0]) setTrainDataset(String(s.datasets[0].id));
-                  if (!trainServer && s.runners[0]) setTrainServer(s.runners[0].name);
-                  setTrainOpen(true);
-                }}
-              >
-                <IconCpu size={14} aria-hidden="true" /> {t("Start training")}
-              </Button>
-            </>
-          ) : null}
-        </div>
-      }
-    >
-      {content}
-    </Section>
   );
 }

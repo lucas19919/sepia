@@ -5,12 +5,12 @@ import { IconArrowRight, IconCheck, IconCode, IconPlus, IconSparkles, IconX } fr
 import { manager, Refused, type Me } from "../api";
 import { appHref, appIcon, appsChanged, connectKind, type StoreApp } from "../apps";
 import { clearLoadCache, useLoad, useTry } from "../load";
-import { Link, navigate, replace, useSearch } from "../router";
+import { Link, navigate, useSearch } from "../router";
 import { label, typeLabel, andList } from "../format";
 import { openCopilot } from "../copilot";
 import { Button, Checkbox, EmptyState, SearchField, Select, TextInput, useSheetKeys } from "../ui";
 import { nextInPack, packApps, PACKS, type Pack } from "../packs";
-import { BuildShell, Restricted } from "../components/BuildTabs";
+import { BuildShell, Restricted, viewPath } from "../components/BuildTabs";
 import { CustomAppDialog } from "./AppEditing";
 import { t } from "../i18n";
 import { DockedSheet, DockFull } from "../components/Dock";
@@ -54,7 +54,6 @@ export function AppsPage({ me, onSignedOut, onMeChanged, tile }: { me: Me; onSig
   // kept in the address, so it stays behind a sheet opened from it and is there again when the sheet closes.
   const asked = useSearch().get("view");
   const which: "all" | "packs" | "installed" = asked === "packs" || asked === "installed" ? asked : tile?.startsWith("pack:") ? "packs" : "all";
-  const setWhich = (next: "all" | "packs" | "installed") => replace(`/build/apps${next === "all" ? "" : `?view=${next}`}`);
   const [query, setQuery] = useState("");
   // An app of the workspace's own being written: `true` for a new one, or the one being changed.
   const [writing, setWriting] = useState<StoreApp | true>();
@@ -72,7 +71,8 @@ export function AppsPage({ me, onSignedOut, onMeChanged, tile }: { me: Me; onSig
   return (
     <BuildShell
       at="apps"
-      title={t("Apps")}
+      view={which}
+      find={<SearchField value={query} onChange={setQuery} placeholder={t("Search")} label={t("Search apps")} />}
       loaded={Boolean(found || read.problem)}
       actions={
         found ? (
@@ -102,16 +102,6 @@ export function AppsPage({ me, onSignedOut, onMeChanged, tile }: { me: Me; onSig
     >
       {read.problem ? <p className="problem mb-4" role="alert">{read.problem}</p> : null}
       {found?.problem ? <p className="problem mb-4" role="alert">{found.problem}</p> : null}
-      <div className="connect-filter">
-        <SearchField value={query} onChange={setQuery} placeholder={t("Search")} label={t("Search apps")} />
-        <div className="connect-chips" role="group" aria-label={t("Which apps")}>
-          {([["all", t("All")], ["packs", t("Packs")], ["installed", t("Installed")]] as const).map(([id, text]) => (
-            <button key={id} type="button" className={`connect-chip${which === id ? " on" : ""}`} aria-pressed={which === id} onClick={() => setWhich(id)}>
-              {text}
-            </button>
-          ))}
-        </div>
-      </div>
       {which === "packs" ? (
         <div className="bento" aria-label={t("Packs")}>
           {!found ? null : packs.length ? (
@@ -180,7 +170,7 @@ export function AppsPage({ me, onSignedOut, onMeChanged, tile }: { me: Me; onSig
         )}
       </div>
       )}
-      {openPack ? <PackSheet key={openPack.id} pack={openPack} all={apps} onClose={() => navigate("/build/apps?view=packs")} /> : null}
+      {openPack ? <PackSheet key={openPack.id} pack={openPack} all={apps} onClose={() => navigate(viewPath("apps", "packs"))} /> : null}
       {open ? (
         <AppSheet key={open.app} app={open} all={apps} onChanged={read.reload} onMeChanged={onMeChanged} onClose={() => navigate("/build/apps")} onEdit={open.custom ? () => setWriting(open) : undefined} />
       ) : null}

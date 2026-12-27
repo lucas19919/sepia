@@ -100,7 +100,7 @@ export function DataList({ found, empty }: { found: Sources; empty?: ReactNode }
           <span className="meta">{`${formatNumber(f.records)} ${lower(f.records === 1 ? typeLabel(f.type) : typePlural(f.type))} · ${ago(f.at)}`}</span>
         </Link>
       ))}
-      {files.length > FILES ? <Link className="row data-row" href="/build/uploads"><span className="grow">{t("All uploads")}</span></Link> : null}
+      {files.length > FILES ? <Link className="row data-row" href="/build/data?view=uploads"><span className="grow">{t("All uploads")}</span></Link> : null}
     </>
   );
 }

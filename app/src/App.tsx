@@ -20,7 +20,8 @@ import { Home } from "./pages/Home";
 import { Explorer } from "./pages/Explorer";
 import { Decisions } from "./pages/Decisions";
 import { DecisionGroup } from "./pages/DecisionGroup";
-import { BuildFrame, type BuildTab } from "./components/BuildTabs";
+import { BuildFrame, viewOf, type BuildTab } from "./components/BuildTabs";
+import type { AgentModelsView } from "./pages/AgentModels";
 import { DecisionsFrame } from "./components/DecisionsFrame";
 import { ExploreFrame } from "./components/ExploreFrame";
 
@@ -45,7 +46,7 @@ const ExternalToolsPage = lazy(() => import("./pages/ExternalTools").then((m) =>
 const SystemsPage = lazy(() => import("./pages/Systems").then((m) => ({ default: m.SystemsPage })));
 const MailServerPage = lazy(() => import("./pages/MailServer").then((m) => ({ default: m.MailServerPage })));
 const SealPage = lazy(() => import("./pages/Seal").then((m) => ({ default: m.SealPage })));
-const StudioPage = lazy(() => import("./pages/Studio").then((m) => ({ default: m.StudioPage })));
+const AgentModels = lazy(() => import("./pages/AgentModels").then((m) => ({ default: m.AgentModels })));
 const AppsPage = lazy(() => import("./pages/Apps").then((m) => ({ default: m.AppsPage })));
 const AppPlace = lazy(() => import("./pages/AppPlace").then((m) => ({ default: m.AppPlace })));
 const Setup = lazy(() => import("./pages/Setup").then((m) => ({ default: m.Setup })));
@@ -80,6 +81,18 @@ function NotBuilt({ area }: { area: string }) {
 function DossierOrReport(props: { me: Me; onSignedOut: () => void; typeName: string; id: string }) {
   const search = useSearch();
   return search.has("report") ? <DossierReport {...props} /> : <Dossier {...props} />;
+}
+
+/** A page of Build with its views, each in the address: Data's sources, uploads and external tools, Apps' apps and
+ * systems, and Agents' agents and models. */
+function BuildPage({ at, ...props }: { at: "data" | "apps" | "agents"; me: Me; onSignedOut: () => void; onMeChanged: () => void }) {
+  const view = viewOf(at, useSearch().get("view"));
+  if (view === "uploads") return <UploadsPage {...props} />;
+  if (view === "tools") return <ExternalToolsPage {...props} />;
+  if (view === "systems") return <SystemsPage {...props} />;
+  if (at === "data") return <SourcesPage {...props} />;
+  if (at === "apps") return <AppsPage {...props} />;
+  return view === "agents" ? <AgentList {...props} /> : <AgentModels {...props} view={view as AgentModelsView} />;
 }
 
 // Each screen lives in one of the four spaces, and its address starts with the space's name.
@@ -129,37 +142,32 @@ function Screen({ path, me, onSignedOut, onSignOut, onMeChanged }: { path: strin
       if (parts[1] === "agents") {
         at = "agents";
         if (parts[2] === "new") content = <NewAgent {...props} />;
-        else content = parts[2] ? <AgentPage {...props} id={parts[2]} /> : <AgentList {...props} />;
+        else content = parts[2] ? <AgentPage {...props} id={parts[2]} /> : <BuildPage at="agents" {...props} onMeChanged={onMeChanged} />;
       } else if (parts[1] === "apps") {
         at = "apps";
-        content = <AppsPage {...props} tile={parts[2]} onMeChanged={onMeChanged} />;
-      } else if (parts[1] === "studio") {
-        at = "studio";
-        content = <StudioPage {...props} />;
+        content = parts[2] ? <AppsPage {...props} tile={parts[2]} onMeChanged={onMeChanged} /> : <BuildPage at="apps" {...props} onMeChanged={onMeChanged} />;
       } else if (parts[1] === "systems" && parts[2] === "mail") {
         // The mail server Sepia runs, its setup and its health.
-        at = "systems";
+        at = "apps";
         content = (
           <div className="page">
             <MailServerPage {...props} />
           </div>
         );
       } else if (parts[1] === "systems") {
-        // The systems Sepia runs beside itself, each a tile, with storage's and backups' sheets over the tiles.
-        at = "systems";
+        // Storage's or backups' sheet, over Apps' systems.
+        at = "apps";
         content = <SystemsPage {...props} sheet={parts[2]} />;
       } else if (parts[1] === "data" && parts[2] === "quarantine" && parts[3]) {
         at = "data";
         content = <QuarantinePage {...props} typeName={parts[3]} />;
-      } else if (parts[1] === "uploads") {
-        at = "uploads";
-        content = <UploadsPage {...props} />;
       } else if (parts[1] === "connect") {
         // Connect is Sources' own board, and a system's sheet opens beside it.
         at = "data";
         content = <SourcesPage {...props} tile={parts[2] ? decodeURIComponent(parts[2]) : undefined} />;
       } else if (parts[1] === "tools") {
-        at = "tools";
+        // An external tool's sheet, over Data's list of them.
+        at = "data";
         content = <ExternalToolsPage {...props} sheet={parts[2]} id={parts[3] ? decodeURIComponent(parts[3]) : undefined} />;
       } else if (parts[1] === "changes" && parts[2] === "new") {
         at = "data";
@@ -182,13 +190,12 @@ function Screen({ path, me, onSignedOut, onSignOut, onMeChanged }: { path: strin
       } else {
         // Sources, at /build/data, and Build itself, with its older address /build/sources.
         at = "data";
-        content = <SourcesPage {...props} />;
+        content = <BuildPage at="data" {...props} onMeChanged={onMeChanged} />;
       }
-      // The store's sheet opens over its board, and a system's beside Sources, so opening one doesn't load the page again.
-      // Ontology's views are one page.
-      const sources = !parts[1] || parts[1] === "sources" || parts[1] === "connect" || (parts[1] === "data" && parts[2] !== "quarantine") || (parts[1] === "changes" && parts[2] === "new");
+      // A page's views and the sheets over them are one page, so going between them doesn't draw the frame again.
+      const sources = !parts[1] || parts[1] === "sources" || parts[1] === "connect" || (parts[1] === "data" && parts[2] !== "quarantine") || (parts[1] === "changes" && parts[2] === "new") || parts[1] === "tools";
       const ontology = parts[1] === "changes" && !parts[2];
-      const routeKey = sources ? "data" : ontology ? "model" : parts[1] === "apps" || parts[1] === "tools" || (parts[1] === "systems" && parts[2] !== "mail") ? parts[1] : parts.slice(1).join("/");
+      const routeKey = sources ? "data" : ontology ? "model" : parts[1] === "apps" || (parts[1] === "systems" && parts[2] !== "mail") ? "apps" : parts.slice(1).join("/");
       return (
         <BuildFrame at={at} routeKey={routeKey}>
           <Suspense fallback={<Loading />}>{content}</Suspense>

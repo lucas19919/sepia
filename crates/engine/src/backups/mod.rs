@@ -206,7 +206,7 @@ pub fn refused_in(client: &mut postgres::Client, source: &str, dest: &Dest, prod
         Problem::new(
             "private_not_pinned",
             format!("This destination can't be used: {why}."),
-            format!("Pin {host}:{port} for {source} in Build's Sources, signed in, or use an address on the internet."),
+            format!("Pin {host}:{port} for {source} in Build's Data, signed in, or use an address on the internet."),
         )
     })
 }
@@ -317,7 +317,7 @@ pub fn destinations(engine: &mut Engine<'_>, actor: &Actor, body: &Value) -> Val
 /// The storage on this server as a destination: a bucket of its own in Garage, through the Provisioner.
 fn here(engine: &mut Engine<'_>, actor: &Actor) -> Value {
     if managed::running_for(&mut engine.client, "blob_store").is_none() && managed::resource(&mut engine.client, "garage", "backups").is_none() {
-        return no("storage_off", "Storage on this server is off.", "Turn it on in Build's Systems first.");
+        return no("storage_off", "Storage on this server is off.", "Turn it on in Build's Apps, under Systems, first.");
     }
     let made = managed::turn_on(engine, actor, "garage", &json!({ "name": "backups", "capability": "backup_store" }));
     keep_here(engine, actor, made)

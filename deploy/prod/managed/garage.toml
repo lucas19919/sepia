@@ -1,4 +1,4 @@
-# Garage, the file storage Sepia turns on in Build's Sources (crates/engine/src/managed/garage.rs). One node, holding one
+# Garage, the file storage Sepia turns on in Build's Apps, under Systems (crates/engine/src/managed/garage.rs). One node, holding one
 # copy of everything, on Sepia's own server. Sepia makes its admin token and RPC secret and writes them to
 # /etc/garage-keys; this file holds no secret.
 metadata_dir = "/var/lib/garage/meta"

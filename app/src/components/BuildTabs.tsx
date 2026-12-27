@@ -1,28 +1,49 @@
-// Shared flush-left vertical sidebar for Build (matching Settings' exact `.subnav-shell` layout and tokens), one flat
-// list in the order data flows: Sources, Uploads, Systems, Ontology, Apps, Agents, Studio, External tools. Changes to the model are
-// on Ontology, which counts what waits on them.
+// Build's frame: its column of four, Data, Ontology, Apps and Agents, in the order data flows, and under each page's
+// title its views as one row of pills. Changes to the model are on Ontology, which counts what waits on them.
 
 import { createContext, useContext, useEffect, type ReactNode } from "react";
-import { IconApps, IconCube, IconDatabase, IconFlask, IconPlugConnected, IconRobot, IconServer2, IconUpload } from "@tabler/icons-react";
+import { IconApps, IconCube, IconDatabase, IconRobot } from "@tabler/icons-react";
 import { Refused, tool } from "../api";
 import { useLoad } from "../load";
-import { Link } from "../router";
-import { PageHead } from "../ui";
+import { Link, navigate } from "../router";
+import { PageHead, Segmented } from "../ui";
 import { k, t } from "../i18n";
 import { Column, useColumnFolded } from "./ColumnFold";
 
-export type BuildTab = "data" | "uploads" | "systems" | "ontology" | "apps" | "agents" | "studio" | "tools";
+export type BuildTab = "data" | "ontology" | "apps" | "agents";
 
-const BUILD_TITLE: Record<BuildTab, string> = {
-  data: k("Sources"),
-  uploads: k("Uploads"),
-  systems: k("Systems"),
-  ontology: k("Ontology"),
-  apps: k("Apps"),
-  agents: k("Agents"),
-  studio: k("Studio"),
-  tools: k("External tools"),
-};
+const BUILD_TITLE: Record<BuildTab, string> = { data: k("Data"), ontology: k("Ontology"), apps: k("Apps"), agents: k("Agents") };
+
+/** Each page's views, the first being the page itself. Those with `manages` are for whoever manages the model. */
+const VIEWS = {
+  data: [
+    { id: "sources", name: k("Sources") },
+    { id: "uploads", name: k("Uploads") },
+    { id: "tools", name: k("External tools") },
+  ],
+  apps: [
+    { id: "all", name: k("All") },
+    { id: "packs", name: k("Packs") },
+    { id: "installed", name: k("Installed") },
+    { id: "systems", name: k("Systems") },
+  ],
+  agents: [
+    { id: "agents", name: k("Agents") },
+    { id: "models", name: k("Models"), manages: true },
+    { id: "training", name: k("Training"), manages: true },
+    { id: "evals", name: k("Evaluations"), manages: true },
+  ],
+} satisfies Record<string, { id: string; name: string; manages?: boolean }[]>;
+
+/** Where one of a page's views is. */
+export function viewPath(at: keyof typeof VIEWS, view: string): string {
+  return `/build/${at}${view === VIEWS[at][0].id ? "" : `?view=${view}`}`;
+}
+
+/** The view an address asks for, or the page's first. */
+export function viewOf(at: keyof typeof VIEWS, asked: string | null): string {
+  return VIEWS[at].some((v) => v.id === asked) ? asked! : VIEWS[at][0].id;
+}
 
 /** What waits on Ontology's Changes: changes in progress and open gaps in the model. */
 function useWaiting(): number {
@@ -72,14 +93,10 @@ function BuildNav({ at }: { at: BuildTab }) {
   );
   return (
     <Column title={t("Build")}>
-      {item("/build/data", "data", t("Sources"), <IconPlugConnected size={16} aria-hidden="true" />)}
-      {item("/build/uploads", "uploads", t("Uploads"), <IconUpload size={16} aria-hidden="true" />)}
-      {item("/build/systems", "systems", t("Systems"), <IconServer2 size={16} aria-hidden="true" />)}
+      {item("/build/data", "data", t("Data"), <IconDatabase size={16} aria-hidden="true" />)}
       {item("/build/model", "ontology", t("Ontology"), <IconCube size={16} aria-hidden="true" />, waiting)}
       {item("/build/apps", "apps", t("Apps"), <IconApps size={16} aria-hidden="true" />)}
       {item("/build/agents", "agents", t("Agents"), <IconRobot size={16} aria-hidden="true" />)}
-      {item("/build/studio", "studio", t("Studio"), <IconFlask size={16} aria-hidden="true" />)}
-      {item("/build/tools", "tools", t("External tools"), <IconDatabase size={16} aria-hidden="true" />)}
     </Column>
   );
 }
@@ -103,9 +120,13 @@ export function BuildFrame({ at, routeKey, children }: { at: BuildTab; routeKey:
   );
 }
 
-/** Unified flush-left sidebar shell for every Build view, matching Settings to the pixel. */
+/** Every page of Build: its title, its views as pills, with what searches or filters the view at the row's end, and its
+ * content. `manages` says whether this person manages the model, for the views only such a person may open. */
 export function BuildShell({
   at,
+  view,
+  find,
+  manages = true,
   title,
   eyebrow,
   meaning,
@@ -114,6 +135,9 @@ export function BuildShell({
   children,
 }: {
   at: BuildTab;
+  view?: string;
+  find?: ReactNode;
+  manages?: boolean;
   title?: ReactNode;
   eyebrow?: ReactNode;
   meaning?: ReactNode;
@@ -121,11 +145,18 @@ export function BuildShell({
   loaded?: boolean;
   children: ReactNode;
 }) {
+  const views = view && at !== "ontology" ? VIEWS[at].filter((v) => manages || !("manages" in v)) : [];
   const inFrame = useContext(BuildFrameContext);
   const folded = useColumnFolded();
   const page = (
     <div className="page" data-loaded={loaded ? true : undefined}>
       <PageHead eyebrow={eyebrow} title={title ?? t(BUILD_TITLE[at])} meaning={meaning} actions={actions} />
+      {views.length > 1 || find ? (
+        <div className="connect-filter">
+          {views.length > 1 ? <Segmented views aria-label={t("Show")} value={view!} onChange={(v) => navigate(viewPath(at as keyof typeof VIEWS, v))} options={views.map((v) => ({ value: v.id, label: t(v.name) }))} /> : null}
+          {find ? <div className="connect-find">{find}</div> : null}
+        </div>
+      ) : null}
       {children}
     </div>
   );

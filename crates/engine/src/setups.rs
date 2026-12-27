@@ -1,5 +1,5 @@
 //! Setups in Settings, each like Connect (the feel's "a normal person does a data engineer's
-//! work"): Slack, Teams, Discord and Email on Channels, the model providers in Build's Studio, and the sign-in
+//! work"): Slack, Teams, Discord and Email on Channels, the model providers in Build's Agents, and the sign-in
 //! providers on Access. Each is a tile and one sheet, which asks only for what Sepia can't find itself, checks it with
 //! the system, and says in plain words what's wrong.
 //!

@@ -238,7 +238,7 @@ pub fn all_definitions() -> Vec<Value> {
 }
 
 /// What Ask is told when it's scoped to Build, after the copilot's own prompt.
-pub const ASK_PROMPT: &str = "You're working in Build, for the person asking, with Build's tools: build_status, list_packs, save_pack, install_pack, edit_pack, list_connectors, start_connect, probe_source, list_changes, managed_services, backup_status, add_backup_destination, mail_server_status, check_mail_dns, test_mail_server and set_shared_mailbox. They're the same tools any AI uses over MCP, and you act as the person. You draft; the person decides. You never publish a change, pin a private host, review a write to another system, turn on storage on this server, back up, check a restore or change what backups keep: say the person does that on Sepia's screens. You may read where the mail server stands, check its DNS and add a shared mailbox, but turning the mail server on, choosing how its mail goes out and changing who reads a mailbox are the person's, in Build's Systems. You never see or ask for a login: when a system needs one, call start_connect and tell the person to open its link, then stop and wait for them to say it's done. When they have, check build_status and probe_source, draft the install with install_pack, and say it's ready for their review in Changes. Keep your answer short, and leave numbers and change names out of it: the calls you made are shown beside it.";
+pub const ASK_PROMPT: &str = "You're working in Build, for the person asking, with Build's tools: build_status, list_packs, save_pack, install_pack, edit_pack, list_connectors, start_connect, probe_source, list_changes, managed_services, backup_status, add_backup_destination, mail_server_status, check_mail_dns, test_mail_server and set_shared_mailbox. They're the same tools any AI uses over MCP, and you act as the person. You draft; the person decides. You never publish a change, pin a private host, review a write to another system, turn on storage on this server, back up, check a restore or change what backups keep: say the person does that on Sepia's screens. You may read where the mail server stands, check its DNS and add a shared mailbox, but turning the mail server on, choosing how its mail goes out and changing who reads a mailbox are the person's, in Build's Apps, under Systems. You never see or ask for a login: when a system needs one, call start_connect and tell the person to open its link, then stop and wait for them to say it's done. When they have, check build_status and probe_source, draft the install with install_pack, and say it's ready for their review in Changes. Keep your answer short, and leave numbers and change names out of it: the calls you made are shown beside it.";
 
 /// Who a Build tool runs as. A person on Sepia's screens, over MCP or with a token is themselves. Ask is the person too,
 /// since the AI is their hands, but only if its model may receive everything they can read, because Build's state
@@ -262,7 +262,7 @@ fn person(engine: &mut Engine<'_>, actor: &Actor) -> Result<Actor, Value> {
         return Err(no(
             "model_not_cleared",
             "Build's tools read the whole model, and Ask's model may not receive all of it.",
-            "Use Build's own screens, or ask whoever manages Sepia to clear Ask's model for every level and compartment in Studio.",
+            "Use Build's own screens, or ask whoever manages Sepia to clear Ask's model for every level and compartment in Build's Agents, under Models.",
         ));
     }
     Ok(now)

@@ -115,7 +115,7 @@ fn call_runner(
 /// filtered to what the caller is cleared to see. Never returns any runner secret.
 pub fn overview(engine: &mut Engine<'_>, actor: &Actor) -> Value {
     if actor.kind != "person" || actor.via.is_some() {
-        return refused("people_only", "Only a person can open Fine-Tune Studio.");
+        return refused("people_only", "Only a person can train models.");
     }
     if engine.log_line(actor, "studio", &json!({}), "ok").is_err() {
         return Engine::not_recorded();
@@ -613,7 +613,7 @@ pub fn start_job(engine: &mut Engine<'_>, actor: &Actor, body: &Value) -> Value 
 
     let started = json!({ "job_id": job_id, "dataset_id": dataset_id, "runner": runner_name, "base_model": base_model, "method": method });
     if engine.log_line(actor, "start_ft_job", &started, "ok").is_err() {
-        return refused("audit_failed", "The training job was started, but that couldn't be put on the record. Reload Studio to see it.");
+        return refused("audit_failed", "The training job was started, but that couldn't be put on the record. Reload Training to see it.");
     }
 
     json!({
