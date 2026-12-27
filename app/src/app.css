@@ -394,10 +394,7 @@ p:last-child { margin-bottom: 0; }
 .decision-note { margin: var(--s2) 0 0; }
 .decision-arrow { margin: 0 var(--s2); color: var(--ink-3); }
 .decision-reason { max-width: 68ch; line-height: 1.6; }
-.decision-sent { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--s1) var(--s3); margin: var(--s2) 0 0; font-size: var(--t-small); }
-.decision-sent > div { display: contents; }
-.decision-sent dt { color: var(--ink-3); }
-.decision-sent dd, .pg-head .h3 { margin: 0; }
+.pg-head .h3 { margin: 0; }
 .decision-why { margin-top: var(--s4); max-width: 68ch; }
 .decision-why .btn-row { margin-top: var(--s2); }
 

@@ -193,19 +193,15 @@ function WhatChanges({ d, type, me }: { d: DecisionRead; type?: TypeInfo; me: Me
         {p?.sends.map((s) => (
           <Fragment key={`${s.system}.${s.operation}`}>
             <dt>{t("Sends")}</dt>
-            <dd data-sends={s.system}>
-              {t("{what}, to {whom}", { what: label(s.operation), whom: lower(label(s.system)) })}
-              <dl className="decision-sent">
-                {s.with.map((w) => (
-                  <div key={w.name}>
-                    <dt>{label(w.name)}</dt>
-                    <dd>
-                      <After value={w.value} />
-                    </dd>
-                  </div>
-                ))}
-              </dl>
-            </dd>
+            <dd data-sends={s.system}>{t("{what}, to {whom}", { what: label(s.operation), whom: lower(label(s.system)) })}</dd>
+            {s.with.map((w) => (
+              <Fragment key={w.name}>
+                <dt>{label(w.name)}</dt>
+                <dd>
+                  <After value={w.value} />
+                </dd>
+              </Fragment>
+            ))}
           </Fragment>
         ))}
         <Matters d={d} type={type} me={me} />
