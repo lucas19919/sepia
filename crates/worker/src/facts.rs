@@ -115,39 +115,51 @@ fn passages(txn: &mut Transaction<'_>, document: &str) -> Result<Vec<Passage>, p
         .collect())
 }
 
-/// Reads one document on this machine, and keeps what it says in place of what it said before.
+/// Reads one document on this machine, and keeps what it says in place of what it said before. What it still says stays as
+/// it was, so a decision somebody has open is still there after the document is read again.
 fn read_one(client: &mut Client, compiled: &Compiled, not_about: &[String], document: &str) -> Result<(), postgres::Error> {
     let mut txn = client.transaction()?;
     let ours: bool = txn.query_one("SELECT EXISTS (SELECT 1 FROM sepia.frozen_records WHERE document_id = $1)", &[&document])?.get(0);
     let on = if ours { Vec::new() } else { subjects(&mut txn, compiled, not_about, document)? };
     let pieces = if on.is_empty() { Vec::new() } else { passages(&mut txn, document)? };
-    txn.execute("DELETE FROM sepia.facts WHERE document_id = $1 AND state = 'found' AND read_by = 'sepia'", &[&document])?;
     // What a model read about a record it isn't on any more goes too.
     let (types, ids): (Vec<&str>, Vec<&str>) = on.iter().map(|s| (s.ty.as_str(), s.id.as_str())).unzip();
     txn.execute("DELETE FROM sepia.facts WHERE document_id = $1 AND state = 'found' AND (object_type, object_id) NOT IN (SELECT * FROM unnest($2::text[], $3::text[]))", &[&document, &types, &ids])?;
-    if !pieces.is_empty() {
-        let says = facts::read(&compiled.ontology, &on, &pieces);
-        keep(&mut txn, document, &pieces, &says, None)?;
-    }
+    let says = if pieces.is_empty() { Says::default() } else { facts::read(&compiled.ontology, &on, &pieces) };
+    let still = keep(&mut txn, document, &pieces, &says, None)?;
+    txn.execute("DELETE FROM sepia.facts WHERE document_id = $1 AND state = 'found' AND read_by = 'sepia' AND id <> ALL($2)", &[&document, &still])?;
     txn.execute("UPDATE sepia.documents SET facts_at = now() WHERE id = $1", &[&document])?;
     txn.commit()
 }
 
-/// Keeps what a document says. What a person decided about the same value stays decided.
-fn keep(txn: &mut Transaction<'_>, document: &str, pieces: &[Passage], says: &Says, model: Option<&str>) -> Result<(), postgres::Error> {
+/// Keeps what a document says, and gives the rows it's in. What a person decided about the same value stays decided.
+fn keep(txn: &mut Transaction<'_>, document: &str, pieces: &[Passage], says: &Says, model: Option<&str>) -> Result<Vec<i64>, postgres::Error> {
+    let by = model.unwrap_or("sepia");
+    let mut kept: Vec<i64> = Vec::new();
     for f in &says.facts {
         let at = passage_at(pieces, f.at);
         let (chunk, start, end) = at.map_or((None, None, None), |(c, s, e)| (Some(c), Some(s as i32), Some(e as i32)));
-        txn.execute(
-            "INSERT INTO sepia.facts (document_id, object_type, object_id, property, label, value, said, chunk_index, quote_start, quote_end, page, read_by, confidence, valid_from, valid_to, said_on)
-             SELECT $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14::text::date, $15::text::date, $16::text::date
-             WHERE NOT EXISTS (SELECT 1 FROM sepia.facts f WHERE f.document_id = $1 AND f.object_type = $2 AND f.object_id = $3 AND f.property = $4 AND (f.state = 'rejected' OR (f.state <> 'found' AND f.value = $6)))",
-            &[
-                &document, &f.ty, &f.id, &f.property, &clean(&f.label), &f.value, &clean(&f.said), &chunk, &start, &end, &f.at.page, &model.unwrap_or("sepia"), &f.sure.map(|s| s as f32), &says.from, &says.to, &says.on,
-            ],
+        let (label, said, sure) = (clean(&f.label), clean(&f.said), f.sure.map(|s| s as f32));
+        // The same value as before is the same row, though it may stand somewhere else in the text now.
+        let again = txn.query_opt(
+            "UPDATE sepia.facts SET said = $8, chunk_index = $9, quote_start = $10, quote_end = $11, page = $12, confidence = $13, valid_from = $14::text::date, valid_to = $15::text::date, said_on = $16::text::date
+             WHERE id = (SELECT id FROM sepia.facts WHERE document_id = $1 AND object_type = $2 AND object_id = $3 AND property IS NOT DISTINCT FROM $4 AND label = $5 AND value = $6 AND state = 'found' AND read_by = $7 AND id <> ALL($17) ORDER BY id LIMIT 1)
+             RETURNING id",
+            &[&document, &f.ty, &f.id, &f.property, &label, &f.value, &by, &said, &chunk, &start, &end, &f.at.page, &sure, &says.from, &says.to, &says.on, &kept],
         )?;
+        let row = match again {
+            Some(row) => Some(row),
+            None => txn.query_opt(
+                "INSERT INTO sepia.facts (document_id, object_type, object_id, property, label, value, said, chunk_index, quote_start, quote_end, page, read_by, confidence, valid_from, valid_to, said_on)
+                 SELECT $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14::text::date, $15::text::date, $16::text::date
+                 WHERE NOT EXISTS (SELECT 1 FROM sepia.facts f WHERE f.document_id = $1 AND f.object_type = $2 AND f.object_id = $3 AND f.property = $4 AND (f.state = 'rejected' OR (f.state <> 'found' AND f.value = $6)))
+                 RETURNING id",
+                &[&document, &f.ty, &f.id, &f.property, &label, &f.value, &said, &chunk, &start, &end, &f.at.page, &by, &sure, &says.from, &says.to, &says.on],
+            )?,
+        };
+        kept.extend(row.map(|r| r.get::<_, i64>(0)));
     }
-    Ok(())
+    Ok(kept)
 }
 
 /// Postgres can't keep a NUL in its text.
