@@ -117,10 +117,11 @@ pub fn keep_reading(args: &Args, compiled: &Compiled, over: &AtomicBool) {
                 ask_from = Instant::now() + pause.unwrap_or_default();
             }
             crate::mentions::look(client, compiled, &over)?;
+            more |= crate::facts::look(client, compiled, &over)?.1;
             Ok(if more { Duration::ZERO } else { LOOK_AGAIN })
         })();
         let wait = round.unwrap_or_else(|e| {
-            eprintln!("sepia: files couldn't be read, or looked through for the records they name: {e}");
+            eprintln!("sepia: files couldn't be read, or looked through for the records they name and what they say: {e}");
             store = None;
             STORE_AGAIN
         });
@@ -135,6 +136,7 @@ pub fn keep_reading(args: &Args, compiled: &Compiled, over: &AtomicBool) {
 pub fn read_once(client: &mut Client, compiled: &Compiled, connectors: &Connectors) -> Result<Vec<Value>, postgres::Error> {
     let read = read_due(client, compiled, connectors, &|| false, MOST_ONCE)?.0;
     crate::mentions::look(client, compiled, &|| false)?;
+    while crate::facts::look(client, compiled, &|| false)?.1 {}
     Ok(read)
 }
 

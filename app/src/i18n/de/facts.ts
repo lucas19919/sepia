@@ -1,0 +1,42 @@
+// German for what a document says about a record: the two values in Decisions, a document's new values, what it says on
+// its own page, and the documents that mention a record.
+
+const facts: Record<string, string> = {
+  "Document differs": "Dokument weicht ab",
+  "New from a document": "Neu aus einem Dokument",
+  "new value": "neuer Wert",
+  "new values": "neue Werte",
+  "{a} or {b}": "{a} oder {b}",
+  "Use {value}": "{value} übernehmen",
+  "Use document value": "Dokumentwert übernehmen",
+  "Keep {value}": "{value} behalten",
+  "Keep current value": "Aktuellen Wert behalten",
+  "Not about {name}": "Nicht zu {name}",
+  "Not about this record": "Nicht zu diesem Datensatz",
+  "Decided by {name}": "Entschieden von {name}",
+  "Waiting for someone else to approve.": "Wartet auf die Genehmigung einer anderen Person.",
+  "Also updates {systems}.": "Aktualisiert auch {systems}.",
+  "Visible to everyone who can read this record.": "Sichtbar für alle mit Lesezugriff auf diesen Datensatz.",
+  "Change it in {system}; this clears on the next sync.": "In {system} ändern; verschwindet beim nächsten Sync.",
+  "Open document": "Dokument öffnen",
+  "Add {count}": "{count} übernehmen",
+  "Leave them out": "Weglassen",
+  "Left out": "Weggelassen",
+  "Kept the record's": "Bisheriger Wert behalten",
+  "{document} says {value}": "{document} sagt {value}",
+  "Differs in {document}": "Weicht in {document} ab",
+  "New in {document}": "Neu in {document}",
+  Accepted: "Übernommen",
+  Same: "Gleich",
+  "Not yet in force": "Noch nicht gültig",
+  "No longer in force": "Nicht mehr gültig",
+  "What it says": "Was darin steht",
+  "Mentioned in": "Erwähnt in",
+  "Not them": "Nicht gemeint",
+  "Also called": "Auch genannt",
+  "another name it's known by": "ein anderer Name dafür",
+  "Also {names}": "Auch {names}",
+  "since {date}": "seit {date}",
+};
+
+export default facts;

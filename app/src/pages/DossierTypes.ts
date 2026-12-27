@@ -24,7 +24,11 @@ export type SemanticValue = {
   erased?: boolean;
   /** The passage it was read from in a document, or a value read there waiting to be confirmed. */
   read_from?: ReadFrom;
+  /** What a document says it is, when the record has something else or nothing. `waits` when it's in the reader's Decisions. */
+  document_says?: { id: number; value: unknown; stands: "differs" | "new"; waits: boolean; page?: number | null; document: { id: string; title: unknown; kind?: string | null } };
 };
+
+export type OtherName = { name: unknown; by: string; at: string };
 
 export type SemanticLink = {
   part: string;
@@ -35,7 +39,8 @@ export type SemanticLink = {
   meaning: string;
   /** How many of its records the reader can read. Records they can't aren't counted. */
   count: number;
-  first: { object: string; title: unknown }[];
+  /** Its first records, each with the system its link came from, and since when unless it was there from the start. */
+  first: { object: string; title: unknown; from?: { since: string | null; source: string | null } }[];
   /** In a past read: whether it's rebuilt as it stood then, or the history doesn't hold it and it's today's. */
   shows?: "then" | "today";
 };
@@ -120,6 +125,8 @@ export type SemanticObject = {
     merges?: { object: string; by?: string | null; at?: string | null; can_undo?: boolean }[];
     /** The records of other types a person confirmed this one is the same as, with who, when and why. */
     confirmed_matches?: { match: number; from: string; to: string; by?: string | null; at?: string | null; why?: unknown }[];
+    /** What else it's called, as people said on it. */
+    other_names?: OtherName[];
     /** When an erasure under the GDPR blanked its personal values, and whether its title was one. */
     erased?: { at: string; title: boolean };
   };

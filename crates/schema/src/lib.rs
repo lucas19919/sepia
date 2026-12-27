@@ -451,6 +451,11 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "scans",
         sql: include_str!("../migrations/0072_scans.sql"),
     },
+    Migration {
+        number: 73,
+        name: "facts",
+        sql: include_str!("../migrations/0073_facts.sql"),
+    },
 ];
 
 /// Two processes starting at once take this lock before migrating, so only one of them runs each migration.

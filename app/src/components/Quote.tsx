@@ -187,7 +187,7 @@ function Extract({ name, kind, unit, now, read, run, onDecided }: { name: string
 type Chunk = { part: string; chunk_index: number; page: number; text: unknown };
 
 /** A chunk's words, with the quoted span marked when it's the quoted chunk. Offsets count characters, not code units. */
-function Words({ chunk, passage }: { chunk: Chunk; passage: Passage }) {
+export function Words({ chunk, passage }: { chunk: Chunk; passage: Passage }) {
   const words = plain(chunk.text);
   if (chunk.chunk_index !== passage.chunk || passage.start === undefined || passage.end === undefined) return <p data-said>{words}</p>;
   const chars = Array.from(words);

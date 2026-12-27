@@ -827,6 +827,10 @@ together with the name of its document and section. So a question about one of t
 The worker also looks through each document for the records it names, by number, email address or name, and shows it
 beside them in Explore. After an update it goes through the documents already there, 200 at a time.
 
+It then compares what a document says with what the record holds. If a contract says 21 days and billing says 30, that's in
+Decisions, with the page beside it, for someone who may read both. Labels and plain sentences are read on this machine. For
+the rest, set a model for documents in Build → Studio.
+
 A document kept by an earlier version is searched the same way, but stays cut as it was until its file is read again.
 
 When Ask, an agent or a tool searches, a second model then reads the first 10 passages against the question and puts the
