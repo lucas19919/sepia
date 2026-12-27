@@ -62,6 +62,8 @@ fn traces(w: &World, types: &[&str]) -> Vec<(String, i64)> {
         ("tasks", "SELECT (SELECT count(*) FROM sepia.work_items WHERE concat(title, evidence) ILIKE '%Becker%') + (SELECT count(*) FROM sepia.work_events WHERE text ILIKE '%Becker%')"),
         ("why runs were asked for", "SELECT count(*) FROM sepia.runs WHERE concat(reason, message, settle_note, evidence, result, undo_params) ILIKE '%Becker%'"),
         ("mail to the firm's people", "SELECT count(*) FROM sepia.mail_messages WHERE concat(subject, body) ILIKE '%Becker%'"),
+        ("other names", "SELECT count(*) FROM sepia.aliases WHERE name ILIKE '%Becker%'"),
+        ("what documents say", "SELECT count(*) FROM sepia.facts WHERE concat(value::text, said) ILIKE '%Becker%'"),
         ("search", "SELECT count(*) FROM sepia.search WHERE concat(text, about) ILIKE '%Becker%'"),
         ("documents", "SELECT count(*) FROM sepia.documents WHERE filename ILIKE '%Becker%' OR title ILIKE '%Becker%'"),
         // The finalized invoice's PDF, and its passages, are kept by law.
@@ -202,6 +204,16 @@ fn erase(w: &mut World, invoice_type: &str, invoice_link: &str, client: Option<&
     };
     let frozen_before = frozen(w);
     let elsewhere = spread(w, &client);
+    let named = e.call(&fiona, "set_other_name", &json!({ "object": client, "name": "Becker Grafik" }));
+    assert!(named.get("error").is_none(), "{named}");
+    let (ty, id) = client.split_once('/').unwrap();
+    w.client()
+        .execute(
+            "INSERT INTO sepia.facts (document_id, object_type, object_id, label, value, said, stands) SELECT document_id, $1, $2, 'Contact', '\"Jana Becker\"', 'Contact: Jana Becker', 'new'
+             FROM sepia.document_links WHERE object_type = $1 AND object_id = $2 LIMIT 1",
+            &[&ty, &id],
+        )
+        .unwrap();
     let mut indexed = types.to_vec();
     indexed.push(invoice_type);
     index(w, &live, &indexed);
@@ -349,4 +361,41 @@ fn on_crm_erasing_a_customer_crm_took_over_blanks_their_values_and_keeps_the_fro
     }
     assert!(!customer.properties["country"].personal);
     erase(&mut w, "Bill", "customer", Some("Customer/crm:001A"), &["Customer", "Contact"]);
+}
+
+/// A source still fills crm's customers, so their values stay as the source has them, and what Sepia itself knows of one
+/// goes: the other names it goes by, and what documents filed on somebody else say of it.
+#[test]
+fn on_crm_a_record_its_source_still_fills_loses_its_other_names_and_what_documents_say_of_it() {
+    std::env::set_current_dir(repo()).unwrap();
+    let mut w = World::new("samples/crm", CRM_CUSTOMERS);
+    let all = w.live_model().ontology.compartments.clone();
+    w.add_person("anna", "restricted", &all);
+    let live = w.live_model();
+    let mut e = Engine::open(&live, &w.store).unwrap();
+    e.worker = Some(w.worker());
+    let (rosa, anna, fiona) = (w.person(&mut e, "rosa"), w.person(&mut e, "anna"), w.person(&mut e, "fiona"));
+    use base64::Engine as _;
+    let file = base64::engine::general_purpose::STANDARD.encode(b"Acme moved.");
+    for (object, name) in [("Customer/crm:001A", "Acme Works"), ("Customer/crm:001B", "Bolt Works")] {
+        let named = e.call(&fiona, "set_other_name", &json!({ "object": object, "name": name }));
+        assert!(named.get("error").is_none(), "{named}");
+    }
+    let attached = e.call(&fiona, "attach", &json!({ "object": "Customer/crm:001B", "name": "note.txt", "content_base64": file, "mime_type": "text/plain" }));
+    assert!(attached.get("error").is_none(), "{attached}");
+    w.client()
+        .batch_execute(
+            "INSERT INTO sepia.facts (document_id, object_type, object_id, label, value, said) SELECT document_id, 'Customer', id, 'Country', '\"NL\"', 'Acme moved.'
+             FROM sepia.document_links, unnest(ARRAY['crm:001A', 'crm:001B']) AS id WHERE object_id = 'crm:001B'",
+        )
+        .unwrap();
+    let asked = e.call(&rosa, "start_erasure", &json!({ "object": "Customer/crm:001A", "asked_on": "2026-12-14", "asked_how": "email" }));
+    assert_eq!(asked["state"], "asked", "{asked}");
+    let approved = e.call(&anna, "decide_erasure", &json!({ "id": asked["id"], "decision": "approve" }));
+    assert_eq!(approved["state"], "done", "{approved}");
+    assert_eq!(w.count("SELECT count(*) FROM objects.\"Customer\" WHERE _id = 'crm:001A' AND name = 'Acme'"), 1, "its source's own values stay");
+    for table in ["aliases", "facts"] {
+        let left: Vec<String> = w.client().query(&format!("SELECT object_id FROM sepia.{table} WHERE object_type = 'Customer'"), &[]).unwrap().iter().map(|r| r.get(0)).collect();
+        assert_eq!(left, ["crm:001B"], "{table}");
+    }
 }

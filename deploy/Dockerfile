@@ -10,8 +10,8 @@
 # It's built on Debian trixie because the ONNX Runtime that fastembed downloads for Linux needs glibc 2.38 and GCC 13's
 # libstdc++, which bookworm doesn't have. The runtime is trixie too, to match the glibc the binaries were linked with.
 #
-# What the build downloads: the app's npm packages, the connectors' Python packages from PyPI, and ONNX Runtime for
-# Linux from pyke's CDN, plus crates from crates.io when they aren't vendored.
+# What the build downloads: the app's npm packages, the connectors' Python packages from PyPI, the models from Hugging
+# Face (deploy/MODELS.md), and ONNX Runtime for Linux from pyke's CDN, plus crates from crates.io when they aren't vendored.
 #
 # Nothing here holds a login. The store's and the sample's come from the environment where the image runs.
 
@@ -50,6 +50,13 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
     mkdir -p /out; \
     cp target/release/sepia-engine target/release/sepia-worker /out/
 
+# The models Sepia runs itself, each file checked against its known hash, so search, reranking and scans work from the first
+# start and nothing is fetched while Sepia runs.
+FROM python:3.12-slim-trixie AS models
+WORKDIR /src
+COPY deploy/get_model.py deploy/
+RUN python deploy/get_model.py
+
 FROM python:3.12-slim-trixie
 WORKDIR /sepia
 COPY connectors/requirements.txt connectors/requirements.txt
@@ -60,12 +67,16 @@ COPY connectors connectors
 COPY samples/unseen samples/unseen
 COPY samples/maritime samples/maritime
 COPY samples/apps samples/apps
-COPY deploy/start.sh deploy/sample.py deploy/
+COPY deploy/start.sh deploy/serve.sh deploy/ready.py deploy/sample.py deploy/
+# The mailbox a sample's email goes to.
+COPY tests/fakes/mail.py tests/fakes/
+COPY LICENSE ./
+COPY deploy/MODELS.md models/README.md
+COPY --from=models /src/data/models models
 # What Sepia keeps beside its store: its model, which changes as it's changed from the browser, and what each sync
-# read. The local embedding model goes in data/models too, if it's wanted (see docs/operations.md); without it, search goes by
-# words. SEPIA_APPS is where Build's Apps finds the packs. SEPIA_SECRETS_KEY_FILE is the key deploy/start.sh makes when
+# read. A firm's own models go in data/models, before those that came with the image in models. SEPIA_APPS is where Build's Apps finds the packs. SEPIA_SECRETS_KEY_FILE is the key deploy/start.sh makes when
 # SEPIA_SECRETS_KEY isn't set: named here, not only there, so a command run with `docker compose exec` has it too.
-ENV SEPIA_MODELS=/sepia/data/models SEPIA_APPS=/sepia/samples/apps SEPIA_SECRETS_KEY_FILE=/sepia/data/secrets-key PYTHONDONTWRITEBYTECODE=1
+ENV SEPIA_MODELS=/sepia/data/models SEPIA_SHIPPED_MODELS=/sepia/models SEPIA_APPS=/sepia/samples/apps SEPIA_SECRETS_KEY_FILE=/sepia/data/secrets-key PYTHONDONTWRITEBYTECODE=1
 VOLUME /sepia/data
 EXPOSE 8787
 CMD ["sh", "deploy/start.sh"]

@@ -573,6 +573,7 @@ impl<'a> Engine<'a> {
         self.rows("DELETE FROM sepia.comments WHERE id = ANY($1)", &[&notes])?;
         let (attachments, bytes) = self.delete_documents(&about, false)?;
         let words = self.clear_words(&about, &on, &plan.known, true)?.view();
+        self.forget_said(&about)?;
         let search = self.forget_search(&addresses)?;
         Ok(json!({
             "blanked": { "records": records, "versions": versions, "runs": runs, "by_type": by_type },
@@ -625,7 +626,17 @@ impl<'a> Engine<'a> {
         Ok((rows.len() as u64, rows.iter().map(|r| r.get::<_, i64>(0)).sum()))
     }
 
-    /// Deletes the search entries of these records and which documents name them, then builds the entries of every record
+    /// Deletes which documents name these records, what documents say of them, and the other names they went by. None of it
+    /// is a source's, so it goes for a record a source still fills too.
+    fn forget_said(&mut self, addresses: &[Address]) -> Result<(), Refusal> {
+        let (types, ids) = columns(addresses);
+        for kept in ["document_mentions", "facts", "aliases"] {
+            self.client.execute(&format!("DELETE FROM sepia.{kept} m USING unnest($1::text[], $2::text[]) AS r (t, i) WHERE m.object_type = r.t AND m.object_id = r.i"), &[&types, &ids])?;
+        }
+        Ok(())
+    }
+
+    /// Deletes the search entries of these records, then builds the entries of every record
     /// that still says anything again, from what they hold now. Returns how many entries were deleted.
     fn forget_search(&mut self, addresses: &[Address]) -> Result<u64, Refusal> {
         let (types, ids) = columns(addresses);
@@ -633,7 +644,6 @@ impl<'a> Engine<'a> {
             "DELETE FROM sepia.search s USING unnest($1::text[], $2::text[]) AS r (t, i) WHERE s.object_type = r.t AND s.object_id = r.i",
             &[&types, &ids],
         )?;
-        self.client.execute("DELETE FROM sepia.document_mentions m USING unnest($1::text[], $2::text[]) AS r (t, i) WHERE m.object_type = r.t AND m.object_id = r.i", &[&types, &ids])?;
         let compiled = self.compiled;
         sepia_search::index::refresh_records(&mut self.client, compiled, &self.checker, addresses).map_err(|_| could_not())?;
         Ok(deleted)
@@ -684,6 +694,7 @@ impl<'a> Engine<'a> {
              WHERE (f.object_type = r.t AND f.object_id = r.i) OR (f.part_of_type = r.t AND f.part_of_id = r.i)",
             &[&types, &ids],
         )?;
+        self.forget_said(&addresses)?;
         if plan.blank.is_empty() {
             self.forget_search(&addresses)?;
         }

@@ -29,16 +29,17 @@ import { useOnScreen } from "../copilot";
 import { DataProblem, dataPath, type DataChoice } from "../components/DataProblem";
 import { DuplicateView } from "../components/DuplicateView";
 import { MatchView } from "../components/MatchView";
+import { FactView, NewValuesView } from "../components/FactView";
 import { ErasureView } from "../components/Erasure";
 import { PdfCard } from "../components/PdfDrop";
-import { KIND_TONE, KIND_WORDS, droppedWords, dueWords, type Choice, type Kind, type Queue } from "../components/ChoiceRow";
+import { KIND_TONE, KIND_WORDS, droppedWords, dueWords, eitherWords, factTitle, type Choice, type Kind, type Queue } from "../components/ChoiceRow";
 import { Countdown, type Run } from "../components/Runs";
 import { BackupDecision } from "./Backups";
 import { setHref } from "../listquery";
 
 /** The queue's groups, in the order a person works them. */
 const GROUPS: { name: string; kinds: Kind[] }[] = [
-  { name: k("To decide"), kinds: ["approve", "files", "settle", "erasure", "backup"] },
+  { name: k("To decide"), kinds: ["approve", "differs", "new_values", "files", "settle", "erasure", "backup"] },
   { name: k("Signals"), kinds: ["handle"] },
   { name: k("Data"), kinds: ["data", "duplicate", "match"] },
   { name: k("Model and access"), kinds: ["model_change", "grant"] },
@@ -80,6 +81,7 @@ function fromWords(choice: Choice): string {
 function ChoiceTitle({ choice }: { choice: Choice }) {
   if (choice.action) return <>{label(choice.action)}</>;
   if (choice.kind === "files") return <>{t("Records from PDFs")}</>;
+  if (choice.kind === "differs" || choice.kind === "new_values") return <>{factTitle(choice)}</>;
   if (choice.kind === "erasure") return <>{choice.phase === "kept" ? t("Erase what was kept by law") : t("Erase personal data")}</>;
   if (choice.rule) return <>{label(choice.rule)}</>;
   // Sepia's own words, from the model's names.
@@ -114,6 +116,8 @@ function Amount({ choice, short }: { choice: Choice; short?: boolean }) {
     const first = all.split(" · ")[0];
     return short && first !== all ? <span className="num" data-tip={all} data-tip-below>{first} …</span> : <span className="num">{all}</span>;
   }
+  const either = eitherWords(choice);
+  if (either) return <span className="num">{either}</span>;
   const amount = choice.stake.amount;
   if (!amount) return null;
   const from = choice.stake.amount_from ?? "";
@@ -140,7 +144,7 @@ function Item({ choice, on, more, onSelect }: { choice: Choice; on: boolean; mor
           {choice.kind === "files" ? <> <span className="ui-badge num">× {formatNumber(choice.count ?? 1)}</span></> : null}
         </div>
         <div className="row-sub">
-          {choice.kind === "files" ? null : <>{about} · </>}{fromWords(choice)}
+          {choice.kind === "files" ? null : <>{about} · </>}{choice.document ? <Value value={choice.document.title} /> : fromWords(choice)}
         </div>
       </div>
       <div className="ui-row-end">
@@ -179,7 +183,7 @@ function Eyebrow({ choice }: { choice: Choice }) {
       </span>
       <span className="meta">
         {choice.kind === "approve" ? `${t("Proposed by")} ` : ""}
-        {fromWords(choice)} · {t("waiting {time}", { time: ago(choice.group?.oldest ?? choice.since).replace(" ago", "") })}
+        {fromWords(choice) ? `${fromWords(choice)} · ` : ""}{t("waiting {time}", { time: ago(choice.group?.oldest ?? choice.since).replace(" ago", "") })}
         {due ? ` · ${due}` : null}
       </span>
     </>
@@ -428,7 +432,7 @@ export function Decisions({ me, onSignedOut }: { me: Me; onSignedOut: () => void
       };
       if (event.key === "j" || event.key === "ArrowDown") move(at + 1);
       else if (event.key === "k" || event.key === "ArrowUp") move(at - 1);
-      else if (event.key === "Enter" && selected && selected.opens.run === undefined && selected.opens.duplicate === undefined && selected.opens.match === undefined && selected.opens.erasure === undefined && selected.opens.files === undefined) open(selected);
+      else if (event.key === "Enter" && selected && selected.opens.run === undefined && selected.opens.duplicate === undefined && selected.opens.match === undefined && selected.opens.erasure === undefined && selected.opens.files === undefined && selected.opens.fact === undefined && selected.opens.document === undefined) open(selected);
       else return;
       event.preventDefault();
     };
@@ -510,6 +514,10 @@ export function Decisions({ me, onSignedOut }: { me: Me; onSignedOut: () => void
       <DuplicateView key={selected.key} id={selected.opens.duplicate} me={me} eyebrow={<Eyebrow choice={selected} />} onDecided={() => decided(selected)} onSignedOut={onSignedOut} />
     ) : selected?.opens.match !== undefined ? (
       <MatchView key={selected.key} id={selected.opens.match} me={me} eyebrow={<Eyebrow choice={selected} />} onDecided={() => decided(selected)} onSignedOut={onSignedOut} />
+    ) : selected?.opens.fact !== undefined ? (
+      <FactView key={selected.key} id={selected.opens.fact} me={me} eyebrow={<Eyebrow choice={selected} />} onDecided={() => decided(selected)} onSignedOut={onSignedOut} />
+    ) : selected?.opens.document !== undefined && selected.opens.about ? (
+      <NewValuesView key={selected.key} document={selected.opens.document} object={selected.opens.about} me={me} eyebrow={<Eyebrow choice={selected} />} onDecided={() => decided(selected)} onSignedOut={onSignedOut} />
     ) : selected?.opens.erasure !== undefined ? (
       <ErasureView key={selected.key} id={selected.opens.erasure} me={me} eyebrow={<Eyebrow choice={selected} />} onDecided={() => decided(selected)} onSignedOut={onSignedOut} />
     ) : selected?.opens.files !== undefined ? (

@@ -21,6 +21,7 @@ mod erased_words;
 pub mod erasure;
 pub mod evals;
 pub mod events;
+pub mod facts;
 pub mod firm;
 pub mod first_run;
 pub mod health;
