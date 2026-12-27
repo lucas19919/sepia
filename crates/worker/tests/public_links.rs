@@ -115,7 +115,7 @@ fn code_in(text: &str) -> String {
 }
 
 fn link_actor(w: &World, secret: &str) -> Actor {
-    sepia_engine::public::link_reader(&mut w.client(), secret).expect("the secret is a link's")
+    sepia_engine::public::link_reader(&mut w.client(), &w.live_model().ontology, secret).expect("the secret is a link's")
 }
 
 /// Every text the store keeps where a secret or a code could leak: the links and their messages, their events, and
@@ -286,14 +286,14 @@ fn on_maritime_a_contract_is_signed_through_its_link_which_opens_that_page_only_
     let not_a_link = e.call(&link2, "public_document", &json!({}));
     assert_eq!(gone["error"], "not_found");
     assert_eq!(gone["message"], not_a_link["message"], "{gone}");
-    assert!(sepia_engine::public::link_reader(&mut w.client(), &"a".repeat(64)).is_none(), "a mistyped secret is no link");
+    assert!(sepia_engine::public::link_reader(&mut w.client(), &w.live_model().ontology, &"a".repeat(64)).is_none(), "a mistyped secret is no link");
     assert!(!gone.to_string().contains("Retainer") && !gone.to_string().contains("revoked"), "it names nothing: {gone}");
 }
 
 #[test]
 fn on_crm_five_wrong_codes_lock_a_link_and_the_request_form_makes_a_lead_marked_as_from_it() {
     std::env::set_current_dir(repo()).unwrap();
-    let w = World::new("samples/crm", CRM_CUSTOMERS);
+    let mut w = World::new("samples/crm", CRM_CUSTOMERS);
     // crm has an Invoice of its own, so billing's comes in as Bill, and CRM's Client takes Customer over.
     install(&w, json!({ "Client": { "take_over": "Customer" }, "Opportunity": { "as": "Deal" } }), json!({ "Invoice": { "as": "Bill" } }));
     let live = w.live_model();
@@ -332,6 +332,25 @@ fn on_crm_five_wrong_codes_lock_a_link_and_the_request_form_makes_a_lead_marked_
     assert_eq!(e.call(&fiona, "send_for_signing", &json!({ "object": signed }))["state"], "sending");
     assert!(!store_text(&w).contains(&secret));
 
+    // A link opens nothing while whoever sent it has no account or is cleared for less than it shows, and says so to
+    // its sender's colleagues. It opens again if that's put right.
+    mail.outbox(&w);
+    let secret = secret_in(last_to(&mail, "pay@bolt.example")["text"].as_str().unwrap());
+    let link = link_actor(&w, &secret);
+    let gone = |w: &World| sepia_engine::public::link_reader(&mut w.client(), &w.live_model().ontology, &secret).is_none();
+    let state = |e: &mut Engine<'_>| e.call(&rosa, "public_links", &json!({ "object": signed }))["links"].as_array().unwrap().iter().map(|l| l["state"].clone()).collect::<Vec<_>>();
+    let out = state(&mut e);
+    assert!(out.contains(&json!("waiting")) && !out.contains(&json!("stopped")), "{out:?}");
+    let was: String = w.client().query_one("SELECT level FROM sepia.actors WHERE id = 'fiona'", &[]).unwrap().get(0);
+    for lapse in ["disabled_at = now()".to_string(), format!("level = '{}'", live.ontology.levels[0])] {
+        w.client().execute(&format!("UPDATE sepia.actors SET {lapse} WHERE id = 'fiona'"), &[]).unwrap();
+        assert!(gone(&w), "a link outlived its sender: {lapse}");
+        assert!(state(&mut e).contains(&json!("stopped")), "{lapse}");
+        w.client().execute("UPDATE sepia.actors SET disabled_at = NULL, level = $1 WHERE id = 'fiona'", &[&was]).unwrap();
+        assert!(!gone(&w), "{lapse}, put right");
+    }
+    assert_eq!(e.call(&link, "public_page", &json!({}))["state"], "waiting");
+
     // The request form: off until a manager turns it on, and only a manager sees it.
     assert_eq!(e.call(&clara, "public_forms", &json!({}))["error"], "not_allowed");
     let forms = e.call(&rosa, "public_forms", &json!({}));
@@ -341,7 +360,7 @@ fn on_crm_five_wrong_codes_lock_a_link_and_the_request_form_makes_a_lead_marked_
     let on = e.call(&rosa, "set_public_form", &json!({ "app": "crm", "name": "quote", "on": true }));
     let address = on["forms"][0]["address"].as_str().unwrap_or_else(|| panic!("{on}")).to_string();
     let slug = address.trim_start_matches("/in/").to_string();
-    let reader = sepia_engine::public::form_reader(&mut w.client(), &slug).expect("the form is on");
+    let reader = sepia_engine::public::form_reader(&mut w.client(), &w.live_model().ontology, &slug).expect("the form is on");
 
     // As the form: its fields, and a request that makes a lead at once, marked as from the website, with only what it
     // asks for. What it made isn't said back.
@@ -364,8 +383,26 @@ fn on_crm_five_wrong_codes_lock_a_link_and_the_request_form_makes_a_lead_marked_
     assert_eq!(e.call(&reader, "public_page", &json!({}))["error"], "not_found", "a form isn't a link");
     assert_eq!(e.call(&rosa, "public_forms", &json!({}))["forms"][0]["requests_this_month"], 1);
 
+    // Whoever turned it on leaves, so it stops, and a manager sees why. Another turning it on keeps its address, so the
+    // pages linking to it still work.
+    let compartments: Vec<String> = rosa.clearance.compartments.iter().cloned().collect();
+    w.add_person("mona", &live.ontology.levels[rosa.clearance.level], &compartments);
+    w.client().execute("UPDATE sepia.actors SET role = (SELECT role FROM sepia.actors WHERE id = 'rosa') WHERE id = 'mona'", &[]).unwrap();
+    let mona = w.person(&mut e, "mona");
+    assert_eq!(e.call(&mona, "set_public_form", &json!({ "app": "crm", "name": "quote", "on": true }))["error"], "already_on");
+    w.client().execute("UPDATE sepia.actors SET disabled_at = now() WHERE id = 'rosa'", &[]).unwrap();
+    assert!(sepia_engine::public::form_reader(&mut w.client(), &w.live_model().ontology, &slug).is_none(), "a form outlived whoever turned it on");
+    let stopped = e.call(&mona, "public_forms", &json!({}));
+    assert_eq!((stopped["forms"][0]["on"].as_bool(), stopped["forms"][0]["stopped"].as_bool()), (Some(false), Some(true)), "{stopped}");
+    let again = e.call(&mona, "set_public_form", &json!({ "app": "crm", "name": "quote", "on": true }));
+    assert_eq!((again["forms"][0]["address"].as_str(), again["forms"][0]["on"].as_bool()), (Some(address.as_str()), Some(true)), "{again}");
+    assert!(again["forms"][0].get("stopped").is_none(), "{again}");
+    let reader = sepia_engine::public::form_reader(&mut w.client(), &w.live_model().ontology, &slug).expect("the form is on again");
+    assert_eq!(e.call(&reader, "public_request", &json!({ "values": { "name": "Otto Ott", "email": "otto@ott.example" } }))["sent"], true);
+    w.client().execute("UPDATE sepia.actors SET disabled_at = NULL WHERE id = 'rosa'", &[]).unwrap();
+
     // Off, its address opens nothing.
     e.call(&rosa, "set_public_form", &json!({ "app": "crm", "name": "quote", "on": false }));
-    assert!(sepia_engine::public::form_reader(&mut w.client(), &slug).is_none());
+    assert!(sepia_engine::public::form_reader(&mut w.client(), &w.live_model().ontology, &slug).is_none());
     assert_eq!(e.call(&reader, "public_request", &json!({ "values": { "name": "Late", "email": "l@l.example" } }))["error"], "not_found");
 }

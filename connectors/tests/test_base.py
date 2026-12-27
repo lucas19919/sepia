@@ -14,7 +14,9 @@ import socket
 import ssl
 import subprocess
 import sys
+import tempfile
 import unittest
+import urllib.error
 from pathlib import Path
 from unittest import mock
 
@@ -153,14 +155,16 @@ class Reach(unittest.TestCase):
     def test_a_metadata_service_is_never_reached_even_pinned(self):
         for production in ("1", "0"):
             with environment(SEPIA_PROD=production, SEPIA_PRIVATE_PEER="169.254.169.254:80", SEPIA_ALLOW_LOCAL_SERVICES="1"):
-                for host in ("169.254.169.254", "metadata.google.internal", "100.100.100.200", "[fe80::1]", "::ffff:169.254.169.254"):
+                for host in ("169.254.169.254", "metadata.google.internal", "100.100.100.200", "[fe80::1]", "::ffff:169.254.169.254",
+                             # The same address as an IPv6 one that a network turns back into it.
+                             "64:ff9b::a9fe:a9fe", "64:ff9b:1::a9fe:a9fe", "2002:a9fe:a9fe::1"):
                     with self.assertRaises(OwnError, msg=host) as refused:
                         reach(host, 80)
                     self.assertIn("metadata", str(refused.exception))
 
     def test_a_private_host_in_production_needs_its_own_pin(self):
         with environment(SEPIA_PROD="1", SEPIA_PRIVATE_PEER=None):
-            for host in ("100.64.0.7", "10.0.0.5", "192.168.1.20", "fd12::7"):
+            for host in ("100.64.0.7", "10.0.0.5", "192.168.1.20", "fd12::7", "64:ff9b::a00:5", "2002:c0a8:114::1"):
                 with self.assertRaises(OwnError, msg=host) as refused:
                     reach(host, 22)
                 self.assertIn("pins exactly", str(refused.exception))
@@ -191,6 +195,23 @@ class Reach(unittest.TestCase):
             self.assertIn("SEPIA_ALLOW_LOCAL_SERVICES", str(local.exception))
         with environment(SEPIA_ALLOW_LOCAL_SERVICES="1"):
             self.assertTrue(reach("localhost", 9000) is not None)
+
+    def test_every_connector_that_asks_a_web_api_keeps_to_the_same_rule_on_this_machine(self):
+        for connector, login in (("stripe", "http://localhost:9000?key=sk_test_x"), ("salesforce", "http://127.0.0.1:9000?access_token=x")):
+            with self.subTest(connector=connector):
+                with environment(SEPIA_ALLOW_LOCAL_SERVICES=None), self.assertRaises(OwnError) as refused:
+                    _class(*CONNECTORS[connector])(login)
+                self.assertIn("SEPIA_ALLOW_LOCAL_SERVICES", str(refused.exception))
+                with environment(SEPIA_ALLOW_LOCAL_SERVICES="1"):
+                    _class(*CONNECTORS[connector])(login)
+
+    def test_only_web_addresses_are_opened(self):
+        with tempfile.TemporaryDirectory() as folder:
+            held = Path(folder) / "held.txt"
+            held.write_text("nobody reads this", encoding="utf-8")
+            for address in (held.as_uri(), "data:text/plain,hello", "ftp://127.0.0.1/held.txt"):
+                with self.subTest(address=address), self.assertRaises(urllib.error.URLError):
+                    base.OPENER.open(address, timeout=5)
 
 
 if __name__ == "__main__":

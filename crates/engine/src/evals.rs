@@ -203,12 +203,10 @@ pub fn run_suite(engine: &mut Engine<'_>, actor: &Actor, body: &Value) -> Value 
         }));
     }
 
-    let _ = engine.log_line(
-        actor,
-        "run_eval",
-        &json!({ "endpoint": endpoint.name, "total": total, "passed": passed_count, "ok": ok }),
-        "ok",
-    );
+    let run = json!({ "endpoint": endpoint.name, "total": total, "passed": passed_count, "ok": ok });
+    if engine.log_line(actor, "run_eval", &run, "ok").is_err() {
+        return Engine::not_recorded();
+    }
 
     json!({
         "id": eval_run_id,

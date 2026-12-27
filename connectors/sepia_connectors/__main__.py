@@ -189,19 +189,30 @@ def _safe(error: Exception) -> str:
     return f"{type(error).__name__}: {error}" if _ours(error) else type(error).__name__
 
 
+# The Postgres errors whose words are about the connection, the login, or the names in a query: which class each is by the
+# first two characters of its code. Any other can quote a value from the table it was reading.
+SAYS_NO_VALUE = ("08", "25", "28", "3D", "3F", "42", "53", "54", "57", "58")
+
+
 def _without_login(error: Exception, dsn: str) -> str:
-    """What a failed read can say. Our own errors hold no login. A library's error can quote any part of one, such as
-    the user and host of a refused connection, or a password it couldn't parse, so each part comes out, and if the login
-    can't be taken apart, only the kind of error is said."""
+    """What a failed read can say. Our own errors hold no login and no value. A library's error can quote either, such as
+    the text that wasn't a number, so only Postgres's are said, and only those that quote no value, without their detail.
+    They can still quote a part of the login, such as the user and host of a refused connection, or a password it couldn't
+    parse, so each part comes out, and if the login can't be taken apart, only the kind of error is said."""
     if _ours(error):
         return f"{type(error).__name__}: {error}"
     try:
+        import psycopg
         from psycopg.conninfo import conninfo_to_dict
 
+        code = error.sqlstate if isinstance(error, psycopg.Error) else None
+        told = code[:2] in SAYS_NO_VALUE if code else isinstance(error, (psycopg.OperationalError, psycopg.InterfaceError))
+        if not told:
+            return type(error).__name__
         parts = {str(value) for value in conninfo_to_dict(dsn).values() if value is not None and str(value)}
     except Exception:
         return type(error).__name__
-    text = str(error)
+    text = (error.diag.message_primary if code else None) or str(error)
     for part in sorted(parts | {dsn}, key=len, reverse=True):
         text = text.replace(part, "…")
     return f"{type(error).__name__}: {text}"

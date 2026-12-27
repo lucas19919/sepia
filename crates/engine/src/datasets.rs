@@ -485,9 +485,9 @@ pub fn export(engine: &mut Engine<'_>, actor: &Actor, body: &Value) -> Value {
     let mut negatives: Vec<(String, Value, Vec<String>, usize, BTreeSet<String>)> = Vec::new();
 
     for s in &sessions {
-        // Private copilot sessions belong to their owner unless caller is a full manager.
+        // Private copilot sessions belong to their owner unless caller is a full manager, and nobody else is told how
+        // many there are.
         if s.kind == "copilot" && s.actor_id != actor.id && !manager {
-            excluded_by_clearance += 1;
             continue;
         }
         // An agent's sessions hold its task and everything it was asked, so they're exported only to someone who may
@@ -622,7 +622,7 @@ pub fn export(engine: &mut Engine<'_>, actor: &Actor, body: &Value) -> Value {
         "sha256": sha256,
     });
 
-    let _ = engine.log_line(
+    let logged = engine.log_line(
         actor,
         "export_dataset",
         &json!({
@@ -636,6 +636,9 @@ pub fn export(engine: &mut Engine<'_>, actor: &Actor, body: &Value) -> Value {
         }),
         "ok",
     );
+    if logged.is_err() {
+        return Engine::not_recorded();
+    }
 
     json!({
         "ok": true,

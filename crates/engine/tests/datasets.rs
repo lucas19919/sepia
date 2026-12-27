@@ -192,7 +192,7 @@ fn dataset_export_enforces_clearance_scrubs_sensitive_reconstructs_tools_and_sup
     assert_eq!(clerk_sft["ok"], true, "clerk sft failed: {clerk_sft}");
     assert_eq!(clerk_sft["manifest"]["examples"], 1);
     assert_eq!(clerk_sft["manifest"]["trained_level"], "internal");
-    assert!(clerk_sft["manifest"]["excluded_by_clearance"].as_u64().unwrap() >= 1);
+    assert_eq!(clerk_sft["manifest"]["excluded_by_clearance"], 0, "how many private sessions others have isn't said: {clerk_sft}");
     assert!(clerk_sft["manifest"]["redacted_values"].as_u64().unwrap() >= 2);
 
     // Check JSONL line: sensitive values redacted, growing toolset reconstructed per assistant turn!
@@ -238,7 +238,7 @@ fn dataset_export_enforces_clearance_scrubs_sensitive_reconstructs_tools_and_sup
         .unwrap();
     let after_raise = datasets::export(&mut e, &clerk, &json!({ "job": "copilot", "format": "sft" }));
     assert_eq!(after_raise["manifest"]["examples"], 0, "raised record session must be excluded: {after_raise}");
-    assert!(after_raise["manifest"]["excluded_by_clearance"].as_u64().unwrap() >= 2);
+    assert!(after_raise["manifest"]["excluded_by_clearance"].as_u64().unwrap() >= 1, "{after_raise}");
 
     // F. Bundle write produces valid train.jsonl + manifest.json and logs `export_dataset` in sepia.audit.
     let tmp_dir = std::env::temp_dir().join(format!("sepia_dataset_test_{}", f.name));

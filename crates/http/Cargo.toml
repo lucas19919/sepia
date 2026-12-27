@@ -33,7 +33,7 @@ tiny_http = "0.12"
 
 # Only for the tests: signing a fake identity provider's tokens, writing the model's types to a store and indexing it.
 [dev-dependencies]
-jsonwebtoken = "9"
+jsonwebtoken = { version = "12", features = ["aws_lc_rs"] }
 sepia-actions = { path = "../actions" }
 sepia-search = { path = "../search" }
 serde_norway = "0.9"

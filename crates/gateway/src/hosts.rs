@@ -92,12 +92,23 @@ pub fn is_off_limits(host: &str) -> bool {
     METADATA_NAMES.contains(&host.trim_end_matches('.'))
 }
 
+/// The IPv4 address inside an IPv6 one, where a packet to it ends up: a mapped address, one a network translates
+/// (NAT64, `64:ff9b::/96` and `64:ff9b:1::/48`), or a 6to4 one (`2002::/16`).
+fn ipv4_inside(v6: Ipv6Addr) -> Option<Ipv4Addr> {
+    let s = v6.segments();
+    let from = |a: u16, b: u16| Ipv4Addr::from((u32::from(a) << 16) | u32::from(b));
+    match s {
+        [0x64, 0xff9b, 0, 0, 0, 0, a, b] | [0x64, 0xff9b, 1, _, _, _, a, b] | [0x2002, a, b, ..] => Some(from(a, b)),
+        _ => v6.to_ipv4_mapped(),
+    }
+}
+
 /// The same for an address, as a name resolves to it.
 pub fn off_limits_ip(ip: IpAddr) -> bool {
     match ip {
         IpAddr::V4(v4) => off_limits_v4(v4),
         IpAddr::V6(v6) => {
-            if let Some(v4) = v6.to_ipv4_mapped() {
+            if let Some(v4) = ipv4_inside(v6) {
                 return off_limits_v4(v4);
             }
             // AWS's metadata service over IPv6.
@@ -128,7 +139,7 @@ pub fn resolves_off_limits(host: &str, port: u16) -> bool {
 pub fn inside_ip(ip: IpAddr) -> bool {
     match ip {
         IpAddr::V4(v4) => inside_v4(v4),
-        IpAddr::V6(v6) => match v6.to_ipv4_mapped() {
+        IpAddr::V6(v6) => match ipv4_inside(v6) {
             Some(v4) => inside_v4(v4),
             None => v6.is_loopback() || (v6.segments()[0] & 0xfe00) == 0xfc00,
         },
@@ -358,12 +369,14 @@ mod tests {
             "169.254.169.254", "169.254.0.1", "0.0.0.0", "224.0.0.1", "255.255.255.255", "100.100.100.200", "[fe80::1]", "[::]",
             "[ff02::1]", "[fd00:ec2::254]", "[::ffff:169.254.169.254]", "metadata.google.internal", "metadata.google.internal.",
             "metadata", "[not-an-address]",
+            // An IPv4 address written inside an IPv6 one, as a network that translates between them reads it.
+            "[64:ff9b::a9fe:a9fe]", "[64:ff9b:1::a9fe:a9fe]", "[2002:a9fe:a9fe::1]",
         ] {
             assert!(is_off_limits(host), "{host}");
         }
         for host in [
             "10.0.0.5", "172.16.1.1", "192.168.1.10", "100.64.0.1", "[fd12::1]", "models.internal", "localhost", "127.0.0.1", "[::1]",
-            "api.openai.com", "8.8.8.8",
+            "api.openai.com", "8.8.8.8", "[64:ff9b::808:808]",
         ] {
             assert!(!is_off_limits(host), "{host}");
         }

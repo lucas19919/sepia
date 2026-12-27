@@ -362,13 +362,18 @@ impl<'a> Engine<'a> {
         if !sees {
             call.withheld.push(format!("public_links.{}", link.id));
         }
+        // One still out opens nothing once whoever sent it may no longer see what it shows (`public::link_reader`).
+        let mut state = link.state();
+        if matches!(state, "sending" | "waiting" | "confirmed") && !crate::public::maker_covers(&mut self.client, &self.compiled.ontology, &link.made_by, &link.need()) {
+            state = "stopped";
+        }
         let mut out = json!({
             "id": link.id,
             "page": link.name,
             "label": label,
             "signer_name": shown(json!(link.signer_name)),
             "address": shown(json!(masked(&link.address))),
-            "state": link.state(),
+            "state": state,
             "made_by": link.made_by,
             "made_at": link.made_at,
             "sent_at": link.sent_at,
@@ -534,6 +539,11 @@ impl<'a> Engine<'a> {
                 &format!("SELECT id, slug, turned_on_by, {} FROM sepia.public_forms WHERE app = $1 AND name = $2 AND turned_off_at IS NULL ORDER BY id DESC LIMIT 1", stamp("turned_on_at")),
                 &[&page.app, &page.name],
             )?;
+            // One whoever turned on may no longer run is off until someone who may turns it on again.
+            let stopped = match on.first() {
+                Some(row) => !self.form_maker_covers(row.get(2), &page),
+                None => false,
+            };
             let ids: Vec<String> = self.rows("SELECT id FROM sepia.public_forms WHERE app = $1 AND name = $2", &[&page.app, &page.name])?.iter().map(|r| format!("form:{}", r.get::<_, i64>(0))).collect();
             let this_month: i64 = self.rows("SELECT count(*) FROM sepia.runs WHERE actor_id = ANY($1) AND created_at >= date_trunc('month', now())", &[&ids])?[0].get(0);
             let mut form = json!({
@@ -543,9 +553,12 @@ impl<'a> Engine<'a> {
                 "summary": page.summary,
                 "action": format!("{}.{}", page.ty, page.action),
                 "fields": page.fields.iter().map(|f| json!({ "param": f.param, "label": f.label })).collect::<Vec<_>>(),
-                "on": !on.is_empty(),
+                "on": !on.is_empty() && !stopped,
                 "requests_this_month": this_month,
             });
+            if stopped {
+                form["stopped"] = json!(true);
+            }
             if let Some(row) = on.first() {
                 form["address"] = json!(format!("/in/{}", row.get::<_, String>(1)));
                 form["turned_on_by"] = json!(row.get::<_, String>(2));
@@ -556,7 +569,14 @@ impl<'a> Engine<'a> {
         Ok(json!({ "forms": forms }))
     }
 
-    /// Turns a request form on, at a new address, or off.
+    /// Whether whoever turned a form on may still run its action, without which it's off.
+    fn form_maker_covers(&mut self, maker: &str, page: &Page) -> bool {
+        let need = self.run_need(&page.ty, &page.action);
+        crate::public::maker_covers(&mut self.client, &self.compiled.ontology, maker, &need)
+    }
+
+    /// Turns a request form on, at a new address, or off. One that stopped because whoever turned it on may no longer
+    /// run its action keeps its address when someone who may turns it on, so the pages linking to it still work.
     pub(super) fn set_public_form(&mut self, call: &mut Call<'_>, args: &Value) -> Result<Value, Refusal> {
         people_only(call)?;
         if !crate::manager::may_manage(self, call.actor) {
@@ -569,17 +589,25 @@ impl<'a> Engine<'a> {
             .into_iter()
             .find(|p| p.kind == "request" && p.app == app && p.name == name)
             .ok_or_else(|| Refusal::new("unknown_form", format!("No installed app has a request form `{name}`."), "Use `public_forms` to see them."))?;
-        let current = self.rows("SELECT id FROM sepia.public_forms WHERE app = $1 AND name = $2 AND turned_off_at IS NULL", &[&app, &name])?;
+        let current = self.rows("SELECT slug, turned_on_by FROM sepia.public_forms WHERE app = $1 AND name = $2 AND turned_off_at IS NULL ORDER BY id DESC", &[&app, &name])?;
+        let turn_off = "UPDATE sepia.public_forms SET turned_off_at = now(), turned_off_by = $3 WHERE app = $1 AND name = $2 AND turned_off_at IS NULL";
         if on {
-            if !current.is_empty() {
-                return Err(Refusal::new("already_on", "This form is on already.", "Copy its link from the list."));
-            }
+            let stopped = match current.first() {
+                Some(row) if self.form_maker_covers(row.get(1), &page) => {
+                    return Err(Refusal::new("already_on", "This form is on already.", "Copy its link from the list."));
+                }
+                Some(row) => Some(row.get::<_, String>(0)),
+                None => None,
+            };
             let need = self.run_need(&page.ty, &page.action);
             if !call.actor.clearance.covers(&need) {
                 return Err(Refusal::new("not_cleared", "You may not run the action this form runs, so you can't let others run it.", "Ask someone who may."));
             }
             let compartments: Vec<String> = need.compartments.iter().cloned().collect();
-            let slug = sepia_gateway::links::new_slug();
+            if stopped.is_some() {
+                self.client.execute(turn_off, &[&app, &name, &call.actor.id])?;
+            }
+            let slug = stopped.unwrap_or_else(sepia_gateway::links::new_slug);
             self.client.execute(
                 "INSERT INTO sepia.public_forms (app, name, slug, level, compartments, turned_on_by) VALUES ($1, $2, $3, $4, $5, $6)",
                 &[&app, &name, &slug, &(need.level as i32), &compartments, &call.actor.id],
@@ -588,7 +616,7 @@ impl<'a> Engine<'a> {
             if current.is_empty() {
                 return Err(Refusal::new("already_off", "This form is off already.", "Nothing more to do."));
             }
-            self.client.execute("UPDATE sepia.public_forms SET turned_off_at = now(), turned_off_by = $3 WHERE app = $1 AND name = $2 AND turned_off_at IS NULL", &[&app, &name, &call.actor.id])?;
+            self.client.execute(turn_off, &[&app, &name, &call.actor.id])?;
         }
         self.public_forms(call, &json!({}))
     }
@@ -935,7 +963,11 @@ impl<'a> Engine<'a> {
             }
             let typed = match p.ty.as_str() {
                 "integer" => value.parse::<i64>().map(|n| json!(n)).map_err(|_| Refusal::new("bad_value", format!("“{}” isn't a whole number.", field.label), "Give a number."))?,
-                "decimal" => value.replace(',', ".").parse::<f64>().map(|n| json!(n)).map_err(|_| Refusal::new("bad_value", format!("“{}” isn't a number.", field.label), "Give a number."))?,
+                // Rust also reads `NaN` and `inf` as numbers, which no record can hold.
+                "decimal" => match value.replace(',', ".").parse::<f64>() {
+                    Ok(n) if n.is_finite() => json!(n),
+                    _ => return Err(Refusal::new("bad_value", format!("“{}” isn't a number.", field.label), "Give a number.")),
+                },
                 _ => json!(value),
             };
             params.insert(field.param.clone(), typed);

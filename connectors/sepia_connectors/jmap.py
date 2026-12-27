@@ -56,7 +56,7 @@ import urllib.request
 from datetime import date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
-from .base import pinned
+from .base import pinned, web_opener
 from .mail import LOCAL, MOST_READ, TIMEOUT, Mail, off_limits
 from .mail_mime import ADDRESS, LONGEST_ANSWER, LONGEST_MESSAGE, MailError, _address, _clean, body_text, files_of, thread_id
 
@@ -282,7 +282,7 @@ class Jmap(Mail):
         self.security = "tls" if self.scheme == "https" else "none"
         self.imap_port = None
         context = ssl.create_default_context()
-        self._opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirects(), urllib.request.HTTPSHandler(context=context))
+        self._opener = web_opener(context)
         self._session = None
         if self.master:
             self._as(self.sender)

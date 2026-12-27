@@ -29,14 +29,11 @@ from abc import abstractmethod
 from dataclasses import dataclass
 from pathlib import Path
 
-from .base import Column, Connector, Entity, OwnError, reach
+from .base import METADATA_NAMES, Column, Connector, Entity, OwnError, off_limits_ip, reach
 
 ALLOW_LOCAL = "SEPIA_ALLOW_LOCAL_SERVICES"
 LOCAL = ("localhost", "127.0.0.1", "::1")
 BATCH_ROWS = 20_000
-# The names clouds give their metadata services, which answer with the machine's own keys. The same as Sepia's own,
-# in `sepia_gateway::hosts`.
-METADATA_NAMES = ("metadata.google.internal", "metadata", "instance-data", "instance-data.ec2.internal", "metadata.tencentyun.com")
 
 # What a cursor may be: a time, as the database writes one as text, or a whole number.
 TIME_CURSOR = re.compile(r"\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}(\.\d{1,7})?")
@@ -63,12 +60,6 @@ class Login:
         return self.host in LOCAL
 
 
-def _off_limits_ip(ip) -> bool:
-    if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped:
-        ip = ip.ipv4_mapped
-    return ip.is_link_local or ip.is_unspecified or ip.is_multicast or str(ip) in ("255.255.255.255", "100.100.100.200", "fd00:ec2::254")
-
-
 def off_limits(host: str, port: int) -> bool:
     """Whether a host is a cloud's metadata service or an address no database has: by its name, its address, or what
     its name resolves to now. A name that can't be looked up isn't, since nothing can reach it anyway."""
@@ -82,7 +73,7 @@ def off_limits(host: str, port: int) -> bool:
             found = [ipaddress.ip_address(str(info[4][0]).split("%")[0]) for info in socket.getaddrinfo(name, port, proto=socket.IPPROTO_TCP)]
         except (OSError, ValueError, UnicodeError):
             return False
-    return any(_off_limits_ip(ip) for ip in found)
+    return any(off_limits_ip(ip) for ip in found)
 
 
 def read_login(dsn: str, scheme: str, default_port: int, what: str) -> Login:

@@ -332,6 +332,11 @@ fn a_number_too_large_a_long_pattern_and_a_far_offset_are_refused() {
     let long = format!("name.matches('{}')", "ab".repeat(110));
     assert_eq!(e.call(&buyer, "query", &json!({ "type": "Supplier", "filter": long }))["error"], "cant_translate");
     assert_eq!(objects(&e.call(&buyer, "query", &json!({ "type": "Supplier", "filter": "name.matches('^Ac')" }))), ["Supplier/erp:1"]);
+    // One read from a property is only known as it runs, and matches nothing if it's too long.
+    let itself = json!({ "type": "Supplier", "filter": "name.matches(name)" });
+    assert_eq!(e.call(&buyer, "query", &itself)["total"], 2);
+    f.client().execute("UPDATE objects.\"Supplier\" SET name = repeat('Ac', 101) WHERE _id = 'erp:1'", &[]).unwrap();
+    assert_eq!(e.call(&buyer, "query", &itself)["total"], 1);
     // Paging past 100,000 rows is refused, and up to it answers.
     let refused = e.call(&buyer, "query", &json!({ "type": "Supplier", "offset": 100_001 }));
     assert_eq!(refused["error"], "offset_too_far", "{refused}");

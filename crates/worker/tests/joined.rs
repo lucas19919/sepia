@@ -36,6 +36,7 @@ fn sync_crm(world: &World, billing: &str, more: &[&str]) -> Value {
         .args(more)
         .env("SEPIA_SOURCE_BILLING_DSN", billing)
         .env("SEPIA_SOURCE_CRM_DSN", &world.crm)
+        .env("SEPIA_ALLOW_LOCAL_SERVICES", "1")
         .output()
         .unwrap();
     let stdout = String::from_utf8_lossy(&output.stdout);

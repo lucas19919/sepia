@@ -9,6 +9,7 @@ import io
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from sepia_connectors import render as r
 
@@ -151,6 +152,18 @@ class Invoice(unittest.TestCase):
         xml = PdfReader(io.BytesIO(pdf)).attachments["factur-x.xml"][0]
         valid, problems = r.check_schema(xml)
         self.assertTrue(valid, problems)
+
+    def test_a_schema_problem_says_where_and_how_but_not_what_is_written_there(self):
+        schema = '<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"><xs:element name="Name"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="A"/></xs:restriction></xs:simpleType></xs:element></xs:schema>'
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "small.xsd"
+            path.write_text(schema, encoding="utf-8")
+            with mock.patch.object(r, "_xsd_path", return_value=path):
+                self.assertEqual(r.check_schema(b"<Name>A</Name>"), (True, []))
+                valid, problems = r.check_schema(b"<Name>Kessler Bau, DE02 1203</Name>")
+        self.assertFalse(valid)
+        self.assertIn("Line 1: Name isn't one of the values allowed there.", problems)
+        self.assertNotIn("Kessler", " ".join(problems))
 
     def test_the_schema_is_checked_against_its_main_file(self):
         # The official Factur-X schemas, as they unpack: the main file sorts after its parts, which alone fail every

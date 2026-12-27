@@ -723,15 +723,21 @@ pub fn seal(engine: &mut Engine<'_>, actor: &Actor, token: &str, body: &Value) -
     if let Some(preset) = &link.preset {
         asked["preset"] = json!(preset);
     }
+    // The link is taken before its login is checked, so two people using it at the same moment can't both seal one.
+    let hashed = actors::token_hash(token);
+    let taken = engine.client.execute("UPDATE sepia.seal_links SET used_at = now(), used_by = $2 WHERE token_hash = $1 AND used_at IS NULL AND cancelled_at IS NULL AND ends_at > now()", &[&hashed, &actor.id]);
+    match taken {
+        Ok(1) => {}
+        // Someone else took it since it was opened, so opening it again says what became of it.
+        Ok(_) => return open_link(engine, actor, token, "seal_link.seal").err().unwrap_or((409, no("used", "Someone else is using this link right now.", "Ask for a new one if their login isn't the right one."))),
+        Err(_) => return (503, no("store_unavailable", "Sepia's store can't be reached right now, so nothing was sealed.", "Try again in a minute.")),
+    }
     let outcome = crate::logins::give(engine, actor, &worker, &asked);
     if outcome.get("error").is_some() || outcome["ok"] == false {
-        // A check that didn't pass leaves the link as it was, so the person can try again while it lasts. What's said is
-        // in Sepia's own words, never the login.
+        // A check that didn't pass gives the link back, so the person can try again while it lasts. What's said is in
+        // Sepia's own words, never the login.
+        let _ = engine.client.execute("UPDATE sepia.seal_links SET used_at = NULL, used_by = NULL WHERE token_hash = $1 AND used_by = $2", &[&hashed, &actor.id]);
         return (200, outcome);
-    }
-    let used = engine.client.execute("UPDATE sepia.seal_links SET used_at = now(), used_by = $2 WHERE token_hash = $1 AND used_at IS NULL", &[&actors::token_hash(token), &actor.id]);
-    if used.is_err() {
-        return (500, no("failed", "The login is sealed, but the link couldn't be marked as used.", "Tell whoever runs Sepia."));
     }
     let mut said = json!({ "sealed": true, "source": link.source, "system": link.system, "name": link.name });
     if let Some(address) = outcome.get("address") {

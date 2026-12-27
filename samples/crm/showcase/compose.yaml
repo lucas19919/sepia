@@ -24,6 +24,7 @@ services:
       # Sales and billing, on Sepia's own 127.0.0.1 (showcase/serve.sh). Local servers take the fakes' test logins.
       SEPIA_SOURCE_CRM_DSN: http://127.0.0.1:8796?client_id=fake-client&client_secret=fake-secret
       SEPIA_SOURCE_BILLING_DSN: http://127.0.0.1:8795?key=sk_test_fake
+      SEPIA_ALLOW_LOCAL_SERVICES: "1"
     volumes:
       - ./samples/crm:/sepia/samples/crm:ro
       - ./connectors/sepia_connectors:/sepia/connectors/sepia_connectors:ro
@@ -47,6 +48,7 @@ services:
       SEPIA_STORE: host=store port=5432 user=sepia password=${SEPIA_STORE_PASSWORD:-sepia-dev} dbname=sepia
       SEPIA_SOURCE_CRM_DSN: http://127.0.0.1:8796?client_id=fake-client&client_secret=fake-secret
       SEPIA_SOURCE_BILLING_DSN: http://127.0.0.1:8795?key=sk_test_fake
+      SEPIA_ALLOW_LOCAL_SERVICES: "1"
       # The password the showcase's three people sign in with. Made up for the run, and printed at its end, if unset.
       SHOWCASE_PASSWORD: ${SHOWCASE_PASSWORD:-}
     volumes:

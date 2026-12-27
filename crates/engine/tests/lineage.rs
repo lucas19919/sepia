@@ -227,6 +227,13 @@ fn lineage_shows_each_reader_only_what_fills_a_type_they_may_read() {
     // What she may see is the same as Rosa sees it.
     assert_eq!(node(&some, "step:orders")["rows"], node(&all, "step:orders")["rows"]);
 
+    // Someone in Build who isn't cleared for the highest level sees the same shape, without how many rows there are,
+    // since that counts records raised above them.
+    let otto = f.actor(&mut e, "otto", "internal", &[], Some("data"));
+    let lower = lineage::read(&mut e, &otto, &worker);
+    assert!(lower["nodes"].as_array().is_some_and(|n| !n.is_empty()), "{lower}");
+    assert!(lower["nodes"].as_array().unwrap().iter().all(|n| n["rows"].is_null() && n["runs"].as_array().into_iter().flatten().all(|r| r["rows"].is_null())), "{lower}");
+
     // A clerk without Build gets nothing at all.
     let refused = lineage::read(&mut e, &clara, &worker);
     assert_eq!(refused["error"], "not_a_data_manager", "{refused}");
@@ -240,7 +247,7 @@ fn lineage_shows_each_reader_only_what_fills_a_type_they_may_read() {
         .iter()
         .map(|r| (r.get(0), r.get(1)))
         .collect();
-    assert_eq!(logged, [("rosa".to_string(), "ok".to_string()), ("dana".to_string(), "ok".to_string()), ("clara".to_string(), "refused".to_string())]);
+    assert_eq!(logged, [("rosa".to_string(), "ok".to_string()), ("dana".to_string(), "ok".to_string()), ("otto".to_string(), "ok".to_string()), ("clara".to_string(), "refused".to_string())]);
 }
 
 #[test]

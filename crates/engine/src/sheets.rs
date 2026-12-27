@@ -573,29 +573,37 @@ fn unescape(s: &str) -> String {
     out
 }
 
-/// Reads an XML part into its tags and text, in order. Comments, processing instructions and declarations are passed
-/// over; a document type is refused, since a workbook never has one.
-fn xml(text: &str) -> Result<Vec<Xml>, String> {
-    let mut out = Vec::new();
+/// Reads an XML part's tags and text one after another, so a part of many small tags is never all held at once.
+/// Comments, processing instructions and declarations are passed over; a document type is refused, since a workbook
+/// never has one.
+fn xml(text: &str) -> impl Iterator<Item = Result<Xml, String>> + '_ {
     let mut rest = text;
-    while !rest.is_empty() {
-        let Some(at) = rest.find('<') else {
-            out.push(Xml::Text(unescape(rest)));
-            break;
-        };
-        if at > 0 {
-            out.push(Xml::Text(unescape(&rest[..at])));
+    std::iter::from_fn(move || {
+        let next = next_xml(&mut rest).transpose();
+        if matches!(next, Some(Err(_))) {
+            rest = "";
         }
-        rest = &rest[at..];
+        next
+    })
+}
+
+/// The next tag or text of `rest`, taken off it, or none at its end.
+fn next_xml(at_rest: &mut &str) -> Result<Option<Xml>, String> {
+    let mut rest = *at_rest;
+    while !rest.is_empty() {
+        let at = rest.find('<').unwrap_or(rest.len());
+        if at > 0 {
+            *at_rest = &rest[at..];
+            return Ok(Some(Xml::Text(unescape(&rest[..at]))));
+        }
         if let Some(after) = rest.strip_prefix("<!--") {
             rest = after.find("-->").map(|e| &after[e + 3..]).unwrap_or("");
             continue;
         }
         if let Some(after) = rest.strip_prefix("<![CDATA[") {
             let end = after.find("]]>").unwrap_or(after.len());
-            out.push(Xml::Text(after[..end].to_string()));
-            rest = after.get(end + 3..).unwrap_or("");
-            continue;
+            *at_rest = after.get(end + 3..).unwrap_or("");
+            return Ok(Some(Xml::Text(after[..end].to_string())));
         }
         if rest.starts_with("<!") {
             return Err(NOT_A_WORKBOOK.to_string());
@@ -623,10 +631,9 @@ fn xml(text: &str) -> Result<Vec<Xml>, String> {
             .map(|(i, _)| i)
             .ok_or(NOT_A_WORKBOOK)?;
         let tag = &rest[1..end];
-        rest = &rest[end + 1..];
+        *at_rest = &rest[end + 1..];
         if let Some(name) = tag.strip_prefix('/') {
-            out.push(Xml::Close(local(name.trim()).to_string()));
-            continue;
+            return Ok(Some(Xml::Close(local(name.trim()).to_string())));
         }
         let empty = tag.ends_with('/');
         let tag = tag.trim_end_matches('/');
@@ -642,9 +649,10 @@ fn xml(text: &str) -> Result<Vec<Xml>, String> {
             attrs.push((key, unescape(&after[1..1 + close])));
             a = after[close + 2..].trim_start();
         }
-        out.push(Xml::Open { name, attrs, empty });
+        return Ok(Some(Xml::Open { name, attrs, empty }));
     }
-    Ok(out)
+    *at_rest = "";
+    Ok(None)
 }
 
 fn attr<'a>(attrs: &'a [(String, String)], name: &str) -> Option<&'a str> {
@@ -665,8 +673,8 @@ fn sheets(zip: &Zip<'_>) -> Result<(Vec<(String, String)>, bool), String> {
     let workbook = zip.text("xl/workbook.xml")?.ok_or(NOT_A_WORKBOOK)?;
     let rels = zip.text("xl/_rels/workbook.xml.rels")?.unwrap_or_default();
     let mut targets = HashMap::new();
-    for item in xml(&rels)? {
-        if let Xml::Open { name, attrs, .. } = item
+    for item in xml(&rels) {
+        if let Xml::Open { name, attrs, .. } = item?
             && name == "Relationship"
             && let (Some(id), Some(target)) = (attr(&attrs, "Id"), attr(&attrs, "Target"))
         {
@@ -679,8 +687,8 @@ fn sheets(zip: &Zip<'_>) -> Result<(Vec<(String, String)>, bool), String> {
     }
     let mut found = Vec::new();
     let mut from_1904 = false;
-    for item in xml(&workbook)? {
-        if let Xml::Open { name, attrs, .. } = item {
+    for item in xml(&workbook) {
+        if let Xml::Open { name, attrs, .. } = item? {
             if name == "workbookPr" {
                 from_1904 = matches!(attr(&attrs, "date1904"), Some("1" | "true"));
             }
@@ -703,8 +711,8 @@ fn shared_strings(zip: &Zip<'_>) -> Result<Vec<String>, String> {
     let Some(text) = zip.text("xl/sharedStrings.xml")? else { return Ok(Vec::new()) };
     let mut out = Vec::new();
     let (mut current, mut in_t, mut in_hint, mut in_si) = (String::new(), false, false, false);
-    for item in xml(&text)? {
-        match item {
+    for item in xml(&text) {
+        match item? {
             Xml::Open { name, empty, .. } => match name.as_str() {
                 "si" if !empty => {
                     in_si = true;
@@ -749,15 +757,15 @@ fn xlsx(bytes: &[u8], how: &How<'_>) -> Result<Table, String> {
     // The cell being read: its column, its type, and its value's text so far.
     let mut cell: Option<(usize, String)> = None;
     let (mut value, mut in_value, mut in_inline_t) = (String::new(), false, false);
-    for item in xml(&text)? {
-        match item {
+    // A small file can write millions of rows, or point millions of cells at one long text, so only the rows an import
+    // could take are kept, the rest are counted, and the text of all of them together has a limit.
+    let (mut past, mut held) = (0usize, 0u64);
+    for item in xml(&text) {
+        match item? {
             Xml::Open { name, attrs, empty } => match name.as_str() {
                 "row" => {
                     row_number = attr(&attrs, "r").and_then(|r| r.parse().ok()).unwrap_or(row_number + 1);
                     row.clear();
-                    if empty {
-                        grid.push((row_number, Vec::new()));
-                    }
                 }
                 "c" => {
                     let column = attr(&attrs, "r").and_then(column_of).unwrap_or(row.len());
@@ -798,6 +806,17 @@ fn xlsx(bytes: &[u8], how: &How<'_>) -> Result<Table, String> {
                 }
                 "row" => {
                     let cells = std::mem::take(&mut row);
+                    if cells.iter().all(Cell::is_empty) {
+                        continue;
+                    }
+                    if grid.len() >= MOST_ROWS + HEADER_WITHIN {
+                        past += 1;
+                        continue;
+                    }
+                    held += cells.iter().map(|c| if let Cell::Text(t) = c { t.len() as u64 } else { 0 }).sum::<u64>();
+                    if held > MOST_UNPACKED {
+                        return Err("This sheet holds more than 100 MB of text. Leave out the columns that aren't imported, or split it into smaller files.".to_string());
+                    }
                     grid.push((row_number, cells));
                 }
                 _ => {}
@@ -806,7 +825,9 @@ fn xlsx(bytes: &[u8], how: &How<'_>) -> Result<Table, String> {
             Xml::Text(_) => {}
         }
     }
-    Ok(Table { sheets: names, sheet: Some(sheet), from_1904, ..table("xlsx", grid, how)? })
+    let read = table("xlsx", grid, how)?;
+    let total = read.total + past;
+    Ok(Table { sheets: names, sheet: Some(sheet), from_1904, total, more: total > MOST_ROWS, ..read })
 }
 
 #[cfg(test)]
@@ -1067,5 +1088,32 @@ pub(crate) mod tests {
         assert!(read("x.xlsx", &bytes, &How::default()).is_err());
         let whole = workbook(&[("S", vec![vec!["a"], vec!["b"]])]);
         assert!(read("x.xlsx", &whole[..whole.len() / 2], &How::default()).is_err());
+    }
+
+    /// A workbook with this for its only sheet's rows, and one shared text.
+    fn written(rows: &str, shared: &str) -> Vec<u8> {
+        zip(&[
+            ("xl/workbook.xml", r#"<workbook xmlns:r="r"><sheets><sheet name="S" sheetId="1" r:id="rId1"/></sheets></workbook>"#),
+            ("xl/_rels/workbook.xml.rels", r#"<Relationships><Relationship Id="rId1" Target="worksheets/sheet1.xml"/></Relationships>"#),
+            ("xl/sharedStrings.xml", &format!("<sst><si><t>{shared}</t></si></sst>")),
+            ("xl/worksheets/sheet1.xml", &format!("<worksheet><sheetData>{rows}</sheetData></worksheet>")),
+        ])
+    }
+
+    #[test]
+    fn a_small_xlsx_that_unpacks_into_a_huge_one_is_counted_or_refused_and_never_kept_whole() {
+        // Rows with nothing in them aren't kept or counted.
+        let head = r#"<row><c r="A1" t="inlineStr"><is><t>number</t></is></c></row>"#;
+        let empty = written(&format!("{head}{}<row><c><v>7</v></c></row>", "<row/>".repeat(300_000)), "x");
+        let table = read("x.xlsx", &empty, &How::default()).unwrap();
+        assert_eq!((table.total, table.rows.len()), (1, 1));
+        // More rows than an import takes are counted, and only as many as it takes are kept.
+        let many = written(&format!("{head}{}", "<row><c><v>7</v></c></row>".repeat(MOST_ROWS + 500)), "x");
+        let table = read("x.xlsx", &many, &How::default()).unwrap();
+        assert_eq!((table.total, table.rows.len(), table.more), (MOST_ROWS + 500, MOST_ROWS, true));
+        // One long text that every cell points at is refused once it comes to more than 100 MB.
+        let long = written(&format!("{head}{}", r#"<row><c t="s"><v>0</v></c></row>"#.repeat(200)), &"a".repeat(1_000_000));
+        let refused = read("x.xlsx", &long, &How::default()).err().unwrap();
+        assert!(refused.contains("100 MB"), "{refused}");
     }
 }

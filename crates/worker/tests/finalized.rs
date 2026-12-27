@@ -139,6 +139,19 @@ fn on_maritime_a_finalized_invoice_is_numbered_frozen_and_kept_with_its_pdf_at_t
     let opened = e.call(&fiona, "open", &json!({ "object": invoice }));
     assert_eq!(opened["properties"]["name"], "Website inv-1");
 
+    // A line says what it was finalized with. Once that invoice is raised above Clara, the line only says it's part of
+    // something.
+    let line = format!("LineItem/{line}");
+    assert_eq!(e.call(&clara, "finalized", &json!({ "object": line }))["part_of"], invoice.as_str());
+    let raise = |level: i32| w.client().execute("UPDATE objects.\"Invoice\" SET _level = $2 WHERE _id = $1", &[&invoice.split_once('/').unwrap().1, &level]).unwrap();
+    let was: i32 = w.client().query_one("SELECT _level FROM objects.\"Invoice\" WHERE _id = $1", &[&invoice.split_once('/').unwrap().1]).unwrap().get(0);
+    raise(2);
+    let part = e.call(&clara, "finalized", &json!({ "object": line }));
+    assert_eq!(part["frozen"], true, "{part}");
+    assert_eq!(part["part_of"], json!({ "withheld": true }), "{part}");
+    assert!(!part.to_string().contains(invoice.split_once('/').unwrap().1), "{part}");
+    raise(was);
+
     // A correction still runs: a payment.
     done(run(&mut e, &fiona, json!({ "object": invoice }), "record_payment", json!({ "amount": { "amount": 1000, "currency": "EUR" }, "paid_on": "2026-12-14" }), "inv-1-pay"));
 

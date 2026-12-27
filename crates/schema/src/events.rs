@@ -1,6 +1,8 @@
 //! Live updates: the notices that say something changed, so a screen reads its view again. A notice holds a
 //! kind and, at most, the name of a type: never a record's id, a value or a count. The engine and the worker each send
-//! one when a change commits, and the engine passes it to whoever is signed in and may read that type.
+//! one when a change commits, and the engine passes it to whoever is signed in and may read that type. A change to one
+//! record also says on the channel what level that record is, so whoever is cleared for less isn't told that something
+//! they can't see has changed. The level never goes to a browser.
 //!
 //! The worker sends them with `NOTIFY sepia_events` (see `notify`), and so does an engine without a hub, such as its
 //! background loops. The engine's request threads give theirs to the hub directly.
@@ -32,12 +34,21 @@ fn plain_name(ty: &str) -> bool {
     !ty.is_empty() && ty.len() <= LONGEST_TYPE && ty.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
 }
 
-/// A notice read from the channel, only if it's exactly one: a known kind, and at most a type's plain name, with
-/// nothing else in it. Anything else is dropped, so nothing put on the channel by mistake reaches a browser.
-pub fn parse(payload: &str) -> Option<(String, Option<String>)> {
+/// A notice as the channel carries it.
+#[derive(Debug, PartialEq)]
+pub struct Notice {
+    pub kind: String,
+    pub ty: Option<String>,
+    /// The level of the one record it's about, when it's about one.
+    pub level: Option<i32>,
+}
+
+/// A notice read from the channel, only if it's exactly one: a known kind, and at most a type's plain name and a level,
+/// with nothing else in it. Anything else is dropped, so nothing put on the channel by mistake reaches a browser.
+pub fn parse(payload: &str) -> Option<Notice> {
     let value: Value = serde_json::from_str(payload).ok()?;
     let object = value.as_object()?;
-    if object.keys().any(|k| k != "kind" && k != "type") {
+    if object.keys().any(|k| k != "kind" && k != "type" && k != "level") {
         return None;
     }
     let kind = object.get("kind")?.as_str().filter(|k| KINDS.contains(k))?;
@@ -46,14 +57,30 @@ pub fn parse(payload: &str) -> Option<(String, Option<String>)> {
         Some(Value::String(ty)) if plain_name(ty) => Some(ty.clone()),
         Some(_) => return None,
     };
-    Some((kind.to_string(), ty))
+    let level = match object.get("level") {
+        None => None,
+        Some(level) => Some(level.as_i64().and_then(|l| i32::try_from(l).ok())?),
+    };
+    Some(Notice { kind: kind.to_string(), ty, level })
 }
 
 /// Sends a notice on the channel. In a transaction, Postgres sends it only when the transaction commits, and not at
 /// all if it rolls back, so a notice never comes before the change it's about.
 pub fn notify<C: GenericClient>(client: &mut C, kind: &str, ty: Option<&str>) -> Result<(), postgres::Error> {
+    notify_at(client, kind, ty, None)
+}
+
+/// Sends a notice about one record at `level`, which only those cleared for it are told.
+pub fn notify_at<C: GenericClient>(client: &mut C, kind: &str, ty: Option<&str>, level: Option<i32>) -> Result<(), postgres::Error> {
     debug_assert!(KINDS.contains(&kind), "a notice's kind is one of KINDS");
-    client.execute("SELECT pg_notify($1, $2)", &[&CHANNEL, &payload(kind, ty)])?;
+    let mut notice = json!({ "kind": kind });
+    if let Some(ty) = ty {
+        notice["type"] = json!(ty);
+    }
+    if let Some(level) = level {
+        notice["level"] = json!(level);
+    }
+    client.execute("SELECT pg_notify($1, $2)", &[&CHANNEL, &notice.to_string()])?;
     Ok(())
 }
 
@@ -93,9 +120,12 @@ mod tests {
 
     #[test]
     fn a_notice_is_only_a_kind_and_a_type() {
-        assert_eq!(parse(&payload("records", Some("Deal"))), Some(("records".to_string(), Some("Deal".to_string()))));
-        assert_eq!(parse(&payload("apps", None)), Some(("apps".to_string(), None)));
-        assert_eq!(parse(&payload("work", None)), Some(("work".to_string(), None)));
+        let notice = |kind: &str, ty: Option<&str>, level| Some(Notice { kind: kind.to_string(), ty: ty.map(str::to_string), level });
+        assert_eq!(parse(&payload("records", Some("Deal"))), notice("records", Some("Deal"), None));
+        assert_eq!(parse(&payload("apps", None)), notice("apps", None, None));
+        assert_eq!(parse(&payload("work", None)), notice("work", None, None));
+        assert_eq!(parse(r#"{"kind":"records","type":"Deal","level":2}"#), notice("records", Some("Deal"), Some(2)));
+        assert_eq!(parse(r#"{"kind":"records","type":"Deal","level":"high"}"#), None);
         // Anything more, an unknown kind, or a type that isn't a plain name is dropped.
         assert_eq!(parse(r#"{"kind":"records","type":"Deal","id":"7"}"#), None);
         assert_eq!(parse(r#"{"kind":"secrets"}"#), None);
