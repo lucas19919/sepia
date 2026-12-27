@@ -141,7 +141,7 @@ export function Dossier({ me, typeName, id, onSignedOut }: { me: Me; typeName: s
         </h1>
         {isDocument ? null : <span className="pv-count">{knownId(id)}</span>}
         {r.identity.other_names?.length ? (
-          <p className="meta" data-other-names>{t("Also {names}", { names: r.identity.other_names.map((n) => plainText(n.name)).join(", ") })}</p>
+          <span className="meta" data-other-names>{t("Also {names}", { names: r.identity.other_names.map((n) => plainText(n.name)).join(", ") })}</span>
         ) : null}
         <span className="grow" />
         {own ? null : <AsOf asOf={asOf} shown={r.as_of} />}

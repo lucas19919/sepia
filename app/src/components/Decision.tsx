@@ -36,7 +36,7 @@ export function WhyBox({ asks, send, busy, onSend, onCancel }: { asks: string; s
     if (why.trim() && !busy) onSend(why.trim());
   };
   return (
-    <form className="decision-why" aria-label={asks} onSubmit={submit}>
+    <form className="decision-why" onSubmit={submit}>
       <Field label={asks}>
         <TextArea
           ref={box}
