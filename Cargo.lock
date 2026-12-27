@@ -2740,6 +2740,7 @@ dependencies = [
  "image",
  "libc",
  "oar-ocr",
+ "ort",
  "postgres",
  "sepia-gateway",
  "sepia-ontology",

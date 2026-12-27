@@ -128,7 +128,7 @@ fn load(name: &str) -> Result<TextEmbedding, String> {
     let (model, tokens) = local::files(name)?;
     let model = std::fs::read(&model).map_err(|e| format!("The model `{name}` couldn't be read: {e}"))?;
     let model = UserDefinedEmbeddingModel::new(model, tokens).with_pooling(Pooling::Mean).with_quantization(QuantizationMode::Dynamic);
-    TextEmbedding::try_new_from_user_defined(model, InitOptionsUserDefined::new()).map_err(|e| format!("The model `{name}` didn't load: {e}"))
+    TextEmbedding::try_new_from_user_defined(model, InitOptionsUserDefined::new().with_environment(crate::scan::runtime()?)).map_err(|e| format!("The model `{name}` didn't load: {e}"))
 }
 
 /// Embeds texts with a model on this machine, loading it the first time. It takes a moment, so only what needs it asks.
