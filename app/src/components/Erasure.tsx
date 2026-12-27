@@ -294,7 +294,7 @@ export function ErasureDecision({ request, from, onDecided }: { request: Erasure
       data-erasure-decision={request.id}
       title={kept ? t("Erase what was kept by law") : fillTitle(<Link href={recordPath(request.object)}><Value value={request.title ?? request.object} /></Link>)}
       from={from ?? (kept ? t("Retention ended {date}", { date: formatDate(request.kept_until ?? "") }) : t("Asked by {name} · {date} · due by {due}", { name: request.started_by, date: formatDate(request.started_at.slice(0, 10)), due: formatDate(request.due_on) }))}
-      yes={{ label: kept ? t("Erase now") : t("Approve and erase"), disabled: mine, mark: "approve-erasure", run: decide("approve") }}
+      yes={{ label: kept ? t("Erase now") : t("Approve and erase"), disabled: mine, mark: "approve-erasure", final: true, run: decide("approve") }}
       no={kept ? undefined : { label: t("Decline"), asks: t("Reason for declining"), disabled: mine, mark: "decline-erasure", run: decide("decline") }}
       note={
         mine

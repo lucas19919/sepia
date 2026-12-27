@@ -18,6 +18,8 @@ export type Move = {
   send?: ReactNode;
   icon?: ReactNode;
   disabled?: boolean;
+  /** It can't be undone, so its key only picks the button, and Enter does it. */
+  final?: boolean;
   /** A name for tests, as `data-NAME`. */
   mark?: string;
 };
@@ -86,6 +88,7 @@ export function Decision({
   const [asking, setAsking] = useState<"yes" | "no">();
   const moves = { yes, no };
   const asked = asking ? moves[asking] : undefined;
+  const buttons = useRef<HTMLDivElement>(null);
   const start = (which: "yes" | "no") => {
     const move = moves[which];
     if (!move || move.disabled || busy) return false;
@@ -93,9 +96,14 @@ export function Decision({
     else move.run("");
     return true;
   };
-  usePageKeys((key) => (asked ? false : key === "a" ? start("yes") : key === "d" ? start("no") : false));
+  const pick = (which: "yes" | "no") => {
+    if (!moves[which]?.final) return start(which);
+    buttons.current?.querySelector<HTMLButtonElement>(`[data-move="${which}"]`)?.focus();
+    return true;
+  };
+  usePageKeys((key) => (asked ? false : key === "a" ? pick("yes") : key === "d" ? pick("no") : false));
   const button = (which: "yes" | "no", move: Move) => (
-    <Button variant={which === "yes" ? "primary" : "secondary"} disabled={busy || move.disabled || asking === which} icon={move.icon ?? (which === "yes" ? <IconCheck size={16} aria-hidden="true" /> : undefined)} onClick={() => start(which)} data-tip={which === "yes" ? "A" : "D"} data-tip-below {...(move.mark ? { [`data-${move.mark}`]: true } : {})}>
+    <Button data-move={which} variant={which === "yes" ? "primary" : "secondary"} disabled={busy || move.disabled || asking === which} icon={move.icon ?? (which === "yes" ? <IconCheck size={16} aria-hidden="true" /> : undefined)} onClick={() => start(which)} data-tip={which === "yes" ? "A" : "D"} data-tip-below {...(move.mark ? { [`data-${move.mark}`]: true } : {})}>
       {move.label}
     </Button>
   );
@@ -104,7 +112,7 @@ export function Decision({
       {title ? <h1 className="h1">{title}</h1> : null}
       {from ? <div className="eyebrow">{from}</div> : null}
       {yes || no || others || said ? (
-        <div className="btn-row decision-buttons">
+        <div className="btn-row decision-buttons" ref={buttons}>
           {yes ? button("yes", yes) : null}
           {no ? button("no", no) : null}
           {said ? <span className="meta">{said}</span> : null}
