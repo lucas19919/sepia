@@ -46,9 +46,11 @@ SEPIA_SAMPLE=unseen docker compose up      # an order system with overdue invoic
 In Windows PowerShell that is `$env:SEPIA_SAMPLE="unseen"; docker compose up`. The example data only goes into a fresh
 install. If you've already started an empty one, `docker compose down -v` deletes it so you can start again.
 
-The first start downloads Sepia, for Intel, AMD and ARM machines, Apple's Macs included. No AI model is needed to begin.
-To run your own changes to the code, use `docker compose up --build`, which compiles everything and can take more than
-half an hour the first time.
+Then add an AI model in Settings, hosted or on your own machine. Sepia needs one to turn your systems into a model of
+your business, and to run the copilot and the agents.
+
+The first start downloads Sepia, for Intel, AMD and ARM machines, Apple's Macs included. To run your own changes to the
+code, use `docker compose up --build`, which compiles everything and can take more than half an hour the first time.
 
 This setup is for trying Sepia on your own machine. For a server with TLS and backups, see
 [Running it for a firm](docs/operations.md#running-it-for-a-firm).

@@ -7,8 +7,8 @@
 # names another image, such as ghcr.io/lucas19919/sepia:0.1.0-quickstart to stay on one version.
 #
 # Then open http://localhost:8080 and make the first admin with the one-time code in the log, which
-# `docker compose logs sepia` shows again. It starts as an empty workspace, with no types: connect a source in Build to
-# draft the first model. No model is needed to start: one can be added later in Settings.
+# `docker compose logs sepia` shows again. It starts as an empty workspace, with no types: add an AI model
+# in Settings, then connect a source in Build, and it drafts the first model of your business.
 #
 # SEPIA_SAMPLE starts with a sample to try it on instead, unseen (an order system with overdue invoices) or maritime
 # (vessels and sanctions lists), seeded and synced the first time. An install keeps what it started with. SEPIA_PORT is
@@ -92,6 +92,9 @@ services:
       - "127.0.0.1:${SEPIA_PORT:-8080}:8787"
     volumes:
       - data:/sepia/data
+    # tini, so `docker compose stop` reaches the engine and the outbox worker, and long enough for what's in hand to finish.
+    init: true
+    stop_grace_period: 60s
     restart: unless-stopped
 
 volumes:
