@@ -75,7 +75,7 @@ test("Build Data, Mail server, Agents, and Changes load cleanly", async ({ page 
 test("Build has four pages, each with its views as one row of pills, and the addresses from before lead to them", async ({ page }) => {
   await signIn(page);
   const nav = page.getByRole("navigation", { name: "Build" });
-  const pills = page.getByRole("group", { name: "Show" }).getByRole("radio");
+  const pills = page.getByRole("radiogroup", { name: "Show" }).getByRole("radio");
   for (const [at, item, views] of [
     ["/build/data", "Data", ["Sources", "Uploads", "External tools"]],
     ["/build/apps", "Apps", ["All", "Packs", "Installed", "Systems"]],
@@ -101,7 +101,7 @@ test("Build has four pages, each with its views as one row of pills, and the add
     await page.goto(old);
     await expect.poll(() => new URL(page.url()).pathname + new URL(page.url()).search).toBe(now);
   }
-  await expect(page.locator('aside[data-setup-sheet="machine"]')).toBeVisible();
+  await expect(page.getByRole("complementary", { name: "This machine" })).toBeVisible();
 });
 
 test("External tools: connections by tool and person, filtered, given to someone else, and revoked", async ({ page }) => {

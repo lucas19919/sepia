@@ -57,14 +57,14 @@ test("the board connects a system with a login that's sealed and never shown aga
   if (shots) await page.screenshot({ path: `${shots}/connect-board-${info.project.name}.png`, fullPage: true });
 
   // Search and the kinds narrow the board.
-  await board.getByLabel("Search systems").fill("stripe");
+  await page.getByLabel("Search systems").fill("stripe");
   await expect(board.locator("[data-tile]")).toHaveCount(1);
-  await board.getByLabel("Search systems").fill("");
-  await board.getByRole("combobox", { name: "Kinds of system" }).click();
+  await page.getByLabel("Search systems").fill("");
+  await page.getByRole("combobox", { name: "Kinds of system" }).click();
   await page.getByRole("option", { name: "Databases" }).click();
   await expect(board.locator('[data-tile="salesforce"]')).toHaveCount(0);
   await expect(board.locator('[data-tile="postgres"]')).toBeVisible();
-  await board.getByRole("combobox", { name: "Kinds of system" }).click();
+  await page.getByRole("combobox", { name: "Kinds of system" }).click();
   await page.getByRole("option", { name: "All kinds" }).click();
 
   // A system not built yet says so in a few words, and one that isn't on the board can be asked for.
