@@ -8,6 +8,7 @@ import { navigate, replace, useSearch } from "../router";
 import { formatAmount, formatDate, formatNumber, label, lower, recordPath, typeLabel, whenWords } from "../format";
 import { k, t } from "../i18n";
 import { Button } from "../ui";
+import { Decision } from "../components/Decision";
 import { SidePanel } from "../components/DecisionPanel";
 import { ListBar } from "../components/ListBar";
 import { RowsTable, type Col } from "../components/RowsTable";
@@ -208,14 +209,12 @@ function Effect({ d }: { d: Decided }) {
 function Detail({ d }: { d: Decided }) {
   const name = useNames();
   return (
-    <article className="detail-inner" data-decided={d.decision}>
-      <h1 className="h1">{d.object ? <SheetLink object={d.object}><Value value={d.object} /></SheetLink> : t("A new {type}", { type: lower(typeLabel(d.type)) })}</h1>
-      <div className="eyebrow">
-        <Kind outcome={d.write.state} /> {label(d.action)} · {decidedWords(d, name)}, {formatDate(lastMoved(d))}
-      </div>
-      <div className="btn-row decision-buttons">
-        <Button onClick={() => navigate(recordPath(d.decision))}>{t("Open as a page")}</Button>
-      </div>
+    <Decision
+      data-decided={d.decision}
+      title={d.object ? <SheetLink object={d.object}><Value value={d.object} /></SheetLink> : t("A new {type}", { type: lower(typeLabel(d.type)) })}
+      from={<><Kind outcome={d.write.state} /> {label(d.action)} · {decidedWords(d, name)}, {formatDate(lastMoved(d))}</>}
+      others={<Button onClick={() => navigate(recordPath(d.decision))}>{t("Open as a page")}</Button>}
+    >
       <dl className="pairs">
         {d.amount ? (
           <>
@@ -278,7 +277,7 @@ function Detail({ d }: { d: Decided }) {
       ) : null}
 
       <Effect d={d} />
-    </article>
+    </Decision>
   );
 }
 

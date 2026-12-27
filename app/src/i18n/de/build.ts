@@ -293,7 +293,6 @@ const build: Record<string, string> = {
   Added: "Hinzugefügt",
   "Clearance: {needs}.": "Freigabe: {needs}.",
   "Trial: {records}": "Probe: {records}",
-  Unchanged: "Unverändert",
   "new ({level})": "neu ({level})",
   removed: "entfernt",
   "Breaks something above your clearance. Needs someone cleared for it.": "Beschädigt etwas über Ihrer Freigabe. Erfordert jemanden mit entsprechender Freigabe.",

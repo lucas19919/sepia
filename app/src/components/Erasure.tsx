@@ -8,6 +8,7 @@ import { Link } from "../router";
 import { formatDate, label, lower, plural, recordPath, typeLabel, typePlural, formatBytes, idOf, typeOf } from "../format";
 import { k, t } from "../i18n";
 import { Button, Drawer, Field, Select, TextInput, useToast } from "../ui";
+import { Decision, Unread } from "./Decision";
 import { Value } from "./Value";
 
 /** What else Sepia keeps about somebody: their email, conversations that read their records, what's about their
@@ -275,37 +276,36 @@ function fillTitle(title: ReactNode) {
   );
 }
 
-/** One erasure to decide, as the dossier and Decisions show it: whoever asked sees it but can't approve it. */
-export function ErasureDecision({ request, onDecided }: { request: ErasureRequest; onDecided: () => void }) {
-  const [note, setNote] = useState("");
+/** One erasure to decide, on the record and in Decisions, where `from` says what it is: whoever asked sees it but can't
+ * approve it. */
+export function ErasureDecision({ request, from, onDecided }: { request: ErasureRequest; from?: ReactNode; onDecided: () => void }) {
   const { busy, problem, attempt } = useTry();
   const toast = useToast();
   const kept = Boolean(request.kept_due);
-  const decide = (decision: "approve" | "decline") =>
-    attempt(async () => {
-      await tool("decide_erasure", { id: request.id, decision, note: note || undefined });
+  const mine = request.why_not === "asked_it";
+  const decide = (decision: "approve" | "decline") => (why: string) =>
+    void attempt(async () => {
+      await tool("decide_erasure", { id: request.id, decision, note: why || undefined });
       toast({ text: decision === "decline" ? t("Declined. Nothing was erased.") : kept ? t("Erased what was kept by law.") : t("Erased in one transaction.") });
       onDecided();
     });
-  const mine = request.why_not === "asked_it";
-  const title = request.title ? <Value value={request.title} /> : <Link href={recordPath(request.object)}>{request.object}</Link>;
   return (
-    <section className="card erasure-card" aria-label={t("Decision")} data-erasure-decision={request.id}>
-      <div className="erasure-head">
-        <span className="tag">{t("Erasure")}</span>
-        <h3 className="h3">{kept ? t("Erase what was kept by law") : fillTitle(title)}</h3>
-        <span className="grow" />
-        <span className="meta">
-          {kept
-            ? t("Retention ended {date}", { date: formatDate(request.kept_until ?? "") })
-            : t("Asked by {name} · {date} · due by {due}", { name: request.started_by, date: formatDate(request.started_at.slice(0, 10)), due: formatDate(request.due_on) })}
-        </span>
-      </div>
-      <p className="small soft erasure-line">
-        {kept
-          ? t("The law no longer keeps these, so their documents and what they were issued to can go now.")
-          : t("They asked {how} on {date}. The law gives a month to answer.", { how: lower(howWords(request.asked_how)), date: formatDate(request.asked_on) })}
-      </p>
+    <Decision
+      data-erasure-decision={request.id}
+      title={kept ? t("Erase what was kept by law") : fillTitle(<Link href={recordPath(request.object)}><Value value={request.title ?? request.object} /></Link>)}
+      from={from ?? (kept ? t("Retention ended {date}", { date: formatDate(request.kept_until ?? "") }) : t("Asked by {name} · {date} · due by {due}", { name: request.started_by, date: formatDate(request.started_at.slice(0, 10)), due: formatDate(request.due_on) }))}
+      yes={{ label: kept ? t("Erase now") : t("Approve and erase"), disabled: mine, mark: "approve-erasure", run: decide("approve") }}
+      no={kept ? undefined : { label: t("Decline"), asks: t("Reason for declining"), disabled: mine, mark: "decline-erasure", run: decide("decline") }}
+      note={
+        mine
+          ? t("You asked for this, so another manager approves it.")
+          : kept
+            ? t("The law no longer keeps these, so their documents and what they were issued to can go now.")
+            : t("They asked {how} on {date}. The law gives a month to answer.", { how: lower(howWords(request.asked_how)), date: formatDate(request.asked_on) })
+      }
+      busy={busy}
+      problem={problem}
+    >
       {kept ? (
         <ul className="bullets erasure-kept-list">
           {(request.kept ?? []).map((k) => (
@@ -317,25 +317,7 @@ export function ErasureDecision({ request, onDecided }: { request: ErasureReques
       ) : request.preview ? (
         <PreviewGroups p={request.preview} />
       ) : null}
-      {problem ? <p className="problem">{problem}</p> : null}
-      {!kept && !mine ? (
-        <Field label={t("Note")} hint={t("Optional. Whoever asked reads it.")}>
-          <TextInput value={note} maxLength={2000} onChange={(e) => setNote(e.target.value)} />
-        </Field>
-      ) : null}
-      <div className="erasure-foot">
-        <span className="grow" />
-        {mine ? <span className="meta">{t("You asked for this, so another manager approves it.")}</span> : null}
-        {kept ? null : (
-          <Button disabled={busy || mine} onClick={() => void decide("decline")} data-decline-erasure>
-            {t("Decline")}
-          </Button>
-        )}
-        <Button variant="primary" disabled={busy || mine} onClick={() => void decide("approve")} data-approve-erasure>
-          {kept ? t("Erase now") : t("Approve and erase")}
-        </Button>
-      </div>
-    </section>
+    </Decision>
   );
 }
 
@@ -397,20 +379,5 @@ export function useErasures(object: string, on: boolean, round: number) {
 export function ErasureView({ id, eyebrow, onDecided, onSignedOut }: { id: number; me: Me; eyebrow: ReactNode; onDecided: () => void; onSignedOut: () => void }) {
   const read = useLoad<{ requests: ErasureRequest[] }>(() => tool("erasure", { id }), [id], onSignedOut);
   const request = read.data?.requests[0];
-  return (
-    <div className="detail-inner" data-erasure-view={id}>
-      <div className="eyebrow">{eyebrow}</div>
-      {read.problem ? <p className="problem">{read.problem}</p> : null}
-      {request ? (
-        <>
-          <p className="meta">
-            <Link href={recordPath(request.object)}>
-              {typeLabel(typeOf(request.object))} · {idOf(request.object)}
-            </Link>
-          </p>
-          <ErasureDecision request={request} onDecided={onDecided} />
-        </>
-      ) : null}
-    </div>
-  );
+  return request ? <ErasureDecision request={request} from={eyebrow} onDecided={onDecided} /> : <Unread problem={read.problem} />;
 }

@@ -18,7 +18,7 @@ import { Link, navigate, openSheet, replace, useSearch } from "../router";
 import { BulkActionForm } from "../components/Actions";
 import { droppedWords, type Choice } from "../components/ChoiceRow";
 import { DecisionPanel } from "../components/DecisionPanel";
-import { DeclineBox } from "../components/DecisionView";
+import { WhyBox } from "../components/Decision";
 import { useWaiting } from "../components/DecisionsFrame";
 import { valueWords } from "../components/FactView";
 import { useFilters } from "../components/Filters";
@@ -489,7 +489,7 @@ function Choices({ me, group, type, choices, onChanged, onSignedOut }: { me: Me;
       </div>
       {declining ? (
         <Dialog open onOpenChange={(o) => (o || busy ? undefined : setDeclining(false))} title={t("Decline {n}", { n: formatNumber(picked.length) })}>
-          <DeclineBox busy={busy} onDecline={(why) => void decide("decline", why)} onCancel={() => setDeclining(false)} />
+          <WhyBox asks={t("Reason for declining")} send={t("Decline")} busy={busy} onSend={(why) => void decide("decline", why)} onCancel={() => setDeclining(false)} />
         </Dialog>
       ) : null}
       {open ? <DecisionPanel me={me} choice={open} onClose={close} onDecided={() => decided(open.key)} onChanged={onChanged} onSignedOut={onSignedOut} /> : null}

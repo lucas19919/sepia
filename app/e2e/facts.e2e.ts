@@ -58,8 +58,8 @@ test("a contract that says other terms than billing is decided in Decisions, and
   await page.goto(`/decisions?choice=${encodeURIComponent(key)}`);
   const view = page.locator("[data-fact]");
   await expect(view.getByRole("heading", { name: "Payment terms" })).toBeVisible();
-  await expect(view.locator("[data-says]")).toContainText("21 days");
-  await expect(view.locator("[data-says]")).toContainText("Page 4");
+  await expect(view.locator('[data-side="says"]')).toContainText("21 days");
+  await expect(view.locator('[data-side="says"]')).toContainText("Page 4");
   await expect(view.locator("mark[data-quote]")).toHaveText("payable within 21 days");
   // Nothing in the model sets it, so it says where to.
   await expect(view.getByRole("button", { name: "Use 21 days" })).toHaveCount(0);
@@ -75,7 +75,7 @@ test("a contract that says other terms than billing is decided in Decisions, and
   await expect(page.locator('[data-says-value="payment_terms_days"]')).toContainText("21 days");
   await shot(page, "document");
   await page.locator('[data-says-value="payment_terms_days"] .says').click();
-  await expect(view.locator("[data-says]")).toContainText("21 days");
+  await expect(view.locator('[data-side="says"]')).toContainText("21 days");
 
   // A clerk below the contract sees nothing of it, on the record or in the queue.
   await makeClerk(page.request);
@@ -126,7 +126,7 @@ test("a date a supplier's letter gives is added to its line, and a later letter'
   const differs = await waitingOn(page, "differs", second);
   await page.goto(`/decisions?choice=${encodeURIComponent(differs)}`);
   const view = page.locator("[data-fact]");
-  await expect(view.locator("[data-holds]")).toContainText("14 Mar 2031");
+  await expect(view.locator('[data-side="holds"]')).toContainText("14 Mar 2031");
   await shot(page, "use");
   await view.getByRole("button", { name: "Use 21 Mar 2031" }).click();
   await expect(page.locator(`[data-choice="${differs}"]`)).toHaveCount(0);

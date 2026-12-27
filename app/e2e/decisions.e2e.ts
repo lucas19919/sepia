@@ -201,7 +201,8 @@ test("Possible sanctions match confirm (maritime)", async ({ page }, info) => {
   await page.goto(`/decisions?kind=match&choice=${encodeURIComponent(noor!.key)}`);
   await page.locator(`[data-choice="${noor!.key}"]`).click();
   const view = page.locator(`[data-match="${noor!.opens.match}"]`);
-  await expect(view.getByRole("region", { name: "What matches" })).toBeVisible();
+  // The two are side by side, with what matched marked.
+  await expect(view.locator("[data-line][data-match]").first()).toBeVisible();
   await view.locator(".decision-buttons").getByRole("button", { name: /^Confirm/ }).click();
   await view.getByLabel("Why they're the same").fill("Transliterated name and swapped IMO digits.");
   await view.getByRole("button", { name: "Confirm and link" }).click();

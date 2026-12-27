@@ -197,9 +197,9 @@ export function Dossier({ me, typeName, id, onSignedOut }: { me: Me; typeName: s
         </div>
       ) : null}
       {asked && !past ? (
-        <div className="mt-2">
+        <section className="card erasure-card mt-2" aria-label={t("Decision")}>
           <ErasureDecision request={asked} onDecided={reload} />
-        </div>
+        </section>
       ) : null}
       {erased && !past ? (
         <div className="mt-2">

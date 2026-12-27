@@ -11,6 +11,7 @@ import { BackupDecision } from "../pages/Backups";
 import { Button } from "../ui";
 import { KIND_TONE, KIND_WORDS, dueWords, type Choice } from "./ChoiceRow";
 import { DataProblem, type DataChoice } from "./DataProblem";
+import { Decision } from "./Decision";
 import { DecisionView } from "./DecisionView";
 import { DockFull, DockedSheet } from "./Dock";
 import { DuplicateView } from "./DuplicateView";
@@ -19,7 +20,7 @@ import { FactView, NewValuesView } from "./FactView";
 import { MatchView } from "./MatchView";
 import { PdfCard } from "./PdfDrop";
 import { Value } from "./Value";
-import { WorkBody, workTitle } from "./Work";
+import { WorkBody } from "./Work";
 import { usePerson } from "../people";
 
 /** The panel itself, with whatever is open in it. */
@@ -87,37 +88,11 @@ function Body({ me, choice, onDecided, onChanged, onSignedOut }: Opened) {
   if (opens.fact !== undefined) return <FactView id={opens.fact} {...props} />;
   if (opens.document !== undefined && opens.about) return <NewValuesView document={opens.document} object={opens.about} {...props} />;
   if (opens.erasure !== undefined) return <ErasureView id={opens.erasure} {...props} />;
-  if (opens.files !== undefined) return <PdfCard card={opens.files} me={me} onDecided={onDecided} onChanged={onChanged} onSignedOut={onSignedOut} />;
+  if (opens.files !== undefined) return <PdfCard card={opens.files} me={me} from={eyebrow} onDecided={onDecided} onChanged={onChanged} onSignedOut={onSignedOut} />;
   if (choice.kind === "backup") return <BackupDecision choice={choice} eyebrow={eyebrow} onChanged={onChanged} onSignedOut={onSignedOut} />;
   if (choice.kind === "data") return <DataProblem choice={choice as unknown as DataChoice} eyebrow={eyebrow} onChanged={onChanged} />;
-  if (opens.work !== undefined) return <WorkInPanel id={opens.work} me={me.id} eyebrow={eyebrow} onClosed={onDecided} onChanged={onChanged} />;
-  return (
-    <div className="detail-inner">
-      <h1 className="h1"><Value value={choice.record ?? choice.title} /></h1>
-      <div className="eyebrow">{eyebrow}</div>
-    </div>
-  );
-}
-
-/** A piece of work, under its title. */
-export function WorkInPanel({ id, me, eyebrow, onClosed, onChanged }: { id: number; me: string; eyebrow?: ReactNode; onClosed: () => void; onChanged: () => void }) {
-  return (
-    <div className="detail-inner">
-      <WorkBody
-        key={id}
-        id={id}
-        me={me}
-        onClosed={onClosed}
-        onChanged={onChanged}
-        head={(item) => (
-          <>
-            <h1 className="h1" data-said={item.rule ? undefined : true}>{workTitle(item)}</h1>
-            {eyebrow ? <div className="eyebrow">{eyebrow}</div> : null}
-          </>
-        )}
-      />
-    </div>
-  );
+  if (opens.work !== undefined) return <WorkBody id={opens.work} me={me.id} from={eyebrow} onClosed={onDecided} onChanged={onChanged} />;
+  return <Decision title={<Value value={choice.record ?? choice.title} />} from={eyebrow} />;
 }
 
 export function DecisionPanel({ onClose, ...opened }: Opened & { onClose: () => void }) {
