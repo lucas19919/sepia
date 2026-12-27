@@ -237,7 +237,7 @@ export function EraseSheet({ object, title, onClose, onAsked }: { object: string
       role="dialog"
       aria-modal="false"
       label={t("Erase personal data")}
-      eyebrow={`${typeLabel(ty)} · ${idOf(object)}`}
+      what={`${typeLabel(ty)} · ${idOf(object)}`}
       title={fillTitle(title)}
       onClose={onClose}
       data-erase-sheet={object}
