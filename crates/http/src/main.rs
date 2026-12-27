@@ -31,10 +31,10 @@ const USAGE: &str = "usage:
   sepia-engine sql MODEL_DIR [--host 127.0.0.1] [--port 5433] [--store DSN]   (governed views for a BI tool, over Postgres's protocol, as `http` does by itself)
   sepia-engine agent set MODEL_DIR ID --task TEXT --handles Type.rule,Type.rule [--most-steps N] [--store DSN]
   sepia-engine ai add MODEL_DIR NAME --url URL --model MODEL --runs inside|external --highest-level LEVEL [--compartments A,B] [--key-env VARIABLE] [--dimensions N] [--closest DISTANCE] [--store DSN]
-  sepia-engine ai assign MODEL_DIR JOB NAME [--store DSN]      (a job is copilot, embeddings, modelling, or agent:ID)
+  sepia-engine ai assign MODEL_DIR JOB NAME [--store DSN]      (a job is copilot, embeddings, reranking, scans, modelling, documents, agents, or agent:ID; for embeddings, reranking and scans, NAME may be local:MODEL, and for reranking and scans, off)
   sepia-engine ai unassign MODEL_DIR JOB [--store DSN]
   sepia-engine ai list [--store DSN]
-  sepia-engine ai test MODEL_DIR NAME [--embeddings] [--store DSN]
+  sepia-engine ai test MODEL_DIR NAME [--embeddings|--reranking] [--store DSN]
   sepia-engine sdk generate MODEL_DIR --lang ts|py --out DIR   (a typed client for the whole model; it calls Sepia with an actor's token)
   sepia-engine audit verify [--json] [--store DSN]             (walks the audit log's hash chain; exits 1 if it's broken)
   sepia-engine dataset export MODEL_DIR --out DIR [--actor ID] [--job all|copilot|agent|agent:ID] [--format sft|dpo] [--level LEVEL] [--compartments a,b] [--include-unrated] [--store DSN]";
@@ -119,13 +119,13 @@ fn ai(args: &[String]) -> Result<(), Box<dyn Error>> {
         Some("assign") => {
             model(args.get(1).ok_or(USAGE)?)?;
             let (job, name) = (args.get(2).ok_or(USAGE)?, args.get(3).ok_or(USAGE)?);
-            sepia_gateway::assign(&mut connected(args)?, job, name)?;
+            sepia_search::local::assign(&mut connected(args)?, job, name)?;
             println!("{job} now uses {name}.");
         }
         Some("unassign") => {
             model(args.get(1).ok_or(USAGE)?)?;
             let job = args.get(2).ok_or(USAGE)?;
-            sepia_gateway::unassign(&mut connected(args)?, job)?;
+            sepia_search::local::unassign(&mut connected(args)?, job)?;
             println!("{job} has no endpoint now.");
         }
         Some("list") => println!("{}", sepia_gateway::list(&mut connected(args)?)?),
@@ -136,6 +136,9 @@ fn ai(args: &[String]) -> Result<(), Box<dyn Error>> {
             let endpoint = sepia_gateway::load(&mut client, &compiled.ontology.levels, name)?.ok_or_else(|| format!("There's no endpoint called `{name}`."))?;
             if args.iter().any(|a| a == "--embeddings") {
                 println!("{name} works, and its vectors are {} long.", sepia_gateway::test_embed(&mut client, &endpoint)?);
+            } else if args.iter().any(|a| a == "--reranking") {
+                sepia_gateway::test_rerank(&mut client, &endpoint)?;
+                println!("{name} works.");
             } else {
                 sepia_gateway::test_chat(&mut client, &endpoint)?;
                 println!("{name} works.");

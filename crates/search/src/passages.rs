@@ -9,7 +9,7 @@
 //! asks them for an endpoint, so what an endpoint may not receive is never sent.
 
 use crate::embed::Embedder;
-use crate::index::{embed_missing, fit_columns};
+use crate::index::{embed_entries, embed_missing, fit_columns};
 use postgres::{Client, GenericClient};
 use sepia_ontology::Compiled;
 use sepia_ontology::check::Checker;
@@ -23,9 +23,9 @@ const LONGEST: usize = 900;
 const OVERLAP: usize = 120;
 /// The longest a section's heading is kept.
 const LONGEST_SECTION: usize = 200;
-/// The most passages one round of the outbox worker embeds, so a long backlog never holds up what's to be sent. A sync
-/// embeds the rest.
-const MOST_A_ROUND: u64 = 256;
+/// About the most of each kind one round of the outbox worker embeds, so a long backlog never holds up what's to be
+/// sent. A round that reaches it is followed by another at once, and a sync embeds the rest.
+pub const MOST_A_ROUND: u64 = 256;
 
 /// A passage of a document, as the extractor gives it.
 pub struct Piece {
@@ -264,12 +264,13 @@ pub(crate) fn embed(client: &mut Client, compiled: &Compiled, checker: &Checker<
     Ok(embedded)
 }
 
-/// Gets what's been kept since the last sync ready to search, so a new document or message is found within the minute.
-/// With nothing new, no model is loaded and nothing is sent. Returns how many passages it embedded.
+/// Gets what's been kept since the last sync ready to search, so a new document or message is found within the minute,
+/// and when another model was chosen for search, works through what the last one made. With nothing new, no model is
+/// loaded and nothing is sent. Returns how many it embedded.
 pub fn catch_up(client: &mut Client, compiled: &Compiled, checker: &Checker<'_>) -> Result<u64, Box<dyn Error>> {
     lay_out(client, compiled, checker)?;
     let embedder = Embedder::for_store(client, &compiled.ontology.levels)?;
-    let mut any = false;
+    let mut any = crate::index::behind(client, &embedder)?;
     for select in waiting(client, compiled, checker, &embedder)? {
         any = any || client.query_one(&format!("SELECT EXISTS ({select})"), &[])?.get::<_, bool>(0);
     }
@@ -277,7 +278,7 @@ pub fn catch_up(client: &mut Client, compiled: &Compiled, checker: &Checker<'_>)
         return Ok(0);
     }
     fit_columns(client, &embedder)?;
-    embed(client, compiled, checker, &embedder, MOST_A_ROUND)
+    Ok(embed_entries(client, &embedder, MOST_A_ROUND)? + embed(client, compiled, checker, &embedder, MOST_A_ROUND)?)
 }
 
 #[cfg(test)]

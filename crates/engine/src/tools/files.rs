@@ -116,7 +116,7 @@ impl<'a> Engine<'a> {
             return Ok(out);
         };
         let doc_id = document_of(&object);
-        let chunks = document.get("chunks").cloned().unwrap_or_else(|| json!([]));
+        let chunks = self.with_scans(&doc_id, &opened["document"])?;
         let kept = self.keep_document(
             call,
             &json!({
@@ -136,6 +136,8 @@ impl<'a> Engine<'a> {
             }),
             true,
         )?;
+        // Its scanned pages are read just after, by the outbox worker.
+        let stands = self.queue_scans(&doc_id, &opened["document"], chunks.as_array().is_none_or(Vec::is_empty))?;
         let all = chunks.as_array().cloned().unwrap_or_default();
         let passages: Vec<Value> = all
             .iter()
@@ -155,6 +157,9 @@ impl<'a> Engine<'a> {
         out["page_count"] = kept["page_count"].clone();
         out["chunks"] = json!(passages);
         out["more"] = json!(all.len() > limit);
+        if let Some(stands) = stands {
+            out["scans"] = json!(stands);
+        }
         Ok(out)
     }
 

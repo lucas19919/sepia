@@ -77,7 +77,8 @@ fn the_email_workspace(model: &str, data: &str, crm_joins: Value, domain: &str, 
     // Jana writes to info, copying Tom, in HTML with a tracker, a logo, a script and a form, and a briefing attached.
     jmap.receive(json!({ "account": info, "from": "Jana Becker <jana@becker-design.example>", "cc": "tom@becker-design.example", "subject": "Relaunch, the new scope",
         "text": "Could you send a revised quote by Monday? JANA-SAYS-1", "html": HTML, "message_id": "<j1@becker-design.example>",
-        "attachments": [{ "name": "Briefing.txt", "type": "text/plain", "text": "Booking, not a blog." }] }));
+        "attachments": [{ "name": "Briefing.txt", "type": "text/plain", "text": "Booking, not a blog." },
+            { "name": "Signed.pdf", "type": "application/pdf", "base64": crate::lake::scanned("pdf", &["Signed on 14 March", "Forty walnut benches"]) }] }));
     // Info's address book has her, so her domain is one the firm knows.
     http(jmap.port, "POST", "/_card", &json!({ "account": info, "uid": "card-jana", "kind": "individual", "name": { "full": "Jana Becker" }, "emails": { "e1": { "address": "jana@becker-design.example" } } }).to_string());
     assert_eq!(mailbox_read(&round(&w, &env))["filed"].as_i64(), Some(1));
@@ -116,6 +117,23 @@ fn the_email_workspace(model: &str, data: &str, crm_joins: Value, domain: &str, 
     assert_eq!(e.call(&clara, "show_images", &json!({ "sender": "jana@becker-design.example" }))["ok"], true);
     assert_eq!(e.call(&clara, "thread", &json!({ "object": jana }))["messages"][0]["images_shown"], true);
     assert_eq!(e.call(&fiona, "thread", &json!({ "object": jana }))["messages"][0]["images_shown"], false, "Clara's choice is hers alone");
+
+    // The contract attached was only a scan. It's read just after, and is only for who may read its thread.
+    let signed: String = w.client().query_one("SELECT id FROM sepia.documents WHERE filename = 'Signed.pdf'", &[]).unwrap().get(0);
+    if crate::lake::reads_scans() {
+        round(&w, &env);
+        assert_eq!(w.count(&format!("SELECT count(*) FROM sepia.scans WHERE document_id = '{signed}' AND state = 'read' AND bytes IS NULL")), 1, "its file isn't kept once it's read");
+        assert_eq!(w.count(&format!("SELECT count(*) FROM sepia.document_chunks WHERE document_id = '{signed}' AND text LIKE '%Forty walnut benches%'")), 1);
+        // It's kept as the thread's other file is: Fiona, cleared for the mailbox's files, finds it, and Clara never does.
+        assert_eq!(w.count("SELECT count(DISTINCT (level, compartments)) FROM sepia.documents WHERE filename IN ('Signed.pdf', 'Briefing.txt')"), 1);
+        for (tool, args) in [("search_documents", json!({ "query": "walnut benches" })), ("search", json!({ "query": "walnut benches" })), ("read_document", json!({ "id": signed }))] {
+            let said = e.call(&clara, tool, &args).to_string();
+            assert!(!said.contains("Forty walnut"), "{tool}: {said}");
+        }
+        assert!(e.call(&fiona, "search_documents", &json!({ "query": "walnut benches" })).to_string().contains("Forty walnut"));
+    } else {
+        assert_eq!(w.count(&format!("SELECT count(*) FROM sepia.scans WHERE document_id = '{signed}' AND state = 'waiting' AND bytes IS NOT NULL")), 1);
+    }
 
     // The instruction is marked, its thread warned and flagged for a person, and it's still shown, as text.
     let warned = e.call(&rosa, "thread", &json!({ "object": injected }));

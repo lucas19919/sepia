@@ -1,14 +1,15 @@
-// Build -> Studio: unified single-focus view with clean Sources-style pill bar
-// (Datasets, Training, Models, Evaluations) and one primary action in the page header.
+// Build -> Studio: every model, and what goes into one of the firm's own, as a Sources-style pill bar (Models, Datasets,
+// Training, Evaluations) and one primary action in the page header. Models is where each is added and given its job.
 
 import { useState } from "react";
 import { IconCpu, IconDatabaseExport, IconPlus } from "@tabler/icons-react";
-import { evals, setups, studio, type EvalSummary, type Me, type StudioOverview } from "../api";
+import { agents, evals, setups, studio, type EvalSummary, type Me, type StudioOverview } from "../api";
 import { useLoad } from "../load";
-import { Link } from "../router";
-import { Button } from "../ui";
+import { Link, useSearch } from "../router";
+import { Button, Section } from "../ui";
 import { BuildShell, Restricted } from "../components/BuildTabs";
 import { EvalsPanel } from "../components/EvalsPanel";
+import { ProvidersBoard } from "../components/Providers";
 import { StudioPanel, type StudioView } from "../components/StudioPanel";
 import type { SetupsRead } from "../components/SetupSpecs";
 import { t } from "../i18n";
@@ -16,7 +17,9 @@ import { t } from "../i18n";
 type StudioTab = StudioView | "evals";
 
 export function StudioPage({ me, onSignedOut }: { me: Me; onSignedOut: () => void }) {
-  const [tab, setTab] = useState<StudioTab>("datasets");
+  const [tab, setTab] = useState<StudioTab>("models");
+  // A setup's sheet opens from the address.
+  const open = useSearch().get("setup") ?? undefined;
   const [signal, setSignal] = useState<{ kind: "freeze" | "server" | "train"; n: number }>({ kind: "freeze", n: 0 });
   const setupsRead = useLoad<SetupsRead>(() => setups.read(), [], onSignedOut);
   const evalsRead = useLoad<{ evals: EvalSummary[]; total: number }>(
@@ -24,6 +27,7 @@ export function StudioPage({ me, onSignedOut }: { me: Me; onSignedOut: () => voi
     [],
     onSignedOut,
   );
+  const agentsRead = useLoad<{ agents: { id: string; endpoint?: string | null; uses_default?: boolean }[] }>({ key: "agents list", load: () => agents.list().catch(() => ({ agents: [] })) }, []);
   const studioRead = useLoad<StudioOverview | undefined>(
     { key: "studio overview", load: () => studio.overview().catch(() => undefined) },
     [],
@@ -32,7 +36,8 @@ export function StudioPage({ me, onSignedOut }: { me: Me; onSignedOut: () => voi
 
   if (!me.may_manage) return <Restricted needs="model" />;
 
-  const endpoints = (setupsRead.data?.models ?? []).map((m) => ({
+  // One for search or reranking doesn't answer, so there's nothing to evaluate.
+  const endpoints = (setupsRead.data?.models ?? []).filter((m) => m.chat).map((m) => ({
     name: m.name,
     model: m.model,
     sees: m.sees,
@@ -41,15 +46,15 @@ export function StudioPage({ me, onSignedOut }: { me: Me; onSignedOut: () => voi
   const fire = (kind: "freeze" | "server" | "train") => setSignal((prev) => ({ kind, n: prev.n + 1 }));
 
   const pills: [StudioTab, string][] = [
+    ["models", t("Models")],
     ["datasets", s?.datasets.length ? t("Datasets ({n})", { n: s.datasets.length }) : t("Datasets")],
     ["training", s?.jobs.length ? t("Training ({n})", { n: s.jobs.length }) : t("Training")],
-    ["models", s?.models.length ? t("Models ({n})", { n: s.models.length }) : t("Models")],
     ["evals", endpoints.length ? t("Evaluations ({n})", { n: endpoints.length }) : t("Evaluations")],
   ];
 
   const actions = (
     <>
-      <Link className="btn ghost small" href="/settings?tab=ai">{t("Providers & spend")}</Link>
+      {tab === "models" ? <Link className="btn ghost small" href="/settings?tab=spend">{t("Spend")}</Link> : null}
       {tab === "datasets" ? (
         <Button size="s" variant="primary" onClick={() => fire("freeze")}>
           <IconDatabaseExport size={14} aria-hidden="true" /> {t("Freeze dataset")}
@@ -97,7 +102,16 @@ export function StudioPage({ me, onSignedOut }: { me: Me; onSignedOut: () => voi
         </div>
       </div>
 
-      {tab === "evals" ? (
+      {tab === "models" ? (
+        <div key="models" className="page-enter">
+          {setupsRead.data ? <ProvidersBoard open={open} data={setupsRead.data} agents={agentsRead.data?.agents} reload={setupsRead.reload} onChanged={() => { agentsRead.reload(); evalsRead.reload(); }} onSignedOut={onSignedOut} /> : null}
+          {s?.models.length ? (
+            <Section title={t("Fine-tuned")} className="setup-section">
+              <StudioPanel controlledView="models" data={s} reload={studioRead.reload} onModelsChanged={setupsRead.reload} onSignedOut={onSignedOut} />
+            </Section>
+          ) : null}
+        </div>
+      ) : tab === "evals" ? (
         <div key="evals" className="page-enter">
           <EvalsPanel
             bare

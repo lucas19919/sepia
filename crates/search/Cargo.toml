@@ -3,10 +3,16 @@ name = "sepia-search"
 version = "0.1.0"
 edition.workspace = true
 publish.workspace = true
-description = "The search index: builds it from what's stored, and embeds text with a local model or a configured endpoint"
+description = "The search index, and the models kept on this machine that search by meaning, sort what's found and read scans"
 
 [dependencies]
 fastembed = { version = "7", default-features = false, features = ["onnx", "ort-download-binaries-native-tls"] }
+# To take a drawn page from the connectors, and hand it to what reads scans.
+image = { version = "0.25", default-features = false, features = ["png"] }
+# Runs the models that read scans, on the same runtime as fastembed.
+oar-ocr = { version = "0.12", default-features = false, features = ["simd"] }
+# The runtime itself, in the version both take, to name what they share.
+ort = { version = "=2.0.0-rc.15", default-features = false }
 postgres = "0.19"
 sepia-gateway = { path = "../gateway" }
 sepia-ontology = { path = "../ontology" }

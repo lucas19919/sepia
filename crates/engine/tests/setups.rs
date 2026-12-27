@@ -103,28 +103,37 @@ fn answer(method: &str, path: &str, auth: &str, body: &str, http: u16, ws: u16) 
         ("GET", "/models/v1/models") if auth == format!("Bearer {MODEL_KEY}") => (200, json!({ "data": [{ "id": "fake-large" }, { "id": "fake-small" }] })),
         ("GET", "/models/v1/models") => (401, json!({ "error": { "message": format!("Incorrect API key provided: {auth}") } })),
         ("GET", "/go/v1/models") if auth == format!("Bearer {MODEL_KEY}") => {
-            let data: Vec<Value> = ["kimi-k2.5", "glm-4.7", "gone", "whisper-1", "fake-embed", "short-embed"].iter().map(|id| json!({ "id": id })).collect();
+            let data: Vec<Value> = ["kimi-k2.5", "glm-4.7", "gone", "whisper-1", "fake-embed", "short-embed", "long-embed", "fake-rerank", "backwards-rerank"].iter().map(|id| json!({ "id": id })).collect();
             (200, json!({ "data": data }))
         }
         ("GET", "/go/v1/models") => (401, json!({ "error": { "message": format!("Incorrect API key provided: {auth}") } })),
-        ("POST", "/go/v1/chat/completions" | "/go/v1/embeddings") => model_reply(path_only, auth, body),
+        ("POST", "/go/v1/chat/completions" | "/go/v1/embeddings" | "/go/v1/rerank") => model_reply(path_only, auth, body),
+        // A server that only reranks has no list of models.
+        ("POST", "/solo/v1/rerank") => model_reply("/go/v1/rerank", &format!("Bearer {MODEL_KEY}"), body),
         ("GET", "/api/sign-in/options") => (200, json!({ "password": true, "oidc": null })),
         _ => (404, json!({ "error": "not_found" })),
     }
 }
 
 /// A model provider's answers by model: one works, one's plan refuses it (repeating the key, whole and masked), one isn't
-/// there, and two embedding models, one with vectors of the right length.
+/// there, three embedding models, one with vectors longer than the index takes unless it's asked for shorter ones, and two
+/// for reranking, one that puts the wrong passage first.
 fn model_reply(path: &str, auth: &str, body: &str) -> (u16, Value) {
-    let model = serde_json::from_str::<Value>(body).unwrap_or_default()["model"].as_str().unwrap_or_default().to_string();
+    let sent = serde_json::from_str::<Value>(body).unwrap_or_default();
+    let model = sent["model"].as_str().unwrap_or_default().to_string();
+    let vectors = |length: usize| json!({ "data": (0..sent["input"].as_array().map_or(1, Vec::len)).map(|i| json!({ "index": i, "embedding": vec![0.1; length] })).collect::<Vec<_>>() });
     if auth != format!("Bearer {MODEL_KEY}") {
         return (401, json!({ "error": { "message": "Incorrect API key provided: sk-good-****odel" } }));
     }
     match (path, model.as_str()) {
         ("/go/v1/chat/completions", "kimi-k2.5") => (200, json!({ "choices": [{ "message": { "role": "assistant", "content": "ok" } }] })),
         ("/go/v1/chat/completions", "glm-4.7") => (400, json!({ "type": "error", "error": { "type": "invalid_request_error", "message": format!("This plan only serves requests from supported coding agents. You sent {auth}, sk-good-****odel.") } })),
-        ("/go/v1/embeddings", "fake-embed") => (200, json!({ "data": [{ "index": 0, "embedding": vec![0.1; 384] }] })),
-        ("/go/v1/embeddings", "short-embed") => (200, json!({ "data": [{ "index": 0, "embedding": vec![0.1; 16] }] })),
+        ("/go/v1/embeddings", "fake-embed") => (200, vectors(384)),
+        ("/go/v1/embeddings", "short-embed") => (200, vectors(16)),
+        ("/go/v1/embeddings", "long-embed") => (200, vectors(sent["dimensions"].as_u64().unwrap_or(3072) as usize)),
+        // Voyage's shape, whose list is `data`, and Cohere's, whose list is `results`.
+        ("/go/v1/rerank", "fake-rerank") => (200, json!({ "data": [{ "index": 1, "relevance_score": 0.9 }, { "index": 0, "relevance_score": 0.1 }] })),
+        ("/go/v1/rerank", "backwards-rerank") => (200, json!({ "results": [{ "index": 0, "relevance_score": 0.9 }, { "index": 1, "relevance_score": 0.1 }] })),
         _ => (404, json!({ "error": { "code": "model_not_found", "message": format!("The model `{model}` does not exist.") } })),
     }
 }
@@ -560,7 +569,7 @@ fn guard_a_model_is_tried_for_its_job_before_its_added_and_a_failure_never_holds
     let fields = json!({ "address": f.fakes.url("/go/v1"), "key": MODEL_KEY });
     let checked = setups::change(&mut e, &dana, &json!({ "do": "check", "setup": "other", "fields": fields }));
     assert_eq!(checked["chat"], json!(["kimi-k2.5", "glm-4.7", "gone"]), "speech and vectors aren't offered for chat: {checked}");
-    assert_eq!(checked["vectors"], json!(["fake-embed", "short-embed"]), "{checked}");
+    assert_eq!((&checked["vectors"], &checked["rerankers"]), (&json!(["fake-embed", "short-embed", "long-embed"]), &json!(["fake-rerank", "backwards-rerank"])), "{checked}");
     let refused = setups::change(&mut e, &dana, &json!({ "do": "check", "setup": "other", "fields": { "address": f.fakes.url("/go/v1"), "key": "sk-bad-hunter2model" } }));
     assert_eq!((refused["message"].as_str(), refused["fix"].as_str()), (Some("The key was refused."), Some("Copy it again from where it was made.")), "{refused}");
     assert!(refused["said"].as_str().unwrap().starts_with("401 "), "the provider's reply is behind Details: {refused}");
@@ -579,28 +588,46 @@ fn guard_a_model_is_tried_for_its_job_before_its_added_and_a_failure_never_holds
     let vectors = tried(&mut e, "fake-embed", "embeddings");
     assert_eq!(vectors["works"], true, "{vectors}");
     let short = tried(&mut e, "short-embed", "embeddings");
-    assert_eq!(short["why"], "Its vectors are 16 long, and Sepia's search needs 384.", "{short}");
+    assert_eq!(short["works"], true, "vectors of any length the index takes do: {short}");
+    let reranks = tried(&mut e, "fake-rerank", "reranking");
+    assert_eq!(reranks["works"], true, "{reranks}");
+    let backwards = tried(&mut e, "backwards-rerank", "reranking");
+    assert!(backwards["why"].as_str().unwrap().starts_with("It put the wrong one of two passages first"), "{backwards}");
     let unreached = setups::change(&mut e, &dana, &json!({ "do": "try_model", "setup": "other", "fields": { "address": "http://127.0.0.1:9/v1" }, "choices": { "model": "kimi-k2.5", "job": "copilot" } }));
     assert_eq!(unreached["why"], "127.0.0.1 can't be reached from Sepia's server.", "{unreached}");
-    for reply in [&works, &plan, &gone, &vectors, &short, &unreached] {
+    for reply in [&works, &plan, &gone, &vectors, &short, &reranks, &backwards, &unreached] {
         says_nothing_secret("a model's test", &reply.to_string());
         assert!(!reply.to_string().contains("****"), "a masked key is taken out too: {reply}");
     }
     // Nothing is kept by trying: no endpoint, no sealed key, and every try is on the record, without the key.
     assert_eq!(f.client().query_one("SELECT count(*) FROM sepia.ai_endpoints", &[]).unwrap().get::<_, i64>(0), 0);
     assert!(f.sealed_slots().is_empty());
-    assert_eq!(f.client().query_one("SELECT count(*) FROM sepia.audit WHERE tool = 'setups.try_model'", &[]).unwrap().get::<_, i64>(0), 6);
+    assert_eq!(f.client().query_one("SELECT count(*) FROM sepia.audit WHERE tool = 'setups.try_model'", &[]).unwrap().get::<_, i64>(0), 8);
     says_nothing_secret("the store", &f.kept());
 
-    // Added with its jobs, each assigned; the model for search asks for vectors as long as Sepia's.
+    // Added with its jobs, each assigned. One for search is measured, and asked for shorter vectors only if it has to be.
     let add = |e: &mut Engine<'_>, model: &str, jobs: Value| setups::change(e, &dana, &json!({ "do": "add_model", "setup": "other", "fields": fields, "choices": { "model": model, "jobs": jobs, "ceiling": ceiling("internal") } }));
     assert_eq!(add(&mut e, "kimi-k2.5", json!(["copilot", "modelling"]))["added"], "kimi-k2-5");
     assert_eq!(add(&mut e, "fake-embed", json!(["embeddings"]))["added"], "fake-embed");
     assert_eq!(add(&mut e, "glm-4.7", json!(["payroll"]))["error"], "bad_job");
     let jobs: Vec<(String, String)> = f.client().query("SELECT job, endpoint FROM sepia.ai_jobs ORDER BY job", &[]).unwrap().iter().map(|r| (r.get(0), r.get(1))).collect();
     assert_eq!(jobs, [("agents", "kimi-k2-5"), ("copilot", "kimi-k2-5"), ("embeddings", "fake-embed"), ("modelling", "kimi-k2-5")].map(|(j, n)| (j.to_string(), n.to_string())));
-    let length: Option<i32> = f.client().query_one("SELECT dimensions FROM sepia.ai_endpoints WHERE name = 'fake-embed'", &[]).unwrap().get(0);
-    assert_eq!(length, Some(384));
+    assert_eq!(add(&mut e, "long-embed", json!([]))["added"], "long-embed");
+    let kept = |name: &str| -> (Option<i32>, bool) {
+        let row = f.client().query_one("SELECT dimensions, closest_distance IS NOT NULL FROM sepia.ai_endpoints WHERE name = $1", &[&name]).unwrap();
+        (row.get(0), row.get(1))
+    };
+    assert_eq!((kept("fake-embed"), kept("long-embed")), ((None, true), (Some(1536), true)));
+    // A model that can't do its job isn't added, and one no list names is typed, and tried first.
+    let backwards = add(&mut e, "backwards-rerank", json!([]));
+    assert!(backwards["error"] == "refused" && backwards["message"].as_str().unwrap().starts_with("It put the wrong one"), "{backwards}");
+    let solo = json!({ "address": f.fakes.url("/solo/v1") });
+    assert_eq!(setups::change(&mut e, &dana, &json!({ "do": "check", "setup": "other", "fields": solo }))["unlisted"], true);
+    let mut alone = |model: &str| setups::change(&mut e, &dana, &json!({ "do": "add_model", "setup": "other", "fields": solo, "choices": { "model": model, "does": "rerank", "ceiling": ceiling("internal") } }));
+    assert_eq!((&alone("nobody")["error"], &alone("fake-rerank")["added"]), (&json!("refused"), &json!("fake-rerank")));
+    let read = setups::read(&mut e, &dana);
+    let reranker = read["models"].as_array().unwrap().iter().find(|m| m["name"] == "fake-rerank").unwrap();
+    assert_eq!((&reranker["rerank"], &reranker["search"], &reranker["chat"]), (&json!(true), &json!(false), &json!(false)), "{reranker}");
     says_nothing_secret("the store", &f.kept());
 }
 
@@ -636,7 +663,7 @@ fn guard_a_connected_provider_gives_more_models_with_the_key_it_has() {
     // A new key is checked first, so a wrong one leaves the old one working.
     let replace = |e: &mut Engine<'_>, key: &str| setups::change(e, &dana, &json!({ "do": "replace_key", "name": "kimi-k2-5", "fields": { "key": key } }));
     assert_eq!(replace(&mut e, "sk-bad-hunter2model")["error"], "refused");
-    assert_eq!(setups::change(&mut e, &dana, &json!({ "do": "check", "setup": "other", "fields": { "from": "kimi-k2-5" } }))["line"], "Key works · 6 models");
+    assert_eq!(setups::change(&mut e, &dana, &json!({ "do": "check", "setup": "other", "fields": { "from": "kimi-k2-5" } }))["line"], "Key works · 9 models");
     assert_eq!(replace(&mut e, MODEL_KEY)["replaced"], json!(["fake-embed", "kimi-k2-5"]));
     let clerk = f.person(&mut e, "sam", "internal", &["finance"]);
     for body in [json!({ "do": "replace_key", "name": "kimi-k2-5", "fields": { "key": MODEL_KEY } }), json!({ "do": "disconnect", "name": "kimi-k2-5" })] {

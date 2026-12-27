@@ -433,7 +433,7 @@ export function PdfReview({ files, at, me, onAt, onClose, onChanged }: { files: 
     >
       <div className="pd-doc" ref={page}>
         {(f?.pages ?? []).map((p) => <Sheet key={p.page} page={p.page} text={p.text} fields={fields} on={on} onPick={pick} />)}
-        {f && !f.pages?.length ? <p className="small soft pd-empty">{t("There's no text on it, as on a scan or a photo.")}</p> : null}
+        {f && !f.pages?.length ? <p className="small soft pd-empty">{t("There's no text on it.")}</p> : null}
       </div>
       <aside className="pd-side">
         {read.problem ? <p className="problem" role="alert">{read.problem}</p> : null}
@@ -495,7 +495,7 @@ function Blocked({ f, me, busy, onAgain }: { f: DroppedFile; me: Me; busy: boole
       <span className="glyph big">{f.why === "not_cleared" ? <IconLock className="icon" aria-hidden="true" /> : <IconFileUnknown className="icon" aria-hidden="true" />}</span>
       <h3 className="h3">{t("Not read")}</h3>
       <p className="small soft measure">{why}</p>
-      {f.state === "no_text" ? null : settings ? (me.may_manage ? <Link className="btn" href={pathFor("ai")}>{t("Choose a model in Settings")}</Link> : null) : <Button disabled={busy} onClick={onAgain}>{t("Try again")}</Button>}
+      {f.state === "no_text" ? null : settings ? (me.may_manage ? <Link className="btn" href={pathFor("ai")}>{t("Choose a model in Studio")}</Link> : null) : <Button disabled={busy} onClick={onAgain}>{t("Try again")}</Button>}
     </div>
   );
 }

@@ -1,7 +1,7 @@
 // Every setup Settings offers, channels, AI providers, sign-in and the audit feed, as specs: what each asks and where it lives.
 
 import { Fragment, type ReactNode } from "react";
-import { IconInbox, IconKey, IconMail, IconPlugConnected, IconShieldCheck } from "@tabler/icons-react";
+import { IconInbox, IconKey, IconMail, IconPlugConnected, IconServer, IconShieldCheck } from "@tabler/icons-react";
 import { k, t } from "../i18n";
 
 export type Given = "env" | "sealed" | null;
@@ -10,7 +10,16 @@ type Pairs = [string, string][];
 
 type ChatState = { id: ChatId; on: boolean; summary?: string | null; pairs?: Pairs | null; given: Record<string, Given>; waiting?: number; system?: string | null; level?: string | null };
 
-export type ModelRow = { name: string; model: string; provider?: string | null; sees: string; level: string; compartments: string[]; key: Given; keyless: boolean; jobs: string[]; runs: string; chat: boolean; search: boolean };
+export type ModelRow = { name: string; model: string; provider?: string | null; sees: string; level: string; compartments: string[]; key: Given; keyless: boolean; jobs: string[]; runs: string; chat: boolean; search: boolean; rerank: boolean };
+
+/** A model Sepia runs itself, for `embeddings` or `reranking`, and whether its files are there. */
+export type LocalModel = { name: string; job: string; there: boolean };
+
+/** What Sepia runs itself: its models, the one in use for each job a provider's model hasn't got, whether somebody chose
+ * it, and how many passages reranking reads for a search. */
+export type LocalModels = { models: LocalModel[]; embeddings: LocalUse; reranking: LocalUse; scans: LocalUse; reads: number };
+
+type LocalUse = { model?: string | null; chosen: boolean };
 
 /** A provider that's connected: its models share its address and its key. `id` is one of its models' names. */
 export type Connection = { id: string; provider: string; name: string; host: string; key: Given; keyless: boolean; models: string[] };
@@ -34,6 +43,7 @@ export type SetupsRead = {
   connections: Connection[];
   /** The model each job uses, by the job: `agents` is every agent without its own. */
   defaults: Record<string, string>;
+  local: LocalModels;
   providers: { id: string; name: string; runs: string }[];
   sign_in?: SignInState | null;
   siem?: SiemState | null;
@@ -62,7 +72,7 @@ export type Step =
 
 export type Choice = "ceiling" | "places" | "approve" | "people" | "digest" | "model" | "runs" | "who";
 
-export type Spec = { id: SetupId; name: string; short: string; logo?: string; glyph?: "mail" | "inbox" | "api" | "key" | "audit"; where: Where; may?: string; steps: Step[]; choices: Choice[]; ask: [string, string][] };
+export type Spec = { id: SetupId; name: string; short: string; logo?: string; glyph?: "mail" | "inbox" | "api" | "key" | "audit" | "machine"; where: Where; may?: string; steps: Step[]; choices: Choice[]; ask: [string, string][] };
 
 const SLACK_MANIFEST = {
   display_information: { name: "Sepia", description: "Decisions and questions from Sepia." },
@@ -141,7 +151,10 @@ export const SPECS: Record<SetupId, Spec> = {
     id: "other", name: k("Any other API"), short: k("Other API"), glyph: "api", where: "ai", may: k("It may see"),
     steps: [{ t: "paste", title: k("Its address"), fields: [{ name: "address", label: k("Address"), hint: "https://…/v1" }, { name: "key", label: k("Key, if it needs one"), secret: true, optional: true }] }],
     choices: ["model", "ceiling", "runs"],
-    ask: [[k("Which APIs work?"), k("Any that speaks OpenAI's chat format, which most model servers do.")]],
+    ask: [
+      [k("Which APIs work?"), k("Any that speaks OpenAI's format, which most model servers do.")],
+      [k("And for reranking?"), k("Cohere, Voyage and Jina, and your own server with vLLM or llama.cpp. Give the address up to /v1.")],
+    ],
   },
   entra: {
     id: "entra", name: "Microsoft Entra ID", short: "Entra ID", logo: "microsoft", where: "access",
@@ -192,6 +205,16 @@ export const SPECS: Record<SetupId, Spec> = {
   },
 };
 
+/** This machine, among the providers: the models Sepia runs itself. */
+export const HERE: Spec = {
+  id: "other", name: k("This machine"), short: k("This machine"), glyph: "machine", where: "ai", steps: [], choices: [],
+  ask: [
+    [k("Is anything sent outside?"), k("No. These models run inside Sepia, and never leave the machine.")],
+    [k("How do I get another one?"), k("Run its command in Sepia's folder. With Docker, copy it in after: docker compose cp data/models sepia:/sepia/data/")],
+    [k("Can I use my own?"), k("Yes. Put its folder with the others, and it shows here. The operations guide says how.")],
+  ],
+};
+
 export const CHAT_TILES: ChatId[] = ["slack", "teams", "discord", "email"];
 
 export const PROVIDER_TILES: ProviderId[] = ["anthropic", "openai", "azure", "gemini", "mistral", "ollama", "other"];
@@ -199,11 +222,14 @@ export const PROVIDER_TILES: ProviderId[] = ["anthropic", "openai", "azure", "ge
 export const SIGN_IN_TILES: SignInId[] = ["entra", "okta", "google", "oidc"];
 
 /** The jobs a model can do, `documents` going to the one for drafting until it has its own. */
-export const JOBS: [string, string][] = [["copilot", k("Answers")], ["modelling", k("Drafting changes")], ["documents", k("Reading PDFs")], ["embeddings", k("Search")], ["agents", k("Agents")]];
+export const JOBS: [string, string][] = [["copilot", k("Answers")], ["modelling", k("Drafting changes")], ["documents", k("Reading PDFs")], ["agents", k("Agents")], ["embeddings", k("Search")], ["reranking", k("Reranking")], ["scans", k("Scans")]];
+
+/** The jobs a model on this machine can do. Scans are read by nothing else. */
+export const LOCAL_JOBS = ["embeddings", "reranking", "scans"] as const;
 
 export const isSetup = (id?: string | null): id is SetupId => Boolean(id && id in SPECS);
 
-const GLYPHS = { mail: IconMail, inbox: IconInbox, api: IconPlugConnected, key: IconKey, audit: IconShieldCheck };
+const GLYPHS = { mail: IconMail, inbox: IconInbox, api: IconPlugConnected, key: IconKey, audit: IconShieldCheck, machine: IconServer };
 
 /** A setup's name, and its short name, in the reader's language: only the app's own names change. */
 export const nameOf = (spec: Spec) => t(spec.name);
@@ -227,4 +253,8 @@ export function Mark({ spec, logo }: { spec?: Spec; logo?: string }) {
 /** Sepia's sign-in address, which a provider sends the browser back to. */
 export const callbackOf = (origin: string) => `${origin}/api/sign-in/oidc/callback`;
 
-export const pathFor = (where: Where, setup?: string) => `/settings?tab=${where}${setup ? `&setup=${encodeURIComponent(setup)}` : ""}`;
+/** Where a kind of setup is, and one's sheet over it: models are in Build's Studio, and the rest in Settings. */
+export const pathFor = (where: Where, setup?: string) => {
+  const sheet = setup ? `setup=${encodeURIComponent(setup)}` : "";
+  return where === "ai" ? `/build/studio${sheet && `?${sheet}`}` : `/settings?tab=${where}${sheet && `&${sheet}`}`;
+};

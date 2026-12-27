@@ -16,7 +16,7 @@ import mimetypes
 import re
 from pathlib import Path
 
-from . import office
+from . import office, scans
 from .base import OwnError
 
 # Cap on raw extracted bytes so a huge binary file can never stall a worker.
@@ -93,7 +93,7 @@ def _pdf_page(page) -> str:
         return text
 
 
-def _extract_pdf_pages(data: bytes) -> list[str]:
+def extract_pdf_pages(data: bytes) -> list[str]:
     """Extracts one text string per PDF page using pypdf, falling back to PyMuPDF or pdfplumber."""
     try:
         from pypdf import PdfReader
@@ -278,14 +278,21 @@ def extract_bytes(
     *,
     max_chars: int = DEFAULT_CHUNK_CHARS,
     overlap: int = DEFAULT_OVERLAP_CHARS,
+    read: dict[int, str] | None = None,
 ) -> dict:
-    """Extracts metadata and citation-indexed chunks from raw document bytes."""
+    """Extracts metadata and citation-indexed chunks from raw document bytes.
+
+    `scans` in what comes back is the pages that are only a picture of text, by number, so they have nothing here until
+    somebody reads them (`scans.pages_of`). `read` is what was read on such pages, and is their text.
+    """
     if len(data) > MAX_DOCUMENT_BYTES:
         raise DocumentError(f"document exceeds the {MAX_DOCUMENT_BYTES // (1024 * 1024)} MB limit")
 
     resolved_mime = guess_mime(filename, mime_type)
     digest = hashlib.sha256(data).hexdigest()
 
+    read = read or {}
+    pictures: list[int] = []
     office_kind = office.kind_of(data)
     is_pdf = resolved_mime == "application/pdf" or filename.lower().endswith(".pdf") or data[:5] == b"%PDF-"
     if office_kind:
@@ -296,7 +303,11 @@ def extract_bytes(
             raise DocumentError(str(exc)) from exc
     elif is_pdf:
         resolved_mime = "application/pdf"
-        pages = _extract_pdf_pages(data)
+        pages = extract_pdf_pages(data)
+        pictures = scans.in_pdf(data, pages)
+    elif found := scans.in_picture(data):
+        resolved_mime, count = found
+        pages, pictures = [""] * count, list(range(1, count + 1))
     elif resolved_mime == "text/html" or filename.lower().endswith((".html", ".htm")):
         text = _strip_html(data.decode("utf-8", errors="replace"))
         pages = [text] if text else [""]
@@ -308,6 +319,8 @@ def extract_bytes(
     else:
         raise DocumentError(f"unsupported document type: {resolved_mime}")
 
+    for number in pictures:
+        pages[number - 1] = clean_text(read.get(number, "")) or pages[number - 1]
     chunks = chunk_pages(pages, max_chars=max_chars, overlap=overlap)
     title = Path(filename).stem.replace("_", " ").replace("-", " ").strip() or filename
     return {
@@ -318,6 +331,7 @@ def extract_bytes(
         "byte_size": len(data),
         "title": title,
         "chunks": chunks,
+        "scans": pictures,
     }
 
 
@@ -326,9 +340,10 @@ def extract_file(
     *,
     max_chars: int = DEFAULT_CHUNK_CHARS,
     overlap: int = DEFAULT_OVERLAP_CHARS,
+    read: dict[int, str] | None = None,
 ) -> dict:
     """Reads a file from disk and extracts its pages and citation-indexed chunks."""
     file_path = Path(path)
     if not file_path.is_file():
         raise DocumentError("document file does not exist")
-    return extract_bytes(file_path.read_bytes(), file_path.name, max_chars=max_chars, overlap=overlap)
+    return extract_bytes(file_path.read_bytes(), file_path.name, max_chars=max_chars, overlap=overlap, read=read)

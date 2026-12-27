@@ -205,9 +205,13 @@ def read_message(raw: bytes, own_address: str) -> dict:
                 fname = part.get_filename() or "attachment"
                 ctype = part.get_content_type()
                 try:
-                    extracted_attachments.append(extract_bytes(payload, fname, ctype))
+                    said = extract_bytes(payload, fname, ctype)
+                    if said["scans"]:
+                        # Nothing else keeps the file, so it goes along until its scanned pages are read.
+                        said["bytes"] = base64.b64encode(payload).decode("ascii")
+                    extracted_attachments.append(said)
                 except (DocumentError, Exception):
-                    # Unsupported binaries (images, zips, etc.) are skipped without failing the reply.
+                    # Unsupported binaries (small pictures, zips, etc.) are skipped without failing the reply.
                     continue
         return {
             "message_id": (MESSAGE_IDS.findall(str(message.get("Message-ID") or "")) or [None])[0],

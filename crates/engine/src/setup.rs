@@ -8,7 +8,7 @@
 //! - **Only the first admin.** Whoever was made with the code sees it and completes it, while they may manage. Anyone
 //!   else, and an agent or a service, is refused, as if there were none, and gets the normal sign-in and Home.
 //! - **Steps.** The account is done as the admin is made. The language and the firm's name are kept here. A model is
-//!   added through Settings' AI setups, sealed the same way, and only named here. Data, apps and systems go through
+//!   added through Studio's setups, sealed the same way, and only named here. Data, apps and systems go through
 //!   the same connections, imports, installs and services Build has, each with its own checks, and this only keeps
 //!   what was set up for Home to list. Inviting people, no longer a step, makes each an account with no
 //!   password and a link that lets them choose one, once.
@@ -186,7 +186,7 @@ fn on_record(body: &Value) -> Value {
 }
 
 /// `POST /api/setup`. `do` says which: `workspace` with `language`, `firm` and `workspace`; `model` with the `endpoint`
-/// added in Settings' AI setups, or none; `data` and `apps` with what was set up, as `made`; `invite` with `people`,
+/// added in Studio's setups, or none; `data` and `apps` with what was set up, as `made`; `invite` with `people`,
 /// each an `email` and a `level` (or `admin`), which is no step; `skip`; or `dismiss` Home's card. Each is the first
 /// admin's, while setup isn't complete, and on the record before it's done. Once every step is done, it's complete.
 pub fn change(engine: &mut Engine<'_>, actor: &Actor, body: &Value) -> Value {
@@ -289,7 +289,7 @@ fn set_workspace(engine: &mut Engine<'_>, body: &Value) -> Result<Value, Value> 
     Ok(json!({ "language": language, "firm": firm, "workspace": workspace }))
 }
 
-/// Step 3: the model added in Settings' AI setups, which drafts the workspace's model and apps from here on, or none.
+/// Step 3: the model added through Studio's setups, which drafts the workspace's model and apps from here on, or none.
 /// The model itself, and its sealed key, are Settings'; this only names it.
 fn set_model(engine: &mut Engine<'_>, body: &Value) -> Result<(Value, Value), Value> {
     let Some(endpoint) = body["endpoint"].as_str().filter(|e| !e.is_empty()) else {

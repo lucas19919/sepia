@@ -1,5 +1,5 @@
 //! Search over what documents and email say: that it finds the right passage, and never one the reader can't read. It
-//! runs the real local model. Needs `docker compose up` in `deploy/`, and `py -3 deploy/get_model.py`.
+//! runs the real local models. Needs `docker compose up` in `deploy/`, and `py -3 deploy/get_model.py`.
 //!
 //! The documents, email and questions are a made-up machine builder's, in `tests/fixtures/retrieval`. Each question
 //! names the document or thread that answers it, and words the right passage holds. The `held_back` ones were written
@@ -9,6 +9,7 @@ use crate::store;
 use postgres::{Client, NoTls};
 use sepia_engine::{Actor, Engine, actors};
 use sepia_ontology::{Compiled, Inputs, compile_full};
+use sepia_search::local;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::io::Write;
@@ -152,35 +153,38 @@ fn cut(documents: &Value) -> Value {
     serde_json::from_slice(&done.stdout).unwrap()
 }
 
-/// Asks each question, and gives how many have their answer in the first five passages, and which don't.
-fn asked(e: &mut Engine<'_>, by: &Actor, tool: &str, questions: &Value) -> (usize, String) {
+/// Asks each question, and gives how many have their answer in the first five passages, how many have it first, and
+/// which don't have it.
+fn asked(e: &mut Engine<'_>, by: &Actor, tool: &str, questions: &Value) -> (usize, usize, String) {
     let plain = |s: &str| s.split_whitespace().collect::<Vec<_>>().join(" ");
     let mut kinds: BTreeMap<String, (usize, usize)> = BTreeMap::new();
-    let mut missed = Vec::new();
+    let (mut missed, mut first) = (Vec::new(), 0);
     for q in questions.as_array().unwrap() {
         let (question, from, holds) = (q["q"].as_str().unwrap(), q["doc"].as_str().unwrap(), plain(q["gold"].as_str().unwrap()));
         let seen = e.call(by, tool, &json!({ "query": question, "limit": 5 }));
         let passages = &seen[if tool == "search" { "passages" } else { "hits" }];
-        let right = passages.as_array().into_iter().flatten().take(5).any(|p| {
+        let at = passages.as_array().into_iter().flatten().take(5).position(|p| {
             let source = p["document_id"].as_str().or(p["object"].as_str()).unwrap_or_default();
             (from == "*" || source == from || source == format!("Email/{from}")) && plain(p["text"]["untrusted_text"].as_str().unwrap()).contains(&holds)
         });
         let kind = kinds.entry(q["kind"].as_str().unwrap().to_string()).or_default();
         kind.1 += 1;
-        if right {
+        first += usize::from(at == Some(0));
+        if at.is_some() {
             kind.0 += 1;
         } else {
             missed.push(format!("{question} ({})", ids(passages).join(", ")));
         }
     }
     let right = kinds.values().map(|(right, _)| right).sum();
-    (right, format!("{right} of {}: {kinds:?}\nmissed:\n  {}", questions.as_array().unwrap().len(), missed.join("\n  ")))
+    (right, first, format!("{right} of {}, {first} of them first: {kinds:?}\nmissed:\n  {}", questions.as_array().unwrap().len(), missed.join("\n  ")))
 }
 
-/// The floors are one to three under what it does now, because the quantized model's vectors differ a little from one
-/// processor to the next. A change that finds more should raise them.
+/// The floors are one to three under what it does now, because the quantized models' numbers differ a little from one
+/// processor to the next. A change that finds more should raise them. `SEPIA_TRY_SEARCH` and `SEPIA_TRY_RERANK` name other
+/// models on this machine to put these questions to.
 #[test]
-fn the_right_passage_is_among_the_first_five() {
+fn the_right_passage_is_among_the_first_five_and_mostly_first() {
     let f = Fixture::new("internal");
     let mut e = f.engine();
     let reader = f.actor(&mut e, "reader", "internal", &["procurement"]);
@@ -191,14 +195,19 @@ fn the_right_passage_is_among_the_first_five() {
     for m in fixture("email").as_array().unwrap() {
         f.mail(m["id"].as_str().unwrap(), 1, m["subject"].as_str().unwrap(), m["body"].as_str().unwrap());
     }
+    for (job, named) in [("embeddings", "SEPIA_TRY_SEARCH"), ("reranking", "SEPIA_TRY_RERANK")] {
+        if let Ok(model) = std::env::var(named) {
+            local::assign(&mut f.client(), job, &format!("local:{model}")).unwrap();
+        }
+    }
     f.index();
     let questions = fixture("questions");
     let mut low = Vec::new();
-    for (tool, asked_of, floor) in [("search_documents", "documents", 31), ("search_documents", "held_back", 22), ("search", "email", 7)] {
-        let (right, said) = asked(&mut e, &reader, tool, &questions[asked_of]);
+    for (tool, asked_of, floor, first_floor) in [("search_documents", "documents", 35, 28), ("search_documents", "held_back", 23, 20), ("search", "email", 7, 7)] {
+        let (right, first, said) = asked(&mut e, &reader, tool, &questions[asked_of]);
         println!("{asked_of}, {said}\n");
-        if right < floor {
-            low.push(format!("{asked_of} needs {floor}: {said}"));
+        if right < floor || first < first_floor {
+            low.push(format!("{asked_of} needs {floor}, and {first_floor} of them first: {said}"));
         }
     }
     assert!(low.is_empty(), "{}", low.join("\n"));

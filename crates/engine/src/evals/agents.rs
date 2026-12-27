@@ -532,7 +532,7 @@ impl Engine<'_> {
         let endpoint = match args.get("endpoint").and_then(Value::as_str).filter(|e| !e.is_empty()) {
             Some(name) => match sepia_gateway::load(&mut self.client, &levels, name) {
                 Ok(Some(endpoint)) => endpoint,
-                _ => return Err(Refusal::new("unknown_endpoint", format!("There's no model endpoint called `{name}`."), "Choose one of the models in Settings → AI & Spend.")),
+                _ => return Err(Refusal::new("unknown_endpoint", format!("There's no model endpoint called `{name}`."), "Choose one of the models in Studio.")),
             },
             None => self.agent_endpoint(&id)?,
         };

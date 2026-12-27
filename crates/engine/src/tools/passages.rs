@@ -12,10 +12,13 @@
 //! How it ranks: a passage scores for each of the question's words it has, more for a rare word than a common one, and
 //! a little less for a word that's only in what the passage is from, such as its document's title. That list and the
 //! nearest passages by meaning are mixed evenly, by place rather than by score. Words alone miss a question asked in
-//! another language, and meaning alone misses a number. `tests/retrieval.rs` holds it to that.
+//! another language, and meaning alone misses a number. The first few are then sorted by a model that reads each with the
+//! question, where there is one. `tests/retrieval.rs` holds it to that.
 
 use super::*;
 use sepia_search::passages::{THREAD_TYPES, messages_within};
+use sepia_search::rerank::{self, Reranker};
+use std::collections::HashMap;
 
 /// How many passages each way of looking puts forward.
 const PUT_FORWARD: usize = 60;
@@ -31,6 +34,16 @@ pub(super) enum Shelf {
     Messages,
 }
 
+impl Shelf {
+    /// What a passage's number starts with, so one says which shelf it's from.
+    fn mark(self) -> char {
+        match self {
+            Shelf::Documents => 'd',
+            Shelf::Messages => 'm',
+        }
+    }
+}
+
 /// What to look for, and where.
 pub(super) struct Looking<'q> {
     pub query: &'q str,
@@ -39,9 +52,9 @@ pub(super) struct Looking<'q> {
     pub object: Option<(String, String)>,
     /// Only the document with this id.
     pub document: Option<&'q str>,
-    /// Whether to look by meaning too, and for the question as it stands in every text. Search from anywhere doesn't,
-    /// and looks for it in documents' names instead: it asks as someone types, and typing never sends anything to an
-    /// embedding model.
+    /// Whether to look by meaning too, and for the question as it stands in every text, and to sort what's found. Search
+    /// from anywhere doesn't, and looks for it in documents' names instead: it asks as someone types, and typing never
+    /// sends anything to a model.
     pub thoroughly: bool,
     pub limit: usize,
 }
@@ -147,7 +160,7 @@ impl Engine<'_> {
                 understood = false;
                 continue;
             };
-            let furthest = embedder.as_ref().map(Embedder::closest).unwrap_or(embed::LOCAL_CLOSEST) + embed::PASSAGES_FURTHER;
+            let furthest = embedder.as_ref().map(Embedder::closest_passage).unwrap_or(embed::CLOSEST * embed::FURTHER);
             // One record's or document's few passages are all compared. The index would look among everyone's, and could stop before
             // it reached them.
             let exactly = if looking.object.is_some() || looking.document.is_some() { " + 0" } else { "" };
@@ -162,12 +175,16 @@ impl Engine<'_> {
         }
         by_words.sort_by(|a, b| b.0.total_cmp(&a.0));
         by_meaning.sort_by(|a, b| a.0.total_cmp(&b.0));
-        let key = |shelf: Shelf, id: i64| format!("{}{id}", if shelf == Shelf::Documents { "d" } else { "m" });
+        let key = |shelf: Shelf, id: i64| format!("{}{id}", shelf.mark());
         let as_it_stands: Vec<String> = as_it_stands.into_iter().map(|(shelf, id)| key(shelf, id)).collect();
         let by_words: Vec<String> = by_words.into_iter().map(|(_, shelf, id)| key(shelf, id)).collect();
         let by_meaning: Vec<String> = by_meaning.into_iter().map(|(_, shelf, id)| key(shelf, id)).collect();
+        let mut best = fuse(&[(3.0, as_it_stands.clone()), (1.0, by_words.clone()), (1.0, by_meaning.clone())]);
+        if looking.thoroughly {
+            self.sort_first(call, looking, &mut best)?;
+        }
         let mut out = Vec::new();
-        for found in fuse(&[(3.0, as_it_stands.clone()), (1.0, by_words.clone()), (1.0, by_meaning.clone())]) {
+        for found in best {
             if out.len() >= looking.limit {
                 break;
             }
@@ -185,6 +202,58 @@ impl Engine<'_> {
             out.push(passage);
         }
         Ok((out, understood))
+    }
+
+    /// Sorts the first few of what was found with the reranking model, if there is one. What someone asks and what they may
+    /// read go only to a model that may receive all they're cleared for, as a query does to be embedded. If it can't run,
+    /// what was found stays as it was, and why goes to the server's log, never what the provider wrote back.
+    fn sort_first(&mut self, call: &mut Call<'_>, looking: &Looking<'_>, found: &mut [String]) -> Result<(), Refusal> {
+        if found.len() < 2 {
+            return Ok(());
+        }
+        let as_found = |why: String| eprintln!("sepia: what a search found isn't sorted by a model: {why}");
+        let (reranker, reads) = match Reranker::for_store(&mut self.client, &self.compiled.ontology.levels) {
+            Ok(Some(found)) => found,
+            Ok(None) => return Ok(()),
+            Err(why) => {
+                as_found(why);
+                return Ok(());
+            }
+        };
+        if !reranker.may_read(call.actor.clearance.level, &call.actor.clearance.compartments) {
+            return Ok(());
+        }
+        let reads = reads.min(found.len());
+        let first = &mut found[..reads];
+        // Read again as the reader may, so nothing hidden meanwhile is sent.
+        let mut says: HashMap<String, String> = HashMap::new();
+        for shelf in looking.shelves {
+            let mark = shelf.mark();
+            let ids: Vec<i64> = first.iter().filter_map(|f| f.strip_prefix(mark)?.parse().ok()).collect();
+            if ids.is_empty() {
+                continue;
+            }
+            let (from, said) = self.shelf(call, *shelf, looking)?;
+            let rows = self.rows(&format!("SELECT p.id, concat_ws(E'\\n', p.about, {said}) FROM {from} AND p.id = ANY($1)"), &[&ids])?;
+            says.extend(rows.iter().map(|r| (format!("{mark}{}", r.get::<_, i64>(0)), r.get(1))));
+        }
+        let (there, gone): (Vec<String>, Vec<String>) = first.iter().cloned().partition(|f| says.contains_key(f));
+        let texts: Vec<String> = there.iter().map(|f| says[f].clone()).collect();
+        let (scores, exchange) = reranker.score(looking.query, &texts);
+        if let Some(exchange) = exchange {
+            let purpose = Purpose { job: "reranking".to_string(), actor_id: Some(call.actor.id.clone()), session_id: None, level_cap: Some(call.actor.clearance.level as i32) };
+            call.model_calls.push((purpose, exchange));
+        }
+        match scores {
+            Ok(scores) => {
+                let sorted = rerank::order(&scores).into_iter().map(|i| there[i].clone()).chain(gone);
+                for (place, passage) in first.iter_mut().zip(sorted) {
+                    *place = passage;
+                }
+            }
+            Err(why) => as_found(why),
+        }
+        Ok(())
     }
 
     /// A document's passage with its citation, if the reader may open the document.

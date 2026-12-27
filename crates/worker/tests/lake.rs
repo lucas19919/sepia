@@ -18,6 +18,7 @@ use postgres::{Client, NoTls};
 use sepia_engine::{Actor, Engine, actors, logins, manager, reason};
 use sepia_gateway::NewEndpoint;
 use sepia_ontology::{Compiled, compile_full, read_dir};
+use sepia_search::{local, passages::Piece, scan};
 use serde_json::{Value, json};
 use std::io::{BufRead, BufReader};
 use std::path::PathBuf;
@@ -543,7 +544,8 @@ fn files_are_read_for_search_at_their_own_level_and_whoever_may_not_read_one_nev
     http(w.port, "POST", "/_put", &json!({ "path": "shared/logo.png", "text": "not a picture", "kind": "image/png" }).to_string());
     w.sync();
 
-    // Nobody opens anything, and each file is fetched once. A picture isn't fetched at all.
+    // Nobody opens anything, and each file is fetched once. A picture isn't fetched at all while scans aren't read.
+    local::assign(&mut w.client(), "scans", "off").unwrap();
     let round = w.outbox();
     let all = ["fiona/payroll.txt", "shared/clients/acme/notes.md", "shared/clients/acme/offer.txt", "shared/readme.txt"];
     assert_eq!(read_in(&round), all.map(|p| (p.to_string(), "read".to_string())), "{round}");
@@ -601,6 +603,121 @@ fn files_are_read_for_search_at_their_own_level_and_whoever_may_not_read_one_nev
     assert_eq!(read_in(&w.outbox()), []);
     assert!(!fetched(&w).contains(&"shared/later.txt".to_string()));
     assert!(e.call(&clara, "open_file", &json!({ "object": "File/lake:shared/later.txt" })).to_string().contains("Purple barrels"));
+}
+
+/// A page as a scanner gives it, only a picture, with these lines on it.
+pub(crate) fn scanned(kind: &str, lines: &[&str]) -> String {
+    let py = python();
+    let (program, prefix) = py.split_once(' ').unwrap_or((&py, ""));
+    let out = Command::new(program).args(prefix.split_whitespace()).arg(repo().join("tests/fakes/scan.py")).arg(kind).args(lines).output().expect("python runs");
+    String::from_utf8(out.stdout).unwrap().trim().to_string()
+}
+
+/// Whether the model that reads scans is on this machine. A test that needs it says so and stops where it isn't.
+pub(crate) fn reads_scans() -> bool {
+    let there = local::all().iter().any(|m| m.does == local::Does::Scans && m.there);
+    if !there {
+        eprintln!("The model for scans isn't here, so this wasn't tested. Run `py -3 deploy/get_model.py PP-OCRv6-small`.");
+    }
+    there
+}
+
+#[test]
+fn guard_what_a_scan_says_is_only_for_who_may_open_it() {
+    let w = World::new("scans");
+    let compiled = w.compiled();
+    let mut e = w.engine(&compiled);
+    let clara = w.person(&mut e, &compiled, "clara", "internal");
+    let fiona = w.person(&mut e, &compiled, "fiona", "confidential");
+    let object = "File/lake:fiona/contract.pdf";
+    let document = sepia_engine::tools::document_of(object);
+    let put = |path: &str, kind: &str, lines: &[&str]| {
+        http(w.port, "POST", "/_put", &json!({ "path": path, "base64": scanned(kind, lines), "kind": if kind == "pdf" { "application/pdf" } else { "image/png" } }).to_string());
+    };
+    let stands = |path: &str| -> (String, Option<String>) {
+        let row = w.client().query_one("SELECT state, problem FROM sepia.file_reads WHERE object_id = $1", &[&format!("lake:{path}")]).unwrap();
+        (row.get(0), row.get(1))
+    };
+
+    // While scans aren't read, a scanned PDF is kept without text, and a picture isn't fetched.
+    local::assign(&mut w.client(), "scans", "off").unwrap();
+    put("fiona/contract.pdf", "pdf", &["Contract with Tannbrueck", "The rent is 48210 a month"]);
+    put("shared/delivery.png", "png", &["Delivery note 55120", "Eighteen copper kettles"]);
+    w.sync();
+    let round = w.outbox();
+    assert_eq!(round["scans"], json!([]), "{round}");
+    assert_eq!(stands("fiona/contract.pdf"), ("no_text".to_string(), Some("It's a scan, and Sepia isn't reading scans.".to_string())));
+    assert!(!fetched(&w).contains(&"shared/delivery.png".to_string()));
+
+    // Once somebody turns it on, both are read. Where the model isn't here, what it would say is kept by hand.
+    if reads_scans() {
+        local::unassign(&mut w.client(), "scans").unwrap();
+        let round = w.outbox();
+        assert_eq!(round["scans"].as_array().unwrap().iter().filter(|s| s["state"] == "read").count(), 2, "{round}");
+        assert_eq!((stands("fiona/contract.pdf").0, stands("shared/delivery.png").0), ("read".to_string(), "read".to_string()));
+        assert!(e.call(&clara, "search_documents", &json!({ "query": "copper kettles" })).to_string().contains("Eighteen copper kettles"));
+        assert_eq!(w.outbox()["scans"], json!([]), "a scan is read once");
+        assert_eq!(w.count("SELECT count(*) FROM sepia.audit WHERE tool = 'read_scan' AND actor_id = 'outbox' AND outcome = 'read'"), 2);
+    } else {
+        let sha: String = w.client().query_one("SELECT sha256 FROM sepia.scans WHERE document_id = $1", &[&document]).unwrap().get(0);
+        let text = "Contract with Tannbrueck\nThe rent is 48210 a month".to_string();
+        assert!(scan::keep_read(&mut w.client(), &document, &sha, "by hand", &[Piece { index: 0, page: 1, start: 0, end: 51, text, section: None }]).unwrap());
+    }
+
+    // Fiona finds it by what the scan says. Clara, who may not open it, never does, by any way of asking.
+    assert!(e.call(&fiona, "search_documents", &json!({ "query": "rent a month" })).to_string().contains("48210"));
+    for (tool, args) in [
+        ("search_documents", json!({ "query": "rent a month Tannbrueck 48210" })),
+        ("search", json!({ "query": "rent a month Tannbrueck 48210" })),
+        ("documents", json!({})),
+        ("documents", json!({ "object": object })),
+        ("read_document", json!({ "id": document })),
+        ("open_file", json!({ "object": object })),
+    ] {
+        let said = e.call(&clara, tool, &args).to_string();
+        assert!(!said.contains("The rent is") && !said.contains("contract.pdf\""), "{tool}: {said}");
+    }
+    let log: String = w.client().query_one("SELECT COALESCE(string_agg(to_jsonb(a)::text, ' '), '') FROM sepia.audit a WHERE tool IN ('read_scan', 'read_file')", &[]).unwrap().get(0);
+    assert!(!log.contains("48210") && !log.contains("kettles"), "{log}");
+
+    // Opening the file again, or reading it again, keeps what was read of it.
+    assert!(e.call(&fiona, "open_file", &json!({ "object": object })).to_string().contains("48210"));
+    w.client().execute("UPDATE sepia.file_reads SET seen = -1", &[]).unwrap();
+    w.outbox();
+    assert!(e.call(&fiona, "read_document", &json!({ "id": document })).to_string().contains("48210"));
+
+    // A scan put on a record is read just after, once scans are read, and putting the same one there again keeps what was
+    // read.
+    local::assign(&mut w.client(), "scans", "off").unwrap();
+    let letter = json!({ "object": "Folder/lake:shared/clients/acme", "name": "letter.pdf", "mime_type": "application/pdf", "content_base64": scanned("pdf", &["Acme wants ninety lanterns"]) });
+    let attached = e.call(&clara, "attach", &letter);
+    assert_eq!((attached["text"].as_bool(), attached["no_text"].as_str()), (Some(false), Some("Its pages are scans, and Sepia isn't reading scans.")), "{attached}");
+    let on_record = attached["id"].as_str().unwrap_or_else(|| panic!("{attached}")).to_string();
+    assert_eq!(w.count(&format!("SELECT count(*) FROM sepia.scans WHERE document_id = '{on_record}' AND state = 'waiting'")), 1);
+    if reads_scans() {
+        local::unassign(&mut w.client(), "scans").unwrap();
+        w.outbox();
+        assert!(e.call(&clara, "search_documents", &json!({ "query": "lanterns" })).to_string().contains("ninety lanterns"));
+        let again = e.call(&clara, "attach", &letter);
+        assert_eq!((again["text"].as_bool(), again["no_text"].as_str()), (Some(true), None), "{again}");
+        assert!(e.call(&clara, "search_documents", &json!({ "query": "lanterns" })).to_string().contains("ninety lanterns"));
+        // One that can't be read the fifth time is left, and a file kept only to read it isn't kept any longer.
+        w.client().execute("UPDATE sepia.scans SET state = 'waiting', attempts = 4, next_attempt = now(), bytes = 'damaged' WHERE document_id = $1", &[&on_record]).unwrap();
+        w.outbox();
+        assert_eq!(w.count(&format!("SELECT count(*) FROM sepia.scans WHERE document_id = '{on_record}' AND state = 'failed' AND bytes IS NULL")), 1);
+        assert_eq!(w.count("SELECT count(*) FROM sepia.audit WHERE tool = 'read_scan' AND outcome = 'failed'"), 1);
+    }
+
+    // Another scan in its place takes what the first said with it, and one that goes leaves nothing.
+    local::assign(&mut w.client(), "scans", "off").unwrap();
+    put("fiona/contract.pdf", "pdf", &["Another contract altogether"]);
+    w.sync();
+    w.outbox();
+    assert_eq!(w.count("SELECT count(*) FROM sepia.document_chunks WHERE text LIKE '%48210%'"), 0);
+    http(w.port, "POST", "/_drop", &json!({ "path": "fiona/contract.pdf" }).to_string());
+    w.sync();
+    w.outbox();
+    assert_eq!(w.client().query_one("SELECT count(*) FROM sepia.scans WHERE document_id = $1", &[&document]).unwrap().get::<_, i64>(0), 0);
 }
 
 #[test]

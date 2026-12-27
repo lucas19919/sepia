@@ -1,7 +1,8 @@
 """A local server shaped like an OpenAI-compatible model endpoint, for tests.
 
 For chat, it gives the replies a test scripted, in order, and for embeddings, vectors worked out from the words, so the
-same words give the same vector and shared words give close ones. It keeps every request, so a test can check exactly
+same words give the same vector and shared words give close ones. For reranking, a passage scores by how many of the
+question's words it has, or a test names words that put a passage first. It keeps every request, so a test can check exactly
 what would have left the firm. It can't prove how a real model behaves. Only a real model can.
 
     py -3 tests/fakes/model.py     # prints {"port": port}, and runs until stdin closes
@@ -37,6 +38,8 @@ class State:
         self.script = []
         self.requests = []
         self.embedded = []
+        self.reranked = []
+        self.first = None
         self.require_key = False
         self.fail_with = None
         self.delay_ms = 0
@@ -140,7 +143,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path == "/_requests":
             with self.state.lock:
-                return self.reply(200, {"chat": self.state.requests, "embedded": self.state.embedded})
+                return self.reply(200, {"chat": self.state.requests, "embedded": self.state.embedded, "reranked": self.state.reranked})
         if self.path == "/_next":
             with self.state.changed:
                 self.state.changed.wait_for(lambda: self.state.pending is not None, timeout=20)
@@ -160,6 +163,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.state.fail_with = settings.get("fail_with")
                 self.state.delay_ms = settings.get("delay_ms", 0)
                 self.state.fail_after = settings.get("fail_after")
+                self.state.first = settings.get("first")
             return self.reply(200, {"ok": True})
         if self.path == "/_reply":
             answer = self.body()
@@ -184,6 +188,15 @@ class Handler(BaseHTTPRequestHandler):
             with self.state.lock:
                 self.state.embedded.extend(body["input"])
             return self.reply(200, {"object": "list", "model": body["model"], "data": [{"index": i, "embedding": vector_of(t)} for i, t in enumerate(body["input"])], "usage": {"prompt_tokens": 1, "total_tokens": 1}})
+        if self.path == "/v1/rerank":
+            words = lambda text: set(re.findall(r"\w+", text.lower()))
+            with self.state.lock:
+                self.state.reranked.append(body)
+                first = self.state.first
+            asked = words(body["query"])
+            scores = [1.0 if first and first in d else len(asked & words(d)) / (len(asked) + 1) for d in body["documents"]]
+            found = sorted(({"index": i, "relevance_score": s} for i, s in enumerate(scores)), key=lambda r: -r["relevance_score"])
+            return self.reply(200, {"model": body["model"], "results": found, "usage": {"total_tokens": 7}})
         if self.path == "/v1/chat/completions":
             # A real endpoint refuses a conversation with a tool call nobody answered.
             unanswered = unanswered_calls(body["messages"])

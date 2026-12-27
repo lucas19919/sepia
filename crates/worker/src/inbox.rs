@@ -46,6 +46,8 @@
 //! `called_off` says so, where its type has that. A card whose address no record has yet becomes one of the type that thread links to by address, such as CRM's
 //! contacts. Each takes the level of the mailbox it came from, held for that mailbox's readers as its threads are.
 
+use base64::Engine as _;
+use base64::engine::general_purpose::STANDARD as BASE64;
 use crate::source::Connectors;
 use postgres::Client;
 use sepia_engine::tools::document_records::settle_kind;
@@ -271,10 +273,12 @@ fn held_mailbox(txn: &mut postgres::Transaction<'_>, mailbox: &str) -> Result<bo
     Ok(row.map(|r| r.get(0)).unwrap_or(true))
 }
 
-/// Keeps an attachment's passages, as the connector read them.
-fn keep_passages(txn: &mut postgres::Transaction<'_>, document: &str, passages: &Value) -> Result<(), postgres::Error> {
-    let pieces: Vec<_> = passages.as_array().into_iter().flatten().enumerate().filter_map(|(n, p)| sepia_search::passages::Piece::read(p, n)).collect();
-    sepia_search::passages::keep(txn, document, &pieces)
+/// Keeps what an attachment says, as the connector read it, and its file until any scanned pages are read.
+fn keep_passages(txn: &mut postgres::Transaction<'_>, document: &str, said: &Value) -> Result<(), postgres::Error> {
+    let pieces: Vec<_> = said["chunks"].as_array().into_iter().flatten().enumerate().filter_map(|(n, p)| sepia_search::passages::Piece::read(p, n)).collect();
+    sepia_search::passages::keep(txn, document, &pieces)?;
+    let bytes = said["bytes"].as_str().and_then(|b| BASE64.decode(b).ok());
+    sepia_search::scan::note(txn, document, said, bytes.as_deref()).map(|_| ())
 }
 
 /// Indexes the attachments of a message filed into a thread, as a reply's are: kept at least at the thread's
@@ -318,7 +322,7 @@ fn persist_thread_attachments(txn: &mut postgres::Transaction<'_>, compiled: &Co
             continue;
         }
         settle_kind(txn, compiled, &doc_id)?;
-        keep_passages(txn, &doc_id, &item["chunks"])?;
+        keep_passages(txn, &doc_id, item)?;
     }
     Ok(())
 }
@@ -379,7 +383,7 @@ fn persist_reply_attachments(
         )?;
         settle_kind(txn, compiled, &doc_id)?;
         if item["chunks"].is_array() {
-            keep_passages(txn, &doc_id, &item["chunks"])?;
+            keep_passages(txn, &doc_id, item)?;
         }
     }
     Ok(())

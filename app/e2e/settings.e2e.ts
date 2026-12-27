@@ -1,4 +1,4 @@
-// Settings: Me for everyone, admin tabs (Access, AI & Spend, Channels) restricted to managers.
+// Settings: Me for everyone, admin tabs (Access, Spend, Channels) restricted to managers.
 
 import { expect, test } from "@playwright/test";
 import { makeClerk, signIn } from "./helpers";
@@ -8,7 +8,7 @@ test("Settings tabs and channel tiles open for managers; clerks see only Me", as
   await page.goto("/settings");
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
 
-  for (const tab of ["Access", "AI & Spend", "Channels"]) {
+  for (const tab of ["Access", "Spend", "Channels"]) {
     await page.getByRole("navigation", { name: "Settings" }).getByRole("link", { name: tab }).click();
     await expect(page.getByRole("heading", { level: 1, name: tab })).toBeVisible();
   }

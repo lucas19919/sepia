@@ -59,7 +59,7 @@ CONNECTORS = {
 }
 # Errors whose words are our own, so they hold no login, nothing a source or a server said, and no value from a file:
 # each by its module and name.
-OURS = (("base", "OwnError"), ("rest", "RestError"), ("mail", "MailError"), ("files", "FileError"), ("documents", "DocumentError"), ("lake", "LakeError"), ("webhook", "WebhookError"), ("restic", "ResticError"))
+OURS = (("base", "OwnError"), ("rest", "RestError"), ("mail", "MailError"), ("files", "FileError"), ("documents", "DocumentError"), ("scans", "ScanError"), ("lake", "LakeError"), ("webhook", "WebhookError"), ("restic", "ResticError"))
 
 
 def _say(answer: dict, dsn_env: str | None = None):
@@ -251,11 +251,13 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="sepia_connectors")
     parser.add_argument(
         "operation",
-        choices=["probe", "discover", "read_changes", "stream", "watch", "write", "provision", "verbs", "sample", "extract", "render", "check", "read"],
+        choices=["probe", "discover", "read_changes", "stream", "watch", "write", "provision", "verbs", "sample", "extract", "pages", "render", "check", "read"],
     )
     parser.add_argument("--connector")
     parser.add_argument("--dsn-env", help="the environment variable holding the login")
-    parser.add_argument("--path", type=Path, help="for `extract`: local file path to parse into citation chunks")
+    parser.add_argument("--path", type=Path, help="for `extract`: local file path to parse into citation chunks, and for `pages`: the file whose scanned pages are drawn")
+    parser.add_argument("--read-pages", type=Path, help="for `extract`: a JSON file of what was read on its scanned pages, by page number")
+    parser.add_argument("--pages", help="for `pages`: which to draw, by number, separated by commas")
     parser.add_argument("--max-chars", type=int, default=900)
     parser.add_argument("--overlap", type=int, default=120)
     parser.add_argument("--entity")
@@ -283,7 +285,19 @@ def main(argv: list[str] | None = None) -> int:
                 raise ValueError("--path is required for extract")
             from .documents import extract_file
 
-            print(json.dumps({"ok": True, **extract_file(args.path, max_chars=args.max_chars, overlap=args.overlap)}))
+            read = {int(page): text for page, text in json.loads(args.read_pages.read_text(encoding="utf-8")).items()} if args.read_pages else None
+            print(json.dumps({"ok": True, **extract_file(args.path, max_chars=args.max_chars, overlap=args.overlap, read=read)}))
+            return 0
+        except Exception as e:
+            print(json.dumps({"ok": False, "error": _safe(e)}))
+            return 1
+    if args.operation == "pages":
+        try:
+            if not args.path or not args.out_dir or not args.pages:
+                raise ValueError("--path, --out-dir and --pages are required for pages")
+            from .scans import draw
+
+            print(json.dumps({"ok": True, **draw(args.path, args.out_dir, [int(n) for n in args.pages.split(",")])}))
             return 0
         except Exception as e:
             print(json.dumps({"ok": False, "error": _safe(e)}))

@@ -285,7 +285,7 @@ pub(crate) const OWN_TYPES: &[OwnType] = &[
             val("source", "string", "Where it came from, such as the file store or the mailbox."),
             written("filename", "The file's name."),
             val("pages", "integer", "How many pages it has."),
-            val("has_text", "boolean", "Sepia found text in it, so what it says can be searched. A scan has none."),
+            val("has_text", "boolean", "Sepia found text in it, so what it says can be searched."),
             val("level", "string", "The level it's kept at. Whoever can't read all it's filed on can't read it either."),
             val("added_at", "timestamp", "When Sepia first kept it."),
         ],

@@ -3,7 +3,6 @@
 const settings: Record<string, string> = {
   // The tabs, and who's signed in.
   Channels: "Kanäle",
-  "AI & Spend": "KI & Kosten",
   Access: "Zugriff",
   Routing: "Zuweisung",
   "Signed in as {name}": "Angemeldet als {name}",
@@ -88,8 +87,6 @@ const settings: Record<string, string> = {
   Days: "Tage",
 
   // AI & Spend: what models cost and the caps.
-  "Spend & cap": "Kosten & Limit",
-  "Model spend & cap": "Modellkosten & Limit",
   "Model spend": "Modellkosten",
   "Cleared pricing for {endpoint}.": "Preise für {endpoint} entfernt.",
   "Saved pricing for {endpoint}.": "Preise für {endpoint} gespeichert.",
@@ -324,7 +321,6 @@ const settings: Record<string, string> = {
   "Is anything sent outside?": "Wird etwas nach außen gesendet?",
   "No. A model on this machine sees only what you allow below, and it never leaves the machine.": "Nein. Ein Modell auf diesem Rechner sieht nur, was Sie unten erlauben, und nichts verlässt den Rechner.",
   "Which APIs work?": "Welche APIs funktionieren?",
-  "Any that speaks OpenAI's chat format, which most model servers do.": "Jede, die das Chat-Format von OpenAI spricht. Das tun die meisten Modellserver.",
   "Where's the application ID?": "Wo finde ich die Anwendungs-ID?",
   "Entra admin center: App registrations, then Sepia. It's on the overview.": "Entra Admin Center: App registrations, dann Sepia. Sie steht in der Übersicht.",
   "Who can sign in?": "Wer kann sich anmelden?",
@@ -480,6 +476,32 @@ const settings: Record<string, string> = {
   "Disconnect, and delete its key": "Trennen und Schlüssel löschen",
   "Drafting changes": "Änderungen entwerfen",
   "Reading PDFs": "PDFs lesen",
+
+  // Studio's Models: search, reranking and this machine.
+  Spend: "Kosten",
+  Reranking: "Neu sortieren",
+  Scans: "Scans",
+  "Search is being rebuilt. Until then, some is found by its words only.": "Die Suche wird neu aufgebaut. Bis dahin wird manches nur über seine Wörter gefunden.",
+  "Passages it reads": "Gelesene Textstellen",
+  "Top {n}": "Top {n}",
+  "This machine": "Dieser Rechner",
+  "No models yet": "Noch keine Modelle",
+  "In use": "In Gebrauch",
+  "Run in Sepia's folder": "Im Ordner von Sepia ausführen",
+  "How do I get another one?": "Wie bekomme ich ein weiteres?",
+  "Run its command in Sepia's folder. With Docker, copy it in after: docker compose cp data/models sepia:/sepia/data/":
+    "Führen Sie seinen Befehl im Ordner von Sepia aus. Mit Docker kopieren Sie es danach hinein: docker compose cp data/models sepia:/sepia/data/",
+  "A model's name": "Name eines Modells",
+  "Its name": "Sein Name",
+  "What it does": "Was es tut",
+  "Any that speaks OpenAI's format, which most model servers do.": "Jede, die das Format von OpenAI spricht, und das tun die meisten Modellserver.",
+  "And for reranking?": "Und zum Neu sortieren?",
+  "Cohere, Voyage and Jina, and your own server with vLLM or llama.cpp. Give the address up to /v1.":
+    "Cohere, Voyage und Jina, und Ihr eigener Server mit vLLM oder llama.cpp. Geben Sie die Adresse bis /v1 an.",
+  "No. These models run inside Sepia, and never leave the machine.": "Nein. Diese Modelle laufen in Sepia selbst, und nichts verlässt den Rechner.",
+  "Can I use my own?": "Kann ich ein eigenes verwenden?",
+  "Yes. Put its folder with the others, and it shows here. The operations guide says how.":
+    "Ja. Legen Sie seinen Ordner zu den anderen, dann erscheint es hier. Das Betriebshandbuch sagt, wie.",
 };
 
 export default settings;

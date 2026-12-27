@@ -10,7 +10,7 @@
 //! - It's as confidential as the list it's dropped on. [`Engine::level_for`] alone says so, before the
 //!   file is kept and before any model is asked: the level of that list's type and of the type it's matched to on this
 //!   machine, raised by a mark of its own such as `Confidential`. A file nothing matches, one whose mark isn't clearly a
-//!   level of the firm's, and a scan, which has no text to check for a mark, are kept at everything their dropper is
+//!   level of the firm's, and a scan, where a stamp may not have been read, are kept at everything their dropper is
 //!   cleared for.
 //! - What a model says a file is only ever raises it, before anything it read is kept.
 //! - A model is sent nothing of a file, not even its name, unless it's cleared for the file's level and compartments.
@@ -47,6 +47,10 @@ const UPLOADED: &str = "upload";
 
 /// The most of a document a model is sent, in characters: some twenty pages.
 const MOST_SENT: usize = 48_000;
+
+/// The most scanned pages read while whoever dropped the file waits, about as many as a model is sent. Any more are read
+/// after, by the outbox worker.
+const SCANS_NOW: usize = 20;
 
 /// The most lines of a document looked up as titles of records, and the longest one that could be a title.
 const MOST_NAMES: usize = 150;
@@ -361,7 +365,8 @@ impl<'a> Engine<'a> {
             let (f, passages) = self.own_file(actor, id)?;
             let pages = paper::pages(&passages);
             let here = self.read_here(actor, &f.name, &pages, f.on.as_deref(), named.as_deref())?;
-            let mark = paper::marked(&pages, &f.name, &self.compiled.ontology.levels);
+            let scanned = !self.rows("SELECT 1 FROM sepia.scans WHERE document_id = $1 AND state <> 'none'", &[&f.document])?.is_empty();
+            let mark = paper::marked(&pages, &f.name, &self.compiled.ontology.levels).on_a_scan(scanned);
             let found = f.ty.as_deref().filter(|_| f.on.is_some() && named.is_none());
             let need = self.level_for(actor, &[f.on.as_deref(), here.ty.as_ref().map(|(t, _)| t.as_str()), found], mark)?;
             let (level, compartments): (i32, Vec<String>) = (need.level as i32, need.compartments.iter().cloned().collect());
@@ -393,13 +398,14 @@ impl<'a> Engine<'a> {
             return Err(refused("not_a_pdf", "This isn't a PDF.", "Save it as a PDF, and drop that."));
         }
         let name = attachments::clean_name(string_arg(args, "name")?);
-        let document = self.read_text(&bytes, &name, "application/pdf").map_err(|_| {
+        let document = self.read_text(&bytes, &name, "application/pdf", SCANS_NOW).map_err(|_| {
             refused("not_opened", "Sepia couldn't open this PDF. It may be damaged, or locked with a password.", "Save it again without a password, and drop that. If every PDF says this, tell whoever runs Sepia.")
         })?;
         let passages = paper::passages(&document["chunks"]);
         let pages = paper::pages(&passages);
         let here = self.read_here(actor, &name, &pages, named.as_deref(), None)?;
-        let mark = paper::marked(&pages, &name, &self.compiled.ontology.levels);
+        let scanned = document["scans"].as_array().is_some_and(|s| !s.is_empty());
+        let mark = paper::marked(&pages, &name, &self.compiled.ontology.levels).on_a_scan(scanned);
         let need = self.level_for(actor, &[named.as_deref(), here.ty.as_ref().map(|(t, _)| t.as_str())], mark)?;
 
         let sha = format!("{:x}", Sha256::digest(&bytes));
@@ -432,6 +438,7 @@ impl<'a> Engine<'a> {
             false,
         )?;
         self.client.execute("INSERT INTO sepia.attachment_files (document_id, bytes) VALUES ($1, $2)", &[&doc_id, &bytes])?;
+        sepia_search::scan::note(&mut self.client, doc_id, document, None)?;
         let row = self.rows("INSERT INTO sepia.dropped_files (document_id, dropped_by, dropped_on) VALUES ($1, $2, $3) RETURNING id", &[&doc_id, &actor.id, &on])?;
         Ok(row[0].get(0))
     }
@@ -743,7 +750,8 @@ impl<'a> Engine<'a> {
         let called = paper::says_it_is(&pages).unwrap_or_else(|| f.name.clone());
         let mut draft = self.draft_type(actor, &called, &table, Self::written(&pages), may_word)?;
         // A file that marks itself starts its type no lower, nor lower than the file when the mark isn't clear.
-        let mark = paper::marked(&pages, &f.name, &levels);
+        let scanned = !self.rows("SELECT 1 FROM sepia.scans WHERE document_id = $1 AND state <> 'none'", &[&f.document])?.is_empty();
+        let mark = paper::marked(&pages, &f.name, &levels).on_a_scan(scanned);
         if let Some(level) = if mark.unclear { Some(f.need().level) } else { mark.level }
             && draft["level"].as_str().and_then(|l| levels.iter().position(|x| x == l)).is_none_or(|now| now < level)
         {

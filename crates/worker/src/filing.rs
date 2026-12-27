@@ -23,7 +23,7 @@ pub const BACKOFF: [i64; 4] = [60, 5 * 60, 15 * 60, 60 * 60];
 /// How many documents one round files at most.
 const MOST_PER_ROUND: usize = 50;
 
-pub const USAGE: &str = "  sepia-worker extract-file FILE [--connectors DIR] [--python COMMAND]
+pub const USAGE: &str = "  sepia-worker extract-file FILE [--scans N] [--connectors DIR] [--python COMMAND]
   sepia-worker render-document OUT [--connectors DIR] [--python COMMAND]   (the request on stdin)";
 
 /// The wait before the next try, after `attempts` tries have failed, or `None` once it's time to give up.
@@ -121,39 +121,32 @@ pub fn file_due(client: &mut Client, compiled: &Compiled, connectors: &Connector
 }
 
 /// `sepia-worker extract-file FILE`: the file's text, as the document engine reads it, or `"document": null` and
-/// `no_text` for a kind it can't read. `None` means the arguments couldn't be understood.
+/// `no_text` for a kind it can't read. With `--scans N`, at most that many pages that are only a picture are read too, by
+/// the model chosen for scans in the store `SEPIA_STORE` names. `None` means the arguments couldn't be understood.
 pub fn extract_cli(args: Vec<String>) -> Option<Value> {
     let mut args = args.into_iter();
     let file = PathBuf::from(args.next().filter(|m| !m.starts_with("--"))?);
     let mut path = PathBuf::from("connectors");
     let mut python = std::env::var("SEPIA_PYTHON").unwrap_or_else(|_| "python".to_string());
+    let mut scans = 0;
     while let Some(flag) = args.next() {
         let value = args.next()?;
         match flag.as_str() {
             "--connectors" => path = PathBuf::from(value),
             "--python" => python = value,
+            "--scans" => scans = value.parse().ok()?,
             _ => return None,
         }
     }
-    let parts: Vec<&str> = python.split_whitespace().collect();
-    let Some((program, prefix)) = parts.split_first() else {
+    let connectors = Connectors::new(python.split_whitespace().map(str::to_string).collect(), path, None);
+    if connectors.python.is_empty() {
         return Some(json!({ "ok": false, "errors": [{ "message": "No Python command is set.", "fix": "Set SEPIA_PYTHON, or give --python." }] }));
-    };
-    let output = Command::new(program)
-        .args(prefix)
-        .args(["-m", "sepia_connectors", "extract", "--path"])
-        .arg(&file)
-        .env("PYTHONPATH", &path)
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .output();
-    let Ok(output) = output else {
+    }
+    let Some(said) = connectors.extract(&file, None) else {
         return Some(json!({ "ok": false, "errors": [{ "message": "The document reader couldn't start.", "fix": "Check Python and the connectors' packages are installed where Sepia runs." }] }));
     };
-    let said: Value = String::from_utf8_lossy(&output.stdout).lines().last().and_then(|l| serde_json::from_str(l).ok()).unwrap_or(Value::Null);
     if said["ok"] == true {
-        let mut document = said.clone();
+        let mut document = with_scans(&connectors, &file, &said, scans).unwrap_or(said);
         if let Some(map) = document.as_object_mut() {
             map.remove("ok");
         }
@@ -161,6 +154,19 @@ pub fn extract_cli(args: Vec<String>) -> Option<Value> {
     }
     // A picture or an archive has no text, and is kept as it is. The reader's own words name nothing of the file.
     Some(json!({ "ok": true, "document": null, "no_text": "Sepia can't read text from this kind of file." }))
+}
+
+/// How long whoever dropped a file waits for its scans. What isn't read by then is read after, by the outbox worker.
+const WAITS: std::time::Duration = std::time::Duration::from_secs(60);
+
+/// The same file with its first scanned pages read now, or nothing where it has none or there's no model to read them.
+fn with_scans(connectors: &Connectors, file: &std::path::Path, said: &Value, most: usize) -> Option<Value> {
+    if most == 0 || said["scans"].as_array().is_none_or(Vec::is_empty) {
+        return None;
+    }
+    let mut store = sepia_schema::connect_store(&std::env::var("SEPIA_STORE").ok()?).ok()?;
+    let reader = sepia_search::scan::Reader::open(&sepia_search::scan::model(&mut store).ok()??).ok()?;
+    crate::scans::read_pages(connectors, &reader, file, said, most, Some(std::time::Instant::now() + WAITS), &|| false).ok()?
 }
 
 /// `sepia-worker render-document OUT`: fills an app's template with a finalized record's snapshot, read from stdin, and

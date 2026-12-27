@@ -27,6 +27,7 @@ sepia-engine = { path = "../engine" }
 sepia-gateway = { path = "../gateway" }
 sepia-ontology = { path = "../ontology" }
 sepia-schema = { path = "../schema" }
+sepia-search = { path = "../search" }
 sha2 = "0.10"
 tiny_http = "0.12"
 
