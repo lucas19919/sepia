@@ -6,7 +6,7 @@
 // It can be set to a date, `?as_of=` in its address, to show the record as it stood then, at the reader's clearance
 // now. It says so at the top, and it says which parts are worked out on today's data. Nothing can be done from it.
 
-import { useState, type ReactNode } from "react";
+import { Fragment, useState, type ReactNode } from "react";
 import { IconDownload, IconFileText, IconFlag, IconPrinter, IconShare } from "@tabler/icons-react";
 import { tool, type Me } from "../api";
 import { useLoad } from "../load";
@@ -20,6 +20,7 @@ import { NotesSection } from "../components/Notes";
 import { Moves } from "../components/Moves";
 import { appHref, entryOf, featuredActions, useApps } from "../apps";
 import { RecordGraph } from "./Graph";
+import { MentionedIn, WhatItSays } from "../components/FactView";
 import { DocumentReader, RecordFiles } from "../components/Documents";
 import { RecordWork } from "../components/Work";
 import { typeLinks } from "../components/ModelGraph";
@@ -30,13 +31,10 @@ import { OutsideLinks, OutsideSignal, SendForSigning, SignatureCard, useOutside 
 import { PartGrids } from "../components/PartGrid";
 import { EraseSheet, ErasureCertificate, ErasureDecision, useErasures } from "../components/Erasure";
 import { type SemanticObject, type SectionName, sectionOrder } from "./DossierTypes";
-import { fill, MeasuresSection, ValuesSection, LinksSection } from "./DossierSections";
+import { fill, plainText, MeasuresSection, ValuesSection, LinksSection } from "./DossierSections";
 import { HistorySection, UndoMerge } from "./DossierTimeline";
 import { QuoteProvider, QuoteSheet, type Opened } from "../components/Quote";
 import { Signals, AsOf } from "./DossierSignals";
-
-/** A title or a value as plain text, whether or not somebody outside wrote it. */
-const plainText = (value: unknown): string => (value && typeof value === "object" && "untrusted_text" in value ? String((value as { untrusted_text: unknown }).untrusted_text) : String(value ?? ""));
 
 /** A dossier's read, as it is or as it stood on a date, shared with `ahead.ts`. */
 export const dossierRead = (object: string, asOf?: string): Promise<SemanticObject> => tool("read", asOf ? { object, as_of: asOf } : { object });
@@ -116,8 +114,18 @@ export function Dossier({ me, typeName, id, onSignedOut }: { me: Me; typeName: s
   const shown = isDocument && r.values ? { ...r, values: { ...r.values, values: r.values.values.filter(beside) } } : r;
   const sections: Record<SectionName, ReactNode> = {
     measures: <MeasuresSection key="measures" r={r} type={type} />,
-    values: <ValuesSection key="values" r={shown} type={type} me={me} object={object} />,
-    links: <LinksSection key="links" r={r} object={object} />,
+    values: (
+      <Fragment key="values">
+        {isDocument && !past ? <WhatItSays document={id} me={me} /> : null}
+        <ValuesSection r={shown} type={type} me={me} object={object} names={own || past || me.kind !== "person" ? undefined : reload} />
+      </Fragment>
+    ),
+    links: (
+      <Fragment key="links">
+        <LinksSection r={r} object={object} />
+        {past || own ? null : <MentionedIn object={object} round={round} canDecide={me.kind === "person"} />}
+      </Fragment>
+    ),
     history: <HistorySection key="history" r={r} type={type} onChanged={reload} />,
   };
 
@@ -147,6 +155,9 @@ export function Dossier({ me, typeName, id, onSignedOut }: { me: Me; typeName: s
           <h1 className="h1">
             {r.identity.erased?.title ? <span className="erased">{t("Erased")}</span> : <Value value={r.identity.title} />}
           </h1>
+          {r.identity.other_names?.length ? (
+            <p className="meta" data-other-names>{t("Also {names}", { names: r.identity.other_names.map((n) => plainText(n.name)).join(", ") })}</p>
+          ) : null}
         </div>
         {own ? null : <AsOf asOf={asOf} shown={r.as_of} />}
       </div>
@@ -197,7 +208,7 @@ export function Dossier({ me, typeName, id, onSignedOut }: { me: Me; typeName: s
       {asked && !past ? (
         <div className="signal mt-2" data-erasure-asked>
           <span className="grow">{t("Erasure asked by {name} on {date}, waiting for another manager.", { name: asked.started_by, date: formatStamp(asked.started_at) })}</span>
-          <Link href={`/decisions?choice=${encodeURIComponent(`erasure:${asked.id}:erase`)}`}>{t("In Decisions")}</Link>
+          {asked.you_can_decide ? <Link href={`/decisions?choice=${encodeURIComponent(`erasure:${asked.id}:erase`)}`}>{t("In Decisions")}</Link> : null}
         </div>
       ) : null}
       {asked && !past ? (

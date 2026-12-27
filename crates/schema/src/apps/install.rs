@@ -601,6 +601,25 @@ fn get_bindings(pack: &Pack) -> Vec<Yaml> {
     pack.bindings.as_ref().and_then(|b| get(b, "bindings")).and_then(Yaml::as_sequence).cloned().unwrap_or_default()
 }
 
+/// Whether one system's profile is another's with nothing changed and only more in it: more operations, or more parameters
+/// a call may leave out. What calls the smaller one works with it as it is. The capabilities each says it meets are left
+/// to the caller.
+fn says_more(wide: &str, narrow: &str) -> bool {
+    let parsed = |text: &str| -> Option<Mapping> { serde_norway::from_str::<Yaml>(text).ok()?.as_mapping().cloned() };
+    let (Some(wide), Some(narrow)) = (parsed(wide), parsed(narrow)) else { return false };
+    let but = |of: &Mapping, left_out: &[&str]| -> Mapping { of.iter().filter(|(k, _)| k.as_str().is_none_or(|k| !left_out.contains(&k))).map(|(k, v)| (k.clone(), v.clone())).collect() };
+    let map = |of: &Mapping, key: &str| -> Mapping { of.get(key).and_then(Yaml::as_mapping).cloned().unwrap_or_default() };
+    let operations = map(&wide, "operations");
+    but(&wide, &["meets", "operations"]) == but(&narrow, &["meets", "operations"])
+        && map(&narrow, "operations").iter().all(|(name, op)| {
+            let (Some(op), Some(more)) = (op.as_mapping(), operations.get(name).and_then(Yaml::as_mapping)) else { return false };
+            let (params, all) = (map(op, "params"), map(more, "params"));
+            but(op, &["params"]) == but(more, &["params"])
+                && params.iter().all(|(p, said)| all.get(p) == Some(said))
+                && all.iter().all(|(p, said)| params.contains_key(p) || get(said, "required").and_then(Yaml::as_bool) == Some(false))
+        })
+}
+
 /// Adds a pack's sources, bindings and profiles to the model's, with its types and links named as they're installed.
 /// A source the model reads already is used as it is, if it's read by the same connector. A pack with no bindings may
 /// still bring profiles, of systems its actions call, such as Email's mailbox. Says which sources it added, which
@@ -624,6 +643,9 @@ fn add_bindings(bound: &mut Yaml, pack: &Pack, final_names: &BTreeMap<String, St
                     connectors[at].1 = profile.clone();
                 }
             }
+            // Two apps can use one system, such as Billing and Email the firm's mailbox, and one of them more of it.
+            Some(at) if says_more(&connectors[at].1, profile) => {}
+            Some(at) if pack.is_0_2() && says_more(profile, &connectors[at].1) => connectors[at].1 = profile.clone(),
             Some(_) => return Err(format!("The model already has a profile for `{system}` that isn't the app's. Rename the model's system first, by growing the model.")),
             None => connectors.push((system.clone(), profile.clone())),
         }
@@ -833,4 +855,25 @@ pub fn uninstall(live_ontology: &str, record: &Value) -> Result<String, String> 
         }
     }
     serde_norway::to_string(&document).map_err(|e| format!("The model without the app can't be written: {e}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::says_more;
+
+    #[test]
+    fn a_profile_with_only_more_to_leave_out_does_for_the_smaller_one() {
+        let small = "connector: mail\nmeets: [mailbox]\noperations:\n  compose:\n    params: { to: { type: string } }\n    idempotent: false\n";
+        let more = "connector: mail\nmeets: [mailbox, calendar_store]\noperations:\n  compose:\n    params: { to: { type: string }, cc: { type: string, required: false } }\n    idempotent: false\n  reply:\n    params: { to: { type: string } }\n";
+        assert!(says_more(more, small) && !says_more(small, more));
+        assert!(!says_more(&more.replace("required: false", "required: true"), small), "a call that doesn't give it would fail");
+        assert!(!says_more(&more.replace("connector: mail", "connector: rest"), small), "it's another system");
+        assert!(!says_more(&more.replacen("to: { type: string }", "to: { type: text }", 1), small), "a parameter changed");
+    }
+
+    #[test]
+    fn billing_and_email_share_a_mailbox() {
+        let of = |app: &str| std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../../samples/apps/{app}/connectors/mailbox.yaml"))).unwrap();
+        assert!(says_more(&of("email"), &of("billing")));
+    }
 }

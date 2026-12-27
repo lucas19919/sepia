@@ -11,9 +11,15 @@ fastembed = { version = "7", default-features = false, features = ["onnx", "ort-
 image = { version = "0.25", default-features = false, features = ["png"] }
 # Runs the models that read scans, on the same runtime as fastembed.
 oar-ocr = { version = "0.12", default-features = false, features = ["simd"] }
+# The runtime itself, in the version both take, to name what they share.
+ort = { version = "=2.0.0-rc.15", default-features = false }
 postgres = "0.19"
 sepia-gateway = { path = "../gateway" }
 sepia-ontology = { path = "../ontology" }
 sepia-query = { path = "../query" }
 sepia-schema = { path = "../schema" }
 serde_json = "1"
+
+# Only to hand a model's memory back once it's let go.
+[target.'cfg(all(target_os = "linux", target_env = "gnu"))'.dependencies]
+libc = "0.2"

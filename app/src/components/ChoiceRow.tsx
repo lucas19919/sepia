@@ -3,13 +3,14 @@
 // in Decisions.
 
 import { Link } from "../router";
-import { formatAmount, label, typeLabel, typePlural } from "../format";
+import { formatAmount, label, plural, typeLabel, typePlural } from "../format";
 import { k, t } from "../i18n";
 import { Value } from "./Value";
+import { valueWords } from "./FactView";
 import type { DataChoice } from "./DataProblem";
 import type { Run } from "./Runs";
 
-export type Kind = "approve" | "handle" | "settle" | "duplicate" | "match" | "files" | "data" | "model_change" | "grant" | "erasure" | "backup";
+export type Kind = "approve" | "handle" | "settle" | "differs" | "new_values" | "duplicate" | "match" | "files" | "data" | "model_change" | "grant" | "erasure" | "backup";
 
 export type Choice = {
   key: string;
@@ -37,9 +38,15 @@ export type Choice = {
   count?: number;
   on?: string | null;
   mine?: boolean;
+  /** What a document says beside what the record holds, and the document. */
+  property?: string;
+  unit?: string | null;
+  says?: unknown;
+  holds?: unknown;
+  document?: { id: string; title: unknown; kind?: string | null };
   /** An erasure's step: the person's erasure, or what was kept by law once its retention ends. */
   phase?: "erase" | "kept";
-  opens: { run?: number; work?: number; change?: string; data?: string; duplicate?: number; match?: number; erasure?: number; files?: number; backup_check?: number; backup_run?: number; set?: { type: string; flagged: string } };
+  opens: { run?: number; work?: number; change?: string; data?: string; duplicate?: number; match?: number; erasure?: number; files?: number; fact?: number; document?: string; about?: string; backup_check?: number; backup_run?: number; set?: { type: string; flagged: string } };
   /** The same signal on three or more records nobody has picked up, folded into one choice (`fold`). */
   group?: { type: string; rule: string; count: number; more?: boolean; oldest?: string; amounts: Record<string, number>; largest: Choice[] };
 } & Partial<Omit<DataChoice, "key" | "title" | "type" | "since">>;
@@ -59,6 +66,8 @@ export const KIND_WORDS: Record<Kind, string> = {
   approve: k("Approve"),
   handle: k("Handle"),
   settle: k("Settle"),
+  differs: k("Document differs"),
+  new_values: k("New from a document"),
   duplicate: k("Possible duplicate"),
   match: k("Possible match"),
   files: k("PDFs"),
@@ -70,7 +79,18 @@ export const KIND_WORDS: Record<Kind, string> = {
 };
 
 // Amber where a person must decide, red where something is wrong, and no colour otherwise.
-export const KIND_TONE: Partial<Record<Kind, string>> = { approve: "decide", settle: "decide", files: "decide", handle: "alert", data: "alert", backup: "alert" };
+export const KIND_TONE: Partial<Record<Kind, string>> = { approve: "decide", settle: "decide", differs: "decide", new_values: "decide", files: "decide", handle: "alert", data: "alert", backup: "alert" };
+
+/** What a choice about a document is called: the value that differs, or how many are new. */
+export const factTitle = (choice: Choice): string => (choice.kind === "differs" ? label(choice.property ?? "", choice.unit ?? undefined) : plural(choice.count ?? 1, t("new value"), t("new values")));
+
+/** The two values in a few words, as "21 or 30 days", or nothing when they're long. */
+export function eitherWords(choice: Choice): string | undefined {
+  if (choice.kind !== "differs") return undefined;
+  const both = [choice.says, choice.holds];
+  const words = both.every((v) => typeof v === "number") ? t("{a} or {b}", { a: valueWords(both[0]), b: valueWords(both[1], choice.unit) }) : t("{a} or {b}", { a: valueWords(both[0], choice.unit), b: valueWords(both[1], choice.unit) });
+  return words.length <= 28 ? words : undefined;
+}
 
 /** Where a card of PDFs was dropped, and by whom: "Dropped on Invoices by you". */
 export function droppedWords(choice: Choice): string {
@@ -90,7 +110,9 @@ export function dueWords(choice: Choice): string | undefined {
 export function ChoiceRow({ choice }: { choice: Choice }) {
   const tone = KIND_TONE[choice.kind];
   const amount = choice.stake.amount;
-  const what = choice.kind === "files" ? t("Records from PDFs") : choice.action ? label(choice.action) : choice.rule ? label(choice.rule) : null;
+  const fact = choice.kind === "differs" || choice.kind === "new_values";
+  const either = eitherWords(choice);
+  const what = choice.kind === "files" ? t("Records from PDFs") : fact ? factTitle(choice) : choice.action ? label(choice.action) : choice.rule ? label(choice.rule) : null;
   const name = choice.from?.name;
   const from = choice.kind === "files" ? droppedWords(choice) : name ? (choice.kind === "grant" ? t("asked by {name}", { name }) : choice.kind === "approve" ? t("proposed by {name}", { name }) : t("from {name}", { name })) : choice.kind === "model_change" ? t("waiting for review") : null;
   const due = dueWords(choice);
@@ -112,12 +134,14 @@ export function ChoiceRow({ choice }: { choice: Choice }) {
               <Value value={choice.records[0].title ?? choice.records[0].object} /> {t("and")} <Value value={choice.records[1].title ?? choice.records[1].object} />
             </>
           ) : null}
-          {choice.object && from ? " · " : null}
+          {choice.object && (from || fact) ? " · " : null}
           {from}
+          {fact ? <Value value={choice.document?.title} /> : null}
         </div>
       </div>
-      {amount || due ? (
+      {amount || due || either ? (
         <div className="amount">
+          {either ? <b className="num">{either}</b> : null}
           {amount ? <b className="num">{formatAmount(amount.amount, amount.currency)}</b> : null}
           {due ? <div className="meta">{due.charAt(0).toUpperCase() + due.slice(1)}</div> : null}
         </div>

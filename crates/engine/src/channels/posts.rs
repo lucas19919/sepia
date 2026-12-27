@@ -15,10 +15,12 @@ const QUEUE_MOST: usize = 15;
 const MOST_LISTED: usize = 8;
 
 /// The kinds of choice, as the queue heads them.
-const HEADINGS: [(&str, &str); 7] = [
+const HEADINGS: [(&str, &str); 9] = [
     ("approve", "To approve"),
     ("handle", "To handle"),
     ("settle", "Outcomes to settle"),
+    ("differs", "Documents that say something else"),
+    ("new_values", "New values from documents"),
     ("duplicate", "Possible duplicates"),
     ("match", "Possible matches"),
     ("model_change", "Changes to the model to review"),

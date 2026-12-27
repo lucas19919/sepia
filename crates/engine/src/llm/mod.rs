@@ -20,7 +20,7 @@ pub(crate) const LONGEST_SESSION: Duration = Duration::from_secs(600);
 
 /// Asks a model, with the conversation so far and the tools it may call, and puts the exchange on the record. A call
 /// that can't be logged gives nothing back, and a model's failure is said in Sepia's words, never as an answer.
-pub(crate) fn chat(client: &mut Client, purpose: &Purpose, endpoint: &Endpoint, messages: &[Value], tools: &[Value]) -> Result<Reply, String> {
+pub fn chat(client: &mut Client, purpose: &Purpose, endpoint: &Endpoint, messages: &[Value], tools: &[Value]) -> Result<Reply, String> {
     let (reply, exchange) = sepia_gateway::chat(endpoint, messages, tools);
     if sepia_gateway::log(client, purpose, &exchange).is_err() {
         return Err("A call to the model couldn't be logged, so the session stopped.".to_string());

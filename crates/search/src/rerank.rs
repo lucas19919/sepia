@@ -3,12 +3,12 @@
 //! slower and much more exact, so it reads only the first few. The model is one on this machine by default, or whichever
 //! endpoint AI Studio gives the job.
 
+use crate::held::{Held, IDLE};
 use crate::local::{self, Does, Local, chosen};
 use fastembed::{OnnxSource, RerankInitOptionsUserDefined, TextRerank, UserDefinedRerankingModel};
 use postgres::GenericClient;
 use sepia_gateway::{Endpoint, Exchange};
 use std::collections::BTreeSet;
-use std::sync::Mutex;
 
 /// The most of a question and a passage a model here reads, in tokens. It's enough for a passage's name and most of what it
 /// says, and reading on found nothing more on the test questions.
@@ -75,33 +75,22 @@ pub fn order(scores: &[f64]) -> Vec<usize> {
     worth.into_iter().map(|(_, before)| before).collect()
 }
 
-/// The model that's loaded, by name. Only one is kept, so choosing another gives back the first one's memory. One that
-/// didn't load isn't kept, so it works as soon as its files are there.
-static LOADED: Mutex<Option<(String, TextRerank)>> = Mutex::new(None);
+static LOADED: Held<TextRerank> = Held::new(IDLE);
 
 fn load(name: &str) -> Result<TextRerank, String> {
     let (model, tokens) = local::files(name)?;
-    TextRerank::try_new_from_user_defined(UserDefinedRerankingModel::new(OnnxSource::File(model), tokens), RerankInitOptionsUserDefined::new().with_max_length(LONGEST))
+    TextRerank::try_new_from_user_defined(UserDefinedRerankingModel::new(OnnxSource::File(model), tokens), RerankInitOptionsUserDefined::new().with_max_length(LONGEST).with_environment(crate::scan::runtime()?))
         .map_err(|e| format!("The model `{name}` didn't load: {e}"))
 }
 
 fn score(name: &str, question: &str, passages: &[String]) -> Result<Vec<f64>, String> {
-    let mut loaded = LOADED.lock().unwrap_or_else(|broken| {
-        let mut held = broken.into_inner();
-        *held = None;
-        held
-    });
-    if loaded.as_ref().is_none_or(|(held, _)| held != name) {
-        *loaded = None;
-        *loaded = Some((name.to_string(), load(name)?));
-    }
-    let (_, model) = loaded.as_mut().expect("it was just loaded");
     // Read shortest first, so a short passage isn't padded to the length of a long one.
     let mut by_length: Vec<usize> = (0..passages.len()).collect();
     by_length.sort_by_key(|i| passages[*i].len());
     let texts: Vec<&str> = by_length.iter().map(|i| passages[*i].as_str()).collect();
     let mut scores = vec![0.0; passages.len()];
-    for found in model.rerank(question, &texts, false, Some(AT_ONCE)).map_err(|e| format!("The model `{name}` couldn't sort what was found: {e}"))? {
+    let found = LOADED.with(name, load, |model| model.rerank(question, &texts, false, Some(AT_ONCE)).map_err(|e| format!("The model `{name}` couldn't sort what was found: {e}")))?;
+    for found in found {
         scores[by_length[found.index]] = f64::from(found.score);
     }
     Ok(scores)

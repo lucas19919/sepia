@@ -18,7 +18,7 @@ export default defineConfig({
     // Full suite on unseen; apps and providers run after, because a pack publishes a new model version and a provider changes the workspace's model.
     {
       name: "unseen",
-      testIgnore: ["**/apps.e2e.ts", "**/providers.e2e.ts", "**/quote.e2e.ts"],
+      testIgnore: ["**/apps.e2e.ts", "**/providers.e2e.ts", "**/quote.e2e.ts", "**/erasure.e2e.ts"],
       teardown: "unseen apps",
       use: { baseURL: process.env.E2E_UNSEEN ?? "http://127.0.0.1:8791" },
     },
@@ -37,13 +37,13 @@ export default defineConfig({
     {
       name: "adventureworks",
       metadata: { walk: "actions" },
-      testMatch: ["**/system.e2e.ts", "**/explore.e2e.ts", "**/quote.e2e.ts", "**/passages.e2e.ts"],
+      testMatch: ["**/system.e2e.ts", "**/explore.e2e.ts", "**/quote.e2e.ts", "**/passages.e2e.ts", "**/facts.e2e.ts"],
       use: { baseURL: process.env.E2E_ADVENTUREWORKS ?? "http://127.0.0.1:8793" },
     },
-    // Merged customer provenance + duplicate review & undo.
+    // Merged customer provenance + duplicate review & undo + erasing a customer, the sample that marks what's personal.
     {
       name: "crm",
-      testMatch: ["**/explore.e2e.ts", "**/decisions.e2e.ts"],
+      testMatch: ["**/explore.e2e.ts", "**/decisions.e2e.ts", "**/erasure.e2e.ts"],
       use: { baseURL: process.env.E2E_CRM ?? "http://127.0.0.1:8795" },
     },
   ],
