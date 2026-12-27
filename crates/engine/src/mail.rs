@@ -33,10 +33,12 @@ use serde_json::{Value, json};
 use std::collections::BTreeSet;
 
 /// The kinds of choice, as a digest heads them.
-const HEADINGS: [(&str, &str); 8] = [
+const HEADINGS: [(&str, &str); 10] = [
     ("approve", "To approve"),
     ("handle", "To handle"),
     ("settle", "Outcomes to settle"),
+    ("differs", "Documents that say something else"),
+    ("new_values", "New values from documents"),
     ("duplicate", "Possible duplicates"),
     ("match", "Possible matches"),
     ("data", "Problems with the data, each with a fix"),

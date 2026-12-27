@@ -27,6 +27,10 @@ use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 /// The most records shown as mentioned by one document.
 const MOST_MENTIONED: usize = 200;
+/// The most documents shown as mentioning one record.
+const MOST_NAMING: usize = 50;
+/// How many characters are shown either side of the words that name a record.
+const MOST_AROUND: usize = 70;
 /// The links from a document, as a set of records follows them back.
 pub(super) const ABOUT: &str = "Document.about";
 pub(super) const MENTIONS: &str = "Document.mentions";
@@ -287,6 +291,51 @@ impl Engine<'_> {
         Ok(out)
     }
 
+    /// The documents whose words name a record and that aren't filed on it, newest first, each with the line that names it
+    /// and where that is. One the reader can't read isn't here, and isn't counted.
+    pub(super) fn mentioned_in(&mut self, call: &mut Call<'_>, args: &Value) -> Result<Value, Refusal> {
+        let (ty, id) = self.visible(call, string_arg(args, "object")?)?;
+        let filed = Self::documents_of(ABOUT, ty, &text(&id)).expect("it's a link of a document");
+        let seen = self.documents_seen(call)?;
+        let rows = self.rows(
+            &format!(
+                "SELECT d.id, COALESCE(NULLIF(d.title, ''), d.filename), d.kind, d.created_at::text, m.said, m.chunk_index, c.text, m.state
+                 FROM sepia.document_mentions m JOIN sepia.documents d ON d.id = m.document_id
+                 LEFT JOIN sepia.merges g ON g.object_type = m.object_type AND g.from_id = m.object_id
+                 LEFT JOIN sepia.document_chunks c ON c.document_id = m.document_id AND c.chunk_index = m.chunk_index
+                 WHERE m.object_type = $1 AND COALESCE(g.into_id, m.object_id) = $2 AND m.state <> 'rejected' AND {seen} AND d.id NOT IN ({filed})
+                 ORDER BY d.created_at DESC, d.id, m.object_id LIMIT {}",
+                MOST_NAMING + 1
+            ),
+            &[&ty, &id],
+        )?;
+        let mut found: Vec<Value> = Vec::new();
+        for r in rows.iter().take(MOST_NAMING) {
+            let document: String = r.get(0);
+            if found.last().is_some_and(|f| f["document"]["id"] == json!(document)) {
+                continue;
+            }
+            let said: String = r.get(4);
+            let place = r.get::<_, Option<String>>(6).and_then(|words| line_around(&words, &said));
+            let mut one = json!({
+                "document": { "id": document, "title": untrusted(json!(r.get::<_, String>(1))), "kind": r.get::<_, Option<String>>(2) },
+                "at": r.get::<_, String>(3),
+                "said": untrusted(json!(place.as_ref().map_or(&said, |(line, _, _)| line))),
+                "state": r.get::<_, String>(7),
+            });
+            if let (Some(chunk), Some((_, start, end))) = (r.get::<_, Option<i32>>(5), place)
+                && let Some(passage) = self.passage_for(call, &document, chunk, Some((start, end)), None)?
+            {
+                one["passage"] = passage;
+            }
+            call.records.push(format!("Document/{document}"));
+            found.push(one);
+        }
+        let object = format!("{ty}/{id}");
+        call.records.push(object.clone());
+        Ok(json!({ "object": object, "mentioned_in": found, "more": rows.len() > MOST_NAMING }))
+    }
+
     /// Says what kind of document one is, by a person who may read it.
     pub(super) fn set_document_kind(&mut self, call: &mut Call<'_>, args: &Value) -> Result<Value, Refusal> {
         if call.actor.kind != "person" {
@@ -338,24 +387,50 @@ impl Engine<'_> {
     }
 }
 
+/// The line of a passage where some words stand, cut to what reads at a glance, and the words' place in the passage in
+/// characters.
+fn line_around(passage: &str, said: &str) -> Option<(String, i32, i32)> {
+    let at = passage.find(said).filter(|_| !said.is_empty())?;
+    let start = passage[..at].chars().count();
+    let length = said.chars().count();
+    let from = passage[..at].rfind('\n').map_or(0, |n| n + 1);
+    let to = passage[at + said.len()..].find('\n').map_or(passage.len(), |n| at + said.len() + n);
+    let line: Vec<char> = passage[from..to].chars().collect();
+    let here = passage[from..at].chars().count();
+    let first = here.saturating_sub(MOST_AROUND);
+    let last = (here + length + MOST_AROUND).min(line.len());
+    // Cut between words, never inside one.
+    let first = if first == 0 { 0 } else { (first..here).find(|i| line[*i].is_whitespace()).map_or(here, |i| i + 1) };
+    let last = if last == line.len() { last } else { (here + length..last).rev().find(|i| line[*i].is_whitespace()).unwrap_or(here + length) };
+    let words: String = line[first..last].iter().collect();
+    let shown = format!("{}{}{}", if first > 0 { "… " } else { "" }, words.trim(), if last < line.len() { " …" } else { "" });
+    Some((shown, start as i32, (start + length) as i32))
+}
+
 fn strip_document(given: &str) -> &str {
     given.strip_prefix("Document/").unwrap_or(given)
 }
 
 /// The tools this answers, as the toolkit lists and runs them (see `crate::tools::Tool`).
-pub(crate) const TOOLS: &[Tool] = &[Tool::unlisted("set_document_kind", |e, c, a| e.set_document_kind(c, a)), Tool::unlisted("decide_mention", |e, c, a| e.decide_mention(c, a))];
+pub(crate) const TOOLS: &[Tool] = &[
+    Tool::unlisted("mentioned_in", |e, c, a| e.mentioned_in(c, a)),
+    Tool::unlisted("set_document_kind", |e, c, a| e.set_document_kind(c, a)),
+    Tool::unlisted("decide_mention", |e, c, a| e.decide_mention(c, a)),
+];
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use super::line_around;
 
     #[test]
-    fn a_file_is_sorted_by_its_ending_and_then_by_its_type() {
-        assert_eq!(format_of("application/octet-stream", "Vertrag.PDF"), "pdf");
-        assert_eq!(format_of("application/vnd.openxmlformats-officedocument.wordprocessingml.document", "Vertrag"), "word");
-        assert_eq!(format_of("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "Preise 2026"), "table");
-        assert_eq!(format_of("application/vnd.google-apps.presentation", "Kickoff"), "slides");
-        assert_eq!(format_of("text/plain", "notiz"), "text");
-        assert_eq!(format_of("image/png", "foto.png"), "other");
+    fn the_line_that_names_a_record_is_cut_between_words() {
+        let text = "Minutes\nTannbrück Möbel wants the spring order in May\nNext meeting in June";
+        let (line, start, end) = line_around(text, "Tannbrück Möbel").unwrap();
+        assert_eq!((line.as_str(), start, end), ("Tannbrück Möbel wants the spring order in May", 8, 23));
+        let long = format!("{} K-10422 {}", "before ".repeat(20).trim(), "after ".repeat(20).trim());
+        let (line, start, end) = line_around(&long, "K-10422").unwrap();
+        assert!(line.starts_with("… before") && line.ends_with("after …") && line.contains(" K-10422 "), "{line}");
+        assert_eq!(long.chars().skip(start as usize).take((end - start) as usize).collect::<String>(), "K-10422");
+        assert_eq!(line_around(text, "Osterkamp"), None);
     }
 }

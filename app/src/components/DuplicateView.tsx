@@ -48,6 +48,7 @@ export type DuplicateRead = {
 /** What one match was, in words. */
 function reasonWords(r: Reason): string {
   if (r.kind === "identifier") return t("the same, ignoring spaces, case and punctuation");
+  if (r.kind === "name" && r.how === "also") return t("another name it's known by");
   if (r.kind === "name") return r.how === "same" ? t("the same") : t("alike ({n}%)", { n: Math.round((r.alike ?? 0) * 100) });
   return r.how === "same" ? t("the same place, within 100 m") : t("within a kilometre");
 }

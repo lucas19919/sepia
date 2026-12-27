@@ -101,12 +101,12 @@ struct Dropped {
     compartments: Vec<String>,
 }
 
-/// A run that was declined or withdrawn made nothing, so its file is there to be accepted again. One that has said it's
+/// A run that was declined, withdrawn or refused made nothing, so its file is there to be accepted again. One that has said it's
 /// being read for ten minutes has stopped, as when the server restarted, and can be read again.
 const FILE: &str = "SELECT f.id, f.document_id, f.dropped_by, f.dropped_on, f.dropped_at::text,
     CASE WHEN f.state = 'reading' AND f.dropped_at < now() - make_interval(mins => 10) THEN 'not_read' ELSE f.state END,
     CASE WHEN f.state = 'reading' THEN 'stopped' ELSE f.why END,
-    f.object_type, f.action, f.fields, f.card, f.sent_at::text, CASE WHEN r.state IN ('declined', 'withdrawn', 'failed') THEN NULL ELSE f.run_id END, f.object_id,
+    f.object_type, f.action, f.fields, f.card, f.sent_at::text, CASE WHEN r.state IN ('declined', 'withdrawn', 'rejected', 'not_done') THEN NULL ELSE f.run_id END, f.object_id,
     d.filename, d.level, d.compartments
     FROM sepia.dropped_files f JOIN sepia.documents d ON d.id = f.document_id LEFT JOIN sepia.runs r ON r.id = f.run_id";
 
@@ -186,7 +186,7 @@ fn may_read(endpoint: &Endpoint, need: &Need, actor: &Actor) -> bool {
 }
 
 /// A labelled value as a value of an input's kind, and whether it could be read another way.
-fn value_said(text: &str, ty: &str, values: &[String], reading: Reading<'_>, currency: Option<&str>) -> Option<(Value, bool)> {
+pub(crate) fn value_said(text: &str, ty: &str, values: &[String], reading: Reading<'_>, currency: Option<&str>) -> Option<(Value, bool)> {
     if let Some(day) = paper::day_in_words(text) {
         match ty {
             "date" => return Some((json!(day), false)),
@@ -206,7 +206,7 @@ fn value_said(text: &str, ty: &str, values: &[String], reading: Reading<'_>, cur
 }
 
 /// A value a model gave, as a value of the input's kind, or nothing when it isn't one.
-fn value_given(given: &Value, ty: &str, values: &[String], currency: Option<&str>) -> Option<Value> {
+pub(crate) fn value_given(given: &Value, ty: &str, values: &[String], currency: Option<&str>) -> Option<Value> {
     let cell = match given {
         Value::Number(n) if !matches!(ty, "date" | "timestamp" | "money" | "enum") => Cell::Number(n.as_f64()?),
         Value::Number(n) => Cell::Text(n.to_string()),

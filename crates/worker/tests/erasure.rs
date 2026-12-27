@@ -54,6 +54,8 @@ fn traces(w: &World, types: &[&str]) -> Vec<(String, i64)> {
         ("history", "SELECT count(*) FROM sepia.history WHERE concat(old_value::text, new_value::text) ILIKE '%Becker%'"),
         ("runs", "SELECT count(*) FROM sepia.runs WHERE params::text ILIKE '%Becker%'"),
         ("notes", "SELECT count(*) FROM sepia.comments WHERE text ILIKE '%Becker%'"),
+        ("other names", "SELECT count(*) FROM sepia.aliases WHERE name ILIKE '%Becker%'"),
+        ("what documents say", "SELECT count(*) FROM sepia.facts WHERE concat(value::text, said) ILIKE '%Becker%'"),
         ("search", "SELECT count(*) FROM sepia.search WHERE concat(text, about) ILIKE '%Becker%'"),
         ("documents", "SELECT count(*) FROM sepia.documents WHERE filename ILIKE '%Becker%' OR title ILIKE '%Becker%'"),
         // The finalized invoice's PDF, and its passages, are kept by law.
@@ -155,6 +157,16 @@ fn erase(w: &mut World, invoice_type: &str, invoice_link: &str, client: Option<&
         (row.get(0), row.get::<_, Option<String>>(1).unwrap_or_default())
     };
     let frozen_before = frozen(w);
+    let named = e.call(&fiona, "set_other_name", &json!({ "object": client, "name": "Becker Grafik" }));
+    assert!(named.get("error").is_none(), "{named}");
+    let (ty, id) = client.split_once('/').unwrap();
+    w.client()
+        .execute(
+            "INSERT INTO sepia.facts (document_id, object_type, object_id, label, value, said, stands) SELECT document_id, $1, $2, 'Contact', '\"Jana Becker\"', 'Contact: Jana Becker', 'new'
+             FROM sepia.document_links WHERE object_type = $1 AND object_id = $2 LIMIT 1",
+            &[&ty, &id],
+        )
+        .unwrap();
     let mut indexed = types.to_vec();
     indexed.push(invoice_type);
     index(w, &live, &indexed);

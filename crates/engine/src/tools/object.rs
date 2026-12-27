@@ -64,7 +64,7 @@ struct Event {
 }
 
 /// When a history row happened, in SQL.
-const HAPPENED: &str = "COALESCE(h.at, s.started_at)";
+pub(super) const HAPPENED: &str = "COALESCE(h.at, s.started_at)";
 
 /// A time in SQL as microseconds since 1970, which compare exactly.
 fn micros(time: &str) -> String {
@@ -279,7 +279,7 @@ impl<'a> Engine<'a> {
         Self::read_columns(call, object, columns, row, 0)
     }
 
-    fn readable_member(&self, call: &Call<'_>, ty: &str, name: &str) -> bool {
+    pub(super) fn readable_member(&self, call: &Call<'_>, ty: &str, name: &str) -> bool {
         call.actor.clearance.covers(&self.checker.member_need(ty, name))
     }
 
@@ -351,6 +351,10 @@ impl<'a> Engine<'a> {
         }
         // The records a person confirmed this one is about, across types, with who and why. Only today's.
         if when.then.is_none() {
+            let names = self.other_names(call, ty, id)?;
+            if !names.is_empty() {
+                out["other_names"] = json!(names);
+            }
             let matched = self.confirmed_matches(call, ty, id)?;
             if !matched.is_empty() {
                 out["confirmed_matches"] = json!(matched);
@@ -428,6 +432,8 @@ impl<'a> Engine<'a> {
         // The passage each value was read from in a document, or a value read there waiting to be confirmed. Only
         // today's: a past read doesn't say.
         let mut quoted = if when.then.is_none() { self.quoted_values(call, ty, id, &values)? } else { Default::default() };
+        // What a document says of it that the record doesn't, today's too.
+        let mut said = if when.then.is_none() { self.said_of_values(call, ty, id)? } else { Default::default() };
         let mut items = Vec::new();
         for (name, column) in names.iter().zip(&columns) {
             let p = &t.properties[name];
@@ -486,6 +492,9 @@ impl<'a> Engine<'a> {
             }
             if let Some(read) = quoted.remove(name) {
                 item["read_from"] = read;
+            }
+            if let Some(said) = said.remove(name) {
+                item["document_says"] = said;
             }
             items.push(item);
         }
@@ -561,6 +570,9 @@ impl<'a> Engine<'a> {
                 call.records.push(found.clone());
                 shown.push(json!({ "object": found, "title": values.remove("title").unwrap_or(Value::Null) }));
             }
+            if when.then.is_none() {
+                self.link_origins(ty, id, &name, &target, &mut shown)?;
+            }
             let mut entry = json!({
                 "part": item_id(object, "links", &name),
                 "link": name,
@@ -582,6 +594,42 @@ impl<'a> Engine<'a> {
             out["withheld"] = json!(withheld_links);
         }
         Ok(out)
+    }
+
+    /// Says of each record a link leads to where the link came from, and since when it's been there, from its last change
+    /// in the history. One that was there when its record was first read doesn't say since when, because that's only when
+    /// Sepia first saw it. Nor does one where either record's level has moved, because it may have come while that was
+    /// above the reader.
+    fn link_origins(&mut self, ty: &str, id: &str, name: &str, target: &str, shown: &mut [Value]) -> Result<(), Refusal> {
+        let ontology = &self.compiled.ontology;
+        let ids: Vec<String> = shown.iter().filter_map(|s| s["object"].as_str()?.split_once('/').map(|(_, id)| id.to_string())).collect();
+        let forward = ontology.object_types[ty].links.contains_key(name);
+        // The history is on the record that declares the link.
+        let declared = if forward { Some(name.to_string()) } else { ontology.object_types[target].links.iter().find(|(_, l)| l.to == ty && l.inverse == name).map(|(n, _)| n.clone()) };
+        let Some(declared) = declared.filter(|_| !ids.is_empty()) else { return Ok(()) };
+        let (owner, far, wheres) = if forward {
+            (ty, "h.new_value #>> '{}'", "h.object_id = $2 AND h.new_value #>> '{}' = ANY($3)")
+        } else {
+            (target, "h.object_id", "h.object_id = ANY($3) AND h.new_value = to_jsonb($2::text)")
+        };
+        let rows = self.rows(
+            &format!(
+                "SELECT DISTINCT ON ({far}) {far}, CASE WHEN (h.sync_id IS NULL OR h.sync_id IS DISTINCT FROM r._first_sync) AND NOT EXISTS (
+                            SELECT 1 FROM sepia.history m WHERE m.property = '_level' AND (m.object_type, m.object_id) IN ((h.object_type, h.object_id), ($5, h.new_value #>> '{{}}')))
+                        THEN {HAPPENED}::date::text END, h.source
+                 FROM sepia.history h LEFT JOIN sepia.syncs s ON s.id = h.sync_id JOIN {} r ON r._id = h.object_id
+                 WHERE h.object_type = $1 AND h.property = $4 AND {wheres} ORDER BY {far}, h.id DESC",
+                table(owner)
+            ),
+            &[&owner, &id, &ids, &format!("link:{declared}"), &if forward { target } else { ty }],
+        )?;
+        for r in &rows {
+            let object = format!("{target}/{}", r.get::<_, String>(0));
+            if let Some(one) = shown.iter_mut().find(|s| s["object"] == json!(object)) {
+                one["from"] = json!({ "since": r.get::<_, Option<String>>(1), "source": r.get::<_, Option<String>>(2) });
+            }
+        }
+        Ok(())
     }
 
     fn link_meaning(&self, ty: &str, name: &str) -> String {

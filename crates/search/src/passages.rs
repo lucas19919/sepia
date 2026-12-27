@@ -70,8 +70,9 @@ pub fn keep<C: GenericClient>(client: &mut C, document: &str, pieces: &[Piece]) 
         &[&document, &places, &texts],
     )?;
     client.execute("DELETE FROM sepia.document_chunks WHERE document_id = $1", &[&document])?;
-    // The records it names are looked for again.
-    client.execute("UPDATE sepia.documents SET named_at = NULL WHERE id = $1", &[&document])?;
+    // The records it names are looked for again, and what it says is read again.
+    client.execute("UPDATE sepia.documents SET named_at = NULL, facts_at = NULL, facts_model = NULL WHERE id = $1", &[&document])?;
+    client.execute("DELETE FROM sepia.facts WHERE document_id = $1 AND state = 'found'", &[&document])?;
     for p in pieces {
         client.execute(
             "INSERT INTO sepia.document_chunks (document_id, chunk_index, page, char_start, char_end, text, section) VALUES ($1, $2, $3, $4, $5, $6, $7)",

@@ -313,7 +313,7 @@ const PAPER_WORDS: [(&str, &[&str]); 4] = [
 
 /// What a label or a field's name says it holds: its own words without the type's, so `Invoice number` and
 /// `Rechnungsnummer` on an invoice are its number, as the lists of words name it, in English or German.
-fn concepts(name: &str, own: &BTreeSet<String>) -> BTreeSet<String> {
+pub(crate) fn concepts(name: &str, own: &BTreeSet<String>) -> BTreeSet<String> {
     let mut words: Vec<String> = drop::snake(name).split('_').filter(|w| !w.is_empty()).map(str::to_string).collect();
     // The type's own words say nothing of which of its fields it is.
     if words.len() > 1 {
@@ -344,7 +344,7 @@ fn concepts(name: &str, own: &BTreeSet<String>) -> BTreeSet<String> {
 
 /// The words a type goes by, as a label could start with them: its name, its aliases, and the same in the other
 /// language.
-fn own_words(ty: &str, t: &ObjectType) -> BTreeSet<String> {
+pub(crate) fn own_words(ty: &str, t: &ObjectType) -> BTreeSet<String> {
     let mut out: BTreeSet<String> = std::iter::once(ty).chain(t.aliases.iter().map(String::as_str)).map(squashed).collect();
     for name in out.clone() {
         out.extend(drop::other_names(&name));

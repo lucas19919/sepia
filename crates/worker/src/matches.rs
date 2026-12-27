@@ -18,7 +18,7 @@
 //! reader may read. A pair a person rejected is never suggested again, a confirmed one stays a link, and a suggestion
 //! that no longer holds is marked gone.
 
-use crate::duplicates::{plain_identifier, plain_name};
+use crate::duplicates::{names_compare, other_names, plain_identifier, plain_name};
 use postgres::Client;
 use sepia_ontology::Compiled;
 use sepia_ontology::model::{Bindings, ObjectType};
@@ -176,6 +176,8 @@ fn identifier_words(value: &str) -> Vec<String> {
 struct Source {
     id: String,
     name: String,
+    /// What else people said it's called, as plain names.
+    also: Vec<String>,
     /// Each exact-searched property, with its identifiers.
     identifiers: Vec<(String, Vec<String>)>,
 }
@@ -183,6 +185,7 @@ struct Source {
 struct Target {
     id: String,
     name: String,
+    also: Vec<String>,
     on: String,
 }
 
@@ -209,14 +212,16 @@ fn reasons(a: &Across, from_title: &str, to_title: &str, s: &Source, t: &Target)
         let weight = if how == "same" { SAME_IDENTIFIER } else { SIMILAR_IDENTIFIER };
         out.push(json!({ "kind": "identifier", "from": property, "to": a.on, "how": how, "weight": weight }));
     }
-    let alike = names_alike(&s.name, &t.name);
-    if alike >= NAMES_ALIKE {
-        let alike = (alike * 100.0).round() / 100.0;
-        let how = if alike >= 1.0 { "same" } else { "similar" };
+    if let Some((how, alike)) = names_compare((&s.name, &s.also), (&t.name, &t.also), names_alike, NAMES_ALIKE) {
         out.push(json!({ "kind": "name", "from": from_title, "to": to_title, "how": how, "alike": alike, "weight": NAME_WEIGHT * alike }));
     }
     let s = score(out.iter().filter_map(|r| r["weight"].as_f64()));
     (s >= SUGGEST_AT).then_some((s, out))
+}
+
+/// Every name a record has, in one.
+fn every_name(name: &str, also: &[String]) -> String {
+    std::iter::once(name).chain(also.iter().map(String::as_str)).collect::<Vec<_>>().join(" ")
 }
 
 /// The words a record is looked up by: the start of each longer word of its name, and its identifiers' digits in order,
@@ -273,19 +278,21 @@ fn suggest_across(client: &mut Client, compiled: &Compiled, a: &Across, sync: Op
         return Ok(json!({ "compared": format!("nothing: one side has more than {MOST_RECORDS} records, which isn't compared yet") }));
     }
     let text = |row: &postgres::Row, i: usize| row.get::<_, Option<String>>(i).unwrap_or_default();
+    let (mut also_from, mut also_to) = (other_names(client, &a.from)?, other_names(client, &a.to)?);
     let sources: Vec<Source> = sources
         .iter()
         .map(|row| Source {
             id: row.get(0),
             name: plain_name(&text(row, 1)),
+            also: also_from.remove(row.get::<_, &str>(0)).unwrap_or_default(),
             identifiers: exact.iter().enumerate().map(|(i, p)| ((*p).clone(), identifier_words(&text(row, 2 + i)))).collect(),
         })
         .collect();
-    let targets: Vec<Target> = targets.iter().map(|row| Target { id: row.get(0), name: plain_name(&text(row, 1)), on: plain_identifier(&text(row, 2)) }).collect();
+    let targets: Vec<Target> = targets.iter().map(|row| Target { id: row.get(0), name: plain_name(&text(row, 1)), also: also_to.remove(row.get::<_, &str>(0)).unwrap_or_default(), on: plain_identifier(&text(row, 2)) }).collect();
 
     let mut by_block: HashMap<String, Vec<usize>> = HashMap::new();
     for (j, t) in targets.iter().enumerate() {
-        for key in blocks_of(&t.name, std::slice::from_ref(&t.on)) {
+        for key in blocks_of(&every_name(&t.name, &t.also), std::slice::from_ref(&t.on)) {
             by_block.entry(key).or_default().push(j);
         }
     }
@@ -298,7 +305,7 @@ fn suggest_across(client: &mut Client, compiled: &Compiled, a: &Across, sync: Op
     for s in &sources {
         let all: Vec<String> = s.identifiers.iter().flat_map(|(_, w)| w.iter().cloned()).collect();
         let mut near: HashSet<usize> = HashSet::new();
-        for key in blocks_of(&s.name, &all) {
+        for key in blocks_of(&every_name(&s.name, &s.also), &all) {
             if let Some(members) = by_block.get(&key).filter(|m| m.len() <= MOST_IN_A_BLOCK) {
                 near.extend(members.iter().copied());
             }

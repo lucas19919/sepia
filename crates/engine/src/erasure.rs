@@ -581,7 +581,10 @@ impl<'a> Engine<'a> {
             "DELETE FROM sepia.search s USING unnest($1::text[], $2::text[]) AS r (t, i) WHERE s.object_type = r.t AND s.object_id = r.i",
             &[&types, &ids],
         )?;
-        self.client.execute("DELETE FROM sepia.document_mentions m USING unnest($1::text[], $2::text[]) AS r (t, i) WHERE m.object_type = r.t AND m.object_id = r.i", &[&types, &ids])?;
+        // What documents name them by and say of them, and the other names they went by.
+        for kept in ["document_mentions", "facts", "aliases"] {
+            self.client.execute(&format!("DELETE FROM sepia.{kept} m USING unnest($1::text[], $2::text[]) AS r (t, i) WHERE m.object_type = r.t AND m.object_id = r.i"), &[&types, &ids])?;
+        }
         let compiled = self.compiled;
         sepia_search::index::refresh_records(&mut self.client, compiled, &self.checker, addresses).map_err(|_| could_not())?;
         Ok(deleted)

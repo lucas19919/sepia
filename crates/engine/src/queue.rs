@@ -24,7 +24,7 @@ use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 /// The kinds of choice, in the order a person reads them.
-pub const KINDS: [&str; 11] = ["approve", "handle", "settle", "duplicate", "match", "files", "data", "model_change", "grant", "erasure", "backup"];
+pub const KINDS: [&str; 13] = ["approve", "handle", "settle", "differs", "new_values", "duplicate", "match", "files", "data", "model_change", "grant", "erasure", "backup"];
 
 /// How many choices of one source the queue reads at most. Past it, the reply says there are more.
 const MOST_PER_SOURCE: i64 = 500;
@@ -52,10 +52,12 @@ pub(crate) struct Choice {
 type Source = for<'a, 'b, 'c> fn(&'a mut Engine<'b>, &'a mut Call<'c>, &Waiting) -> Result<(Vec<Choice>, bool), Refusal>;
 
 /// Where each kind comes from. Adding a kind is adding a line here.
-const SOURCES: [(&str, Source); 11] = [
+const SOURCES: [(&str, Source); 13] = [
     ("approve", approvals),
     ("handle", signals),
     ("settle", unknowns),
+    ("differs", documents_differ),
+    ("new_values", documents_add),
     ("duplicate", duplicates),
     ("match", possible_matches),
     ("files", dropped_files),
@@ -348,6 +350,26 @@ fn possible_matches(e: &mut Engine<'_>, call: &mut Call<'_>, _waiting: &Waiting)
     let out = found
         .into_iter()
         .map(|(since, view)| Choice { kind: "match", object: None, due_at: None, late: false, since, param_amount: None, record_stakes: false, view })
+        .collect();
+    Ok((out, more))
+}
+
+/// Deciding between a document and a record: what a contract, a letter or a certificate says that isn't what the record
+/// holds, one choice each, for whoever may read the document, the record and the value (`src/tools/facts.rs`).
+fn documents_differ(e: &mut Engine<'_>, call: &mut Call<'_>, _waiting: &Waiting) -> Result<(Vec<Choice>, bool), Refusal> {
+    from_documents(e, call, "differs", "differs")
+}
+
+/// Adding what a document says of a record that has nothing there, one choice for each document and record.
+fn documents_add(e: &mut Engine<'_>, call: &mut Call<'_>, _waiting: &Waiting) -> Result<(Vec<Choice>, bool), Refusal> {
+    from_documents(e, call, "new", "new_values")
+}
+
+fn from_documents(e: &mut Engine<'_>, call: &mut Call<'_>, stands: &str, kind: &'static str) -> Result<(Vec<Choice>, bool), Refusal> {
+    let (found, more) = e.facts_waiting(call, stands, MOST_PER_SOURCE)?;
+    let out = found
+        .into_iter()
+        .map(|(since, view)| Choice { kind, object: None, due_at: None, late: false, since, param_amount: None, record_stakes: false, view })
         .collect();
     Ok((out, more))
 }
@@ -713,7 +735,7 @@ fn decisions_definition() -> Value {
         "inputSchema": {
             "type": "object",
             "properties": {
-                "kind": { "type": "string", "enum": ["approve", "handle", "settle", "duplicate", "match", "files", "data", "model_change", "grant"] },
+                "kind": { "type": "string", "enum": ["approve", "handle", "settle", "differs", "new_values", "duplicate", "match", "files", "data", "model_change", "grant"] },
                 "limit": { "type": "integer", "description": "At most 200. Defaults to 100. 0 gives only the counts." },
                 "fold": { "type": "boolean", "description": "Folds the same signal on three or more records that nobody has picked up into one choice, with `group` saying how many, the oldest, the amounts by currency and the five largest. Counts stay those of every choice." }
             }
