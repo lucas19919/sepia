@@ -1,6 +1,8 @@
 """The SQL connector type, for Postgres sources."""
 
+import decimal
 import re
+from contextlib import contextmanager
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -12,6 +14,22 @@ import pyarrow.parquet as pq
 from .base import TIME, Column, Connector, Entity, OwnError, reach
 
 BATCH_ROWS = 50_000
+# A table up to this many pages is counted, and a larger one's rows are worked out from this many.
+COUNTED_PAGES = 1000
+# More rows than a page can hold.
+ROWS_ON_A_PAGE = 300
+WHOLE_NUMBER = re.compile(r"-?\d{1,18}")
+# How values are looked up in a column, by its type, and which it could hold.
+LOOKED_UP = {
+    "smallint": ("bigint", WHOLE_NUMBER),
+    "integer": ("bigint", WHOLE_NUMBER),
+    "bigint": ("bigint", WHOLE_NUMBER),
+    "numeric": ("numeric", WHOLE_NUMBER),
+    "text": ("text", None),
+    "character varying": ("text", None),
+    "character": ("bpchar", None),
+    "uuid": ("uuid", re.compile(r"[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}")),
+}
 
 # Source types that Parquet holds as they are. Anything else is read as text, so an unusual type can't
 # break a sync, and the binding decides what to do with it.
@@ -44,6 +62,17 @@ def _zone(timezone: str) -> str:
     return timezone
 
 
+def _numbers(values, name: str) -> list:
+    """A numeric column's values as Parquet holds them, which is to ten decimals. Postgres keeps as many as a sum came
+    out with, and a number that isn't one, such as NaN, which is read as nothing."""
+    to = decimal.Decimal(1).scaleb(-10)
+    exact = decimal.Context(prec=38)
+    try:
+        return [v.quantize(to, context=exact) if v is not None and v.is_finite() else None for v in values]
+    except decimal.InvalidOperation:
+        raise PostgresError(f"the column {name} holds a number with more than 28 digits before its decimal point, so its table wasn't read. Correct it in the database, or give Sepia a view that leaves it out") from None
+
+
 class PostgresError(OwnError):
     """Something went wrong with a Postgres database, in Sepia's own words: never the login, and never what the
     database said, which can quote the user or the host."""
@@ -69,6 +98,7 @@ class Postgres(Connector):
         self.track: str | None = None
         self.since: str | None = None
         self.high_water: str | None = None
+        self._kept: psycopg.Connection | None = None
 
     def check(self) -> dict:
         try:
@@ -134,6 +164,26 @@ class Postgres(Connector):
                 entities[(schema, table)].foreign_keys.append({"columns": names, "to": f"{to_schema}.{to_table}", "to_columns": to_names})
         return list(entities.values())
 
+    def sample(self, out_dir: Path, limit: int, only: set[str] | None = None) -> list[dict]:
+        # One connection for all of it, since a system can have hundreds of tables.
+        with psycopg.connect(self.dsn) as conn:
+            self._kept = conn
+            try:
+                return super().sample(out_dir, limit, only)
+            finally:
+                self._kept = None
+
+    @contextmanager
+    def _connected(self):
+        """A connection to read with: the one a sample keeps, or one of its own."""
+        if self._kept is None:
+            with psycopg.connect(self.dsn) as conn:
+                yield conn
+            return
+        # Each table in its own transaction, so one that can't be read doesn't stop the rest.
+        with self._kept.transaction():
+            yield self._kept
+
     def read(self, schema: str, name: str, out: Path) -> int:
         entity = next((e for e in self.discover() if e.schema == schema and e.name == name), None)
         if entity is None:
@@ -166,19 +216,31 @@ class Postgres(Connector):
             if conditions:
                 query += " WHERE " + " AND ".join(conditions)
         if self.limit is not None:
-            query += f" LIMIT {int(self.limit)}"
+            if not self.track and (percent := self.share(entity, self._holds(entity))) is not None:
+                # From all over the table, by its pages, and the same ones each time.
+                query += f" TABLESAMPLE SYSTEM ({percent:.6f}) REPEATABLE (1) LIMIT {2 * int(self.limit)}"
+            else:
+                query += f" LIMIT {int(self.limit)}"
         rows = 0
         out.parent.mkdir(parents=True, exist_ok=True)
-        with psycopg.connect(self.dsn) as conn, conn.cursor(name="sepia_read") as cursor:
+        with self._connected() as conn, conn.cursor(name="sepia_read") as cursor:
             cursor.itersize = BATCH_ROWS
             cursor.execute(query, params or None)
             with pq.ParquetWriter(out, arrow_schema, compression="zstd") as writer:
                 while batch := cursor.fetchmany(BATCH_ROWS):
                     columns = list(zip(*batch))
-                    arrays = [pa.array(col, type=field.type) for col, field in zip(columns, fields)]
+                    arrays = [self._array(col, field) for col, field in zip(columns, fields)]
                     writer.write_table(pa.Table.from_arrays(arrays, schema=arrow_schema))
                     rows += len(batch)
         return rows
+
+    def _array(self, values, field: pa.Field) -> pa.Array:
+        try:
+            return pa.array(values, type=field.type)
+        except pa.ArrowInvalid:
+            if not pa.types.is_decimal(field.type):
+                raise
+            return pa.array(_numbers(values, field.name), type=field.type)
 
     def _column(self, c) -> str:
         name = _quote(c.name)
@@ -189,9 +251,38 @@ class Postgres(Connector):
         return name
 
     def total(self, entity: Entity, rows: int) -> int | None:
-        """Counting a table that didn't fit in a sample can take a long time, so this is Postgres's own estimate."""
-        if self.limit is None or rows < self.limit:
-            return rows
+        about = getattr(self, "about", {}).get((entity.schema, entity.name))
+        if about:
+            return max(about, rows + 1)
+        return rows if self.limit is None or rows < self.limit else self._holds(entity) or rows
+
+    def _holds(self, entity: Entity) -> int:
+        """About how many rows a table has, or 0 for one that can't hold more than a sample. Counting a large one can take
+        a long time, so past a few megabytes it's worked out from the rows on some of its pages, which is right even where
+        Postgres hasn't looked at it yet."""
+        table = f"{_quote(entity.schema)}.{_quote(entity.name)}"
+        with self._connected() as conn:
+            pages = conn.execute("select pg_relation_size(%s::regclass) / current_setting('block_size')::int", [table]).fetchone()[0]
+            if pages * ROWS_ON_A_PAGE <= self.limit:
+                return 0
+            if pages <= COUNTED_PAGES:
+                return conn.execute(f"SELECT count(*) FROM {table}").fetchone()[0]
+            percent = 100 * COUNTED_PAGES / pages
+            some = conn.execute(f"SELECT count(*) FROM {table} TABLESAMPLE SYSTEM ({percent:.6f}) REPEATABLE (1)").fetchone()[0]
+        return round(some * 100 / percent)
+
+    def holds(self, schema: str, name: str, column: str, values: list[str]) -> list[str] | None:
+        entity = next((e for e in self.discover() if e.schema == schema and e.name == name), None)
+        held = next((c for c in entity.columns if c.name == column), None) if entity else None
+        # As the column's own type, so its index is used, and only for values it could hold.
+        cast, fits = LOOKED_UP.get(held.type, (None, None)) if held else (None, None)
+        if cast is None:
+            return None
+        wanted = [v for v in values if fits is None or fits.fullmatch(v)]
+        quoted = _quote(column)
         with psycopg.connect(self.dsn) as conn:
-            found = conn.execute("select reltuples::bigint from pg_class where oid = %s::regclass", [f"{_quote(entity.schema)}.{_quote(entity.name)}"]).fetchone()
-        return found[0] if found and found[0] > 0 else None
+            conn.execute("SET statement_timeout = '60s'")
+            rows = conn.execute(f"SELECT DISTINCT {quoted}::text FROM {_quote(schema)}.{_quote(name)} WHERE {quoted} = ANY(%s::{cast}[])", [wanted]).fetchall()
+        # A fixed-length column's spaces at the end say nothing.
+        found = {r[0].rstrip() for r in rows}
+        return [v for v in wanted if v.rstrip() in found]

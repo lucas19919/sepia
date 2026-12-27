@@ -14,6 +14,8 @@ from .databases import DatabaseError, Login, SqlDatabase, read_login
 DEFAULT_PORT = 3306
 
 # MySQL's kinds of column, as information_schema's `data_type` names them, and how each is read.
+# How many places along a large table a sample is read from.
+PLACES = 20
 WHOLE = ("tinyint", "smallint", "mediumint", "int", "integer", "bigint", "year")
 DECIMAL = ("decimal", "numeric", "float", "double", "real")
 TIMES = ("datetime", "timestamp")
@@ -176,15 +178,26 @@ class MySQL(SqlDatabase):
     def _limited(self, select: str, table: str, where: str, limit: int | None) -> str:
         return f"SELECT {select} FROM {table}{where}" + (f" LIMIT {int(limit)}" if limit is not None else "")
 
-    def total(self, entity, rows: int) -> int | None:
-        """Counting a table that didn't fit in a sample can take a long time, so this is MySQL's own estimate."""
-        if self.limit is None or rows < self.limit:
-            return rows
-        conn = self._connect()
-        try:
-            with conn.cursor() as cursor:
-                cursor.execute("SELECT table_rows FROM information_schema.tables WHERE table_schema = %s AND table_name = %s", (entity.schema, entity.name))
-                found = cursor.fetchone()
-        finally:
-            conn.close()
+    def _holds(self, entity, conn) -> int | None:
+        with conn.cursor() as cursor:
+            cursor.execute("SELECT table_rows FROM information_schema.tables WHERE table_schema = %s AND table_name = %s", (entity.schema, entity.name))
+            found = cursor.fetchone()
         return int(found[0]) if found and found[0] else None
+
+    def _spread(self, select: str, entity, conn) -> tuple[str, list] | None:
+        """MySQL has no sampling of its own, so this reads runs of rows from twenty places along a whole-number key,
+        the last of them the newest rows. A table without one is read from its start."""
+        key = next((c for c in entity.columns if [c.name] == entity.keys and c.type in WHOLE), None)
+        holds = self._holds(entity, conn) if key else None
+        if key is None or holds is None:
+            return None
+        quoted, table = self.quote(key.name), self._table(entity)
+        with conn.cursor() as cursor:
+            cursor.execute(f"SELECT MIN({quoted}), MAX({quoted}) FROM {table}")
+            low, high = cursor.fetchone()
+        if low is None or int(high) - int(low) < self.limit or self.share(entity, holds) is None:
+            return None
+        low, step = int(low), (int(high) - int(low) + 1) / PLACES
+        starts = [low + round(step * n) for n in range(PLACES)] + [int(high) + 1]
+        runs = [f"(SELECT {select} FROM {table} WHERE {quoted} >= %s AND {quoted} < %s ORDER BY {quoted}{' DESC' if n == PLACES - 1 else ''} LIMIT {self.limit // PLACES})" for n in range(PLACES)]
+        return " UNION ALL ".join(runs), [v for n in range(PLACES) for v in (starts[n], starts[n + 1])]

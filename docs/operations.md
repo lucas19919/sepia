@@ -958,7 +958,7 @@ test fails with Playwright's "msedge is not found". `E2E_PORT` moves the samples
   stand-in for age that doesn't encrypt. The image with SQL Server's driver hasn't been built.
 - **E-invoices:** Factur-X XML is checked in Sepia's own code, not with the official XSD and Schematron, and the
   PDF/A-3b isn't checked by veraPDF. A DATEV export hasn't been imported into DATEV.
-- **Profiles** read the first 20,000 rows of each table, not a random 20,000, and have been tried on 160 tables. An ERP
+- **Profiles** read about 20,000 rows of each table, from all over a larger one, and have been tried on 600 tables. An ERP
   with thousands needs a narrower profile.
 - **Changing a column's type** in the model stops the sync with an error.
 - **Invariants** that follow links or use money aren't checked on source rows. Each sync lists them under

@@ -205,6 +205,16 @@ impl Connectors {
         self.run(source, connector, &args)
     }
 
+    /// Which of some values each column named holds, looked up in the source's whole tables: `asks` lists each as
+    /// `{schema, name, column, values}`, and the answer's `found` has a list for each, or null where the system can't say.
+    pub fn holds(&self, source: &str, connector: &str, asks: &Value) -> Result<Value, String> {
+        if let Some(why) = crate::lake::refused(source, connector) {
+            return Err(format!("LakeError: {why}"));
+        }
+        let (stdout, stderr) = self.ask(source, connector, &self.operation(source, connector, &["holds"]), &asks.to_string()).map_err(|failed| failed.said())?;
+        answer(source, &stdout, &stderr)
+    }
+
     fn run(&self, source: &str, connector: &str, args: &[&str]) -> Result<Value, String> {
         if let Some(why) = crate::lake::refused(source, connector) {
             return Err(format!("LakeError: {why}"));

@@ -184,6 +184,16 @@ class Database:
             f"USE {n}; CREATE USER {READER} FOR LOGIN {READER}; ALTER ROLE db_datareader ADD MEMBER {READER}",
         )
 
+    def fill(self):
+        """A table of 20,000 rows, whose last hundred have a state no other has."""
+        table = f"{self.name}.big" if self.kind == "mysql" else f"{self.name}.dbo.big"
+        rows = [f"({i}, 'A-{i:06}', '{'new' if i > 19_900 else 'old'}')" for i in range(1, 20_001)]
+        self.run(
+            f"CREATE TABLE {table} (id INT PRIMARY KEY, code VARCHAR(20), state VARCHAR(10))",
+            *(f"INSERT INTO {table} VALUES {', '.join(rows[at:at + 1000])}" for at in range(0, len(rows), 1000)),
+            *([f"ANALYZE TABLE {table}"] if self.kind == "mysql" else []),
+        )
+
     def drop(self):
         n = self.name
         if self.kind == "mysql":
@@ -301,6 +311,22 @@ class Against:
             self.connector().changes(self.schema, "clients", self.out, "name", None)
         with self.assertRaises(LookupError):
             self.connector().changes(self.schema, "clients", self.out, "nope", None)
+
+    def test_a_large_table_is_sampled_from_all_over_and_looked_up_whole(self):
+        self.db.fill()
+        reader = self.connector()
+        found = next(e for e in reader.sample(self.out.parent, 2000, {f"{self.schema}.big"}))
+        rows = _rows(self.out.parent / Path(found["file"]).name)
+        self.assertEqual(found["rows"], len(rows))
+        self.assertTrue(1000 <= len(rows) <= 4000 and found["total"] > 10_000, (len(rows), found["total"]))
+        ids = [r["id"] for r in rows]
+        self.assertEqual(len(set(ids)), len(ids))
+        self.assertGreater(max(ids) - min(ids), 10_000)
+        if self.kind == "mysql":
+            self.assertIn("new", {r["state"] for r in rows})
+        self.assertEqual(reader.holds(self.schema, "big", "id", ["7", "19999", "20001", "x"]), ["7", "19999"])
+        self.assertEqual(reader.holds(self.schema, "big", "code", ["A-000007", "A-7"]), ["A-000007"])
+        self.assertIsNone(reader.holds(self.schema, "big", "nope", ["7"]))
 
     def test_a_wrong_password_is_refused_and_never_repeated(self):
         with self.assertRaises(DatabaseError) as caught:
