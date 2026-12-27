@@ -194,7 +194,7 @@ function WhatChanges({ d, type, me }: { d: DecisionRead; type?: TypeInfo; me: Me
           <Fragment key={`${s.system}.${s.operation}`}>
             <dt>{t("Sends")}</dt>
             <dd data-sends={s.system}>{t("{what}, to {whom}", { what: label(s.operation), whom: lower(label(s.system)) })}</dd>
-            {s.with.map((w) => (
+            {s.with.filter((w) => w.value !== null && w.value !== "").map((w) => (
               <Fragment key={w.name}>
                 <dt>{label(w.name)}</dt>
                 <dd>
@@ -319,7 +319,9 @@ function contextName(path: string): string {
 }
 
 function Matters({ d, type, me }: { d: DecisionRead; type?: TypeInfo; me: Me }) {
-  const items = Object.entries(d.context ?? {});
+  // What's sent already says some of it.
+  const sent = (d.proposed?.sends ?? []).flatMap((s) => s.with);
+  const items = Object.entries(d.context ?? {}).filter(([name, value]) => !sent.some((w) => w.name === name && JSON.stringify(w.value) === JSON.stringify(value)));
   if (items.length === 0) return null;
   const unitOf = (path: string) => {
     const [first, ...rest] = path.split(".");
