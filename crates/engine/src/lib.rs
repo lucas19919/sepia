@@ -17,6 +17,7 @@ pub mod datasets;
 pub mod directory;
 pub mod discord;
 pub mod engine;
+mod erased_words;
 pub mod erasure;
 pub mod evals;
 pub mod events;

@@ -208,7 +208,7 @@ export function Dossier({ me, typeName, id, onSignedOut }: { me: Me; typeName: s
       {asked && !past ? (
         <div className="signal mt-2" data-erasure-asked>
           <span className="grow">{t("Erasure asked by {name} on {date}, waiting for another manager.", { name: asked.started_by, date: formatStamp(asked.started_at) })}</span>
-          <Link href={`/decisions?choice=${encodeURIComponent(`erasure:${asked.id}:erase`)}`}>{t("In Decisions")}</Link>
+          {asked.you_can_decide ? <Link href={`/decisions?choice=${encodeURIComponent(`erasure:${asked.id}:erase`)}`}>{t("In Decisions")}</Link> : null}
         </div>
       ) : null}
       {asked && !past ? (

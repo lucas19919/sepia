@@ -53,7 +53,15 @@ fn traces(w: &World, types: &[&str]) -> Vec<(String, i64)> {
     for (place, sql) in [
         ("history", "SELECT count(*) FROM sepia.history WHERE concat(old_value::text, new_value::text) ILIKE '%Becker%'"),
         ("runs", "SELECT count(*) FROM sepia.runs WHERE params::text ILIKE '%Becker%'"),
-        ("notes", "SELECT count(*) FROM sepia.comments WHERE text ILIKE '%Becker%'"),
+        ("notes", "SELECT count(*) FROM sepia.comments WHERE text ~* 'Becker(?!hoff)'"),
+        ("quarantine", "SELECT count(*) FROM sepia.quarantine WHERE source_row::text ILIKE '%Becker%'"),
+        ("email", "SELECT count(*) FROM sepia.email_messages WHERE concat_ws(' ', sender, recipients::text, cc::text, subject, body, html) ILIKE '%Becker%'"),
+        ("email search", "SELECT count(*) FROM sepia.message_passages WHERE concat_ws(' ', about, words::text) ILIKE '%Becker%'"),
+        ("conversations", "SELECT (SELECT count(*) FROM sepia.session_steps WHERE concat(message, args, result) ILIKE '%Becker%') + (SELECT count(*) FROM sepia.session_turns WHERE concat(question, answer) ILIKE '%Becker%')"),
+        ("signals", "SELECT count(*) FROM sepia.flags WHERE concat(message, evidence, closing_note) ILIKE '%Becker%'"),
+        ("tasks", "SELECT (SELECT count(*) FROM sepia.work_items WHERE concat(title, evidence) ILIKE '%Becker%') + (SELECT count(*) FROM sepia.work_events WHERE text ILIKE '%Becker%')"),
+        ("why runs were asked for", "SELECT count(*) FROM sepia.runs WHERE concat(reason, message, settle_note, evidence, result, undo_params) ILIKE '%Becker%'"),
+        ("mail to the firm's people", "SELECT count(*) FROM sepia.mail_messages WHERE concat(subject, body) ILIKE '%Becker%'"),
         ("other names", "SELECT count(*) FROM sepia.aliases WHERE name ILIKE '%Becker%'"),
         ("what documents say", "SELECT count(*) FROM sepia.facts WHERE concat(value::text, said) ILIKE '%Becker%'"),
         ("search", "SELECT count(*) FROM sepia.search WHERE concat(text, about) ILIKE '%Becker%'"),
@@ -116,6 +124,44 @@ fn refused_below(e: &mut Engine<'_>, w: &World, object: &str, request: Option<i6
     }
 }
 
+/// How much of what `spread` put about is counted.
+struct Spread {
+    emails: i64,
+}
+
+/// Puts the person where people, models and other systems write: email in a thread nobody filed and in somebody else's,
+/// a conversation with Ask that read their record, a signal, a task, a run that waits, quarantine, mail to the firm's
+/// people, and a note on a record of somebody else's.
+fn spread(w: &World, client: &str) -> Spread {
+    let (ty, id) = client.split_once('/').unwrap();
+    let email = w.count("SELECT count(*) FROM information_schema.tables WHERE table_schema = 'objects' AND table_name = 'Email'") > 0;
+    let thread = if email { "INSERT INTO objects.\"Email\" (_id, _first_sync, _last_change, subject, correspondent, state) VALUES ('hers', 0, 0, 'Boxes for Becker', 'jana@becker-design.example', 'waiting_on_us'), ('other', 0, 0, 'Lunch', 'mia@werk.example', 'waiting_on_us');" } else { "" };
+    w.client()
+        .batch_execute(&format!(
+            "{thread}
+             INSERT INTO sepia.email_messages (system, thread_type, thread_id, message_key, direction, sender, recipients, cc, subject, body, html) VALUES
+                 ('mailbox', 'Email', 'hers', 'm1', 'in', 'jana@becker-design.example', '{{studio@firm.example}}', '{{}}', 'Boxes for Becker', 'Jana Becker here, about the boxes.', '<p>Jana Becker</p>'),
+                 ('mailbox', 'Email', 'hers', 'm2', 'out', NULL, '{{jana@becker-design.example}}', '{{}}', 'Re: Boxes for Becker', 'Dear Ms Becker', NULL),
+                 ('mailbox', 'Email', 'other', 'm3', 'in', 'jana@becker-design.example', '{{mia@werk.example}}', '{{}}', 'Lunch', 'Becker joins too.', NULL),
+                 ('mailbox', 'Email', 'other', 'm4', 'in', 'mia@werk.example', '{{mia@werk.example,jana@becker-design.example}}', '{{}}', 'Lunch', 'Becker Design wrote to us.', NULL);
+             INSERT INTO sepia.message_passages (message_id, part, char_start, char_end, words, about) SELECT id, 0, 0, 5, to_tsvector('simple', body), subject FROM sepia.email_messages WHERE message_key = 'm1';
+             INSERT INTO sepia.sessions (id, kind, actor_id, endpoint, level_cap, compartments, state, answer) VALUES (901, 'copilot', 'fiona', 'x', 1, '{{}}', 'answered', '{{\"text\": \"Jana Becker owes nothing.\"}}');
+             INSERT INTO sepia.session_turns (session_id, n, question, answer) VALUES (901, 0, 'What does Becker owe?', '{{\"text\": \"Jana Becker owes nothing.\"}}');
+             INSERT INTO sepia.session_steps (session_id, n, message, tool, result) VALUES (901, 0, '{{\"role\": \"user\", \"content\": \"What does Becker owe?\"}}', NULL, NULL), (901, 1, '{{}}', 'read', '{{\"title\": \"Jana Becker\"}}');
+             INSERT INTO sepia.audit (actor_id, level, compartments, model_version, tool, args, outcome, records, withheld, millis, via) VALUES ('fiona', 1, '{{}}', 'v', 'read', '{{}}', 'ok', '{{{client}}}', '{{}}', 1, 'session:901');
+             INSERT INTO sepia.flags (object_type, object_id, kind, severity, message, level, compartments, raised_by) VALUES ('{ty}', '{id}', 'hand', 'medium', 'Becker moved', 1, '{{}}', 'fiona');
+             INSERT INTO sepia.work_items (id, object, title, origin, made_by, level, compartments) VALUES (901, '{client}', 'Call Jana Becker', 'person', 'fiona', 1, '{{}}');
+             INSERT INTO sepia.work_events (item_id, actor, kind, text) VALUES (901, 'fiona', 'note', 'Becker is away');
+             INSERT INTO sepia.runs (object_type, object_id, action, model_version, actor_id, run_key, params, reason, writer_level, writer_compartments, approvals_needed, state)
+                 VALUES ('{ty}', '{id}', 'edit', 'v', 'fiona', 'waiting', '{{\"name\": \"Becker GmbH\"}}', 'Becker asked for it', 1, '{{}}', 1, 'waiting');
+             INSERT INTO sepia.quarantine (object_type, object_id, reasons, source_row, first_sync, last_sync) SELECT '{ty}', '{id}', '[]', '{{\"nm1\": \"Jana Becker\"}}', max(id), max(id) FROM sepia.syncs;
+             INSERT INTO sepia.mail_messages (key, person, address, system, kind, subject, body, state) VALUES ('d1', 'fiona', 'fiona@firm.example', 'mailbox', 'digest', 'Today', 'Becker Design is new.', 'sent');
+             INSERT INTO sepia.comments (object, author, text) VALUES ('Other/1', 'fiona', 'Ask Becker Design about the boxes, not Jana Beckerhoff.');"
+        ))
+        .unwrap();
+    Spread { emails: 3 }
+}
+
 /// The whole flow on one sample. `client` is the record that is the person; `types` the types their values could be in.
 #[allow(clippy::too_many_arguments)]
 fn erase(w: &mut World, invoice_type: &str, invoice_link: &str, client: Option<&str>, types: &[&str]) {
@@ -157,6 +203,7 @@ fn erase(w: &mut World, invoice_type: &str, invoice_link: &str, client: Option<&
         (row.get(0), row.get::<_, Option<String>>(1).unwrap_or_default())
     };
     let frozen_before = frozen(w);
+    let elsewhere = spread(w, &client);
     let named = e.call(&fiona, "set_other_name", &json!({ "object": client, "name": "Becker Grafik" }));
     assert!(named.get("error").is_none(), "{named}");
     let (ty, id) = client.split_once('/').unwrap();
@@ -176,7 +223,7 @@ fn erase(w: &mut World, invoice_type: &str, invoice_link: &str, client: Option<&
     let audit_lines = w.count("SELECT count(*) FROM sepia.audit WHERE args::text ILIKE '%Becker%' AND tool <> 'search'");
     assert!(audit_lines > 0);
     let before = traces(w, types);
-    for (place, n) in &before[..types.len()] {
+    for (place, n) in &before {
         assert!(*n > 0, "the name isn't in {place} to begin with");
     }
 
@@ -195,6 +242,9 @@ fn erase(w: &mut World, invoice_type: &str, invoice_link: &str, client: Option<&
     assert_eq!(preview["delete"]["notes"], 1, "{preview}");
     assert_eq!(preview["delete"]["attachments"].as_array().unwrap().len(), 1, "{preview}");
     assert!(preview["delete"]["search_entries"].as_i64().unwrap() > 0, "{preview}");
+    let words = &preview["delete"]["words"];
+    assert_eq!((words["emails"].as_i64(), words["conversations"].as_i64()), (Some(elsewhere.emails), Some(1)), "{preview}");
+    assert!(words["about"].as_i64().unwrap() >= 3 && words["named"].as_i64().unwrap() >= 3, "{preview}");
     let year: i32 = w.client().query_one("SELECT extract(year FROM current_date)::int", &[]).unwrap().get(0);
     assert_eq!(preview["kept"].as_array().unwrap().len(), 1, "{preview}");
     assert_eq!(preview["kept"][0]["object"], invoice.as_str());
@@ -236,6 +286,12 @@ fn erase(w: &mut World, invoice_type: &str, invoice_link: &str, client: Option<&
     for (place, n) in traces(w, types) {
         assert_eq!(n, 0, "{NAME} is still in {place}");
     }
+    // What somebody else wrote stays, without the name, and so does what's about somebody else of a longer name.
+    let kept: Vec<String> = w.client().query("SELECT text FROM sepia.comments WHERE object = 'Other/1' ORDER BY id", &[]).unwrap().iter().map(|r| r.get(0)).collect();
+    assert_eq!(kept, ["Ask Erased about the boxes, not Jana Beckerhoff."]);
+    let theirs: Vec<(String, String)> = w.client().query("SELECT body, recipients::text FROM sepia.email_messages WHERE thread_id = 'other' ORDER BY id", &[]).unwrap().iter().map(|r| (r.get(0), r.get(1))).collect();
+    assert_eq!(theirs, [(String::new(), "{}".to_string()), ("Erased wrote to us.".to_string(), "{mia@werk.example}".to_string())]);
+    assert_eq!(w.count("SELECT count(*) FROM sepia.runs WHERE run_key = 'waiting' AND state = 'withdrawn'"), 1);
     for object in [Some(&client), lead.as_ref(), Some(&contact)].into_iter().flatten() {
         let read = e.call(&fiona, "read", &json!({ "object": object }));
         assert_eq!(value(&read, "name")["erased"], true, "{read}");
@@ -287,7 +343,9 @@ fn on_maritime_erasing_a_client_blanks_their_values_everywhere_and_keeps_the_fro
     std::env::set_current_dir(repo()).unwrap();
     let mut w = World::new("samples/maritime/model", "");
     install(&w, json!({}), json!({}));
-    erase(&mut w, "Invoice", "client", None, &["Client", "Lead", "Contact", "Interaction"]);
+    // With the Email app, a thread nobody filed on the client is theirs by its address.
+    w.change(json!({ "install_app": "email" }));
+    erase(&mut w, "Invoice", "client", None, &["Client", "Lead", "Contact", "Interaction", "Email"]);
 }
 
 #[test]
@@ -303,4 +361,41 @@ fn on_crm_erasing_a_customer_crm_took_over_blanks_their_values_and_keeps_the_fro
     }
     assert!(!customer.properties["country"].personal);
     erase(&mut w, "Bill", "customer", Some("Customer/crm:001A"), &["Customer", "Contact"]);
+}
+
+/// A source still fills crm's customers, so their values stay as the source has them, and what Sepia itself knows of one
+/// goes: the other names it goes by, and what documents filed on somebody else say of it.
+#[test]
+fn on_crm_a_record_its_source_still_fills_loses_its_other_names_and_what_documents_say_of_it() {
+    std::env::set_current_dir(repo()).unwrap();
+    let mut w = World::new("samples/crm", CRM_CUSTOMERS);
+    let all = w.live_model().ontology.compartments.clone();
+    w.add_person("anna", "restricted", &all);
+    let live = w.live_model();
+    let mut e = Engine::open(&live, &w.store).unwrap();
+    e.worker = Some(w.worker());
+    let (rosa, anna, fiona) = (w.person(&mut e, "rosa"), w.person(&mut e, "anna"), w.person(&mut e, "fiona"));
+    use base64::Engine as _;
+    let file = base64::engine::general_purpose::STANDARD.encode(b"Acme moved.");
+    for (object, name) in [("Customer/crm:001A", "Acme Works"), ("Customer/crm:001B", "Bolt Works")] {
+        let named = e.call(&fiona, "set_other_name", &json!({ "object": object, "name": name }));
+        assert!(named.get("error").is_none(), "{named}");
+    }
+    let attached = e.call(&fiona, "attach", &json!({ "object": "Customer/crm:001B", "name": "note.txt", "content_base64": file, "mime_type": "text/plain" }));
+    assert!(attached.get("error").is_none(), "{attached}");
+    w.client()
+        .batch_execute(
+            "INSERT INTO sepia.facts (document_id, object_type, object_id, label, value, said) SELECT document_id, 'Customer', id, 'Country', '\"NL\"', 'Acme moved.'
+             FROM sepia.document_links, unnest(ARRAY['crm:001A', 'crm:001B']) AS id WHERE object_id = 'crm:001B'",
+        )
+        .unwrap();
+    let asked = e.call(&rosa, "start_erasure", &json!({ "object": "Customer/crm:001A", "asked_on": "2026-12-14", "asked_how": "email" }));
+    assert_eq!(asked["state"], "asked", "{asked}");
+    let approved = e.call(&anna, "decide_erasure", &json!({ "id": asked["id"], "decision": "approve" }));
+    assert_eq!(approved["state"], "done", "{approved}");
+    assert_eq!(w.count("SELECT count(*) FROM objects.\"Customer\" WHERE _id = 'crm:001A' AND name = 'Acme'"), 1, "its source's own values stay");
+    for table in ["aliases", "facts"] {
+        let left: Vec<String> = w.client().query(&format!("SELECT object_id FROM sepia.{table} WHERE object_type = 'Customer'"), &[]).unwrap().iter().map(|r| r.get(0)).collect();
+        assert_eq!(left, ["crm:001B"], "{table}");
+    }
 }

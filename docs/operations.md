@@ -809,12 +809,22 @@ The model says what's personal: a property with `personal: true`. Only a person 
 level and every compartment, can erase it. **It takes two of them,** since the one who asked can never approve it.
 
 Erase personal data, on the record's dossier, first shows everything it touches, up to six steps away, with what's kept
-by law and records a source fills, which Sepia leaves as they are **for the firm to erase in that system**. Once
-approved, the personal values are blanked on each record, in its history and in the runs on it, notes, unfrozen
-attachments and search entries go, and a certificate goes on the audit log, never with a value.
+by law and records a source still fills, whose values Sepia leaves as they are **for the firm to erase in that system**.
+Once the source has dropped one, erase it here too. Once approved:
+
+- **Their values** are blanked on each record, in its history, and in what was kept of a record merged into it.
+- **What's about them goes too:** their email, notes, unfrozen attachments and search entries, conversations with Ask and
+  agents that read their records, and the words in runs, signals, tasks, questions, links sent to them and quarantine. A
+  run that still waits for approval is withdrawn.
+- **Anywhere else somebody wrote their name or address,** it's replaced with "Erased", and the rest of the text stays. A
+  name another record has too isn't, since it may be somebody else's.
+- **A certificate** goes on the audit log, never with a value.
 
 A record frozen by a finalized document stays as it is until 31 December of the eighth year after it was finalized (§
-147 AO). Then Sepia puts its erasure in Decisions. An erasure doesn't change backups made before it.
+147 AO). Then Sepia puts its erasure in Decisions.
+
+**What's left for you:** the mailbox itself, copies filed to a file store, other files that name them, which the preview
+lists, the rows syncs read into `data/raw`, and backups made before. The audit log keeps what was asked of it.
 
 ## Search
 
@@ -966,8 +976,8 @@ test fails with Playwright's "msedge is not found". `E2E_PORT` moves the samples
   embedded board can be framed by any site.
 - **SCIM** has no bulk operations, sorting, ETags, `/Schemas` or `/ResourceTypes`, and a filter is one attribute with
   `eq`. Accounts aren't made on a first sign-in with a provider.
-- **An erasure** leaves email kept as threads, the reasons people gave for runs and decisions, signals' messages, agents'
-  conversations with models, rows in quarantine, and copies filed to a file store.
+- **An erasure** finds a person's name in other people's text only as it's written on their records, not a first name alone
+  or a misspelling. It leaves the audit log, files in `data/raw`, and copies filed to a file store.
 - **Rolling back:** only the latest version of the model rolls back, to the one before it. Apps have no upgrade between
   versions.
 
