@@ -215,7 +215,7 @@ pub fn kinds_of(tool: &str) -> &'static [&'static str] {
     match tool {
         "run_action" | "undo" | "stop_run" | "go_ahead" | "decide" | "settle" | "proposal" | "undo_merge" | "decide_duplicate" | "decide_match" | "decide_facts" | "make_from_file" => &["records", "runs", "decisions"],
         "flag" | "close_flag" | "check_again" => &["records", "decisions"],
-        "open_work" | "update_work" | "hand_over" | "close_work" | "ask_access" | "ask_person" | "answer_question" | "report_gap" | "set_gap_aside" | "send_files" => &["decisions"],
+        "open_work" | "update_work" | "hand_over" | "close_work" | "ask_access" | "ask_person" | "answer_question" | "report_gap" | "set_gap_aside" => &["decisions"],
         "comment" => &["notes"],
         "attach" | "set_filing" | "retry_filing" | "set_reading" | "set_document_kind" | "decide_mention" | "set_other_name" | "send_for_signing" | "revoke_public_link" => &["records"],
         _ => &[],
@@ -247,7 +247,6 @@ fn about(engine: &mut Engine<'_>, tool: &str, args: &Value) -> Option<(String, O
     if let Some(ty) = args.get("type").and_then(Value::as_str) {
         return Some((ty.to_string(), None)).filter(|(ty, _)| known(engine, ty));
     }
-    // Files sent together are about the type of the first of them.
     let id = args.get("id").or_else(|| args["ids"].get(0)).and_then(|id| id.as_i64().map(|n| n.to_string()).or_else(|| id.as_str().map(str::to_string)))?;
     let sql = match tool {
         "undo" | "stop_run" | "go_ahead" | "decide" | "settle" | "proposal" => RUN,
@@ -255,7 +254,7 @@ fn about(engine: &mut Engine<'_>, tool: &str, args: &Value) -> Option<(String, O
         "decide_duplicate" => "SELECT object_type, a_id FROM sepia.duplicates WHERE id = $1",
         "decide_match" => "SELECT from_type, from_id FROM sepia.matches WHERE id = $1",
         "decide_facts" => "SELECT object_type, object_id FROM sepia.facts WHERE id = $1",
-        "make_from_file" | "send_files" => "SELECT coalesce(object_type, ''), NULL::text FROM sepia.dropped_files WHERE id = $1",
+        "make_from_file" => "SELECT coalesce(object_type, ''), NULL::text FROM sepia.dropped_files WHERE id = $1",
         _ => return None,
     };
     of(engine, sql, &id).filter(|(ty, _)| known(engine, ty))

@@ -473,7 +473,7 @@ export function RecordList({ me, typeName, onSignedOut }: { me: Me; typeName: st
         </Popover>
       </div>
 
-      <PdfQueue pdfs={pdfs} me={me} onMade={() => setMade((n) => n + 1)} />
+      <PdfQueue pdfs={pdfs} me={me} />
 
       <div className={`ex-body${rail ? " open" : ""}`}>
         {rail ? (

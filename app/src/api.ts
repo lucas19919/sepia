@@ -199,7 +199,10 @@ function send(path: string, body?: unknown): Promise<any> {
   return reply as Promise<any>;
 }
 
-export async function request(path: string, body?: unknown): Promise<any> {
+/** How often a call is made again when a change to the model was published while it ran. */
+const MOST_AGAIN = 3;
+
+export async function request(path: string, body?: unknown, again = 0): Promise<any> {
   const response = await fetch(path, {
     method: body === undefined ? "GET" : "POST",
     // Sepia only takes a change from a browser that says it's its own screen.
@@ -210,6 +213,12 @@ export async function request(path: string, body?: unknown): Promise<any> {
   const value = await response.json().catch(() => ({ error: "bad_reply", message: "Sepia's reply couldn't be read." }));
   if (response.status === 401 && path !== "/api/sign-in" && path !== "/api/first-run") {
     throw new SignedOut();
+  }
+  // The store has a newer model than the one that would have answered, so nothing was read or done. The next call gets
+  // the new one.
+  if (value?.error === "model_mismatch" && again < MOST_AGAIN && (body === undefined || path.startsWith("/tools/"))) {
+    await new Promise((done) => setTimeout(done, 400));
+    return request(path, body, again + 1);
   }
   if (value && typeof value.error === "string") {
     throw new Refused(value);

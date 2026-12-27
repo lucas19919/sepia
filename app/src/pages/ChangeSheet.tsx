@@ -21,7 +21,7 @@ export function sourcesOf(part?: Part): string[] {
 }
 
 /** A type's parts of a change: itself and its actions, those there's something to approve in. */
-export function toApprove(c: Change, type: string): Part[] {
+function toApprove(c: Change, type: string): Part[] {
   return c.parts.filter((p) => p.type === type && p.change !== "unchanged" && p.change !== "removed" && p.review.state !== "approved");
 }
 

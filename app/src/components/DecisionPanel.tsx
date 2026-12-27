@@ -17,8 +17,8 @@ import { DockFull, DockedSheet } from "./Dock";
 import { DuplicateView } from "./DuplicateView";
 import { ErasureView } from "./Erasure";
 import { FactView, NewValuesView } from "./FactView";
+import { FileView } from "./FileView";
 import { MatchView } from "./MatchView";
-import { PdfCard } from "./PdfDrop";
 import { Value } from "./Value";
 import { WorkBody } from "./Work";
 import { usePerson } from "../people";
@@ -88,7 +88,7 @@ function Body({ me, choice, onDecided, onChanged, onSignedOut }: Opened) {
   if (opens.fact !== undefined) return <FactView id={opens.fact} {...props} />;
   if (opens.document !== undefined && opens.about) return <NewValuesView document={opens.document} object={opens.about} {...props} />;
   if (opens.erasure !== undefined) return <ErasureView id={opens.erasure} {...props} />;
-  if (opens.files !== undefined) return <PdfCard card={opens.files} me={me} from={eyebrow} onDecided={onDecided} onChanged={onChanged} onSignedOut={onSignedOut} />;
+  if (opens.file !== undefined) return <FileView id={opens.file} eyebrow={eyebrow} onDecided={onDecided} onSignedOut={onSignedOut} />;
   if (choice.kind === "backup") return <BackupDecision choice={choice} eyebrow={eyebrow} onChanged={onChanged} onSignedOut={onSignedOut} />;
   if (choice.kind === "data") return <DataProblem choice={choice as unknown as DataChoice} eyebrow={eyebrow} onChanged={onChanged} />;
   if (opens.work !== undefined) return <WorkBody id={opens.work} me={me.id} from={eyebrow} onClosed={onDecided} onChanged={onChanged} />;

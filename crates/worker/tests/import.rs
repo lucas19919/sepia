@@ -622,3 +622,39 @@ fn on_maritime_a_row_that_cant_be_saved_or_logged_costs_only_itself_and_only_wha
     // Each row made has its line on the audit log, and the chain of it holds.
     assert_eq!(w.count("SELECT count(*) FROM sepia.audit WHERE tool = 'run_action' AND outcome = 'ok' AND args->>'reason' LIKE 'Imported from leads.csv, row %'"), 88);
 }
+
+/// A change to the model published while a file goes in stops it where it is, rather than refusing every row after it.
+/// Asked again with the same key, the new model brings in the rest, and no row twice.
+#[test]
+fn on_maritime_a_change_published_during_an_import_stops_it_and_the_same_key_brings_in_the_rest() {
+    let w = World::new("samples/maritime/model", "");
+    w.change(json!({ "install_app": "crm", "joins": {} }));
+    let live = w.live_model();
+    let mut e = Engine::open(&live, &w.store).unwrap();
+    let fiona = w.person(&mut e, "fiona");
+    // The store moves to another model as one row is written.
+    w.client()
+        .batch_execute(
+            "INSERT INTO sepia.model_versions (version, language, model) VALUES ('another', '0.1', '{}');
+             CREATE FUNCTION moves() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.name = 'Person 40' THEN INSERT INTO sepia.syncs (version) VALUES ('another'); END IF; RETURN NULL; END $$;
+             CREATE TRIGGER moves AFTER INSERT ON objects.\"Lead\" FOR EACH ROW EXECUTE FUNCTION moves();",
+        )
+        .unwrap();
+    let mut csv = String::from("Name,Email\n");
+    for i in 0..90 {
+        csv.push_str(&format!("Person {i},p{i}@x.example\n"));
+    }
+    let mut go = dropped("leads.csv", &csv);
+    go["type"] = json!("Lead");
+    go["dry_run"] = json!(false);
+    go["key"] = json!("moved");
+    let stopped = ok(import(&mut e, &fiona, go.clone()));
+    assert_eq!((stopped["done"].as_i64(), stopped["refused"].as_i64(), stopped["stopped"]["row"].as_i64()), (Some(41), Some(0), Some(43)), "{stopped}");
+    assert_eq!(count(&w, "Lead"), 41);
+
+    // The server has taken up the store's model.
+    w.client().execute("DELETE FROM sepia.syncs WHERE version = 'another'", &[]).unwrap();
+    let rest = ok(import(&mut e, &fiona, go));
+    assert_eq!((rest["done"].as_i64(), rest["counts"]["duplicate"].as_i64(), rest.get("stopped")), (Some(49), Some(41), None), "{rest}");
+    assert_eq!(count(&w, "Lead"), 90);
+}

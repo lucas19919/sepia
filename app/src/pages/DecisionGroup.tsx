@@ -16,7 +16,7 @@ import { useNames } from "../people";
 import { workThrough } from "../queue";
 import { Link, navigate, openSheet, replace, useSearch } from "../router";
 import { BulkActionForm } from "../components/Actions";
-import { droppedWords, type Choice } from "../components/ChoiceRow";
+import { type Choice } from "../components/ChoiceRow";
 import { DecisionPanel } from "../components/DecisionPanel";
 import { WhyBox } from "../components/Decision";
 import { useWaiting } from "../components/DecisionsFrame";
@@ -325,7 +325,14 @@ function kindCols(group: Group, nameOf: (id?: string | null) => string): Col<Cho
     case "match":
       return [one, two, { key: "score", label: t("Score"), number: true, cell: (c) => `${Math.round((c.score ?? 0) * 100)}%`, by: (c) => c.score }, since];
     case "files":
-      return [{ ...title, label: t("Dropped"), cell: (c) => droppedWords(c), by: (c) => droppedWords(c) }, { key: "count", label: t("Records"), number: true, cell: (c) => formatNumber(c.count ?? 1), by: (c) => c.count ?? 1 }, since];
+      return [
+        { ...title, label: t("File") },
+        { key: "type", label: t("Type"), cell: (c) => typeLabel(c.type ?? ""), by: (c) => c.type },
+        { ...about, key: "record", cell: (c) => <Value value={c.record} /> },
+        { key: "checks", label: t("To check"), number: true, cell: (c) => (c.checks ? formatNumber(c.checks) : null), by: (c) => c.checks ?? 0 },
+        { key: "value", label: t("Value"), number: true, cell: (c) => (c.stake.amount ? formatAmount(c.stake.amount.amount, c.stake.amount.currency) : null), by: amountOf },
+        since,
+      ];
     case "data":
     case "backup":
       return [{ ...title, label: t("Problem"), cell: (c) => <Value value={c.title} /> }, since];
@@ -362,9 +369,11 @@ function Choices({ me, group, type, choices, onChanged, onSignedOut }: { me: Me;
   const [declining, setDeclining] = useState(false);
   const [problem, setProblem] = useState<string>();
   const approving = group.kind === "approve";
+  const files = group.kind === "files";
 
-  // Every proposal starts picked. One that arrives while the page is open doesn't, so nothing is approved unseen.
-  const [chosen, setChosen] = useState<string[]>(() => choices.map((c) => c.key));
+  // Every proposal starts picked, and every file with nothing on it to look at. One that arrives while the page is open
+  // doesn't, so nothing is approved unseen.
+  const [chosen, setChosen] = useState<string[]>(() => choices.filter((c) => !files || (c.complete && !c.checks)).map((c) => c.key));
 
   // What the records themselves say, to tell alike proposals apart.
   const objects = [...new Set(choices.flatMap((c) => (c.object ? [c.object] : [])))];
@@ -376,7 +385,7 @@ function Choices({ me, group, type, choices, onChanged, onSignedOut }: { me: Me;
   const known = new Map((about.data?.records ?? []).map((r) => [r.object, r.fields]));
 
   const from = (c: Choice) => c.from?.name ?? undefined;
-  const typeOf = (c: Choice) => c.object?.split("/")[0] ?? c.records?.[0]?.object.split("/")[0];
+  const typeOf = (c: Choice) => c.object?.split("/")[0] ?? c.records?.[0]?.object.split("/")[0] ?? c.type;
   const has = (id: string, value?: string) => !picks[id]?.length || (value !== undefined && picks[id].includes(value));
   const shown = choices.filter((c) => has("from", from(c)) && has("type", typeOf(c)) && has("late", c.late ? "late" : "on_time") && text.toLowerCase().split(/\s+/).every((w) => wordsOf(c, known.get(c.object ?? "")).includes(w)));
   const picked = shown.filter((c) => chosen.includes(c.key));
@@ -441,6 +450,21 @@ function Choices({ me, group, type, choices, onChanged, onSignedOut }: { me: Me;
     }
   };
 
+  // Each on its own, since one that's refused shouldn't hold up the rest.
+  const complete = picked.filter((c) => c.complete);
+  const makeAll = async () => {
+    setBusy(true);
+    setProblem(undefined);
+    const refused: string[] = [];
+    for (const c of complete) await tool("make_from_file", { id: c.opens.file }).catch((error) => refused.push(describe(error)));
+    setBusy(false);
+    toast({ text: t("{n} accepted", { n: formatNumber(complete.length - refused.length) }) });
+    if (refused.length) setProblem(`${t("{n} couldn't be accepted.", { n: formatNumber(refused.length) })} ${refused[0]}`);
+    else if (complete.length === choices.length) replace("/decisions");
+    else if (open) close();
+    onChanged();
+  };
+
   const cols = approving ? proposalCols(me, type, group, choices, known) : kindCols(group, nameOf);
   const count = `${formatNumber(group.count)}${group.more ? "+" : ""}`;
   return (
@@ -455,6 +479,14 @@ function Choices({ me, group, type, choices, onChanged, onSignedOut }: { me: Me;
             <Button variant="primary" disabled={busy || picked.length === 0} onClick={() => void decide("approve")} data-main>
               <IconCheck size={16} aria-hidden="true" />
               {t("Approve {n}", { n: formatNumber(picked.length) })}
+            </Button>
+          </div>
+        ) : null}
+        {files ? (
+          <div className="ex-acts">
+            <Button variant="primary" disabled={busy || complete.length === 0} onClick={() => void makeAll()} data-main>
+              <IconCheck size={16} aria-hidden="true" />
+              {t("Accept {n}", { n: formatNumber(complete.length) })}
             </Button>
           </div>
         ) : null}
@@ -480,7 +512,7 @@ function Choices({ me, group, type, choices, onChanged, onSignedOut }: { me: Me;
           rowName={(c) => plain(c.record) || plain(c.title) || c.key}
           open={open?.key}
           onOpen={show}
-          picks={approving ? { picked: chosen, onPick: setChosen } : undefined}
+          picks={approving || files ? { picked: chosen, onPick: setChosen } : undefined}
           held={busy}
           attr="data-choice"
           empty={t("Nothing matches.")}

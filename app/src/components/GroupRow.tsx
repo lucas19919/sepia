@@ -9,7 +9,7 @@ import { formatAmount, formatNumber, formatShort, label, lower, plural, typeLabe
 import { t } from "../i18n";
 import { usePerson } from "../people";
 import { Link } from "../router";
-import { droppedWords, factTitle } from "./ChoiceRow";
+import { factTitle } from "./ChoiceRow";
 import { KIND_ICON } from "./DecisionsFrame";
 import { TypeIcon } from "./TypeIcon";
 import { Value } from "./Value";
@@ -28,7 +28,7 @@ function Mark({ me, group }: { me: Me; group: Group }) {
 /** The one thing a group of one is about, in a few words. */
 function One({ group }: { group: Group }): ReactNode {
   const one = group.one!;
-  if (one.kind === "files") return droppedWords(one);
+  if (one.kind === "files") return one.record ? <><Value value={one.record} /> · <Value value={one.title} /></> : <Value value={one.title} />;
   if (one.records?.length === 2) return <><Value value={one.records[0].title ?? one.records[0].object} /> {t("and")} <Value value={one.records[1].title ?? one.records[1].object} /></>;
   if (one.kind === "differs" || one.kind === "new_values") return <><Value value={one.record ?? one.object} /> · {factTitle(one)}</>;
   if (one.object) return <Value value={one.record ?? one.object} />;
