@@ -396,6 +396,10 @@ fn only_an_admin_sets_up_the_sink_and_never_to_a_metadata_address() {
         request(served.port, "POST", "/api/setups", &format!("{FROM_SEPIA}{who}"), &body.to_string())
     };
     // Someone who may not manage can't read or change the sink.
+    // Reading the evaluations is on the log too, as every read is.
+    assert_eq!(request(served.port, "GET", "/api/evals", &lena, "").0, 200);
+    let read: i64 = f.client().query_one("SELECT count(*) FROM sepia.audit WHERE tool = 'evals' AND actor_id = 'lena' AND outcome = 'ok'", &[]).unwrap().get(0);
+    assert_eq!(read, 1);
     let (status, _, body) = request(served.port, "GET", "/api/setups", &lena, "");
     assert_eq!(status, 403, "{body}");
     let (status, _, body) = turn_on(&lena, &siem.url);

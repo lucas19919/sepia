@@ -123,7 +123,7 @@ impl Connectors {
             Failed::NotAsked => "the connector stopped before it was asked".to_string(),
             Failed::NoAnswer => "the connector stopped without an answer".to_string(),
         })?;
-        answer(source, &stdout, "")
+        answer(source, &stdout)
     }
 
     /// Runs a step of the connectors that only touches files on this machine, and gives its answer, or nothing if it
@@ -131,6 +131,7 @@ impl Connectors {
     fn here(&self, args: &[&std::ffi::OsStr]) -> Option<Value> {
         let (program, prefix) = self.python.split_first()?;
         let mut command = Command::new(program);
+        without_secrets(&mut command, None);
         command.args(prefix).args(["-m", "sepia_connectors"]).args(args).env("PYTHONPATH", &self.path);
         let output = command.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).output().ok()?;
         String::from_utf8_lossy(&output.stdout).lines().last().and_then(|l| serde_json::from_str(l).ok())
@@ -177,9 +178,9 @@ impl Connectors {
         if let Some(why) = crate::lake::refused(source, connector) {
             return Err(json!({ "error": format!("LakeError: {why}"), "step": "reach" }));
         }
-        let (stdout, stderr) = self.ask(source, connector, &self.operation(source, connector, &["probe"]), "").map_err(|failed| json!({ "error": failed.said() }))?;
+        let (stdout, _) = self.ask(source, connector, &self.operation(source, connector, &["probe"]), "").map_err(|failed| json!({ "error": failed.said() }))?;
         let failed: Value = serde_json::from_str(stdout.lines().last().unwrap_or_default()).unwrap_or(Value::Null);
-        answer(source, &stdout, &stderr).map_err(|error| json!({ "error": error, "step": failed["step"], "fix": failed["fix"] }))
+        answer(source, &stdout).map_err(|error| json!({ "error": error, "step": failed["step"], "fix": failed["fix"] }))
     }
 
     /// Waits for the mail server to say any of `accounts` changed, as JMAP push does, or a few minutes.
@@ -205,12 +206,22 @@ impl Connectors {
         self.run(source, connector, &args)
     }
 
+    /// Which of some values each column named holds, looked up in the source's whole tables: `asks` lists each as
+    /// `{schema, name, column, values}`, and the answer's `found` has a list for each, or null where the system can't say.
+    pub fn holds(&self, source: &str, connector: &str, asks: &Value) -> Result<Value, String> {
+        if let Some(why) = crate::lake::refused(source, connector) {
+            return Err(format!("LakeError: {why}"));
+        }
+        let (stdout, _) = self.ask(source, connector, &self.operation(source, connector, &["holds"]), &asks.to_string()).map_err(|failed| failed.said())?;
+        answer(source, &stdout)
+    }
+
     fn run(&self, source: &str, connector: &str, args: &[&str]) -> Result<Value, String> {
         if let Some(why) = crate::lake::refused(source, connector) {
             return Err(format!("LakeError: {why}"));
         }
-        let (stdout, stderr) = self.ask(source, connector, &self.operation(source, connector, args), "").map_err(|failed| failed.said())?;
-        answer(source, &stdout, &stderr)
+        let (stdout, _) = self.ask(source, connector, &self.operation(source, connector, args), "").map_err(|failed| failed.said())?;
+        answer(source, &stdout)
     }
 
     /// An operation's arguments, as the source's process is asked them, the same as its own process would take them.
@@ -286,12 +297,7 @@ impl Connectors {
         let (program, prefix) = self.python.split_first().ok_or("no Python command is set")?;
         let own = dsn_env(source);
         let mut command = Command::new(program);
-        for (name, _) in std::env::vars_os() {
-            let name = name.to_string_lossy();
-            if withheld(&name, &own) {
-                command.env_remove(name.as_ref());
-            }
-        }
+        without_secrets(&mut command, Some(&own));
         let mut child = command
             .args(prefix)
             .args(["-m", "sepia_connectors", "serve"])
@@ -376,12 +382,13 @@ impl Served {
     }
 }
 
-/// What an operation printed and said, as its result. The result is the last line it printed, and when there's
-/// none, what it said on stderr is the reason. A refresh token the system rotated is kept first, whether the operation
-/// worked or not, and taken out of the result.
-fn answer(source: &str, stdout: &str, stderr: &str) -> Result<Value, String> {
+/// What an operation printed, as its result, which is the last line it printed. What it said on stderr isn't repeated,
+/// since a library's words can quote a value or a login. A refresh token the system rotated is kept first, whether the
+/// operation worked or not, and taken out of the result.
+fn answer(source: &str, stdout: &str) -> Result<Value, String> {
     let line = stdout.lines().last().unwrap_or_default();
-    let mut value: Value = serde_json::from_str(line).map_err(|_| format!("the connector gave no result: {stderr}"))?;
+    let mut value: Value = serde_json::from_str(line)
+        .map_err(|_| "the connector gave no result. Check the connectors' packages (connectors/requirements.txt) are installed where Sepia runs".to_string())?;
     keep_rotated(source, &mut value);
     if value["ok"] == true {
         Ok(value)
@@ -425,12 +432,24 @@ pub fn dsn_env(source: &str) -> String {
     format!("SEPIA_SOURCE_{}_DSN", source.to_uppercase())
 }
 
-/// What a source's process never inherits: every other source's login, the key that opens sealed logins and the file
-/// it's in, and the store's address and login. A connector reads its own system and nothing of Sepia's.
-fn withheld(name: &str, own: &str) -> bool {
-    (name.starts_with("SEPIA_SOURCE_") && name.ends_with("_DSN") && name != own)
-        || name.starts_with("SEPIA_SECRETS_KEY")
-        || name.starts_with("SEPIA_STORE")
+/// The settings of Sepia's that a connector or the document renderer reads. None holds a secret.
+const TOLD: [&str; 5] = ["SEPIA_ALLOW_LOCAL_SERVICES", "SEPIA_PROD", "SEPIA_PRIVATE_PEER", "SEPIA_BACKUP_RECIPIENT", "SEPIA_FACTURX_XSD"];
+
+/// What a program that reads the outside world never inherits: any setting of Sepia's but its source's own login and those
+/// it reads itself (`TOLD`). So never another source's login, the key that opens sealed logins, the store's address and
+/// login, or a model's key.
+fn withheld(name: &str, own: Option<&str>) -> bool {
+    name.starts_with("SEPIA_") && Some(name) != own && !TOLD.contains(&name)
+}
+
+/// Takes what's withheld out of what a program is started with. `own` is its source's login, if it's for one.
+pub(crate) fn without_secrets(command: &mut Command, own: Option<&str>) {
+    for (name, _) in std::env::vars_os() {
+        let name = name.to_string_lossy();
+        if withheld(&name, own) {
+            command.env_remove(name.as_ref());
+        }
+    }
 }
 
 /// The tables a query reads, so only those are copied. A table this misses shows up as a query error.
@@ -720,11 +739,14 @@ for line in sys.stdin:
     #[test]
     fn a_source_process_never_inherits_other_logins_the_sealing_key_or_the_store() {
         let own = "SEPIA_SOURCE_ALPHA_DSN";
-        assert!(!super::withheld(own, own));
-        for name in ["SEPIA_SOURCE_BETA_DSN", "SEPIA_SECRETS_KEY", "SEPIA_SECRETS_KEY_FILE", "SEPIA_STORE", "SEPIA_STORE_PASSWORD", "SEPIA_STORE_DATABASE"] {
-            assert!(super::withheld(name, own), "{name} must not reach a source's process");
+        assert!(!super::withheld(own, Some(own)));
+        assert!(super::withheld(own, None), "a program for no source gets no login");
+        for name in ["SEPIA_SOURCE_BETA_DSN", "SEPIA_SECRETS_KEY", "SEPIA_SECRETS_KEY_FILE", "SEPIA_STORE", "SEPIA_STORE_PASSWORD", "SEPIA_STORE_DATABASE", "SEPIA_KEY_ANSWERS", "SEPIA_SOMETHING_NEW"] {
+            assert!(super::withheld(name, Some(own)) && super::withheld(name, None), "{name} must not reach a source's process");
         }
-        assert!(!super::withheld("PATH", own));
+        for name in ["PATH", "SEPIA_PROD", "SEPIA_ALLOW_LOCAL_SERVICES"] {
+            assert!(!super::withheld(name, Some(own)), "{name} is what a connector needs");
+        }
     }
 
     #[test]

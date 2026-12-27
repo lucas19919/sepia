@@ -154,7 +154,7 @@ fn billing_on(sample: Sample) {
 
     let raw = std::env::temp_dir().join(format!("billing-{}-raw", sample.client_type));
     let billing = format!("http://127.0.0.1:{port}?key=sk_test_fake");
-    run_worker("sync", &w.live, &w.store, &["--raw", &raw.to_string_lossy(), "--only", "billing"], &[("SEPIA_SOURCE_BILLING_DSN", &billing)]);
+    run_worker("sync", &w.live, &w.store, &["--raw", &raw.to_string_lossy(), "--only", "billing"], &[("SEPIA_SOURCE_BILLING_DSN", &billing), ("SEPIA_ALLOW_LOCAL_SERVICES", "1")]);
     let _ = std::fs::remove_dir_all(&raw);
 
     // Everything Stripe holds is read, canceled subscriptions too, with what each brings in a month.

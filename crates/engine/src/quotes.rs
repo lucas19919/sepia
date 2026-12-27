@@ -90,12 +90,24 @@ fn same(a: &Value, b: &Value) -> bool {
 /// The property an action sets straight from one of its inputs, as `set: { property: params.input }` says, or the record
 /// of its own type it creates, so a value on the record can show the passage its input was read from.
 pub(crate) fn property_of(ty: &str, action: &Action, param: &str) -> Option<String> {
-    let wanted = format!("params.{param}");
     action.effects.iter().find_map(|effect| match effect {
-        Effect::Set(set) => set.iter().find(|(_, from)| from.trim() == wanted).map(|(property, _)| property.clone()),
-        Effect::Create { ty: made, set, .. } if made == ty => set.iter().find(|(_, from)| from.trim() == wanted).map(|(property, _)| property.clone()),
+        Effect::Set(set) => set.iter().find(|(property, from)| input_of(from, property) == Some(param)).map(|(property, _)| property.clone()),
+        Effect::Create { ty: made, set, .. } if made == ty => set.iter().find(|(property, from)| input_of(from, property) == Some(param)).map(|(property, _)| property.clone()),
         _ => None,
     })
+}
+
+/// The input a property is set straight from: `params.input`, or `params.input != null ? params.input : property`, which
+/// leaves the property as it is when nothing is given.
+pub(crate) fn input_of<'x>(from: &'x str, property: &str) -> Option<&'x str> {
+    let named = |s: &'x str| s.trim().strip_prefix("params.").filter(|p| !p.is_empty() && p.chars().all(|c| c.is_alphanumeric() || c == '_'));
+    if let Some(param) = named(from) {
+        return Some(param);
+    }
+    let (asked, rest) = from.split_once('?')?;
+    let (given, kept) = rest.split_once(':')?;
+    let param = named(asked.trim().strip_suffix("null")?.trim_end().strip_suffix("!=")?)?;
+    (named(given) == Some(param) && kept.trim() == property).then_some(param)
 }
 
 /// What kind of file a document is, as its source mark names it.
@@ -376,6 +388,21 @@ impl Kept {
             corrects: row.get(at + 9),
             read_value: row.get(at + 10),
             passage: row.get::<_, Option<String>>(at + 11).map(|text| (text, row.get::<_, Option<i32>>(at + 12).unwrap_or(1))),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::input_of;
+
+    #[test]
+    fn a_property_is_set_from_an_input_only_when_its_that_input_as_given() {
+        assert_eq!(input_of("params.date", "supplier_date"), Some("date"));
+        assert_eq!(input_of("params.date != null ? params.date : supplier_date", "supplier_date"), Some("date"));
+        // Worked out from it, another input, or another property kept.
+        for from in ["params.days + 1", "params.a != null ? params.b : supplier_date", "params.date != null ? params.date : ordered_on", "supplier_date", "params."] {
+            assert_eq!(input_of(from, "supplier_date"), None, "{from}");
         }
     }
 }

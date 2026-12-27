@@ -16,7 +16,7 @@ import { Button, Field, TextArea } from "../ui";
 import { SheetLink, Value } from "./Value";
 import { forThePage, Sentence } from "./DecisionView";
 
-type Reason = { kind: "name" | "identifier"; from: string; to: string; how: "same" | "similar"; alike?: number };
+type Reason = { kind: "name" | "identifier"; from: string; to: string; how: "same" | "similar" | "also"; alike?: number };
 type Side = { object: string; type: string; title: unknown; values: Record<string, unknown>; signals: number };
 
 export type MatchRead = {
@@ -36,6 +36,7 @@ export type MatchRead = {
 /** What one match was, in words. */
 function reasonWords(r: Reason): string {
   if (r.kind === "identifier") return r.how === "same" ? t("the same identifier, written differently") : t("almost the same identifier: a digit off or swapped");
+  if (r.how === "also") return t("another name it's known by");
   return r.how === "same" ? t("the same name") : t("a similar name ({n}%)", { n: Math.round((r.alike ?? 0) * 100) });
 }
 

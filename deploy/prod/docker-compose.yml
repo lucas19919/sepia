@@ -168,7 +168,7 @@ services:
     # Long enough for a request or an outbox call in hand to finish.
     stop_grace_period: 60s
     healthcheck:
-      test: ["CMD", "python", "deploy/prod/ready.py"]
+      test: ["CMD", "python", "deploy/ready.py"]
       interval: 15s
       timeout: 5s
       start_period: 60s

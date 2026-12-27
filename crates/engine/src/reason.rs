@@ -212,7 +212,9 @@ fn on_screen(engine: &mut Engine<'_>, actor: &Actor, about: &Value) -> Option<Va
             if failed(&read) {
                 return None;
             }
-            let mut shown = json!({ "work": read["id"], "title": read["title"], "object": read["object"], "record": read["record"], "state": read["state"], "due_at": read["due_at"] });
+            // A signal's title is its rule's name. Any other is what someone wrote.
+            let title = if read["origin"] == "rule" || !read["title"].is_string() { read["title"].clone() } else { crate::engine::untrusted(read["title"].clone()) };
+            let mut shown = json!({ "work": read["id"], "title": title, "object": read["object"], "record": read["record"], "state": read["state"], "due_at": read["due_at"] });
             if let Some(rule) = read.get("rule") {
                 shown["rule"] = rule.clone();
                 shown["meaning"] = read["meaning"].clone();
@@ -405,6 +407,7 @@ impl Loop<'_, '_> {
                 json!({ "preview": true, "would_run": { "object": args["object"], "action": args["action"], "params": args["params"], "reason": args["reason"] }, "prepared": prepared, "note": note })
             }
             "undo" => json!({ "preview": true, "would_undo": args["run"], "reason": args["reason"], "note": note }),
+            FILE_TOOL => json!({ "preview": true, "would_open": args["object"], "note": "This is a preview, so the file isn't fetched. Read what Sepia already has of it with documents and read_document." }),
             "note" => json!({ "preview": true, "would_note": { "object": args["object"], "text": args["text"] }, "note": note }),
             "check_again" => json!({ "preview": true, "would_check_again": { "object": args["object"], "in_days": args["in_days"], "why": args["why"] }, "note": note }),
             "open_work" => json!({ "preview": true, "would_open_work": { "object": args["object"], "title": args["title"], "note": args["note"], "owner_kind": args["owner_kind"], "owner": args["owner"], "evidence": args["evidence"] }, "note": note }),
@@ -532,7 +535,8 @@ impl Loop<'_, '_> {
             }
             self.changes += 1;
         }
-        let result = if self.preview && is_written(name) {
+        // Opening a file fetches it and keeps what it says, so a preview only says it would.
+        let result = if self.preview && (is_written(name) || name == FILE_TOOL) {
             self.would(name, &args)
         } else {
             self.engine.call(&self.actor, name, &args)

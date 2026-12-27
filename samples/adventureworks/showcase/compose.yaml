@@ -36,6 +36,8 @@ services:
         condition: service_completed_successfully
     environment:
       SEPIA_SAMPLE: adventureworks
+      # The showcase runs each round of the agents and the outbox itself, a step at a time.
+      SEPIA_BACKGROUND: "off"
       SEPIA_SOURCE_ERP_DSN: host=sample-erp port=5432 user=erp password=${SEPIA_SAMPLE_PASSWORD:-erp-dev} dbname=adventureworks
       # The suppliers' messaging system, which orders go to: the fake below, on Sepia's own 127.0.0.1, because the REST
       # connector only goes without TLS to this machine.

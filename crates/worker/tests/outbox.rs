@@ -131,7 +131,7 @@ impl World {
     }
 
     fn env(&self, command: &mut Command) {
-        command.env("SEPIA_SOURCE_BILLING_DSN", &self.billing);
+        command.env("SEPIA_SOURCE_BILLING_DSN", &self.billing).env("SEPIA_ALLOW_LOCAL_SERVICES", "1");
         if let Some(crm) = &self.crm {
             command.env("SEPIA_SOURCE_CRM_DSN", crm);
         }
@@ -336,7 +336,7 @@ fn a_flag_leads_to_a_proposal_an_approval_and_a_write() {
 }
 
 /// Live updates: a write the outbox sends tells a browser's open stream that the run and its record changed, through
-/// `NOTIFY sepia_events` and the engine's listener, and what the worker sends on the channel is only a kind and a type.
+/// `NOTIFY sepia_events` and the engine's listener, and what the worker sends on the channel is only a kind, a type and a level.
 #[test]
 fn a_sent_write_reaches_an_open_stream_with_only_its_kind_and_type() {
     let world = disputed_world("live");
@@ -399,11 +399,14 @@ fn a_sent_write_reaches_an_open_stream_with_only_its_kind_and_type() {
     assert!(!heard.is_empty(), "the worker sent nothing on the channel");
     for payload in &heard {
         let notice: Value = serde_json::from_str(payload).unwrap();
-        assert!(notice.as_object().unwrap().keys().all(|k| k == "kind" || k == "type"), "the worker sent more than a kind and a type: {payload}");
+        // The record's level is for the engine alone, which tells only those cleared for it.
+        assert!(notice.as_object().unwrap().keys().all(|k| ["kind", "type", "level"].contains(&k.as_str())), "the worker sent more than a kind, a type and a level: {payload}");
+        assert!(notice["level"].is_i64(), "{payload}");
         assert_eq!(notice["type"], "Invoice", "{payload}");
     }
     let id = invoice.split_once('/').unwrap().1;
     assert!(!seen.lock().unwrap().contains(id), "the stream holds the invoice's id");
+    assert!(!seen.lock().unwrap().contains("level"), "the stream holds the invoice's level: {}", seen.lock().unwrap());
 }
 
 #[test]

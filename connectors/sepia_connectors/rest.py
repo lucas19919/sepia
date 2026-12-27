@@ -21,17 +21,17 @@ class RestError(OwnError):
 
 
 def check_base_url(url: str) -> str:
-    """A login only goes over TLS, except to this machine, where the test servers run."""
+    """A login only goes over TLS, except to this machine, where the test servers run, and there only with
+    SEPIA_ALLOW_LOCAL_SERVICES=1."""
     parts = urllib.parse.urlsplit(url)
     local = parts.hostname in ("localhost", "127.0.0.1")
     if parts.scheme != "https" and not (parts.scheme == "http" and local):
         raise RestError("the address has to use https")
-    # In production, a private address only once it's pinned for this source. This machine is as it was.
-    if not local:
-        try:
-            reach(parts.hostname or "", parts.port or 443, "the system")
-        except OwnError as e:
-            raise RestError(str(e)) from None
+    # In production, a private address only once it's pinned for this source.
+    try:
+        reach(parts.hostname or "", parts.port or (443 if parts.scheme == "https" else 80), "the system")
+    except OwnError as e:
+        raise RestError(str(e)) from None
     return f"{parts.scheme}://{parts.netloc}"
 
 

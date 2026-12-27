@@ -1,6 +1,6 @@
 """Whether Sepia in this container can answer, from its /api/health: exits 0 when it can and 1 when it can't.
 
-The compose file's healthcheck runs it, and run.sh waits on it before starting the outbox. It prints nothing on
+deploy/serve.sh waits on it before starting the outbox worker, and deploy/prod's healthcheck runs it. It prints nothing on
 success, and on failure only the status, which says nothing about the data either.
 """
 

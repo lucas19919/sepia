@@ -18,7 +18,7 @@ from dataclasses import dataclass
 from urllib.parse import parse_qs, unquote, urlsplit
 from xml.etree import ElementTree
 
-from ..base import TIME_NAME, OwnError, reach
+from ..base import METADATA_NAMES, TIME_NAME, OwnError, off_limits_ip, reach
 
 
 # What a file opened through Sepia may weigh, the same as the document engine reads.
@@ -85,8 +85,8 @@ def _off_limits(host: str) -> bool:
     try:
         ip = ipaddress.ip_address(host.strip("[]"))
     except ValueError:
-        return host.rstrip(".") in ("metadata.google.internal", "metadata", "instance-data", "instance-data.ec2.internal")
-    return ip.is_link_local or ip.is_unspecified or ip.is_multicast or str(ip) == "100.100.100.200"
+        return host.rstrip(".") in METADATA_NAMES
+    return off_limits_ip(ip)
 
 
 def _pinned_here(host: str, port: int) -> bool:

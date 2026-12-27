@@ -73,9 +73,13 @@ class Waits:
 
 
 class Fresh(unittest.TestCase):
-    """Each test starts with no access token held from another, as a new process would."""
+    """Each test starts with no access token held from another, as a new process would, and may reach the fakes on this
+    machine, as only a setting where Sepia runs allows."""
 
     def setUp(self):
+        allowed = mock.patch.dict(os.environ, SEPIA_ALLOW_LOCAL_SERVICES="1")
+        allowed.start()
+        self.addCleanup(allowed.stop)
         base._ACCESS.clear()
         base._ROTATED.clear()
         self.folder = Path(tempfile.mkdtemp())

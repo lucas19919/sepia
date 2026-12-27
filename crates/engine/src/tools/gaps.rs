@@ -359,6 +359,16 @@ impl<'a> Engine<'a> {
         let name = cleared.iter().find_map(|g| g.name.clone());
         let mut goal = headline(&first.kind, first.ty.as_deref(), name.as_deref());
         let times: i32 = list.iter().map(|g| g.times).sum();
+        // What documents say has no source to extend the model from, so it's a value Sepia holds itself.
+        if list.iter().all(|g| g.by_kind == "documents") {
+            goal.push_str("\n\nThe firm's documents say this, and the model has no place for it.");
+            for g in cleared.iter().take(REPORTS_SHOWN) {
+                goal.push_str(&format!(" {}", sentence(&g.what)));
+            }
+            goal.push_str("\n\nAdd a property for it that Sepia holds itself, with the unit and kind the documents use, and an action a person sets it with. Leave the sources and their bindings as they are.");
+            let level = cleared.iter().map(|g| g.need.level).max().unwrap_or(0);
+            return GapDraft { goal, level, ids: list.iter().map(|g| g.id).collect(), left_out: above.len() };
+        }
         goal.push_str(&format!(
             "\n\nAgents working with the model needed {} {}that it doesn't have, and said so {}.",
             kind_words(&first.kind),

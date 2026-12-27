@@ -189,19 +189,30 @@ def _safe(error: Exception) -> str:
     return f"{type(error).__name__}: {error}" if _ours(error) else type(error).__name__
 
 
+# The Postgres errors whose words are about the connection, the login, or the names in a query: which class each is by the
+# first two characters of its code. Any other can quote a value from the table it was reading.
+SAYS_NO_VALUE = ("08", "25", "28", "3D", "3F", "42", "53", "54", "57", "58")
+
+
 def _without_login(error: Exception, dsn: str) -> str:
-    """What a failed read can say. Our own errors hold no login. A library's error can quote any part of one, such as
-    the user and host of a refused connection, or a password it couldn't parse, so each part comes out, and if the login
-    can't be taken apart, only the kind of error is said."""
+    """What a failed read can say. Our own errors hold no login and no value. A library's error can quote either, such as
+    the text that wasn't a number, so only Postgres's are said, and only those that quote no value, without their detail.
+    They can still quote a part of the login, such as the user and host of a refused connection, or a password it couldn't
+    parse, so each part comes out, and if the login can't be taken apart, only the kind of error is said."""
     if _ours(error):
         return f"{type(error).__name__}: {error}"
     try:
+        import psycopg
         from psycopg.conninfo import conninfo_to_dict
 
+        code = error.sqlstate if isinstance(error, psycopg.Error) else None
+        told = code[:2] in SAYS_NO_VALUE if code else isinstance(error, (psycopg.OperationalError, psycopg.InterfaceError))
+        if not told:
+            return type(error).__name__
         parts = {str(value) for value in conninfo_to_dict(dsn).values() if value is not None and str(value)}
     except Exception:
         return type(error).__name__
-    text = str(error)
+    text = (error.diag.message_primary if code else None) or str(error)
     for part in sorted(parts | {dsn}, key=len, reverse=True):
         text = text.replace(part, "…")
     return f"{type(error).__name__}: {text}"
@@ -251,7 +262,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="sepia_connectors")
     parser.add_argument(
         "operation",
-        choices=["probe", "discover", "read_changes", "stream", "watch", "write", "provision", "verbs", "sample", "extract", "pages", "render", "check", "read"],
+        choices=["probe", "discover", "read_changes", "stream", "watch", "write", "provision", "verbs", "sample", "holds", "extract", "pages", "render", "check", "read"],
     )
     parser.add_argument("--connector")
     parser.add_argument("--dsn-env", help="the environment variable holding the login")
@@ -350,6 +361,15 @@ def main(argv: list[str] | None = None) -> int:
                 listed = json.loads(args.only) if args.only.startswith("[") else args.only.split(",")
                 only = {name.strip() for name in listed if name.strip()}
             result = {"ok": True, "entities": connector.sample(args.out_dir, args.limit, only)}
+        elif args.operation == "holds":
+            # On stdin, because these are values from a source, and a command line can be read by others.
+            found = []
+            for ask in json.load(sys.stdin):
+                try:
+                    found.append(connector.holds(ask["schema"], ask["name"], ask["column"], [str(v) for v in ask["values"]]))
+                except Exception:  # A column that can't be looked up says nothing, and the others still do.
+                    found.append(None)
+            result = {"ok": True, "found": found}
         else:
             schema, name = args.entity.split(".", 1)
             cursor = args.cursor

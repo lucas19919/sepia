@@ -59,6 +59,7 @@ import io
 import json
 import os
 import re
+import tempfile
 from dataclasses import dataclass, field
 from datetime import date, datetime, timezone
 from pathlib import Path, PurePosixPath, PureWindowsPath
@@ -83,6 +84,8 @@ MOST_FILES = 200
 FIRST_SHEET = re.compile(r"(sheet|tabelle|tabellenblatt|feuil|feuille|hoja|foglio|blad|planilha|folha|arkusz|ark|list) ?1", re.IGNORECASE)
 # The column that says when a row's file last changed, which a binding reads by what changed tracks.
 CHANGED = "_file_modified"
+# A sample of a table made of more files than this reads this many of them.
+SAMPLED_FILES = 20
 EXTRA = [("_file", pa.string()), (CHANGED, TIME)]
 # How many rows a column's type is found from.
 INFER_ROWS = 10_000
@@ -188,6 +191,14 @@ class InStore:
         return str(listed.get("etag") or f"{listed.get('modified')} {listed.get('size')}")
 
 
+def _spread(rows: pa.Table, most: int) -> pa.Table:
+    """Up to this many rows, from all over a table rather than its start, with its first and its last."""
+    held = rows.num_rows
+    if held <= most:
+        return rows
+    return rows.take(pa.array([n * (held - 1) // max(1, most - 1) for n in range(most)], pa.int64()))
+
+
 def stem_of(item) -> str:
     name = PurePosixPath(item.path).name
     return name[: -len(item.suffix)] if item.suffix else name
@@ -281,6 +292,8 @@ class Files(Connector):
             raise FileError("the profile's `files` section has to be a mapping, with `tables`")
         self._types: dict[tuple[str, str], dict[str, pa.DataType]] = {}
         self._totals: dict[tuple[str, str], int | None] = {}
+        # The last table a lookup read whole, since one is often asked about several columns.
+        self._whole: dict[tuple[str, str], pa.Table] = {}
         # Tables whose files wouldn't read, with why, so one broken file doesn't hide the rest of the folder.
         self._broken: dict[tuple[str, str], str] = {}
         # Whether a read by what changed read every file of its table.
@@ -710,6 +723,24 @@ class Files(Connector):
     def total(self, entity: Entity, rows: int) -> int | None:
         return self._totals.get((entity.schema, entity.name), super().total(entity, rows))
 
+    def holds(self, schema: str, name: str, column: str, values: list[str]) -> list[str] | None:
+        # A file has no index to look in, so its table is read once and kept for its other columns.
+        if (schema, name) not in self._whole:
+            limit, self.limit = self.limit, None
+            try:
+                with tempfile.TemporaryDirectory() as folder:
+                    out = Path(folder) / "whole.parquet"
+                    self.read(schema, name, out)
+                    self._whole = {(schema, name): pq.read_table(out)}
+            finally:
+                self.limit = limit
+        table = self._whole[(schema, name)]
+        if column not in table.column_names:
+            return None
+        held = table.column(column)
+        found = set(pc.cast(pc.unique(held), pa.string()).to_pylist())
+        return [v for v in values if v in found]
+
     # Reading by what changed
 
     def read_changes(self, schema: str, name: str, out: Path, track: str, cursor: str | None) -> Changes:
@@ -754,23 +785,27 @@ class Files(Connector):
         schema = pa.schema([pa.field(n, t) for n, t in types.items()] + [pa.field(n, t) for n, t in EXTRA])
         out.parent.mkdir(parents=True, exist_ok=True)
         rows = 0
-        total: int | None = 0
+        total = 0
         with pq.ParquetWriter(out, schema, compression="zstd") as writer:
-            for item in self._changed(table):
-                if self.limit is not None and rows >= self.limit:
-                    total = None
-                    break
+            items = self._changed(table)
+            if self.limit is not None and len(items) > SAMPLED_FILES:
+                # Files from all over the list, which is by name and so often by date.
+                chosen = [items[n * (len(items) - 1) // (SAMPLED_FILES - 1)] for n in range(SAMPLED_FILES)]
+            else:
+                chosen = items
+            for item in chosen:
                 read, places = self._load(table, item)
                 fitted = self._fit(table, item, read, types, places)
-                total = None if total is None else total + fitted.num_rows
+                total += fitted.num_rows
                 if self.limit is not None:
-                    fitted = fitted.slice(0, self.limit - rows)
+                    fitted = _spread(fitted, max(1, self.limit // len(chosen)))
                 modified = item.modified()
                 fitted = fitted.append_column(pa.field("_file", pa.string()), pa.array([item.path] * fitted.num_rows, pa.string()))
                 fitted = fitted.append_column(pa.field(CHANGED, TIME), pa.array([modified] * fitted.num_rows, TIME))
                 writer.write_table(fitted.select(schema.names).cast(schema))
                 rows += fitted.num_rows
-        self._totals[(table.schema, table.name)] = total
+        # With more files than a sample reads, about as many rows in each as in those it read.
+        self._totals[(table.schema, table.name)] = total if len(chosen) == len(items) else max(rows + 1, total * len(items) // len(chosen))
         return rows
 
     def _fit(self, table: Table, item, read: pa.Table, types: dict[str, pa.DataType], places: list[int] | None) -> pa.Table:

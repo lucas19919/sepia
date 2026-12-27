@@ -83,8 +83,7 @@ struct Rounds {
     passages_due: Option<Instant>,
     /// The store's version last looked for in the folder and not found there, and when.
     tried: Option<(String, Instant)>,
-    /// The store's version the log last said nothing was sent for, so it says so once rather than every round, such
-    /// as for a new install that hasn't been synced yet.
+    /// The store's version the log last said nothing was sent for, so it says so once rather than every round.
     said: Option<Option<String>>,
 }
 
@@ -177,7 +176,8 @@ fn serve(client: &mut Client, args: &Args, compiled: &Compiled, connectors: &Con
             if args.once {
                 return Err(problem("model_mismatch", message, "Sync with this model, or run this with the model the store has."));
             }
-            if rounds.said.as_ref() != Some(&version) {
+            // A new install has nothing loaded yet, so there's nothing to say.
+            if version.is_some() && rounds.said.as_ref() != Some(&version) {
                 eprintln!("sepia: {message}");
                 rounds.said = Some(version);
             }
@@ -379,11 +379,15 @@ fn send(client: &mut Client, acting: &Acting<'_>, connectors: &Connectors, id: i
     Ok(state)
 }
 
-/// Tells the screens open on Sepia that a run and its record changed, once this commits. Only the kind of change
-/// and the run's type go, and the engine passes them only to whoever may read that type.
+/// Tells the screens open on Sepia that a run and its record changed, once this commits. Only the kind of change, the
+/// run's type and its record's level go, and the engine passes them only to whoever may read that record.
 fn tell(txn: &mut postgres::Transaction<'_>, run: &Run) -> Result<(), Problem> {
+    let level: Option<i32> = match &run.object_id {
+        Some(id) => txn.query_opt(&format!("SELECT _level FROM {} WHERE _id = $1", sepia_schema::table(&run.ty)), &[id])?.map(|row| row.get(0)),
+        None => None,
+    };
     for kind in ["runs", "records", "decisions"] {
-        sepia_schema::events::notify(txn, kind, Some(&run.ty))?;
+        sepia_schema::events::notify_at(txn, kind, Some(&run.ty), level)?;
     }
     Ok(())
 }

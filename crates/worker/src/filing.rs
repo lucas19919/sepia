@@ -194,7 +194,10 @@ pub fn render_cli(args: Vec<String>) -> Option<Value> {
     if std::io::stdin().read_to_end(&mut request).is_err() {
         return Some(json!({ "ok": false, "errors": [{ "message": "The document's request couldn't be read.", "fix": "Give it as JSON on stdin." }] }));
     }
-    let child = Command::new(program)
+    // A template and what fills it come from outside, so what renders them is given nothing of Sepia's.
+    let mut command = Command::new(program);
+    crate::source::without_secrets(&mut command, None);
+    let child = command
         .args(prefix)
         .args(["-m", "sepia_connectors", "render", "--out"])
         .arg(&out)

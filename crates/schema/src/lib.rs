@@ -453,8 +453,13 @@ pub const MIGRATIONS: &[Migration] = &[
     },
     Migration {
         number: 73,
+        name: "facts",
+        sql: include_str!("../migrations/0073_facts.sql"),
+    },
+    Migration {
+        number: 74,
         name: "app_files",
-        sql: include_str!("../migrations/0073_app_files.sql"),
+        sql: include_str!("../migrations/0074_app_files.sql"),
     },
 ];
 

@@ -69,7 +69,7 @@ from email.utils import format_datetime, getaddresses, parseaddr
 from datetime import date, datetime, timezone
 from pathlib import Path
 
-from .base import Connector, Entity
+from .base import METADATA_NAMES, Connector, Entity, off_limits_ip
 # What every mail connector shares for reading and making a message. MailError is the mail connectors' own error.
 from .mail_mime import ADDRESS, MOST_COPIES, MailError, _address, attachments_of, read_message
 
@@ -78,7 +78,6 @@ TIMEOUT = 30
 ATTEMPTS = 3
 LOCAL = ("localhost", "127.0.0.1", "::1")
 # The names clouds give the service that answers with the machine's own keys, which is never a mail server.
-METADATA_NAMES = ("metadata.google.internal", "metadata", "instance-data", "instance-data.ec2.internal", "metadata.tencentyun.com")
 PLACE = re.compile(r"\{(\w+)\}")
 # How many messages one read of the inbox takes. The rest wait for the next.
 MOST_READ = 50
@@ -160,12 +159,6 @@ def _number(data) -> int | None:
     return None
 
 
-def _off_limits_ip(ip) -> bool:
-    if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped:
-        ip = ip.ipv4_mapped
-    return ip.is_link_local or ip.is_unspecified or ip.is_multicast or str(ip) in ("255.255.255.255", "100.100.100.200", "fd00:ec2::254")
-
-
 def off_limits(host: str, port: int | None = None) -> bool:
     """Whether a mail server's host is a cloud's metadata service, which answers with the machine's own keys, so the
     login is never sent there: by its name, its address, or what its name resolves to now. A name that can't be looked
@@ -180,7 +173,7 @@ def off_limits(host: str, port: int | None = None) -> bool:
             found = [ipaddress.ip_address(str(info[4][0]).split("%")[0]) for info in socket.getaddrinfo(name, port or 0, proto=socket.IPPROTO_TCP)]
         except (OSError, ValueError, UnicodeError):
             return False
-    return any(_off_limits_ip(ip) for ip in found)
+    return any(off_limits_ip(ip) for ip in found)
 
 
 class Mail(Connector):

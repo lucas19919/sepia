@@ -68,6 +68,7 @@ const DATA: &str = r#"
 INSERT INTO sepia.model_versions (version, language, model) VALUES ('{version}', '0.1', '{}');
 INSERT INTO sepia.syncs (version) VALUES ('{version}');
 INSERT INTO objects."Ticket" (_id, _level, _first_sync, _last_change, number) VALUES ('T1', 1, 1, 1, 'TK-1');
+INSERT INTO objects."Ticket" (_id, _level, _first_sync, _last_change, number) VALUES ('T2', 2, 1, 1, 'TK-2');
 INSERT INTO objects."Payroll" (_id, _level, _first_sync, _last_change, number) VALUES ('P1', 2, 1, 1, 'PAY-7781');
 "#;
 
@@ -265,6 +266,37 @@ fn guard_a_notice_about_a_type_someone_cant_read_never_reaches_them_and_none_hol
     // Opening a stream is on the audit log, as whoever opened it.
     let opened = w.audit("events");
     assert!(opened.contains(&("lena".to_string(), "ok".to_string())) && opened.contains(&("fred".to_string(), "ok".to_string())), "{opened:?}");
+}
+
+#[test]
+fn guard_a_change_to_a_raised_record_is_told_only_to_who_may_read_that_record() {
+    let w = Served::start();
+    let lena = w.person("lena", "internal", &[]);
+    let fred = w.person("fred", "confidential", &["finance"]);
+    let (low, high) = (Stream::open(w.port, &lena), Stream::open(w.port, &fred));
+    assert_eq!((low.status(), high.status()), (200, 200));
+    assert!(low.wait_for(": open", Duration::from_secs(10)) && high.wait_for(": open", Duration::from_secs(10)));
+    std::thread::sleep(Duration::from_secs(2));
+
+    // Lena reads tickets, and T2 is one raised above her. Fred changes it and writes in its notes, and the worker
+    // sends one about it at its level.
+    let ran = w.call(&fred, "run_action", json!({ "object": "Ticket/T2", "action": "note_it", "reason": "Checked it.", "key": "raised-note", "params": { "note": SECRET } }));
+    assert!(ran.get("error").is_none(), "{ran}");
+    let noted = w.call(&fred, "comment", json!({ "object": "Ticket/T2", "text": SECRET }));
+    assert!(noted.get("error").is_none(), "{noted}");
+    let mut worker = w.client();
+    sepia_schema::events::notify_at(&mut worker, "decisions", Some("Ticket"), Some(2)).unwrap();
+    // One everyone gets comes last, so anything sent before it has come too.
+    sepia_schema::events::notify(&mut worker, "apps", None).unwrap();
+    assert!(low.wait_for(r#"{"kind":"apps"}"#, Duration::from_secs(10)) && high.wait_for(r#"{"kind":"apps"}"#, Duration::from_secs(10)));
+
+    let (to_low, to_high) = (low.notices(), high.notices());
+    only_kind_and_type(&to_low);
+    only_kind_and_type(&to_high);
+    for kind in ["records", "runs", "notes", "decisions"] {
+        assert!(to_high.contains(&json!({ "kind": kind, "type": "Ticket" })), "no {kind} notice for fred: {to_high:?}");
+    }
+    assert!(!low.text().contains("Ticket"), "lena was told a ticket above them changed: {}", low.text());
 }
 
 #[test]

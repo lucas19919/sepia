@@ -189,8 +189,37 @@ impl Names {
                 names.add(s.number, &ty, row.get::<_, &str>(0), &property, row.get::<_, &str>(1));
             }
         }
+        for s in seeking.iter().filter(|s| !s.number) {
+            let ty: Rc<str> = s.ty.as_str().into();
+            let property: Rc<str> = s.property.as_str().into();
+            // What a person says it's also called, and what a record merged into it was called.
+            let rows = client.query(
+                &format!(
+                    "SELECT r._id, x.name, x.said FROM (
+                         SELECT a.object_id AS id, a.name, true AS said FROM sepia.aliases a WHERE a.object_type = $1
+                         UNION SELECT f.into_id, f.record ->> $2, false FROM sepia.folds f WHERE f.object_type = $1 AND f.undone_at IS NULL AND f.record ->> $2 IS NOT NULL) x
+                     LEFT JOIN sepia.merges g ON g.object_type = $1 AND g.from_id = x.id JOIN {} r ON r._id = COALESCE(g.into_id, x.id) WHERE NOT r._source_missing",
+                    table(&s.ty)
+                ),
+                &[&s.ty, &s.property],
+            )?;
+            for row in &rows {
+                names.add_other(&ty, row.get::<_, &str>(0), &property, row.get::<_, &str>(1), row.get(2));
+            }
+        }
         names.leave_out_shared();
         Ok(names)
+    }
+
+    /// Another name of a record. One a person gave counts even when it's one word, since they said it means this one.
+    fn add_other(&mut self, ty: &Rc<str>, id: &str, property: &Rc<str>, value: &str, said: bool) {
+        self.add(false, ty, id, property, value);
+        if said && as_names(value).is_empty() {
+            let words: Vec<String> = words_of(value).into_iter().map(|w| w.plain).collect();
+            if let Some(first) = words.first().cloned() {
+                self.names.entry(first).or_default().push((words, Named { ty: ty.clone(), id: id.into(), property: property.clone(), parts: None }));
+            }
+        }
     }
 
     fn add(&mut self, number: bool, ty: &Rc<str>, id: &str, property: &Rc<str>, value: &str) {

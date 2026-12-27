@@ -22,7 +22,7 @@ export type OutsideLink = {
   // document, and what someone typed is marked as theirs, so each is read through `said`.
   signer_name?: unknown;
   address: unknown;
-  state: "sending" | "not_sent" | "waiting" | "confirmed" | "signed" | "revoked" | "expired" | "locked";
+  state: "sending" | "not_sent" | "waiting" | "confirmed" | "signed" | "revoked" | "expired" | "locked" | "stopped";
   made_by: string;
   made_at: string;
   sent_at?: string | null;
@@ -86,6 +86,8 @@ function stateLabel(state: OutsideLink["state"]): string {
       return t("Revoked");
     case "expired":
       return t("Expired");
+    case "stopped":
+      return t("Stopped");
     case "locked":
       return t("Locked");
   }
@@ -232,7 +234,7 @@ export function OutsideLinks({ outside, onChanged }: { outside: RecordOutside; o
               </div>
               <div className="row-sub">{linkLine(l)}</div>
             </div>
-            {["sending", "waiting", "confirmed", "locked", "not_sent"].includes(l.state) ? (
+            {["sending", "waiting", "confirmed", "locked", "not_sent", "stopped"].includes(l.state) ? (
               <Button size="s" variant="ghost" onClick={() => setRevoking(l)} data-revoke>
                 {t("Revoke")}
               </Button>
@@ -252,6 +254,8 @@ function linkLine(l: OutsideLink): string {
     parts.push(t("revoked {when} by {who}", { when: formatStamp(l.revoked_at), who: l.revoked_by ?? "" }) + (said(l.revoked_why) ? `: ${said(l.revoked_why)}` : ""));
   } else if (l.state === "signed" && l.signed_at) {
     parts.push(t("signed {when}", { when: formatStamp(l.signed_at) }));
+  } else if (l.state === "stopped") {
+    parts.push(t("{who} may no longer send it", { who: l.made_by }));
   } else {
     parts.push(t("expires {when}", { when: formatStamp(l.expires_at) }));
     parts.push(l.opens === 0 ? t("not opened yet") : l.opens === 1 ? t("opened once") : t("opened {n} times", { n: l.opens }));
@@ -367,6 +371,8 @@ export type RequestForm = {
   action: string;
   fields: { param: string; label: string }[];
   on: boolean;
+  /** Whoever turned it on may no longer run its action, so it's off until someone who may turns it on again. */
+  stopped?: boolean;
   requests_this_month: number;
   address?: string;
   turned_on_by?: string;
@@ -413,7 +419,11 @@ export function RequestForms({ app }: { app: string }) {
               </div>
               <div className="row-sub">
                 {t("Fields from {action}: {fields}", { action: f.action, fields: f.fields.map((x) => x.label).join(", ") })} ·{" "}
-                {f.requests_this_month === 1 ? t("1 request this month") : t("{n} requests this month", { n: f.requests_this_month })}
+                {f.stopped
+                  ? t("Stopped: {who} may no longer run it", { who: f.turned_on_by ?? "" })
+                  : f.requests_this_month === 1
+                    ? t("1 request this month")
+                    : t("{n} requests this month", { n: f.requests_this_month })}
               </div>
             </div>
             {f.on && f.address ? (

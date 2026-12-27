@@ -24,8 +24,8 @@ On a machine with only Docker, from the repository's root:
 docker compose up
 ```
 
-`compose.yaml` downloads the latest release's image, which has the engine, the worker, the app, the connectors and the
-app packs (`deploy/Dockerfile`), for Intel, AMD and ARM machines. If there's none to download, it's built from the
+`compose.yaml` downloads the latest release's image, which has the engine, the worker, the app, the connectors, the app
+packs and the models for search and scans (`deploy/Dockerfile`), for Intel, AMD and ARM machines. If there's none to download, it's built from the
 checkout. It starts beside a store on http://localhost:8080, as an empty workspace. Sepia's log prints a one-time code, such as
 `ABCD-EFGH-JKLM-NPQR`, and `docker compose logs sepia` shows it again.
 
@@ -34,8 +34,8 @@ once, for an hour, and a new one is printed when it ends. After five wrong codes
 admin, no code works.
 
 The setup then goes through the firm's name and language, AI models, where the data lives, sign-ins and apps. All of it
-can wait, and is in Settings and Build afterwards. No model is needed to start: the copilot and the agents wait until
-one is added.
+can wait, and is in Settings and Build afterwards. Sepia starts without an AI model, but drafting a model of your
+systems, the copilot and the agents wait until one is added.
 
 ### What can be set
 
@@ -49,7 +49,11 @@ Set these before `docker compose up`:
 | `SEPIA_STORE_PASSWORD`, `SEPIA_SAMPLE_PASSWORD` | The store's and the sample's passwords, only before the first start |
 | `SEPIA_IMAGE` | The image to run, the latest release's unless it's set. `ghcr.io/lucas19919/sepia:0.1.0-quickstart` stays on one version |
 | `SEPIA_KEY_GOOGLE_CLIENT_ID` and the like | Sepia's app at Google, Microsoft or Salesforce, for [signing in with them](#signing-in-with-google-microsoft-or-salesforce) |
+| `SEPIA_BACKGROUND` | `off` runs only the server: nothing approved is sent to another system, and no agent starts by itself. The showcases set it, since their data is made up as they start |
 | `SEPIA_BUILD_JOBS` | How many jobs the image's build runs at once. Unset means one per core, and each takes about 1.5 GB |
+
+`unseen` sends its reminders to a mailbox of its own inside the container, so nothing leaves the machine. To send them for
+real, set `SEPIA_SOURCE_MAIL_DSN` to a mail server's address.
 
 An install keeps what it started with. `docker compose down -v` forgets everything, to start again.
 
@@ -61,14 +65,15 @@ that made them and not the proxy.
 
 ### What this setup leaves out
 
-No outbox worker runs, so an approved call to another system waits in the outbox, and internal agents don't start by
-themselves. The image has none of the programs the Backups app runs, such as `pg_dump`, `age` and `restic`.
-`deploy/prod` has all of these.
+The image has none of the programs the Backups app runs, such as `pg_dump`, `age` and `restic`. `deploy/prod` has them.
 
 ### Upgrading it
 
 `docker compose pull`, then `docker compose up`, moves to the latest release and keeps your data. Update the checkout to
 match with `git pull`.
+
+Version 0.1.0 never sent what was approved here, because it started no outbox worker. A newer version sends it when it first
+starts, unless it no longer applies, such as a reminder for an invoice that has since been paid.
 
 ### Building the image
 
@@ -77,20 +82,20 @@ one 8. It fetches crates from crates.io, the app's npm packages, the connectors'
 build without fetching crates, run `sh deploy/crates/vendor.sh` first, where cargo is installed. It copies them from the
 machine's cargo cache and downloads nothing, so it fails if the cache lacks one, which a `cargo build` then fetches.
 
-### Search by meaning
+### The models in the images
 
-Search goes by exact values and words until the local models are there: one that finds passages by meaning, and one that
-puts the best of them first. A third reads [scans](#scans). This fetches all three from Hugging Face into `data/models`,
-about 300 MB, checks each file against its known hash, and puts them in the `data` volume:
+Both images have three small models, about 300 MB, and download nothing while they run. One finds passages by meaning, one
+puts the best of them first, and one reads [scans](#scans). [deploy/MODELS.md](../deploy/MODELS.md) says where each is from.
+
+Another model goes in the `data` volume, which comes before the image's own. This fetches one Sepia knows, and checks it
+against its known hash:
 
 ```bash
-py -3 deploy/get_model.py
+py -3 deploy/get_model.py bge-reranker-v2-m3
 docker compose cp data/models sepia:/sepia/data/
 ```
 
-Both images look for them in `/sepia/data/models`, and never download anything for them while they run. Once it has used
-the search model, the outbox worker holds about 450 MB of memory. Without the second, search keeps its own order, and
-without the third, nothing in a scan is found.
+Each model is loaded when it's first needed, which takes about a second, and let go after five minutes without use.
 
 ### The showcases and the shakedown
 
@@ -134,7 +139,7 @@ name Sepia is reached at; `SEPIA_STORE_PASSWORD`, letters and digits only (`open
   quarter and three quarters of the memory the server has.
 - **Sepia** is the engine, the worker, the connectors, the app and the app packs, without the samples
   (`deploy/prod/Dockerfile`). It runs as its own user on a read-only filesystem, with `/sepia/data` and its `model` and
-  `blobs` folders on volumes. `deploy/prod/run.sh` runs the engine with its agents, and the outbox worker beside it.
+  `blobs` folders on volumes. `deploy/serve.sh` runs the engine with its agents, and the outbox worker beside it.
 - **Garage**, file storage, waits idle until it's turned on.
 - **SQL Server's driver** isn't built in. The `mssql` connector needs Microsoft's ODBC Driver 18 or 17.
   `SEPIA_SQLSERVER_ODBC=1` in `.env` (the build argument `SQLSERVER_ODBC=1`) adds driver 18, **which accepts Microsoft's
@@ -810,12 +815,22 @@ The model says what's personal: a property with `personal: true`. Only a person 
 level and every compartment, can erase it. **It takes two of them,** since the one who asked can never approve it.
 
 Erase personal data, on the record's dossier, first shows everything it touches, up to six steps away, with what's kept
-by law and records a source fills, which Sepia leaves as they are **for the firm to erase in that system**. Once
-approved, the personal values are blanked on each record, in its history and in the runs on it, notes, unfrozen
-attachments and search entries go, and a certificate goes on the audit log, never with a value.
+by law and records a source still fills, whose values Sepia leaves as they are **for the firm to erase in that system**.
+Once the source has dropped one, erase it here too. Once approved:
+
+- **Their values** are blanked on each record, in its history, and in what was kept of a record merged into it.
+- **What's about them goes too:** their email, notes, unfrozen attachments and search entries, conversations with Ask and
+  agents that read their records, and the words in runs, signals, tasks, questions, links sent to them and quarantine. A
+  run that still waits for approval is withdrawn.
+- **Anywhere else somebody wrote their name or address,** it's replaced with "Erased", and the rest of the text stays. A
+  name another record has too isn't, since it may be somebody else's.
+- **A certificate** goes on the audit log, never with a value.
 
 A record frozen by a finalized document stays as it is until 31 December of the eighth year after it was finalized (§
-147 AO). Then Sepia puts its erasure in Decisions. An erasure doesn't change backups made before it.
+147 AO). Then Sepia puts its erasure in Decisions.
+
+**What's left for you:** the mailbox itself, copies filed to a file store, other files that name them, which the preview
+lists, the rows syncs read into `data/raw`, and backups made before. The audit log keeps what was asked of it.
 
 ## Search
 
@@ -827,6 +842,10 @@ A document is cut into passages of up to 900 characters, each within one section
 together with the name of its document and section. So a question about one of ten alike contracts finds the right one.
 The worker also looks through each document for the records it names, by number, email address or name, and shows it
 beside them in Explore. After an update it goes through the documents already there, 200 at a time.
+
+It then compares what a document says with what the record holds. If a contract says 21 days and billing says 30, that's in
+Decisions, with the page beside it, for someone who may read both. Labels and plain sentences are read on this machine. For
+the rest, set a model for documents in Build → Studio.
 
 A document kept by an earlier version is searched the same way, but stays cut as it was until its file is read again.
 
@@ -945,7 +964,7 @@ test fails with Playwright's "msedge is not found". `E2E_PORT` moves the samples
   stand-in for age that doesn't encrypt. The image with SQL Server's driver hasn't been built.
 - **E-invoices:** Factur-X XML is checked in Sepia's own code, not with the official XSD and Schematron, and the
   PDF/A-3b isn't checked by veraPDF. A DATEV export hasn't been imported into DATEV.
-- **Profiles** read the first 20,000 rows of each table, not a random 20,000, and have been tried on 160 tables. An ERP
+- **Profiles** read about 20,000 rows of each table, from all over a larger one, and have been tried on 600 tables. An ERP
   with thousands needs a narrower profile.
 - **Changing a column's type** in the model stops the sync with an error.
 - **Invariants** that follow links or use money aren't checked on source rows. Each sync lists them under
@@ -963,8 +982,8 @@ test fails with Playwright's "msedge is not found". `E2E_PORT` moves the samples
   embedded board can be framed by any site.
 - **SCIM** has no bulk operations, sorting, ETags, `/Schemas` or `/ResourceTypes`, and a filter is one attribute with
   `eq`. Accounts aren't made on a first sign-in with a provider.
-- **An erasure** leaves email kept as threads, the reasons people gave for runs and decisions, signals' messages, agents'
-  conversations with models, rows in quarantine, and copies filed to a file store.
+- **An erasure** finds a person's name in other people's text only as it's written on their records, not a first name alone
+  or a misspelling. It leaves the audit log, files in `data/raw`, and copies filed to a file store.
 - **Rolling back:** only the latest version of the model rolls back, to the one before it.
 
 [The engine's README](../crates/engine/README.md#whats-not-built-yet) lists what the engine itself doesn't do yet.

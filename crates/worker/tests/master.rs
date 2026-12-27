@@ -55,13 +55,13 @@ fn answers(world: &World, level: &str, reviewed: bool, agreeing: &[String]) -> V
     if !agreeing.is_empty() {
         run.args(["--agreeing", &agreeing.join(",")]);
     }
-    let output = run.env("SEPIA_SOURCE_BILLING_DSN", &world.billing).env("SEPIA_SOURCE_CRM_DSN", &world.crm).output().unwrap();
+    let output = run.env("SEPIA_SOURCE_BILLING_DSN", &world.billing).env("SEPIA_SOURCE_CRM_DSN", &world.crm).env("SEPIA_ALLOW_LOCAL_SERVICES", "1").output().unwrap();
     assert!(output.status.success(), "answers.py: {}", String::from_utf8_lossy(&output.stderr));
     serde_json::from_slice(&output.stdout).unwrap()
 }
 
 fn outbox(world: &World) -> Value {
-    run_worker("outbox", &repo().join("samples/crm"), &world.store, &["--once"], &[("SEPIA_SOURCE_BILLING_DSN", &world.billing), ("SEPIA_SOURCE_CRM_DSN", &world.crm)])["outbox"].clone()
+    run_worker("outbox", &repo().join("samples/crm"), &world.store, &["--once"], &[("SEPIA_SOURCE_BILLING_DSN", &world.billing), ("SEPIA_SOURCE_CRM_DSN", &world.crm), ("SEPIA_ALLOW_LOCAL_SERVICES", "1")])["outbox"].clone()
 }
 
 fn number(value: &Value) -> Option<f64> {

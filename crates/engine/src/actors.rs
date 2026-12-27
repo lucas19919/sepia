@@ -197,8 +197,9 @@ pub fn set_password(client: &mut Client, id: &str, password: &str) -> Result<(),
 
 /// Signs a person in, and returns what their browser keeps in its cookie. A wrong name and a wrong password look
 /// the same, and take as long, so trying names says nothing about which exist. `source` is the address the try came
-/// from: too many wrong passwords hold back that address, not the name (see `MOST_FAILURES`).
+/// from: too many wrong passwords hold back that address, or its /64 for IPv6, not the name (see `MOST_FAILURES`).
 pub fn sign_in(client: &mut Client, name: &str, password: &str, source: &str) -> Result<String, Box<dyn Error>> {
+    let source = crate::public::neighbourhood(source);
     let refused = || Refused { code: "no_match", message: "That name and password don't match an account that can sign in.".to_string() };
     let recent = client.query_one(
         &format!(

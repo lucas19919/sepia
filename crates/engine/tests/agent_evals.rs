@@ -314,6 +314,9 @@ fn a_reader_cleared_for_less_sees_only_the_cases_they_may_read() {
     assert!(!text.contains("I3") && !text.contains("I-3") && !text.contains("70000"), "a confidential case shows: {clerk}");
     assert_eq!(clerk["sets"][0]["cases"], 2, "{clerk}");
     assert_eq!(clerk["sets"][0]["only_what_you_may_read"], true);
+    // Its name is Rosa's words, and she may read more than they may.
+    assert_eq!(clerk["sets"][0]["name"], json!({ "withheld": true }), "{clerk}");
+    assert!(!text.contains("Reminders"), "{clerk}");
     assert_eq!(clerk["latest"]["total"], 2, "{clerk}");
     assert_eq!(clerk["latest"]["matched"], 2);
     assert_eq!(clerk["cases"].as_array().unwrap().len(), 2);

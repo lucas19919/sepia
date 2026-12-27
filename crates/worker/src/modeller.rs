@@ -46,7 +46,7 @@ Use read_language to read the spec, and `example` for a complete worked example.
 fn tools() -> Vec<Value> {
     let tool = |name: &str, description: &str, parameters: Value| json!({ "type": "function", "function": { "name": name, "description": description, "parameters": parameters } });
     vec![
-        tool("list_tables", "Lists the tables the profiler found: how many rows each has, and its first columns. It lists 60 at a time. Give `filter` to narrow it by name, and `offset` for the next page.", json!({ "type": "object", "properties": { "filter": { "type": "string" }, "offset": { "type": "integer" } } })),
+        tool("list_tables", "Lists the tables the profiler found: how many rows each has, how many others link to it, and its first columns. The most linked to come first, tables with the same columns as a fuller one are only named beside it, and empty ones are left out. It lists 60 at a time. Give `filter` for every table whose name holds it, and `offset` for the next page.", json!({ "type": "object", "properties": { "filter": { "type": "string" }, "offset": { "type": "integer" } } })),
         tool("describe_table", "Everything the profiler found about one table: its keys, and for each column its type, how full it is, how many different values it has, the shapes of its values, what it looks like it links to, and whether it looks sensitive.", json!({ "type": "object", "properties": { "table": { "type": "string", "description": "As list_tables names it." } }, "required": ["table"] })),
         tool("find_columns", "Finds columns by name, anywhere in the source.", json!({ "type": "object", "properties": { "name": { "type": "string" } }, "required": ["name"] })),
         tool("compare_code", "For a column holding codes, says how many rows have each code, and how many of those have a match in another table. Give `table` and `column`, `own_column` in that table, and the `other_table` and `other_column` it matches.", json!({ "type": "object", "properties": { "table": { "type": "string" }, "column": { "type": "string" }, "own_column": { "type": "string" }, "other_table": { "type": "string" }, "other_column": { "type": "string" } }, "required": ["table", "column", "own_column", "other_table", "other_column"] })),
@@ -98,11 +98,7 @@ fn run_tool(client: &mut Client, job: &mut Onboarding, name: &str, args: &Value,
     let tables = job.profile["tables"].as_array().cloned().unwrap_or_default();
     Some(match name {
         "list_tables" => {
-            let filter = args["filter"].as_str().unwrap_or_default().to_lowercase();
-            let offset = args["offset"].as_u64().unwrap_or(0) as usize;
-            let matching: Vec<&Value> = tables.iter().filter(|t| t["table"].as_str().unwrap_or_default().to_lowercase().contains(&filter)).collect();
-            let shown: Vec<Value> = matching.iter().skip(offset).take(MOST_LISTED).map(|t| profile::in_brief(t)).collect();
-            json!({ "total": matching.len(), "tables": shown, "more": matching.len() > offset + MOST_LISTED })
+            profile::list(&tables, args["filter"].as_str().unwrap_or_default(), args["offset"].as_u64().unwrap_or(0) as usize, MOST_LISTED)
         }
         "describe_table" => {
             let wanted = args["table"].as_str().unwrap_or_default();

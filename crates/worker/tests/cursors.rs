@@ -114,7 +114,7 @@ impl World {
     fn sync(&self) -> (Value, String) {
         let mut command = Command::new(env!("CARGO_BIN_EXE_sepia-worker"));
         command.current_dir(repo()).arg("sync").arg(self.root.join("model")).args(["--store", &self.store, "--python", &python()]).arg("--raw").arg(self.root.join("raw"));
-        command.env_remove("SEPIA_SOURCE_CZ_BILLING_DSN").env_remove("SEPIA_SOURCE_CZ_CRM_DSN").env_remove(sealed::KEY_ENV).env_remove(sealed::KEY_FILE_ENV);
+        command.env_remove("SEPIA_SOURCE_CZ_BILLING_DSN").env_remove("SEPIA_SOURCE_CZ_CRM_DSN").env_remove(sealed::KEY_ENV).env_remove(sealed::KEY_FILE_ENV).env("SEPIA_ALLOW_LOCAL_SERVICES", "1");
         for (k, v) in &self.env {
             command.env(k, v);
         }
