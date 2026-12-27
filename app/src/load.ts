@@ -77,16 +77,41 @@ export function prefetch(...loads: (Read<unknown> | (() => Promise<unknown>))[])
   }
 }
 
+/** Whose turn it is to read. An update that arrives during a read waits for its answer and then asks for one more, since
+ * updates that come faster than answers, as a long import's do, would otherwise drop every answer before it shows. */
+export function turns() {
+  let reading = false;
+  let waiting = false;
+  return {
+    began() {
+      reading = true;
+      waiting = false;
+    },
+    /** Whether an update may read at once. When it may not, it's kept for `ended`. */
+    arrived(): boolean {
+      waiting = reading;
+      return !reading;
+    },
+    /** Whether an update arrived meanwhile, so it's read once more. */
+    ended(): boolean {
+      const again = waiting;
+      reading = waiting = false;
+      return again;
+    },
+  };
+}
+
 /** Runs `load` whenever `keys` change, and keeps only the newest answer. A sign-in that's ended goes to `onSignedOut`.
  * Its last answer, kept in the cache, shows before anything is painted while it reads again (see the top). With
  * `live`, it runs again when a live update it follows arrives, quietly: what's on screen stays while it reads,
- * and stays if that read fails. */
+ * and stays if that read fails. `refresh` does the same by hand; `reload` is for what a person just changed, and
+ * drops an answer from before it. */
 export function useLoad<T>(
   load: (() => Promise<T>) | Read<T>,
   keys: unknown[],
   onSignedOut?: () => void,
   options: { live?: Live; fresh?: boolean } = {},
-): Loaded<T> & { reload: () => void } {
+): Loaded<T> & { reload: () => void; refresh: () => void } {
   const read = typeof load === "function" ? undefined : load;
   const { live, fresh } = options;
   const [state, setState] = useState<Loaded<T>>(() => {
@@ -95,16 +120,22 @@ export function useLoad<T>(
   });
   const [round, setRound] = useState(0);
   const quiet = useRef(false);
-  useLive(live, () => {
+  const [turn] = useState(turns);
+  const again = () => {
     quiet.current = true;
     setRound((r) => r + 1);
-  });
+  };
+  const refresh = () => {
+    if (turn.arrived()) again();
+  };
+  useLive(live, refresh);
   // Before paint, so a kept answer shows in the first frame the screen is drawn in, never after an empty one.
   useLayoutEffect(() => {
     let current = true;
     const quietly = quiet.current;
     quiet.current = false;
     const since = generation;
+    turn.began();
     const { result, heard } = listening(read ? read.load : (load as () => Promise<T>));
     const key = fresh ? undefined : keyOf(read, result, heard);
     if (!quietly) {
@@ -118,10 +149,13 @@ export function useLoad<T>(
     if (key) keep(key, since, result);
     result.then(
       (data) => {
-        if (current) setState({ data, loading: false });
+        if (!current) return;
+        setState({ data, loading: false });
+        if (turn.ended()) again();
       },
       (error) => {
         if (!current) return;
+        if (turn.ended()) again();
         if (error instanceof SignedOut) {
           clearLoadCache();
           onSignedOut?.();
@@ -138,7 +172,7 @@ export function useLoad<T>(
     // The keys are what the caller says it depends on.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [...keys, read?.key, round]);
-  return { ...state, reload: () => setRound((r) => r + 1) };
+  return { ...state, reload: () => setRound((r) => r + 1), refresh };
 }
 
 /** Does what a person asked for, such as saving a form: whether it's going on, and what went wrong with the last try.

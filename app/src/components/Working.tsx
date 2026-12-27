@@ -1,11 +1,12 @@
 // The sign that Sepia is working in the background, and the list it opens. It reads again on a `work` notice, and polls
 // only while live updates are down and something is in progress.
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { IconAlertTriangle, IconCheck, IconSparkles } from "@tabler/icons-react";
 import { tool } from "../api";
-import { useIsLive, useLive } from "../events";
+import { useIsLive } from "../events";
 import { t } from "../i18n";
+import { useLoad } from "../load";
 import { Link } from "../router";
 import { Popover } from "../ui";
 import { detail, frameLabel, isFailed, isRunning, percent, problem, what, where, type Job, type Working as Read } from "../working";
@@ -38,27 +39,20 @@ function saveSeen(person: string, seen: string[]) {
   }
 }
 
+const NO_JOBS: Job[] = [];
+
 function useWorking(): Job[] {
-  const [jobs, setJobs] = useState<Job[]>([]);
   const live = useIsLive();
-  const latest = useRef(0);
-  const read = useCallback(() => {
-    const asked = ++latest.current;
-    tool("working", {}).then(
-      (r) => {
-        if (asked === latest.current) setJobs(((r as Read).jobs ?? []) as Job[]);
-      },
-      () => undefined,
-    );
-  }, []);
-  useEffect(read, [read]);
-  useLive({ kinds: ["work"] }, read);
+  const { data, refresh } = useLoad<Read>(() => tool("working", {}), [], undefined, { live: { kinds: ["work"] }, fresh: true });
+  const jobs = data?.jobs ?? NO_JOBS;
   const busy = jobs.some(isRunning);
   useEffect(() => {
     if (live || !busy) return;
-    const every = window.setInterval(read, POLL_MS);
+    const every = window.setInterval(refresh, POLL_MS);
     return () => window.clearInterval(every);
-  }, [live, busy, read]);
+    // `refresh` does the same whichever render it's from.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [live, busy]);
   return jobs;
 }
 
