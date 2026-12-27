@@ -18,6 +18,8 @@ services:
     image: ${SEPIA_IMAGE:-ghcr.io/lucas19919/sepia:latest-quickstart}
     environment:
       SEPIA_SAMPLE: maritime
+      # The showcase runs each round of the agents and the outbox itself, a step at a time.
+      SEPIA_BACKGROUND: "off"
       SEPIA_SOURCE_ERP_DSN: host=sample-erp port=5432 user=erp password=${SEPIA_SAMPLE_PASSWORD:-erp-dev} dbname=maritime
     volumes:
       - ./samples/maritime:/sepia/samples/maritime:ro

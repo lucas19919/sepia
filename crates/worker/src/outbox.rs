@@ -83,8 +83,7 @@ struct Rounds {
     passages_due: Option<Instant>,
     /// The store's version last looked for in the folder and not found there, and when.
     tried: Option<(String, Instant)>,
-    /// The store's version the log last said nothing was sent for, so it says so once rather than every round, such
-    /// as for a new install that hasn't been synced yet.
+    /// The store's version the log last said nothing was sent for, so it says so once rather than every round.
     said: Option<Option<String>>,
 }
 
@@ -177,7 +176,8 @@ fn serve(client: &mut Client, args: &Args, compiled: &Compiled, connectors: &Con
             if args.once {
                 return Err(problem("model_mismatch", message, "Sync with this model, or run this with the model the store has."));
             }
-            if rounds.said.as_ref() != Some(&version) {
+            // A new install has nothing loaded yet, so there's nothing to say.
+            if version.is_some() && rounds.said.as_ref() != Some(&version) {
                 eprintln!("sepia: {message}");
                 rounds.said = Some(version);
             }

@@ -1,6 +1,7 @@
 """Fetches the models Sepia runs itself into data/models, and checks each file against its known hash.
 
-Sepia never downloads anything while it runs. This runs once, and a real install ships the files.
+Sepia never downloads anything while it runs. This runs once in a checkout, and as an image is built, so both images have
+the ones Sepia uses by itself (deploy/MODELS.md).
 
     py -3 deploy/get_model.py                        # the ones Sepia uses by itself, about 300 MB
     py -3 deploy/get_model.py bge-reranker-v2-m3     # only the ones named
@@ -20,7 +21,7 @@ TARGET = Path(__file__).resolve().parents[1] / "data" / "models"
 MODELS = {
     "paraphrase-multilingual-MiniLM-L12-v2": (
         "Xenova/paraphrase-multilingual-MiniLM-L12-v2",
-        "main",
+        "2c4055b12046f11709e9df2c122e59ffbdc2f900",
         {
             "model.onnx": ("onnx/model_quantized.onnx", "66fc00f5f29afcaff34092e1bdd20008ca3918265a82fb9695a551e510cc4ebc"),
             "tokenizer.json": ("tokenizer.json", "b60b6b43406a48bf3638526314f3d232d97058bc93472ff2de930d43686fa441"),

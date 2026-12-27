@@ -14,6 +14,8 @@ services:
   sepia:
     environment:
       SEPIA_SAMPLE: unseen
+      # The showcase runs each round of the agents and the outbox itself, a step at a time.
+      SEPIA_BACKGROUND: "off"
 
   showcase:
     image: ${SEPIA_IMAGE:-ghcr.io/lucas19919/sepia:latest-quickstart}

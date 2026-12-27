@@ -1,6 +1,7 @@
 //! Turns text into vectors, with a model on this machine by default (`local`), or whichever endpoint AI Studio gives this
 //! job.
 
+use crate::held::{Held, IDLE};
 use crate::local::{self, Does, Local, chosen};
 use fastembed::{InitOptionsUserDefined, Pooling, QuantizationMode, TextEmbedding, UserDefinedEmbeddingModel};
 use postgres::GenericClient;
@@ -121,9 +122,7 @@ pub fn purpose() -> Purpose {
     Purpose { job: "embeddings".to_string(), ..Purpose::default() }
 }
 
-/// The model that's loaded, by name. Only one is kept, so choosing another gives back the first one's memory. One that
-/// didn't load isn't kept, so it works as soon as its files are there.
-static LOADED: Mutex<Option<(String, TextEmbedding)>> = Mutex::new(None);
+static LOADED: Held<TextEmbedding> = Held::new(IDLE);
 
 fn load(name: &str) -> Result<TextEmbedding, String> {
     let (model, tokens) = local::files(name)?;
@@ -134,17 +133,7 @@ fn load(name: &str) -> Result<TextEmbedding, String> {
 
 /// Embeds texts with a model on this machine, loading it the first time. It takes a moment, so only what needs it asks.
 fn embed(name: &str, texts: &[String]) -> Result<Vec<Vec<f32>>, String> {
-    let mut loaded = LOADED.lock().unwrap_or_else(|broken| {
-        let mut held = broken.into_inner();
-        *held = None;
-        held
-    });
-    if loaded.as_ref().is_none_or(|(held, _)| held != name) {
-        *loaded = None;
-        *loaded = Some((name.to_string(), load(name)?));
-    }
-    let (_, model) = loaded.as_mut().expect("it was just loaded");
-    model.embed(texts, Some(BATCH)).map_err(|e| format!("Embedding failed: {e}"))
+    LOADED.with(name, load, |model| model.embed(texts, Some(BATCH)).map_err(|e| format!("Embedding failed: {e}")))
 }
 
 /// A vector as pgvector reads it from text.
