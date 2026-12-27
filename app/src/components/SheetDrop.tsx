@@ -64,6 +64,8 @@ type Checked = {
   done?: number;
   waiting?: number;
   refusals?: { row: number; message: string }[];
+  /** Where it stopped, when a change to the model was published while it ran. */
+  stopped?: { row: number; message: string };
 };
 type DraftField = { column: string; name: string; label: string; kind: string; to?: string; title: boolean; meaning: string; examples: string[]; choices: string[]; filled: number };
 export type Draft = { type: string; label?: string | null; meaning: string; level: string; levels: string[]; fields: DraftField[]; suggestions: { column: string; to: string }[]; link_types: string[] };
@@ -110,12 +112,22 @@ export async function publishAndWait(change: string, ready: (types: Importable[]
   throw new Error(t("It was published, but Sepia hasn't picked it up yet. Drop the file again in a moment."));
 }
 
-/** Imports a file into a type through its create action, as the person, once for each new row. */
+/** Imports a file into a type through its create action, as the person, once for each new row. A change to the model
+ * published meanwhile stops it partway, and asking again with the same key brings in the rest. */
 async function importInto(file: Given, args: Record<string, unknown>, how: How = {}): Promise<Outcome> {
   const key = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
-  const ran = (await tool("import", { ...args, ...how, name: file.name, content_base64: file.content, dry_run: false, key })) as Checked;
-  const left = [...(ran.problems ?? []).map((p) => ({ row: p.row, why: p.problem })), ...(ran.refusals ?? []).map((r) => ({ row: r.row, why: r.message }))].sort((a, b) => a.row - b.row);
-  return { type: String(args.type), done: ran.done ?? 0, waiting: ran.waiting ?? 0, left };
+  const left = new Map<number, string>();
+  let done = 0;
+  for (let tries = 0; ; tries++) {
+    const ran = (await tool("import", { ...args, ...how, name: file.name, content_base64: file.content, dry_run: false, key })) as Checked;
+    done += ran.done ?? 0;
+    for (const p of ran.problems ?? []) left.set(p.row, p.problem);
+    for (const r of ran.refusals ?? []) left.set(r.row, r.message);
+    // A row that waits for approval waits once however often it's asked, so the last answer counts them all.
+    if (!ran.stopped) return { type: String(args.type), done, waiting: ran.waiting ?? 0, left: [...left].map(([row, why]) => ({ row, why })).sort((a, b) => a.row - b.row) };
+    if (tries === 4) throw new Error(ran.stopped.message);
+    await wait(500);
+  }
 }
 
 /** A draft's fields as the change takes them. */

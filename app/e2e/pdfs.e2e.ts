@@ -188,6 +188,8 @@ test("Dropped PDFs: one becomes a type, the rest wait in their dropper's Decisio
     await expect(first.locator('[data-field="amount"]')).toContainText("Read word for word.");
     await first.getByRole("button", { name: /^Make / }).click();
     await expect(page.locator("[data-choice]")).toHaveCount(4, { timeout: 30_000 });
+    // The next opens in full screen too. The list is beside it again from the side.
+    await page.getByRole("button", { name: "Back to the side" }).click();
 
     // One whose customer is two customers' name, which the person says.
     const second = await open("Rechnung_0077.pdf");

@@ -956,6 +956,11 @@ fn handle(engine: &mut Engine<'_>, app: &App, mut request: Request, asking: &Ato
             let Ok(spaces) = sepia_engine::settings::spaces(engine, &actor) else {
                 return reply(request, 503, &store_unavailable());
             };
+            // No screen can be drawn without the model, so a refusal, as while a change is published, is the whole answer.
+            let catalog = engine.call(&actor, "catalog", &json!({}));
+            if catalog.get("error").is_some() {
+                return reply(request, 503, &catalog);
+            }
             let me = json!({
                 "id": actor.id,
                 // Their name as people read it, if they gave one.
@@ -971,7 +976,7 @@ fn handle(engine: &mut Engine<'_>, app: &App, mut request: Request, asking: &Ato
                 "model_version": engine.compiled.version,
                 // The language the person chose for Sepia's own screens, so it follows them to any device.
                 "language": sepia_engine::tools::pings::language(&mut engine.client, &actor.id),
-                "catalog": engine.call(&actor, "catalog", &json!({})),
+                "catalog": catalog,
                 // The guided first-run setup, for its first admin until it's complete: null for anyone else.
                 "setup": sepia_engine::setup::state(engine, &actor),
                 // The workspace's name, as people see it, if setup gave one.
