@@ -17,12 +17,18 @@ import { k, t } from "../i18n";
 import { Button, Drawer, Field, Select, TextInput, useToast } from "../ui";
 import { Value } from "./Value";
 
+/** What else Sepia keeps about somebody: their email, conversations that read their records, what's about their
+ * records, and what somebody else wrote that names them. */
+type Words = { emails: number; conversations: number; about: number; named: number; runs?: number };
+
 export type ErasurePreview = {
   object?: string;
   title?: unknown;
   blank: { type: string; records: number; named: { object: string; title: string | null }[]; fields: string[]; versions: number }[];
   blank_total: { records: number; versions: number };
-  delete: { notes: number; attachments: { document: string; filename: string; bytes: number }[]; attachment_bytes: number; filed_copies: number; search_entries: number };
+  delete: { notes: number; attachments: { document: string; filename: string; bytes: number }[]; attachment_bytes: number; filed_copies: number; search_entries: number; words: Words };
+  /** Other files that name them, which stay. */
+  named_in: { document: string; title: string }[];
   kept: { object: string; type: string; number: string | null; finalized_on: string; until: string }[];
   kept_until: string | null;
   elsewhere: { object: string; type: string; system: string }[];
@@ -35,7 +41,7 @@ export type Certificate = {
   started_by: string;
   approved_by: string;
   blanked: { records: number; versions: number; runs: number };
-  deleted: { notes: number; attachments: number; attachment_bytes: number; search_entries: number };
+  deleted: { notes: number; attachments: number; attachment_bytes: number; search_entries: number; words?: Words };
   kept: { object: string; number: string | null; until: string }[];
   kept_until: string | null;
   audit_id: number;
@@ -99,62 +105,90 @@ function Named({ row }: { row: ErasurePreview["blank"][number] }) {
 /** Everything erasing touches, grouped as blanked, deleted and kept by law, as the preview and the decision show it. */
 export function PreviewGroups({ p }: { p: ErasurePreview }) {
   const files = p.delete.attachments;
+  const w = p.delete.words;
+  const about = w.about + (w.runs ?? 0);
+  const words: [string, string][] = [];
+  if (w.emails) words.push([t("Email"), plural(w.emails, t("message"), t("messages"))]);
+  if (w.conversations) words.push([t("Conversations"), t("{n} with AI", { n: w.conversations })]);
+  if (about) words.push([t("Words about them"), t("in {places}", { places: plural(about, t("signal, task or request"), t("signals, tasks and requests")) })]);
+  if (w.named) words.push([t("Their name"), t("taken out of {places}", { places: plural(w.named, t("other text"), t("other texts")) })]);
   return (
     <div className="erasure-groups" data-erasure-preview>
-      <p className="erasure-group">{t("Blanked: the record stays, its personal fields don't, in every version")}</p>
-      <table className="table small" data-group="blank">
-        <thead>
-          <tr>
-            <th>{t("Type")}</th>
-            <th>{t("Record")}</th>
-            <th>{t("Fields")}</th>
-            <th className="end num">{t("History")}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {p.blank.map((row) => (
-            <tr key={row.type} data-type={row.type}>
-              <td className="soft">{row.records > 1 ? typePlural(row.type) : typeLabel(row.type)}</td>
-              <td>
-                <Named row={row} />
-              </td>
-              <td>{row.fields.map((f) => lower(label(f))).join(", ")}</td>
-              <td className="end num meta">{plural(row.versions, t("version"), t("versions"))}</td>
-            </tr>
-          ))}
-          {p.blank.length === 0 ? (
-            <tr>
-              <td colSpan={4} className="meta">{t("Nothing")}</td>
-            </tr>
-          ) : null}
-        </tbody>
-      </table>
+      {p.blank.length ? (
+        <>
+          <p className="erasure-group">{t("Blanked")}</p>
+          <table className="table small" data-group="blank">
+            <thead>
+              <tr>
+                <th>{t("Type")}</th>
+                <th>{t("Record")}</th>
+                <th>{t("Fields")}</th>
+                <th className="end num">{t("History")}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {p.blank.map((row) => (
+                <tr key={row.type} data-type={row.type}>
+                  <td className="soft">{row.records > 1 ? typePlural(row.type) : typeLabel(row.type)}</td>
+                  <td>
+                    <Named row={row} />
+                  </td>
+                  <td>{row.fields.map((f) => lower(label(f))).join(", ")}</td>
+                  <td className="end num meta">{plural(row.versions, t("version"), t("versions"))}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </>
+      ) : null}
 
       <p className="erasure-group">{t("Deleted")}</p>
       <table className="table small" data-group="delete">
         <tbody>
           <tr>
             <td className="soft">{t("Notes")}</td>
-            <td>{plural(p.delete.notes, t("note"), t("notes"))}</td>
-            <td className="end num meta" />
+            <td colSpan={2}>{plural(p.delete.notes, t("note"), t("notes"))}</td>
           </tr>
-          <tr>
-            <td className="soft">{t("Attachments")}</td>
-            <td>{files.length ? files.map((f) => f.filename).join(", ") : t("None")}</td>
-            <td className="end num meta">{files.length ? `${plural(files.length, t("file"), t("files"))}, ${bytes(p.delete.attachment_bytes)}` : ""}</td>
-          </tr>
-          <tr>
-            <td className="soft">{t("Search entries")}</td>
-            <td>{t("{n}, for the records above", { n: p.delete.search_entries })}</td>
-            <td className="end num meta">{t("indexed again blank")}</td>
-          </tr>
+          {files.length ? (
+            <tr>
+              <td className="soft">{t("Attachments")}</td>
+              <td>{files.map((f) => f.filename).join(", ")}</td>
+              <td className="end num meta">{`${plural(files.length, t("file"), t("files"))}, ${bytes(p.delete.attachment_bytes)}`}</td>
+            </tr>
+          ) : null}
+          {words.map(([name, what]) => (
+            <tr key={name}>
+              <td className="soft">{name}</td>
+              <td colSpan={2}>{what}</td>
+            </tr>
+          ))}
+          {p.delete.search_entries ? (
+            <tr>
+              <td className="soft">{t("Search entries")}</td>
+              <td>{t("{n}, for the records above", { n: p.delete.search_entries })}</td>
+              <td className="end num meta">{t("indexed again blank")}</td>
+            </tr>
+          ) : null}
         </tbody>
       </table>
-      {p.delete.filed_copies ? <p className="meta mt-2">{t("{n} of these files were filed in the connected file store. Delete them there too.", { n: p.delete.filed_copies })}</p> : null}
+      {p.delete.filed_copies ? <p className="meta mt-2">{t("{n} filed in the connected file store — delete them there too.", { n: p.delete.filed_copies })}</p> : null}
+
+      {p.named_in.length ? (
+        <>
+          <p className="erasure-group">{t("Mentioned in")}</p>
+          <ul className="erasure-kept-list" data-group="named-in">
+            {p.named_in.map((d) => (
+              <li key={d.document}>
+                <Link href={recordPath(`Document/${d.document}`)}>{d.title}</Link>
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : null}
 
       {p.kept.length ? (
         <>
-          <p className="erasure-group">{t("Kept by law: frozen under GoBD, 8 years under § 147 AO")}</p>
+          <p className="erasure-group">{t("Kept by law")}</p>
           <table className="table small" data-group="kept">
             <tbody>
               {p.kept.map((k) => (
@@ -169,13 +203,12 @@ export function PreviewGroups({ p }: { p: ErasurePreview }) {
               ))}
             </tbody>
           </table>
-          <p className="meta mt-2">{t("Kept with their documents and the name and address they were issued to. Their payments stay too.")}</p>
         </>
       ) : null}
 
       {p.elsewhere.length ? (
         <>
-          <p className="erasure-group">{t("In other systems: Sepia reads these again from their source, so erase them there")}</p>
+          <p className="erasure-group">{t("In other systems")}</p>
           <table className="table small" data-group="elsewhere">
             <tbody>
               {p.elsewhere.map((r) => (
@@ -191,8 +224,6 @@ export function PreviewGroups({ p }: { p: ErasurePreview }) {
           </table>
         </>
       ) : null}
-
-      <div className="signal info erasure-audit">{t("An erasure certificate is written to the audit log without personal values.")}</div>
     </div>
   );
 }
@@ -368,6 +399,8 @@ export function ErasureCertificate({ request }: { request: ErasureRequest }) {
         <dt>{t("Deleted")}</dt>
         <dd>
           {plural(c.deleted.notes, t("note"), t("notes"))}, {plural(c.deleted.attachments, t("attachment"), t("attachments"))}, {plural(c.deleted.search_entries, t("search entry"), t("search entries"))}
+          {c.deleted.words?.emails ? `, ${plural(c.deleted.words.emails, t("message"), t("messages"))}` : null}
+          {c.deleted.words?.conversations ? `, ${plural(c.deleted.words.conversations, t("conversation"), t("conversations"))}` : null}
         </dd>
         <dt>{t("Kept by law")}</dt>
         <dd>

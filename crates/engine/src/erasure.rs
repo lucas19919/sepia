@@ -14,11 +14,16 @@
 //!
 //! Which records belong to the one erased is worked out from the model's links alone, so nothing here knows a
 //! business: the records with a `one` link to it (a client's contacts, interactions and invoices), the record that's
-//! the same thing in another form through a one-to-one link (the lead a client came from), and theirs in turn. A
-//! record of a type a source fills is listed, not changed: the source holds it and would bring it back on the next sync.
+//! the same thing in another form through a one-to-one link (the lead a client came from), theirs in turn, and the
+//! email threads with their address. The values of a record a source fills are listed, not changed: the source holds
+//! them and would bring them back on the next sync. Once the source has dropped it, they're blanked like any other.
+//!
+//! What else Sepia keeps about any of them goes with it (`erased_words.rs`): email, conversations with Ask and agents,
+//! signals, tasks, what runs were given and sent, and their name wherever somebody wrote it.
 
 use crate::tools::Tool;
 use crate::engine::{Call, Engine, Refusal};
+use crate::erased_words::Known;
 use crate::tools::{optional_string, string_arg};
 use sepia_schema::{columns_of, ident, table};
 use serde_json::{Value, json};
@@ -37,7 +42,7 @@ pub const ASKED_HOW: [&str; 4] = ["email", "letter", "in_person", "form"];
 const NAMED: usize = 5;
 
 /// A record found while working out what an erasure touches.
-type Address = (String, String);
+pub(crate) type Address = (String, String);
 
 /// What erasing a record touches, worked out from the store as it is now.
 struct Plan {
@@ -48,8 +53,10 @@ struct Plan {
     /// Records frozen under GoBD, kept as they are: their address, number, the day they were finalized, when their
     /// retention ends, and their document.
     kept: Vec<Kept>,
-    /// Records of a type a source fills, which Sepia doesn't change.
+    /// Records a source still fills, whose values Sepia doesn't change.
     elsewhere: Vec<(Address, String)>,
+    /// What the person is known by.
+    known: Known,
 }
 
 struct Kept {
@@ -62,6 +69,12 @@ struct Kept {
 impl Plan {
     fn blank_addresses(&self) -> Vec<Address> {
         self.blank.iter().flat_map(|(ty, ids)| ids.iter().map(move |id| (ty.clone(), id.clone()))).collect()
+    }
+
+    /// Every record what Sepia keeps may be about: the blanked ones, those merged into them, and those a source fills.
+    fn about(&self) -> Vec<Address> {
+        let merged = self.merged.iter().flat_map(|(ty, ids)| ids.iter().map(move |id| (ty.clone(), id.clone())));
+        self.blank_addresses().into_iter().chain(merged).chain(self.elsewhere.iter().map(|(a, _)| a.clone())).collect()
     }
 
     /// Every id the blanked records' history and notes may be under: their own, and those merged into them.
@@ -95,8 +108,12 @@ impl<'a> Engine<'a> {
         Err(Refusal::not_found())
     }
 
-    fn personal(&self, ty: &str) -> Vec<String> {
-        self.object_type(ty).map(|t| t.properties.iter().filter(|(_, p)| p.personal).map(|(n, _)| n.clone()).collect()).unwrap_or_default()
+    /// The properties that hold a person's data: the ones the model marks, and an email thread's subject and who it's
+    /// with, whether or not it marks them.
+    pub(crate) fn personal(&self, ty: &str) -> Vec<String> {
+        let thread = sepia_schema::apps::is_a_thread(&self.compiled.ontology, ty);
+        let is = |name: &str| thread && matches!(name, "subject" | "correspondent");
+        self.object_type(ty).map(|t| t.properties.iter().filter(|(n, p)| p.personal || is(n)).map(|(n, _)| n.clone()).collect()).unwrap_or_default()
     }
 
     /// The records that belong to `start`, and `start` itself, as far as `DEEPEST` links away.
@@ -152,7 +169,10 @@ impl<'a> Engine<'a> {
 
     /// Works out what erasing `start` touches now.
     fn plan(&mut self, start: &Address) -> Result<Plan, Refusal> {
-        let reached = self.reach(start)?;
+        let mut reached = self.reach(start)?;
+        let known = self.known_by(start, &reached)?;
+        let there: BTreeSet<Address> = reached.iter().cloned().collect();
+        reached.extend(self.threads_with(&known.emails)?.into_iter().filter(|a| !there.contains(a)));
         let (types, ids) = columns(&reached);
         let frozen = self.rows(
             "SELECT f.object_type, f.object_id, f.part_of_type, f.number, f.frozen_at::date::text, make_date(extract(year FROM f.frozen_at)::int + 8, 12, 31)::text
@@ -166,15 +186,18 @@ impl<'a> Engine<'a> {
             .filter(|r| r.get::<_, Option<String>>(2).is_none())
             .map(|r| Kept { address: (r.get(0), r.get(1)), number: r.get(3), finalized_on: r.get(4), until: r.get(5) })
             .collect();
-        let mut plan = Plan { blank: BTreeMap::new(), merged: BTreeMap::new(), kept, elsewhere: Vec::new() };
+        let mut plan = Plan { blank: BTreeMap::new(), merged: BTreeMap::new(), kept, elsewhere: Vec::new(), known };
         for (ty, id) in reached {
             if frozen_at.contains(&(ty.clone(), id.clone())) || self.personal(&ty).is_empty() {
                 continue;
             }
             if !self.owned.contains(&ty) {
-                let source: Option<String> = self.rows(&format!("SELECT _source FROM {} WHERE _id = $1", table(&ty)), &[&id])?.first().and_then(|r| r.get(0));
-                plan.elsewhere.push(((ty, id), source.unwrap_or_default()));
-                continue;
+                let row = self.rows(&format!("SELECT _source, _source_missing FROM {} WHERE _id = $1", table(&ty)), &[&id])?;
+                let (source, missing): (Option<String>, bool) = row.first().map(|r| (r.get(0), r.get(1))).unwrap_or((None, true));
+                if !missing {
+                    plan.elsewhere.push(((ty, id), source.unwrap_or_default()));
+                    continue;
+                }
             }
             plan.blank.entry(ty).or_default().push(id);
         }
@@ -218,8 +241,8 @@ impl<'a> Engine<'a> {
             versions += counted;
             blank.push(json!({ "type": ty, "records": ids.len(), "named": named, "fields": fields, "versions": counted }));
         }
-        let addresses = plan.blank_addresses();
-        let (types, ids) = columns(&addresses);
+        let (types, ids) = columns(&plan.blank_addresses());
+        let (about, about_ids) = columns(&plan.about());
         let notes = self.notes_on(plan)?;
         let files = self.rows(
             "SELECT d.id, d.filename, d.byte_size, EXISTS (SELECT 1 FROM sepia.filings f WHERE f.document_id = d.id AND f.state = 'filed')
@@ -227,8 +250,19 @@ impl<'a> Engine<'a> {
              WHERE d.id IN (SELECT l.document_id FROM sepia.document_links l JOIN unnest($1::text[], $2::text[]) AS r (t, i) ON l.object_type = r.t AND l.object_id = r.i)
                AND d.id NOT IN (SELECT document_id FROM sepia.frozen_records WHERE document_id IS NOT NULL)
              ORDER BY d.created_at, d.id",
-            &[&types, &ids],
+            &[&about, &about_ids],
         )?;
+        // Other files that say who they are stay, and are listed for whoever decides to look at.
+        let named_in = self.rows(
+            "SELECT DISTINCT d.id, COALESCE(NULLIF(d.title, ''), d.filename) FROM sepia.document_mentions m JOIN unnest($1::text[], $2::text[]) AS r (t, i) ON m.object_type = r.t AND m.object_id = r.i
+             JOIN sepia.documents d ON d.id = m.document_id
+             WHERE m.state <> 'rejected' AND d.id <> ALL($3) AND d.id NOT IN (SELECT document_id FROM sepia.frozen_records WHERE document_id IS NOT NULL) ORDER BY 2, 1",
+            &[&about, &about_ids, &files.iter().map(|r| r.get(0)).collect::<Vec<String>>()],
+        )?;
+        let on = plan.about();
+        let runs = self.runs_on(&on)?;
+        let mut words = self.clear_words(&on, &runs, &plan.known, false)?.view();
+        words["runs"] = json!(runs.len());
         let bytes: i64 = files.iter().map(|r| r.get::<_, i64>(2)).sum();
         let filed = files.iter().filter(|r| r.get::<_, bool>(3)).count();
         let search: i64 = self
@@ -251,19 +285,18 @@ impl<'a> Engine<'a> {
                 "attachment_bytes": bytes,
                 "filed_copies": filed,
                 "search_entries": search,
+                "words": words,
             },
+            "named_in": named_in.iter().map(|r| json!({ "document": r.get::<_, String>(0), "title": r.get::<_, String>(1) })).collect::<Vec<_>>(),
             "kept": kept,
             "kept_until": kept_until,
             "elsewhere": elsewhere,
         }))
     }
 
-    /// The notes on the blanked records, by id.
+    /// The notes on the records, by id.
     fn notes_on(&mut self, plan: &Plan) -> Result<Vec<i64>, Refusal> {
-        let mut on = Vec::new();
-        for ty in plan.blank.keys() {
-            on.extend(plan.all_ids(ty).into_iter().map(|id| format!("{ty}/{id}")));
-        }
+        let on = objects(&plan.about());
         Ok(self.rows("SELECT id FROM sepia.comments WHERE object = ANY($1) ORDER BY id", &[&on])?.iter().map(|r| r.get(0)).collect())
     }
 
@@ -308,7 +341,7 @@ impl<'a> Engine<'a> {
             return Err(Refusal::new("already_asked", "An erasure of this record is already waiting in Decisions.", "Wait for it to be decided, or look in Decisions."));
         }
         let plan = self.plan(&start)?;
-        if plan.blank.is_empty() && plan.kept.is_empty() {
+        if plan.blank.is_empty() && plan.kept.is_empty() && plan.elsewhere.is_empty() {
             return Err(Refusal::new(
                 "nothing_personal",
                 "Nothing on this record, or on what belongs to it, is marked personal in the model, so there's nothing to erase.",
@@ -453,6 +486,15 @@ impl<'a> Engine<'a> {
             }
             "approve" => {
                 let plan = self.plan(&start)?;
+                let sending = self.runs_on(&plan.about())?;
+                let sending: i64 = self.rows("SELECT count(*) FROM sepia.runs WHERE id = ANY($1) AND state IN ('pending', 'unknown')", &[&sending])?[0].get(0);
+                if sending > 0 {
+                    return Err(Refusal::new(
+                        "still_sending",
+                        "Something about them is still on its way to another system.",
+                        "Wait until it's done, or settle it in Decisions if it's unknown whether it arrived. Then approve this again.",
+                    ));
+                }
                 let done = self.run_erasure(&plan)?;
                 let kept_list: Vec<Value> = plan
                     .kept
@@ -513,35 +555,45 @@ impl<'a> Engine<'a> {
             versions += blanked;
             by_type.push(json!({ "type": ty, "records": ids.len(), "fields": fields, "versions": blanked }));
         }
+        // What a merge kept of the record it took in.
+        for ty in plan.blank.keys() {
+            let columns: Vec<String> = self.personal(ty).iter().flat_map(|name| columns_of(name, &compiled.ontology.object_types[ty].properties[name])).map(|(c, _)| c).collect();
+            let fields = self.personal(ty);
+            self.rows(
+                "UPDATE sepia.folds SET record = CASE WHEN jsonb_typeof(record -> '_offered') = 'object' THEN jsonb_set(record - $3::text[], '{_offered}', (record -> '_offered') - $4::text[]) ELSE record - $3::text[] END
+                 WHERE object_type = $1 AND (into_id = ANY($2) OR from_id = ANY($2)) AND record IS NOT NULL",
+                &[ty, &plan.all_ids(ty), &columns, &fields],
+            )?;
+        }
         let addresses = plan.blank_addresses();
-        let runs = self.blank_runs(&addresses)?;
+        let about = plan.about();
+        let on = self.runs_on(&about)?;
+        let runs = self.blank_runs(&on)?;
         let notes = self.notes_on(plan)?;
         self.rows("DELETE FROM sepia.comments WHERE id = ANY($1)", &[&notes])?;
-        let (attachments, bytes) = self.delete_documents(&addresses, false)?;
+        let (attachments, bytes) = self.delete_documents(&about, false)?;
+        let words = self.clear_words(&about, &on, &plan.known, true)?.view();
         let search = self.forget_search(&addresses)?;
         Ok(json!({
             "blanked": { "records": records, "versions": versions, "runs": runs, "by_type": by_type },
-            "deleted": { "notes": notes.len(), "attachments": attachments, "attachment_bytes": bytes, "search_entries": search },
+            "deleted": { "notes": notes.len(), "attachments": attachments, "attachment_bytes": bytes, "search_entries": search, "words": words },
             "addresses": objects(&addresses),
         }))
     }
 
-    /// Blanks the words a person gave in the runs that changed these records, which their history points to: each
-    /// parameter the action takes as a string or text, such as a name or a note. Returns how many runs it changed.
-    fn blank_runs(&mut self, addresses: &[Address]) -> Result<u64, Refusal> {
-        let (types, ids) = columns(addresses);
-        let rows = self.rows(
-            "SELECT r.id, r.object_type, r.action, r.params FROM sepia.runs r
-             WHERE (r.object_type, r.object_id) IN (SELECT * FROM unnest($1::text[], $2::text[]))
-                OR r.id IN (SELECT h.run_id FROM sepia.history h JOIN unnest($1::text[], $2::text[]) AS a (t, i) ON h.object_type = a.t AND h.object_id = a.i WHERE h.run_id IS NOT NULL)",
-            &[&types, &ids],
-        )?;
+    /// Blanks the words a person gave in these runs: each parameter the action takes as a string or text, such as a name
+    /// or a note, and every one that's words if the model no longer has the action. Returns how many runs it changed.
+    fn blank_runs(&mut self, runs: &[i64]) -> Result<u64, Refusal> {
+        let rows = self.rows("SELECT r.id, r.object_type, r.action, r.params FROM sepia.runs r WHERE r.id = ANY($1)", &[&runs])?;
         let mut changed = 0;
         for row in rows {
             let (run, ty, action, mut params): (i64, String, String, Value) = (row.get(0), row.get(1), row.get(2), row.get(3));
-            let Some(declared) = self.object_type(&ty).and_then(|t| t.actions.get(&action)) else { continue };
-            let worded: Vec<&String> = declared.params.iter().filter(|(_, p)| p.ty == "string" || p.ty == "text").map(|(n, _)| n).collect();
+            let declared = self.object_type(&ty).and_then(|t| t.actions.get(&action));
             let Some(map) = params.as_object_mut() else { continue };
+            let worded: Vec<String> = match declared {
+                Some(a) => a.params.iter().filter(|(_, p)| p.ty == "string" || p.ty == "text").map(|(n, _)| n.clone()).collect(),
+                None => map.iter().filter(|(_, v)| !v.is_number() && !v.is_boolean()).map(|(n, _)| n.clone()).collect(),
+            };
             let mut any = false;
             for name in worded {
                 if map.get(name.as_str()).is_some_and(|v| !v.is_null()) {
@@ -617,7 +669,7 @@ impl<'a> Engine<'a> {
             .filter_map(|o| o.split_once('/'))
             .map(|(t, i)| (t.to_string(), i.to_string()))
             .collect();
-        let mut plan = Plan { blank: BTreeMap::new(), merged: BTreeMap::new(), kept: Vec::new(), elsewhere: Vec::new() };
+        let mut plan = Plan { blank: BTreeMap::new(), merged: BTreeMap::new(), kept: Vec::new(), elsewhere: Vec::new(), known: Known::default() };
         for (ty, record) in &addresses {
             if self.owned.contains(ty) && !self.personal(ty).is_empty() {
                 plan.blank.entry(ty.clone()).or_default().push(record.clone());
