@@ -166,6 +166,9 @@ class Connector(ABC):
                 spoken.add(verb)
         return [v for v in VERBS if v in spoken]
 
+    # How many rows the tables read only here and there hold, about, by schema and name.
+    about: dict[tuple[str, str], int]
+
     @abstractmethod
     def check(self) -> dict:
         """Can we connect, and with what permissions? `probe` asks this and says which step failed."""
@@ -226,12 +229,30 @@ class Connector(ABC):
         rows, following = self.changes(schema, name, out, track, None)
         return Changes(rows, following, whole=True)
 
+    def share(self, entity: Entity, holds: int) -> float | None:
+        """The percentage of a table to read for a sample from all over it, or none when it's small enough to read whole.
+        That comes to about the limit. Nothing cuts it off there, because what's cut is the end of the table, where the
+        newest rows are. `total` then says about how many rows the table holds."""
+        if not hasattr(self, "about"):
+            self.about = {}
+        self.about.pop((entity.schema, entity.name), None)
+        if self.limit is None or holds <= self.limit * 1.2:
+            return None
+        self.about[(entity.schema, entity.name)] = holds
+        return 100.0 * self.limit / holds
+
     def total(self, entity: Entity, rows: int) -> int | None:
         """How many rows an entity holds, given how many a limited read got, if that can be known."""
         return rows if self.limit is None or rows < self.limit else None
 
+    def holds(self, schema: str, name: str, column: str, values: list[str]) -> list[str] | None:
+        """Which of these values a column holds, looked up in the whole table and not only in what a sample read, or
+        none when the system can't say. `sample` reads part of a large table, so this is how a link into it is found."""
+        return None
+
     def sample(self, out_dir: Path, limit: int, only: set[str] | None = None) -> list[dict]:
-        """Writes up to `limit` rows of every entity to its own file, in one go, and says what it found. With `only`,
+        """Writes up to `limit` rows of every entity to its own file, in one go, and says what it found. A table that
+        holds more is read here and there rather than from its start, where a connector can. With `only`,
         just the entities named there, `schema.name` each. One entity that can't be read is reported and doesn't stop
         the rest."""
         self.limit = limit

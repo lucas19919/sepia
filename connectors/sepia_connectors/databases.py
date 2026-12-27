@@ -41,6 +41,8 @@ METADATA_NAMES = ("metadata.google.internal", "metadata", "instance-data", "inst
 # What a cursor may be: a time, as the database writes one as text, or a whole number.
 TIME_CURSOR = re.compile(r"\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}(\.\d{1,7})?")
 NUMBER_CURSOR = re.compile(r"-?\d{1,19}")
+# A whole number as a sample writes it, to look one up.
+WHOLE_NUMBER = re.compile(r"-?\d{1,18}")
 
 
 class DatabaseError(OwnError):
@@ -164,6 +166,10 @@ class SqlDatabase(Connector):
     @abstractmethod
     def _limited(self, select: str, table: str, where: str, limit: int | None) -> str: ...
 
+    def _spread(self, select: str, entity: Entity, conn) -> tuple[str, list] | None:
+        """A query for a sample from all over a table that holds more than one, or none to read it from its start."""
+        return None
+
     @abstractmethod
     def _can_write(self, conn) -> bool: ...
 
@@ -281,12 +287,21 @@ class SqlDatabase(Connector):
                     conditions.append(f"{quoted} > {self._param(column)}")
                     params.append(since)
             where = " WHERE " + " AND ".join(conditions) if conditions else ""
-            query = self._limited(", ".join(s for _, s in readable), table, where, self.limit)
+            select = ", ".join(s for _, s in readable)
+            query = self._limited(select, table, where, self.limit)
+            spread = self._from_all_over(select, entity, conn) if self.limit is not None and not conditions else None
             out.parent.mkdir(parents=True, exist_ok=True)
             rows = 0
             cursor = self._streaming(conn)
             try:
-                self._run(cursor, query, params)
+                try:
+                    self._run(cursor, *(spread or (query, params)))
+                except Exception:
+                    if spread is None:
+                        raise
+                    # A server that won't sample is still read from the table's start.
+                    self.about.pop((entity.schema, entity.name), None)
+                    self._run(cursor, query, params)
                 with pq.ParquetWriter(out, arrow_schema, compression="zstd") as writer:
                     while batch := cursor.fetchmany(BATCH_ROWS):
                         columns = list(zip(*batch))
@@ -302,6 +317,57 @@ class SqlDatabase(Connector):
             raise DatabaseError(f"{entity.schema}.{entity.name} couldn't be read ({type(e).__name__}). Check the login may read it") from None
         finally:
             conn.close()
+
+    def _from_all_over(self, select: str, entity: Entity, conn) -> tuple[str, list] | None:
+        try:
+            return self._spread(select, entity, conn)
+        except Exception:
+            return None
+
+    # How many values one query looks up.
+    looked_up = 1000
+
+    def holds(self, schema: str, name: str, column: str, values: list[str]) -> list[str] | None:
+        entity = self._found_entity(schema, name)
+        held = next((c for c in entity.columns if c.name == column), None)
+        if held is None:
+            return None
+        whole = held.type in self.number_types
+        wanted = {str(int(v)): int(v) for v in values if WHOLE_NUMBER.fullmatch(v)} if whole else {v: v for v in values}
+        found: list[str] = []
+        conn = self._connect()
+        try:
+            cursor = conn.cursor()
+            try:
+                keys = list(wanted.values())
+                for start in range(0, len(keys), self.looked_up):
+                    some = keys[start:start + self.looked_up]
+                    marks = ", ".join([self.placeholder] * len(some))
+                    self._run(cursor, f"SELECT DISTINCT {self.quote(column)} FROM {self._table(entity)} WHERE {self.quote(column)} IN ({marks})", some)
+                    found.extend(str(r[0]) for r in cursor.fetchall())
+            finally:
+                cursor.close()
+        finally:
+            conn.close()
+        return [v for v in found if v in wanted]
+
+    def total(self, entity: Entity, rows: int) -> int | None:
+        """Counting a table that didn't fit in a sample can take a long time, so this is the database's own count of its
+        rows, which may be an estimate."""
+        about = getattr(self, "about", {}).get((entity.schema, entity.name))
+        if about:
+            return max(about, rows + 1)
+        if self.limit is None or rows < self.limit:
+            return rows
+        conn = self._connect()
+        try:
+            return self._holds(entity, conn)
+        finally:
+            conn.close()
+
+    @abstractmethod
+    def _holds(self, entity: Entity, conn) -> int | None:
+        """How many rows the database says a table has, without counting them."""
 
     def _streaming(self, conn):
         """A cursor that reads rows as they're fetched, rather than all at once."""

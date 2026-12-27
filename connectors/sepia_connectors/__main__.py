@@ -251,7 +251,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="sepia_connectors")
     parser.add_argument(
         "operation",
-        choices=["probe", "discover", "read_changes", "stream", "watch", "write", "provision", "verbs", "sample", "extract", "pages", "render", "check", "read"],
+        choices=["probe", "discover", "read_changes", "stream", "watch", "write", "provision", "verbs", "sample", "holds", "extract", "pages", "render", "check", "read"],
     )
     parser.add_argument("--connector")
     parser.add_argument("--dsn-env", help="the environment variable holding the login")
@@ -350,6 +350,15 @@ def main(argv: list[str] | None = None) -> int:
                 listed = json.loads(args.only) if args.only.startswith("[") else args.only.split(",")
                 only = {name.strip() for name in listed if name.strip()}
             result = {"ok": True, "entities": connector.sample(args.out_dir, args.limit, only)}
+        elif args.operation == "holds":
+            # On stdin, because these are values from a source, and a command line can be read by others.
+            found = []
+            for ask in json.load(sys.stdin):
+                try:
+                    found.append(connector.holds(ask["schema"], ask["name"], ask["column"], [str(v) for v in ask["values"]]))
+                except Exception:  # A column that can't be looked up says nothing, and the others still do.
+                    found.append(None)
+            result = {"ok": True, "found": found}
         else:
             schema, name = args.entity.split(".", 1)
             cursor = args.cursor

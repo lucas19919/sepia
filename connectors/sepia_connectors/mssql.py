@@ -221,17 +221,17 @@ class MSSQL(SqlDatabase):
         top = f"TOP ({int(limit)}) " if limit is not None else ""
         return f"SELECT {top}{select} FROM {table}{where}"
 
-    def total(self, entity, rows: int) -> int | None:
-        """Counting a table that didn't fit in a sample can take a long time, so this is SQL Server's own count of its
-        rows."""
-        if self.limit is None or rows < self.limit:
-            return rows
-        conn = self._connect()
+    def _spread(self, select: str, entity, conn) -> tuple[str, list] | None:
+        percent = self.share(entity, self._holds(entity, conn) or 0)
+        if percent is None:
+            return None
+        return f"SELECT TOP ({2 * int(self.limit)}) {select} FROM {self._table(entity)} TABLESAMPLE SYSTEM ({percent:.6f} PERCENT) REPEATABLE (1)", []
+
+    def _holds(self, entity, conn) -> int | None:
         cursor = conn.cursor()
         try:
             cursor.execute("SELECT SUM(p.rows) FROM sys.partitions p WHERE p.object_id = OBJECT_ID(?) AND p.index_id IN (0, 1)", self._table(entity))
             found = cursor.fetchone()
         finally:
             cursor.close()
-            conn.close()
         return int(found[0]) if found and found[0] else None
