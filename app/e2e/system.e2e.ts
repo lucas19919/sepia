@@ -1,11 +1,5 @@
-// One walk of every screen, the pages one click in, the menus and dialogs that open over them, and the sign-in page,
-// running four checks on each page it visits, from checks.ts: the visual system's tokens and components (the system is
-// app/src/system.css), what lines up and what has room, contrast and size, and Sepia's internal words. Each check reports on its own, saying which page,
-// so a failure says which check failed and where, and one failing check doesn't hide the others.
-//
-// It walks all of unseen and maritime. AdventureWorks is the only sample with actions on records, so there it walks
-// only what needs them, the action forms and the menu Act opens, which the other two can't show. The projects say
-// which in `metadata.walk`.
+// One walk of every screen, running each check in checks.ts on every page, so a failure says which check and where.
+// AdventureWorks is the only sample with actions on records, so there it walks only what needs them (`metadata.walk`).
 
 import { expect } from "@playwright/test";
 import { contrast, layout, system, words } from "./checks";

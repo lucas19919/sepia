@@ -1,93 +1,121 @@
-// All work: the work that's yours or your teams', what nobody has yet, what agents are on, and what you opened, open
-// or closed. Overdue comes first, then by when it's due. The decisions queue is what waits on you; this is everything,
-// whoever has it. Approvals waiting for you are above it, since they're work too.
+// Assigned to me: the work that's yours or your teams', overdue first, then by when it's due, and the questions agents
+// asked you. Filter shows the rest: what nobody has yet, what agents are on, and what you opened, open or closed. The
+// column's groups are what waits on you to decide; this is work, whoever has it.
 
 import { useState } from "react";
-import { IconInbox } from "@tabler/icons-react";
 import { tool, type Me } from "../api";
+import { LIVE_WAITING } from "../decisions";
 import { useLoad } from "../load";
-import { Link } from "../router";
-import { recordPath, typeLabel } from "../format";
+import { formatDate, formatNumber, label, whenWords } from "../format";
 import { k, t } from "../i18n";
-import { EmptyState, PageHead, Section, Segmented } from "../ui";
+import { replace, useSearch } from "../router";
+import { SidePanel, WorkInPanel } from "../components/DecisionPanel";
+import { ListBar } from "../components/ListBar";
+import { QuestionBody, useQuestions, type Question } from "../components/Questions";
+import { RowsTable, type Col } from "../components/RowsTable";
 import { Value } from "../components/Value";
-import { WorkPanel, WorkRow, workTitle, type WorkItem } from "../components/Work";
+import { STATE_WORDS, groupFigure, workTitle, type WorkItem } from "../components/Work";
+import { useNames } from "../people";
 import { useOnScreen } from "../copilot";
-import { QuestionsForYou } from "../components/Questions";
+import { plainText } from "../values";
 
 type Whose = "me" | "unowned" | "agents" | "made" | "all";
-type Waiting = { run: number; action: string; object?: string | null; title?: unknown; proposed_by: string; you_can_decide?: boolean };
+type State = "open" | "closed";
+/** A row is a piece of work, or a question an agent asked. */
+type Row = { key: string; work?: WorkItem; question?: Question };
+
+const WHOSE: Record<Whose, string> = { me: k("Assigned to me"), unowned: k("Unassigned"), agents: k("With agents"), made: k("Opened by me"), all: k("Everyone's") };
+const STATES: Record<State, string> = { open: k("Open#state"), closed: k("Closed") };
 
 const EMPTY: Record<Whose, string> = {
-  me: k("No assigned work."),
-  unowned: k("No unassigned work."),
-  agents: k("No open agent work."),
-  made: k("No work opened by you."),
-  all: k("No open work."),
+  me: k("Nothing is assigned to you."),
+  unowned: k("Nothing is unassigned."),
+  agents: k("Agents have nothing open."),
+  made: k("You have opened nothing."),
+  all: k("Nothing is open."),
 };
 
+const about = (r: Row) => (r.work ? r.work.record : (r.question!.record ?? r.question!.object));
+const titleOf = (r: Row) => (r.work ? workTitle(r.work) : t("{name} asks", { name: r.question!.agent }));
+
+const cols = (nameOf: (id?: string | null) => string): Col<Row>[] => [
+  { key: "title", label: t("Task"), cell: (r) => <span data-said={r.work && !r.work.rule ? true : undefined}>{titleOf(r)}</span>, by: titleOf },
+  { key: "about", label: t("Record"), cell: (r) => <><Value value={about(r)} />{r.work?.group ? ` · ${groupFigure(r.work.group)}` : null}</>, by: (r) => plainText(about(r)) },
+  { key: "owner", label: t("Assigned to"), cell: (r) => (r.question ? t("You") : r.work?.owner ? (r.work.owner_kind === "person" ? nameOf(r.work.owner) : r.work.owner) : null), by: (r) => r.work?.owner ?? undefined },
+  { key: "state", label: t("Status"), cell: (r) => <span className="tag">{r.work ? t(STATE_WORDS[r.work.state]) : t("Question")}</span>, by: (r) => r.work?.state ?? "question" },
+  { key: "due", label: t("Due"), number: true, cell: (r) => (r.work?.due_at ? <span className={r.work.overdue ? "late" : undefined}>{formatDate(r.work.due_at)}</span> : null), by: (r) => r.work?.due_at ?? undefined },
+  { key: "since", label: t("Since"), number: true, cell: (r) => whenWords(r.work?.created_at ?? r.question!.asked_at), by: (r) => r.work?.created_at ?? r.question!.asked_at },
+];
+
 export function Inbox({ me, onSignedOut }: { me: Me; onSignedOut: () => void }) {
+  const search = useSearch();
+  const nameOf = useNames();
   const [whose, setWhose] = useState<Whose>("me");
-  const [state, setState] = useState<"open" | "closed">("open");
-  const [opened, setOpened] = useState<number>();
-  const listed = useLoad<{ total: number; overdue: number; work: WorkItem[] }>(() => tool("work", { owner: whose, state, limit: 100 }), [whose, state], onSignedOut);
-  const waiting = useLoad<{ runs: Waiting[] }>(() => tool("proposals", { state: "waiting" }).catch(() => ({ runs: [] })), [], onSignedOut);
-  const approvals = (waiting.data?.runs ?? []).filter((r) => r.you_can_decide);
+  const [state, setState] = useState<State>("open");
+  const [text, setText] = useState("");
+  const listed = useLoad<{ total: number; overdue: number; work: WorkItem[] }>(() => tool("work", { owner: whose, state, limit: 100 }), [whose, state], onSignedOut, { live: LIVE_WAITING });
+  const asked = useQuestions();
+  // Questions are the person's own, so they're beside their open work and nowhere else.
+  const questions = whose === "me" && state === "open" ? (asked.data?.questions ?? []) : [];
+  const rows: Row[] = [...questions.map((question) => ({ key: `question:${question.question}`, question })), ...(listed.data?.work ?? []).map((work) => ({ key: `work:${work.id}`, work }))];
+  const words = (r: Row) => [titleOf(r), plainText(about(r)), r.work?.rule ? label(r.work.rule) : ""].join(" ").toLowerCase();
+  const shown = rows.filter((r) => text.toLowerCase().split(/\s+/).every((w) => words(r).includes(w)));
+  const total = (listed.data?.total ?? 0) + questions.length;
+
+  const opened = search.get("task") ?? undefined;
+  const open = rows.find((r) => r.key === opened);
+  const show = (key?: string) => replace(key ? `/decisions/work?task=${encodeURIComponent(key)}` : "/decisions/work");
   // A piece of work open beside the list is what the copilot is asked about.
-  const open = listed.data?.work.find((w) => w.id === opened);
-  useOnScreen(opened !== undefined ? { kind: "decision", work: opened, title: open ? workTitle(open) : undefined } : undefined);
+  useOnScreen(open?.work ? { kind: "decision", work: open.work.id, title: workTitle(open.work) } : undefined);
 
   return (
-    <div className="page">
-      <PageHead title={t("All work")} />
-      <QuestionsForYou onAnswered={listed.reload} />
-      {approvals.length ? (
-        <Section title={t("Waiting for your approval · {n}", { n: approvals.length })}>
-          <div className="rows">
-            {approvals.map((r) => (
-              <Link key={r.run} className="row" href={r.object ? recordPath(r.object) : "/"}>
-                <span className="grow">
-                  <span className="strong">{r.action.replace(/_/g, " ")}</span>
-                  {r.object ? <span className="soft small"> · {typeLabel(r.object.split("/")[0])} <Value value={r.title ?? r.object} /></span> : null}
-                </span>
-                <span className="quiet t-s">{t("from {name}", { name: r.proposed_by })}</span>
-              </Link>
-            ))}
-          </div>
-        </Section>
-      ) : null}
-
-      <div className="inbox-bar">
-        <Segmented
-          aria-label={t("Whose work")}
-          value={whose}
-          onChange={setWhose}
-          options={[
-            { value: "me", label: t("Mine") },
-            { value: "unowned", label: t("Unassigned") },
-            { value: "agents", label: t("Agents") },
-            { value: "made", label: t("Opened by me") },
-            { value: "all", label: t("All") },
-          ]}
-        />
-        <Segmented aria-label={t("Open or closed")} size="s" value={state} onChange={setState} options={[{ value: "open", label: t("Open#state") }, { value: "closed", label: t("Closed") }]} />
-        <span className="grow" />
-        {listed.data ? (
-          <span className="soft small">
-            {state === "open" ? t("{n} open", { n: listed.data.total }) : t("{n} closed", { n: listed.data.total })}
-            {listed.data.overdue ? <span className="work-due late"> · {t("{n} late", { n: listed.data.overdue })}</span> : null}
-          </span>
-        ) : null}
+    <div className="pv">
+      <div className="pv-head">
+        <h1>{t(WHOSE[whose])}</h1>
+        {listed.data ? <span className="pv-count">{text.trim() ? t("{n} of {all}", { n: formatNumber(shown.length), all: formatNumber(total) }) : formatNumber(total)}</span> : null}
+        {listed.data?.overdue ? <span className="pv-count late">{t("{n} late", { n: formatNumber(listed.data.overdue) })}</span> : null}
       </div>
+      <ListBar
+        text={text}
+        onText={setText}
+        placeholder={t("Search tasks")}
+        picks={{ whose: whose === "me" ? [] : [whose], state: state === "open" ? [] : [state] }}
+        onPicks={(picks) => {
+          show();
+          setWhose((picks.whose?.[0] as Whose | undefined) ?? "me");
+          setState((picks.state?.[0] as State | undefined) ?? "open");
+        }}
+        groups={[
+          { id: "whose", name: t("Whose work"), single: true, fixed: true, options: (["unowned", "agents", "made", "all"] as Whose[]).map((value) => ({ value, label: t(WHOSE[value]) })) },
+          { id: "state", name: t("Status"), single: true, fixed: true, options: (["closed"] as State[]).map((value) => ({ value, label: t(STATES[value]) })) },
+        ]}
+      />
       {listed.problem ? <p className="problem">{listed.problem}</p> : null}
-      {!listed.data || listed.loading ? <div className="skeleton tall" aria-label={t("Loading")} /> : listed.data.work.length === 0 ? (
-        <EmptyState icon={<IconInbox size={28} />}>{state === "closed" ? t("No closed work.") : t(EMPTY[whose])}</EmptyState>
-      ) : (
-        <div className="work-list">
-          {listed.data.work.map((w) => <WorkRow key={w.id} item={w} onOpen={() => setOpened(w.id)} />)}
-        </div>
-      )}
-      {opened !== undefined ? <WorkPanel id={opened} me={me.id} onClose={() => setOpened(undefined)} onChanged={listed.reload} /> : null}
+      <div className="card list-results">
+        {!listed.data ? (
+          listed.problem ? null : <div className="skeleton tall" aria-label={t("Loading")} />
+        ) : (
+          <RowsTable
+            rows={shown}
+            cols={cols(nameOf)}
+            rowKey={(r) => r.key}
+            rowName={titleOf}
+            open={open?.key}
+            onOpen={(r) => show(r.key)}
+            attr="data-work"
+            empty={rows.length ? t("Nothing matches.") : state === "closed" ? t("Nothing is closed.") : t(EMPTY[whose])}
+          />
+        )}
+      </div>
+      {open ? (
+        <SidePanel name={titleOf(open)} onClose={() => show()}>
+          {open.work ? (
+            <WorkInPanel id={open.work.id} me={me.id} onClosed={() => { show(); listed.reload(); }} onChanged={listed.reload} />
+          ) : (
+            <QuestionBody key={open.key} q={open.question!} onAnswered={() => { show(); asked.reload(); listed.reload(); }} />
+          )}
+        </SidePanel>
+      ) : null}
     </div>
   );
 }

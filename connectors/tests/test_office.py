@@ -95,6 +95,17 @@ class OfficeTest(unittest.TestCase):
         )
         self.assertEqual([c["text"] for c in doc["chunks"]], ["# Preise\nTeil | | Gültig ab\nKR-118 | 12.5 | 2027-01-01"])
 
+    def test_a_letters_tabs_are_columns_and_a_lists_only_set_it_in(self):
+        tabbed = lambda *parts: "<w:p>" + "<w:r><w:tab/></w:r>".join(f"<w:r><w:t>{p}</w:t></w:r>" for p in parts) + "</w:p>"  # noqa: E731
+        doc = extract_bytes(
+            word(tabbed("Autohaus Pfleiderich", "", "Angebots-Nr.", "AN-24-036") + tabbed("", "Datum", "05.12.2024") + tabbed("§ 6", "Verzug") + tabbed("1.", "Stahl", "12,50") + tabbed("•", "Lieferung frei")),
+            "Angebot.docx",
+        )
+        self.assertEqual(
+            "\n".join(c["text"] for c in doc["chunks"]),
+            "Autohaus Pfleiderich | Angebots-Nr. | AN-24-036\nDatum | 05.12.2024\n§ 6 Verzug\n1. Stahl | 12,50\n• Lieferung frei",
+        )
+
     def test_a_file_made_to_do_harm_is_refused_in_sepias_own_words(self):
         entity = f'<!DOCTYPE d [<!ENTITY a SYSTEM "file:///etc/passwd">]><w:document {W}><w:body>{para("&a;SECRET")}</w:body></w:document>'
         broken = f"<w:document {W}><w:body>SECRET"

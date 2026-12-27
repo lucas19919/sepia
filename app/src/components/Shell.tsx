@@ -1,10 +1,5 @@
-// The frame every screen sits in, as a browser is laid out: one row across the top with Sepia's mark, the tabs, then
-// what Sepia is working on in the background, search, Ask and the account; the rail of spaces down the left; and the page beside it, which a record's sheet and the copilot open beside, on its right. The rail shows each space's icon,
-// named on hover, and its first row opens it to show their names, which this browser remembers. The rail shows only
-// the spaces the person's role gives them, and below them the apps installed that have a tab the person may see. Any
-// item can be dragged to another place, and the rail keeps that order for them. That's navigation, not security: any
-// space's address still opens, and the guard decides what it shows. Search (Ctrl+K) and the copilot (Ctrl+J) open over
-// whatever screen is open.
+// The frame every screen sits in: the top row, the rail and the page. The rail shows what the person's role gives them,
+// which is navigation, not security: any address still opens, and the guard decides what it shows.
 
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import {
@@ -22,13 +17,17 @@ import {
 } from "@tabler/icons-react";
 import { Link, navigate, useSearch } from "../router";
 import { Menu } from "../ui";
-import { tool, type Me } from "../api";
+import type { Me } from "../api";
+import { useLoad } from "../load";
+import { LIVE_WAITING, waitingRead, type Waiting } from "../decisions";
 import { SPACES, spaceOf, type SpaceId } from "../spaces";
 import { appHref, appIcon, useApps } from "../apps";
 import { t } from "../i18n";
 import { personInitials, rememberNames } from "../people";
 import { openPalette, toggleCopilot, usePanel } from "../copilot";
+import { usePhone } from "../phone";
 import { CopilotPanel } from "./Copilot";
+import { PhoneTabs, PhoneTop } from "./PhoneFrame";
 import { TopSearch } from "./Search";
 import { SideSheet } from "./Sheet";
 import { TabStrip } from "./TabStrip";
@@ -67,21 +66,9 @@ const ICONS: Record<SpaceId, Icon> = {
   build: IconStack2,
 };
 
-/** How many choices wait on the person, counted from the same queue Decisions shows, looked up when they move and
- * every minute. */
-function useWaiting(path: string): number {
-  const [open, setOpen] = useState(0);
-  useEffect(() => {
-    let current = true;
-    const look = () => tool("decisions", { limit: 0 }).then((r) => current && setOpen(r.total ?? 0), () => undefined);
-    look();
-    const every = window.setInterval(look, 60_000);
-    return () => {
-      current = false;
-      window.clearInterval(every);
-    };
-  }, [path]);
-  return open;
+/** How many things wait on the person, as Decisions lists them: alike records are one thing to do. */
+function useWaiting(): number {
+  return useLoad<Waiting>(waitingRead, [], undefined, { live: LIVE_WAITING }).data?.groups.length ?? 0;
 }
 
 /** Ctrl+K opens search, and Ctrl+J opens or closes the copilot, on any screen, even while typing. Alt and the arrows,
@@ -192,10 +179,11 @@ export function Shell({ path, me, onSignedOut, onSignOut, children }: { path: st
   useEffect(() => rememberNames({ [me.id]: me.name ?? null }), [me.id, me.name]);
   useTabs();
   useSearch();
-  const waiting = useWaiting(path);
+  const waiting = useWaiting();
   const apps = useApps();
   const shown = new Set(me.spaces ?? SPACES.map((s) => s.id));
   const panel = usePanel();
+  const phone = usePhone();
   const isMac = typeof navigator !== "undefined" && /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent);
   const [order, setOrder] = useState<string[]>(() => loadRailOrder(me.id));
   const [dragging, setDragging] = useState<string | null>(null);
@@ -239,126 +227,138 @@ export function Shell({ path, me, onSignedOut, onSignOut, children }: { path: st
   };
 
   return (
-    <div className={`app${panel.open ? " with-panel" : ""}${open ? " rail-open" : ""}`}>
-      <div className="frame-mark" title={me.workspace ?? undefined}>
-        <Mark width={16} />
-        <span className="rail-label">{me.workspace ?? "Sepia"}</span>
-      </div>
-      <header className="topbar">
-        <TabStrip me={me} />
-        <div className="topbar-end">
-          <WorkingSign person={me.id} />
-          <TopSearch keys={isMac ? "Meta+K" : "Control+K"} />
-          <button
-            type="button"
-            className={`frame-btn frame-ask${panel.open ? " on" : ""}`}
-            aria-label={t("Ask")}
-            data-tip={isMac ? "⌘J" : "Ctrl J"}
-            data-tip-below
-            aria-keyshortcuts={isMac ? "Meta+J" : "Control+J"}
-            aria-pressed={panel.open}
-            onClick={toggleCopilot}
-          >
-            <IconSparkles className="icon" aria-hidden="true" />
-            <span className="frame-ask-label">{t("Ask")}</span>
-          </button>
-          <Menu
-            side="bottom"
-            align="end"
-            label={t("Your account")}
-            trigger={
-              <button type="button" className={`frame-btn square${atAccount ? " on" : ""}`} data-tip={me.name ?? me.id} data-tip-below aria-label={t("Your account")}>
-                <span className="frame-avatar" aria-hidden="true">{personInitials(me.name ?? me.id)}</span>
+    <div className={`app${phone ? " phone" : ""}${panel.open ? " with-panel" : ""}${open ? " rail-open" : ""}`}>
+      {phone ? (
+        <PhoneTop
+          title={here === "home" ? (me.workspace ?? "Sepia") : here ? t(SPACES.find((s) => s.id === here)!.label) : atSettings ? t("Settings") : (rail.find((i) => i.on)?.label ?? (path === "/guide" ? t("Guide") : "Sepia"))}
+          home={here === "home"}
+          mark={<Mark width={16} />}
+          working={<WorkingSign person={me.id} />}
+          search={<TopSearch keys={isMac ? "Meta+K" : "Control+K"} />}
+        />
+      ) : (
+        <>
+          <div className="frame-mark" title={me.workspace ?? undefined}>
+            <Mark width={16} />
+            <span className="rail-label">{me.workspace ?? "Sepia"}</span>
+          </div>
+          <header className="topbar">
+            <TabStrip me={me} />
+            <div className="topbar-end">
+              <WorkingSign person={me.id} />
+              <TopSearch keys={isMac ? "Meta+K" : "Control+K"} />
+              <button
+                type="button"
+                className={`frame-btn frame-ask${panel.open ? " on" : ""}`}
+                aria-label={t("Ask")}
+                data-tip={isMac ? "⌘J" : "Ctrl J"}
+                data-tip-below
+                aria-keyshortcuts={isMac ? "Meta+J" : "Control+J"}
+                aria-pressed={panel.open}
+                onClick={toggleCopilot}
+              >
+                <IconSparkles className="icon" aria-hidden="true" />
+                <span className="frame-ask-label">{t("Ask")}</span>
               </button>
-            }
-            items={[
-              { label: me.name ?? t("Your account"), icon: <IconUser size={16} />, hint: me.id, onSelect: () => navigate("/settings") },
-              { label: t("Guide"), icon: <IconBook size={16} />, onSelect: () => navigate("/guide") },
-              "divider",
-              { label: t("Sign out"), icon: <IconLogout size={16} />, onSelect: onSignOut },
-            ]}
-          />
-        </div>
-      </header>
-      <nav className="rail" aria-label={t("Spaces")}>
-        {/* The rail's first row opens it to show the spaces' names, level with the fold of a space's column. */}
-        <button
-          type="button"
-          className="rail-item rail-toggle"
-          data-tip={open ? undefined : t("Show labels")}
-          aria-label={open ? t("Hide labels") : t("Show labels")}
-          aria-pressed={open}
-          onClick={toggle}
-        >
-          <IconLayoutSidebar className="icon" aria-hidden="true" />
-          <span className="rail-label">{t("Hide labels")}</span>
-        </button>
-        {rail.map(({ id, label: name, href, Glyph, on, badge, english }) => {
-          const label = english ? t(name) : name;
-          return (
-            <Link
-              key={id}
-              href={href}
-              draggable
-              className={`rail-item${on ? " active" : ""}${dragging === id ? " dragging" : ""}`}
-              data-tip={dragging ? undefined : label}
-              data-rail={id}
-              aria-label={badge ? t("{space}, {n} waiting", { space: label, n: waiting }) : label}
-              aria-current={on ? "page" : undefined}
-              onDragStart={(e) => {
-                draggedRef.current = true;
-                setDragging(id);
-                e.dataTransfer.effectAllowed = "move";
-                e.dataTransfer.setData("text/plain", id);
-              }}
-              onDragOver={(e) => {
-                e.preventDefault();
-                e.dataTransfer.dropEffect = "move";
-                if (dragging && dragging !== id) moveItem(dragging, id);
-              }}
-              onDrop={(e) => {
-                e.preventDefault();
-                setDragging(null);
-                saveRailOrder(me.id, order.length ? order : rail.map((i) => i.id));
-              }}
-              onDragEnd={() => {
-                setDragging(null);
-                saveRailOrder(me.id, order.length ? order : rail.map((i) => i.id));
-                window.setTimeout(() => {
-                  draggedRef.current = false;
-                }, 0);
-              }}
-              onClick={(e) => {
-                if (draggedRef.current) e.preventDefault();
-              }}
+              <Menu
+                side="bottom"
+                align="end"
+                label={t("Your account")}
+                trigger={
+                  <button type="button" className={`frame-btn square${atAccount ? " on" : ""}`} data-tip={me.name ?? me.id} data-tip-below aria-label={t("Your account")}>
+                    <span className="frame-avatar" aria-hidden="true">{personInitials(me.name ?? me.id)}</span>
+                  </button>
+                }
+                items={[
+                  { label: me.name ?? t("Your account"), icon: <IconUser size={16} />, hint: me.id, onSelect: () => navigate("/settings") },
+                  { label: t("Guide"), icon: <IconBook size={16} />, onSelect: () => navigate("/guide") },
+                  "divider",
+                  { label: t("Sign out"), icon: <IconLogout size={16} />, onSelect: onSignOut },
+                ]}
+              />
+            </div>
+          </header>
+          <nav className="rail" aria-label={t("Spaces")}>
+            {/* The rail's first row opens it to show the spaces' names, level with the fold of a space's column. */}
+            <button
+              type="button"
+              className="rail-item rail-toggle"
+              data-tip={open ? undefined : t("Show labels")}
+              aria-label={open ? t("Hide labels") : t("Show labels")}
+              aria-pressed={open}
+              onClick={toggle}
             >
-              <Glyph className="icon" aria-hidden="true" />
-              <span className="rail-label">{label}</span>
-              {badge ? (
-                <>
-                  <span className="rail-count num" aria-hidden="true">{waiting}</span>
-                  <span className="rail-badge" aria-hidden="true" />
-                </>
+              <IconLayoutSidebar className="icon" aria-hidden="true" />
+              <span className="rail-label">{t("Hide labels")}</span>
+            </button>
+            {rail.map(({ id, label: name, href, Glyph, on, badge, english }) => {
+              const label = english ? t(name) : name;
+              return (
+                <Link
+                  key={id}
+                  href={href}
+                  draggable
+                  className={`rail-item${on ? " active" : ""}${dragging === id ? " dragging" : ""}`}
+                  data-tip={dragging ? undefined : label}
+                  data-rail={id}
+                  aria-label={badge ? t("{space}, {n} waiting", { space: label, n: waiting }) : label}
+                  aria-current={on ? "page" : undefined}
+                  onDragStart={(e) => {
+                    draggedRef.current = true;
+                    setDragging(id);
+                    e.dataTransfer.effectAllowed = "move";
+                    e.dataTransfer.setData("text/plain", id);
+                  }}
+                  onDragOver={(e) => {
+                    e.preventDefault();
+                    e.dataTransfer.dropEffect = "move";
+                    if (dragging && dragging !== id) moveItem(dragging, id);
+                  }}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    setDragging(null);
+                    saveRailOrder(me.id, order.length ? order : rail.map((i) => i.id));
+                  }}
+                  onDragEnd={() => {
+                    setDragging(null);
+                    saveRailOrder(me.id, order.length ? order : rail.map((i) => i.id));
+                    window.setTimeout(() => {
+                      draggedRef.current = false;
+                    }, 0);
+                  }}
+                  onClick={(e) => {
+                    if (draggedRef.current) e.preventDefault();
+                  }}
+                >
+                  <Glyph className="icon" aria-hidden="true" />
+                  <span className="rail-label">{label}</span>
+                  {badge ? (
+                    <>
+                      <span className="rail-count num" aria-hidden="true">{waiting}</span>
+                      <span className="rail-badge" aria-hidden="true" />
+                    </>
+                  ) : null}
+                </Link>
+              );
+            })}
+            {/* Settings is the workspace's, for whoever may manage it; the person's own is in the account menu on the bar. */}
+            <div className="rail-end">
+              {me.may_manage ? (
+                <Link
+                  href="/settings?tab=firm"
+                  className={`rail-item${atSettings && !atAccount ? " active" : ""}`}
+                  data-tip={t("Settings")}
+                  aria-label={t("Settings")}
+                  aria-current={atSettings && !atAccount ? "page" : undefined}
+                >
+                  <IconSettings className="icon" aria-hidden="true" />
+                  <span className="rail-label">{t("Settings")}</span>
+                </Link>
               ) : null}
-            </Link>
-          );
-        })}
-        {/* Settings is the workspace's, for whoever may manage it; the person's own is in the account menu on the bar. */}
-        <div className="rail-end">
-          {me.may_manage ? (
-            <Link
-              href="/settings?tab=firm"
-              className={`rail-item${atSettings && !atAccount ? " active" : ""}`}
-              data-tip={t("Settings")}
-              aria-label={t("Settings")}
-              aria-current={atSettings && !atAccount ? "page" : undefined}
-            >
-              <IconSettings className="icon" aria-hidden="true" />
-              <span className="rail-label">{t("Settings")}</span>
-            </Link>
-          ) : null}
-        </div>
-      </nav>
+            </div>
+          </nav>
+        </>
+      )}
       <div className="main">
         <main className="scroll">
           <div
@@ -372,6 +372,14 @@ export function Shell({ path, me, onSignedOut, onSignOut, children }: { path: st
         <SideSheet me={me} onSignedOut={onSignedOut} />
         <CopilotPanel me={me} />
       </div>
+      {phone ? (
+        <PhoneTabs
+          me={me}
+          items={rail.map((i) => ({ id: i.id, label: i.english ? t(i.label) : i.label, href: i.href, Glyph: i.Glyph, on: i.on, waiting: i.badge ? waiting : undefined }))}
+          atSettings={atSettings}
+          onSignOut={onSignOut}
+        />
+      ) : null}
     </div>
   );
 }

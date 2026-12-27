@@ -1,8 +1,5 @@
-// A field changed in place: a table's `quick_edit` column shows its value as a pill that opens its choices where
-// it is. Picking one runs the field's own action through the guard, as the Act menu would, with nothing more to fill in.
-// An action that asks for more than the value, or has to be approved, opens its form instead, with the value filled
-// in. Nothing here knows what a field means: its choices come from the model, an enum's from the action's parameter,
-// and a date's are the next few days or any day picked.
+// A field changed in place, by its own action through the guard. One that asks for more, or has to be approved, opens
+// its form with the value filled in.
 
 import { useState } from "react";
 import { IconChevronDown } from "@tabler/icons-react";

@@ -3,9 +3,10 @@
 // screen says better (a decision open in Decisions, or a board's title), and goes to the engine apart from the
 // question, which reads it again at what the copilot's model may receive.
 
-import { useEffect, useState } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import type { Me, QueryArgs } from "./api";
 import { readState, stateQuery, typeNamed } from "./listquery";
+import { watchers } from "./store";
 
 /** What the copilot can be asked about: a record, a set of records, a board or a decision. */
 export type About =
@@ -36,19 +37,10 @@ type Panel = {
 
 let panel: Panel = { open: false, round: 0 };
 let palette = false;
-const listeners = new Set<() => void>();
-const tell = () => listeners.forEach((listener) => listener());
+const { tell, subscribe } = watchers();
 
 function useStore<T>(read: () => T): T {
-  const [, redraw] = useState(0);
-  useEffect(() => {
-    const listener = () => redraw((n) => n + 1);
-    listeners.add(listener);
-    return () => {
-      listeners.delete(listener);
-    };
-  }, []);
-  return read();
+  return useSyncExternalStore(subscribe, read);
 }
 
 export function usePanel(): Panel {

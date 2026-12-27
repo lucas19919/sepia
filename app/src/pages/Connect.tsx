@@ -1,40 +1,21 @@
-// Build's Sources (B5 and B9; the board again): every data source Sepia can read, as its logo on one board,
-// filtered by kind or searched, with Import at the top right, which takes files, as dropping them here does, to Uploads. The board is the engine's connector
-// registry (`crates/engine/src/connectors.rs`), in the `sources` tool's answer: each system's name, logo, kind,
-// connector, preset and login fields come from there, so a new kind of system needs no change here. A tile opens one
-// docked sheet at `/build/connect/<tile>`: sign in, tick what to read, how often, Connect. Connect reads the system on
-// this machine and drafts its types as a change, which opens like any other. A login typed here is checked, then sealed
-// in Sepia and never shown again. Salesforce, Google and Microsoft sign people in themselves, once Sepia's app there is
-// set where Sepia runs. SEPIA_SOURCE_<NAME>_DSN still works, and wins.
-//
-// A connected tile says so, or says its problem in a few words, and its sheet holds its sources instead: how each is
-// doing, Update login (the same sheet, signing in again), how often it checks, Sync now and Disconnect, which is prompted
-// as a change. Everything here is read through the engine's tools: `sources`, which never says what a source holds or
-// what its login is, and the manager's pipeline, for whether a sync is running.
-//
-// Live today: PostgreSQL, MySQL, SQL Server, Stripe, Salesforce, HubSpot, files, Google Sheets, Excel in OneDrive, JSON
-// APIs, OpenSanctions, S3, WebDAV, SFTP, Google Drive, OneDrive, and IMAP/JMAP Mailbox. A database's login goes only to its own host, never a cloud's
-// metadata service, over TLS verified for that host; HubSpot's token only ever goes to api.hubapi.com. App sources
-// (file stores for Drive, mailboxes for Email, Stripe for Subscriptions) only sign in here, and installing the app adds
-// the source. A webhook isn't read: it's an outside service Web delivery's actions call, pinned to its one address, and
-// its token is sealed here the same way. Every other tile is coming soon, and offers to ask for it, which reports a gap
-// for whoever looks after the model. Chat channels and SSO sign-in are set up in Settings, not here. Only someone who may
-// manage and has Build sees the board.
+// Build's Sources: every system Sepia can read, as a tile. The board is the engine's connector registry
+// (crates/engine/src/connectors.rs), so a new kind of system needs no change here. A login is checked, then sealed, and
+// never shown again.
 
-import { Fragment, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { IconCheck, IconCloud, IconFile, IconMail, IconPlus, IconSearch, IconServer, IconShield, IconWebhook, IconX } from "@tabler/icons-react";
+import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
+import { IconCheck, IconCloud, IconFile, IconMail, IconPlus, IconServer, IconShield, IconWebhook, IconX } from "@tabler/icons-react";
 import { manager, SignedOut, tool, type Me, type SourceSettings } from "../api";
-import { describe } from "../load";
+import { describe, useTry } from "../load";
 import { Link, navigate, replace, useSearch } from "../router";
 import { lower } from "../format";
-import { Button, Checkbox, Field, Segmented, Select, TextArea, TextInput } from "../ui";
+import { Button, Checkbox, EmptyState, Field, SearchField, Segmented, Select, TextArea, TextInput, useSheetKeys } from "../ui";
 import { BuildShell, Restricted } from "../components/BuildTabs";
 import { DescribeDialog } from "../components/DescribeChange";
 import { SyncNow, useData } from "../components/DataNow";
 import { useSheetDrop } from "../components/SheetDrop";
 import { ImportMenu, toUploads } from "./Uploads";
 import { every as everyLabel, PRESET_TABLES, SCHEDULES, type SignsIn, type Sources, type System } from "../components/Sources";
-import { k, t } from "../i18n";
+import { k, t, fill } from "../i18n";
 import { DockedSheet, DockFull } from "../components/Dock";
 
 type Kind = "crm" | "billing" | "finance" | "erp" | "lake" | "db" | "files" | "mail" | "services" | "backups";
@@ -116,11 +97,6 @@ const EVERY: { value: string; label: string }[] = [
 ];
 
 const GLYPHS: Record<Glyph, typeof IconFile> = { file: IconFile, shield: IconShield, cloud: IconCloud, server: IconServer, mail: IconMail, webhook: IconWebhook };
-
-/** Words in the reader's language with a piece of the page in each blank, such as a variable's name set as code. */
-function fill(text: string, nodes: Record<string, ReactNode>): ReactNode {
-  return text.split(/\{(\w+)\}/).map((piece, i) => (i % 2 ? <Fragment key={i}>{nodes[piece]}</Fragment> : piece));
-}
 
 /** A tile's name as shown: a system's own name as it is, and the board's own words, such as "Files", translated. */
 function nameOf(tile: Tile): string {
@@ -246,10 +222,7 @@ function Board({ me, found, tile: picked, syncing, onSignedOut, onChanged }: {
   return (
     <div data-loaded={found ? true : undefined} data-sources={found ? found.sources.length : undefined}>
       <div className="connect-filter">
-        <label className="input-wrap">
-          <IconSearch size={16} aria-hidden="true" />
-          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t("Search")} aria-label={t("Search systems")} autoComplete="off" />
-        </label>
+        <SearchField value={query} onChange={setQuery} placeholder={t("Search")} label={t("Search systems")} />
         <div className="connect-chips" role="group" aria-label={t("Kinds of system")}>
           {KINDS.map(([id, label]) => (
             <button key={id} type="button" className={`connect-chip${id === kind ? " on" : ""}`} aria-pressed={id === kind} onClick={() => setKind(id)}>{t(label)}</button>
@@ -289,7 +262,7 @@ function Board({ me, found, tile: picked, syncing, onSignedOut, onChanged }: {
             ) : null}
           </>
         ) : (
-          <div className="bento-empty">{t("Nothing called \"{query}\".", { query })}</div>
+          <EmptyState>{t("Nothing called \"{query}\".", { query })}</EmptyState>
         )}
       </div>
       {open && toSources ? (
@@ -305,30 +278,22 @@ function Board({ me, found, tile: picked, syncing, onSignedOut, onChanged }: {
  * and Disconnect, last and quiet. Disconnecting changes the model, so it's prompted as a change and reviewed like any
  * other. */
 function SourceSheet({ me, tile, lines, syncing, onChanged, onClose }: { me: Me; tile: Tile; lines: Line[]; syncing: boolean; onChanged: () => void; onClose: () => void }) {
-  const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState<string>();
+  const { busy, problem, attempt } = useTry();
   const [disconnecting, setDisconnecting] = useState<string>();
-  const attempt = async (call: () => Promise<unknown>) => {
-    setBusy(true);
-    setProblem(undefined);
-    try {
+  const act = (call: () => Promise<unknown>) =>
+    attempt(async () => {
       await call();
       onChanged();
-    } catch (error) {
-      setProblem(describe(error));
-    } finally {
-      setBusy(false);
-    }
-  };
+    });
   return (
     <Frame tile={tile} onClose={onClose} label={nameOf(tile)}>
       <h2 className="h2 connect-title">{nameOf(tile)}</h2>
       {lines.map((line) => (
-        <SourcePart key={line.name} tile={tile} line={line} busy={busy} onSchedule={(m) => attempt(() => manager.schedule(m, { source: line.name }))} onDisconnect={() => setDisconnecting(line.name)} />
+        <SourcePart key={line.name} tile={tile} line={line} busy={busy} onSchedule={(m) => act(() => manager.schedule(m, { source: line.name }))} onDisconnect={() => setDisconnecting(line.name)} />
       ))}
-      {problem ? <p className="problem connect-problem" role="alert">{problem}</p> : null}
+      {problem ? <p className="problem mt-4" role="alert">{problem}</p> : null}
       <div className="connect-foot">
-        <Button variant="primary" className="wide" disabled={busy || syncing} onClick={() => attempt(() => manager.sync())}>{syncing ? t("Syncing…") : t("Sync now")}</Button>
+        <Button variant="primary" className="wide" disabled={busy || syncing} onClick={() => act(() => manager.sync())}>{syncing ? t("Syncing…") : t("Sync now")}</Button>
         {tile.app ? null : <Button variant="ghost" className="wide" onClick={() => navigate(`/build/connect/${tile.id}?new`)}>{t("Connect another")}</Button>}
       </div>
       {disconnecting ? <DescribeDialog me={me} initial={t("Disconnect {name}, and stop reading what comes from it.", { name: disconnecting })} onClose={() => setDisconnecting(undefined)} /> : null}
@@ -379,19 +344,7 @@ const OTHER: Tile = { id: "other", name: k("Something else"), kind: "files" };
 
 /** The sheet's frame: the system's mark, a close button, and what's in it. Escape closes it. */
 function Frame({ tile, onClose, label, children }: { tile: Tile; onClose: () => void; label?: string; children: ReactNode }) {
-  const panel = useRef<HTMLElement>(null);
-  // Focus goes in once, as the sheet opens. The board passes a new onClose each time it draws, such as when its list of
-  // sources reloads, and that mustn't take focus from the field someone is typing in.
-  useEffect(() => {
-    panel.current?.querySelector<HTMLElement>(`input, button.primary, button:not([aria-label="${t("Close")}"])`)?.focus({ preventScroll: true });
-  }, []);
-  useEffect(() => {
-    const key = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !event.defaultPrevented && !document.querySelector("[role=menu], .ui-dialog")) onClose();
-    };
-    document.addEventListener("keydown", key);
-    return () => document.removeEventListener("keydown", key);
-  }, [onClose]);
+  const panel = useSheetKeys(onClose, `input, button.primary, button:not([aria-label="${t("Close")}"])`);
   return (
     <DockedSheet ref={panel} className="sheet connect-sheet" aria-label={label ?? t("Connect {name}", { name: nameOf(tile) })} data-sheet={tile.id}>
       <div className="sheet-head">
@@ -629,7 +582,7 @@ function LiveSheet({ tile, found, onConnected, onSignedOut, onClose }: { tile: T
   } else if (signsIn) {
     const filled = signsIn.fields.every(([f]) => tile.login?.optional?.includes(f) || login[f]?.trim());
     signInPart = (
-      <form className="connect-fields" onSubmit={signIn} autoComplete="off">
+      <form className="stack-3" onSubmit={signIn} autoComplete="off">
         {signsIn.fields.map(([f, label]) => (
           <Field key={f} label={t(label)}>
             <TextInput value={login[f] ?? ""} onChange={(e) => setLogin({ ...login, [f]: e.target.value })} spellCheck={false} autoComplete="off" />
@@ -641,7 +594,7 @@ function LiveSheet({ tile, found, onConnected, onSignedOut, onClose }: { tile: T
   } else {
     const filled = tile.login!.fields.every(([f]) => tile.login!.optional?.includes(f) || login[f]?.trim()) && (!tile.login!.secret || login[tile.login!.secret[0]]);
     signInPart = (
-      <form className="connect-fields" onSubmit={give} autoComplete="off">
+      <form className="stack-3" onSubmit={give} autoComplete="off">
         {tile.login!.fields.map(([f, label]) => (
           <Field key={f} label={t(label)}>
             <TextInput value={login[f] ?? ""} onChange={(e) => setLogin({ ...login, [f]: e.target.value })} spellCheck={false} autoComplete="off" />
@@ -683,7 +636,7 @@ function LiveSheet({ tile, found, onConnected, onSignedOut, onClose }: { tile: T
           <p className="connect-part-title">{name}</p>
           {signInPart}
         </div>
-        {problem ? <p className="problem connect-problem" role="alert">{problem}</p> : null}
+        {problem ? <p className="problem mt-4" role="alert">{problem}</p> : null}
       </Frame>
     );
   }
@@ -697,7 +650,7 @@ function LiveSheet({ tile, found, onConnected, onSignedOut, onClose }: { tile: T
           <p className="connect-part-title">{t("Sign in")}</p>
           {signInPart}
         </div>
-        {problem ? <p className="problem connect-problem" role="alert">{problem}</p> : null}
+        {problem ? <p className="problem mt-4" role="alert">{problem}</p> : null}
         {checked?.ok ? (
           <div className="connect-foot">
             <Link className="btn primary wide" href={`/build/apps/${encodeURIComponent(tile.app)}`}>{t("Install {name}", { name: tile.appName ?? tile.app })}</Link>
@@ -719,7 +672,7 @@ function LiveSheet({ tile, found, onConnected, onSignedOut, onClose }: { tile: T
           <div className="connect-part" data-part="read">
             <p className="connect-part-title">{t("Read")}</p>
             {names.length ? (
-              <div className="connect-checks">
+              <div className="card connect-checks">
                 {names.map((n) => (
                   <div key={n} className="connect-check">
                     <Checkbox checked={picked.has(n)} label={labels[n]} onChange={(on) => setPicked((was) => { const next = new Set(was); if (on) next.add(n); else next.delete(n); return next; })} />
@@ -734,7 +687,7 @@ function LiveSheet({ tile, found, onConnected, onSignedOut, onClose }: { tile: T
           </div>
         </>
       ) : null}
-      {problem ? <p className="problem connect-problem" role="alert">{problem}</p> : null}
+      {problem ? <p className="problem mt-4" role="alert">{problem}</p> : null}
       <div className="connect-foot">
         <Button variant="primary" className="wide" disabled={busy || !checked?.ok || (names.length > 0 && picked.size === 0)} onClick={connect}>{busy && checked?.ok ? t("Connecting…") : t("Connect")}</Button>
       </div>

@@ -7,8 +7,9 @@ import { setHref } from "../listquery";
 import { navigate } from "../router";
 import { typePlural } from "../format";
 import { t } from "../i18n";
-import { BreakdownBars, BreakdownMap, BreakdownTable, OverTime, PivotTable, changeText, groupText, keyOf, valueText, type Cell, type Group, type Line, type Picked, type Pivot, type Point } from "./AnalysisCharts";
+import { BreakdownBars, BreakdownMap, BreakdownTable, OverTime, PivotTable, changeText, groupText, valueText, type Cell, type Group, type Line, type Picked, type Pivot, type Point } from "./AnalysisCharts";
 import { Withheld } from "./Value";
+import { keyOf } from "../values";
 
 /** What an analysis read gives, as far as a board draws it. */
 export type AnalysisResult = {
@@ -118,19 +119,4 @@ export function BoardAnalysis({ kind, result, args }: { kind: string; result: An
       <div className="board-analysis-body">{shown}</div>
     </div>
   );
-}
-
-/** An analysis read as rows of text for a spreadsheet: its breakdown with both periods, or its pivot. */
-export function analysisCsv(result: AnalysisResult, cell: (text: string) => string): string {
-  const text = (c?: Cell) => cell(valueText(c?.value, result.returns, true));
-  if (result.pivot) {
-    const p = result.pivot;
-    const head = ["", ...p.columns.map((c) => groupText(c, true)), "Total"].map(cell).join(",");
-    const rows = p.rows.map((r) => [cell(groupText(r, true)), ...r.cells.map(text), text(r.total)].join(","));
-    return [head, ...rows, [cell("Total"), ...p.columns.map((c) => text(c.total)), text(result.total?.now)].join(",")].join("\n");
-  }
-  const then = !!result.total?.then;
-  const head = then ? "Group,Value,Compared,Records" : "Group,Value,Records";
-  const line = (name: string, now?: Cell, before?: Cell) => [cell(name), text(now), ...(then ? [text(before)] : []), String(now?.count ?? 0)].join(",");
-  return [head, ...(result.groups ?? []).map((g) => line(groupText(g, true), g.now, g.then)), line("Total", result.total?.now, result.total?.then)].join("\n");
 }

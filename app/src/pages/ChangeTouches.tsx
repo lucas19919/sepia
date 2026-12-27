@@ -3,16 +3,11 @@
 import { useEffect, useState } from "react";
 import { ai, type Me } from "../api";
 import { Link } from "../router";
-import { formatNumber, label, levelName, plural } from "../format";
+import { formatNumber, label, levelName, plural, andList } from "../format";
 import { Button, Checkbox, Field, Select } from "../ui";
 import { shortModel } from "../components/SetupSpecs";
 import { k, t } from "../i18n";
 import { type Used, type Touches, type Change, Capital } from "./ChangeShared";
-
-/** A list in words: "a, b and c". */
-function andList(items: string[]): string {
-  return items.length <= 1 ? items.join("") : `${items.slice(0, -1).join(", ")} ${t("and")} ${items[items.length - 1]}`;
-}
 
 /** Who'd see a part, before and after, in words. */
 function seenBy(s: Touches["sees"][number]): string {
@@ -37,7 +32,7 @@ export function formatGuess(g: unknown): string {
 }
 
 /** Said when something the reader isn't cleared for would break: no name and no count, only that it's there. */
-const BREAKS_ABOVE = k("Breaks something above your clearance. Needs someone cleared for it.");
+export const BREAKS_ABOVE = k("Breaks something above your clearance. Needs someone cleared for it.");
 
 /** What uses what the change touches, what would break, and who would see more or less, at the reader's clearance. */
 export function WhatItTouches({ me, c }: { me: Me; c: Change }) {
@@ -205,7 +200,7 @@ export function DraftIt({ c, busy, act }: { c: Change; busy: boolean; act: (body
           {level && level !== c.top ? <Checkbox checked={values} onChange={setValues} label={t("Include sample values")} hint={t("Audit-logged. Unclassified values are treated as {level}.", { level: levelName(c.top) })} /> : null}
         </div>
       ) : null}
-      <div className="btn-row draft-actions">
+      <div className="btn-row mt-4">
         <Button variant="primary" disabled={busy} onClick={() => act({ do: "draft", endpoint: endpoint || undefined, allow_samples: values }, t("Drafting started."))}>{redraft ? t("Redraft") : t("Draft")}</Button>
       </div>
     </section>

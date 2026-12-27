@@ -1,27 +1,21 @@
-// PDFs dropped where spreadsheets are: on a type's list, on Uploads,
-// or picked from Import. Each is kept and read by the engine's `drop_file`, and shows in a short queue on the page it was
-// dropped on: what it is, or that it fits no type. One is reviewed beside its page and made with its type's own create
-// action, or the rest go to Decisions as one card with a line for each. Nothing is made until a person accepts it.
-//
-// A field and its passage on the page light up together, from either side. What the page labels carries no mark. What a
-// model read, or a record matched by its name, says "Check this". A file no model may read says so, and why.
-//
-// Everything is read through `dropped_files` at the reader's clearance: their own files, and in Decisions the ones they
-// may read and accept. The page's text is only ever shown as text.
+// PDFs dropped where spreadsheets are: each is reviewed beside its page, or the rest go to Decisions as one card. Nothing
+// is made until a person accepts it, and the page's text is only ever shown as text.
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { IconChevronRight, IconFileText, IconFileUnknown, IconLock, IconX } from "@tabler/icons-react";
 import { manager, tool, type Me } from "../api";
-import { describe, useLoad } from "../load";
+import { describe, useLoad, useTry } from "../load";
 import type { Live } from "../events";
 import { Link } from "../router";
-import { formatNumber, label, levelName, lower, plural, typeLabel, typePlural } from "../format";
+import { formatNumber, label, levelName, lower, plural, typeLabel, typePlural, idOf } from "../format";
 import { t } from "../i18n";
 import { Button, Combobox, Dialog, useToast } from "../ui";
 import { ParamInput, givenValue } from "./Actions";
-import { NewTypeFields, asBase64, fieldsOf, publishAndWait, type Draft } from "./SheetDrop";
+import { NewTypeFields, fieldsOf, publishAndWait, type Draft } from "./SheetDrop";
 import { pathFor } from "./SetupSpecs";
 import { Value } from "./Value";
+import { asBase64 } from "../files";
+import { plainText } from "../values";
 
 /** What the PDF chooser takes. */
 export const PDFS = ".pdf,application/pdf";
@@ -53,7 +47,7 @@ type FileField = {
 };
 
 /** A dropped file, as `dropped_files` gives it. */
-export type DroppedFile = {
+type DroppedFile = {
   id: number;
   name: string;
   level?: string;
@@ -146,7 +140,7 @@ export function usePdfs(on: string | undefined, enabled: boolean) {
   return { files: read.data?.files ?? [], mayDraft: read.data?.may_draft ?? false, sending, add, reload, forget: (key: string) => setSending((now) => now.filter((s) => s.key !== key)) };
 }
 
-export type Pdfs = ReturnType<typeof usePdfs>;
+type Pdfs = ReturnType<typeof usePdfs>;
 
 /** What names the record a file holds: the first record it's for, or its title. */
 function about(f: DroppedFile): ReactNode {
@@ -281,7 +275,7 @@ function DraftFrom({ file, onClose, onDone }: { file: DroppedFile; onClose: () =
       description={<span data-said>{file.name}</span>}
       footer={<Button variant="primary" disabled={busy || !draft?.type.trim()} onClick={create}>{t("Create {type}", { type: draft?.type.trim() || "…" })}</Button>}
     >
-      <div className="sd-body">
+      <div className="stack-5">
         {draft ? <NewTypeFields draft={draft} onChange={setChanged} /> : read.problem ? <p className="problem" role="alert">{read.problem}</p> : <div className="skeleton tall" aria-label={t("Loading")} />}
         {problem ? <p className="problem" role="alert">{problem}</p> : null}
       </div>
@@ -311,11 +305,10 @@ function RecordPick({ of, value, title, onChange }: { of: string; value: string;
     return () => window.clearTimeout(soon);
   }, [typed]);
   const listed = useLoad<{ records: { object: string; title: unknown }[] }>(() => tool("query", { type: of, limit: 50, ...(text ? { text } : {}) }), [of, text]);
-  const words = (v: unknown): string => (v && typeof v === "object" && "untrusted_text" in v ? String((v as { untrusted_text: unknown }).untrusted_text) : String(v ?? ""));
   // Two of the same name are told apart by their ids.
-  const found = (listed.data?.records ?? []).map((r) => ({ value: r.object, label: words(r.title) || r.object }));
-  const options: { value: string; label: string; hint?: string }[] = found.map((o) => (found.some((x) => x !== o && x.label === o.label) ? { ...o, hint: o.value.slice(o.value.indexOf("/") + 1) } : o));
-  if (value && !options.some((o) => o.value === value)) options.unshift({ value, label: words(title) || value });
+  const found = (listed.data?.records ?? []).map((r) => ({ value: r.object, label: plainText(r.title) || r.object }));
+  const options: { value: string; label: string; hint?: string }[] = found.map((o) => (found.some((x) => x !== o && x.label === o.label) ? { ...o, hint: idOf(o.value) } : o));
+  if (value && !options.some((o) => o.value === value)) options.unshift({ value, label: plainText(title) || value });
   return <Combobox value={value} onChange={(object) => onChange(object, options.find((o) => o.value === object)?.label ?? object)} onSearch={setTyped} options={options} placeholder={t("Choose one")} aria-label={typeLabel(of)} />;
 }
 
@@ -352,7 +345,7 @@ function Sheet({ page, text, fields, on, onPick }: { page: number; text: string;
 }
 
 /** One file beside its page: what was read of it, to change or accept, or why nothing was. */
-export function PdfReview({ files, at, me, onAt, onClose, onChanged }: { files: DroppedFile[]; at: number; me: Me; onAt: (id: number) => void; onClose: () => void; onChanged: () => void }) {
+function PdfReview({ files, at, me, onAt, onClose, onChanged }: { files: DroppedFile[]; at: number; me: Me; onAt: (id: number) => void; onClose: () => void; onChanged: () => void }) {
   const place = files.findIndex((f) => f.id === at);
   const read = useLoad<DroppedFile>(() => tool("dropped_files", { id: at }), [at]);
   const [on, setOn] = useState<string>();
@@ -360,8 +353,7 @@ export function PdfReview({ files, at, me, onAt, onClose, onChanged }: { files: 
   const [changed, setChanged] = useState<Record<number, Record<string, Edit>>>({});
   const edits = changed[at] ?? {};
   const setEdit = (name: string, edit: Edit) => setChanged((all) => ({ ...all, [at]: { ...all[at], [name]: edit } }));
-  const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState<string>();
+  const { busy, problem, setProblem, attempt } = useTry();
   const page = useRef<HTMLDivElement>(null);
   const toast = useToast();
   useEffect(() => {
@@ -383,17 +375,10 @@ export function PdfReview({ files, at, me, onAt, onClose, onChanged }: { files: 
     else onClose();
   };
   const missing = fields.filter((x) => x.required && !(edits[x.name] ?? asText(x)).text.trim());
-  const run = async (work: () => Promise<void>) => {
-    setBusy(true);
-    setProblem(undefined);
-    try {
+  const run = (work: () => Promise<void>) =>
+    attempt(async () => {
       await work();
-    } catch (error) {
-      setProblem(describe(error));
-    } finally {
-      setBusy(false);
-    }
-  };
+    });
   const make = () =>
     run(async () => {
       const params = Object.fromEntries(Object.entries(edits).map(([name, e]) => {
@@ -450,7 +435,7 @@ export function PdfReview({ files, at, me, onAt, onClose, onChanged }: { files: 
                 <div key={x.name} className={picked ? "pd-field on" : "pd-field"} data-field={x.name} data-check={look ? "" : undefined}>
                   <button type="button" className="pd-pick" aria-expanded={picked} onClick={() => pick(x.name)}>
                     <span className="meta">{label(x.name)}</span>
-                    {look ? <span className="pd-check">{t("Check this")}</span> : empty && x.required ? <span className="pd-check">{t("Needed")}</span> : null}
+                    {look ? <span className="sd-look">{t("Check this")}</span> : empty && x.required ? <span className="sd-look">{t("Needed")}</span> : null}
                     {picked ? null : (
                       <span className={empty ? "pd-value muted" : "pd-value"}>
                         {empty ? (x.matched && x.words ? t("Not matched") : f.why ? t("Not read") : t("Not on the file")) : edit ? (x.type === "record" ? <Value value={edit.title ?? edit.text} /> : <Value value={givenValue({ type: x.type }, edit.text, edit.currency)} />) : <Value value={x.title ?? x.value} />}
@@ -551,7 +536,7 @@ export function PdfCard({ card, me, onDecided, onChanged, onSignedOut }: { card:
               <span className="row-title truncate" title={f.name} data-said>{f.name}</span>
               <span className="row-sub">{said(f)}{amountIn(f)}</span>
             </span>
-            {f.checks ? <span className="pd-check">{t("{n} to check", { n: formatNumber(f.checks) })}</span> : null}
+            {f.checks ? <span className="sd-look">{t("{n} to check", { n: formatNumber(f.checks) })}</span> : null}
             <Button variant="ghost" onClick={() => { setThrough(d.files); setOpen(f.id); }}>{t("Open")}</Button>
             {f.complete ? <Button disabled={busy !== undefined} onClick={() => accept(f)}>{t("Accept")}</Button> : null}
           </div>

@@ -26,6 +26,8 @@ export type Choice = {
   owner?: string | null;
   owner_kind?: string | null;
   change?: string;
+  /** What a proposal would be run with, as the reader may see it. */
+  params?: Record<string, unknown>;
   due_at?: string;
   late: boolean;
   since: string;
@@ -85,7 +87,7 @@ export const KIND_TONE: Partial<Record<Kind, string>> = { approve: "decide", set
 export const factTitle = (choice: Choice): string => (choice.kind === "differs" ? label(choice.property ?? "", choice.unit ?? undefined) : plural(choice.count ?? 1, t("new value"), t("new values")));
 
 /** The two values in a few words, as "21 or 30 days", or nothing when they're long. */
-export function eitherWords(choice: Choice): string | undefined {
+function eitherWords(choice: Choice): string | undefined {
   if (choice.kind !== "differs") return undefined;
   const both = [choice.says, choice.holds];
   const words = both.every((v) => typeof v === "number") ? t("{a} or {b}", { a: valueWords(both[0]), b: valueWords(both[1], choice.unit) }) : t("{a} or {b}", { a: valueWords(both[0], choice.unit), b: valueWords(both[1], choice.unit) });

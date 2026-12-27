@@ -68,6 +68,8 @@ const frame: Record<string, string> = {
   "Synced sources": "Quellen abgeglichen",
   "In the background": "Im Hintergrund",
   "Nothing in progress.": "Gerade läuft nichts.",
+  "Sort by": "Sortieren nach",
+  "Sort by {name}": "Sortieren nach {name}",
 };
 
 export default frame;

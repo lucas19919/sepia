@@ -1,32 +1,31 @@
-// A dense list of one type's records: a set. Its columns, conditions and the links it followed to get here are all in
-// the address, so a set can be carried anywhere and read again there.
-// The head says what the set is and ends with what can be done to it, one toolbar under it finds, narrows, follows a
-// link and picks the columns, and Filter opens how each property's values spread beside the rows, to narrow it by
-// clicking. A list kept as its question opens by its id, and is shared and exported through saved work. A spreadsheet
-// dropped on it goes into its type (`SheetDrop.tsx`).
+// A list of one type's records. Its columns, conditions and the links it followed are all in the address, so a set can be
+// carried anywhere and read again there.
 
 import { useFramed } from "../components/SpaceFrame";
 import { useEffect, useState, type ReactNode } from "react";
-import { IconAffiliate, IconFlag, IconSearch, IconX, IconArrowDown, IconArrowRight, IconArrowUp, IconColumns3, IconDots, IconDownload, IconFilter, IconPin, IconPinnedFilled, IconRobot, IconRoute, IconShare, IconTrash } from "@tabler/icons-react";
+import { IconAffiliate, IconFlag, IconArrowDown, IconArrowRight, IconArrowUp, IconColumns3, IconDots, IconDownload, IconFilter, IconPin, IconPinnedFilled, IconRobot, IconRoute, IconShare, IconTrash } from "@tabler/icons-react";
 import { saved, tool, type KeptList, type Me, type QueryArgs, type TypeInfo } from "../api";
-import { ModelGraph, typeLinks } from "../components/ModelGraph";
+import { ModelGraph } from "../components/ModelGraph";
 import { Moves } from "../components/Moves";
 import { ColumnPicker } from "../components/ColumnPicker";
 import { useFilters } from "../components/Filters";
 import { FollowPicker, followHref } from "../components/Follow";
 import { KeepList, ShareList, exportRows, stateOf } from "../components/SavedWork";
+import { PhoneRows } from "../components/PhoneRows";
+import { usePhone } from "../phone";
 import { SetPath } from "../components/SetPath";
 import { Spreads } from "../components/Spreads";
-import { Button, Checkbox, Chip, Dialog, Menu, Popover, type MenuItem } from "../ui";
+import { Button, Checkbox, Chip, Dialog, EmptyState, Menu, Popover, SearchField, type MenuItem } from "../ui";
 import { describe, useLoad } from "../load";
 import { Link, navigate, openSheet, replace, useSearch, useSheet } from "../router";
-import { formatNumber, label, plural, recordPath, typePlural } from "../format";
+import { formatNumber, label, plural, recordPath, typeLabel, typePlural, idOf } from "../format";
 import { t } from "../i18n";
 import { columnLabel, isNumericKind, kindOf, linkChoices, listHref, readState, resolve, stateQuery, type ListState } from "../listquery";
 import { Value, Withheld } from "../components/Value";
-import { useTypeCounts } from "../components/ExploreFrame";
+import { useCounts } from "../components/ExploreFrame";
 import { SheetDrop, useSheetDrop } from "../components/SheetDrop";
 import { PdfQueue, sorted, usePdfs } from "../components/PdfDrop";
+import { plainText } from "../values";
 
 /** How many rows a list shows at first, and how many more each Show more adds. */
 export const PAGE = 50;
@@ -42,12 +41,9 @@ export type Listed = { object: string; title: unknown; fields: Record<string, un
 type Reply = { total: number; returned: number; records: Listed[] };
 
 /** A row's name, for a screen reader: its record's title, or its id when the title is withheld. */
-function rowName(r: Listed): string {
-  const title = r.title && typeof r.title === "object" && "untrusted_text" in r.title ? (r.title as { untrusted_text: unknown }).untrusted_text : r.title;
-  return typeof title === "string" || typeof title === "number" ? String(title) : r.object.slice(r.object.indexOf("/") + 1);
-}
+const rowName = (r: Listed): string => plainText(r.title) || idOf(r.object);
 
-export function RecordTable({ me, type, columns, load, keys, onSignedOut, sortable = true, sorted, titleOpensPage, counted, emptyAction, cell, onOpen, onTotal }: {
+export function RecordTable({ me, type, columns, load, keys, onSignedOut, sortable = true, sorted, titleOpensPage, counted, emptyAction, cell, onOpen, onTotal, picks, named }: {
   me: Me;
   type: TypeInfo;
   /** CEL fields to show after the title. The type's key properties when not given. */
@@ -70,14 +66,21 @@ export function RecordTable({ me, type, columns, load, keys, onSignedOut, sortab
   onOpen?: (object: string, sort?: { by: string; descending: boolean }) => void;
   /** Told how many records the set holds, for a page that says so in its head; the count above the table then goes. */
   onTotal?: (total: number) => void;
+  /** The picked records, when the page holds them and acts on them from its own head instead of the selection bar. */
+  picks?: { picked: string[]; onPick: (objects: string[]) => void };
+  /** Heads the titles with what the records are, and a linked record's name with its link: Order line, Supplier. */
+  named?: boolean;
 }) {
   const [sort, setSort] = useState<{ by: string; descending: boolean } | undefined>(sorted);
-  const [picked, setPicked] = useState<string[]>([]);
+  const [own, setOwn] = useState<string[]>([]);
+  const picked = picks?.picked ?? own;
+  const setPicked = picks?.onPick ?? setOwn;
   // While an action runs on the picked records, the picks are held: they can't change or be cleared until it's done.
   const [held, setHeld] = useState(false);
   // The record open in the side sheet, which its row shows.
   const inSheet = useSheet();
-  const toggle = (object: string) => setPicked((all) => (all.includes(object) ? all.filter((o) => o !== object) : [...all, object]));
+  const phone = usePhone();
+  const toggle = (object: string) => setPicked(picked.includes(object) ? picked.filter((o) => o !== object) : [...picked, object]);
   const [shown, setShown] = useState(PAGE);
   const shownColumns = columns?.length ? columns : type.key_properties;
   const listed = useLoad<Reply>(
@@ -101,6 +104,12 @@ export function RecordTable({ me, type, columns, load, keys, onSignedOut, sortab
     if (!sortable || resolve(me, type, path)?.written) return;
     setSort((s) => (s?.by === path ? { by: path, descending: !s.descending } : { by: path, descending: numeric(path) }));
   };
+  const headOf = (path: string) => {
+    const m = resolve(me, type, path);
+    const link = named && path.includes(".") ? path.slice(0, path.lastIndexOf(".")) : undefined;
+    const to = link ? me.catalog.types.find((x) => x.name === resolve(me, type, link)?.to) : undefined;
+    return to && path.endsWith(`.${to.title}`) ? label(link!.split(".").pop()!) : columnLabel(path, m?.unit);
+  };
   const arrow = (path: string) =>
     sort?.by === path ? (sort.descending ? <IconArrowDown size={12} aria-hidden="true" /> : <IconArrowUp size={12} aria-hidden="true" />) : null;
 
@@ -122,14 +131,31 @@ export function RecordTable({ me, type, columns, load, keys, onSignedOut, sortab
       )}
       {listed.problem ? <p className="problem">{listed.problem}</p> : null}
       {isEmpty ? (
-        <div className="empty-table" data-empty-table={type.name}>
-          <p className="empty-table-title">{t("No {many} yet.", { many: manyLabel })}</p>
-          {emptyAction ? <div className="empty-table-action">{emptyAction}</div> : null}
-        </div>
+        <EmptyState action={emptyAction} data-empty-table={type.name}>{t("No {many} yet.", { many: manyLabel })}</EmptyState>
       ) : !listed.data && listed.loading ? (
-        <div className="empty-table loading" aria-busy="true">
-          <p className="empty-table-sub">{t("Loading…")}</p>
-        </div>
+        <div className="card" aria-busy="true"><div className="skeleton tall" aria-label={t("Loading")} /></div>
+      ) : phone ? (
+        <PhoneRows
+          rows={listed.data?.records ?? []}
+          rowKey={(r) => r.object}
+          rowName={rowName}
+          title={(r) => <Value value={r.title} />}
+          values={(r) =>
+            shownColumns.map((path) => {
+              const m = resolve(me, type, path);
+              const v = r.fields[path];
+              const kind = kindOf(m);
+              // A yes or no is its own name when it's yes, and nothing when it's no.
+              if (typeof v === "boolean") return { key: path, label: headOf(path), shown: v ? headOf(path) : null };
+              return { key: path, label: headOf(path), number: numeric(path), named: kind === "date" || kind === "timestamp", shown: v === null || v === undefined || v === "" ? null : <Value value={v} unit={m?.unit} values={m?.values} /> };
+            })
+          }
+          picks={{ picked, onPick: setPicked }}
+          held={held}
+          open={inSheet}
+          onOpen={(r) => (onOpen ? onOpen(r.object, sort) : openSheet(r.object))}
+          sort={sortable ? { by: sort?.by, descending: sort?.descending, options: [type.title, ...shownColumns].filter((path) => !resolve(me, type, path)?.written).map((path) => ({ key: path, label: path === type.title ? label(type.title) : headOf(path) })), onSort: sortBy } : undefined}
+        />
       ) : (
       <div className="table-wrap">
         <table className="table data">
@@ -146,7 +172,7 @@ export function RecordTable({ me, type, columns, load, keys, onSignedOut, sortab
                 ) : null}
               </th>
               <th className={`title${sortable ? " sortable" : ""}`} onClick={() => sortBy(type.title)}>
-                {label(type.title)} {arrow(type.title)}
+                {named ? typeLabel(type.name) : label(type.title)} {arrow(type.title)}
               </th>
               {shownColumns.map((path) => {
                 const m = resolve(me, type, path);
@@ -158,7 +184,7 @@ export function RecordTable({ me, type, columns, load, keys, onSignedOut, sortab
                     title={m?.meaning}
                     onClick={() => sortBy(path)}
                   >
-                    {columnLabel(path, m?.unit)} {arrow(path)}
+                    {headOf(path)} {arrow(path)}
                   </th>
                 );
               })}
@@ -216,7 +242,7 @@ export function RecordTable({ me, type, columns, load, keys, onSignedOut, sortab
         </table>
       </div>
       )}
-      {picked.length > 0 ? (
+      {picked.length > 0 && !picks ? (
         <Moves
           me={me}
           target={{ kind: "set", type: type.name, objects: picked }}
@@ -265,7 +291,7 @@ export function RecordList({ me, typeName, onSignedOut }: { me: Me; typeName: st
     setRailOpen(open);
   };
   const [total, setTotal] = useState<number>();
-  const counts = useTypeCounts(me, onSignedOut);
+  const counts = useCounts();
   // Counts the records made from the list, so the list is read again after each.
   const [made, setMade] = useState(0);
   // A spreadsheet dropped on a type's list goes into that type, and PDFs are read to become records.
@@ -343,7 +369,7 @@ export function RecordList({ me, typeName, onSignedOut }: { me: Me; typeName: st
   const narrowed = (state.rows?.length ?? 0) + (state.cel?.trim() ? 1 : 0) + (state.flagged ? 1 : 0) + (state.ids ? 1 : 0);
 
   // How many the type holds in all, as the column counts them, so a narrowed set says what it's out of.
-  const all = counts.data?.[type.name];
+  const all = counts?.types[type.name];
   const counted = total === undefined ? undefined : all !== undefined && all !== total ? t("{n} of {all}", { n: formatNumber(total), all: formatNumber(all) }) : formatNumber(total);
 
   return (
@@ -451,7 +477,7 @@ export function RecordList({ me, typeName, onSignedOut }: { me: Me; typeName: st
 
       <div className={`ex-body${rail ? " open" : ""}`}>
         {rail ? (
-          <aside className="pv-card ex-rail" aria-label={t("How values spread")}>
+          <aside className="card ex-rail" aria-label={t("How values spread")}>
             <div className="ex-rail-head">
               <h2>{t("How values spread")}</h2>
               {filters.adder}
@@ -459,7 +485,7 @@ export function RecordList({ me, typeName, onSignedOut }: { me: Me; typeName: st
             <Spreads me={me} type={type} state={state} onRows={(rows) => go({ ...state, rows })} onSignedOut={onSignedOut} rail />
           </aside>
         ) : null}
-        <div className="pv-card list-results">
+        <div className="card list-results">
           <RecordTable me={me} type={type} columns={state.columns} keys={[type.name, JSON.stringify(query), made]} onSignedOut={onSignedOut} load={(args) => listPage(query, args)} onTotal={setTotal} />
         </div>
       </div>
@@ -480,7 +506,6 @@ export function RecordList({ me, typeName, onSignedOut }: { me: Me; typeName: st
           <TypeGraph
             me={me}
             type={type}
-            onSignedOut={onSignedOut}
             actions={(picked) =>
               picked.name === type.name ? null : (
                 <>
@@ -502,19 +527,12 @@ export function RecordList({ me, typeName, onSignedOut }: { me: Me; typeName: st
 }
 
 /** One type and the types it links to, with how many records each holds. */
-function TypeGraph({ me, type, onSignedOut, actions }: { me: Me; type: TypeInfo; onSignedOut: () => void; actions: (picked: TypeInfo) => ReactNode }) {
-  const shown = [type.name, ...typeLinks(me.catalog.types).filter((p) => p.from === type.name || p.to === type.name).flatMap((p) => [p.from, p.to])];
-  const names = [...new Set(shown)];
-  const counts = useLoad<Record<string, number>>(
-    async () => Object.fromEntries(await Promise.all(names.map((n) => tool("query", { type: n, limit: 1, fields: [] }).then((r) => [n, r.total] as const)))),
-    [names.join(",")],
-    onSignedOut,
-  );
-  return <ModelGraph me={me} focus={type.name} counts={counts.data} height={360} actions={actions} />;
+function TypeGraph({ me, type, actions }: { me: Me; type: TypeInfo; actions: (picked: TypeInfo) => ReactNode }) {
+  return <ModelGraph me={me} focus={type.name} counts={useCounts()?.types} height={360} actions={actions} />;
 }
 
 /** Finds records of a type by the words in their title, key properties or identifiers, as the person types. */
-function ListSearch({ type, value, onSearch }: { type: TypeInfo; value: string; onSearch: (text: string) => void }) {
+export function ListSearch({ type, value, onSearch }: { type: TypeInfo; value: string; onSearch: (text: string) => void }) {
   const [typed, setTyped] = useState(value);
   useEffect(() => {
     if (typed === value) return;
@@ -523,15 +541,5 @@ function ListSearch({ type, value, onSearch }: { type: TypeInfo; value: string; 
     // Only when the typing changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [typed]);
-  return (
-    <label className="list-search">
-      <IconSearch size={16} aria-hidden="true" />
-      <input value={typed} onChange={(e) => setTyped(e.target.value)} placeholder={t("Search {name}", { name: typePlural(type.name).toLowerCase() })} aria-label={t("Search {name}", { name: typePlural(type.name).toLowerCase() })} />
-      {typed ? (
-        <button type="button" className="list-search-clear" aria-label={t("Clear the search")} onClick={() => setTyped("")}>
-          <IconX size={14} />
-        </button>
-      ) : null}
-    </label>
-  );
+  return <SearchField value={typed} onChange={setTyped} placeholder={t("Search {name}", { name: typePlural(type.name).toLowerCase() })} />;
 }

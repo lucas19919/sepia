@@ -394,7 +394,7 @@ impl<'a> Engine<'a> {
             "use" => {
                 let mut res = self.use_facts(call, facts)?;
                 if !keep.is_empty() {
-                    self.rows("UPDATE sepia.facts SET state = 'kept', decided_by = $2, decided_at = now() WHERE id = ANY($1) RETURNING 1", &[&keep, &by])?;
+                    self.rows("UPDATE sepia.facts SET state = 'kept', decided_by = $2, decided_at = now() WHERE id = ANY($1) AND state = 'found' RETURNING 1", &[&keep, &by])?;
                     res["kept"] = json!(keep);
                 }
                 Ok(res)

@@ -1,10 +1,5 @@
-// The dossier: the page every record opens to, made from the model with nothing built for any type. It's the record's
-// semantic object, the same `read` an agent makes, through the same guard at the reader's clearance, laid out for a
-// person to read: measures first, each value with where it came from, links grouped with counts, the timeline, and
-// the neighbourhood. What the reader can't see is counted as withheld, never left out.
-//
-// It can be set to a date, `?as_of=` in its address, to show the record as it stood then, at the reader's clearance
-// now. It says so at the top, and it says which parts are worked out on today's data. Nothing can be done from it.
+// The page every record opens to, made from the model with nothing built for any type. What the reader can't see is
+// counted as withheld. Set to a date (`?as_of=`), it shows the record as it stood, and nothing can be done from it.
 
 import { Fragment, useState, type ReactNode } from "react";
 import { IconDownload, IconFileText, IconFlag, IconPrinter, IconShare } from "@tabler/icons-react";
@@ -12,18 +7,19 @@ import { tool, type Me } from "../api";
 import { useLoad } from "../load";
 import { Link, useSearch } from "../router";
 import { useTabTitle } from "../tabs";
-import { asOfPath, formatDate, formatStamp, knownId, label, plural, typeLabel, typePlural } from "../format";
-import { t } from "../i18n";
+import { asOfPath, formatDate, formatStamp, knownId, label, plural, typeLabel, idOf, typeOf } from "../format";
+import { t, fill } from "../i18n";
 import { RecordLink, Value } from "../components/Value";
 import { RunBanner, type Run } from "../components/Runs";
 import { NotesSection } from "../components/Notes";
 import { Moves } from "../components/Moves";
-import { appHref, entryOf, featuredActions, useApps } from "../apps";
+import { featuredActions, useApps } from "../apps";
 import { RecordGraph } from "./Graph";
 import { MentionedIn, WhatItSays } from "../components/FactView";
 import { DocumentReader, RecordFiles } from "../components/Documents";
 import { RecordWork } from "../components/Work";
 import { typeLinks } from "../components/ModelGraph";
+import { TypeIcon } from "../components/TypeIcon";
 import { RecordNotices } from "../components/RecordParts";
 import { Button } from "../ui";
 import { ShareDossier } from "./Exports";
@@ -31,10 +27,11 @@ import { OutsideLinks, OutsideSignal, SendForSigning, SignatureCard, useOutside 
 import { PartGrids } from "../components/PartGrid";
 import { EraseSheet, ErasureCertificate, ErasureDecision, useErasures } from "../components/Erasure";
 import { type SemanticObject, type SectionName, sectionOrder } from "./DossierTypes";
-import { fill, plainText, MeasuresSection, ValuesSection, LinksSection } from "./DossierSections";
+import { MeasuresSection, ValuesSection, LinksSection } from "./DossierSections";
 import { HistorySection, UndoMerge } from "./DossierTimeline";
 import { QuoteProvider, QuoteSheet, type Opened } from "../components/Quote";
 import { Signals, AsOf } from "./DossierSignals";
+import { plainText } from "../values";
 
 /** A dossier's read, as it is or as it stood on a date, shared with `ahead.ts`. */
 export const dossierRead = (object: string, asOf?: string): Promise<SemanticObject> => tool("read", asOf ? { object, as_of: asOf } : { object });
@@ -56,8 +53,6 @@ export function Dossier({ me, typeName, id, onSignedOut }: { me: Me; typeName: s
   // An installed app's own moves on its records come first, such as making a client of a lead.
   const apps = useApps();
   const featured = featuredActions(apps, typeName);
-  // A type an installed app has a table of leads back to that tab, where the person came from.
-  const inApp = entryOf(apps, typeName);
   // A record an installed app lets be sent for signing has its links for people outside.
   const signs = Boolean(apps?.some((a) => a.signs?.includes(typeName))) && !asOf && me.kind === "person";
   const outside = useOutside(object, signs);
@@ -73,7 +68,7 @@ export function Dossier({ me, typeName, id, onSignedOut }: { me: Me; typeName: s
   // own name, the type and the key.
   const identity = read.data?.identity;
   const named = identity && !identity.erased?.title ? identity.title : undefined;
-  useTabTitle(typeof named === "string" ? named : named && typeof named === "object" && "untrusted_text" in named ? String((named as { untrusted_text: unknown }).untrusted_text) : undefined);
+  useTabTitle(plainText(named) || undefined);
 
   if (read.problem) {
     return (
@@ -91,7 +86,7 @@ export function Dossier({ me, typeName, id, onSignedOut }: { me: Me; typeName: s
     );
   }
   const r = read.data;
-  if (!r) return <div className="page quiet">{t("Loading…")}</div>;
+  if (!r) return <div className="page"><div className="skeleton tall" aria-label={t("Loading")} /></div>;
   const past = Boolean(r.as_of);
   const todayLinks = (r.links?.links ?? []).filter((l) => l.shows === "today").map((l) => label(l.link).toLowerCase());
   const reload = () => {
@@ -140,25 +135,15 @@ export function Dossier({ me, typeName, id, onSignedOut }: { me: Me; typeName: s
     <QuoteProvider opened={opened} open={setOpened}>
     <div className="page dossier" data-dossier={object}>
       <div className="dossier-head">
-        <div className="grow">
-          <div className="eyebrow">
-            {inApp ? (
-              <Link href={appHref(inApp.app.app, inApp.entry.name)}>{t(inApp.entry.label)}</Link>
-            ) : (
-              <Link href={`/explore/${typeName}`}>{typePlural(typeName)}</Link>
-            )}
-            <span>/</span>
-            <span className="type">
-              {[typeLabel(typeName), isDocument ? "" : knownId(id)].filter(Boolean).join(" · ")}
-            </span>
-          </div>
-          <h1 className="h1">
-            {r.identity.erased?.title ? <span className="erased">{t("Erased")}</span> : <Value value={r.identity.title} />}
-          </h1>
-          {r.identity.other_names?.length ? (
-            <p className="meta" data-other-names>{t("Also {names}", { names: r.identity.other_names.map((n) => plainText(n.name)).join(", ") })}</p>
-          ) : null}
-        </div>
+        <TypeIcon me={me} type={typeName} size={24} />
+        <h1 className="h1">
+          {r.identity.erased?.title ? <span className="erased">{t("Erased")}</span> : <Value value={r.identity.title} />}
+        </h1>
+        {isDocument ? null : <span className="pv-count">{knownId(id)}</span>}
+        {r.identity.other_names?.length ? (
+          <p className="meta" data-other-names>{t("Also {names}", { names: r.identity.other_names.map((n) => plainText(n.name)).join(", ") })}</p>
+        ) : null}
+        <span className="grow" />
         {own ? null : <AsOf asOf={asOf} shown={r.as_of} />}
       </div>
 
@@ -228,7 +213,7 @@ export function Dossier({ me, typeName, id, onSignedOut }: { me: Me; typeName: s
           <span className="grow">
             {t("Merged with {type} {id}{by}{at}.", {
               type: typeLabel(typeName).toLowerCase(),
-              id: m.object.slice(m.object.indexOf("/") + 1),
+              id: idOf(m.object),
               by: m.by ? t(", by {name}", { name: m.by }) : t(", by the sync"),
               at: m.at ? `, ${formatStamp(m.at)}` : "",
             })}
@@ -242,7 +227,7 @@ export function Dossier({ me, typeName, id, onSignedOut }: { me: Me; typeName: s
           <div className="signal info mt-2" key={m.match} data-confirmed-match={m.match}>
             <span className="grow">
               {fill(t("Confirmed as the same as {type} {record}{by}{at}"), {
-                type: typeLabel(other.slice(0, other.indexOf("/"))).toLowerCase(),
+                type: typeLabel(typeOf(other)).toLowerCase(),
                 record: <RecordLink object={other} />,
                 by: m.by ? t(", by {name}", { name: m.by }) : "",
                 at: m.at ? `, ${formatStamp(m.at)}` : "",

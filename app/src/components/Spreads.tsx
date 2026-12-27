@@ -9,6 +9,7 @@ import { formatDate, formatNumber } from "../format";
 import { t } from "../i18n";
 import { columnLabel, kindOf, rangeWords, resolve, stateQuery, type ListState, type Row } from "../listquery";
 import { Withheld } from "./Value";
+import { isWithheld, plainText } from "../values";
 
 type SpreadValue = { value: unknown; title?: unknown; count: number };
 type SpreadRange = { from: number | string; to: number | string; count: number };
@@ -28,8 +29,6 @@ type Spread = {
 /** What one bar stands for: a value, a range, or no value. */
 type Pick = { value?: unknown; range?: SpreadRange; empty?: boolean };
 
-const isWithheld = (v: unknown) => !!v && typeof v === "object" && (v as { withheld?: unknown }).withheld === true;
-const plainText = (v: unknown) => (v && typeof v === "object" && "untrusted_text" in v ? String((v as { untrusted_text: unknown }).untrusted_text) : String(v));
 const isAddress = (v: unknown): v is string => typeof v === "string" && /^[A-Za-z_][A-Za-z0-9_]*\/.+$/.test(v);
 
 /** The condition a bar stands for among `rows`, if it's there. */
@@ -65,11 +64,8 @@ function toggled(me: Me, type: TypeInfo, rows: Row[], path: string, pick: Pick):
   return [...rows, { path, op: "==", value }];
 }
 
-/**
- * `within` is a condition the counts are read inside without it showing as one, such as an analysis's period, and `by`
- * names what to count by when it isn't the type's own choice. With `onBreakDown`, each property offers to become an
- * analysis's breakdown instead.
- */
+/** `within` narrows the counts without showing as a condition, `by` names what to count by, and with `onBreakDown` each
+ * property offers to become an analysis's breakdown. */
 export function Spreads({ me, type, state, onRows, onSignedOut, within, by, onBreakDown, label = t("How values spread"), foot, cards, rail }: {
   me: Me;
   type: TypeInfo;
@@ -126,11 +122,11 @@ export function Spreads({ me, type, state, onRows, onSignedOut, within, by, onBr
     const ordered = [...shown.filter((sp) => sp.date), ...shown.filter((sp) => !sp.date && ranged(sp)), ...shown.filter((sp) => !ranged(sp))];
     return (
       <section className={rail ? "ex-spreads" : "pv-cards"} aria-label={label}>
-        {read.problem ? <p className={`problem ${rail ? "ex-spread" : "pv-card wide"}`}>{read.problem}</p> : null}
+        {read.problem ? <p className={`problem ${rail ? "ex-spread" : "card wide"}`}>{read.problem}</p> : null}
         {ordered.map((spread, at) => {
           const m = resolve(me, type, spread.by);
           const name = columnLabel(spread.by, m?.unit);
-          const box = rail ? "ex-spread" : "pv-card";
+          const box = rail ? "ex-spread" : "card";
           const wide = at === 0 && !rail ? " wide" : "";
           if (spread.withheld) {
             return (
@@ -213,12 +209,12 @@ export function Spreads({ me, type, state, onRows, onSignedOut, within, by, onBr
         const m = resolve(me, type, spread.by);
         const name = columnLabel(spread.by, m?.unit);
         const head = onBreakDown ? (
-          <div className="spread-name spread-head">
+          <div className="meta strong mb-1 spread-head">
             <span data-said>{name}</span>
             {!spread.withheld ? <button type="button" className="link-button" onClick={() => onBreakDown(spread.by)}>{t("Break down")}</button> : null}
           </div>
         ) : (
-          <div className="spread-name" data-said>{name}</div>
+          <div className="meta strong mb-1" data-said>{name}</div>
         );
         if (spread.withheld) {
           return (

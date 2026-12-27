@@ -38,7 +38,7 @@ const PARTS = [
 export function Guide() {
   return (
     <div className="page guide">
-      <h1 className="title">{t("Guide")}</h1>
+      <h1 className="title names-space">{t("Guide")}</h1>
       {PARTS.map(({ id, Icon, title, href, text }) => (
         <section key={id} className="guide-part" data-guide={id}>
           <span className="glyph"><Icon size={18} aria-hidden="true" /></span>

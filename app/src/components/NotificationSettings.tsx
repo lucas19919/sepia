@@ -4,7 +4,7 @@
 import { useState } from "react";
 import { tool } from "../api";
 import { describe, useLoad } from "../load";
-import { Field, Section, Segmented, Select, useToast } from "../ui";
+import { Field, Segmented, Select, useToast } from "../ui";
 import { k, t } from "../i18n";
 
 type Choice = { kind: "mention" | "watch" | "past_due"; place: "channel" | "email" | "sepia"; often: "now" | "digest"; chosen: boolean };
@@ -19,13 +19,20 @@ const KIND_LABEL: Record<Choice["kind"], string> = {
 const CARRIERS: Record<string, string> = { slack: "Slack", discord: "Discord", teams: "Teams" };
 const carrierLabel = (channel?: string | null) => (channel ? (CARRIERS[channel] ?? channel) : t("Chat"));
 
-/** `stamp` changes when a link is made or undone elsewhere on the page, so the chats offered are read again. */
-export function NotificationSettings({ stamp }: { stamp?: number }) {
-  const read = useLoad<Read>(() => tool("notifications", {}), [stamp]);
+export const readNotifications = () => tool("notifications", {}) as Promise<Read>;
+
+/** Where a person's notices go, in a few words. */
+export function placesSaid(r: Read): string {
+  const out = [...new Set(r.choices.map((c) => c.place))].filter((p) => p !== "sepia").map((p) => (p === "email" ? t("Email") : carrierLabel(r.channel ?? r.set_up)));
+  return out.length ? out.join(" · ") : t("Only in Sepia");
+}
+
+export function NotificationSettings() {
+  const read = useLoad<Read>(readNotifications, []);
   const toast = useToast();
   const [problem, setProblem] = useState<string>();
   const r = read.data;
-  if (!r) return read.problem ? <Section title={t("Notifications")}><p className="problem">{read.problem}</p></Section> : null;
+  if (!r) return read.problem ? <p className="problem mt-4">{read.problem}</p> : null;
   const send = async (args: Record<string, unknown>, said: string) => {
     setProblem(undefined);
     try {
@@ -48,14 +55,13 @@ export function NotificationSettings({ stamp }: { stamp?: number }) {
     { value: "sepia", label: t("Only in Sepia") },
   ];
   return (
-    <Section title={t("Notifications")}>
+    <>
       {problem ? <p className="problem mb-3" role="alert">{problem}</p> : null}
       {chats.length > 1 ? (
-        <div className="notification-chat mb-3">
-          <Field label={t("Preferred chat")} inline>
+        <div className="connect-part">
+          <Field label={t("Preferred chat")}>
             <Select
               aria-label={t("Preferred chat")}
-              size="s"
               value={r.channel ?? chats[0]}
               options={chats.map((c) => ({ value: c, label: carrierLabel(c) }))}
               onChange={(chat) => void send({ chat }, t("Notices and questions go to {chat}.", { chat: carrierLabel(chat) }))}
@@ -63,7 +69,7 @@ export function NotificationSettings({ stamp }: { stamp?: number }) {
           </Field>
         </div>
       ) : null}
-      <div className="card rows" aria-label={t("Notifications")}>
+      <div className="card rows setup-rows" aria-label={t("Notifications")}>
         {r.choices.map((c) => (
           <div key={c.kind} className="row" data-kind={c.kind}>
             <div className="grow">
@@ -97,6 +103,6 @@ export function NotificationSettings({ stamp }: { stamp?: number }) {
           </div>
         ))}
       </div>
-    </Section>
+    </>
   );
 }

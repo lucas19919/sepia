@@ -1,8 +1,5 @@
-// Connect: Build's Sources, the board of data sources, the page itself again. A live tile opens a
-// sheet that only signs in at first; a login typed there is checked, sealed and never shown again, and then what to
-// read and how often appear, and Connect starts a change. A tile says when a source reads it already, a preset's too, and a system not built yet says
-// so and can be asked for. Messages and sign-in aren't on the board: they're set up in Settings. Someone who looks after
-// the model but isn't cleared for everything can't connect, and can't give a login through the API either.
+// Build's Sources: a tile signs in first, the login is checked, sealed and never shown again, then what to read appears.
+// Someone who isn't cleared for everything can't connect, through the API either.
 
 import { expect, test, type APIRequestContext } from "@playwright/test";
 import { me, signIn } from "./helpers";

@@ -5,7 +5,7 @@ import { IconSend, IconX } from "@tabler/icons-react";
 import { tool, type Me, type TypeInfo } from "../api";
 import { describe, useLoad } from "../load";
 import { openSheet } from "../router";
-import { label, typeLabel } from "../format";
+import { label, typeLabel, typeOf } from "../format";
 import { t } from "../i18n";
 import { Button, Dialog, Segmented, TextArea, TextInput } from "../ui";
 import { ActionForm } from "../components/Actions";
@@ -93,7 +93,7 @@ export function Composer({ type, object, mode, action, subject, correspondent, c
         </div>
         <TextArea rows={7} value={text} onChange={(e) => setText(e.target.value)} aria-label={t("Message")} />
       </div>
-      <div className="tp-foot">
+      <div className="btn-row mt-1">
         <span className="meta grow">{t("You can stop it for 2 minutes.")}</span>
         <Button variant="ghost" disabled={busy} onClick={onClose}>{t("Discard")}</Button>
         <Button variant="primary" icon={<IconSend size={16} aria-hidden="true" />} disabled={busy} onClick={() => void send()} data-send>
@@ -111,7 +111,7 @@ type NbLink = { link: string; to: string; total?: number; records?: { object: st
  * reader can't read aren't named or counted. */
 export function Context({ me, object, thread }: { me: Me; object: string; thread: string }) {
   const around = useLoad<{ title: unknown; links: NbLink[] }>(() => tool("neighbourhood", { object, per_link: 5 }), [object]);
-  const ty = object.slice(0, object.indexOf("/"));
+  const ty = typeOf(object);
   const known = me.catalog.types.some((x) => x.name === ty);
   if (around.problem || !known) return null;
   const groups = (around.data?.links ?? []).filter((l) => !l.withheld && l.to !== thread && (l.records?.length ?? 0) > 0);

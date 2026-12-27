@@ -1,9 +1,5 @@
-// Apps a workspace writes. An installed app's tabs are changed from its settings: their order, which columns each
-// shows, and whether a table is shown as a board, or its whole app.yaml in a text editor. Either becomes a change in
-// Build's Changes, checked against the live model as an install is, and published at once or reviewed there. An app
-// of the workspace's own is saved here as its ontology.yaml and app.yaml, checked as installing it would be, and
-// offered in the store beside the built-in ones. Only whoever may manage apps sees any of this, and nothing here knows
-// any app: what a tab could show comes from the model.
+// Changing an installed app's tabs, or writing an app of one's own. Either is checked as an install is, and becomes a
+// change in Build.
 
 import { useState } from "react";
 import { IconArrowDown, IconArrowUp, IconChevronDown, IconChevronRight, IconCode, IconLayoutList } from "@tabler/icons-react";
@@ -42,7 +38,7 @@ type ViewsRead = {
 };
 
 /** Every problem a check found, or else what went wrong. */
-export function problemsOf(error: unknown): string[] {
+function problemsOf(error: unknown): string[] {
   if (error instanceof Refused && error.problems?.length) return error.problems;
   return [describe(error)];
 }
@@ -133,7 +129,7 @@ export function AppTabsEditor({ app, onSignedOut, onDone }: { app: string; onSig
   };
 
   return (
-    <div className="app-settings-card" data-editor="tabs">
+    <div className="card app-settings-card" data-editor="tabs">
       <div className="app-settings-row">
         <span className="app-settings-icon"><IconLayoutList size={16} aria-hidden="true" /></span>
         <div className="grow">
@@ -166,7 +162,7 @@ export function AppTabsEditor({ app, onSignedOut, onDone }: { app: string; onSig
             const expanded = open === entry.name;
             return (
               <li key={entry.name} className="app-edit-tab" data-tab={entry.name}>
-                <div className="app-edit-tab-row">
+                <div className="flex-row">
                   <span className="app-edit-order">
                     <Button variant="ghost" icon={<IconArrowUp size={14} />} label={t("Move {name} up", { name: t(entry.label ?? label(entry.name)) })} disabled={i === 0} onClick={() => move(i, -1)} />
                     <Button variant="ghost" icon={<IconArrowDown size={14} />} label={t("Move {name} down", { name: t(entry.label ?? label(entry.name)) })} disabled={i === views.entries.length - 1} onClick={() => move(i, 1)} />
@@ -312,7 +308,7 @@ export function CustomAppDialog({
         </div>
       }
     >
-      <div className="app-edit-form">
+      <div className="stack-4">
         <Field label={t("Name in Sepia")} hint={t("Lower-case letters, digits and underscores, such as field_visits.")}>
           <TextInput value={id} disabled={Boolean(existing)} onChange={(e) => setId(e.target.value)} />
         </Field>

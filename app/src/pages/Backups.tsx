@@ -1,24 +1,12 @@
-// Backups, the `backups` view of the Backups app: the last backup and the last restore checked, every backup with
-// where it went and whether a restore of it was checked, and the destinations. It's on the rail only of whoever may
-// manage sources, and everything on it is read through the engine's guard (crates/engine/src/backups): nobody else is
-// told there's anything here.
-//
-// Setting up is three steps in one sheet: where backups go (a destination, checked step by step and sealed), the
-// recovery key, and when. The recovery key is made here, in the browser: its private half is downloaded once, as a
-// file to keep off this server, and only its public half is sent to Sepia, which encrypts every backup to it. Sepia
-// never has the private half, so a backup can't be read with what's on this server alone.
-//
-// A destination's login is typed once and sealed on Check; it's never shown again. A NAS or server on a private
-// network is pinned to its one address. Storage on this server is Sepia's own Garage, turned on from Build's Systems
-// (Systems.tsx), and is lost with the server, so another destination is kept beside it. Systems' Backups tile opens a
-// destination or the recovery key here at `?sheet=destination` or `?sheet=key`.
+// The Backups app's own view. The recovery key is made here, in the browser: its private half is downloaded once and never
+// sent, so what's on this server alone can't read a backup.
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { IconCheck, IconCircleDot, IconDownload, IconHistory, IconLock, IconPlus, IconServer, IconX } from "@tabler/icons-react";
 import { backupsApi, SignedOut, type CheckStep } from "../api";
-import { describe, useLoad } from "../load";
+import { describe, useLoad, useTry } from "../load";
 import { Link } from "../router";
-import { formatStamp } from "../format";
+import { formatStamp, formatBytes } from "../format";
 import { t } from "../i18n";
 import { Button, Checkbox, Drawer, Field, Segmented, Select, TextInput, useToast } from "../ui";
 
@@ -52,16 +40,6 @@ type Overview = {
   storage_here?: { state: string; details: Record<string, unknown> } | null;
   running: boolean;
 };
-
-/** A size as people read it, in decimal units like a disk's. */
-export function bytes(n: number | null | undefined): string {
-  if (n === null || n === undefined) return "—";
-  if (n >= 1e12) return `${(n / 1e12).toFixed(1)} TB`;
-  if (n >= 1e9) return `${(n / 1e9).toFixed(2)} GB`;
-  if (n >= 1e6) return `${(n / 1e6).toFixed(1)} MB`;
-  if (n >= 1e3) return `${Math.round(n / 1e3)} KB`;
-  return `${n} B`;
-}
 
 const CONTENTS: Record<string, string> = { store: "Store", files: "files", storage: "storage", mail: "mail" };
 const contentsWords = (c: string[]) => c.map((part, i) => (i === 0 ? t(CONTENTS[part] ?? part) : t(CONTENTS[part] ?? part).toLowerCase())).join(", ");
@@ -128,7 +106,7 @@ export function BackupsView({ onSignedOut }: { onSignedOut: () => void }) {
         <section className="card backups-tile" aria-label={t("Last backup")}>
           <div className="figure-label">{t("Last backup")}</div>
           <div className={`figure-value${last?.state === "failed" ? " bad" : ""}`}>{last ? formatStamp(last.started_at) : t("None yet")}</div>
-          <div className="meta">{last ? (last.state === "failed" ? t("Failed") : `${bytes(last.size)} · ${t("{n} of {of}", { n: last.sent_to, of: last.sent_of })}`) : setUp ? t("Tonight") : t("Not set up")}</div>
+          <div className="meta">{last ? (last.state === "failed" ? t("Failed") : `${formatBytes(last.size)} · ${t("{n} of {of}", { n: last.sent_to, of: last.sent_of })}`) : setUp ? t("Tonight") : t("Not set up")}</div>
         </section>
         <section className="card backups-tile" aria-label={t("Last restore check")}>
           <div className="figure-label">{t("Last restore check")}</div>
@@ -180,7 +158,7 @@ export function BackupsView({ onSignedOut }: { onSignedOut: () => void }) {
                   <tr key={b.id} data-backup={b.id} data-state={b.state}>
                     <td>{formatStamp(b.started_at)}</td>
                     <td className="hide-narrow">{contentsWords(b.contents)}</td>
-                    <td className="end num">{bytes(b.size)}</td>
+                    <td className="end num">{formatBytes(b.size)}</td>
                     <td>
                       {b.state === "running" ? (
                         <span className="meta">{t("Running…")}</span>
@@ -227,7 +205,7 @@ export function BackupsView({ onSignedOut }: { onSignedOut: () => void }) {
                 <div className="small">
                   {d.last_error ? <span className="bad" data-said>{d.last_error}</span> : d.last_ok_at ? <>{t("Last")} <span className="ok">{formatStamp(d.last_ok_at)}</span></> : <span className="soft">{d.active ? t("Not used yet") : t("Checked, not added")}</span>}
                 </div>
-                {d.used ? <div className="meta">{t("{size} used", { size: bytes(d.used) })}</div> : null}
+                {d.used ? <div className="meta">{t("{size} used", { size: formatBytes(d.used) })}</div> : null}
                 {d.kind === "here" ? <div className="meta">{t("Lost with this server")}</div> : null}
               </section>
             ))}
@@ -258,15 +236,15 @@ function CheckCell({ check }: { check: Check }) {
   return (
     <>
       <span className="bad">{t("Failed")}</span>
-      {!check.dismissed ? <> · <Link href="/decisions?kind=backup">{t("In Decisions")}</Link></> : null}
+      {!check.dismissed ? <> · <Link href="/decisions/check/backup">{t("In Decisions")}</Link></> : null}
     </>
   );
 }
 
 /** A side sheet, as Connect's: its head, a close button, and Escape closes it. */
-export function Sheet({ eyebrow, title, onClose, children, label }: { eyebrow: string; title: string; onClose: () => void; children: ReactNode; label: string }) {
+export function Sheet({ title, onClose, children, label }: { title: string; onClose: () => void; children: ReactNode; label: string }) {
   return (
-    <Drawer className="backups-sheet" eyebrow={eyebrow} title={title} label={label} dataSheet={label} onClose={onClose}>
+    <Drawer className="backups-sheet" title={title} label={label} data-sheet={label} onClose={onClose}>
       {children}
     </Drawer>
   );
@@ -329,8 +307,7 @@ function DestinationSheet({ storage, onClose, onAdded, onSignedOut }: { storage?
   const [label, setLabel] = useState("");
   const [steps, setSteps] = useState<CheckStep[]>();
   const [source, setSource] = useState<string>();
-  const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState<string>();
+  const { busy, problem, setProblem, attempt } = useTry(onSignedOut);
   const set = (name: string) => (value: string) => {
     setLogin((l) => ({ ...l, [name]: value }));
     setSteps(undefined);
@@ -342,10 +319,8 @@ function DestinationSheet({ storage, onClose, onAdded, onSignedOut }: { storage?
     </Field>
   );
   const kind = where === "cloud" ? "s3" : how;
-  const run = async (call: () => Promise<{ ok?: boolean; steps?: CheckStep[]; source?: string; message?: string; fix?: string }>, after?: (r: { source?: string }) => void) => {
-    setBusy(true);
-    setProblem(undefined);
-    try {
+  const run = (call: () => Promise<{ ok?: boolean; steps?: CheckStep[]; source?: string; message?: string; fix?: string }>, after?: (r: { source?: string }) => void) =>
+    attempt(async () => {
       const result = await call();
       if (result.steps) setSteps(result.steps);
       if (result.ok) {
@@ -354,13 +329,7 @@ function DestinationSheet({ storage, onClose, onAdded, onSignedOut }: { storage?
         setLogin({});
         after?.(result);
       } else if (!result.steps) setProblem([result.message, result.fix].filter(Boolean).join(" "));
-    } catch (error) {
-      if (error instanceof SignedOut) onSignedOut();
-      setProblem(describe(error));
-    } finally {
-      setBusy(false);
-    }
-  };
+    });
   const check = () => {
     const sent: Record<string, unknown> = { ...login };
     if (sent.port) sent.port = Number(sent.port);
@@ -371,7 +340,7 @@ function DestinationSheet({ storage, onClose, onAdded, onSignedOut }: { storage?
   const storageOn = storage?.state === "running";
 
   return (
-    <Sheet eyebrow={t("Backups")} title={t("Add destination")} onClose={onClose} label={t("Add destination")}>
+    <Sheet title={t("Add destination")} onClose={onClose} label={t("Add destination")}>
       <div className="backups-kinds">
         <Segmented
           aria-label={t("Where")}
@@ -390,7 +359,7 @@ function DestinationSheet({ storage, onClose, onAdded, onSignedOut }: { storage?
         />
       </div>
       {where === "here" ? (
-        <div className="backups-form">
+        <div className="stack-4 mt-4">
           {storageOn ? (
             <p className="meta">{t("Lost with this server")}</p>
           ) : (
@@ -402,7 +371,7 @@ function DestinationSheet({ storage, onClose, onAdded, onSignedOut }: { storage?
           )}
         </div>
       ) : where === "cloud" ? (
-        <div className="backups-form">
+        <div className="stack-4 mt-4">
           <Field label={t("Provider")}>
             <Select value={provider} onChange={(v) => setProvider(v)} options={PROVIDERS.map((p) => ({ value: p.value, label: t(p.label) }))} />
           </Field>
@@ -416,7 +385,7 @@ function DestinationSheet({ storage, onClose, onAdded, onSignedOut }: { storage?
           <p className="meta">{t("Sealed on Check. Never shown again.")}</p>
         </div>
       ) : (
-        <div className="backups-form">
+        <div className="stack-4 mt-4">
           <Field label={t("How")}>
             <Select
               value={how}
@@ -483,7 +452,7 @@ function polymod(values: number[]): number {
 }
 
 /** Bytes in bech32, as age writes its keys: `age1…` for a public key, `age-secret-key-1…` for a private one. */
-export function bech32(hrp: string, bytes: Uint8Array): string {
+function bech32(hrp: string, bytes: Uint8Array): string {
   const words: number[] = [];
   let acc = 0;
   let bits = 0;
@@ -509,7 +478,7 @@ function fromBase64url(text: string): Uint8Array {
 }
 
 /** A new age X25519 key pair, made in this browser: the recipient Sepia is given, and the key file's text. */
-export async function makeRecoveryKey(): Promise<{ recipient: string; file: string }> {
+async function makeRecoveryKey(): Promise<{ recipient: string; file: string }> {
   const pair = (await crypto.subtle.generateKey({ name: "X25519" }, true, ["deriveBits"])) as CryptoKeyPair;
   const jwk = await crypto.subtle.exportKey("jwk", pair.privateKey);
   const recipient = bech32("age", fromBase64url(jwk.x!));
@@ -525,8 +494,7 @@ function KeySheet({ data, onClose, onDestination, onDone, onSignedOut }: { data:
   const [downloaded, setDownloaded] = useState(false);
   const [stored, setStored] = useState(false);
   const [keyDone, setKeyDone] = useState(Boolean(data.recipient));
-  const [problem, setProblem] = useState<string>();
-  const [busy, setBusy] = useState(false);
+  const { busy, problem, setProblem, attempt } = useTry(onSignedOut);
   const toast = useToast();
   const name = `sepia-recovery-key-${new Date().toISOString().slice(0, 10)}.txt`;
 
@@ -546,20 +514,12 @@ function KeySheet({ data, onClose, onDestination, onDone, onSignedOut }: { data:
       setProblem(t("This browser can't make the key. Use a current Chrome, Edge, Firefox or Safari."));
     }
   };
-  const call = async (step: () => Promise<{ ok?: boolean; message?: string; fix?: string }>, after: () => void) => {
-    setBusy(true);
-    setProblem(undefined);
-    try {
+  const call = (step: () => Promise<{ ok?: boolean; message?: string; fix?: string }>, after: () => void) =>
+    attempt(async () => {
       const result = await step();
       if (result.ok !== false) after();
       else setProblem([result.message, result.fix].filter(Boolean).join(" "));
-    } catch (error) {
-      if (error instanceof SignedOut) onSignedOut();
-      setProblem(describe(error));
-    } finally {
-      setBusy(false);
-    }
-  };
+    });
   const keep = () =>
     call(
       () => backupsApi.setKey(made!.recipient),
@@ -573,7 +533,7 @@ function KeySheet({ data, onClose, onDestination, onDone, onSignedOut }: { data:
   const hour = String(data.hour).padStart(2, "0");
 
   return (
-    <Sheet eyebrow={t("Backups")} title={t("Set up backups")} onClose={onClose} label={t("Set up backups")}>
+    <Sheet title={t("Set up backups")} onClose={onClose} label={t("Set up backups")}>
       <ol className="setup-steps">
         <li className={`stp ${destination ? "done" : "now"}`}>
           <span className="stp-n">{destination ? <IconCheck size={14} aria-hidden="true" /> : "1"}</span>
@@ -600,7 +560,7 @@ function KeySheet({ data, onClose, onDestination, onDone, onSignedOut }: { data:
                   <span className="mono grow">{name}</span>
                   {downloaded ? <span className="meta">{t("Downloaded")}</span> : <Button icon={<IconDownload size={16} aria-hidden="true" />} onClick={download} data-download-key>{t("Download")}</Button>}
                 </div>
-                <div className="backups-gap" data-key-stored><Checkbox label={t("Stored off this server")} checked={stored} onChange={setStored} disabled={!downloaded} /></div>
+                <div className="mt-4" data-key-stored><Checkbox label={t("Stored off this server")} checked={stored} onChange={setStored} disabled={!downloaded} /></div>
                 <div className="backups-foot"><span className="grow" /><Button variant="primary" onClick={keep} disabled={!downloaded || !stored || busy} data-key-continue>{t("Continue")}</Button></div>
               </>
             ) : null}
@@ -656,23 +616,14 @@ export function BackupDecision({ choice, eyebrow, onChanged, onSignedOut }: { ch
   const id = choice.opens.backup_check;
   const read = useLoad<CheckView | undefined>(() => (id !== undefined ? backupsApi.check(id) : Promise.resolve(undefined)), [id], onSignedOut);
   const [log, setLog] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState<string>();
+  const { busy, problem, attempt } = useTry(onSignedOut);
   const toast = useToast();
-  const act = async (step: () => Promise<unknown>, said: string) => {
-    setBusy(true);
-    setProblem(undefined);
-    try {
+  const act = (step: () => Promise<unknown>, said: string) =>
+    attempt(async () => {
       await step();
       toast({ text: t(said) });
       onChanged();
-    } catch (error) {
-      if (error instanceof SignedOut) onSignedOut();
-      setProblem(describe(error));
-    } finally {
-      setBusy(false);
-    }
-  };
+    });
   const check = read.data;
   return (
     <div className="detail-inner" data-backup-decision={id ?? choice.opens.backup_run}>
@@ -695,7 +646,7 @@ export function BackupDecision({ choice, eyebrow, onChanged, onSignedOut }: { ch
             {check.mismatched.map((m) => shortWords(m)).join(" · ")}
             {check.problem && !check.mismatched.length ? <span data-said>{check.problem}</span> : null}
           </p>
-          <dl className="pairs backups-gap">
+          <dl className="pairs mt-4">
             {check.mismatched.length ? (
               <>
                 <dt>{t("Likely why")}</dt>
@@ -705,7 +656,7 @@ export function BackupDecision({ choice, eyebrow, onChanged, onSignedOut }: { ch
             <dt>{t("Newer backups")}</dt>
             <dd>{check.newer_ok ? <span className="ok">{t("A newer one matches")}</span> : t("None checked since")}</dd>
             <dt>{t("Backup")}</dt>
-            <dd>{bytes(check.size)} · {t("{n} of {of}", { n: check.sent_to, of: check.sent_of })}</dd>
+            <dd>{formatBytes(check.size)} · {t("{n} of {of}", { n: check.sent_to, of: check.sent_of })}</dd>
           </dl>
           {log ? <Steps steps={check.steps} labels={check.steps.map((s) => s.label)} /> : null}
           {problem ? <p className="problem" role="alert">{problem}</p> : null}

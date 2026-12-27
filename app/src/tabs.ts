@@ -1,12 +1,9 @@
-// The tabs across the top of the frame, as a browser has them. Each tab holds an address, and the open one's is the
-// window's. Each keeps its own back and forward: moving in a tab adds to its own history, and back and forward step
-// through it, so another tab's pages are never in the way. The tabs, their order and which is open are kept on this
-// browser for each person, so a reload comes back to them. A link from outside, whose address no tab holds, opens in
-// a tab of its own.
+// The tabs across the frame's top, each with its own back and forward, kept on this browser for each person.
 
-import { useEffect, useState } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import { navigate, onAddress, onNewTab } from "./router";
 import { movedTo } from "./spaces";
+import { watchers } from "./store";
 
 export type Tab = {
   id: string;
@@ -26,7 +23,7 @@ const KEPT = (person: string) => `sepia.tabs:${person}`;
 let state: State = { tabs: [], active: "" };
 let person: string | undefined;
 let next = 0;
-const listeners = new Set<() => void>();
+const { tell, subscribe } = watchers();
 
 /** Setup is a frame of its own over the tabs, not a page in one, so there the open tab is on Home. */
 const paged = (url: string) => (pathOf(url) === "/setup" ? "/" : url);
@@ -50,7 +47,7 @@ function emit() {
       // A browser that keeps nothing keeps the tabs until it reloads.
     }
   }
-  listeners.forEach((listener) => listener());
+  tell();
 }
 
 function read(who: string): State | undefined {
@@ -97,7 +94,7 @@ export function startTabs(who: string) {
 export function stopTabs() {
   person = undefined;
   state = { tabs: [], active: "" };
-  listeners.forEach((listener) => listener());
+  tell();
 }
 
 // The window's address changed: the open tab moved there. Back to the address before is back in its history, on to
@@ -178,15 +175,7 @@ export function tabForward() {
 }
 
 export function useTabs(): State {
-  const [, redraw] = useState(0);
-  useEffect(() => {
-    const listener = () => redraw((n) => n + 1);
-    listeners.add(listener);
-    return () => {
-      listeners.delete(listener);
-    };
-  }, []);
-  return state;
+  return useSyncExternalStore(subscribe, () => state);
 }
 
 /** Names the open tab after what the page shows, such as a record's title, for as long as the page is on this path. */

@@ -1,9 +1,10 @@
-// Decisions: one queue grouped by what is asked, with the same signal folded, clearance, Decision view + keyboard flow, Decided view, CRM duplicates, maritime matches.
+// Decisions: what waits, by what to do, with clearance, records acted on together, Decision view + keyboard flow, Decided view, CRM duplicates, maritime matches.
 
-import { expect, test, type APIRequestContext } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { makeClerk, me, recordPath, signIn } from "./helpers";
 
 const SEPIA = { "X-Sepia": "1" };
+const shot = async (page: Page, name: string) => { if (process.env.E2E_SHOTS) await page.screenshot({ path: `${process.env.E2E_SHOTS}/decisions-${name}.png` }); };
 const PASSWORD = () => process.env.E2E_PASSWORD ?? "";
 const call = async (request: APIRequestContext, tool: string, args: unknown) => (await request.post(`/tools/${tool}`, { headers: SEPIA, data: args })).json();
 
@@ -44,17 +45,18 @@ test("Queue ordering, kind filter, and clerk clearance hold", async ({ page, bro
     expect(JSON.stringify(clerks)).not.toContain(secretTitle);
     expect(clerks.kinds.grant).toBe(0);
 
-    await clerk.goto("/decisions");
-    await expect(clerk.locator(".queue .row").filter({ hasText: title })).toHaveCount(1);
-    await clerk.locator(".queue .row").filter({ hasText: title }).click();
-    await expect(clerk.locator(".choice-head .title")).toContainText(title);
-    // Folded, the queue counts the same, and still names nothing the clerk may not read.
-    const folded = await call(clerk.request, "decisions", { limit: 200, fold: true });
-    expect(folded.kinds).toEqual(clerks.kinds);
-    expect(JSON.stringify(folded)).not.toContain(secretTitle);
+    await clerk.goto("/decisions/do/tasks");
+    const row = clerk.locator("tbody tr").filter({ hasText: title });
+    await expect(row).toHaveCount(1);
+    await row.click();
+    await expect(clerk.locator(".d-panel h1")).toContainText(title);
+    // By what to do, the queue counts the same, and still names nothing the clerk may not read.
+    const grouped = await call(clerk.request, "decisions", { groups: true });
+    expect(grouped.kinds).toEqual(clerks.kinds);
+    expect(JSON.stringify(grouped)).not.toContain(secretTitle);
 
     await page.goto("/decisions");
-    await expect(page.locator(".queue .row").first()).toBeVisible();
+    await expect(page.locator("[data-group]").first()).toBeVisible();
     await page.goto("/decisions/decided");
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   } finally {
@@ -63,6 +65,41 @@ test("Queue ordering, kind filter, and clerk clearance hold", async ({ page, bro
     await call(page.request, "close_work", { id: asked.work, outcome: "done", dropped: true });
     await ctx.close();
   }
+});
+
+test("Records with a signal are searched, narrowed by signal, picked and acted on together", async ({ page }) => {
+  await signIn(page);
+  const groups: { key: string; type: string; count: number; rules: { rule: string; count: number }[]; records: boolean; action?: string }[] = (await call(page.request, "decisions", { groups: true })).groups;
+  const group = groups.find((g) => g.records && g.action && g.count > 1);
+  test.skip(!group, "nothing to do on more than one record");
+  await page.goto("/decisions");
+  await page.locator(`[data-group="${group!.key}"]`).click();
+  const table = page.locator(`[data-group-page="${group!.key}"]`);
+  await expect(table.locator("tbody tr").first()).toBeVisible();
+  // The table starts where Explore's does, whatever is open.
+  const top = (await table.locator(".list-results").boundingBox())!.y;
+  await page.goto(`/explore/${group!.type}`);
+  await expect(page.locator("tbody tr").first()).toBeVisible();
+  expect((await page.locator(".list-results").boundingBox())!.y).toBe(top);
+
+  await page.goto(`/decisions/${group!.key}`);
+  await expect(table.locator("[data-main]")).toBeDisabled();
+  for (const n of [0, 1]) await table.locator("tbody tr").nth(n).getByRole("checkbox").click();
+  await expect(table.locator("[data-main]")).toContainText("2");
+  await table.locator("[data-main]").click();
+  await expect(page.getByRole("dialog")).toContainText("Reason");
+  await page.keyboard.press("Escape");
+
+  await table.getByRole("button", { name: "Filter", exact: true }).click();
+  if (group!.rules.length > 1) {
+    const [first] = group!.rules;
+    await table.locator(".ex-rail section").filter({ hasText: "Signals" }).getByRole("button").first().click();
+    await expect(page).toHaveURL(/flagged/);
+    await expect(table.locator(".pv-count")).toContainText(first.count === group!.count ? String(first.count) : `${first.count} of`);
+  }
+  // A record opens beside the table, with what to do as its first button and the next one a click away.
+  await table.locator("tbody tr").first().locator("td.title").click();
+  await expect(page.locator("[data-queue-at]")).toBeVisible();
 });
 
 test("Decision view approve/decline and keyboard flow with clerk withheld values (unseen)", async ({ page, browser, baseURL }, info) => {
@@ -82,11 +119,11 @@ test("Decision view approve/decline and keyboard flow with clerk withheld values
   });
   const free: { object: string; number: string; address: string }[] = [];
   for (const r of found.records ?? []) {
-    if (free.length < 2 && (await call(page.request, "prepare_action", { object: r.object, action: "send_reminder" })).in_progress === undefined) {
+    if (free.length < 4 && (await call(page.request, "prepare_action", { object: r.object, action: "send_reminder" })).in_progress === undefined) {
       free.push({ object: r.object, number: r.fields.invoice_number, address: r.fields["customer.contact_email"] });
     }
   }
-  test.skip(free.length < 2, "fewer than 2 overdue invoices available");
+  test.skip(free.length < 4, "fewer than 4 overdue invoices available");
 
   const ctx = await browser.newContext({ baseURL, viewport: { width: 1440, height: 900 } });
   const clerk = await ctx.newPage();
@@ -94,9 +131,24 @@ test("Decision view approve/decline and keyboard flow with clerk withheld values
   const fromClerk = (await call(clerk.request, "run_action", { object: free[0].object, action: "send_reminder", params: {}, reason: "e2e: overdue", key: `e2e-d1-${Date.now()}` })).run;
   const fromManager = (await call(page.request, "run_action", { object: free[1].object, action: "send_reminder", params: {}, reason: "e2e: secret manager note", key: `e2e-d2-${Date.now()}` })).run;
   try {
+    // Two more are approved together, from their own table.
+    const more = [];
+    for (const f of free.slice(2)) more.push((await call(clerk.request, "run_action", { object: f.object, action: "send_reminder", params: {}, reason: "e2e: overdue", key: `e2e-d3-${f.number}-${Date.now()}` })).run);
+    await page.goto("/decisions/approve/Invoice.send_reminder");
+    const rows = page.locator("tbody tr");
+    await expect(rows.first()).toBeVisible();
+    await shot(page, "approve");
+    await page.getByRole("checkbox", { name: "Select all shown" }).click();
+    await expect(page.locator("[data-main]")).toBeDisabled();
+    for (const run of more) await page.locator(`[data-choice="run:${run}"]`).getByRole("checkbox").click();
+    await expect(page.locator("[data-main]")).toHaveText("Approve 2");
+    await page.locator("[data-main]").click();
+    for (const run of more) await expect(page.locator(`[data-choice="run:${run}"]`)).toHaveCount(0);
+
     await page.goto(`/decisions?kind=approve&choice=run:${fromClerk}`);
     const detail = page.locator(".decision-view");
     await expect(detail).toHaveAttribute("data-decision", `Decision/${fromClerk}`);
+    await shot(page, "one");
     await detail.getByRole("button", { name: "Approve" }).click();
     await expect(page.locator(`[data-decision="Decision/${fromClerk}"]`)).toHaveCount(0);
 
@@ -108,6 +160,12 @@ test("Decision view approve/decline and keyboard flow with clerk withheld values
     await clerk.getByRole("textbox", { name: "Reason for declining" }).fill("e2e: promised Friday");
     await clerk.keyboard.press("Enter");
     await expect(clerk.locator(`[data-decision="Decision/${fromManager}"]`)).toHaveCount(0);
+    await page.goto("/decisions/decided");
+    await expect(rows.first()).toBeVisible();
+    await shot(page, "decided");
+    await page.goto("/");
+    await expect(page.locator("[data-loaded]")).toBeVisible();
+    await shot(page, "home");
   } finally {
     await ctx.close();
   }

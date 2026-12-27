@@ -262,7 +262,7 @@ export function ModelsStep({ read, added, onAdded, onBack, onNext, onLater }: { 
     next = <Button variant="primary" disabled>{t("Continue")}</Button>;
   } else if (view === "key") {
     body = (
-      <div className="wz-card">
+      <div className="card wz-card">
         {head}
         <form id={FORM} className="ui-form" onSubmit={check} autoComplete="off" data-provider={provider.id}>
           {provider.id === "opencode" ? (
@@ -291,7 +291,7 @@ export function ModelsStep({ read, added, onAdded, onBack, onNext, onLater }: { 
     );
   } else if (view === "choose") {
     body = (
-      <div className="wz-card">
+      <div className="card wz-card">
         {head}
         <ul className="firstrun-jobs">
           {JOBS.map((job) => {

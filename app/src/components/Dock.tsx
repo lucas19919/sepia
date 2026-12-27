@@ -8,9 +8,10 @@ import { createPortal } from "react-dom";
 import { IconArrowsDiagonal, IconArrowsDiagonalMinimize2 } from "@tabler/icons-react";
 import { Button } from "../ui";
 import { t } from "../i18n";
+import { usePhone } from "../phone";
 
 /** Sheets share one width, and the copilot has its own. */
-export type DockKind = "sheet" | "ask";
+type DockKind = "sheet" | "ask";
 
 const WIDTH = { sheet: 460, ask: 400 };
 const NARROWEST = 320;
@@ -85,8 +86,10 @@ export function useDock(kind: DockKind): Dock {
 /** The button in a docked column's head that fills the card with it, or puts it back. */
 export function DockFull({ dock }: { dock?: Dock | null }) {
   const own = useContext(DockContext);
+  const phone = usePhone();
   const d = dock ?? own;
-  if (!d) return null;
+  // On a phone a sheet has the whole width already.
+  if (!d || phone) return null;
   return (
     <Button
       variant="ghost"
@@ -103,8 +106,9 @@ export function DockFull({ dock }: { dock?: Dock | null }) {
 export function DockedSheet({ kind = "sheet", className, style, children, ref, ...rest }: HTMLAttributes<HTMLElement> & { kind?: DockKind; ref?: Ref<HTMLElement> }) {
   const dock = useDock(kind);
   const [card, setCard] = useState<Element | null>(() => document.querySelector(".app .main"));
+  // The card found while drawing may be the last frame's, on its way out, as when a new language draws every screen again.
   useLayoutEffect(() => {
-    if (!card) setCard(document.querySelector(".app .main"));
+    if (!card?.isConnected) setCard(document.querySelector(".app .main"));
   }, [card]);
   const aside = (
     <DockContext.Provider value={dock}>

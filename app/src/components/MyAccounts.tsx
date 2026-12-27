@@ -5,7 +5,7 @@
 import { useState, type FormEvent } from "react";
 import { IconMail } from "@tabler/icons-react";
 import { useLoad } from "../load";
-import { Button, Checkbox, Section, TextInput } from "../ui";
+import { Button, Checkbox, TextInput } from "../ui";
 import { t } from "../i18n";
 import { CHATS, CHAT_IDS, ceilingWords, chatApi, useChange, type Chat, type ChatRead } from "./ChatChannel";
 import { mail, type MailRead } from "./MailSettings";
@@ -13,7 +13,7 @@ import { mail, type MailRead } from "./MailSettings";
 type Reads = { chats: [Chat, ChatRead][]; mail?: MailRead };
 
 /** Every channel's read, each on its own, so one that fails doesn't hide the others. */
-async function readAll(): Promise<Reads> {
+export async function readAccounts(): Promise<Reads> {
   const chats = await Promise.all(CHAT_IDS.map(async (c) => [c, await chatApi(c).catch(() => undefined)] as const));
   return {
     chats: chats.filter((c): c is [Chat, ChatRead] => Boolean(c[1]?.configured)),
@@ -82,7 +82,7 @@ function MailAccount({ r, onChanged }: { r: MailRead; onChanged: () => void }) {
       </span>
       <span className="grow">
         <span className="row-title">{t("Email")}</span>
-        <form className="settings-inline-form mt-1" onSubmit={save}>
+        <form className="flex-row mt-1" onSubmit={save}>
           <TextInput type="email" value={mine} onChange={(e) => setAddress(e.target.value)} placeholder="you@firm.example" autoComplete="email" aria-label={t("Your email")} />
           <Button type="submit" size="s" disabled={!mine.trim() || mine.trim() === r.me?.address}>{t("Save")}</Button>
         </form>
@@ -102,28 +102,22 @@ function MailAccount({ r, onChanged }: { r: MailRead; onChanged: () => void }) {
   );
 }
 
-/** The channels the firm set up, and the person's own link on each. `onChanged` hears of a link made or undone. */
-export function MyAccounts({ onChanged }: { onChanged?: () => void }) {
-  const read = useLoad<Reads>(readAll, []);
+/** How many of the firm's channels a person is on. */
+export const linkedCount = (r: Reads) => r.chats.filter(([, c]) => c.me).length + (r.mail?.me ? 1 : 0);
+
+/** The channels the firm set up, and the person's own link on each. */
+export function MyAccounts() {
+  const read = useLoad<Reads>(readAccounts, []);
   const r = read.data;
-  if (!r) return read.problem ? <Section title={t("My connected accounts")}><p className="problem">{read.problem}</p></Section> : null;
-  const changed = () => {
-    read.reload();
-    onChanged?.();
-  };
+  if (!r) return read.problem ? <p className="problem mt-4">{read.problem}</p> : null;
   const mailSetUp = Boolean(r.mail?.configured);
+  if (r.chats.length === 0 && !mailSetUp) return <p className="soft small mt-4">{t("No channels configured.")}</p>;
   return (
-    <Section title={t("My connected accounts")} className="my-accounts">
-      {r.chats.length === 0 && !mailSetUp ? (
-        <div className="card rows"><div className="row soft small">{t("No channels configured.")}</div></div>
-      ) : (
-        <div className="card rows">
-          {r.chats.map(([chat, theirs]) => (
-            <ChatAccount key={chat} chat={chat} r={theirs} onChanged={changed} />
-          ))}
-          {mailSetUp && r.mail ? <MailAccount r={r.mail} onChanged={changed} /> : null}
-        </div>
-      )}
-    </Section>
+    <div className="card rows my-accounts">
+      {r.chats.map(([chat, theirs]) => (
+        <ChatAccount key={chat} chat={chat} r={theirs} onChanged={read.reload} />
+      ))}
+      {mailSetUp && r.mail ? <MailAccount r={r.mail} onChanged={read.reload} /> : null}
+    </div>
   );
 }

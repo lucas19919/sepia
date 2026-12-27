@@ -1,11 +1,11 @@
 // A change's parts, each as a plain diff and as written, the steps it has been through, and the map of what it adds.
 
+import { useMemo } from "react";
 import { IconCheck } from "@tabler/icons-react";
 import type { Me } from "../api";
 import { formatNumber, formatStamp, label, plural, typePlural } from "../format";
 import { Button } from "../ui";
 import { GraphCanvas, type GEdge, type GNode } from "../components/GraphCanvas";
-import { useTypeColours } from "./Graph";
 import { t } from "../i18n";
 import { type Part, type Change, who } from "./ChangeShared";
 
@@ -18,7 +18,7 @@ export function startedBy(me: Me, c: Change): string {
  * Publishing waits until they are. */
 export function WritesToReview({ pack, writes, busy, onApprove }: { pack: string; writes: string[]; busy: boolean; onApprove: () => void }) {
   return (
-    <div className="writes-row" data-writes={pack}>
+    <div className="row wrap writes-row" data-writes={pack}>
       <div className="grow">
         <div className="row-title">{t("Writes to other systems")}</div>
         <div className="row-sub"><code>{writes.join(", ")}</code>{" "}{t("each one approved")}</div>
@@ -60,6 +60,27 @@ export function Steps({ me, c }: { me: Me; c: Change }) {
   );
 }
 
+/** An action's name without the type it's on: "Chase, on orders" is "Chase". */
+export function actionName(a: Part): string {
+  const at = a.name.indexOf(", on ");
+  return at > 0 ? a.name.slice(0, at) : a.name;
+}
+
+/** Lines of a plain diff, each marked as added, removed or changed. */
+export function DiffLines({ lines }: { lines: Part["lines"] }) {
+  return (
+    <ul className="diff">
+      {lines.map((l, i) => (
+        <li key={i}>
+          <span className={`mark ${l.mark === "+" ? "add" : l.mark === "-" ? "del" : "chg"}`} aria-label={l.mark === "+" ? t("Added") : l.mark === "-" ? t("Removed") : t("Changed")}>{l.mark === "-" ? "−" : l.mark}</span>
+          <span>{l.text}</span>
+          <span className="meta">{l.from?.replace("worked out in its query", t("worked out in its query")) ?? ""}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 /** One part (with optional nested actions belonging to that type), as a plain diff or code, with its review. */
 export function PartCard({
   me,
@@ -81,10 +102,6 @@ export function PartCard({
   const ok = part.review.state === "approved";
   const tag = part.change === "new" ? t("New") : part.change === "removed" ? t("Removed") : t("Changed");
   const allActionsRemoved = nestedActions.length > 0 && nestedActions.every((a) => a.change === "removed");
-  const cleanActionName = (a: Part) => {
-    const idx = a.name.indexOf(", on ");
-    return idx > 0 ? a.name.slice(0, idx) : a.name;
-  };
   return (
     <div className="card change-part" id={`part-${part.part}`} data-part={part.part}>
       <div className="change-part-head">
@@ -102,28 +119,20 @@ export function PartCard({
       {language ? (
         <WrittenDiff draft={part.written.draft} live={part.written.live} />
       ) : (
-        <ul className="diff">
-          {part.lines.map((l, i) => (
-            <li key={i}>
-              <span className={`mark ${l.mark === "+" ? "add" : l.mark === "-" ? "del" : "chg"}`} aria-label={l.mark === "+" ? t("Added") : l.mark === "-" ? t("Removed") : t("Changed")}>{l.mark === "-" ? "−" : l.mark}</span>
-              <span>{l.text}</span>
-              <span className="meta">{l.from ?? ""}</span>
-            </li>
-          ))}
-        </ul>
+        <DiffLines lines={part.lines} />
       )}
       {nestedActions.length > 0 ? (
         allActionsRemoved && !language ? (
           <details className="change-nested-group">
             <summary className="change-nested-summary">
               <span className="mark del">−</span>
-              <span>{t("{count} removed: {list}", { count: plural(nestedActions.length, t("action"), t("actions")), list: nestedActions.map(cleanActionName).join(", ") })}</span>
+              <span>{t("{count} removed: {list}", { count: plural(nestedActions.length, t("action"), t("actions")), list: nestedActions.map(actionName).join(", ") })}</span>
             </summary>
             <ul className="diff change-nested-list">
               {nestedActions.map((a) => (
                 <li key={a.part} data-part={a.part}>
                   <span className="mark del">−</span>
-                  <span>{cleanActionName(a)}</span>
+                  <span>{actionName(a)}</span>
                   <span className="meta">{t("Clearance: {needs}.", { needs: a.needs })}</span>
                 </li>
               ))}
@@ -131,14 +140,14 @@ export function PartCard({
           </details>
         ) : (
           <div className="change-nested-actions">
-            <div className="change-nested-label">{t("Actions ({n})", { n: nestedActions.length })}</div>
+            <div className="meta strong">{t("Actions ({n})", { n: nestedActions.length })}</div>
             {nestedActions.map((a) => {
               const aOk = a.review.state === "approved";
               const aTag = a.change === "new" ? t("New") : a.change === "removed" ? t("Removed") : t("Changed");
               return (
-                <div key={a.part} className="change-nested-item" id={`part-${a.part}`} data-part={a.part}>
+                <div key={a.part} className="card change-nested-item" id={`part-${a.part}`} data-part={a.part}>
                   <div className="change-nested-head">
-                    <span className="name">{cleanActionName(a)}</span>
+                    <span className="name">{actionName(a)}</span>
                     <span className="kind">{aTag}</span>
                     {a.widens ? <span className="kind decide">{t("Widens access")}</span> : null}
                     <span className="meta">{t("Clearance: {needs}.", { needs: a.needs })}</span>
@@ -153,15 +162,7 @@ export function PartCard({
                   {language ? (
                     <WrittenDiff draft={a.written.draft} live={a.written.live} />
                   ) : a.lines.length ? (
-                    <ul className="diff">
-                      {a.lines.map((l, i) => (
-                        <li key={i}>
-                          <span className={`mark ${l.mark === "+" ? "add" : l.mark === "-" ? "del" : "chg"}`}>{l.mark === "-" ? "−" : l.mark}</span>
-                          <span>{l.text}</span>
-                          <span className="meta">{l.from ?? ""}</span>
-                        </li>
-                      ))}
-                    </ul>
+                    <DiffLines lines={a.lines} />
                   ) : null}
                 </div>
               );
@@ -231,27 +232,41 @@ function WrittenDiff({ draft, live }: { draft?: string | null; live?: string | n
   );
 }
 
-/** The change on the map: what it adds and changes, and the types they link to. Picking one goes to its part. */
-export function ChangeMap({ me, c }: { me: Me; c: Change }) {
-  const colourOf = useTypeColours(me);
-  if (c.map.types.length === 0) return null;
+/** The colours of a change's types: a new one gets the next colour after the live model's. */
+export function useChangeColours(me: Me, c: Change): (type: string) => string {
+  return useMemo(() => {
+    const order = [...me.catalog.types.map((ty) => ty.name)];
+    for (const ty of c.map.types) if (!order.includes(ty.name)) order.push(ty.name);
+    return (type: string) => `var(--type-${(Math.max(0, order.indexOf(type)) % 8) + 1})`;
+  }, [me, c.map.types]);
+}
+
+/** What a change does to a type, under its name on the map. */
+function doneTo(c: Change, ty: Change["map"]["types"][number]): string | undefined {
+  const records = ty.records != null ? formatNumber(ty.records) : undefined;
+  if (ty.change === "new") return [t("New"), records].filter(Boolean).join(" · ");
+  if (ty.change === "removed") return t("Removed");
+  if (ty.change === "unchanged") return records;
+  const lines = c.parts.find((p) => p.part === ty.name)?.lines ?? [];
+  const fields = lines.filter((l) => l.field).length;
+  const links = lines.filter((l) => l.member?.of === "link").length;
+  if (fields) return `+${plural(fields, t("property"), t("properties"))}`;
+  if (links) return `+${plural(links, t("link"), t("links"))}`;
+  return t("Changed");
+}
+
+/** The model as it will be: what the change adds or changes in colour, and the rest in grey. */
+export function ChangeMap({ me, c, selected, onSelect, height = 480 }: { me: Me; c: Change; selected?: string; onSelect: (type?: string) => void; height?: number }) {
+  const colourOf = useChangeColours(me, c);
   const nodes: GNode[] = c.map.types.map((ty) => ({
     id: ty.name,
     label: typePlural(ty.name),
-    sub: ty.change === "new" ? `${t("New")}${ty.records != null ? ` · ${formatNumber(ty.records)}` : ""}` : ty.change === "changed" ? t("Changed") : ty.change === "removed" ? t("Removed") : ty.records != null ? formatNumber(ty.records) : t("Unchanged"),
+    sub: doneTo(c, ty),
     type: ty.name,
     card: true,
-    focus: ty.change !== "unchanged",
+    quiet: ty.change === "unchanged" || ty.change === "removed",
     faded: ty.change === "removed",
   }));
-  const edges: GEdge[] = c.map.links.map((l) => ({ from: l.from, to: l.to, label: label(l.name).toLowerCase(), arrow: true, highlight: l.new }));
-  const go = (id?: string) => id && document.getElementById(`part-${id}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
-  return (
-    <section className="section" aria-label={t("Affected types")}>
-      <div className="section-head"><h2 className="section-title">{t("Affected types")}</h2></div>
-      <div className="map-wrap" data-said>
-        <GraphCanvas nodes={nodes} edges={edges} colourOf={colourOf} onSelect={go} onOpen={go} height={280} labelEdges rows label={t("Affected model types")} />
-      </div>
-    </section>
-  );
+  const edges: GEdge[] = c.map.links.map((l) => ({ from: l.from, to: l.to, label: label(l.name).toLowerCase(), arrow: true }));
+  return <GraphCanvas nodes={nodes} edges={edges} selected={selected} colourOf={colourOf} onSelect={(id) => onSelect(id)} onOpen={onSelect} height={height} labelEdges={edges.length <= 16} rows label={t("The model with this change")} />;
 }

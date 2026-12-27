@@ -5,7 +5,7 @@
 
 import { createContext, useContext, useState, type ReactNode } from "react";
 import { Link } from "../router";
-import { ColumnTop, PageFold, useColumnFolded } from "./ColumnFold";
+import { Column, PageFold, useColumnFolded } from "./ColumnFold";
 
 export type SpaceSection = {
   href: string;
@@ -21,7 +21,7 @@ export type SpaceSection = {
   tip?: string;
 };
 
-export type SpaceGroup = { label?: string; sections: SpaceSection[] };
+type SpaceGroup = { label?: string; sections: SpaceSection[] };
 
 const Framed = createContext(false);
 
@@ -32,8 +32,7 @@ export function useFramed(): boolean {
 
 export function SpaceNav({ title, groups }: { title: string; groups: SpaceGroup[] }) {
   return (
-    <nav className="subnav-rail" aria-label={title}>
-      <ColumnTop title={title} />
+    <Column title={title}>
       {groups.map((group, i) => (
         <div key={group.label ?? i} className="subnav-group" role="group" aria-label={group.label}>
           {group.label ? <p className="subnav-group-label" aria-hidden="true">{group.label}</p> : null}
@@ -53,7 +52,7 @@ export function SpaceNav({ title, groups }: { title: string; groups: SpaceGroup[
           ))}
         </div>
       ))}
-    </nav>
+    </Column>
   );
 }
 

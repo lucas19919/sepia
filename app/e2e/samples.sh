@@ -20,8 +20,8 @@
 # AdventureWorks also has its suppliers: the fake supplier on 8794 takes what the outbox sends it and answers two
 # minutes later, the outbox runs beside the server, and a sync every five minutes brings the answers in. Its agents run
 # in the server, once one has a model. Its requests for a delivery date go by email to the same fake mail server as
-# unseen's, from the purchasing desk's own address. It has the fake Slack on 8799 and the fake model on 8800, as an
-# endpoint no job uses, for the test of an agent asking a person and the answer coming back.
+# unseen's, from the purchasing desk's own address. It has the fake Slack on 8799 and, as unseen does, the
+# fake model on 8800, as an endpoint no job uses, for the test of an agent asking a person and the answer coming back.
 #
 # unseen signs in to a stand-in for Google, `tests/fakes/accounts.py`, whose drive holds one folder of prices.
 #
@@ -102,9 +102,9 @@ google_start() {
 ports=""
 if wanted unseen; then ports="$ports $base"; fi
 if wanted maritime; then ports="$ports $((base + 1))"; fi
-if wanted adventureworks; then ports="$ports $((base + 2)) $((base + 3)) $((base + 8)) $((base + 9))"; fi
+if wanted adventureworks; then ports="$ports $((base + 2)) $((base + 3)) $((base + 8))"; fi
 if wanted crm; then ports="$ports $((base + 4))"; fi
-if wanted unseen || wanted adventureworks; then ports="$ports $((base + 5)) $((base + 6)) $((base + 7))"; fi
+if wanted unseen || wanted adventureworks; then ports="$ports $((base + 5)) $((base + 6)) $((base + 7)) $((base + 9))"; fi
 # shellcheck disable=SC2086
 taken="$(taken_ports $ports)"
 if [ -n "$taken" ]; then
@@ -178,6 +178,9 @@ if wanted unseen || wanted adventureworks; then
   (while true; do sleep 3600; done) | $PY tests/fakes/mail.py --smtp $((base + 5)) --http $((base + 6)) --imap $((base + 7)) > data/e2e/mail.json &
   while [ ! -s data/e2e/mail.json ]; do sleep 1; done
   export SEPIA_SOURCE_MAIL_DSN="smtp://sepia:mail-test-password@127.0.0.1:$((base + 5))?security=none&from=billing%40unseen.example&imap=$((base + 7))&imap_security=none"
+  # The fake model, which drafts a proposal on unseen and is an agent's model on AdventureWorks. No job uses it until a
+  # test gives it one.
+  (while true; do sleep 3600; done) | $PY tests/fakes/model.py --port $((base + 9)) > /dev/null &
   # Email's mailbox, once a test installs it: the same fake, as the firm's hello@ address.
   export SEPIA_SOURCE_MAILBOX_DSN="smtp://sepia:mail-test-password@127.0.0.1:$((base + 5))?security=none&from=hello%40unseen.example&imap=$((base + 7))&imap_security=none"
 fi
@@ -228,7 +231,7 @@ for sample in unseen maritime; do
       export SEPIA_KEY_GOOGLE_CLIENT_ID=gd-client SEPIA_KEY_GOOGLE_CLIENT_SECRET=gd-client-secret SEPIA_GOOGLE_LOGIN_URL="http://localhost:$google"
     fi
     # Each sample's SQL server for BI tools on its own port, a thousand past its web server's, so they don't meet on 5433.
-    SEPIA_STORE="$store" $ENGINE http "$served_model" --port "$port" --sql-port $((port + 1000)) &
+    SEPIA_STORE="$store" SEPIA_SOURCE_ERP_DSN="host=127.0.0.1 port=55441 user=erp password=erp-dev dbname=$sample" $ENGINE http "$served_model" --port "$port" --sql-port $((port + 1000)) &
     echo "$sample on http://127.0.0.1:$port"
   fi
   port=$((port + 1))
@@ -265,7 +268,6 @@ if wanted $sample; then
   # Pings' test asks a person from an agent and answers on Slack, so AdventureWorks has the fake Slack on base+8, and
   # the fake model on base+9 as an endpoint no job uses, until that test's own agent is made with it.
   (while true; do sleep 3600; done) | $PY tests/fakes/slack.py --port $((base + 8)) > /dev/null &
-  (while true; do sleep 3600; done) | $PY tests/fakes/model.py --port $((base + 9)) > /dev/null &
   export SEPIA_KEY_SLACK_E2E_BOT_TOKEN=xoxb-fake-token SEPIA_KEY_SLACK_E2E_SIGNING_SECRET=e2e-slack-signing-secret
   $ENGINE ai add "$model" e2e_fake --url "http://127.0.0.1:$((base + 9))/v1" --model fake-model --runs inside --highest-level confidential --compartments procurement,finance --store "$store" > /dev/null
   $WORKER outbox "$model" --store "$store" --python "$PY" > /dev/null &

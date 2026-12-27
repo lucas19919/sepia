@@ -1,8 +1,5 @@
-// The model as a graph: each type a card with its record count, each link a named line. A line points from the
-// type that has one of the other, so it reads as what a record has: an invoice's order, a vessel's owner. Picking a
-// type shows what it is and how it links beside the graph.
-//
-// With `focus`, it's one type and the types it links to, for that type's own page.
+// The model as a graph. A line points from the type that has one of the other, so it reads as what a record has. With
+// `focus`, it's one type and the types it links to.
 
 import { useState, type ReactNode } from "react";
 import type { Me, TypeInfo } from "../api";
@@ -92,10 +89,10 @@ export function ModelGraph({ me, counts, height = 460, focus, actions }: {
         rows
         label={focus ? t("{types} relationships", { types: typePlural(focus) }) : t("Model relationships")}
       />
-      <aside className="graph-side">
+      <aside className="card graph-side">
         {chosen ? (
           <>
-            <div className="graph-side-head">
+            <div className="flex-row mb-2">
               <span className="type-dot" style={{ background: colourOf(chosen.name) }} />
               <span className="strong">{typePlural(chosen.name)}</span>
               {counts?.[chosen.name] !== undefined ? <span className="quiet t-s">{formatNumber(counts[chosen.name])}</span> : null}
@@ -122,7 +119,7 @@ export function ModelGraph({ me, counts, height = 460, focus, actions }: {
                 </ul>
               </>
             ) : null}
-            <div className="graph-actions">
+            <div className="btn-row">
               {actions ? actions(chosen) : <Button onClick={() => navigate(`/explore/${encodeURIComponent(chosen.name)}`)}>{t("Open {types}", { types: typePlural(chosen.name).toLowerCase() })}</Button>}
             </div>
           </>

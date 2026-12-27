@@ -713,7 +713,9 @@ pub fn run(engine: &mut Engine<'_>, job: Job<'_>) -> Value {
     let mut held: Vec<String> = actor.clearance.compartments.iter().filter(|c| job.endpoint.compartments.contains(c)).cloned().collect();
 
     // A follow-up re-sends what went before, and stays at what it ran at, however that person's clearance has moved
-    // since. So it needs the same endpoint, no less clearance, and everything it read still readable at that.
+    // since. So it needs no less clearance, and everything it read still readable at that. Another model may take over,
+    // held to the same: it may receive all the session read. One a fine-tuned model has answered in stays with that
+    // model, since its words may hold what it was trained on.
     let (session, messages, calls, next_step) = match job.follows {
         None => {
             let row = engine.client.query_one(
@@ -731,7 +733,9 @@ pub fn run(engine: &mut Engine<'_>, job: Job<'_>) -> Value {
                 return json!({ "error": "not_found", "message": "There's no such session, or it isn't yours.", "fix": "Start a new one." });
             };
             let (endpoint, cap, compartments): (String, i32, Vec<String>) = (row.get(0), row.get(1), row.get(2));
-            if endpoint != job.endpoint.name || level < cap || !compartments.iter().all(|c| held.contains(c)) || !still_readable(engine, id, cap, &compartments) {
+            let moved = endpoint != job.endpoint.name;
+            let tuned = |engine: &mut Engine<'_>| !matches!(sepia_gateway::load(&mut engine.client, &levels, &endpoint), Ok(Some(e)) if e.trained_level.is_none() && e.trained_compartments.is_empty());
+            if (moved && tuned(engine)) || level < cap || !compartments.iter().all(|c| held.contains(c)) || !still_readable(engine, id, cap, &compartments) {
                 return json!({ "error": "start_again", "message": "What this session may read has changed, so it can't carry on.", "fix": "Start a new one." });
             }
             level = cap;
@@ -744,7 +748,7 @@ pub fn run(engine: &mut Engine<'_>, job: Job<'_>) -> Value {
                 .iter()
                 .filter_map(|s| s.get::<_, Option<String>>(1).map(|reference| Made { reference, tool: s.get::<_, Option<String>>(2).unwrap_or_default(), args: s.get::<_, Option<Value>>(3).unwrap_or(Value::Null), result: s.get::<_, Option<Value>>(4).unwrap_or(Value::Null), at: s.get(5) }))
                 .collect();
-            let _ = engine.client.execute("UPDATE sepia.sessions SET state = 'running', answer = NULL, problem = NULL, finished_at = NULL WHERE id = $1", &[&id]);
+            let _ = engine.client.execute("UPDATE sepia.sessions SET state = 'running', answer = NULL, problem = NULL, finished_at = NULL, endpoint = $2 WHERE id = $1", &[&id, &job.endpoint.name]);
             (id, messages, calls, steps.len() as i32)
         }
     };
@@ -938,13 +942,14 @@ fn finished(state: Loop<'_, '_>, mut answer: Value) -> Value {
 /// reads and suggests, and whatever happens next is the person's decision. What they type goes to the model as they
 /// typed it, so an answer says `capped_at` whenever the model may receive less than they can read.
 pub fn ask(engine: &mut Engine<'_>, person: &Actor, question: &str, follows: Option<i64>) -> Value {
-    ask_about(engine, person, question, follows, None)
+    ask_about(engine, person, question, follows, None, None)
 }
 
 /// The copilot, asked about what's on the person's screen: a record, a set, a board or a decision, given apart from
 /// the question (see `on_screen`). An answer says `on_screen_withheld` when what was on screen is above what the
-/// session may read, so nothing of it was sent.
-pub fn ask_about(engine: &mut Engine<'_>, person: &Actor, question: &str, follows: Option<i64>, about: Option<&Value>) -> Value {
+/// session may read, so nothing of it was sent. `model` is the one they picked from `models`, and otherwise it's the
+/// copilot's own. Whichever it is, it's sent no more than it may receive.
+pub fn ask_about(engine: &mut Engine<'_>, person: &Actor, question: &str, follows: Option<i64>, about: Option<&Value>, model: Option<&str>) -> Value {
     if person.kind != "person" {
         return json!({ "error": "people_only", "message": "A person starts the copilot. An agent works on its own account.", "fix": "Set up an internal agent, or connect over MCP." });
     }
@@ -958,7 +963,17 @@ pub fn ask_about(engine: &mut Engine<'_>, person: &Actor, question: &str, follow
          WHERE kind = 'copilot' AND actor_id = $1 AND state = 'running' AND started_at < now() - interval '15 minutes'",
         &[&person.id],
     );
-    let endpoint = match crate::studio::resolve_endpoint(engine, person, "copilot") {
+    let picked = match model {
+        Some(name) if !models_for(engine, person).iter().any(|m| m["name"] == name) => {
+            return json!({ "error": "no_such_model", "message": "That model can't be asked.", "fix": "Pick another one." });
+        }
+        Some(name) => {
+            let levels = engine.compiled.ontology.levels.clone();
+            sepia_gateway::load(&mut engine.client, &levels, name)
+        }
+        None => crate::studio::resolve_endpoint(engine, person, "copilot"),
+    };
+    let endpoint = match picked {
         Ok(Some(endpoint)) => endpoint,
         Ok(None) => return json!({ "error": "no_model", "message": "The copilot has no model set up.", "fix": "Tell whoever runs Sepia to give the copilot an endpoint in AI setup." }),
         Err(_) => return json!({ "error": "no_model", "message": "The copilot's model can't be read.", "fix": "Tell whoever runs Sepia to check AI setup." }),
@@ -969,11 +984,34 @@ pub fn ask_about(engine: &mut Engine<'_>, person: &Actor, question: &str, follow
     run(engine, Job { kind: "copilot", actor_id: &person.id, endpoint, prompt: copilot_prompt(), question: question.to_string(), flag: None, work: None, most_steps: 12, follows, preview: false, clearance, about: about.cloned() })
 }
 
+/// The models a person may ask: those that answer, but not one fine-tuned on more than they may read. Each has the
+/// provider it's from, for its mark, and nothing of its address or its key.
+fn models_for(engine: &mut Engine<'_>, person: &Actor) -> Vec<Value> {
+    let levels = engine.compiled.ontology.levels.clone();
+    let listed = sepia_gateway::list(&mut engine.client).unwrap_or_default();
+    let mut models = Vec::new();
+    for e in listed["endpoints"].as_array().into_iter().flatten().filter(|e| e["does"] == "chat") {
+        let name = e["name"].as_str().unwrap_or_default();
+        let Ok(Some(endpoint)) = sepia_gateway::load(&mut engine.client, &levels, name) else { continue };
+        if endpoint.trained_level.is_some_and(|min| person.clearance.level < min) || !endpoint.trained_compartments.iter().all(|c| person.clearance.compartments.contains(c)) {
+            continue;
+        }
+        models.push(json!({ "name": name, "model": endpoint.model, "provider": crate::setups::provider_of(engine, name, &endpoint.url) }));
+    }
+    models
+}
+
+/// The models a person may ask, and the one that answers when they pick none.
+pub fn models(engine: &mut Engine<'_>, person: &Actor) -> Value {
+    let own = crate::studio::resolve_endpoint(engine, person, "copilot").ok().flatten().map(|e| e.name);
+    json!({ "models": models_for(engine, person), "own": own })
+}
+
 /// A session as its owner can read it again, if they still hold the clearance it ran at, and nothing it read has been
 /// raised above that since.
 pub fn session(engine: &mut Engine<'_>, person: &Actor, id: i64) -> Value {
     let missing = json!({ "error": "not_found", "message": "There's no such session, or it isn't yours.", "fix": "Ask the copilot something." });
-    let row = engine.client.query_opt("SELECT state, answer, problem, level_cap, compartments, started_at::text, finished_at::text FROM sepia.sessions WHERE id = $1 AND actor_id = $2", &[&id, &person.id]);
+    let row = engine.client.query_opt("SELECT state, answer, problem, level_cap, compartments, started_at::text, finished_at::text, endpoint FROM sepia.sessions WHERE id = $1 AND actor_id = $2", &[&id, &person.id]);
     let Ok(Some(row)) = row else { return missing };
     if !may_read_again(engine, person, id, row.get(3), row.get(4)) {
         return missing;
@@ -984,7 +1022,7 @@ pub fn session(engine: &mut Engine<'_>, person: &Actor, id: i64) -> Value {
     let turns: Vec<Value> = turns
         .map(|rows| rows.iter().map(|r| json!({ "question": r.get::<_, String>(0), "answer": r.get::<_, Option<Value>>(1), "problem": r.get::<_, Option<String>>(2), "asked_at": r.get::<_, String>(3) })).collect())
         .unwrap_or_default();
-    json!({ "session": id, "state": row.get::<_, String>(0), "questions": questions, "turns": turns, "answer": row.get::<_, Option<Value>>(1), "problem": row.get::<_, Option<String>>(2), "started_at": row.get::<_, String>(5), "finished_at": row.get::<_, Option<String>>(6) })
+    json!({ "session": id, "state": row.get::<_, String>(0), "questions": questions, "turns": turns, "answer": row.get::<_, Option<Value>>(1), "problem": row.get::<_, Option<String>>(2), "started_at": row.get::<_, String>(5), "finished_at": row.get::<_, Option<String>>(6), "model": row.get::<_, String>(7) })
 }
 
 /// A person's copilot conversations, newest first, each by its first question. Only those they can still read again

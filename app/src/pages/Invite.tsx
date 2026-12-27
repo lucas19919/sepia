@@ -45,7 +45,7 @@ export function InviteView({ secret }: { secret: string }) {
   if (found === undefined) return <main className="sign-in" aria-busy="true" />;
   return (
     <main className="sign-in">
-      <form className="sign-in-card" onSubmit={submit} aria-label={t("Join {workspace}", { workspace: found?.workspace ?? "Sepia" })}>
+      <form className="card sign-in-card" onSubmit={submit} aria-label={t("Join {workspace}", { workspace: found?.workspace ?? "Sepia" })}>
         <div className="mb-5">
           <Wordmark height={36} />
         </div>

@@ -1,9 +1,5 @@
-// Inline child grids: a record's parts, such as an invoice's lines or a project's tasks, as a grid on its dossier
-// and in the dialog that makes it. Type in the empty row and Tab across; Enter saves the row by the pack's own action
-// that adds one, and a saved row that's changed saves by its own edit when it's left. × takes a row off by the pack's
-// remove action. Each is its own action, guard check and audit line, through `save_parts`. Totals follow as you type.
-// What the reader may not read isn't a column, what they may not run isn't offered, and a frozen record's grid is only
-// read. Nothing here knows what a part is: the grid's columns and actions come from `parts`.
+// A record's parts, such as an invoice's lines, as a grid to type in. Each row saves by the pack's own action, with its
+// own guard check and audit line.
 
 import { useEffect, useRef, useState, type FocusEvent, type KeyboardEvent } from "react";
 import { IconLock, IconX } from "@tabler/icons-react";
@@ -13,10 +9,11 @@ import { formatAmount, formatDate, formatNumber, label, lower } from "../format"
 import { t } from "../i18n";
 import { Button, TextInput } from "../ui";
 import { Value } from "./Value";
+import { isWithheld } from "../values";
 
-export type GridColumn = { path: string; kind?: string; meaning?: string; unit?: string; values?: string[] | Record<string, string>; required?: boolean; add: boolean; edit: boolean };
+type GridColumn = { path: string; kind?: string; meaning?: string; unit?: string; values?: string[] | Record<string, string>; required?: boolean; add: boolean; edit: boolean };
 type GridAction = { action: string; params: Record<string, { type: string; required?: boolean }> };
-export type Grid = {
+type Grid = {
   link: string;
   label?: string | null;
   type: string;
@@ -32,12 +29,11 @@ export type Grid = {
 export type Parts = { object?: string; type: string; grids: Grid[] };
 
 /** One row as the grid holds it: each cell as the text typed, what it was when last saved, and where its save is. */
-export type GridRow = { key: string; object?: string; cells: Record<string, string>; saved: Record<string, string>; read: Record<string, unknown>; saving?: boolean; error?: string };
+type GridRow = { key: string; object?: string; cells: Record<string, string>; saved: Record<string, string>; read: Record<string, unknown>; saving?: boolean; error?: string };
 
 type Saved = { done: { at: number; do: string; row?: string | null; state?: string }[]; refused: { at: number; message: string; fix?: string } | null };
 
 const isMoney = (v: unknown): v is { amount: unknown; currency: string } => typeof v === "object" && v !== null && "amount" in v && "currency" in v;
-const isWithheld = (v: unknown) => typeof v === "object" && v !== null && "withheld" in v;
 
 /** A value from Sepia as a cell holds it. */
 function asCell(value: unknown): string {
@@ -47,7 +43,7 @@ function asCell(value: unknown): string {
 }
 
 /** A number as it was typed, in either locale's way: "1,800.00", "1.800,00" and "95,5" all read. */
-export function typedNumber(raw: string): number | undefined {
+function typedNumber(raw: string): number | undefined {
   let s = raw.trim().replace(/\s/g, "");
   if (s === "") return undefined;
   if (s.includes(",") && s.includes(".")) s = s.lastIndexOf(",") > s.lastIndexOf(".") ? s.replace(/\./g, "").replace(",", ".") : s.replace(/,/g, "");
@@ -74,7 +70,7 @@ function given(kind: string | undefined, raw: string, currency: string): unknown
 }
 
 /** Each row's total: the grid's total columns multiplied. Undefined while one is empty. */
-export function rowTotal(row: GridRow, of: string[]): number | undefined {
+function rowTotal(row: GridRow, of: string[]): number | undefined {
   let product = 1;
   for (const c of of) {
     const n = typedNumber(row.cells[c] ?? "");
@@ -105,7 +101,7 @@ function currencyOf(grid: Grid): string {
 }
 
 /** The values of a row an action takes: each cell it changes, as typed, that it takes. */
-export function changeOf(grid: Grid, row: GridRow, action: GridAction, currency: string, all: boolean): Record<string, unknown> {
+function changeOf(grid: Grid, row: GridRow, action: GridAction, currency: string, all: boolean): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   for (const c of grid.columns) {
     if (!(c.path in action.params)) continue;
@@ -130,7 +126,7 @@ function widthOf(c: GridColumn): string | undefined {
   return undefined;
 }
 
-export function PartTable({ grid, rows, setRows, mode, currency, onSave, onRemove }: {
+function PartTable({ grid, rows, setRows, mode, currency, onSave, onRemove }: {
   grid: Grid;
   rows: GridRow[];
   setRows: (change: (rows: GridRow[]) => GridRow[]) => void;
@@ -251,7 +247,7 @@ export function PartTable({ grid, rows, setRows, mode, currency, onSave, onRemov
           {shown.map((row, i) => {
             const isNew = i >= rows.length;
             const total = totals ? rowTotal(row, totals) : undefined;
-            const mark = row.saving ? <span className="pg-saving">…</span> : row.error ? "!" : mode === "record" && !isNew && dirty(row) ? <span className="pg-dot" title={t("Not saved")} /> : isNew ? "" : i + 1;
+            const mark = row.saving ? <span className="muted">…</span> : row.error ? "!" : mode === "record" && !isNew && dirty(row) ? <span className="pg-dot" title={t("Not saved")} /> : isNew ? "" : i + 1;
             return [
               <tr key={row.key} data-index={i} data-row-of={row.object ?? ""} className={[isNew ? "pg-new" : "", row.error ? "pg-err" : ""].join(" ").trim() || undefined}>
                 <td className="pg-gut">{mark}</td>
@@ -422,7 +418,7 @@ export function PartGrids({ object, round, onChanged }: { object: string; round:
 }
 
 /** The grids of a record about to be made, as its dialog holds them: rows typed before it exists, saved after it. */
-export type Drafts = { grids: Grid[]; rows: Record<string, GridRow[]>; currency: string };
+type Drafts = { grids: Grid[]; rows: Record<string, GridRow[]>; currency: string };
 
 export function useDraftGrids(type: string | undefined): [Drafts, (change: (d: Drafts) => Drafts) => void] {
   const parts = useLoad<Parts | null>(() => (type ? (tool("parts", { type }) as Promise<Parts>).catch(() => null) : Promise.resolve(null)), [type], undefined, { fresh: true });

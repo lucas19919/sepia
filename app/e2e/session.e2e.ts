@@ -139,7 +139,7 @@ async function readAgain(page: Page, record: { type: string; object: string }) {
   await expect(page.locator(`[data-dossier="${record.object}"], [data-dossier-missing="${record.object}"]`)).toBeVisible();
   await go(page, `/explore/${encodeURIComponent(record.type)}`);
   await expect(page.locator("main h1").first()).toBeVisible();
-  await expect(page.locator(".empty-table.loading")).toHaveCount(0);
+  await expect(page.locator("main .skeleton")).toHaveCount(0);
 }
 
 test("after sign-out, nothing read for the last person shows for the next, not even for a frame", async ({ page }) => {

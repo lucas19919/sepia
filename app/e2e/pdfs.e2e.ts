@@ -1,8 +1,5 @@
-// PDFs dropped where spreadsheets are: one that fits no
-// type becomes one, a list takes several as a short queue, one is reviewed beside its page and made, and the rest go to
-// Decisions as one card. A model below a file is sent nothing of it, and someone below a file sees no sign of it.
-//
-// The model is a small server of this test's own, so what it's sent can be looked at. The PDFs are made up.
+// PDFs dropped where spreadsheets are. The model is a small server of this test's own, so what it's sent can be checked:
+// a model below a file gets nothing of it, and someone below it sees no sign of it.
 
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -54,10 +51,11 @@ async function reader() {
     request.on("end", () => {
       heard.push(body);
       const asked = JSON.parse(JSON.parse(body).messages.at(-1).content);
-      const type = asked.types[0];
-      const due = type.fields.find((f: { field: string }) => f.field.includes("due"))?.field;
-      const text: string = asked.document.passages.map((p: { text: string }) => p.text).join("\n");
-      const answer = text.includes("within 30 days")
+      // What it's also asked, such as what a document says about a record, has no types, and it says nothing to that.
+      const type = asked.types?.[0];
+      const due = type?.fields.find((f: { field: string }) => f.field.includes("due"))?.field;
+      const text: string = (asked.document?.passages ?? []).map((p: { text: string }) => p.text).join("\n");
+      const answer = type && text.includes("within 30 days")
         ? { type: type.type, fields: { [due]: { value: "2026-07-04", passage: 0, words: "within 30 days", sure: 0.88 } } }
         : { type: null, fields: {} };
       response.setHeader("Content-Type", "application/json");
@@ -218,7 +216,7 @@ test("Dropped PDFs: one becomes a type, one is reviewed and made, the rest go to
     await queue.getByRole("button", { name: "Send the rest to Decisions" }).click();
     await expect(queue.locator("h2")).toHaveText("1 PDF");
     await page.goto("/decisions");
-    await page.getByRole("button", { name: /Records from PDFs/ }).or(page.locator('[data-kind="files"]')).first().click();
+    await page.locator('.pv [data-group="check/files"]').first().click();
     const card = page.locator("[data-card]");
     await expect(card.locator("h2")).toHaveText("3 records from PDFs");
     await expect(card.locator("[data-file]")).toHaveCount(3);
@@ -228,7 +226,7 @@ test("Dropped PDFs: one becomes a type, one is reviewed and made, the rest go to
     // The clerk, a level below the marked ones, sees a card of two, with no word or count of the others anywhere.
     const nothing = async (of: Page) => expect(await of.locator("body").innerText()).not.toMatch(/Zephyr|ZM-7781|Scan_0091/);
     await clerk.goto("/decisions");
-    await clerk.getByRole("button", { name: /Records from PDFs/ }).or(clerk.locator('[data-kind="files"]')).first().click();
+    await clerk.locator('.pv [data-group="check/files"]').first().click();
     const theirs = clerk.locator("[data-card]");
     await expect(theirs.locator("h2")).toHaveText("2 records from PDFs");
     await expect(theirs.locator("[data-stayed]")).toHaveCount(0);

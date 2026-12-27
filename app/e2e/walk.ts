@@ -1,8 +1,5 @@
-// Walking every view for the checks that read each one: contrast, the visual system's tokens and the five words. The
-// walk makes what the pages one click in need, in a fixture with a request context and a time budget of its own. What it
-// made is tidied when the test ends, even if it failed: the list is forgotten, the change is abandoned once its run
-// has finished (Build still lists it, as abandoned), and the agent is kept, paused, for the next walk. Setup and tidying
-// share the fixture's budget, so if setup runs out of time, the next walk's sweep tidies what it left.
+// Walks every view for the checks that read each one. What it makes, it tidies when the test ends, even a failed one, and
+// what it runs out of time for, the next walk sweeps up.
 
 import { test as base, expect, type APIRequestContext, type Page } from "@playwright/test";
 import { catalog, listTool, me, openFilters, recordPath, signIn, type TypeInfo } from "./helpers";
@@ -71,9 +68,7 @@ async function sweep(request: APIRequestContext) {
 }
 
 /**
- * Makes what the pages one click in need, so they're checked on a fresh store too: a kept list, an agent, and a change
- * to the model, each noted in `made` as soon as it exists, so it's tidied even if a later step throws. A
- * conversation with the copilot needs a model, which the samples haven't got, so the panel is checked without one.
+ * Makes what the pages one click in need, so they're checked on a fresh store too, each noted in `made` as it's made.
  */
 async function prepare(request: APIRequestContext, made: Made) {
   // Home's starter board is made on the first visit, which takes a while on a large sample, so it's made here first.
@@ -155,11 +150,7 @@ export function notChecked(page: string, why: string) {
 
 type View = { path: string; shows?: string; rows?: boolean; expected?: RegExp; landmark?: string };
 
-/**
- * Every screen a person reaches from the rail, and the pages one click further in, found from the model and what was
- * made for the walk, so the checks work on any sample. A page the walk made says what it shows, so the walk can tell
- * it loaded rather than failed.
- */
+/** Every screen in the rail and the pages one click in, found from the model, so the walk works on any sample. */
 async function screens(page: Page, made: Made): Promise<View[]> {
   const request = page.request;
   const types = await catalog(page);
@@ -183,15 +174,16 @@ async function screens(page: Page, made: Made): Promise<View[]> {
     { path: "/build/connect", landmark: "[data-loaded]" },
     { path: "/build/systems", landmark: "[data-loaded]" },
     { path: "/build/systems/mail", landmark: "[data-loaded]" },
-    { path: "/settings", landmark: 'h2:text-is("My connected accounts")' },
+    { path: "/settings", landmark: '[data-setting="accounts"]' },
+    { path: "/settings?sheet=ai", landmark: "[data-mcp-address]" },
+    { path: "/settings?tab=firm&sheet=firm", landmark: "aside.setup-sheet .firm-logo" },
     { path: "/settings?tab=access", landmark: '[aria-label="People and accounts"]' },
     { path: "/settings?tab=routing", landmark: '[aria-label="Signal routing"]' },
-    { path: "/settings?tab=spend", landmark: ".settings-cap-input" },
+    { path: "/settings?tab=spend", landmark: '[data-setting="cap"]' },
     { path: "/settings?tab=channels", landmark: ".setup-board" },
     { path: "/settings?tab=channels&setup=slack", landmark: 'aside[data-setup-sheet="slack"]' },
   );
-  // Making an agent says to add a model first, which is true on the samples: they have none.
-  views.push({ path: "/build/agents/new", expected: /^Add an AI model in Settings/ });
+  views.push({ path: "/build/agents/new", landmark: 'aside.setup-sheet [data-step="1"][data-state="now"]' });
   const type = types.find((t) => t.members.some((m) => m.kind === "link" && types.some((x) => x.name === m.to))) ?? types[0];
   if (type) {
     views.push({ path: `/decisions/signals/${type.name}` }, { path: `/build/data/quarantine/${type.name}`, landmark: "[data-loaded]" });
@@ -230,12 +222,7 @@ async function screens(page: Page, made: Made): Promise<View[]> {
   return views;
 }
 
-/**
- * What floats over a screen once something is clicked: the column picker, a filter, following a link and the bar for
- * picked records on any list, the form for an action on picked records where a type has one, the side sheet over a
- * list, and where its record has actions, the menu Act opens and an action's form. Each opens one and leaves it open to
- * be checked.
- */
+/** What floats over a screen once something's clicked: each opens one and leaves it open to be checked. */
 type Overlay = { name: string; path: string; open: () => Promise<void>; acts?: boolean };
 
 function overlays(page: Page, types: TypeInfo[], made: Made): Overlay[] {
@@ -427,11 +414,7 @@ async function loaded(page: Page, where: string, expected?: RegExp) {
   expect(problems, `${where} read what it shows without a problem`).toEqual([]);
 }
 
-/**
- * Opens each screen, then each overlay, then the sign-in page signed out, and runs `check` on what's there. No screen
- * may show a failure's heading, a page with something of its own to show (a record, or what the walk made) has to show
- * it, and each overlay has to show its own panel, so a page or overlay that failed can't pass.
- */
+/** Runs `check` on every screen, then every overlay, then the sign-in page. A page that failed to load can't pass. */
 export async function everyView(page: Page, made: Made, check: () => Promise<string[]>, part: Part = "all"): Promise<string[]> {
   base.setTimeout(900_000);
   const found: string[] = [];

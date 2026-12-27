@@ -25,6 +25,9 @@ mod impact;
 /// How many published versions the list shows, newest first.
 const VERSIONS_SHOWN: i64 = 20;
 
+/// How many types the map shows whole. In a bigger model it's what the change touches and what that links to.
+const MOST_ON_THE_MAP: usize = 40;
+
 /// One change, as the store keeps it, without its profile.
 pub(crate) struct Stored {
     pub name: String,
@@ -56,12 +59,14 @@ pub(crate) struct Stored {
     started_compartments: Option<Vec<String>>,
     /// For a change that installs or uninstalls an app: which, and its name, as the store gave it.
     app: Value,
+    /// What joined it after it started: the words, the sources, who asked and at what clearance, and where it's got to.
+    joined: Value,
 }
 
 const STORED: &str = "SELECT name, goal, state, started_at::text, changed_at::text, ontology, bindings, trial, summary, guesses, notes, samples_allowed_by,
         draft_saw_values, COALESCE(seed->>'kind', 'new'), seed->>'version', seed->>'ontology', seed->>'bindings', COALESCE(seed->'connectors', '[]'),
-        (seed->>'release')::int, seed->>'reason', seed->>'wanted', COALESCE(seed->'widens', '[]'), COALESCE(seed->'added_sources', '[]'),
-        COALESCE(seed->'failed', 'null'), started_by, started_level, started_compartments, COALESCE(seed->'app', 'null')
+        (seed->>'release')::int, seed->>'reason', seed->>'wanted', COALESCE(seed->'widens', '[]'), CASE WHEN seed IS NULL THEN sources ELSE COALESCE(seed->'added_sources', '[]') END,
+        COALESCE(seed->'failed', 'null'), started_by, started_level, started_compartments, COALESCE(seed->'app', 'null'), joined
     FROM sepia.onboardings";
 
 fn stored(r: &postgres::Row) -> Stored {
@@ -94,6 +99,7 @@ fn stored(r: &postgres::Row) -> Stored {
         started_level: r.get(25),
         started_compartments: r.get(26),
         app: r.get(27),
+        joined: r.get(28),
     }
 }
 
@@ -165,6 +171,13 @@ fn field_line(name: &str, p: &Property, from: Option<String>) -> Value {
     out
 }
 
+/// A line about one member of a type: what kind of member, its name, and for a link the type it goes to, so a screen can
+/// list a type's links and rules beside its fields.
+fn member_line(mut line: Value, of: &str, name: &str, to: Option<&str>) -> Value {
+    line["member"] = json!({ "of": of, "name": words(name), "to": to });
+    line
+}
+
 /// Where a binding reads from, as a system and a table: `erp · lief_k`.
 fn place(b: &Binding) -> String {
     match &b.from {
@@ -224,13 +237,13 @@ fn type_lines(levels: &[String], ty: &str, draft: Option<(&Compiled, &Checker<'_
             out.push(field_line(name, p, value_from(&now_bound, name)));
         }
         for (name, f) in &t.functions {
-            out.push(line("+", format!("{}, worked out: {}", words(name), lowered(&f.meaning)), Some("worked out".to_string())));
+            out.push(member_line(line("+", format!("{}, worked out: {}", words(name), lowered(&f.meaning)), Some("worked out".to_string())), "function", name, None));
         }
         for (name, l) in &t.links {
-            out.push(line("+", format!("Its {}: {}", words(name).to_lowercase(), lowered(&l.meaning)), Some(format!("a link to {}", l.to))));
+            out.push(member_line(line("+", format!("Its {}: {}", words(name).to_lowercase(), lowered(&l.meaning)), Some(format!("a link to {}", l.to))), "link", name, Some(&l.to)));
         }
         for (name, r) in &t.rules {
-            out.push(line("+", format!("{}: {}", words(name), lowered(&r.meaning)), Some(rule_kind_words(&r.kind).to_string())));
+            out.push(member_line(line("+", format!("{}: {}", words(name), lowered(&r.meaning)), Some(rule_kind_words(&r.kind).to_string())), "rule", name, None));
         }
         out.push(line("+", format!("Who may see it: anyone at {}", need_words(levels, &dk.read_need(ty))), None));
         return out;
@@ -287,7 +300,7 @@ fn type_lines(levels: &[String], ty: &str, draft: Option<(&Compiled, &Checker<'_
     }
     for (name, f) in &t.functions {
         match w.functions.get(name) {
-            None => out.push(line("+", format!("{}, worked out: {}", words(name), lowered(&f.meaning)), Some("worked out".to_string()))),
+            None => out.push(member_line(line("+", format!("{}, worked out: {}", words(name), lowered(&f.meaning)), Some("worked out".to_string())), "function", name, None)),
             Some(old) if old.expression != f.expression || old.meaning != f.meaning => {
                 out.push(line("~", format!("{}, worked out differently: {}", words(name), lowered(&f.meaning)), Some("worked out".to_string())))
             }
@@ -299,7 +312,7 @@ fn type_lines(levels: &[String], ty: &str, draft: Option<(&Compiled, &Checker<'_
     }
     for (name, l) in &t.links {
         match w.links.get(name) {
-            None => out.push(line("+", format!("Its {}: {}", words(name).to_lowercase(), lowered(&l.meaning)), Some(format!("a link to {}", l.to)))),
+            None => out.push(member_line(line("+", format!("Its {}: {}", words(name).to_lowercase(), lowered(&l.meaning)), Some(format!("a link to {}", l.to))), "link", name, Some(&l.to))),
             Some(old) if old.to != l.to || old.cardinality != l.cardinality || old.meaning != l.meaning => {
                 out.push(line("~", format!("Its {}: {}", words(name).to_lowercase(), lowered(&l.meaning)), Some(format!("a link to {}", l.to))))
             }
@@ -311,7 +324,7 @@ fn type_lines(levels: &[String], ty: &str, draft: Option<(&Compiled, &Checker<'_
     }
     for (name, r) in &t.rules {
         match w.rules.get(name) {
-            None => out.push(line("+", format!("{}: {}", words(name), lowered(&r.meaning)), Some(rule_kind_words(&r.kind).to_string()))),
+            None => out.push(member_line(line("+", format!("{}: {}", words(name), lowered(&r.meaning)), Some(rule_kind_words(&r.kind).to_string())), "rule", name, None)),
             Some(old) if old.when != r.when || old.must != r.must || old.meaning != r.meaning || old.severity != r.severity || old.measure != r.measure || old.by != r.by || old.filter != r.filter || old.above != r.above || old.below != r.below || old.value != r.value => {
                 out.push(line("~", format!("{}: {}", words(name), lowered(&r.meaning)), None))
             }
@@ -557,6 +570,20 @@ struct Release {
 
 const RELEASE: &str = "SELECT number, version, change, kind, published_by, published_at::text, rolls_back_to FROM sepia.model_releases";
 
+/// The sources a change adds, by name, with those that joined it and aren't in it yet.
+fn source_names(s: &Stored) -> Vec<String> {
+    let names = |list: &Value| -> Vec<String> { list.as_array().into_iter().flatten().filter_map(|s| s["name"].as_str().map(str::to_string)).collect() };
+    let mut all = names(&s.added_sources);
+    for j in s.joined.as_array().into_iter().flatten() {
+        for name in names(&j["sources"]) {
+            if !all.contains(&name) {
+                all.push(name);
+            }
+        }
+    }
+    all
+}
+
 fn release(r: &postgres::Row) -> Release {
     Release { number: r.get(0), version: r.get(1), change: r.get(2), kind: r.get(3), published_by: r.get(4), published_at: r.get(5), rolls_back_to: r.get(6) }
 }
@@ -594,23 +621,34 @@ impl<'a> Engine<'a> {
         Ok(self.stored_change(name)?.map(|s| compare(&s, &levels).parts).unwrap_or_default())
     }
 
-    /// The words a person described a change in, if the reader is cleared for what that person was. Sepia's own words
-    /// and a change from the command line have no writer's clearance, so they're for whoever is cleared for everything.
+    /// The words people described a change in, each if the reader is cleared for what its writer was: whoever started it,
+    /// and whoever added to it since.
     fn described(&self, call: &Call<'_>, s: &Stored) -> Option<String> {
         let words = match s.kind.as_str() {
             "grow" => s.wanted.clone().unwrap_or_else(|| s.goal.clone()),
             "new" => s.goal.clone(),
             _ => return None,
         };
-        let writer = match (s.started_level, &s.started_compartments) {
-            (Some(level), compartments) => Need { level: level.max(0) as usize, compartments: compartments.iter().flatten().cloned().collect() },
-            (None, _) => {
-                let mut all = Need { level: self.compiled.ontology.levels.len().saturating_sub(1), compartments: BTreeSet::new() };
-                all.compartments.extend(self.compiled.ontology.compartments.iter().cloned());
-                all
-            }
+        let started = self.may_read_words(call, s.started_by.as_deref(), s.started_level, s.started_compartments.clone().unwrap_or_default()).then_some(words);
+        let all: Vec<String> = started.into_iter().chain(s.joined.as_array().into_iter().flatten().filter_map(|j| self.joined_words(call, j))).collect();
+        (!all.is_empty()).then(|| all.join("\n"))
+    }
+
+    /// Whether the reader may read words somebody wrote at a clearance. Sepia's own words and those from the command
+    /// line have no writer's clearance, so they're for whoever is cleared for everything.
+    fn may_read_words(&self, call: &Call<'_>, by: Option<&str>, level: Option<i32>, compartments: Vec<String>) -> bool {
+        let writer = match level {
+            Some(level) => Need { level: level.max(0) as usize, compartments: compartments.into_iter().collect() },
+            None => Need { level: self.compiled.ontology.levels.len().saturating_sub(1), compartments: self.compiled.ontology.compartments.iter().cloned().collect() },
         };
-        (call.actor.clearance.covers(&writer) || s.started_by.as_deref() == Some(call.actor.id.as_str())).then_some(words)
+        call.actor.clearance.covers(&writer) || by == Some(call.actor.id.as_str())
+    }
+
+    /// What someone who added to a change asked for, if the reader may read it.
+    fn joined_words(&self, call: &Call<'_>, joined: &Value) -> Option<String> {
+        let compartments = joined["compartments"].as_array().into_iter().flatten().filter_map(Value::as_str).map(str::to_string).collect();
+        let level = joined["level"].as_i64().map(|l| l as i32);
+        self.may_read_words(call, joined["by"].as_str(), level, compartments).then(|| joined["goal"].as_str().map(str::to_string)).flatten()
     }
 
     /// What a change is called, in words the reader may read.
@@ -705,6 +743,7 @@ impl<'a> Engine<'a> {
                 "drafted_with": crate::build::drafted(self, &s.name).1,
                 "started_at": s.started_at,
                 "changed_at": s.changed_at,
+                "sources": source_names(s),
                 "parts": mine.len(),
                 "reviewed": reviewed,
                 "working": running,
@@ -813,7 +852,7 @@ impl<'a> Engine<'a> {
                 "tried": tried,
             }));
         }
-        // The map: every type the reader may read that the change touches, and the types those link to.
+        // The map: every type the reader may read, or in a big model those the change touches and what they link to.
         let touched: BTreeSet<String> = mine.iter().filter(|p| p.change != "unchanged").map(|p| p.part.split('.').next().unwrap_or_default().to_string()).filter(|t| t != SHARED).collect();
         // A type the change does something to that the reader can't see isn't drawn, so the map says nothing of it.
         let hidden: BTreeSet<String> = compared.parts.iter().filter(|p| p.is_a_change() && !can(p)).map(|p| p.part.split('.').next().unwrap_or_default().to_string()).collect();
@@ -821,8 +860,11 @@ impl<'a> Engine<'a> {
         let mut map_types = Vec::new();
         let mut map_links = Vec::new();
         let mut on_map: BTreeSet<String> = touched.clone();
+        let whole = !touched.is_empty() && compared.types.len() <= MOST_ON_THE_MAP;
         for (t, _, links) in &compared.types {
-            if touched.contains(t) {
+            if whole {
+                on_map.insert(t.clone());
+            } else if touched.contains(t) {
                 for (_, to) in links {
                     on_map.insert(to.clone());
                 }
@@ -910,6 +952,12 @@ impl<'a> Engine<'a> {
             _ => "started it by adding a source",
         };
         history.push((s.started_at.clone(), json!({ "who": who, "what": started })));
+        for j in s.joined.as_array().into_iter().flatten() {
+            let Some(at) = j["at"].as_str() else { continue };
+            let names: Vec<&str> = j["sources"].as_array().into_iter().flatten().filter_map(|s| s["name"].as_str()).collect();
+            let what = if names.is_empty() { "asked for more in it".to_string() } else { format!("added {} to it", names.join(", ")) };
+            history.push((at.to_string(), json!({ "who": j["by"], "what": what })));
+        }
         for r in &runs {
             let what = match (r.0.as_str(), r.4) {
                 ("profile", Some(true)) => "read the sources again, on this machine",
@@ -991,6 +1039,15 @@ impl<'a> Engine<'a> {
             "reason": s.reason.as_ref().filter(|_| everything || s.started_by.as_deref() == Some(call.actor.id.as_str())),
             "problem": problem,
             "added_sources": s.added_sources,
+            // What joined it since: the sources, and the words as far as the reader may read them. `open` while it isn't
+            // drafted, and can be left out again.
+            "joined": s.joined.as_array().into_iter().flatten().map(|j| json!({
+                "said": self.joined_words(call, j),
+                "sources": j["sources"].as_array().into_iter().flatten().map(|s| json!({ "name": s["name"], "connector": s["connector"] })).collect::<Vec<_>>(),
+                "by": j["by"],
+                "at": j["at"],
+                "open": j["state"] != "drafted",
+            })).collect::<Vec<_>>(),
             "drafted": {
                 "at": drafted_at,
                 "by": drafted_by,

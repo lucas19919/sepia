@@ -257,6 +257,11 @@ fn erase(w: &mut World, invoice_type: &str, invoice_link: &str, client: Option<&
     assert_eq!(asked["state"], "asked", "{asked}");
     let id = asked["id"].as_i64().unwrap();
     assert_eq!(e.call(&rosa, "start_erasure", &json!({ "object": client, "asked_on": "2026-12-14", "asked_how": "email" }))["error"], "already_asked");
+    // Today is wherever the person is, which can be a day ahead of the database's own date, and never two.
+    let days = w.client().query_one("SELECT (now() AT TIME ZONE 'Etc/GMT-14')::date::text, (current_date + 2)::text", &[]).unwrap();
+    for (day, error) in [(days.get::<_, String>(0), "already_asked"), (days.get::<_, String>(1), "bad_date")] {
+        assert_eq!(e.call(&rosa, "start_erasure", &json!({ "object": client, "asked_on": day, "asked_how": "email" }))["error"], error, "{day}");
+    }
     let own = e.call(&rosa, "decide_erasure", &json!({ "id": id, "decision": "approve" }));
     assert_eq!(own["error"], "asked_it", "{own}");
     let mine = e.call(&rosa, "erasure", &json!({ "object": client }));

@@ -9,7 +9,7 @@ import { useLoad } from "../load";
 import { Link } from "../router";
 import { PageHead } from "../ui";
 import { k, t } from "../i18n";
-import { ColumnTop, useColumnFolded } from "./ColumnFold";
+import { Column, useColumnFolded } from "./ColumnFold";
 
 export type BuildTab = "data" | "uploads" | "systems" | "ontology" | "apps" | "agents" | "studio" | "tools";
 
@@ -51,7 +51,7 @@ export function isConnectorRequest(gap: { kind: string; name?: string | null }):
   return gap.kind === "other" && Boolean(gap.name?.startsWith("connector_"));
 }
 
-export function BuildNav({ at }: { at: BuildTab }) {
+function BuildNav({ at }: { at: BuildTab }) {
   const waiting = useWaiting();
   const item = (href: string, name: BuildTab, label: string, icon: ReactNode, count?: number) => (
     <Link
@@ -71,8 +71,7 @@ export function BuildNav({ at }: { at: BuildTab }) {
     </Link>
   );
   return (
-    <nav className="subnav-rail" aria-label={t("Build")}>
-      <ColumnTop title={t("Build")} />
+    <Column title={t("Build")}>
       {item("/build/data", "data", t("Sources"), <IconPlugConnected size={16} aria-hidden="true" />)}
       {item("/build/uploads", "uploads", t("Uploads"), <IconUpload size={16} aria-hidden="true" />)}
       {item("/build/systems", "systems", t("Systems"), <IconServer2 size={16} aria-hidden="true" />)}
@@ -81,7 +80,7 @@ export function BuildNav({ at }: { at: BuildTab }) {
       {item("/build/agents", "agents", t("Agents"), <IconRobot size={16} aria-hidden="true" />)}
       {item("/build/studio", "studio", t("Studio"), <IconFlask size={16} aria-hidden="true" />)}
       {item("/build/tools", "tools", t("External tools"), <IconDatabase size={16} aria-hidden="true" />)}
-    </nav>
+    </Column>
   );
 }
 
@@ -112,7 +111,6 @@ export function BuildShell({
   meaning,
   actions,
   loaded,
-  narrow,
   children,
 }: {
   at: BuildTab;
@@ -121,14 +119,12 @@ export function BuildShell({
   meaning?: ReactNode;
   actions?: ReactNode;
   loaded?: boolean;
-  /** One centred column, as the first-run setup draws its steps: Ontology. */
-  narrow?: boolean;
   children: ReactNode;
 }) {
   const inFrame = useContext(BuildFrameContext);
   const folded = useColumnFolded();
   const page = (
-    <div className={narrow ? "page build-narrow" : "page"} data-loaded={loaded ? true : undefined}>
+    <div className="page" data-loaded={loaded ? true : undefined}>
       <PageHead eyebrow={eyebrow} title={title ?? t(BUILD_TITLE[at])} meaning={meaning} actions={actions} />
       {children}
     </div>
@@ -146,7 +142,7 @@ export function BuildShell({
 export function Restricted({ needs }: { needs: "model" | "data" }) {
   return (
     <div className="page" data-loaded data-restricted>
-      <PageHead eyebrow={t("Build")} title={t("Access restricted")} meaning={needs === "model" ? t("Requires model manager access.") : t("Requires data manager access.")} />
+      <PageHead title={t("Access restricted")} meaning={needs === "model" ? t("Requires model manager access.") : t("Requires data manager access.")} />
     </div>
   );
 }

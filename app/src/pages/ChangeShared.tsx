@@ -12,7 +12,14 @@ type Version = { number: number; change?: string | null; title: string; kind: st
 export type Changes = { waiting: Waiting[]; versions: Version[]; top: string; may_start_new: boolean };
 
 /** A line of a part's plain diff. One that adds a field also names it and its kind, and how many values a choice has. */
-type Line = { mark: "+" | "-" | "~"; text: string; from?: string | null; field?: { name: string; kind: string; values: number } | null };
+type Line = {
+  mark: "+" | "-" | "~";
+  text: string;
+  from?: string | null;
+  field?: { name: string; kind: string; values: number } | null;
+  /** One that adds a link, a rule or a worked-out value names it, and the type a link goes to. */
+  member?: { of: "link" | "rule" | "function"; name: string; to?: string | null } | null;
+};
 
 export type Part = {
   part: string;
@@ -66,6 +73,8 @@ export type Change = {
   reason?: string | null;
   problem?: { type?: string | null; rows?: number | null; sync_stopped: boolean; reasons?: { reason: string; rows: number }[] | null } | null;
   added_sources: { name: string; connector: string }[];
+  /** What people added to it after it started. `said` is there only for a reader cleared for it, and `open` is true until it's drafted. */
+  joined: { said?: string | null; sources: { name: string; connector: string }[]; by?: string | null; at?: string | null; open: boolean }[];
   drafted: { at?: string | null; by?: string | null; summary?: string | null; guesses?: unknown[] | null; for_everything: boolean; saw_values: boolean; values_allowed_by?: string | null };
   notes?: string | null;
   working?: { step: string; by: string; since: string } | null;

@@ -127,6 +127,43 @@ export function layout(page: Page): Promise<string[]> {
       if (words.width < 2 || words.right < edge.left || words.left > edge.right || words.bottom < edge.top || words.top > edge.bottom) continue;
       if (words.left - edge.left < 4) out.add(`"${node.textContent!.trim().slice(0, 40)}" touches the edge of ${name(box)}`);
     }
+    // Corners nest: what's drawn in the corner of something round follows its curve, that corner less the gap between
+    // them. From 12px in, the two no longer read as one, and no corner is under 6px.
+    const SMALLEST = 6;
+    const CORNERS = [["TopLeft", "Top", "Left"], ["TopRight", "Top", "Right"], ["BottomLeft", "Bottom", "Left"], ["BottomRight", "Bottom", "Right"]] as const;
+    const clear = (c: string) => c === "transparent" || /, 0\)$/.test(c);
+    const painted = (s: CSSStyleDeclaration) => !clear(s.backgroundColor) || (drawn(s, "Left") && drawn(s, "Right"));
+    const radius = (s: CSSStyleDeclaration, corner: string) => parseFloat(s.getPropertyValue(`border-${corner.replace(/(?!^)([A-Z])/, "-$1").toLowerCase()}-radius`)) || 0;
+    for (const el of Array.from(document.querySelectorAll("body *"))) {
+      if (el instanceof SVGElement || !seen(el)) continue;
+      const s = getComputedStyle(el);
+      const box = el.getBoundingClientRect();
+      if (!painted(s) || box.width < 4 || box.height < 4) continue;
+      let outer = el.parentElement;
+      let cut = false;
+      for (let inner = s; outer && outer !== document.body; inner = getComputedStyle(outer), outer = outer.parentElement) {
+        const o = getComputedStyle(outer);
+        if (inner.position === "fixed") outer = document.body;
+        if (outer === document.body) break;
+        const round = CORNERS.some(([c]) => radius(o, c) > 0);
+        if (round && o.overflowX !== "visible") cut = true;
+        if (round && painted(o)) break;
+      }
+      if (!outer || outer === document.body) continue;
+      const o = getComputedStyle(outer);
+      const edge = outer.getBoundingClientRect();
+      for (const [corner, v, h] of CORNERS) {
+        const line = Math.max(parseFloat(o[`border${h}Width`]), parseFloat(o[`border${v}Width`]));
+        const curve = Math.min(radius(o, corner), edge.height / 2) - line;
+        const across = Math.abs(h === "Left" ? box.left - edge.left : edge.right - box.right) - line;
+        const down = Math.abs(v === "Top" ? box.top - edge.top : edge.bottom - box.bottom) - line;
+        const own = Math.min(radius(s, corner), box.height / 2, box.width / 2);
+        const pill = box.height < 40 && own >= box.height / 2 - 1;
+        if (curve <= 0 || curve > 60 || pill || Math.max(across, down) > Math.min(curve - 1, 11) || (cut && Math.max(across, down) < 1.5)) continue;
+        const fits = Math.max(curve - Math.max(across, down), 0);
+        if (own < fits - 2 || (Math.abs(across - down) <= 3 && own > Math.max(fits, SMALLEST) + 2)) out.add(`a corner of ${Math.round(own)}px where ${Math.round(fits)} fits: ${name(el)} in ${name(outer)}`);
+      }
+    }
     for (const table of Array.from(document.querySelectorAll("main table.table"))) {
       if (seen(table) && !boxOf(table) && !table.closest(".sheet, .ui-dialog")) out.add(`a table with no card round it: ${name(table)} in ${name(table.parentElement!)}`);
     }
@@ -143,7 +180,7 @@ export function layout(page: Page): Promise<string[]> {
 }
 
 // Every page can be read: text at least 4.5:1 against what's behind it (3:1 when large), the edge of anything a
-// person types into or picks from at least 3:1, and nothing a person reads under 12px except badges.
+// person types into or picks from at least 3:1, and nothing a person reads under 12px.
 export function contrast(page: Page): Promise<string[]> {
   return page.evaluate(() => {
     const parse = (c: string) => (c.match(/[\d.]+/g) ?? []).map(Number);
@@ -178,7 +215,7 @@ export function contrast(page: Page): Promise<string[]> {
       const s = getComputedStyle(el);
       const size = parseFloat(s.fontSize);
       const text = (el.textContent ?? "").trim().slice(0, 30);
-      if (size < 12 && !el.closest(".badge, sup")) problems.push(`${size}px "${text}"`);
+      if (size < 12 && !el.closest("sup")) problems.push(`${size}px "${text}"`);
       const bg = behind(el);
       const fg = parse(s.color);
       const a = fg[3] ?? 1;
@@ -187,8 +224,8 @@ export function contrast(page: Page): Promise<string[]> {
       const r = ratio(mixed, bg);
       if (r < (large ? 3 : 4.5)) problems.push(`text ${r.toFixed(2)}:1 "${text}"`);
     }
-    for (const el of Array.from(document.querySelectorAll("input:not([type=hidden]):not([type=checkbox]), textarea, select, .ui-select, .ui-checkbox, .list-search"))) {
-      if (!seen(el) || (el as HTMLInputElement).disabled || el.closest(".list-search") && el.tagName === "INPUT") continue;
+    for (const el of Array.from(document.querySelectorAll("input:not([type=hidden]):not([type=checkbox]), textarea, select, .ui-select, .ui-checkbox, .ui-search"))) {
+      if (!seen(el) || (el as HTMLInputElement).disabled || el.closest(".ui-search") && el.tagName === "INPUT") continue;
       const s = getComputedStyle(el);
       if (parseFloat(s.borderTopWidth) === 0) continue; // drawn by its container
       const r = ratio(parse(s.borderTopColor), behind(el.parentElement));
@@ -198,15 +235,8 @@ export function contrast(page: Page): Promise<string[]> {
   });
 }
 
-// Five words: people meet signals, decisions, lists, investigations and boards. Flags, work items, runs, proposals,
-// sessions and onboardings are Sepia's own business, and no screen says them in any form: not in its text, its
-// labels, its placeholders or its tooltips, on the screens, the pages one click in, or the menus and dialogs that open
-// over them. What the firm's own model, data and people wrote is theirs to word, so text inside `[data-said]` is left
-// out.
-//
-// The banned words are Sepia's nouns, caught in every form people read as them: a flag, flagged, runs, running, an
-// onboarding, onboarded, sessions. Verbs people use for what they do themselves are fine:
-// "Propose", "proposed by" and "ran" pass.
+// Sepia's own nouns (flag, work item, run, proposal, session, onboarding) never reach a screen, in any form. Verbs people
+// use, such as "proposed by", are fine, and what the firm's model, data and people wrote (`[data-said]`) is left out.
 const INTERNAL = /\b(flag\w*|onboard\w*|proposals?|sessions?|work ?items?|runs?|running|reruns?)\b/i;
 
 export function words(page: Page): Promise<string[]> {

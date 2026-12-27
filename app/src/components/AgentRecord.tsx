@@ -6,7 +6,7 @@
 import { useState } from "react";
 import { tool } from "../api";
 import { describe, useLoad } from "../load";
-import { ago, formatNumber, label, plural, typePlural } from "../format";
+import { ago, formatNumber, label, plural, typePlural, formatShare } from "../format";
 import { t } from "../i18n";
 import { Button } from "../ui";
 
@@ -31,10 +31,6 @@ type Reply = { actions: ActionRecord[]; rooms: Room[]; clean_run: number; you_ca
 
 function amount(m: Money): string {
   return `${formatNumber(m.amount)} ${m.currency}`;
-}
-
-function percent(share: number | null): string {
-  return share == null ? "–" : `${Math.round(share * 100)}%`;
 }
 
 /** What a room lets it do, in words. */
@@ -107,8 +103,8 @@ export function AgentRecord({ agent, mine, mayManage, onSignedOut }: { agent: st
               </div>
               <div className="quiet t-s">{outcomeWords(a)}</div>
               {a.room ? (
-                <div className="agent-room t-s">
-                  <span className="badge">{roomWords(a.room)}</span>
+                <div className="btn-row mt-2 t-s">
+                  <span className="tag">{roomWords(a.room)}</span>
                   <span className="quiet">{t("granted by {who} {when}", { who: a.room.given_by, when: ago(a.room.given_at) })}</span>
                   {mine || mayManage ? (
                     <Button size="s" onClick={() => change("take_room", a.action)} disabled={busy === a.action}>{t("Revoke")}</Button>
@@ -116,8 +112,8 @@ export function AgentRecord({ agent, mine, mayManage, onSignedOut }: { agent: st
                 </div>
               ) : null}
               {a.suggestion ? (
-                <div className="agent-room t-s">
-                  <span className="badge decision-badge">{t("Suggested")}</span>
+                <div className="btn-row mt-2 t-s">
+                  <span className="tag decide">{t("Suggested")}</span>
                   <span className="soft">{suggestionWords(a)}</span>
                   {r.you_can_give_room && !a.suggestion.blocked ? (
                     <Button size="s" variant="primary" onClick={() => change("give_room", a.action)} disabled={busy === a.action}>{t("Grant")}</Button>
@@ -126,7 +122,7 @@ export function AgentRecord({ agent, mine, mayManage, onSignedOut }: { agent: st
               ) : null}
             </div>
             <div className="agent-record-rate t-right">
-              <div className="figure-value">{percent(a.approval_rate)}</div>
+              <div className="figure-value">{formatShare(a.approval_rate)}</div>
               <div className="quiet t-s">{t("approved ({n})", { n: a.approved_count + a.declined_count })}</div>
             </div>
           </div>

@@ -120,6 +120,7 @@ fn guard_what_a_document_says_shows_only_to_who_may_read_it_the_record_and_the_v
         assert_eq!(e.call(&ben, "fact", &json!({ "id": id })), missing);
         assert_eq!(e.call(&ben, "decide_facts", &json!({ "ids": [id], "decision": "keep" }))["error"], "not_found");
         assert_eq!(e.call(&ben, "decide_facts", &json!({ "ids": [open, id], "decision": "keep" }))["error"], "not_found");
+        assert_eq!(e.call(&ben, "decide_facts", &json!({ "ids": [open], "keep": [id], "decision": "use" }))["error"], "not_found");
     }
     let says = |e: &mut Engine<'_>, who: &Actor, document: &str| e.call(who, "document_says", &json!({ "document": document }));
     assert_eq!(says(&mut e, &marta, "contract")["says"].as_array().unwrap().len(), 2);
@@ -202,6 +203,31 @@ fn using_what_a_confirmation_says_runs_the_models_own_action_and_keeps_where_it_
     let read = e.call(&marta, "read", &json!({ "object": "PurchaseOrder/erp:4001" }));
     let promised = read["values"]["values"].as_array().unwrap().iter().find(|v| v["name"] == "promised_date").unwrap().clone();
     assert_eq!(promised["read_from"]["quote"]["passage"]["id"], "confirmation", "{promised}");
+}
+
+#[test]
+fn using_one_value_can_keep_the_others_out_in_the_same_step() {
+    let f = Fixture::new("adventureworks", ORDERS);
+    let mut e = f.engine();
+    let marta = f.actor(&mut e, "marta", "confidential", &["procurement"]);
+    let date = f.says("confirmation", 1, false, "PurchaseOrder/erp:4001", "promised_date", json!("2026-01-27"), "27 January 2026", "differs");
+    let ship = f.says("confirmation", 1, false, "PurchaseOrder/erp:4001", "ship_date", json!("2026-01-22"), "22 January 2026", "differs");
+    let elsewhere = f.says("letter", 1, true, "Supplier/erp:1492", "credit_rating", json!(3), "rating 3", "differs");
+    let states = || f.one("SELECT string_agg(state, ' ' ORDER BY id) FROM sepia.facts");
+
+    // Only beside `use`, and only about the same record.
+    for (args, why) in [
+        (json!({ "ids": [date], "keep": [ship], "decision": "not_about" }), "bad_decision"),
+        (json!({ "ids": [date], "keep": [elsewhere], "decision": "use" }), "one_at_a_time"),
+    ] {
+        assert_eq!(e.call(&marta, "decide_facts", &args)["error"], why, "{args}");
+    }
+    assert_eq!(states().as_deref(), Some("found found found"));
+
+    // One that's in both is used.
+    let done = e.call(&marta, "decide_facts", &json!({ "ids": [date], "keep": [ship, date], "decision": "use" }));
+    assert_eq!(done["state"], "done", "{done}");
+    assert_eq!(states().as_deref(), Some("accepted kept found"));
 }
 
 #[test]

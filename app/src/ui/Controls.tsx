@@ -52,17 +52,19 @@ export function Switch({ checked, onChange, label, disabled }: { checked: boolea
   );
 }
 
-export function Segmented<T extends string>({ value, onChange, options, "aria-label": ariaLabel, size = "m" }: {
+export function Segmented<T extends string>({ value, onChange, options, "aria-label": ariaLabel, size = "m", views }: {
   value: T;
   onChange: (value: T) => void;
   options: { value: T; label: ReactNode }[];
   "aria-label": string;
   size?: "m" | "s";
+  /** The views of a page, under its title, rather than a choice in a form. */
+  views?: boolean;
 }) {
   return (
     <ToggleGroup.Root
       type="single"
-      className={`ui-segmented${size === "s" ? " small" : ""}`}
+      className={`ui-segmented${size === "s" ? " small" : ""}${views ? " views" : ""}`}
       value={value}
       onValueChange={(v) => {
         if (v) onChange(v as T);

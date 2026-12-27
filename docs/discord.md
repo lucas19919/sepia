@@ -101,7 +101,7 @@ With Developer Mode on in Discord, right-click a channel and choose Copy Channel
 
 ## Linking people
 
-Each person links their own Discord account. In Sepia, they open Settings, where Me lists Discord under My connected accounts, choose **Generate code**, and
+Each person links their own Discord account. In Sepia, they open Settings, where Me lists Discord under Linked accounts, choose **Generate code**, and
 send `/sepia link CODE` in Discord. A code lasts 15 minutes and works once. Someone who may manage can ask for a person's
 link, by their Discord user id (with Developer Mode on, right-click the person and choose Copy User ID). It links
 nothing until the person confirms it by making a code and sending it from that account, so nobody can link someone else

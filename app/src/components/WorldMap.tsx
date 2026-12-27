@@ -8,7 +8,7 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 /** Latitude, then longitude, in degrees. */
 export type LatLon = [number, number];
 /** Where a place lands on the drawing. */
-export type Project = (at: LatLon) => [number, number];
+type Project = (at: LatLon) => [number, number];
 
 const W = 432;
 const H = 300;

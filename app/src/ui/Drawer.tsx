@@ -1,66 +1,23 @@
-// Standardized slide-over drawer, replacing ad-hoc <aside className="sheet"> markup.
+// The side sheet a page draws itself, such as erasing a person's data: its title, what's in it, and Close.
 
-import { useEffect, useRef, type HTMLAttributes, type ReactNode } from "react";
+import type { HTMLAttributes, ReactNode } from "react";
 import { IconX } from "@tabler/icons-react";
 import { t } from "../i18n";
 import { Button } from "./Button";
+import { useSheetKeys } from "./sheetkeys";
 
-export function Drawer({
-  open = true,
-  onClose,
-  title,
-  eyebrow,
-  label,
-  actions,
-  footer,
-  wide,
-  dataSheet,
-  className,
-  children,
-  ...rest
-}: Omit<HTMLAttributes<HTMLElement>, "title"> & {
-  open?: boolean;
-  onClose: () => void;
-  title?: ReactNode;
-  eyebrow?: ReactNode;
-  label?: string;
-  actions?: ReactNode;
-  footer?: ReactNode;
-  wide?: boolean;
-  dataSheet?: string;
-  children: ReactNode;
-}) {
-  const panel = useRef<HTMLElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    panel.current?.querySelector<HTMLElement>("input:not([readonly]), button.primary")?.focus({ preventScroll: true });
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !e.defaultPrevented && !document.querySelector("[role=menu], .ui-dialog")) onClose();
-    };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [open, onClose]);
-
-  if (!open) return null;
-  const ariaLabel = label ?? (typeof title === "string" ? title : typeof eyebrow === "string" ? eyebrow : t("Details"));
+export function Drawer({ onClose, title, eyebrow, label, className, children, ...rest }: Omit<HTMLAttributes<HTMLElement>, "title"> & { onClose: () => void; title: ReactNode; eyebrow?: ReactNode; label: string; children: ReactNode }) {
+  const panel = useSheetKeys(onClose);
   return (
-    <aside
-      ref={panel}
-      className={["sheet", wide ? "ui-drawer-wide" : "", className ?? ""].filter(Boolean).join(" ")}
-      aria-label={ariaLabel}
-      data-sheet={dataSheet}
-      {...rest}
-    >
+    <aside ref={panel} className={`sheet ${className ?? ""}`} aria-label={label} {...rest}>
       <div className="sheet-head">
         <div className="grow">
           {eyebrow ? <div className="eyebrow"><span className="type">{eyebrow}</span></div> : null}
-          {title ? <h2 className="h2">{title}</h2> : null}
+          <h2 className="h2">{title}</h2>
         </div>
-        {actions}
         <Button variant="ghost" icon={<IconX size={16} aria-hidden="true" />} label={t("Close")} onClick={onClose} />
       </div>
       <div className="sheet-body">{children}</div>
-      {footer ? <div className="sheet-foot">{footer}</div> : null}
     </aside>
   );
 }

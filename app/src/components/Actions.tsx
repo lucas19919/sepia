@@ -3,7 +3,7 @@
 
 import { Fragment, useId, useState, type FormEvent } from "react";
 import { tool, type TypeAction } from "../api";
-import { describe, useLoad } from "../load";
+import { describe, useLoad, useTry } from "../load";
 import { label } from "../format";
 import { t } from "../i18n";
 import { Button, Combobox, Field, Segmented, Select, TextArea, TextInput, type Option } from "../ui";
@@ -247,8 +247,7 @@ export function ActionForm({ object, type, action, onDone, onCancel, runFor, ini
     Object.fromEntries(Object.entries(initialParams ?? {}).flatMap(([name, value]) => (asField(value).currency ? [[name, asField(value).currency as string]] : []))),
   );
   const [reason, setReason] = useState(initialReason ?? "");
-  const [problem, setProblem] = useState<string>();
-  const [busy, setBusy] = useState(false);
+  const { busy, problem, setProblem, attempt } = useTry();
   // One attempt, one key, so pressing twice can't run it twice.
   const [key] = useState(() => crypto.randomUUID());
   // The grids of what it makes, and the record once it's made, so pressing again adds only the rows not saved yet.
@@ -289,9 +288,7 @@ export function ActionForm({ object, type, action, onDone, onCancel, runFor, ini
       }
       if (value !== undefined) collected[param.name] = value;
     }
-    setBusy(true);
-    setProblem(undefined);
-    try {
+    await attempt(async () => {
       if (runFor) {
         onDone(await runFor({ params: collected, reason: reason.trim() }));
         return;
@@ -316,11 +313,7 @@ export function ActionForm({ object, type, action, onDone, onCancel, runFor, ini
       }
       setProgress(undefined);
       onDone(outcome);
-    } catch (error) {
-      setProblem(describe(error));
-    } finally {
-      setBusy(false);
-    }
+    });
   };
 
   return (
@@ -357,13 +350,15 @@ type Outcome = { object: string; state?: string; problem?: string };
 
 /** One action on many records. Each runs on its own, with its own key, and the guard checks each one, so one that
  *  isn't allowed doesn't stop the rest. */
-export function BulkActionForm({ objects, action, onDone, onCancel, onBusy }: {
+export function BulkActionForm({ objects, action, onDone, onCancel, onBusy, plain }: {
   objects: string[];
   action: TypeAction;
   onDone: () => void;
   onCancel: () => void;
   /** Told when the action starts running on the records and when it's finished with them all. */
   onBusy?: (busy: boolean) => void;
+  /** Only the fields and the button, in a dialog that already says the action. */
+  plain?: boolean;
 }) {
   const [values, setValues] = useState<Record<string, string>>({});
   const [currencies, setCurrencies] = useState<Record<string, string>>({});
@@ -409,14 +404,14 @@ export function BulkActionForm({ objects, action, onDone, onCancel, onBusy }: {
   const counted = (state: string) => outcomes?.filter((o) => o.state === state).length ?? 0;
   const refused = outcomes?.filter((o) => o.problem) ?? [];
   return (
-    <form className="action-form bulk ui-form mt-3" onSubmit={submit}>
-      <div>
+    <form className={plain ? "ui-form" : "action-form bulk ui-form mt-3"} onSubmit={submit}>
+      {plain ? null : <div>
         <div className="small strong">{objects.length === 1 ? t("{action}, on one record", { action: label(action.name) }) : t("{action}, on {n} records", { action: label(action.name), n: objects.length })}</div>
         <p className="soft small mt-1 mb-0">{action.use_when} <span className="quiet">{eyesText(action.eyes)}.</span></p>
-      </div>
+      </div>}
       <ParamFields params={action.params} values={values} currencies={currencies} setValues={setValues} setCurrencies={setCurrencies} />
       <Field label={t("Reason")}>
-        <TextInput value={reason} onChange={(e) => setReason(e.target.value)} />
+        <TextInput value={reason} onChange={(e) => setReason(e.target.value)} autoFocus={plain && action.params.length === 0} />
       </Field>
       {problem ? <p className="problem mb-0" role="alert">{problem}</p> : null}
       {outcomes ? (
@@ -426,7 +421,7 @@ export function BulkActionForm({ objects, action, onDone, onCancel, onBusy }: {
         </p>
       ) : null}
       <div className="ui-actions">
-        {!outcomes ? <Button variant="primary" type="submit" disabled={busy}>{busy ? t("Working…") : action.eyes > 0 ? t("Propose all") : t("Execute all")}</Button> : null}
+        {!outcomes ? <Button variant="primary" type="submit" disabled={busy}>{busy ? t("Working…") : plain ? (action.eyes > 0 ? t("Propose") : label(action.name)) : action.eyes > 0 ? t("Propose all") : t("Execute all")}</Button> : null}
         <Button onClick={onCancel} disabled={busy}>{outcomes ? t("Close") : t("Cancel")}</Button>
       </div>
     </form>

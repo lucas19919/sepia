@@ -111,30 +111,20 @@ const apps: Record<string, string> = {
   // An app's tabs, changed from its settings, and an app of the workspace's own.
   Tabs: "Tabs",
   "Published.": "Veröffentlicht.",
-  "Reorder tabs, choose their columns, or show a table as a board. Saving makes a change you can review or publish.":
-    "Tabs neu ordnen, ihre Spalten wählen oder eine Tabelle als Board zeigen. Speichern erstellt eine Änderung, die Sie prüfen oder veröffentlichen können.",
   "How to edit": "Bearbeitungsart",
   "app.yaml": "app.yaml",
-  "Types are named as they're installed. Sepia checks every tab against the model before it's saved.":
-    "Typen heißen so, wie sie installiert sind. Sepia prüft jeden Tab gegen das Modell, bevor er gespeichert wird.",
   "Move {name} up": "{name} nach oben",
   "Move {name} down": "{name} nach unten",
   "{n} columns": "{n} Spalten",
   "Show {name} as": "{name} zeigen als",
   "Publish tabs": "Tabs veröffentlichen",
   "Undo edits": "Bearbeitung verwerfen",
-  "Published. Everyone sees the new tabs, each at their own clearance.":
-    "Veröffentlicht. Alle sehen die neuen Tabs, jeweils mit ihrer eigenen Freigabe.",
   "New app": "Neue App",
   "Made here": "Eigene App",
   "Edit app": "App bearbeiten",
-  "An app of your own: its types and its tabs. Sepia checks it against the model as an install would, then offers it in Apps. Installing it is a change you review.":
-    "Eine eigene App: ihre Typen und ihre Tabs. Sepia prüft sie wie bei einer Installation gegen das Modell und bietet sie dann unter Apps an. Die Installation ist eine Änderung, die Sie prüfen.",
   "Check and save": "Prüfen und speichern",
   "Name in Sepia": "Name in Sepia",
   "Lower-case letters, digits and underscores, such as field_visits.": "Kleinbuchstaben, Ziffern und Unterstriche, etwa field_visits.",
-  "Optional. Only for a source the model reads already, by its tables and columns.":
-    "Optional. Nur für eine Quelle, die das Modell schon liest, über ihre Tabellen und Spalten.",
   // The tabs an app's app.yaml names, as the apps in samples/apps call them.
   // An app's Overview tab, and the widgets on the apps in samples/apps.
   Overview: "Übersicht",
@@ -173,14 +163,6 @@ const apps: Record<string, string> = {
   "Raised by hand": "Von Hand gemeldet",
   // Create app: an app drafted from what a person asks for.
   "Create app": "App erstellen",
-  "Track website retainers and hosting plans for each client, with the monthly fee, the renewal date, and a reminder 30 days before a renewal.":
-    "Erfasse Website-Retainer und Hosting-Pakete je Kunde, mit Monatsgebühr, Verlängerungsdatum und einer Erinnerung 30 Tage vor einer Verlängerung.",
-  "Track open roles, candidates and interviews, with each candidate's stage and who interviews them.":
-    "Erfasse offene Stellen, Bewerber und Gespräche, mit der Phase jedes Bewerbers und wer das Gespräch führt.",
-  "Track items in stock, where each is kept, and reorders when stock falls below a minimum.":
-    "Erfasse Artikel im Lager, wo jeder liegt, und Nachbestellungen, wenn der Bestand unter ein Minimum fällt.",
-  "Track change requests from clients, with priority, an estimate in hours, and who is working on each.":
-    "Erfasse Änderungswünsche von Kunden, mit Priorität, einer Schätzung in Stunden und wer daran arbeitet.",
   "Link to": "Verknüpfen mit",
   tab: "Tab",
   tabs: "Tabs",

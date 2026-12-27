@@ -4,16 +4,19 @@ import { t } from "../i18n";
 import * as RadixDialog from "@radix-ui/react-dialog";
 import * as RadixMenu from "@radix-ui/react-dropdown-menu";
 import * as RadixPopover from "@radix-ui/react-popover";
-import * as RadixTooltip from "@radix-ui/react-tooltip";
 import { IconX } from "@tabler/icons-react";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
+import { usePhone } from "../phone";
 
 export type MenuItem = { label: ReactNode; icon?: ReactNode; onSelect: () => void; danger?: boolean; disabled?: boolean; hint?: ReactNode } | "divider";
 
 export function Menu({ trigger, items, align = "end", side = "bottom", label }: { trigger: ReactNode; items: MenuItem[]; align?: "start" | "end"; side?: "top" | "right" | "bottom" | "left"; label?: string }) {
+  const [open, setOpen] = useState(false);
+  // On a phone the list comes up under the finger, so it opens once the finger is off the button, not as it lands.
+  const phone = usePhone();
   return (
-    <RadixMenu.Root modal={false}>
-      <RadixMenu.Trigger asChild>{trigger}</RadixMenu.Trigger>
+    <RadixMenu.Root modal={false} open={open} onOpenChange={setOpen}>
+      <RadixMenu.Trigger asChild onPointerDown={(event) => phone && event.preventDefault()} onClick={() => phone && setOpen((on) => !on)}>{trigger}</RadixMenu.Trigger>
       <RadixMenu.Portal>
         <RadixMenu.Content className="ui-popover ui-menu" side={side} align={align} sideOffset={4} collisionPadding={8} aria-label={label}>
           {items.map((item, i) =>
@@ -83,20 +86,5 @@ export function Dialog({ open, onOpenChange, title, description, children, foote
         </RadixDialog.Content>
       </RadixDialog.Portal>
     </RadixDialog.Root>
-  );
-}
-
-export const TooltipProvider = RadixTooltip.Provider;
-
-export function Tooltip({ text, children, side = "top" }: { text: ReactNode; children: ReactNode; side?: "top" | "right" | "bottom" | "left" }) {
-  return (
-    <RadixTooltip.Root>
-      <RadixTooltip.Trigger asChild>{children}</RadixTooltip.Trigger>
-      <RadixTooltip.Portal>
-        <RadixTooltip.Content className="ui-tooltip" side={side} sideOffset={6}>
-          {text}
-        </RadixTooltip.Content>
-      </RadixTooltip.Portal>
-    </RadixTooltip.Root>
   );
 }

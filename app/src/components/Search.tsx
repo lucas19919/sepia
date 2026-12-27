@@ -1,28 +1,19 @@
-// Search from anywhere: a window in the middle of the screen, which the search button in the frame's top row or Ctrl+K
-// opens. What it finds is listed under the question. It finds records and actions by title or key, and documents and
-// email by the words in them, at the searcher's clearance, through the engine's `find`. Each kind it finds has one entry
-// in KINDS, saying what its group is called, how a result reads and where it leads, so a new kind is one more entry here
-// and one more source in the engine. A kind this screen doesn't know yet isn't shown.
+// Search from anywhere (Ctrl+K), through the engine's `find`. A new kind of result is one more entry in KINDS and one
+// more source in the engine.
 
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { IconBolt, IconFileText, IconListSearch, IconMail, IconSearch } from "@tabler/icons-react";
 import { tool } from "../api";
 import { describe } from "../load";
 import { closePalette, openPalette, usePalette } from "../copilot";
-import { formatStamp, label, typeLabel, typePlural } from "../format";
+import { formatStamp, label, typeLabel, typePlural, idOf, typeOf } from "../format";
 import { k, t } from "../i18n";
 import { navigate, openSheet } from "../router";
 import { DocumentReader, type DocToRead } from "./Documents";
+import { plainText } from "../values";
 
 type Found = Record<string, unknown>;
 type Group = { kind: string; found: Found[] };
-
-/** A value's words, or nothing when it's withheld or isn't text. */
-function text(value: unknown): string {
-  if (typeof value === "string") return value;
-  if (value && typeof value === "object" && "untrusted_text" in value) return String((value as { untrusted_text: unknown }).untrusted_text);
-  return "";
-}
 
 type Kind = {
   group: string;
@@ -37,8 +28,8 @@ const KINDS: Record<string, Kind> = {
     group: k("Records"),
     shows: (r) => {
       const object = String(r.object);
-      const type = object.slice(0, object.indexOf("/"));
-      return { name: text(r.title) || object.slice(object.indexOf("/") + 1), what: typeLabel(type) };
+      const type = typeOf(object);
+      return { name: plainText(r.title) || idOf(object), what: typeLabel(type) };
     },
     go: (r) => openSheet(String(r.object)),
   },
@@ -49,7 +40,7 @@ const KINDS: Record<string, Kind> = {
   },
   email: {
     group: k("Email"),
-    shows: (m) => ({ icon: <IconMail className="icon" aria-hidden="true" />, name: text(m.title) || t("Email"), what: m.at ? formatStamp(String(m.at)) : "" }),
+    shows: (m) => ({ icon: <IconMail className="icon" aria-hidden="true" />, name: plainText(m.title) || t("Email"), what: m.at ? formatStamp(String(m.at)) : "" }),
     go: (m) => openSheet(String(m.object)),
   },
   action: {
@@ -116,7 +107,7 @@ export function TopSearch({ keys: keyName }: { keys: string }) {
         row: (
           <>
             {shown.icon}
-            <span className="palette-name">{shown.name}</span>
+            <span className="truncate">{shown.name}</span>
             <span className="muted">{shown.what}</span>
           </>
         ),
@@ -130,7 +121,7 @@ export function TopSearch({ keys: keyName }: { keys: string }) {
       row: (
         <>
           <IconListSearch className="icon" aria-hidden="true" />
-          <span className="palette-name">{t("Search records for “{name}” in Explore", { name: wanted })}</span>
+          <span className="truncate">{t("Search records for “{name}” in Explore", { name: wanted })}</span>
         </>
       ),
     });

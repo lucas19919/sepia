@@ -4,11 +4,11 @@
 
 import { useState } from "react";
 import { IconTrash } from "@tabler/icons-react";
-import { Refused, SignedOut } from "../api";
+import { request } from "../api";
 import { formatStamp, formatWhen } from "../format";
 import { t } from "../i18n";
-import { words } from "./Answers";
 import { Button, TextInput } from "../ui";
+import { plainText } from "../values";
 
 type Setup = { system: string; app_url: string; digest_hour: number; login_env: string; highest_level?: string | null; compartments?: string[] };
 type Person = { person: string; address: string; digest: boolean; set_by: string; set_at: string };
@@ -28,18 +28,7 @@ export type MailRead = {
   held?: Held[];
 };
 
-export async function mail(body?: Record<string, unknown>): Promise<any> {
-  const response = await fetch("/api/mail", {
-    method: body === undefined ? "GET" : "POST",
-    headers: { "Content-Type": "application/json", "X-Sepia": "1" },
-    body: body === undefined ? undefined : JSON.stringify(body),
-    credentials: "same-origin",
-  });
-  if (response.status === 401) throw new SignedOut();
-  const value = await response.json().catch(() => ({ error: "bad_reply", message: "Sepia's reply couldn't be read." }));
-  if (value && typeof value.error === "string") throw new Refused(value);
-  return value;
-}
+export const mail = (body?: Record<string, unknown>) => request("/api/mail", body);
 
 /** The hour a digest goes, in the reader's own time, from the hour in UTC that settings keep. */
 export function localHour(utcHour: number): string {
@@ -82,16 +71,16 @@ export function HeldReplies({ inbox, held, onChange }: { inbox: Inbox[]; held: H
                   <td data-said>
                     {h.withheld ? null : (
                       <>
-                        {words(h.subject) ? <b>{words(h.subject)}</b> : null}
-                        {h.automatic ? <> <span className="badge">{t("Auto-reply")}</span></> : null}
-                        <span className="break pre-wrap"> {words(h.text).slice(0, 300) || t("(empty)")}</span>
+                        {plainText(h.subject) ? <b>{plainText(h.subject)}</b> : null}
+                        {h.automatic ? <> <span className="tag">{t("Auto-reply")}</span></> : null}
+                        <span className="break pre-wrap"> {plainText(h.text).slice(0, 300) || t("(empty)")}</span>
                       </>
                     )}
                   </td>
                   <td className="settings-row-actions">
                     {h.withheld ? null : (
                       <form
-                        className="settings-inline-form"
+                        className="flex-row"
                         onSubmit={(e) => {
                           e.preventDefault();
                           void onChange({ do: "reply_answers", reply: h.reply, decision: Number(answers[h.reply]) }, t("Assigned to decision {id}.", { id: answers[h.reply] }));

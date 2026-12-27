@@ -1,31 +1,27 @@
 // Screens are addresses, so a record can be linked to and the back button works.
 
-import { useEffect, useState, type AnchorHTMLAttributes, type FocusEvent, type MouseEvent, type PointerEvent } from "react";
+import { useSyncExternalStore, type AnchorHTMLAttributes, type FocusEvent, type MouseEvent, type PointerEvent } from "react";
+import { watchers } from "./store";
 
-const listeners = new Set<() => void>();
+const { tell, subscribe } = watchers();
 
 export function navigate(path: string) {
   if (path !== window.location.pathname + window.location.search) {
     window.history.pushState(null, "", path);
   }
-  listeners.forEach((listener) => listener());
+  tell();
 }
 
 /** Changes screen without leaving the old address in the history, for an address that's moved. */
 export function replace(path: string) {
   window.history.replaceState(null, "", path);
-  listeners.forEach((listener) => listener());
+  tell();
 }
 
-window.addEventListener("popstate", () => listeners.forEach((listener) => listener()));
+window.addEventListener("popstate", tell);
 
 /** Hears every change of address: a move, a sheet opening or closing, back and forward. */
-export function onAddress(listener: () => void): () => void {
-  listeners.add(listener);
-  return () => {
-    listeners.delete(listener);
-  };
-}
+export const onAddress = subscribe;
 
 let newTab: ((href: string) => void) | undefined;
 
@@ -35,28 +31,12 @@ export function onNewTab(open: (href: string) => void) {
 }
 
 export function usePath(): string {
-  const [path, setPath] = useState(window.location.pathname);
-  useEffect(() => {
-    const listener = () => setPath(window.location.pathname);
-    listeners.add(listener);
-    return () => {
-      listeners.delete(listener);
-    };
-  }, []);
-  return path;
+  return useSyncExternalStore(subscribe, () => window.location.pathname);
 }
 
 /** The address's query, such as a list's filter, which changes without the screen changing. */
 export function useSearch(): URLSearchParams {
-  const [search, setSearch] = useState(window.location.search);
-  useEffect(() => {
-    const listener = () => setSearch(window.location.search);
-    listeners.add(listener);
-    return () => {
-      listeners.delete(listener);
-    };
-  }, []);
-  return new URLSearchParams(search);
+  return new URLSearchParams(useSyncExternalStore(subscribe, () => window.location.search));
 }
 
 // The side sheet is part of the address, as `?open=Type/id` on whatever screen it opens over, so back and forward open
@@ -100,7 +80,7 @@ export function openSheet(object: string) {
   } else {
     window.history.pushState({ sheet: true, over, depth: before && before.over === over ? before.depth + 1 : 1 } satisfies SheetState, "", address);
   }
-  listeners.forEach((listener) => listener());
+  tell();
 }
 
 /** Puts another record in the side sheet in place of the one there, as stepping through a queue does, so back and
@@ -110,7 +90,7 @@ export function swapSheet(object: string) {
   const over = withoutSheet();
   const named = encodeURIComponent(object).replace(/%2F/gi, "/").replace(/%3A/gi, ":");
   window.history.replaceState(window.history.state, "", `${over}${over.includes("?") ? "&" : "?"}${SHEET}=${named}`);
-  listeners.forEach((listener) => listener());
+  tell();
 }
 
 /** Closes the side sheet, back to exactly where it was opened from. Opened here, that's going back past every sheet
@@ -133,7 +113,7 @@ export function onLinkHover(start: (href: string) => void): () => void {
 }
 
 /** How long a pointer rests on a link before its screen is started, so passing over links on the way starts nothing. */
-export const HOVER_MS = 80;
+const HOVER_MS = 80;
 
 let resting: { href: string; timer: number } | undefined;
 

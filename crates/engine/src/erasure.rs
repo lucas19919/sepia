@@ -326,8 +326,9 @@ impl<'a> Engine<'a> {
         let start = (ty.to_string(), id);
         call.records.push(format!("{}/{}", start.0, start.1));
         let asked_on = string_arg(args, "asked_on")?;
+        // Today is wherever the person is: the database's own date is still yesterday's just after midnight in Berlin.
         let valid: bool = self
-            .rows("SELECT $1::text ~ '^\\d{4}-\\d{2}-\\d{2}$' AND to_date($1, 'YYYY-MM-DD') <= current_date", &[&asked_on])
+            .rows("SELECT $1::text ~ '^\\d{4}-\\d{2}-\\d{2}$' AND to_date($1, 'YYYY-MM-DD') <= (now() AT TIME ZONE 'Etc/GMT-14')::date", &[&asked_on])
             .map(|r| r.first().is_some_and(|r| r.get(0)))
             .unwrap_or(false);
         if !valid {

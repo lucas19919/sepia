@@ -158,7 +158,7 @@ impl<'a> Engine<'a> {
     }
 
     /// Whether the reader may read everything a path reads.
-    pub(super) fn may_read_path(&self, call: &Call<'_>, ty: &str, path: &str) -> bool {
+    pub(crate) fn may_read_path(&self, call: &Call<'_>, ty: &str, path: &str) -> bool {
         self.check(ty, path).is_ok_and(|checked| self.covers(call.actor, ty, &checked.reads))
     }
 

@@ -7,7 +7,7 @@ import "./system.css";
 import "./app.css";
 // The kit's styles come last, as they always have, so they win over the screens' where both set something.
 import "./ui/ui.css";
-import { ToastProvider, TooltipProvider } from "./ui";
+import { ToastProvider } from "./ui";
 import { App } from "./App";
 import { EmbedView } from "./pages/Exports";
 import { RequestView, SignView } from "./pages/Public";
@@ -28,20 +28,18 @@ const invited = window.location.pathname.match(/^\/invite\/([^/]+)\/?$/);
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <TooltipProvider delayDuration={300}>
-      <ToastProvider>
-        {embed ? (
-          <EmbedView secret={decodeURIComponent(embed[1])} />
-        ) : signing ? (
-          <SignView secret={decodeURIComponent(signing[1])} />
-        ) : request ? (
-          <RequestView address={decodeURIComponent(request[1])} />
-        ) : invited ? (
-          <InviteView secret={decodeURIComponent(invited[1])} />
-        ) : (
-          <App />
-        )}
-      </ToastProvider>
-    </TooltipProvider>
+    <ToastProvider>
+      {embed ? (
+        <EmbedView secret={decodeURIComponent(embed[1])} />
+      ) : signing ? (
+        <SignView secret={decodeURIComponent(signing[1])} />
+      ) : request ? (
+        <RequestView address={decodeURIComponent(request[1])} />
+      ) : invited ? (
+        <InviteView secret={decodeURIComponent(invited[1])} />
+      ) : (
+        <App />
+      )}
+    </ToastProvider>
   </StrictMode>,
 );

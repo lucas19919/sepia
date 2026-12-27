@@ -1,12 +1,8 @@
-// Draws records, or types, as a graph: colour means type, a ring means a flag is open, and a pill stands for the
-// records a link leads to that aren't drawn one by one, which opens them. A type is drawn as a card with its name and
-// a second line. Nodes can be dragged, and the view panned and zoomed, with the wheel or the buttons. The zoom is
-// semantic: zooming out brings records closer together but never draws them, their names or the pills smaller than
-// they are, so a big graph stays readable; zooming in still makes everything larger. Fitting never blows a small graph
-// up.
+// Draws records or types as a graph: colour is type, a ring an open flag, a pill the records not drawn yet. Zooming out
+// brings nodes closer and makes them and their names no smaller, until two cards would touch.
 
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type MutableRefObject, type PointerEvent } from "react";
-import { bounds, layered, settle, type Pos } from "../graphlayout";
+import { bounds, layered, roomToGrow, settle, type Pos } from "../graphlayout";
 import { t } from "../i18n";
 import { Button } from "../ui";
 
@@ -24,12 +20,19 @@ export type GNode = {
   withheld?: boolean;
   /** Drawn stronger, such as the record or type a graph is about. */
   focus?: boolean;
+  /** Drawn in grey, such as a type a change leaves as it is. */
+  quiet?: boolean;
 };
 /** `faded` dims an edge that isn't part of what's being shown, such as a path. */
 export type GEdge = { from: string; to: string; label: string; highlight?: boolean; locked?: boolean; arrow?: boolean; faded?: boolean };
 
 const SEVERITY: Record<string, string> = { high: "var(--alert)", medium: "var(--decide)", low: "var(--ink-3)" };
 const MOST_ZOOM = 2.5;
+/** On a frame this narrow, a map too big for it opens at this zoom rather than whole, and is dragged from there. */
+const NARROW = 600;
+const READABLE = 0.7;
+/** How far a finger may slip on a node and still have tapped it. */
+const TAP = 8;
 
 function short(text: string, most = 26): string {
   return text.length > most ? `${text.slice(0, most - 1)}…` : text;
@@ -126,8 +129,9 @@ function route(nodes: GNode[], edges: GEdge[], at: (id: string) => Pos | undefin
       const tries = routed ? [0.5, 0.38, 0.62, 0.28, 0.72, 0.2, 0.8] : [0.5];
       const allBoxes = [...boxes.values()];
       text = tries.map((t) => along(start, control, end, t)).find((p) => !allBoxes.some((box) => overlaps(boxAt(p), box)) && !placedLabels.some((box) => overlaps(boxAt(p), box)));
-      text ??= along(start, control, end, 0.5);
-      placedLabels.push(boxAt(text));
+      // On a map of cards with no room for it, a link's name is left to the card's own page rather than put over another.
+      if (!text && !bends) text = along(start, control, end, 0.5);
+      if (text) placedLabels.push(boxAt(text));
     }
     const d = c === mid ? `M ${start.x} ${start.y} L ${end.x} ${end.y}` : `M ${start.x} ${start.y} Q ${control.x} ${control.y} ${end.x} ${end.y}`;
     return { d, text };
@@ -167,24 +171,38 @@ export function GraphCanvas({ nodes, edges, selected, marked, colourOf, onSelect
   const [width, setWidth] = useState(800);
   const [, setVersion] = useState(0);
   const [view, setView] = useState({ x: -400, y: -height / 2, w: 800, h: height });
-  const drag = useRef<{ kind: "pan" | "node"; id?: string; x: number; y: number } | null>(null);
+  const drag = useRef<{ kind: "pan" | "node"; id?: string; x: number; y: number; tapped?: Point } | null>(null);
+  const fingers = useRef(new Map<number, Point>());
+  const pinch = useRef<{ apart: number; mid: Point } | null>(null);
 
   const sizes = useMemo(() => new Map(nodes.map((n) => [n.id, extent(n)])), [nodes]);
   // Drawing units to a pixel on screen, never below one: what's drawn at this scale keeps its size on screen however
   // far out the view is, and grows when the view zooms in past the drawing's own size.
-  const scale = Math.max(1, view.w / Math.max(1, width));
+  const cards = nodes.filter((n) => n.card);
+  const outward = Math.max(1, view.w / Math.max(1, width));
+  const room = () => roomToGrow(cards.flatMap((n) => {
+    const p = positions.current.get(n.id);
+    // One dragged close to another doesn't make the rest smaller. A finger drags the map, so there all of them count.
+    return p && (!p.pinned || width < NARROW) ? [{ x: p.x, y: p.y, ...sizes.get(n.id)! }] : [];
+  }));
+  const scale = outward > 1 && cards.length ? Math.min(outward, room()) : outward;
   const drawn = useMemo(() => new Map([...sizes].map(([id, z]) => [id, { w: z.w * scale, h: z.h * scale }])), [sizes, scale]);
 
-  /** The whole graph in the frame, at its own size or smaller. */
-  const fitted = (w = width) => {
+  /** The whole graph in the frame, at its own size or smaller. On a narrow frame, a map of cards that would be too
+   * small to read opens at what isn't grey in it instead, unless it's `all` that's asked for. */
+  const fitted = (w = width, all = false) => {
     const box = bounds(positions.current.values(), 40);
     let pad = { w: 0, h: 0 };
     for (const s of sizes.values()) pad = { w: Math.max(pad.w, s.w), h: Math.max(pad.h, s.h + 14) };
     const bw = box.w + pad.w * 2;
     const bh = box.h + pad.h * 2;
-    const zoom = Math.min(1, w / bw, height / bh);
-    const cx = box.x + box.w / 2;
-    const cy = box.y + box.h / 2;
+    const whole = Math.min(1, w / bw, height / bh);
+    const near = !all && w < NARROW && cards.length > 0 && whole < READABLE;
+    const zoom = near ? READABLE : whole;
+    const loud = near ? cards.filter((n) => !n.quiet).flatMap((n) => positions.current.get(n.id) ?? []) : [];
+    const middle = loud.length ? bounds(loud, 40) : box;
+    const cx = middle.x + middle.w / 2;
+    const cy = middle.y + middle.h / 2;
     return { x: cx - w / zoom / 2, y: cy - height / zoom / 2, w: w / zoom, h: height / zoom };
   };
 
@@ -240,14 +258,43 @@ export function GraphCanvas({ nodes, edges, selected, marked, colourOf, onSelect
   const down = (event: PointerEvent<SVGElement>, id?: string) => {
     event.stopPropagation();
     (event.target as Element).setPointerCapture?.(event.pointerId);
-    drag.current = { kind: id ? "node" : "pan", id, x: event.clientX, y: event.clientY };
-    if (!id) onSelect(undefined);
+    const here = { x: event.clientX, y: event.clientY };
+    fingers.current.set(event.pointerId, here);
+    pinch.current = null;
+    if (event.pointerType === "touch") {
+      // A finger moves the map wherever it lands, and picks a node only by a tap. Two of them zoom.
+      drag.current = fingers.current.size === 1 ? { kind: "pan", id, ...here, tapped: here } : null;
+      return;
+    }
+    drag.current = { kind: id ? "node" : "pan", id, ...here };
+    onSelect(id, id ? event.shiftKey || event.ctrlKey || event.metaKey : undefined);
+  };
+  /** Zooms by how far two fingers moved apart, and keeps what's between them there. */
+  const pinched = (box: DOMRect) => {
+    const [a, b] = [...fingers.current.values()];
+    const now = { apart: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)), mid: { x: (a.x + b.x) / 2 - box.left, y: (a.y + b.y) / 2 - box.top } };
+    const was = pinch.current;
+    pinch.current = now;
+    if (!was) return;
+    moved.current = true;
+    setView((v) => {
+      const f = Math.max(was.apart / now.apart, width / MOST_ZOOM / v.w);
+      const unit = v.w / box.width;
+      return { x: v.x + (was.mid.x - now.mid.x * f) * unit, y: v.y + (was.mid.y - now.mid.y * f) * unit, w: v.w * f, h: v.h * f };
+    });
   };
   const move = (event: PointerEvent<SVGSVGElement>) => {
-    const d = drag.current;
-    if (!d) return;
     const box = svg.current?.getBoundingClientRect();
     if (!box) return;
+    const here = { x: event.clientX, y: event.clientY };
+    if (fingers.current.has(event.pointerId)) fingers.current.set(event.pointerId, here);
+    if (fingers.current.size === 2) return pinched(box);
+    const d = drag.current;
+    if (!d) return;
+    if (d.tapped) {
+      if (Math.hypot(here.x - d.tapped.x, here.y - d.tapped.y) < TAP) return;
+      d.tapped = undefined;
+    }
     const scale = view.w / box.width;
     const dx = (event.clientX - d.x) * scale;
     const dy = (event.clientY - d.y) * scale;
@@ -266,9 +313,12 @@ export function GraphCanvas({ nodes, edges, selected, marked, colourOf, onSelect
       }
     }
   };
-  const up = () => {
+  const up = (event: PointerEvent<SVGSVGElement>) => {
+    fingers.current.delete(event.pointerId);
+    pinch.current = null;
     const was = drag.current;
     drag.current = null;
+    if (was?.tapped && event.type === "pointerup") onSelect(was.id);
     if (was?.kind === "node" && was.id && positions.current.get(was.id)?.pinned) onMoved?.();
   };
   const wheel = (event: WheelEvent) => {
@@ -294,7 +344,7 @@ export function GraphCanvas({ nodes, edges, selected, marked, colourOf, onSelect
   }, []);
   const fit = () => {
     moved.current = false;
-    setView(fitted());
+    setView(fitted(width, true));
   };
   /** Zooms about the middle of the frame, as the wheel does about the pointer. */
   const zoomBy = (factor: number) => {
@@ -323,7 +373,7 @@ export function GraphCanvas({ nodes, edges, selected, marked, colourOf, onSelect
   const near = new Set(selected ? edges.filter((e) => e.from === selected || e.to === selected).flatMap((e) => [e.from, e.to]) : []);
 
   return (
-    <div className="graph-frame" ref={frame}>
+    <div className="card graph-frame" ref={frame}>
       <div className="graph-tools" role="group" aria-label={t("Zoom")}>
         <Button className="square" aria-label={t("Zoom out")} data-tip={t("Zoom out")} data-tip-below onClick={() => zoomBy(1.25)}>−</Button>
         <Button className="square" aria-label={t("Zoom in")} data-tip={t("Zoom in")} data-tip-below onClick={() => zoomBy(1 / 1.25)}>+</Button>
@@ -338,6 +388,7 @@ export function GraphCanvas({ nodes, edges, selected, marked, colourOf, onSelect
         onPointerMove={move}
         onPointerUp={up}
         onPointerLeave={up}
+        onPointerCancel={up}
         role="group"
         aria-label={label}
       >
@@ -373,11 +424,8 @@ export function GraphCanvas({ nodes, edges, selected, marked, colourOf, onSelect
             <g
               key={n.id}
               transform={`translate(${p.x} ${p.y}) scale(${scale})`}
-              className={`graph-node${n.id === selected || marked?.has(n.id) ? " selected" : ""}${faded ? " faded" : ""}${n.focus ? " focus" : ""}${n.group ? " graph-pill" : ""}`}
-              onPointerDown={(e) => {
-                down(e, n.id);
-                onSelect(n.id, e.shiftKey || e.ctrlKey || e.metaKey);
-              }}
+              className={`graph-node${n.id === selected || marked?.has(n.id) ? " selected" : ""}${faded ? " faded" : ""}${n.focus ? " focus" : ""}${n.quiet ? " quiet-node" : ""}${n.group ? " graph-pill" : ""}`}
+              onPointerDown={(e) => down(e, n.id)}
               onDoubleClick={() => onOpen?.(n.id)}
               onKeyDown={(e) => key(e, n.id)}
               tabIndex={0}
@@ -388,7 +436,7 @@ export function GraphCanvas({ nodes, edges, selected, marked, colourOf, onSelect
               {n.card ? (
                 <>
                   <rect x={-size.w} y={-size.h} width={size.w * 2} height={size.h * 2} rx={8} className="graph-card" />
-                  <rect x={-size.w} y={-size.h} width={4} height={size.h * 2} rx={2} fill={colourOf(n.type)} />
+                  <rect x={-size.w} y={-size.h} width={4} height={size.h * 2} rx={2} fill={n.quiet ? "var(--rule-2)" : colourOf(n.type)} />
                   <text x={-size.w + 14} y={n.sub ? -3 : 4} className="graph-card-label">{n.label}</text>
                   {n.sub ? <text x={-size.w + 14} y={13} className="graph-card-sub">{n.sub}</text> : null}
                   {n.severity ? <circle cx={size.w - 9} cy={-size.h + 9} r={3.5} fill={SEVERITY[n.severity] ?? SEVERITY.low} /> : null}

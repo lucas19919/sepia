@@ -59,7 +59,7 @@ function PasswordSignIn({ onSignedIn }: { onSignedIn: () => void }) {
 
   return (
     <main className="sign-in">
-      <form className="sign-in-card" onSubmit={submit}>
+      <form className="card sign-in-card" onSubmit={submit}>
         <div className="mb-5">
           <Wordmark height={36} />
         </div>
@@ -118,7 +118,7 @@ function FirstAdmin({ onSignedIn, onSignIn }: { onSignedIn: () => void; onSignIn
 
   return (
     <main className="sign-in">
-      <form className="sign-in-card" onSubmit={submit} aria-label={t("Create admin account")}>
+      <form className="card sign-in-card" onSubmit={submit} aria-label={t("Create admin account")}>
         <div className="mb-5">
           <Wordmark height={36} />
         </div>

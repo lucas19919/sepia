@@ -39,10 +39,10 @@ export type Offered = { sealing: boolean; files: boolean };
 /** How a system signs people in itself: with whom, whether Sepia's app there is set where Sepia runs, the variables
  * that set it, and the fields still asked for beside the button, such as a folder. */
 export type SignsIn = { with: string; set: boolean; needs: string[]; fields: [string, string][] };
-export type SealedLogin = { source: string; connector: string; how?: string | null; set: boolean };
+type SealedLogin = { source: string; connector: string; how?: string | null; set: boolean };
 /** How a live system on Connect's board signs in, from the connector registry: its fields, each `[name, label]`, the
  * ones that may be left empty, a choice between a few ways, `[name, label, options]`, and its secret's. */
-export type SystemLogin = { fields: [string, string][]; optional: string[]; choice?: [string, string, [string, string][]] | null; secret?: [string, string] | null };
+type SystemLogin = { fields: [string, string][]; optional: string[]; choice?: [string, string, [string, string][]] | null; secret?: [string, string] | null };
 /** One system on Connect's board, as the connector registry declares it. One with no connector is coming soon. */
 export type System = {
   id: string;

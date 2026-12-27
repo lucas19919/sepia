@@ -5,7 +5,7 @@ import { IconChevronDown, IconHistory } from "@tabler/icons-react";
 import { tool } from "../api";
 import { describe } from "../load";
 import { navigate } from "../router";
-import { formatStamp, typeLabel } from "../format";
+import { formatStamp, typeLabel, typeOf } from "../format";
 import { t } from "../i18n";
 import { RecordTitle, SheetLink, Value } from "../components/Value";
 import { signalText } from "../components/Sheet";
@@ -48,7 +48,7 @@ export function Signals({ object, signals, onChanged, canClose, raising, setRais
   };
   if (signals.length === 0 && !raising && !problem) return null;
   return (
-    <div className="dossier-signals section" aria-label={t("Open signals")}>
+    <div className="stack-2 section" aria-label={t("Open signals")}>
       {signals.map((f, i) => (
         <div key={f.id ?? `${f.rule}-${i}`} className={`signal${f.severity === "low" ? " info" : ""}`} title={f.meaning}>
           <span className="grow">
@@ -67,7 +67,7 @@ export function Signals({ object, signals, onChanged, canClose, raising, setRais
           <Field label={t("Severity")}>
             <Select value={severity} onChange={setSeverity} options={[{ value: "low", label: t("Low") }, { value: "medium", label: t("Medium") }, { value: "high", label: t("High") }]} />
           </Field>
-          <div className="form-actions">
+          <div className="btn-row">
             <Button variant="primary" type="submit">{t("Raise a signal")}</Button>
             <Button onClick={() => setRaising(false)}>{t("Cancel")}</Button>
           </div>
@@ -88,7 +88,7 @@ function SignalPath({ path }: { path: PathStep[] }) {
         <Fragment key={step.object}>
           {i > 0 ? " → " : ""}
           <SheetLink object={step.object} data-step={step.object}>
-            {typeLabel(step.object.slice(0, step.object.indexOf("/"))).toLowerCase()} <RecordTitle object={step.object} />
+            {typeLabel(typeOf(step.object)).toLowerCase()} <RecordTitle object={step.object} />
           </SheetLink>
         </Fragment>
       ))}
@@ -134,7 +134,7 @@ export function AsOf({ asOf, shown }: { asOf?: string; shown?: string }) {
         <Field label={t("As of")}>
           <TextInput type="date" max={today} value={day} onChange={(e) => setDay(e.target.value)} />
         </Field>
-        <div className="form-actions">
+        <div className="btn-row">
           <Button variant="primary" type="submit" disabled={!day}>{t("Show")}</Button>
           {asOf ? <Button onClick={() => go(undefined)}>{t("Back to now")}</Button> : null}
         </div>

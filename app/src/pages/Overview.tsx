@@ -1,9 +1,5 @@
-// An app's Overview tab: the numbers and queues its app.yaml names, on the board's grid of twelve, read now at
-// the reader's clearance over the period they pick, with the app's quick actions in the page's header. A widget over
-// what the reader can't read isn't sent at all, and the others in its row come already widened to fill it, so nothing
-// here knows what was left out. Every number and point opens its records in Explore, and a row opens the record's
-// sheet. A bar filters the tab instead: it's a pill in the filter bar, the widgets it reaches are read again
-// narrowed by it, and the filter bar has Clear and Open in Explore. Nothing here knows any app.
+// An app's Overview: the numbers and queues its app.yaml names. A widget over what the reader can't read isn't sent, and
+// a bar pressed narrows the rest of the tab.
 
 import { useState } from "react";
 import { IconAlertTriangle, IconArrowUpRight, IconPlus, IconRefresh } from "@tabler/icons-react";
@@ -17,19 +13,20 @@ import { Button, Chip, Dialog, Segmented } from "../ui";
 import { ActionForm, outcomeText } from "../components/Actions";
 import { Value } from "../components/Value";
 import { Chart, type ChartResult } from "../components/Chart";
-import { BreakdownTable, changeText, groupText, numberOf, valueText, type Cell, type Point } from "../components/AnalysisCharts";
+import { BreakdownTable, changeText, groupText, valueText, type Cell, type Point } from "../components/AnalysisCharts";
 import type { AnalysisResult } from "../components/BoardAnalysis";
 import { buckets } from "../analysis";
 import type { AppEntry } from "../apps";
+import { amountOf } from "../values";
 
-export type QuickAction = { type: string; name: string; meaning?: string };
+type QuickAction = { type: string; name: string; meaning?: string };
 
 type Column = { path: string; kind?: string };
 type RecordsResult = { error?: string; message?: string; total?: number; records?: { object: string; title: unknown; fields: Record<string, unknown> }[] };
 type FlagsResult = { error?: string; message?: string; flags?: { object: string; title: unknown; rule?: string | null; meaning?: string; opened_at: string; value?: unknown }[] };
 type Problem = { error: string; message?: string };
 
-export type Widget = {
+type Widget = {
   kind: string;
   label: string;
   width: number;
@@ -125,7 +122,7 @@ export function OverviewView({ app, entry, made, onSignedOut }: { app: string; e
   const narrowed = read.data?.narrowed ?? [];
   return (
     <div className="overview" data-period={period} data-filters={filters.length}>
-      <div className="overview-bar">
+      <div className="btn-row mb-4">
         <Segmented size="s" aria-label={t("Period")} value={period} onChange={setPeriod} options={periods.map((p) => ({ value: p, label: periodWords(p) }))} />
         <span className="grow" />
         <span className="meta">{t("Read now, at your clearance")}</span>
@@ -153,7 +150,7 @@ export function OverviewView({ app, entry, made, onSignedOut }: { app: string; e
       ) : !read.data ? (
         <div className="board-grid" aria-busy="true">
           {[3, 3, 3, 3, 6, 6].map((w, i) => (
-            <div key={i} className="chart-card" style={{ gridColumn: `span ${w}` }}>
+            <div key={i} className="card chart-card" style={{ gridColumn: `span ${w}` }}>
               <div className={`skeleton ${w === 3 ? "short" : ""}`} aria-label={t("Loading")} />
             </div>
           ))}
@@ -179,7 +176,7 @@ function WidgetCard({ widget, period, onRetry, filters, onFilter }: { widget: Wi
   const unreached = filters.length > 0 && !heading && !widget.filtered && pickedOn(filters, widget.type, widget.by).length === 0;
   return (
     <section
-      className={`chart-card overview-card${heading ? " heading-card" : ""}`}
+      className={`card chart-card overview-card${heading ? " heading-card" : ""}`}
       style={{ gridColumn: `span ${widget.width}` }}
       data-widget={widget.kind}
       data-filtered={widget.filtered ? "" : undefined}
@@ -307,9 +304,9 @@ function LineWidget({ result, compared, widget, period }: { result: AnalysisResu
   const second = compared?.over_time ? filled(compared.over_time.total) : [];
   // As wide as its card, a hundred to a column, and as tall whatever its width, so a wide line keeps its shape.
   const [W, H, pad] = [100 * widget.width, 150, 8];
-  const most = Math.max(1, ...points.map((p) => numberOf(p.value) ?? 0), ...second.map((p) => numberOf(p.value) ?? 0)) * 1.1;
+  const most = Math.max(1, ...points.map((p) => amountOf(p.value) ?? 0), ...second.map((p) => amountOf(p.value) ?? 0)) * 1.1;
   const x = (i: number) => pad + (i / (points.length - 1)) * (W - pad * 2);
-  const y = (v: unknown) => H - pad - ((numberOf(v) ?? 0) / most) * (H - pad * 2);
+  const y = (v: unknown) => H - pad - ((amountOf(v) ?? 0) / most) * (H - pad * 2);
   const path = (ps: Point[]) => ps.map((p, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(p.value).toFixed(1)}`).join(" ");
   const month = (at: string) => new Date(`${at}T00:00:00Z`).toLocaleDateString(language() === "de" ? "de-DE" : "en-GB", { month: "short", year: "2-digit", timeZone: "UTC" });
   return (

@@ -1,11 +1,5 @@
-// An app's board: a type's records in columns by
-// one of its enums. Each column's head counts its records and works out the entry's `sum` for them, both read through
-// the guard, so they cover everything the reader may read and nothing above them. A card shows its title, its first
-// link and its money, the days since it reached its column (red when it's late) and the initials of whose it is. A
-// dropped card proposes the entry's move at once, through its action, its approvals and the outbox; one that waits for
-// approval stays in its column, marked with where it's going and how many have approved, and opens its form only when
-// it asks for more than the column. Records that aren't open show for the last 30 days, as a filter the reader can take
-// off. Nothing here knows what a record is.
+// An app's board: a type's records in columns by an enum. A dropped card runs the entry's move through its action and
+// approvals, and stays where it is until that's approved. Records no longer open show for the last 30 days.
 
 import { useState, type ReactNode } from "react";
 import { IconArrowRight, IconLayoutKanban, IconTable } from "@tabler/icons-react";
@@ -14,7 +8,7 @@ import type { AppEntry } from "../apps";
 import type { Live } from "../events";
 import { describe, useLoad } from "../load";
 import { Link, openSheet, replace, useSearch, useSheet } from "../router";
-import { label } from "../format";
+import { label, idOf } from "../format";
 import { stateQuery, type ListState } from "../listquery";
 import { t } from "../i18n";
 import { Badge, Chip, Dialog, Segmented } from "../ui";
@@ -23,7 +17,7 @@ import { ActionForm } from "../components/Actions";
 import { Value } from "../components/Value";
 import { isoDay } from "../components/QuickEdit";
 import type { Listed } from "./RecordList";
-import { initials } from "./ThreadShared";
+import { personInitials } from "../people";
 
 /** How many cards a column shows at first, and how many more each "more" adds. */
 const CARDS = 20;
@@ -62,12 +56,7 @@ function daysSince(value: unknown): number | undefined {
 /** A value to show, or nothing when it's empty or withheld. */
 const shown = (v: unknown) => (v === null || v === undefined || v === "" || (typeof v === "object" && "withheld" in (v as object)) ? undefined : v);
 
-/** A Kanban board: a type's records in columns by an enum. Each column's
- * head counts its records and works out the entry's `sum` for them through the guard, so both cover everything the
- * reader may read and nothing above them. A card shows its title, its first link and its money, the days since it
- * reached its column and whose it is. A dropped card proposes the move at once, and one waiting for approval stays
- * where it is, marked with where it's going. Records that aren't open show for the last 30 days, as a filter the
- * reader can take off. */
+/** A board of one type's records. Its counts and sums are read through the guard, so they cover what the reader may read. */
 export function BoardView({ me, type, entry, made, state, setState, table, onSignedOut }: {
   me: Me;
   type: TypeInfo;
@@ -309,7 +298,7 @@ function BoardCard({ r, type, entry, stage, linked, money, waiting, on, dragging
   dragging: boolean;
   onDrag: (object: string | undefined) => void;
 }) {
-  const id = r.object.slice(r.object.indexOf("/") + 1);
+  const id = idOf(r.object);
   const sub = linked ? shown(r.fields[linked]) : undefined;
   const amount = money ? shown(r.fields[money]) : undefined;
   const owner = entry.owner ? shown(r.fields[entry.owner]) : undefined;
@@ -336,12 +325,12 @@ function BoardCard({ r, type, entry, stage, linked, money, waiting, on, dragging
         <Value value={r.title} />
       </Link>
       {sub !== undefined ? (
-        <span className="board-card-sub">
+        <span className="meta truncate">
           <Value value={sub} />
         </span>
       ) : null}
       {amount !== undefined || days !== undefined || owner !== undefined ? (
-        <div className="board-card-foot">
+        <div className="flex-row small mt-2">
           {amount !== undefined ? <Value value={amount} /> : null}
           <span className="grow" />
           {days !== undefined ? (
@@ -351,7 +340,7 @@ function BoardCard({ r, type, entry, stage, linked, money, waiting, on, dragging
           ) : null}
           {owner !== undefined ? (
             <span className="owner" title={String(owner)}>
-              {initials(String(owner))}
+              {personInitials(String(owner))}
             </span>
           ) : null}
         </div>

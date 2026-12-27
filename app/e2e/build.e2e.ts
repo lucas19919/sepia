@@ -231,9 +231,10 @@ test("Dropped spreadsheets: two files make one new type, a list takes a new fiel
   const rows = Array.from({ length: 600 }, (_, i) => `B-${stamp}-${i},2026-11-02,1240,Celadon`).join("\n");
   const big = { type, name: "big.csv", content_base64: Buffer.from(`${head}${rows}\n`).toString("base64"), dry_run: false, key: `big-${stamp}` };
   const importing = page.request.post("/tools/import", { headers: SEPIA, data: big, timeout: 300_000 });
-  await expect(sign).toContainText(new RegExp(`Importing 600 ${type.slice(0, -5).toLowerCase()} batches`), { timeout: 30_000 });
+  // Another test's sync may be going on beside it, and then the sign only counts them.
+  await expect(sign).toContainText(new RegExp(`Importing 600 ${type.slice(0, -5).toLowerCase()} batches|things in progress`), { timeout: 30_000 });
   await sign.click();
-  const job = page.locator('.work-pop [data-job="import"][data-state="working"]');
+  const job = page.locator('.work-pop [data-job="import"][data-state="working"]').filter({ hasText: `Importing 600 ${type.slice(0, -5).toLowerCase()} batches` });
   await expect(job).toContainText("Started");
   await expect(job.getByRole("link", { name: /^Open kiln/ })).toBeVisible();
   if (shots) await page.screenshot({ path: `${shots}/working-import-${info.project.name}.png` });

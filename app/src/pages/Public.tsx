@@ -1,8 +1,5 @@
-// What a link for people outside opens: the one page, and nothing else of Sepia. No rail, no search, no sign-in.
-// `/sign/SECRET` is a record's signing page: read it, confirm it's you with a code sent to your email, and sign with
-// your full name. `/in/ADDRESS` is an app's request form. Everything comes from `/api/public/...`, which answers as the
-// link or the form, cleared for this page only. An expired, revoked or mistyped link opens the same page, which names
-// nothing. The page is in German for a browser that asks for German.
+// What a link for people outside opens: a record's signing page, or an app's request form, and nothing else of Sepia. An
+// expired or mistyped link names nothing.
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { IconDownload } from "@tabler/icons-react";
@@ -56,7 +53,7 @@ function Firm({ name }: { name?: string | null }) {
 function Shell({ children, state }: { children: React.ReactNode; state: string }) {
   return (
     <main className="outside" data-outside={state}>
-      <div className="out-card">{children}</div>
+      <div className="card out-card">{children}</div>
     </main>
   );
 }
@@ -225,7 +222,7 @@ export function SignView({ secret }: { secret: string }) {
           <h2 className="h3">{t("Read it")}</h2>
           <dl className="pairs out-values">
             {(p.values ?? []).filter((v) => shownValue(v)).map((v) => (
-              <div key={v.name} className="out-pair">
+              <div key={v.name} className="contents">
                 <dt>{niceName(v.name)}</dt>
                 <dd>{shownValue(v)}</dd>
               </div>
@@ -284,7 +281,7 @@ export function SignView({ secret }: { secret: string }) {
               <TextInput value={name} disabled={!confirmed} autoComplete="name" maxLength={200} onChange={(e) => setName(e.target.value)} data-name />
             </Field>
             <Checkbox checked={agree} disabled={!confirmed} onChange={setAgree} label={t("I've read it and sign it.")} />
-            <div className="btn-row out-sign">
+            <div className="btn-row mt-3">
               <Button type="submit" variant="primary" disabled={!confirmed || busy || name.trim().length < 2 || !agree} data-sign>{t("Sign")}</Button>
             </div>
           </form>

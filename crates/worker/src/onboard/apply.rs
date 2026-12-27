@@ -14,6 +14,7 @@ use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 
 use super::draft::{binding_tables, sensitive_reads, seed_without_values};
+use super::together::bring_up_to_date;
 use super::{Onboarding, store_problem};
 
 fn set_level(requirement: &mut Yaml, top: &str) {
@@ -159,7 +160,7 @@ fn live_definition(document: &Yaml, bound: &Yaml, part: &str) -> Value {
 pub fn packet(client: &mut Client, job: &Onboarding) -> Result<Value, String> {
     let mut out = json!({
         "name": job.name,
-        "goal": job.goal,
+        "goal": job.whole_goal(),
         "state": job.state,
         "summary": job.summary,
         "guesses": job.guesses,
@@ -453,14 +454,12 @@ fn publish_alone(client: &mut Client, job: &mut Onboarding, by: &str, out: &Path
     if job.state != "drafted" {
         return Err(format!("There's no finished draft to publish: this onboarding is `{}`.", job.state));
     }
-    // A new model would put the live one out of use whole, with every approval and every source it reads. Bringing in
-    // another source is growing the live model, so only what's new needs reviewing.
-    if !job.starts_from_live() && !replace && out.join("review.json").exists() {
-        return Err(format!(
-            "{} holds a live model, and this draft didn't start from it, so publishing would replace it whole. To add a source, grow the live model: `onboard start NAME --from {} --goal TEXT --source NAME=CONNECTOR`. To replace it anyway, publish with --replace.",
-            out.display(),
-            out.display()
-        ));
+    // A draft holds the model it started from and its own changes, so publishing it over a later model would undo that
+    // one. It's put on top of what's live now first, and a draft from nothing joins it, unless --replace says it takes
+    // its place. An app's change and a rollback say what the whole model becomes, so they're made again instead.
+    let whole = matches!(job.seed["kind"].as_str(), Some("app" | "rollback"));
+    if !whole && !(replace && !job.starts_from_live()) {
+        bring_up_to_date(client, job, out)?;
     }
     if !job.compiled_ok() || job.trial.is_null() {
         return Err("This draft hasn't compiled and loaded since it last changed, so it can't be published.".to_string());
@@ -507,8 +506,8 @@ fn publish_alone(client: &mut Client, job: &mut Onboarding, by: &str, out: &Path
     })?;
     // A grown model is for what it was for, and what it grew for.
     let goal = match (job.seed["live_goal"].as_str(), job.seed["wanted"].as_str()) {
-        (Some(was), Some(wanted)) => format!("{was}\n{wanted}"),
-        _ => job.goal.clone(),
+        (Some(was), Some(_)) => format!("{was}\n{}", job.whole_goal()),
+        _ => job.whole_goal(),
     };
     let transforms_after: Value = match job.seed.get("transforms") {
         Some(given) => given.clone(),

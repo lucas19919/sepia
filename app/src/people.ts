@@ -5,18 +5,20 @@
 
 import { createElement, useSyncExternalStore } from "react";
 import { tool } from "./api";
+import { watchers } from "./store";
 
 /** What's known: a name, or `null` when they have none (or aren't a person). */
 const known = new Map<string, string | null>();
 const asking = new Set<string>();
 const flying = new Set<string>();
-const listeners = new Set<() => void>();
+const watching = watchers();
 let version = 0;
+let round = 0;
 let timer: ReturnType<typeof setTimeout> | undefined;
 
 function told() {
   version += 1;
-  for (const listener of listeners) listener();
+  watching.tell();
 }
 
 /** Keeps names that came with something else, such as the person's own from `/api/me`, or Settings' people. */
@@ -32,10 +34,14 @@ export function rememberNames(names: Record<string, string | null | undefined>) 
   if (changed) told();
 }
 
-/** Forgets what's known, as a sign-out does. */
+/** Forgets every name when who's signed in, or what they may see, changes. One asked for before that is dropped. */
 export function forgetNames() {
   known.clear();
-  told();
+  asking.clear();
+  flying.clear();
+  round += 1;
+  // After the screen is drawn, since App forgets while it's drawing.
+  if (watching.any()) setTimeout(told, 0);
 }
 
 /** The most one call asks about, as the engine takes it. */
@@ -45,19 +51,23 @@ const MOST_ASKED = 200;
 function flush() {
   timer = undefined;
   const ids = [...asking].slice(0, MOST_ASKED);
+  if (!ids.length) return;
   for (const id of ids) {
     asking.delete(id);
     flying.add(id);
   }
   if (asking.size) timer = setTimeout(flush, 0);
+  const since = round;
   tool("people", { ids }).then(
     (r) => {
+      if (since !== round) return;
       const names = (r as { people?: Record<string, string> }).people ?? {};
       for (const id of ids) flying.delete(id);
       rememberNames(Object.fromEntries(ids.map((id) => [id, names[id] ?? null])));
     },
     // Not asked again this session: the sign-in name shows.
     () => {
+      if (since !== round) return;
       for (const id of ids) flying.delete(id);
       rememberNames(Object.fromEntries(ids.map((id) => [id, null])));
     },
@@ -70,14 +80,9 @@ function ask(id: string) {
   timer ??= setTimeout(flush, 0);
 }
 
-function subscribe(listener: () => void) {
-  listeners.add(listener);
-  return () => listeners.delete(listener);
-}
-
 /** A person's name, once it's known, asking for it the first time. Undefined while it's asked, or when they have none. */
 export function usePersonName(id?: string | null): string | undefined {
-  useSyncExternalStore(subscribe, () => version, () => version);
+  useSyncExternalStore(watching.subscribe, () => version, () => version);
   if (!id) return undefined;
   if (!known.has(id)) ask(id);
   return known.get(id) ?? undefined;
@@ -97,7 +102,7 @@ export function Person({ id }: { id?: string | null }) {
 /** Up to two letters for a person: from their name's first and last words, else their sign-in name's parts, so
  * "Ida Berg" and `ida.berg` are both IB, and `admin` is A. */
 export function personInitials(text: string): string {
-  const words = text.replace(/@.*$/, "").split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  const words = text.replace(/(?<=\S)\s*<.*$|@.*$/, "").split(/[^\p{L}\p{N}]+/u).filter(Boolean);
   const picked = words.length > 2 ? [words[0], words[words.length - 1]] : words.slice(0, 2);
   return picked.map((w) => [...w][0]).join("").toUpperCase() || "?";
 }
@@ -109,7 +114,7 @@ export function firstName(name?: string | null, id?: string): string {
 
 /** Names people for a list, rendering again as their names arrive: each by name, else by sign-in name. */
 export function useNames(): (id?: string | null) => string {
-  useSyncExternalStore(subscribe, () => version, () => version);
+  useSyncExternalStore(watching.subscribe, () => version, () => version);
   return (id) => {
     if (!id) return "";
     if (!known.has(id)) ask(id);

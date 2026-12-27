@@ -8,12 +8,13 @@
 //!
 //! This is the command line, so a reviewer only says who they are with `--by`, until the app signs people in.
 //!
-//! It's in four parts:
+//! It's in five parts:
 //!
 //! - this one: an onboarding as it's saved, the command line, and starting a change, from nothing or from the live
 //!   model;
 //! - `draft`: what a model drafts from, and only what it may see of it: profiling the sources, the task it's given,
 //!   the checks on what reaches it, and compiling and trying what it writes;
+//! - `together`: what joins a change after it started, and putting a change on top of what was published since;
 //! - `worked_out`: the changes Sepia works out whole from the live model, with no model drafting them: a rollback, a
 //!   watch's rule, types added, and installing, changing or uninstalling an app;
 //! - `apply`: what a person reviews, the draft beside the live model, and publishing it: what nobody approved raised
@@ -21,6 +22,7 @@
 
 mod apply;
 mod draft;
+pub mod together;
 mod worked_out;
 
 use crate::Problem;
@@ -52,6 +54,8 @@ pub const USAGE: &str = "  sepia-worker onboard start NAME --goal TEXT --source 
   sepia-worker onboard profile NAME
   sepia-worker onboard endpoint NAME --endpoint NAME --url URL --model MODEL --runs inside|external --highest-level LEVEL [--compartments A,B] [--key-env VARIABLE]
   sepia-worker onboard draft NAME [--allow-samples --by PERSON]
+  sepia-worker onboard join NAME --goal TEXT [--source NAME=CONNECTOR ...] [--from LIVE_DIR] [--by PERSON]
+  sepia-worker onboard leave-out NAME
   sepia-worker onboard show NAME
   sepia-worker onboard approve NAME --by PERSON [--part PART ...]
   sepia-worker onboard request-changes NAME --by PERSON --notes TEXT
@@ -92,6 +96,11 @@ pub struct Onboarding {
     /// For a draft that starts from the live model: what it's for, the version it started from, and that model's
     /// parts. Null for one that starts from nothing.
     pub seed: Value,
+    /// The tables to read of a source, when only some were ticked.
+    pub tables: HashMap<String, Vec<String>>,
+    /// What joined the change after it started (see `together`). Only written where it's changed, since others add to
+    /// it while a draft runs.
+    pub joined: Value,
     pub place: Place,
 }
 
@@ -103,17 +112,19 @@ impl Onboarding {
     fn load(client: &mut Client, name: &str, place: Place) -> Result<Self, String> {
         let row = client
             .query_opt(
-                "SELECT goal, levels, sources, state, profile, samples_allowed_by, ontology, bindings, version, trial, summary, guesses, notes, draft_saw_values, seed FROM sepia.onboardings WHERE name = $1",
+                "SELECT goal, levels, sources, state, profile, samples_allowed_by, ontology, bindings, version, trial, summary, guesses, notes, draft_saw_values, seed, joined FROM sepia.onboardings WHERE name = $1",
                 &[&name],
             )
             .map_err(store_problem)?
             .ok_or_else(|| format!("There's no onboarding called `{name}`. Use `onboard start`."))?;
         let sources: Value = row.get(2);
-        Ok(Self {
+        let mut job = Self {
             name: name.to_string(),
             goal: row.get(0),
             levels: row.get(1),
-            sources: sources.as_array().into_iter().flatten().map(|s| (s["name"].as_str().unwrap_or_default().to_string(), s["connector"].as_str().unwrap_or_default().to_string())).collect(),
+            sources: Vec::new(),
+            tables: HashMap::new(),
+            joined: row.get(15),
             state: row.get(3),
             profile: row.get::<_, Option<Value>>(4).unwrap_or(Value::Null),
             samples_allowed_by: row.get(5),
@@ -127,7 +138,30 @@ impl Onboarding {
             draft_saw_values: row.get(13),
             seed: row.get::<_, Option<Value>>(14).unwrap_or(Value::Null),
             place,
-        })
+        };
+        job.set_sources(&sources);
+        Ok(job)
+    }
+
+    /// Its sources as the store keeps them, each with the tables to read when only some were ticked.
+    pub fn sources_json(&self) -> Value {
+        let one = |(name, connector): &(String, String)| match self.tables.get(name) {
+            Some(tables) => json!({ "name": name, "connector": connector, "tables": tables }),
+            None => json!({ "name": name, "connector": connector }),
+        };
+        Value::Array(self.sources.iter().map(one).collect())
+    }
+
+    pub fn set_sources(&mut self, sources: &Value) {
+        let text = |v: &Value| v.as_str().unwrap_or_default().to_string();
+        let list = || sources.as_array().into_iter().flatten();
+        self.sources = list().map(|s| (text(&s["name"]), text(&s["connector"]))).collect();
+        self.tables = list().filter_map(|s| Some((text(&s["name"]), s["tables"].as_array()?.iter().map(text).collect()))).collect();
+    }
+
+    /// What it's for, in every word it was asked in.
+    pub fn whole_goal(&self) -> String {
+        std::iter::once(self.goal.clone()).chain(together::goals(&self.joined)).collect::<Vec<_>>().join("\n")
     }
 
     /// Whether this draft started from the live model, to fix it or grow it.
@@ -347,7 +381,8 @@ fn start_from_live(client: &mut Client, name: &str, flags: &Flags, dir: &Path) -
         && flags.one("edit-views").is_none();
     let bindings = match inputs.bindings.clone().filter(|b| !b.trim().is_empty()) {
         Some(b) => b,
-        None if !needs_bindings => "language: \"0.1\"\nsources: {}\nbindings: []\n".to_string(),
+        // With a source of its own, growing a model that reads none is how it gets its first.
+        None if !needs_bindings || (flags.one("goal").is_some() && flags.values.contains_key("source")) => "language: \"0.1\"\nsources: {}\nbindings: []\n".to_string(),
         None => return Err("The live model has no bindings, so a draft from it would load nothing.".to_string()),
     };
     let review: Value = std::fs::read_to_string(dir.join("review.json")).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or(Value::Null);
@@ -474,7 +509,7 @@ fn run(client: &mut Client, command: &str, name: &str, flags: &Flags, place: Pla
     if finished && !matches!(command, "show" | "abandon") {
         return Err(format!("This onboarding is {}.", job.state));
     }
-    if job.seed["kind"] == "rollback" && matches!(command, "profile" | "draft" | "request-changes") {
+    if job.seed["kind"] == "rollback" && matches!(command, "profile" | "draft" | "request-changes" | "join") {
         return Err("A rollback brings back a version as it was published, so there's nothing to draft or change. Abandon it, and describe the change you want instead.".to_string());
     }
     match command {
@@ -504,6 +539,9 @@ fn run(client: &mut Client, command: &str, name: &str, flags: &Flags, place: Pla
             Ok(json!({ "endpoint": endpoint, "job": "modelling" }))
         }
         "draft" => draft(client, &mut job, flags),
+        "join" => together::join(client, &mut job, flags),
+        "take-in" => together::take_in(client, &mut job, flags.one("from").as_deref().map(Path::new)),
+        "leave-out" => together::leave_out(client, &mut job),
         "show" => packet(client, &job),
         "approve" => {
             let wanted = flags.values.get("part").cloned().unwrap_or_default();

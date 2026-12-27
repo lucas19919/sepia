@@ -1,7 +1,7 @@
 // One setup's sheet: its steps, the fields it asks for, sealed once given, and its choices, with the help beside it.
 
-import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { IconArrowUp, IconCheck, IconCopy, IconExternalLink, IconSparkles, IconX } from "@tabler/icons-react";
+import { Fragment, useEffect, useState, type ReactNode } from "react";
+import { IconArrowUp, IconCheck, IconExternalLink, IconSparkles } from "@tabler/icons-react";
 import { SignedOut, setups } from "../api";
 import { levelName } from "../format";
 import { openCopilot } from "../copilot";
@@ -9,9 +9,10 @@ import { describe, useLoad } from "../load";
 import { navigate } from "../router";
 import { Button, Checkbox, Field, Segmented, Select, TextInput, useToast } from "../ui";
 import { HeldReplies, localHour, mail, type MailRead } from "./MailSettings";
-import { t } from "../i18n";
-import { DockedSheet, DockFull } from "./Dock";
-import { type Given, type SetupsRead, type Where, type Step, type Choice, type Spec, nameOf, shortOf, shortModel, fill, Mark, callbackOf, pathFor } from "./SetupSpecs";
+import { t, fill } from "../i18n";
+import { SideSheet } from "./SideSheet";
+import { type Given, type SetupsRead, type Where, type Step, type Choice, type Spec, nameOf, shortOf, shortModel, Mark, callbackOf, pathFor } from "./SetupSpecs";
+import { CopyField } from "./Copy";
 
 type Ceiling = { level: string; compartments: string[] };
 
@@ -26,19 +27,6 @@ function CeilingChoice({ label, value, onChange, levels, compartments }: { label
         </label>
       ))}
     </div>
-  );
-}
-
-export function CopyField({ value, label }: { value: string; label: string }) {
-  const toast = useToast();
-  return (
-    <>
-      <p className="setup-copy-label">{label}</p>
-      <div className="setup-copy">
-        <TextInput className="grow mono" readOnly value={value} aria-label={label} onFocus={(e) => e.target.select()} />
-        <Button icon={<IconCopy size={14} aria-hidden="true" />} onClick={() => void navigator.clipboard?.writeText(value).then(() => toast({ text: t("Copied.") }), () => undefined)}>{t("Copy")}</Button>
-      </div>
-    </>
   );
 }
 
@@ -58,7 +46,7 @@ export function AskPanel({ spec, help }: { spec: Spec; help: [string, string][] 
           <p className="setup-ask-a">{t(a)}</p>
         </div>
       ))}
-      <form className="input-wrap" onSubmit={(e) => { e.preventDefault(); send(); }}>
+      <form className="ui-search" onSubmit={(e) => { e.preventDefault(); send(); }}>
         <IconSparkles size={16} aria-hidden="true" />
         <input value={question} onChange={(e) => setQuestion(e.target.value)} placeholder={t("Ask about {name}", { name: nameOf(spec) })} aria-label={t("Ask about {name}", { name: nameOf(spec) })} />
         <Button type="submit" variant="ghost" icon={<IconArrowUp size={14} />} label={t("Ask the copilot")} disabled={!question.trim()} />
@@ -67,29 +55,18 @@ export function AskPanel({ spec, help }: { spec: Spec; help: [string, string][] 
   );
 }
 
-/** The sheet's frame: the setup's mark, Ask, close. Escape closes it, from the moment it shows: the key is listened for
- * before the sheet is drawn, so an Escape pressed as it appears isn't missed. */
-export function Frame({ spec, where, asking, onAsk, children, label }: { spec: Spec; where: Where; asking: boolean; onAsk: () => void; children: ReactNode; label: string }) {
-  const panel = useRef<HTMLElement>(null);
-  useLayoutEffect(() => {
-    panel.current?.querySelector<HTMLElement>("input:not([readonly]), button.primary")?.focus({ preventScroll: true });
-    const key = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !event.defaultPrevented && !document.querySelector("[role=menu], .ui-dialog, .panel")) navigate(pathFor(where));
-    };
-    document.addEventListener("keydown", key);
-    return () => document.removeEventListener("keydown", key);
-  }, [where]);
+/** The sheet's frame: the setup's mark, Ask, close. */
+export function Frame({ spec, where, asking, onAsk, children, label }: { spec?: Spec; where: Where; asking?: boolean; onAsk?: () => void; children: ReactNode; label: string }) {
   return (
-    <DockedSheet ref={panel} className="sheet connect-sheet setup-sheet" aria-label={label} data-setup-sheet={spec.id}>
-      <div className="sheet-head setup-sheet-head">
-        <Mark spec={spec} />
-        <span className="grow" />
-        <Button variant="ghost" icon={<IconSparkles size={16} aria-hidden="true" />} aria-pressed={asking} onClick={onAsk}>{t("Ask")}</Button>
-        <DockFull />
-        <Button variant="ghost" icon={<IconX size={16} />} label={t("Close")} onClick={() => navigate(pathFor(where))} />
-      </div>
+    <SideSheet
+      setup={spec?.id ?? ""}
+      mark={spec ? <Mark spec={spec} /> : null}
+      label={label}
+      actions={onAsk ? <Button variant="ghost" icon={<IconSparkles size={16} aria-hidden="true" />} aria-pressed={asking} onClick={onAsk}>{t("Ask")}</Button> : null}
+      onClose={() => navigate(pathFor(where))}
+    >
       {children}
-    </DockedSheet>
+    </SideSheet>
   );
 }
 
@@ -229,7 +206,7 @@ export function SetupSheet({ spec, read, onChanged, onSignedOut }: { spec: Spec;
           ) : null}
         </dl>
         {sorting ? <MailReplies onChanged={onChanged} /> : null}
-        {problem ? <p className="problem connect-problem" role="alert">{problem}</p> : null}
+        {problem ? <p className="problem mt-4" role="alert">{problem}</p> : null}
         <div className="connect-foot">
           <Button className="wide" disabled={busy} onClick={turnOff}>{t("Turn off")}</Button>
         </div>
@@ -278,7 +255,7 @@ export function SetupSheet({ spec, read, onChanged, onSignedOut }: { spec: Spec;
       return (
         <>
           {title}
-          <form className="connect-fields" onSubmit={(e) => { e.preventDefault(); void checkAddress(); }}>
+          <form className="stack-3" onSubmit={(e) => { e.preventDefault(); void checkAddress(); }}>
             {local ? <p className="signal info mb-0">{t("Teams can't reach localhost.")}</p> : null}
             <Field label={t("Public address")}>
               <TextInput value={typedAddress} onChange={(e) => setTypedAddress(e.target.value)} placeholder="https://sepia.acme.example" spellCheck={false} autoComplete="off" />
@@ -310,7 +287,7 @@ export function SetupSheet({ spec, read, onChanged, onSignedOut }: { spec: Spec;
       <>
         {title}
         {s.copy ? <CopyField label={t("Sepia's sign-in address")} value={callbackOf(origin)} /> : null}
-        <form className="connect-fields" onSubmit={(e) => { e.preventDefault(); void check(); }} autoComplete="off">
+        <form className="stack-3" onSubmit={(e) => { e.preventDefault(); void check(); }} autoComplete="off">
           {s.fields.map((f) => {
             if (f.options) {
               return (
@@ -366,7 +343,7 @@ export function SetupSheet({ spec, read, onChanged, onSignedOut }: { spec: Spec;
         <>
           {title(t("Post in"))}
           {found.length ? (
-            <div className="connect-checks">
+            <div className="card connect-checks">
               {found.map((p) => (
                 <div key={p.id} className="connect-check">
                   <Checkbox label={p.name} checked={places.has(p.id)} onChange={(on) => setPlaces((was) => { const next = new Set(was); if (on) next.add(p.id); else next.delete(p.id); return next; })} />
@@ -425,7 +402,7 @@ export function SetupSheet({ spec, read, onChanged, onSignedOut }: { spec: Spec;
           {spec.choices.map((c) => <div key={c} className="connect-part" data-part={c}>{part(c)}</div>)}
         </div>
       ) : null}
-      {problem ? <p className="problem connect-problem" role="alert">{problem}</p> : null}
+      {problem ? <p className="problem mt-4" role="alert">{problem}</p> : null}
       <div className="connect-foot">
         <Button variant="primary" className="wide" disabled={busy || waiting || (spec.where === "ai" && !model)} onClick={finish}>{busy && !waiting ? t("Turning on…") : go}</Button>
       </div>

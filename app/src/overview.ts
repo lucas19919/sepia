@@ -3,30 +3,26 @@
 
 import { setHref } from "./listquery";
 import type { Cell, Group } from "./components/AnalysisCharts";
-
-// As the analysis charts key and measure them, without the screen they draw on.
-const keyOf = (group: unknown) => JSON.stringify(group ?? null);
-const numberOf = (value: unknown): number | undefined =>
-  typeof value === "number" ? value : value && typeof value === "object" && "amount" in value ? Number((value as { amount: unknown }).amount) : undefined;
+import { amountOf, keyOf } from "./values";
 
 /** How many months a period such as `12m` is. */
 export const months = (period: string) => Number(period.replace(/m$/, "")) || 12;
 
 /** One bar: a group's value, the value it's compared with, if any, both as a share of the widest, and whether it's past
  * what it's compared with, as hours logged past the hours budgeted. */
-export type BarRow = { key: string; group: Group; now: Cell; plan?: Cell; width: number; planWidth?: number; over: boolean };
+type BarRow = { key: string; group: Group; now: Cell; plan?: Cell; width: number; planWidth?: number; over: boolean };
 
 /** The bars of a breakdown, highest first as it came, at most `most` of them, each with the group of the compared
  * measure that has the same value. */
 export function barRows(groups: Group[], compared: Group[] = [], most = 8): BarRow[] {
   const other = new Map(compared.map((g) => [keyOf(g.group), g.now]));
   const shown = groups.slice(0, most);
-  const widest = Math.max(1, ...shown.flatMap((g) => [numberOf(g.now.value) ?? 0, numberOf(other.get(keyOf(g.group))?.value) ?? 0]));
-  const share = (v: unknown) => Math.max(((numberOf(v) ?? 0) / widest) * 100, 1);
+  const widest = Math.max(1, ...shown.flatMap((g) => [amountOf(g.now.value) ?? 0, amountOf(other.get(keyOf(g.group))?.value) ?? 0]));
+  const share = (v: unknown) => Math.max(((amountOf(v) ?? 0) / widest) * 100, 1);
   return shown.map((g) => {
     const key = keyOf(g.group);
     const plan = other.get(key);
-    const [a, b] = [numberOf(g.now.value), numberOf(plan?.value)];
+    const [a, b] = [amountOf(g.now.value), amountOf(plan?.value)];
     return { key, group: g, now: g.now, plan, width: share(g.now.value), planWidth: plan ? share(plan.value) : undefined, over: a !== undefined && b !== undefined && a > b };
   });
 }

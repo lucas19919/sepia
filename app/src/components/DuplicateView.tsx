@@ -1,20 +1,15 @@
-// A possible duplicate, beside the queue in Decisions, in the decision view's way :
-// what matched, the two records side by side with where each value came from, and what merging does, so nobody goes
-// looking. One read, `duplicate`, gives all of it through the guard: a match or a value the reader can't read isn't
-// there, and the score is worked out from what they may read.
-//
-// It's decided here: Merge (A) joins the two the way the sync does, and Not the same (D) rejects it, so it's never
-// suggested again. A merge is undone from the merged record's dossier or history.
+// A possible duplicate: what matched, the two records side by side, and what merging does. The score is worked out from
+// what the reader may read, and a merge can be undone.
 
-import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, type ReactNode } from "react";
 import { IconCheck } from "@tabler/icons-react";
 import { tool, type Me } from "../api";
-import { describe, useLoad } from "../load";
+import { useLoad, useTry } from "../load";
 import { formatStamp, label, lower, memberOf, plural, typeLabel } from "../format";
-import { t } from "../i18n";
+import { t, fill } from "../i18n";
 import { Button } from "../ui";
 import { SheetLink, Value } from "./Value";
-import { forThePage, Sentence } from "./DecisionView";
+import { usePageKeys } from "../keys";
 
 type Reason = { kind: "name" | "identifier" | "address"; property: string; how: string; alike?: number };
 type Side = {
@@ -29,7 +24,7 @@ type Side = {
 };
 type Row = { property: string; a: unknown; b: unknown; kind?: Reason["kind"]; how?: string; same?: boolean; from_a?: string | null; from_b?: string | null };
 
-export type DuplicateRead = {
+type DuplicateRead = {
   id: number;
   object: string;
   type: string;
@@ -74,42 +69,23 @@ function RecordName({ side, type }: { side?: Side | string; type: string }) {
 
 export function DuplicateView({ id, me, eyebrow, onDecided, onSignedOut }: { id: number; me: Me; eyebrow: ReactNode; onDecided: () => void; onSignedOut: () => void }) {
   const read = useLoad<DuplicateRead>(() => tool("duplicate", { id }), [id], onSignedOut);
-  const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState<string>();
+  const { busy, problem, setProblem, attempt } = useTry();
   useEffect(() => setProblem(undefined), [id]);
   const d = read.data;
   const mayDecide = d?.state === "open" && d.you_can_decide === true && d.merge?.possible !== false;
 
-  const decide = async (decision: "merge" | "reject") => {
-    setBusy(true);
-    setProblem(undefined);
-    try {
+  const decide = (decision: "merge" | "reject") =>
+    attempt(async () => {
       await tool("decide_duplicate", { id, decision });
       onDecided();
-    } catch (error) {
-      setProblem(describe(error));
-      read.reload();
-    } finally {
-      setBusy(false);
-    }
-  };
+    }, () => read.reload());
 
   // A merges, and D says they're not the same.
-  const keys = useRef({ decide, mayDecide, busy });
-  keys.current = { decide, mayDecide, busy };
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      const k = keys.current;
-      if (k.busy || !k.mayDecide || !forThePage(event)) return;
-      const key = event.key.toLowerCase();
-      if (key === "a") void k.decide("merge");
-      else if (key === "d") void k.decide("reject");
-      else return;
-      event.preventDefault();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  usePageKeys((key) => {
+    if (busy || !mayDecide || !["a", "d"].includes(key)) return false;
+    void decide(key === "a" ? "merge" : "reject");
+    return true;
+  });
 
   if (read.problem) return <div className="detail-inner"><p className="problem">{read.problem}</p></div>;
   if (!d) return <div className="detail-inner"><div className="skeleton tall" aria-label={t("Loading")} /></div>;
@@ -125,10 +101,7 @@ export function DuplicateView({ id, me, eyebrow, onDecided, onSignedOut }: { id:
       <div className="eyebrow">{eyebrow}</div>
       <h1 className="h1">{d.title}</h1>
       <p className="lead">
-        <Sentence
-          text={t("{a} and {b} may be one {type}.", { type: lower(typeLabel(d.type)) })}
-          parts={{ a: <RecordName side={a ?? d.records[0]} type={d.type} />, b: <RecordName side={b ?? d.records[1]} type={d.type} /> }}
-        />
+        {fill(t("{a} and {b} may be one {type}.", { type: lower(typeLabel(d.type)) }), { a: <RecordName side={a ?? d.records[0]} type={d.type} />, b: <RecordName side={b ?? d.records[1]} type={d.type} /> })}
         {" "}{t("Score {n}%.", { n: Math.round(d.score * 100) })}
       </p>
 
@@ -217,7 +190,7 @@ export function DuplicateView({ id, me, eyebrow, onDecided, onSignedOut }: { id:
             </div>
             <dl className="pairs">
               <dt>{t("Keeps")}</dt>
-              <dd><Sentence text={t("{record}, the older")} parts={{ record: <RecordName side={keeps} type={d.type} /> }} /></dd>
+              <dd>{fill(t("{record}, the older"), { record: <RecordName side={keeps} type={d.type} /> })}</dd>
               <dt>{t("Folds in")}</dt>
               <dd><RecordName side={folds} type={d.type} /></dd>
               <dt>{t("Takes from it")}</dt>
@@ -245,10 +218,7 @@ export function DuplicateView({ id, me, eyebrow, onDecided, onSignedOut }: { id:
                 <li key={side.object}>
                   <span className="dot data" />
                   <span>
-                    <Sentence
-                      text={t("{record} read from {sources}", { sources: [...new Set((side.source_records ?? []).map((s) => s.source))].join(` ${t("and")} `) || t("its source") })}
-                      parts={{ record: <RecordName side={side} type={d.type} /> }}
-                    />
+                    {fill(t("{record} read from {sources}", { sources: [...new Set((side.source_records ?? []).map((s) => s.source))].join(` ${t("and")} `) || t("its source") }), { record: <RecordName side={side} type={d.type} /> })}
                   </span>
                   <span className="when">{side.first_seen ? formatStamp(side.first_seen) : ""}</span>
                 </li>

@@ -1,10 +1,13 @@
 // The firm's profile, in Settings' Firm: who the firm is on its own documents, such as an invoice or a quote. An
 // app's templates read it as `firm`. Only someone who may manage sees or changes it, and each change is on the record.
 
-import { useEffect, useRef, useState, type ChangeEvent } from "react";
-import { IconPhoto, IconTrash } from "@tabler/icons-react";
+import { useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from "react";
+import { IconBuilding, IconBuildingBank, IconFileExport, IconPhoto, IconReceiptTax } from "@tabler/icons-react";
 import { t } from "../i18n";
+import { navigate } from "../router";
 import { Button, Checkbox, Field, TextInput } from "../ui";
+import type { Attempt } from "./AccessSettings";
+import { SettingRows, type SettingItem } from "./SideSheet";
 
 export type Firm = {
   legal_name?: string;
@@ -40,18 +43,18 @@ function logoType(base64: string): string {
   return base64.startsWith("/9j/") ? "image/jpeg" : "image/png";
 }
 
-export function FirmProfile({ firm, onSave }: { firm: Firm; onSave: (firm: Firm) => Promise<boolean> }) {
+const href = (setting?: string) => `/settings?tab=firm${setting ? `&sheet=${setting}` : ""}`;
+
+type Part = "firm" | "tax" | "bank" | "accounting";
+
+/** One part of the profile, in its sheet. Saving keeps the rest as it is. */
+function PartForm({ part, firm, attempt }: { part: Part; firm: Firm; attempt: Attempt }) {
   const [draft, setDraft] = useState<Firm>(firm);
   const [rate, setRate] = useState(firm.default_tax_rate === undefined ? "" : String(firm.default_tax_rate));
   const [days, setDays] = useState(firm.payment_days === undefined ? "" : String(firm.payment_days));
   const [problem, setProblem] = useState<string>();
   const [saving, setSaving] = useState(false);
   const picker = useRef<HTMLInputElement>(null);
-  useEffect(() => {
-    setDraft(firm);
-    setRate(firm.default_tax_rate === undefined ? "" : String(firm.default_tax_rate));
-    setDays(firm.payment_days === undefined ? "" : String(firm.payment_days));
-  }, [firm]);
 
   const text = (name: Text, labelText: string, props: { placeholder?: string; autoComplete?: string; inputMode?: "numeric" | "email" | "tel" | "url" } = {}) => (
     <Field label={labelText}>
@@ -74,67 +77,48 @@ export function FirmProfile({ firm, onSave }: { firm: Firm; onSave: (firm: Firm)
     reader.readAsDataURL(file);
   };
 
-  const save = async () => {
-    setProblem(undefined);
+  const save = async (event: FormEvent) => {
+    event.preventDefault();
     const number = (raw: string) => (raw.trim() === "" ? undefined : Number(raw.replace(",", ".")));
     const given: Firm = { ...draft, default_tax_rate: number(rate), payment_days: number(days) };
     if (given.default_tax_rate !== undefined && Number.isNaN(given.default_tax_rate)) return setProblem(t("The tax rate is a percentage, such as 19."));
     setSaving(true);
-    const done = await onSave(given);
+    const why = await attempt({ do: "set_firm", firm: given }, t("Saved the firm's profile."));
     setSaving(false);
-    if (!done) return;
+    setProblem(why);
+    if (!why) navigate(href());
   };
 
   return (
-    <form
-      className="firm-profile"
-      aria-label={t("Firm profile")}
-      onSubmit={(e) => {
-        e.preventDefault();
-        void save();
-      }}
-    >
-      {problem ? <p className="problem mb-4" role="alert">{problem}</p> : null}
-
-      <section className="card firm-section" aria-labelledby="firm-who">
-        <h3 id="firm-who" className="section-title">{t("Firm")}</h3>
-        <div className="firm-logo">
-          {draft.logo_base64 ? (
-            <img src={`data:${logoType(draft.logo_base64)};base64,${draft.logo_base64}`} alt={t("Logo")} className="firm-logo-image" />
-          ) : (
-            <span className="firm-logo-empty" aria-hidden="true"><IconPhoto size={20} /></span>
-          )}
-          <div className="settings-inline-form">
-            <Button type="button" variant="ghost" size="s" onClick={() => picker.current?.click()}>{draft.logo_base64 ? t("Change logo") : t("Add logo")}</Button>
+    <form className="sheet-form" aria-label={t("Firm profile")} onSubmit={save}>
+      {part === "firm" ? (
+        <>
+          <div className="firm-logo">
             {draft.logo_base64 ? (
-              <Button type="button" variant="ghost" size="s" onClick={() => setDraft({ ...draft, logo_base64: undefined })}>
-                <IconTrash size={14} aria-hidden="true" />
-                {t("Remove")}
-              </Button>
-            ) : null}
+              <img src={`data:${logoType(draft.logo_base64)};base64,${draft.logo_base64}`} alt={t("Logo")} className="firm-logo-image" />
+            ) : (
+              <span className="firm-logo-empty" aria-hidden="true"><IconPhoto size={20} /></span>
+            )}
+            <Button type="button" size="s" onClick={() => picker.current?.click()}>{draft.logo_base64 ? t("Change logo") : t("Add logo")}</Button>
+            {draft.logo_base64 ? <Button type="button" variant="ghost" size="s" onClick={() => setDraft({ ...draft, logo_base64: undefined })}>{t("Remove")}</Button> : null}
             <input ref={picker} type="file" accept="image/png,image/jpeg" hidden onChange={pickLogo} />
           </div>
-          <span className="quiet t-s">{t("PNG or JPEG, up to 512 KB.")}</span>
-        </div>
-        <div className="firm-grid">
           {text("legal_name", t("Legal name"), { autoComplete: "organization" })}
-          {text("managing_directors", t("Managing directors"))}
           {text("street", t("Street"), { autoComplete: "street-address" })}
           <div className="firm-pair">
             {text("postcode", t("Postcode"), { autoComplete: "postal-code" })}
             {text("city", t("City"), { autoComplete: "address-level2" })}
           </div>
           {text("country", t("Country code"), { placeholder: "DE", autoComplete: "country" })}
-          {text("register", t("Commercial register"))}
           {text("email", t("Email"), { inputMode: "email", autoComplete: "email" })}
           {text("phone", t("Phone"), { inputMode: "tel", autoComplete: "tel" })}
           {text("website", t("Website"), { inputMode: "url", autoComplete: "url" })}
-        </div>
-      </section>
-
-      <section className="card firm-section" aria-labelledby="firm-tax">
-        <h3 id="firm-tax" className="section-title">{t("Tax")}</h3>
-        <div className="firm-grid">
+          {text("managing_directors", t("Managing directors"))}
+          {text("register", t("Commercial register"))}
+        </>
+      ) : null}
+      {part === "tax" ? (
+        <>
           {text("tax_number", t("Tax number"))}
           {text("vat_id", t("VAT ID"), { placeholder: "DE123456789" })}
           <Field label={t("Default tax rate (%)")}>
@@ -143,35 +127,43 @@ export function FirmProfile({ firm, onSave }: { firm: Firm; onSave: (firm: Firm)
           <Field label={t("Days to pay")}>
             <TextInput value={days} onChange={(e) => setDays(e.target.value.replace(/\D/g, ""))} inputMode="numeric" placeholder="14" />
           </Field>
-        </div>
-        <Checkbox
-          checked={Boolean(draft.small_business)}
-          onChange={(small_business) => setDraft({ ...draft, small_business })}
-          label={t("Small business, charging no VAT")}
-          hint={t("Its invoices charge no VAT and say why (§ 19 UStG).")}
-        />
-      </section>
-
-      <section className="card firm-section" aria-labelledby="firm-bank">
-        <h3 id="firm-bank" className="section-title">{t("Bank")}</h3>
-        <div className="firm-grid">
+          <Checkbox checked={Boolean(draft.small_business)} onChange={(small_business) => setDraft({ ...draft, small_business })} label={t("Small business, charging no VAT")} />
+        </>
+      ) : null}
+      {part === "bank" ? (
+        <>
           {text("iban", t("IBAN"))}
           {text("bic", t("BIC"))}
           {text("bank_name", t("Bank"))}
-        </div>
-      </section>
-
-      <section className="card firm-section" aria-labelledby="firm-accounting">
-        <h3 id="firm-accounting" className="section-title">{t("Accountant's export")}</h3>
-        <div className="firm-grid">
+        </>
+      ) : null}
+      {part === "accounting" ? (
+        <>
           {text("datev_consultant", t("Consultant number"), { inputMode: "numeric" })}
           {text("datev_client", t("Client number"), { inputMode: "numeric" })}
-        </div>
-      </section>
-
-      <div className="settings-end">
-        <Button type="submit" variant="primary" disabled={saving}>{saving ? t("Saving…") : t("Save")}</Button>
-      </div>
+        </>
+      ) : null}
+      {problem ? <p className="problem" role="alert">{problem}</p> : null}
+      <div className="connect-foot"><Button type="submit" className="wide" variant="primary" disabled={saving}>{saving ? t("Saving…") : t("Save")}</Button></div>
     </form>
+  );
+}
+
+/** The profile's parts, a row each, saying what's filled in. */
+export function FirmProfile({ firm, attempt }: { firm: Firm; attempt: Attempt }) {
+  const part = (id: Part, name: string, said: (string | undefined)[], icon: ReactNode): SettingItem => ({
+    id, name, state: said.filter(Boolean).join(" · ") || t("Not filled in"), mark: <span className="glyph brand">{icon}</span>, body: <PartForm part={id} firm={firm} attempt={attempt} />,
+  });
+  return (
+    <SettingRows
+      label={t("Firm")}
+      href={href}
+      items={[
+        part("firm", t("Name and address"), [firm.legal_name, firm.street, [firm.postcode, firm.city].filter(Boolean).join(" ")], <IconBuilding size={16} aria-hidden="true" />),
+        part("tax", t("Tax"), [firm.vat_id || firm.tax_number, firm.small_business ? t("No VAT") : firm.default_tax_rate === undefined ? undefined : `${firm.default_tax_rate} %`, firm.payment_days ? t("{n} days to pay", { n: firm.payment_days }) : undefined], <IconReceiptTax size={16} aria-hidden="true" />),
+        part("bank", t("Bank"), [firm.bank_name, firm.iban ? `… ${firm.iban.slice(-4)}` : undefined], <IconBuildingBank size={16} aria-hidden="true" />),
+        part("accounting", t("Accountant's export"), [firm.datev_consultant, firm.datev_client], <IconFileExport size={16} aria-hidden="true" />),
+      ]}
+    />
   );
 }

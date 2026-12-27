@@ -8,7 +8,7 @@ import { IconChevronDown, IconFileSpreadsheet, IconFileText, IconFileTypePdf } f
 import { tool, type Me } from "../api";
 import { useLoad } from "../load";
 import { Link, navigate } from "../router";
-import { ago, formatNumber, lower, recordPath, typeLabel, typePlural } from "../format";
+import { ago, formatNumber, lower, recordPath, typeLabel, typePlural, typeOf } from "../format";
 import { t } from "../i18n";
 import { listHref } from "../listquery";
 import { Button, Menu } from "../ui";
@@ -103,7 +103,7 @@ export function UploadsPage({ me, onSignedOut }: { me: Me; onSignedOut: () => vo
       at: f.at,
       pdf: true,
       href: f.object ? recordPath(f.object) : f.waits ? "/decisions" : undefined,
-      became: f.object ? typeLabel(f.object.slice(0, f.object.indexOf("/"))) : f.waits ? t("In Decisions") : "",
+      became: f.object ? typeLabel(typeOf(f.object)) : f.waits ? t("In Decisions") : "",
     })),
   ].sort((a, b) => new Date(b.at).getTime() - new Date(a.at).getTime());
   const loaded = Boolean(data.found && gone.data) || Boolean(data.problem ?? gone.problem);
@@ -130,7 +130,7 @@ export function UploadsPage({ me, onSignedOut }: { me: Me; onSignedOut: () => vo
             })}
           </section>
         ) : null}
-        {none ? <p className="uploads-none">{t("Drop spreadsheets or PDFs here.")}</p> : null}
+        {none ? <p className="dropzone uploads-none">{t("Drop spreadsheets or PDFs here.")}</p> : null}
       </div>
       {sheets ? <SheetDrop files={sheets} onClose={() => { setSheets(undefined); reload(); }} /> : null}
     </BuildShell>

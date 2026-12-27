@@ -5,7 +5,7 @@
 import { ago, formatNumber, typePlural } from "./format";
 import { t } from "./i18n";
 
-export type JobKind = "file_read" | "pdf_read" | "file_draft" | "import" | "draft" | "read" | "sync";
+type JobKind = "file_read" | "pdf_read" | "file_draft" | "import" | "draft" | "read" | "sync";
 
 export type Job = {
   id: string;

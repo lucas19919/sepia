@@ -633,20 +633,7 @@ fn start_run(engine: &mut Engine<'_>, actor: &Actor, worker: &Worker, kind: &str
 
 fn start_run_as(engine: &mut Engine<'_>, started_by: &str, worker: &Worker, kind: &str, about: Option<&str>, args: Vec<String>) -> Value {
     sweep(engine);
-    let started = (|| -> Result<Option<i64>, postgres::Error> {
-        let mut txn = engine.client.transaction()?;
-        txn.execute("SELECT pg_advisory_xact_lock(7364925)", &[])?;
-        let busy: bool = txn
-            .query_one("SELECT EXISTS (SELECT 1 FROM sepia.pipeline_runs WHERE finished_at IS NULL AND kind = $1 AND about IS NOT DISTINCT FROM $2)", &[&kind, &about])?
-            .get(0);
-        if busy {
-            return Ok(None);
-        }
-        let id: i64 = txn.query_one("INSERT INTO sepia.pipeline_runs (kind, about, started_by) VALUES ($1, $2, $3) RETURNING id", &[&kind, &about, &started_by])?.get(0);
-        txn.commit()?;
-        Ok(Some(id))
-    })();
-    let id = match started {
+    let id = match open_run(&mut engine.client, started_by, kind, about) {
         Ok(Some(id)) => id,
         Ok(None) => return refused("busy", "That's already running. Wait for it to finish."),
         Err(_) => return refused("failed", "It couldn't be started."),
@@ -654,15 +641,62 @@ fn start_run_as(engine: &mut Engine<'_>, started_by: &str, worker: &Worker, kind
     // The frame of whoever may see it shows it working, and shows it ended.
     engine.notice("work", None);
     let worker = worker.clone();
+    // Reading a change's sources and drafting it both write it whole, so one goes at a time.
+    let change = about.filter(|_| matches!(kind, "profile" | "draft")).map(str::to_string);
+    let by = started_by.to_string();
     std::thread::spawn(move || {
-        let outcome = worker.run_kept_as(&args, Some(id));
-        let ok = outcome["ok"] == true;
-        if let Ok(mut client) = Client::connect(&worker.store, NoTls) {
-            let _ = client.execute("UPDATE sepia.pipeline_runs SET finished_at = now(), ok = $2, result = $3 WHERE id = $1", &[&id, &ok, &outcome]);
-            let _ = sepia_schema::events::notify(&mut client, "work", None);
+        let held = change.as_deref().and_then(|name| hold(&worker, name));
+        run_open(&worker, id, &args);
+        drop(held);
+        // What joined the change meanwhile is taken in now.
+        if let Some(name) = change {
+            work_through(&worker, &by, &name, None);
         }
     });
     json!({ "run": id, "kind": kind, "started": true })
+}
+
+/// Puts a run on the record as started, unless one of its kind is going for the same thing.
+fn open_run(client: &mut Client, started_by: &str, kind: &str, about: Option<&str>) -> Result<Option<i64>, postgres::Error> {
+    let mut txn = client.transaction()?;
+    txn.execute("SELECT pg_advisory_xact_lock(7364925)", &[])?;
+    let busy: bool = txn
+        .query_one("SELECT EXISTS (SELECT 1 FROM sepia.pipeline_runs WHERE finished_at IS NULL AND kind = $1 AND about IS NOT DISTINCT FROM $2)", &[&kind, &about])?
+        .get(0);
+    if busy {
+        return Ok(None);
+    }
+    let id: i64 = txn.query_one("INSERT INTO sepia.pipeline_runs (kind, about, started_by) VALUES ($1, $2, $3) RETURNING id", &[&kind, &about, &started_by])?.get(0);
+    txn.commit()?;
+    Ok(Some(id))
+}
+
+/// Runs what's on the record as started, and keeps how it went.
+fn run_open(worker: &Worker, id: i64, args: &[String]) -> bool {
+    end_run(worker, id, &worker.run_kept_as(args, Some(id)))
+}
+
+fn end_run(worker: &Worker, id: i64, outcome: &Value) -> bool {
+    let ok = outcome["ok"] == true;
+    if let Ok(mut client) = Client::connect(&worker.store, NoTls) {
+        let kind = client.query_opt("UPDATE sepia.pipeline_runs SET finished_at = now(), ok = $2, result = $3 WHERE id = $1 RETURNING kind", &[&id, &ok, outcome]).ok().flatten();
+        let _ = sepia_schema::events::notify(&mut client, "work", None);
+        // A sync that moved to another model has every open screen read what there is again, or a type that's just come
+        // in would only show at the next visit.
+        let synced = ok && kind.is_some_and(|k| k.get::<_, String>(0) == "sync");
+        let mut moved = || client.query_one("SELECT count(*) < 2 OR count(DISTINCT version) > 1 FROM (SELECT version FROM sepia.syncs ORDER BY id DESC LIMIT 2) s", &[]).is_ok_and(|r| r.get(0));
+        if synced && moved() {
+            let _ = sepia_schema::events::notify(&mut client, "apps", None);
+        }
+    }
+    ok
+}
+
+/// Waits until nothing else is reading or drafting a change, and holds it until what this gives is dropped.
+fn hold(worker: &Worker, change: &str) -> Option<Client> {
+    let mut client = Client::connect(&worker.store, NoTls).ok()?;
+    client.execute("SELECT pg_advisory_lock(7364928, hashtext($1))", &[&change]).ok()?;
+    Some(client)
 }
 
 /// Syncs the live model's folder. A new version there goes live once this loads it.
@@ -726,6 +760,12 @@ fn adopt_sources(engine: &mut Engine<'_>, name: &str, given: &[crate::sources::G
             return Err(refused("failed", "The source's profile couldn't be kept with its change."));
         }
     }
+    keep_schedules(engine, given);
+    Ok(())
+}
+
+/// Gives each source the schedule it was connected with.
+fn keep_schedules(engine: &mut Engine<'_>, given: &[crate::sources::Given]) {
     let mut own = source_schedules(&mut engine.client);
     let mut changed = false;
     for source in given {
@@ -740,7 +780,6 @@ fn adopt_sources(engine: &mut Engine<'_>, name: &str, given: &[crate::sources::G
             &[&json!(own)],
         );
     }
-    Ok(())
 }
 
 fn refused_with_fix(code: &str, message: impl Into<String>, fix: &str) -> Value {
@@ -803,6 +842,12 @@ fn start_from_live(engine: &mut Engine<'_>, by: Option<&Actor>, worker: &Worker,
         if goal.is_empty() {
             return refused_with_fix("missing_goal", "Say what more the model should do.", "Write the new goal in `grow`, the way the firm would say it.");
         }
+        // One change is open at a time for what people ask, so what's asked meanwhile joins it.
+        if let Some(actor) = by
+            && let Some((open, first)) = open_change(engine, actor)
+        {
+            return join_change(engine, actor, worker, &open, first, goal, &adding);
+        }
         let mut args = vec!["--goal".to_string(), goal.to_string()];
         match source_args(engine, &adding) {
             Ok(more) => args.extend(more),
@@ -849,38 +894,148 @@ fn start_from_live(engine: &mut Engine<'_>, by: Option<&Actor>, worker: &Worker,
 /// The draft never lets a model see values it isn't cleared for: only a person cleared for everything can allow that,
 /// and they do it with Draft again.
 fn start_runs_in_turn(engine: &mut Engine<'_>, by: &str, worker: &Worker, name: &str) -> Value {
-    let profiling = start_run_as(engine, by, worker, "profile", Some(name), onboard("profile", name));
-    let Some(first) = profiling["run"].as_i64() else { return profiling };
+    sweep(engine);
+    // While something runs on it, this waits its turn, and what's running stays what the change says it's doing.
+    let going = engine.client.query_opt("SELECT 1 FROM sepia.pipeline_runs WHERE about = $1 AND finished_at IS NULL", &[&name]);
+    let first = match going {
+        Ok(Some(_)) => None,
+        Ok(None) => match open_run(&mut engine.client, by, "profile", Some(name)) {
+            Ok(first) => first,
+            Err(_) => return refused("failed", "It couldn't be started."),
+        },
+        Err(_) => return refused("failed", "It couldn't be started."),
+    };
+    engine.notice("work", None);
     let (worker, by, name) = (worker.clone(), by.to_string(), name.to_string());
-    std::thread::spawn(move || {
-        let Ok(mut client) = Client::connect(&worker.store, NoTls) else { return };
-        // The profile runs in its own thread, so this waits for it, as long as any run may take.
-        for _ in 0..(LONGEST_RUN_HOURS * 3600) {
-            let row = client.query_opt("SELECT ok FROM sepia.pipeline_runs WHERE id = $1 AND finished_at IS NOT NULL", &[&first]);
-            match row {
-                Ok(Some(row)) => {
-                    if row.get::<_, Option<bool>>(0) != Some(true) {
-                        return;
-                    }
-                    break;
-                }
-                Ok(None) => std::thread::sleep(std::time::Duration::from_secs(1)),
-                Err(_) => return,
-            }
-        }
-        let set = client.query_opt("SELECT 1 FROM sepia.ai_jobs WHERE job = 'modelling'", &[]).ok().flatten().is_some();
-        if !set {
+    std::thread::spawn(move || work_through(&worker, &by, &name, first));
+    match first {
+        Some(id) => json!({ "run": id, "kind": "profile", "started": true }),
+        None => json!({ "started": false, "waits": true }),
+    }
+}
+
+/// Takes in what joined a change, reads its sources and drafts it, and again while more has joined. `first` is the
+/// profile already on the record as started. Without it, this only does something when something is waiting.
+fn work_through(worker: &Worker, by: &str, name: &str, mut first: Option<i64>) {
+    let Some(mut client) = hold(worker, name) else { return };
+    loop {
+        let waiting: bool = client
+            .query_one("SELECT EXISTS (SELECT 1 FROM sepia.onboardings WHERE name = $1 AND state NOT IN ('published', 'abandoned') AND joined @> '[{\"state\": \"waiting\"}]')", &[&name])
+            .map(|r| r.get(0))
+            .unwrap_or(false);
+        if !waiting && first.is_none() {
             return;
         }
-        let Ok(row) = client.query_one("INSERT INTO sepia.pipeline_runs (kind, about, started_by) VALUES ('draft', $1, $2) RETURNING id", &[&name, &by]) else { return };
-        let id: i64 = row.get(0);
+        let run = match first.take() {
+            Some(run) => run,
+            None => match open_run(&mut client, by, "profile", Some(name)) {
+                Ok(Some(run)) => run,
+                _ => return,
+            },
+        };
         let _ = sepia_schema::events::notify(&mut client, "work", None);
-        let outcome = worker.run_kept_as(&onboard("draft", &name), Some(id));
-        let ok = outcome["ok"] == true;
-        let _ = client.execute("UPDATE sepia.pipeline_runs SET finished_at = now(), ok = $2, result = $3 WHERE id = $1", &[&id, &ok, &outcome]);
+        if waiting {
+            let mut args = onboard("take-in", name);
+            args.extend(["--from".to_string(), worker.model_dir.display().to_string()]);
+            let taken = worker.run(&args);
+            if taken["ok"] != true {
+                end_run(worker, run, &taken);
+                return;
+            }
+        }
+        if !run_open(worker, run, &onboard("profile", name)) {
+            return;
+        }
+        if client.query_opt("SELECT 1 FROM sepia.ai_jobs WHERE job = 'modelling'", &[]).ok().flatten().is_none() {
+            continue;
+        }
+        let Ok(Some(run)) = open_run(&mut client, by, "draft", Some(name)) else { return };
         let _ = sepia_schema::events::notify(&mut client, "work", None);
+        if !run_open(worker, run, &onboard("draft", name)) {
+            return;
+        }
+    }
+}
+
+/// The change that's open for what people ask of the model, which more can join: one that grows the live model, or the
+/// first model before anything is live. One the person may read no part of isn't said to be there, so theirs starts on
+/// its own, and so does one written from gaps, whose words keep a level of their own.
+fn open_change(engine: &mut Engine<'_>, actor: &Actor) -> Option<(String, bool)> {
+    let rows = engine
+        .client
+        .query(
+            "SELECT o.name, o.seed IS NULL FROM sepia.onboardings o
+             WHERE o.state NOT IN ('published', 'abandoned') AND (o.seed->>'kind' = 'grow' OR (o.seed IS NULL AND o.name ~ '^first_[0-9]+$'))
+               AND o.seed->>'wanted_level' IS NULL AND NOT EXISTS (SELECT 1 FROM sepia.gaps g WHERE g.change = o.name)
+             ORDER BY o.changed_at DESC",
+            &[],
+        )
+        .ok()?;
+    rows.iter().map(|r| (r.get::<_, String>(0), r.get::<_, bool>(1))).find(|(name, _)| {
+        let Ok(parts) = engine.change_parts(name) else { return false };
+        let changed: Vec<_> = parts.iter().filter(|p| p.is_a_change()).collect();
+        changed.is_empty() || changed.iter().any(|p| actor.clearance.covers(&p.need))
+    })
+}
+
+/// Adds what a person asks for to the change that's open. It's kept beside the change, at the person's clearance, and
+/// taken in as soon as nothing else is working on it.
+fn join_change(engine: &mut Engine<'_>, actor: &Actor, worker: &Worker, name: &str, first: bool, goal: &str, adding: &[crate::sources::Given]) -> Value {
+    if let Err(no) = source_args(engine, adding) {
+        return no;
+    }
+    if let Some(declared) = adding.iter().find(|g| first && g.profile.is_some()) {
+        return no_profile_yet(&declared.name);
+    }
+    let read: Vec<String> = engine
+        .client
+        .query(
+            "SELECT s->>'name' FROM sepia.onboardings, jsonb_array_elements(sources) s WHERE name = $1
+             UNION SELECT s->>'name' FROM sepia.onboardings, jsonb_array_elements(joined) j, jsonb_array_elements(j->'sources') s WHERE name = $1",
+            &[&name],
+        )
+        .map(|rows| rows.iter().filter_map(|r| r.get(0)).collect())
+        .unwrap_or_default();
+    let live = |source: &str| engine.compiled.bindings.as_ref().is_some_and(|b| b.sources.contains_key(source));
+    if let Some(taken) = adding.iter().find(|g| read.contains(&g.name) || live(&g.name)) {
+        return refused_with_fix("source_exists", format!("Sepia already reads a source called {}.", taken.name), "Connect it under another name, or sign in to the one that's there again.");
+    }
+    let sources: Vec<Value> = adding
+        .iter()
+        .map(|g| match &g.tables {
+            Some(tables) => json!({ "name": g.name, "connector": g.connector, "tables": tables }),
+            None => json!({ "name": g.name, "connector": g.connector }),
+        })
+        .collect();
+    let profiles: Vec<Value> = adding.iter().filter_map(|g| g.profile.as_ref().map(|p| json!([g.name, p]))).collect();
+    let entry = json!({
+        "goal": goal,
+        "sources": sources,
+        "profiles": profiles,
+        "by": actor.id,
+        "level": actor.clearance.level,
+        "compartments": actor.clearance.compartments,
+        "state": "waiting",
     });
-    profiling
+    let joined = engine.client.execute(
+        "UPDATE sepia.onboardings SET joined = joined || jsonb_build_array($2::jsonb || jsonb_build_object('at', now()::text)), changed_at = now() WHERE name = $1 AND state NOT IN ('published', 'abandoned')",
+        &[&name, &entry],
+    );
+    if !matches!(joined, Ok(1)) {
+        return refused("failed", "It couldn't be added to the change that's open. Try again.");
+    }
+    keep_schedules(engine, adding);
+    let mut out = json!({ "name": name, "joined": true });
+    out["profile"] = start_runs_in_turn(engine, &actor.id, worker, name);
+    out
+}
+
+fn no_profile_yet(source: &str) -> Value {
+    refused_with_fix(
+        "needs_a_live_model",
+        format!("{source} reads what it can do from a profile, which a model from nothing can't take yet."),
+        "Start the model from another source, then add this one to the live model.",
+    )
 }
 
 /// Starts a rollback of the live version to the one before it, as a change. If nothing in it lets anyone see more than
@@ -912,7 +1067,11 @@ fn start_rollback(engine: &mut Engine<'_>, actor: &Actor, worker: &Worker, body:
     if started["widens"] == 0 && !breaks_above {
         let mut publish = onboard("publish", &name);
         publish.extend(["--by".to_string(), actor.id.clone(), "--out".to_string(), worker.model_dir.display().to_string()]);
-        started["published"] = answer(worker.run(&publish), "onboard");
+        let mut published = answer(worker.run(&publish), "onboard");
+        if published.get("error").is_none() {
+            read_now(engine, actor, worker, &mut published, false);
+        }
+        started["published"] = published;
     }
     started
 }
@@ -1088,11 +1247,51 @@ fn approve_and_publish(engine: &mut Engine<'_>, actor: &Actor, worker: &Worker, 
     }
     let mut publish = onboard("publish", name);
     publish.extend(["--by".to_string(), actor.id.clone(), "--out".to_string(), worker.model_dir.display().to_string()]);
-    let published = answer(worker.run(&publish), "onboard");
+    let mut published = answer(worker.run(&publish), "onboard");
     if published.get("error").is_none() {
         keep_admins_cleared(engine, actor, &worker.model_dir);
+        read_now(engine, actor, worker, &mut published, false);
     }
     Some(published)
+}
+
+/// Reads the sources once a change is published, so what it brings is there without waiting for the next sync's turn.
+/// One that only adds what Sepia keeps itself is in the store already (`applied`), and needs no reading.
+fn read_now(engine: &mut Engine<'_>, actor: &Actor, worker: &Worker, published: &mut Value, reads: bool) {
+    if reads || published["applied"]["sync"].is_null() {
+        let args = vec!["sync".to_string(), worker.model_dir.display().to_string()];
+        let mut started = start_run_as(engine, &actor.id, worker, "sync", None, args.clone());
+        // A sync that's going already may have read the model as it was, so one more follows it.
+        if started["error"] == "busy" {
+            let (worker, by) = (worker.clone(), actor.id.clone());
+            std::thread::spawn(move || sync_next(&worker, &by, &args));
+            started = json!({ "kind": "sync", "started": true });
+        }
+        published["sync"] = started;
+    }
+}
+
+/// Syncs once the sync that's going is over, unless another has started by then: that one reads what's published.
+fn sync_next(worker: &Worker, by: &str, args: &[String]) {
+    let Ok(mut client) = Client::connect(&worker.store, NoTls) else { return };
+    let Ok(now) = client.query_one("SELECT COALESCE(max(id), 0) FROM sepia.pipeline_runs", &[]) else { return };
+    let last: i64 = now.get(0);
+    for _ in 0..LONGEST_RUN_HOURS * 60 * 30 {
+        std::thread::sleep(std::time::Duration::from_secs(2));
+        match client.query_one("SELECT EXISTS (SELECT 1 FROM sepia.pipeline_runs WHERE kind = 'sync' AND id > $1)", &[&last]) {
+            Ok(r) if !r.get::<_, bool>(0) => {}
+            _ => return,
+        }
+        match open_run(&mut client, by, "sync", None) {
+            Ok(Some(id)) => {
+                let _ = sepia_schema::events::notify(&mut client, "work", None);
+                run_open(worker, id, args);
+                return;
+            }
+            Ok(None) => {}
+            Err(_) => return,
+        }
+    }
 }
 
 /// Whether the workspace, or an AI, saved an app of this name in Sepia.
@@ -1656,6 +1855,17 @@ pub fn start_onboarding(engine: &mut Engine<'_>, actor: &Actor, worker: &Worker,
     if !first_model && (body.get("fix").is_some() || body.get("grow").is_some() || body.get("gap").is_some()) {
         return start_from_live(engine, Some(actor), worker, body);
     }
+    if first_model && let Some((open, first)) = open_change(engine, actor) {
+        let adding = match given_sources(engine, body) {
+            Ok(adding) => adding,
+            Err(no) => return no,
+        };
+        let goal = body["grow"].as_str().unwrap_or_default().trim();
+        if goal.is_empty() {
+            return refused("missing_goal", "Say what the firm wants to achieve, so the draft knows what to model.");
+        }
+        return join_change(engine, actor, worker, &open, first, goal, &adding);
+    }
     let named = if first_model { next_name(engine, "first") } else { body["name"].as_str().unwrap_or_default().trim().to_string() };
     let name = named.as_str();
     let goal = body[if first_model { "grow" } else { "goal" }].as_str().unwrap_or_default().trim();
@@ -1698,11 +1908,7 @@ pub fn start_onboarding(engine: &mut Engine<'_>, actor: &Actor, worker: &Worker,
     };
     // A model from nothing has no profiles to start from, so a source read through one joins once a model is live.
     if let Some(declared) = adding.iter().find(|g| g.profile.is_some()) {
-        return refused_with_fix(
-            "needs_a_live_model",
-            format!("{} reads what it can do from a profile, which a model from nothing can't take yet.", declared.name),
-            "Start the model from another source, then add this one to the live model.",
-        );
+        return no_profile_yet(&declared.name);
     }
     let mut args = onboard("start", name);
     args.extend(["--goal".to_string(), goal.to_string()]);
@@ -1810,6 +2016,15 @@ pub fn onboarding_step(engine: &mut Engine<'_>, actor: &Actor, worker: &Worker, 
     let by = || vec!["--by".to_string(), actor.id.clone()];
     match step {
         "profile" => start_run(engine, actor, worker, "profile", Some(name), onboard("profile", name)),
+        // Reads its sources and drafts it again, such as after one couldn't be reached.
+        "again" => start_runs_in_turn(engine, &actor.id, worker, name),
+        "leave_out" => {
+            let going = engine.client.query_opt("SELECT 1 FROM sepia.pipeline_runs WHERE about = $1 AND finished_at IS NULL", &[&name]);
+            if !matches!(going, Ok(None)) {
+                return refused("busy", "Sepia is working on this change. Wait for it to finish.");
+            }
+            answer(worker.run(&onboard("leave-out", name)), "onboard")
+        }
         "draft" => {
             if let Some(endpoint) = body["endpoint"].as_str().filter(|e| !e.is_empty()) {
                 let current = engine.client.query_opt("SELECT endpoint FROM sepia.ai_jobs WHERE job = 'modelling'", &[]).ok().flatten().map(|r| r.get::<_, String>(0));
@@ -1883,9 +2098,16 @@ pub fn onboarding_step(engine: &mut Engine<'_>, actor: &Actor, worker: &Worker, 
             let mut args = onboard("publish", name);
             args.extend(by());
             args.extend(["--out".to_string(), worker.model_dir.display().to_string()]);
-            let published = answer(worker.run(&args), "onboard");
+            let reads: bool = engine
+                .client
+                .query_opt("SELECT COALESCE(seed->>'kind', 'new') IN ('new', 'grow', 'fix') OR COALESCE(jsonb_array_length(seed->'added_sources'), 0) > 0 FROM sepia.onboardings WHERE name = $1", &[&name])
+                .ok()
+                .flatten()
+                .is_some_and(|r| r.get(0));
+            let mut published = answer(worker.run(&args), "onboard");
             if published.get("error").is_none() {
                 keep_admins_cleared(engine, actor, &worker.model_dir);
+                read_now(engine, actor, worker, &mut published, reads);
             }
             published
         }

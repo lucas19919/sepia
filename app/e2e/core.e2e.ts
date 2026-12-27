@@ -13,9 +13,8 @@ async function nothingRaw(page: Page) {
 test("Home briefing, rail spaces by role, Ctrl+K search, and Copilot panel", async ({ page, browser, baseURL }) => {
   await signIn(page);
   await page.goto("/");
-  await expect(page.getByRole("region", { name: "Needs you" })).toBeVisible();
-  await expect(page.getByRole("region", { name: "What changed" })).toBeVisible();
-  await expect(page.getByRole("region", { name: "Records", exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Waiting for you" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Data", exact: true })).toBeVisible();
   await nothingRaw(page);
 
   // Manager sees all four spaces in the rail.
@@ -52,31 +51,26 @@ test("Home briefing, rail spaces by role, Ctrl+K search, and Copilot panel", asy
   }
 });
 
-test("Home's tiles resize, move and come off, and stay as they were left", async ({ page }) => {
+test("Home leads to what waits, and a pinned chart comes off", async ({ page }) => {
   await signIn(page);
+  const type = ((await (await page.request.get("/api/me")).json()).catalog.types as { name: string; builtin?: boolean }[]).find((x) => !x.builtin)!;
+  const pinned = await (await page.request.post("/api/dashboards/pin", {
+    headers: { "X-Sepia": "1" },
+    data: { dashboard: "home", title: "All of one type", kind: "number", source: { tool: "query", args: { type: type.name, limit: 1, fields: [] } } },
+  })).json();
+  expect(pinned.error, JSON.stringify(pinned)).toBeUndefined();
   await page.goto("/");
-  const tiles = page.locator(".hb-tile[data-tile]");
-  await expect(tiles.first()).toHaveAttribute("data-tile", "needs");
-  const change = async (tile: string, what: string) => {
-    const saved = page.waitForResponse((r) => r.url().endsWith("/tools/home_layout") && r.request().postData()?.includes("tiles") === true);
-    await page.locator(`[data-tile="${tile}"]`).hover();
-    await page.locator(`[data-tile="${tile}"] .hb-menu`).click();
-    await page.getByRole("menuitem", { name: what, exact: true }).click();
-    expect((await (await saved).json()).error).toBeUndefined();
-  };
-  await change("needs", "Move later");
-  await change("changed", "Small");
-  await change("records", "Take off Home");
-  await page.reload();
-  await expect(tiles.first()).toHaveAttribute("data-tile", "needs");
-  await expect(page.locator('[data-tile="changed"]')).toHaveAttribute("data-size", "s");
-  await expect(page.locator('[data-tile="records"]')).toHaveCount(0);
-  // Dragged by its head past another, it takes that one's place.
-  await page.locator('[data-tile="changed"] h2').dragTo(page.locator('[data-tile="needs"] .hb-body'));
-  await expect(tiles.first()).toHaveAttribute("data-tile", "changed");
-  await page.getByRole("button", { name: "Tiles" }).click();
-  await page.getByRole("menuitem", { name: "Reset layout" }).click();
-  await expect(tiles.nth(1)).toHaveAttribute("data-tile", "records");
+  await expect(page.locator("[data-loaded]")).toBeVisible();
+  const chart = page.locator(`[data-chart="${pinned.pinned}"]`);
+  await expect(chart).toContainText("All of one type");
+  await chart.hover();
+  await chart.getByRole("button", { name: /off Home/ }).click();
+  await expect(chart).toHaveCount(0);
+
+  const group = page.getByRole("region", { name: "Waiting for you" }).locator("[data-group]").first();
+  const key = await group.getAttribute("data-group");
+  await group.click();
+  await expect(page).toHaveURL(new RegExp(`/decisions/${key}`));
 });
 
 test("German language switch translates the frame and restores cleanly", async ({ page, browser, baseURL }, info) => {
@@ -92,7 +86,7 @@ test("German language switch translates the frame and restores cleanly", async (
   const user = await ctx.newPage();
   try {
     await signIn(user, "e2e_de");
-    await user.goto("/settings");
+    await user.goto("/settings?sheet=language");
     const lang = user.getByRole("radiogroup", { name: /Language|Sprache/i });
     await expect(lang).toBeVisible();
     await lang.getByRole("radio", { name: "Deutsch" }).click();

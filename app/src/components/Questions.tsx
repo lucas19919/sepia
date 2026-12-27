@@ -4,15 +4,13 @@
 
 import { useState } from "react";
 import { tool } from "../api";
-import { describe, useLoad } from "../load";
-import { Link } from "../router";
-import { recordPath, typeLabel } from "../format";
+import { useLoad, useTry } from "../load";
+import { ago } from "../format";
 import { t } from "../i18n";
 import type { FormEvent } from "react";
-import { Button, Field, Section, TextArea, useToast } from "../ui";
-import { Value, Withheld } from "./Value";
-import { words } from "./Answers";
-import { Sentence } from "./DecisionView";
+import { Button, Field, TextArea, useToast } from "../ui";
+import { SheetLink, Value, Withheld } from "./Value";
+import { plainText } from "../values";
 
 export type Question = {
   question: number;
@@ -29,65 +27,29 @@ export type Question = {
   asked_in?: string | null;
 };
 
-export function QuestionsForYou({ onAnswered }: { onAnswered?: () => void }) {
-  const listed = useLoad<{ questions: Question[] }>(() => tool("questions", { state: "open" }).catch(() => ({ questions: [] })), []);
-  const questions = listed.data?.questions ?? [];
-  if (!questions.length) return null;
-  return (
-    <Section title={t("Questions for you · {n}", { n: questions.length })}>
-      <div className="rows">
-        {questions.map((q) => (
-          <QuestionRow
-            key={q.question}
-            q={q}
-            onAnswered={() => {
-              listed.reload();
-              onAnswered?.();
-            }}
-          />
-        ))}
-      </div>
-    </Section>
-  );
-}
+/** The questions that wait on the person's answer. */
+export const useQuestions = () => useLoad<{ questions: Question[] }>(() => tool("questions", { state: "open" }).catch(() => ({ questions: [] })), []);
 
-function QuestionRow({ q, onAnswered }: { q: Question; onAnswered: () => void }) {
+/** One question, with the box to answer it. */
+export function QuestionBody({ q, onAnswered }: { q: Question; onAnswered: () => void }) {
   const toast = useToast();
   const [text, setText] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState<string>();
+  const { busy, problem, attempt } = useTry();
   const send = async (event: FormEvent) => {
     event.preventDefault();
     if (!text.trim()) return;
-    setBusy(true);
-    setProblem(undefined);
-    try {
+    await attempt(async () => {
       await tool("answer_question", { question: q.question, text: text.trim() });
       toast({ text: t("Answer sent.") });
       onAnswered();
-    } catch (error) {
-      setProblem(describe(error));
-    } finally {
-      setBusy(false);
-    }
+    });
   };
   return (
-    <form className="row asked" data-question={q.question} onSubmit={send}>
-      <div className="grow">
-        <div className="soft small mb-1">
-          <Sentence
-            text={t("{agent} asks about {record}")}
-            parts={{
-              agent: <span className="strong">{q.agent}</span>,
-              record: (
-                <Link href={recordPath(q.object)}>
-                  {typeLabel(q.object.split("/")[0])} <Value value={q.record ?? q.object} />
-                </Link>
-              ),
-            }}
-          />
-        </div>
-        <p className="answer-text">{typeof q.text === "string" ? words(q.text) : <Withheld />}</p>
+    <form className="detail-inner" data-question={q.question} onSubmit={send}>
+      <h1 className="h1"><SheetLink object={q.object}><Value value={q.record ?? q.object} /></SheetLink></h1>
+      <div className="eyebrow">{t("{name} asks", { name: q.agent })} · {ago(q.asked_at)}</div>
+      <div>
+        <p className="answer-text">{typeof q.text === "string" ? plainText(q.text) : <Withheld />}</p>
         {q.saw_values ? <p className="quiet t-s mb-2">{t("Quotes source data.")}</p> : null}
         {problem ? <p className="problem mb-2" role="alert">{problem}</p> : null}
         <Field label={t("Your answer")} hint={t("The agent reads it.")}>

@@ -1,24 +1,22 @@
-// Build -> Systems: the standard systems Sepia runs beside itself for a firm that has none, as tiles. Mail &
-// Calendar (Stalwart) opens its own page, with the setup and the server's health; Cloud storage (Garage) and Backups
-// (Restic and age) open a sheet. Each tile says how the system is, what it gives and the one thing to do. The kinds
-// come from the provisioners' list (crates/engine/src/managed), so a kind Sepia learns to run shows here on its own;
-// the ones still to come are marked so. Only for whoever may manage sources: everyone else is refused every read here.
+// Build's Systems: what Sepia runs for a firm that has none of its own. The tiles come from the provisioners' list
+// (crates/engine/src/managed), so a new kind shows here on its own.
 
-import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { IconBrain, IconCloud, IconCpu, IconDatabase, IconHistory, IconMail, IconServer, IconX } from "@tabler/icons-react";
-import { backupsApi, mailServer, managed, SignedOut, type CheckStep, type Me } from "../api";
-import { describe, useLoad } from "../load";
+import { useState, type ReactNode } from "react";
+import { IconBrain, IconCloud, IconCpu, IconDatabase, IconHistory, IconMail, IconServer } from "@tabler/icons-react";
+import { backupsApi, mailServer, managed, type CheckStep, type Me } from "../api";
+import { useLoad, useTry } from "../load";
 import { Link, navigate } from "../router";
-import { formatStamp } from "../format";
+import { formatStamp, formatBytes } from "../format";
 import { useApps } from "../apps";
 import { BuildShell, isRestricted, Restricted } from "../components/BuildTabs";
 import { FilingSection } from "../components/Filing";
-import { DockedSheet, DockFull } from "../components/Dock";
 import { Button, Field, TextInput, useToast } from "../ui";
 import { k, t } from "../i18n";
-import { bytes, Steps } from "./Backups";
+import { Steps } from "./Backups";
+import { TitledSheet } from "../components/SideSheet";
 
 const HOME = "/build/systems";
+const close = () => navigate(HOME);
 
 type Resource = { name: string; state: string; capability: string; settings: { gigabytes?: number }; details: Record<string, unknown>; healthy?: boolean; now?: { used?: number; space?: number }; problem?: { message?: string; fix?: string } };
 type Service = { kind: string; name: string; meets: string[]; reachable: boolean; resources: Resource[] };
@@ -171,56 +169,21 @@ function SystemTile({ id, icon, name, gives, state }: { id: string; icon: ReactN
   );
 }
 
-/** A tile's sheet: its title, what it is, and close. Escape closes it. */
-function Sheet({ title, what, icon, children, foot }: { title: string; what?: ReactNode; icon: ReactNode; children: ReactNode; foot?: ReactNode }) {
-  const panel = useRef<HTMLElement>(null);
-  useLayoutEffect(() => {
-    panel.current?.querySelector<HTMLElement>("input, button.primary")?.focus({ preventScroll: true });
-    const key = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !event.defaultPrevented && !document.querySelector("[role=menu], .ui-dialog")) navigate(HOME);
-    };
-    document.addEventListener("keydown", key);
-    return () => document.removeEventListener("keydown", key);
-  }, []);
-  return (
-    <DockedSheet ref={panel} className="sheet connect-sheet x-sheet sys-sheet" aria-label={title} data-system-sheet>
-      <div className="sheet-head">
-        <span className="glyph">{icon}</span>
-        <h2>{title}</h2>
-        <DockFull />
-        <Button variant="ghost" icon={<IconX size={16} />} label={t("Close")} onClick={() => navigate(HOME)} />
-      </div>
-      {what ? <p className="sheet-what">{what}</p> : null}
-      <div className="x-body stack-4">{children}</div>
-      {foot ? <div className="x-foot">{foot}</div> : null}
-    </DockedSheet>
-  );
-}
-
 /** Cloud storage Sepia runs on this server (Garage): turned on with the space it may use, then Drive and Backups can use
  * it. Turned off, its files are kept. */
 function StorageSheet({ loaded, problem: unread, service, onChanged, onSignedOut }: { loaded: boolean; problem?: string; service?: Service; onChanged: () => void; onSignedOut: () => void }) {
   const [gb, setGb] = useState("100");
-  const [busy, setBusy] = useState(false);
   const [steps, setSteps] = useState<CheckStep[]>();
-  const [problem, setProblem] = useState<string>();
+  const { busy, problem, setProblem, attempt } = useTry(onSignedOut);
   const toast = useToast();
   const files = service?.resources.find((r) => r.name === "files");
-  const act = async (step: () => Promise<{ ok?: boolean; message?: string; fix?: string }>, done: string) => {
-    setBusy(true);
-    setProblem(undefined);
-    try {
+  const act = (step: () => Promise<{ ok?: boolean; message?: string; fix?: string }>, done: string) =>
+    attempt(async () => {
       const result = await step();
       if (result.ok) toast({ text: t(done) });
       else setProblem([result.message, result.fix].filter(Boolean).join(" "));
       onChanged();
-    } catch (error) {
-      if (error instanceof SignedOut) onSignedOut();
-      setProblem(describe(error));
-    } finally {
-      setBusy(false);
-    }
-  };
+    });
   const turnOn = async () => {
     setSteps([]);
     await act(() => managed.turnOn("garage", { name: "files", capability: "blob_store", settings: { gigabytes: Number(gb) } }), "Running.");
@@ -232,14 +195,14 @@ function StorageSheet({ loaded, problem: unread, service, onChanged, onSignedOut
 
   if (!loaded) {
     return (
-      <Sheet title={t("Cloud storage")} icon={icon}>
+      <TitledSheet onClose={close} title={t("Cloud storage")} icon={icon}>
         {unread ? <p className="problem" role="alert">{unread}</p> : <p className="soft small">{t("Checking…")}</p>}
-      </Sheet>
+      </TitledSheet>
     );
   }
   if (running) {
     return (
-      <Sheet
+      <TitledSheet onClose={close}
         title={t("Cloud storage")}
         icon={icon}
         foot={
@@ -253,7 +216,7 @@ function StorageSheet({ loaded, problem: unread, service, onChanged, onSignedOut
         <div className={`signal${files?.healthy === false ? "" : " info"}`} data-storage-running>{files?.healthy === false ? t("Not answering") : t("Running")}</div>
         <dl className="pairs">
           <dt>{t("Used")}</dt>
-          <dd>{t("{used} of {space}", { used: bytes(files?.now?.used ?? 0), space: bytes(files?.now?.space ?? (files?.settings.gigabytes ?? 100) * 1e9) })}</dd>
+          <dd>{t("{used} of {space}", { used: formatBytes(files?.now?.used ?? 0), space: formatBytes(files?.now?.space ?? (files?.settings.gigabytes ?? 100) * 1e9) })}</dd>
           <dt>{t("Gives")}</dt>
           <dd>{t("File storage")}</dd>
         </dl>
@@ -262,11 +225,11 @@ function StorageSheet({ loaded, problem: unread, service, onChanged, onSignedOut
           <Link className="btn" href="/apps/backups">{t("Add to Backups")}</Link>
         </div>
         {problem ? <p className="problem" role="alert" data-said>{problem}</p> : null}
-      </Sheet>
+      </TitledSheet>
     );
   }
   return (
-    <Sheet
+    <TitledSheet onClose={close}
       title={t("Cloud storage")}
       icon={icon}
       foot={
@@ -281,7 +244,7 @@ function StorageSheet({ loaded, problem: unread, service, onChanged, onSignedOut
       {files?.state === "suspended" ? <p className="meta">{t("Off. Its files are kept.")}</p> : null}
       <Steps steps={steps} labels={["Starting", "Sealing Sepia's account", "Checking"]} running={busy} />
       {problem ? <p className="problem" role="alert" data-said>{problem}</p> : null}
-    </Sheet>
+    </TitledSheet>
   );
 }
 
@@ -295,7 +258,7 @@ function BackupsSheet({ data, problem }: { data?: BackupsState; problem?: string
   const icon = <IconHistory size={16} aria-hidden="true" />;
   const open = (sheet?: string) => (installed ? `/apps/backups${sheet ? `?sheet=${sheet}` : ""}` : "/build/apps/backups");
   return (
-    <Sheet
+    <TitledSheet onClose={close}
       title={t("Backups")}
       icon={icon}
       foot={
@@ -311,7 +274,7 @@ function BackupsSheet({ data, problem }: { data?: BackupsState; problem?: string
       {data ? (
         <dl className="pairs" data-backups-health>
           <dt>{t("Last backup")}</dt>
-          <dd>{last ? (last.state === "failed" ? <span className="bad">{t("Failed")}</span> : `${formatStamp(last.started_at)} · ${bytes(last.size)}`) : t("None yet")}</dd>
+          <dd>{last ? (last.state === "failed" ? <span className="bad">{t("Failed")}</span> : `${formatStamp(last.started_at)} · ${formatBytes(last.size)}`) : t("None yet")}</dd>
           <dt>{t("Last restore check")}</dt>
           <dd>{data.last_check ? <span className={data.last_check.ok ? "ok" : "bad"}>{formatStamp(data.last_check.at)}</span> : t("None yet")}</dd>
           <dt>{t("Destinations")}</dt>
@@ -337,6 +300,6 @@ function BackupsSheet({ data, problem }: { data?: BackupsState; problem?: string
           {!data.recipient ? <Link className="btn" href={open("key")} data-backups-key>{t("Set up backups")}</Link> : null}
         </div>
       ) : null}
-    </Sheet>
+    </TitledSheet>
   );
 }

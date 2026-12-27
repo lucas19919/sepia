@@ -1,16 +1,11 @@
-// Watch, the fourth move: "tell me when this changes or crosses a line", on a record, a set or a number. It drafts a
-// rule, which Sepia writes from what's picked here, with no model, and which goes to whoever looks after the model as a
-// change to review. It does nothing until it's published, and its signals then come to whoever watched.
-//
-// What's sent is only what picks the thing out: a record's address, a list's conditions or the records picked, or an
-// analysis's measure, breakdown and conditions. Sepia reads each again at the person's clearance before it writes the
-// rule, so a watch never names anything they can't read.
+// Watch drafts a rule from what's picked here, with no model, as a change to review: it does nothing until published.
+// Only what picks the thing out is sent, and Sepia reads it again at the person's clearance.
 
 import { useState, type FormEvent } from "react";
 import { manager, type Me, type QueryArgs } from "../api";
-import { label, typeLabel, typePlural } from "../format";
+import { label, typeLabel, typePlural, idOf, typeOf } from "../format";
 import { t } from "../i18n";
-import { describe } from "../load";
+import { useTry } from "../load";
 import { Button, Checkbox, Dialog, Field, Segmented, Select, TextInput } from "../ui";
 
 /** What can be watched: a record, a set of one type, or a number of an analysis. */
@@ -37,8 +32,6 @@ export type Watched =
 
 type Line = "changes" | "above" | "below";
 
-const idOf = (object: string) => object.slice(object.indexOf("/") + 1);
-
 /** The values of a type a record can be watched by: those that hold one value, as the person may read them. */
 function watchable(me: Me, type: string) {
   const t = me.catalog.types.find((x) => x.name === type);
@@ -54,7 +47,7 @@ function parsed(text: string): number | undefined {
 }
 
 export function WatchDialog({ me, watched, onClose }: { me: Me; watched: Watched; onClose: () => void }) {
-  const type = watched.kind === "record" ? watched.object.slice(0, watched.object.indexOf("/")) : watched.kind === "set" ? watched.type : watched.measure.split(".")[0];
+  const type = watched.kind === "record" ? typeOf(watched.object) : watched.kind === "set" ? watched.type : watched.measure.split(".")[0];
   const values = watched.kind === "record" ? watchable(me, type) : [];
   // A number over a set is over its conditions, so records picked one by one are watched each on their own.
   const metrics = watched.kind === "set" && watched.objects?.length ? [] : (me.catalog.types.find((t) => t.name === type)?.members ?? []).filter((m) => m.kind === "metric" && numeric(m.returns));
@@ -65,8 +58,7 @@ export function WatchDialog({ me, watched, onClose }: { me: Me; watched: Watched
   // A set is watched record by record, or by a number over it.
   const [over, setOver] = useState<"each" | string>("each");
   const [recent, setRecent] = useState(watched.kind === "number" && !!watched.datedBy && !!watched.days);
-  const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState<string>();
+  const { busy, problem, attempt } = useTry();
   const [drafted, setDrafted] = useState<string>();
 
   const picked = values.find((v) => v.name === value);
@@ -99,16 +91,10 @@ export function WatchDialog({ me, watched, onClose }: { me: Me; watched: Watched
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    setBusy(true);
-    setProblem(undefined);
-    try {
+    await attempt(async () => {
       const started = await manager.watch(body());
       setDrafted(started.watch?.said ?? t("Drafted."));
-    } catch (error) {
-      setProblem(describe(error));
-    } finally {
-      setBusy(false);
-    }
+    });
   };
 
   const what =

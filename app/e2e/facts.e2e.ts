@@ -1,9 +1,5 @@
-// What a document says about a record, against what the record holds, through the real worker reading it.
-// On unseen, a contract gives other payment terms than billing. Nothing in the model sets those, so Decisions says where
-// to change them, the record says what the contract says, and a clerk below the contract sees none of it.
-// On AdventureWorks, a supplier's letter gives a date for a line that has none, and a later one gives another: each is put
-// on the line through the model's own action, and the value keeps where it was read.
-// With E2E_SHOTS set to a folder, it keeps a screenshot of each view there, for the PR.
+// What a document says against what the record holds, through the real worker. On unseen nothing in the model can set the
+// terms, so Decisions says where to change them; on AdventureWorks the date goes in through the model's own action.
 
 import { expect, test, type Page } from "@playwright/test";
 import { makeClerk, me, recordPath, signIn } from "./helpers";

@@ -3,16 +3,17 @@
 // the store through the manager. Nothing here knows any app: each one's name, icon, tabs, columns and buttons come
 // from its app.yaml, as the install checked it against the model.
 
-import { useEffect, useState } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import { IconApps, type Icon } from "@tabler/icons-react";
 import { iconNamed } from "./icons";
 import { tool } from "./api";
+import { watchers } from "./store";
 
 /** A column or filter of a table, as the model says it is: its kind, its meaning, an enum's values, a link's type. */
-export type AppColumn = { path: string; kind?: string; meaning?: string; values?: string[] | Record<string, string>; to?: string; many?: boolean };
+type AppColumn = { path: string; kind?: string; meaning?: string; values?: string[] | Record<string, string>; to?: string; many?: boolean };
 
 /** A button an entry shows: one that makes a record, above its table, or one on each record. */
-export type AppAction = { name: string; meaning: string; makes_a_record: boolean };
+type AppAction = { name: string; meaning: string; makes_a_record: boolean };
 
 /** A field a table changes in place: the column, with the action that sets it, the parameter that takes the
  * value, the values it offers, and whether it opens its form because it asks for more or has to be approved. */
@@ -71,7 +72,7 @@ export type InstalledApp = {
 };
 
 /** One of the model's types a pack's type could join, best first. */
-export type CouldJoin = { type: string; meaning?: string | null; owned_by_sepia?: boolean };
+type CouldJoin = { type: string; meaning?: string | null; owned_by_sepia?: boolean };
 
 /** A pack in the store, as Build's Apps reads it. */
 export type StoreApp = {
@@ -119,14 +120,14 @@ export function appHref(app: string, entry?: string): string {
 // something says they may have changed, such as a change being published.
 let known: InstalledApp[] | undefined;
 let reading: Promise<InstalledApp[]> | undefined;
-const listeners = new Set<() => void>();
+const { tell, subscribe, any } = watchers();
 
 function readApps(): Promise<InstalledApp[]> {
   reading ??= (tool("apps", {}) as Promise<{ apps?: InstalledApp[] }>).then(
     (r) => {
       known = r.apps ?? [];
       reading = undefined;
-      listeners.forEach((l) => l());
+      tell();
       return known;
     },
     (error) => {
@@ -146,25 +147,19 @@ export function appsChanged() {
 export function forgetApps() {
   known = undefined;
   // Whatever shows them reads them again, as the person now signed in.
-  if (listeners.size) window.setTimeout(appsChanged, 0);
+  if (any()) window.setTimeout(appsChanged, 0);
 }
 
 /** The apps installed, as this person may see them, or nothing until they're read. */
 export function useApps(): InstalledApp[] | undefined {
-  const [, setRound] = useState(0);
   useEffect(() => {
-    const listener = () => setRound((r) => r + 1);
-    listeners.add(listener);
     if (known === undefined) readApps().catch(() => undefined);
-    return () => {
-      listeners.delete(listener);
-    };
   }, []);
-  return known;
+  return useSyncExternalStore(subscribe, () => known);
 }
 
 /** The app and its entry a type is shown in, if an installed app has a table of it. */
-export function entryOf(apps: InstalledApp[] | undefined, type: string): { app: InstalledApp; entry: AppEntry } | undefined {
+function entryOf(apps: InstalledApp[] | undefined, type: string): { app: InstalledApp; entry: AppEntry } | undefined {
   for (const app of apps ?? []) {
     const entry = app.entries.find((e) => e.view === "table" && e.type === type);
     if (entry) return { app, entry };

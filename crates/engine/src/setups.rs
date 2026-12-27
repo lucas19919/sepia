@@ -107,7 +107,7 @@ const fn sign_in(id: &'static str) -> Setup {
 }
 
 /// Every setup, chats first, in the order their tiles are.
-const SETUPS: [Setup; 17] = [
+const SETUPS: [Setup; 25] = [
     chat("slack", &[("bot_token", SLACK_BOT), ("app_token", SLACK_APP)], &[SLACK_BOT, SLACK_APP, SLACK_SIGNING], |e, _, body| check_slack(e, &body["fields"]), |e, a, _, body| on_slack(e, a, body), |e| slack::set_config(e, &Value::Null).map(drop), slack_state),
     chat("teams", &[("app_id", TEAMS_APP), ("client_secret", TEAMS_SECRET)], &[TEAMS_APP, TEAMS_TENANT, TEAMS_SECRET], check_teams_step, |e, a, _, body| on_teams(e, a, body), |e| teams::set_config(e, &Value::Null).map(drop), teams_state),
     chat("discord", &[("bot_token", DISCORD_BOT)], &[DISCORD_BOT, DISCORD_PUBLIC], |e, _, body| check_discord(e, &body["fields"]), |e, a, _, body| on_discord(e, a, body), |e| discord::set_config(e, &Value::Null).map(drop), discord_state),
@@ -127,6 +127,14 @@ const SETUPS: [Setup; 17] = [
     model("azure"),
     model("gemini"),
     model("mistral"),
+    model("fireworks"),
+    model("together"),
+    model("groq"),
+    model("cerebras"),
+    model("openrouter"),
+    model("deepinfra"),
+    model("nebius"),
+    model("huggingface"),
     model("ollama"),
     model("other"),
     sign_in("entra"),
@@ -158,6 +166,9 @@ fn ids(kind: Kind) -> impl Iterator<Item = &'static str> {
 const LONGEST_FIELD: usize = 4000;
 /// How many channels or people Sepia lists from a chat at most.
 const MOST_LISTED: usize = 200;
+
+/// The most models a provider's list is read to. One that passes requests on lists hundreds.
+const MOST_MODELS: usize = 1000;
 
 fn no(code: &str, message: impl Into<String>, fix: impl Into<String>) -> Value {
     json!({ "error": code, "message": message.into(), "fix": fix.into() })
@@ -1164,11 +1175,25 @@ fn provider(id: &str) -> Option<Provider> {
         "openai" => p("OpenAI", "https://api.openai.com/v1", &["api.openai.com"], "external", "OpenAI, United States"),
         "gemini" => p("Google Gemini", "https://generativelanguage.googleapis.com/v1beta/openai", &["generativelanguage.googleapis.com"], "external", "Google, United States"),
         "mistral" => p("Mistral", "https://api.mistral.ai/v1", &["api.mistral.ai"], "external", "Mistral, France"),
+        "fireworks" => p("Fireworks AI", "https://api.fireworks.ai/inference/v1", &["api.fireworks.ai"], "external", "Fireworks AI, United States"),
+        "together" => p("Together AI", "https://api.together.ai/v1", &["api.together.ai", "us-api.together.ai", "api.together.xyz"], "external", "Together AI, United States"),
+        "groq" => p("Groq", "https://api.groq.com/openai/v1", &["api.groq.com"], "external", "Groq, United States"),
+        "cerebras" => p("Cerebras", "https://api.cerebras.ai/v1", &["api.cerebras.ai"], "external", "Cerebras, United States"),
+        "openrouter" => p("OpenRouter", "https://openrouter.ai/api/v1", &["openrouter.ai"], "external", "OpenRouter, which passes it on to whoever runs the model"),
+        "deepinfra" => p("DeepInfra", "https://api.deepinfra.com/v1/openai", &["api.deepinfra.com"], "external", "DeepInfra, United States"),
+        "nebius" => p("Nebius", "https://api.tokenfactory.nebius.com/v1", &["api.tokenfactory.nebius.com"], "external", "Nebius, Netherlands"),
+        "huggingface" => p("Hugging Face", "https://router.huggingface.co/v1", &["router.huggingface.co"], "external", "Hugging Face, which passes it on to whoever runs the model"),
         "azure" => p("Azure OpenAI", "", &[], "external", "Your Azure tenant"),
         "ollama" => p("Ollama", "http://localhost:11434/v1", &[], "inside", "This machine"),
         "other" => p("Any other API", "", &[], "external", "Where its address points"),
         _ => None,
     }
+}
+
+/// Whether a provider shows its list of models to anybody, so a list that came back doesn't mean the key works. One of
+/// these answers with the model first, before it's added.
+fn lists_to_anyone(id: &str) -> bool {
+    matches!(id, "openrouter" | "huggingface" | "deepinfra")
 }
 
 /// The address a provider's models are called at, from what was given.
@@ -1202,6 +1227,12 @@ fn whose<'i>(id: &'i str, base: &str) -> &'i str {
     }
     let host = hosts::parse(base).map(|a| a.host).unwrap_or_default();
     ids(Kind::Model).find(|i| provider(i).is_some_and(|p| p.hosts.contains(&host.as_str()))).unwrap_or(id)
+}
+
+/// The provider one of the models kept is from, as it was added or by its address.
+pub(crate) fn provider_of(engine: &mut Engine<'_>, name: &str, url: &str) -> String {
+    let given = engine.client.query_opt("SELECT value->>'provider' FROM sepia.settings WHERE key = 'model:' || $1", &[&name]).ok().flatten().and_then(|r| r.get::<_, Option<String>>(0));
+    whose(given.as_deref().unwrap_or("other"), url).to_string()
 }
 
 /// Who a person knows a provider as: its name, OpenCode for its address, or the host of any other API's.
@@ -1267,11 +1298,12 @@ fn bad_job() -> Value {
 /// The models Sepia suggests for each job, by provider (or, for any other API, its host), best first: answers and
 /// agents, drafting, then search. One is only suggested when the provider lists it, so a list that's out of date
 /// suggests nothing rather than a model that isn't there.
-const SUGGESTED: [(&str, [&[&str]; 3]); 6] = [
+const SUGGESTED: [(&str, [&[&str]; 3]); 7] = [
     ("anthropic", [&["claude-sonnet-5-5", "claude-sonnet-4-5", "claude-sonnet-4"], &["claude-opus-5-5", "claude-opus-4-5", "claude-opus-4-1", "claude-sonnet-4-5"], &[]]),
     ("openai", [&["gpt-5.2", "gpt-5.1", "gpt-5", "gpt-4.1"], &["gpt-5.2", "gpt-5.1", "gpt-5", "gpt-4.1"], &["text-embedding-3-small", "text-embedding-3-large"]]),
     ("gemini", [&["gemini-3-pro-preview", "gemini-2.5-pro", "gemini-2.5-flash"], &["gemini-3-pro-preview", "gemini-2.5-pro"], &["gemini-embedding-001", "text-embedding-004"]]),
     ("mistral", [&["mistral-medium-latest", "mistral-large-latest"], &["mistral-large-latest", "mistral-medium-latest"], &["mistral-embed"]]),
+    ("fireworks", [&["accounts/fireworks/models/kimi-k3", "accounts/fireworks/models/glm-5p3-flash"], &["accounts/fireworks/models/kimi-k3", "accounts/fireworks/models/glm-5p3-flash"], &["fireworks/qwen3-embedding-8b", "accounts/fireworks/models/qwen3-embedding-8b"]]),
     ("ollama", [&["qwen3", "gpt-oss", "llama3.3", "mistral-small"], &["qwen3", "gpt-oss", "llama3.3"], &["nomic-embed-text", "mxbai-embed-large", "bge-m3"]]),
     ("opencode.ai", [&["kimi-k2.5", "kimi-k2", "glm-4.7", "claude-sonnet-4-5"], &["glm-4.7", "glm-4.6", "kimi-k2.5", "claude-opus-4-5"], &[]]),
 ];
@@ -1290,13 +1322,15 @@ fn reranks(model: &str) -> bool {
 /// Whether a model turns text into vectors, by its name.
 fn embeds(model: &str) -> bool {
     let m = model.to_lowercase();
-    !reranks(&m) && (m.contains("embed") || m.starts_with("bge-") || m.starts_with("all-minilm"))
+    // Some list a model under who made it, as in `baai/bge-m3`.
+    let own = m.rsplit('/').next().unwrap_or(&m);
+    !reranks(&m) && (m.contains("embed") || ["bge-", "all-minilm", "gte-", "e5-"].iter().any(|w| own.starts_with(w)) || own.contains("-e5-"))
 }
 
 /// Whether a model can't hold a conversation, by its name: speech, images, moderation, vectors, or reranking.
 fn cant_chat(model: &str) -> bool {
     let m = model.to_lowercase();
-    embeds(&m) || reranks(&m) || ["tts", "whisper", "dall-e", "moderation", "transcribe", "realtime", "audio", "image", "davinci", "babbage", "sora"].iter().any(|w| m.contains(w))
+    embeds(&m) || reranks(&m) || ["tts", "whisper", "dall-e", "moderation", "transcribe", "realtime", "audio", "image", "davinci", "babbage", "sora", "flux", "stable-diffusion"].iter().any(|w| m.contains(w))
 }
 
 /// The model Sepia suggests for each job from those listed, where it knows one.
@@ -1350,11 +1384,12 @@ fn list_models(id: &str, access: &Access) -> Result<Value, Value> {
         refused["said"] = json!(said());
         return Err(refused);
     }
-    let models: Vec<String> = listed.body["data"].as_array().or(listed.body["models"].as_array()).into_iter().flatten().filter_map(|m| m["id"].as_str().or(m["name"].as_str()).map(str::to_string)).take(MOST_LISTED).collect();
+    // Under `data` or `models`, or as Together gives it, the list by itself.
+    let models: Vec<String> = listed.body["data"].as_array().or(listed.body["models"].as_array()).or(listed.body.as_array()).into_iter().flatten().filter_map(|m| m["id"].as_str().or(m["name"].as_str()).map(str::to_string)).take(MOST_MODELS).collect();
     if models.is_empty() {
         return Err(no("no_models", format!("{who} lists no models for that key."), "Check the key may use models, or that a model is deployed."));
     }
-    let line = if key.is_some() { format!("Key works · {} models", models.len()) } else { format!("Found {} models", models.len()) };
+    let line = if key.is_some() && !lists_to_anyone(whose(id, base)) { format!("Key works · {} models", models.len()) } else { format!("Found {} models", models.len()) };
     let chat: Vec<String> = models.iter().filter(|m| !cant_chat(m)).cloned().collect();
     let vectors: Vec<String> = models.iter().filter(|m| embeds(m)).cloned().collect();
     let rerankers: Vec<String> = models.iter().filter(|m| reranks(m)).cloned().collect();
@@ -1505,9 +1540,9 @@ fn plainly(who: &str, tried: &sepia_gateway::Tried) -> String {
 }
 
 /// An endpoint's name from its model's: lower case, with anything but letters and digits as a dash. Google lists its
-/// models as `models/gemini-…`, which says nothing.
+/// models as `models/gemini-…`, and Fireworks as `accounts/fireworks/models/…`, which says nothing.
 fn endpoint_name(model: &str) -> String {
-    let mut name: String = model.trim_start_matches("models/").to_lowercase().chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '-' }).collect();
+    let mut name: String = model.trim_start_matches("accounts/fireworks/").trim_start_matches("models/").to_lowercase().chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '-' }).collect();
     while name.contains("--") {
         name = name.replace("--", "-");
     }
@@ -1550,10 +1585,10 @@ fn add_model(engine: &mut Engine<'_>, actor: &Actor, id: &str, body: &Value) -> 
     }
     let does = Does::of(&model, &body["choices"]["does"], jobs.as_deref().unwrap_or_default());
     let name = free_name(engine, &endpoint_name(&model), &access.base)?;
-    // One for search is measured, one that reranks has to put the right one of two first, and one no list names has to
-    // answer at all.
+    // One for search is measured, one that reranks has to put the right one of two first, and one no list names, or
+    // whose list doesn't show that the key works, has to answer at all.
     let mut tried_as = candidate(id, &access, &model, &name);
-    if does != Does::Chat || unlisted {
+    if does != Does::Chat || unlisted || lists_to_anyone(whose(id, &access.base)) {
         let tried = try_it(engine, does, &mut tried_as);
         if tried.failed.is_some() {
             let mut refused = no("refused", plainly(&known_as(id, &access.base), &tried), "Check the model's name and what it does, then add it again.");

@@ -26,7 +26,7 @@ export type ActionParam = { name: string; type: string; meaning: string; require
 
 export type TypeAction = { name: string; meaning: string; use_when: string; target: string; eyes: number; params: ActionParam[] };
 
-export type TypeRule = { name: string; meaning: string; severity?: string | null; suggests?: string[] };
+type TypeRule = { name: string; meaning: string; severity?: string | null; suggests?: string[] };
 
 export type TypeInfo = {
   name: string;
@@ -135,7 +135,7 @@ export function steady(value: unknown): string {
 }
 
 /** A request made by `listening`, and its reply. */
-export type Heard = { key: string; reply: Promise<unknown> };
+type Heard = { key: string; reply: Promise<unknown> };
 
 let ears: Heard[] | undefined;
 let fetchingAhead = false;
@@ -143,7 +143,7 @@ let fetchingAhead = false;
 /** Requests started ahead, when a link was pointed at, that the screen it opens can take as its own fresh read. Each
  * is taken once, and only while it runs or for a moment after, so a screen never takes an old answer as new. */
 const AHEAD = new Map<string, { reply: Promise<unknown>; settled?: number }>();
-export const AHEAD_FRESH_MS = 3000;
+const AHEAD_FRESH_MS = 3000;
 
 function takeAhead(key: string): Promise<unknown> | undefined {
   const kept = AHEAD.get(key);
@@ -199,7 +199,7 @@ function send(path: string, body?: unknown): Promise<any> {
   return reply as Promise<any>;
 }
 
-async function request(path: string, body?: unknown): Promise<any> {
+export async function request(path: string, body?: unknown): Promise<any> {
   const response = await fetch(path, {
     method: body === undefined ? "GET" : "POST",
     // Sepia only takes a change from a browser that says it's its own screen.
@@ -269,7 +269,6 @@ export const ai = {
 /** The ontology and pipeline manager. Its data and quarantine are for people cleared for everything in the model, and
  * the steps of a change for whoever has Build, on the parts they may read. */
 export const manager = {
-  ontology: () => send("/api/manager/ontology"),
   pipeline: () => send("/api/manager/pipeline"),
   /** The model's staged transforms between its sources' tables and its types, for whoever has Build: each part's rows,
    * time, checks and drift, never a row's values, and only what fills a type they may read. */
@@ -278,7 +277,6 @@ export const manager = {
   /** How often the live model syncs on its own, in minutes, or `null` for only when asked. With `source`, that source's
    * own schedule, or with `follow`, back to the model's. */
   schedule: (every_minutes: number | null, of?: { source: string; follow?: boolean }) => send("/api/manager/schedule", { every_minutes, ...of }),
-  start: (body: { name: string; goal: string; sources: SourceSettings[] }) => send("/api/manager/onboardings", body),
   /** A draft from the live model: to fix a sync that stopped or a type's rows in quarantine, or to grow it, with any
    * sources it adds. */
   fromLive: (body: { fix: { run: number } | { type: string } } | { grow: string; sources?: SourceSettings[] } | { roll_back: number; reason?: string } | { gap: string; more?: string }) => send("/api/manager/onboardings", body),
@@ -292,7 +290,6 @@ export const manager = {
   /** Starts signing in to a source with its own system, such as Google, and gives the address to send the browser to.
    * `login` holds what the system doesn't settle, such as a folder. With `setup`, it lands on the page that tells setup. */
   signIn: (body: SourceSettings & { login?: Record<string, string>; origin: string; setup?: boolean }): Promise<{ location: string }> => send("/api/manager/sources/sign-in", body),
-  onboarding: (name: string) => send(`/api/manager/onboardings/${encodeURIComponent(name)}`),
   step: (name: string, body: Record<string, unknown>) => send(`/api/manager/onboardings/${encodeURIComponent(name)}`, body),
   /** Watch, the fourth move: drafts a rule from a record, a set or a number, as a change for whoever looks after the
    * model. Anyone who may read what they watch may watch it. */
@@ -322,18 +319,11 @@ export type SourceSettings = { name: string; connector: string; preset?: string;
 export type Source = { tool: string; args: Record<string, unknown> };
 
 export const dashboards = {
-  list: () => send("/api/dashboards"),
-  create: (title: string, about_type?: string) => send("/api/dashboards", { title, about_type }),
-  /** A board, opened on a record when it's about one. */
-  read: (which: string | number, about?: string) => send(`/api/dashboards/${which}${about ? `/about/${encodeURIComponent(about)}` : ""}`),
   /** A board's layout, whose widgets each run on their own with `chart`. */
   layout: (which: string | number, about?: string) => send(`/api/boards/${which}${about ? `/about/${encodeURIComponent(about)}` : ""}`),
   chart: (id: number, about?: string) => send(`/api/charts/${id}${about ? `/about/${encodeURIComponent(about)}` : ""}`),
   pin: (body: { dashboard: string | number; title: string; kind: string; source?: Source; width?: number; about?: string }) => send("/api/dashboards/pin", body),
   arrange: (chart: number, body: Record<string, unknown>) => send(`/api/charts/${chart}`, body),
-  starter: (which: string | number) => send(`/api/dashboards/${which}/starter`, {}),
-  rename: (which: string | number, title: string) => send(`/api/dashboards/${which}/rename`, { title }),
-  remove: (which: string | number) => send(`/api/dashboards/${which}/delete`, {}),
 };
 
 /** A set of records a link is followed from: a type, what picks them, and the link. It can itself come from a link, or
@@ -343,20 +333,16 @@ export type Via = { type: string; filter?: string; flagged?: string; ids?: strin
 /** What a list asks `query` for, apart from paging. */
 export type QueryArgs = { type: string; fields?: string[]; filter?: string; sort?: string; descending?: boolean; via?: Via; flagged?: string; text?: string; ids?: string[] };
 
-export type SavedView = { id: number; title: string; type: string; query: QueryArgs & { ui?: { rows?: import("./listquery").Row[]; cel?: string } } };
+type SavedView = { id: number; title: string; type: string; query: QueryArgs & { ui?: { rows?: import("./listquery").Row[]; cel?: string } } };
 
 /** Lists someone saved, each run again at the clearance of whoever opens it. */
-export const views = {
-  list: (): Promise<{ views: SavedView[] }> => send("/api/views"),
-  save: (title: string, query: QueryArgs) => send("/api/views", { title, query }),
-  remove: (id: number) => send(`/api/views/${id}`, {}),
-};
 
 /** The copilot. A question can take a minute, because it works through tools the way an analyst would. */
 export const copilot = {
   /** `about` is what's on screen, which goes apart from the question: the engine reads it again at what the copilot's
-   * model may receive, and sends the model only that. */
-  ask: (question: string, session?: number, about?: Record<string, unknown>) => send("/api/copilot", { question, session, about }),
+   * model may receive, and sends the model only that. `model` is the one picked, or left out for the copilot's own. */
+  ask: (question: string, session?: number, about?: Record<string, unknown>, model?: string) => send("/api/copilot", { question, session, about, model }),
+  models: () => send("/api/copilot/models"),
   list: () => send("/api/copilot"),
   read: (session: number) => send(`/api/copilot/${session}`),
 };
@@ -409,7 +395,7 @@ export type EvalSummary = {
   ok: boolean;
   finished_at: string;
 };
-export type EvalCase = {
+type EvalCase = {
   type: string;
   question: string;
   expected_uses: string[];
@@ -427,7 +413,7 @@ export const evals = {
   check: (body: { endpoint: string; type?: string; limit?: number; min_pass_rate?: number }): Promise<EvalResult> =>
     send("/api/evals", body),
 };
-export type StudioRunner = {
+type StudioRunner = {
   name: string;
   url: string;
   runs: string;
@@ -437,7 +423,7 @@ export type StudioRunner = {
   created_by: string;
   created_at: string;
 };
-export type StudioDataset = {
+type StudioDataset = {
   id: number;
   name: string;
   job: string;
@@ -452,7 +438,7 @@ export type StudioDataset = {
   sha256: string;
   created_at: string;
 };
-export type StudioJob = {
+type StudioJob = {
   id: number;
   dataset_id: number;
   dataset_name: string;
@@ -525,6 +511,7 @@ export const setup = {
   read: (): Promise<SetupRead> => send("/api/setup"),
   change: (body: Record<string, unknown>) => send("/api/setup", body),
 };
+
 /** An invite's link: whom it's for while it works, and choosing a password with it, which signs them in. */
 export const invite = {
   open: (secret: string): Promise<{ name: string; workspace?: string | null }> => send(`/api/invite/${encodeURIComponent(secret)}`),
@@ -561,10 +548,10 @@ export type ExportView = { by: string; level: string; compartments: string[]; at
 export type SharedDossier = { object: string; type: string; title: unknown; shared_by: string; at: string };
 
 /** Who gets a board's weekly digest. Its owner sees everyone; anyone else only whether they get it. */
-export type BoardDigest = { id: number; person: string; set_by: string; set_at: string; has_address?: boolean };
+type BoardDigest = { id: number; person: string; set_by: string; set_at: string; has_address?: boolean };
 
 /** An embed of a board that still works. Its secret is shown once, when it's made, and never kept. */
-export type BoardEmbed = { id: number; level: string; made_by: string; made_at: string };
+type BoardEmbed = { id: number; level: string; made_by: string; made_at: string };
 
 /** A widget as a board sends it. One made by someone cleared for more than the viewer comes `withheld`, with only its
  * place and size: it isn't run for them, and nothing of its definition is sent. */
@@ -586,7 +573,7 @@ export type Board = {
   /** Who gets its weekly digest: everyone, for its owner, or only the viewer. */
   digests?: BoardDigest[] | null;
 };
-export type BoardShare = { id: number; person?: string | null; team?: string | null; can_edit: boolean };
+type BoardShare = { id: number; person?: string | null; team?: string | null; can_edit: boolean };
 
 export const saved = {
   lists: (args: { counts?: boolean; pinned?: boolean } = {}): Promise<{ lists: KeptList[]; dossiers?: SharedDossier[] }> => tool("lists", args),
@@ -594,15 +581,9 @@ export const saved = {
    * person has shared it with. */
   shareDossier: (object: string, body: { person?: string; team?: string; remove?: number } = {}): Promise<{ shares: { id: number; person?: string | null; team?: string | null }[] }> =>
     tool("share", { object, ...body }),
-  /** Gets a board's weekly digest, for `person` or yourself, or stops one with `remove`. */
-  digest: (board: number, body: { person?: string; remove?: number } = {}): Promise<{ digests: BoardDigest[]; mail_set_up: boolean }> => tool("digest", { board, ...body }),
-  /** Embeds a board for a level, or stops an embed with `stop`. */
-  embed: (board: number, body: { level?: string; stop?: number }): Promise<{ embed?: number; level?: string; path?: string }> => tool("embed", { board, ...body }),
   open: (list: number): Promise<KeptList> => tool("list", { list }),
   keep: (title: string, query: Record<string, unknown>, pin?: boolean): Promise<{ id: number }> => tool("keep", { title, query, pin }),
   share: (body: { list: number; person?: string; team?: string; pin?: boolean; remove?: number }) => tool("share", body),
-  /** Shares a board, which its owner may let them change with `can_edit`, or stops sharing it with `remove`. */
-  shareBoard: (board: number, body: { person?: string; team?: string; can_edit?: boolean; remove?: number }) => tool("share", { board, ...body }),
   pin: (list: number, pinned: boolean) => tool("pin", { list, pinned }),
   forget: (list: number) => tool("forget", { list }),
   export: (what: { list: number } | { query: Record<string, unknown> }): Promise<{ title?: string; type: string; columns: string[]; view: ExportView; total: number; records: { object: string; title: unknown; fields: Record<string, unknown> }[]; more?: boolean }> =>
@@ -663,8 +644,8 @@ export const external = {
 
 /** The person's tokens for their own AI: it acts as them, and every call is audited as theirs. */
 /** The mail server Sepia runs, as Build's Systems and setup show it. Never a key or a password. */
-export type MailRelay = { id: string; name: string; key: "token" | "USER:PASSWORD" };
-export type MailMailbox = { address: string; kind: "personal" | "shared"; owner?: string | null; level: string; readers: string[]; state: string; problem?: string | null; bytes?: number | null };
+type MailRelay = { id: string; name: string; key: "token" | "USER:PASSWORD" };
+type MailMailbox = { address: string; kind: "personal" | "shared"; owner?: string | null; level: string; readers: string[]; state: string; problem?: string | null; bytes?: number | null };
 export type MailStatus = {
   on: boolean;
   state?: string;

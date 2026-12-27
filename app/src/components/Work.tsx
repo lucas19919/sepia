@@ -2,7 +2,7 @@
 // can be done with it, and a dialog to open new work on a record. The words come from the model's rules and from
 // whoever wrote them; nothing here knows a business.
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { IconAlertTriangle, IconCheck, IconClock, IconRobot, IconUser, IconUsers } from "@tabler/icons-react";
 import { tool } from "../api";
 import { describe, useLoad } from "../load";
@@ -43,7 +43,7 @@ export type WorkItem = {
 
 /** What a threshold's signal is about: a measure over a group of records, the value it's at, and its line, with the set
  * of records it was worked out over as a list's filter. */
-export type WorkGroup = { measure: string; by?: string | null; key: unknown; value: unknown; above?: number | null; below?: number | null; unit?: string | null; records?: number; filter: string };
+type WorkGroup = { measure: string; by?: string | null; key: unknown; value: unknown; above?: number | null; below?: number | null; unit?: string | null; records?: number; filter: string };
 
 /** A threshold's number in words: "Days to get paid 80 days, above 55". */
 export function groupFigure(group: WorkGroup): string {
@@ -58,7 +58,7 @@ function itemHref(item: WorkItem): string {
   return recordPath(item.object);
 }
 
-const STATE_WORDS: Record<WorkItem["state"], string> = {
+export const STATE_WORDS: Record<WorkItem["state"], string> = {
   open: k("Open#state"),
   in_progress: k("In progress"),
   waiting: k("Waiting"),
@@ -134,7 +134,7 @@ function EvidenceView({ evidence }: { evidence: unknown }) {
 /** One piece of work in a list. */
 export function WorkRow({ item, onOpen, showRecord = true }: { item: WorkItem; onOpen: () => void; showRecord?: boolean }) {
   return (
-    <button type="button" className="work-row" onClick={onOpen}>
+    <button type="button" className="row" onClick={onOpen}>
       <span className={`severity ${item.severity ?? (item.origin === "rule" ? "low" : "none")}`} aria-hidden="true" />
       <span className="work-row-main">
         <span className="strong">{workTitle(item)}</span>
@@ -147,7 +147,7 @@ export function WorkRow({ item, onOpen, showRecord = true }: { item: WorkItem; o
       </span>
       <Due item={item} />
       <Owner item={item} />
-      <span className={`badge state-${item.state}`}>{t(STATE_WORDS[item.state])}</span>
+      <span className={`tag state-${item.state}`}>{t(STATE_WORDS[item.state])}</span>
     </button>
   );
 }
@@ -173,8 +173,19 @@ function OwnerFields({ kind, owner, onKind, onOwner }: { kind: string; owner: st
   );
 }
 
-/** One piece of work: what it's about, its thread, and what the reader may do with it. */
+/** One piece of work in a dialog, over whatever page lists it. */
 export function WorkPanel({ id, me, onClose, onChanged }: { id: number; me: string; onClose: () => void; onChanged: () => void }) {
+  const [item, setItem] = useState<WorkItem>();
+  return (
+    <Dialog open onOpenChange={(o) => (o ? null : onClose())} title={item ? workTitle(item) : t("Work")} wide>
+      <WorkBody id={id} me={me} onClosed={onClose} onChanged={onChanged} onRead={setItem} />
+    </Dialog>
+  );
+}
+
+/** One piece of work: what it's about, its thread, and what the reader may do with it. `head` goes over it, for a
+ * panel that has no title of its own. */
+export function WorkBody({ id, me, onClosed, onChanged, onRead, head }: { id: number; me: string; onClosed: () => void; onChanged: () => void; onRead?: (item: WorkItem) => void; head?: (item: WorkItem) => ReactNode }) {
   const found = useLoad<WorkItem>(() => tool("work", { id }), [id]);
   const [note, setNote] = useState("");
   const [handing, setHanding] = useState(false);
@@ -199,21 +210,27 @@ export function WorkPanel({ id, me, onClose, onChanged }: { id: number; me: stri
     }
   };
   const item = found.data;
+  useEffect(() => {
+    if (item) onRead?.(item);
+    // Only when the work itself is read again.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [item]);
   const open = item && ["open", "in_progress", "waiting"].includes(item.state);
   const addNote = async (event: FormEvent) => {
     event.preventDefault();
     if (note.trim() && (await act("update_work", { note: note.trim() }, t("Note added.")))) setNote("");
   };
   return (
-    <Dialog open onOpenChange={(o) => (o ? null : onClose())} title={item ? workTitle(item) : t("Work")} wide>
+    <>
       {found.problem ? <p className="problem">{found.problem}</p> : null}
       {!item ? <div className="skeleton" aria-label={t("Loading")} /> : (
         <div className="work-panel">
+          {head?.(item)}
           <div className="work-facts">
             <Link href={itemHref(item)} className="strong">
               {typeLabel(item.object.split("/")[0])} · <Value value={item.record} />
             </Link>
-            <span className={`badge state-${item.state}`}>{t(STATE_WORDS[item.state])}</span>
+            <span className={`tag state-${item.state}`}>{t(STATE_WORDS[item.state])}</span>
             <Owner item={item} />
             <Due item={item} />
           </div>
@@ -257,7 +274,7 @@ export function WorkPanel({ id, me, onClose, onChanged }: { id: number; me: stri
               </div>
               {handing ? (
                 <form
-                  className="ui-form work-subform"
+                  className="ui-form card ui-card-pad mt-3"
                   onSubmit={async (e) => {
                     e.preventDefault();
                     if (await act("hand_over", { owner_kind: kind, owner: owner.trim(), note: handNote.trim() || undefined }, t("Handed to {name}.", { name: owner.trim() }))) {
@@ -275,17 +292,17 @@ export function WorkPanel({ id, me, onClose, onChanged }: { id: number; me: stri
               ) : null}
               {closing ? (
                 <form
-                  className="ui-form work-subform"
+                  className="ui-form card ui-card-pad mt-3"
                   onSubmit={async (e) => {
                     e.preventDefault();
-                    if (await act("close_work", { outcome: outcome.trim() }, t("Resolved."))) onClose();
+                    if (await act("close_work", { outcome: outcome.trim() }, t("Resolved."))) onClosed();
                   }}
                 >
                   <Field label={t("Outcome")}>
                     <TextArea rows={2} value={outcome} onChange={(e) => setOutcome(e.target.value)} autoFocus />
                   </Field>
                   <div className="ui-actions push-end">
-                    <Button onClick={() => act("close_work", { outcome: outcome.trim() || "Dropped.", dropped: true }, t("Dropped.")).then((ok) => ok && onClose())}>{t("Drop")}</Button>
+                    <Button onClick={() => act("close_work", { outcome: outcome.trim() || "Dropped.", dropped: true }, t("Dropped.")).then((ok) => ok && onClosed())}>{t("Drop")}</Button>
                     <Button type="submit" variant="primary" disabled={!outcome.trim()}>{t("Resolve")}</Button>
                   </div>
                 </form>
@@ -295,7 +312,7 @@ export function WorkPanel({ id, me, onClose, onChanged }: { id: number; me: stri
           {problem ? <p className="problem mt-3">{problem}</p> : null}
         </div>
       )}
-    </Dialog>
+    </>
   );
 }
 
@@ -314,7 +331,7 @@ function threadWords(kind: string, text: unknown): string {
 }
 
 /** Opening new work on a record: what needs doing, who has it, and by when. */
-export function OpenWorkDialog({ object, onClose, onOpened }: { object: string; onClose: () => void; onOpened: () => void }) {
+function OpenWorkDialog({ object, onClose, onOpened }: { object: string; onClose: () => void; onOpened: () => void }) {
   const [title, setTitle] = useState("");
   const [mine, setMine] = useState<"me" | "someone">("me");
   const [kind, setKind] = useState<"person" | "team" | "agent">("person");
@@ -372,7 +389,7 @@ export function RecordWork({ object, me }: { object: string; me: string }) {
       </div>
       {found.problem ? <p className="problem small">{found.problem}</p> : null}
       {open.length === 0 && found.data ? <p className="quiet small">{t("No open work.")}</p> : null}
-      {open.length ? <div className="work-list">
+      {open.length ? <div className="card rows">
         {open.map((w) => <WorkRow key={w.id} item={w} showRecord={false} onOpen={() => setOpened(w.id)} />)}
       </div> : null}
       {closed.length ? <p className="quiet t-s mt-2">{closed.length === 1 ? t("1 closed") : t("{n} closed", { n: closed.length })}, {t("last {ago}", { ago: ago(closed[0].closed_at ?? closed[0].created_at) })}</p> : null}

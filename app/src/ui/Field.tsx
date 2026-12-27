@@ -1,7 +1,9 @@
 // A labelled field. The label is always visible; the control inside takes the field's id from here, so a screen
 // reader names it by its label.
 
+import { IconSearch, IconX } from "@tabler/icons-react";
 import { createContext, useContext, useId, type InputHTMLAttributes, type ReactNode, type Ref, type TextareaHTMLAttributes } from "react";
+import { t } from "../i18n";
 
 const FieldId = createContext<{ id: string; described?: string; invalid: boolean } | null>(null);
 
@@ -41,4 +43,25 @@ export function TextInput({ className, id, ref, ...rest }: InputHTMLAttributes<H
 export function TextArea({ className, id, ref, ...rest }: TextareaHTMLAttributes<HTMLTextAreaElement> & { ref?: Ref<HTMLTextAreaElement> }) {
   const field = useField(id);
   return <textarea ref={ref} className={["ui-input", "ui-textarea", className ?? ""].filter(Boolean).join(" ")} {...field} {...rest} />;
+}
+
+/** Where words are typed to find something, the same on every page, with a cross to clear them. */
+export function SearchField({ value, onChange, placeholder, label = placeholder, className, children, ...rest }: Omit<InputHTMLAttributes<HTMLInputElement>, "value" | "onChange" | "placeholder"> & {
+  value: string;
+  onChange: (text: string) => void;
+  placeholder: string;
+  /** What a screen reader calls it, when the placeholder is only "Search". */
+  label?: string;
+  /** What stands at its end, before the cross. */
+  children?: ReactNode;
+  ref?: Ref<HTMLInputElement>;
+}) {
+  return (
+    <label className={["ui-search", className ?? ""].filter(Boolean).join(" ")}>
+      <IconSearch size={16} aria-hidden="true" />
+      <input value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} aria-label={label} autoComplete="off" {...rest} />
+      {children}
+      {value ? <button type="button" aria-label={t("Clear the search")} onClick={() => onChange("")}><IconX size={14} /></button> : null}
+    </label>
+  );
 }

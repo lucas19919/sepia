@@ -28,7 +28,7 @@ const erasure: Record<string, string> = {
   "Search entries": "Sucheinträge",
   "{n}, for the records above": "{n}, für die Datensätze oben",
   "indexed again blank": "leer neu indexiert",
-  "{n} filed in the connected file store — delete them there too.": "{n} im verbundenen Dateispeicher abgelegt — dort ebenfalls löschen.",
+  "{n} filed in the connected file store. Delete them there too.": "{n} im verbundenen Dateispeicher abgelegt. Dort ebenfalls löschen.",
   "finalized {date}": "festgeschrieben {date}",
   "until {date}": "bis {date}",
   "In other systems": "In anderen Systemen",
@@ -47,8 +47,6 @@ const erasure: Record<string, string> = {
   Conversations: "Unterhaltungen",
   "conversation": "Unterhaltung",
   "conversations": "Unterhaltungen",
-  "An erasure certificate is written to the audit log without personal values.":
-    "Eine Löschbescheinigung wird ohne personenbezogene Werte im Audit-Log gespeichert.",
   // The decision.
   Erasure: "Löschung",
   "Erase what was kept by law": "Gesetzlich Aufbewahrtes löschen",
@@ -64,7 +62,6 @@ const erasure: Record<string, string> = {
   "Declined. Nothing was erased.": "Abgelehnt. Nichts wurde gelöscht.",
   "Erased what was kept by law.": "Gesetzlich Aufbewahrtes gelöscht.",
   "Erased in one transaction.": "In einer Transaktion gelöscht.",
-  "retention ended": "Aufbewahrung beendet",
   // The certificate.
   "Erasure certificate": "Löschbescheinigung",
   Blanked: "Geleert",

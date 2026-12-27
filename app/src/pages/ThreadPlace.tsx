@@ -1,15 +1,7 @@
-// An app's `thread` view, for a person who works in it all day: three panes, the mailboxes and queues, the
-// threads, and the open thread. The mailboxes are the `mailboxes` read's, the reader's own and the shared ones they may
-// open; with none, one "All threads" lists the type's records through `query`. The queues are the standard
-// `Threadable` states. A thread is read through `thread` at the reader's clearance: each message's HTML is shown in a
-// sandboxed frame that runs nothing and loads nothing, with its remote images blocked until the reader asks, and its
-// trackers always gone. What the agents proposed from it waits for a person's Approve, and a drafted reply for their
-// Send, which then has a window in which it can be stopped. Beside it, the records it's linked to and theirs.
-//
-// Nothing here knows any app: the entry, the type's properties, actions and links, and the two reads say it all. A
-// thread the reader may not read isn't listed or counted, and a value they may not read is withheld.
+// An app's mail: mailboxes, threads and the open thread. A message's HTML sits in a sandboxed frame that runs and loads
+// nothing, its remote images blocked until asked for, and its trackers always gone.
 
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { IconArrowLeft, IconDots, IconInbox, IconUser, IconUsers } from "@tabler/icons-react";
 import { SignedOut, tool, type Me, type TypeInfo } from "../api";
 import type { AppEntry } from "../apps";
@@ -17,15 +9,15 @@ import { describe, useLoad } from "../load";
 import type { Live } from "../events";
 import { ago, formatStamp, label } from "../format";
 import { t } from "../i18n";
-import { Button, Dialog, Menu, TextInput } from "../ui";
+import { Button, Dialog, Menu, SearchField } from "../ui";
 import { Value } from "../components/Value";
-import { forThePage } from "../components/DecisionView";
 import type { Run } from "../components/Runs";
 import { plain } from "../threads";
 import { QUEUES, CLOSED, MOST, type Fields, type Row, type Mailbox, type ThreadRead, type Pane, type Mode, linkedObject, runId, queueName, oneLinks } from "./ThreadShared";
 import { RecordChip, OpenThread } from "./ThreadMessages";
 import { RunWindow } from "./ThreadDrafts";
 import { LinkDialog } from "./ThreadComposer";
+import { usePageKeys } from "../keys";
 
 export function ThreadPlace({ me, type, entry, made, onSignedOut }: { me: Me; type: TypeInfo; entry: AppEntry; made: number; onSignedOut: () => void }) {
   const [box, setBox] = useState<string>();
@@ -124,28 +116,24 @@ export function ThreadPlace({ me, type, entry, made, onSignedOut }: { me: Me; ty
   };
 
   // The keys a person triages with, each ignored while they type in a field or a dialog is open.
-  const keys = useRef({ rows, active, done, compose: (mode: Mode) => setComposing({ mode }), link: () => setLinking(true) });
-  keys.current = { rows, active, done, compose: (mode: Mode) => { if (active) { setComposing({ mode }); setPane("read"); } }, link: () => { if (active) setLinking(true); } };
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (!forThePage(event)) return;
-      const { rows, active, done, compose, link } = keys.current;
-      const at = rows.findIndex((r) => r.object === active?.object);
-      const key = event.key;
-      if (key === "j") open(rows[Math.min(at + 1, rows.length - 1)]?.object);
-      else if (key === "k") open(rows[Math.max(at - 1, 0)]?.object);
-      else if (key === "e") void done();
-      else if (key === "r") compose("reply");
-      else if (key === "a") compose("all");
-      else if (key === "f") compose("forward");
-      else if (key === "l") link();
-      else if (key === "/") searchRef.current?.focus();
-      else return;
-      event.preventDefault();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  const compose = (mode: Mode) => {
+    if (!active) return;
+    setComposing({ mode });
+    setPane("read");
+  };
+  usePageKeys((key) => {
+    const at = rows.findIndex((r) => r.object === active?.object);
+    if (key === "j") open(rows[Math.min(at + 1, rows.length - 1)]?.object);
+    else if (key === "k") open(rows[Math.max(at - 1, 0)]?.object);
+    else if (key === "e") void done();
+    else if (key === "r") compose("reply");
+    else if (key === "a") compose("all");
+    else if (key === "f") compose("forward");
+    else if (key === "l") setLinking(Boolean(active));
+    else if (key === "/") searchRef.current?.focus();
+    else return false;
+    return true;
+  });
 
   const boxName = current || t("All threads");
   const countIn = (state: string) => all.filter((r) => stateOf(r) === state).length;
@@ -168,7 +156,7 @@ export function ThreadPlace({ me, type, entry, made, onSignedOut }: { me: Me; ty
         }}
       >
         {m ? m.mine ? <IconUser size={16} aria-hidden="true" /> : <IconUsers size={16} aria-hidden="true" /> : <IconInbox size={16} aria-hidden="true" />}
-        <span className="tp-box-name">{m ? m.address : t("All threads")}</span>
+        <span className="grow truncate">{m ? m.address : t("All threads")}</span>
         {m?.threads ? <span className="count">{m.threads}</span> : null}
       </button>
     );
@@ -176,16 +164,8 @@ export function ThreadPlace({ me, type, entry, made, onSignedOut }: { me: Me; ty
 
   return (
     <section aria-label={t(entry.label)} data-view="thread" className="tp">
-      <div className="tp-bar">
-        <TextInput
-          ref={searchRef}
-          type="search"
-          className="tp-search"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          placeholder={t("Search threads")}
-          aria-label={t("Search threads")}
-        />
+      <div className="flex-row mb-3">
+        <SearchField ref={searchRef} value={search} onChange={setSearch} placeholder={t("Search threads")} />
         <span className="grow" />
         <Menu
           label={t("More")}
@@ -193,7 +173,7 @@ export function ThreadPlace({ me, type, entry, made, onSignedOut }: { me: Me; ty
           items={[{ label: t("Shortcuts"), onSelect: () => setShortcuts(true) }]}
         />
       </div>
-      <div className="tp-grid" data-pane={pane}>
+      <div className="card tp-grid" data-pane={pane}>
         <nav className="tp-pane tp-boxes" aria-label={t("Mailboxes")}>
           {mailboxes.length === 0 ? (
             boxItem(undefined)
@@ -220,7 +200,7 @@ export function ThreadPlace({ me, type, entry, made, onSignedOut }: { me: Me; ty
                 setPane("list");
               }}
             >
-              <span className="tp-box-name">{queueName(s)}</span>
+              <span className="grow truncate">{queueName(s)}</span>
               <span className="count">{listed.data ? countIn(s) : ""}</span>
             </button>
           ))}
@@ -268,7 +248,7 @@ export function ThreadPlace({ me, type, entry, made, onSignedOut }: { me: Me; ty
                   {typeof r.fields.last_message_at === "string" ? <span className="meta" title={formatStamp(r.fields.last_message_at)}>{ago(r.fields.last_message_at)}</span> : null}
                 </span>
                 <span className="tp-subj">{plain(r.title)}</span>
-                <span className="tp-tags">
+                <span className="btn-row min-w-0 mt-1">
                   {record ? <RecordChip object={record} /> : <span className="tp-rec none">{t("Not linked")}</span>}
                   {typeof chip === "string" && chip ? <span className="tag" data-label={chip}>{label(chip)}</span> : null}
                   {r.fields.warned === true ? <span className="tag alert">{t("Warned")}</span> : null}

@@ -1,7 +1,6 @@
 // What the agent screens share: the shapes of an agent and its runs, the words for its states and tools, and its schedule.
 
-import type { ReactNode } from "react";
-import { Link } from "../router";
+import { Fragment, type ReactNode } from "react";
 import { label, lower, plural, typePlural } from "../format";
 import { k, locale, t } from "../i18n";
 import { RecordLink, Value } from "../components/Value";
@@ -115,12 +114,6 @@ const EVERY = [
 /** The intervals, as the menus show them. */
 export const everyOptions = () => EVERY.map((e) => ({ ...e, label: t(e.label) }));
 
-export const agentEyebrow = () => (
-  <>
-    <Link href="/build">{t("Build")}</Link> <span aria-hidden="true">/</span> <Link href="/build/agents">{t("Agents")}</Link>
-  </>
-);
-
 export function money(m?: Money | null): string {
   if (!m) return t("No cap");
   const formatted = m.amount.toLocaleString(locale(), { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -158,7 +151,7 @@ export function typesOf(agent: Agent): string[] {
 }
 
 /** How an action's approvals read, including when they depend on its values. */
-export function eyesWords(eyes: number, cases?: EyesCase[]): string {
+function eyesWords(eyes: number, cases?: EyesCase[]): string {
   if (!cases?.length) return eyesText(eyes);
   return cases.map((c) => (c.otherwise ? t("otherwise {eyes}", { eyes: lower(eyesText(c.eyes)) }) : t("{eyes} when {when}", { eyes: eyesText(c.eyes), when: String(c.when) }))).join("; ");
 }
@@ -169,12 +162,10 @@ export function MayDo({ actions }: { actions: { type: string; name: string; eyes
   return (
     <>
       {types.map((type) => (
-        <div key={type} className="row agent-may">
-          <span className="row-title">{typePlural(type)}</span>
-          <span className="soft">
-            {actions.filter((a) => a.type === type).map((a) => (a.eyes || a.cases?.length ? `${label(a.name)} (${eyesWords(a.eyes, a.cases)})` : label(a.name))).join(", ")}
-          </span>
-        </div>
+        <Fragment key={type}>
+          <dt>{typePlural(type)}</dt>
+          <dd>{actions.filter((a) => a.type === type).map((a) => (a.eyes || a.cases?.length ? `${label(a.name)} (${eyesWords(a.eyes, a.cases)})` : label(a.name))).join(", ")}</dd>
+        </Fragment>
       ))}
     </>
   );
@@ -191,7 +182,7 @@ export function PreviewResults({ tried }: { tried: Tried[] }) {
             <div className="small">
               {ty.rule ? label(ty.rule) : ty.reason === "goal" ? t("Scan") : t("Record")}
               {ty.object ? <> · <RecordLink object={ty.object} /></> : null}
-              <span className={`badge ml-2${ty.state === "answered" ? "" : " decision-badge"}`}>{STATES[ty.state] ? t(STATES[ty.state]) : label(ty.state)}</span>
+              <span className={`tag ml-2${ty.state === "answered" ? "" : " decide"}`}>{STATES[ty.state] ? t(STATES[ty.state]) : label(ty.state)}</span>
             </div>
             {ty.would.length === 0 ? <div className="soft small">{t("No action.")}</div> : null}
             {ty.would.map((w, j) => (
@@ -211,7 +202,7 @@ function wouldWords(w: Record<string, any>): ReactNode {
     return (
       <>
         {label(String(w.would_run.action))} {t("on")} <RecordLink object={String(w.would_run.object)} /> · {eyesText(Number(w.prepared?.eyes ?? 4))}
-        {blocked ? <span className="badge decision-badge ml-2">{t("Blocked")}</span> : null}
+        {blocked ? <span className="tag decide ml-2">{t("Blocked")}</span> : null}
       </>
     );
   }

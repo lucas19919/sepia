@@ -4,8 +4,9 @@ import { useEffect, useState, type AnchorHTMLAttributes, type MouseEvent } from 
 import { IconLock } from "@tabler/icons-react";
 import { tool } from "../api";
 import { openSheet } from "../router";
-import { formatAmount, formatDate, formatNumber, isDateLike, isRecordRef, label, recordPath } from "../format";
+import { formatAmount, formatDate, formatNumber, isDateLike, isRecordRef, label, recordPath, idOf } from "../format";
 import { t } from "../i18n";
+import { plainText } from "../values";
 
 // Titles are asked for together, a moment after the first link needs one, and kept for the rest of the visit.
 const titles = new Map<string, string | null>();
@@ -34,9 +35,7 @@ function askForTitles() {
     .then((reply: { titles: Record<string, unknown> }) => {
       if (askedIn !== generation) return;
       for (const object of objects) {
-        const title = reply.titles[object];
-        const text = typeof title === "string" ? title : title && typeof title === "object" && "untrusted_text" in title ? String((title as { untrusted_text: unknown }).untrusted_text) : null;
-        titles.set(object, text);
+        titles.set(object, plainText(reply.titles[object]) || null);
       }
     })
     .catch(() => askedIn === generation && objects.forEach((object) => titles.set(object, null)))
@@ -71,7 +70,7 @@ export function SheetLink({ object, onClick, ...rest }: AnchorHTMLAttributes<HTM
 /** A link to a record, by its title once that's known. */
 export function RecordLink({ object }: { object: string }) {
   const title = useTitle(object);
-  return <SheetLink object={object}>{title ?? object.slice(object.indexOf("/") + 1)}</SheetLink>;
+  return <SheetLink object={object}>{title ?? idOf(object)}</SheetLink>;
 }
 
 /** A record's title, or that it's withheld, for a condition or a path that names a record. */
@@ -96,7 +95,7 @@ function isObject(value: unknown): value is Record<string, unknown> {
 
 export function Value({ value, unit, values }: { value: unknown; unit?: string; values?: string[] }) {
   if (value === null || value === undefined || value === "") {
-    return <span className="empty-value">—</span>;
+    return <span className="muted">—</span>;
   }
   if (isObject(value)) {
     if (value.withheld === true) return <Withheld />;
@@ -134,7 +133,7 @@ export function Value({ value, unit, values }: { value: unknown; unit?: string; 
 }
 
 function ValueList({ items, more }: { items: unknown[]; more: boolean }) {
-  if (items.length === 0) return <span className="empty-value">{t("None")}</span>;
+  if (items.length === 0) return <span className="muted">{t("None")}</span>;
   return (
     <span>
       {items.slice(0, 3).map((item, i) => (

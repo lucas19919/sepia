@@ -776,6 +776,48 @@ fn a_follow_up_can_cite_what_came_before_and_stops_if_clearance_drops() {
     assert_eq!(reason::session(&mut e, &dana, session)["error"], "not_found");
 }
 
+/// A person picks which model answers, and may change it part way. It's held to what any model is: sent no more than it
+/// may receive, never offered when it was trained on more than they may read, and never handed what a model like that said.
+#[test]
+fn guard_a_picked_model_is_sent_no_more_than_it_may_receive() {
+    let f = Fixture::new();
+    let mut e = f.engine();
+    f.add_endpoint("small", "internal");
+    f.add_endpoint("tuned", "confidential");
+    // The fixture's are measured for search too, which one that only answers isn't.
+    f.client().batch_execute("UPDATE sepia.ai_endpoints SET closest_distance = NULL; UPDATE sepia.ai_endpoints SET trained_level = 'restricted' WHERE name = 'tuned'").unwrap();
+    let dana = f.person(&mut e, "dana");
+    let offered = reason::models(&mut e, &dana);
+    let names: Vec<&str> = offered["models"].as_array().unwrap().iter().filter_map(|m| m["name"].as_str()).collect();
+    assert_eq!((names, offered["own"].as_str()), (vec!["main", "small"], Some("main")), "{offered}");
+    assert!(!offered.to_string().contains("127.0.0.1"), "where a model is stays with whoever manages it: {offered}");
+    let ask = |e: &mut Engine<'_>, question: &str, follows: Option<i64>, model: &str| reason::ask_about(e, &dana, question, follows, None, Some(model));
+    for unknown in ["tuned", "nobody"] {
+        assert_eq!(ask(&mut e, "Hello?", None, unknown)["error"], "no_such_model", "{unknown}");
+    }
+    assert!(f.sent()["chat"].as_array().unwrap().is_empty(), "nothing was sent to either");
+
+    f.script(json!([turn(vec![tool("open", json!({ "object": "Order/O2" }))]), { "text": "First." }, { "text": "Second." }]));
+    let first = ask(&mut e, "What's O2?", None, "small");
+    assert_eq!((first["state"].as_str(), first["capped_at"].as_str()), (Some("answered"), Some("internal")), "{first}");
+    assert!(!f.sent_text().contains("PO-222"), "it was sent a record above what it may receive");
+    let session = first["session"].as_i64().unwrap();
+    assert_eq!(reason::session(&mut e, &dana, session)["model"], "small");
+    // One that may receive more takes over, still at what the conversation ran at.
+    let second = ask(&mut e, "And now?", Some(session), "main");
+    assert_eq!((second["state"].as_str(), second["capped_at"].as_str()), (Some("answered"), Some("internal")), "{second}");
+    assert_eq!(reason::session(&mut e, &dana, session)["model"], "main");
+
+    // One that may receive less can't be handed what was read above it.
+    f.script(json!([{ "text": "Third." }, { "text": "Fourth." }, { "text": "Fifth." }]));
+    let higher = ask(&mut e, "Hello?", None, "main")["session"].as_i64().unwrap();
+    assert_eq!(ask(&mut e, "And now?", Some(higher), "small")["error"], "start_again");
+    // What a model trained on more said goes to no other model.
+    f.client().batch_execute("UPDATE sepia.ai_endpoints SET trained_level = 'confidential' WHERE name = 'tuned'").unwrap();
+    let tuned = ask(&mut e, "Hello?", None, "tuned")["session"].as_i64().unwrap();
+    assert_eq!(ask(&mut e, "And now?", Some(tuned), "main")["error"], "start_again");
+}
+
 /// Runs `change` as soon as the model has its first request, while the session is waiting for the reply.
 fn change_during_first_turn(f: &Fixture, change: &'static str) -> std::thread::JoinHandle<()> {
     f.settings(json!({ "delay_ms": 500 }));
@@ -4116,7 +4158,7 @@ fn the_copilot_is_told_whats_on_screen_apart_from_the_question() {
 
     // A record: its address, type and title, read for the model, in a message of its own before the question.
     f.script(json!([{ "text": "Because nobody closed it." }]));
-    let reply = reason::ask_about(&mut e, &dana, question, None, Some(&json!({ "kind": "record", "object": "Order/O1" })));
+    let reply = reason::ask_about(&mut e, &dana, question, None, Some(&json!({ "kind": "record", "object": "Order/O1" })), None);
     assert_eq!(reply["state"], "answered", "{reply}");
     assert!(reply.get("on_screen_withheld").is_none(), "{reply}");
     let shown = told_on_screen(&f, 0).expect("the model was told what's on screen");
@@ -4133,26 +4175,26 @@ fn the_copilot_is_told_whats_on_screen_apart_from_the_question() {
     // A follow-up can be about something else on screen.
     let before = requests_so_far(&f);
     f.script(json!([{ "text": "That one's done." }]));
-    let next = reason::ask_about(&mut e, &dana, "And this one?", Some(session), Some(&json!({ "kind": "record", "object": "Order/O3" })));
+    let next = reason::ask_about(&mut e, &dana, "And this one?", Some(session), Some(&json!({ "kind": "record", "object": "Order/O3" })), None);
     assert_eq!(next["state"], "answered", "{next}");
     assert!(json!(requests_since(&f, before)).to_string().contains("PO-333"));
 
     // Records picked or found, and a list by its definition.
     let before = requests_so_far(&f);
     f.script(json!([{ "text": "Both." }]));
-    reason::ask_about(&mut e, &dana, "Which of these is bigger?", None, Some(&json!({ "kind": "set", "type": "Order", "ids": ["O1", "O4"] })));
+    reason::ask_about(&mut e, &dana, "Which of these is bigger?", None, Some(&json!({ "kind": "set", "type": "Order", "ids": ["O1", "O4"] })), None);
     let shown = told_on_screen(&f, before).unwrap();
     assert!(shown.contains("Order/O1") && shown.contains("Order/O4") && !shown.contains("O3"), "{shown}");
     let before = requests_so_far(&f);
     f.script(json!([{ "text": "Open ones." }]));
-    reason::ask_about(&mut e, &dana, "What are these?", None, Some(&json!({ "kind": "set", "type": "Order", "query": { "flagged": "still_open", "sort": "number", "fields": ["value"], "limit": 50 } })));
+    reason::ask_about(&mut e, &dana, "What are these?", None, Some(&json!({ "kind": "set", "type": "Order", "query": { "flagged": "still_open", "sort": "number", "fields": ["value"], "limit": 50 } })), None);
     let shown = told_on_screen(&f, before).unwrap();
     assert!(shown.contains("still_open") && shown.contains("Order/O1"), "{shown}");
     assert!(!shown.contains("\"limit\":50"), "what only the screen needs isn't sent: {shown}");
     // A list with conditions the person typed: the records they pick out, read for the model, without the conditions.
     let before = requests_so_far(&f);
     f.script(json!([{ "text": "Open ones." }]));
-    reason::ask_about(&mut e, &dana, "What are these?", None, Some(&json!({ "kind": "set", "type": "Order", "query": { "filter": "status == 'open'" } })));
+    reason::ask_about(&mut e, &dana, "What are these?", None, Some(&json!({ "kind": "set", "type": "Order", "query": { "filter": "status == 'open'" } })), None);
     let shown = told_on_screen(&f, before).unwrap();
     assert!(!shown.contains("status ==") && shown.contains("\"total\":3") && shown.contains("Order/O4"), "{shown}");
 
@@ -4162,7 +4204,7 @@ fn the_copilot_is_told_whats_on_screen_apart_from_the_question() {
     assert!(pinned["pinned"].is_i64(), "{pinned}");
     let before = requests_so_far(&f);
     f.script(json!([{ "text": "It counts open orders." }]));
-    reason::ask_about(&mut e, &dana, "What does this board show?", None, Some(&json!({ "kind": "board", "board": board.to_string() })));
+    reason::ask_about(&mut e, &dana, "What does this board show?", None, Some(&json!({ "kind": "board", "board": board.to_string() })), None);
     let shown = told_on_screen(&f, before).unwrap();
     assert!(shown.contains("Order watch") && shown.contains("Order.open_count"), "{shown}");
 
@@ -4171,7 +4213,7 @@ fn the_copilot_is_told_whats_on_screen_apart_from_the_question() {
     let work = work["work"]["id"].as_i64().or_else(|| work["work"].as_i64()).or_else(|| work["id"].as_i64()).unwrap_or_else(|| panic!("{work}"));
     let before = requests_so_far(&f);
     f.script(json!([{ "text": "Chase them." }]));
-    reason::ask_about(&mut e, &dana, "What should I do here?", None, Some(&json!({ "kind": "decision", "work": work })));
+    reason::ask_about(&mut e, &dana, "What should I do here?", None, Some(&json!({ "kind": "decision", "work": work })), None);
     let shown = told_on_screen(&f, before).unwrap();
     assert!(shown.contains("Chase the supplier") && shown.contains("Order/O1"), "{shown}");
 }
@@ -4201,7 +4243,7 @@ fn nothing_on_screen_above_the_models_limit_reaches_its_request() {
     ] {
         let before = requests_so_far(&f);
         f.script(json!([{ "text": "I can't see it." }]));
-        let reply = reason::ask_about(&mut e, &dana, question, None, Some(&about));
+        let reply = reason::ask_about(&mut e, &dana, question, None, Some(&about), None);
         assert_eq!(reply["state"], "answered", "{reply}");
         // She's told it wasn't sent, and the model is told nothing of it: not its address, its type or that it's there.
         assert_eq!(reply["on_screen_withheld"], true, "{about}: {reply}");
@@ -4219,7 +4261,7 @@ fn nothing_on_screen_above_the_models_limit_reaches_its_request() {
     // and the conditions, which she typed, stay with her.
     let before = requests_so_far(&f);
     f.script(json!([{ "text": "None." }]));
-    let reply = reason::ask_about(&mut e, &dana, question, None, Some(&json!({ "kind": "set", "type": "Order", "query": { "filter": "supplier == record(\"Supplier/S2\")" } })));
+    let reply = reason::ask_about(&mut e, &dana, question, None, Some(&json!({ "kind": "set", "type": "Order", "query": { "filter": "supplier == record(\"Supplier/S2\")" } })), None);
     assert_eq!(reply["state"], "answered", "{reply}");
     let shown = told_on_screen(&f, before).unwrap();
     assert!(!shown.contains("S2") && shown.contains("\"total\":0"), "{shown}");
@@ -4227,7 +4269,7 @@ fn nothing_on_screen_above_the_models_limit_reaches_its_request() {
     // Of a set, only what the model may receive goes, and what's left out isn't counted.
     let before = requests_so_far(&f);
     f.script(json!([{ "text": "Two orders." }]));
-    let reply = reason::ask_about(&mut e, &dana, question, None, Some(&json!({ "kind": "set", "type": "Order", "ids": ["O1", "O2"] })));
+    let reply = reason::ask_about(&mut e, &dana, question, None, Some(&json!({ "kind": "set", "type": "Order", "ids": ["O1", "O2"] })), None);
     assert!(reply.get("on_screen_withheld").is_none(), "{reply}");
     let shown = told_on_screen(&f, before).unwrap();
     assert!(shown.contains("Order/O1") && !shown.contains("O2") && !shown.contains("PO-222"), "{shown}");
@@ -4240,7 +4282,7 @@ fn nothing_on_screen_above_the_models_limit_reaches_its_request() {
     assert!(pinned["pinned"].is_i64(), "{pinned}");
     let before = requests_so_far(&f);
     f.script(json!([{ "text": "A board." }]));
-    reason::ask_about(&mut e, &dana, question, None, Some(&json!({ "kind": "board", "board": board.to_string() })));
+    reason::ask_about(&mut e, &dana, question, None, Some(&json!({ "kind": "board", "board": board.to_string() })), None);
     let text = json!(requests_since(&f, before)).to_string();
     for secret in ["Bolt", "S2"] {
         assert!(!text.contains(secret), "{secret} reached the model from a board");

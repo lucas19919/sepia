@@ -9,7 +9,7 @@ import { describe, useLoad } from "../load";
 import { Button, Dialog, Section, useToast } from "../ui";
 import { t } from "../i18n";
 
-export type EvalEndpoint = { name: string; model: string; sees: string };
+type EvalEndpoint = { name: string; model: string; sees: string };
 
 export function EvalsPanel({
   endpoints,
@@ -80,7 +80,7 @@ export function EvalsPanel({
                   {ep.model} <span className="quiet t-s">· {ep.name}</span>
                 </span>
                 {latest ? (
-                  <span className={latest.ok ? "badge" : "badge decision-badge"}>
+                  <span className={latest.ok ? "tag" : "tag decide"}>
                     {latest.ok ? t("Passed") : t("Failed")} · {pct}% ({latest.passed}/{latest.total})
                   </span>
                 ) : (
@@ -137,7 +137,7 @@ export function EvalsPanel({
                     <td>{c.grounded ? t("Yes") : t("No")}</td>
                     <td>{c.used_expected ? t("Yes") : t("No")}</td>
                     <td>
-                      <span className={c.passed ? "badge" : "badge decision-badge"}>
+                      <span className={c.passed ? "tag" : "tag decide"}>
                         {c.passed ? <IconCheck size={12} aria-hidden="true" /> : <IconX size={12} aria-hidden="true" />}{" "}
                         {c.passed ? t("Pass") : t("Fail")}
                       </span>

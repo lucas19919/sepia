@@ -74,6 +74,12 @@ export function recordPath(object: string): string {
   return `/explore/${object.slice(0, slash)}/${encodeURIComponent(object.slice(slash + 1))}`;
 }
 
+/** A record's id, from its address: `SalesOrder/SO-1` is `SO-1`. */
+export const idOf = (object: string): string => object.slice(object.indexOf("/") + 1);
+
+/** A record's type, from its address: `SalesOrder/SO-1` is a `SalesOrder`. */
+export const typeOf = (object: string): string => object.slice(0, object.indexOf("/"));
+
 /** A record's dossier, as it stood at a time when one is given, such as when an agent read it. */
 export function asOfPath(object: string, at?: string | null): string {
   return at ? `${recordPath(object)}?as_of=${encodeURIComponent(at)}` : recordPath(object);
@@ -109,6 +115,31 @@ export function formatAmount(amount: number | string, currency: string): string 
   return `${formatsFor(locale()).amounts.format(Number(amount))} ${currency}`;
 }
 
+/** An amount short enough for a row that sums up many: "1.83M USD", or in full under a million, "113,715 USD". */
+export function formatShort(amount: number, currency: string): string {
+  if (Math.abs(amount) < 1_000_000) return `${new Intl.NumberFormat(locale(), { maximumFractionDigits: 0 }).format(amount)} ${currency}`;
+  return `${new Intl.NumberFormat(locale(), { notation: "compact", maximumSignificantDigits: 3 }).format(amount)} ${currency}`;
+}
+
+/** A share from 0 to 1 as a percentage, or a dash when there's nothing to share. */
+export const formatShare = (share: number | null | undefined): string => (share == null ? "–" : `${Math.round(share * 100)}%`);
+
+/** A file's size: "340 KB", "1.2 MB", or a dash when it isn't known. */
+export function formatBytes(n: number | null | undefined): string {
+  if (n == null) return "—";
+  if (n >= 1e12) return `${(n / 1e12).toFixed(1)} TB`;
+  if (n >= 1e9) return `${(n / 1e9).toFixed(2)} GB`;
+  if (n >= 1e6) return `${(n / 1e6).toFixed(1)} MB`;
+  if (n >= 1e3) return `${Math.round(n / 1e3)} KB`;
+  return `${n} B`;
+}
+
+/** Several things as a sentence has them: "Orders, Invoices and Suppliers". */
+export function andList(items: string[]): string {
+  if (items.length <= 1) return items.join("");
+  return t("{list} and {last}", { list: items.slice(0, -1).join(", "), last: items[items.length - 1] });
+}
+
 /** A date, or a date and time, in the reader's locale: "2 Nov 2026", or "2. Nov. 2026" in German. */
 export function formatDate(value: string): string {
   const f = formatsFor(locale());
@@ -123,6 +154,18 @@ export function formatStamp(at: string): string {
 /** Other dates and times in the reader's locale, with options of their own, such as a weekday or only the hour. */
 export function formatWhen(at: Date, options: Intl.DateTimeFormatOptions): string {
   return new Intl.DateTimeFormat(locale(), options).format(at);
+}
+
+/** A time as the store writes it, by how near it is: today as its hour, yesterday as "Yesterday", then its date, with
+ * the year once it's another one. */
+export function whenWords(at: string): string {
+  const then = new Date(at.replace(" ", "T").replace(/\+00$/, "Z"));
+  const now = new Date();
+  const day = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  const days = Math.round((day(now) - day(then)) / 86_400_000);
+  if (days === 0) return formatWhen(then, { hour: "2-digit", minute: "2-digit" });
+  if (days === 1) return t("Yesterday");
+  return formatWhen(then, { day: "numeric", month: "short", ...(then.getFullYear() === now.getFullYear() ? {} : { year: "numeric" }) });
 }
 
 /** Lowercase for the app's own words in the reader's language. German nouns keep their capital, so they're left. */
@@ -151,7 +194,7 @@ export function ago(at: string, now: number = Date.now()): string {
 
 /** Which of a noun's two forms a count takes, by the plural rules of the reader's language: "1 spreadsheet",
  * "2 spreadsheets", and in German "1 Tabelle", "2 Tabellen". */
-export function pluralForm(n: number, one: string, many = `${one}s`): string {
+function pluralForm(n: number, one: string, many = `${one}s`): string {
   const at = locale();
   let rules = PLURAL_RULES.get(at);
   if (!rules) PLURAL_RULES.set(at, (rules = new Intl.PluralRules(at)));

@@ -8,9 +8,9 @@ import { Link, openSheet } from "../router";
 import { RunRow, type Run } from "./Runs";
 import { ChoiceRow, type Choice } from "./ChoiceRow";
 import { GraphCanvas, type GEdge, type GNode } from "./GraphCanvas";
-import { csvCell } from "../csv";
 import { t } from "../i18n";
-import { BoardAnalysis, analysisCsv, isAnalysis, type AnalysisArgs } from "./BoardAnalysis";
+import { BoardAnalysis, isAnalysis, type AnalysisArgs } from "./BoardAnalysis";
+import { isWithheld, amountOf, plainText } from "../values";
 
 export type ChartResult = {
   error?: string;
@@ -35,34 +35,14 @@ export type ChartResult = {
 
 const BARS_SHOWN = 12;
 
-export function amountOf(value: unknown): number | undefined {
-  if (typeof value === "number") return value;
-  if (value && typeof value === "object" && "amount" in value) return Number((value as { amount: unknown }).amount);
-  return undefined;
-}
-
-function isWithheld(value: unknown): boolean {
-  return !!value && typeof value === "object" && (value as { withheld?: unknown }).withheld === true;
-}
-
-// A spreadsheet keeps one format whatever the reader's language: numbers, amounts and dates as the English screen
-// writes them.
-const fixedNumbers = new Intl.NumberFormat("en-GB", { maximumFractionDigits: 2 });
-const fixedAmounts = new Intl.NumberFormat("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const fixedDates = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
-const fixedTimes = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "UTC" });
-const fixedDate = (value: string) => (/^\d{4}-\d{2}-\d{2}$/.test(value) ? fixedDates.format(new Date(`${value}T00:00:00Z`)) : fixedTimes.format(new Date(value)));
-
-/** A group's name in the reader's language, or `fixed` for a spreadsheet. */
-function groupText(group: { group: unknown; title?: unknown }, fixed = false): string {
+/** A group's name in the reader's language. */
+function groupText(group: { group: unknown; title?: unknown }): string {
   const named = group.title ?? group.group;
-  if (named === null || named === undefined) return fixed ? "None" : t("None");
-  if (typeof named === "string") return isDateLike(named) ? (fixed ? fixedDate(named) : formatDate(named)) : named;
-  if (typeof named === "object" && "untrusted_text" in named) return String((named as { untrusted_text: unknown }).untrusted_text);
-  return String(named);
+  if (named === null || named === undefined) return t("None");
+  return typeof named === "string" && isDateLike(named) ? formatDate(named) : plainText(named);
 }
 
-export function NumberChart({ value, earlier }: { value: unknown; earlier?: { value: unknown; days: number } }) {
+function NumberChart({ value, earlier }: { value: unknown; earlier?: { value: unknown; days: number } }) {
   if (isWithheld(value)) return <Withheld />;
   const now = amountOf(value);
   const then = earlier ? amountOf(earlier.value) : undefined;
@@ -112,7 +92,7 @@ export function Line({ result }: { result: ChartResult }) {
 }
 
 /** Bars for a metric's groups, biggest first, or in order of time when the groups are dates. */
-export function Bars({ result }: { result: ChartResult }) {
+function Bars({ result }: { result: ChartResult }) {
   const groups = (result.groups ?? []).filter((g) => amountOf(g.value) !== undefined);
   const overTime = groups.length > 1 && groups.every((g) => typeof g.group === "string" && isDateLike(g.group));
   const shown = overTime ? [...groups].sort((a, b) => String(a.group).localeCompare(String(b.group))) : groups.slice(0, BARS_SHOWN);
@@ -148,19 +128,17 @@ export function Bars({ result }: { result: ChartResult }) {
   );
 }
 
-/** A value in the reader's locale, or `fixed` for a spreadsheet. */
-export function valueText(value: unknown, fixed = false): string {
+/** A value in the reader's locale. */
+export function valueText(value: unknown): string {
   if (value && typeof value === "object" && "amount" in value && "currency" in value) {
     const money = value as { amount: number | string; currency: string };
-    return fixed ? `${fixedAmounts.format(Number(money.amount))} ${money.currency}` : formatAmount(money.amount, money.currency);
+    return formatAmount(money.amount, money.currency);
   }
-  if (typeof value === "number") return fixed ? fixedNumbers.format(value) : formatNumber(value);
-  if (isWithheld(value)) return fixed ? "Withheld" : t("Withheld");
-  if (value === null || value === undefined) return "";
-  return String(value);
+  if (typeof value === "number") return formatNumber(value);
+  return isWithheld(value) ? t("Withheld") : plainText(value);
 }
 
-export function TableChart({ result }: { result: ChartResult }) {
+function TableChart({ result }: { result: ChartResult }) {
   if (result.flags) {
     return (
       <div className="rows">
@@ -310,43 +288,4 @@ export function Chart({ kind, result, source }: { kind: string; result: ChartRes
   if (kind === "decisions") return <DecisionsChart result={result} />;
   if (kind === "graph") return <GraphChart result={result} />;
   return <TableChart result={result} />;
-}
-
-/** What a chart read, as rows of text for a spreadsheet. */
-export function toCsv(result: ChartResult): string {
-  const cell = csvCell;
-  if (isAnalysis(result)) return analysisCsv(result, cell);
-  if (result.groups) {
-    return ["Group,Value", ...result.groups.map((g) => `${cell(groupText(g, true))},${cell(valueText(g.value, true))}`)].join("\n");
-  }
-  if (result.records) {
-    const fields = result.records[0] ? Object.keys(result.records[0].fields) : [];
-    return [["Record", ...fields].map(cell).join(","), ...result.records.map((r) => [r.object, ...fields.map((f) => valueText(r.fields[f], true))].map(cell).join(","))].join("\n");
-  }
-  if (result.flags) {
-    return ["Record,Signal,Severity,Opened", ...result.flags.map((f) => [f.object, f.rule ?? "", f.severity, f.opened_at].map(cell).join(","))].join("\n");
-  }
-  return `Value\n${cell(valueText(result.value, true))}`;
-}
-
-/** Bars as a picture, for a slide or a report. */
-export function toSvg(title: string, result: ChartResult): string {
-  const groups = (result.groups ?? []).filter((g) => amountOf(g.value) !== undefined).slice(0, BARS_SHOWN);
-  const escape = (text: string) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-  const highest = Math.max(...groups.map((g) => Math.abs(amountOf(g.value) ?? 0)), 0);
-  const rows = groups
-    .map((g, i) => {
-      const y = 44 + i * 28;
-      const width = highest ? (Math.abs(amountOf(g.value) ?? 0) / highest) * 300 : 0;
-      return `<text x="16" y="${y + 13}" font-size="12" fill="#57534e">${escape(groupText(g).slice(0, 30))}</text>
-<line x1="220" y1="${y + 9}" x2="${220 + Math.max(width, 2)}" y2="${y + 9}" stroke="#0e6f85" stroke-width="10" stroke-linecap="round"/>
-<text x="${230 + width}" y="${y + 13}" font-size="12" fill="#1c1917">${escape(valueText(g.value))}</text>`;
-    })
-    .join("\n");
-  const height = 60 + groups.length * 28;
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="680" height="${height}" viewBox="0 0 680 ${height}" font-family="Figtree, sans-serif">
-<rect width="680" height="${height}" fill="#ffffff"/>
-<text x="16" y="26" font-size="15" font-weight="500" fill="#1c1917">${escape(title)}</text>
-${rows}
-</svg>`;
 }

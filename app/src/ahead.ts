@@ -1,20 +1,14 @@
-// Moving between Home, Explore, Decisions and a record's dossier feels instant: a link pointed at, or reached with Tab,
-// starts the reads of the screen it opens, and loads that screen's code if it isn't loaded yet. They're the very
-// requests the screen makes, so the guard reads them at the person's clearance, nothing is read that the screen
-// wouldn't read, and the screen takes them as its own fresh reads (see `load.ts`).
-//
-// What's kept is only ever the signed-in person's: another tab of Sepia that signs in or out says so here at once, and
-// `standingOf` says when the person's clearance, role or compartments change, so the app can forget what was read.
+// A link pointed at, or reached with Tab, starts the reads of the screen it opens, so moving feels instant. They're the
+// requests that screen makes, at the person's clearance, and all are forgotten when who's signed in changes.
 
 import type { Me } from "./api";
 import { prefetch } from "./load";
 import { readState, stateQuery } from "./listquery";
-import { homeBoard, homeMentions, homePinned, homeQueue } from "./pages/Home";
-import { homeLayout } from "./pages/HomeBoard";
+import { homeBoard, homeMentions, homePinned } from "./pages/Home";
 import { homeValue } from "./components/Holdout";
-import { decisionBatches, decisionsQueue, kindIn, showsBatches } from "./pages/Decisions";
-import { exploreLately, exploreLists, ruleSignals } from "./pages/Explorer";
-import { typeCounts } from "./components/ExploreFrame";
+import { groupRead, waitingRead } from "./decisions";
+import { exploreLately, exploreLists } from "./pages/Explorer";
+import { exploreCounts } from "./components/ExploreFrame";
 import { dossierRead } from "./pages/Dossier";
 import { listPage, PAGE } from "./pages/RecordList";
 
@@ -39,13 +33,14 @@ export function onSessionChange(heard: () => void): () => void {
   return () => channel.removeEventListener("message", heard);
 }
 
-/** The code of a screen that loads only when it's opened (see `App.tsx`), by its address. Decided and a dossier's
- * report are in the first load already, as Decisions and the dossier use them. */
+/** The code of a screen that loads only when it's opened (see `App.tsx`), by its address. A dossier's
+ * report is in the first load already, as the dossier uses it. */
 function chunkOf(parts: string[]): (() => Promise<unknown>) | undefined {
   switch (parts[0]) {
     case "decisions":
       if (parts[1] === "signals") return () => import("./pages/Flags");
       if (parts[1] === "work") return () => import("./pages/Inbox");
+      if (parts[1] === "decided") return () => import("./pages/Decided");
       return undefined;
     case "settings":
       return () => import("./pages/Settings");
@@ -84,20 +79,16 @@ export function fetchAhead(href: string, me: Me) {
   const types = me.catalog.types;
   switch (parts[0]) {
     case undefined:
-      if (person) prefetch(homeQueue, homeLayout, homeBoard, homeMentions, homePinned, homeValue);
+      if (person) prefetch(waitingRead, homeBoard, homeMentions, homePinned, homeValue);
       return;
-    case "decisions": {
-      if (parts[1]) return;
-      const kind = kindIn(search);
-      prefetch(() => decisionsQueue(kind));
-      if (showsBatches(kind)) prefetch(decisionBatches);
+    case "decisions":
+      prefetch(waitingRead);
+      if (parts[2] && parts[1] !== "signals") prefetch(groupRead(`${parts[1]}/${parts[2]}`));
       return;
-    }
     case "explore": {
-      prefetch(typeCounts(types));
+      prefetch(exploreCounts);
       if (!parts[1]) {
         if (search.get("search")) return;
-        prefetch(ruleSignals(types));
         if (person) prefetch(exploreLists, exploreLately);
         return;
       }

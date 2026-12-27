@@ -14,7 +14,7 @@ const KINDS: Kind[] = ["records", "decisions", "notes", "runs", "apps", "work"];
 /** How long notices gather before views read again, so a burst is one read. */
 export const QUIET_MS = 300;
 /** The longest a steady stream of notices holds a read back. */
-export const MOST_WAIT_MS = 2000;
+const MOST_WAIT_MS = 2000;
 /** How long to wait before reconnecting: doubling from the first, up to the last. */
 export const FIRST_RETRY_MS = 1000;
 export const LAST_RETRY_MS = 30000;

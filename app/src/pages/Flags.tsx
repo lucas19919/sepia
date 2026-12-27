@@ -4,7 +4,7 @@
 import { useEffect, useState } from "react";
 import { tool, type Me } from "../api";
 import { useLoad } from "../load";
-import { Link, navigate, replace } from "../router";
+import { navigate, replace } from "../router";
 import { formatDate, formatNumber, label, recordPath, typePlural } from "../format";
 import { t } from "../i18n";
 import { listHref } from "../listquery";
@@ -31,17 +31,8 @@ export function FlagList({ me, typeName, rule, onSignedOut }: { me: Me; typeName
   return (
     <div className="page">
       <PageHead
-        eyebrow={
-          known ? (
-            <nav aria-label={t("Breadcrumb")}>
-              <Link href={`/explore/${typeName}`}>{typePlural(typeName)}</Link>
-              <span aria-hidden="true"> / </span>{t("Signals")}
-            </nav>
-          ) : (
-            t("Signals")
-          )
-        }
         title={rule ? label(rule) : t("Open signals")}
+        meaning={known ? typePlural(typeName) : undefined}
       />
       {listed.problem ? <p className="problem">{listed.problem}</p> : null}
       <div className="quiet small mb-2">{listed.data?.total === 0 ? t("No open signals.") : listed.data ? t("{n} open", { n: formatNumber(listed.data.total) }) : t("Loading…")}</div>

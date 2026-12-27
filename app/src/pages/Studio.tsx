@@ -13,6 +13,7 @@ import { ProvidersBoard } from "../components/Providers";
 import { StudioPanel, type StudioView } from "../components/StudioPanel";
 import type { SetupsRead } from "../components/SetupSpecs";
 import { t } from "../i18n";
+import { Unread } from "../components/Setups";
 
 type StudioTab = StudioView | "evals";
 
@@ -54,7 +55,7 @@ export function StudioPage({ me, onSignedOut }: { me: Me; onSignedOut: () => voi
 
   const actions = (
     <>
-      {tab === "models" ? <Link className="btn ghost small" href="/settings?tab=spend">{t("Spend")}</Link> : null}
+      {tab === "models" ? <Link className="btn small" href="/settings?tab=spend">{t("Spend")}</Link> : null}
       {tab === "datasets" ? (
         <Button size="s" variant="primary" onClick={() => fire("freeze")}>
           <IconDatabaseExport size={14} aria-hidden="true" /> {t("Freeze dataset")}
@@ -104,7 +105,7 @@ export function StudioPage({ me, onSignedOut }: { me: Me; onSignedOut: () => voi
 
       {tab === "models" ? (
         <div key="models" className="page-enter">
-          {setupsRead.data ? <ProvidersBoard open={open} data={setupsRead.data} agents={agentsRead.data?.agents} reload={setupsRead.reload} onChanged={() => { agentsRead.reload(); evalsRead.reload(); }} onSignedOut={onSignedOut} /> : null}
+          {setupsRead.data ? <ProvidersBoard open={open} read={setupsRead.data} agents={agentsRead.data?.agents} onChanged={() => { setupsRead.reload(); agentsRead.reload(); evalsRead.reload(); }} onSignedOut={onSignedOut} /> : <Unread problem={setupsRead.problem} />}
           {s?.models.length ? (
             <Section title={t("Fine-tuned")} className="setup-section">
               <StudioPanel controlledView="models" data={s} reload={studioRead.reload} onModelsChanged={setupsRead.reload} onSignedOut={onSignedOut} />

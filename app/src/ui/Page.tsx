@@ -32,9 +32,10 @@ export function Section({ title, meaning, actions, children, className, id }: { 
   );
 }
 
-export function EmptyState({ icon, children, action }: { icon?: ReactNode; children: ReactNode; action?: ReactNode }) {
+/** Nothing here yet, and what to do about it. */
+export function EmptyState({ icon, children, action, ...data }: { icon?: ReactNode; children: ReactNode; action?: ReactNode; "data-empty-table"?: string }) {
   return (
-    <div className="ui-empty">
+    <div className="card ui-empty" {...data}>
       {icon ? <div className="ui-empty-mark" aria-hidden="true">{icon}</div> : null}
       <p className="ui-empty-text">{children}</p>
       {action ? <div className="ui-empty-action">{action}</div> : null}

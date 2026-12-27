@@ -1,24 +1,22 @@
-// The decision view: the decision's own dossier, opened beside the queue, holding
-// everything needed to decide so nobody goes looking. What changes, as before and after, and what it sends where; why
-// it was proposed, with every number cited and what the agent read; what the action says matters; the impact; and
-// what happened before. One read, `decision`, gives all of it through the guard, at the reader's clearance.
-//
-// It's decided here, with the buttons or the keyboard: A approves, D declines with a reason, and for an outcome that
-// came back unknown, Y says it happened and N that it didn't. Once it's decided, the queue opens the next one.
+// A decision with everything needed to decide it: what changes, why it was proposed, and what happened before.
+// Decided with the buttons or the keyboard, and then the next one opens.
 
 import { Fragment, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { IconCheck, IconDots } from "@tabler/icons-react";
+import { IconCheck, IconDots, IconSparkles } from "@tabler/icons-react";
 import { tool, type Me, type TypeInfo } from "../api";
-import { describe, useLoad } from "../load";
-import { Link, navigate, openSheet } from "../router";
-import { asOfPath, formatAmount, formatNumber, formatStamp, label, lower, memberOf, plural, recordPath, typeLabel } from "../format";
-import { t } from "../i18n";
+import { useLoad, useTry } from "../load";
+import { openCopilot } from "../copilot";
+import { Link, navigate } from "../router";
+import { asOfPath, formatAmount, formatNumber, formatStamp, label, lower, memberOf, plural, recordPath, typeLabel, typeOf } from "../format";
+import { t, fill } from "../i18n";
 import { Button, Field, Menu, TextArea } from "../ui";
 import { dotOf, eventText } from "../pages/DossierTimeline";
 import type { HistoryEvent } from "../pages/DossierTypes";
 import { SheetLink, Value, Withheld } from "./Value";
 import type { Run } from "./Runs";
 import { Answers, type Answer } from "./Answers";
+import { isWithheld, plainText } from "../values";
+import { usePageKeys } from "../keys";
 
 type Fact = { id: number; withheld?: true; shown?: string; value?: unknown; field?: string | null; about?: { object: string; title: unknown } | null; tool?: string; part?: string };
 type ReadRecord = { object: string; title: unknown; parts: string[]; read_at?: string };
@@ -26,7 +24,7 @@ type Change = { property?: string; before?: unknown; after?: unknown; each_of?: 
 type Signal = { rule?: string | null; severity: string; meaning?: string | null; message?: unknown };
 type Outcomes = Partial<Record<"approved" | "declined" | "withdrawn" | "not_needed" | "done" | "not_done" | "rejected" | "unknown", number>>;
 
-export type DecisionRead = {
+type DecisionRead = {
   object: string;
   decision: Run & { state: string; finished_at?: string };
   action: { name: string; meaning?: string | null; use_when?: string | null };
@@ -48,19 +46,6 @@ export type DecisionRead = {
   /** Emailed replies to what it sent, oldest first. */
   answers?: Answer[];
 };
-
-function isWithheld(value: unknown): boolean {
-  return typeof value === "object" && value !== null && "withheld" in value;
-}
-
-function textOf(value: unknown): string | undefined {
-  if (typeof value === "string") return value;
-  if (value && typeof value === "object" && "untrusted_text" in value) {
-    const text = (value as { untrusted_text: unknown }).untrusted_text;
-    return typeof text === "string" ? text : undefined;
-  }
-  return undefined;
-}
 
 /** A number Sepia read, written the way the rest of the app writes numbers. */
 function shown(fact: Fact): string {
@@ -122,18 +107,11 @@ function After({ value, system, unit }: { value: unknown; system?: string; unit?
   return <Value value={value} unit={unit} />;
 }
 
-/** A sentence in the reader's language with things on screen, such as links, standing where its blanks are: `{record}`
- * in the text shows `parts.record`. */
-export function Sentence({ text, parts }: { text: string; parts: Record<string, ReactNode> }) {
-  const pieces = text.split(/\{(\w+)\}/);
-  return <>{pieces.map((piece, i) => (i % 2 === 1 ? <Fragment key={i}>{piece in parts ? parts[piece] : `{${piece}}`}</Fragment> : piece))}</>;
-}
-
 /** One record named on screen: its type and title, opening beside the queue. */
 function Record({ object, title }: { object: string; title?: unknown }) {
   return (
     <SheetLink object={object}>
-      {typeLabel(object.slice(0, object.indexOf("/")))} <Value value={title ?? object} />
+      {typeLabel(typeOf(object))} <Value value={title ?? object} />
     </SheetLink>
   );
 }
@@ -151,7 +129,7 @@ function whoDecides(d: DecisionRead): ReactNode {
   return `${a.why_not ?? t("Someone else")}${others}`;
 }
 
-export function undoWords(undo?: string): string {
+function undoWords(undo?: string): string {
   if (!undo) return t("Not specified");
   if (undo === "irreversible") return t("Irreversible");
   return t("Yes ({how})", { how: lower(label(undo)) });
@@ -171,13 +149,14 @@ function outcomeWords(o: Outcomes): string {
   return parts.join(", ") + (ended.length ? `; ${ended.join(", ")}` : "");
 }
 
-export function WhatChanges({ d, type }: { d: DecisionRead; type?: TypeInfo }) {
+/** What the action does and what it's worth, as pairs, with what the action says matters among them. */
+function WhatChanges({ d, type, me }: { d: DecisionRead; type?: TypeInfo; me: Me }) {
   const p = d.proposed;
+  const a = d.impact.approvals;
+  // That it's theirs alone to decide is what the buttons say.
+  const onlyYou = d.decision.state === "waiting" && a.you_can_decide && (a.still_needed ?? 1) <= 1 && !a.approved_by.length;
   return (
     <section className="section" aria-label={t("What changes")}>
-      <div className="section-head">
-        <h2 className="h2">{t("What changes")}</h2>
-      </div>
       <dl className="pairs">
         {p?.changes.map((c) =>
           c.property ? (
@@ -202,7 +181,7 @@ export function WhatChanges({ d, type }: { d: DecisionRead; type?: TypeInfo }) {
           <Fragment key={`${l.kind}-${l.link}`}>
             <dt>{label(l.link)}</dt>
             <dd>
-              <Sentence text={l.kind === "link" ? t("Linked to {target}") : t("No longer linked to {target}")} parts={{ target: <After value={l.to} /> }} />
+              {fill(l.kind === "link" ? t("Linked to {target}") : t("No longer linked to {target}"), { target: <After value={l.to} /> })}
             </dd>
           </Fragment>
         ))}
@@ -230,6 +209,7 @@ export function WhatChanges({ d, type }: { d: DecisionRead; type?: TypeInfo }) {
             </dd>
           </Fragment>
         ))}
+        <Matters d={d} type={type} me={me} />
         {d.impact.amount ? (
           <Fragment>
             <dt>{t("Amount")}</dt>
@@ -245,13 +225,15 @@ export function WhatChanges({ d, type }: { d: DecisionRead; type?: TypeInfo }) {
           </Fragment>
         ))}
         <Fragment>
-          <dt>{t("Reversible")}</dt>
+          <dt>{t("Undo")}</dt>
           <dd>{undoWords(d.impact.undo)}</dd>
         </Fragment>
-        <Fragment>
-          <dt>{t("Approvers")}</dt>
-          <dd data-who>{whoDecides(d)}</dd>
-        </Fragment>
+        {onlyYou ? null : (
+          <Fragment>
+            <dt>{t("Approvers")}</dt>
+            <dd data-who>{whoDecides(d)}</dd>
+          </Fragment>
+        )}
         {d.impact.also_open?.length ? (
           <Fragment>
             <dt>{t("Other open decisions")}</dt>
@@ -263,15 +245,12 @@ export function WhatChanges({ d, type }: { d: DecisionRead; type?: TypeInfo }) {
   );
 }
 
-export function Why({ d }: { d: DecisionRead }) {
-  const who = d.decision.proposed_by;
+function Why({ d }: { d: DecisionRead }) {
   const facts = d.why.facts ?? [];
-  const reason = textOf(d.why.reason);
+  const read = d.why.read ?? [];
+  const reason = plainText(d.why.reason);
   return (
     <section className="section" aria-label={t("Why")}>
-      <div className="section-head">
-        <h2 className="h2">{t("Why {name} proposed it", { name: who })}</h2>
-      </div>
       {isWithheld(d.why.reason) ? (
         <p className="soft">
           <Withheld />
@@ -292,24 +271,21 @@ export function Why({ d }: { d: DecisionRead }) {
           ))}
         </p>
       ) : null}
-      {d.why.read?.length ? (
-        <>
-          <div className="meta decision-read-head">{t("What {name} read", { name: who })}</div>
-          <div className="btn-row">
-            {d.why.read.map((r) => (
-              <SheetLink key={r.object} object={r.object} className="ref" data-read={r.object}>
-                <span className="type">
-                  {typeLabel(r.object.slice(0, r.object.indexOf("/")))} <Value value={r.title} />
-                </span>
-                <span className="muted">{r.parts.filter(Boolean).join(", ")}</span>
-              </SheetLink>
-            ))}
-          </div>
-        </>
-      ) : null}
-      {facts.length || d.why.read?.some((r) => r.read_at) ? (
+      {facts.length || read.length ? (
         <details className="sources mt-4">
-          <summary>{plural(facts.length, t("source"), t("sources"))}</summary>
+          <summary>{plural(facts.length || read.length, t("source"), t("sources"))}</summary>
+          {read.length ? (
+            <div className="btn-row">
+              {read.map((r) => (
+                <SheetLink key={r.object} object={r.object} className="ref" data-read={r.object}>
+                  <span className="type">
+                    {typeLabel(typeOf(r.object))} <Value value={r.title} />
+                  </span>
+                  <span className="muted">{r.parts.filter(Boolean).join(", ")}</span>
+                </SheetLink>
+              ))}
+            </div>
+          ) : null}
           <ol>
             {facts.map((f) =>
               f.withheld ? (
@@ -321,17 +297,17 @@ export function Why({ d }: { d: DecisionRead }) {
                   {f.field ? label(f.field) : f.tool ? label(f.tool) : t("Read")}
                   {f.about ? (
                     <>
-                      {t(", of {type}", { type: lower(typeLabel(f.about.object.slice(0, f.about.object.indexOf("/")))) })} <Value value={f.about.title} />
+                      {t(", of {type}", { type: lower(typeLabel(typeOf(f.about.object))) })} <Value value={f.about.title} />
                     </>
                   ) : null}
                 </li>
               ),
             )}
           </ol>
-          {d.why.read?.filter((r) => r.read_at).map((r) => (
+          {read.filter((r) => r.read_at).map((r) => (
             <p className="meta" key={r.object}>
               <Link href={asOfPath(r.object, r.read_at)} data-saw={r.object}>
-                {typeLabel(r.object.slice(0, r.object.indexOf("/")))} <Value value={r.title} /> {t("as of {date}", { date: formatStamp(r.read_at!) })}
+                {typeLabel(typeOf(r.object))} <Value value={r.title} /> {t("as of {date}", { date: formatStamp(r.read_at!) })}
               </Link>
             </p>
           ))}
@@ -357,19 +333,14 @@ function Matters({ d, type, me }: { d: DecisionRead; type?: TypeInfo; me: Me }) 
     return memberOf(me.catalog.types.find((x) => x.name === to), rest.join("."))?.unit;
   };
   return (
-    <div aria-label={t("Context")}>
-      <div className="section-head">
-        <h2 className="h2">{t("Context")}</h2>
-      </div>
-      <dl className="pairs">
+    <>
         {items.map(([name, value]) => (
           <Fragment key={name}>
             <dt>{contextName(name)}</dt>
             <dd data-context={name}>{value && typeof value === "object" && "records" in value ? <Records value={value as { records: { object: string; title: unknown }[] }} /> : <Value value={value} unit={unitOf(name)} />}</dd>
           </Fragment>
         ))}
-      </dl>
-    </div>
+    </>
   );
 }
 
@@ -391,10 +362,11 @@ function Before({ d, type }: { d: DecisionRead; type?: TypeInfo }) {
   const events = d.before.events ?? [];
   const s = d.before.similar;
   const mine = d.before.by_proposer;
+  if (events.length === 0 && s.looked_at === 0 && mine.looked_at === 0) return null;
   return (
-    <div aria-label={t("Before")}>
+    <section className="section" aria-label={t("Earlier")}>
       <div className="section-head">
-        <h2 className="h2">{t("Before")}</h2>
+        <h2 className="h2">{t("Earlier")}</h2>
       </div>
       <ul className="timeline">
         {events.map((e) => (
@@ -404,13 +376,6 @@ function Before({ d, type }: { d: DecisionRead; type?: TypeInfo }) {
             <span className="when">{formatStamp(e.at)}</span>
           </li>
         ))}
-        {events.length === 0 && !d.record.new ? (
-          <li>
-            <span className="dot data" />
-            <span className="soft">{t("No prior history.")}</span>
-            <span className="when" />
-          </li>
-        ) : null}
         <li data-similar>
           <span className="dot data" />
           <span>
@@ -422,7 +387,7 @@ function Before({ d, type }: { d: DecisionRead; type?: TypeInfo }) {
           <span className="when" />
         </li>
       </ul>
-    </div>
+    </section>
   );
 }
 
@@ -460,19 +425,10 @@ export function DeclineBox({ busy, onDecline, onCancel }: { busy: boolean; onDec
   );
 }
 
-/** Whether a key press is meant for the page, not for something being typed or a panel open over it. */
-export function forThePage(event: KeyboardEvent): boolean {
-  if (event.ctrlKey || event.metaKey || event.altKey || event.defaultPrevented) return false;
-  const target = event.target as HTMLElement | null;
-  if (target && (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName))) return false;
-  return !document.querySelector("[role=dialog], [role=menu], [role=listbox]");
-}
-
 export function DecisionView({ id, me, eyebrow, onDecided, onSignedOut }: { id: number; me: Me; eyebrow: ReactNode; onDecided: () => void; onSignedOut: () => void }) {
   const read = useLoad<DecisionRead>(() => tool("decision", { id }), [id], onSignedOut);
   const [declining, setDeclining] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState<string>();
+  const { busy, problem, setProblem, attempt } = useTry();
   useEffect(() => {
     setDeclining(false);
     setProblem(undefined);
@@ -482,65 +438,39 @@ export function DecisionView({ id, me, eyebrow, onDecided, onSignedOut }: { id: 
   const mayDecide = state === "waiting" && d?.impact.approvals.you_can_decide === true;
   const mustSettle = state === "unknown";
 
-  const act = async (name: string, args: Record<string, unknown>) => {
-    setBusy(true);
-    setProblem(undefined);
-    try {
+  const act = (name: string, args: Record<string, unknown>) =>
+    attempt(async () => {
       await tool(name, args);
       setDeclining(false);
       onDecided();
-    } catch (error) {
-      setProblem(describe(error));
-      read.reload();
-    } finally {
-      setBusy(false);
-    }
-  };
+    }, () => read.reload());
   const approve = () => act("decide", { id, decision: "approve" });
   const decline = (why: string) => act("decide", { id, decision: "decline", note: why });
   const settle = (outcome: "done" | "not_done") => act("settle", { id, outcome });
 
   // A approves, D declines, and for an outcome to settle, Y says it happened and N that it didn't.
-  const keys = useRef({ approve, settle, mayDecide, mustSettle, busy, declining });
-  keys.current = { approve, settle, mayDecide, mustSettle, busy, declining };
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      const k = keys.current;
-      if (k.busy || k.declining || !forThePage(event)) return;
-      const key = event.key.toLowerCase();
-      if (k.mayDecide && key === "a") void k.approve();
-      else if (k.mayDecide && key === "d") setDeclining(true);
-      else if (k.mustSettle && key === "y") void k.settle("done");
-      else if (k.mustSettle && key === "n") void k.settle("not_done");
-      else return;
-      event.preventDefault();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  usePageKeys((key) => {
+    if (busy || declining) return false;
+    if (mayDecide && key === "a") void approve();
+    else if (mayDecide && key === "d") setDeclining(true);
+    else if (mustSettle && key === "y") void settle("done");
+    else if (mustSettle && key === "n") void settle("not_done");
+    else return false;
+    return true;
+  });
 
   if (read.problem) return <div className="detail-inner"><p className="problem">{read.problem}</p></div>;
   if (!d) return <div className="detail-inner"><div className="skeleton tall" aria-label={t("Loading")} /></div>;
   const type = me.catalog.types.find((x) => x.name === d.record.type);
   const object = d.record.object;
-  const recordName = object ? (
-    <SheetLink object={object}>
-      {lower(typeLabel(d.record.type))} <Value value={d.record.title ?? object} />
-    </SheetLink>
-  ) : (
-    <>{t("a new {type}", { type: lower(typeLabel(d.record.type)) })}</>
-  );
-  const more = [
-    ...(object ? [{ label: t("Open its record"), onSelect: () => openSheet(object) }] : []),
-    { label: t("Open as a dossier"), onSelect: () => navigate(recordPath(d.object)) },
-  ];
+  const more = [{ label: t("Open as a page"), onSelect: () => navigate(recordPath(d.object)) }];
 
   return (
     <div className="detail-inner decision-view" data-decision={d.object} data-state={state}>
-      <div className="eyebrow">{eyebrow}</div>
       <h1 className="h1">
-        <Sentence text={t("{action} for {record}", { action: label(d.action.name) })} parts={{ record: recordName }} />
+        {object ? <SheetLink object={object}><Value value={d.record.title ?? object} /></SheetLink> : t("A new {type}", { type: lower(typeLabel(d.record.type)) })}
       </h1>
+      <div className="eyebrow">{eyebrow}</div>
 
       <div className="btn-row decision-buttons">
         {mayDecide ? (
@@ -565,6 +495,7 @@ export function DecisionView({ id, me, eyebrow, onDecided, onSignedOut }: { id: 
         ) : (
           <span className="meta">{state === "waiting" ? whoDecides(d) : state === "pending" ? t("Pending") : label(state ?? "")}</span>
         )}
+        {me.kind === "person" ? <Button icon={<IconSparkles size={16} aria-hidden="true" />} onClick={() => openCopilot({ about: { kind: "record", object: d.object }, fresh: true })}>{t("Ask")}</Button> : null}
         <Menu
           label={t("More")}
           items={more}
@@ -573,7 +504,7 @@ export function DecisionView({ id, me, eyebrow, onDecided, onSignedOut }: { id: 
           }
         />
       </div>
-      {mustSettle ? <p className="meta decision-hint">{t("Outcome unknown. Check the other system, then record it below.")}</p> : null}
+      {mustSettle ? <p className="meta mt-2">{t("Outcome unknown. Check the other system, then record it below.")}</p> : null}
       {declining ? <DeclineBox busy={busy} onDecline={decline} onCancel={() => setDeclining(false)} /> : null}
       {problem ? <p className="problem" role="alert">{problem}</p> : null}
 
@@ -586,12 +517,9 @@ export function DecisionView({ id, me, eyebrow, onDecided, onSignedOut }: { id: 
           <Answers answers={d.answers} />
         </section>
       ) : null}
-      <WhatChanges d={d} type={type} />
+      <WhatChanges d={d} type={type} me={me} />
       <Why d={d} />
-      <div className="section columns">
-        <Matters d={d} type={type} me={me} />
-        <Before d={d} type={type} />
-      </div>
+      <Before d={d} type={type} />
     </div>
   );
 }

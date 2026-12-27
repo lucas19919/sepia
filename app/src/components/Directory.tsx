@@ -1,16 +1,17 @@
-// Access's Directory: the firm's identity provider keeps people and groups here over SCIM, signed in
-// with a token Sepia makes, shows once and seals, and each group the provider names maps to a role and the most its
-// members are cleared for. Once a group is mapped, the provider's people are cleared for exactly what their mapped
-// groups give together, and an unmapped group gives nothing. Only someone who may manage sees this, and every look and
-// change is on the record.
+// Access's Directory: people and groups kept by the firm's identity provider over SCIM. A mapped group gives its role and
+// clearance, and an unmapped one gives nothing.
 
 import { useState, type FormEvent } from "react";
-import { IconCopy, IconKey, IconPlus, IconTrash, IconUsersGroup } from "@tabler/icons-react";
+import { IconKey, IconUsersGroup } from "@tabler/icons-react";
 import { access } from "../api";
 import { describe, useLoad } from "../load";
 import { levelName, plural } from "../format";
 import { t } from "../i18n";
-import { Button, Checkbox, Combobox, Dialog, EmptyState, Field, Section, Select, TextInput, useToast } from "../ui";
+import { navigate, useSearch } from "../router";
+import { Button, Checkbox, Dialog, Field, Section, Select, TextInput, useToast } from "../ui";
+import { accessHref } from "./AccessSettings";
+import { SettingRows, SideSheet, type SettingItem } from "./SideSheet";
+import { CopyField } from "./Copy";
 
 type Made = { by: string; at: string };
 type Mapping = { group: string; role?: string | null; level: string; compartments: string[] };
@@ -28,20 +29,8 @@ export type AccessRead = {
 
 /** What a mapping gives, in words. */
 function gives(m: Mapping): string {
-  const level = t("Up to {level}", { level: m.level });
+  const level = t("Up to {level}", { level: levelName(m.level) });
   return m.compartments.length ? `${level} · ${m.compartments.join(", ")}` : level;
-}
-
-function CopyLine({ label, value }: { label: string; value: string }) {
-  const toast = useToast();
-  return (
-    <Field label={label}>
-      <div className="setup-copy">
-        <TextInput className="grow mono" readOnly value={value} aria-label={label} onFocus={(e) => e.target.select()} />
-        <Button icon={<IconCopy size={14} aria-hidden="true" />} onClick={() => void navigator.clipboard?.writeText(value).then(() => toast({ text: t("Copied.") }), () => undefined)}>{t("Copy")}</Button>
-      </div>
-    </Field>
-  );
 }
 
 /** The SCIM token: where it comes from, making a new one, which is shown once, and stopping SCIM. */
@@ -71,27 +60,18 @@ function Provisioning({ r, onChanged }: { r: AccessRead; onChanged: () => void }
       ? t("Made by {name} on {date}, sealed", { name: r.scim.made.by, date: r.scim.made.at.slice(0, 10) })
       : t("No token yet, so SCIM is off");
   return (
-    <Section title={t("Provisioning")} meaning={t("SCIM 2.0 sync. Deactivating a user revokes sessions and tokens immediately.")}>
-      {problem ? <p className="problem mb-4" role="alert">{problem}</p> : null}
-      <div className="card rows" data-scim={from ?? "off"}>
-        <div className="row">
-          <span className="glyph"><IconKey size={16} aria-hidden="true" /></span>
-          <span className="grow">
-            <span className="strong">{t("SCIM token")}</span> <span className="quiet t-s">{state}</span>
-          </span>
-          {from === "env" ? null : (
-            <>
-              <Button size="s" variant={from ? "ghost" : "primary"} disabled={!r.sealing} onClick={() => (from ? setConfirming("rotate") : void run("rotate"))}>{from ? t("Make a new token") : t("Make a token")}</Button>
-              {from ? <Button size="s" variant="ghost" icon={<IconTrash size={14} />} label={t("Stop SCIM")} onClick={() => setConfirming("remove")} /> : null}
-            </>
-          )}
+    <div className="sheet-form" data-scim={from ?? "off"}>
+      <p className="soft small mb-0">{state}</p>
+      {!r.sealing && from !== "env" ? <p className="soft small mb-0">{r.how_to_seal}</p> : null}
+      <CopyField label={t("SCIM address")} value={address} />
+      {r.people ? <p className="soft small mb-0">{t("{people} from the provider, in {groups}.", { people: plural(r.people, t("person"), t("people")), groups: plural(r.groups.length, t("group"), t("groups")) })}</p> : null}
+      {problem ? <p className="problem" role="alert">{problem}</p> : null}
+      {from === "env" ? null : (
+        <div className="connect-foot">
+          <Button className="wide" variant="primary" disabled={!r.sealing} onClick={() => (from ? setConfirming("rotate") : void run("rotate"))}>{from ? t("Make a new token") : t("Make a token")}</Button>
+          {from ? <Button className="wide mt-2" variant="ghost" onClick={() => setConfirming("remove")}>{t("Stop SCIM")}</Button> : null}
         </div>
-        {!r.sealing && from !== "env" ? <div className="row soft small">{r.how_to_seal}</div> : null}
-        <div className="row">
-          <span className="grow"><CopyLine label={t("SCIM address")} value={address} /></span>
-        </div>
-        <div className="row soft small">{t("{people} from the provider, in {groups}.", { people: plural(r.people, t("person"), t("people")), groups: plural(r.groups.length, t("group"), t("groups")) })}</div>
-      </div>
+      )}
       <Dialog
         open={Boolean(confirming)}
         onOpenChange={(open) => !open && setConfirming(undefined)}
@@ -113,162 +93,117 @@ function Provisioning({ r, onChanged }: { r: AccessRead; onChanged: () => void }
       >
         <div className="ui-form">
           <p>{t("Copy it into your identity provider now. It isn't shown again.")}</p>
-          {shown ? <CopyLine label={t("SCIM token")} value={shown} /> : null}
-          <CopyLine label={t("SCIM address")} value={address} />
+          {shown ? <CopyField label={t("SCIM token")} value={shown} /> : null}
+          <CopyField label={t("SCIM address")} value={address} />
         </div>
       </Dialog>
-    </Section>
+    </div>
   );
 }
 
-/** A form for mapping one group, in a dialog off the section's button. */
-function MapGroup({ r, roles, onChanged }: { r: AccessRead; roles: { id: string; name: string }[]; onChanged: () => void }) {
-  const blank = { group: "", level: r.levels[0] ?? "", compartments: [] as string[], role: "" };
-  const [open, setOpen] = useState(false);
-  const [form, setForm] = useState(blank);
+/** What one group gives its members, in its sheet: a new one's name first, and the way to give nothing again. */
+function GroupForm({ r, group, roles, onChanged }: { r: AccessRead; group?: string; roles: { id: string; name: string }[]; onChanged: () => void }) {
+  const was = r.mappings.find((m) => m.group === group);
+  const [name, setName] = useState(group ?? "");
+  const [level, setLevel] = useState(was?.level ?? r.levels[0] ?? "");
+  const [compartments, setCompartments] = useState(was?.compartments ?? []);
+  const [role, setRole] = useState(was?.role ?? "");
   const [problem, setProblem] = useState<string>();
   const toast = useToast();
-  const toggle = (next: boolean) => {
-    setOpen(next);
+  const send = async (body: Record<string, unknown>, said: (done: { raised?: number; lowered?: number }) => string) => {
     setProblem(undefined);
-    if (next) setForm(blank);
+    try {
+      toast({ text: said(await access.change(body)) });
+      onChanged();
+      navigate(accessHref("directory"));
+    } catch (error) {
+      setProblem(describe(error));
+    }
   };
-  const submit = async (event: FormEvent) => {
+  const submit = (event: FormEvent) => {
     event.preventDefault();
-    try {
-      const done = await access.change({ do: "map_group", group: form.group.trim(), level: form.level, compartments: form.compartments, role: form.role || null });
-      toast({ text: t("Mapped {group}: {raised} raised, {lowered} lowered.", { group: form.group.trim(), raised: done.raised ?? 0, lowered: done.lowered ?? 0 }) });
-      onChanged();
-      toggle(false);
-    } catch (error) {
-      setProblem(describe(error));
-    }
+    void send({ do: "map_group", group: name.trim(), level, compartments, role: role || null }, (done) => t("Mapped {group}: {raised} raised, {lowered} lowered.", { group: name.trim(), raised: done.raised ?? 0, lowered: done.lowered ?? 0 }));
   };
-  const known = r.groups.filter((g) => !r.mappings.some((m) => m.group.toLowerCase() === g.name.toLowerCase()));
   return (
-    <>
-      <Button size="s" icon={<IconPlus size={14} aria-hidden="true" />} onClick={() => toggle(true)}>{t("Map group")}</Button>
-      <Dialog
-        open={open}
-        onOpenChange={toggle}
-        title={t("Map group")}
-        footer={
-          <>
-            <Button variant="ghost" onClick={() => toggle(false)}>{t("Cancel")}</Button>
-            <Button type="submit" form="map-group" variant="primary" disabled={!form.group.trim()}>{t("Map group")}</Button>
-          </>
-        }
-      >
-        <form id="map-group" className="ui-form" onSubmit={submit}>
-          {problem ? <p className="problem" role="alert">{problem}</p> : null}
-          <Field label={t("Group")} hint={t("Its name or id, as your identity provider has it.")}>
-            <div className="setup-copy">
-              <TextInput className="grow" value={form.group} onChange={(e) => setForm({ ...form, group: e.target.value })} placeholder={t("Finance")} aria-label={t("Group")} autoComplete="off" autoFocus />
-              {known.length ? (
-                <Combobox
-                  value=""
-                  onChange={(g) => g && setForm({ ...form, group: g })}
-                  options={known.map((g) => ({ value: g.name, label: g.name }))}
-                  searchPlaceholder={t("Find group")}
-                  empty={t("No match")}
-                  trigger={<Button variant="ghost" size="s">{t("From the provider")}</Button>}
-                />
-              ) : null}
-            </div>
-          </Field>
-          <Field label={t("Highest clearance it gives")}>
-            <Select value={form.level} onChange={(level) => setForm({ ...form, level })} options={r.levels.map((l) => ({ value: l, label: t("Up to {level}", { level: levelName(l) }) }))} />
-          </Field>
-          {r.compartments.length ? (
-            <div className="ui-field">
-              <span className="ui-label">{t("Compartments")}</span>
-              <div className="settings-compartments" role="group" aria-label={t("Compartments")}>
-                {r.compartments.map((c) => (
-                  <Checkbox key={c} label={c} checked={form.compartments.includes(c)} onChange={() => setForm({ ...form, compartments: form.compartments.includes(c) ? form.compartments.filter((x) => x !== c) : [...form.compartments, c] })} />
-                ))}
-              </div>
-            </div>
-          ) : null}
-          <Field label={t("Role")}>
-            <Select value={form.role} onChange={(role) => setForm({ ...form, role })} options={[{ value: "", label: t("No role") }, ...roles.map((x) => ({ value: x.id, label: x.name }))]} />
-          </Field>
-        </form>
-      </Dialog>
-    </>
-  );
-}
-
-/** Groups: each mapping, and the provider's groups that map to nothing yet. */
-function Groups({ r, roles, onChanged }: { r: AccessRead; roles: { id: string; name: string }[]; onChanged: () => void }) {
-  const toast = useToast();
-  const [problem, setProblem] = useState<string>();
-  const unmap = async (group: string) => {
-    setProblem(undefined);
-    try {
-      const done = await access.change({ do: "unmap_group", group });
-      toast({ text: t("Unmapped {group}: {lowered} lowered.", { group, lowered: done.lowered ?? 0 }) });
-      onChanged();
-    } catch (error) {
-      setProblem(describe(error));
-    }
-  };
-  const roleName = (id?: string | null) => (id ? roles.find((x) => x.id === id)?.name ?? id : null);
-  const members = (group: string) => r.groups.find((g) => g.name.toLowerCase() === group.toLowerCase() || g.idp_id?.toLowerCase() === group.toLowerCase())?.members;
-  const unmapped = r.groups.filter((g) => !r.mappings.some((m) => [g.name.toLowerCase(), g.idp_id?.toLowerCase()].includes(m.group.toLowerCase())));
-  return (
-    <Section
-      title={t("Groups")}
-      meaning={r.mappings.length ? t("Users inherit the combined clearance of their mapped groups.") : undefined}
-      actions={<MapGroup r={r} roles={roles} onChanged={onChanged} />}
-    >
-      {problem ? <p className="problem mb-4" role="alert">{problem}</p> : null}
-      {r.mappings.length || unmapped.length ? (
-        <div className="card rows" data-mappings={r.mappings.length}>
-          {r.mappings.map((m) => {
-            const count = members(m.group);
-            return (
-              <div key={m.group} className="row settings-role" data-group={m.group}>
-                <span className="settings-team-name">
-                  <span className="strong">{m.group}</span> {count === undefined ? null : <span className="quiet t-s">{plural(count, t("person"), t("people"))}</span>}
-                </span>
-                <span className="grow">
-                  {gives(m)}
-                  {roleName(m.role) ? <span className="quiet"> · {t("Role: {role}", { role: roleName(m.role) ?? "" })}</span> : null}
-                </span>
-                <Button variant="ghost" size="s" icon={<IconTrash size={14} />} label={t("Unmap {group}", { group: m.group })} onClick={() => void unmap(m.group)} />
-              </div>
-            );
-          })}
-          {unmapped.map((g) => (
-            <div key={g.id} className="row soft" data-group={g.name}>
-              <span className="settings-team-name">
-                <span className="strong">{g.name}</span> <span className="quiet t-s">{plural(g.members, t("person"), t("people"))}</span>
-              </span>
-              <span className="grow quiet">{t("Gives nothing")}</span>
-            </div>
-          ))}
+    <form className="sheet-form" onSubmit={submit}>
+      {group === undefined ? (
+        <Field label={t("Group")} hint={t("Its name or id, as your identity provider has it.")}>
+          <TextInput value={name} onChange={(e) => setName(e.target.value)} placeholder={t("Finance")} autoComplete="off" />
+        </Field>
+      ) : null}
+      <Field label={t("Highest clearance it gives")}>
+        <Select value={level} onChange={setLevel} options={r.levels.map((l) => ({ value: l, label: t("Up to {level}", { level: levelName(l) }) }))} />
+      </Field>
+      {r.compartments.length ? (
+        <div className="ui-field">
+          <span className="ui-label">{t("Compartments")}</span>
+          <div className="card connect-checks" role="group" aria-label={t("Compartments")}>
+            {r.compartments.map((c) => (
+              <div key={c} className="connect-check"><Checkbox label={c} checked={compartments.includes(c)} onChange={() => setCompartments((all) => (all.includes(c) ? all.filter((x) => x !== c) : [...all, c]))} /></div>
+            ))}
+          </div>
         </div>
-      ) : (
-        <EmptyState icon={<IconUsersGroup size={20} />}>{t("No mapped groups yet.")}</EmptyState>
-      )}
-    </Section>
+      ) : null}
+      <Field label={t("Role")}>
+        <Select value={role} onChange={setRole} options={[{ value: "", label: t("No role") }, ...roles.map((x) => ({ value: x.id, label: x.name }))]} />
+      </Field>
+      {problem ? <p className="problem" role="alert">{problem}</p> : null}
+      <div className="connect-foot">
+        <Button type="submit" className="wide" variant="primary" disabled={!name.trim()}>{was ? t("Save") : t("Map group")}</Button>
+        {was ? <Button type="button" className="wide mt-2" variant="ghost" onClick={() => void send({ do: "unmap_group", group: was.group }, (done) => t("Unmapped {group}: {lowered} lowered.", { group: was.group, lowered: done.lowered ?? 0 }))}>{t("Remove")}</Button> : null}
+      </div>
+    </form>
   );
 }
 
-/** Access's Directory: provisioning over SCIM, and what each group gives. */
+/** Access's Directory: provisioning over SCIM, each group and what it gives, and mapping another. */
 export function DirectoryView({ roles, onChanged, onSignedOut }: { roles: { id: string; name: string }[]; onChanged?: () => void; onSignedOut?: () => void }) {
   const read = useLoad<AccessRead>(() => access.read(), [], onSignedOut);
+  const mapping = useSearch().get("sheet") === "map";
   if (read.problem) return <p className="problem mb-4" role="alert">{read.problem}</p>;
   const r = read.data;
-  if (!r) return <div className="quiet">{t("Loading…")}</div>;
+  if (!r) return <div className="skeleton tall" aria-label={t("Loading")} />;
   const changed = () => {
     read.reload();
     onChanged?.();
   };
+  const glyph = <span className="glyph brand"><IconUsersGroup size={16} aria-hidden="true" /></span>;
+  const members = (group: string) => r.groups.find((g) => [g.name.toLowerCase(), g.idp_id?.toLowerCase()].includes(group.toLowerCase()))?.members;
+  const unmapped = r.groups.filter((g) => !r.mappings.some((m) => [g.name.toLowerCase(), g.idp_id?.toLowerCase()].includes(m.group.toLowerCase())));
+  const group = (name: string, state: string): SettingItem => {
+    const count = members(name);
+    return {
+      id: `group:${name}`,
+      name,
+      state,
+      end: count === undefined ? undefined : <span className="meta">{plural(count, t("person"), t("people"))}</span>,
+      mark: glyph,
+      body: <GroupForm r={r} group={name} roles={roles} onChanged={changed} />,
+    };
+  };
+  const role = (id?: string | null) => (id ? (roles.find((x) => x.id === id)?.name ?? id) : undefined);
+  const href = (id?: string) => accessHref(id ?? "directory");
+  const scim: SettingItem = {
+    id: "scim",
+    name: t("SCIM"),
+    state: r.scim.from ? t("People come from your provider") : t("Off"),
+    mark: <span className="glyph brand"><IconKey size={16} aria-hidden="true" /></span>,
+    body: <Provisioning r={r} onChanged={changed} />,
+  };
+  const groups = [
+    ...r.mappings.map((m) => group(m.group, [gives(m), role(m.role)].filter(Boolean).join(" · "))),
+    ...unmapped.map((g) => group(g.name, t("Gives nothing"))),
+  ];
   return (
     <div data-loaded data-directory>
-      <Provisioning r={r} onChanged={changed} />
-      <Groups r={r} roles={roles} onChanged={changed} />
+      <Section><SettingRows label={t("Directory")} items={[scim]} href={href} /></Section>
+      {groups.length ? <Section title={t("Groups")}><SettingRows label={t("Groups")} items={groups} href={href} /></Section> : null}
+      {mapping ? (
+        <SideSheet mark={glyph} label={t("Map group")} onClose={() => navigate(href())}>
+          <h2 className="h2 connect-title">{t("Map group")}</h2>
+          <GroupForm r={r} roles={roles} onChanged={changed} />
+        </SideSheet>
+      ) : null}
     </div>
   );
 }

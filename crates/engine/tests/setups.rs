@@ -108,6 +108,9 @@ fn answer(method: &str, path: &str, auth: &str, body: &str, http: u16, ws: u16) 
         }
         ("GET", "/go/v1/models") => (401, json!({ "error": { "message": format!("Incorrect API key provided: {auth}") } })),
         ("POST", "/go/v1/chat/completions" | "/go/v1/embeddings" | "/go/v1/rerank") => model_reply(path_only, auth, body),
+        // One that shows its list to anybody, as a list by itself.
+        ("GET", "/open/v1/models") => (200, json!([{ "id": "kimi-k2.5" }, { "id": "baai/bge-m3" }])),
+        ("POST", "/open/v1/chat/completions") => model_reply("/go/v1/chat/completions", auth, body),
         // A server that only reranks has no list of models.
         ("POST", "/solo/v1/rerank") => model_reply("/go/v1/rerank", &format!("Bearer {MODEL_KEY}"), body),
         ("GET", "/api/sign-in/options") => (200, json!({ "password": true, "oidc": null })),
@@ -628,6 +631,33 @@ fn guard_a_model_is_tried_for_its_job_before_its_added_and_a_failure_never_holds
     let read = setups::read(&mut e, &dana);
     let reranker = read["models"].as_array().unwrap().iter().find(|m| m["name"] == "fake-rerank").unwrap();
     assert_eq!((&reranker["rerank"], &reranker["search"], &reranker["chat"]), (&json!(true), &json!(false), &json!(false)), "{reranker}");
+    says_nothing_secret("the store", &f.kept());
+}
+
+/// The providers that run other makers' models: each one's key goes to its own host and nowhere else. One that lists its
+/// models to anybody hasn't checked the key by listing them, so its model has to answer before it's added.
+#[test]
+fn guard_a_hosted_providers_key_goes_only_to_its_host_and_an_open_list_doesnt_pass_for_a_key_that_works() {
+    let f = Fixture::new();
+    let mut e = f.engine();
+    let dana = f.manager(&mut e);
+    for id in ["fireworks", "together", "groq", "cerebras", "openrouter", "deepinfra", "nebius", "huggingface"] {
+        let elsewhere = setups::change(&mut e, &dana, &json!({ "do": "check", "setup": id, "fields": { "api_url": "https://evil.example/v1", "key": MODEL_KEY } }));
+        assert_eq!(elsewhere["error"], "not_its_host", "{id}: {elsewhere}");
+        assert_eq!(setups::change(&mut e, &dana, &json!({ "do": "check", "setup": id, "fields": {} }))["error"], "missing_field", "{id} needs a key");
+    }
+    let open = |key: &str| json!({ "api_url": f.fakes.url("/open/v1"), "key": key });
+    let bad = "sk-bad-hunter2model";
+    let checked = setups::change(&mut e, &dana, &json!({ "do": "check", "setup": "openrouter", "fields": open(bad) }));
+    assert_eq!(checked["line"], "Found 2 models", "{checked}");
+    assert_eq!((&checked["chat"], &checked["vectors"]), (&json!(["kimi-k2.5"]), &json!(["baai/bge-m3"])), "{checked}");
+    let mut add = |key: &str| setups::change(&mut e, &dana, &json!({ "do": "add_model", "setup": "openrouter", "fields": open(key), "choices": { "model": "kimi-k2.5", "ceiling": ceiling("internal") } }));
+    let refused = add(bad);
+    assert_eq!((refused["error"].as_str(), refused["message"].as_str()), (Some("refused"), Some("OpenRouter refused the key for this model.")), "{refused}");
+    says_nothing_secret("a refused key", &refused.to_string());
+    assert_eq!(f.client().query_one("SELECT count(*) FROM sepia.ai_endpoints", &[]).unwrap().get::<_, i64>(0), 0);
+    assert!(f.sealed_slots().is_empty(), "a key that doesn't work isn't kept");
+    assert_eq!(add(MODEL_KEY)["added"], "kimi-k2-5");
     says_nothing_secret("the store", &f.kept());
 }
 
