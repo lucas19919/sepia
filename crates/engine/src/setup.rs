@@ -1,21 +1,12 @@
-//! The guided first-run setup. A new install opens on the whole window, one
-//! question at a time, until its first admin finishes or leaves the rest for later: their account, their firm and its
-//! language, AI models, their data, and the apps and systems to start with.
+//! The guided first run, until the first admin finishes it or leaves the rest for later.
 //!
-//! - **Only a new, empty install.** Setup begins when the first admin is made with the one-time code on a workspace
-//!   with no types and no installed apps, and is kept under the `setup` setting. A workspace that has types or apps
-//!   then, or whose admins were made another way, never has one, so today's installs and the samples open as before.
-//! - **Only the first admin.** Whoever was made with the code sees it and completes it, while they may manage. Anyone
-//!   else, and an agent or a service, is refused, as if there were none, and gets the normal sign-in and Home.
-//! - **Steps.** The account is done as the admin is made. The language and the firm's name are kept here. A model is
-//!   added through Agents' setups, sealed the same way, and only named here. Data, apps and systems go through
-//!   the same connections, imports, installs and services Build has, each with its own checks, and this only keeps
-//!   what was set up for Home to list. Inviting people, no longer a step, makes each an account with no
-//!   password and a link that lets them choose one, once.
-//! - **Later.** A step left for later stays left, and setup ends with a skip, so Home offers the steps left on a card
-//!   until they're all done or the card is dismissed.
-//! - **On the record.** Every read and change is on the audit log as `setup.<what>`, as settings are. An invite's link
-//!   is in no record, log or error: only its hash is kept, and it's shown once, to whoever invited.
+//! - **Only on a new, empty install:** it begins when the first admin is made with the one-time code and there are no
+//!   types and no apps yet, and is kept under the `setup` setting.
+//! - **Only for that admin,** while they may manage. Anyone else is refused as if there were none.
+//! - **Every step goes the usual way:** models, data, apps and systems through the same setups, imports and installs as
+//!   in Build, each with its own checks. This only keeps what was set up.
+//! - **What's left** is offered on Home until it's done or dismissed.
+//! - Every read and change is on the audit log. An invite's link is shown once, and only its hash is kept.
 
 use crate::actors::{self, Actor};
 use crate::engine::Engine;

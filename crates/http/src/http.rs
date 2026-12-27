@@ -1,66 +1,20 @@
 //! The API screens and other programs use, over HTTP. It holds no rules of its own: every request says who it's from
-//! and goes through the same engine and guard as MCP. A program gives its token. A browser signs in with a name and
-//! a password, and then sends the cookie it was given.
+//! and goes through the same engine and guard as MCP. A program gives its token, and a browser its sign-in cookie.
 //!
-//! - `POST /api/sign-in` with `name` and `password`, and `POST /api/sign-out`. Signing in is only taken from Sepia's own
-//!   screens: as JSON, with `X-Sepia: 1`, which another site's page can't send.
-//! - `GET /api/first-run` says whether the first admin can still be made, because nobody may manage Sepia yet, and
-//!   `POST /api/first-run` with `code`, `name` and `password` makes them with the code from the server's log, and signs
-//!   them in. Neither needs an account, and once anyone may manage Sepia, the `POST` is refused whatever code it gives.
-//! - `GET /api/setup` and `POST /api/setup` are the guided first-run setup, only for the install's first admin
-//!   until they finish it (see `setup`). `GET /api/invite/SECRET` says whom an invite's link is for, and `POST` with
-//!   `password` keeps their password and signs them in; it needs no account, since the link opens only that.
-//! - `GET /api/health` says whether Sepia can answer: its store answers and its worker is there. It needs no account,
-//!   and says nothing else (see `production`).
-//! - `GET /api/events` is a stream of live updates for whoever is signed in: notices with no data, each only a
-//!   kind and, if they may read it, a type, so the screens open on it read their views again (see `events`).
-//! - `GET /api/me` says who's signed in, at what clearance, what they can read, and which spaces their role shows.
-//! - `POST /api/copilot` with `question`, `session` to follow up, `about` for what's on screen, and `model` for one
-//!   picked from `GET /api/copilot/models`, asks the copilot.
-//! - `GET /api/copilot/ID` reads a session again, and `GET /api/copilot` lists the person's own.
-//! - `POST /tools/NAME` runs a tool, with its arguments as the body. `import` takes a file, so its body may be as long
-//!   as a file put on a record; any other's is at most 1 MB.
-//! - `GET /api/sdk?lang=ts|py` downloads the typed client, for someone who looks after the model, naming only the
-//!   types, values, links, measures and actions they may read or run. It's the `sdk` tool, so it's on the audit log.
-//! - `GET /api/agents` lists the agents the person may see, `POST` makes one, `GET /api/agents/ID` shows one and what it
-//!   did, `GET /api/agents/ID/sessions/N` shows one session's calls, and `POST /api/agents/ID` changes it.
-//! - `GET /api/ai/endpoints` names the model endpoints, for choosing one.
-//! - `GET /api/access` and `POST /api/access` are Settings' directory (see `directory`): the SCIM token, made and
-//!   shown once, and which groups map to which role and clearance. Only for whoever may manage.
-//! - `/scim/v2/Users`, `/scim/v2/Groups` and `/scim/v2/ServiceProviderConfig` are SCIM 2.0, for the firm's identity
-//!   provider (see `scim`). They need the SCIM token rather than an account, and every call is on the audit log.
-//! - `GET /api/slack` says whether Slack is set up and whether the person is linked, and `POST` links them or sets it
-//!   up. `POST /api/slack/events`, `/api/slack/commands` and `/api/slack/interactivity` are Slack's own, and need its
-//!   signature rather than an account.
-//! - `GET /api/discord` and `POST /api/discord` are the same for Discord. `POST /api/discord/interactions` is Discord's
-//!   own, and needs its signature rather than an account.
-//! - `GET /api/teams` and `POST /api/teams` are the same for Microsoft Teams. `POST /api/teams/messages` is the Bot
-//!   Framework's, and needs its signed token rather than an account.
-//! - `GET /api/dashboards` lists the person's dashboards, `POST` makes one, and `GET /api/dashboards/ID` or `home` runs one.
-//!   `POST /api/dashboards/pin` pins a read, and `POST /api/charts/ID` moves, widens or removes a chart.
-//! - `GET /api/manager/ontology` and `GET /api/manager/pipeline` are the manager's two views, `GET
-//!   /api/manager/quarantine/TYPE` lists one type's failed rows, and `POST /api/manager/sync` runs a sync. `POST
-//!   /api/manager/onboardings` starts an onboarding, `GET /api/manager/onboardings/NAME` shows one, and `POST` to it takes
-//!   its next step. `POST /api/manager/sources/check` checks a source's login is set and it answers, before it's
-//!   connected or again after. `POST /api/manager/sources/login` checks a login typed in Build's Connect and keeps it
-//!   sealed, and `POST /api/manager/sources/sign-in` starts signing in with Salesforce, Google or Microsoft, which
-//!   send the browser back to `GET /api/manager/sources/<salesforce|google|microsoft>/callback`. None of them ever gives
-//!   a login back. A browser doesn't send Sepia's cookie when it comes from another site, so the way back first answers,
-//!   to anyone, with a page that only comes back to it (see `come_back`), and does the rest signed in. `POST
-//!   /api/manager/sources/peer` pins a private `host:port` for one source, which production reaches only then.
+//! - `/tools/NAME` runs a tool, with its arguments as the body: at most 1 MB, or a whole file for `import`.
+//! - `/api/` is the rest: signing in, the first run, the copilot, agents, dashboards, the manager's views, Slack,
+//!   Discord and Teams. Each is described where it's handled.
+//! - `/scim/v2/` is for the firm's identity provider, and needs the SCIM token.
 //!
-//! - `/api/public/sign/SECRET` is a signing link's page: `GET` it, `GET .../document` for its PDF, and `POST`
-//!   `.../code` to be emailed a code, `.../confirm` with `code`, and `.../sign` with `name` and `agree`.
-//!   `/api/public/form/ADDRESS` is a request form: `GET` it, and `POST` with `values`. None needs an account: each acts
-//!   as its link or form, which opens only its own page, through the guard and on the record (see `public`). Every one
-//!   is rate-limited by the address it came from, and a change only comes from Sepia's own page, as JSON with
-//!   `X-Sepia: 1`. A link that's expired, revoked or wrong opens the same `not_found`, which names nothing.
-//! - `GET /api/embed/SECRET` reads an embedded board, as whoever is signed in to Sepia in that browser, or as the embed's
-//!   own account, cleared for the level it was made for, when nobody is. It needs no account, since the secret opens
-//!   only that one board, and `/embed/SECRET` is the one screen another site may show inside its own page.
+//! These need no account, and each opens only its own thing: signing in, the first run until somebody may manage Sepia,
+//! an invite's, signing or embed link, a request form, a chat service's signed calls, and `/api/health`. A link that's
+//! expired, revoked or wrong opens the same `not_found`, which names nothing.
 //!
-//! Anything else that's a `GET` is the app's own files, which need no account, because the sign-in screen is one. So
-//! the API keeps to `/api/` and `/tools/`, and every other address is free to be a screen.
+//! A change from a browser has to be JSON with `X-Sepia: 1`, which another site's page can't send. A browser leaves
+//! Sepia's cookie out when it comes from another site, so signing in to Google, Microsoft or Salesforce first comes
+//! back to a page that only returns to it (see `come_back`).
+//!
+//! Any other `GET` is the app's own files, which need no account, since the sign-in screen is one of them.
 
 use sepia_engine::Engine;
 use sepia_engine::live::Live;

@@ -1,34 +1,19 @@
-//! Slack: the first carrier of Sepia's channels (`channels`), for work, the one queue, decisions and
-//! the copilot where people already are. See docs/slack.md for how a firm sets it up.
+//! Slack: work, decisions and the copilot where people already are, on the shape every channel shares (`channels`).
+//! docs/slack.md says how a firm sets it up.
 //!
-//! - **Linking.** A firm names, in settings, the environment variables holding its bot token and signing secret, never
-//!   the values, and only variables named `SEPIA_KEY_*` are read (`sepia_gateway::keys`). The token only goes to
-//!   Slack's own API, `https://slack.com/api`, or to a local fake where `SEPIA_ALLOW_LOCAL_SERVICES=1` is set. Each
-//!   person links their Slack user to their Sepia account with a one-time code from the app. A manager may ask for a
-//!   link for someone, which waits until that person confirms it with a code. An unlinked Slack user gets nothing but
-//!   how to link.
-//! - **Ceilings.** The workspace has a ceiling, a level and its compartments, because what's posted leaves Sepia for
-//!   Slack's servers. Everything for a person is read as them, capped at it. A shared channel set up in settings has a
-//!   ceiling of its own, never above the workspace's, and what's posted there is read as the channel itself, at its
-//!   ceiling. So nothing above either is posted, even to someone cleared for it.
-//! - **Notify.** New work for a person or their team, work near due (or a daily digest instead), and a decision
-//!   waiting for them come as a direct message. Work past its due time, mentions, watches and agents' questions are
-//!   pings (`crate::pings`), which reach each person where and as often as they chose, through this carrier. A decision comes as its decision view: what changes, before
-//!   and after, and its cited why. A shared channel gets new work for its team, and decisions waiting, if set to.
-//! - **Act.** Buttons take work, mark it waiting, approve or decline, one at a time or a batch of alike decisions,
-//!   and open a decision, a piece of work or the queue. They arrive signed, and run as the linked person, capped at the
-//!   workspace's ceiling, through the same tools, approvals and audit as anything else. Approving from Slack counts as
-//!   that person's eyes only if the firm turned it on. A message in a shared channel is shown again as the channel
-//!   reads it, never as whoever pressed; what came of a press goes to them alone.
-//! - **Answer.** An agent's question comes with a place to type and a Send answer button, and a reply in its thread
-//!   answers it too. Either way the question is found by the key of the message answered, and only the person it was
-//!   sent to, linked as the same Slack user, can answer it.
-//! - **Ask.** `/sepia QUESTION`, a direct message or a mention asks the copilot as the linked person, capped at the
-//!   workspace's ceiling. `/sepia queue` shows their one queue. The answer goes to them alone, by direct message,
-//!   never into a channel others read.
+//! - **Linking.** The token goes only to Slack's own API, or to a local fake where `SEPIA_ALLOW_LOCAL_SERVICES=1` is
+//!   set. A person links their Slack user with a one-time code. One a manager asks for waits until that person confirms
+//!   it. An unlinked user gets nothing but how to link.
+//! - **Ceilings.** What's posted leaves Sepia, so the workspace has a ceiling, and nothing above it is posted, even to
+//!   someone cleared for it. A shared channel has its own, never above the workspace's, and is read as itself.
+//! - **Acting.** A button arrives signed and runs as the linked person, capped at the ceiling, through the same tools,
+//!   approvals and audit as anything else. It counts as that person's eyes only if the firm turned that on. A shared
+//!   message is shown again as the channel reads it, and what came of a press goes to whoever pressed.
+//! - **Answers.** An agent's question can only be answered by the person it was sent to. What the copilot answers goes
+//!   to whoever asked, never into a channel.
 //!
-//! Everything posted goes through `sepia.slack_messages`, whose keys are unique, so a retried notice or a retried
-//! request never posts twice. A post that may have gone out is never tried again (see `send`).
+//! Every post has a key of its own in `sepia.slack_messages`, so a retry never posts twice, and one that may have gone
+//! out is never tried again (see `send`).
 
 pub(crate) mod render;
 mod send;

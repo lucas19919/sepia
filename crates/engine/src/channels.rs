@@ -1,23 +1,15 @@
-//! Channels: where people already talk, such as Slack, and next Discord and Teams, as one shape. A
-//! carrier only says how a message looks there and how it gets there. What's in it, who it's read as, and what a press
-//! of one of its buttons does are the same on every carrier, and are here.
+//! Channels: where people already talk, as one shape. A carrier (Slack, Teams, Discord) only says how a message looks
+//! there and how it gets there. What's in it, whom it's read as and what a button does are here.
 //!
-//! - **Ceilings.** A workspace has a ceiling, like a model's endpoint, because whatever is posted leaves Sepia for
-//!   another firm's servers. A ceiling is a level and the compartments it may hold. A message to a person is read as
-//!   them, capped at the workspace's ceiling ([`Ceiling::cap`]). A post to a shared channel is read as the channel
-//!   itself ([`Ceiling::reader`]): an account of its own, cleared for the channel's ceiling and never above the
-//!   workspace's, which only reads. So nothing above either ceiling is posted, even to someone cleared for it.
-//! - **What's posted** is a [`Post`]: lines, quotes, small print, a place for a note, and buttons, with every value
-//!   already read through the guard as its reader (`posts`). A carrier turns it into its own markup, and escapes what it
-//!   shows, so a value can never become a link or a mention there.
-//! - **Presses.** A button is a [`Press`]. A press runs as the linked person, capped at the workspace's ceiling, through
-//!   `Engine::call` and the same tools, approvals and audit as the app ([`press`]).
-//! - **Out through the outbox.** Each carrier posts through a send-once table of its own (`sepia.slack_messages` for
-//!   Slack), which keeps the clearance a message was read at and checks it again before it goes.
-//! - **Pings** go through the same shape: a [`Carrier`] says who's linked to it and posts a [`Post`] by its key,
-//!   and `crate::pings` decides what's posted to whom. An agent's question is a post with a place for the answer and a
-//!   button; the answer comes back as a press, or as a reply to the question's message, and the carrier finds the
-//!   question by the key of the message it answers, never by who sent it ([`answer`]).
+//! - **Ceilings.** What's posted leaves Sepia for another firm's servers, so a workspace has a ceiling: a level and
+//!   compartments. A message to a person is read as them, capped at it ([`Ceiling::cap`]). A shared channel is an
+//!   account of its own, never above the workspace's ceiling, that only reads ([`Ceiling::reader`]).
+//! - **A [`Post`]** has every value read already through the guard as its reader. A carrier escapes what it shows, so a
+//!   value never becomes a link or a mention.
+//! - **A [`Press`]** runs as the linked person, capped at the ceiling, through `Engine::call`, like anything done in
+//!   the app.
+//! - **Sending** goes through a table that sends once, and checks the clearance a message was read at again.
+//! - **An answer** to an agent's question is matched by the message it answers, never by who sent it ([`answer`]).
 
 pub mod common;
 pub mod posts;

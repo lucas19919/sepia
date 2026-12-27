@@ -1,28 +1,19 @@
-//! Backups: Sepia's own, of its store, its data folder and the managed services' volumes, encrypted
-//! with age and sent with restic to every destination, with their restores checked. Backups is an app on an admin's
-//! rail (the `backups` pack), and a destination is a `backup_store` source of the `restic` connector, whose login is
-//! sealed as any source's is.
+//! Backups of the store, the data folder and the managed services' volumes, encrypted with age and sent with restic to
+//! every destination, a `backup_store` source of the `restic` connector.
 //!
-//! What's settled:
-//! - The recovery key is a file the person's browser makes and downloads once, to keep off the server. Sepia keeps only
-//!   its public half, the age recipient every backup is encrypted to.
-//! - 14 daily, 8 weekly and 12 monthly backups are kept at each destination.
-//! - Each night at 03:00 (UTC) a backup is made; each Sunday after it, the newest is read back from a destination,
-//!   opened, restored into a scratch database and every table's rows checked against what the backup counted. A check
-//!   that fails waits in Decisions.
+//! - One is made each night at 03:00 (UTC). 14 daily, 8 weekly and 12 monthly ones are kept at each destination.
+//! - The person's browser makes the recovery key and downloads it once. Sepia keeps only its public half, which every
+//!   backup is encrypted to.
+//! - Each Sunday the newest is read back, restored into a scratch database, and every table's rows are counted. A check
+//!   that fails waits in Decisions. It needs no recovery key, because the newest backup is also encrypted to a key of
+//!   its own, sealed beside it, which the next one takes away. So a stolen server can read its newest backup and no
+//!   older one.
+//! - The repository's password is the recovery key's public half, at the top of the key file, so that file alone is
+//!   enough when this server is gone. Without its private half nothing can be read.
 //!
-//! How a restore is checked without the recovery key: each backup is also encrypted to a key of its own, made for it
-//! and sealed under SEPIA_SECRETS_KEY beside it, and only the newest backup keeps one. The next backup takes it away.
-//! So a stolen server can read its newest backup, which holds what the server holds anyway, and no older one.
-//!
-//! The restic repository's password at each destination is the recovery key's public half, which is written at the
-//! top of the key file, so the repository can be opened from the key file alone when this server is gone. Nothing is
-//! read from it without the key file's private half: restic's layer only keeps it whole.
-//!
-//! Who: everything here is for whoever may manage sources (they may manage and have Build). Setting the key, adding a
-//! destination, starting or changing what's kept, backing up and checking now are a person's own, signed in to
-//! Sepia's screens, never an agent, Ask or an AI over MCP: each opens a host or writes to another system. Every step is
-//! on the audit log, with what was asked and never a login, a key or a password.
+//! All of it is for whoever may manage sources. Anything that opens a host or writes to another system is a person's
+//! own, on Sepia's screens, never an agent's or an AI's. Each step is on the audit log, never with a login, key or
+//! password.
 
 pub mod dest;
 pub mod tools;

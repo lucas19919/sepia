@@ -1,29 +1,17 @@
-//! Email from Sepia to people: a daily digest of what waits on each person's choice, from the
-//! one queue. Mail an action sends, such as a payment reminder to a customer, isn't here: that's the action's call,
-//! through its approvals and the outbox, like any other write to another system.
+//! Email from Sepia to people: a digest a day of what waits on each, and a board's digest a week. Mail an action sends
+//! is that action's own call, through its approvals and the outbox.
 //!
-//! - **Setup.** Settings name the mail system, which is a profile in the model's `connectors` folder with a `send`
-//!   operation, the hour after which a day's digest goes, and Sepia's own address for links. The mail server's login is
-//!   only ever in `SEPIA_SOURCE_<SYSTEM>_DSN`, where the outbox worker runs, and never in settings.
-//! - **Who gets one.** A person gives their address and turns the digest on in Settings, or a manager does it for them.
-//!   Any address will do, their own private one included: where their mail goes is their choice, because what goes is
-//!   only what the firm cleared the mail system for, and each change of address is on the audit log.
-//! - **What's in it.** The person's decisions queue, read as them through the guard, at their clearance capped at the
-//!   mail system's level and the compartments mail's setup names (none unless a manager names them), because what's in
-//!   it leaves Sepia. A choice about a record they can't read at that clearance isn't in it, and isn't counted. With
-//!   nothing waiting, nothing is sent.
-//! - **Sending.** Each message is a row of `sepia.mail_messages` with a unique key, so a day's digest is queued once.
-//!   The outbox worker sends it through the mail system's `send` operation, after checking that its reader is still
-//!   cleared for what it was rendered at and that the address is still theirs. One that may have gone out is never
-//!   sent again.
-//! - **A board's weekly digest** goes to each person a board's `digest` names, once a week, in the
-//!   first round past the hour. It's the board read as that person through `export`, at their clearance capped at the
-//!   mail system's level, never as whoever set it up, so two people get the same board with each their own numbers. A
-//!   widget withheld from them is named as withheld, and nothing of it is read. It goes through the same table and the
-//!   same outbox, with kind `board`, and only to someone with an address in Settings.
-//! - **Replies.** The outbox worker reads replies back in, when the login names an IMAP port, and puts each on the
-//!   decision whose message it names (see `worker/src/inbox.rs`). One that names nothing Sepia sent is held here, for
-//!   someone who may manage, at the mail system's level: they drop it, or say which decision it answers.
+//! - **Setup** names the mail system, a profile with a `send` operation. Its login never shows in settings.
+//! - **Any address will do**, a private one included: only what the firm cleared the mail system for ever goes, and
+//!   each change of address is on the audit log.
+//! - **What's in it** is read as the person, capped at the mail system's level and compartments, since it leaves Sepia.
+//!   What they can't read at that isn't in it, and isn't counted. With nothing waiting, nothing is sent.
+//! - **A board's digest** is the board as each reader would see it, never as whoever set it up. A widget withheld from
+//!   them is named as withheld.
+//! - **Sending.** Each has a key of its own in `sepia.mail_messages`. The outbox checks the reader's clearance and
+//!   address again, and never sends one twice that may have gone out.
+//! - **Replies** are read by the worker (`worker/src/inbox.rs`). One that names nothing Sepia sent is held for somebody
+//!   who may manage.
 
 use crate::actors::{self, Actor};
 use crate::engine::{Call, Engine, untrusted};

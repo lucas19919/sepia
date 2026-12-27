@@ -1,13 +1,11 @@
-//! Guarded Fine-Tune Dataset Export (Fine-Tune Studio Phase 1):
+//! Exports sessions with the copilot and agents to train a model on: OpenAI chat JSONL, or preference pairs, with a
+//! manifest, a SHA-256 and the level and compartments of what's in it.
 //!
-//! Exports cleared agent and copilot sessions into frozen, deterministic OpenAI chat JSONL (SFT)
-//! or preference JSONL (DPO) with a SHA-256 manifest and computed `(trained_level, trained_compartments)`:
-//! - Enforces caller clearance and live `may_read_again` (`still_readable` + `nothing_raised_since`)
-//!   so records or properties whose clearance was raised after the session ran are never exported.
-//! - Strips values of columns flagged `sensitive` in profiler metadata (`sepia.onboardings.profile`)
-//!   plus standard PII/credential keys and optional caller-specified `strip_fields`.
-//! - Reconstructs the exact growing toolset per assistant turn (matching the dynamic tool expansion).
-//! - Records every export in `sepia.audit`.
+//! - Only what the caller may still read goes, so a record or property raised since the session isn't exported.
+//! - The values of columns the profiler found `sensitive`, personal data and credentials are taken out, with
+//!   `strip_fields`.
+//! - Each turn has the tools the model had then.
+//! - Every export is in `sepia.audit`.
 
 use crate::actors::Actor;
 use crate::engine::Engine;

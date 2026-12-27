@@ -1,19 +1,13 @@
-//! The semantic object: one record as the ontology defines it, in the same parts for every type, read in one call
-//! through the guard at the reader's clearance. It's what an agent reads, and what a person's dossier is built from,
-//! so both always see the same thing.
+//! The semantic object: one record in the same parts for every type, read in one call at the reader's clearance. An
+//! agent reads it, and a person's page is built from it, so both see the same thing.
 //!
-//! Nothing in it is presentation. Each part, and each item in a part, has an id an agent can cite, written
-//! `Type/id#part` or `Type/id#part.item`. A value, link, measure or action the model hides from the reader isn't named,
-//! only counted in its part's `withheld`, because that's a fact about the model, not the data. Nothing about hidden
-//! data is counted at all: a link counts only the records the reader can read, and a hidden record, signal, event or
-//! change to a hidden value leaves no trace, so nothing in the object moves when only hidden data does.
+//! Each part, and each item in one, has an id to cite: `Type/id#part` or `Type/id#part.item`. What the model hides from
+//! the reader isn't named, only counted in the part's `withheld`, because that's a fact about the model. Hidden data
+//! isn't counted at all, so nothing in the object moves when only hidden data does.
 //!
-//! It can also be read as it stood at a time, `as_of`, for an audit or a dispute. Values are rebuilt from the history,
-//! signals are those open then, and links from the history where it holds them. Measures and actions are worked out
-//! on today's data, and say so, as does a link the history doesn't hold. Clearance is always today's: what the reader
-//! can't read now stays hidden however it stood then, a record raised since stays hidden, and a time the record was
-//! above the reader reads the same as a time before it existed. What changed while the record was above the reader
-//! leaves no trace, in the past or today.
+//! With `as_of` it's read as it stood then: values and links from the history, and the signals open at the time.
+//! Measures, actions and links the history doesn't hold are today's, and say so. Clearance is always today's, and a
+//! time the record was above the reader reads the same as a time before it existed.
 
 use super::*;
 use sepia_ontology::check::Need;

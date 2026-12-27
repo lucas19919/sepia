@@ -1,28 +1,19 @@
-//! Mail on this server: what Sepia does around the Stalwart server it runs, beyond provisioning it
-//! (`stalwart.rs`): the DNS records the firm sets and their live checks, how mail goes out, the firm's mailboxes, and
-//! the app passwords people make for their phones and mail apps.
+//! Mail on this server: what Sepia does around the Stalwart server it runs, beyond starting it (`stalwart.rs`).
 //!
-//! - **DNS, checked live.** The records are the ones the server says the domain needs (MX, SPF, DKIM with the key it
-//!   made, DMARC, autoconfig), with the server's A record and reverse DNS (PTR), and the relay's own when there is one.
-//!   Each is looked up as it's checked (`dns.rs`) and is found, not yet there, or wrong, with a one-line fix naming the
-//!   record. Nothing found where Sepia's record should be is ever quoted back but an address or a host's name.
-//! - **How mail goes out.** Directly, or through a relay (Postmark, Amazon SES, Resend, SMTP2GO). A relay is suggested
-//!   when port 25 is blocked from the server or its address has no reverse DNS yet, since a new address has no name to
-//!   send from. The relay's key is typed once by a person on Sepia's screens, checked by signing in to the relay's own
-//!   host, sealed in `SEPIA_KEY_MAIL_RELAY` for this use alone, and given to the mail server. It's never shown again.
-//! - **Mailboxes follow people.** Once the server is on, every person in Access has a mailbox: made as they're invited,
-//!   suspended at once as they're deactivated, which also takes every app password of theirs away. A shared mailbox is
-//!   read by the people whose role is among its readers and who are cleared for its level, or by everyone cleared for
-//!   its level when it names no role. Its threads take its level. A personal mailbox is read only by its owner, and
-//!   whoever they share it with, so its threads, and a shared mailbox's that names roles, are held for those readers:
-//!   above everyone to every other read, and given only by the `mailboxes` read and a thread's own read.
-//! - **App passwords.** Each person makes their own in Me, for one phone or mail app: shown once, as it's made, and
-//!   kept by the server only as a hash. Sepia keeps only its name. It works for IMAP, SMTP, JMAP and CalDAV.
+//! - **DNS.** The records the server says the domain needs are looked up as they're checked (`dns.rs`), and each is
+//!   found, not there yet, or wrong, with a one-line fix. Of what's found there, only an address or a host's name is
+//!   ever quoted.
+//! - **Sending** goes directly, or through a relay, which is suggested when port 25 is blocked or the address has no
+//!   reverse DNS. The relay's key is typed once, checked with the relay's own host, sealed for this use alone, and
+//!   never shown again.
+//! - **Mailboxes follow people.** Each person in Access has one, suspended with its app passwords as soon as they're
+//!   deactivated. A shared one is read by the roles it names, or by everyone cleared for its level. The threads of a
+//!   personal mailbox, or of a shared one that names roles, are above everyone to every other read, and only the
+//!   `mailboxes` read and a thread's own read give them.
+//! - **App passwords** are each person's own, shown once, and kept by the server only as a hash.
 //!
-//! Who: reading where things stand and checking DNS are for whoever may manage sources, and for the AI they work with
-//! over MCP or Ask. Turning the server on, choosing how mail goes out, and changing who reads a mailbox are a person's
-//! own on Sepia's screens. App passwords are each person's own, on Sepia's screens. Every step is on the audit log,
-//! with no key or password in it.
+//! Turning the server on, how mail goes out and who reads a mailbox are a person's own, on Sepia's screens. Each step
+//! is on the audit log, with no key or password in it.
 
 use super::stalwart::{self, Api, Relay};
 use super::{Problem, Resource};

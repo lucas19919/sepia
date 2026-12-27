@@ -1,38 +1,14 @@
-//! Microsoft Teams: the second carrier of Sepia's channels (`channels`), through the Bot Framework, on
-//! the same shape as Slack. What's posted, whom it's read as, the ceilings and what a press does all belong to the
-//! shape. Teams only says how a message looks there (Adaptive Cards, `render`), how it gets there (the Bot Connector,
-//! through `sepia.teams_messages`, `send`), and how what Teams sends back is checked (`verify`) and handed to the shape.
-//! See docs/teams.md for how a firm sets it up.
+//! Microsoft Teams, through the Bot Framework, on the shape every channel shares (`channels`). What's posted, whom it's
+//! read as, the ceilings and what a press does are that shape's, as for Slack (`slack`). This only says how a message
+//! looks in Teams (`render`), how it gets there (`send`), and how what comes back is checked (`verify`). docs/teams.md
+//! says how a firm sets it up.
 //!
-//! - **Linking.** A firm names, in settings, the environment variables holding its app id, tenant and client secret,
-//!   never the values, and only variables named `SEPIA_KEY_*` are read (`sepia_gateway::keys`). The secret and the
-//!   token only go to Microsoft's sign-in and the Bot Connector, and the keys that sign what Teams sends come from the
-//!   Bot Framework's own OpenID metadata, which can't be changed; a local fake is allowed only where
-//!   `SEPIA_ALLOW_LOCAL_SERVICES=1` is set. Each person links their Teams user, by its Azure AD object id, to their
-//!   Sepia account, with a one-time code from the app sent to Sepia in Teams. A manager may ask for a link for someone,
-//!   which waits until that person confirms it with a code. An unlinked Teams user gets nothing but how to link.
-//! - **Ceilings.** The tenant has a ceiling, a level and its compartments, because what's posted leaves Sepia for
-//!   Microsoft's servers. Everything for a person is read as them, capped at it. A shared channel set up in settings
-//!   has a ceiling of its own, never above the tenant's, and what's posted there is read as the channel itself, at its
-//!   ceiling. So nothing above either is posted, even to someone cleared for it.
-//! - **Notify.** New work for a person or their team, work near due (or a daily digest instead), and a decision waiting
-//!   for them come in their chat with Sepia. Work past its due time, mentions, watches and agents' questions are pings
-//!   (`crate::pings`), which reach each person where and as often as they chose, through this carrier. A shared channel
-//!   gets new work for its team, and decisions waiting, if set to.
-//! - **Act.** A card's buttons take work, mark it waiting, approve or decline, one at a time or a batch of alike
-//!   decisions, and open a decision, a piece of work or the queue. They come back as activities the Bot Framework signs,
-//!   and run as the linked person, capped at the tenant's ceiling, through the same tools, approvals and audit as
-//!   anything else. Approving from Teams counts as that person's eyes only if the firm turned it on. A card in a shared
-//!   channel is shown again as the channel reads it, never as whoever pressed; what came of a press goes to them alone.
-//! - **Answer.** An agent's question comes with a place to type and a Send answer button, and a reply to its message
-//!   answers it too. Either way the question is found by the id of the message answered, and only the person it was
-//!   sent to, linked as the same Teams user, can answer it.
-//! - **Ask.** A message to Sepia in its chat, or a mention in a channel, asks the copilot as the linked person, capped
-//!   at the tenant's ceiling. `queue` shows their one queue. The answer goes to them alone, in their chat with Sepia,
-//!   never into a channel others read.
+//! The secret and the token go only to Microsoft's sign-in and the Bot Connector, and the keys that sign what Teams
+//! sends come from the Bot Framework's own metadata, which can't be changed. A local fake is allowed only where
+//! `SEPIA_ALLOW_LOCAL_SERVICES=1` is set. A person is linked by their Azure AD object id.
 //!
-//! Everything posted goes through `sepia.teams_messages`, whose keys are unique, so a retried notice or an activity
-//! Teams sends again never posts twice. A post that may have gone out is never tried again (see `send`).
+//! Every post has a key of its own in `sepia.teams_messages`, so a retry never posts twice, and one that may have gone
+//! out is never tried again.
 
 pub(crate) mod render;
 mod send;

@@ -1,15 +1,11 @@
-//! Analyse's own reads. `analysis` is one of the model's measures over a period, compared with an earlier one,
-//! broken down, pivoted by a second breakdown, and seen over time, and every number in it carries the set of records it
-//! was worked out over, so any cell opens them in Explore. `measures` is the model's measures, for Analyse's front page.
+//! Analyse's own reads. `analysis` is one of the model's measures over a period, compared with an earlier one, broken
+//! down and seen over time, and every number carries the set of records it was worked out over. `measures` lists the
+//! measures.
 //!
-//! - Every number is the measure the model defines, worked out the way `metric` works it out, over only the records
-//!   the reader may read. A record above them isn't counted, in a total, a cell or a set.
-//! - An analysis is its question: a measure, a condition, a breakdown, a date to place records in time, and periods.
-//!   Shared, it's read again at whoever opens it. Its conditions show as written, so one that asks about something the
-//!   reader can't read is withheld from them as a whole, as a shared list is.
-//! - A measure the reader can't read is withheld, never left out silently.
-//! - A period can be named, as `this_quarter`, as well as given as dates, so an analysis on a board stays the same
-//!   analysis from one day to the next: this quarter is always the quarter it's read in.
+//! - Only records the reader may read are counted, in a total, a cell or a set.
+//! - A shared analysis is its question, read again as whoever opens it. One that asks about something they can't read
+//!   is withheld whole. A measure they can't read is withheld, never left out silently.
+//! - A period can be named, as `this_quarter`, so an analysis on a board is always about the quarter it's read in.
 
 use super::*;
 use crate::actors::Actor;

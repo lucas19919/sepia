@@ -1,23 +1,17 @@
-//! The SQL server for governed views: a firm's own BI tool reads them over Postgres's wire protocol, as a service
-//! account, at its clearance, and each read is on the record.
+//! The SQL server for governed views: a BI tool reads them over Postgres's wire protocol, as a service account, at its
+//! clearance.
 //!
-//! A client signs in with its service account's id as the user and its secret as the password. Behind each client
-//! connection is a connection to a sandbox database that belongs to that account alone, under a Postgres role of its
-//! own, which has no rights in the store and whose password only this process knows. The sandbox holds one view per
-//! governed view the account may read, with only the columns it may read, so the catalog queries every BI tool makes on
-//! connecting are answered by real Postgres, and show nothing else.
+//! Each client gets a connection to a sandbox database of that account's own, whose role has no rights in the store. It
+//! holds one view per governed view the account may read, with only the columns it may read, so the catalog queries BI
+//! tools make show nothing else.
 //!
-//! Each of those views reads a table in the client's own session, which is only there once Sepia has read the view
-//! through `Engine::call` for the query that uses it. So before a client's query runs, Sepia works out which views it
-//! uses, with `EXPLAIN`, reads each through the guard as the account, and loads the rows into the session. Then the
-//! sandbox runs the client's own SQL over only what the guard gave, and the rows are dropped before the next query. A
-//! view used without being read first, such as through SQL that builds its query as it runs, fails with a message
-//! saying so, rather than giving rows nobody read.
+//! Before a query runs, `EXPLAIN` says which views it uses. Each is read through `Engine::call`, its rows are loaded
+//! into the session, and they're dropped before the next query. A view used without that fails, rather than giving rows
+//! nobody read.
 //!
-//! It runs beside the web server (`sepia-engine http`), on port 5433 unless told otherwise. Given a certificate and key
-//! (`SEPIA_SQL_TLS_CERT` and `SEPIA_SQL_TLS_KEY`), it speaks TLS, and then takes a connection without it only from this
-//! machine, so a secret never crosses a network in the clear. Without them it listens on this machine only. The files
-//! are read again for each connection, so a renewed certificate counts at once. SCRAM sign-in is still to come.
+//! It runs beside the web server, on port 5433 unless told otherwise. With a certificate (`SEPIA_SQL_TLS_CERT`,
+//! `SEPIA_SQL_TLS_KEY`) it speaks TLS, and takes a connection without it only from this machine. Without one it listens
+//! on this machine only. SCRAM sign-in is still to come.
 
 use sepia_engine::live::Live;
 use sepia_engine::{Engine, connect_store};

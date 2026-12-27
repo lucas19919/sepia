@@ -1,20 +1,13 @@
-//! Undo windows: actions a pack lets wait a while before they go ahead, so routine work, such as an
-//! agent's reminder, needs no click but can still be stopped. Nothing here knows any action or any business: a pack
-//! names its own types and actions, and these are only the shape and the checks.
+//! Undo windows: actions that wait a while before they go ahead, so routine work needs no click but can still be
+//! stopped, by anyone who may run the action. One that needs approval still needs it.
 //!
-//! Since language `0.2`, an action says it with `delay_seconds`, which `crate::meaning` reads into the same
-//! entries. A `0.1` pack declares it beside its screens, in an `undo_windows` block of `app.yaml`, which still installs:
+//! An action says it with `delay_seconds`, which `crate::meaning` reads into these entries. A pack for language `0.1`
+//! says it in `app.yaml`, which still installs:
 //!
 //! ```yaml
 //! undo_windows:
-//!   - type: Invoice
-//!     action: send_reminder
-//!     delay_seconds: 300
+//!   - { type: Invoice, action: send_reminder, delay_seconds: 300 }
 //! ```
-//!
-//! A run of that action that's cleared to go ahead on its own, because it needs no approval from whoever ran it, waits
-//! that long first, and anyone who may run the action may stop it until then. One that needs approval still needs it,
-//! and goes ahead once it has it.
 
 use sepia_ontology::model::Ontology;
 use serde_json::Value;

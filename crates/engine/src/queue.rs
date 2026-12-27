@@ -1,21 +1,15 @@
-//! The decisions queue: everything that waits on one person's choice, in one list, whatever kind of
-//! choice it is. Each kind comes from a source, and the queue only gathers, orders and counts what the sources give.
-//! A later kind is a new source in `SOURCES`, and nothing else here changes, as a possible duplicate was.
+//! The decisions queue: everything that waits on one person's choice, in one list. Each kind comes from a source in
+//! `SOURCES`, and this only gathers, orders and counts.
 //!
-//! Every source reads through the guard, as the person asking, so a choice about a record they can't read never
-//! reaches the queue, and nothing the queue says counts it: not the total, not a kind's count. What's at stake is read
-//! the same way, so the order never depends on a value the reader can't see.
+//! Every source reads as the person asking, so a choice about a record they can't read is never there and never
+//! counted, and the order never depends on a value they can't see.
 //!
-//! What's at stake comes only from what the model declares, one rule for every model:
-//! - the signal: the most severe signal open on the choice's record, as the reader may see it;
-//! - the amount: the largest money parameter of the action it's about, or else what its rule's `value` says is at
-//!   stake, or else the first money value among the record type's key properties, as the reader may read it.
-//!
-//! The order is the same everywhere: what's late first, then the more severe signal, then the bigger amount (ranked
-//! within its own currency, since amounts in two currencies can't be compared), then what's due sooner, then what's
+//! What's at stake is the most severe signal open on the record, and an amount: the largest money parameter of the
+//! action, or else what the rule's `value` says, or else the first money value among the type's key properties. What's
+//! late comes first, then the more severe signal, the bigger amount within its currency, what's due sooner, and what's
 //! waited longest.
 //!
-//! The screen reads it by what to do (`groups.rs`): the choices that ask for the same thing as one group.
+//! `groups.rs` puts the choices that ask for the same thing together.
 
 mod groups;
 

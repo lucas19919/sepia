@@ -1,23 +1,16 @@
-//! Dashboards: boards of charts, lists and other widgets. A widget is stored as the read it comes from, one tool and its
-//! arguments, with how to draw it, and it runs again each time someone looks, through the guard at their clearance,
-//! with no model. So the same data always gives the same number, and nobody sees more than they could ask for.
+//! Dashboards: boards of charts, lists and other widgets. A widget is kept as the read it comes from and how to draw
+//! it, and runs again each time someone looks, through the guard at their clearance, with no model.
 //!
-//! Each person has a home board, which their home shows, and any others they make or that are shared with them. A board
-//! can be about one record of a type, so the same board shows any vessel or any customer: `$record` in a widget's
-//! arguments stands for the record it's opened on.
+//! Each person has a home board, and any others they make or are shared. A board can be about one record of a type:
+//! `$record` in a widget's arguments stands for the record it's opened on.
 //!
-//! A widget is written at its writer's clearance, its title and its read alike, and its result and errors can echo
-//! what was written. A widget built only from the model's names, which the viewer may read, carries nothing of its
-//! writer's, so it runs for anyone at their own clearance. One that carries a person's typed filter, expression or
-//! value isn't run for a viewer cleared for less than its writer: a board shows it as withheld, and reading or
-//! exporting it alone is refused. `withheld` is that one check.
+//! A widget's title, read, result and errors can echo what its writer typed. One made only of the model's names carries
+//! nothing of theirs, so it runs for anyone. One with a typed filter, expression or value isn't run for a viewer
+//! cleared for less than its writer. `withheld` is that one check. An analysis is the exception: it's read at each
+//! viewer's clearance, and withheld whole when its question asks about something they can't read.
 //!
-//! An analysis on a board is the one exception, decided with the Analyse mock: it stays the
-//! same analysis there, its conditions show as written, and it's read at each viewer's clearance, unless its question
-//! asks about something they can't read, when it's withheld whole, as a shared analysis is.
-//!
-//! A board is shared through `share` with `board`, and its shares are kept with every other kind's, in `sepia.shares`
-//! with kind `board`. `sepia.dashboard_shares`, where they were kept before, is no longer read or written.
+//! Boards are shared through `share`, and kept in `sepia.shares`. `sepia.dashboard_shares` is no longer read or
+//! written.
 
 use crate::{Actor, Engine};
 use serde_json::{Map, Value, json};

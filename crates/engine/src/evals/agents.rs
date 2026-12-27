@@ -1,19 +1,13 @@
 //! Agent evals: an agent replayed on cases people already decided, in a dry run, and scored.
 //!
-//! An eval set freezes decided cases for one agent, read from Decided at what the person making it and the agent's
-//! model both hold, so a set never holds a case the agent's model couldn't be given. Each case is the record a person
-//! decided an action on, the signal it came from if any, and what was expected: the action a person approved, or nothing
-//! where they declined. It keeps the record's address and what reading it needed, never the record's values.
+//! A set freezes cases both its maker and the agent's model may read: the record's address, the signal, and what a
+//! person approved, or nothing where they declined. Never the record's values. A replay reads through the guard, capped
+//! at the model, and nothing it asks for is written or sent. A case above the cap isn't sent to the model, and isn't
+//! counted.
 //!
-//! A run replays the agent on a set with one model, as a preview: it reads through the guard as the agent, capped at
-//! the model, and every write it asks for is only said, so nothing is written and nothing goes to the outbox. A case
-//! above what the run is capped at isn't sent to the model, and isn't counted. Each case is scored on whether the agent
-//! proposed the same action on the same record a person approved, or nothing on it where a person declined (amounts
-//! and other parameters aren't compared yet); on the numbers it cited, each backed by a tool read, against those it
-//! wrote and couldn't back; on what the guard refused it; and on its tokens and time.
-//!
-//! Everything a reader sees comes through `Engine::call`, and is counted again for them: a case on a record they can't
-//! read now, or that needed more than they hold when it was frozen, isn't listed, named or counted anywhere.
+//! A case is scored on whether the agent proposed the same action on the same record, or nothing where a person
+//! declined; on numbers it could and couldn't back; on what the guard refused; and on tokens and time. Amounts aren't
+//! compared yet. A reader sees and counts only cases they may read, now and as they were frozen.
 
 use crate::tools::Tool;
 use crate::actors::Actor;

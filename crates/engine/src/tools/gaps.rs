@@ -1,19 +1,11 @@
-//! Gaps: what an agent, the copilot or an outside client needed and couldn't find in the model, such
-//! as a link that isn't there, a measure nobody defined or an action the model lacks. Whoever looks after the model
-//! sees them in Build, grouped when several say the same thing, and can start a change to the model from each, with
-//! Sepia's draft of what to ask for.
+//! Gaps: what an agent, the copilot or an outside client needed and couldn't find in the model. Whoever looks after the
+//! model sees them in Build, grouped by kind, type and name, and can start a change from each.
 //!
-//! - A gap is kept at the clearance of whoever reported it, since what it says may come from what they read. It's shown,
-//!   and counted, only to someone with Build whose clearance covers that, and who may read the type and the record it
-//!   names now. The rest aren't named or counted.
-//! - Gaps say the same thing when they're of the same kind, about the same type, and give the same name. The same
-//!   reporter saying it again counts again, rather than adding a gap.
-//! - What a gap says is a model's words, read by people and perhaps by a model over MCP, so it comes back marked as
-//!   untrusted text.
-//! - Sepia's draft of a change from a group is written for the model set for modelling: the words of a gap above that
-//!   model's clearance stay out of it, and the change keeps the clearance its words need, so the worker drafts it only
-//!   with a model cleared for that (see `gap_draft`). A model is cleared for a level, as in the copilot's and agents'
-//!   loop.
+//! - A gap is kept at its reporter's clearance, and shown and counted only to someone with Build who's cleared for that
+//!   and may read the type and record it names.
+//! - What it says is a model's words, so it comes back untrusted.
+//! - A change drafted from one keeps the clearance its words need, and only a model cleared for that drafts it
+//!   (`gap_draft`).
 
 use super::*;
 use crate::actors::Actor;

@@ -1,26 +1,16 @@
-//! Moving in: a firm's records from a CSV or an XLSX, into a type Sepia owns, without SQL.
+//! Moving in: records from a CSV or an XLSX, into a type Sepia owns.
 //!
-//! An import is the type's own create action, run once for each row: the action a person would run from the type's
-//! New button, with the same parameters, the same checks and its own line in the audit log, which names the file and
-//! the row. So an import can only make what the person could make one record at a time, it writes only what the
-//! action writes, and an action that needs another person's eyes leaves each row waiting for them in Decisions. One
-//! that's refused is refused alone, and the others go ahead.
+//! An import runs the type's own create action once a row, as the person, with the same checks and its own line in the
+//! audit log. So it can only make what they could make one at a time, and an action that needs approval leaves each row
+//! waiting in Decisions. A refused row is refused alone.
 //!
-//! Rows go in chunks: up to `CHUNK_ROWS` rows, or `CHUNK_TIME`, share one transaction, and each row is a
-//! savepoint in it, so a refused row is undone alone and the chunk commits once. Each run names the file it came from,
-//! and one nobody has to approve isn't listed as a decision of its own: the file is one import, not a decision a row.
-//! The import itself is logged too, with what came of it, and never with the file's contents.
+//! Rows go in chunks of up to `CHUNK_ROWS`, or `CHUNK_TIME`, in one transaction, each a savepoint in it. Each run names
+//! its file, and one nobody has to approve isn't a decision of its own. The import is logged too, never with the file's
+//! contents.
 //!
-//! Before anything is made, a dry run reads the file and says what would happen to each row: made, already there,
-//! repeated further up the file, or not possible and why. Columns are mapped to the action's parameters, by name where
-//! they match, and by the person otherwise. Each cell becomes a value of its parameter's type: dates written as people
-//! write them or as Excel keeps them, numbers with either decimal mark, money with its currency, yes or no, one of a
-//! list's values, or a record named by its title.
-//!
-//! Finding what's already there is a read, so it goes through the guard like any other: `query`, as the person, page
-//! by page, each call on the audit log. A record they can't read is never matched, named or counted, so an import
-//! never says whether one exists. The same goes for a record a row names, such as the client a contact works at: only
-//! one the person may read is found.
+//! A dry run comes first, and says for each row whether it would be made, is there already, is repeated further up, or
+//! isn't possible and why. Finding what's there already, and the records a row names, is `query` as the person, so an
+//! import never says whether a record they can't read exists.
 
 use crate::tools::{Tool, Who};
 use crate::actors::Actor;

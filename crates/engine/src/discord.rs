@@ -1,32 +1,13 @@
-//! Discord: the second carrier of Sepia's channels (`channels`), on the same shape as Slack. What's
-//! posted, whom it's read as, the ceilings and what a press does all belong to the shape; this file only says how a
-//! message looks in Discord, how it gets there, and how what Discord sends back is checked and handed to the shape. See
-//! docs/discord.md for how a firm sets it up.
+//! Discord, on the shape every channel shares (`channels`). What's posted, whom it's read as, the ceilings and what a
+//! press does are that shape's, as for Slack (`slack`). This only says how a message looks in Discord, how it gets
+//! there, and how what comes back is checked. docs/discord.md says how a firm sets it up.
 //!
-//! - **Linking.** A firm names, in settings, the environment variables holding its bot token and its application's
-//!   public key, never the values, and only variables named `SEPIA_KEY_*` are read (`sepia_gateway::keys`). The token
-//!   only goes to Discord's own API, `https://discord.com/api`, or to a local fake where `SEPIA_ALLOW_LOCAL_SERVICES=1`
-//!   is set. Each person links their Discord user to their Sepia account, with a one-time code from the app
-//!   (`/sepia link CODE`). A manager may ask for a link for someone, which waits until that person confirms it with a
-//!   code. An unlinked Discord user gets nothing but how to link.
-//! - **Ceilings.** The server has a ceiling, because what's posted leaves Sepia for Discord's servers. Everything for a
-//!   person is read as them, capped at it. A shared channel set up in settings has a ceiling of its own, never above the
-//!   server's, and what's posted there is read as the channel itself. So nothing above either is posted, even to
-//!   someone cleared for it.
-//! - **Notify.** As on Slack: new work, work near due (or a daily digest), and decisions waiting, as their decision
-//!   view, by direct message; a shared channel gets its team's new work and decisions, if set to. Pings
-//!   (`crate::pings`) reach each person here too, through the [`channels::Carrier`] this implements.
-//! - **Act.** Buttons arrive as interactions, signed by Discord with Ed25519 over the timestamp and the body, and each
-//!   interaction is taken once. A press runs as the linked person, capped at the server's ceiling, through
-//!   `channels::press`. Discord has no place to type in a message, so a button on a message with a place for a note
-//!   opens a box for it first, and the press runs when the box is sent.
-//! - **Answer.** An agent's question comes with a Send answer button, which opens a box for the answer, and a reply to
-//!   the question's message answers it too: each round reads the replies to the questions still open. Either way the
-//!   question is found by the id of the message answered, and only the Discord user it was sent to can answer it.
-//! - **Ask.** `/sepia QUESTION` asks the copilot as the linked person, capped at the server's ceiling, and
-//!   `/sepia queue` shows their one queue. The answer comes to them alone, by direct message.
+//! The token goes only to Discord's own API, or to a local fake where `SEPIA_ALLOW_LOCAL_SERVICES=1` is set. An
+//! interaction is signed by Discord with Ed25519 over the timestamp and the body, and is taken once. Discord has no
+//! place to type in a message, so a button that takes a note opens a box for it, and the press runs when the box is
+//! sent. A reply to an agent's question is read in the next round.
 //!
-//! Everything posted goes through `sepia.discord_messages`, whose keys are unique, so nothing is posted twice.
+//! Every post has a key of its own in `sepia.discord_messages`, so nothing is posted twice.
 
 pub(crate) mod render;
 mod send;

@@ -1,19 +1,12 @@
-//! Attachments on any record: a brief, a contract or a scan put on the record it's about, from its
-//! dossier, and filed into the firm's connected file store when the firm has said where.
+//! Attachments: a file put on any record the person may read. It becomes a document at the record's level and its
+//! type's compartments, searched and cited like any other, and always untrusted. The outbox worker reads a scan just
+//! after.
 //!
-//! Nothing here knows a business. A file goes on any record the person may read, and becomes a document of the document
-//! engine (`documents`), linked to that record and kept at the record's level and its type's compartments, whoever put
-//! it there. Its text, where Sepia can read some, is searched and cited like any document's, always marked untrusted. A
-//! scan is read just after, by the outbox worker.
-//! Its bytes are kept in Sepia's store (`sepia.attachment_files`), and given back only by `attachment_file`, to someone
-//! who may read the document and every record it's linked to, now: a record raised since hides its files at once. A
-//! file someone may not read looks the same as one that isn't there, in a listing, a count and an error.
+//! Its bytes are in `sepia.attachment_files`, and only `attachment_file` gives them, to whoever may read the document
+//! and every record it's linked to now. One they may not read looks the same as one that isn't there.
 //!
-//! Filing (`file_to_drive`) is declared, not coded: the firm's filing pattern, set in Build's Data, says which folder a
-//! record's documents go to, such as `Clients/{title}`, and the connected file store (a source read by the `lake`
-//! connector) is where. A document is queued in `sepia.filings`, and the outbox worker sends it through the store's
-//! `upload` operation, retrying on its own. Uploading never replaces a file, so a retry can't write over anything. An
-//! attachment is filed as it's put on a record, and a generated document the same way, through `file_to_drive`.
+//! `file_to_drive` queues a document in `sepia.filings` for the folder the firm's pattern says, such as
+//! `Clients/{title}`. The outbox worker sends it to the connected file store, and never replaces a file.
 
 use super::*;
 use base64::Engine as _;

@@ -1,33 +1,27 @@
-//! The audit log an auditor can check: every entry chained to the one before it, a check that
-//! walks the chain, an admin's export, and a sink that sends the log on to the firm's SIEM.
+//! The audit log an auditor can check: every entry chained to the one before, a check that walks the chain, an export,
+//! and a sink that sends the log to the firm's SIEM.
 //!
-//! **The chain.** Every entry written goes through `append` (or `write`, which gives it a transaction of its own). It
-//! takes the one row of `sepia.audit_chain`, which holds the last entry chained and its hash, so entries are chained one
-//! at a time, in the order of their ids, and a writer that waited reads the head the one before it left. The entry's
-//! id comes from the log's sequence only once the head is held, and its time is the transaction's own, which is what
-//! the row stores. Then
+//! **The chain.** An entry is written while holding the one row of `sepia.audit_chain`, so entries are chained one at a
+//! time, in the order of their ids:
 //!
 //! ```text
 //! entry_hash = hex(SHA-256(canonical(entry) + prev_hash))
 //! ```
 //!
-//! where `prev_hash` is the entry before's `entry_hash`, or 64 zeros for the first entry chained. `canonical` writes
-//! `sepia.audit/1\n` and then each of these, in this order: the id, the time in microseconds since 1970 (UTC), the
-//! actor, the level, the compartments, the model's version, the tool, the arguments, the outcome, the records, what was
-//! withheld, the milliseconds, `via`, `through`, what was disclosed, and last `prev_hash`. A value is its length in
-//! bytes, `:`, its UTF-8 and a newline; one that's missing is `-` and a newline; a list is its length, `[`, each of its
-//! values, and `]`; JSON is written with its keys sorted and no spaces. So nothing in one field can pass for another.
-//! A column added to the log later is chained only once a new form, `sepia.audit/2`, says where it goes.
+//! `prev_hash` is the entry before's hash, or 64 zeros for the first. `canonical` writes `sepia.audit/1\n` and then, in
+//! this order: the id, the time in microseconds since 1970 (UTC), the actor, the level, the compartments, the model's
+//! version, the tool, the arguments, the outcome, the records, what was withheld, the milliseconds, `via`, `through`,
+//! what was disclosed, and `prev_hash`. A value is its length in bytes, `:`, its UTF-8 and a newline. One that's
+//! missing is `-` and a newline. A list is its length, `[`, its values and `]`. JSON has its keys sorted and no spaces.
+//! So nothing in one field can pass for another. A column added later is chained only once a new form, `sepia.audit/2`,
+//! says where it goes.
 //!
-//! The log can only be added to, so the entries written before the chain began stay unchained, and the chain starts
-//! at the first entry written after migration 51. `verify` walks it from there, and names the first entry that was
-//! changed, where one is missing, an entry written around the chain, and entries cut off its end.
+//! Entries from before migration 51 aren't chained. `verify` walks the chain from there, and names the first entry that
+//! was changed, is missing, was written around it, or was cut off its end.
 //!
-//! **Out.** Whoever may manage, as themselves, exports the log as NDJSON (`GET /api/audit/export`), and may set up a
-//! sink in Settings' Access: an address pinned to its host, never a cloud's metadata service or inside the firm unless
-//! the operator allows local services, and a bearer token or an HMAC key, pasted once and sealed. The outbox sends the
-//! log there in batches, from where it last got to (`sepia.audit_sink`). A batch holds the entries as the log keeps them,
-//! which never hold a secret, and the token goes only in its header, to the address checked as it's sent.
+//! **Out.** Whoever may manage can export the log, or set up a sink: an address pinned to its host, never inside the
+//! firm or a cloud's metadata service unless local services are allowed. The outbox sends it on in batches. An entry
+//! never holds a secret.
 
 use crate::actors::Actor;
 use crate::engine::Engine;

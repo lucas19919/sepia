@@ -1,50 +1,24 @@
-//! Email in: replies to mail Sepia sent, read back from each mail system's inbox onto the
-//! decision they answer.
+//! Email in: each mailbox is read through its connector, which only ever reads, and carries on from where it got to.
 //!
-//! - **Reading.** Each system whose profile is `type: mail` is read through its connector, whose login comes only from
-//!   `SEPIA_SOURCE_<SYSTEM>_DSN` or is sealed, and only if that login names an IMAP port or is a JMAP server's. The
-//!   connector only ever reads, from where the last read got to (a UID, or a JMAP account's state), so nothing in the
-//!   mailbox changes and each message is read once.
-//! - **Matching.** Sepia's message for a call has the outbox's key in its Message-ID, and the key holds a random part,
-//!   so it can't be guessed. A reply that names one in its In-Reply-To or References, for a call that was handed to the
-//!   server, answers that call's decision. Nothing else matches: not the sender's address, not the subject.
-//! - **Held.** A reply that names nothing Sepia sent is held for a person who may manage, at the mail system's level,
-//!   and never guessed onto a decision.
-//! - **Agents.** A reply to what an agent proposed puts the record back on its list, so it reads the answer.
+//! **Replies.** Sepia's message has the outbox's key in its Message-ID, part of it random, so it can't be guessed. A
+//! reply that names one answers that decision. Nothing else matches, not the sender and not the subject. A reply that
+//! names nothing is held for somebody who may manage, at the mail system's level.
 //!
-//! What's kept is what an outsider wrote. The engine shows it marked as untrusted text, at the level of the work it
-//! answers, so nobody who can't read the decision learns it exists.
+//! **Threads.** The mailbox of an app such as Email is kept as records, one a thread. Its first read goes back
+//! [`THREAD_DAYS`] days.
+//! - A message joins the thread of one it refers to by id, or the thread the server put it in. Never by subject or
+//!   sender.
+//! - What the firm sent outside Sepia joins its thread too, and starts one only once somebody outside wrote back.
+//! - A thread is linked to the one record that has the sender's address. A match of only the domain waits in Decisions,
+//!   and a free mail provider's domain is never compared.
+//! - A thread is as confidential as what it's linked to, as its type's `raise` says.
+//! - A message that reads as instructions, or whose sender's domain is made to look like another, marks its thread
+//!   `warned` (`sepia_engine::mailsafe`).
 //!
-//! **Threads** (Email). A mail system that a thread type's actions send through, such as the Email
-//! app's mailbox, is the firm's own mailbox, kept as threads. Its first read goes back [`THREAD_DAYS`] days, and every
-//! message it reads is filed into a record of that type, one per thread, rather than held:
-//! - A message joins the thread of a message it refers to, by the ids in its In-Reply-To and References, whoever's
-//!   they are, or, over JMAP, the thread the server put it in. Sepia itself never joins two messages by their subject
-//!   or sender. A message that refers to none of the thread's starts a new one. A reply to Sepia's own still answers
-//!   its decision as above, and joins its thread too.
-//! - Over JMAP and with Microsoft 365, what the firm sent from its own mailbox, outside Sepia, is read from Sent too:
-//!   it joins its thread as the firm's, and if it's the latest, it's their turn. It's never a reply to anything, and it
-//!   starts a thread only when someone outside wrote back in it, so the firm's other mail isn't kept.
-//! - A thread is linked to whoever wrote, through each of its type's links to a type with an `email`: where exactly one
-//!   record has the sender's address, it's linked, and what that record links to, the thread's other links follow,
-//!   such as a contact's client. Where only the sender's domain matches a record's address or website, it's a
-//!   possible match for a person to confirm or reject in Decisions, never a link of its own. A free mail provider's
-//!   domain says nothing, so it's never compared.
-//! - A thread's level is raised by what it links to, as its type's `raise` says, so a thread with a client someone
-//!   can't read is one they can't read either. Its messages are kept in `sepia.email_messages`, read only through the
-//!   engine's `thread` read, at the thread's level and marked as untrusted.
-//! - What the firm sends through the outbox in reply joins its thread too, as the outbox finishes it: see [`file_sent`].
-//! - Beside its text, a message keeps its HTML, who it was copied to and its attachments by name, and what Sepia found
-//!   in it (`sepia_engine::mailsafe`): whether it reads as instructions to whoever handles it, and whether its sender's
-//!   domain is made to look like one the firm writes with. A thread with such a message is marked `warned`, where its
-//!   type has that, which its pack can flag for a person.
+//! **Calendars and address books.** A meeting becomes one record of the model's `Schedulable` type, and stays, marked
+//! `called_off`, when it goes. A card with a new address becomes a record of the type threads link to by address.
 //!
-//! **Calendars and address books**. A mail server that keeps them, as the one Sepia runs does, gives its meetings and
-//! cards with its mail, and Microsoft 365 its meetings. A meeting is filed into the model's type that is the language's
-//! `Schedulable` and keeps an `event_uid`, one record per meeting, linked to whoever comes by their address as a thread
-//! is. One that's called off, or goes from its calendar, stays as a record that's gone from its source, and its
-//! `called_off` says so, where its type has that. A card whose address no record has yet becomes one of the type that thread links to by address, such as CRM's
-//! contacts. Each takes the level of the mailbox it came from, held for that mailbox's readers as its threads are.
+//! What's kept is what an outsider wrote. The engine shows it as untrusted, at the level of what it answers.
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;

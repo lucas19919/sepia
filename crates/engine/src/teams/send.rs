@@ -1,21 +1,15 @@
-//! Posting to Teams, at most once, through the Bot Framework's Bot Connector. Every message is a row in
-//! `sepia.teams_messages` with a unique key, so a notice found twice, or an activity Teams sends again, is queued once.
-//! A row is claimed before it's posted, and what comes back decides what happens next:
+//! Posting to Teams, at most once, through the Bot Connector. Each message is a row in `sepia.teams_messages` with a
+//! key of its own, claimed before it's posted:
 //!
-//! - Teams posted it: `sent`, with the id Teams gave it.
-//! - It certainly didn't go out (no connection, asked to slow down, or Teams refused it): tried again later, or
-//!   `failed` once Teams has said no or it has been tried enough.
-//! - It may have gone out (no reply, or a server error): `unknown`, and never posted again, so nobody gets the same
-//!   message twice. Settings show how many there are.
+//! - `sent`: Teams posted it.
+//! - Tried again later, or `failed` after enough tries: it certainly didn't go out.
+//! - `unknown`: it may have gone out, so it's never posted again. Settings show how many there are.
 //!
-//! Sepia signs in to the Bot Connector with the client-credentials flow, as its app, with the app id, tenant and client
-//! secret read from the environment variables settings name, and keeps the token until shortly before it ends. The
-//! token only ever goes to the Bot Connector settings name, never to an address an activity gives.
+//! Sepia signs in with the client-credentials flow. The token goes only to the Bot Connector settings name, never to an
+//! address an activity gives.
 //!
-//! Each message was rendered at its reader's clearance. A message to a person is only posted if they're still linked
-//! to the same Teams user, and still cleared for what it was rendered at, capped at the tenant's ceiling as it is now.
-//! A post to a shared channel is only posted if the channel is still set up, and its ceiling, under the tenant's as it
-//! is now, still covers what it was rendered at. So lowering a ceiling stops what's already queued.
+//! Just before it goes, a message is checked again: the person is still linked, or the channel still set up, and still
+//! cleared for what it was read at, under the ceiling as it is now. So lowering a ceiling stops what's already queued.
 
 use super::{Config, config};
 use crate::actors::{self, Actor};

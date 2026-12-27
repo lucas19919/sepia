@@ -1,27 +1,17 @@
-//! The proof: an AI sets a business up end to end over MCP alone, through `/api/mcp` with a token Rosa
-//! made in Me, acting as her. It lists packs and connectors, installs apps as changes, asks for sealing links, checks
-//! sources, adds a shared mailbox and backup destinations, writes a pack of its own, and works in it. Rosa, signed in
-//! on Sepia's screens, only types each login on its sealing link and approves. Her approves are:
-//! - publishing a change, after approving its parts;
-//! - pinning a private host;
-//! - turning on storage on this server, and turning on the mail server and choosing how its mail goes out;
-//! - making the recovery key, starting backups and backing up now, which Backups keeps a person's own too.
+//! The proof: an AI sets a business up end to end over MCP alone, with a token Rosa made in Me. Rosa only types each
+//! login on its sealing link, and approves what's a person's own: publishing a change, pinning a private host, turning
+//! on storage and mail on this server, the recovery key, and backups.
 //!
-//! Each scenario runs on crm, with CRM's joins as the other suites give them, and on maritime:
-//! 1. Email on Gmail, against tests/fakes/gmail.py: CRM then Email, the mailbox's login sealed through a link, the inbox
-//!    read by the worker, and the threads read over MCP.
-//! 2. Email on Stalwart, against managed_mail's fakes of its admin API and DNS and tests/fakes/jmap.py: the server's
-//!    status and DNS checked and a shared mailbox added over MCP, the server turned on by Rosa, and the threads read.
-//! 3. Drive and Backups on a Synology: Drive's file store over WebDAV (tests/fakes/webdav.py), and a backup destination
-//!    over SFTP on its Tailscale address, pinned by Rosa. The backup programs are `backups::tools::Fake`, as in backups.rs.
-//! 4. Drive and Backups on Garage, against backups.rs's fake of its admin API: Rosa turns storage on, and the AI adds it
-//!    as a backup destination.
-//! 5. A second business: the AI writes a construction pack, with sites, crews and materials, installs it, and makes and
-//!    reads records through its actions.
+//! On crm and maritime:
+//! 1. Email on Gmail: its login sealed through a link, and its threads read.
+//! 2. Email on Stalwart: its status and DNS checked, a shared mailbox added, and its threads read.
+//! 3. Drive and Backups on a Synology, over WebDAV and SFTP.
+//! 4. Drive and Backups on Garage.
+//! 5. A second business: the AI writes a pack for construction, installs it, and works in it.
 //!
-//! Throughout, every call the AI makes is on the audit log as Rosa, through `mcp`; no login, password, token, key or
-//! master secret is in any answer the AI was given, any error, or any audit row; and an MCP call from someone without
-//! Build, or with a revoked token, is refused. Needs the containers from `docker compose up` in `deploy/`.
+//! Throughout, every call is on the audit log as Rosa through `mcp`, no secret is in any answer, error or audit row,
+//! and someone without Build, or with a revoked token, is refused. Every system is a fake from `tests/fakes` or another
+//! suite.
 
 use crate::apps::{CRM_CUSTOMERS, World, made};
 use crate::connect::TEST_KEY;

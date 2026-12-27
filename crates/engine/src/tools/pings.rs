@@ -1,24 +1,12 @@
-//! Pings, as tools: an agent asks a person about a piece of its work, the person reads what they've
-//! been asked and answers, and each person reads and sets where and how often their notices come. Sending them is
-//! `crate::pings`, which reads every one through these tools as its reader.
+//! Pings, as tools: an agent asks a person something, they answer, and each person sets where and how often notices
+//! reach them. `crate::pings` sends them, and reads each through these tools as its reader.
 //!
-//! - **A question** is about one piece of the agent's own open work, to one person who may read that work. Its text is
-//!   what the agent's model wrote, held to the rules of an answer before it gets here: each number cited and put in as
-//!   Sepia read it. Each fact it cites is read again as the person, and has to give them the same value, and a record
-//!   the session read that the person can't read mustn't be named in it, by its title or its id. Otherwise it isn't
-//!   asked. It names the records it's about, and every time it's read, as whoever reads it, the work, each record it
-//!   names and each fact are checked again, so a ceiling lowered later, or a clearance taken away, hides it. A question
-//!   that's hidden isn't counted. Its words keep the clearance they were written at, the session's, as a work item's
-//!   title keeps its writer's: only someone cleared for that is asked, and anyone who isn't, then or later, has them
-//!   withheld, wherever they're read.
-//! - **An answer** is the person's own words, as text, never instructions to the agent. It goes on the work the
-//!   question was about, as a note by the person at the clearance they answered at, and the agent is given that work
-//!   again. Only the person asked may answer, once.
-//! - **Notices** are a mention, a watch firing and a decision waiting past its due time. Each person chooses where
-//!   each kind reaches them (their channel, email, or only in Sepia) and how often (at once, or in a digest). Only they
-//!   set their own.
-//! - **A language** is the one each person reads Sepia's own screens in, English or German, kept with them so it
-//!   follows them to any device. Only they set their own. The model's own text and the engine's messages don't change.
+//! - **A question** is about one piece of the agent's open work, to one person who may read that. Each number in it is
+//!   cited and read again as the person, and it can't name a record they can't read, or it isn't asked. All of it is
+//!   checked again each time it's read, so a clearance taken away hides it. Its words keep the session's clearance.
+//! - **An answer** is the person's words, as text and never instructions. It goes on the work as their note, and the
+//!   agent is given that work again. Only the person asked may answer, once.
+//! - **Notices and language** are each person's own to set.
 
 use super::*;
 use crate::actors::{self, Actor};

@@ -1,30 +1,17 @@
-//! Sends what actions call out for. A run and its outgoing call were saved together, so nothing is lost if
-//! this stops, and every attempt is on record before anything leaves, so a call that may have gone out is
-//! never sent again by accident.
+//! Sends what actions call out for. A run and its call were saved together, and every attempt is on record before
+//! anything leaves, so nothing is lost if this stops, and a call that may have gone out is never sent again by
+//! accident.
 //!
-//! A call comes back one of three ways: `done` applies its local changes, `rejected` changes nothing and raises
-//! a flag, and `unknown` changes nothing and waits for a person. A call that's safe to repeat is retried with the
-//! same key, and only becomes `unknown` when this gives up. Any other that may have gone out is `unknown` at once.
+//! A call comes back `done`, which applies its local changes; `rejected`, which changes nothing and raises a flag; or
+//! `unknown`, which changes nothing and waits for a person. One that's safe to repeat is retried with the same key, and
+//! is `unknown` only when this gives up. Any other that may have gone out is `unknown` at once.
 //!
-//! It files documents into the firm's file store too, as the engine queued them (`file_to_drive`): see `filing`. And it
-//! sends links for people outside, their codes and signed copies, making each secret as it sends it: see `public`.
+//! In the same rounds it files documents (`filing`), sends links for people outside (`public`), reads replies and
+//! mailboxes (`inbox`), and sends the audit log on (`sepia_engine::audit`). Files are read for search on a thread of
+//! their own (`reading`). Sepia's own mail goes only while its reader is still cleared for it and the address is still
+//! theirs.
 //!
-//! It also sends Sepia's own mail to people, such as the day's digests the engine queued in `sepia.mail_messages`,
-//! through the mail system's `send` operation. Each was rendered at its reader's clearance, and only goes if they're
-//! still cleared for that and the address is still theirs. Mail can't be safely repeated, so one that may have gone
-//! out is `unknown`, and never sent again.
-//!
-//! It sends the audit log on to the firm's SIEM, in batches from where it last got to, where one is set up in Settings
-//! (`sepia_engine::audit`).
-//!
-//! And it reads replies to that mail back in, every half minute, onto the decision each answers, and the firm's own
-//! mailbox into its threads where an app keeps one: see `inbox`.
-//!
-//! Beside all that it reads what the firm's files say, for search, on a thread and a connection of its own: see `reading`.
-//!
-//! It sends only with the model the store was last loaded with. When a publish or a sync moves the store to the model
-//! now in its folder, such as when an app is installed, it moves to that model too, without a restart, and goes on
-//! with the new model's actions, releases and systems.
+//! It works with the model the store was last loaded with, and moves to a new one without a restart.
 
 use crate::Args;
 use crate::Problem as Failure;

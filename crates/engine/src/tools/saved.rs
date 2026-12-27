@@ -1,21 +1,11 @@
-//! Saved work: what a person keeps, shares and exports, done one way for everything saved. Lists are kept here, with
-//! `sepia.shares` and `sepia.pins`. A board is shared through the same `share` with `board`, its shares kept in
-//! `sepia.shares` with kind `board`, and its charts exported through the same `export`. An investigation is another
-//! kind, kept in `cases`, shared through the same `share` with `investigation` and exported by `export` as its case
-//! report. A dossier is shared through the same `share` with `object`, and exported by `export` with `object`. A
-//! board is exported whole by `export` with `board`, gets a weekly digest through `digest`, and is embedded through
-//! `embed` (see `exports`).
+//! Saved work: what a person keeps, shares, pins and exports, one way for lists, boards, investigations and records.
 //!
-//! - A saved thing is kept as its question, never as what it gave, so whoever opens it reads it again through the
-//!   guard at their own clearance. Sharing sends the question, not its rows.
-//! - Its title is words its writer typed, so it shows as written only to a holder cleared for whoever wrote it, as a
-//!   board's does. Anyone else is shown who it's from, which says nothing the writer saw.
-//! - Its conditions show as written. A condition on something the holder can't read would show them what it says, so
-//!   to them the whole thing is withheld: they see that it's there and whose it is, and nothing of what it asks.
-//! - An export runs as the person exporting, says whose view it is and at what clearance, and is on the record, as
-//!   every call is.
-//! - Keeping, sharing, pinning and forgetting each change something, so they're calls that commit with their line in
-//!   the audit log, and a model working for a person can't make them.
+//! - A saved thing is its question, never what it gave, so whoever opens it reads it again at their own clearance.
+//! - Its title shows as written only to someone cleared for whoever wrote it. Anyone else is told who it's from.
+//! - One whose conditions ask about something the holder can't read is withheld whole, since the condition itself would
+//!   say it.
+//! - An export says whose view it is, and at what clearance.
+//! - Keeping, sharing, pinning and forgetting commit with their line in the audit log, and a model can't make them.
 
 use super::explore::{people_only, set_definition};
 use super::*;

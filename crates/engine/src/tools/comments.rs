@@ -1,27 +1,14 @@
-//! People's comments on a record, and the colleagues they mention.
+//! People's comments on a record, and whom they mention.
 //!
-//! - A comment sits on the record it's about, and shows in its history, so a person's timeline and an agent's
-//!   semantic object both have it, with an id to cite, `Type/id#history.cN`.
-//! - It's read at the record's level: anyone who may read the record reads its comments. A comment is its writer's
-//!   own words, and the writer decides what to say in it. Someone who can't read the record isn't told it's there, not
-//!   even as a count, so nothing they read moves when it's written. An agent or the copilot reads it as part of the
-//!   record, at its capped clearance, marked as text people wrote.
-//! - A mention is `@` and a person's id in the text. Each person mentioned has to be able to read the record, or the
-//!   comment isn't written. The refusal is the same for someone who doesn't exist, so it says nothing about the record
-//!   or the person.
-//! - A mention reaches the person's Home, through `mentions`, which checks again, as they read it, that they may still
-//!   read the record.
-//! - Writing one changes something, so it commits with its line in the audit log, and only a person writes one: an
-//!   agent keeps notes, and a model working for a person only reads.
+//! - Anyone who may read the record reads its comments. Someone who can't isn't told there are any, not even as a
+//!   count. A model reads them as part of the record, marked as text people wrote.
+//! - Everyone mentioned has to be able to read the record, or the comment isn't written. The refusal is the same for
+//!   someone who doesn't exist, so it says nothing about either.
+//! - Only a person writes one, and it commits with its line in the audit log.
 //!
-//! Agents in a record's notes:
-//! - `@` and an agent's id mentions an agent, which wakes it with the record and the thread (`agents::round`). It has
-//!   to be switched on, have a model, and be able to read the record within what the person asking may read, or the
-//!   comment isn't written, with the same words as for someone who doesn't exist.
-//! - It answers within what both it and the person who asked may read, and its answer is a comment of its own, with
-//!   every number cited to the read it came from. It keeps what it was written at: only a reader cleared for all of
-//!   that, person or model, reads its words and numbers, and anyone else sees it there, withheld.
-//! - An agent only proposes: anything it would do goes through the action's approvals, as it does anywhere.
+//! Mentioning an agent wakes it with the record and the thread (`agents::round`). It answers within what both it and
+//! the person asking may read, with every number cited, and only a reader cleared for all of that reads the answer.
+//! Anything it would do goes through the action's approvals.
 
 use super::*;
 use crate::actors;

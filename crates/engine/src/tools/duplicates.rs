@@ -1,23 +1,11 @@
-//! Possible duplicates in Decisions, and undoing a merge (Decisions).
+//! Possible duplicates in Decisions, and undoing a merge. The worker suggests them, and keeps what matched, never a
+//! value (`sepia.duplicates`). `duplicate` gives the two side by side. Confirmed, they become one the way a sync joins
+//! records (`sepia_schema::merges::fold`). Rejected, or merged and undone, they're never suggested again.
 //!
-//! The worker suggests two records of one type that look like one, after a sync and without a model, and keeps what
-//! matched in `sepia.duplicates`: a name, an identifier or a place, as the model declares them, each with a weight,
-//! never a value. Here a person reviews one in Decisions, from one read, `duplicate`: the two records side by side, the
-//! values that match and differ and where each came from, and what merging would do. They confirm it, and the two
-//! become one the way the sync joins records (`sepia_schema::merges::fold`), or reject it, and the pair is never
-//! suggested again. `undo_merge` splits a merged record again, whether a person confirmed the merge or the sync made it
-//! from an exact identity, and the two are then kept apart.
-//!
-//! The guard:
-//! - A possible duplicate shows only to someone who may read both records, and only from what they may read: a match
-//!   on a property they can't read isn't shown, and the score is worked out without it, so it gives nothing away. One
-//!   whose readable score falls short isn't shown either. Otherwise it isn't there, in the queue, its counts, Home or a
-//!   digest, which all read the queue.
-//! - A merge never lowers what a record needs: it stays at least at the level of the record folded into it
-//!   (`sepia.merges.level`). Both are of one type, so they need the same compartments. Undoing a merge works both
-//!   records' levels out again, so each is back at its own clearance.
-//! - Only a person confirms, rejects or undoes, never an agent or the copilot, and each is a call in the audit log.
-//!   Nothing is written to any source system: a merge is Sepia's own view of which records are one.
+//! - One shows only to someone who may read both records. A match on a property they can't read isn't shown and doesn't
+//!   count towards its score, and one whose readable score falls short isn't there.
+//! - A merged record stays at least at the level of the one folded into it. Undoing works both levels out again.
+//! - Only a person confirms, rejects or undoes. Nothing is written to a source.
 
 use super::*;
 use sepia_schema::merges::{self, Fold, SUGGEST_AT};

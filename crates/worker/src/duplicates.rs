@@ -1,22 +1,13 @@
-//! Possible duplicates: two records of one type that look like one, suggested after a sync for a person to confirm or
-//! reject in Decisions. They're worked out here, from the store, without a model, after the sync has committed, so a
-//! sync is never slower to land for them.
+//! Possible duplicates: two records of one type that look like one, suggested after a sync, without a model, for a
+//! person to confirm or reject in Decisions.
 //!
-//! Only a type whose records can be one is looked at: one with an `identity` or read from several bindings, since
-//! that's where the sync joins rows into one record, and so where a confirmed merge stays joined. What's compared comes
-//! from the model alone, never from what a business is:
-//! - **the name** is the type's `title`, when it's text that isn't searched by exact value;
-//! - **identifiers** are the properties searched by exact value, and those that are a whole `identity` key on their own;
-//! - **addresses** are the type's `place` properties.
+//! Only a type with an `identity`, or read from several bindings, is looked at, since that's where a merge stays
+//! joined. The model says what's compared: the title, the properties searched by exact value or that are a whole key,
+//! and the `place` ones. Records are compared only when they share an identifier, a word of their names, or roughly
+//! where they are. Two whose identifiers differ and never match aren't suggested on their names alone.
 //!
-//! Two records are compared only when they share an identifier, a word of their names, or roughly where they are, so a
-//! big type isn't compared with itself pair by pair. Names are compared with case, accents and punctuation left out,
-//! and identifiers with only their letters and digits. Two records whose identifiers differ and never match are taken
-//! at their word, and aren't suggested on their names alone.
-//!
-//! What's kept for each pair says what matched, never a value, with a weight for each match, so the engine can work out
-//! the score from only the matches a reader may read. A pair a person rejected, or whose merge was undone, is never
-//! suggested again, and a suggestion that no longer holds is marked gone.
+//! What's kept says what matched and its weight, never a value, so the score can be worked out from what a reader may
+//! read. A pair that was rejected or undone is never suggested again.
 
 use postgres::Client;
 use sepia_ontology::Compiled;

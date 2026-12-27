@@ -1,23 +1,14 @@
-//! Live updates: `GET /api/events` keeps a stream open to a signed-in browser, and sends it a notice whenever a
-//! change it may care about commits, so the screens on it read their views again. A notice has no data: its `kind`
-//! (`records`, `decisions`, `notes`, `runs`, `apps` or `work`) and, when the change is about one type's records, that type's
-//! name. Never a record's id, a value or a count. The browser re-reads what it shows through `Engine::call`, so the
-//! guard decides what it sees, as it always does.
+//! Live updates: `GET /api/events` keeps a stream open to a signed-in browser, and tells it when something it may care
+//! about changed. A notice holds a `kind` and, for one type's records, that type's name: never an id, a value or a
+//! count. The browser reads its views again through `Engine::call`.
 //!
-//! - A notice about a type goes only to a subscriber who may read that type, decided as it's sent, at their clearance
-//!   then. Anyone else gets nothing: it's dropped, not sent with the type taken out, so nobody learns when something
-//!   they can't read changed. A notice that isn't about a type, such as an app being published, goes to everyone.
-//! - A change that's about a record whose type can't be worked out sends nothing, so a notice never goes wider than
-//!   the record it's about.
-//! - The engine's request threads give their notices to the hub here. The worker, and the engine's background loops,
-//!   send theirs with `NOTIFY sepia_events` as their change commits, and the hub's listener passes them on.
-//! - Every 25 seconds a stream gets a heartbeat, and the listener checks each subscriber's sign-in again: a sign-in
-//!   that has ended closes its stream, and a changed clearance counts from then.
-//! - A person may have `MOST_PER_PERSON` streams open, one for each tab they're looking at, since a tab that's hidden
-//!   closes its own. One more replaces their oldest, which is told so and waits until its tab is looked at again: a
-//!   tab that was closed or reloaded is only noticed at its stream's next heartbeat, and mustn't keep a new one out.
-//!   Opening one is on the audit log, as `events`.
-//! - When the server is told to stop, every stream is ended, so none holds the shutdown open.
+//! - A notice about a type goes only to those who may read it, decided as it's sent. For anyone else it's dropped
+//!   whole.
+//! - A change to a record whose type can't be worked out sends nothing.
+//! - The worker and the background loops send theirs with `NOTIFY sepia_events`, as their change commits.
+//! - Every 25 seconds a stream gets a heartbeat, and its sign-in is checked again.
+//! - A person may have `MOST_PER_PERSON` streams. One more replaces their oldest, because a closed tab is only noticed
+//!   at its next heartbeat and mustn't keep a new one out.
 
 use crate::Engine;
 use crate::actors::Actor;

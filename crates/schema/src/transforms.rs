@@ -1,5 +1,5 @@
-//! A model's staged transforms. An optional `transforms.yaml` beside `bindings.yaml` names
-//! DuckDB SQL steps that turn synced source tables into tidier ones before the bindings map them to types:
+//! A model's staged transforms: an optional `transforms.yaml` beside `bindings.yaml`, with DuckDB SQL steps that turn
+//! synced tables into tidier ones before the bindings map them to types:
 //!
 //! ```yaml
 //! transforms:
@@ -11,12 +11,9 @@
 //!       - not_null: belnr
 //! ```
 //!
-//! A step reads only synced tables, named `source.schema.table` as bindings name them, and earlier steps, by name. It
-//! runs in the worker's DuckDB, in a catalog of its own, so a binding's query reads it as `transforms.order_values`.
-//! Steps run in the order their inputs give, whatever order they're written in. This module reads and checks the file:
-//! a cycle, an input that isn't a source's table or a step, and DuckDB's file and network functions are refused here,
-//! before anything runs. The worker checks each step's parsed SQL again as it runs it (`sepia-worker`'s `staging`).
-//! Nothing here reads data.
+//! A step reads only synced tables, named `source.schema.table`, and earlier steps, by name. A binding reads it as
+//! `transforms.order_values`. This checks the file: a cycle, an unknown input, and DuckDB's file and network functions
+//! are refused here. The worker checks each step's SQL again as it runs it (`staging`).
 
 use serde_norway::Value as Yaml;
 use std::collections::{BTreeMap, BTreeSet};

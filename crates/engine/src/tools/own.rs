@@ -1,24 +1,16 @@
-//! Sepia's own things as objects. A decision, a signal, an agent, a source and its syncs, a board and
-//! a change to the model are each a type built into Sepia, in every model's catalog the same way, and nobody reviews
-//! or changes their definitions. Each one is read with the same `read`, in the same seven parts, listed with `query`,
-//! narrowed with `spread`, found with `search`, followed with `linked` and counted with `metric`, so Decided, an
-//! agent's record and data health are lists and measures over these types rather than screens of their own.
-//! Investigations are among them: a type here, and a loader below that reads them through `cases`.
+//! Sepia's own things as objects: decisions, signals, agents, sources, syncs, boards, investigations and model changes
+//! are types in every model's catalog, read, listed and counted with the same tools as any other.
 //!
-//! Their security follows what each is about, and they're read through the same checks the rest of Sepia uses:
-//! - a decision shows only to someone who may see its run, which needs its action and its record readable, and its
-//!   reason and notes need their writer's clearance, the same as anywhere a run shows;
-//! - a signal shows only to someone who may read its record and everything its rule reads;
-//! - an agent shows only to someone cleared for all of it, and its measures count only the decisions the reader may
-//!   see, so an agent's record never says more than what the reader may read of what it did;
-//! - a board shows to its owner and whoever it's shared with, under the title the viewer may read;
-//! - an investigation shows to its owner and whoever it's shared with, counting only what each may read of it;
-//! - sources, syncs and changes to the model are for whoever may manage, as in Build today.
+//! Who sees one:
+//! - a decision: whoever may see its run. Its reason and notes need their writer's clearance;
+//! - a signal: whoever may read its record and everything its rule reads;
+//! - an agent: whoever is cleared for all of it. Its measures count only the decisions the reader may see;
+//! - a board or an investigation: its owner and whoever it's shared with;
+//! - sources, syncs and model changes: whoever may manage.
 //!
-//! A type the reader may not read looks the same as one that doesn't exist, and nothing hidden is counted anywhere: a
-//! list, a count, a spread, a measure and a link all work from what the reader may already see. What a person or an
-//! agent wrote, such as a reason or a note, comes back marked untrusted, and can't be used to filter, sort or group,
-//! because a condition on it would test what the reader may not read.
+//! A type the reader may not read looks the same as one that doesn't exist, and nothing hidden is counted anywhere.
+//! What somebody wrote comes back untrusted, and can't be filtered, sorted or grouped by, since that would test what
+//! the reader may not read.
 
 use super::own_cel::{self, Ev, Name};
 use super::*;

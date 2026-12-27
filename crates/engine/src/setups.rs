@@ -1,23 +1,13 @@
-//! Setups in Settings, each like Connect (the feel's "a normal person does a data engineer's
-//! work"): Slack, Teams, Discord and Email on Channels, the model providers in Build's Agents, and the sign-in
-//! providers on Access. Each is a tile and one sheet, which asks only for what Sepia can't find itself, checks it with
-//! the system, and says in plain words what's wrong.
+//! Setups in Settings: Slack, Teams, Discord, Email, the model providers, the sign-in providers and the audit log's
+//! sink. Each is one sheet that asks only for what Sepia can't find itself, checks it with the system, and says in
+//! plain words what's wrong.
 //!
-//! - **Sealed.** A token, key or secret is pasted once and sealed with `SEPIA_SECRETS_KEY` (`sepia_gateway::keys`), in a
-//!   slot named like the variable that would hold it, for the one use it was given for. The variable wins when it's
-//!   set, so a key already set where Sepia runs keeps working and the sheet doesn't ask for it. Nothing here returns,
-//!   logs or records a key: the record of each step names the setup and which fields were given, never their values,
-//!   and what a system says back is kept only as a plain code. A key only goes to its own system's hosts, or to a local
-//!   fake where `SEPIA_ALLOW_LOCAL_SERVICES=1` is set. Turning a setup off deletes its sealed keys.
-//! - **Found, not asked.** Sepia finds the rest: Slack's workspace, channels and people by email from the bot token;
-//!   Discord's bot and server; Teams' tenant from the firm's Microsoft domain; the mail server from the address; the
-//!   models from a provider's key; a sign-in provider's issuer from its domain; and its own address from the browser.
-//!   Only Teams needs Sepia on the internet, so only it checks Sepia's public address.
-//! - **For whoever may manage.** Every read and change here is theirs, and on the record. Each person's own link and
-//!   digest stay in Me.
-//! - **The audit log's sink** is set up the same way on Access: the SIEM's address, pinned to its host and never a
-//!   cloud's metadata service or inside the firm, and its bearer token or HMAC key, sealed for that host alone. Its check
-//!   sends an empty batch, signed as every batch will be.
+//! - **Sealed.** A key is pasted once and sealed with `SEPIA_SECRETS_KEY`, for the one use it was given for. A variable
+//!   that's set wins. Nothing returns, logs or records a key, and what a system says back is kept only as a plain code.
+//!   A key goes only to its own system's hosts, or to a local fake where `SEPIA_ALLOW_LOCAL_SERVICES=1` is set. Turning
+//!   a setup off deletes its keys.
+//! - **Found, not asked:** workspaces, people, tenants, mail servers, models, issuers, and Sepia's own address.
+//! - Every read and change is for whoever may manage, and on the audit log.
 
 use crate::actors::Actor;
 use crate::channels::{self, Ceiling};

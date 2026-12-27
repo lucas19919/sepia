@@ -1,12 +1,10 @@
-//! Links for people outside: what a pack's `app.yaml` says about the pages a person without an account
-//! may open. Nothing here knows a business: a pack names its own types and actions, and these are only the shapes and
-//! the checks.
+//! Pages for people outside, who have no account: which types and actions a pack opens to them. Nothing here knows a
+//! business.
 //!
-//! Since language `0.2`, an action says its page with `public`, which `crate::meaning` reads into the same
-//! entries. A `0.1` pack's app.yaml lists them in a `public` block, which still installs. A `sign` entry lets a finalized record be sent for signing: its link opens that one
-//! record's page, which shows the values in `shows` and the document it was frozen with, and signing runs `action` on
-//! it, an action that takes nothing. A `request` entry is a form anyone may fill in, whose `fields` are the parameters
-//! of one of the app's actions that make a record, with `set` giving the rest:
+//! An action says its page with `public`, which `crate::meaning` reads into these entries. A pack for language `0.1`
+//! lists them in `app.yaml`, which still installs. A `sign` page shows one finalized record and runs an action that
+//! takes nothing once it's signed. A `request` page is a form that makes a record, where `set` gives what the form
+//! doesn't ask:
 //!
 //! ```yaml
 //! public:
@@ -23,15 +21,9 @@
 //!     type: Lead
 //!     action: new
 //!     label: "Ask for a quote"
-//!     summary: "Tell us what you need."
-//!     fields:
-//!       - { param: name, label: "Your name" }
-//!       - { param: email, label: "Email" }
+//!     fields: [{ param: name, label: "Your name" }, { param: email, label: "Email" }]
 //!     set: { source: website }
 //! ```
-//!
-//! A `sign` entry's type must be one the same app finalizes (`documents`), since what's signed is the frozen document.
-//! A `request` entry's action must make a record, and every parameter it needs must be a field or set.
 
 use sepia_ontology::model::Ontology;
 use serde_json::{Map, Value};
