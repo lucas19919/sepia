@@ -19,6 +19,8 @@ services:
     image: ${SEPIA_IMAGE:-ghcr.io/lucas19919/sepia:latest-quickstart}
     environment:
       SEPIA_SAMPLE: crm
+      # The showcase runs each round of the agents and the outbox itself, a step at a time.
+      SEPIA_BACKGROUND: "off"
       # Sales and billing, on Sepia's own 127.0.0.1 (showcase/serve.sh). Local servers take the fakes' test logins.
       SEPIA_SOURCE_CRM_DSN: http://127.0.0.1:8796?client_id=fake-client&client_secret=fake-secret
       SEPIA_SOURCE_BILLING_DSN: http://127.0.0.1:8795?key=sk_test_fake

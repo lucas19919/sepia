@@ -307,6 +307,36 @@ fn a_sensitive_column_never_keeps_its_values() {
     assert!(!profile.to_string().contains("DE893704"), "an account is in the profile");
 }
 
+/// A large old table: customer numbers kept with zeros in front there and as plain numbers on the orders, a status only
+/// the newest orders have, a sum with more decimals than Parquet keeps, and a copy from last year.
+const LARGE: &str = "
+    CREATE TABLE kunden_alt AS SELECT lpad((100000 + g)::text, 10, '0') AS kundennr, 'Kunde ' || g AS firma FROM generate_series(1, 30000) g;
+    CREATE TABLE auftraege_alt AS SELECT 4000000 + g AS aufnr, (100000 + 1 + (g * 6151::bigint) % 30000)::numeric AS kundennr, CASE WHEN g > 59400 THEN 'S' || g % 6 ELSE 'A' END AS sts, g / 7.0 AS wert FROM generate_series(1, 60000) g;
+    CREATE TABLE auftraege_alt_2019 AS SELECT * FROM auftraege_alt LIMIT 9000;
+    CREATE TABLE leer_alt (id int, bem text);
+";
+
+#[test]
+fn a_large_tables_newest_code_and_the_links_into_it_are_found() {
+    let w = World::new("large");
+    Client::connect(&w.source, NoTls).unwrap().batch_execute(LARGE).unwrap();
+    w.ok(&["start", "firm", "--goal", GOAL, "--source", "erp=postgres"]);
+    w.ok(&["profile", "firm"]);
+    let profile = saved_profile(&w);
+    assert_eq!(profile["problems"], json!([]), "every table is read, whatever its numbers");
+    let orders = table(&profile, "erp.public.auftraege_alt");
+    let (read, holds) = (orders["read"].as_i64().unwrap(), orders["rows"].as_i64().unwrap());
+    assert!((10_000..35_000).contains(&read) && (50_000..70_000).contains(&holds), "{read} of {holds}");
+    let codes: Vec<&str> = column(orders, "sts")["top_values"].as_array().unwrap().iter().filter_map(|v| v["value"].as_str()).collect();
+    assert!(codes.iter().any(|c| c.starts_with('S')), "the status only the newest orders have: {codes:?}");
+    // Most of the customers an order names weren't in the sample, and are written another way.
+    let link = &column(orders, "kundennr")["looks_like_link_to"][0];
+    assert_eq!((link["to"].as_str(), link["written_differently"].is_string()), (Some("erp.public.kunden_alt.kundennr"), true), "{link}");
+    assert!(column(table(&profile, "erp.public.kunden_alt"), "kundennr").get("sensitive").is_none(), "a customer's number isn't a phone number");
+    assert_eq!(table(&profile, "erp.public.auftraege_alt_2019")["same_columns_as"], "erp.public.auftraege_alt");
+    assert_eq!(table(&profile, "erp.public.kunden_alt")["linked_from"], 2);
+}
+
 #[test]
 fn values_only_reach_a_model_thats_cleared_for_them() {
     let w = World::new("gate");

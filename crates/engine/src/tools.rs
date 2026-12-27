@@ -28,16 +28,18 @@ pub mod exports;
 mod feedback;
 mod files;
 mod find;
+mod facts;
 mod gaps;
 pub(crate) mod watch;
 mod governed;
 mod graph;
 mod model;
+mod names;
 mod object;
 mod parts;
 mod paths;
 mod passages;
-mod pdfs;
+pub(crate) mod pdfs;
 pub mod public_links;
 mod orient;
 pub mod pings;
@@ -151,6 +153,8 @@ const REGISTRY: &[&[Tool]] = &[
     crate::sdk::TOOLS,
     model::TOOLS,
     changes::TOOLS,
+    facts::TOOLS,
+    names::TOOLS,
     gaps::TOOLS,
     watch::TOOLS,
     find::TOOLS,

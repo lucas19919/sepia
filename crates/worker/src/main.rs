@@ -23,6 +23,7 @@ mod duplicates;
 mod evals;
 mod filing;
 mod matches;
+mod facts;
 mod mentions;
 mod identity;
 mod inbox;

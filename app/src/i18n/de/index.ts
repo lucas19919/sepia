@@ -7,6 +7,7 @@ import build from "./build";
 import common from "./common";
 import decisions from "./decisions";
 import erasure from "./erasure";
+import facts from "./facts";
 import explore from "./explore";
 import frame from "./frame";
 import investigate from "./investigate";
@@ -19,4 +20,4 @@ import outside from "./public";
 import settings from "./settings";
 import setup from "./setup";
 
-export const AREAS: Record<string, Record<string, string>> = { common, frame, language, decisions, explore, investigate, analyse, build, settings, apps, outside, setup, parts, pdfs, erasure, backups, mail, email };
+export const AREAS: Record<string, Record<string, string>> = { common, frame, language, decisions, explore, investigate, analyse, build, settings, apps, outside, setup, parts, pdfs, erasure, facts, backups, mail, email };

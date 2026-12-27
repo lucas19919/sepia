@@ -117,6 +117,20 @@ class Sheets(Folder):
         self.assertEqual(found["prices"]["rows"], 2)
         self.assertNotIn(SECRET, str(found))
 
+    def test_a_long_table_is_sampled_from_all_over_and_looked_up_whole(self):
+        (self.root / "orders.csv").write_text("id,state\n" + "".join(f"{i},{'new' if i > 990 else 'old'}\n" for i in range(1, 1001)), encoding="utf-8")
+        for month in range(30):
+            (self.root / f"month-{month:02}.csv").write_text(f"month,sum\n{month},{month * 3}\n", encoding="utf-8")
+        months = {"files": {"tables": {"files.months": {"files": "month-*.csv"}, "files.orders": {"files": "orders.csv"}}}}
+        reader = Files(str(self.root), months)
+        found = {e["name"]: e for e in reader.sample(self.root.parent / f"{self.root.name}-sample", 40)}
+        self.assertEqual((found["orders"]["rows"], found["orders"]["total"]), (40, 1000))
+        rows = pq.read_table(found["orders"]["file"]).to_pylist()
+        self.assertEqual((rows[0]["id"], rows[-1]["id"], rows[-1]["state"]), (1, 1000, "new"))
+        read = [r["month"] for r in pq.read_table(found["months"]["file"]).to_pylist()]
+        self.assertEqual((read[0], read[-1], len(read), found["months"]["total"]), (0, 29, 20, 30))
+        self.assertEqual(reader.holds("files", "orders", "id", ["7", "998", "1001"]), ["7", "998"])
+
     def test_a_profile_names_the_sheet_and_the_row_of_its_headings_over_many_files(self):
         for week, price in ((50, 1), (51, 2)):
             self.put(f"weekly/week-{week}.xlsx", {"Summary": [["a", "b"], [1, 2]], "Prices": [["sku", "sku", "price"], ["Code", "Text", "Euro"], ["P-1", "Bolt", price]]})

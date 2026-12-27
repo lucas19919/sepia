@@ -121,3 +121,22 @@ fn a_customer_that_comes_or_is_renamed_after_a_document_is_found_in_it() {
     f.synced("UPDATE objects.\"Customer\" SET name = 'Lindental Möbel GmbH', email = NULL WHERE _id = 'billing:c1'", "Customer", "billing:c1", "name", "Lindental Möbel GmbH");
     assert_eq!(f.found(), [now[1], now[3]]);
 }
+
+#[test]
+fn a_document_that_uses_a_customers_other_name_names_that_customer() {
+    let f = Fixture::new("crm", CUSTOMERS);
+    f.document("letter", "Brief", &["Lindenwerk nimmt das Angebot an."]);
+    f.document("old", "Vertrag", &["Vertrag mit Alte Mühle Handels GmbH."]);
+    assert!(f.found().is_empty());
+
+    // One word is enough when a person said it means this customer. A customer merged into another one keeps its name.
+    f.client()
+        .batch_execute(
+            "INSERT INTO sepia.aliases (object_type, object_id, name, added_by) VALUES ('Customer', 'billing:c1', 'Lindenwerk', 'marta');
+             INSERT INTO sepia.folds (object_type, from_id, into_id, folded_by, from_level, into_level, record, rows, links)
+                 VALUES ('Customer', 'billing:c0', 'billing:c2', 'marta', 1, 1, '{\"name\": \"Alte Mühle Handels GmbH\"}', '{billing:c0}', '[]');
+             UPDATE sepia.documents SET named_at = NULL;",
+        )
+        .unwrap();
+    assert_eq!(f.found(), ["letter billing:c1 name `Lindenwerk` 1", "old billing:c2 name `Alte Mühle Handels GmbH` 1"]);
+}

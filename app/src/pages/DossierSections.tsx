@@ -4,13 +4,17 @@ import { Fragment, useState, type ReactNode } from "react";
 import { tool, type Me, type TypeInfo } from "../api";
 import { describe } from "../load";
 import { Link } from "../router";
-import { formatStamp, label, plural, typeLabel, typePlural } from "../format";
+import { formatDate, formatStamp, label, plural, typeLabel, typePlural } from "../format";
 import { t } from "../i18n";
+import { IconX } from "@tabler/icons-react";
 import { SheetLink, Value } from "../components/Value";
-import { Badge, Button, Popover } from "../ui";
+import { Badge, Button, Field, Popover, TextInput } from "../ui";
 import { SourceMark } from "../components/Quote";
+import { DocumentSays, plainText } from "../components/FactView";
 import { Withheld } from "../components/RecordParts";
-import type { ValueSource, Measure, ActionRecord, SemanticObject } from "./DossierTypes";
+import type { ValueSource, Measure, ActionRecord, OtherName, SemanticObject } from "./DossierTypes";
+
+export { plainText };
 
 /** The app's words with each `{blank}` filled by a node, such as a value, where the reader's language puts it. */
 export function fill(text: string, parts: Record<string, ReactNode>): ReactNode {
@@ -168,7 +172,43 @@ export function MeasuresSection({ r, type }: { r: SemanticObject; type?: TypeInf
   );
 }
 
-export function ValuesSection({ r, type, me, object }: { r: SemanticObject; type?: TypeInfo; me: Me; object: string }) {
+/** What else a record is called, behind its name: people add one, or take one off, and search and documents know it by it. */
+function OtherNames({ object, names, onChanged }: { object: string; names: OtherName[]; onChanged: () => void }) {
+  const [name, setName] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string>();
+  const change = async (args: { name: string; remove?: boolean }) => {
+    setBusy(true);
+    setProblem(undefined);
+    try {
+      await tool("set_other_name", { object, ...args });
+      setName("");
+      onChanged();
+    } catch (error) {
+      setProblem(describe(error));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <form className="other-names" onSubmit={(e) => { e.preventDefault(); if (name.trim()) void change({ name }); }}>
+      {names.map((n) => (
+        <span className="btn-row" key={plainText(n.name)}>
+          <span className="grow">{plainText(n.name)}</span>
+          <Button variant="ghost" size="s" type="button" disabled={busy} label={t("Remove {name}", { name: plainText(n.name) })} icon={<IconX size={14} aria-hidden="true" />} onClick={() => change({ name: plainText(n.name), remove: true })} />
+        </span>
+      ))}
+      <Field label={t("Also called")}>
+        <TextInput value={name} maxLength={120} onChange={(e) => setName(e.target.value)} />
+      </Field>
+      {name.trim() ? <Button size="s" type="submit" disabled={busy}>{t("Add")}</Button> : null}
+      {problem ? <p className="small" role="alert">{problem}</p> : null}
+    </form>
+  );
+}
+
+/** `names` reads the record again once its other names change. Without it, nobody may change them here. */
+export function ValuesSection({ r, type, me, object, names }: { r: SemanticObject; type?: TypeInfo; me: Me; object: string; names?: () => void }) {
   const [showSources, setShowSources] = useState(false);
   const values = r.values?.values ?? [];
   const { overflow } = splitMeasures(r, type);
@@ -200,7 +240,7 @@ export function ValuesSection({ r, type, me, object }: { r: SemanticObject; type
                 ) : waiting ? (
                   // Read from a document and not confirmed yet: what was read, marked until a person decides it.
                   <span className="read-value" data-to-confirm>
-                    <Value value={read.value} unit={v.unit} />
+                    <Value value={read?.value} unit={v.unit} />
                   </span>
                 ) : (
                   <Value value={v.value} unit={v.unit} values={type?.members.find((m) => m.name === v.name)?.values} />
@@ -235,6 +275,7 @@ export function ValuesSection({ r, type, me, object }: { r: SemanticObject; type
                     ))}
                   </ul>
                 ) : null}
+                {names && v.name === type?.title ? <OtherNames object={object} names={r.identity.other_names ?? []} onChanged={names} /> : null}
                 {waiting ? (
                   <p className="meta">
                     {t("Now")}: <Value value={v.value} unit={v.unit} />
@@ -243,25 +284,30 @@ export function ValuesSection({ r, type, me, object }: { r: SemanticObject; type
               </div>
             </Popover>
           );
-          if (!read) {
+          const says = v.document_says;
+          if (!read && !says) {
             return popover(
               <button type="button" className="dossier-kv-item" data-value={v.name}>
                 {inner}
               </button>,
             );
           }
-          // A value read from a document carries a mark of where, which opens the document beside the dossier.
+          // A value read from a document carries a mark of where, which opens the document beside the dossier. One a
+          // document says otherwise about says what, and leads to where it's decided.
           return (
-            <div key={v.name} className={waiting ? "dossier-kv-item quoted to-confirm" : "dossier-kv-item quoted"} data-value={v.name} data-read={read.state}>
+            <div key={v.name} className={waiting ? "dossier-kv-item quoted to-confirm" : "dossier-kv-item quoted"} data-value={v.name} data-read={read?.state}>
               {popover(
                 <button type="button" className="dossier-kv-open">
                   {inner}
                 </button>,
               )}
-              <span className="kv-foot">
-                <SourceMark quote={read.quote} value={v.name} />
-                {waiting ? <Badge tone="decide">{t("To confirm")}</Badge> : null}
-              </span>
+              {says ? <DocumentSays says={says} object={object} unit={v.unit} values={type?.members.find((m) => m.name === v.name)?.values} /> : null}
+              {read ? (
+                <span className="kv-foot">
+                  <SourceMark quote={read.quote} value={v.name} />
+                  {waiting ? <Badge tone="decide">{t("To confirm")}</Badge> : null}
+                </span>
+              ) : null}
             </div>
           );
         })}
@@ -341,6 +387,7 @@ export function LinksSection({ r, object }: { r: SemanticObject; object: string 
                     <span className="grow">
                       <Value value={record.title} />
                     </span>
+                    {record.from?.since ? <span className="meta" title={record.from.source ? label(record.from.source) : undefined}>{t("since {date}", { date: formatDate(record.from.since) })}</span> : null}
                     <span className="meta">{typeLabel(record.object.slice(0, record.object.indexOf("/")))}</span>
                   </SheetLink>
                 ))}

@@ -1,6 +1,6 @@
 //! The models kept on this machine: which there are, which are chosen, and how each wants to be asked. Each has a folder
-//! of its own under `SEPIA_MODELS`, and none is ever fetched while Sepia runs, so what runs is exactly what
-//! `deploy/get_model.py` checked, or what a firm put there itself.
+//! of its own under `SEPIA_MODELS`, or under `SEPIA_SHIPPED_MODELS` where it came with Sepia's image. None is ever fetched
+//! while Sepia runs, so what runs is exactly what `deploy/get_model.py` checked, or what a firm put there itself.
 //!
 //! Sepia knows the ones in `KNOWN`. A firm's own needs a `sepia.json` in its folder that says what it does:
 //!
@@ -93,11 +93,16 @@ fn models() -> PathBuf {
     std::env::var("SEPIA_MODELS").map(PathBuf::from).unwrap_or_else(|_| PathBuf::from("data/models"))
 }
 
+/// The folder of those that came with Sepia's image, which a firm's own folder comes before.
+fn shipped() -> Option<PathBuf> {
+    std::env::var("SEPIA_SHIPPED_MODELS").ok().filter(|dir| !dir.is_empty()).map(PathBuf::from)
+}
+
 /// Where a model's files are, if they are. A git worktree hasn't got its own copy, so where the folder hasn't the model
 /// and it's in a worktree, the same folder in the main checkout is used if that has it.
 pub(crate) fn folder(name: &str) -> Option<PathBuf> {
     let models = models();
-    [Some(models.clone()), in_main_checkout(&models)].into_iter().flatten().map(|m| m.join(name)).find(|m| m.join("model.onnx").is_file())
+    [Some(models.clone()), in_main_checkout(&models), shipped()].into_iter().flatten().map(|m| m.join(name)).find(|m| m.join("model.onnx").is_file())
 }
 
 /// The same folder in the main checkout, when `folder` is in a git worktree: the worktree's `.git` is a file that

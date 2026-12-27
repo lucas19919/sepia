@@ -174,8 +174,38 @@ fn metres_apart(a: (f64, f64), b: (f64, f64)) -> f64 {
 struct Record {
     id: String,
     name: String,
+    /// What else people said it's called, as plain names.
+    also: Vec<String>,
     identifiers: Vec<String>,
     places: Vec<Option<(f64, f64)>>,
+}
+
+/// What else people said the records of a type are called, as plain names, by the record each belongs to now.
+pub fn other_names(client: &mut Client, ty: &str) -> Result<HashMap<String, Vec<String>>, postgres::Error> {
+    let mut out: HashMap<String, Vec<String>> = HashMap::new();
+    let rows = client.query(
+        "SELECT COALESCE(g.into_id, a.object_id), a.name FROM sepia.aliases a LEFT JOIN sepia.merges g ON g.object_type = a.object_type AND g.from_id = a.object_id
+         WHERE a.object_type = $1 ORDER BY 1, 2",
+        &[&ty],
+    )?;
+    for r in &rows {
+        out.entry(r.get(0)).or_default().push(plain_name(r.get(1)));
+    }
+    Ok(out)
+}
+
+/// How two records' names compare by `measure`, if they're at least `least` alike, to two decimals: their own names are
+/// `same` or `similar`, unless one of their other names is closer, which is `also`.
+pub fn names_compare(a: (&str, &[String]), b: (&str, &[String]), measure: fn(&str, &str) -> f64, least: f64) -> Option<(&'static str, f64)> {
+    let own = measure(a.0, b.0);
+    let every = |n: (&str, &[String])| std::iter::once(n.0.to_string()).chain(n.1.iter().cloned()).collect::<Vec<_>>();
+    let (x, y) = (every(a), every(b));
+    let closest = x.iter().flat_map(|x| y.iter().map(move |y| measure(x, y))).fold(0.0, f64::max);
+    if closest < least {
+        return None;
+    }
+    let alike = (closest * 100.0).round() / 100.0;
+    Some((if closest > own { "also" } else if alike >= 1.0 { "same" } else { "similar" }, alike))
 }
 
 /// What two records share, as reasons with their weights, or nothing if they don't look like one.
@@ -199,10 +229,7 @@ fn reasons(c: &Compared, a: &Record, b: &Record) -> Option<(f64, Vec<Value>)> {
         return None;
     }
     if let Some(property) = &c.name {
-        let alike = names_alike(&a.name, &b.name);
-        if alike >= NAMES_ALIKE {
-            let alike = (alike * 100.0).round() / 100.0;
-            let how = if alike >= 1.0 { "same" } else { "similar" };
+        if let Some((how, alike)) = names_compare((&a.name, &a.also), (&b.name, &b.also), names_alike, NAMES_ALIKE) {
             out.push(json!({ "kind": "name", "property": property, "how": how, "alike": alike, "weight": NAME_WEIGHT * alike }));
         }
     }
@@ -231,7 +258,7 @@ fn candidates(c: &Compared, records: &[Record]) -> Vec<(usize, usize)> {
             }
         }
         if c.name.is_some() {
-            for word in r.name.split(' ').filter(|w| w.chars().count() >= 3) {
+            for word in std::iter::once(&r.name).chain(&r.also).flat_map(|n| n.split(' ')).filter(|w| w.chars().count() >= 3) {
                 keys.insert(format!("n:{word}"));
             }
         }
@@ -290,6 +317,7 @@ fn suggest_type(client: &mut Client, compiled: &Compiled, ty: &str, sync: Option
     if rows.len() as i64 > MOST_RECORDS {
         return Ok(json!({ "compared": format!("nothing: it has more than {MOST_RECORDS} records, which isn't compared yet") }));
     }
+    let mut also = other_names(client, ty)?;
     let records: Vec<Record> = rows
         .iter()
         .map(|row| {
@@ -297,6 +325,7 @@ fn suggest_type(client: &mut Client, compiled: &Compiled, ty: &str, sync: Option
             Record {
                 id: row.get(0),
                 name: plain_name(&at(1)),
+                also: also.remove(row.get::<_, &str>(0)).unwrap_or_default(),
                 identifiers: (0..c.identifiers.len()).map(|i| plain_identifier(&at(2 + i))).collect(),
                 places: (0..c.addresses.len()).map(|i| place(&at(2 + c.identifiers.len() + i))).collect(),
             }
@@ -394,6 +423,11 @@ mod tests {
         assert_eq!(names_alike("halvorsen shipping as", "halvorsen shiping as"), 1.0 - 1.0 / 21.0);
         assert_eq!(names_alike("marine kestrel", "kestrel marine"), 1.0);
         assert!(names_alike("alpha", "omega") < NAMES_ALIKE);
+        // What someone said a record is also called counts, when it's closer than its own name.
+        let also = ["lindenwerk".to_string()];
+        assert_eq!(names_compare(("osterkamp stahl", &also), ("lindenwerk", &[]), names_alike, NAMES_ALIKE), Some(("also", 1.0)));
+        assert_eq!(names_compare(("osterkamp stahl", &also), ("osterkamp stahl", &[]), names_alike, NAMES_ALIKE), Some(("same", 1.0)));
+        assert_eq!(names_compare(("osterkamp stahl", &also), ("omega", &[]), names_alike, NAMES_ALIKE), None);
     }
 
     #[test]

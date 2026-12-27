@@ -2778,6 +2778,7 @@ version = "0.1.0"
 dependencies = [
  "fastembed",
  "image",
+ "libc",
  "oar-ocr",
  "postgres",
  "sepia-gateway",

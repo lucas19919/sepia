@@ -58,6 +58,11 @@ fn want_type<C: GenericClient>(txn: &mut C, compiled: &Compiled, checker: &Check
     let ty_text = text(ty);
     let only = if scoped { format!(" AND r._id IN (SELECT object_id FROM refreshing WHERE object_type = {ty_text})") } else { String::new() };
     let vectors = semantic(t);
+    // What else a record is called is found like its title, and needs what its title needs.
+    let named = format!(
+        " LEFT JOIN (SELECT COALESCE(g.into_id, a.object_id) AS id, string_agg(DISTINCT a.name, ' | ') AS names FROM sepia.aliases a
+             LEFT JOIN sepia.merges g ON g.object_type = a.object_type AND g.from_id = a.object_id WHERE a.object_type = {ty_text} GROUP BY 1) named ON named.id = r._id"
+    );
     for level in read.level..ont.levels.len() {
         let next = Cell::new(0);
         let root = V::Rec { ty: ty.to_string(), id: "r._id".to_string(), alias: Some("r".to_string()) };
@@ -69,6 +74,7 @@ fn want_type<C: GenericClient>(txn: &mut C, compiled: &Compiled, checker: &Check
         let mut pieces = Vec::new();
         if read.covers(&checker.member_need(ty, &t.title)) {
             pieces.push(piece(&t.title)?);
+            pieces.push("named.names".to_string());
         }
         for (name, p) in &t.properties {
             if p.search == "semantic" && name != &t.title && read.covers(&checker.member_need(ty, name)) {
@@ -89,7 +95,7 @@ fn want_type<C: GenericClient>(txn: &mut C, compiled: &Compiled, checker: &Check
         if !pieces.is_empty() {
             txn.batch_execute(&format!(
                 "INSERT INTO wanted (object_type, object_id, part, level, compartments, text, about, vectorised)
-                 SELECT {ty_text}, r._id, '', {level}, {compartments}, concat_ws(' | ', {pieces}), {about}, {vectors} FROM {target} r WHERE r._level = {level}{only};",
+                 SELECT {ty_text}, r._id, '', {level}, {compartments}, concat_ws(' | ', {pieces}), {about}, {vectors} FROM {target} r{named} WHERE r._level = {level}{only};",
                 compartments = compartments_sql(&read),
                 pieces = pieces.join(", "),
                 about = text(&format!("{ty}: {}", t.meaning)),
@@ -104,12 +110,14 @@ fn want_type<C: GenericClient>(txn: &mut C, compiled: &Compiled, checker: &Check
             }
             txn.batch_execute(&format!(
                 "INSERT INTO wanted (object_type, object_id, part, level, compartments, text, about, vectorised)
-                 SELECT {ty_text}, r._id, {part}, {at}, {compartments}, ({value})::text, NULL, {semantic} FROM {target} r
+                 SELECT {ty_text}, r._id, {part}, {at}, {compartments}, {said}, NULL, {semantic} FROM {target} r{joined}
                  WHERE r._level = {level}{only} AND ({value}) IS NOT NULL;",
                 part = text(name),
                 at = level.max(need.level),
                 compartments = compartments_sql(&need),
                 value = piece(name)?,
+                said = if name == &t.title { format!("concat_ws(' | ', ({})::text, named.names)", piece(name)?) } else { format!("({})::text", piece(name)?) },
+                joined = if name == &t.title { named.as_str() } else { "" },
                 semantic = p.search == "semantic",
             ))?;
         }

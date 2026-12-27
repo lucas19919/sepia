@@ -148,10 +148,10 @@ a person's own:
 | `comment(object, text)` | Comments on a record, as the person. Anyone who may read the record reads it. `@id` in the text mentions a colleague, who must be able to read the record, or nothing is saved. `@` and an agent's id asks the agent, which must be on, have a model and be able to read the record within what the person may read: it answers in the notes. It's in the record's history as `Type/id#history.cN` |
 | `mentions(limit?)` | The comments that mention the person, newest first, for their Home, each checked again now against the record |
 | `mentionable(object, prefix?)` | Who may be mentioned in a record's notes, for the `@` suggestions: people who may read it, and agents that could answer the person asking. Only for a person, on a record they may read |
-| `erasure_preview(object)` | Everything erasing a person's record would touch, changing nothing (`src/erasure.rs`): the records whose personal values would be blanked, with how many fields and versions of history; the notes, attachments and search entries deleted; the frozen records kept by law, each with its retention end; and records a source fills, which an erasure leaves. Only for an eraser: a person who may manage, cleared for the highest level and every compartment, as themselves. Anyone else is refused as for a record that isn't there |
+| `erasure_preview(object)` | Everything erasing a person's record would touch, changing nothing (`src/erasure.rs`): the records whose personal values would be blanked, with how many fields and versions of history; the notes, attachments and search entries deleted; how much else goes or loses their name (`words`), and other files that name them, which stay (`named_in`); the frozen records kept by law, each with its retention end; and records a source still fills, whose values an erasure leaves. Only for an eraser: a person who may manage, cleared for the highest level and every compartment, as themselves. Anyone else is refused as for a record that isn't there |
 | `start_erasure(object, asked_on, asked_how)` | Asks for an erasure, for an eraser: the day the person asked and how (`email`, `letter`, `in_person`, `form`). It waits in Decisions for a second eraser, due a month after `asked_on` |
 | `erasure(object or id)` | A record's erasure requests, or one by number: the preview while it's asked, and whether the reader may decide it; the certificate once done, with what was kept and until when |
-| `decide_erasure(id, decision, note?)` | Approves or declines a request, for an eraser who didn't ask it. Approving runs it in one transaction: personal properties blanked on the record, what reaches it, every version of their history and runs' parameters; its notes, unfrozen attachments and search entries deleted, and search built again for what's left; frozen records and their PDFs kept; and a certificate on the audit log that counts and addresses what it erased, never a value. Once the last kept record's retention ends, approving the same request erases those too |
+| `decide_erasure(id, decision, note?)` | Approves or declines a request, for an eraser who didn't ask it. Approving runs it in one transaction: personal properties blanked on the record, what reaches it, every version of their history and runs' parameters; its notes, unfrozen attachments and search entries deleted, and search built again for what's left; their email, the conversations that read their records, and what runs, signals, tasks and quarantine say of them cleared, and their name taken out of what else was written (`src/erased_words.rs`); frozen records and their PDFs kept; and a certificate on the audit log that counts and addresses what it erased, never a value. Once the last kept record's retention ends, approving the same request erases those too |
 | `stop_run(id)` | Stops a run waiting out its undo window, so nothing it would do happens. Only a person, from their own account, who may see the run |
 | `agent_record(agent, action?)` | An agent's record on each action it proposed, its room and what's suggested. See [Trust that's earned](#trust-thats-earned) |
 | `give_room(agent, action, limits?)` | Lets an agent run one action alone up to a limit, after a clean run, for someone who may manage who isn't the person it works for. See [Trust that's earned](#trust-thats-earned) |
@@ -223,6 +223,35 @@ listed, counted or in the graph, and opening it says the same as for one that is
   name says exactly one gets it by itself. A kind can raise a document's level and compartments, and never lowers them.
 - **`decide_mention(document, object, right)`** says a mention is right or wrong, for a person only. A wrong one is gone for
   everyone, and isn't found again.
+- **`mentioned_in(object)`** is the same from the record's side: the newest 50 documents that name it and aren't filed on
+  it, each with the line that does.
+- **`set_other_name(object, name, remove?)`** says what else a record is called, for a person who may read its title. From
+  then on search finds it by that name, documents that use it name it, and it counts when duplicates and matches are
+  suggested.
+
+### What documents say
+
+A contract says 21 days, and billing says 30. The outbox worker reads what each document says about the records it's filed
+on or names (`src/facts.rs`, `crates/worker/src/facts.rs`, migration 73), and compares it with what they hold.
+
+- **What's read:** labels such as "Payment terms: 21 days" and plain sentences, in English and German, on this machine.
+  With a model set for documents in Studio, that reads the rest, if it's cleared for the document and for the properties
+  it's asked about. It's told no record's name or value, and a value counts only if its words are in the document.
+- **What's kept** (`sepia.facts`): the value, its words, their passage and page, who read it, and the dates it holds from
+  and to when the document gives them. When several documents say it of one record, the latest that's in force counts.
+- **Never a change by itself.** A value that differs from the record's is a `differs` choice in Decisions, and ones the
+  record doesn't have are a `new_values` choice. It goes by itself once the record agrees.
+- **Who sees it:** whoever may read the document, everything it's filed on, the record and the property. For anyone else
+  there's no choice, no line on the record and no count.
+- **`document_says(document, object?)`** is what one document says, or what it says of one record. A record's
+  `values` carry `document_says` where one says otherwise.
+- **`fact(id)`** is one of them beside what the record holds, with the page it's on.
+- **`decide_facts(ids, decision)`** uses the document's value, keeps the record's, or says the document isn't about this record. Only
+  a person decides, never a model. Using one runs the model's own action that sets the property, so its checks, its
+  approvals and its writeback apply, and the value keeps its source. Where no action sets it, it's changed in its own
+  system.
+- **What the model has no place for:** once half of a kind's documents say something, and at least three do, it's in Build's
+  [gaps](#gaps).
 
 ## Investigations
 
