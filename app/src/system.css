@@ -3,7 +3,8 @@
 /* Colour: amber a person must decide, red something is wrong, and all else is plain. --ink-3, the quietest text,
    is 4.5:1 or more on white and both greys. */
 /* The edge of anything a person types into or picks from, 3:1 or more against white and both greys. */
-/* The frame, what's open on it, and what's under the pointer there. Its words are the page's own inks. */
+/* The frame, what's open on it, and what's under the pointer there. It's dark in both themes, and so are its words'
+   inks. --bar is the phone's bottom bar. */
 /* Text and icons on --brand, and on a tip. */
 /* What dims the page behind a dialog. */
 /* More types, for graphs that show many at once. None is amber or red, which mean deciding and wrong. */
@@ -17,22 +18,18 @@
 /* Lifted: a tile under the pointer. Motion: one curve that settles and one that springs. */
 /* The rhythm of every table and list: one line is --line tall, two lines or a control --line-2, a title or column
    names --head. Words start --card-pad into a card. */
-/* The frame's rows. --bar is the room under the top one, none now the search is a window. */
+/* The frame's top row, --strip. */
 :root {
-  /* Light and dark are the same steps in plain greys. Surfaces go one tone a step: the page, a card on it, a control on
-     that, and what's chosen. A card moves --paper and its two greys on by a step for all it holds, so nothing inside has
-     to know what it lies on. --fill is a control's ground: a card's tone on the page, and a grey of its own on a card. */
-  --tone-0: #eeeeee; --tone-1: #ffffff; --tone-2: #ebebeb; --tone-3: #dadada;
-  --paper: var(--tone-0); --paper-2: var(--tone-1); --paper-3: var(--tone-2); --paper-4: var(--tone-3); --float: var(--tone-1);
-  --fill: var(--tone-1); --card-2: #f5f5f5;
+  /* Light and dark are the same steps in plain greys: the page, a card on it, a control, and what's chosen. A card moves
+     --paper and its two greys on by a step for all it holds, so nothing inside has to know what it lies on. */
+  --tone-0: #ffffff; --tone-1: #f6f6f6; --tone-2: #ececec; --tone-3: #e0e0e0; --float: #ffffff; --bar: #ffffff;
   --ink: #111111; --ink-2: #383838; --ink-3: #575757; --ink-4: #919191;
-  --rule: #e6e6e6; --rule-2: #cfcfcf; --edge: #7a7a7a;
-  /* Black says where you are and what you press, and white does in the dark. Only what needs someone has a colour:
-     amber when a person must decide, red when something is wrong. */
-  --brand: #1c1c1c; --brand-hover: #000000; --brand-ink: #000000; --brand-wash: var(--tone-3); --on-brand: #ffffff;
-  --here: var(--tone-1); --on-here: #000000;
-  --frame: #dcdcdc; --frame-on: var(--tone-1); --frame-hover: rgba(0, 0, 0, 0.06); --frame-press: rgba(0, 0, 0, 0.12);
-  --badge: #f0913a; --on-badge: #111111; --tip: #1f1f1f; --tip-2: #474747; --on-tip: #ffffff; --scrim: rgba(0, 0, 0, 0.32);
+  --rule: #e4e4e4; --rule-2: #cfcfcf; --edge: #7a7a7a;
+  /* One deep blue is the frame and what you press, and in the dark black and white are. Only what needs someone has
+     another colour: amber when a person must decide, red when something is wrong. */
+  --brand: #0c3f4c; --brand-hover: #072a33; --brand-ink: #0c3f4c; --on-brand: #ffffff;
+  --frame: #0c3f4c; --frame-on: #2b5865; --frame-hover: rgba(255, 255, 255, 0.08); --frame-press: rgba(255, 255, 255, 0.16);
+  --badge: #f0913a; --on-badge: #111111; --tip: #072a33; --tip-2: #2b5865; --on-tip: #ffffff; --scrim: rgba(0, 0, 0, 0.32);
   --decide: #8a4100; --decide-wash: #ffe6c7; --alert: #ad1f17; --alert-wash: #ffdedb; --ok: #383838; --ok-wash: var(--tone-2); --agent: #1c1c1c; --agent-wash: var(--tone-2);
   --type-1: #17809a; --type-2: #6d4fc2; --type-3: #2c7a4b; --type-4: #9443a6; --type-5: #3b6fd1; --type-6: #7b6a1c; --type-7: #0f7f81; --type-8: #7a5c4f;
   /* Corners come from one rule. A control is round at its ends, and what holds it has that curve and the gap between
@@ -55,20 +52,28 @@
   :root { --t-meta: 13px; --t-text: 15px; --t-name: 16px; --t-heading: 20px; --t-title: 26px; }
 }
 
-/* Dark: the same steps, on black. */
-:root[data-theme="dark"] {
-  --tone-0: #141414; --tone-1: #202020; --tone-2: #2c2c2c; --tone-3: #3a3a3a; --float: #262626;
-  --fill: var(--tone-2); --card-2: var(--tone-2);
+/* Dark: the same steps, on black. The frame is dark in light too, so all on it is drawn as it is here. */
+:root[data-theme="dark"], .frame-mark, .topbar, .rail, .phone-top, .phone-drawer {
+  --tone-0: #141414; --tone-1: #202020; --tone-2: #2c2c2c; --tone-3: #3a3a3a; --float: #262626; --bar: var(--tone-1);
   --ink: #f2f2f2; --ink-2: #cacaca; --ink-3: #a3a3a3; --ink-4: #6e6e6e;
   --rule: #2c2c2c; --rule-2: #3a3a3a; --edge: #858585;
-  --brand: #ededed; --brand-hover: #ffffff; --brand-ink: #ffffff; --brand-wash: var(--tone-3); --on-brand: #141414;
-  --here: var(--tone-2); --on-here: #ffffff;
-  --frame: #0a0a0a; --frame-on: var(--tone-2); --frame-hover: rgba(255, 255, 255, 0.08); --frame-press: rgba(255, 255, 255, 0.16);
+  --brand: #ededed; --brand-hover: #ffffff; --brand-ink: #ffffff; --on-brand: #141414;
   --tip: #3a3a3a; --tip-2: #565656; --scrim: rgba(0, 0, 0, 0.55);
   --decide: #f0b65f; --decide-wash: #3d3019; --alert: #f59a8d; --alert-wash: #462724; --ok: #cacaca; --ok-wash: var(--tone-3); --agent: #ededed; --agent-wash: var(--tone-3);
   --type-1: #83d0e0; --type-2: #bba8f3; --type-3: #86cfa3; --type-4: #dc9deb; --type-5: #93b8f7; --type-6: #d8c56b; --type-7: #6fd3c4; --type-8: #cfae9f;
   --shadow-2: 0 20px 48px rgba(0, 0, 0, 0.5), 0 2px 8px rgba(0, 0, 0, 0.3);
   color-scheme: dark;
+}
+:root[data-theme="dark"] { --frame: #0a0a0a; --frame-on: var(--tone-2); }
+/* On the blue, its steps and inks lean blue. */
+:root:not([data-theme="dark"]) :is(.frame-mark, .topbar, .rail, .phone-top, .phone-drawer) {
+  --tone-0: #0c3f4c; --tone-1: #1b4c59; --tone-2: #2b5865; --tone-3: #3a6572; --tip: #072a33; --tip-2: #2b5865;
+  --ink: #f4fafb; --ink-2: #d3e3e7; --ink-3: #b7d1d8; --ink-4: #7d9da6; --rule: #245260; --rule-2: #3a6572; --edge: #9dbbc3;
+}
+/* What each tone is for, worked out again where the tones change. */
+:root, .frame-mark, .topbar, .rail, .phone-top, .phone-drawer {
+  --paper: var(--tone-0); --paper-2: var(--tone-1); --paper-3: var(--tone-2); --paper-4: var(--tone-3);
+  --fill: var(--tone-2); --brand-wash: var(--tone-3);
 }
 
 /* Until the theme is set, a device in the dark starts dark rather than flash white. */
@@ -128,7 +133,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .frame-mark { grid-area: 1 / 1; display: flex; align-items: center; gap: var(--s3); width: var(--rail-w); padding-left: 22px; overflow: hidden; color: var(--ink); font-weight: 600; white-space: nowrap; transition: width var(--slide); }
 .frame-mark svg { flex: none; }
 
-/* The tabs. The first starts where the rail ends, and the open one is a card's colour. */
+/* The tabs. The first starts where the rail ends, and the open one is as light as the space that's open. */
 .tabstrip { display: flex; align-items: center; flex: 1; min-width: 0; height: 100%; user-select: none; }
 .frame-tab { position: relative; display: flex; align-items: center; gap: var(--s2); flex: 0 1 200px; min-width: 36px; height: 34px; padding: 0 var(--s1) 0 var(--s4); border-radius: var(--r-round); color: var(--ink-3); font-size: var(--t-text); cursor: default; transition: background-color 120ms, color 120ms, transform 160ms cubic-bezier(0.2, 0, 0, 1); }
 .frame-tab::before { content: ""; position: absolute; left: 0; top: 11px; width: 1px; height: 12px; background: var(--frame-press); }
@@ -206,7 +211,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .app.rail-open .rail, .app.rail-open .frame-mark { width: var(--rail-open); }
 .rail-item { position: relative; display: flex; align-items: center; gap: var(--s3); flex: none; height: 36px; margin: 0 var(--inset); padding: 0 var(--s3) 0 10px; border: 0; border-radius: var(--r-round); background: none; color: var(--ink-3); font: inherit; font-size: var(--t-text); text-align: left; white-space: nowrap; cursor: pointer; }
 .rail-item:hover { background: var(--frame-hover); color: var(--ink); text-decoration: none; }
-.rail-item.active { background: var(--here); color: var(--on-here); font-weight: 500; }
+.rail-item.active { background: var(--frame-on); color: var(--brand-ink); font-weight: 500; }
 .rail-label { flex: 1; min-width: 0; overflow: hidden; opacity: 0; transition: opacity 140ms; }
 .app.rail-open .rail-label { opacity: 1; }
 .rail-end { display: flex; flex-direction: column; gap: var(--s1); margin-top: auto; }
@@ -322,7 +327,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 /* Surfaces and lists. */
 /* A card: one tone up from what it lies on, with no line and no shadow, what's in it cut at its curve. Corners nest: a box
    inside another takes the next curve down, and one that is all its box holds isn't drawn at all. */
-.card, .table-wrap, .bento-tile { --paper: var(--tone-1); --paper-2: var(--card-2); --paper-3: var(--tone-2); --paper-4: var(--tone-3); --fill: var(--tone-2); }
+.card, .table-wrap, .bento-tile { --paper: var(--tone-1); --paper-2: var(--tone-2); }
 .card, .table-wrap { min-width: 0; overflow: hidden; border-radius: var(--r-box); background: var(--paper); }
 .table-wrap { overflow-x: auto; }
 :is(.card, .bento-tile, .ui-dialog, .ui-popover, .board-col) > * { --r-box: var(--r-control); }

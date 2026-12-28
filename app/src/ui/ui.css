@@ -182,7 +182,7 @@ span.ui-chip-main { cursor: default; }
 .ui-bottom-handle::after { content: ""; width: 36px; height: 4px; border-radius: var(--r-round); background: var(--rule-2); }
 .ui-bottom-body { display: grid; align-content: start; gap: var(--s4); min-height: 0; padding: 0 var(--s4) var(--sheet-end, var(--s4)); overflow-y: auto; overscroll-behavior: contain; }
 
-/* The top bar: the space's name, then what's always at hand as round tiles in the card's colour. */
+/* The top bar: the space's name, then what's always at hand as round tiles. */
 .phone-top { display: flex; align-items: center; gap: var(--s1); min-width: 0; padding: env(safe-area-inset-top, 0px) var(--s4) 0; background: var(--frame); color: var(--ink); }
 .phone-top .icon { width: 18px; height: 18px; }
 .phone-mark { display: grid; place-items: center; flex: none; width: 28px; height: 44px; }
@@ -190,7 +190,7 @@ span.ui-chip-main { cursor: default; }
 .phone-title .icon { flex: none; color: var(--ink-3); transition: rotate var(--slow) var(--ease-out); }
 .phone-title[aria-expanded="true"] .icon { rotate: 180deg; }
 .phone-end { display: flex; align-items: center; flex: none; gap: var(--s2); margin-left: auto; }
-.phone-btn, .phone-end .frame-btn, .phone-end .frame-btn.square { position: relative; display: inline-grid; place-items: center; flex: none; width: 36px; height: 36px; padding: 0; border: 0; border-radius: var(--r-round); background: var(--paper); color: var(--ink); font: inherit; font-size: var(--t-text); font-weight: 600; cursor: pointer; }
+.phone-btn, .phone-end .frame-btn, .phone-end .frame-btn.square { position: relative; display: inline-grid; place-items: center; flex: none; width: 36px; height: 36px; padding: 0; border: 0; border-radius: var(--r-round); background: var(--frame-hover); color: var(--ink); font: inherit; font-size: var(--t-text); font-weight: 600; cursor: pointer; }
 /* A tile is 36px across, and a finger may land 4px outside it. */
 .phone-btn::before, .phone-end .frame-btn::before { content: ""; position: absolute; inset: -4px; }
 .phone-btn.bare { width: 36px; margin-left: calc(-1 * var(--s2)); background: none; color: var(--ink); }
@@ -199,7 +199,7 @@ span.ui-chip-main { cursor: default; }
 .phone-end .work-sign-label, .phone-end .work-sign-pct { display: none; }
 
 /* The bottom bar: icons on the card's own colour, which the page fades into, and one pill that goes to the open one. */
-.phone-tabs { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); padding-bottom: env(safe-area-inset-bottom, 0px); background: var(--tone-1); }
+.phone-tabs { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); padding-bottom: env(safe-area-inset-bottom, 0px); background: var(--bar); }
 .phone-tab { position: relative; display: grid; place-items: center; min-width: 0; height: 56px; padding: 0; border: 0; background: none; color: var(--ink-3); cursor: pointer; }
 .phone-tab .icon { width: 24px; height: 24px; }
 .phone-tab:is([aria-current="page"], [aria-expanded="true"]) { color: var(--brand-ink); }
@@ -260,7 +260,7 @@ span.ui-chip-main { cursor: default; }
   .app.phone > .main::after { content: ""; position: absolute; inset: auto 0 0; z-index: 1; height: 24px; background: linear-gradient(transparent, var(--paper)); pointer-events: none; }
 
   /* Past the page's ends, and behind the clock, the frame's colour shows, never a white edge. */
-  :root[data-phone], :root[data-phone] body { background: var(--tone-1); }
+  :root[data-phone], :root[data-phone] body { background: var(--bar); }
   body::before { content: ""; position: fixed; inset: 0 0 auto; z-index: 100; height: env(safe-area-inset-top, 0px); background: var(--frame); }
 
   /* What's touched answers in its own shape, instead of the browser's grey square. */
