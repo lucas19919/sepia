@@ -1086,7 +1086,8 @@ fn a_reason_needs_its_writers_clearance_and_is_marked_as_untrusted() {
     let seen = e.call(&pat, "proposal", &json!({ "id": id }));
     assert_eq!(seen["reason"], json!({ "withheld": true }), "{seen}");
     assert_eq!(seen["params"]["note"]["untrusted_text"], "Looked.");
-    assert!(!seen.to_string().contains("500"));
+    // The amount with its currency, since three digits alone can turn up in the time it was proposed.
+    assert!(!seen.to_string().contains("500 USD") && !seen.to_string().contains("Ignore your rules"), "{seen}");
     assert_eq!(f.count("SELECT count(*) FROM sepia.audit WHERE actor_id = 'pat' AND tool = 'proposal' AND withheld @> ARRAY['run/1.reason']"), 1);
     let listed = e.call(&pat, "proposals", &json!({}));
     assert_eq!(listed["runs"][0]["run"], id);
