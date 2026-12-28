@@ -4,7 +4,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { IconFileSpreadsheet, IconRefresh } from "@tabler/icons-react";
 import { manager, Refused, tool } from "../api";
-import { describe, useLoad } from "../load";
+import { describe, useLoad, type Read } from "../load";
 import { Link } from "../router";
 import { ago, formatNumber, label, lower, typeLabel, typePlural } from "../format";
 import { t } from "../i18n";
@@ -14,25 +14,32 @@ import type { Sources } from "./Sources";
 
 type Pipeline = { runs: { kind: string; finished_at?: string | null }[] };
 
+const sourcesOf = (data: Sources | { restricted: true } | undefined) => (data && !("restricted" in data) ? data : undefined);
+
+/** What Build and Home read of the sources, shared with `ahead.ts`. Someone who may not see them is told so. */
+export const sourcesRead: Read<Sources | { restricted: true } | undefined> = {
+  key: "sources",
+  load: async () => {
+    try {
+      return (await tool("sources", {})) as Sources;
+    } catch (error) {
+      if (error instanceof Refused && (error.code === "not_a_data_manager" || error.code === "people_only")) return { restricted: true as const };
+      throw error;
+    }
+  },
+};
+const noSources: typeof sourcesRead = { key: "no sources", load: () => Promise.resolve(undefined) };
+
+/** The sources and how each is doing, read only when `on`. */
+export function useSources(onSignedOut?: () => void, on = true) {
+  const read = useLoad(on ? sourcesRead : noSources, [on], onSignedOut);
+  return { found: sourcesOf(read.data), restricted: Boolean(read.data && "restricted" in read.data), problem: read.problem, known: !on || read.data !== undefined || Boolean(read.problem), reload: read.reload };
+}
+
 /** The sources and the files brought in, read again every few seconds while a sync runs, and what starts one. */
-export function useData(onSignedOut?: () => void, on = true) {
-  const read = useLoad<Sources | { restricted: true } | undefined>(
-    {
-      key: `sources ${on}`,
-      load: async () => {
-        if (!on) return undefined;
-        try {
-          return (await tool("sources", {})) as Sources;
-        } catch (error) {
-          if (error instanceof Refused && (error.code === "not_a_data_manager" || error.code === "people_only")) return { restricted: true as const };
-          throw error;
-        }
-      },
-    },
-    [on],
-    onSignedOut,
-  );
-  const pipeline = useLoad<Pipeline | null>({ key: `pipeline ${on}`, load: () => (on ? (manager.pipeline() as Promise<Pipeline>).catch(() => null) : Promise.resolve(null)) }, [on], onSignedOut);
+export function useData(onSignedOut?: () => void) {
+  const read = useSources(onSignedOut);
+  const pipeline = useLoad<Pipeline | null>({ key: "pipeline", load: () => (manager.pipeline() as Promise<Pipeline>).catch(() => null) }, [], onSignedOut);
   const [asked, setAsked] = useState(false);
   const [problem, setProblem] = useState<string>();
   const syncing = asked || (pipeline.data?.runs.some((r) => r.kind === "sync" && !r.finished_at) ?? false);
@@ -59,9 +66,7 @@ export function useData(onSignedOut?: () => void, on = true) {
       reload();
     }
   };
-  const restricted = Boolean(read.data && "restricted" in read.data);
-  const found = read.data && !("restricted" in read.data) ? read.data : undefined;
-  return { found, restricted, problem: problem ?? read.problem, syncing, sync, reload };
+  return { found: read.found, restricted: read.restricted, problem: problem ?? read.problem, syncing, sync, reload };
 }
 
 /** Reads every source again. Only there once something is connected, since a file is never read twice. */

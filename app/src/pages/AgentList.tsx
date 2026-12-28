@@ -63,9 +63,7 @@ export function AgentList({
         <div className="setup-board" aria-label={t("Agents")}>
           {all.map((a) => (
             <Link key={a.id} href={`/build/agents/${a.id}`} className="bento-tile no-underline">
-              <span className="glyph">
-                <IconRobot size={16} color={a.enabled ? "var(--brand)" : "var(--ink-3)"} aria-hidden="true" />
-              </span>
+              <span className={`glyph${a.enabled ? " agent" : ""}`}><IconRobot size={18} aria-hidden="true" /></span>
               {a.enabled ? <span className="bento-on">{t("Active")}</span> : <span className="setup-flag"><span className="meta">{t("Paused")}</span></span>}
               <span className="setup-tile-text">
                 <span className="bento-name">{a.id}</span>
@@ -80,9 +78,8 @@ export function AgentList({
               className="bento-tile"
               onClick={() => setCreating({ open: true, suggest: s.key })}
             >
-              <span className="glyph">
-                <IconPlus size={16} aria-hidden="true" />
-              </span>
+              <span className="glyph agent"><IconRobot size={18} aria-hidden="true" /></span>
+              <span className="setup-flag"><span className="tile-add"><IconPlus size={14} aria-hidden="true" />{t("Add")}</span></span>
               <span className="setup-tile-text">
                 <span className="bento-name">{label(s.rule)}</span>
                 <span className="meta truncate">{typePlural(s.type.name)} · {s.actions.map((a) => label(a.name)).join(", ")}</span>

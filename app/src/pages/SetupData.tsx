@@ -3,6 +3,7 @@
 
 import { useEffect, useRef, useState, type Dispatch, type FormEvent, type SetStateAction } from "react";
 import { IconCloud, IconDatabase, IconFile, IconFileSpreadsheet, IconPlus, IconMail, IconSearch, IconServer, IconShield, IconUpload, IconWebhook } from "@tabler/icons-react";
+import { Logo } from "../components/Logo";
 import { manager, tool, SignedOut, type SourceSettings } from "../api";
 import { describe, useLoad } from "../load";
 import { t } from "../i18n";
@@ -367,7 +368,7 @@ export function SigninStep({ plan, onPlan, onBack, onNext, onSignedOut }: {
             return (
               <li key={q.key} className={`${q.key === at ? "now" : ""} ${q.state}`} data-queue={q.system} data-state={q.state}>
                 <button type="button" onClick={() => open(q)} aria-current={q.key === at ? "step" : undefined}>
-                  {s?.logo ? <img src={`/logos/${s.logo}.svg`} alt="" /> : <SystemGlyph system={s} size={18} />}
+                  {s?.logo ? <Logo name={s.logo} /> : <SystemGlyph system={s} size={18} />}
                   <span className="grow">{label(q)}</span>
                   <span className="st" aria-hidden="true">{q.state === "done" ? "✓" : q.state === "skipped" ? "–" : ""}</span>
                 </button>
@@ -387,7 +388,7 @@ export function SigninStep({ plan, onPlan, onBack, onNext, onSignedOut }: {
         {item && system && shape ? (
           <form key={item.key} className="card wizard-card" onSubmit={connect} autoComplete="off" data-system={system.id}>
             <div className="wizard-card-head">
-              {system.logo ? <img src={`/logos/${system.logo}.svg`} alt="" /> : <SystemGlyph system={system} size={28} />}
+              {system.logo ? <Logo name={system.logo} /> : <SystemGlyph system={system} size={28} />}
               <b>{system.name}</b>
             </div>
             {item.state === "done" ? (

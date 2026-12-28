@@ -17,6 +17,14 @@ export type Read<T> = { key: string; load: () => Promise<T> };
 export const MOST = 200;
 
 const CACHE = new Map<string, unknown>();
+/** When each was kept, so one that's just been read isn't read ahead again. */
+const KEPT_AT = new Map<string, number>();
+const JUST_READ_MS = 10_000;
+/** The reads going on, so screens that show the same thing ask once: the rail's count of what waits, and Home's. */
+const GOING = new Map<string, { reply: Promise<unknown>; began: number }>();
+/** How old one may be for a screen that opens to share it, and for the same update heard in several places. */
+const SHARED_MS = 3000;
+const TOGETHER_MS = 50;
 // Counts the times the cache was emptied, so a read started before that is never kept after.
 let generation = 0;
 
@@ -32,7 +40,12 @@ export function recall(key: string): { data: unknown } | undefined {
 function remember(key: string, data: unknown) {
   CACHE.delete(key);
   CACHE.set(key, data);
-  while (CACHE.size > MOST) CACHE.delete(CACHE.keys().next().value as string);
+  KEPT_AT.set(key, Date.now());
+  while (CACHE.size > MOST) {
+    const oldest = CACHE.keys().next().value as string;
+    CACHE.delete(oldest);
+    KEPT_AT.delete(oldest);
+  }
 }
 
 /** How many answers are kept, for the tests. */
@@ -43,6 +56,8 @@ export function cacheSize(): number {
 /** Forgets every answer, and every read started ahead, at once. */
 export function clearLoadCache() {
   CACHE.clear();
+  KEPT_AT.clear();
+  GOING.clear();
   forgetAhead();
   generation += 1;
 }
@@ -57,6 +72,19 @@ function keep(key: string, since: number, reply: Promise<unknown>) {
   );
 }
 
+/** Makes a read, or shares the one going on. What a person just changed is never read from before it. */
+export function share<T>(read: Read<T>, opening: boolean): Promise<T> {
+  const going = GOING.get(read.key);
+  if (going && Date.now() - going.began < (opening ? SHARED_MS : TOGETHER_MS)) return going.reply as Promise<T>;
+  const mine = { reply: read.load(), began: Date.now() };
+  GOING.set(read.key, mine);
+  const over = () => {
+    if (GOING.get(read.key) === mine) GOING.delete(read.key);
+  };
+  mine.reply.then(over, over);
+  return mine.reply;
+}
+
 /** The key a load is kept under: a `Read`'s own, or the one request a plain load made when it shows that request's
  * reply as it came. A load that made several requests, or changed the reply, isn't kept. */
 function keyOf(read: Read<unknown> | undefined, result: unknown, heard: { key: string; reply: Promise<unknown> }[]): string | undefined {
@@ -64,18 +92,22 @@ function keyOf(read: Read<unknown> | undefined, result: unknown, heard: { key: s
   return heard.length === 1 && heard[0].reply === result ? heard[0].key : undefined;
 }
 
-/** Starts reads ahead of the screen that makes them, as `useLoad` would, into the same cache. */
-export function prefetch(...loads: (Read<unknown> | (() => Promise<unknown>))[]) {
+/** Starts reads ahead of the screen that makes them, as `useLoad` would, into the same cache. Gives when they're over,
+ * for whoever reads more after. */
+export function prefetch(...loads: (Read<unknown> | (() => Promise<unknown>))[]): Promise<void> {
   const since = generation;
+  const over: Promise<unknown>[] = [];
   for (const load of loads) {
     const read = typeof load === "function" ? undefined : load;
-    const { result, heard } = listening(() => (read ? read.load() : (load as () => Promise<unknown>)()), true);
+    if (read && Date.now() - (KEPT_AT.get(read.key) ?? -Infinity) < JUST_READ_MS) continue;
+    const { result, heard } = listening(() => (read ? share(read, true) : (load as () => Promise<unknown>)()), true);
     // A failed read ahead says nothing: the screen reads again when it opens, and says what went wrong.
-    result.catch(() => undefined);
+    over.push(result.catch(() => undefined));
     const key = keyOf(read, result, heard);
     if (key) keep(key, since, result);
     else for (const one of heard) keep(one.key, since, one.reply);
   }
+  return Promise.all(over).then(() => undefined);
 }
 
 /** Whose turn it is to read. An update that arrives during a read waits for its answer and then asks for one more, since
@@ -137,7 +169,7 @@ export function useLoad<T>(
     quiet.current = false;
     const since = generation;
     turn.began();
-    const { result, heard } = listening(read ? read.load : (load as () => Promise<T>));
+    const { result, heard } = listening(read ? () => share(read, round === 0) : (load as () => Promise<T>));
     const key = fresh ? undefined : keyOf(read, result, heard);
     if (!quietly) {
       const kept = key ? recall(key) : undefined;

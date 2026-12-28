@@ -1,11 +1,12 @@
 // Whether the spaces' own columns are folded to their icons: one choice for every space, kept on this browser as the
 // sidebar's is. The frame (Shell) marks itself with it, and each column's title carries the button that changes it.
 
-import { createContext, useContext, useEffect, useSyncExternalStore, type ReactNode } from "react";
+import { createContext, useContext, useSyncExternalStore, type ReactNode } from "react";
 import { IconLayoutSidebar } from "@tabler/icons-react";
-import { crowded, onCrowd, sheetOpens } from "../beside";
+import { crowded, onCrowd } from "../beside";
 import { t } from "../i18n";
 import { usePhone } from "../phone";
+import { glide } from "../slide";
 import { PhoneSections } from "./PhoneFrame";
 import { watchers } from "../store";
 
@@ -37,12 +38,6 @@ function follow(changed: () => void) {
 /** Folded as the person chose, or while what's beside the page leaves it too little room. */
 export function useColumnFolded(): boolean {
   return useSyncExternalStore(follow, () => folded || (crowded() && !reopened));
-}
-
-/** In a sheet beside the page, so it counts while it's open. */
-export function Beside() {
-  useEffect(sheetOpens, []);
-  return null;
 }
 
 function setFolded(next: boolean) {
@@ -97,7 +92,7 @@ function ColumnTop({ title }: { title: string }) {
         data-tip={name}
         aria-label={name}
         aria-pressed={isFolded}
-        onClick={() => (page ? page.toggle() : setFolded(!isFolded))}
+        onClick={() => glide(() => (page ? page.toggle() : setFolded(!isFolded)))}
       >
         {/* The same glyph as the rail's own toggle, beside it. */}
         <IconLayoutSidebar className="icon" aria-hidden="true" />

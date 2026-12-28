@@ -142,7 +142,7 @@ async function screens(page: Page, made: Made): Promise<View[]> {
     { path: "/build/connect", landmark: "[data-loaded]" },
     { path: "/build/apps?view=systems", landmark: "[data-loaded]" },
     { path: "/build/systems/mail", landmark: "[data-loaded]" },
-    { path: "/settings", landmark: '[data-setting="accounts"]' },
+    { path: "/settings?tab=me", landmark: '[data-setting="accounts"]' },
     { path: "/settings?sheet=ai", landmark: "[data-mcp-address]" },
     { path: "/settings?tab=firm&sheet=firm", landmark: "[data-unfolded] .firm-logo" },
     { path: "/settings?tab=access", landmark: '[aria-label="People and accounts"]' },

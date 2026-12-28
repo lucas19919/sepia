@@ -29,7 +29,7 @@ test("a store that doesn't answer asks a signed-in person to try again, not to s
 test("after one person signs out, the next never sees them, even when reading who's signed in fails", async ({ page }) => {
   await signIn(page);
   await makeClerk(page.request);
-  await page.goto("/settings");
+  await page.goto("/settings?tab=me");
   expect(await railNames(page)).toContain("Build");
   await page.getByRole("button", { name: "Sign out" }).click();
   await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible();
@@ -37,7 +37,7 @@ test("after one person signs out, the next never sees them, even when reading wh
   // The clerk signs in on Settings, the one screen that names who's signed in, and the first read of who they are
   // fails. Shown the last answer instead, it would say "Signed in as e2e".
   await page.evaluate(() => {
-    window.history.pushState(null, "", "/settings");
+    window.history.pushState(null, "", "/settings?tab=me");
     window.dispatchEvent(new PopStateEvent("popstate"));
   });
   await page.route("**/api/me", unavailable);
@@ -47,7 +47,7 @@ test("after one person signs out, the next never sees them, even when reading wh
   await expect(page.getByRole("heading", { name: "Sepia can't be reached" })).toBeVisible();
   await expect(page.getByRole("navigation", { name: "Spaces" })).toHaveCount(0);
   await expect(page.getByText("Signed in as e2e", { exact: true })).toHaveCount(0);
-  await expect(page).toHaveURL(/\/settings$/);
+  await expect(page).toHaveURL(/\/settings\?tab=me$/);
 
   // Once it answers, it's the clerk's own rail.
   await page.unroute("**/api/me");
@@ -59,7 +59,7 @@ test("after one person signs out, the next never sees them, even when reading wh
 test("when another tab signs in as someone else, this one follows as soon as it's looked at again", async ({ page }) => {
   await signIn(page);
   await makeClerk(page.request);
-  await page.goto("/settings");
+  await page.goto("/settings?tab=me");
   expect(await railNames(page)).toContain("Build");
   await expect(page.getByText("Signed in as e2e", { exact: true })).toBeVisible();
   // Another tab shares this one's cookies, so signing in there signs this tab in as the clerk too.
@@ -148,7 +148,7 @@ test("after sign-out, nothing read for the last person shows for the next, not e
   const record = await aRecord(page);
   await readMarked(page, record);
 
-  await go(page, "/settings");
+  await go(page, "/settings?tab=me");
   await expect(page.getByText("Signed in as e2e", { exact: true })).toBeVisible();
   await watch(page);
   expect(await markerSeen(page)).toBe(false);
@@ -171,7 +171,7 @@ test("after another tab signs in as someone else, nothing read for the first per
   const record = await aRecord(page);
   await readMarked(page, record);
 
-  await go(page, "/settings");
+  await go(page, "/settings?tab=me");
   await expect(page.getByText("Signed in as e2e", { exact: true })).toBeVisible();
   await watch(page);
   const other = await page.context().newPage();

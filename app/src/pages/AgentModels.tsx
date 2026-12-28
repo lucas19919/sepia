@@ -4,6 +4,7 @@
 import { useState } from "react";
 import { IconCpu } from "@tabler/icons-react";
 import { agents, evals, setups, studio, type EvalSummary, type Me, type StudioOverview } from "../api";
+import { Loading } from "../components/Loading";
 import { useLoad } from "../load";
 import { Link, useSearch } from "../router";
 import { Button, Section } from "../ui";
@@ -68,6 +69,8 @@ export function AgentModels({ me, onSignedOut, view }: { me: Me; onSignedOut: ()
         <EvalsPanel bare endpoints={endpoints} data={evalsRead.data} reload={evalsRead.reload} onSignedOut={onSignedOut} />
       ) : s ? (
         <TrainingPanel data={s} onChanged={studioRead.reload} starting={training} onStarting={setTraining} />
+      ) : studioRead.loading ? (
+        <Loading as="rows" n={3} card />
       ) : null}
     </BuildShell>
   );

@@ -6,6 +6,7 @@
 import { useEffect, useRef, useState } from "react";
 import { IconChevronDown, IconFileSpreadsheet, IconFileText, IconFileTypePdf } from "@tabler/icons-react";
 import { tool, type Me } from "../api";
+import { Loading } from "../components/Loading";
 import { useLoad } from "../load";
 import { Link, navigate } from "../router";
 import { ago, formatNumber, lower, recordPath, typeLabel, typePlural, typeOf } from "../format";
@@ -120,6 +121,7 @@ export function UploadsPage({ me, onSignedOut }: { me: Me; onSignedOut: () => vo
       {data.problem ?? gone.problem ? <p className="problem mt-4" role="alert">{data.problem ?? gone.problem}</p> : null}
       <div className={`uploads${drop.over ? " import-over" : ""}`} {...drop.props} data-uploads={uploads.length}>
         <PdfQueue pdfs={pdfs} me={me} lists onChanged={reload} />
+        {loaded ? null : <Loading as="lines" n={4} card />}
         {uploads.length ? (
           <section className="card rows" aria-label={t("Uploads")}>
             {uploads.map((u) => {

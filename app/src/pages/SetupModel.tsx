@@ -5,6 +5,7 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { IconCheck, IconPlus, IconServer2, IconPlugConnected } from "@tabler/icons-react";
+import { Logo } from "../components/Logo";
 import { Refused, setup as setupApi, setups, type SetupRead } from "../api";
 import { levelName } from "../format";
 import { describe } from "../load";
@@ -214,7 +215,7 @@ export function ModelsStep({ read, added, onAdded, onBack, onNext, onLater }: { 
   const back = { pick: onBack, key: () => setView("pick"), choose: () => setView("key"), added: onBack }[view];
   const head = (
     <div className="wizard-card-head">
-      {provider.logo ? <img src={`/logos/${provider.logo}.svg`} alt="" /> : <span className="glyph">{provider.id === "opencode" ? <IconPlugConnected size={20} aria-hidden="true" /> : <IconServer2 size={20} aria-hidden="true" />}</span>}
+      {provider.logo ? <Logo name={provider.logo} /> : <span className="glyph">{provider.id === "opencode" ? <IconPlugConnected size={20} aria-hidden="true" /> : <IconServer2 size={20} aria-hidden="true" />}</span>}
       <b>{who}</b>
     </div>
   );

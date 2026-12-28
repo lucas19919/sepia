@@ -28,10 +28,13 @@ import { useCounts } from "../components/ExploreFrame";
 import { SheetDrop, useSheetDrop } from "../components/SheetDrop";
 import { PdfQueue, sorted, usePdfs } from "../components/PdfDrop";
 import { plainText } from "../values";
-import { Loading, LoadingCells, LoadingPage } from "../components/Loading";
+import { Bone, Loading, LoadingCells, LoadingPage } from "../components/Loading";
 
 /** How many rows a list shows at first, and how many more each Show more adds. */
 export const PAGE = 50;
+
+/** How long a list waits for all its values before it asks for only the stored ones. */
+const FIRST_MS = 250;
 
 /** The most rows one `query` gives, so a list showing more reads them in pages this long, side by side. */
 const MOST_A_READ = 200;
@@ -87,20 +90,43 @@ export function RecordTable({ me, type, columns, load, keys, onSignedOut, sortab
   const [shown, setShown] = useState(PAGE);
   const shownColumns = columns?.length ? columns : type.key_properties;
   const listed = useLoad<Reply>(
-    async () => {
+    () => {
       const asked = { fields: shownColumns, sort: sort?.by, descending: sort?.descending };
+      // One read is given as it came, so its rows are kept and show at once the next time.
       if (shown <= MOST_A_READ) return load({ ...asked, limit: shown, offset: 0 });
       // Past one read's worth, the rows come in pages read side by side, as far as the reader's rows go.
       const offsets = Array.from({ length: Math.ceil(shown / MOST_A_READ) }, (_, i) => i * MOST_A_READ);
-      const pages = await Promise.all(offsets.map((offset) => load({ ...asked, limit: Math.min(MOST_A_READ, shown - offset), offset })));
-      const records = pages.flatMap((p) => p.records);
-      return { total: pages[0].total, returned: records.length, records };
+      return Promise.all(offsets.map((offset) => load({ ...asked, limit: Math.min(MOST_A_READ, shown - offset), offset }))).then((pages) => {
+        const records = pages.flatMap((p) => p.records);
+        return { total: pages[0].total, returned: records.length, records };
+      });
     },
     [...keys, shownColumns.join("|"), sort?.by, sort?.descending, shown],
     onSignedOut,
     // Rows follow what others change, without a reload.
     { live: { kinds: ["records", "runs"], types: [type.name] } },
   );
+  // What's worked out for each row can take a while. The names and stored values come first then, and the rest fills in.
+  const stored = shownColumns.filter((path) => !path.includes(".") && resolve(me, type, path)?.kind === "property");
+  const waits = !listed.data && listed.loading && shown <= MOST_A_READ && stored.length < shownColumns.length && (!sort || resolve(me, type, sort.by)?.kind === "property");
+  const [first, setFirst] = useState<Reply>();
+  useEffect(() => {
+    if (!waits) return setFirst(undefined);
+    let current = true;
+    const timer = window.setTimeout(() => {
+      load({ fields: stored, sort: sort?.by, descending: sort?.descending, limit: shown, offset: 0 }).then(
+        (reply) => current && setFirst(reply),
+        () => undefined,
+      );
+    }, FIRST_MS);
+    return () => {
+      current = false;
+      window.clearTimeout(timer);
+    };
+    // It's the read above, asked again for less.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [waits, ...keys]);
+  const rows = listed.data ?? (waits ? first : undefined);
   const numeric = (path: string) => isNumericKind(kindOf(resolve(me, type, path)));
   const sortBy = (path: string) => {
     // What someone wrote, such as a decision's note, can hold what the reader may not read, so it isn't sorted by.
@@ -116,30 +142,30 @@ export function RecordTable({ me, type, columns, load, keys, onSignedOut, sortab
   const arrow = (path: string) =>
     sort?.by === path ? (sort.descending ? <IconArrowDown size={12} aria-hidden="true" /> : <IconArrowUp size={12} aria-hidden="true" />) : null;
 
-  const total = listed.data?.total;
+  const total = rows?.total;
   useEffect(() => {
     if (total !== undefined) onTotal?.(total);
     // Only when the count changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [total]);
-  const isEmpty = listed.data !== undefined && listed.data.records.length === 0;
+  const isEmpty = rows !== undefined && rows.records.length === 0;
   const manyLabel = counted?.[1] ?? t("records");
 
   return (
     <>
       {onTotal ? null : (
         <div className="quiet small mb-2 table-count-bar">
-          {listed.data ? plural(listed.data.total, counted?.[0] ?? t("record"), manyLabel) : "\u00A0"}
+          {rows ? plural(rows.total, counted?.[0] ?? t("record"), manyLabel) : "\u00A0"}
         </div>
       )}
       {listed.problem ? <p className="problem">{listed.problem}</p> : null}
       {isEmpty ? (
         <EmptyState data-empty-table={type.name}>{t("No {many} yet.", { many: manyLabel })}</EmptyState>
-      ) : phone && !listed.data && listed.loading ? (
+      ) : phone && !rows && listed.loading ? (
         <Loading as="table" n={8} card />
       ) : phone ? (
         <PhoneRows
-          rows={listed.data?.records ?? []}
+          rows={rows?.records ?? []}
           rowKey={(r) => r.object}
           rowName={rowName}
           title={(r) => <Value value={r.title} />}
@@ -165,12 +191,12 @@ export function RecordTable({ me, type, columns, load, keys, onSignedOut, sortab
           <thead>
             <tr>
               <th className="pick">
-                {listed.data?.records.length ? (
+                {rows?.records.length ? (
                   <Checkbox
                     aria-label={t("Select all shown")}
                     disabled={held}
-                    checked={listed.data.records.every((r) => picked.includes(r.object)) ? true : picked.length ? "mixed" : false}
-                    onChange={(on) => setPicked(on ? listed.data!.records.map((r) => r.object) : [])}
+                    checked={rows.records.every((r) => picked.includes(r.object)) ? true : picked.length ? "mixed" : false}
+                    onChange={(on) => setPicked(on ? rows.records.map((r) => r.object) : [])}
                   />
                 ) : null}
               </th>
@@ -194,8 +220,8 @@ export function RecordTable({ me, type, columns, load, keys, onSignedOut, sortab
             </tr>
           </thead>
           <tbody>
-            {!listed.data && listed.loading ? <LoadingCells picks numbers={shownColumns.map(numeric)} /> : null}
-            {listed.data?.records.map((r) => (
+            {!rows && listed.loading ? <LoadingCells picks numbers={shownColumns.map(numeric)} /> : null}
+            {rows?.records.map((r) => (
               <tr
                 key={r.object}
                 className={`clickable${picked.includes(r.object) ? " picked" : ""}${inSheet === r.object ? " in-sheet" : ""}`}
@@ -233,10 +259,10 @@ export function RecordTable({ me, type, columns, load, keys, onSignedOut, sortab
                 </td>
                 {shownColumns.map((path) => {
                   const m = resolve(me, type, path);
-                  const own = cell?.(r, path, listed.data?.records ?? []);
+                  const own = cell?.(r, path, rows?.records ?? []);
                   return (
                     <td key={path} className={numeric(path) ? "number" : undefined}>
-                      {own ?? <Value value={r.fields[path]} unit={m?.unit} values={m?.values} />}
+                      {own ?? (rows === listed.data || path in r.fields ? <Value value={r.fields[path]} unit={m?.unit} values={m?.values} /> : <Bone of="value" />)}
                     </td>
                   );
                 })}

@@ -70,13 +70,13 @@ export function useTypeGlyphs(me: Me): (type: string) => Icon {
   }, [me]);
 }
 
-/** The mark itself. `size` is its box in pixels, and the glyph two thirds of it, a multiple of 4px smaller, so it sits an
- * even number of pixels in and stays sharp at 1.5x. */
+/** The mark itself. `size` is its box in pixels, and the glyph a multiple of 4px smaller, so it sits an even number of
+ * pixels in and stays sharp at 1.5x. From 28px on the box is a tile. */
 export function TypeIcon({ me, type, size = 20 }: { me: Me; type: string; size?: number }) {
   const Glyph = useTypeGlyphs(me)(type);
   return (
-    <span className="type-icon" style={{ width: size, height: size }} aria-hidden="true">
-      <Glyph size={size - 4 * Math.round((size * 0.25) / 4)} stroke={1.75} />
+    <span className={`type-icon${size >= 28 ? " tile" : ""}`} style={{ width: size, height: size }} aria-hidden="true">
+      <Glyph size={size - 4 * Math.round((size * (size >= 28 ? 0.375 : 0.25)) / 4)} stroke={1.75} />
     </span>
   );
 }

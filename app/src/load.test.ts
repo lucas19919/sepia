@@ -3,7 +3,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { requestKey, tool } from "./api";
-import { cacheSize, clearLoadCache, MOST, prefetch, recall, turns } from "./load";
+import { cacheSize, clearLoadCache, MOST, prefetch, recall, share, turns } from "./load";
 
 type Pending = { path: string; body: unknown; answer: (value: unknown) => void };
 
@@ -49,10 +49,45 @@ describe("the cache of reads", () => {
     expect(requestKey("/tools/query", { type: "Invoice", sort: undefined })).toBe(requestKey("/tools/query", { type: "Invoice" }));
   });
 
+  it("doesn't read ahead what was read a moment ago, but does once it's older", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      const load = vi.fn(async () => 1);
+      prefetch({ key: "waiting", load });
+      await vi.waitFor(() => expect(recall("waiting")).toEqual({ data: 1 }));
+      prefetch({ key: "waiting", load });
+      expect(load).toHaveBeenCalledTimes(1);
+      vi.setSystemTime(Date.now() + 11_000);
+      prefetch({ key: "waiting", load });
+      expect(load).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("keeps a read that puts several requests together under its own key", async () => {
     prefetch({ key: "counts Invoice,Customer", load: async () => ({ both: 2 }) });
     await settle();
     expect(recall("counts Invoice,Customer")?.data).toEqual({ both: 2 });
+  });
+
+  it("asks once for what two screens show, and again for what comes after", async () => {
+    let asked = 0;
+    const answers: ((n: number) => void)[] = [];
+    const read = { key: "what waits", load: () => new Promise<number>((resolve) => { asked += 1; answers.push(resolve); }) };
+    const rail = share(read, true);
+    expect(share(read, true)).toBe(rail);
+    expect(asked).toBe(1);
+    answers[0](3);
+    expect(await rail).toBe(3);
+    await settle();
+    void share(read, true);
+    expect(asked).toBe(2);
+    // One that began before a person's change is never taken for what they see after it.
+    vi.useFakeTimers({ now: Date.now() + 1000 });
+    void share(read, false);
+    vi.useRealTimers();
+    expect(asked).toBe(3);
   });
 
   it("holds at most MOST answers, and lets the least recently used go first", async () => {

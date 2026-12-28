@@ -3,6 +3,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { IconFileSpreadsheet } from "@tabler/icons-react";
+import { Logo } from "../components/Logo";
 import { SignedOut, mailServer, manager, managed, setup as setupApi, tool, type Me, type SetupMade } from "../api";
 import { describe } from "../load";
 import { formatNumber, plural, typePlural } from "../format";
@@ -326,7 +327,7 @@ function TypeCard({ found }: { found: Found }) {
       {to !== undefined ? <span className="n">{formatNumber(n)}</span> : null}
       {found.from.length ? (
         <span className="from meta">
-          {found.from.map((f) => (f.sheet ? <IconFileSpreadsheet key={f.name} size={14} aria-hidden="true" /> : f.logo ? <img key={f.name} src={`/logos/${f.logo}.svg`} alt="" /> : null))}
+          {found.from.map((f) => (f.sheet ? <IconFileSpreadsheet key={f.name} size={14} aria-hidden="true" /> : f.logo ? <Logo key={f.name} name={f.logo} /> : null))}
           {found.from.map((f) => f.name).join(", ")}
         </span>
       ) : null}

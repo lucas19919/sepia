@@ -4,6 +4,7 @@
 
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { IconCheck, IconCloud, IconFile, IconMail, IconPlus, IconServer, IconShield, IconWebhook } from "@tabler/icons-react";
+import { Logo } from "../components/Logo";
 import { manager, SignedOut, tool, type Me, type SourceSettings } from "../api";
 import { describe, useTry } from "../load";
 import { Link, navigate, replace, useSearch } from "../router";
@@ -105,7 +106,7 @@ function nameOf(tile: Tile): string {
 }
 
 function Mark({ tile }: { tile: Tile }) {
-  if (tile.logo) return <img className="logo" src={`/logos/${tile.logo}.svg`} alt="" />;
+  if (tile.logo) return <Logo name={tile.logo} />;
   const Glyph = GLYPHS[tile.glyph ?? "file"];
   return <span className="glyph"><Glyph size={16} aria-hidden="true" /></span>;
 }
@@ -227,6 +228,7 @@ function Board({ me, found, tile: picked, kind, query, syncing, onSignedOut, onC
 
   return (
     <div data-loaded={found ? true : undefined} data-sources={found ? found.sources.length : undefined}>
+      {!found ? <Loading as="tiles" n={12} /> : null}
       <div className="bento" aria-label={t("Systems")}>
         {!found ? null : shown.length ? (
           <>

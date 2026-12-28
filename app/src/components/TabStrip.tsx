@@ -2,11 +2,15 @@
 
 import { useLayoutEffect, useRef, type PointerEvent as ReactPointerEvent } from "react";
 import {
+  IconApps,
   IconBook,
   IconCheckbox,
+  IconCube,
+  IconDatabase,
   IconHome,
   IconListSearch,
   IconPlus,
+  IconRobot,
   IconSettings,
   IconStack2,
   IconX,
@@ -32,6 +36,9 @@ const SPACE: Record<string, { label: string; Glyph: Icon }> = {
 // Each section's name as the space's own column gives it.
 const BUILD: Record<string, string> = { data: k("Data"), sources: k("Data"), connect: k("Data"), tools: k("Data"), systems: k("Apps"), model: k("Ontology"), ontology: k("Ontology"), apps: k("Apps"), agents: k("Agents"), changes: k("Changes") };
 const DECISIONS: Record<string, string> = { signals: k("Signals"), decided: k("Decided"), work: k("Assigned to me") };
+
+/** Build's pages have the icons its column has. */
+const BUILD_GLYPH: Record<string, Icon> = { data: IconDatabase, model: IconCube, ontology: IconCube, changes: IconCube, apps: IconApps, agents: IconRobot };
 
 type Face = { name: string; Glyph: Icon; /** The space it's in, when its name isn't the space's own. */ space?: string };
 
@@ -61,7 +68,7 @@ function face(tab: Tab, glyphOf: (type: string) => Icon, apps: InstalledApp[] | 
   if (parts[0] === "decisions" && parts[1] && DECISIONS[parts[1]]) name = t(DECISIONS[parts[1]]!);
   if (parts[0] === "build" && parts[1] && BUILD[parts[1]]) name = t(BUILD[parts[1]]!);
   const spaceName = t(space.label);
-  return { name: own ?? name, Glyph: space.Glyph, space: (own ?? name) === spaceName ? undefined : spaceName };
+  return { name: own ?? name, Glyph: (parts[0] === "build" && BUILD_GLYPH[parts[1] ?? ""]) || space.Glyph, space: (own ?? name) === spaceName ? undefined : spaceName };
 }
 
 /** What the open tab is called, for a page that isn't there yet. */

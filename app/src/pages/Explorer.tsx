@@ -37,7 +37,7 @@ function groups(results: Found[]): [string, Found[]][] {
 /** The first sentence of what a type means, which its row shows. */
 const firstSentence = (meaning: string) => meaning.trim().split(/(?<=[.!?])\s/)[0] ?? "";
 
-type Lately = {
+export type Lately = {
   records: { object: string; title: unknown; at: string }[];
   sets: { set: SetDef; from?: (SetFrom & { title?: unknown }) | null; at: string; total: number }[];
 };
@@ -77,7 +77,7 @@ export function ListRow({ list }: { list: KeptList }) {
 }
 
 /** One line of the card beside the types: an icon, what it is with a quieter line under it, and a count. */
-function Item({ icon, title, sub, count, said = true }: { icon: ReactNode; title: ReactNode; sub?: ReactNode; count?: ReactNode; said?: boolean }) {
+export function Item({ icon, title, sub, count, said = true }: { icon: ReactNode; title: ReactNode; sub?: ReactNode; count?: ReactNode; said?: boolean }) {
   return (
     <>
       <span className="explore-item-icon">{icon}</span>

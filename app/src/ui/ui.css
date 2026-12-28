@@ -4,7 +4,7 @@
 .btn > svg { flex: none; }
 .btn.danger { color: var(--alert); }
 .btn.danger:hover { background: var(--alert-wash); }
-.btn:disabled, .btn:disabled:hover { color: var(--ink-3); background: var(--paper-2); cursor: default; }
+.btn:disabled, .btn:disabled:hover { color: var(--ink-3); background: var(--paper-3); cursor: default; }
 .btn.ghost:disabled, .btn.ghost:disabled:hover { color: var(--ink-4); background: none; }
 .btn.active, .btn.on { background: var(--brand-wash); color: var(--brand-ink); }
 .btn:focus-visible, .ui-select:focus-visible, .ui-checkbox:focus-visible, .ui-switch:focus-visible, .ui-segment:focus-visible, .ui-chip button:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
@@ -19,14 +19,14 @@
 .ui-hint { font-size: var(--t-meta); color: var(--ink-3); }
 .ui-error { font-size: var(--t-meta); color: var(--alert); }
 .block { display: block; }
-.ui-input, .ui-select { font: inherit; font-size: var(--t-text); color: var(--ink); background: var(--paper-3); border: 1px solid transparent; border-radius: var(--r-control); height: var(--control); padding: 0 var(--s3); width: 100%; outline: 0; }
+.ui-input, .ui-select { font: inherit; font-size: var(--t-text); color: var(--ink); background: var(--fill); border: 1px solid transparent; border-radius: var(--r-control); height: var(--control); padding: 0 var(--s3); width: 100%; outline: 0; }
 /* Where words are typed to find something: a field with its icon, and a cross once there's something in it. */
-.ui-search { flex: none; display: flex; align-items: center; gap: var(--s2); min-width: 0; height: var(--control); padding: 0 var(--s3); border: 1px solid transparent; border-radius: var(--r-round); background: var(--paper-3); color: var(--ink-3); }
+.ui-search { flex: none; display: flex; align-items: center; gap: var(--s2); min-width: 0; height: var(--control); padding: 0 var(--s3); border: 1px solid transparent; border-radius: var(--r-round); background: var(--fill); color: var(--ink-3); }
 .ui-search input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; outline: 0; background: none; color: var(--ink); font-size: var(--t-text); text-overflow: ellipsis; }
 .ui-search > button:not(.btn) { display: inline-flex; padding: var(--s1); border: 0; background: none; color: var(--ink-3); cursor: pointer; }
 :is(.ui-input, .ui-search input, .composer textarea)::placeholder, .ui-placeholder { color: var(--ink-3); }
-.ui-input:focus, .ui-select[data-state="open"], .ui-search:focus-within, .composer:focus-within { border-color: var(--brand); background: var(--float); box-shadow: 0 0 0 3px var(--brand-wash); }
-.composer:focus-within { box-shadow: 0 0 0 1px var(--brand), 0 0 0 4px var(--brand-wash); }
+.ui-input:focus, .ui-select[data-state="open"], .ui-search:focus-within, .composer:focus-within { border-color: var(--edge); background: var(--float); box-shadow: 0 0 0 3px var(--brand-wash); }
+.composer:focus-within { box-shadow: 0 0 0 1px var(--edge), 0 0 0 4px var(--brand-wash); }
 .ui-input[aria-invalid="true"] { border-color: var(--alert); }
 .ui-input:disabled, .ui-select:disabled { background: var(--paper-2); color: var(--ink-3); }
 .ui-textarea { height: auto; padding: var(--s2) var(--s3); min-height: 96px; resize: vertical; line-height: 1.5; }
@@ -66,7 +66,9 @@
 
 /* A menu grows from what opened it. */
 @keyframes ui-pop-in { from { opacity: 0; translate: 0 -6px; } }
-.ui-listbox[data-state="open"], .ui-menu[data-state="open"], .ui-panel[data-state="open"] { animation: ui-pop-in 180ms var(--ease-out); }
+@keyframes ui-pop-out { to { opacity: 0; translate: 0 -6px; } }
+:is(.ui-listbox, .ui-menu, .ui-panel, .ui-combobox)[data-state="open"] { animation: ui-pop-in 180ms var(--ease-out); }
+:is(.ui-listbox, .ui-menu, .ui-panel, .ui-combobox)[data-state="closed"] { animation: ui-pop-out 120ms var(--ease-out) forwards; }
 
 /* A panel: a form or something to read, as a card that slides in at the frame's right while the page makes room, just
    as a record opened beside a list does. Over what's already beside the page, `--docked` wide (beside.ts), it takes
@@ -74,10 +76,6 @@
 .ui-overlay { position: fixed; inset: 0; z-index: 40; }
 .ui-dialog { --panel-w: 460px; position: fixed; top: var(--frame-top); right: var(--gap); bottom: var(--gap); z-index: 41; display: flex; flex-direction: column; width: min(max(var(--panel-w), var(--docked, 0px)), calc(100vw - 2 * var(--gap))); border-radius: var(--r-surface); background: var(--paper); overflow: hidden; outline: 0; }
 .ui-dialog.wide { --panel-w: 720px; }
-@keyframes panel-in { from { translate: calc(100% + var(--gap)) 0; } }
-@keyframes panel-out { to { translate: calc(100% + var(--gap)) 0; } }
-.ui-dialog[data-state="open"] { animation: panel-in var(--slow) var(--ease-slide); }
-.ui-dialog[data-state="closed"] { animation: panel-out 220ms var(--ease-slide) forwards; }
 :root[data-beside] .main { padding-right: calc(460px + var(--gap)); }
 :root[data-beside="wide"] .main { padding-right: calc(720px + var(--gap)); }
 :root[data-beside] .main:has(> .docked, > .panel) { padding-right: 0; }
@@ -106,17 +104,16 @@
 .ui-checkbox[data-state="checked"]:disabled { background: var(--ink-3); border-color: var(--ink-3); }
 .ui-switch { flex: none; width: 34px; height: 20px; border-radius: var(--r-round); border: 1px solid var(--edge); background: var(--paper-2); position: relative; padding: 0; cursor: pointer; }
 .ui-switch[data-state="checked"] { background: var(--brand); border-color: var(--brand); }
-.ui-switch-thumb { display: block; width: 14px; height: 14px; border-radius: var(--r-round); background: var(--on-brand); box-shadow: var(--shadow-1); transform: translateX(2px); transition: transform 120ms; }
-.ui-switch[data-state="checked"] .ui-switch-thumb { transform: translateX(16px); }
+.ui-switch-thumb { display: block; width: 14px; height: 14px; border-radius: var(--r-round); background: var(--on-tip); transform: translateX(2px); transition: transform 120ms; }
+.ui-switch[data-state="checked"] .ui-switch-thumb { background: var(--on-brand); transform: translateX(16px); }
 
 /* Pills: the one way to pick a view, a tab, a filter or one of a few. The picked one is filled. */
 .ui-segmented, .record-tabs, .connect-chips { display: inline-flex; align-items: center; gap: 2px; }
 .ui-segment, .record-tab, .connect-chip { display: inline-flex; flex: none; align-items: center; gap: 6px; height: var(--control); padding: 0 var(--s3); border: 0; border-radius: var(--r-round); background: none; color: var(--ink-2); font: inherit; font-size: var(--t-text); font-weight: 500; white-space: nowrap; cursor: pointer; }
 :is(.ui-segment, .record-tab, .connect-chip):hover { background: var(--paper-2); color: var(--ink); }
-.ui-segment[data-state="on"], .record-tab[aria-selected="true"], .connect-chip.on { background: var(--paper-3); color: var(--ink); }
+.ui-segment[data-state="on"], .record-tab[aria-selected="true"], .connect-chip.on { background: var(--brand-wash); color: var(--brand-ink); }
 /* In a form it's a field, so it sits on a field's ground and what's picked stands out in the brand's wash. */
 .ui-form .ui-segmented { flex-wrap: wrap; }
-.ui-form .ui-segment[data-state="on"] { background: var(--brand-wash); color: var(--brand-ink); }
 @media (max-width: 760px) {
   .ui-segmented { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
   .ui-segment { flex: none; }
@@ -132,9 +129,9 @@ span.ui-chip-main { cursor: default; }
 
 /* Toasts. */
 .ui-toasts { position: fixed; bottom: var(--s6); right: var(--s6); display: flex; flex-direction: column; gap: var(--s2); width: 360px; max-width: calc(100vw - 32px); margin: 0; padding: 0; list-style: none; z-index: 70; outline: 0; }
-.ui-toast { display: flex; align-items: center; gap: var(--s3); background: var(--tip); color: var(--on-brand); border-radius: var(--r-surface); padding: var(--s3) var(--s4); box-shadow: var(--shadow-2); font-size: var(--t-text); }
+.ui-toast { display: flex; align-items: center; gap: var(--s3); background: var(--tip); color: var(--on-tip); border-radius: var(--r-surface); padding: var(--s3) var(--s4); box-shadow: var(--shadow-2); font-size: var(--t-text); }
 .ui-toast-text { flex: 1; }
-.ui-toast .btn.ghost, .ui-toast .btn.ghost:hover { background: var(--tip-2); color: var(--on-brand); }
+.ui-toast .btn.ghost, .ui-toast .btn.ghost:hover { background: var(--tip-2); color: var(--on-tip); }
 
 /* Sections and empty states. */
 .ui-section { margin-bottom: var(--s6); }
@@ -202,12 +199,12 @@ span.ui-chip-main { cursor: default; }
 .phone-end .work-sign-label, .phone-end .work-sign-pct { display: none; }
 
 /* The bottom bar: icons on the card's own colour, which the page fades into, and one pill that goes to the open one. */
-.phone-tabs { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); padding-bottom: env(safe-area-inset-bottom, 0px); background: var(--paper); }
+.phone-tabs { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); padding-bottom: env(safe-area-inset-bottom, 0px); background: var(--tone-1); }
 .phone-tab { position: relative; display: grid; place-items: center; min-width: 0; height: 56px; padding: 0; border: 0; background: none; color: var(--ink-3); cursor: pointer; }
 .phone-tab .icon { width: 24px; height: 24px; }
 .phone-tab:is([aria-current="page"], [aria-expanded="true"]) { color: var(--brand-ink); }
 .phone-tabs:has([aria-expanded="true"]) .phone-tab[aria-current="page"]:not([aria-expanded="true"]) { color: var(--ink-3); }
-.phone-lit { position: absolute; top: 10px; left: calc(50% / var(--of) - 30px); translate: calc(var(--at) * 100vw / var(--of)) 0; width: 60px; height: 36px; border-radius: var(--r-round); background: var(--paper-3); transition: translate 380ms var(--ease-slide); }
+.phone-lit { position: absolute; top: 10px; left: calc(50% / var(--of) - 30px); translate: calc(var(--at) * 100vw / var(--of)) 0; width: 60px; height: 36px; border-radius: var(--r-round); background: var(--brand-wash); transition: translate 380ms var(--ease-slide); }
 .phone-tab-count { position: absolute; top: 9px; left: calc(50% + 4px); min-width: 16px; padding: 0 var(--s1); border-radius: var(--r-round); background: var(--badge); color: var(--on-badge); font-size: var(--t-meta); font-weight: 600; line-height: 16px; text-align: center; }
 
 /* What More holds: every place as a tile. */
@@ -263,7 +260,7 @@ span.ui-chip-main { cursor: default; }
   .app.phone > .main::after { content: ""; position: absolute; inset: auto 0 0; z-index: 1; height: 24px; background: linear-gradient(transparent, var(--paper)); pointer-events: none; }
 
   /* Past the page's ends, and behind the clock, the frame's colour shows, never a white edge. */
-  :root[data-phone], :root[data-phone] body { background: var(--paper); }
+  :root[data-phone], :root[data-phone] body { background: var(--tone-1); }
   body::before { content: ""; position: fixed; inset: 0 0 auto; z-index: 100; height: env(safe-area-inset-top, 0px); background: var(--frame); }
 
   /* What's touched answers in its own shape, instead of the browser's grey square. */
@@ -280,7 +277,7 @@ span.ui-chip-main { cursor: default; }
   input:not([type="checkbox"], [type="radio"]), textarea, .ui-input { font-size: var(--t-field) !important; }
 
   /* What opens beside a page on a wide screen comes up over it here, under the top bar. */
-  .app.phone .main > .docked, .app.phone .sheet:not(.main > .sheet), .app.phone .main > .docked.full { position: fixed; inset: var(--strip) 0 var(--under); z-index: 39; width: auto !important; height: auto; border: 0; border-radius: var(--r-surface) var(--r-surface) 0 0; box-shadow: none; animation: sheet-up var(--slow) var(--ease-slide); }
+  .app.phone .main > .docked, .app.phone .sheet:not(.main > .sheet), .app.phone .main > .docked.full { position: fixed; inset: var(--strip) 0 var(--under); z-index: 39; width: auto !important; height: auto; border: 0; border-radius: var(--r-surface) var(--r-surface) 0 0; box-shadow: none; }
   .app.phone .docked > .dock-grip { display: none; }
   .panel-foot { padding-bottom: var(--sheet-end); }
   .composer { margin: 0 var(--s4) var(--sheet-end); }
@@ -289,8 +286,6 @@ span.ui-chip-main { cursor: default; }
   .starter { min-height: var(--control); }
 
   .ui-dialog, .ui-dialog.wide { inset: auto 0 var(--under); width: 100%; max-width: none; height: auto; max-height: calc(100dvh - var(--strip) - var(--s2) - var(--under)); margin: 0; border-radius: var(--r-surface) var(--r-surface) 0 0; }
-  .ui-dialog[data-state="open"] { animation: sheet-up var(--slow) var(--ease-slide); }
-  .ui-dialog[data-state="closed"] { animation: sheet-down 220ms var(--ease-slide) forwards; }
   .ui-dialog-body { padding: var(--s4); }
   .ui-dialog-foot { padding: var(--s3) var(--s4) var(--sheet-end); }
   .ui-dialog-body:has(> .ui-form > .btn-row:last-child) { padding-bottom: 0; }
@@ -301,7 +296,8 @@ span.ui-chip-main { cursor: default; }
   [data-radix-popper-content-wrapper]:has(> .ui-popover) { position: fixed !important; inset: auto 0 var(--under) !important; z-index: 50 !important; transform: none !important; min-width: 0 !important; }
   .ui-popover.ui-menu, .ui-popover.ui-listbox, .ui-popover.ui-panel { width: 100% !important; max-width: none; max-height: 70dvh; padding: var(--s3) var(--s3) var(--sheet-end); overflow: auto; border-width: 1px 0 0; border-radius: var(--r-surface) var(--r-surface) 0 0; box-shadow: 0 0 0 100vmax var(--scrim); }
   .ui-popover.ui-panel { padding: var(--s4) var(--s4) var(--sheet-end); }
-  .ui-popover:is(.ui-menu, .ui-listbox, .ui-panel)[data-state="open"] { animation: sheet-up var(--slow) var(--ease-slide); }
+  .ui-popover:is(.ui-menu, .ui-listbox, .ui-panel, .ui-combobox)[data-state="open"] { animation: sheet-up var(--slow) var(--ease-slide); }
+  .ui-popover:is(.ui-menu, .ui-listbox, .ui-panel, .ui-combobox)[data-state="closed"] { animation: sheet-down 220ms var(--ease-slide) forwards; }
   .ui-option { gap: var(--s3); min-height: 48px; font-size: var(--t-name); }
   .ui-option-icon > svg { width: 20px; height: 20px; }
   .column-group > .ui-check-line { min-height: 44px; font-size: var(--t-name); }
@@ -335,20 +331,53 @@ span.ui-chip-main { cursor: default; }
   .setup-popup { right: var(--s3); bottom: calc(var(--dock) + var(--s3)); left: var(--s3); width: auto; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .ui-bottom, .ui-overlay, .ui-popover, .ui-dialog, .app.phone .docked { animation: none !important; }
+  .ui-bottom, .ui-overlay, .ui-popover { animation: none !important; }
 }
 
-/* One page slides out as the next slides in (slide.ts). Only the card moves: the bars stand still over it. */
+/* How a change of screen moves (slide.ts): the browser slides pictures of before and after, over a frame that's drawn
+   once. The frame shows as it's now, and never as it was. */
+::view-transition { pointer-events: none; }
+::view-transition-old(root), ::view-transition-old(tabs) { display: none; }
+::view-transition-new(root), ::view-transition-new(tabs) { animation: none; }
+
+/* On a phone one page slides out as the next slides in. Only the card moves: the bars stand still over it. */
 :root[data-way="1"] { --way: 1; }
 :root[data-way="-1"] { --way: -1; }
 :root[data-way] .app.phone > .main { view-transition-name: page; }
 :root[data-way] .phone-tabs { view-transition-name: tabs; }
-:root[data-way] .app.phone .docked { animation: none; }
-::view-transition { pointer-events: none; }
-::view-transition-old(root), ::view-transition-old(tabs) { display: none; }
-::view-transition-new(root), ::view-transition-new(tabs) { animation: none; }
-::view-transition-group(page) { overflow: clip; border-radius: var(--r-surface) var(--r-surface) 0 0; animation: none; }
-::view-transition-old(page) { animation: page-out 380ms var(--ease-slide) both; }
-::view-transition-new(page) { animation: page-in 380ms var(--ease-slide) both; }
+:root[data-way] .app.phone .docked { view-transition-name: none !important; }
+:root[data-way]::view-transition-group(page) { overflow: clip; border-radius: var(--r-surface) var(--r-surface) 0 0; animation: none; }
+:root[data-way]::view-transition-old(page) { animation: page-out 380ms var(--ease-slide) both; }
+:root[data-way]::view-transition-new(page) { animation: page-in 380ms var(--ease-slide) both; }
 @keyframes page-out { to { translate: calc(-100% * var(--way)) 0; } }
 @keyframes page-in { from { translate: calc(100% * var(--way)) 0; } }
+
+/* On a wider window one page turns into the next, and the page's right side moves as something opens beside it. */
+:root[data-glide] .app:not(.phone) > .main > .scroll { view-transition-name: page; }
+:root[data-glide] :is(.app, .app *) { transition: none !important; }
+:root[data-glide="page"] .app:not(.phone) .subnav-rail { view-transition-name: column; }
+:root[data-glide]::view-transition-group(page) { overflow: clip; border-radius: var(--r-surface); background: var(--paper); animation-duration: var(--slow); animation-timing-function: var(--ease-slide); }
+:root[data-glide]::view-transition-old(page), :root[data-glide]::view-transition-new(page) { width: 100%; height: 100%; object-fit: none; object-position: left top; animation-duration: 200ms; }
+/* The page turning: a space's column stays where it is, the last page goes at once, and the next slides the last bit in. */
+:root[data-glide="page"]::view-transition-old(page) { animation: page-gone 90ms linear both; }
+:root[data-glide="page"]::view-transition-new(page) { animation: page-turn 260ms var(--ease-slide) both; }
+:root[data-glide="page"]::view-transition-group(column) { animation: none; }
+:root[data-glide="page"]::view-transition-old(column), :root[data-glide="page"]::view-transition-new(column) { width: 100%; height: 100%; object-fit: none; object-position: left top; animation-duration: 160ms; }
+@keyframes page-gone { to { opacity: 0; } }
+@keyframes page-turn { from { opacity: 0; translate: 28px 0; } }
+/* What opens and closes beside it. Its picture is let go of once it's out. */
+.docked, .ui-dialog { view-transition-class: beside; }
+[data-arriving] { position: fixed !important; opacity: 0 !important; }
+[data-leaving] { pointer-events: none; }
+::view-transition-group(.beside) { animation-duration: var(--slow); animation-timing-function: var(--ease-slide); }
+::view-transition-old(.beside), ::view-transition-new(.beside) { height: 100%; object-fit: none; object-position: left top; }
+::view-transition-new(.beside):only-child { animation: panel-in var(--slow) var(--ease-slide) both; }
+::view-transition-old(.beside):only-child { animation: panel-out var(--slow) var(--ease-slide) both; }
+@keyframes panel-in { from { translate: calc(100% + var(--gap)) 0; } }
+@keyframes panel-out { to { translate: calc(100% + var(--gap)) 0; } }
+@media (max-width: 760px) {
+  @keyframes panel-in { from { translate: 0 100%; } }
+  @keyframes panel-out { to { translate: 0 100%; } }
+  :root[data-glide] .phone-tabs { view-transition-name: tabs; }
+  :root[data-glide]::view-transition-group(tabs) { z-index: 1; }
+}

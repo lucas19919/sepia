@@ -75,7 +75,7 @@ function EditAgent({ me, agent, onClose, onSaved, onSignedOut }: { me: Me; agent
     });
   };
   return (
-    <SideSheet mark={<span className="glyph brand"><IconRobot size={16} aria-hidden="true" /></span>} title={agent.id} label={t("Edit {name}", { name: agent.id })} onClose={onClose}>
+    <SideSheet mark={<span className="glyph agent"><IconRobot size={18} aria-hidden="true" /></span>} title={agent.id} label={t("Edit {name}", { name: agent.id })} onClose={onClose}>
       <form className="sheet-form" onSubmit={save} data-edit-agent>
         <Field label={t("What it does")}>
           <TextArea rows={8} value={task} onChange={(e) => setTask(e.target.value)} />

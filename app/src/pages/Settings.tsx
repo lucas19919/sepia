@@ -177,7 +177,7 @@ export function Settings({ me, onSignedOut, onSignOut, onMeChanged }: { me: Me; 
     // Models are in Build's Agents, and older links to them still open there.
     if (manager && rawTab === "ai") replace(pathFor("ai", setup));
   }, [manager, rawTab, connectTile, setup]);
-  const tab = tabOf(rawTab, manager);
+  const tab = tabOf(search, manager);
   // A setup's sheet opens from the address: `setup`, or `channel` and the hash older links to Integrations carried.
   const open = setupFromAddress(search);
 

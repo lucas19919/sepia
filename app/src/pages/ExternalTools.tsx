@@ -477,7 +477,7 @@ function AiClients({ tokens }: { tokens?: Tokens }) {
       title={t("AI clients")}
       what={t("Over MCP, acting as the person whose token it has")}
       icon={<IconRobot size={16} aria-hidden="true" />}
-      foot={<Link className="btn primary" href="/settings">{t("Make a token")}</Link>}
+      foot={<Link className="btn primary" href="/settings?tab=me">{t("Make a token")}</Link>}
     >
       <Field label={t("Address")}>
         <div className="tools-line mono" data-mcp-address>

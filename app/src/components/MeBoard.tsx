@@ -15,7 +15,7 @@ import { SettingRows, type SettingItem } from "./SideSheet";
 import { YourAI } from "./YourAI";
 import { YourMail } from "./YourMail";
 
-const href = (setting?: string) => `/settings${setting ? `?sheet=${setting}` : ""}`;
+const href = (setting?: string) => `/settings?tab=me${setting ? `&sheet=${setting}` : ""}`;
 
 export function MeBoard({ me, onMeChanged }: { me: Me; onMeChanged?: () => void }) {
   // Each row says how its part stands, read again as one opens or closes.

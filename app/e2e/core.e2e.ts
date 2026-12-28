@@ -51,6 +51,31 @@ test("Home briefing, rail spaces by role, Ctrl+K search, and Copilot panel", asy
   }
 });
 
+test("Home says what's new since the last visit, and what was opened lately", async ({ page }) => {
+  await signIn(page);
+  const types = (await (await page.request.get("/api/me")).json()).catalog.types as { name: string; builtin?: boolean }[];
+  let record = "";
+  for (const type of types.filter((x) => !x.builtin)) {
+    const found = await (await page.request.post("/tools/query", { headers: { "X-Sepia": "1" }, data: { type: type.name, limit: 1, fields: [] } })).json();
+    if ((record = found.records?.[0]?.object ?? "")) break;
+  }
+  const [type, id] = [record.slice(0, record.indexOf("/")), record.slice(record.indexOf("/") + 1)];
+  await page.goto(`/explore/${type}/${encodeURIComponent(id)}`);
+  const name = (await page.locator(".record-head h1").innerText()).trim();
+  await page.goto("/");
+  const since = page.getByRole("region", { name: "What changed" });
+  await expect(since).toContainText(/Since you were last here|In the last day/);
+  // It always says something: what's new, or that nothing is.
+  await expect(since.locator(".timeline > *, .quiet").first()).toBeVisible();
+  const opened = page.getByRole("region", { name: "Recently opened" });
+  await expect(opened).toContainText(name);
+  await opened.getByRole("link", { name }).first().click();
+  await expect(page.locator(`[data-sheet="${record}"]`)).toBeVisible();
+  // The page makes room for it once, and what opened is let go of when it closes.
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".docked")).toHaveCount(0);
+});
+
 test("Home leads to what waits, and a pinned chart comes off", async ({ page }) => {
   await signIn(page);
   const type = ((await (await page.request.get("/api/me")).json()).catalog.types as { name: string; builtin?: boolean }[]).find((x) => !x.builtin)!;
