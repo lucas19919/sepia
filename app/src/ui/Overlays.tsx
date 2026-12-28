@@ -61,6 +61,12 @@ export function Popover({ trigger, children, open, onOpenChange, align = "start"
   );
 }
 
+/** What opens takes the keys itself, rather than its Close, unless something in it asked for them. */
+function settle(event: Event) {
+  event.preventDefault();
+  (event.currentTarget as HTMLElement).focus();
+}
+
 export function Dialog({ open, onOpenChange, mark, title, description, children, footer, wide, dataSheet, className }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -79,7 +85,7 @@ export function Dialog({ open, onOpenChange, mark, title, description, children,
     <RadixDialog.Root open={open} onOpenChange={onOpenChange}>
       <RadixDialog.Portal>
         <RadixDialog.Overlay className="ui-overlay" />
-        <RadixDialog.Content className={`ui-dialog${wide ? " wide" : ""}${className ? ` ${className}` : ""}`} data-sheet={dataSheet} {...(description ? {} : { "aria-describedby": undefined })}>
+        <RadixDialog.Content className={`ui-dialog${wide ? " wide" : ""}${className ? ` ${className}` : ""}`} data-sheet={dataSheet} onOpenAutoFocus={settle} {...(description ? {} : { "aria-describedby": undefined })}>
           <div className="sheet-head">
             {mark}
             <div className="grow min-w-0">

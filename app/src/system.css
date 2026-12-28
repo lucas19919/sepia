@@ -21,7 +21,7 @@
 :root {
   /* Surfaces, one tone a step: the page, a card on it, a control on that, and what's under the pointer. A card moves
      --paper and its two greys on by a step for all it holds, so nothing inside has to know what it lies on. */
-  --tone-0: #ffffff; --tone-1: #f6f7f7; --tone-2: #edeeef; --tone-3: #e3e4e6;
+  --tone-0: #ffffff; --tone-1: #f6f7f7; --tone-2: #eaebed; --tone-3: #dfe1e3;
   --paper: var(--tone-0); --paper-2: var(--tone-1); --paper-3: var(--tone-2); --paper-4: var(--tone-3); --float: var(--tone-0);
   --ink: #17191b; --ink-2: #494c51; --ink-3: #5f6268; --ink-4: #a0a3a8;
   --rule: #eaebec; --rule-2: #dadcde; --edge: #83868b;

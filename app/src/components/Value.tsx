@@ -110,6 +110,9 @@ export function Value({ value, unit, values }: { value: unknown; unit?: string; 
     if (Array.isArray(value.first)) {
       return <ValueList items={value.first} more={value.more === true} />;
     }
+    if (Array.isArray(value.records)) {
+      return <ValueList items={value.records} more={value.more === true} />;
+    }
     if (typeof value.object === "string") {
       return <SheetLink object={value.object}>{String(value.title ?? value.object)}</SheetLink>;
     }
