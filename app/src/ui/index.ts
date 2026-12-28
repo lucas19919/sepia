@@ -10,7 +10,6 @@ export { Checkbox, Chip, Segmented, Switch } from "./Controls";
 export { ToastProvider, useToast } from "./Toast";
 export { EmptyState, NoPage, PageHead, Section } from "./Page";
 export { BottomSheet } from "./BottomSheet";
-export { Drawer } from "./Drawer";
 export { SheetHead } from "./SheetHead";
 export { useSheetKeys } from "./sheetkeys";
 export { Badge, Card, ListRow } from "./Primitives";

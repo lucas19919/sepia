@@ -3,7 +3,7 @@
 // whoever wrote them; nothing here knows a business.
 
 import { useEffect, useId, useState, type FormEvent, type ReactNode } from "react";
-import { IconAlertTriangle, IconClock, IconDots, IconRobot, IconUser, IconUsers } from "@tabler/icons-react";
+import { IconAlertTriangle, IconClock, IconRobot, IconUser, IconUsers } from "@tabler/icons-react";
 import { tool } from "../api";
 import { describe, useLoad, useTry } from "../load";
 import { Link } from "../router";
@@ -11,7 +11,7 @@ import { ago, formatNumber, label, lower, recordPath, typeLabel } from "../forma
 import { k, t } from "../i18n";
 import { setHref } from "../listquery";
 import { valueText } from "./AnalysisCharts";
-import { Button, Dialog, Field, Menu, Segmented, TextArea, TextInput, useToast, type MenuItem } from "../ui";
+import { Button, Dialog, Field, Segmented, TextArea, TextInput, useToast, type MenuItem } from "../ui";
 import { Decision, Unread } from "./Decision";
 import { Value, Withheld } from "./Value";
 import { usePersonName } from "../people";
@@ -219,14 +219,8 @@ export function WorkBody({ id, me, from, onClosed, onChanged, onRead }: { id: nu
       from={from}
       yes={mine ? { label: t("Resolve"), asks: t("Outcome"), run: (outcome) => void act("close_work", { outcome }, t("Resolved."), onClosed) } : undefined}
       no={mine ? { label: t("Dismiss"), asks: t("Reason"), run: (outcome) => void act("close_work", { outcome, dropped: true }, t("Dropped."), onClosed) } : undefined}
-      others={
-        mine ? (
-          <>
-            {item.owner === me ? null : <Button disabled={busy} onClick={() => void act("hand_over", { owner_kind: "person", owner: me }, t("Assigned to you."))}>{t("Claim")}</Button>}
-            <Menu label={t("More")} items={more} trigger={<Button variant="ghost" icon={<IconDots size={16} aria-hidden="true" />} label={t("More")} />} />
-          </>
-        ) : null
-      }
+      others={mine && item.owner !== me ? <Button disabled={busy} onClick={() => void act("hand_over", { owner_kind: "person", owner: me }, t("Assigned to you."))}>{t("Claim")}</Button> : null}
+      more={mine ? more : undefined}
       busy={busy}
       problem={problem}
     >

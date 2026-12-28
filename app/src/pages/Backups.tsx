@@ -9,7 +9,7 @@ import { Link } from "../router";
 import { formatStamp, formatBytes } from "../format";
 import { t } from "../i18n";
 import { Decision, Unread } from "../components/Decision";
-import { Button, Checkbox, Drawer, Field, Segmented, Select, TextInput, useToast } from "../ui";
+import { Button, Checkbox, Dialog, Field, Segmented, Select, TextInput, useToast } from "../ui";
 import { Loading } from "../components/Loading";
 
 type Check = { id: number; ok: boolean | null; at?: string | null; dismissed?: boolean } | null;
@@ -246,9 +246,9 @@ function CheckCell({ check }: { check: Check }) {
 /** A side sheet, as Connect's: its head, a close button, and Escape closes it. */
 export function Sheet({ title, onClose, children, label }: { title: string; onClose: () => void; children: ReactNode; label: string }) {
   return (
-    <Drawer className="backups-sheet" title={title} label={label} data-sheet={label} onClose={onClose}>
+    <Dialog open className="backups-sheet" title={title} dataSheet={label} onOpenChange={(open) => !open && onClose()}>
       {children}
-    </Drawer>
+    </Dialog>
   );
 }
 
@@ -639,7 +639,7 @@ export function BackupDecision({ choice, eyebrow, onChanged, onSignedOut }: { ch
           : { label: t("Back up now"), icon: <IconRefresh size={16} aria-hidden="true" />, run: () => void act(() => backupsApi.run("backup"), "Backing up now.") }
       }
       no={check ? { label: t("Dismiss"), mark: "dismiss", run: () => void act(() => backupsApi.dismiss(check.id), "Dismissed.") } : undefined}
-      others={check ? <Button variant="ghost" onClick={() => setLog((l) => !l)} data-open-log>{log ? t("Hide log") : t("Open log")}</Button> : null}
+      more={check ? [{ label: log ? t("Hide log") : t("Open log"), onSelect: () => setLog((l) => !l) }] : undefined}
       busy={busy}
       problem={problem}
     >

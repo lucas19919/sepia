@@ -7,7 +7,7 @@ const { tell, subscribe } = watchers();
 
 /** What each takes of the window with the gap before it, and the least the column and its page need. */
 const SHEET = 472;
-const DIALOG = { narrow: 488, wide: 728 };
+const DIALOG = { narrow: SHEET, wide: 732 };
 const ROOM = 860;
 
 /** Up to this width a dialog lies over the page instead (ui.css). */
@@ -50,10 +50,14 @@ export function dialogOpens(size: keyof typeof DIALOG) {
     else delete dataset.beside;
     tell();
   };
+  const { style } = document.documentElement;
+  const docked = document.querySelector<HTMLElement>(".main > .docked:not(.full)");
+  if (!dialogs.length && docked) style.setProperty("--docked", `${docked.offsetWidth}px`);
   dialogs.push(size);
   mark();
   return () => {
     dialogs.splice(dialogs.lastIndexOf(size), 1);
+    if (!dialogs.length) style.removeProperty("--docked");
     mark();
   };
 }

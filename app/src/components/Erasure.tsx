@@ -7,7 +7,7 @@ import { useLoad, useTry } from "../load";
 import { Link } from "../router";
 import { formatDate, formatDay, label, lower, plural, recordPath, typeLabel, typePlural, formatBytes, idOf, typeOf } from "../format";
 import { k, t } from "../i18n";
-import { Button, Drawer, Field, Select, TextInput, useToast } from "../ui";
+import { Button, Dialog, Field, Select, TextInput, useToast } from "../ui";
 import { Decision, Unread } from "./Decision";
 import { Value } from "./Value";
 import { Loading } from "./Loading";
@@ -233,15 +233,20 @@ export function EraseSheet({ object, title, onClose, onAsked }: { object: string
       onClose();
     });
   return (
-    <Drawer
-      className="erasure-sheet"
-      role="dialog"
-      aria-modal="false"
-      label={t("Erase personal data")}
-      what={`${typeLabel(ty)} · ${idOf(object)}`}
+    <Dialog
+      open
       title={fillTitle(title)}
-      onClose={onClose}
-      data-erase-sheet={object}
+      description={`${typeLabel(ty)} · ${idOf(object)}`}
+      dataSheet={`erase:${object}`}
+      onOpenChange={(open) => !open && onClose()}
+      footer={
+        <>
+          <Button onClick={onClose}>{t("Cancel")}</Button>
+          <Button variant="primary" disabled={busy || !preview.data || !askedOn} onClick={() => void ask()} data-ask-erasure>
+            {t("Ask for approval")}
+          </Button>
+        </>
+      }
     >
       <div className="erasure-form">
         <Field label={t("Asked by the person on")}>
@@ -253,14 +258,7 @@ export function EraseSheet({ object, title, onClose, onAsked }: { object: string
       </div>
       {preview.problem ? <p className="problem">{preview.problem}</p> : preview.data ? <PreviewGroups p={preview.data} /> : <Loading as="plain" n={3} />}
       {problem ? <p className="problem">{problem}</p> : null}
-      <div className="erasure-foot">
-        <Button onClick={onClose}>{t("Cancel")}</Button>
-        <span className="grow" />
-        <Button variant="primary" disabled={busy || !preview.data || !askedOn} onClick={() => void ask()} data-ask-erasure>
-          {t("Ask for approval")}
-        </Button>
-      </div>
-    </Drawer>
+    </Dialog>
   );
 }
 

@@ -69,19 +69,22 @@
 .ui-listbox[data-state="open"], .ui-menu[data-state="open"], .ui-panel[data-state="open"] { animation: ui-pop-in 180ms var(--ease-out); }
 
 /* A panel: a form or something to read, as a card that slides in at the frame's right while the page makes room, just
-   as a record opened beside a list does. Over what's already beside the page, it takes its place. */
+   as a record opened beside a list does. Over what's already beside the page, `--docked` wide (beside.ts), it takes
+   its place, and the page only makes room for what it's wider by. */
 .ui-overlay { position: fixed; inset: 0; z-index: 40; }
-.ui-dialog { --panel-w: 480px; position: fixed; top: var(--frame-top); right: var(--gap); bottom: var(--gap); z-index: 41; display: flex; flex-direction: column; width: min(var(--panel-w), calc(100vw - 2 * var(--gap))); border-radius: var(--r-surface); background: var(--paper); overflow: hidden; outline: 0; }
+.ui-dialog { --panel-w: 460px; position: fixed; top: var(--frame-top); right: var(--gap); bottom: var(--gap); z-index: 41; display: flex; flex-direction: column; width: min(max(var(--panel-w), var(--docked, 0px)), calc(100vw - 2 * var(--gap))); border-radius: var(--r-surface); background: var(--paper); overflow: hidden; outline: 0; }
 .ui-dialog.wide { --panel-w: 720px; }
 @keyframes panel-in { from { translate: calc(100% + var(--gap)) 0; } }
 @keyframes panel-out { to { translate: calc(100% + var(--gap)) 0; } }
 .ui-dialog[data-state="open"] { animation: panel-in var(--slow) var(--ease-slide); }
 .ui-dialog[data-state="closed"] { animation: panel-out 220ms var(--ease-slide) forwards; }
-:root[data-beside] .main:not(:has(> .docked, > .panel)) { padding-right: calc(480px + var(--gap)); }
-:root[data-beside="wide"] .main:not(:has(> .docked, > .panel)) { padding-right: calc(720px + var(--gap)); }
+:root[data-beside] .main { padding-right: calc(460px + var(--gap)); }
+:root[data-beside="wide"] .main { padding-right: calc(720px + var(--gap)); }
+:root[data-beside] .main:has(> .docked, > .panel) { padding-right: 0; }
+:root[data-beside="wide"] .main:has(> .docked, > .panel) { padding-right: max(0px, calc(720px - var(--docked, 460px))); }
 /* Where the page would be too narrow beside it, it lies over it. */
 @media (max-width: 1100px) {
-  :root[data-beside][data-beside] .main:not(:has(> .docked, > .panel)) { padding-right: 0; }
+  :root[data-beside][data-beside][data-beside] .main { padding-right: 0; }
   .ui-overlay { background: var(--scrim); }
 }
 

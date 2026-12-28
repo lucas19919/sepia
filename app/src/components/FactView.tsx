@@ -121,7 +121,7 @@ export function FactView({ id, me, eyebrow, onDecided, onSignedOut }: { id: numb
       from={<><OnRecord object={d.object} title={d.title} /> · {eyebrow}</>}
       yes={mine && d.use ? { label: short(says) ? t("Use {value}", { value: says }) : t("Use document value"), run: move("use") } : undefined}
       no={mine ? { label: short(holds) ? t("Keep {value}", { value: holds }) : t("Keep current value"), run: move("keep") } : undefined}
-      others={mine ? <Button variant="ghost" disabled={busy} onClick={move("not_about")}>{notAbout(d.title)}</Button> : null}
+      more={mine ? [{ label: notAbout(d.title), disabled: busy, onSelect: move("not_about") }] : undefined}
       said={d.decided ? `${d.decided.by ? t("Decided by {name}", { name: d.decided.by }) : t("Decided")}${d.decided.at ? `, ${formatStamp(d.decided.at)}` : ""}` : undefined}
       note={mine && notes.length ? notes.join(" ") : undefined}
       busy={busy}
@@ -174,7 +174,7 @@ export function NewValuesView({ document, object, me, eyebrow, onDecided, onSign
       // What isn't added is kept out in the same step, so the document doesn't come back with the rest.
       yes={mayDecide ? { label: t("Add {count}", { count: plural(picked.length, t("value"), t("values")) }), disabled: !picked.length, run: () => void decide({ ids: picked, keep: left.filter((id) => all.includes(id)), decision: "use" }) } : undefined}
       no={mayDecide ? { label: t("Leave them out"), run: () => void decide({ ids: all, decision: "keep" }) } : undefined}
-      others={mayDecide ? <Button variant="ghost" disabled={busy} onClick={() => void decide({ ids: all, decision: "not_about" })}>{notAbout(first?.title)}</Button> : null}
+      more={mayDecide ? [{ label: notAbout(first?.title), disabled: busy, onSelect: () => void decide({ ids: all, decision: "not_about" }) }] : undefined}
       busy={busy}
       problem={problem}
     >

@@ -3,10 +3,10 @@
 // wrong, for one to act on. A does it, and D doesn't, everywhere.
 
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { IconCheck } from "@tabler/icons-react";
+import { IconCheck, IconDots } from "@tabler/icons-react";
 import { t } from "../i18n";
 import { usePageKeys } from "../keys";
-import { Button, Field, TextArea } from "../ui";
+import { Button, Field, Menu, TextArea, type MenuItem } from "../ui";
 import { Loading } from "./Loading";
 
 /** One thing to do: at once, or when it `asks`, once it's said why. */
@@ -59,14 +59,15 @@ export function WhyBox({ asks, send, busy, onSend, onCancel }: { asks: string; s
   );
 }
 
-/** `yes` and `no` are its two moves, `others` what else can be done, `said` how it stands when neither is this
- * person's, and `note` what doing it means. */
+/** `yes` and `no` are its two moves, `others` what else can be done and `more` the rarer of it, `said` how it stands when
+ * neither is this person's, and `note` what doing it means. */
 export function Decision({
   title,
   from,
   yes,
   no,
   others,
+  more = [],
   said,
   note,
   busy = false,
@@ -80,6 +81,7 @@ export function Decision({
   yes?: Move;
   no?: Move;
   others?: ReactNode;
+  more?: MenuItem[];
   said?: ReactNode;
   note?: ReactNode;
   busy?: boolean;
@@ -112,12 +114,13 @@ export function Decision({
     <div className="detail-inner decision-view" {...data}>
       {title ? <h1 className="h1">{title}</h1> : null}
       {from ? <div className="eyebrow">{from}</div> : null}
-      {yes || no || others || said ? (
+      {yes || no || others || more.length || said ? (
         <div className="btn-row decision-buttons" ref={buttons}>
           {yes ? button("yes", yes) : null}
           {no ? button("no", no) : null}
           {said ? <span className="meta">{said}</span> : null}
           {others}
+          {more.length ? <Menu label={t("More")} items={more} trigger={<Button icon={<IconDots size={16} aria-hidden="true" />} label={t("More")} />} /> : null}
         </div>
       ) : null}
       {asked?.asks ? <WhyBox key={asking} asks={asked.asks} send={asked.send ?? asked.label} busy={busy} onSend={asked.run} onCancel={() => setAsking(undefined)} /> : null}
