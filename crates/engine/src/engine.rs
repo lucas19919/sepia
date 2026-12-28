@@ -718,9 +718,22 @@ impl<'a> Engine<'a> {
         Ok(version.as_deref() != Some(self.compiled.version.as_str()) && !never_loaded_and_empty)
     }
 
+    /// Whether no sync has loaded this store yet, as on a new install whose first one hasn't finished or failed. A store
+    /// that can't be read isn't known to be new.
+    pub fn never_loaded(&mut self) -> bool {
+        self.rows("SELECT 1 FROM sepia.syncs LIMIT 1", &[]).is_ok_and(|syncs| syncs.is_empty())
+    }
+
     fn checked_tool(&mut self, call: &mut Call<'_>, tool: &str, args: &Value) -> Result<Value, Refusal> {
         // A model that isn't the one the store was loaded with could have stale levels, so nothing runs.
         if self.model_moved()? {
+            if self.never_loaded() {
+                return Err(Refusal::new(
+                    "model_mismatch",
+                    "Nothing has been loaded into the store yet, so there's nothing to read.",
+                    "Someone who manages Sepia can sync it in Build, which also shows what stopped the last try.",
+                ));
+            }
             return Err(Refusal::new(
                 "model_mismatch",
                 "The store was loaded with a different model, so security levels may be out of date.",

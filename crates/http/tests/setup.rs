@@ -132,6 +132,11 @@ fn guard_setup_never_shows_on_an_install_that_already_has_types() {
     let (status, me) = w.get("/api/me", &admin);
     assert_eq!(status, 200, "{me}");
     assert_eq!(me["setup"], Value::Null, "{me}");
+    // Nothing was synced yet, so Sepia opens without a type, for Build to say what to do, and a read says why it can't.
+    assert_eq!(me["catalog"], json!({ "types": [] }), "{me}");
+    let (_, refused) = w.post("/tools/query", &admin, json!({ "type": "Invoice" }));
+    assert_eq!(refused["error"], "model_mismatch", "{refused}");
+    assert!(refused["message"].as_str().unwrap().starts_with("Nothing has been loaded"), "{refused}");
     assert_eq!(w.get("/api/setup", &admin).0, 404);
     for what in ["workspace", "skip", "apps", "invite", "dismiss"] {
         let (status, refused) = w.post("/api/setup", &admin, json!({ "do": what, "people": [{ "email": "ida@firm.example", "level": "admin" }] }));

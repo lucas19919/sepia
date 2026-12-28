@@ -911,9 +911,13 @@ fn handle(engine: &mut Engine<'_>, app: &App, mut request: Request, asking: &Ato
                 return reply(request, 503, &store_unavailable());
             };
             // No screen can be drawn without the model, so a refusal, as while a change is published, is the whole answer.
-            let catalog = engine.call(&actor, "catalog", &json!({}));
+            let mut catalog = engine.call(&actor, "catalog", &json!({}));
             if catalog.get("error").is_some() {
-                return reply(request, 503, &catalog);
+                // Before the first sync there's nothing to read, so no type is named, and Build still opens to start it.
+                if catalog["error"] != "model_mismatch" || !engine.never_loaded() {
+                    return reply(request, 503, &catalog);
+                }
+                catalog = json!({ "types": [] });
             }
             let me = json!({
                 "id": actor.id,
