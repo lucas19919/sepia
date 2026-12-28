@@ -42,7 +42,7 @@ function useCounts(app: InstalledApp | undefined, made: number, onSignedOut: () 
           if (e.view === "calendar") return [e.name, undefined] as const;
           // Nor Backups' own view, which isn't records.
           if (e.view === "backups") return [e.name, undefined] as const;
-          const read = await tool("query", { type: e.type, limit: 1, fields: [] }).catch(() => ({ total: undefined }));
+          const read = await tool("query", { type: e.type, limit: 0, fields: [] }).catch(() => ({ total: undefined }));
           return [e.name, read.total as number | undefined] as const;
         }),
       );

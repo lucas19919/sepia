@@ -9,7 +9,7 @@ import { formatNumber, label, typePlural } from "../format";
 import { t } from "../i18n";
 import { linkChoices, listHref, typeNamed } from "../listquery";
 
-export type Follow = { steps: Member[]; to: string };
+type Follow = { steps: Member[]; to: string };
 
 function followChoices(me: Me, type: TypeInfo): Follow[] {
   const out: Follow[] = [];
@@ -44,7 +44,7 @@ export const followHref = (type: TypeInfo, query: QueryArgs, follow: Follow) => 
 export function FollowPicker({ me, type, query, onSignedOut, onFollow }: { me: Me; type: TypeInfo; query: QueryArgs; onSignedOut: () => void; onFollow?: () => void }) {
   const choices = followChoices(me, type);
   const counts = useLoad<number[]>(
-    () => Promise.all(choices.map((f) => tool("query", { type: f.to, via: followVia(type, query, f), limit: 1, fields: [] }).then((r) => r.total as number, () => -1))),
+    () => Promise.all(choices.map((f) => tool("query", { type: f.to, via: followVia(type, query, f), limit: 0, fields: [] }).then((r) => r.total as number, () => -1))),
     [type.name, JSON.stringify(query)],
     onSignedOut,
   );

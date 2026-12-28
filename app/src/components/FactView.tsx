@@ -18,7 +18,7 @@ import { Compare, Decision, Unread } from "./Decision";
 type Doc = { id: string; title: unknown; kind?: string | null };
 
 /** One value a document states. */
-export type Said = {
+type Said = {
   id: number;
   object: string;
   type: string;

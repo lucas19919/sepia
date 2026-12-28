@@ -240,7 +240,7 @@ function CheckCell({ check }: { check: Check }) {
 }
 
 /** A side sheet, as Connect's: its head, a close button, and Escape closes it. */
-export function Sheet({ title, onClose, children, label }: { title: string; onClose: () => void; children: ReactNode; label: string }) {
+function Sheet({ title, onClose, children, label }: { title: string; onClose: () => void; children: ReactNode; label: string }) {
   return (
     <Dialog open className="backups-sheet" title={title} dataSheet={label} onOpenChange={(open) => !open && onClose()}>
       {children}

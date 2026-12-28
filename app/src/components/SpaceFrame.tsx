@@ -1,11 +1,11 @@
-// The frame a space's pages sit in, as Build and Settings have it: a column on the left with the space's name and its
+// The frame every space's pages sit in, and Settings' too: a column on the left with the space's name and its
 // sections, grouped, each with what it holds or what waits on it, and the page beside it. It stays mounted while the
-// person moves between the space's pages, so the column doesn't load again. A page inside it can ask whether it's
-// framed, to leave out a trail the column already shows.
+// person moves between the space's pages, so the column doesn't load again.
 
-import { createContext, useContext, useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
+import { t } from "../i18n";
 import { Link } from "../router";
-import { Column, PageFold, useColumnFolded } from "./ColumnFold";
+import { Column, useColumnFolded } from "./ColumnFold";
 
 export type SpaceSection = {
   href: string;
@@ -14,6 +14,8 @@ export type SpaceSection = {
   lead?: ReactNode;
   /** What it holds, or what waits on it, at the row's end. */
   count?: ReactNode;
+  /** How many things there need someone, which stands out where a count doesn't. */
+  waits?: number;
   on: boolean;
   /** Names the row for tests and links, as `data-nav`. */
   id?: string;
@@ -22,13 +24,6 @@ export type SpaceSection = {
 };
 
 type SpaceGroup = { label?: string; sections: SpaceSection[] };
-
-const Framed = createContext(false);
-
-/** Whether the page is inside a space's frame, whose column already says where it is. */
-export function useFramed(): boolean {
-  return useContext(Framed);
-}
 
 export function SpaceNav({ title, groups }: { title: string; groups: SpaceGroup[] }) {
   return (
@@ -48,6 +43,7 @@ export function SpaceNav({ title, groups }: { title: string; groups: SpaceGroup[
               {s.lead}
               <span className="subnav-label">{s.label}</span>
               {s.count !== undefined && s.count !== null ? <span className="subnav-count num">{s.count}</span> : null}
+              {s.waits ? <span className="subnav-wait" data-waiting={s.waits} aria-label={t("{n} waiting", { n: s.waits })}>{s.waits}</span> : null}
             </Link>
           ))}
         </div>
@@ -57,26 +53,14 @@ export function SpaceNav({ title, groups }: { title: string; groups: SpaceGroup[
 }
 
 /** A space's column and its page. `routeKey` names the page, so moving to another plays the page's entrance, and the
- * column stays as it is. `folded` starts the column folded on this page, whatever the person chose, for a page
- * that needs the width; its button then opens it on this page alone. */
-export function SpaceFrame({ nav, routeKey, folded, children }: { nav: ReactNode; routeKey: string; folded?: boolean; children: ReactNode }) {
-  const chosen = useColumnFolded();
-  // A page that folds its column starts folded, and its button opens it on that page alone.
-  const [openHere, setOpenHere] = useState(false);
-  const isFolded = folded ? !openHere : chosen;
-  const shell = (
-    <div className={`subnav-shell${isFolded ? " folded" : ""}`}>
-        {nav}
-        <div className="subnav-main min-w-0">
-          <div key={routeKey}>
-            {children}
-          </div>
-        </div>
-      </div>
-  );
+ * column stays as it is. */
+export function SpaceFrame({ nav, routeKey, children }: { nav: ReactNode; routeKey: string; children: ReactNode }) {
   return (
-    <Framed.Provider value={true}>
-      {folded ? <PageFold.Provider value={{ folded: isFolded, toggle: () => setOpenHere((o) => !o) }}>{shell}</PageFold.Provider> : shell}
-    </Framed.Provider>
+    <div className={`subnav-shell${useColumnFolded() ? " folded" : ""}`}>
+      {nav}
+      <div className="subnav-main min-w-0">
+        <div key={routeKey}>{children}</div>
+      </div>
+    </div>
   );
 }

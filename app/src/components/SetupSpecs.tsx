@@ -249,9 +249,8 @@ export const nameOf = (spec: Spec) => t(spec.name);
 
 export const shortOf = (spec: Spec) => t(spec.short);
 
-export function Mark({ spec, logo }: { spec?: Spec; logo?: string }) {
-  const src = logo ?? spec?.logo;
-  if (src) return <Logo name={src} />;
+export function Mark({ spec }: { spec?: Spec }) {
+  if (spec?.logo) return <Logo name={spec.logo} />;
   // One without a logo here is its first letter.
   if (spec && !spec.glyph) return <span className="glyph letter" aria-hidden="true">{nameOf(spec).slice(0, 1)}</span>;
   const Glyph = GLYPHS[spec?.glyph ?? "key"];

@@ -4,7 +4,7 @@
 
 import { k, t } from "../i18n";
 
-export type Check = { at: string; by: string; ok: boolean; code?: string | null; message?: string | null; fix?: string | null; read_only?: boolean | null; tables?: number | null };
+type Check = { at: string; by: string; ok: boolean; code?: string | null; message?: string | null; fix?: string | null; read_only?: boolean | null; tables?: number | null };
 type Sync = { run: number; at: string; state: "read" | "failed" | "not_due"; rows?: number | null };
 type Line = {
   name: string;
@@ -33,9 +33,9 @@ type Table = {
 /** Whether a source's login is there, and where from: its variable, which wins, or sealed in Sepia. Never what it is. */
 type Login = { env: string; set: boolean; sealed?: boolean; from?: "env" | "sealed" | null; how?: string | null };
 type Adding = { name: string; connector: string; change: string; change_state: string; login: Login; check?: Check | null };
-export type Connector = { name: string; reads: string; login: string; needs_entities: boolean };
+type Connector = { name: string; reads: string; login: string; needs_entities: boolean };
 /** What Build's Connect can offer here: sealing logins, choosing a folder. */
-export type Offered = { sealing: boolean; files: boolean };
+type Offered = { sealing: boolean; files: boolean };
 /** How a system signs people in itself: with whom, whether Sepia's app there is set where Sepia runs, the variables
  * that set it, and the fields still asked for beside the button, such as a folder. */
 export type SignsIn = { with: string; set: boolean; needs: string[]; fields: [string, string][] };

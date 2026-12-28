@@ -44,7 +44,7 @@ export type Quote = {
 /** A value's passage on the dossier: a proposal waiting to be confirmed, or the value on the record, confirmed. */
 export type ReadFrom = { state: "to_confirm" | "confirmed"; run: number; action: string; param: string; value?: unknown; quote: Quote };
 
-export const seen = (p: Quote["passage"] | undefined): p is Passage => !!p && !("withheld" in p);
+const seen = (p: Quote["passage"] | undefined): p is Passage => !!p && !("withheld" in p);
 
 /** What's open beside the dossier: a passage, and the value read there, by its name on the record. */
 export type Opened = { passage: Passage; value?: string };
@@ -189,7 +189,7 @@ export function Words({ chunk, passage }: { chunk: Chunk; passage: Passage }) {
 }
 
 /** A value on the dossier the sheet can show, by its name on the record. */
-export type Quoted = { name: string; kind: string; unit?: string; now: unknown; read: ReadFrom };
+type Quoted = { name: string; kind: string; unit?: string; now: unknown; read: ReadFrom };
 
 /** The document beside the dossier, open at the passage: what was read from it, then the page with the words marked. */
 export function QuoteSheet({ opened, quoted, runs, onClose, onDecided }: { opened: Opened; quoted?: Quoted; runs: Run[]; onClose: () => void; onDecided: () => void }) {

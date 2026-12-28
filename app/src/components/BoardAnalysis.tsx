@@ -96,7 +96,6 @@ export function BoardAnalysis({ kind, result, args }: { kind: string; result: An
           now={result.period}
           then={result.against}
           onPick={open}
-          onLine={() => undefined}
           returns={result.returns}
           groupLabel={(k) => lines.find((l) => l.key === k)?.name ?? ""}
         />
@@ -107,7 +106,7 @@ export function BoardAnalysis({ kind, result, args }: { kind: string; result: An
       return <BreakdownMap groups={result.groups} total={total} returns={result.returns} nowWords={nowWords} noun={noun} onPick={open} />;
     }
     if (result.groups && kind === "bars") {
-      return <BreakdownBars groups={result.groups} total={total} returns={result.returns} heading={heading} nowWords={nowWords} thenWords={thenWords} noun={noun} onPick={open} />;
+      return <BreakdownBars groups={result.groups} total={total} returns={result.returns} nowWords={nowWords} thenWords={thenWords} onPick={open} />;
     }
     if (result.groups) {
       return <BreakdownTable groups={result.groups} total={total} returns={result.returns} heading={heading} nowWords={nowWords} thenWords={thenWords} noun={noun} onPick={open} />;

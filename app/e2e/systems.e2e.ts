@@ -11,7 +11,7 @@ test("Systems shows each system's state and one action, opens its sheet, and the
   await signIn(page);
   await page.goto("/build/apps?view=systems");
   const tabs = page.getByRole("navigation", { name: "Build" });
-  await expect(tabs.locator('[data-tab="apps"]')).toHaveAttribute("aria-current", "page");
+  await expect(tabs.locator('[data-nav="apps"]')).toHaveAttribute("aria-current", "page");
   const tiles = page.locator("[data-system]");
   await expect(page.locator('[data-system="mail"]')).toBeVisible();
   await expect(page.locator('[data-system="storage"]')).toBeVisible();
@@ -50,7 +50,7 @@ test("Systems shows each system's state and one action, opens its sheet, and the
   await page.goto("/build/sources/mail");
   await expect(page).toHaveURL(/\/build\/systems\/mail$/);
   await expect(page.locator('section[aria-label="Sepia hosts your mail"]')).toBeVisible();
-  await expect(tabs.locator('[data-tab="apps"]')).toHaveAttribute("aria-current", "page");
+  await expect(tabs.locator('[data-nav="apps"]')).toHaveAttribute("aria-current", "page");
   // Connect's old tile for storage on this server leads to its sheet here.
   await page.goto("/build/connect/storage_here");
   await expect(page).toHaveURL(/\/build\/systems\/storage$/);

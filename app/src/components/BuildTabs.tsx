@@ -1,14 +1,14 @@
 // Build's frame: its column of four, Data, Ontology, Apps and Agents, in the order data flows, and under each page's
 // title its views as one row of pills. Changes to the model are on Ontology, which counts what waits on them.
 
-import { createContext, useContext, useEffect, type ReactNode } from "react";
-import { IconApps, IconCube, IconDatabase, IconRobot } from "@tabler/icons-react";
+import { useEffect, type ReactNode } from "react";
+import { IconApps, IconCube, IconDatabase, IconRobot, type Icon } from "@tabler/icons-react";
 import { Refused, tool } from "../api";
 import { useLoad } from "../load";
-import { Link, navigate } from "../router";
+import { navigate } from "../router";
 import { PageHead, Segmented } from "../ui";
 import { k, t } from "../i18n";
-import { Column, useColumnFolded } from "./ColumnFold";
+import { SpaceFrame, SpaceNav, type SpaceSection } from "./SpaceFrame";
 
 export type BuildTab = "data" | "ontology" | "apps" | "agents";
 
@@ -72,51 +72,20 @@ export function isConnectorRequest(gap: { kind: string; name?: string | null }):
   return gap.kind === "other" && Boolean(gap.name?.startsWith("connector_"));
 }
 
-function BuildNav({ at }: { at: BuildTab }) {
-  const waiting = useWaiting();
-  const item = (href: string, name: BuildTab, label: string, icon: ReactNode, count?: number) => (
-    <Link
-      href={href}
-      className={`subnav-item${at === name ? " active" : ""}`}
-      aria-current={at === name ? "page" : undefined}
-      data-tab={name}
-      data-tip={label}
-    >
-      {icon}
-      <span className="subnav-label">{label}</span>
-      {count ? (
-        <span className="subnav-wait" data-waiting={count} aria-label={t("{n} waiting", { n: count })}>
-          {count}
-        </span>
-      ) : null}
-    </Link>
-  );
-  return (
-    <Column title={t("Build")}>
-      {item("/build/data", "data", t("Data"), <IconDatabase size={16} aria-hidden="true" />)}
-      {item("/build/model", "ontology", t("Ontology"), <IconCube size={16} aria-hidden="true" />, waiting)}
-      {item("/build/apps", "apps", t("Apps"), <IconApps size={16} aria-hidden="true" />)}
-      {item("/build/agents", "agents", t("Agents"), <IconRobot size={16} aria-hidden="true" />)}
-    </Column>
-  );
-}
-
-const BuildFrameContext = createContext(false);
-
-/** Persistent Build sidebar frame mounted across all Build sub-routes so switching tabs never remounts the rail. */
+/** Build's column and its page. */
 export function BuildFrame({ at, routeKey, children }: { at: BuildTab; routeKey: string; children: ReactNode }) {
-  const folded = useColumnFolded();
+  const waiting = useWaiting();
+  const section = (id: BuildTab, href: string, Glyph: Icon, waits?: number): SpaceSection => ({ id, href, label: t(BUILD_TITLE[id]), lead: <Glyph size={16} aria-hidden="true" />, on: at === id, waits });
+  const sections = [
+    section("data", "/build/data", IconDatabase),
+    section("ontology", "/build/model", IconCube, waiting),
+    section("apps", "/build/apps", IconApps),
+    section("agents", "/build/agents", IconRobot),
+  ];
   return (
-    <BuildFrameContext.Provider value={true}>
-      <div className={`subnav-shell${folded ? " folded" : ""}`}>
-        <BuildNav at={at} />
-        <div className="subnav-main min-w-0">
-          <div key={routeKey}>
-            {children}
-          </div>
-        </div>
-      </div>
-    </BuildFrameContext.Provider>
+    <SpaceFrame nav={<SpaceNav title={t("Build")} groups={[{ sections }]} />} routeKey={routeKey}>
+      {children}
+    </SpaceFrame>
   );
 }
 
@@ -128,7 +97,6 @@ export function BuildShell({
   find,
   manages = true,
   title,
-  meaning,
   actions,
   loaded,
   children,
@@ -138,17 +106,14 @@ export function BuildShell({
   find?: ReactNode;
   manages?: boolean;
   title?: ReactNode;
-  meaning?: ReactNode;
   actions?: ReactNode;
   loaded?: boolean;
   children: ReactNode;
 }) {
   const views = view && at !== "ontology" ? VIEWS[at].filter((v) => manages || !("manages" in v)) : [];
-  const inFrame = useContext(BuildFrameContext);
-  const folded = useColumnFolded();
-  const page = (
+  return (
     <div className="page" data-loaded={loaded ? true : undefined}>
-      <PageHead title={title ?? t(BUILD_TITLE[at])} meaning={meaning} actions={actions} />
+      <PageHead title={title ?? t(BUILD_TITLE[at])} actions={actions} />
       {views.length > 1 || find ? (
         <div className="connect-filter">
           {views.length > 1 ? <Segmented views aria-label={t("Show")} value={view!} onChange={(v) => navigate(viewPath(at as keyof typeof VIEWS, v))} options={views.map((v) => ({ value: v.id, label: t(v.name) }))} /> : null}
@@ -156,13 +121,6 @@ export function BuildShell({
         </div>
       ) : null}
       {children}
-    </div>
-  );
-  if (inFrame) return page;
-  return (
-    <div className={`subnav-shell${folded ? " folded" : ""}`} data-loaded={loaded ? true : undefined}>
-      <BuildNav at={at} />
-      <div className="subnav-main min-w-0">{page}</div>
     </div>
   );
 }

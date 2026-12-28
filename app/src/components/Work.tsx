@@ -132,18 +132,16 @@ function EvidenceView({ evidence }: { evidence: unknown }) {
 }
 
 /** One piece of work in a list. */
-export function WorkRow({ item, onOpen, showRecord = true }: { item: WorkItem; onOpen: () => void; showRecord?: boolean }) {
+export function WorkRow({ item, onOpen }: { item: WorkItem; onOpen: () => void }) {
   return (
     <button type="button" className="row" onClick={onOpen}>
       <span className={`severity ${item.severity ?? (item.origin === "rule" ? "low" : "none")}`} aria-hidden="true" />
       <span className="work-row-main">
         <span className="strong">{workTitle(item)}</span>
-        {showRecord ? (
-          <span className="soft small">
-            {typeLabel(item.object.split("/")[0])} · <Value value={item.record} />
-            {item.group ? ` · ${groupFigure(item.group)}` : null}
-          </span>
-        ) : null}
+        <span className="soft small">
+          {typeLabel(item.object.split("/")[0])} · <Value value={item.record} />
+          {item.group ? ` · ${groupFigure(item.group)}` : null}
+        </span>
       </span>
       <Due item={item} />
       <Owner item={item} />

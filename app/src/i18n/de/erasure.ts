@@ -18,7 +18,6 @@ const erasure: Record<string, string> = {
   "Through the public form": "Über das öffentliche Formular",
   "Ask for approval": "Freigabe anfragen",
   "In Decisions. Another manager approves it.": "In Entscheidungen. Eine weitere Führungskraft gibt sie frei.",
-  "and {n} more": "und {n} weitere",
   version: "Version",
   versions: "Versionen",
   Deleted: "Gelöscht",

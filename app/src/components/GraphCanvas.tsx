@@ -148,12 +148,11 @@ function sideways(a: Pos | undefined, b: Pos | undefined, from: { w: number }, t
   return { d: `M ${start} ${a.y} C ${mid} ${a.y} ${mid} ${b.y} ${end} ${b.y}` };
 }
 
-export function GraphCanvas({ nodes, edges, selected, marked, colourOf, onSelect, onOpen, height = 560, labelEdges = false, rows = false, columns = false, label = t("Graph of records and their links"), places, onMoved }: {
+export function GraphCanvas({ nodes, edges, selected, colourOf, onSelect, onOpen, height = 560, labelEdges = false, rows = false, columns = false, label = t("Graph of records and their links"), places }: {
   nodes: GNode[];
   edges: GEdge[];
   selected?: string;
   /** More nodes picked beside the selected one, drawn the same way. */
-  marked?: Set<string>;
   colourOf: (type: string) => string;
   /** `adding` is true when the node was picked with Shift, Ctrl or Cmd held, to add it to what's picked. */
   onSelect: (id: string | undefined, adding?: boolean) => void;
@@ -169,8 +168,6 @@ export function GraphCanvas({ nodes, edges, selected, marked, colourOf, onSelect
   /** Where each node sits, kept by whoever draws the graph, so a saved layout comes back exactly and can be saved
    * again. A node with a place is pinned there. */
   places?: MutableRefObject<Map<string, Pos>>;
-  /** Called when a node has been dragged to a new place. */
-  onMoved?: () => void;
 }) {
   const marker = `arrow-${useId().replace(/:/g, "")}`;
   const own = useRef(new Map<string, Pos>());
@@ -329,7 +326,6 @@ export function GraphCanvas({ nodes, edges, selected, marked, colourOf, onSelect
     const was = drag.current;
     drag.current = null;
     if (was?.tapped && event.type === "pointerup") onSelect(was.id);
-    if (was?.kind === "node" && was.id && positions.current.get(was.id)?.pinned) onMoved?.();
   };
   const wheel = (event: WheelEvent) => {
     const at = toDrawing(event.clientX, event.clientY);
@@ -434,14 +430,14 @@ export function GraphCanvas({ nodes, edges, selected, marked, colourOf, onSelect
             <g
               key={n.id}
               transform={`translate(${p.x} ${p.y}) scale(${scale})`}
-              className={`graph-node${n.id === selected || marked?.has(n.id) ? " selected" : ""}${faded ? " faded" : ""}${n.focus ? " focus" : ""}${n.quiet ? " quiet-node" : ""}${n.group ? " graph-pill" : ""}`}
+              className={`graph-node${n.id === selected ? " selected" : ""}${faded ? " faded" : ""}${n.focus ? " focus" : ""}${n.quiet ? " quiet-node" : ""}${n.group ? " graph-pill" : ""}`}
               onPointerDown={(e) => down(e, n.id)}
               onDoubleClick={() => onOpen?.(n.id)}
               onKeyDown={(e) => key(e, n.id)}
               tabIndex={0}
               role="button"
               aria-label={n.sub ? `${n.label}, ${n.sub}` : n.label}
-              aria-pressed={n.id === selected || !!marked?.has(n.id)}
+              aria-pressed={n.id === selected}
             >
               {n.card ? (
                 <>
@@ -459,7 +455,7 @@ export function GraphCanvas({ nodes, edges, selected, marked, colourOf, onSelect
                 </>
               ) : (
                 <>
-                  {n.id === selected || marked?.has(n.id) ? <circle r={18} className="graph-halo" /> : null}
+                  {n.id === selected ? <circle r={18} className="graph-halo" /> : null}
                   {n.severity ? <circle r={13} fill="none" stroke={SEVERITY[n.severity] ?? SEVERITY.low} strokeWidth={2} /> : null}
                   <circle r={n.focus ? 10 : 9} fill={colourOf(n.type)} className="graph-dot" />
                   <text y={n.focus ? 26 : 24} textAnchor="middle" className="graph-label">{short(n.label)}</text>

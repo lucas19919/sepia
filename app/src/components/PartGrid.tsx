@@ -26,7 +26,7 @@ type Grid = {
   rows: { object: string; values: Record<string, unknown> }[];
   more?: boolean;
 };
-export type Parts = { object?: string; type: string; grids: Grid[] };
+type Parts = { object?: string; type: string; grids: Grid[] };
 
 /** One row as the grid holds it: each cell as the text typed, what it was when last saved, and where its save is. */
 type GridRow = { key: string; object?: string; cells: Record<string, string>; saved: Record<string, string>; read: Record<string, unknown>; saving?: boolean; error?: string };
@@ -80,7 +80,7 @@ function rowTotal(row: GridRow, of: string[]): number | undefined {
   return product;
 }
 
-export function rowsOf(grid: Grid): GridRow[] {
+function rowsOf(grid: Grid): GridRow[] {
   return grid.rows.map((r) => {
     const cells = Object.fromEntries(grid.columns.map((c) => [c.path, asCell(r.values[c.path])]));
     return { key: r.object, object: r.object, cells, saved: { ...cells }, read: r.values };

@@ -29,7 +29,6 @@ const explore: Record<string, string> = {
   types: "Typen",
   System: "System",
   Recent: "Zuletzt",
-  "Your lists": "Ihre Listen",
   "Shared with you": "Mit Ihnen geteilt",
   "Carried in": "Mitgebracht",
 
@@ -37,7 +36,6 @@ const explore: Record<string, string> = {
   "Select all shown": "Alle angezeigten auswählen",
   Select: "Auswählen",
   "{n} selected": "{n} ausgewählt",
-  "Showing the first 200": "Die ersten 200 werden angezeigt",
   From: "Von",
   "Nothing here": "Hier ist nichts",
   "No type called {name}.": "Kein Typ namens {name}.",
@@ -77,7 +75,6 @@ const explore: Record<string, string> = {
   "Count of {name}": "Anzahl {name}",
   "{name}: source": "{name}: Quelle",
   "Its record for each action": "Bilanz je Aktion",
-  Action: "Aktion",
   Proposed: "Vorgeschlagen",
   Approved: "Genehmigt",
   Autonomous: "Selbstständig",
@@ -124,9 +121,7 @@ const explore: Record<string, string> = {
   Timeline: "Verlauf",
   "No activity yet.": "Noch keine Aktivität.",
   "Showing latest events.": "Die neuesten Ereignisse werden angezeigt.",
-  "Open signals": "Offene Signale",
   Reason: "Grund",
-  Severity: "Schweregrad",
   Low: "Niedrig",
   Medium: "Mittel",
   High: "Hoch",
@@ -150,14 +145,12 @@ const explore: Record<string, string> = {
   "Ask for access": "Zugriff anfragen",
 
   // The moves, and the side sheet.
-  "In progress": "In Bearbeitung",
   "Not allowed": "Nicht erlaubt",
   Moves: "Schritte",
   "Open record": "Datensatz öffnen",
   "Open as a list": "Als Liste öffnen",
   "Rejected call": "Abgelehnter Aufruf",
   "Raised by {name}": "Ausgelöst von {name}",
-  someone: "jemandem",
   "Not found": "Nicht gefunden",
   "No open signals.": "Keine offenen Signale.",
   "Key values": "Schlüsselwerte",
@@ -272,7 +265,6 @@ const explore: Record<string, string> = {
   "Person ID": "Personen-ID",
   "Share “{name}”": "„{name}“ teilen",
   "Share with": "Teilen mit",
-  Team: "Team",
   "Shared with": "Geteilt mit",
   "Stop sharing": "Nicht mehr teilen",
 
@@ -280,7 +272,6 @@ const explore: Record<string, string> = {
   "Action on {name}": "Aktion für {name}",
   Actions: "Aktionen",
   "Search records for “{name}” in Explore": "Datensätze nach „{name}“ in Erkunden durchsuchen",
-  Found: "Gefunden",
 
   // A record's documents.
   page: "Seite",
@@ -308,7 +299,6 @@ const explore: Record<string, string> = {
   "Previous page": "Vorherige Seite",
   "Next page": "Nächste Seite",
   "Page {n} of {total}": "Seite {n} von {total}",
-  Read: "Lesen",
 
   // Watch.
   "Drafted.": "Entworfen.",
@@ -336,9 +326,7 @@ const explore: Record<string, string> = {
   "for {name}": "für {name}",
   "Outcome unknown: {name}": "Ergebnis unbekannt: {name}",
   "Check the other system, then record it.": "Prüfen Sie das andere System und tragen Sie das Ergebnis ein.",
-  "Proposed by": "Vorgeschlagen von",
   "Response:": "Antwort:",
-  Completed: "Abgeschlossen",
   "Not completed": "Nicht abgeschlossen",
   "In progress: {name}": "In Bearbeitung: {name}",
   "1 more approval needed.": "1 weitere Genehmigung nötig.",
@@ -366,7 +354,6 @@ const explore: Record<string, string> = {
   "Pin bars": "Balken anheften",
   "Pin number": "Zahl anheften",
   "Pin table": "Tabelle anheften",
-  "and {n} more": "und {n} weitere",
   Pin: "Anheften",
   "Suggested: {name}": "Vorschlag: {name}",
   "Marked helpful.": "Als hilfreich markiert.",
@@ -375,7 +362,6 @@ const explore: Record<string, string> = {
   Wrong: "Falsch",
   "What was wrong? (optional)": "Was war falsch? (optional)",
   "What was wrong?": "Was war falsch?",
-  About: "Zu",
   "Working… {n}s": "Läuft… {n} s",
   "Some values withheld.": "Einige Werte zurückgehalten.",
   "Excludes data above {level}.": "Ohne Daten über {level}.",

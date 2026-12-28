@@ -133,11 +133,11 @@ export function LoadingHome() {
 }
 
 /** A card on its way: its name, which is known, and a few lines. */
-export function LoadingCard({ name, n = 5 }: { name: string; n?: number }) {
+export function LoadingCard({ name }: { name: string }) {
   return (
     <section className="card loading" role="status" aria-label={t("Loading")} data-loading="card">
       <h2>{name}</h2>
-      <div className="rows">{SHAPES.plain(n)}</div>
+      <div className="rows">{SHAPES.plain(5)}</div>
     </section>
   );
 }

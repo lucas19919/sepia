@@ -13,20 +13,18 @@ export function useField(id?: string) {
   return { id: id ?? field?.id, "aria-describedby": field?.described, "aria-invalid": field?.invalid || undefined };
 }
 
-export function Field({ label, hint, error, children, className, inline }: {
+export function Field({ label, hint, error, children, className }: {
   label: ReactNode;
   hint?: ReactNode;
   error?: ReactNode;
   children: ReactNode;
   className?: string;
-  /** Label beside the control, for a short control such as a switch. */
-  inline?: boolean;
 }) {
   const id = useId();
   const note = hint || error ? `${id}-note` : undefined;
   return (
     <FieldId.Provider value={{ id, described: note, invalid: Boolean(error) }}>
-      <div className={["ui-field", inline ? "inline" : "", className ?? ""].filter(Boolean).join(" ")}>
+      <div className={["ui-field", className ?? ""].filter(Boolean).join(" ")}>
         <label className="ui-label" htmlFor={id}>{label}</label>
         {children}
         {error ? <div id={note} className="ui-error">{error}</div> : hint ? <div id={note} className="ui-hint">{hint}</div> : null}
@@ -35,9 +33,9 @@ export function Field({ label, hint, error, children, className, inline }: {
   );
 }
 
-export function TextInput({ className, id, ref, ...rest }: InputHTMLAttributes<HTMLInputElement> & { ref?: Ref<HTMLInputElement> }) {
+export function TextInput({ className, id, ...rest }: InputHTMLAttributes<HTMLInputElement>) {
   const field = useField(id);
-  return <input ref={ref} className={["ui-input", className ?? ""].filter(Boolean).join(" ")} {...field} {...rest} />;
+  return <input className={["ui-input", className ?? ""].filter(Boolean).join(" ")} {...field} {...rest} />;
 }
 
 export function TextArea({ className, id, ref, ...rest }: TextareaHTMLAttributes<HTMLTextAreaElement> & { ref?: Ref<HTMLTextAreaElement> }) {

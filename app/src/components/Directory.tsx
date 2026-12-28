@@ -16,7 +16,7 @@ import { Loading } from "./Loading";
 type Made = { by: string; at: string };
 type Mapping = { group: string; role?: string | null; level: string; compartments: string[] };
 type Group = { id: string; name: string; idp_id?: string | null; members: number };
-export type AccessRead = {
+type AccessRead = {
   scim: { from?: "env" | "sealed" | null; made?: Made | null; variable: string };
   sealing: boolean;
   how_to_seal: string;

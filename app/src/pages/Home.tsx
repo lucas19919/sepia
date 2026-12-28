@@ -50,7 +50,7 @@ type DataSince = {
   failed_syncs: number;
   quarantine: { waiting: number; new: number; types: { type: string; waiting: number; new: number }[] };
 };
-export type Changed = {
+type Changed = {
   since: string;
   first_visit: boolean;
   signals: { total: number; groups: SignalGroup[]; more?: boolean };

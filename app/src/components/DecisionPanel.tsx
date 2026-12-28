@@ -67,7 +67,7 @@ function From({ choice }: { choice: Choice }) {
   );
 }
 
-export type Opened = {
+type Opened = {
   me: Me;
   choice: Choice;
   /** Called once it's decided, so the next one opens. */
@@ -87,7 +87,7 @@ function Body({ me, choice, onDecided, onChanged, onSignedOut }: Opened) {
   if (opens.match !== undefined) return <MatchView id={opens.match} {...props} />;
   if (opens.fact !== undefined) return <FactView id={opens.fact} {...props} />;
   if (opens.document !== undefined && opens.about) return <NewValuesView document={opens.document} object={opens.about} {...props} />;
-  if (opens.erasure !== undefined) return <ErasureView id={opens.erasure} {...props} />;
+  if (opens.erasure !== undefined) return <ErasureView id={opens.erasure} eyebrow={eyebrow} onDecided={onDecided} onSignedOut={onSignedOut} />;
   if (opens.file !== undefined) return <FileView id={opens.file} eyebrow={eyebrow} onDecided={onDecided} onSignedOut={onSignedOut} />;
   if (choice.kind === "backup") return <BackupDecision choice={choice} eyebrow={eyebrow} onChanged={onChanged} onSignedOut={onSignedOut} />;
   if (choice.kind === "data") return <DataProblem choice={choice as unknown as DataChoice} eyebrow={eyebrow} onChanged={onChanged} />;

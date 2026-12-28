@@ -128,7 +128,7 @@ export function requestKey(path: string, body?: unknown): string {
 }
 
 /** JSON with every object's fields in order of name, and what's undefined left out, as JSON leaves it out. */
-export function steady(value: unknown): string {
+function steady(value: unknown): string {
   return JSON.stringify(value, (_, v) =>
     v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, v[k]])) : v,
   );

@@ -16,7 +16,7 @@ import { typeWords } from "./Model";
 const column = (from?: string | null) => (from?.includes(" · ") ? from.split(/[.,]/).pop()?.trim() : undefined);
 
 /** The systems a type's new values are read from. */
-export function sourcesOf(part?: Part): string[] {
+function sourcesOf(part?: Part): string[] {
   return [...new Set((part?.lines ?? []).map((l) => (l.from?.includes(" · ") ? l.from.split(" · ")[0] : undefined)).filter((s): s is string => Boolean(s)))];
 }
 

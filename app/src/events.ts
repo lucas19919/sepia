@@ -4,7 +4,7 @@
 
 import { useEffect, useRef, useState } from "react";
 
-export type Kind = "records" | "decisions" | "notes" | "runs" | "apps" | "work";
+type Kind = "records" | "decisions" | "notes" | "runs" | "apps" | "work";
 export type Notice = { kind: Kind; type?: string };
 /** What a view follows: kinds of change, and, if given, only notices about these types (or about no type). */
 export type Live = { kinds: Kind[]; types?: string[] };

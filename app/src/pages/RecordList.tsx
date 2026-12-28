@@ -1,7 +1,6 @@
 // A list of one type's records. Its columns, conditions and the links it followed are all in the address, so a set can be
 // carried anywhere and read again there.
 
-import { useFramed } from "../components/SpaceFrame";
 import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { IconAffiliate, IconEye, IconFlag, IconArrowDown, IconArrowRight, IconArrowUp, IconColumns3, IconDots, IconDownload, IconFilter, IconPin, IconPinnedFilled, IconRobot, IconRoute, IconShare, IconTrash } from "@tabler/icons-react";
 import { saved, tool, type KeptList, type Me, type TypeInfo } from "../api";
@@ -350,7 +349,6 @@ function Tool({ name, icon, align, open, onOpenChange, children }: { name: strin
 const RAIL = "sepia.list.spreads";
 
 export function RecordList({ me, typeName, onSignedOut }: { me: Me; typeName: string; onSignedOut: () => void }) {
-  const framed = useFramed();
   const search = useSearch();
   // One popover at a time: Columns, Follow link or Save list. The graph opens in a dialog.
   const [pop, setPop] = useState<Pop>();
@@ -420,7 +418,7 @@ export function RecordList({ me, typeName, onSignedOut }: { me: Me; typeName: st
   // The trail shows the links followed to get here and where the set was carried in from. For one type on its own, the
   // frame's column already says where.
   const carried = !!state.from && state.from.space !== "explore";
-  const trail = Boolean(state.via) || carried || !framed;
+  const trail = Boolean(state.via) || carried;
   const by = list && !list.mine ? t("Shared by {name}", { name: list.owner }) : undefined;
   // Sepia's own types list and narrow like any other, but aren't on the model's graph or kept as lists yet.
   const own = !!type.builtin;
@@ -443,7 +441,7 @@ export function RecordList({ me, typeName, onSignedOut }: { me: Me; typeName: st
 
   return (
     <div className={drop.over && !own ? "page explore-list import-over" : "page explore-list"} {...(own ? {} : drop.props)}>
-      {trail ? <SetPath type={type.name} via={state.via} from={state.from} root={!framed} onSignedOut={onSignedOut} /> : null}
+      {trail ? <SetPath via={state.via} from={state.from} onSignedOut={onSignedOut} /> : null}
       {/* The head is one row: the list's name and how many it holds, then what can be done to the set. */}
       <PageHead
         title={list ? title : <span data-said>{title}</span>}
@@ -512,7 +510,7 @@ export function RecordList({ me, typeName, onSignedOut }: { me: Me; typeName: st
           {filters.clear}
         </div>
         <Tool name={t("Columns")} icon={<IconColumns3 size={14} aria-hidden="true" />} align="end" open={pop === "columns"} onOpenChange={opener("columns")}>
-          <ColumnPicker me={me} type={type} columns={state.columns ?? type.key_properties} onCancel={() => setPop(undefined)} onApply={(columns) => go({ ...state, columns })} />
+          <ColumnPicker me={me} type={type} columns={state.columns ?? type.key_properties} onCancel={() => setPop(undefined)} onApply={(columns) => go({ ...state, columns: columns.length ? columns : undefined })} />
         </Tool>
       </div>
 
@@ -525,7 +523,7 @@ export function RecordList({ me, typeName, onSignedOut }: { me: Me; typeName: st
               <h2>{t("How values spread")}</h2>
               {filters.adder}
             </div>
-            <Spreads me={me} type={type} state={state} onRows={(rows) => go({ ...state, rows })} onSignedOut={onSignedOut} rail />
+            <Spreads me={me} type={type} state={state} onRows={(rows) => go({ ...state, rows })} onSignedOut={onSignedOut} />
           </aside>
         ) : null}
         <div className="card list-results">

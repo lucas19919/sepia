@@ -12,7 +12,7 @@ import { OpenRow } from "./SideSheet";
 import { toggled } from "../values";
 
 export type Account = { id: string; name?: string | null; kind: string; level: string; compartments: string[]; disabled: boolean; has_password: boolean; works_for?: string | null; teams: string[]; role?: string | null };
-export type Role = { id: string; name: string; spaces: string[]; people: string[] };
+type Role = { id: string; name: string; spaces: string[]; people: string[] };
 export type Team = { id: string; name: string; members: string[] };
 export type AccessRead = { levels: string[]; compartments: string[]; accounts: Account[]; teams: Team[]; roles?: Role[]; sign_in?: { name: string } | null; external_ids?: Record<string, string> };
 /** A change, said in a toast once it's done. It resolves to why it failed, or to nothing once it's done. */

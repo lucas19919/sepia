@@ -136,7 +136,7 @@ export function Unread({ problem }: { problem?: string }) {
   return <div className="detail-inner">{problem ? <p className="problem">{problem}</p> : <Loading as="facts" />}</div>;
 }
 
-export type Side = { key: string; head: ReactNode; sub?: ReactNode };
+type Side = { key: string; head: ReactNode; sub?: ReactNode };
 export type Line = { key: string; name: ReactNode; a: ReactNode; b: ReactNode; /** How the two match, when they do. */ match?: ReactNode };
 
 /** Two answers side by side: one value large, or a table of them, those that match marked with how. */

@@ -63,7 +63,7 @@ function NumberChart({ value, earlier }: { value: unknown; earlier?: { value: un
 }
 
 /** A line over time, for a metric grouped by month or year. */
-export function Line({ result }: { result: ChartResult }) {
+function Line({ result }: { result: ChartResult }) {
   const points = (result.groups ?? [])
     .filter((g) => typeof g.group === "string" && isDateLike(g.group as string) && amountOf(g.value) !== undefined)
     .sort((a, b) => String(a.group).localeCompare(String(b.group)));
@@ -130,7 +130,7 @@ function Bars({ result }: { result: ChartResult }) {
 }
 
 /** A value in the reader's locale. */
-export function valueText(value: unknown): string {
+function valueText(value: unknown): string {
   if (value && typeof value === "object" && "amount" in value && "currency" in value) {
     const money = value as { amount: number | string; currency: string };
     return formatAmount(money.amount, money.currency);

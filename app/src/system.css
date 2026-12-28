@@ -351,8 +351,6 @@ a.row:hover, button.row:hover { background: var(--paper-2); text-decoration: non
 .amount { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .amount b { font-weight: 600; }
 
-/* A box of rows on hairlines, lighter than a card: a picker's choices, a list of checks. */
-
 /* One choice of several. The radio is drawn here because the browser's own keeps a corner that isn't a token. */
 .choice { display: flex; align-items: flex-start; gap: var(--s3); padding: var(--s3); border-top: 1px solid var(--rule); font-size: var(--t-text); cursor: pointer; }
 .choice:first-child { border-top: 0; }
@@ -535,19 +533,8 @@ details.sources summary { cursor: pointer; font-size: var(--t-text); color: var(
 details.sources summary::-webkit-details-marker { display: none; }
 details.sources ol { margin: var(--s2) 0 0; padding-left: var(--s5); font-size: var(--t-text); color: var(--ink-3); display: grid; gap: 2px; }
 
-/* A list's filters: each value's share is a soft bar behind it. */
-.spread { display: grid; gap: 2px; padding: var(--s2) 0 var(--s4); }
-.spread .bar { position: relative; display: flex; align-items: center; gap: var(--s2); height: 28px; padding: 0 var(--s2); border: 0; border-radius: var(--r-inset); background: none; font: inherit; font-size: var(--t-text); color: var(--ink); text-align: left; cursor: pointer; }
-.spread .bar:hover, .table td.cell:hover { background: var(--paper-2); }
+.table td.cell:hover { background: var(--paper-2); }
 
-/* The value and its count sit over its bar. */
-.spread .bar > :not(.fill) { position: relative; z-index: 1; }
-.spread .bar.on { color: var(--brand-ink); font-weight: 500; }
-.spread .bar.on .fill { background: var(--brand-wash); }
-.spread .bar:disabled { cursor: default; background: none; }
-.spread .bar .fill { position: absolute; top: 2px; bottom: 2px; left: 0; border-radius: var(--r-inset); background: var(--paper-3); }
-.spread .bar .n { margin-left: auto; font-variant-numeric: tabular-nums; color: var(--ink-3); }
-.spread-foot { padding-top: var(--s2); }
 .path { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); font-size: var(--t-text); color: var(--ink-3); }
 .path .icon { width: 14px; height: 14px; }
 
@@ -555,10 +542,8 @@ details.sources ol { margin: var(--s2) 0 0; padding-left: var(--s5); font-size: 
 .btn.pick { width: 100%; justify-content: space-between; }
 .btn.pick > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .btn.pick .icon { color: var(--ink-3); }
-.spread-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s2); }
-.spread-head .link-button { font-weight: 400; }
 .table td.cell { border-radius: var(--r-inset); cursor: pointer; }
-.table td.cell.on, .figure-cell.on { background: var(--brand-wash); }
+.figure-cell.on { background: var(--brand-wash); }
 .table td.end.cell { padding-left: var(--s2); padding-right: var(--s2); }
 .table th.end { padding-right: var(--s2); }
 .table tr.total td { font-weight: 600; border-top-color: var(--rule-2); }
@@ -588,7 +573,6 @@ details.sources ol { margin: var(--s2) 0 0; padding-left: var(--s5); font-size: 
 .chart .line.on { stroke: var(--brand); stroke-width: 2.5; }
 .chart .line-hit { fill: none; stroke: transparent; stroke-width: 12; cursor: pointer; }
 .chart .end-label.all { fill: var(--ink-2); font-weight: 600; }
-.chart .end-label.on { fill: var(--brand-ink); font-weight: 600; }
 .chart .pt { fill: var(--paper); stroke: var(--ink-2); stroke-width: 1.5; cursor: pointer; }
 .chart .pt.on { stroke: var(--brand); }
 .chart .pt:hover { fill: var(--brand-wash); }
@@ -602,7 +586,7 @@ details.sources ol { margin: var(--s2) 0 0; padding-left: var(--s5); font-size: 
 /* A map chart: each place a circle, sized by its number. */
 .map-chart { display: grid; gap: var(--s2); max-width: 760px; }
 .map .dot { fill: var(--brand); fill-opacity: 0.55; stroke: var(--brand-ink); stroke-width: 1; cursor: pointer; }
-.map .dot.on, .map .dot:hover { fill-opacity: 0.85; }
+.map .dot:hover { fill-opacity: 0.85; }
 .chart .track { fill: var(--paper-3); }
 .chart .now { fill: var(--brand); }
 .chart .mark, .chart .group-label { fill: var(--ink-2); }
@@ -711,17 +695,17 @@ main.scroll { display: flex; flex-direction: column; }
 .card-body { padding: var(--s3) var(--card-pad) var(--card-pad); }
 
 /* Columns, for values in order, such as dates and amounts, each rounded at its top. */
-.spread-cols { display: flex; align-items: flex-end; gap: 6px; height: 150px; }
-.card:not(.wide) .spread-cols { height: 128px; }
+.spread-cols { display: flex; align-items: flex-end; gap: 3px; height: 56px; padding: 0 var(--s2); }
 .spread-cols button { flex: 1; min-height: 2px; padding: 0; border: 0; border-radius: var(--r-inset) var(--r-inset) 0 0; background: var(--brand); opacity: 0.72; cursor: pointer; transition: opacity 120ms; }
 .spread-cols button:hover, .spread-cols button.on { opacity: 1; }
-.spread-axis { display: flex; justify-content: space-between; margin-top: var(--s2); color: var(--ink-3); font-size: var(--t-meta); }
+.spread-axis { display: flex; justify-content: space-between; margin-top: var(--s2); padding: 0 var(--s2); color: var(--ink-3); font-size: var(--t-meta); }
 
 /* Bars, for values by name, each the share of the most. */
-.spread-bars { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; }
-.spread-bars button { position: relative; display: flex; justify-content: space-between; align-items: center; gap: var(--s2); height: 30px; padding: 0 var(--s3); border: 0; border-radius: var(--r-inset); background: none; color: var(--ink); font: inherit; font-size: var(--t-text); text-align: left; cursor: pointer; }
-.spread-bars button i { position: absolute; inset: 0 auto 0 0; border-radius: var(--r-inset); background: var(--paper-3); }
+.spread-bars { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; }
+.spread-bars button { position: relative; display: flex; justify-content: space-between; align-items: center; gap: var(--s2); height: 28px; padding: 0 var(--s2); border: 0; border-radius: var(--r-inset); background: none; color: var(--ink); font: inherit; font-size: var(--t-text); text-align: left; cursor: pointer; }
+.spread-bars button i { position: absolute; inset: 3px auto 3px 0; border-radius: var(--r-inset); background: var(--paper-3); }
 .spread-bars button:hover i, .spread-bars button.on i { background: var(--brand-wash); }
+.spread-bars button.on { color: var(--brand-ink); font-weight: 500; }
 .spread-bars button span { position: relative; }
 .spread-bars button span:first-of-type { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .spread-bars .spread-count { color: var(--ink-3); font-variant-numeric: tabular-nums; }
@@ -730,9 +714,6 @@ main.scroll { display: flex; flex-direction: column; }
 @media (max-width: 760px) {
   .card:has(> .table) { overflow-x: auto; }
 }
-
-/* Under a front page's cards, the person's own (what needs them, their lists, what they opened) in two columns of the
-   same cards. */
 
 /* Tile grids fold as the page narrows, beside a sheet or in a small window, rather than squeeze. */
 @container page (max-width: 980px) {

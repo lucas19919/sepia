@@ -74,7 +74,7 @@ function Screen({ path, me, onSignedOut, onSignOut, onMeChanged }: { path: strin
       let at = "waiting";
       let content: ReactNode = <Decisions {...props} />;
       if (parts[1] === "work") [at, content] = ["work", <Inbox {...props} />];
-      else if (parts[1] === "decided") [at, content] = ["decided", <DecidedPage {...props} />];
+      else if (parts[1] === "decided") [at, content] = ["decided", <DecidedPage onSignedOut={onSignedOut} />];
       else if (parts[1] === "signals") [at, content] = ["signals", <FlagList {...props} typeName={parts[2] ?? ""} rule={parts[3]} />];
       else if (parts[2]) {
         at = `${parts[1]}/${parts[2]}`;
@@ -126,7 +126,7 @@ function Screen({ path, me, onSignedOut, onSignOut, onMeChanged }: { path: strin
         content = <BuildPage at="apps" view="systems" tile={parts[2]} {...props} onMeChanged={onMeChanged} />;
       } else if (parts[1] === "data" && parts[2] === "quarantine" && parts[3]) {
         at = "data";
-        content = <QuarantinePage {...props} typeName={parts[3]} />;
+        content = <QuarantinePage typeName={parts[3]} onSignedOut={onSignedOut} />;
       } else if (parts[1] === "connect") {
         // Connect is Sources' own board, and a system's sheet opens beside it.
         at = "data";

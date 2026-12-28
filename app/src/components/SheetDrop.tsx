@@ -69,7 +69,7 @@ type Checked = {
 };
 type DraftField = { column: string; name: string; label: string; kind: string; to?: string; title: boolean; meaning: string; examples: string[]; choices: string[]; filled: number };
 export type Draft = { type: string; label?: string | null; meaning: string; level: string; levels: string[]; fields: DraftField[]; suggestions: { column: string; to: string }[]; link_types: string[] };
-export type Given = { name: string; content: string };
+type Given = { name: string; content: string };
 /** What an import came to: the records made, those waiting for approval, and each row that wasn't made and why. */
 export type Outcome = { type: string; done: number; waiting: number; left: { row: number; why: string }[] };
 
@@ -167,12 +167,11 @@ function Name({ value, onChange }: { value: string; onChange: (v: string) => voi
 }
 
 /** A new type's name, who can read it, and its fields, the same in the dialog, in setup, and drafted from a PDF. */
-export function NewTypeFields({ draft, onChange, links = true }: { draft: Draft; onChange: (draft: Draft) => void; links?: boolean }) {
+export function NewTypeFields({ draft, onChange }: { draft: Draft; onChange: (draft: Draft) => void }) {
   const set = (column: string, change: Partial<DraftField>) => onChange({ ...draft, fields: draft.fields.map((f) => (f.column === column ? { ...f, ...change } : f)) });
-  const linkable = links ? draft.link_types : [];
   const kinds = (f: DraftField) => [
     ...KINDS.filter(([kind]) => kind !== "enum" || f.choices.length > 0).map(([kind, words]) => ({ value: kind, label: t(words) })),
-    ...linkable.map((ty) => ({ value: `link:${ty}`, label: t("a {type}", { type: typeLabel(ty) }) })),
+    ...draft.link_types.map((ty) => ({ value: `link:${ty}`, label: t("a {type}", { type: typeLabel(ty) }) })),
     { value: "none", label: t("Not imported") },
   ];
   const kindOf = (f: DraftField) => (f.kind === "link" ? `link:${f.to}` : SAME[f.kind] ?? f.kind);
@@ -182,7 +181,7 @@ export function NewTypeFields({ draft, onChange, links = true }: { draft: Draft;
     const same = SAME[f.kind] === value ? f.kind : value;
     set(f.column, { kind: same, to: undefined });
   };
-  const suggestion = links ? draft.suggestions.find((s) => draft.fields.some((f) => f.column === s.column && f.kind !== "link" && f.kind !== "none")) : undefined;
+  const suggestion = draft.suggestions.find((s) => draft.fields.some((f) => f.column === s.column && f.kind !== "link" && f.kind !== "none"));
   const one = draft.type.trim() || t("records");
   return (
     <>

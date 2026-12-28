@@ -57,21 +57,19 @@ function Step({ hop, count }: { hop: Via; count?: number }) {
   );
 }
 
-/** `root` starts the path at Explore itself, for a list shown outside Explore's frame. */
-export function SetPath({ type, via, from, root, onSignedOut }: { type: string; via?: Via; from?: SetFrom; root?: boolean; onSignedOut: () => void }) {
+export function SetPath({ via, from, onSignedOut }: { via?: Via; from?: SetFrom; onSignedOut: () => void }) {
   const steps = hops(via);
   // Each step is counted on its own, so one that can't be counted leaves the others' counts showing.
   const counts = useLoad<(number | undefined)[]>(
-    () => Promise.all(steps.map((hop) => tool("query", { ...hopSet(hop), limit: 1, fields: [] }).then((r) => r.total as number, () => undefined))),
+    () => Promise.all(steps.map((hop) => tool("query", { ...hopSet(hop), limit: 0, fields: [] }).then((r) => r.total as number, () => undefined))),
     [JSON.stringify(via ?? null)],
     onSignedOut,
   );
   const carried = from && from.space !== "explore";
   const parts = [
-    ...(root ? [<Link key="root" href="/explore">{t("Explore")}</Link>] : []),
     ...(carried ? [<span key="from">{fromWords(from)}</span>] : []),
     ...steps.map((hop, i) => <Step key={i} hop={hop} count={counts.data?.[i]} />),
-    ...(via || root ? [<span key="here" data-said={via ? true : undefined}>{via ? label(via.link) : typePlural(type)}</span>] : []),
+    ...(via ? [<span key="here" data-said>{label(via.link)}</span>] : []),
   ];
   return (
     <nav className="path" aria-label={t("Set path")}>

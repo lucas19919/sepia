@@ -3,13 +3,13 @@
 import { useSyncExternalStore } from "react";
 import { watchers } from "./store";
 
-export type Theme = "system" | "light" | "dark";
+type Theme = "system" | "light" | "dark";
 
 const KEPT = "sepia.theme";
 const night = typeof window !== "undefined" && window.matchMedia ? window.matchMedia("(prefers-color-scheme: dark)") : undefined;
 const { tell, subscribe } = watchers();
 
-export function theme(): Theme {
+function theme(): Theme {
   try {
     const kept = window.localStorage.getItem(KEPT);
     return kept === "light" || kept === "dark" ? kept : "system";

@@ -31,7 +31,6 @@ const facts: Record<string, string> = {
   "Not yet in force": "Noch nicht gültig",
   "No longer in force": "Nicht mehr gültig",
   "What it says": "Was darin steht",
-  "Mentioned in": "Erwähnt in",
   "Not them": "Nicht gemeint",
   "Also called": "Auch genannt",
   "another name it's known by": "ein anderer Name dafür",

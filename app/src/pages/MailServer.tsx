@@ -60,7 +60,7 @@ function DomainStep({ status, next, reload }: StepProps) {
   );
 }
 
-function DnsStep({ next, dns, recheck, checking }: StepProps & { dns?: MailDns; recheck: () => void; checking: boolean }) {
+function DnsStep({ next, dns, recheck, checking }: Pick<StepProps, "next"> & { dns?: MailDns; recheck: () => void; checking: boolean }) {
   const all = !!dns && dns.found === dns.of;
   return (
     <>
@@ -253,7 +253,7 @@ function Setup({ status, reload, done }: { status: MailStatus; reload: () => voi
   };
   const props = { status, next, reload };
   const body = (i: number) =>
-    i === 0 ? <DomainStep {...props} /> : i === 1 ? <DnsStep {...props} dns={dns} recheck={recheck} checking={checking} /> : i === 2 ? <SendingStep {...props} dns={dns} /> : i === 3 ? <MailboxesStep {...props} /> : <TestStep test={test} run={run} busy={testing} />;
+    i === 0 ? <DomainStep {...props} /> : i === 1 ? <DnsStep next={props.next} dns={dns} recheck={recheck} checking={checking} /> : i === 2 ? <SendingStep {...props} dns={dns} /> : i === 3 ? <MailboxesStep {...props} /> : <TestStep test={test} run={run} busy={testing} />;
   return (
     <section className="card mail-setup" aria-label={t("Sepia hosts your mail")} data-loaded="">
       <div className="stack-5">

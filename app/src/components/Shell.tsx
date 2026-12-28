@@ -41,19 +41,19 @@ import { startTabs, stopTabs, tabBack, tabForward, useTabs } from "../tabs";
 export const BODY = "M32 3 49 20l-9 5v10H24V25l-9-5ZM35 27.5a3 3 0 1 0-6 0a3 3 0 1 0 6 0Z";
 export const ARMS = "M26 33 13 52M29.5 33 22 59M32 33v27M34.5 33 42 59M38 33l13 19";
 
-export function Mark({ colour = "var(--brand-ink)", width = 20 }: { colour?: string; width?: number }) {
+function Mark() {
   return (
-    <svg viewBox="10 0 44 64" width={width} height={(width * 64) / 44} aria-hidden="true">
-      <path fill={colour} fillRule="evenodd" d={BODY} />
-      <path fill="none" stroke={colour} strokeWidth="4.4" strokeLinecap="round" d={ARMS} />
+    <svg viewBox="10 0 44 64" width={16} height={(16 * 64) / 44} aria-hidden="true" style={{ color: "var(--brand-ink)" }}>
+      <path fill="currentColor" fillRule="evenodd" d={BODY} />
+      <path fill="none" stroke="currentColor" strokeWidth="4.4" strokeLinecap="round" d={ARMS} />
     </svg>
   );
 }
 
-/** The mark with "Sepia" beside it, in the brand colour unless told otherwise. */
-export function Wordmark({ height = 32, colour = "var(--brand)" }: { height?: number; colour?: string }) {
+/** The mark with "Sepia" beside it, in the brand colour. */
+export function Wordmark({ height }: { height: number }) {
   return (
-    <svg viewBox="10 0 173 64" height={height} width={(height * 173) / 64} role="img" aria-label="Sepia" style={{ color: colour }}>
+    <svg viewBox="10 0 173 64" height={height} width={(height * 173) / 64} role="img" aria-label="Sepia" style={{ color: "var(--brand)" }}>
       <path fill="currentColor" fillRule="evenodd" d={BODY} />
       <path fill="none" stroke="currentColor" strokeWidth="4.4" strokeLinecap="round" d={ARMS} />
       <path fill="currentColor" transform="translate(-0.19 0)" d="M80.45 48.58Q77.78 48.58 75.57 47.95Q73.36 47.32 71.69 46.2Q70.01 45.09 68.92 43.7Q67.82 42.32 67.39 40.81L72.92 39.11Q73.56 40.91 75.4 42.27Q77.25 43.63 79.97 43.68Q83.12 43.68 84.97 42.37Q86.82 41.05 86.82 38.92Q86.82 36.97 85.26 35.74Q83.71 34.5 81.08 33.82L76.91 32.75Q74.53 32.12 72.61 30.9Q70.69 29.69 69.6 27.84Q68.5 26 68.5 23.47Q68.5 18.71 71.61 16.06Q74.72 13.42 80.5 13.42Q83.76 13.42 86.21 14.41Q88.66 15.41 90.26 17.13Q91.87 18.86 92.64 21.04L87.2 22.79Q86.48 20.85 84.68 19.59Q82.88 18.32 80.21 18.32Q77.44 18.32 75.86 19.63Q74.28 20.95 74.28 23.28Q74.28 25.17 75.52 26.22Q76.76 27.26 78.9 27.79L83.08 28.81Q87.64 29.93 90.17 32.65Q92.69 35.37 92.69 38.67Q92.69 41.59 91.28 43.82Q89.88 46.06 87.13 47.32Q84.39 48.58 80.45 48.58ZM107.73 48.58Q104.19 48.58 101.44 46.96Q98.7 45.33 97.12 42.46Q95.54 39.6 95.54 35.86Q95.54 32.12 97.15 29.25Q98.75 26.39 101.54 24.76Q104.33 23.13 107.93 23.13Q111.18 23.13 113.81 24.81Q116.43 26.48 117.96 29.64Q119.49 32.8 119.49 37.17L101.18 37.17Q101.42 40.23 103.44 41.98Q105.45 43.73 108.22 43.73Q110.45 43.73 111.91 42.73Q113.37 41.73 114.19 40.13L119 42.17Q117.98 44.11 116.4 45.57Q114.83 47.03 112.66 47.81Q110.5 48.58 107.73 48.58ZM101.52 32.99L113.61 32.99Q113.47 31.24 112.59 30.1Q111.72 28.96 110.45 28.38Q109.19 27.79 107.78 27.79Q106.42 27.79 105.04 28.35Q103.65 28.91 102.68 30.08Q101.71 31.24 101.52 32.99ZM122.93 57.71L122.93 23.71L128.03 23.71L128.28 27.41Q129.54 25.37 131.51 24.25Q133.47 23.13 136.05 23.13Q139.35 23.13 141.8 24.71Q144.26 26.29 145.64 29.13Q147.02 31.97 147.02 35.86Q147.02 39.69 145.64 42.56Q144.26 45.43 141.8 47Q139.35 48.58 136.05 48.58Q133.52 48.58 131.58 47.47Q129.64 46.35 128.37 44.41L128.37 57.71ZM134.69 43.63Q136.63 43.63 138.14 42.63Q139.64 41.64 140.54 39.89Q141.44 38.14 141.44 35.86Q141.44 33.57 140.59 31.83Q139.74 30.08 138.23 29.11Q136.73 28.13 134.74 28.13Q132.89 28.13 131.43 29.11Q129.98 30.08 129.17 31.83Q128.37 33.57 128.37 35.86Q128.37 38.14 129.17 39.89Q129.98 41.64 131.41 42.63Q132.84 43.63 134.69 43.63ZM151.05 48L151.05 23.71L156.44 23.71L156.44 48ZM153.77 19.1Q152.46 19.1 151.51 18.15Q150.56 17.21 150.56 15.89Q150.56 14.58 151.51 13.66Q152.46 12.74 153.77 12.74Q155.08 12.74 156.03 13.66Q156.98 14.58 156.98 15.89Q156.98 17.21 156.03 18.15Q155.08 19.1 153.77 19.1ZM169.71 48.58Q165.33 48.58 162.93 46.64Q160.53 44.7 160.53 41.15Q160.53 37.36 163.08 35.37Q165.63 33.38 170.19 33.38L176.36 33.38Q176.07 30.71 174.85 29.3Q173.64 27.89 171.26 27.89Q169.51 27.89 168.2 28.62Q166.89 29.35 165.97 30.9L161.21 29.15Q161.98 27.55 163.27 26.17Q164.56 24.78 166.52 23.96Q168.49 23.13 171.26 23.13Q174.81 23.13 177.19 24.52Q179.57 25.9 180.71 28.47Q181.85 31.05 181.85 34.69L181.7 48L176.7 48L176.55 45.04Q175.58 46.74 173.86 47.66Q172.13 48.58 169.71 48.58ZM170.39 44.02Q172.18 44.02 173.57 43.22Q174.95 42.41 175.7 41.05Q176.46 39.69 176.46 38.04L176.46 37.56L171.94 37.56Q168.69 37.56 167.37 38.46Q166.06 39.35 166.06 41.01Q166.06 42.41 167.2 43.22Q168.35 44.02 170.39 44.02Z" />
@@ -241,14 +241,14 @@ export function Shell({ path, me, onSignedOut, onSignOut, children }: { path: st
         <PhoneTop
           title={here === "home" ? (me.workspace ?? "Sepia") : here ? t(SPACES.find((s) => s.id === here)!.label) : atSettings ? t("Settings") : (rail.find((i) => i.on)?.label ?? (path === "/guide" ? t("Guide") : "Sepia"))}
           me={me}
-          mark={<Mark width={16} />}
+          mark={<Mark />}
           working={<WorkingSign person={me.id} />}
           search={<TopSearch keys={isMac ? "Meta+K" : "Control+K"} />}
         />
       ) : (
         <>
           <div className="frame-mark" title={me.workspace ?? undefined}>
-            <Mark width={16} />
+            <Mark />
             <span className="rail-label">{me.workspace ?? "Sepia"}</span>
           </div>
           <header className="topbar">

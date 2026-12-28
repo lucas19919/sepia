@@ -17,7 +17,7 @@ import { useTypeColours } from "./Graph";
 import { k, t } from "../i18n";
 import { Loading } from "../components/Loading";
 
-export type Needs = { level: string; compartments: string[] };
+type Needs = { level: string; compartments: string[] };
 type MapType = { name: string; withheld?: boolean; needs: Needs; meaning?: string; records?: number; values?: number; measures?: number; links?: number; rules?: number; actions?: number; parts_withheld?: number; sources?: string[] };
 type MapLink = { from: string; to: string; name: string; inverse: string; many: boolean };
 export type ModelMap = { version: string; live_since?: string | null; levels: string[]; types: MapType[]; links: MapLink[]; sources: { name: string; connector: string }[] };
@@ -106,7 +106,7 @@ function useMap<T>(args: Record<string, unknown>, key: string, onSignedOut: () =
 export const typePath = (name: string) => `/build/model/${encodeURIComponent(name)}`;
 
 /** The types as a graph, a click opening one. A type the reader can't read is a faded card with nothing leading to it. */
-export function TypeGraph({ me, nodes, edges, focus, height, label: named }: { me: Me; nodes: GNode[]; edges: GEdge[]; focus?: string; height: number; label: string }) {
+function TypeGraph({ me, nodes, edges, focus, height, label: named }: { me: Me; nodes: GNode[]; edges: GEdge[]; focus?: string; height: number; label: string }) {
   const colourOf = useTypeColours(me);
   const open = (id?: string) => {
     if (id && id !== focus && !nodes.find((n) => n.id === id)?.faded) navigate(typePath(id));

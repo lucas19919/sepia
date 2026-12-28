@@ -45,7 +45,7 @@ export function parsePlace(value: unknown): LatLon | undefined {
 
 /** The projection that fits these places with room around them: longitude scaled by the middle latitude, so shapes
  * near the poles aren't stretched sideways more than they need to be. */
-export function fitted(places: LatLon[]): Project {
+function fitted(places: LatLon[]): Project {
   const lats = places.map((p) => p[0]);
   const lons = places.map((p) => p[1]);
   let [south, north] = places.length ? [Math.min(...lats), Math.max(...lats)] : [-60, 75];

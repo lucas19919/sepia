@@ -136,7 +136,7 @@ const MOST_ENTRIES = 12;
 type Entry = { at: string; key: string; thread?: Thread; events: HistoryEvent[] };
 
 /** Everything that happened to a record, newest first. What one read of a source brought in at once is one entry. */
-export function entries(events: HistoryEvent[]): Entry[] {
+function entries(events: HistoryEvent[]): Entry[] {
   const out: Entry[] = threads(events).map((thread) => ({ at: thread.at, key: thread.key, thread, events: [] }));
   let open: Entry | undefined;
   for (const e of events) {

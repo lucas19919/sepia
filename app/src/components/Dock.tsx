@@ -104,8 +104,8 @@ export function DockFull({ dock }: { dock?: Dock | null }) {
 }
 
 /** A page's sheet, docked in the card as a column of its own, as the copilot is. */
-export function DockedSheet({ kind = "sheet", className, style, children, ref, ...rest }: HTMLAttributes<HTMLElement> & { kind?: DockKind; ref?: Ref<HTMLElement> }) {
-  const dock = useDock(kind);
+export function DockedSheet({ className, style, children, ref, ...rest }: HTMLAttributes<HTMLElement> & { ref?: Ref<HTMLElement> }) {
+  const dock = useDock("sheet");
   const [card, setCard] = useState<Element | null>(() => document.querySelector(".app .main"));
   // The card found while drawing may be the last frame's, on its way out, as when a new language draws every screen again.
   useLayoutEffect(() => {

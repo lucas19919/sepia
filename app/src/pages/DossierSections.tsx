@@ -17,10 +17,10 @@ import type { ActionRecord, Measure, OtherName, SemanticObject, SemanticValue, V
 import { plainText } from "../values";
 
 /** One thing a record says of itself: a value it holds, or one worked out from it. */
-export type Entry = { name: string; shown: unknown; unit?: string; values?: string[]; held?: SemanticValue; worked?: Measure };
+type Entry = { name: string; shown: unknown; unit?: string; values?: string[]; held?: SemanticValue; worked?: Measure };
 
 /** Where each thing on the page goes, so none is shown twice. */
-export type Placed = { title?: Entry; tags: Entry[]; figures: Entry[]; rows: Entry[]; more: Entry[] };
+type Placed = { title?: Entry; tags: Entry[]; figures: Entry[]; rows: Entry[]; more: Entry[] };
 
 const MOST_FIGURES = 4;
 const MOST_TAGS = 4;

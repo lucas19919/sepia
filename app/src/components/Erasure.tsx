@@ -2,7 +2,7 @@
 // approval, and a certificate that lists counts and addresses, never values.
 
 import { useState, type ReactNode } from "react";
-import { tool, type Me } from "../api";
+import { tool } from "../api";
 import { useLoad, useTry } from "../load";
 import { Link } from "../router";
 import { formatDate, formatDay, label, lower, plural, recordPath, typeLabel, typePlural, formatBytes, idOf, typeOf } from "../format";
@@ -375,7 +375,7 @@ export function useErasures(object: string, on: boolean, round: number) {
 }
 
 /** An erasure in Decisions, opened beside the queue. */
-export function ErasureView({ id, eyebrow, onDecided, onSignedOut }: { id: number; me: Me; eyebrow: ReactNode; onDecided: () => void; onSignedOut: () => void }) {
+export function ErasureView({ id, eyebrow, onDecided, onSignedOut }: { id: number; eyebrow: ReactNode; onDecided: () => void; onSignedOut: () => void }) {
   const read = useLoad<{ requests: ErasureRequest[] }>(() => tool("erasure", { id }), [id], onSignedOut);
   const request = read.data?.requests[0];
   return request ? <ErasureDecision request={request} from={eyebrow} onDecided={onDecided} /> : <Unread problem={read.problem} />;

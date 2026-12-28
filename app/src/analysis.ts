@@ -43,10 +43,10 @@ const addMonths = (day: string, n: number) => {
   return iso(utc(d.getUTCFullYear(), d.getUTCMonth() + n, d.getUTCDate()));
 };
 const daysBetween = (from: string, to: string) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
-export const today = () => iso(new Date());
+const today = () => iso(new Date());
 
 /** Whether a period runs to today, so it's only so far. */
-export const running = (key: PeriodKey) => key === "this_quarter" || key === "this_month" || key === "this_year";
+const running = (key: PeriodKey) => key === "this_quarter" || key === "this_month" || key === "this_year";
 
 /** The span a period covers, and the whole of the one before it. */
 function spans(key: PeriodKey, now: string): { span?: Span; whole?: Span; before?: Span } {

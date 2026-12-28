@@ -53,7 +53,7 @@ export type Signin = {
 
 /** A system signed in to in the data step. One read by Sepia is drafted into the model on Building; one an app reads,
  * such as Stripe, waits for its app. */
-export type Connected = { system: string; id: string; logo?: string; name: string; connector: string; preset?: string; app?: string; tables: number };
+type Connected = { system: string; id: string; logo?: string; name: string; connector: string; preset?: string; app?: string; tables: number };
 
 /** What the data and apps steps chose, carried to Building, where it goes live. */
 export type Plan = {
@@ -122,12 +122,12 @@ export function Frame({ step, wide, language, children }: { step: string; wide?:
 
 /** Sepia's mark, large, for setup's moments: drawn in as it first shows, turning while Sepia builds, and with a tick and
  * a ring of light once it's done. */
-export function BrandMark({ state = "drawn", size = 56 }: { state?: "drawn" | "working" | "done"; size?: number }) {
+export function BrandMark({ state = "drawn" }: { state?: "drawn" | "working" | "done" }) {
   const arms = ARMS.split("M").filter(Boolean).map((a) => `M${a.trim()}`);
   return (
     <span className={`wizard-mark ${state}`} data-mark={state} aria-hidden="true">
       <span className="wizard-orbit" />
-      <svg viewBox="10 0 44 64" width={(size * 44) / 64} height={size} data-drawing="">
+      <svg viewBox="10 0 44 64" width={38.5} height={56} data-drawing="">
         <path className="body" fill="currentColor" fillRule="evenodd" d={BODY} />
         {arms.map((d, n) => (
           <path key={d} className="arm" fill="none" stroke="currentColor" strokeWidth="4.4" strokeLinecap="round" pathLength={1} d={d} style={{ "--n": n } as CSSProperties} />
@@ -138,13 +138,12 @@ export function BrandMark({ state = "drawn", size = 56 }: { state?: "drawn" | "w
   );
 }
 
-/** A step's question, and at most one short line under it, with Sepia's mark above it on the steps that open and end. */
-export function Head({ title, line, mark }: { title: string; line?: string; mark?: ReactNode }) {
+/** A step's question, with Sepia's mark above it on the steps that open and end. */
+export function Head({ title, mark }: { title: string; mark?: ReactNode }) {
   return (
     <div className="wizard-head">
       {mark}
       <h1 className="wizard-title">{title}</h1>
-      {line ? <p>{line}</p> : null}
     </div>
   );
 }

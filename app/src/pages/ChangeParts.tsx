@@ -233,7 +233,7 @@ function WrittenDiff({ draft, live }: { draft?: string | null; live?: string | n
 }
 
 /** The colours of a change's types: a new one gets the next colour after the live model's. */
-export function useChangeColours(me: Me, c: Change): (type: string) => string {
+function useChangeColours(me: Me, c: Change): (type: string) => string {
   return useMemo(() => {
     const order = [...me.catalog.types.map((ty) => ty.name)];
     for (const ty of c.map.types) if (!order.includes(ty.name)) order.push(ty.name);

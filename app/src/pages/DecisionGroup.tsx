@@ -198,7 +198,7 @@ function Records({ me, group, type, records, columns, onChanged, onSignedOut }: 
                 </div>
               </section>
             ) : null}
-            <Spreads me={me} type={type} state={inside} onRows={(rows) => go({ ...state, rows })} onSignedOut={onSignedOut} rail />
+            <Spreads me={me} type={type} state={inside} onRows={(rows) => go({ ...state, rows })} onSignedOut={onSignedOut} />
           </aside>
         ) : null}
         <div className="card list-results">

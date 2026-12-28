@@ -30,7 +30,7 @@ export function changeText(now: unknown, then: unknown, returns?: string): strin
 }
 
 /** What a group is called: a record's title, a choice's words, yes or no, none, or withheld. */
-export function groupWords(group: Pick<Group, "group" | "title">): ReactNode {
+function groupWords(group: Pick<Group, "group" | "title">): ReactNode {
   if (isWithheld(group.group)) return <Withheld />;
   return groupText(group);
 }
@@ -69,18 +69,16 @@ type Shared = {
   nowWords: string;
   thenWords?: string;
   noun: string;
-  picked?: Cell;
   onPick: (picked: Picked) => void;
-  onLine?: (key: string | undefined) => void;
 };
 
-export function BreakdownTable({ groups, total, returns, heading, nowWords, thenWords, noun, picked, onPick, onLine }: Shared) {
+export function BreakdownTable({ groups, total, returns, heading, nowWords, thenWords, noun, onPick }: Shared) {
   const compared = !!total.then;
   const most = Math.max(1, ...groups.flatMap((g) => [amountOf(g.now.value) ?? 0, amountOf(g.then?.value) ?? 0]), amountOf(total.now.value) ?? 0, amountOf(total.then?.value) ?? 0) * 1.1;
   const cell = (c: Cell, text: ReactNode, who: string, when: string, extra = "") =>
     c.set ? (
       <td
-        className={`end num cell${extra}${picked === c ? " on" : ""}`}
+        className={`end num cell${extra}`}
         tabIndex={0}
         onClick={(e) => onPick({ cell: c, who, when, at: e.currentTarget.getBoundingClientRect() })}
         onKeyDown={(e) => {
@@ -96,7 +94,7 @@ export function BreakdownTable({ groups, total, returns, heading, nowWords, then
     const who = g ? groupText(g) : t("Total");
     const key = g ? keyOf(g.group) : undefined;
     return (
-      <tr key={key ?? "total"} className={g ? undefined : "total"} onMouseEnter={() => onLine?.(key)} onMouseLeave={() => onLine?.(undefined)}>
+      <tr key={key ?? "total"} className={g ? undefined : "total"}>
         <td>{g ? groupWords(g) : t("Total")}</td>
         <td className="barcol">
           <RowBar now={total_.now.value} then={total_.then?.value} most={most} />
@@ -128,7 +126,7 @@ export function BreakdownTable({ groups, total, returns, heading, nowWords, then
   );
 }
 
-export function BreakdownBars({ groups, total, returns, nowWords, thenWords, onPick }: Shared) {
+export function BreakdownBars({ groups, total, returns, nowWords, thenWords, onPick }: Omit<Shared, "heading" | "noun">) {
   const all: Group[] = [...groups, { group: "__all__", title: t("Total"), now: total.now, then: total.then }];
   const compared = !!total.then;
   const [W, top, base] = [760, 28, 196];
@@ -180,7 +178,7 @@ export function BreakdownBars({ groups, total, returns, nowWords, thenWords, onP
 
 /** A map chart: the measure broken down by a place, each place a circle whose area is its number. A group with no
  * place, or one withheld, has nowhere to go, so it's counted under the map instead of drawn. */
-export function BreakdownMap({ groups, total, returns, nowWords, noun, picked, onPick }: Omit<Shared, "heading" | "onLine"> & { heading?: string }) {
+export function BreakdownMap({ groups, total, returns, nowWords, noun, onPick }: Omit<Shared, "heading">) {
   const placed = groups.map((g) => ({ g, at: parsePlace(g.group) })).filter((p): p is { g: Group; at: LatLon } => !!p.at);
   const elsewhere = groups.filter((g) => !parsePlace(g.group));
   const most = Math.max(1, ...placed.map((p) => amountOf(p.g.now.value) ?? 0));
@@ -200,7 +198,7 @@ export function BreakdownMap({ groups, total, returns, nowWords, noun, picked, o
               return (
                 <circle
                   key={keyOf(g.group)}
-                  className={`dot${picked && picked === c ? " on" : ""}`}
+                  className="dot"
                   cx={cx.toFixed(1)}
                   cy={cy.toFixed(1)}
                   r={(2.5 + 10 * Math.sqrt(Math.max(0, v) / most)).toFixed(1)}
@@ -227,19 +225,18 @@ type PivotColumn = { group: unknown; title?: unknown; total: Cell };
 type PivotRow = { group: unknown; title?: unknown; total: Cell; cells: Cell[] };
 export type Pivot = { across: string; columns: PivotColumn[]; columns_total: number; rows: PivotRow[]; rows_total: number };
 
-export function PivotTable({ pivot, total, returns, heading, nowWords, picked, onPick }: {
+export function PivotTable({ pivot, total, returns, heading, nowWords, onPick }: {
   pivot: Pivot;
   total: Cell;
   returns?: string;
   heading: string;
   nowWords: string;
-  picked?: Cell;
   onPick: (picked: Picked) => void;
 }) {
   const cell = (c: Cell, who: string, extra = "") =>
     c.set ? (
       <td
-        className={`end num cell${extra}${picked === c ? " on" : ""}`}
+        className={`end num cell${extra}`}
         tabIndex={0}
         onClick={(e) => onPick({ cell: c, who, when: nowWords, at: e.currentTarget.getBoundingClientRect() })}
         onKeyDown={(e) => {
@@ -292,17 +289,14 @@ function niceStep(range: number): number {
   return [1, 2, 5, 10].map((m) => m * power).find((s) => s >= rough) ?? 10 * power;
 }
 
-export function OverTime({ step, buckets, total, lines, now, then, picked, highlight, onPick, onLine, returns, groupLabel }: {
+export function OverTime({ step, buckets, total, lines, now, then, onPick, returns, groupLabel }: {
   step: "month" | "week";
   buckets: string[];
   total: Point[];
   lines: (Line & { name: string; key: string })[];
   now?: Span;
   then?: Span;
-  picked?: string;
-  highlight?: string;
   onPick: (picked: Picked) => void;
-  onLine: (key: string | undefined) => void;
   returns?: string;
   groupLabel: (key: string) => string;
 }) {
@@ -341,8 +335,7 @@ export function OverTime({ step, buckets, total, lines, now, then, picked, highl
     const drawn = points.map((p) => [index(p.at), amountOf(p.value)] as const).filter(([i, v]) => i >= 0 && v !== undefined) as [number, number][];
     return drawn.map(([i, v], k) => `${k ? "L" : "M"}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(" ");
   };
-  const hl = highlight ?? picked;
-  const dots = (points: Point[], who: string, on: boolean) =>
+  const dots = (points: Point[], who: string) =>
     points.map((p) => {
       const i = index(p.at);
       const v = amountOf(p.value);
@@ -351,7 +344,7 @@ export function OverTime({ step, buckets, total, lines, now, then, picked, highl
       return (
         <circle
           key={`${who}${p.at}`}
-          className={`pt${on ? " on" : ""}`}
+          className={lines.length ? "pt" : "pt on"}
           cx={x(i).toFixed(1)}
           cy={y(v).toFixed(1)}
           r="4"
@@ -361,7 +354,6 @@ export function OverTime({ step, buckets, total, lines, now, then, picked, highl
         </circle>
       );
     });
-  const ordered = [...lines].sort((a, b) => (a.key === hl ? 1 : b.key === hl ? -1 : 0));
   // Each line's name at its end, nudged apart where two would overlap.
   const labels = [...lines, { key: "__all__", name: t("Total"), group: null, points: total }]
     .map((l) => {
@@ -392,20 +384,19 @@ export function OverTime({ step, buckets, total, lines, now, then, picked, highl
           </text>
         ) : null,
       )}
-      {ordered.map((l) => (
+      {lines.map((l) => (
         <g key={l.key}>
-          <path className={`line${l.key === hl ? " on" : ""}`} d={path(l.points)} />
-          <path className="line-hit" d={path(l.points)} onMouseEnter={() => onLine(l.key)} onMouseLeave={() => onLine(undefined)}>
+          <path className="line" d={path(l.points)} />
+          <path className="line-hit" d={path(l.points)}>
             <title>{l.name}</title>
           </path>
         </g>
       ))}
       <path className={`line ${lines.length ? "all" : "on"}`} d={path(total)} />
-      {ordered.filter((l) => l.key === hl).map((l) => dots(l.points, l.name, true))}
-      {dots(total, t("All of them"), !lines.length)}
+      {dots(total, t("All of them"))}
       {lines.length
         ? labels.map(({ l, y: ly }) => (
-            <text key={l.key} className={`end-label${l.key === hl ? " on" : l.key === "__all__" ? " all" : ""}`} x={x(n) + 18} y={ly.toFixed(1)}>
+            <text key={l.key} className={l.key === "__all__" ? "end-label all" : "end-label"} x={x(n) + 18} y={ly.toFixed(1)}>
               {l.key === "__all__" ? t("All of them") : groupLabel(l.key).slice(0, 18)}
             </text>
           ))

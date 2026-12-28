@@ -1,7 +1,7 @@
 // Decided: every decision that's no longer waiting, who made it, and what came of it.
 
 import { Fragment, useEffect, useState } from "react";
-import { tool, type Me } from "../api";
+import { tool } from "../api";
 import { useOnScreen } from "../copilot";
 import { useLoad } from "../load";
 import { navigate, replace, useSearch } from "../router";
@@ -294,7 +294,7 @@ const COLS = (name: Namer): Col<Decided>[] => [
   { key: "when", label: t("When"), number: true, cell: (d) => whenWords(lastMoved(d)), by: lastMoved },
 ];
 
-export function DecidedPage({ onSignedOut }: { me: Me; onSignedOut: () => void }) {
+export function DecidedPage({ onSignedOut }: { onSignedOut: () => void }) {
   const search = useSearch();
   const name = useNames();
   const chosen: Partial<Record<Filter, string>> = {};

@@ -20,7 +20,7 @@ import { firstName } from "../people";
 import { asBase64 } from "../files";
 
 /** A type found: its name, how many records it has, where they came from, and whether it waits in Build. */
-export type Found = { key: string; name: string; records?: number | null; from: { name: string; logo?: string | null; sheet?: boolean }[] };
+type Found = { key: string; name: string; records?: number | null; from: { name: string; logo?: string | null; sheet?: boolean }[] };
 
 /** Something left to do: a file to look at again here, or where else it's done. `fine` when nothing went wrong. */
 type Left = { id: string; text: string; href: string; file?: File; fine?: boolean };

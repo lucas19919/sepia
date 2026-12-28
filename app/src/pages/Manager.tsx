@@ -2,7 +2,7 @@
 // a fix as a change. Decisions links here for a type's data problems. Sources (Connect.tsx) is where the sources are.
 
 import { Fragment, useState, type ReactNode } from "react";
-import { manager, type Me } from "../api";
+import { manager } from "../api";
 import { describe, useLoad } from "../load";
 import { Link, navigate } from "../router";
 import { plural, recordPath, typeLabel, typePlural } from "../format";
@@ -81,7 +81,7 @@ function rowValue(v: unknown): ReactNode {
   return String(v);
 }
 
-export function QuarantinePage({ typeName, onSignedOut }: { me: Me; typeName: string; onSignedOut: () => void }) {
+export function QuarantinePage({ typeName, onSignedOut }: { typeName: string; onSignedOut: () => void }) {
   type Rows = { rows: { id: string; reasons: string[]; row?: Record<string, unknown> | null; first_sync: number; last_sync: number }[] };
   const found = useLoad<Rows | { restricted: string }>(refusing(() => manager.quarantine(typeName) as Promise<Rows>), [typeName], onSignedOut);
   const fromLive = useFromLive();

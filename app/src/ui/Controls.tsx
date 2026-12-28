@@ -81,16 +81,15 @@ export function Segmented<T extends string>({ value, onChange, options, "aria-la
 }
 
 /** A value shown as a pill: a filter, a team member. It opens on click, and × removes it. */
-export function Chip({ children, onClick, onRemove, removeLabel, active, ref }: {
+export function Chip({ children, onClick, onRemove, removeLabel, active }: {
   children: ReactNode;
   onClick?: () => void;
   onRemove?: () => void;
   removeLabel?: string;
   active?: boolean;
-  ref?: React.Ref<HTMLSpanElement>;
 }) {
   return (
-    <span ref={ref} className={`ui-chip${active ? " active" : ""}`}>
+    <span className={`ui-chip${active ? " active" : ""}`}>
       {onClick ? (
         <button type="button" className="ui-chip-main" onClick={onClick}>
           {children}

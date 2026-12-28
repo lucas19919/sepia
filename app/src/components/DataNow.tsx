@@ -1,7 +1,7 @@
 // What data Sepia holds and how fresh it is, for whoever looks after it: each connected source with when it was last
 // read, the last few files brought in, and Sync now, for Home's Data tile.
 
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { IconFileSpreadsheet, IconRefresh } from "@tabler/icons-react";
 import { manager, Refused, tool } from "../api";
 import { describe, useEvery, useLoad, type Read } from "../load";
@@ -68,9 +68,9 @@ export function useData(onSignedOut?: () => void) {
 }
 
 /** Reads every source again. Only there once something is connected, since a file is never read twice. */
-export function SyncNow({ syncing, onSync, variant }: { syncing: boolean; onSync: () => void; variant?: "ghost" }) {
+export function SyncNow({ syncing, onSync }: { syncing: boolean; onSync: () => void; }) {
   return (
-    <Button size="s" variant={variant} disabled={syncing} icon={<IconRefresh size={14} aria-hidden="true" className={syncing ? "turning" : undefined} />} onClick={onSync} data-sync>
+    <Button size="s" disabled={syncing} icon={<IconRefresh size={14} aria-hidden="true" className={syncing ? "turning" : undefined} />} onClick={onSync} data-sync>
       {syncing ? t("Syncing…") : t("Sync now")}
     </Button>
   );
@@ -80,9 +80,9 @@ export function SyncNow({ syncing, onSync, variant }: { syncing: boolean; onSync
 const FILES = 3;
 
 /** Each source with how it's doing, then the last few files brought in, newest first. */
-export function DataList({ found, empty }: { found: Sources; empty?: ReactNode }) {
+export function DataList({ found }: { found: Sources }) {
   const files = found.imports ?? [];
-  if (!found.sources.length && !files.length) return <>{empty ?? null}</>;
+  if (!found.sources.length && !files.length) return null;
   const system = (connector: string) => found.systems?.find((s) => s.connector === connector || s.id === connector)?.name;
   return (
     <>
