@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { tool, type Me } from "../api";
 import { useLoad } from "../load";
 import { navigate, replace } from "../router";
-import { formatDate, formatNumber, label, recordPath, typePlural } from "../format";
+import { formatNumber, formatStamp, label, recordPath, typePlural } from "../format";
 import { t } from "../i18n";
 import { listHref } from "../listquery";
 import { Value } from "../components/Value";
@@ -52,7 +52,7 @@ export function FlagList({ me, typeName, rule, onSignedOut }: { me: Me; typeName
                 <td className="flag-dot-cell"><span className={`severity ${f.severity}`} aria-label={f.severity} /></td>
                 <td><Value value={f.title} /></td>
                 {rule ? null : <td>{f.rule ? label(f.rule) : <Value value={f.message} />}</td>}
-                <td className="quiet">{formatDate(f.opened_at.replace(" ", "T").replace(/\+00$/, "Z"))}</td>
+                <td className="quiet">{formatStamp(f.opened_at)}</td>
               </tr>
             ))}
           </tbody>

@@ -3,7 +3,7 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { tool } from "../api";
-import { label, levelName, lower, typeLabel, idOf } from "../format";
+import { label, levelName, lower, momentOf, typeLabel, idOf } from "../format";
 import { t } from "../i18n";
 import { useLoad, useTry } from "../load";
 import { Combobox, useToast } from "../ui";
@@ -11,6 +11,7 @@ import { plainText } from "../values";
 import { ParamInput, givenValue } from "./Actions";
 import { Decision, Unread } from "./Decision";
 import type { DroppedFile, FileField } from "./PdfDrop";
+import { isoDay } from "./QuickEdit";
 import { Value } from "./Value";
 
 /** What a person changed in a field: the text its input holds, a currency beside an amount, and a record's name. */
@@ -18,12 +19,15 @@ type Edit = { text: string; currency: string; title?: string };
 
 const amountOf = (v: unknown): { amount: unknown; currency: string } | undefined => (v && typeof v === "object" && "amount" in v ? (v as { amount: unknown; currency: string }) : undefined);
 
+/** A moment as an input of type datetime-local holds it, in the reader's own zone. */
+const localTime = (at: Date): string => `${isoDay(at)}T${String(at.getHours()).padStart(2, "0")}:${String(at.getMinutes()).padStart(2, "0")}`;
+
 /** A field's value as its input holds it. */
 function asText(f: FileField): Edit {
   const money = amountOf(f.value);
   if (money) return { text: String(money.amount), currency: money.currency };
   if (f.value === null || f.value === undefined) return { text: "", currency: "" };
-  return { text: f.type === "timestamp" ? String(f.value).slice(0, 16) : String(f.value), currency: "" };
+  return { text: f.type === "timestamp" ? localTime(momentOf(String(f.value))) : String(f.value), currency: "" };
 }
 
 /** Choosing the record a field is for, by its name, among all those the person may read. */

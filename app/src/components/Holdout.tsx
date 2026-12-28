@@ -4,7 +4,7 @@
 
 import { tool } from "../api";
 import { Link } from "../router";
-import { formatDate, label, plural, typeLabel, typePlural } from "../format";
+import { formatDate, formatDay, label, plural, typeLabel, typePlural } from "../format";
 import { t } from "../i18n";
 import { setHref } from "../listquery";
 import { valueText } from "./AnalysisCharts";
@@ -90,7 +90,7 @@ function AgentFigures({ a, m, from }: { a: AgentValue; m: MeasureValue; from: "h
       <div className="figure">
         <div className="figure-label">{t("Its effect")}</div>
         <div className="figure-value" data-effect>{effect ?? "–"}</div>
-        <div className="meta">{a.ended ? t("Holdout ended") : a.since ? t("Since {date}", { date: formatDate(a.since.slice(0, 10)) }) : t("Nothing chosen yet")}</div>
+        <div className="meta">{a.ended ? t("Holdout ended") : a.since ? t("Since {date}", { date: formatDay(a.since) }) : t("Nothing chosen yet")}</div>
       </div>
     </div>
   );

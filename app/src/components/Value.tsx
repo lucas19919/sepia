@@ -1,10 +1,10 @@
 // One value from Sepia, shown the same way on every screen. A value someone can't see never looks like an empty one.
 
-import { useEffect, useState, type AnchorHTMLAttributes, type MouseEvent } from "react";
+import { createContext, useContext, useEffect, useState, type AnchorHTMLAttributes, type MouseEvent } from "react";
 import { IconLock } from "@tabler/icons-react";
 import { tool } from "../api";
 import { openSheet } from "../router";
-import { formatAmount, formatDate, formatNumber, isDateLike, isRecordRef, label, recordPath, idOf } from "../format";
+import { formatAmount, formatDate, formatNumber, formatUtc, isDateLike, isRecordRef, label, recordPath, idOf } from "../format";
 import { t } from "../i18n";
 import { plainText } from "../values";
 
@@ -93,7 +93,11 @@ function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+/** Whether the values inside are read in UTC, as on an export, rather than in the reader's own zone. */
+export const InUtc = createContext(false);
+
 export function Value({ value, unit, values }: { value: unknown; unit?: string; values?: string[] }) {
+  const utc = useContext(InUtc);
   if (value === null || value === undefined || value === "") {
     return <span className="muted">—</span>;
   }
@@ -124,7 +128,7 @@ export function Value({ value, unit, values }: { value: unknown; unit?: string; 
     if (isRecordRef(value)) {
       return <RecordLink object={value} />;
     }
-    if (isDateLike(value)) return <span>{formatDate(value)}</span>;
+    if (isDateLike(value)) return <span>{utc ? formatUtc(value) : formatDate(value)}</span>;
     // An enum's value is a name from the model, so it reads as words.
     if (values?.includes(value)) return <span className="enum">{label(value)}</span>;
     return <span>{value}{unit ? ` ${unit}` : ""}</span>;
