@@ -9,7 +9,7 @@ import { SETTINGS_TITLE, tabOf } from "./SettingsFrame";
 import { useTabName } from "./TabStrip";
 
 /** One bar where words or a mark will be. */
-const Bone = ({ of }: { of: "mark" | "title" | "name" | "sub" | "value" | "pill" | "find" | "bar" }) => <i className={`bone bone-${of}`} />;
+export const Bone = ({ of }: { of: "mark" | "title" | "name" | "sub" | "value" | "pill" | "find" | "bar" }) => <i className={`bone bone-${of}`} />;
 
 const times = (n: number, one: (i: number) => ReactNode) => Array.from({ length: n }, (_, i) => one(i));
 
@@ -119,13 +119,26 @@ export function LoadingRecord() {
   );
 }
 
-/** Home: what waits, beside what's nearly due. */
+/** Home: its figures, then what waits beside what was opened lately. */
 export function LoadingHome() {
   return (
-    <div className="page-columns loading" role="status" aria-label={t("Loading")} data-loading="home">
-      <div className="card rows loading-rows">{SHAPES.rows(3)}</div>
-      <div className="card block"><div className="block-head"><Bone of="sub" /></div><div className="rows">{SHAPES.plain(4)}</div></div>
+    <div className="cards loading" role="status" aria-label={t("Loading")} data-loading="home">
+      <div className="card record-figures home-glance">{[1, 2, 3, 4].map((n) => <div key={n} className="record-figure"><span className="figure-label"><Bone of="sub" /></span><span className="figure-value"><Bone of="value" /></span></div>)}</div>
+      <div className="page-columns">
+        <div className="card rows loading-rows">{SHAPES.rows(3)}</div>
+        <div className="card block"><div className="block-head"><Bone of="sub" /></div><div className="rows">{SHAPES.plain(4)}</div></div>
+      </div>
     </div>
+  );
+}
+
+/** A card on its way: its name, which is known, and a few lines. */
+export function LoadingCard({ name, n = 5 }: { name: string; n?: number }) {
+  return (
+    <section className="card loading" role="status" aria-label={t("Loading")} data-loading="card">
+      <h2>{name}</h2>
+      <div className="rows">{SHAPES.plain(n)}</div>
+    </section>
   );
 }
 
@@ -157,7 +170,7 @@ export function LoadingPage({ path }: { path: string }) {
   if (shape === "record") return <LoadingRecord />;
   return (
     <div className="page">
-      <PageHead title={settings ? t(SETTINGS_TITLE[tabOf(search.get("tab"), true)]) : name} />
+      <PageHead title={settings ? t(SETTINGS_TITLE[tabOf(search, true)]) : path === "/build" ? t("Data") : name} />
       {shape.views ? (
         <div className="connect-filter loading" aria-hidden="true">
           <div className="connect-chips">{times(shape.views, (i) => <Bone key={i} of="pill" />)}</div>

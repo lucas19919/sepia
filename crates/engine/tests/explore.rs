@@ -293,7 +293,17 @@ fn opened_lately_is_only_what_the_person_opened_and_may_still_read() {
     e.call(&watcher, "open", &json!({ "object": "Supplier/erp:2" }));
     let lately = e.call(&buyer, "lately", &json!({}));
     assert_eq!(objects(&lately), ["Order/O1"], "{lately}");
+    // Home asks for the records alone, and gets the same ones.
+    let records = e.call(&buyer, "lately", &json!({ "records_only": true }));
+    assert_eq!((objects(&records), records.get("sets")), (vec!["Order/O1".to_string()], None), "{records}");
     assert_eq!(lately["records"][0]["title"], "O1");
+    // The app opens a record's page or its sheet. A read alone, as when a link is pointed at, opens nothing.
+    e.call(&buyer, "read", &json!({ "object": "Order/O2" }));
+    assert_eq!(objects(&e.call(&buyer, "lately", &json!({}))), ["Order/O1"]);
+    e.call(&buyer, "read", &json!({ "object": "Order/O2", "parts": ["values", "links"] }));
+    assert_eq!(objects(&e.call(&buyer, "lately", &json!({}))), ["Order/O2", "Order/O1"]);
+    e.call(&buyer, "mentioned_in", &json!({ "object": "Order/O1" }));
+    assert_eq!(objects(&e.call(&buyer, "lately", &json!({}))), ["Order/O1", "Order/O2"]);
     assert_eq!(objects(&e.call(&watcher, "lately", &json!({}))), ["Supplier/erp:2"]);
     // Once the watcher's clearance drops, the supplier they opened is gone from their front page too.
     f.client().execute("UPDATE sepia.actors SET level = 'internal' WHERE id = 'watcher'", &[]).unwrap();

@@ -6,7 +6,7 @@ import { makeClerk, signIn } from "./helpers";
 test("Settings tabs and channel tiles open for managers; clerks see only Me", async ({ page, browser, baseURL }) => {
   await signIn(page);
   await page.goto("/settings");
-  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Firm" })).toBeVisible();
 
   for (const tab of ["Access", "Spend", "Channels"]) {
     await page.getByRole("navigation", { name: "Settings" }).getByRole("link", { name: tab }).click();

@@ -1,10 +1,11 @@
 /* Sepia's visual system: every colour, size and radius on a screen is one of these tokens, which the browser tests
    check. */
-/* Colour: teal is what's active or primary, amber a person must decide, red something is wrong. --ink-3, the quietest
-   text, is 4.5:1 or more on white and both greys. */
+/* Colour: amber a person must decide, red something is wrong, and all else is plain. --ink-3, the quietest text,
+   is 4.5:1 or more on white and both greys. */
 /* The edge of anything a person types into or picks from, 3:1 or more against white and both greys. */
-/* The frame, what's open on it, and what's under the pointer there. Its words are the page's own inks. */
-/* Text and icons on the teal, and on a tip. */
+/* The frame, what's open on it, and what's under the pointer there. It's dark in both themes, and so are its words'
+   inks. --bar is the phone's bottom bar. */
+/* Text and icons on --brand, and on a tip. */
 /* What dims the page behind a dialog. */
 /* More types, for graphs that show many at once. None is amber or red, which mean deciding and wrong. */
 /* Radius: one per role. Tags and badges, then anything you press or type into, then surfaces. */
@@ -17,18 +18,19 @@
 /* Lifted: a tile under the pointer. Motion: one curve that settles and one that springs. */
 /* The rhythm of every table and list: one line is --line tall, two lines or a control --line-2, a title or column
    names --head. Words start --card-pad into a card. */
-/* The frame's rows. --bar is the room under the top one, none now the search is a window. */
+/* The frame's top row, --strip. */
 :root {
-  /* Surfaces, one tone a step: the page, a card on it, a control on that, and what's under the pointer. A card moves
+  /* Light and dark are the same steps in plain greys: the page, a card on it, a control, and what's chosen. A card moves
      --paper and its two greys on by a step for all it holds, so nothing inside has to know what it lies on. */
-  --tone-0: #ffffff; --tone-1: #f6f7f7; --tone-2: #eaebed; --tone-3: #dfe1e3;
-  --paper: var(--tone-0); --paper-2: var(--tone-1); --paper-3: var(--tone-2); --paper-4: var(--tone-3); --float: var(--tone-0);
-  --ink: #17191b; --ink-2: #494c51; --ink-3: #5f6268; --ink-4: #a0a3a8;
-  --rule: #eaebec; --rule-2: #dadcde; --edge: #83868b;
-  --brand: #17809a; --brand-hover: #126d84; --brand-ink: #0f6b81; --brand-wash: #e0f3f8;
-  --frame: #ebeced; --frame-on: var(--tone-0); --frame-hover: rgba(23, 25, 27, 0.05); --frame-press: rgba(23, 25, 27, 0.1);
-  --badge: #f0a35c; --on-badge: #17191b; --on-brand: #ffffff; --tip: #26282b; --tip-2: #44474b; --scrim: rgba(23, 25, 27, 0.28);
-  --decide: #a34a07; --decide-wash: #fbeedd; --alert: #b83026; --alert-wash: #fce9e6; --ok: #226b3f; --agent: #6d4fc2;
+  --tone-0: #ffffff; --tone-1: #f6f6f6; --tone-2: #eaeaea; --tone-3: #dedede; --float: #ffffff; --bar: #ffffff;
+  --ink: #111111; --ink-2: #383838; --ink-3: #575757; --ink-4: #919191;
+  --rule: #e4e4e4; --rule-2: #cfcfcf; --edge: #7a7a7a;
+  /* One deep blue is the frame and what you press, and in the dark black and white are. Only what needs someone has
+     another colour: amber when a person must decide, red when something is wrong. */
+  --brand: #0c3f4c; --brand-hover: #072a33; --brand-ink: #0c3f4c; --on-brand: #ffffff;
+  --frame: #0c3f4c; --frame-on: #2b5865; --frame-hover: rgba(255, 255, 255, 0.08); --frame-press: rgba(255, 255, 255, 0.16);
+  --badge: #f0913a; --on-badge: #111111; --tip: #072a33; --tip-2: #2b5865; --on-tip: #ffffff; --scrim: rgba(0, 0, 0, 0.32);
+  --decide: #8a4100; --decide-wash: #ffe6c7; --alert: #ad1f17; --alert-wash: #ffdedb; --ok: #383838; --ok-wash: var(--tone-2); --agent: #1c1c1c; --agent-wash: var(--tone-2);
   --type-1: #17809a; --type-2: #6d4fc2; --type-3: #2c7a4b; --type-4: #9443a6; --type-5: #3b6fd1; --type-6: #7b6a1c; --type-7: #0f7f81; --type-8: #7a5c4f;
   /* Corners come from one rule. A control is round at its ends, and what holds it has that curve and the gap between
      them, --nest, so both turn about one centre. What stands in a corner is --nest from both its edges, which puts its
@@ -40,7 +42,7 @@
   /* Text, by what it says: meta a label, a count or a date; text all that's read and pressed; name a card, a tile or a
      section; heading and title a sheet and a page; display a moment such as signing in. A phone's field is 16px, or it zooms. */
   --t-meta: 12px; --t-text: 13px; --t-name: 15px; --t-field: 16px; --t-heading: 18px; --t-title: 24px; --t-display: 36px;
-  --shadow-1: 0 1px 2px rgba(23, 25, 27, 0.08); --shadow-2: 0 20px 48px rgba(23, 25, 27, 0.16), 0 2px 8px rgba(23, 25, 27, 0.06);
+  --shadow-2: 0 20px 48px rgba(0, 0, 0, 0.2), 0 2px 8px rgba(0, 0, 0, 0.1);
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1); --ease-slide: cubic-bezier(0.32, 0.72, 0, 1); --slow: 320ms;
   --control: 34px; --control-lg: 46px; --strip: 52px; --gap: 12px; --frame-top: var(--strip); --row: 38px; --head: 42px; --line: 46px; --line-2: 58px; --card-pad: calc(var(--nest) + var(--s3)); --card-head: calc(var(--control) + 2 * var(--nest)); --page-pad: var(--s6);
   color-scheme: light;
@@ -50,18 +52,33 @@
   :root { --t-meta: 13px; --t-text: 15px; --t-name: 16px; --t-heading: 20px; --t-title: 26px; }
 }
 
-/* Dark: the same steps, in greys on black, and the same teal. */
-:root[data-theme="dark"] {
-  --tone-0: #161718; --tone-1: #1f2022; --tone-2: #2a2b2e; --tone-3: #363739; --float: #242527;
-  --ink: #f2f2f3; --ink-2: #bdbec2; --ink-3: #999a9f; --ink-4: #5f6065;
-  --rule: #2a2b2e; --rule-2: #3a3b3f; --edge: #7c7d83;
-  --brand-ink: #74d2e7; --brand-wash: #143138;
-  --frame: #0a0a0b; --frame-on: #26272a; --frame-hover: rgba(255, 255, 255, 0.07); --frame-press: rgba(255, 255, 255, 0.14);
-  --tip: #3a3b3f; --tip-2: #56585d; --scrim: rgba(0, 0, 0, 0.5);
-  --decide: #f0b65f; --decide-wash: #3a2e1b; --alert: #f59a8d; --alert-wash: #432724; --ok: #86cfa3; --agent: #bba8f3;
+/* Dark: the same steps, on black. The frame is dark in light too, so all on it is drawn as it is here. */
+:root[data-theme="dark"], .frame-mark, .topbar, .rail, .phone-top, .phone-drawer {
+  --tone-0: #141414; --tone-1: #202020; --tone-2: #2c2c2c; --tone-3: #3a3a3a; --float: #262626; --bar: var(--tone-1);
+  --ink: #f2f2f2; --ink-2: #cacaca; --ink-3: #a3a3a3; --ink-4: #6e6e6e;
+  --rule: #2c2c2c; --rule-2: #3a3a3a; --edge: #858585;
+  --brand: #ededed; --brand-hover: #ffffff; --brand-ink: #ffffff; --on-brand: #141414;
+  --tip: #3a3a3a; --tip-2: #565656; --scrim: rgba(0, 0, 0, 0.55);
+  --decide: #f0b65f; --decide-wash: #3d3019; --alert: #f59a8d; --alert-wash: #462724; --ok: #cacaca; --ok-wash: var(--tone-3); --agent: #ededed; --agent-wash: var(--tone-3);
   --type-1: #83d0e0; --type-2: #bba8f3; --type-3: #86cfa3; --type-4: #dc9deb; --type-5: #93b8f7; --type-6: #d8c56b; --type-7: #6fd3c4; --type-8: #cfae9f;
-  --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.3); --shadow-2: 0 20px 48px rgba(0, 0, 0, 0.5), 0 2px 8px rgba(0, 0, 0, 0.3);
+  --shadow-2: 0 20px 48px rgba(0, 0, 0, 0.5), 0 2px 8px rgba(0, 0, 0, 0.3);
   color-scheme: dark;
+}
+:root[data-theme="dark"] { --frame: #0a0a0a; --frame-on: var(--tone-2); }
+/* On the blue, its steps and inks lean blue. */
+:root:not([data-theme="dark"]) :is(.frame-mark, .topbar, .rail, .phone-top, .phone-drawer) {
+  --tone-0: #0c3f4c; --tone-1: #1b4c59; --tone-2: #2b5865; --tone-3: #3a6572; --tip: #072a33; --tip-2: #2b5865;
+  --ink: #f4fafb; --ink-2: #d3e3e7; --ink-3: #b7d1d8; --ink-4: #7d9da6; --rule: #245260; --rule-2: #3a6572; --edge: #9dbbc3;
+}
+/* What each tone is for, worked out again where the tones change. */
+:root, .frame-mark, .topbar, .rail, .phone-top, .phone-drawer {
+  --paper: var(--tone-0); --paper-2: var(--tone-1); --paper-3: var(--tone-2); --paper-4: var(--tone-3);
+  --fill: var(--tone-2); --brand-wash: var(--tone-3);
+}
+
+/* Until the theme is set, a device in the dark starts dark rather than flash white. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) { --paper: #0a0a0a; }
 }
 
 /* Nothing draws a scrollbar: what scrolls fades out at each edge it has more past, which scrolling.ts keeps in `data-
@@ -78,6 +95,9 @@ h1, h2, h3, p { margin: 0; }
 .bullets { padding-left: var(--s5); list-style: disc; }
 a { color: var(--brand-ink); text-decoration: none; }
 a:hover { text-decoration: underline; }
+/* A link among words has their colour, so a line says it opens something. */
+:is(p, li) a:not([class]), .link { text-decoration: underline; text-decoration-color: var(--ink-4); text-underline-offset: 3px; }
+:is(p, li) a:not([class]):hover, .link:hover { text-decoration-color: currentcolor; }
 button, input, select, textarea { font: inherit; color: inherit; }
 :focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
 [hidden] { display: none !important; }
@@ -113,14 +133,14 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .frame-mark { grid-area: 1 / 1; display: flex; align-items: center; gap: var(--s3); width: var(--rail-w); padding-left: 22px; overflow: hidden; color: var(--ink); font-weight: 600; white-space: nowrap; transition: width var(--slide); }
 .frame-mark svg { flex: none; }
 
-/* The tabs. The first starts where the rail ends, and the open one is a card's colour. */
+/* The tabs. The first starts where the rail ends, and the open one is as light as the space that's open. */
 .tabstrip { display: flex; align-items: center; flex: 1; min-width: 0; height: 100%; user-select: none; }
 .frame-tab { position: relative; display: flex; align-items: center; gap: var(--s2); flex: 0 1 200px; min-width: 36px; height: 34px; padding: 0 var(--s1) 0 var(--s4); border-radius: var(--r-round); color: var(--ink-3); font-size: var(--t-text); cursor: default; transition: background-color 120ms, color 120ms, transform 160ms cubic-bezier(0.2, 0, 0, 1); }
 .frame-tab::before { content: ""; position: absolute; left: 0; top: 11px; width: 1px; height: 12px; background: var(--frame-press); }
 .frame-tab:first-child:not(.on)::before, .frame-tab.on + .frame-tab::before, .frame-tab:hover:not(.on)::before, .frame-tab:hover + .frame-tab:not(.on)::before, .frame-tab.dragging + .frame-tab:not(.on)::before, .frame-tab.on::before { opacity: 0; }
 .frame-tab:hover { background: var(--frame-hover); color: var(--ink); }
 .frame-tab.on { z-index: 1; background: var(--frame-on); color: var(--ink); }
-.frame-tab.on > .icon, .rail-item.active > .icon, .subnav-item.active > svg { color: var(--brand-ink); }
+.frame-tab.on > .icon, .subnav-item.active > svg { color: var(--brand-ink); }
 .frame-tab.dragging { z-index: 2; transition: none; }
 .frame-tab-name { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 16px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 16px), transparent); }
 .frame-tab-close, .frame-tab-new, .frame-btn { display: inline-flex; align-items: center; justify-content: center; flex: none; padding: 0; border: 0; border-radius: var(--r-round); background: none; color: inherit; font: inherit; cursor: pointer; }
@@ -140,10 +160,10 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .topbar { grid-area: 1 / 2; display: flex; align-items: center; min-width: 0; color: var(--ink-3); }
 .topbar-end { display: flex; align-items: center; flex: none; gap: var(--s2); padding-left: var(--s4); }
 
-/* A button on the frame. Ask is a fixed width, so its icon sits on whole pixels. */
+/* A button on the frame. Ask starts its words at the left, so its icon sits on whole pixels in any language. */
 .frame-btn { gap: var(--s2); min-width: 34px; height: 34px; color: var(--ink-3); font-size: var(--t-text); white-space: nowrap; }
 .frame-btn.square { width: 34px; }
-.frame-btn.frame-ask { justify-content: flex-start; width: 80px; padding-left: var(--s4); background: var(--frame-hover); color: var(--ink); }
+.frame-btn.frame-ask { justify-content: flex-start; padding: 0 var(--s4); background: var(--frame-on); color: var(--ink); }
 .frame-btn:hover:not(:disabled), .frame-btn[data-state="open"] { background: var(--frame-press); color: var(--ink); }
 .frame-btn.on { background: var(--frame-on); color: var(--ink); }
 .frame-btn:disabled { opacity: 0.35; cursor: default; }
@@ -191,7 +211,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .app.rail-open .rail, .app.rail-open .frame-mark { width: var(--rail-open); }
 .rail-item { position: relative; display: flex; align-items: center; gap: var(--s3); flex: none; height: 36px; margin: 0 var(--inset); padding: 0 var(--s3) 0 10px; border: 0; border-radius: var(--r-round); background: none; color: var(--ink-3); font: inherit; font-size: var(--t-text); text-align: left; white-space: nowrap; cursor: pointer; }
 .rail-item:hover { background: var(--frame-hover); color: var(--ink); text-decoration: none; }
-.rail-item.active { background: var(--frame-on); color: var(--ink); }
+.rail-item.active { background: var(--frame-on); color: var(--brand-ink); font-weight: 500; }
 .rail-label { flex: 1; min-width: 0; overflow: hidden; opacity: 0; transition: opacity 140ms; }
 .app.rail-open .rail-label { opacity: 1; }
 .rail-end { display: flex; flex-direction: column; gap: var(--s1); margin-top: auto; }
@@ -204,21 +224,18 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .app.rail-open .rail-item::after { display: none; }
 
 /* The page, and what opens beside it, each a card on the frame with a gap between them (components/Dock.tsx). */
-.main { grid-area: 2 / 2; position: relative; display: grid; grid-template-columns: minmax(0, 1fr); grid-auto-columns: auto; grid-auto-flow: column; grid-template-rows: minmax(0, 1fr); min-width: 0; min-height: 0; border-radius: var(--r-surface); color: var(--ink); overflow: hidden; transition: padding-right var(--slow) var(--ease-slide); }
+.main { grid-area: 2 / 2; position: relative; display: grid; grid-template-columns: minmax(0, 1fr); grid-auto-columns: auto; grid-auto-flow: column; grid-template-rows: minmax(0, 1fr); min-width: 0; min-height: 0; border-radius: var(--r-surface); color: var(--ink); overflow: hidden; }
 .main > .scroll { border-radius: var(--r-surface); background: var(--paper); }
 
 /* The page is the container its grids fold by, as a sheet beside it takes room. */
 .main > .scroll, .subnav-main { container: page / inline-size; }
-.main > .sheet, .main > .panel { position: relative; inset: auto; height: 100%; min-height: 0; margin-left: var(--gap); border: 0; border-radius: var(--r-surface); box-shadow: none; animation: beside var(--slow) var(--ease-slide); }
-/* It slides in from the right as the page makes room for it. */
-@keyframes beside { from { margin-right: calc(-100% - var(--gap)); } }
+.main > .sheet, .main > .panel { position: relative; inset: auto; height: 100%; min-height: 0; margin-left: var(--gap); border: 0; border-radius: var(--r-surface); box-shadow: none; }
 .main > .sheet { width: 460px; }
 .main > .panel { width: 400px; }
 
 /* Where the page would be too narrow beside them, they open over the page's right side instead, still in the card. */
 @media (max-width: 1100px) {
-  .main > .sheet, .main > .panel { position: absolute; top: 0; right: 0; bottom: 0; left: auto; width: min(420px, 100%); height: auto; margin: 0; box-shadow: var(--shadow-2); z-index: 30; animation-name: over; }
-  @keyframes over { from { translate: 100% 0; } }
+  .main > .sheet, .main > .panel { position: absolute; top: 0; right: 0; bottom: 0; left: auto; width: min(420px, 100%); height: auto; margin: 0; box-shadow: var(--shadow-2); z-index: 30; }
 }
 
 /* A docked column's left edge drags to size it; a double click puts it back. */
@@ -244,7 +261,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 [data-tip] { position: relative; }
 
 /* The label is only there while it shows: hidden, it would still make its page scroll sideways. */
-[data-tip]::after { position: absolute; left: calc(100% + 10px); top: 50%; transform: translate(0, -50%); white-space: nowrap; background: var(--tip); color: var(--on-brand); font-size: var(--t-meta); font-weight: 500; padding: 5px 10px; border-radius: var(--r-round); pointer-events: none; z-index: 60; }
+[data-tip]::after { position: absolute; left: calc(100% + 10px); top: 50%; transform: translate(0, -50%); white-space: nowrap; background: var(--tip); color: var(--on-tip); font-size: var(--t-meta); font-weight: 500; padding: 5px 10px; border-radius: var(--r-round); pointer-events: none; z-index: 60; }
 [data-tip]:hover::after, [data-tip]:focus-visible::after { content: attr(data-tip); animation: tip-in 0.12s ease-out; }
 [data-tip-below]::after { left: 50%; top: calc(100% + 8px); transform: translate(-50%, 0); }
 @keyframes tip-in {
@@ -279,7 +296,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .section-head .end { margin-left: auto; font-size: var(--t-text); }
 
 /* Buttons: one height, three kinds. */
-.btn { display: inline-flex; align-items: center; gap: 6px; height: var(--control); padding: 0 var(--s3); border: 0; border-radius: var(--r-round); background: var(--paper-3); font-size: var(--t-text); font-weight: 500; color: var(--ink); cursor: pointer; white-space: nowrap; }
+.btn { display: inline-flex; align-items: center; gap: 6px; height: var(--control); padding: 0 var(--s3); border: 0; border-radius: var(--r-round); background: var(--fill); font-size: var(--t-text); font-weight: 500; color: var(--ink); cursor: pointer; white-space: nowrap; }
 .btn:hover { background: var(--paper-4); text-decoration: none; }
 /* The larger control, where a whole screen is one question, as in the first-run setup: its fields and buttons sit in a
    `.lg` box, --control-lg tall. */
@@ -308,9 +325,9 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .type::before { content: ""; width: 8px; height: 8px; border-radius: 2px; background: var(--type-colour, var(--type-1)); }
 
 /* Surfaces and lists. */
-/* A card: one tone up from what it lies on, no line and no shadow, what's in it cut at its curve. Corners nest: a box
+/* A card: one tone up from what it lies on, with no line and no shadow, what's in it cut at its curve. Corners nest: a box
    inside another takes the next curve down, and one that is all its box holds isn't drawn at all. */
-.card, .table-wrap, .bento-tile { --paper: var(--tone-1); --paper-2: var(--tone-2); --paper-3: var(--tone-2); --paper-4: var(--tone-3); }
+.card, .table-wrap, .bento-tile { --paper: var(--tone-1); --paper-2: var(--tone-2); }
 .card, .table-wrap { min-width: 0; overflow: hidden; border-radius: var(--r-box); background: var(--paper); }
 .table-wrap { overflow-x: auto; }
 :is(.card, .bento-tile, .ui-dialog, .ui-popover, .board-col) > * { --r-box: var(--r-control); }
@@ -346,9 +363,9 @@ a.row:hover, button.row:hover { background: var(--paper-2); text-decoration: non
 .choice .grow { display: grid; gap: var(--s2); min-width: 0; }
 .choice-more { padding: 0 var(--s3) var(--s3) var(--s8); font-size: var(--t-text); }
 
-/* Who wrote something, as their initials in a circle; an agent's in the brand's wash. */
+/* Who wrote something, as their initials in a circle; an agent's in purple. */
 .avatar { display: grid; place-items: center; flex: none; width: 28px; height: 28px; border-radius: var(--r-round); background: var(--paper-2); color: var(--ink-2); font-size: var(--t-meta); font-weight: 600; }
-.avatar.agent { background: var(--brand-wash); color: var(--brand-ink); }
+.avatar.agent { background: var(--agent-wash); color: var(--agent); }
 
 /* Something working: a small ring turning, still when motion is reduced. */
 .spinner { flex: none; width: 14px; height: 14px; border: 2px solid var(--rule-2); border-top-color: var(--brand); border-radius: var(--r-round); animation: turn 0.9s linear infinite; }
@@ -422,7 +439,7 @@ a.row:hover, button.row:hover { background: var(--paper-2); text-decoration: non
 .table th.sortable { cursor: pointer; user-select: none; }
 .table th.sorted, .table th.sortable:hover { color: var(--ink); }
 .table tr.clickable { cursor: pointer; }
-.table tr.clickable:hover td { background: var(--paper-2); }
+.table tr.clickable:hover:not(.on, .picked, .in-sheet) td { background: var(--paper-2); }
 .table tr.clickable.on td { background: var(--brand-wash); }
 .table tr.clickable:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
 .table tr.picked td { background: var(--brand-wash); }
@@ -440,8 +457,8 @@ a.row:hover, button.row:hover { background: var(--paper-2); text-decoration: non
 .tag.decide { background: var(--decide-wash); color: var(--decide); }
 .tag.alert { background: var(--alert-wash); color: var(--alert); }
 .tag.brand { background: var(--brand-wash); color: var(--brand-ink); }
-.tag.ok { background: var(--paper-2); color: var(--ok); }
-.tag.agent { background: var(--paper-2); color: var(--agent); }
+.tag.ok { background: var(--ok-wash); color: var(--ok); }
+.tag.agent { background: var(--agent-wash); color: var(--agent); }
 
 .table.data th.pick, .table.data td.pick { width: 48px; padding-right: calc(var(--s4) - 1px); }
 .table .pick + :is(th, td) { padding-left: 0; }
@@ -630,7 +647,7 @@ button.row { width: 100%; border-width: 0; background: none; color: inherit; fon
 /* A picture or PDF shown in a dialog: as wide as the dialog, and never taller than the window. */
 .file-preview { display: block; width: 100%; height: 70vh; background: var(--paper-2); object-fit: contain; }
 /* A mark drawn in black or nearly so is turned light in the dark, keeping its hue. */
-:root[data-theme="dark"] .logo:is([src*="/pipedrive"], [src*="/zendesk"], [src*="/mysql"], [src*="/odoo"], [src*="/openai"], [src*="/anthropic"], [src*="/ollama"], [src*="/okta"], [src*="/json"], [src*="/postgres"]) { filter: invert(1) hue-rotate(180deg) brightness(1.3); }
+:root[data-theme="dark"] .logo:is([data-logo="pipedrive"], [data-logo="zendesk"], [data-logo="mysql"], [data-logo="odoo"], [data-logo="openai"], [data-logo="anthropic"], [data-logo="ollama"], [data-logo="okta"], [data-logo="json"], [data-logo="postgres"]) { filter: invert(1) hue-rotate(180deg) brightness(1.3); }
 .logo { display: block; height: 28px; width: auto; max-width: 96px; object-fit: contain; object-position: left center; }
 .bento-tile.wide .logo { height: 32px; }
 .bento-tile.big .logo { height: 56px; max-width: 160px; }
@@ -638,6 +655,7 @@ button.row { width: 100%; border-width: 0; background: none; color: inherit; fon
 .glyph.letter { width: 32px; height: 32px; color: var(--ink); font-size: var(--t-name); font-weight: 600; }
 .glyph.none { border: 1px dashed var(--rule-2); background: none; }
 .glyph.brand { background: var(--brand-wash); color: var(--brand-ink); }
+.glyph.agent { background: var(--agent-wash); color: var(--agent); }
 .glyph .icon { width: 16px; height: 16px; }
 .glyph.big { width: var(--s12); height: var(--s12); }
 .glyph.big .icon { width: var(--s6); height: var(--s6); }
@@ -728,6 +746,8 @@ main.scroll { display: flex; flex-direction: column; }
   .main .bento-tile.big { grid-row: span 1; }
   .main .bento-tile.big .logo { height: 32px; }
   .main .bento-tile.big .bento-name { font-size: var(--t-name); }
+  /* Two to a row, a tile is too narrow for most names on one line. */
+  .main .bento-tile .bento-name { white-space: normal; }
   .main .bento-tile.big .app-sub { display: block; font-size: var(--t-meta); white-space: nowrap; }
   .main .bento-tile.big .glyph { width: 28px; height: 28px; }
   .main .bento-tile.big .glyph .icon { width: 16px; height: 16px; }

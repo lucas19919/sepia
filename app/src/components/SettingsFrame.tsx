@@ -27,27 +27,28 @@ function SettingsNav({ at }: { at: SettingsTab }) {
   );
   return (
     <Column title={t("Settings")}>
-      {item("/settings", "me", t("Me"), <IconUser size={16} aria-hidden="true" />)}
       {item("/settings?tab=firm", "firm", t("Firm"), <IconBuilding size={16} aria-hidden="true" />)}
       {item("/settings?tab=channels", "channels", t("Channels"), <IconMessage size={16} aria-hidden="true" />)}
       {item("/settings?tab=spend", "spend", t("Spend"), <IconCoins size={16} aria-hidden="true" />)}
       {item("/settings?tab=access", "access", t("Access"), <IconShieldLock size={16} aria-hidden="true" />)}
       {item("/settings?tab=routing", "routing", t("Routing"), <IconRoute size={16} aria-hidden="true" />)}
+      {item("/settings?tab=me", "me", t("Me"), <IconUser size={16} aria-hidden="true" />)}
     </Column>
   );
 }
 
-/** Which tab the address opens. Me for everyone; the rest only for someone who may manage. `integrations` was
- * Channels' name before, and links to it still open Channels. */
-export function tabOf(raw: string | null, manager: boolean): SettingsTab {
-  if (!manager) return "me";
-  if (raw === "access" || raw === "routing" || raw === "spend" || raw === "firm") return raw;
+/** Which tab the address opens: Firm for someone who may manage, and Me for everyone else. A sheet with no tab beside it
+ * is one of Me's. `integrations` was Channels' name before, and links to it still open Channels. */
+export function tabOf(search: URLSearchParams, manager: boolean): SettingsTab {
+  const raw = search.get("tab");
+  if (!manager || raw === "me" || (!raw && search.get("sheet"))) return "me";
+  if (raw === "access" || raw === "routing" || raw === "spend") return raw;
   if (raw === "channels" || raw === "integrations") return "channels";
-  return "me";
+  return "firm";
 }
 
 export function SettingsFrame({ me, children }: { me: Me; children: ReactNode }) {
-  const tab = tabOf(useSearch().get("tab"), Boolean(me.may_manage));
+  const tab = tabOf(useSearch(), Boolean(me.may_manage));
   const folded = useColumnFolded();
   if (!me.may_manage) return children;
   return (

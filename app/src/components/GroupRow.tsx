@@ -19,7 +19,7 @@ function Mark({ me, group }: { me: Me; group: Group }) {
   if (group.type) return <TypeIcon me={me} type={group.type} size={32} />;
   const Glyph = KIND_ICON[group.kind] ?? IconCheckbox;
   return (
-    <span className="type-icon plain" aria-hidden="true">
+    <span className="type-icon tile" aria-hidden="true">
       <Glyph size={20} stroke={2} />
     </span>
   );
@@ -50,7 +50,7 @@ function Tag({ group }: { group: Group }) {
   if (group.kind === "approve" && group.from?.name) return <span className="tag decide">{t("Proposed by {name}", { name: group.from.kind === "agent" ? group.from.name : name })}</span>;
   const [worst] = group.rules;
   if (group.action && worst) {
-    return <span className={worst.severity === "high" ? "tag alert" : "tag"}>{label(worst.rule)}{group.rules.length > 1 && worst.count < group.count ? ` · ${formatNumber(worst.count)}` : null}</span>;
+    return <span className={worst.severity === "high" ? "tag alert" : worst.severity === "medium" ? "tag decide" : "tag"}>{label(worst.rule)}{group.rules.length > 1 && worst.count < group.count ? ` · ${formatNumber(worst.count)}` : null}</span>;
   }
   if (group.late) return <span className="tag alert">{t("Late")}</span>;
   return <span />;

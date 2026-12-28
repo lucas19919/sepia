@@ -4,6 +4,7 @@ import { useState, type ReactNode } from "react";
 import { IconArrowRight, IconCheck, IconCode, IconPlus } from "@tabler/icons-react";
 import { manager, Refused, type Me } from "../api";
 import { appHref, appIcon, appsChanged, connectKind, type StoreApp } from "../apps";
+import { Loading } from "../components/Loading";
 import { clearLoadCache, useLoad, useTry } from "../load";
 import { Link, navigate, useSearch } from "../router";
 import { label, typeLabel, andList } from "../format";
@@ -102,6 +103,7 @@ export function AppsPage({ me, onSignedOut, onMeChanged, tile }: { me: Me; onSig
     >
       {read.problem ? <p className="problem mb-4" role="alert">{read.problem}</p> : null}
       {found?.problem ? <p className="problem mb-4" role="alert">{found.problem}</p> : null}
+      {found || read.problem ? null : <Loading as="tiles" n={8} />}
       {which === "packs" ? (
         <div className="bento" aria-label={t("Packs")}>
           {!found ? null : packs.length ? (

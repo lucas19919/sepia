@@ -16,6 +16,7 @@ import {
   type Icon,
 } from "@tabler/icons-react";
 import { Link, navigate, useSearch } from "../router";
+import { tabOf } from "./SettingsFrame";
 import { Menu } from "../ui";
 import type { Me } from "../api";
 import { useLoad } from "../load";
@@ -26,6 +27,7 @@ import { t } from "../i18n";
 import { personInitials, rememberNames } from "../people";
 import { toggleCopilot, usePanel } from "../copilot";
 import { usePhone } from "../phone";
+import { glide } from "../slide";
 import { CopilotPanel } from "./Copilot";
 import { PhoneTabs, PhoneTop } from "./PhoneFrame";
 import { TopSearch, openSearch } from "./Search";
@@ -167,7 +169,7 @@ export function Shell({ path, me, onSignedOut, onSignOut, children }: { path: st
   const here = spaceOf(path);
   const [open, setOpen] = useState(loadOpen);
   const toggle = () => {
-    setOpen(!open);
+    glide(() => setOpen(!open));
     saveOpen(!open);
   };
   // The tabs start before anything is drawn, so the strip comes up with the open tab already in it.
@@ -204,10 +206,9 @@ export function Shell({ path, me, onSignedOut, onSignOut, children }: { path: st
     document.title = me.workspace ? `${me.workspace} · Sepia` : "Sepia";
   }, [me.workspace]);
 
-  // Settings with no tab, or on Me, is the person's own account; any other tab is the workspace's.
+  // Settings on Me is the person's own account; any other tab is the workspace's.
   const atSettings = path.startsWith("/settings");
-  const settingsTab = new URLSearchParams(window.location.search).get("tab");
-  const atAccount = atSettings && (!settingsTab || settingsTab === "me");
+  const atAccount = atSettings && tabOf(new URLSearchParams(window.location.search), Boolean(me.may_manage)) === "me";
   const openApp = path.startsWith("/apps/") ? decodeURIComponent(path.split("/")[2] ?? "") : undefined;
   const items: RailItem[] = [
     ...SPACES.filter((s) => shown.has(s.id)).map(({ id, label, href }) => ({ id, label, href, Glyph: ICONS[id], on: here === id, badge: id === "decisions" && waiting > 0, english: true })),
@@ -275,7 +276,7 @@ export function Shell({ path, me, onSignedOut, onSignOut, children }: { path: st
                   </button>
                 }
                 items={[
-                  { label: me.name ?? t("Your account"), icon: <IconUser size={16} />, hint: me.id, onSelect: () => navigate("/settings") },
+                  { label: me.name ?? t("Your account"), icon: <IconUser size={16} />, hint: me.id, onSelect: () => navigate("/settings?tab=me") },
                   { label: t("Guide"), icon: <IconBook size={16} />, onSelect: () => navigate("/guide") },
                   "divider",
                   { label: t("Sign out"), icon: <IconLogout size={16} />, onSelect: onSignOut },

@@ -579,7 +579,22 @@ pub fn load(store: &mut Client, db: &DuckDb, compiled: &Compiled, staged: &Stage
     let stats_text = stats.to_string();
     txn.execute("UPDATE sepia.syncs SET stats = $1::text::jsonb WHERE id = $2", &[&stats_text, &sync])?;
     txn.commit()?;
+    measure_new_tables(store)?;
     Ok(stats)
+}
+
+/// Lets the database measure the tables it never has, so the first screens after a first sync are planned for the rows
+/// that are there. From then on it keeps its measures up by itself.
+fn measure_new_tables(client: &mut Client) -> Result<()> {
+    let new = client.query(
+        "SELECT format('%I.%I', n.nspname, c.relname) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+         WHERE c.relkind = 'r' AND n.nspname IN ('sepia', 'objects') AND c.reltuples < 0 AND pg_relation_size(c.oid) > 0",
+        &[],
+    )?;
+    for row in new {
+        client.batch_execute(&format!("ANALYZE {}", row.get::<_, String>(0)))?;
+    }
+    Ok(())
 }
 
 /// Applies a published model to the store without reading any source: each type gets its table and each property its

@@ -11,20 +11,24 @@
 //!   source does.
 //!
 //! A visit is a run of opens close together, kept in `sepia.visits`. Opening Home with `visit` records it, and "since
-//! last time" counts from the end of the visit before. A first visit counts back a day.
+//! last time" counts from the end of the visit before. A first visit counts back a day. When nothing changed since, the
+//! reply has what did in the week before under `earlier`, read the same way, so Home has something to say.
 
 use crate::tools::{Tool, Who};
 use crate::engine::{Call, Engine, Refusal, untrusted, withheld};
 use sepia_ontology::check::Need;
 use sepia_schema::table;
 use serde_json::{Value, json};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// Opens closer together than this are one visit.
 const VISIT_GAP_MINUTES: i32 = 60;
 
 /// How far back a first visit looks.
 const FIRST_LOOK_HOURS: i32 = 24;
+
+/// How far back it looks for what changed earlier, when nothing did since the last visit.
+const EARLIER_DAYS: i32 = 7;
 
 /// How many of each kind of change one reply reads at most. Past it, the reply says there are more.
 const MOST_READ: i64 = 300;
@@ -107,6 +111,14 @@ impl Engine<'_> {
         if self.data_is_their_job(call)? {
             out["data"] = self.data_since(&since)?;
         }
+        if signals_total == 0 && decided_total == 0 {
+            let week: String = self.rows(&format!("SELECT (now() - interval '{EARLIER_DAYS} days')::text"), &[])?[0].get(0);
+            let (signals, signals_total, _) = self.signals_since(call, &week)?;
+            let (decided, decided_total, _) = self.decided_since(call, &week)?;
+            if signals_total + decided_total > 0 {
+                out["earlier"] = json!({ "signals": { "groups": signals }, "decided": { "groups": decided } });
+            }
+        }
         Ok(out)
     }
 
@@ -127,8 +139,10 @@ impl Engine<'_> {
         let compiled = self.compiled;
         let mut groups = Vec::new();
         let (mut total, mut more) = (0i64, false);
+        // Asked once which types have any, so the rest aren't each asked for nothing. Home is opened often.
+        let with = self.types_of("SELECT DISTINCT object_type FROM sepia.flags WHERE closed_at IS NULL AND opened_at > $1::text::timestamptz", since)?;
         for (ty, t) in &compiled.ontology.object_types {
-            if !self.can_read_type(call.actor, ty) {
+            if !with.contains(ty) || !self.can_read_type(call.actor, ty) {
                 continue;
             }
             // The same conditions as `flags`, so nothing is counted here that the list wouldn't show.
@@ -192,6 +206,11 @@ impl Engine<'_> {
             }
         }
         Ok((groups, total, more))
+    }
+
+    /// The types a question about what happened since names. It only decides what's asked next, and is never shown.
+    fn types_of(&mut self, question: &str, since: &String) -> Result<BTreeSet<String>, Refusal> {
+        Ok(self.rows(question, &[since])?.iter().map(|row| row.get(0)).collect())
     }
 
     /// The first few of these records with their titles, as the reader may read them.
@@ -305,8 +324,13 @@ impl Engine<'_> {
 
         // Work someone else closed, as `work` would show it.
         let compiled = self.compiled;
+        let with = self.types_of(
+            "SELECT DISTINCT split_part(w.object, '/', 1) FROM sepia.work_events e JOIN sepia.work_items w ON w.id = e.item_id
+             WHERE e.kind = 'state' AND e.text IN ('done', 'dropped') AND w.object IS NOT NULL AND e.at > $1::text::timestamptz",
+            since,
+        )?;
         for ty in compiled.ontology.object_types.keys() {
-            if !self.can_read_type(call.actor, ty) {
+            if !with.contains(ty) || !self.can_read_type(call.actor, ty) {
                 continue;
             }
             let seen = self.work_seen(call, ty)?;

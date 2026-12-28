@@ -2,7 +2,8 @@ import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type Reac
 import { me as whoAmI, signOut, SignedOut, type Me } from "./api";
 import { clearLoadCache, describe, useLoad } from "./load";
 import { navigate, onLinkHover, replace, usePath, useSearch } from "./router";
-import { announceSession, fetchAhead, onSessionChange, standingOf } from "./ahead";
+import { announceSession, fetchAhead, onSessionChange, readAhead, standingOf } from "./ahead";
+import { later, loadPages } from "./later";
 import { movedTo } from "./spaces";
 import { language, setLanguage, t, useLanguage } from "./i18n";
 import { openCopilot } from "./copilot";
@@ -29,28 +30,28 @@ import { SettingsFrame } from "./components/SettingsFrame";
 
 // The screens most people open rarely load only when they're opened, so the first load stays small: everything but
 // Home, Explore and Decisions comes in its own chunk, with its layout while it loads.
-const FlagList = lazy(() => import("./pages/Flags").then((m) => ({ default: m.FlagList })));
-const Inbox = lazy(() => import("./pages/Inbox").then((m) => ({ default: m.Inbox })));
-const DecidedPage = lazy(() => import("./pages/Decided").then((m) => ({ default: m.DecidedPage })));
-const DossierReport = lazy(() => import("./pages/Exports").then((m) => ({ default: m.DossierReport })));
-const Settings = lazy(() => import("./pages/Settings").then((m) => ({ default: m.Settings })));
-const Guide = lazy(() => import("./pages/Guide").then((m) => ({ default: m.Guide })));
-const AgentList = lazy(() => import("./pages/AgentList").then((m) => ({ default: m.AgentList })));
-const AgentPage = lazy(() => import("./pages/Agents").then((m) => ({ default: m.AgentPage })));
-const NewAgent = lazy(() => import("./pages/AgentList").then((m) => ({ default: m.NewAgent })));
-const SourcesPage = lazy(() => import("./pages/Connect").then((m) => ({ default: m.SourcesPage })));
-const UploadsPage = lazy(() => import("./pages/Uploads").then((m) => ({ default: m.UploadsPage })));
-const QuarantinePage = lazy(() => import("./pages/Manager").then((m) => ({ default: m.QuarantinePage })));
-const ChangePage = lazy(() => import("./pages/Change").then((m) => ({ default: m.ChangePage })));
-const OntologyPage = lazy(() => import("./pages/Build").then((m) => ({ default: m.OntologyPage })));
-const TypePage = lazy(() => import("./pages/Model").then((m) => ({ default: m.TypePage })));
-const ExternalToolsPage = lazy(() => import("./pages/ExternalTools").then((m) => ({ default: m.ExternalToolsPage })));
-const SystemsPage = lazy(() => import("./pages/Systems").then((m) => ({ default: m.SystemsPage })));
-const MailServerPage = lazy(() => import("./pages/MailServer").then((m) => ({ default: m.MailServerPage })));
-const SealPage = lazy(() => import("./pages/Seal").then((m) => ({ default: m.SealPage })));
-const AgentModels = lazy(() => import("./pages/AgentModels").then((m) => ({ default: m.AgentModels })));
-const AppsPage = lazy(() => import("./pages/Apps").then((m) => ({ default: m.AppsPage })));
-const AppPlace = lazy(() => import("./pages/AppPlace").then((m) => ({ default: m.AppPlace })));
+const FlagList = later(() => import("./pages/Flags").then((m) => m.FlagList));
+const Inbox = later(() => import("./pages/Inbox").then((m) => m.Inbox));
+const DecidedPage = later(() => import("./pages/Decided").then((m) => m.DecidedPage));
+const DossierReport = later(() => import("./pages/Exports").then((m) => m.DossierReport));
+const Settings = later(() => import("./pages/Settings").then((m) => m.Settings));
+const Guide = later(() => import("./pages/Guide").then((m) => m.Guide));
+const AgentList = later(() => import("./pages/AgentList").then((m) => m.AgentList));
+const AgentPage = later(() => import("./pages/Agents").then((m) => m.AgentPage));
+const NewAgent = later(() => import("./pages/AgentList").then((m) => m.NewAgent));
+const SourcesPage = later(() => import("./pages/Connect").then((m) => m.SourcesPage));
+const UploadsPage = later(() => import("./pages/Uploads").then((m) => m.UploadsPage));
+const QuarantinePage = later(() => import("./pages/Manager").then((m) => m.QuarantinePage));
+const ChangePage = later(() => import("./pages/Change").then((m) => m.ChangePage));
+const OntologyPage = later(() => import("./pages/Build").then((m) => m.OntologyPage));
+const TypePage = later(() => import("./pages/Model").then((m) => m.TypePage));
+const ExternalToolsPage = later(() => import("./pages/ExternalTools").then((m) => m.ExternalToolsPage));
+const SystemsPage = later(() => import("./pages/Systems").then((m) => m.SystemsPage));
+const MailServerPage = later(() => import("./pages/MailServer").then((m) => m.MailServerPage));
+const SealPage = later(() => import("./pages/Seal").then((m) => m.SealPage));
+const AgentModels = later(() => import("./pages/AgentModels").then((m) => m.AgentModels));
+const AppsPage = later(() => import("./pages/Apps").then((m) => m.AppsPage));
+const AppPlace = later(() => import("./pages/AppPlace").then((m) => m.AppPlace));
 const Setup = lazy(() => import("./pages/Setup").then((m) => ({ default: m.Setup })));
 const SignedIn = lazy(() => import("./pages/SignedIn").then((m) => ({ default: m.SignedIn })));
 
@@ -310,6 +311,19 @@ export function App() {
     const me = current;
     return onLinkHover((href) => fetchAhead(href, me));
   }, [current]);
+  // Once the first screen shows what it holds, every page's code and what's likely opened next are fetched, so going
+  // there shows it at once.
+  useEffect(() => {
+    if (currentId === undefined) return;
+    const timer = window.setInterval(() => {
+      if (document.hidden || !document.querySelector(".main .page") || document.querySelector(".main [data-loading]")) return;
+      window.clearInterval(timer);
+      const me = known.current?.me;
+      void loadPages();
+      if (me) void readAhead(me);
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [currentId]);
   // One stream of live updates for whoever is signed in, started again as someone else and closed on sign-out.
   // An app or a model that went live elsewhere has the apps and who's signed in read again, so its types show.
   useEffect(() => {

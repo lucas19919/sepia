@@ -44,7 +44,7 @@ pub struct Login {
 pub struct System {
     pub id: &'static str,
     pub name: &'static str,
-    /// Its logo, `/logos/<logo>.svg`, or else a glyph: `file`, `shield`, `cloud`, `server`, `mail` or `webhook`.
+    /// Its logo, `app/src/logos/<logo>.svg`, or else a glyph: `file`, `shield`, `cloud`, `server`, `mail` or `webhook`.
     pub logo: Option<&'static str>,
     pub glyph: Option<&'static str>,
     pub kind: &'static str,

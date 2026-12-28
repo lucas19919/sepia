@@ -7,9 +7,9 @@ import { createContext, useContext, useLayoutEffect, useRef, useState, type HTML
 import { createPortal } from "react-dom";
 import { IconArrowsDiagonal, IconArrowsDiagonalMinimize2 } from "@tabler/icons-react";
 import { Button } from "../ui";
+import { Beside } from "../ui/Beside";
 import { t } from "../i18n";
 import { usePhone } from "../phone";
-import { Beside } from "./ColumnFold";
 
 /** Sheets share one width, and the copilot has its own. */
 type DockKind = "sheet" | "ask";

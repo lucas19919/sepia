@@ -1,15 +1,18 @@
 // A link pointed at, or reached with Tab, starts the reads of the screen it opens, so moving feels instant. They're the
 // requests that screen makes, at the person's clearance, and all are forgotten when who's signed in changes.
 
-import type { Me } from "./api";
-import { prefetch } from "./load";
+import { settings, setups, type Me } from "./api";
+import { prefetch, recall } from "./load";
+import { SPACES } from "./spaces";
 import { readState, stateQuery } from "./listquery";
-import { homeBoard, homeMentions, homePinned } from "./pages/Home";
+import { homeBoard, homeLately, homeMentions, homePinned } from "./pages/Home";
+import { sourcesRead } from "./components/DataNow";
 import { homeValue } from "./components/Holdout";
-import { groupRead, waitingRead } from "./decisions";
+import { groupRead, waitingRead, type OneGroup, type Waiting } from "./decisions";
 import { exploreLately, exploreLists } from "./pages/Explorer";
 import { exploreCounts } from "./components/ExploreFrame";
 import { dossierRead } from "./pages/Dossier";
+import { groupRows } from "./pages/DecisionGroup";
 import { listPage, PAGE } from "./pages/RecordList";
 
 /** What decides what the person may read, as one string: who they are, their kind, level, compartments and role. */
@@ -60,6 +63,25 @@ function chunkOf(parts: string[]): (() => Promise<unknown>) | undefined {
   }
 }
 
+/** How many of the lists that wait are read ahead. */
+const LISTS_AHEAD = 3;
+
+/** Reads what's likely opened next: the other spaces, then the first lists that wait for the person. The lists come one
+ * after another, so they never hold up what someone asks for meanwhile. */
+export async function readAhead(me: Me) {
+  for (const { id, href } of SPACES) if (!me.spaces || me.spaces.includes(id)) fetchAhead(href, me);
+  if (me.kind !== "person") return;
+  await prefetch(waitingRead);
+  const waiting = recall(waitingRead.key)?.data as Waiting | undefined;
+  for (const { key } of waiting?.groups?.slice(0, LISTS_AHEAD) ?? []) {
+    const read = groupRead(key);
+    await prefetch(read);
+    const kept = recall(read.key)?.data as OneGroup | undefined;
+    const rows = kept && groupRows(me, kept);
+    if (rows) await prefetch(rows);
+  }
+}
+
 /** Starts what the screen at `href` reads first, as `me`, and loads its code. Anything else is left alone. */
 export function fetchAhead(href: string, me: Me) {
   let url: URL;
@@ -78,7 +100,7 @@ export function fetchAhead(href: string, me: Me) {
   const types = me.catalog.types;
   switch (parts[0]) {
     case undefined:
-      if (person) prefetch(waitingRead, homeBoard, homeMentions, homePinned, homeValue);
+      if (person) prefetch(waitingRead, homeBoard, homeMentions, homePinned, homeValue, homeLately);
       return;
     case "decisions":
       prefetch(waitingRead);
@@ -104,6 +126,12 @@ export function fetchAhead(href: string, me: Me) {
       prefetch(() => listPage(stateQuery(me, type, state), { fields: columns, limit: PAGE, offset: 0 }));
       return;
     }
+    case "settings":
+      if (me.may_manage) prefetch(settings.read, setups.read);
+      return;
+    case "build":
+      if (!parts[1] || parts[1] === "data") prefetch(sourcesRead);
+      return;
     default:
       return;
   }

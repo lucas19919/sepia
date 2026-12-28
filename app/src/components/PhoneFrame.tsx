@@ -159,7 +159,7 @@ export function PhoneTabs({ me, items, atSettings, onSignOut }: { me: Me; items:
         </div>
       </BottomSheet>
       <PhoneDrawer id="account" label={t("Your account")}>
-        <Link href="/settings" className="subnav-item">
+        <Link href="/settings?tab=me" className="subnav-item">
           <IconUser size={20} aria-hidden="true" />
           <span className="subnav-label">{me.name ?? t("Your account")}</span>
         </Link>

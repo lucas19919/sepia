@@ -489,6 +489,7 @@ wouldn't show:
 | `signals` | Signals opened since and still open, grouped by type, rule and severity, the most severe first | `flags` would show them: a record they may read, a rule whose reads they may see |
 | `decided` | Proposals approved or declined by someone else, actions someone else ran that needed no approval, and work someone else handled or set aside, grouped by who did what to which type, newest first | `proposal` would show the run, or `work` the item. A note or title is shown only to readers cleared as high as its writer |
 | `data` | When the last sync ran, the sources that failed since, and the rows waiting in quarantine, with how many are new | They may manage and their rail shows Build. It never has a source's message or a failed row's values |
+| `earlier` | The signals and decisions of the last seven days, only when there are none since the last visit | The same as `signals` and `decided` |
 
 Each group has its `count`, the `ids` of up to 100 of its records to open as a set, and the first three `records`
 with their titles. A group of one also says which `run` or `work` it was, and what its maker wrote, as `said`.
@@ -1243,8 +1244,9 @@ cleared for its writer. Any other chart, one with a typed filter, expression or 
 Sepia doesn't know, or a name the viewer can't read, isn't run for someone cleared for less than its writer: a board
 shows it as withheld, and `export_chart` refuses it. Pinning keeps only a chart's tool and its arguments. A `titles` tool, also only for screens, names records the person can read, so a link reads by its title. Explore's
 screens have their own: `spread` says how a set's values spread, property by property, counting only what the person
-may read and a value in a record they can't read as withheld; `lately` gives the records they opened (from their own
-`open` calls), the sets they carried in and the analyses they opened, each read again now; `seen` keeps a set's question
+may read and a value in a record they can't read as withheld; `lately` gives the records they opened in the last 30 days
+(from what their own screens asked as they opened), the sets they carried in and the analyses they opened, each read again now, or with `records_only`, as Home asks, the
+records alone; `seen` keeps a set's question
 for that. The ones for numbers are `analysis` and `measures` (`src/tools/analysis.rs`). `analysis` works out one of the model's
 measures the way `metric` does, over a `period` and an `against` period, broken down `by` a path, pivoted `across` a
 second one (the measure for each pair, with each row's and column's total, in the period), and `over_time` by month or

@@ -1,6 +1,7 @@
 // Every setup Settings offers, channels, AI providers, sign-in and the audit feed, as specs: what each asks and where it lives.
 
 import { IconInbox, IconKey, IconMail, IconPlugConnected, IconServer, IconShieldCheck } from "@tabler/icons-react";
+import { Logo } from "./Logo";
 import { k, t } from "../i18n";
 
 export type Given = "env" | "sealed" | null;
@@ -253,7 +254,7 @@ export const shortOf = (spec: Spec) => t(spec.short);
 
 export function Mark({ spec, logo }: { spec?: Spec; logo?: string }) {
   const src = logo ?? spec?.logo;
-  if (src) return <img className="logo" src={`/logos/${src}.svg`} alt="" />;
+  if (src) return <Logo name={src} />;
   // One without a logo here is its first letter.
   if (spec && !spec.glyph) return <span className="glyph letter" aria-hidden="true">{nameOf(spec).slice(0, 1)}</span>;
   const Glyph = GLYPHS[spec?.glyph ?? "key"];

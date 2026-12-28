@@ -6,8 +6,9 @@ import * as RadixDialog from "@radix-ui/react-dialog";
 import * as RadixMenu from "@radix-ui/react-dropdown-menu";
 import * as RadixPopover from "@radix-ui/react-popover";
 import { IconX } from "@tabler/icons-react";
-import { useLayoutEffect, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { usePhone } from "../phone";
+import { Beside } from "./Beside";
 
 export type MenuItem = { label: ReactNode; icon?: ReactNode; onSelect: () => void; danger?: boolean; disabled?: boolean; hint?: ReactNode } | "divider";
 
@@ -80,12 +81,12 @@ export function Dialog({ open, onOpenChange, mark, title, description, children,
   dataSheet?: string;
   className?: string;
 }) {
-  useLayoutEffect(() => (open ? dialogOpens(wide ? "wide" : "narrow") : undefined), [open, wide]);
   return (
     <RadixDialog.Root open={open} onOpenChange={onOpenChange}>
       <RadixDialog.Portal>
         <RadixDialog.Overlay className="ui-overlay" />
         <RadixDialog.Content className={`ui-dialog${wide ? " wide" : ""}${className ? ` ${className}` : ""}`} data-sheet={dataSheet} onOpenAutoFocus={settle} {...(description ? {} : { "aria-describedby": undefined })}>
+          <Beside opens={() => dialogOpens(wide ? "wide" : "narrow")} />
           <div className="sheet-head">
             {mark}
             <div className="grow min-w-0">

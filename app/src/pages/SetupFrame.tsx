@@ -6,6 +6,7 @@
 import { createContext, useContext, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { IconAlertTriangle, IconCheck, IconChevronDown, IconWorld } from "@tabler/icons-react";
+import { Logo } from "../components/Logo";
 import type { SetupStep } from "../api";
 import type { Item as SheetItem } from "../components/SheetDrop";
 import { k, LANGUAGES, setLanguage, t, useLanguage } from "../i18n";
@@ -183,7 +184,7 @@ export function Tile({ on, name, line, logo, icon, disabled, title, onClick, dat
 }) {
   return (
     <button type="button" className={`wizard-tile${on ? " on" : ""}`} aria-pressed={on} disabled={disabled} title={title} onClick={onClick} data-tile={data} style={{ "--i": Math.min(index, 24) } as CSSProperties}>
-      {logo ? <img className="logo" src={`/logos/${logo}.svg`} alt="" /> : <span className="glyph">{icon}</span>}
+      {logo ? <Logo name={logo} /> : <span className="glyph">{icon}</span>}
       <b>{name}</b>
       {line ? <span className="meta">{line}</span> : null}
       <span className="wizard-tick" aria-hidden="true"><IconCheck size={12} /></span>

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { wayBetween } from "./slide";
+import { turnsPage, wayBetween } from "./slide";
 
 // The router reads the address as it loads, which only a browser has.
 vi.mock("./router", () => ({ onMove: () => undefined }));
@@ -26,5 +26,17 @@ describe("the way a phone's page moves", () => {
   it("puts what has no tab past the last one, under More", () => {
     expect(wayBetween("/build", "/settings", TABS)).toBe(1);
     expect(wayBetween("/settings", "/", TABS)).toBe(-1);
+  });
+});
+
+describe("whether a wide window's page turns", () => {
+  it("does for another page, or another view of one", () => {
+    expect(turnsPage("/", "/explore")).toBe(true);
+    expect(turnsPage("/build/agents", "/build/agents?view=models")).toBe(true);
+  });
+
+  it("doesn't when the same page is filtered, or something opens beside it", () => {
+    expect(turnsPage("/explore/Part", "/explore/Part?where=a")).toBe(false);
+    expect(turnsPage("/explore/Part", "/explore/Part?open=Part%2Ferp%3A1")).toBe(false);
   });
 });
