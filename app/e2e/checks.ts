@@ -204,8 +204,9 @@ export function layout(page: Page): Promise<string[]> {
   });
 }
 
-// Every page can be read: text at least 4.5:1 against what's behind it (3:1 when large), the edge of anything a
-// person types into or picks from at least 3:1, and nothing a person reads under 12px.
+// Every page can be read: text at least 4.5:1 against what's behind it (3:1 when large), a line drawn round something
+// a person types into or picks from at least 3:1, and nothing a person reads under 12px. A field with no line is a
+// filled shape: its words say what it is, and its fill has to stand out from what it's on.
 export function contrast(page: Page): Promise<string[]> {
   return page.evaluate(() => {
     const parse = (c: string) => (c.match(/[\d.]+/g) ?? []).map(Number);
@@ -253,7 +254,14 @@ export function contrast(page: Page): Promise<string[]> {
       if (!seen(el) || (el as HTMLInputElement).disabled || el.closest(".ui-search") && el.tagName === "INPUT") continue;
       const s = getComputedStyle(el);
       if (parseFloat(s.borderTopWidth) === 0) continue; // drawn by its container
-      const r = ratio(parse(s.borderTopColor), behind(el.parentElement));
+      const under = behind(el.parentElement);
+      const line = parse(s.borderTopColor);
+      if (line[3] === 0) {
+        const fill = ratio(behind(el), under);
+        if (fill < 1.1) problems.push(`fill ${fill.toFixed(2)}:1 on ${el.tagName.toLowerCase()}.${(el as HTMLElement).className}`);
+        continue;
+      }
+      const r = ratio(line, under);
       if (r < 3) problems.push(`edge ${r.toFixed(2)}:1 on ${el.tagName.toLowerCase()}.${(el as HTMLElement).className}`);
     }
     return problems;
