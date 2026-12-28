@@ -137,13 +137,19 @@ fn guard_setup_never_shows_on_an_install_that_already_has_types() {
     let (_, refused) = w.post("/tools/query", &admin, json!({ "type": "Invoice" }));
     assert_eq!(refused["error"], "model_mismatch", "{refused}");
     assert!(refused["message"].as_str().unwrap().starts_with("Nothing has been loaded"), "{refused}");
+    // Where the first sync is started from answers already, for whoever looks after the data and nobody else.
+    let (status, sources) = w.post("/tools/sources", &admin, json!({}));
+    assert_eq!((status, sources["sources"].clone()), (200, json!([])), "{sources}");
+    let ida = w.person("ida", "internal", &[]);
+    assert_eq!(w.post("/tools/sources", &ida, json!({})).1["error"], "not_a_data_manager");
+    assert_eq!(w.get("/api/me", &ida).1["catalog"], json!({ "types": [] }));
     assert_eq!(w.get("/api/setup", &admin).0, 404);
     for what in ["workspace", "skip", "apps", "invite", "dismiss"] {
         let (status, refused) = w.post("/api/setup", &admin, json!({ "do": what, "people": [{ "email": "ida@firm.example", "level": "admin" }] }));
         assert_eq!((status, refused["error"].as_str()), (404, Some("no_setup")), "{what}: {refused}");
     }
     // Nothing was made or changed by those.
-    assert_eq!(w.client().query_one("SELECT count(*) FROM sepia.actors", &[]).unwrap().get::<_, i64>(0), 1);
+    assert_eq!(w.client().query_one("SELECT count(*) FROM sepia.actors", &[]).unwrap().get::<_, i64>(0), 2);
     assert_eq!(w.client().query_one("SELECT count(*) FROM sepia.invites", &[]).unwrap().get::<_, i64>(0), 0);
     assert!(w.audit().contains("setup.read {} refused"), "a refused look is on the record");
 }

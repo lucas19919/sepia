@@ -728,6 +728,11 @@ impl<'a> Engine<'a> {
         // A model that isn't the one the store was loaded with could have stale levels, so nothing runs.
         if self.model_moved()? {
             if self.never_loaded() {
+                // The sources are Sepia's own records of what's connected, and where the first sync is started from.
+                if tool == "sources" {
+                    call.hidden = self.compiled.ontology.object_types.keys().cloned().collect();
+                    return self.run_tool(call, tool, args);
+                }
                 return Err(Refusal::new(
                     "model_mismatch",
                     "Nothing has been loaded into the store yet, so there's nothing to read.",
