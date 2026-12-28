@@ -41,9 +41,9 @@ p:last-child { margin-bottom: 0; }
 /* A link's words on a button, with an icon before them. */
 .link-button { margin-left: auto; border: 0; background: none; color: var(--brand-ink); font-size: var(--t-meta); padding: 0; display: inline-flex; align-items: center; gap: var(--s1); }
 .link-button > svg:first-child { vertical-align: -2px; margin-right: var(--s1); }
-.action-form { padding: var(--s3); background: var(--paper-2); border-top: 1px solid var(--rule); }
-.ui-dialog .action-form { padding: 0; border: 0; background: none; }
-.action-form.bulk { border: 1px solid var(--rule); border-radius: var(--r-control); }
+.action-form { padding: var(--s3); border-top: 1px solid var(--rule); }
+.ui-dialog .action-form { padding: 0; border: 0; }
+.action-form.bulk { padding: var(--s3) var(--card-pad) var(--card-pad); border: 0; }
 
 /* What's picked in a list, on the rail's colour, with what can be done to it. */
 .selection-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3); margin-top: var(--s3); padding: var(--nest) var(--nest) var(--nest) var(--card-pad); border-radius: var(--r-surface); background: var(--tip); color: var(--on-brand); font-size: var(--t-text); }
@@ -104,7 +104,7 @@ p:last-child { margin-bottom: 0; }
 .filter { font-size: var(--t-meta); background: var(--paper); border: 1px solid var(--rule); border-radius: var(--r-inset); padding: 0 var(--s1); margin-left: var(--s2); }
 .note-line { font-size: var(--t-meta); display: flex; align-items: center; gap: var(--s1); margin: var(--s2) 0 0; }
 .suggestion { margin-top: var(--s3); padding: var(--s3); }
-.suggestion .action-form { margin: var(--s3) calc(-1 * var(--s3)) calc(-1 * var(--s3)); border-radius: 0 0 var(--r-control) var(--r-control); }
+.suggestion .action-form { margin: var(--s3) calc(-1 * var(--s3)) calc(-1 * var(--s3)); }
 
 .pin-form { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: var(--s2); align-items: flex-end; margin: var(--s2) 0 var(--s1) var(--s6); padding: var(--s3); }
 .pin-form .pin-title { flex: 1; min-width: 180px; }
