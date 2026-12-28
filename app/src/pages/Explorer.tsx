@@ -3,12 +3,12 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 import { IconChevronDown, IconChevronRight, IconList, IconPin } from "@tabler/icons-react";
-import { saved, tool, type KeptList, type Me, type SharedDossier, type TypeInfo } from "../api";
+import { tool, type KeptList, type Me, type SharedDossier, type TypeInfo } from "../api";
 import { useLoad } from "../load";
 import { Link, replace, useSearch } from "../router";
 import { ago, formatNumber, label, plural, typeLabel, typePlural, typeOf } from "../format";
 import { t } from "../i18n";
-import { listHref, setHref, type SetDef, type SetFrom } from "../listquery";
+import { setHref } from "../listquery";
 import { Moves } from "../components/Moves";
 import { RecordTitle, SheetLink, Withheld } from "../components/Value";
 import { fromWords, setWords } from "../components/SetPath";
@@ -18,6 +18,8 @@ import { DocumentReader, type DocToRead } from "../components/Documents";
 import { RETIRED_TYPES } from "../spaces";
 import { PageHead, SearchField } from "../ui";
 import { plainText } from "../values";
+import { Item, listPath } from "../components/Lately";
+import { type Lately, exploreLately, exploreLists } from "../reads";
 
 type Found = { object: string; title: unknown };
 
@@ -36,59 +38,6 @@ function groups(results: Found[]): [string, Found[]][] {
 
 /** The first sentence of what a type means, which its row shows. */
 const firstSentence = (meaning: string) => meaning.trim().split(/(?<=[.!?])\s/)[0] ?? "";
-
-export type Lately = {
-  records: { object: string; title: unknown; at: string }[];
-  sets: { set: SetDef; from?: (SetFrom & { title?: unknown }) | null; at: string; total: number }[];
-};
-
-/** A kept list opens by its id alone. Its question is read from Sepia, as the reader may read it, never carried in the
- * address, so a list shared with someone is the owner's question and nothing else. */
-export const listPath = (l: KeptList) => listHref(l.type ?? "", { list: l.id });
-
-/** One of the reader's lists, or one shared with them, as Home lists those pinned to it: what it is, and how many
- * records it holds for them now. */
-export function ListRow({ list }: { list: KeptList }) {
-  if (list.withheld) {
-    return (
-      <div className="row">
-        <div className="grow">
-          <div className="row-title"><Withheld /></div>
-          <div className="row-sub">{t("Shared by {name}", { name: list.owner })}</div>
-        </div>
-      </div>
-    );
-  }
-  const sub = list.mine
-    ? (list.pinned ? t("Pinned to Home") : null)
-    : list.pinned ? t("Shared by {name} · Pinned to Home", { name: list.owner }) : t("Shared by {name}", { name: list.owner });
-  return (
-    <Link className="row" href={listPath(list)}>
-      <div className="grow">
-        <div className="row-title" data-said>{list.title}</div>
-        {sub ? <div className="row-sub">{sub}</div> : null}
-      </div>
-      <div className="amount">
-        <b className="num">{list.total !== undefined ? formatNumber(list.total) : list.problem ? "–" : ""}</b>
-        {list.problem ? <div className="meta">{t("Error")}</div> : null}
-      </div>
-    </Link>
-  );
-}
-
-/** One line of the card beside the types: an icon, what it is with a quieter line under it, and a count. */
-export function Item({ icon, title, sub, count, said = true }: { icon: ReactNode; title: ReactNode; sub?: ReactNode; count?: ReactNode; said?: boolean }) {
-  return (
-    <>
-      <span className="explore-item-icon">{icon}</span>
-      <span className="explore-item-what">
-        <b data-said={said ? true : undefined}>{title}</b>
-        {sub ? <span>{sub}</span> : null}
-      </span>
-      <span className="small soft num">{count}</span>
-    </>
-  );
-}
 
 function ListItem({ list }: { list: KeptList }) {
   const icon = list.pinned ? <IconPin size={16} aria-hidden="true" /> : <IconList size={16} aria-hidden="true" />;
@@ -140,10 +89,6 @@ function Part({ name, count, children }: { name: string; count?: number; childre
     </section>
   );
 }
-
-// What Explore's front reads, shared with `ahead.ts`: the person's lists and what they opened lately.
-export const exploreLists = () => saved.lists({ counts: true });
-export const exploreLately = (): Promise<Lately> => tool("lately", {});
 
 /** Sepia's own types, folded away until opened. Whether they're open is kept in this browser. */
 const SYSTEM_OPEN = "sepia.explore.system";

@@ -64,7 +64,7 @@ function onlyAdds(c: Change): { types: Part[]; parts: Part[] } | null {
 function ChangeCard({ me, waiting: w, onSignedOut, onDone }: { me: Me; waiting: Waiting; onSignedOut: () => void; onDone: () => void }) {
   // Only a drafted change can be small enough to approve here, so only one is read in full.
   const ready = w.state === "drafted" && !w.working && w.parts > 0;
-  const full = useTool<Change>("change", { name: w.name }, ready ? `change:${w.name}:${w.changed_at}` : "skip", onSignedOut);
+  const full = useTool<Change>("change", { name: w.name }, ready ? `${w.name}:${w.changed_at}` : undefined, onSignedOut);
   const adds = full.data ? onlyAdds(full.data) : null;
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string>();

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { turnsPage, wayBetween } from "./slide";
+import { turnsPage } from "./places";
+import { wayBetween } from "./slide";
 
 // The router reads the address as it loads, which only a browser has.
 vi.mock("./router", () => ({ onMove: () => undefined }));

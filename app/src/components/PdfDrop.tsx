@@ -4,15 +4,15 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { IconChevronRight, IconFileText, IconFileUnknown, IconX } from "@tabler/icons-react";
 import { manager, tool, type Me } from "../api";
-import { describe, useLoad, useTry } from "../load";
+import { describe, useEvery, useLoad, useTry } from "../load";
 import { Link } from "../router";
 import { levelName, plural } from "../format";
 import { t } from "../i18n";
 import { Button, Dialog } from "../ui";
 import { NewTypeFields, fieldsOf, publishAndWait, type Draft } from "./SheetDrop";
-import { pathFor } from "./SetupSpecs";
 import { asBase64 } from "../files";
 import { Loading } from "./Loading";
+import { pathFor } from "../spaces";
 
 /** What the PDF chooser takes. */
 export const PDFS = ".pdf,application/pdf";
@@ -127,11 +127,7 @@ export function usePdfs(on: string | undefined, enabled: boolean) {
   // One still being read, as after a reload of the page, is asked about again until it's done. Those sent from here
   // say so themselves.
   const reading = (read.data?.files ?? []).some((f) => f.state === "reading") && sending.every((s) => s.problem);
-  useEffect(() => {
-    if (!reading) return;
-    const every = window.setInterval(reload, 3000);
-    return () => window.clearInterval(every);
-  }, [reading, reload]);
+  useEvery(3000, reading, read.refresh);
 
   return { files: read.data?.files ?? [], mayDraft: read.data?.may_draft ?? false, sending, add, reload, forget: (key: string) => setSending((now) => now.filter((s) => s.key !== key)) };
 }

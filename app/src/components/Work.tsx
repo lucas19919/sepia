@@ -7,10 +7,9 @@ import { IconAlertTriangle, IconClock, IconRobot, IconUser, IconUsers } from "@t
 import { tool } from "../api";
 import { describe, useLoad, useTry } from "../load";
 import { Link } from "../router";
-import { ago, formatNumber, label, lower, recordPath, typeLabel } from "../format";
+import { ago, formatNumber, label, lower, recordPath, typeLabel, measureText } from "../format";
 import { k, t } from "../i18n";
 import { setHref } from "../listquery";
-import { valueText } from "./AnalysisCharts";
 import { Button, Dialog, Field, Segmented, TextArea, TextInput, useToast, type MenuItem } from "../ui";
 import { Decision, Unread } from "./Decision";
 import { Value, Withheld } from "./Value";
@@ -49,8 +48,8 @@ type WorkGroup = { measure: string; by?: string | null; key: unknown; value: unk
 /** A threshold's number in words: "Days to get paid 80 days, above 55". */
 export function groupFigure(group: WorkGroup): string {
   const unit = group.unit ? ` ${group.unit}` : "";
-  const line = group.above != null ? t("above {n}", { n: valueText(group.above) }) : t("below {n}", { n: valueText(group.below) });
-  return `${label(group.measure)} ${valueText(group.value)}${unit}, ${line}`;
+  const line = group.above != null ? t("above {n}", { n: measureText(group.above) }) : t("below {n}", { n: measureText(group.below) });
+  return `${label(group.measure)} ${measureText(group.value)}${unit}, ${line}`;
 }
 
 /** Where an item's record opens: its page, or for a threshold's signal, its records as a list in Explore. */

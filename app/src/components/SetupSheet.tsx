@@ -3,15 +3,17 @@
 import { Fragment, useEffect, useState, type ReactNode } from "react";
 import { IconCheck, IconExternalLink, IconHelp } from "@tabler/icons-react";
 import { SignedOut, setups } from "../api";
-import { levelName } from "../format";
+import { levelName, shortModel } from "../format";
 import { describe, useLoad } from "../load";
 import { navigate } from "../router";
 import { Button, Checkbox, Field, Segmented, Select, TextInput, useToast } from "../ui";
 import { HeldReplies, localHour, mail, type MailRead } from "./MailSettings";
 import { t, fill } from "../i18n";
 import { SideSheet } from "./SideSheet";
-import { type Given, type SetupsRead, type Where, type Step, type Choice, type Spec, nameOf, shortOf, shortModel, Mark, callbackOf, pathFor } from "./SetupSpecs";
+import { type Given, type SetupsRead, type Step, type Choice, type Spec, nameOf, shortOf, Mark, callbackOf } from "./SetupSpecs";
 import { CopyField } from "./Copy";
+import type { Where } from "../spaces";
+import { pathFor } from "../spaces";
 
 type Ceiling = { level: string; compartments: string[] };
 

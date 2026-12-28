@@ -1,10 +1,10 @@
 // The Backups app's own view. The recovery key is made here, in the browser: its private half is downloaded once and never
 // sent, so what's on this server alone can't read a backup.
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { IconCheck, IconCircleDot, IconDownload, IconHistory, IconLock, IconPlus, IconRefresh, IconServer, IconX } from "@tabler/icons-react";
 import { backupsApi, SignedOut, type CheckStep } from "../api";
-import { describe, useLoad, useTry } from "../load";
+import { describe, useEvery, useLoad, useTry } from "../load";
 import { Link } from "../router";
 import { formatStamp, formatBytes } from "../format";
 import { t } from "../i18n";
@@ -56,11 +56,7 @@ export function BackupsView({ onSignedOut }: { onSignedOut: () => void }) {
   const toast = useToast();
   const data = read.data;
   // While a backup or a check runs, it's read again every few seconds until it's done.
-  useEffect(() => {
-    if (!data?.running) return;
-    const every = window.setInterval(read.reload, 4000);
-    return () => window.clearInterval(every);
-  }, [data?.running, read.reload]);
+  useEvery(4000, Boolean(data?.running), read.refresh);
 
   if (read.problem && !read.data) {
     return (

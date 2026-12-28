@@ -6,11 +6,13 @@ import { IconDownload, IconLock } from "@tabler/icons-react";
 import { navigate, useSearch } from "../router";
 import { Field, TextInput } from "../ui";
 import { t } from "../i18n";
-import { type SetupsRead, type Where, type Spec, SPECS, CHAT_TILES, SIGN_IN_TILES, isSetup, nameOf, Mark, pathFor } from "./SetupSpecs";
+import { type SetupsRead, type Spec, SPECS, CHAT_TILES, SIGN_IN_TILES, isSetup, nameOf, Mark } from "./SetupSpecs";
 import { SetupSheet } from "./SetupSheet";
 import { OpenRow } from "./SideSheet";
 import { accessHref } from "./AccessSettings";
 import { Loading } from "./Loading";
+import type { Where } from "../spaces";
+import { pathFor } from "../spaces";
 
 export function Tile({ spec, state, on, flag, where }: { spec: Spec; state?: string | null; on?: boolean; flag?: ReactNode; where: Where }) {
   return (

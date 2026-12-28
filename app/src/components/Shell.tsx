@@ -21,7 +21,8 @@ import { Menu } from "../ui";
 import type { Me } from "../api";
 import { useLoad } from "../load";
 import { LIVE_WAITING, waitingRead, type Waiting } from "../decisions";
-import { SPACES, spaceOf, type SpaceId } from "../spaces";
+import { arrive } from "../places";
+import { SPACES, frameOf, spaceOf, type SpaceId } from "../spaces";
 import { appHref, appIcon, useApps } from "../apps";
 import { t } from "../i18n";
 import { personInitials, rememberNames } from "../people";
@@ -181,6 +182,8 @@ export function Shell({ path, me, onSignedOut, onSignOut, children }: { path: st
   useEffect(() => rememberNames({ [me.id]: me.name ?? null }), [me.id, me.name]);
   useTabs();
   useSearch();
+  // Whatever page was just drawn starts at its top, or where it was left when going back to it.
+  useLayoutEffect(arrive);
   const waiting = useWaiting();
   const apps = useApps();
   const shown = new Set(me.spaces ?? SPACES.map((s) => s.id));
@@ -368,7 +371,7 @@ export function Shell({ path, me, onSignedOut, onSignOut, children }: { path: st
       <div className="main">
         <main className="scroll">
           <div
-            key={path.startsWith("/build") ? "build" : path.startsWith("/settings") ? "settings" : openApp ? `app:${openApp}` : path}
+            key={frameOf(path)}
             className="route-view"
           >
             {children}

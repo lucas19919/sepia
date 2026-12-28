@@ -28,10 +28,11 @@ import { RowsTable, type Col } from "../components/RowsTable";
 import { Spreads } from "../components/Spreads";
 import { Value } from "../components/Value";
 import { Button, Chip, Dialog, EmptyState, Field, Menu, PageHead, TextArea, useToast, type MenuItem } from "../ui";
-import { ListSearch, PAGE, RecordTable, listPage } from "./RecordList";
+import { ListSearch, RecordTable } from "./RecordList";
 import { plainText } from "../values";
 import { usePageKeys } from "../keys";
 import { Loading } from "../components/Loading";
+import { listPage, mostFirst } from "../reads";
 
 export function DecisionGroup({ me, groupKey, onSignedOut }: { me: Me; groupKey: string; onSignedOut: () => void }) {
   const waiting = useWaiting();
@@ -93,22 +94,6 @@ function Dismiss({ work, n, onDone, onClose }: { work: number[]; n: number; onDo
       </form>
     </Dialog>
   );
-}
-
-/** The column a list of records to act on starts sorted by: the last one that says what's at stake. */
-function mostFirst(me: Me, type: TypeInfo, columns: string[]): { by: string; descending: boolean } | undefined {
-  const kinds = [...(columns.length ? columns : type.key_properties)].reverse().map((path) => ({ path, kind: kindOf(resolve(me, type, path)) }));
-  const by = kinds.find((c) => c.kind === "money") ?? kinds.find((c) => isNumericKind(c.kind));
-  return by ? { by: by.path, descending: true } : undefined;
-}
-
-/** The first rows of a list of records to act on, as its table asks for them, for `ahead.ts`. */
-export function groupRows(me: Me, { group, records, columns }: OneGroup): (() => Promise<unknown>) | undefined {
-  const type = me.catalog.types.find((t) => t.name === group?.type);
-  if (!group?.records || !type || !records?.length) return undefined;
-  const sort = mostFirst(me, type, columns ?? []);
-  const args = { fields: columns?.length ? columns : type.key_properties, sort: sort?.by, descending: sort?.descending, limit: PAGE, offset: 0 };
-  return () => listPage(stateQuery(me, type, { ids: records.map((r) => idOf(r.object)) }), args);
 }
 
 /** Records to act on, as a list in Explore, with what they wait for as the page's main button. */

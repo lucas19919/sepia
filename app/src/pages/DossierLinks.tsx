@@ -12,10 +12,11 @@ import { columnLabel, isNumericKind, kindOf, resolve } from "../listquery";
 import { Value } from "../components/Value";
 import { RowsTable, type Col } from "../components/RowsTable";
 import { RecordGraph } from "./Graph";
-import { listPage, type Listed } from "./RecordList";
+import { type Listed } from "./RecordList";
 import type { SemanticLink, SemanticObject } from "./DossierTypes";
 import { plainText } from "../values";
 import { Loading } from "../components/Loading";
+import { listPage } from "../reads";
 
 /** The most rows a tab shows. The whole set opens in Explore. */
 const MOST_ROWS = 6;

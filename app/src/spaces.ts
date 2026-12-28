@@ -23,6 +23,14 @@ export function spaceOf(path: string): SpaceId | undefined {
   return SPACES.find((s) => s.id === first)?.id;
 }
 
+/** What stays on screen while the pages in it change: a space with a column of its own, or an app. Any other page is a
+ * frame of its own. */
+export function frameOf(path: string): string {
+  const [first, second] = path.split("/").filter(Boolean);
+  if (first === "apps" && second) return `apps/${second}`;
+  return first === "decisions" || first === "explore" || first === "build" || first === "settings" ? first : path;
+}
+
 /** Where an address from before the four spaces lives now, with its query kept, or nothing if it hasn't moved. */
 export function movedTo(path: string, search = ""): string | undefined {
   const parts = path.split("/").filter(Boolean);
@@ -67,3 +75,12 @@ export function movedTo(path: string, search = ""): string | undefined {
       return undefined;
   }
 }
+
+/** Where setups are: Settings' channels and access, and Agents' models. */
+export type Where = "channels" | "ai" | "access";
+
+/** Where a kind of setup is, and one's sheet over it: models are in Build's Agents, and the rest in Settings. */
+export const pathFor = (where: Where, setup?: string) => {
+  const sheet = setup ? `setup=${encodeURIComponent(setup)}` : "";
+  return where === "ai" ? `/build/agents?view=models${sheet && `&${sheet}`}` : `/settings?tab=${where}${sheet && `&${sheet}`}`;
+};

@@ -12,9 +12,11 @@ import { t } from "../i18n";
 import { ChoiceRows } from "./SideSheet";
 import { Button, Checkbox, Combobox, Field, Section, Select, TextInput, useToast } from "../ui";
 import { HelpPanel, Frame, SetupSheet } from "./SetupSheet";
-import { HERE, JOBS, LOCAL_JOBS, Mark, PROVIDER_TILES, SPECS, isSetup, nameOf, pathFor, shortModel, type Connection, type LocalModel, type ModelRow, type SetupsRead, type Spec } from "./SetupSpecs";
+import { HERE, JOBS, LOCAL_JOBS, Mark, PROVIDER_TILES, SPECS, isSetup, nameOf, type Connection, type LocalModel, type ModelRow, type SetupsRead, type Spec } from "./SetupSpecs";
 import { Tile } from "./Setups";
 import { CopyField } from "./Copy";
+import { pathFor } from "../spaces";
+import { shortModel } from "../format";
 
 /** What a job is called on screen. */
 const jobName = (job: string) => t(JOBS.find(([id]) => id === job)?.[1] ?? job);

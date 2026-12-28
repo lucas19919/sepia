@@ -1,17 +1,16 @@
 // Agents: accounts that work on their own, at their own clearance, within limits a person sets. Only someone cleared for
 // everything an agent is sees it at all.
 
-import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { useState, type FormEvent, type ReactNode } from "react";
 import { IconFlask, IconPlayerPause, IconPlayerPlay, IconRobot } from "@tabler/icons-react";
 import { agents, ai, type Me } from "../api";
-import { describe, useLoad, useTry } from "../load";
+import { describe, useEvery, useLoad, useTry } from "../load";
 import { navigate, useSearch } from "../router";
-import { formatStamp, label, levelName, plural } from "../format";
+import { formatStamp, label, levelName, plural, shortModel } from "../format";
 import { t } from "../i18n";
 import { WorkPanel, WorkRow } from "../components/Work";
 import { SideSheet } from "../components/SideSheet";
 import { Button, Field, PageHead, Section, Segmented, Select, TextArea, TextInput } from "../ui";
-import { shortModel } from "../components/SetupSpecs";
 import { AgentRecord } from "../components/AgentRecord";
 import { AgentEvals } from "../components/AgentEvals";
 import { type Agent, type Full, type Tried, money, triggerWords, typesOf, MayDo, PreviewResults, alonePerDayOptions, type Endpoints } from "./AgentShared";
@@ -114,12 +113,7 @@ export function AgentPage({ me, id, onSignedOut }: { me: Me; id: string; onSigne
   const tab = asked === "evaluations" || asked === "activity" ? asked : "overview";
   // While it's working, the page follows along.
   const working = found.data?.sessions.some((s) => s.state === "running") ?? false;
-  useEffect(() => {
-    if (!working) return;
-    const tick = window.setInterval(found.reload, 4000);
-    return () => window.clearInterval(tick);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [working]);
+  useEvery(4000, working, found.refresh);
   if (found.problem) {
     return (
       <div className="page">

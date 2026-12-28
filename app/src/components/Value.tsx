@@ -159,3 +159,13 @@ function ValueList({ items, more }: { items: unknown[]; more: boolean }) {
     </span>
   );
 }
+
+/** A comment's words, with the colleagues it mentions picked out. Comments are text people wrote, shown as text. */
+export function Said({ text }: { text: unknown }) {
+  const parts = plainText(text).split(/(?<![\w.@-])(@[A-Za-z0-9_.-]*[A-Za-z0-9_])/);
+  return (
+    <span className="break pre-wrap">
+      {parts.map((part, n) => (n % 2 === 1 ? <b key={n} className="dossier-strong" data-mention>{part}</b> : part))}
+    </span>
+  );
+}

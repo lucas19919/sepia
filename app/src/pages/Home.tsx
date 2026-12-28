@@ -3,7 +3,7 @@
 
 import { Fragment, useState, type ReactNode } from "react";
 import { IconChecks, IconX } from "@tabler/icons-react";
-import { dashboards, saved, tool, type Board, type ChartData, type KeptList, type Me } from "../api";
+import { dashboards, tool, type Board, type ChartData, type KeptList, type Me } from "../api";
 import { groupPath, LIVE_WAITING, waitingRead, type Group, type Waiting } from "../decisions";
 import { describe, useLoad, type Loaded } from "../load";
 import { Link } from "../router";
@@ -11,19 +11,19 @@ import { ago, formatNumber, formatShort, formatWhen, label, lower, plural, recor
 import { k, t } from "../i18n";
 import { setHref } from "../listquery";
 import { RETIRED_TYPES } from "../spaces";
-import { SheetLink, Value } from "../components/Value";
+import { SheetLink, Value, Said } from "../components/Value";
 import { useTypeGlyphs } from "../components/TypeIcon";
 import { Chart, type ChartResult } from "../components/Chart";
 import { DataList, useSources } from "../components/DataNow";
 import { GroupRow } from "../components/GroupRow";
-import { homeValue, ValueFigures, valueShown, type ValueRead } from "../components/Holdout";
+import { ValueFigures, valueShown, type ValueRead } from "../components/Holdout";
 import { Button, EmptyState, PageHead } from "../ui";
-import { Said } from "./DossierTimeline";
-import { Item, ListRow, type Lately } from "./Explorer";
 import { SetupPopup } from "./SetupPopup";
 import { Person } from "../people";
 import { plainText } from "../values";
 import { Bone, Loading, LoadingCard, LoadingHome } from "../components/Loading";
+import { Item, ListRow } from "../components/Lately";
+import { type Lately, homeBoard, homeLately, homeMentions, homePinned, homeValue } from "../reads";
 
 type Named = { object: string; title: unknown };
 type By = { name: string; kind?: string | null };
@@ -73,10 +73,6 @@ const SHOWN = 8;
 
 // What Home reads, shared with `ahead.ts`, which starts them when a link to Home is pointed at. What changed since the
 // last visit isn't among those: reading it is the visit.
-export const homeBoard = (): Promise<Board> => dashboards.layout("home");
-export const homeMentions = () => tool("mentions", { limit: 5 });
-export const homePinned = () => saved.lists({ pinned: true, counts: true });
-export const homeLately = (): Promise<Lately> => tool("lately", { records_only: true });
 
 /** A few records by name, each opening beside Home, then how many more. */
 function Records({ records, count }: { records: Named[]; count: number }) {

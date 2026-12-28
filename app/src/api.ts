@@ -205,8 +205,9 @@ const MOST_AGAIN = 3;
 export async function request(path: string, body?: unknown, again = 0): Promise<any> {
   const response = await fetch(path, {
     method: body === undefined ? "GET" : "POST",
-    // Sepia only takes a change from a browser that says it's its own screen.
-    headers: { "Content-Type": "application/json", "X-Sepia": "1" },
+    // Sepia only takes a change from a browser that says it's its own screen. A read says nothing, so it can take the
+    // answer the page already asked for as it opened (`early` in vite.config.ts).
+    headers: body === undefined ? undefined : { "Content-Type": "application/json", "X-Sepia": "1" },
     body: body === undefined ? undefined : JSON.stringify(body),
     credentials: "same-origin",
   });

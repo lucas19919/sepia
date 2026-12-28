@@ -7,14 +7,14 @@ import { IconAlertTriangle, IconArrowUpRight, IconRefresh } from "@tabler/icons-
 import { tool } from "../api";
 import { useLoad } from "../load";
 import { navigate, openSheet } from "../router";
-import { ago, label, plural, typeLabel, typePlural } from "../format";
+import { ago, label, plural, typeLabel, typePlural, measureText } from "../format";
 import { barFilter, barRows, filterArgs, isPicked, months, pickedOn, setLink, toggled, type OverviewFilter } from "../overview";
 import { language, t } from "../i18n";
 import { Button, Chip, Dialog, Select } from "../ui";
 import { ActionForm, outcomeText } from "../components/Actions";
 import { Value } from "../components/Value";
 import { Chart, type ChartResult } from "../components/Chart";
-import { BreakdownTable, changeText, groupText, valueText, type Cell, type Point } from "../components/AnalysisCharts";
+import { BreakdownTable, changeText, groupText, type Cell, type Point } from "../components/AnalysisCharts";
 import type { AnalysisResult } from "../components/BoardAnalysis";
 import { buckets } from "../analysis";
 import type { AppEntry } from "../apps";
@@ -221,7 +221,7 @@ function NumberWidget({ result, period }: { result: AnalysisResult; period: stri
   return (
     <div className="overview-number">
       <button type="button" className="chart-number" title={t("Open these records")} onClick={() => openSet(result.type, now.set)}>
-        {valueText(now.value, result.returns)}
+        {measureText(now.value, result.returns)}
         {result.unit && now.value !== null && now.value !== undefined ? <span className="small quiet"> {result.unit}</span> : null}
       </button>
       <span className="meta">
@@ -262,8 +262,8 @@ function BarsWidget({ result, compared, widget, filters, onFilter }: { result: A
                 <span className={`bar${r.over ? " over" : ""}`} style={{ width: `${r.width}%` }} />
               </span>
               <span className="bar-value">
-                {valueText(r.now.value, result.returns)}
-                {r.plan ? ` / ${valueText(r.plan.value, compared?.returns)}` : ""}
+                {measureText(r.now.value, result.returns)}
+                {r.plan ? ` / ${measureText(r.plan.value, compared?.returns)}` : ""}
                 {result.unit ? ` ${result.unit}` : ""}
               </span>
             </button>
@@ -310,7 +310,7 @@ function LineWidget({ result, compared, widget, period }: { result: AnalysisResu
         <path className="line on" d={path(points)} />
         {points.map((p, i) => (
           <circle key={p.at} className="pt on" cx={x(i)} cy={y(p.value)} r={3.5} onClick={p.set ? () => openSet(result.type, p.set) : undefined}>
-            <title>{`${month(p.at)}: ${valueText(p.value, result.returns)}`}</title>
+            <title>{`${month(p.at)}: ${measureText(p.value, result.returns)}`}</title>
           </circle>
         ))}
       </svg>

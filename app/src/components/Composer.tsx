@@ -7,7 +7,9 @@ import { copilot, type Me } from "../api";
 import { navigate } from "../router";
 import { t } from "../i18n";
 import { Menu } from "../ui";
-import { Mark, SPECS, isSetup, pathFor, shortModel } from "./SetupSpecs";
+import { shortModel } from "../format";
+import { pathFor } from "../spaces";
+import { Logo, hasLogo } from "./Logo";
 
 type Offered = { name: string; model: string; provider: string };
 type Models = { models: Offered[]; own: string | null };
@@ -45,7 +47,7 @@ function ModelButton({ me, choice }: { me: Me; choice: ModelChoice }) {
       </button>
     ) : null;
   }
-  const specOf = (m: Offered) => SPECS[isSetup(m.provider) ? m.provider : "other"];
+  const mark = (m: Offered) => (hasLogo(m.provider) ? <Logo name={m.provider} /> : <span className="glyph"><IconPlugConnected size={16} aria-hidden="true" /></span>);
   const now = models.find((m) => m.name === choice.name);
   return (
     <Menu
@@ -54,13 +56,13 @@ function ModelButton({ me, choice }: { me: Me; choice: ModelChoice }) {
       align="start"
       trigger={
         <button type="button" className="composer-chip" aria-label={t("Model: {name}", { name: now ? shortModel(now.model) : t("None") })} data-model={now?.name}>
-          {now ? <Mark spec={specOf(now)} /> : null}
+          {now ? mark(now) : null}
           <span className="truncate">{now ? shortModel(now.model) : t("Pick a model")}</span>
           <IconChevronDown size={14} aria-hidden="true" />
         </button>
       }
       items={models.map((m) => ({
-        icon: <Mark spec={specOf(m)} />,
+        icon: mark(m),
         label: (
           <span className="composer-model">
             <span className="truncate">{shortModel(m.model)}</span>

@@ -7,12 +7,11 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { IconCheck, IconPlus, IconServer2, IconPlugConnected } from "@tabler/icons-react";
 import { Logo } from "../components/Logo";
 import { Refused, setup as setupApi, setups, type SetupRead } from "../api";
-import { levelName } from "../format";
+import { levelName, shortModel } from "../format";
 import { describe } from "../load";
 import { k, t } from "../i18n";
 import { Button, Field, Segmented, Select, TextInput } from "../ui";
 import { type Added, Foot, Head, Problem, Tile } from "./SetupFrame";
-import { shortModel } from "../components/SetupSpecs";
 
 type Provider = {
   id: string;

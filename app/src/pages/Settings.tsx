@@ -14,12 +14,13 @@ import { AccessLists, accessHref, type AccessRead, type Attempt } from "../compo
 import { LoadingPage } from "../components/Loading";
 import { MeBoard } from "../components/MeBoard";
 import { AuditBoard, ChannelsBoard, SignInBoard, setupFromAddress, Unread } from "../components/Setups";
-import { pathFor, type SetupsRead } from "../components/SetupSpecs";
+import { type SetupsRead } from "../components/SetupSpecs";
 import { DirectoryView } from "../components/Directory";
 import { SETTINGS_TITLE, tabOf, type SettingsTab } from "../components/SettingsFrame";
 import { SpendSettings, type AgentSpend, type SpendRead } from "../components/SpendSettings";
 import { FirmProfile, type Firm } from "../components/FirmProfile";
 import { RoutingSettings, type Route } from "../components/RoutingSettings";
+import { pathFor } from "../spaces";
 
 type Endpoint = { name: string; model: string };
 type Read = AccessRead & { endpoints: Endpoint[]; routing?: Route[]; spend?: SpendRead; firm?: Firm };

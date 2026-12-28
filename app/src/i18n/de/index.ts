@@ -21,3 +21,6 @@ import settings from "./settings";
 import setup from "./setup";
 
 export const AREAS: Record<string, Record<string, string>> = { common, frame, language, decisions, explore, investigate, analyse, build, settings, apps, outside, setup, parts, pdfs, erasure, facts, backups, mail, email };
+
+/** All of them, as `t()` looks them up. */
+export const GERMAN: Record<string, string> = Object.assign({}, ...Object.values(AREAS));

@@ -4,11 +4,10 @@
 import { useState, type FormEvent } from "react";
 import { navigate } from "../router";
 import { Button, Field, Section, TextInput } from "../ui";
-import { formatAmount } from "../format";
+import { formatAmount, shortModel } from "../format";
 import { t } from "../i18n";
 import type { Attempt } from "./AccessSettings";
 import { OpenRow, SettingRows, type SettingItem } from "./SideSheet";
-import { shortModel } from "./SetupSpecs";
 
 type Money = { amount: number; currency: string };
 export type SpendRead = {

@@ -6,13 +6,12 @@ import { IconFlask, IconRobot } from "@tabler/icons-react";
 import { agents, ai, type Me } from "../api";
 import { describe, useLoad } from "../load";
 import { Link } from "../router";
-import { label, levelName, plural, typePlural } from "../format";
+import { label, levelName, plural, typePlural, shortModel } from "../format";
 import { t } from "../i18n";
 import { FilterBar } from "../components/Filters";
 import { stateFilter, type Row } from "../listquery";
 import { ChoiceRows, SheetSteps, SideSheet, type SheetStep } from "../components/SideSheet";
 import { Button, Checkbox, Field, Select, TextArea, TextInput } from "../ui";
-import { shortModel } from "../components/SetupSpecs";
 import { type Trigger, type Tried, everyOptions, MayDo, PreviewResults, alonePerDayOptions, type Endpoints } from "./AgentShared";
 
 type When = "flags" | "every" | "changed" | "goal";

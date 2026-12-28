@@ -6,7 +6,7 @@ import { IconAlertTriangle, IconCheck, IconSparkles } from "@tabler/icons-react"
 import { tool } from "../api";
 import { useIsLive } from "../events";
 import { t } from "../i18n";
-import { useLoad } from "../load";
+import { useEvery, useLoad } from "../load";
 import { Link } from "../router";
 import { Popover } from "../ui";
 import { detail, frameLabel, isFailed, isRunning, percent, problem, what, where, type Job, type Working as Read } from "../working";
@@ -46,13 +46,7 @@ function useWorking(): Job[] {
   const { data, refresh } = useLoad<Read>(() => tool("working", {}), [], undefined, { live: { kinds: ["work"] }, fresh: true });
   const jobs = data?.jobs ?? NO_JOBS;
   const busy = jobs.some(isRunning);
-  useEffect(() => {
-    if (live || !busy) return;
-    const every = window.setInterval(refresh, POLL_MS);
-    return () => window.clearInterval(every);
-    // `refresh` does the same whichever render it's from.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [live, busy]);
+  useEvery(POLL_MS, busy && !live, refresh);
   return jobs;
 }
 

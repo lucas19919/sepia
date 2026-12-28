@@ -33,9 +33,7 @@ import { QuoteProvider, QuoteSheet, type Opened } from "../components/Quote";
 import { AsOf, AsOfDialog, Attention, RaiseSignal } from "./DossierSignals";
 import { plainText } from "../values";
 import { LoadingRecord } from "../components/Loading";
-
-/** A dossier's read, as it is or as it stood on a date, shared with `ahead.ts`. */
-export const dossierRead = (object: string, asOf?: string): Promise<SemanticObject> => tool("read", asOf ? { object, as_of: asOf } : { object });
+import { dossierRead } from "../reads";
 
 export function Dossier({ me, typeName, id, onSignedOut }: { me: Me; typeName: string; id: string; onSignedOut: () => void }) {
   const object = `${typeName}/${id}`;

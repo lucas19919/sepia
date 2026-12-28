@@ -5,9 +5,9 @@
 import { againstWords, buckets as bucketsOf, byLabel, periodLabel, periodWords, spanWords, type AgainstKey, type AnalysisState, type PeriodKey, type Span } from "../analysis";
 import { setHref } from "../listquery";
 import { navigate } from "../router";
-import { typePlural } from "../format";
+import { typePlural, measureText } from "../format";
 import { t } from "../i18n";
-import { BreakdownBars, BreakdownMap, BreakdownTable, OverTime, PivotTable, changeText, groupText, valueText, type Cell, type Group, type Line, type Picked, type Pivot, type Point } from "./AnalysisCharts";
+import { BreakdownBars, BreakdownMap, BreakdownTable, OverTime, PivotTable, changeText, groupText, type Cell, type Group, type Line, type Picked, type Pivot, type Point } from "./AnalysisCharts";
 import { Withheld } from "./Value";
 import { keyOf } from "../values";
 
@@ -73,7 +73,7 @@ export function BoardAnalysis({ kind, result, args }: { kind: string; result: An
       return (
         <div>
           <button type="button" className="figure-cell chart-number" onClick={(e) => open({ cell: total.now, who: t("Total"), when: nowWords, at: e.currentTarget.getBoundingClientRect() })}>
-            {valueText(total.now.value, result.returns)}
+            {measureText(total.now.value, result.returns)}
             {result.unit && total.now.value !== null && total.now.value !== undefined ? <span className="small quiet"> {result.unit}</span> : null}
           </button>
           <div className="meta">{nowWords}{change && thenWords ? ` · ${t("{change} against {then}", { change, then: thenWords.replace(/^The/, "the") })}` : ""}</div>

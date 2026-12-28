@@ -3,18 +3,22 @@
 
 import { lazy, useState, type ComponentType } from "react";
 
+/** A page with its code's load, which does nothing once it's here. */
+type Later<P> = ComponentType<P> & { load: () => Promise<unknown> };
+
 const PAGES: (() => Promise<unknown>)[] = [];
 
-export function later<P extends object>(load: () => Promise<ComponentType<P>>): ComponentType<P> {
+export function later<P extends object>(load: () => Promise<ComponentType<P>>): Later<P> {
   let here: ComponentType<P> | undefined;
   const get = async () => (here ??= await load());
-  const Later = lazy(async () => ({ default: await get() })) as unknown as ComponentType<P>;
+  const Slow = lazy(async () => ({ default: await get() })) as unknown as ComponentType<P>;
   PAGES.push(get);
-  return function Page(props: P) {
+  function Page(props: P) {
     // Chosen once, so a page that's open stays as it is when its code arrives.
-    const [Shown] = useState(() => here ?? Later);
+    const [Shown] = useState(() => here ?? Slow);
     return <Shown {...props} />;
-  };
+  }
+  return Object.assign(Page, { load: get });
 }
 
 /** Loads the code of every page, one after another. One that can't be had is asked for again when it's opened. */

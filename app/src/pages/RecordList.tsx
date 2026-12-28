@@ -2,9 +2,9 @@
 // carried anywhere and read again there.
 
 import { useFramed } from "../components/SpaceFrame";
-import { useEffect, useState, type ReactNode } from "react";
+import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { IconAffiliate, IconEye, IconFlag, IconArrowDown, IconArrowRight, IconArrowUp, IconColumns3, IconDots, IconDownload, IconFilter, IconPin, IconPinnedFilled, IconRobot, IconRoute, IconShare, IconTrash } from "@tabler/icons-react";
-import { saved, tool, type KeptList, type Me, type QueryArgs, type TypeInfo } from "../api";
+import { saved, tool, type KeptList, type Me, type TypeInfo } from "../api";
 import { ModelGraph } from "../components/ModelGraph";
 import { Moves, aboutTarget, watchedOf } from "../components/Moves";
 import { WatchDialog } from "../components/Watch";
@@ -27,11 +27,9 @@ import { Value, Withheld } from "../components/Value";
 import { useCounts } from "../components/ExploreFrame";
 import { SheetDrop, useSheetDrop } from "../components/SheetDrop";
 import { PdfQueue, sorted, usePdfs } from "../components/PdfDrop";
-import { plainText } from "../values";
+import { plainText, toggled } from "../values";
 import { Bone, Loading, LoadingCells, LoadingPage } from "../components/Loading";
-
-/** How many rows a list shows at first, and how many more each Show more adds. */
-export const PAGE = 50;
+import { PAGE, type Reply, listPage } from "../reads";
 
 /** How long a list waits for all its values before it asks for only the stored ones. */
 const FIRST_MS = 250;
@@ -39,15 +37,68 @@ const FIRST_MS = 250;
 /** The most rows one `query` gives, so a list showing more reads them in pages this long, side by side. */
 const MOST_A_READ = 200;
 
-/** One page of a set's rows, shared with `ahead.ts`, which reads a list's first page when a link to it is pointed at. */
-export const listPage = (query: QueryArgs, args: { fields: string[]; sort?: string; descending?: boolean; limit: number; offset: number }): Promise<Reply> =>
-  tool("query", { ...query, ...args });
-
 export type Listed = { object: string; title: unknown; fields: Record<string, unknown> };
-type Reply = { total: number; returned: number; records: Listed[] };
 
 /** A row's name, for a screen reader: its record's title, or its id when the title is withheld. */
 const rowName = (r: Listed): string => plainText(r.title) || idOf(r.object);
+
+type ShownColumn = { path: string; number: boolean; unit?: string; values?: string[] };
+
+/** One record's row. It's drawn again only when something of its own changes, so picking one or opening its sheet leaves
+ * the others alone. `own` is what its cells show in place of their values, and `whole` whether every value is here. */
+const Row = memo(function Row({ r, columns, own, whole, picked, open, held, titleOpensPage, onPick, onOpen }: {
+  r: Listed;
+  columns: ShownColumn[];
+  own?: (ReactNode | undefined)[];
+  whole: boolean;
+  picked: boolean;
+  open: boolean;
+  held: boolean;
+  titleOpensPage?: boolean;
+  onPick: (object: string) => void;
+  onOpen: (object: string) => void;
+}) {
+  return (
+    <tr
+      className={`clickable${picked ? " picked" : ""}${open ? " in-sheet" : ""}`}
+      role="row"
+      aria-label={rowName(r)}
+      aria-current={open ? "true" : undefined}
+      tabIndex={0}
+      onClick={(e) => {
+        // A record link in a cell opens only its own record, so the row doesn't open on top of it.
+        // A menu or form a cell opened is drawn elsewhere on the page, and its clicks aren't the row's.
+        if (e.target instanceof Node && !e.currentTarget.contains(e.target)) return;
+        if (e.target instanceof Element && e.target.closest("a, button")) return;
+        onOpen(r.object);
+      }}
+      onKeyDown={(e) => {
+        if ((e.key === "Enter" || e.key === " ") && e.target === e.currentTarget) {
+          e.preventDefault();
+          onOpen(r.object);
+        }
+      }}
+    >
+      <td className="pick" onClick={(e) => e.stopPropagation()}>
+        <Checkbox aria-label={t("Select")} checked={picked} disabled={held} onChange={() => onPick(r.object)} />
+      </td>
+      <td className="title">
+        {titleOpensPage ? (
+          <Link href={recordPath(r.object)} data-record={r.object}>
+            <Value value={r.title} />
+          </Link>
+        ) : (
+          <Value value={r.title} />
+        )}
+      </td>
+      {columns.map(({ path, number, unit, values }, i) => (
+        <td key={path} className={number ? "number" : undefined}>
+          {own?.[i] ?? (whole || path in r.fields ? <Value value={r.fields[path]} unit={unit} values={values} /> : <Bone of="value" />)}
+        </td>
+      ))}
+    </tr>
+  );
+});
 
 export function RecordTable({ me, type, columns, load, keys, onSignedOut, sortable = true, sorted, titleOpensPage, counted, cell, onOpen, onTotal, picks, named }: {
   me: Me;
@@ -86,7 +137,6 @@ export function RecordTable({ me, type, columns, load, keys, onSignedOut, sortab
   // The record open in the side sheet, which its row shows.
   const inSheet = useSheet();
   const phone = usePhone();
-  const toggle = (object: string) => setPicked(picked.includes(object) ? picked.filter((o) => o !== object) : [...picked, object]);
   const [shown, setShown] = useState(PAGE);
   const shownColumns = columns?.length ? columns : type.key_properties;
   const listed = useLoad<Reply>(
@@ -133,6 +183,19 @@ export function RecordTable({ me, type, columns, load, keys, onSignedOut, sortab
     if (!sortable || resolve(me, type, path)?.written) return;
     setSort((s) => (s?.by === path ? { by: path, descending: !s.descending } : { by: path, descending: numeric(path) }));
   };
+  const drawn = useMemo<ShownColumn[]>(
+    () => shownColumns.map((path) => ({ path, number: numeric(path), unit: resolve(me, type, path)?.unit, values: resolve(me, type, path)?.values })),
+    // The columns by their names, and the model they're of.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [me.catalog, type, shownColumns.join("|")],
+  );
+  // What a row does, as the table is now, though a row keeps the same functions.
+  const now = useRef({ pick: (_: string) => {}, open: (_: string) => {} });
+  now.current = {
+    pick: (object) => setPicked(toggled(picked, object)),
+    open: (object) => (onOpen ? onOpen(object, sort) : openSheet(object)),
+  };
+  const [does] = useState(() => ({ pick: (object: string) => now.current.pick(object), open: (object: string) => now.current.open(object) }));
   const headOf = (path: string) => {
     const m = resolve(me, type, path);
     const link = named && path.includes(".") ? path.slice(0, path.lastIndexOf(".")) : undefined;
@@ -182,7 +245,7 @@ export function RecordTable({ me, type, columns, load, keys, onSignedOut, sortab
           picks={{ picked, onPick: setPicked }}
           held={held}
           open={inSheet}
-          onOpen={(r) => (onOpen ? onOpen(r.object, sort) : openSheet(r.object))}
+          onOpen={(r) => does.open(r.object)}
           sort={sortable ? { by: sort?.by, descending: sort?.descending, options: [type.title, ...shownColumns].filter((path) => !resolve(me, type, path)?.written).map((path) => ({ key: path, label: path === type.title ? label(type.title) : headOf(path) })), onSort: sortBy } : undefined}
         />
       ) : (
@@ -222,51 +285,19 @@ export function RecordTable({ me, type, columns, load, keys, onSignedOut, sortab
           <tbody>
             {!rows && listed.loading ? <LoadingCells picks numbers={shownColumns.map(numeric)} /> : null}
             {rows?.records.map((r) => (
-              <tr
+              <Row
                 key={r.object}
-                className={`clickable${picked.includes(r.object) ? " picked" : ""}${inSheet === r.object ? " in-sheet" : ""}`}
-                role="row"
-                aria-label={rowName(r)}
-                aria-current={inSheet === r.object ? "true" : undefined}
-                tabIndex={0}
-                onClick={(e) => {
-                  // A record link in a cell opens only its own record, so the row doesn't open on top of it.
-                  // A menu or form a cell opened is drawn elsewhere on the page, and its clicks aren't the row's.
-                  if (e.target instanceof Node && !e.currentTarget.contains(e.target)) return;
-                  if (e.target instanceof Element && e.target.closest("a, button")) return;
-                  if (onOpen) onOpen(r.object, sort);
-                  else openSheet(r.object);
-                }}
-                onKeyDown={(e) => {
-                  if ((e.key === "Enter" || e.key === " ") && e.target === e.currentTarget) {
-                    e.preventDefault();
-                    if (onOpen) onOpen(r.object, sort);
-                    else openSheet(r.object);
-                  }
-                }}
-              >
-                <td className="pick" onClick={(e) => e.stopPropagation()}>
-                  <Checkbox aria-label={t("Select")} checked={picked.includes(r.object)} disabled={held} onChange={() => toggle(r.object)} />
-                </td>
-                <td className="title">
-                  {titleOpensPage ? (
-                    <Link href={recordPath(r.object)} data-record={r.object}>
-                      <Value value={r.title} />
-                    </Link>
-                  ) : (
-                    <Value value={r.title} />
-                  )}
-                </td>
-                {shownColumns.map((path) => {
-                  const m = resolve(me, type, path);
-                  const own = cell?.(r, path, rows?.records ?? []);
-                  return (
-                    <td key={path} className={numeric(path) ? "number" : undefined}>
-                      {own ?? (rows === listed.data || path in r.fields ? <Value value={r.fields[path]} unit={m?.unit} values={m?.values} /> : <Bone of="value" />)}
-                    </td>
-                  );
-                })}
-              </tr>
+                r={r}
+                columns={drawn}
+                own={cell && shownColumns.map((path) => cell(r, path, rows.records))}
+                whole={rows === listed.data}
+                picked={picked.includes(r.object)}
+                open={inSheet === r.object}
+                held={held}
+                titleOpensPage={titleOpensPage}
+                onPick={does.pick}
+                onOpen={does.open}
+              />
             ))}
           </tbody>
         </table>

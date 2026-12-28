@@ -1,8 +1,7 @@
 // Every one of the app's own words has its German, and the German fills in the same blanks as the English.
 
 import { describe, expect, it } from "vitest";
-import { GERMAN } from "./i18n";
-import { AREAS } from "./i18n/de";
+import { AREAS, GERMAN } from "./i18n/de";
 
 // The app's own source, as text. Its tests aren't shown to anyone.
 const sources = import.meta.glob<string>(["./**/*.ts", "./**/*.tsx", "!./**/*.test.ts", "!./i18n/**"], { query: "?raw", import: "default", eager: true });

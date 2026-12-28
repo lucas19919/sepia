@@ -1,6 +1,7 @@
 // Screens are addresses, so a record can be linked to and the back button works.
 
 import { useSyncExternalStore, type AnchorHTMLAttributes, type FocusEvent, type MouseEvent, type PointerEvent } from "react";
+import { leaving } from "./places";
 import { watchers } from "./store";
 
 const { tell, subscribe } = watchers();
@@ -15,9 +16,10 @@ export function onMove(by: typeof carry) {
   carry = by;
 }
 
-function moved() {
+function moved(back = false) {
   const from = shown;
   shown = address();
+  if (from !== shown) leaving(from, shown, back);
   if (carry && from !== shown) carry(from, shown, tell);
   else tell();
 }
@@ -33,7 +35,7 @@ export function replace(path: string) {
   moved();
 }
 
-window.addEventListener("popstate", moved);
+window.addEventListener("popstate", () => moved(true));
 
 /** Hears every change of address: a move, a sheet opening or closing, back and forward. */
 export const onAddress = subscribe;

@@ -3,10 +3,10 @@
 // Build to review, and a problem no change fixes, such as a source that can't be reached, says what to check and syncs
 // again. Only whoever may manage and has Build on their rail is ever given one, so what a source said shows as it is.
 
-import { useEffect, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { IconArrowRight, IconRefresh, IconSparkles } from "@tabler/icons-react";
 import { manager } from "../api";
-import { useTry } from "../load";
+import { useEvery, useTry } from "../load";
 import { Link, navigate } from "../router";
 import { openCopilot } from "../copilot";
 import { ago, plural } from "../format";
@@ -147,11 +147,7 @@ function useFix(choice: DataChoice, onChanged: () => void): { yes?: Move; words:
 export function DataProblem({ choice, eyebrow, onChanged }: { choice: DataChoice; eyebrow: ReactNode; onChanged: () => void }) {
   // While a fix is being drafted, the queue is read again now and then, so this follows it.
   const working = choice.fix?.by === "model" && (choice.fix.step?.working || (!choice.fix.change && choice.fix.waiting_for === "the_next_minute"));
-  useEffect(() => {
-    if (!working) return;
-    const tick = window.setInterval(onChanged, 5000);
-    return () => window.clearInterval(tick);
-  }, [working, onChanged]);
+  useEvery(5000, Boolean(working), onChanged);
   const { yes, words, busy, problem } = useFix(choice, onChanged);
   const said = choice.said ?? [];
   const reasons = choice.reasons ?? [];

@@ -3,9 +3,8 @@
 import { useEffect, useState } from "react";
 import { ai, type Me } from "../api";
 import { Link } from "../router";
-import { formatNumber, label, levelName, plural, andList } from "../format";
+import { formatNumber, label, levelName, plural, andList, shortModel } from "../format";
 import { Button, Checkbox, Field, Select } from "../ui";
-import { shortModel } from "../components/SetupSpecs";
 import { k, t } from "../i18n";
 import { type Used, type Touches, type Change, Capital } from "./ChangeShared";
 

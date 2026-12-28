@@ -7,14 +7,13 @@ import { tool, type TypeInfo } from "../api";
 import { useTry } from "../load";
 import { formatStamp, label, memberOf, typeLabel, typeOf } from "../format";
 import { t, fill } from "../i18n";
-import { Value } from "../components/Value";
+import { Value, Said } from "../components/Value";
 import { AnswerHead, AnswerText, type Answer } from "../components/Answers";
 import { Compose, ThreadLines, threads, useAnswers, type Thread } from "../components/Notes";
 import { Block, More } from "../components/RecordParts";
 import { signalText } from "../components/Sheet";
 import type { ShownFlag } from "./Record";
 import type { HistoryEvent, SemanticObject } from "./DossierTypes";
-import { plainText } from "../values";
 
 /** One event on the timeline, as a sentence. */
 export function eventText(e: HistoryEvent, type?: TypeInfo, onChanged?: () => void): ReactNode {
@@ -120,16 +119,6 @@ export function eventText(e: HistoryEvent, type?: TypeInfo, onChanged?: () => vo
       return <>{label(other.kind)}{other.state ? `: ${label(other.state).toLowerCase()}` : ""}.</>;
     }
   }
-}
-
-/** A comment's words, with the colleagues it mentions picked out. Comments are text people wrote, shown as text. */
-export function Said({ text }: { text: unknown }) {
-  const parts = plainText(text).split(/(?<![\w.@-])(@[A-Za-z0-9_.-]*[A-Za-z0-9_])/);
-  return (
-    <span className="break pre-wrap">
-      {parts.map((part, n) => (n % 2 === 1 ? <b key={n} className="dossier-strong" data-mention>{part}</b> : part))}
-    </span>
-  );
 }
 
 export function dotOf(e: HistoryEvent): string {

@@ -4,7 +4,7 @@
 
 import { Fragment, type ReactNode } from "react";
 import { bucketWords, type Span } from "../analysis";
-import { formatAmount, formatDate, formatWhen, label, lower, plural } from "../format";
+import { formatDate, formatWhen, label, lower, plural, measureText } from "../format";
 import { locale, t } from "../i18n";
 import { Withheld } from "./Value";
 import { WorldMap, parsePlace, type LatLon } from "./WorldMap";
@@ -20,24 +20,12 @@ export type Line = { group: unknown; points: Point[] };
 /** What a cell was clicked for: the number, the words that say what it is, and where on the screen it is. */
 export type Picked = { cell: Cell; who: string; when: string; at: DOMRect };
 
-/** A measure's value as it reads: whole days and counts, an amount with its currency, a share as a decimal. */
-export function valueText(value: unknown, returns?: string): string {
-  if (value === null || value === undefined) return "–";
-  if (value && typeof value === "object" && "amount" in value) {
-    const m = value as { amount: number; currency: string };
-    return formatAmount(m.amount, m.currency);
-  }
-  if (typeof value !== "number") return String(value);
-  if (returns === "integer") return value.toLocaleString(locale());
-  return value.toLocaleString(locale(), { maximumFractionDigits: Math.abs(value) >= 10 ? 0 : 1 });
-}
-
 /** A change between two values, signed, in the measure's own terms. */
 export function changeText(now: unknown, then: unknown, returns?: string): string | undefined {
   const [a, b] = [amountOf(now), amountOf(then)];
   if (a === undefined || b === undefined) return undefined;
   const d = a - b;
-  const text = valueText(Math.abs(d), returns === "integer" ? "integer" : "decimal");
+  const text = measureText(Math.abs(d), returns === "integer" ? "integer" : "decimal");
   return d > 0 ? `+${text}` : d < 0 ? `−${text}` : "0";
 }
 
@@ -113,8 +101,8 @@ export function BreakdownTable({ groups, total, returns, heading, nowWords, then
         <td className="barcol">
           <RowBar now={total_.now.value} then={total_.then?.value} most={most} />
         </td>
-        {cell(total_.now, valueText(total_.now.value, returns), who, nowWords)}
-        {compared && total_.then ? cell(total_.then, valueText(total_.then.value, returns), who, thenWords ?? "") : null}
+        {cell(total_.now, measureText(total_.now.value, returns), who, nowWords)}
+        {compared && total_.then ? cell(total_.then, measureText(total_.then.value, returns), who, thenWords ?? "") : null}
         {compared ? <td className="end num">{changeText(total_.now.value, total_.then?.value, returns) ?? "–"}</td> : null}
         {cell(total_.now, total_.now.count.toLocaleString(locale()), who, nowWords)}
       </tr>
@@ -163,10 +151,10 @@ export function BreakdownBars({ groups, total, returns, nowWords, thenWords, onP
           rx="3"
           onClick={c.set ? (e) => onPick({ cell: c, who, when, at: (e.currentTarget as Element).getBoundingClientRect() }) : undefined}
         >
-          <title>{`${who}, ${when}: ${valueText(c.value, returns)}`}</title>
+          <title>{`${who}, ${when}: ${measureText(c.value, returns)}`}</title>
         </rect>
         <text className="value" x={(x + col / 2).toFixed(1)} y={(y(v) - 6).toFixed(1)} textAnchor="middle">
-          {valueText(c.value, returns)}
+          {measureText(c.value, returns)}
         </text>
       </g>
     );
@@ -219,14 +207,14 @@ export function BreakdownMap({ groups, total, returns, nowWords, noun, picked, o
                   data-group={String(g.group)}
                   onClick={c.set ? (e) => onPick({ cell: c, who, when: nowWords, at: (e.currentTarget as Element).getBoundingClientRect() }) : undefined}
                 >
-                  <title>{`${who}, ${nowWords}: ${valueText(c.value, returns)}`}</title>
+                  <title>{`${who}, ${nowWords}: ${measureText(c.value, returns)}`}</title>
                 </circle>
               );
             })
         }
       </WorldMap>
       <p className="meta">
-        {t("{places}, {value} in all. A circle's area is its number.", { places: plural(placed.length, t("place"), t("places")), value: valueText(total.now.value, returns) })}
+        {t("{places}, {value} in all. A circle's area is its number.", { places: plural(placed.length, t("place"), t("places")), value: measureText(total.now.value, returns) })}
         {left ? ` ${t("{n} {things} with no place, or one you can't read, aren't drawn.", { n: left, things: noun.toLowerCase() })}` : ""}
       </p>
     </div>
@@ -258,10 +246,10 @@ export function PivotTable({ pivot, total, returns, heading, nowWords, picked, o
           if (e.key === "Enter") onPick({ cell: c, who, when: nowWords, at: e.currentTarget.getBoundingClientRect() });
         }}
       >
-        {valueText(c.value, returns)}
+        {measureText(c.value, returns)}
       </td>
     ) : (
-      <td className={`end num${extra}`}>{valueText(c.value, returns)}</td>
+      <td className={`end num${extra}`}>{measureText(c.value, returns)}</td>
     );
   if (!pivot.rows.length) return <p className="soft small">{t("Nothing in this period.")}</p>;
   return (
@@ -369,7 +357,7 @@ export function OverTime({ step, buckets, total, lines, now, then, picked, highl
           r="4"
           onClick={p.set ? (e) => onPick({ cell: p, who, when: words, at: (e.currentTarget as Element).getBoundingClientRect() }) : undefined}
         >
-          <title>{`${who}, ${words}: ${valueText(p.value, returns)}`}</title>
+          <title>{`${who}, ${words}: ${measureText(p.value, returns)}`}</title>
         </circle>
       );
     });
@@ -393,7 +381,7 @@ export function OverTime({ step, buckets, total, lines, now, then, picked, highl
         <g key={v}>
           <line className="grid" x1={L} y1={y(v)} x2={x(n) + 10} y2={y(v)} />
           <text x={L - 8} y={y(v) + 4} textAnchor="end">
-            {valueText(v, returns === "integer" ? "integer" : "decimal")}
+            {measureText(v, returns === "integer" ? "integer" : "decimal")}
           </text>
         </g>
       ))}

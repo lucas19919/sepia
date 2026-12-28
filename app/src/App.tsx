@@ -3,8 +3,14 @@ import { me as whoAmI, signOut, SignedOut, type Me } from "./api";
 import { clearLoadCache, describe, useLoad } from "./load";
 import { navigate, onLinkHover, replace, usePath, useSearch } from "./router";
 import { announceSession, fetchAhead, onSessionChange, readAhead, standingOf } from "./ahead";
-import { later, loadPages } from "./later";
-import { movedTo } from "./spaces";
+import { loadPages } from "./later";
+import {
+  AgentList, AgentModels, AgentPage, AppPlace, AppsPage, ChangePage, DecidedPage, DecisionGroup,
+  Decisions, Dossier, DossierReport, Explorer, ExternalToolsPage, FlagList, Guide, Inbox,
+  LinkedPage, MailServerPage, NewAgent, OntologyPage, QuarantinePage, RecordList, SealPage, Settings,
+  SourcesPage, SystemsPage, TypePage, UploadsPage,
+} from "./screens";
+import { frameOf, movedTo } from "./spaces";
 import { language, setLanguage, t, useLanguage } from "./i18n";
 import { openCopilot } from "./copilot";
 import { Shell } from "./components/Shell";
@@ -14,13 +20,7 @@ import { forgetNames } from "./people";
 import { appsChanged, forgetApps } from "./apps";
 import { onNotices, startEvents, stopEvents } from "./events";
 import { SignIn } from "./pages/SignIn";
-import { RecordList } from "./pages/RecordList";
-import { LinkedPage } from "./pages/Record";
-import { Dossier } from "./pages/Dossier";
 import { Home } from "./pages/Home";
-import { Explorer } from "./pages/Explorer";
-import { Decisions } from "./pages/Decisions";
-import { DecisionGroup } from "./pages/DecisionGroup";
 import { BuildFrame, viewOf, type BuildTab } from "./components/BuildTabs";
 import type { AgentModelsView } from "./pages/AgentModels";
 import { DecisionsFrame } from "./components/DecisionsFrame";
@@ -28,30 +28,6 @@ import { ExploreFrame } from "./components/ExploreFrame";
 import { LoadingPage } from "./components/Loading";
 import { SettingsFrame } from "./components/SettingsFrame";
 
-// The screens most people open rarely load only when they're opened, so the first load stays small: everything but
-// Home, Explore and Decisions comes in its own chunk, with its layout while it loads.
-const FlagList = later(() => import("./pages/Flags").then((m) => m.FlagList));
-const Inbox = later(() => import("./pages/Inbox").then((m) => m.Inbox));
-const DecidedPage = later(() => import("./pages/Decided").then((m) => m.DecidedPage));
-const DossierReport = later(() => import("./pages/Exports").then((m) => m.DossierReport));
-const Settings = later(() => import("./pages/Settings").then((m) => m.Settings));
-const Guide = later(() => import("./pages/Guide").then((m) => m.Guide));
-const AgentList = later(() => import("./pages/AgentList").then((m) => m.AgentList));
-const AgentPage = later(() => import("./pages/Agents").then((m) => m.AgentPage));
-const NewAgent = later(() => import("./pages/AgentList").then((m) => m.NewAgent));
-const SourcesPage = later(() => import("./pages/Connect").then((m) => m.SourcesPage));
-const UploadsPage = later(() => import("./pages/Uploads").then((m) => m.UploadsPage));
-const QuarantinePage = later(() => import("./pages/Manager").then((m) => m.QuarantinePage));
-const ChangePage = later(() => import("./pages/Change").then((m) => m.ChangePage));
-const OntologyPage = later(() => import("./pages/Build").then((m) => m.OntologyPage));
-const TypePage = later(() => import("./pages/Model").then((m) => m.TypePage));
-const ExternalToolsPage = later(() => import("./pages/ExternalTools").then((m) => m.ExternalToolsPage));
-const SystemsPage = later(() => import("./pages/Systems").then((m) => m.SystemsPage));
-const MailServerPage = later(() => import("./pages/MailServer").then((m) => m.MailServerPage));
-const SealPage = later(() => import("./pages/Seal").then((m) => m.SealPage));
-const AgentModels = later(() => import("./pages/AgentModels").then((m) => m.AgentModels));
-const AppsPage = later(() => import("./pages/Apps").then((m) => m.AppsPage));
-const AppPlace = later(() => import("./pages/AppPlace").then((m) => m.AppPlace));
 const Setup = lazy(() => import("./pages/Setup").then((m) => ({ default: m.Setup })));
 const SignedIn = lazy(() => import("./pages/SignedIn").then((m) => ({ default: m.SignedIn })));
 
@@ -73,14 +49,15 @@ function DossierOrReport(props: { me: Me; onSignedOut: () => void; typeName: str
 }
 
 /** A page of Build with its views, each in the address: Data's sources, uploads and external tools, Apps' apps and
- * systems, and Agents' agents and models. */
-function BuildPage({ at, ...props }: { at: "data" | "apps" | "agents"; me: Me; onSignedOut: () => void; onMeChanged: () => void }) {
-  const view = viewOf(at, useSearch().get("view"));
+ * systems, and Agents' agents and models. `tile` is what's open beside it, so opening one leaves the page as it is. */
+function BuildPage({ at, view: given, tile, id, ...props }: { at: "data" | "apps" | "agents"; view?: string; tile?: string; id?: string; me: Me; onSignedOut: () => void; onMeChanged: () => void }) {
+  const search = useSearch();
+  const view = given ?? viewOf(at, search.get("view"));
   if (view === "uploads") return <UploadsPage {...props} />;
-  if (view === "tools") return <ExternalToolsPage {...props} />;
-  if (view === "systems") return <SystemsPage {...props} />;
-  if (at === "data") return <SourcesPage {...props} />;
-  if (at === "apps") return <AppsPage {...props} />;
+  if (view === "tools") return <ExternalToolsPage {...props} sheet={tile} id={id} />;
+  if (view === "systems") return <SystemsPage {...props} sheet={tile} />;
+  if (at === "data") return <SourcesPage {...props} tile={tile} />;
+  if (at === "apps") return <AppsPage {...props} tile={tile} />;
   return view === "agents" ? <AgentList {...props} /> : <AgentModels {...props} view={view as AgentModelsView} />;
 }
 
@@ -134,7 +111,7 @@ function Screen({ path, me, onSignedOut, onSignOut, onMeChanged }: { path: strin
         else content = parts[2] ? <AgentPage {...props} id={parts[2]} /> : <BuildPage at="agents" {...props} onMeChanged={onMeChanged} />;
       } else if (parts[1] === "apps") {
         at = "apps";
-        content = parts[2] ? <AppsPage {...props} tile={parts[2]} onMeChanged={onMeChanged} /> : <BuildPage at="apps" {...props} onMeChanged={onMeChanged} />;
+        content = <BuildPage at="apps" view={parts[2] ? "all" : undefined} tile={parts[2]} {...props} onMeChanged={onMeChanged} />;
       } else if (parts[1] === "systems" && parts[2] === "mail") {
         // The mail server Sepia runs, its setup and its health.
         at = "apps";
@@ -146,21 +123,21 @@ function Screen({ path, me, onSignedOut, onSignOut, onMeChanged }: { path: strin
       } else if (parts[1] === "systems") {
         // Storage's or backups' sheet, over Apps' systems.
         at = "apps";
-        content = <SystemsPage {...props} sheet={parts[2]} />;
+        content = <BuildPage at="apps" view="systems" tile={parts[2]} {...props} onMeChanged={onMeChanged} />;
       } else if (parts[1] === "data" && parts[2] === "quarantine" && parts[3]) {
         at = "data";
         content = <QuarantinePage {...props} typeName={parts[3]} />;
       } else if (parts[1] === "connect") {
         // Connect is Sources' own board, and a system's sheet opens beside it.
         at = "data";
-        content = <SourcesPage {...props} tile={parts[2] ? decodeURIComponent(parts[2]) : undefined} />;
+        content = <BuildPage at="data" view="sources" tile={parts[2] ? decodeURIComponent(parts[2]) : undefined} {...props} onMeChanged={onMeChanged} />;
       } else if (parts[1] === "tools") {
         // An external tool's sheet, over Data's list of them.
         at = "data";
-        content = <ExternalToolsPage {...props} sheet={parts[2]} id={parts[3] ? decodeURIComponent(parts[3]) : undefined} />;
+        content = <BuildPage at="data" view="tools" tile={parts[2]} id={parts[3] ? decodeURIComponent(parts[3]) : undefined} {...props} onMeChanged={onMeChanged} />;
       } else if (parts[1] === "changes" && parts[2] === "new") {
         at = "data";
-        content = <SourcesPage {...props} />;
+        content = <BuildPage at="data" view="sources" {...props} onMeChanged={onMeChanged} />;
       } else if (parts[1] === "changes" && parts[2]) {
         at = "ontology";
         content = <ChangePage {...props} name={decodeURIComponent(parts[2])} />;
@@ -258,13 +235,18 @@ export function App() {
   // Who's signed in is read again after a change in Settings, so a new role's rail shows at once. While it's read
   // again, or if that read fails for a moment, the last answer from this sign-in stays on screen.
   const known = useRef<{ round: number; me: Me } | undefined>(undefined);
-  if (answer?.me) known.current = { round, me: answer.me };
+  // Read again and found the same, they stay the same object, so nothing on screen is drawn again for it.
+  if (answer?.me && answer.me !== known.current?.me && !(known.current?.round === round && JSON.stringify(known.current.me) === JSON.stringify(answer.me))) known.current = { round, me: answer.me };
   const current = signedOut ? undefined : known.current?.round === round ? known.current.me : undefined;
   // Another tab may have signed out or in as someone else, so who's signed in is read again when this tab comes back.
   const reread = who.reload;
   useEffect(() => {
+    // A tab that comes back is both seen and focused, and one read answers both.
+    let last = Date.now();
     const back = () => {
-      if (document.visibilityState === "visible") reread();
+      if (document.visibilityState !== "visible" || Date.now() - last < 1000) return;
+      last = Date.now();
+      reread();
     };
     const modelChanged = () => reread();
     // Another tab of Sepia that signs in or out says so at once, so nothing read here for the last person is kept
@@ -420,7 +402,7 @@ export function App() {
     // A new language renders every screen again in it, from the frame down.
     <Shell key={`${shown} ${standing}`} path={path} me={current} onSignedOut={ended} onSignOut={leave}>
       <Suspense fallback={<LoadingPage path={path} />}>
-        <Screen key={`${standing} ${path}`} path={path} me={current} onSignOut={leave} onMeChanged={who.reload} onSignedOut={ended} />
+        <Screen key={`${standing} ${frameOf(path)}`} path={path} me={current} onSignOut={leave} onMeChanged={who.reload} onSignedOut={ended} />
       </Suspense>
     </Shell>
   );

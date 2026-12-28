@@ -3,7 +3,7 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { tool } from "../api";
-import { describe } from "../load";
+import { describe, useEvery } from "../load";
 import { useIsLive } from "../events";
 import { Link } from "../router";
 import { formatAmount, formatNumber, formatStamp, label, recordPath, typeLabel } from "../format";
@@ -278,11 +278,6 @@ export function ThreadLines({ thread }: { thread: Thread }) {
 export function useAnswers(events: HistoryEvent[], refresh: () => void) {
   const reading = events.some((e) => (e.asked ?? []).some((a) => a.state === "reading"));
   const live = useIsLive();
-  useEffect(() => {
-    if (!reading || live) return;
-    const timer = window.setInterval(refresh, 3000);
-    return () => window.clearInterval(timer);
-    // Only while an agent is reading and nothing else says when it's done.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [reading, live]);
+  // Only while an agent is reading and nothing else says when it's done.
+  useEvery(3000, reading && !live, refresh);
 }

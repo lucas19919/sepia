@@ -3,6 +3,7 @@
 import { IconInbox, IconKey, IconMail, IconPlugConnected, IconServer, IconShieldCheck } from "@tabler/icons-react";
 import { Logo } from "./Logo";
 import { k, t } from "../i18n";
+import type { Where } from "../spaces";
 
 export type Given = "env" | "sealed" | null;
 
@@ -56,8 +57,6 @@ type ProviderId = "anthropic" | "openai" | "azure" | "gemini" | "mistral" | "fir
 type SignInId = "entra" | "okta" | "google" | "oidc";
 
 type SetupId = ChatId | "mailbox" | ProviderId | SignInId | "siem";
-
-export type Where = "channels" | "ai" | "access";
 
 /** A field a step asks for: secret ones are typed hidden and sealed. `keep` names the key that, once given, lets it be
  * left empty. */
@@ -248,8 +247,6 @@ const GLYPHS = { mail: IconMail, inbox: IconInbox, api: IconPlugConnected, key: 
 /** A setup's name, and its short name, in the reader's language: only the app's own names change. */
 export const nameOf = (spec: Spec) => t(spec.name);
 
-/** A model's name without the folder some providers list it in. */
-export const shortModel = (model: string) => model.replace(/^(accounts\/fireworks\/)?models\//, "");
 export const shortOf = (spec: Spec) => t(spec.short);
 
 export function Mark({ spec, logo }: { spec?: Spec; logo?: string }) {
@@ -263,9 +260,3 @@ export function Mark({ spec, logo }: { spec?: Spec; logo?: string }) {
 
 /** Sepia's sign-in address, which a provider sends the browser back to. */
 export const callbackOf = (origin: string) => `${origin}/api/sign-in/oidc/callback`;
-
-/** Where a kind of setup is, and one's sheet over it: models are in Build's Agents, and the rest in Settings. */
-export const pathFor = (where: Where, setup?: string) => {
-  const sheet = setup ? `setup=${encodeURIComponent(setup)}` : "";
-  return where === "ai" ? `/build/agents?view=models${sheet && `&${sheet}`}` : `/settings?tab=${where}${sheet && `&${sheet}`}`;
-};

@@ -1,10 +1,10 @@
 // What data Sepia holds and how fresh it is, for whoever looks after it: each connected source with when it was last
 // read, the last few files brought in, and Sync now, for Home's Data tile.
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { IconFileSpreadsheet, IconRefresh } from "@tabler/icons-react";
 import { manager, Refused, tool } from "../api";
-import { describe, useLoad, type Read } from "../load";
+import { describe, useEvery, useLoad, type Read } from "../load";
 import { Link } from "../router";
 import { ago, formatNumber, label, lower, typeLabel, typePlural } from "../format";
 import { t } from "../i18n";
@@ -33,7 +33,7 @@ const noSources: typeof sourcesRead = { key: "no sources", load: () => Promise.r
 /** The sources and how each is doing, read only when `on`. */
 export function useSources(onSignedOut?: () => void, on = true) {
   const read = useLoad(on ? sourcesRead : noSources, [on], onSignedOut);
-  return { found: sourcesOf(read.data), restricted: Boolean(read.data && "restricted" in read.data), problem: read.problem, known: !on || read.data !== undefined || Boolean(read.problem), reload: read.reload };
+  return { found: sourcesOf(read.data), restricted: Boolean(read.data && "restricted" in read.data), problem: read.problem, known: !on || read.data !== undefined || Boolean(read.problem), reload: read.reload, refresh: read.refresh };
 }
 
 /** The sources and the files brought in, read again every few seconds while a sync runs, and what starts one. */
@@ -47,13 +47,11 @@ export function useData(onSignedOut?: () => void) {
     read.reload();
     pipeline.reload();
   };
-  useEffect(() => {
-    if (!syncing) return;
-    const tick = window.setInterval(reload, 3000);
-    return () => window.clearInterval(tick);
-    // While a sync runs, both are read again until it's done.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [syncing]);
+  // While a sync runs, both are read again until it's done.
+  useEvery(3000, syncing, () => {
+    read.refresh();
+    pipeline.refresh();
+  });
   const sync = async () => {
     setAsked(true);
     setProblem(undefined);

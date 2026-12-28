@@ -7,10 +7,11 @@ import { formatAmount, formatNumber, isDateLike, formatDate, label, recordPath, 
 import { Link, openSheet } from "../router";
 import { RunRow, type Run } from "./Runs";
 import { ChoiceRow, type Choice } from "./ChoiceRow";
-import { GraphCanvas, type GEdge, type GNode } from "./GraphCanvas";
+import type { GEdge, GNode } from "./GraphCanvas";
 import { t } from "../i18n";
 import { BoardAnalysis, isAnalysis, type AnalysisArgs } from "./BoardAnalysis";
 import { isWithheld, amountOf, plainText } from "../values";
+import { Suspense, lazy } from "react";
 
 export type ChartResult = {
   error?: string;
@@ -248,6 +249,9 @@ function DecisionsChart({ result }: { result: ChartResult }) {
   );
 }
 
+const GraphCanvas = lazy(() => import("./GraphCanvas").then((m) => ({ default: m.GraphCanvas })));
+const GRAPH_HIGH = 240;
+
 /** A record and what it's linked to, small, opening the full graph. */
 function GraphChart({ result }: { result: ChartResult }) {
   if (!result.object) return <p className="quiet small">{t("Nothing to draw.")}</p>;
@@ -262,14 +266,16 @@ function GraphChart({ result }: { result: ChartResult }) {
   }
   const order = [...new Set(nodes.map((n) => n.type))];
   return (
-    <GraphCanvas
-      nodes={nodes}
-      edges={edges}
-      colourOf={(t) => `var(--type-${(order.indexOf(t) % 8) + 1})`}
-      onSelect={() => undefined}
-      onOpen={(id) => openSheet(id)}
-      height={240}
-    />
+    <Suspense fallback={<div style={{ height: GRAPH_HIGH }} />}>
+      <GraphCanvas
+        nodes={nodes}
+        edges={edges}
+        colourOf={(t) => `var(--type-${(order.indexOf(t) % 8) + 1})`}
+        onSelect={() => undefined}
+        onOpen={(id) => openSheet(id)}
+        height={GRAPH_HIGH}
+      />
+    </Suspense>
   );
 }
 
