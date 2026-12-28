@@ -7,7 +7,7 @@ import { levelName, plural } from "../format";
 import { t } from "../i18n";
 import { Link, navigate, useSearch } from "../router";
 import { SPACES } from "../spaces";
-import { Button, Checkbox, Field, Select, TextInput } from "../ui";
+import { Badge, Button, Checkbox, Field, Problem, Select, TextInput } from "../ui";
 import { OpenRow } from "./SideSheet";
 import { toggled } from "../values";
 
@@ -36,8 +36,8 @@ function RowForm({ submit, ready, onSubmit, children, after }: { submit: string;
   return (
     <form className="sheet-form" onSubmit={send}>
       {children}
-      {problem ? <p className="problem" role="alert">{problem}</p> : null}
-      <div className="connect-foot">
+      <Problem>{problem}</Problem>
+      <div className="sheet-foot">
         <Button type="submit" className="wide" variant="primary" disabled={!ready || busy}>{submit}</Button>
         {after}
       </div>
@@ -132,7 +132,7 @@ function PersonForm({ account, all, me, attempt }: { account?: Account; all: Acc
           <TextInput type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder={t("Min 12 characters")} autoComplete="new-password" />
         </Field>
       ) : null}
-      {problem ? <p className="problem" role="alert">{problem}</p> : null}
+      <Problem>{problem}</Problem>
     </RowForm>
   );
 }
@@ -232,7 +232,7 @@ function PeopleList({ all, me, attempt }: { all: AccessRead; me: Me; attempt: At
             quiet={a.disabled}
             title={a.name ?? a.id}
             sub={[levelName(a.level), (all.roles ?? []).find((r) => r.id === a.role)?.name, ...a.teams, a.kind !== "person" ? a.kind : null].filter(Boolean).join(" · ")}
-            end={a.disabled ? <span className="tag">{t("Disabled")}</span> : undefined}
+            end={a.disabled ? <Badge>{t("Disabled")}</Badge> : undefined}
             {...row(a.id)}
           >
             <PersonForm account={a} all={all} me={me} attempt={attempt} />

@@ -11,7 +11,7 @@ import { Link } from "../router";
 import { formatStamp } from "../format";
 import { openCopilot } from "../copilot";
 import { t } from "../i18n";
-import { Button, Field, Select, TextInput } from "../ui";
+import { Button, Field, LinkButton, Problem, Select, TextInput } from "../ui";
 import { Loading } from "../components/Loading";
 
 /** A link that can't be used, saying only why. */
@@ -137,11 +137,11 @@ export function SealPage({ token }: { token: string }) {
               <TextInput type="password" value={values[login.secret.name] ?? ""} onChange={(e) => set(login.secret!.name, e.target.value)} autoComplete="off" />
             </Field>
           ) : null}
-          {problem ? <p className="problem" role="alert">{problem}</p> : null}
+          <Problem>{problem}</Problem>
           <Button variant="primary" type="submit" className="wide" disabled={busy} icon={<IconLock size={16} aria-hidden="true" />}>{busy ? t("Checking…") : t("Seal")}</Button>
         </form>
         <p className="meta seal-cancel">
-          {t("Didn't expect this?")} <button type="button" className="link-button" onClick={() => void cancel()}>{t("Cancel")}</button>
+          {t("Didn't expect this?")} <LinkButton onClick={() => void cancel()}>{t("Cancel")}</LinkButton>
         </p>
       </section>
     </div>

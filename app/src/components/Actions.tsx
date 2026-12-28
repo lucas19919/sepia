@@ -7,7 +7,7 @@ import { describe, useLoad, useTry } from "../load";
 import { label } from "../format";
 import { columnLabel } from "../listquery";
 import { t } from "../i18n";
-import { Button, Combobox, Field, Segmented, Select, TextArea, TextInput, type Option } from "../ui";
+import { Button, Combobox, Field, type Option, Problem, Segmented, Select, TextArea, TextInput } from "../ui";
 import { Value } from "./Value";
 import { DraftGrids, draftChanges, saveDrafts, useDraftGrids } from "./PartGrid";
 
@@ -155,7 +155,7 @@ function FileUploadInput({
         }}
       />
       {pickedName ? <span className="meta">{pickedName}</span> : value ? <span className="meta">{t("File ready")}</span> : null}
-      {err ? <span className="problem meta">{err}</span> : null}
+      <Problem inline className="meta">{err}</Problem>
     </div>
   );
 }
@@ -256,7 +256,7 @@ export function ActionForm({ object, type, action, onDone, onCancel, runFor, ini
   const [made, setMade] = useState<string>();
   const [progress, setProgress] = useState<string>();
 
-  if (prepared.problem) return <div className="action-form"><p className="problem">{prepared.problem}</p></div>;
+  if (prepared.problem) return <div className="action-form"><Problem>{prepared.problem}</Problem></div>;
   const p = prepared.data;
   if (!p) return <div className="action-form quiet">{t("Preparing…")}</div>;
   const params = Object.entries(p.params ?? {}).map(([name, param]) => ({ ...param, name }));
@@ -339,7 +339,7 @@ export function ActionForm({ object, type, action, onDone, onCancel, runFor, ini
           <TextInput value={reason} onChange={(e) => setReason(e.target.value)} />
         </Field>
       )}
-      {problem ? <p className="problem mb-0" role="alert">{problem}</p> : null}
+      <Problem className="mb-0">{problem}</Problem>
       <div className="btn-row">
         {progress ? <span className="grow small soft" role="status" data-progress>{progress}</span> : <span className="grow meta">{eyesText(p.eyes)}</span>}
         <Button onClick={made ? () => onDone("done") : onCancel}>{made ? t("Close") : t("Cancel")}</Button>
@@ -417,7 +417,7 @@ export function BulkActionForm({ objects, action, onDone, onCancel, onBusy, plai
       <Field label={t("Reason")}>
         <TextInput value={reason} onChange={(e) => setReason(e.target.value)} autoFocus={plain && action.params.length === 0} />
       </Field>
-      {problem ? <p className="problem mb-0" role="alert">{problem}</p> : null}
+      <Problem className="mb-0">{problem}</Problem>
       {outcomes ? (
         <p className="soft small mb-0" role="status">
           {[["done", t("done")], ["waiting", t("waiting for approval")], ["pending", t("sent")]].filter(([s]) => counted(s) > 0).map(([s, text]) => `${counted(s)} ${text}`).join(", ")}

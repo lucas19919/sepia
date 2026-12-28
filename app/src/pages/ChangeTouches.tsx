@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { ai, type Me } from "../api";
 import { Link } from "../router";
 import { formatNumber, label, levelName, plural, andList, shortModel } from "../format";
-import { Button, Checkbox, Field, Select } from "../ui";
+import { Button, Checkbox, Field, None, Select } from "../ui";
 import { k, t } from "../i18n";
 import { type Used, type Touches, type Change, Capital } from "./ChangeShared";
 
@@ -73,7 +73,7 @@ export function WhatItTouches({ me, c }: { me: Me; c: Change }) {
     <section className="section" aria-label={t("Impact")} data-touches>
       {head}
       {empty ? (
-        <p className="soft">{t("No downstream impact.")}</p>
+        <None>{t("No downstream impact.")}</None>
       ) : (
         <dl className="pairs">
           {tc.measures.length > 0 ? (

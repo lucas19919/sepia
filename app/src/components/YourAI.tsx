@@ -8,7 +8,7 @@ import { aiTokens, type AiToken } from "../api";
 import { describe, useLoad, useTry } from "../load";
 import { formatStamp } from "../format";
 import { t } from "../i18n";
-import { Button, Field, TextInput } from "../ui";
+import { Button, Field, Problem, TextInput } from "../ui";
 import { CopyButton } from "./Copy";
 
 export function YourAI() {
@@ -62,7 +62,7 @@ export function YourAI() {
           <Button variant="primary" icon={<IconPlus size={14} aria-hidden="true" />} onClick={() => setNaming(true)}>{t("Make a token")}</Button>
         </div>
       )}
-      {problem ? <p className="problem" role="alert">{problem}</p> : null}
+      <Problem>{problem}</Problem>
       {made ? (
         <section className="card token-fresh" aria-label={made.name} data-token-fresh="">
           <div className="btn-row">

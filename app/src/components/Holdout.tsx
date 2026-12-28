@@ -6,6 +6,7 @@ import { Link } from "../router";
 import { formatDate, formatDay, label, plural, typeLabel, typePlural, measureText } from "../format";
 import { t } from "../i18n";
 import { setHref } from "../listquery";
+import { None } from "../ui";
 
 type Read = { tool: string; args: Record<string, unknown>; part: string };
 type Stake = { rule: string; total: unknown; records: number };
@@ -99,7 +100,7 @@ function Baseline({ m, from }: { m: MeasureValue; from: "home" }) {
   const b = m.baseline;
   if (!b) return null;
   if (b.undated) return <p className="soft small">{t("{things} have no date.", { things: typePlural(m.type) })}</p>;
-  if (b.not_read_yet || !b.before || !b.since) return <p className="soft small">{t("Nothing read yet.")}</p>;
+  if (b.not_read_yet || !b.before || !b.since) return <None>{t("Nothing read yet.")}</None>;
   return (
     <div className={from === "home" ? "figures card" : "figures plain"} aria-label={t("Against a baseline")}>
       <div className="figure">

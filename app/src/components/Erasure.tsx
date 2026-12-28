@@ -7,7 +7,7 @@ import { useLoad, useTry } from "../load";
 import { Link } from "../router";
 import { formatDate, formatDay, label, lower, plural, recordPath, typeLabel, typePlural, formatBytes, idOf, typeOf } from "../format";
 import { k, t } from "../i18n";
-import { Button, Dialog, Field, Select, TextInput, useToast } from "../ui";
+import { Badge, Button, Dialog, Field, Problem, Select, TextInput, useToast } from "../ui";
 import { Decision, Unread } from "./Decision";
 import { Value } from "./Value";
 import { Loading } from "./Loading";
@@ -256,8 +256,8 @@ export function EraseSheet({ object, title, onClose, onAsked }: { object: string
           <Select aria-label={t("How they asked")} value={how} onChange={setHow} options={Object.keys(HOW).map((value) => ({ value, label: howWords(value) }))} />
         </Field>
       </div>
-      {preview.problem ? <p className="problem">{preview.problem}</p> : preview.data ? <PreviewGroups p={preview.data} /> : <Loading as="plain" n={3} />}
-      {problem ? <p className="problem">{problem}</p> : null}
+      {preview.problem ? <Problem>{preview.problem}</Problem> : preview.data ? <PreviewGroups p={preview.data} /> : <Loading as="plain" n={3} />}
+      <Problem>{problem}</Problem>
     </Dialog>
   );
 }
@@ -329,7 +329,7 @@ export function ErasureCertificate({ request }: { request: ErasureRequest }) {
       <div className="erasure-head">
         <h3 className="h3">{t("Erasure certificate")}</h3>
         <span className="grow" />
-        <span className="tag">ER-{String(request.id).padStart(4, "0")}</span>
+        <Badge>ER-{String(request.id).padStart(4, "0")}</Badge>
       </div>
       <dl className="pairs mt-4">
         <dt>{t("Asked")}</dt>

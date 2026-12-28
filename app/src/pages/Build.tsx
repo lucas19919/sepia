@@ -11,7 +11,7 @@ import { BuildShell, isRestricted, Restricted } from "../components/BuildTabs";
 import { TypeIcon } from "../components/TypeIcon";
 import { DescribeChange } from "../components/DescribeChange";
 import { SheetDrop, useSheetDrop } from "../components/SheetDrop";
-import { EmptyState, Segmented } from "../ui";
+import { EmptyState, Problem, Segmented } from "../ui";
 import { needWords, typePath, type ModelMap } from "./Model";
 import { OntologyChanges, OntologyVersions } from "./ChangeList";
 import { type Changes, useTool } from "./ChangeShared";
@@ -73,7 +73,7 @@ export function OntologyPage({ me, onSignedOut, view: given, describing }: { me:
         ) : null
       }
     >
-      {mapRead.problem ? <p className="problem mb-4" role="alert">{mapRead.problem}</p> : null}
+      <Problem className="mb-4">{mapRead.problem}</Problem>
       {!map && !mapRead.problem ? <Loading as="rows" card /> : null}
       {map ? (
         <div className={drop.over ? "stack-4 import-over" : "stack-4"} {...drop.props} data-drop="">

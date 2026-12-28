@@ -5,8 +5,8 @@ import { useEffect, useState, type FormEvent } from "react";
 import { Refused, makeFirstAdmin, managed, setup as setupApi, tool, type Me, type SetupRead, type SetupStep } from "../api";
 import { describe, useLoad, useTry } from "../load";
 import { language, t, useLanguage } from "../i18n";
-import { Button, Field, TextInput } from "../ui";
-import { type Added, type Plan, NO_PLAN, BrandMark, Foot, Frame, Head, Problem } from "./SetupFrame";
+import { Button, Field, Problem, TextInput } from "../ui";
+import { type Added, type Plan, NO_PLAN, BrandMark, Foot, Frame, Head } from "./SetupFrame";
 import { firstName } from "../people";
 import { ModelsStep } from "./SetupModel";
 import { DataStep, SigninStep } from "./SetupData";
@@ -105,7 +105,7 @@ function AccountStep({ fullName, onBack, onSignedIn }: { fullName: string; onBac
         <Field label={t("Setup code")} hint={t("Printed in Sepia's log when it started.")}>
           <TextInput className="wizard-code" autoComplete="one-time-code" spellCheck={false} value={code} onChange={(e) => setCode(e.target.value)} />
         </Field>
-        <Problem text={problem} />
+        <Problem>{problem}</Problem>
         <Button variant="primary" type="submit" className="wizard-go" disabled={busy}>{busy ? t("Creating account…") : t("Create account")}</Button>
       </form>
       <Foot onBack={onBack} />
@@ -133,7 +133,7 @@ function FirmStep({ read, onNext }: { read: SetupRead; onNext: (firm: string) =>
       <Head title={t("What's your firm called?")} />
       <form id={FORM} className="ui-form lg wizard-solo" onSubmit={submit}>
         <TextInput autoFocus aria-label={t("Name")} value={name} onChange={(e) => setName(e.target.value)} maxLength={200} autoComplete="organization" />
-        <Problem text={problem} />
+        <Problem>{problem}</Problem>
         <Button variant="primary" type="submit" className="wizard-go" disabled={busy}>{t("Continue")}</Button>
       </form>
     </>
@@ -172,7 +172,7 @@ function SignedInSetup({ me, name: person, onDone, onSignedOut }: { me: Me; name
     return (
       <Frame step="problem">
         <Head title={t("Setting up Sepia")} />
-        <Problem text={read.problem} />
+        <Problem>{read.problem}</Problem>
         <Button variant="primary" className="wizard-go" onClick={() => onDone()}>{t("Open Sepia")}</Button>
       </Frame>
     );

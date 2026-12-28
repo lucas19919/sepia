@@ -11,7 +11,7 @@ import { t } from "../i18n";
 import { FilterBar } from "../components/Filters";
 import { stateFilter, type Row } from "../listquery";
 import { ChoiceRows, SheetSteps, SideSheet, type SheetStep } from "../components/SideSheet";
-import { Button, Checkbox, Field, Select, TextArea, TextInput } from "../ui";
+import { Button, Checkbox, Field, Problem, Select, TextArea, TextInput } from "../ui";
 import { type Trigger, type Tried, everyOptions, MayDo, PreviewResults, alonePerDayOptions, type Endpoints } from "./AgentShared";
 
 type When = "flags" | "every" | "changed" | "goal";
@@ -233,8 +233,8 @@ export function NewAgentSheet({
   return (
     <SideSheet mark={<span className="glyph agent"><IconRobot size={18} aria-hidden="true" /></span>} title={title} label={title} onClose={onClose}>
       <SheetSteps steps={steps} at={step} onAt={(next) => { if (next === steps.length - 1) named(); setStep(next); }} />
-      {problem ? <p className="problem mt-4" role="alert">{problem}</p> : null}
-      <div className="connect-foot">
+      <Problem className="mt-4">{problem}</Problem>
+      <div className="sheet-foot">
         <Button className="wide" variant="primary" disabled={busy || step < steps.length - 1 || !ready || !id.trim()} onClick={() => void submit()}>{creating ? t("Creating…") : t("Create agent")}</Button>
       </div>
     </SideSheet>

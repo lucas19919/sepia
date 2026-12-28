@@ -8,7 +8,7 @@ import { useIsLive } from "../events";
 import { Link } from "../router";
 import { formatAmount, formatNumber, formatStamp, label, recordPath, typeLabel } from "../format";
 import { t } from "../i18n";
-import { Button, TextInput } from "../ui";
+import { Badge, Button, LinkButton, Problem, TextInput } from "../ui";
 import { Value } from "./Value";
 import { CitedPassage, useOpenQuote, type Passage } from "./Quote";
 import { usePersonName, personInitials } from "../people";
@@ -89,9 +89,9 @@ function PassageSource({ passage }: { passage: Passage }) {
   const name = `${plainText(passage.title)} · ${passage.kind === "email" ? t("Email") : t("Page {n}", { n: passage.page })}`;
   if (!opener) return <span data-said>{name}</span>;
   return (
-    <button type="button" className="link-button" data-said data-cite={passage.cite} onClick={() => opener.open({ passage })}>
+    <LinkButton data-said data-cite={passage.cite} onClick={() => opener.open({ passage })}>
       {name}
-    </button>
+    </LinkButton>
   );
 }
 
@@ -139,7 +139,7 @@ function Note({ e }: { e: HistoryEvent }) {
       <div className="note-body">
         <div>
           <b title={name ? e.by ?? undefined : undefined}>{by}</b>
-          {agent ? <span className="tag">{t("Agent")}</span> : null}
+          {agent ? <Badge>{t("Agent")}</Badge> : null}
         </div>
         {agent && isWithheld(e.text) ? (
           <p className="note-text">
@@ -163,7 +163,7 @@ function Reading({ agent }: { agent: string }) {
       <div className="note-body">
         <div>
           <b>{agent}</b>
-          <span className="tag">{t("Agent")}</span>
+          <Badge>{t("Agent")}</Badge>
         </div>
         <p className="note-text thinking">{t("Reading the record and this thread…")}</p>
       </div>
@@ -242,13 +242,13 @@ export function Compose({ object, onWritten }: { object: string; onWritten: () =
             {suggested.map((who, i) => (
               <button type="button" role="option" aria-selected={i === on} className={i === on ? "on" : ""} key={who.id} onMouseDown={(e) => e.preventDefault()} onClick={() => pick(who)}>
                 {who.id}
-                {who.kind === "agent" ? <span className="tag">{t("Agent")}</span> : null}
+                {who.kind === "agent" ? <Badge>{t("Agent")}</Badge> : null}
               </button>
             ))}
           </div>
         ) : null}
       </div>
-      {problem ? <p className="problem" role="alert">{problem}</p> : null}
+      <Problem>{problem}</Problem>
     </form>
   );
 }

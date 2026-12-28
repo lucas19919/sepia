@@ -164,7 +164,7 @@ function ConditionPopover({ me, type, start, trigger, open, onOpenChange, onDone
                 {groups.map((g) => (
                   // A group named after a link, and each field's name, are the model's words.
                   <div key={g} role="group" aria-label={OWN_GROUPS.has(g) ? t(g) : g} data-said={OWN_GROUPS.has(g) ? undefined : true}>
-                    <div className="ui-group-label">{OWN_GROUPS.has(g) ? t(g) : g}</div>
+                    <div>{OWN_GROUPS.has(g) ? t(g) : g}</div>
                     {found.filter((c) => c.group === g).map((c) => (
                       <div key={c.path} role="option" aria-selected="false" tabIndex={0} className="ui-option" onClick={() => setRow(newRow(me, type, c.path))} onKeyDown={(e) => (e.key === "Enter" ? setRow(newRow(me, type, c.path)) : null)}>
                         <span data-said>{c.label}</span>

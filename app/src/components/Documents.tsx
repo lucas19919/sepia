@@ -8,7 +8,7 @@ import { attachments, tool, type RecordFile } from "../api";
 import { describe, useLoad } from "../load";
 import { formatStamp, plural } from "../format";
 import { t } from "../i18n";
-import { Button, Dialog, TextInput } from "../ui";
+import { Button, Dialog, None, Problem, TextInput } from "../ui";
 import { Block } from "./RecordParts";
 import { asBase64 } from "../files";
 import { Loading } from "./Loading";
@@ -117,8 +117,8 @@ export function DocumentReader({ doc, asked = "", onClose }: { doc: DocToRead; a
           </Button>
         ) : null}
       </form>
-      {problem ? <p className="problem mb-3" role="alert">{problem}</p> : null}
-      {detail.problem ? <p className="problem mb-3" role="alert">{detail.problem}</p> : null}
+      <Problem className="mb-3">{problem}</Problem>
+      <Problem className="mb-3">{detail.problem}</Problem>
       {!detail.data && !detail.problem ? <Loading as="words" /> : null}
       {hits !== null ? (
         hits.length ? (
@@ -135,7 +135,7 @@ export function DocumentReader({ doc, asked = "", onClose }: { doc: DocToRead; a
             ))}
           </div>
         ) : (
-          <p className="soft small">{t("No matching passages in this document.")}</p>
+          <None>{t("No matching passages in this document.")}</None>
         )
       ) : detail.data ? (
         <div className="card rows">
@@ -286,8 +286,8 @@ export function RecordFiles({ object, canAdd }: { object: string; canAdd: boolea
         </>
       ) : null}
     >
-      {problem ? <p className="problem block-foot" role="alert">{problem}</p> : null}
-      {listed.problem ? <p className="problem block-foot" role="alert">{listed.problem}</p> : null}
+      <Problem className="block-foot">{problem}</Problem>
+      <Problem className="block-foot">{listed.problem}</Problem>
       {busy ? <p className="meta block-foot">{t("Adding {name}…", { name: busy })}</p> : listed.data && !files.length ? <p className="meta block-foot">{t("Drop files here")}</p> : null}
       {files.length ? (
         <div className="rows">

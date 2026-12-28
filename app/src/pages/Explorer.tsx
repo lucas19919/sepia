@@ -16,7 +16,7 @@ import { useCounts } from "../components/ExploreFrame";
 import { TypeIcon, useTypeGlyphs } from "../components/TypeIcon";
 import { DocumentReader, type DocToRead } from "../components/Documents";
 import { RETIRED_TYPES } from "../spaces";
-import { PageHead, SearchField } from "../ui";
+import { Badge, PageHead, Problem, SearchField } from "../ui";
 import { plainText } from "../values";
 import { Item, listPath } from "../components/Lately";
 import { type Lately, exploreLately, exploreLists } from "../reads";
@@ -163,7 +163,7 @@ export function Explorer({ me, onSignedOut }: { me: Me; onSignedOut: () => void 
         <div className="min-w-0">
           {asked ? (
             <section className="explore-found" aria-label={t("Found for {name}", { name: asked })}>
-              {found.problem ? <p className="problem">{found.problem}</p> : null}
+              <Problem>{found.problem}</Problem>
               {found.data && found.data.results.length === 0 && !found.data.passages?.length && !found.loading ? <p className="explore-none">{t("No matches.")}</p> : null}
               {found.data && found.data.results.length > 0
                 ? groups(found.data.results).map(([typeName, results]) => (
@@ -240,9 +240,9 @@ export function Explorer({ me, onSignedOut }: { me: Me; onSignedOut: () => void 
                       {type.meaning ? <span data-said>{firstSentence(type.meaning)}</span> : null}
                     </span>
                     {top ? (
-                      <span className="tag decide" title={type.rules?.find((r) => r.name === top.rule)?.meaning}>
+                      <Badge tone="decide" title={type.rules?.find((r) => r.name === top.rule)?.meaning}>
                         <span className="num">{formatNumber(top.total)}</span> <span data-said>{label(top.rule).toLowerCase()}</span>
-                      </span>
+                      </Badge>
                     ) : (
                       <span />
                     )}
@@ -289,7 +289,7 @@ export function Explorer({ me, onSignedOut }: { me: Me; onSignedOut: () => void 
 
         {person && anything ? (
           <aside className="card explore-side" aria-label={t("Lists and recent")}>
-            {lists.problem ? <p className="problem explore-part">{lists.problem}</p> : null}
+            <Problem className="explore-part">{lists.problem}</Problem>
             {mine.length ? (
               <Part name={t("Your lists")} count={mine.length}>
                 {mine.map((l) => <ListItem key={l.id} list={l} />)}

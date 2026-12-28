@@ -10,7 +10,7 @@ import { navigate, openSheet } from "../router";
 import { ago, label, plural, typeLabel, typePlural, measureText } from "../format";
 import { barFilter, barRows, filterArgs, isPicked, months, pickedOn, setLink, toggled, type OverviewFilter } from "../overview";
 import { language, t } from "../i18n";
-import { Button, Chip, Dialog, Select } from "../ui";
+import { Button, Chip, Dialog, LinkButton, None, Problem, Select } from "../ui";
 import { ActionForm, outcomeText } from "../components/Actions";
 import { Value } from "../components/Value";
 import { Chart, type ChartResult } from "../components/Chart";
@@ -143,7 +143,7 @@ export function OverviewView({ app, entry, made, at, onSignedOut }: { app: strin
         </div>
       ) : null}
       {read.problem ? (
-        <p className="problem">{read.problem}</p>
+        <Problem>{read.problem}</Problem>
       ) : !read.data ? (
         <Loading as="charts" />
       ) : (
@@ -215,7 +215,7 @@ function WidgetBody({ widget, period, filters, onFilter }: { widget: Widget; per
 
 function NumberWidget({ result, period }: { result: AnalysisResult; period: string }) {
   const now = result.total?.now;
-  if (!now) return <p className="soft small">{t("Nothing to show.")}</p>;
+  if (!now) return <None>{t("Nothing to show.")}</None>;
   const then = result.total?.then;
   const change = then ? changeText(now.value, then.value, result.returns) : undefined;
   return (
@@ -237,7 +237,7 @@ function NumberWidget({ result, period }: { result: AnalysisResult; period: stri
  * compare, each bar is drawn over the other's, as hours logged over the hours budgeted, and one past it shows so. */
 function BarsWidget({ result, compared, widget, filters, onFilter }: { result: AnalysisResult; compared?: AnalysisResult; widget: Widget } & Filtering) {
   const rows = barRows(result.groups ?? [], compared?.groups);
-  if (rows.length === 0) return <p className="quiet small">{t("Nothing to show.")}</p>;
+  if (rows.length === 0) return <None>{t("Nothing to show.")}</None>;
   const type = widget.type ?? result.type;
   const picked = pickedOn(filters, type, widget.by);
   const by = label(widget.by?.split(".").pop() ?? "");
@@ -286,12 +286,12 @@ const measureName = (measure?: string) => measure?.split(".")[1] ?? "";
 /** A line over the period's months, its points opening each month's records. A measure to compare is drawn under it. */
 function LineWidget({ result, compared, widget, period }: { result: AnalysisResult; compared?: AnalysisResult; widget: Widget; period: string }) {
   const over = result.over_time;
-  if (!over) return <p className="quiet small">{t("Nothing to show.")}</p>;
+  if (!over) return <None>{t("Nothing to show.")}</None>;
   // A month with nothing in it has no point of its own, so it's drawn at nothing, with no records to open.
   const steps = buckets(over.step, { from: over.from, to: over.to });
   const filled = (given: Point[] = []) => steps.map((at) => given.find((p) => p.at === at) ?? { at, value: 0, count: 0, set: null });
   const points = filled(over.total);
-  if (points.length < 2) return <p className="quiet small">{t("Nothing to show.")}</p>;
+  if (points.length < 2) return <None>{t("Nothing to show.")}</None>;
   const second = compared?.over_time ? filled(compared.over_time.total) : [];
   // As wide as its card, a hundred to a column, and as tall whatever its width, so a wide line keeps its shape.
   const [W, H, pad] = [100 * widget.width, 150, 8];
@@ -330,7 +330,7 @@ function LineWidget({ result, compared, widget, period }: { result: AnalysisResu
 }
 
 function TableWidget({ result, widget, period }: { result: AnalysisResult; widget: Widget; period: string }) {
-  if (!result.groups || !result.total) return <p className="quiet small">{t("Nothing to show.")}</p>;
+  if (!result.groups || !result.total) return <None>{t("Nothing to show.")}</None>;
   return (
     <BreakdownTable
       groups={result.groups}
@@ -347,7 +347,7 @@ function TableWidget({ result, widget, period }: { result: AnalysisResult; widge
 /** Records, each opening its sheet, with the columns the reader may read under its title. */
 function RecordsWidget({ result, widget }: { result: RecordsResult; widget: Widget }) {
   const records = result.records ?? [];
-  if (records.length === 0) return <p className="quiet small">{t("None right now.")}</p>;
+  if (records.length === 0) return <None>{t("None right now.")}</None>;
   const columns = (widget.columns ?? []).map((c) => c.path);
   return (
     <div className="rows overview-rows">
@@ -367,9 +367,9 @@ function RecordsWidget({ result, widget }: { result: RecordsResult; widget: Widg
         </button>
       ))}
       {(result.total ?? 0) > records.length ? (
-        <button type="button" className="link-button small" onClick={() => openSet(widget.type, undefined)}>
+        <LinkButton className="small" onClick={() => openSet(widget.type, undefined)}>
           {t("{n} of {total}", { n: records.length, total: result.total ?? 0 })}
-        </button>
+        </LinkButton>
       ) : null}
     </div>
   );
@@ -378,7 +378,7 @@ function RecordsWidget({ result, widget }: { result: RecordsResult; widget: Widg
 /** The open signals of a rule, each opening its record's sheet. */
 function FlagsWidget({ result }: { result: FlagsResult }) {
   const flags = result.flags ?? [];
-  if (flags.length === 0) return <p className="quiet small">{t("None right now.")}</p>;
+  if (flags.length === 0) return <None>{t("None right now.")}</None>;
   return (
     <div className="rows overview-rows">
       {flags.map((f) => (

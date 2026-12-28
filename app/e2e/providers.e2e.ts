@@ -36,7 +36,7 @@ test("A connected provider adds more of its models with the key it has, and each
     await page.goto("/settings?tab=ai");
     await expect(page).toHaveURL(/\/build\/agents\?view=models$/);
     await page.locator('[data-setup="other"]').click();
-    const sheet = page.locator("aside.setup-sheet");
+    const sheet = page.locator("aside.side-sheet");
     await sheet.getByLabel("Address").fill(`http://127.0.0.1:${(provider.address() as AddressInfo).port}/v1`);
     await sheet.getByLabel("Key", { exact: false }).last().fill("sk-e2e-provider");
     await sheet.getByRole("button", { name: "Check" }).click();

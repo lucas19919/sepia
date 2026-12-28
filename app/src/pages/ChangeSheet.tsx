@@ -3,8 +3,8 @@
 import { IconBolt, IconCheck, IconFlag } from "@tabler/icons-react";
 import type { Me } from "../api";
 import { formatNumber, label, levelName, plural, typePlural } from "../format";
-import { Button } from "../ui";
-import { TitledSheet } from "../components/SideSheet";
+import { Badge, Button } from "../ui";
+import { SideSheet } from "../components/SideSheet";
 import { TypeIcon } from "../components/TypeIcon";
 import { Link } from "../router";
 import { t } from "../i18n";
@@ -58,10 +58,10 @@ export function ChangeTypeSheet({ me, c, name, can, busy, onApprove, onClose }: 
   const approved = !still && change !== "removed" && part?.review.state === "approved" ? part.review : undefined;
 
   return (
-    <TitledSheet
+    <SideSheet
       title={typePlural(name)}
-      what={what || undefined}
-      icon={<TypeIcon me={me} type={name} />}
+      sub={what || undefined}
+      mark={<span className="glyph"><TypeIcon me={me} type={name} /></span>}
       onClose={onClose}
       foot={
         still ? (
@@ -112,13 +112,13 @@ export function ChangeTypeSheet({ me, c, name, can, busy, onApprove, onClose }: 
       {rules.length ? (
         <section aria-label={t("Rules")}>
           <h3 className="change-sheet-head">{t("Rules")}</h3>
-          <div className="change-sheet-chips">{rules.map((r) => <span key={r.name} className="tag decide" title={r.title ?? undefined}><IconFlag size={14} aria-hidden="true" />{r.name}</span>)}</div>
+          <div className="change-sheet-chips">{rules.map((r) => <Badge key={r.name} tone="decide" title={r.title ?? undefined}><IconFlag size={14} aria-hidden="true" />{r.name}</Badge>)}</div>
         </section>
       ) : null}
       {actions.length || changedActions.length ? (
         <section aria-label={t("Actions")}>
           <h3 className="change-sheet-head">{t("Actions")}</h3>
-          {actions.length ? <div className="change-sheet-chips">{actions.map((a) => <span key={a.name} className="tag" title={a.title ?? undefined}><IconBolt size={14} aria-hidden="true" />{a.name}</span>)}</div> : null}
+          {actions.length ? <div className="change-sheet-chips">{actions.map((a) => <Badge key={a.name} title={a.title ?? undefined}><IconBolt size={14} aria-hidden="true" />{a.name}</Badge>)}</div> : null}
           {changedActions.map((a) => (
             <div key={a.part}>
               <p className="row-title">{actionName(a)}</p>
@@ -130,6 +130,6 @@ export function ChangeTypeSheet({ me, c, name, can, busy, onApprove, onClose }: 
       {part?.tried?.quarantined ? <p className="meta">{t("{n} rows left out", { n: formatNumber(part.tried.quarantined) })}</p> : null}
       {part?.widens && toApprove(c, name).length ? <p className="tools-warn">{t("More people can read this than before.")}</p> : null}
       {still ? <p className="meta flex-row"><IconCheck size={14} aria-hidden="true" />{t("Stays as it is")}</p> : null}
-    </TitledSheet>
+    </SideSheet>
   );
 }

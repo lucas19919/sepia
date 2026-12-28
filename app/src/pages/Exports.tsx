@@ -11,7 +11,7 @@ import { formatUtc, label, levelName, plural, recordPath, typeLabel, typePlural 
 import { t } from "../i18n";
 import { Chart, type ChartResult } from "../components/Chart";
 import { InUtc, Value, Withheld } from "../components/Value";
-import { Button, Dialog, Segmented, TextInput } from "../ui";
+import { Button, Dialog, None, Problem, Segmented, TextInput } from "../ui";
 import { eventText } from "./DossierTimeline";
 import type { SemanticObject } from "./DossierTypes";
 
@@ -40,7 +40,7 @@ type BoardExport = {
 
 /** A board's charts as an export holds them: each as it read for its reader, or withheld, with nothing of it. */
 function ExportedCharts({ charts }: { charts: ExportedChart[] }) {
-  if (charts.length === 0) return <p className="soft">{t("Nothing on this board.")}</p>;
+  if (charts.length === 0) return <None>{t("Nothing on this board.")}</None>;
   return (
     <div className="board-grid">
       {charts.map((c) =>
@@ -79,7 +79,7 @@ export function EmbedView({ secret }: { secret: string }) {
   const r = read.data;
   return (
     <div className="embed" data-loaded={r ? "" : undefined}>
-      {read.problem ? <p className="problem">{read.problem}</p> : null}
+      <Problem>{read.problem}</Problem>
       {r ? (
         <>
           <header className="embed-head">
@@ -125,7 +125,7 @@ export function ShareDossier({ object, title, onClose }: { object: string; title
         <TextInput className="grow" value={who} onChange={(e) => setWho(e.target.value)} placeholder={kind === "team" ? t("Team ID") : t("Person ID")} aria-label={kind === "team" ? t("Team ID") : t("Person ID")} />
         <Button type="submit" variant="primary" disabled={!who.trim()}>{t("Share")}</Button>
       </form>
-      {problem ? <p className="problem mt-2" role="alert">{problem}</p> : null}
+      <Problem className="mt-2">{problem}</Problem>
       {shares.data?.shares.length ? (
         <div className="card rows mt-3" aria-label={t("Shared with")}>
           {shares.data.shares.map((s) => (
@@ -166,7 +166,7 @@ function Report({ me, onSignedOut, typeName, id }: ReportProps) {
         <span className="grow" />
         <Button icon={<IconPrinter className="icon" aria-hidden="true" />} onClick={() => window.print()} disabled={!r}>{t("Save as PDF")}</Button>
       </header>
-      {read.problem ? <p className="problem">{read.problem}</p> : null}
+      <Problem>{read.problem}</Problem>
       {r ? (
         <article className="card paper" aria-label={t("Dossier export")}>
           <div className="eyebrow">Sepia · {typeLabel(typeName)}</div>

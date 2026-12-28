@@ -8,11 +8,11 @@ import { manager, tool, SignedOut, type SourceSettings } from "../api";
 import { describe, useLoad } from "../load";
 import { t } from "../i18n";
 import { plural } from "../format";
-import { Button, Field, Segmented, TextInput } from "../ui";
+import { Button, Field, None, Problem, Segmented, TextInput } from "../ui";
 import type { Sources, System } from "../components/Sources";
 import { QueueRow, SHEETS, SheetDrop, itemFor, planned, readiness, type Item as SheetItem } from "../components/SheetDrop";
 import { PDFS, sorted } from "../components/PdfDrop";
-import { type Plan, type Signin, Foot, Head, Line, Problem, Tile } from "./SetupFrame";
+import { type Plan, type Signin, Foot, Head, Line, Tile } from "./SetupFrame";
 import { SIGNED_IN, type SignedInSaid } from "./SignedIn";
 
 /** The systems shown first, in this order; the rest follow as the registry lists them, behind "All". */
@@ -177,12 +177,12 @@ export function DataStep({ firm, plan, onPlan, onBack, onNext, onSignedOut }: {
           <Button onClick={() => chooser.current?.click()}>{t("Choose files")}</Button>
         </div>
       )}
-      <Problem text={problem} />
+      <Problem>{problem}</Problem>
       <label className="wizard-search">
         <IconSearch size={18} aria-hidden="true" />
         <TextInput autoFocus type="search" aria-label={t("Search systems")} placeholder={t("Search {n} systems", { n: systems.length })} value={search} onChange={(e) => setSearch(e.target.value)} />
       </label>
-      {found.problem ? <Problem text={found.problem} /> : null}
+      <Problem>{found.problem}</Problem>
       <div className="wizard-logos" role="group" aria-label={t("Systems")}>
         {shown.map((s, i) => (
           <Tile key={s.id} index={i} data={s.id} on={plan.picked.includes(s.id)} name={s.name} logo={s.logo} icon={<SystemGlyph system={s} size={24} />} onClick={() => flip(s.id)} />
@@ -191,7 +191,7 @@ export function DataStep({ firm, plan, onPlan, onBack, onNext, onSignedOut }: {
       {!query && !all && systems.length > SHOWN ? (
         <Button variant="ghost" className="wizard-more" onClick={() => setAll(true)}>{t("All {n}", { n: systems.length })}</Button>
       ) : null}
-      {query && !shown.length ? <p className="meta wizard-center">{t("No system called that. Add it later in Build.")}</p> : null}
+      {query && !shown.length ? <None className="wizard-center">{t("No system called that. Add it later in Build.")}</None> : null}
       {over ? (
         <div className="wizard-drop" aria-hidden="true">
           <span className="ic"><IconUpload size={28} /></span>
@@ -360,7 +360,7 @@ export function SigninStep({ plan, onPlan, onBack, onNext, onSignedOut }: {
   return (
     <>
       <Head title={t("Sign in to each")} />
-      {found.problem ? <Problem text={found.problem} /> : null}
+      <Problem>{found.problem}</Problem>
       <div className="wizard-signin">
         <ul className="wizard-queue" aria-label={t("To sign in to")}>
           {plan.queue.map((q) => {
@@ -422,7 +422,7 @@ export function SigninStep({ plan, onPlan, onBack, onNext, onSignedOut }: {
               <p className="small connect-env">{t("Set {needs} where Sepia runs to sign in here, or {env}.", { needs: "SEPIA_SECRETS_KEY", env: `SEPIA_SOURCE_${(system.source ?? system.id).toUpperCase()}_DSN` })}</p>
             )}
             {waiting?.key === item.key ? <p className="meta" role="status">{t("Finish signing in in the other tab.")}</p> : null}
-            <Problem text={problem} />
+            <Problem>{problem}</Problem>
             {item.state === "done" ? null : (
               <div className="flex-row">
                 <Button variant="ghost" onClick={() => settle(item, { state: "skipped" })} data-skip-one="">{t("Skip this one")}</Button>
@@ -434,7 +434,7 @@ export function SigninStep({ plan, onPlan, onBack, onNext, onSignedOut }: {
           </form>
         ) : (
           <div className="card wizard-card" aria-busy={!found.data}>
-            <Problem text={problem} />
+            <Problem>{problem}</Problem>
           </div>
         )}
       </div>

@@ -9,7 +9,7 @@ import { useTry } from "../load";
 import { Link } from "../router";
 import { asOfPath, formatStamp, label, recordPath, typeLabel } from "../format";
 import { t } from "../i18n";
-import { Button, Field, TextInput } from "../ui";
+import { Badge, Button, Field, Problem, TextInput } from "../ui";
 import { Value } from "./Value";
 import { SourceMark, type Quote } from "./Quote";
 
@@ -89,7 +89,7 @@ export function Countdown({ run, onChanged, children }: { run: Run; onChanged: (
         <div className="countdown-bar" aria-hidden="true">
           <span style={{ width: `${Math.min(100, (left / total) * 100)}%` }} />
         </div>
-        {problem ? <div className="problem">{problem}</div> : null}
+        <Problem>{problem}</Problem>
       </div>
       {run.you_can_stop && left > 0 ? <Button disabled={busy} onClick={stop}>{t("Stop")}</Button> : null}
     </div>
@@ -142,7 +142,7 @@ function Proposer({ run }: { run: Run }) {
     <span className="proposer">
       <Icon size={14} stroke={1.75} aria-hidden="true" />
       {run.proposed_by}
-      {run.proposed_by_kind === "agent" ? <span className="tag">{t("Agent")}</span> : null}
+      {run.proposed_by_kind === "agent" ? <Badge>{t("Agent")}</Badge> : null}
       {run.on_behalf_of ? <span className="quiet"> {t("for {name}", { name: run.on_behalf_of })}</span> : null}
     </span>
   );
@@ -203,7 +203,7 @@ export function RunBanner({ run, me, onChanged }: { run: Run; me: string; onChan
             {t("Check the other system, then record it.")} {t("Proposed by")} <Proposer run={run} />.
           </div>
           {run.message ? <div className="meta">{t("Response:")} <Value value={run.message} /></div> : null}
-          {problem ? <div className="problem">{problem}</div> : null}
+          <Problem>{problem}</Problem>
         </div>
         <div className="decision-buttons">
           <Button disabled={busy} onClick={() => act("settle", { id: run.run, outcome: "done" })}>{t("Completed")}</Button>
@@ -252,7 +252,7 @@ export function RunBanner({ run, me, onChanged }: { run: Run; me: string; onChan
             <TextInput value={note} onChange={(e) => setNote(e.target.value)} placeholder={t("Optional")} />
           </Field>
         ) : null}
-        {problem ? <div className="problem">{problem}</div> : null}
+        <Problem>{problem}</Problem>
       </div>
       <div className="decision-buttons">
         {run.you_can_decide ? (

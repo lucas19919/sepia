@@ -9,6 +9,7 @@ import { t } from "../i18n";
 import { columnLabel, kindOf, rangeWords, resolve, stateQuery, type ListState, type Row } from "../listquery";
 import { Withheld } from "./Value";
 import { isWithheld, plainText } from "../values";
+import { Problem } from "../ui";
 
 type SpreadValue = { value: unknown; title?: unknown; count: number };
 type SpreadRange = { from: number | string; to: number | string; count: number };
@@ -88,7 +89,7 @@ export function Spreads({ me, type, state, onRows, onSignedOut }: { me: Me; type
   const ordered = [...shown.filter((s) => s.date), ...shown.filter((s) => !s.date && ranged(s)), ...shown.filter((s) => !ranged(s))];
   return (
     <section className="explore-spreads" aria-label={t("How values spread")}>
-      {read.problem ? <p className="problem explore-spread">{read.problem}</p> : null}
+      <Problem className="explore-spread">{read.problem}</Problem>
       {ordered.map((spread) => {
         const name = columnLabel(spread.by, resolve(me, type, spread.by)?.unit);
         return (

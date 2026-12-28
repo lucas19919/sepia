@@ -6,7 +6,7 @@ import { tool } from "../api";
 import { describe, useLoad, useTry } from "../load";
 import { label, typeLabel, typeOf } from "../format";
 import { t } from "../i18n";
-import { Button } from "../ui";
+import { Button, Problem } from "../ui";
 import { outcomeText } from "../components/Actions";
 import { Value, Withheld } from "../components/Value";
 import { clock, type Run } from "../components/Runs";
@@ -59,7 +59,7 @@ export function Proposals({ runs, onChanged }: { runs: Run[]; onChanged: () => v
           )}
         </div>
       ))}
-      {problem ? <p className="problem">{problem}</p> : null}
+      <Problem>{problem}</Problem>
     </section>
   );
 }
@@ -156,7 +156,7 @@ export function Draft({ run, mine, to, onEdit, onSent, onGone }: { run: Run; min
         )}
       </div>
       {mine ? <p className="meta">{t("Waits for a second person.")}</p> : run.you_can_decide === false && !blocked ? <p className="meta">{t("Someone else sends this.")}</p> : null}
-      {problem ? <p className="problem">{problem}</p> : null}
+      <Problem>{problem}</Problem>
     </section>
   );
 }
@@ -190,7 +190,7 @@ export function RunWindow({ id, going, gone, waiting, onSettled }: { id: number;
       await tool("stop_run", { id });
       setRound((n) => n + 1);
     });
-  if (!run) return read.problem ? <p className="problem">{read.problem}</p> : null;
+  if (!run) return read.problem ? <Problem>{read.problem}</Problem> : null;
   let body: ReactNode;
   if (inWindow) body = <WindowClock key={`${id}:${round}`} run={run} going={going} busy={busy} onStop={() => void stop()} onUp={() => setRound((n) => n + 1)} />;
   else if (state === "waiting") body = <div className="grow small">{waiting ?? t("Waiting for approval.")}</div>;
@@ -202,7 +202,7 @@ export function RunWindow({ id, going, gone, waiting, onSettled }: { id: number;
   return (
     <div className={`thread-wait${inWindow ? "" : " info"}`} data-run={id} data-state={state}>
       {body}
-      {problem ? <p className="problem">{problem}</p> : null}
+      <Problem>{problem}</Problem>
     </div>
   );
 }

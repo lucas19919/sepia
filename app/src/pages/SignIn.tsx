@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useState, type FormEvent } from "react";
 import { Refused, firstRun, makeFirstAdmin, signIn } from "../api";
 import { describe } from "../load";
 import { Wordmark } from "../components/Shell";
-import { Button, Field, TextInput } from "../ui";
+import { Button, Field, Problem, TextInput } from "../ui";
 import { t } from "../i18n";
 
 // The guided setup is only for a new install, so it loads only when one is opened.
@@ -78,7 +78,7 @@ function PasswordSignIn({ onSignedIn }: { onSignedIn: () => void }) {
           <Field label={t("Password")}>
             <TextInput type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
           </Field>
-          {problem ? <p className="problem" role="alert">{problem}</p> : null}
+          <Problem>{problem}</Problem>
           <Button className="fill" variant={provider ? "secondary" : "primary"} type="submit" disabled={busy}>
             {busy ? t("Signing in…") : t("Sign in")}
           </Button>
@@ -136,7 +136,7 @@ function FirstAdmin({ onSignedIn, onSignIn }: { onSignedIn: () => void; onSignIn
           <Field label={t("Password")} hint={t("At least 12 characters.")}>
             <TextInput type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />
           </Field>
-          {problem ? <p className="problem" role="alert">{problem}</p> : null}
+          <Problem>{problem}</Problem>
           <Button className="fill" variant="primary" type="submit" disabled={busy}>
             {busy ? t("Creating account…") : t("Create account")}
           </Button>

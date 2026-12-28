@@ -16,7 +16,7 @@ import { PhoneRows } from "../components/PhoneRows";
 import { usePhone } from "../phone";
 import { SetPath } from "../components/SetPath";
 import { Spreads } from "../components/Spreads";
-import { BottomSheet, Button, Checkbox, Chip, Dialog, EmptyState, Menu, NoPage, PageHead, Popover, SearchField, type MenuItem } from "../ui";
+import { BottomSheet, Button, Checkbox, Chip, Dialog, EmptyState, Menu, type MenuItem, NoPage, PageHead, Popover, Problem, SearchField } from "../ui";
 import { describe, useLoad } from "../load";
 import { Link, navigate, openSheet, replace, useSearch, useSheet } from "../router";
 import { formatNumber, label, plural, recordPath, typeLabel, typePlural, idOf } from "../format";
@@ -220,7 +220,7 @@ export function RecordTable({ me, type, columns, load, keys, onSignedOut, sortab
           {rows ? plural(rows.total, counted?.[0] ?? t("record"), manyLabel) : "\u00A0"}
         </div>
       )}
-      {listed.problem ? <p className="problem">{listed.problem}</p> : null}
+      <Problem>{listed.problem}</Problem>
       {isEmpty ? (
         <EmptyState data-empty-table={type.name}>{t("No {many} yet.", { many: manyLabel })}</EmptyState>
       ) : phone && !rows && listed.loading ? (
@@ -480,7 +480,7 @@ export function RecordList({ me, typeName, onSignedOut }: { me: Me; typeName: st
       {list?.columns_you_cant_read ? (
         <p className="soft small">{t("{count} hidden (restricted).", { count: plural(list.columns_you_cant_read, t("column"), t("columns")) })}</p>
       ) : null}
-      {problem ? <p className="problem" role="alert">{problem}</p> : null}
+      <Problem>{problem}</Problem>
 
       {/* One row that never wraps: finding, narrowing and following on the left, the conditions as chips, and the
           columns at its end. */}
@@ -488,7 +488,7 @@ export function RecordList({ me, typeName, onSignedOut }: { me: Me; typeName: st
         <ListSearch key={type.name} type={type} value={state.text ?? ""} onSearch={(text) => replace(listHref(type.name, { ...readState(new URLSearchParams(window.location.search)), text: text || undefined, list: undefined }))} />
         <Button className="explore-tool" aria-pressed={rail} aria-label={t("Filter")} title={t("How values spread")} onClick={() => setRail(!rail)}>
           <IconFilter size={14} aria-hidden="true" />
-          <span className="explore-tool-label">{t("Filter")}</span>
+          <span>{t("Filter")}</span>
           {narrowed ? <span className="explore-badge num" aria-hidden="true">{narrowed}</span> : null}
         </Button>
         <Tool name={t("Follow link")} icon={<IconRoute size={14} aria-hidden="true" />} open={pop === "follow"} onOpenChange={opener("follow")}>

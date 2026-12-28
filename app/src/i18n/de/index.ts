@@ -10,7 +10,6 @@ import erasure from "./erasure";
 import facts from "./facts";
 import explore from "./explore";
 import frame from "./frame";
-import investigate from "./investigate";
 import language from "./language";
 import email from "./email";
 import mail from "./mail";
@@ -20,7 +19,7 @@ import outside from "./public";
 import settings from "./settings";
 import setup from "./setup";
 
-export const AREAS: Record<string, Record<string, string>> = { common, frame, language, decisions, explore, investigate, analyse, build, settings, apps, outside, setup, parts, pdfs, erasure, facts, backups, mail, email };
+export const AREAS: Record<string, Record<string, string>> = { common, frame, language, decisions, explore, analyse, build, settings, apps, outside, setup, parts, pdfs, erasure, facts, backups, mail, email };
 
 /** All of them, as `t()` looks them up. */
 export const GERMAN: Record<string, string> = Object.assign({}, ...Object.values(AREAS));

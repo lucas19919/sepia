@@ -8,7 +8,7 @@ import { describe, useEvery, useLoad, useTry } from "../load";
 import { Link } from "../router";
 import { levelName, plural } from "../format";
 import { t } from "../i18n";
-import { Button, Dialog } from "../ui";
+import { Button, Dialog, Problem } from "../ui";
 import { NewTypeFields, fieldsOf, publishAndWait, type Draft } from "./SheetDrop";
 import { asBase64 } from "../files";
 import { Loading } from "./Loading";
@@ -175,7 +175,7 @@ export function PdfQueue({ pdfs, me, lists = false, onChanged }: { pdfs: Pdfs; m
   const off = (name: string, run: () => void) => <Button variant="ghost" className="pdf-off" icon={<IconX size={16} aria-hidden="true" />} label={t("Remove {name}", { name })} disabled={busy} onClick={run} />;
   return (
     <section className="card rows pdf-drop" aria-label={t("Dropped files")}>
-      {problem ? <p className="problem pdf-problem" role="alert">{problem}</p> : null}
+      <Problem className="pdf-problem">{problem}</Problem>
       {ready.length && !lists ? (
         <Link className="row" href={ready.length === 1 ? `/decisions?choice=file:${ready[0].id}` : "/decisions?kind=files"} data-ready={ready.length}>
           <span className="glyph brand"><IconFileText className="icon" aria-hidden="true" /></span>
@@ -236,8 +236,8 @@ function DraftFrom({ file, onClose, onDone }: { file: DroppedFile; onClose: () =
       footer={<Button variant="primary" disabled={busy || !draft?.type.trim()} onClick={create}>{t("Create {type}", { type: draft?.type.trim() || "…" })}</Button>}
     >
       <div className="stack-5">
-        {draft ? <NewTypeFields draft={draft} onChange={setChanged} /> : read.problem ? <p className="problem" role="alert">{read.problem}</p> : <Loading as="facts" />}
-        {problem ? <p className="problem" role="alert">{problem}</p> : null}
+        {draft ? <NewTypeFields draft={draft} onChange={setChanged} /> : read.problem ? <Problem>{read.problem}</Problem> : <Loading as="facts" />}
+        <Problem>{problem}</Problem>
       </div>
     </Dialog>
   );

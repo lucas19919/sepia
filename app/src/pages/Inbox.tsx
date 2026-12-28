@@ -19,7 +19,7 @@ import { useNames } from "../people";
 import { useOnScreen } from "../copilot";
 import { plainText } from "../values";
 import { Loading } from "../components/Loading";
-import { PageHead } from "../ui";
+import { Badge, PageHead, Problem } from "../ui";
 
 type Whose = "me" | "unowned" | "agents" | "made" | "all";
 type State = "open" | "closed";
@@ -44,7 +44,7 @@ const cols = (nameOf: (id?: string | null) => string): Col<Row>[] => [
   { key: "title", label: t("Task"), cell: (r) => <span data-said={r.work && !r.work.rule ? true : undefined}>{titleOf(r)}</span>, by: titleOf },
   { key: "about", label: t("Record"), cell: (r) => <><Value value={about(r)} />{r.work?.group ? ` · ${groupFigure(r.work.group)}` : null}</>, by: (r) => plainText(about(r)) },
   { key: "owner", label: t("Assigned to"), cell: (r) => (r.question ? t("You") : r.work?.owner ? (r.work.owner_kind === "person" ? nameOf(r.work.owner) : r.work.owner) : null), by: (r) => r.work?.owner ?? undefined },
-  { key: "state", label: t("Status"), cell: (r) => <span className="tag">{r.work ? t(STATE_WORDS[r.work.state]) : t("Question")}</span>, by: (r) => r.work?.state ?? "question" },
+  { key: "state", label: t("Status"), cell: (r) => <Badge>{r.work ? t(STATE_WORDS[r.work.state]) : t("Question")}</Badge>, by: (r) => r.work?.state ?? "question" },
   { key: "due", label: t("Due"), number: true, cell: (r) => (r.work?.due_at ? <span className={r.work.overdue ? "late" : undefined}>{formatDate(r.work.due_at)}</span> : null), by: (r) => r.work?.due_at ?? undefined },
   { key: "since", label: t("Since"), number: true, cell: (r) => whenWords(r.work?.created_at ?? r.question!.asked_at), by: (r) => r.work?.created_at ?? r.question!.asked_at },
 ];
@@ -92,7 +92,7 @@ export function Inbox({ me, onSignedOut }: { me: Me; onSignedOut: () => void }) 
           { id: "state", name: t("Status"), single: true, fixed: true, options: (["closed"] as State[]).map((value) => ({ value, label: t(STATES[value]) })) },
         ]}
       />
-      {listed.problem ? <p className="problem">{listed.problem}</p> : null}
+      <Problem>{listed.problem}</Problem>
       <div className="card list-results">
         {!listed.data ? (
           listed.problem ? null : <Loading as="table" />

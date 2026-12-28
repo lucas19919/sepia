@@ -5,7 +5,7 @@
 import { k } from "./i18n";
 
 /** Sepia's own types that belonged to a space taken out (2026-12-20): their records stay, with nowhere to list them. */
-export const RETIRED_TYPES = ["Board", "Investigation"];
+export const RETIRED_TYPES = ["Board"];
 
 export type SpaceId = "home" | "decisions" | "explore" | "build";
 

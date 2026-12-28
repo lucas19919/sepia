@@ -12,4 +12,4 @@ export { EmptyState, NoPage, PageHead, Section } from "./Page";
 export { BottomSheet } from "./BottomSheet";
 export { SheetHead } from "./SheetHead";
 export { useSheetKeys } from "./sheetkeys";
-export { Badge } from "./Primitives";
+export { Badge, LinkButton, None, Problem } from "./Primitives";

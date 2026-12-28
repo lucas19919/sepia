@@ -8,7 +8,7 @@ import { tool } from "../api";
 import { useLoad, useTry } from "../load";
 import { formatStamp, plural } from "../format";
 import { t } from "../i18n";
-import { Button, Switch, TextInput } from "../ui";
+import { Button, Problem, Switch, TextInput } from "../ui";
 
 type Filing = { id: number; object: string; folder: string; name: string; state: string; attempts: number; problem?: string | null; next_attempt: string; path?: string | null };
 type Reading = { on: boolean; read: number; waiting: number; failed: number; no_text: number };
@@ -92,7 +92,7 @@ export function FilingSection({ onSignedOut }: { onSignedOut: () => void }) {
           </div>
         ))}
       </div>
-      {problem ? <p className="problem mt-2" role="alert">{problem}</p> : null}
+      <Problem className="mt-2">{problem}</Problem>
     </section>
   );
 }

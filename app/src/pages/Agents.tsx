@@ -10,7 +10,7 @@ import { formatStamp, label, levelName, plural, shortModel } from "../format";
 import { t } from "../i18n";
 import { WorkPanel, WorkRow } from "../components/Work";
 import { SideSheet } from "../components/SideSheet";
-import { Button, Field, PageHead, Section, Segmented, Select, TextArea, TextInput } from "../ui";
+import { Badge, Button, Field, None, PageHead, Problem, Section, Segmented, Select, TextArea, TextInput } from "../ui";
 import { AgentRecord } from "../components/AgentRecord";
 import { AgentEvals } from "../components/AgentEvals";
 import { type Agent, type Full, type Tried, money, triggerWords, typesOf, MayDo, PreviewResults, alonePerDayOptions, type Endpoints } from "./AgentShared";
@@ -26,9 +26,9 @@ function holdoutWords(agent: Agent): string {
 
 function Clearance({ agent }: { agent: Agent }) {
   return (
-    <span className="tag" title={t("Clearance")}>
+    <Badge title={t("Clearance")}>
       {levelName(agent.level)}{agent.compartments.length ? ` · ${agent.compartments.join(", ")}` : ""}
-    </span>
+    </Badge>
   );
 }
 
@@ -92,8 +92,8 @@ function EditAgent({ me, agent, onClose, onSaved, onSignedOut }: { me: Me; agent
           <TextInput inputMode="numeric" placeholder="0" value={share} onChange={(e) => setShare(e.target.value.replace(/\D/g, ""))} />
         </Field>
         {percent > 0 && metrics.length ? <Field label={t("Judged by")}><Select value={measure} onChange={setMeasure} options={metrics} /></Field> : null}
-        {problem ? <p className="problem" role="alert">{problem}</p> : null}
-        <div className="connect-foot"><Button type="submit" className="wide" variant="primary" disabled={busy || !changed || !task.trim()}>{busy ? t("Saving…") : t("Save")}</Button></div>
+        <Problem>{problem}</Problem>
+        <div className="sheet-foot"><Button type="submit" className="wide" variant="primary" disabled={busy || !changed || !task.trim()}>{busy ? t("Saving…") : t("Save")}</Button></div>
       </form>
     </SideSheet>
   );
@@ -172,8 +172,8 @@ export function AgentPage({ me, id, onSignedOut }: { me: Me; id: string; onSigne
           <>
             <span className="agent-badges">
               <Clearance agent={a} />
-              {!a.enabled ? <span className="tag">{t("Paused")}</span> : null}
-              {a.spend?.reached ? <span className="tag decide">{t("Spend cap reached")}</span> : null}
+              {!a.enabled ? <Badge>{t("Paused")}</Badge> : null}
+              {a.spend?.reached ? <Badge tone="decide">{t("Spend cap reached")}</Badge> : null}
             </span>
             {mine ? (
               <>
@@ -188,7 +188,7 @@ export function AgentPage({ me, id, onSignedOut }: { me: Me; id: string; onSigne
           </>
         }
       />
-      {problem ? <p className="problem">{problem}</p> : null}
+      <Problem>{problem}</Problem>
       {said ? <p className="soft" role="status">{said}</p> : null}
       <p className="soft pre-wrap agent-task" data-said>{a.task}</p>
 
@@ -229,7 +229,7 @@ export function AgentPage({ me, id, onSignedOut }: { me: Me; id: string; onSigne
 
       <div className="grid-2 mb-5">
         <Section title={`${t("Work")}${a.items_total ? ` · ${a.items_total}` : ""}`}>
-          {(a.items ?? []).length === 0 ? <p className="quiet small">{t("Nothing open.")}</p> : (
+          {(a.items ?? []).length === 0 ? <None>{t("Nothing open.")}</None> : (
             <div className="card rows">
               {(a.items ?? []).slice(0, 8).map((w) => <WorkRow key={w.id} item={w} onOpen={() => setItem(w.id)} />)}
             </div>
@@ -265,9 +265,9 @@ export function AgentPage({ me, id, onSignedOut }: { me: Me; id: string; onSigne
               {a.eval ? (
                 <>
                   {" "}
-                  <span className={`tag${a.eval.ok ? "" : " decide"}`} title={t("Checked {when}", { when: a.eval.finished_at })}>
+                  <Badge tone={a.eval.ok ? "neutral" : "decide"} title={t("Checked {when}", { when: a.eval.finished_at })}>
                     {t("Eval {pct}% ({passed}/{total})", { pct: Math.round(a.eval.pass_rate * 100), passed: a.eval.passed, total: a.eval.total })}
-                  </span>
+                  </Badge>
                 </>
               ) : null}
             </dd>

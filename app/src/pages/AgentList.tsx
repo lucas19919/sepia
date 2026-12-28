@@ -7,7 +7,7 @@ import { useLoad } from "../load";
 import { Link, navigate, useSearch } from "../router";
 import { label, typePlural } from "../format";
 import { t } from "../i18n";
-import { Button } from "../ui";
+import { Button, Problem } from "../ui";
 import { BuildShell } from "../components/BuildTabs";
 import { type Agent, triggerWords } from "./AgentShared";
 import { NewAgentSheet } from "./AgentNew";
@@ -52,7 +52,7 @@ export function AgentList({
   );
   return (
     <BuildShell at="agents" view="agents" manages={me.may_manage} loaded={Boolean(listed.data || listed.problem)} actions={make}>
-      {listed.problem ? <p className="problem">{listed.problem}</p> : null}
+      <Problem>{listed.problem}</Problem>
       {!listed.data ? <Loading as="tiles" /> : null}
       {listed.data && all.length === 0 && suggested.length === 0 ? (
         <div className="card rows">

@@ -348,7 +348,7 @@ test("a sheet opens beside Sources and drags wider, and the copilot goes full sc
 
   // The sheet is a column of the card, as the copilot is: the page narrows beside it, rather than lie under it.
   await board.locator('[data-tile="postgres"]').click();
-  const sheet = page.locator('aside.connect-sheet[data-sheet="postgres"]');
+  const sheet = page.locator('aside.side-sheet[data-sheet="postgres"]');
   await expect(sheet).toBeVisible();
   // The board stays, and takes pointers.
   await expect(board).toBeVisible();

@@ -6,7 +6,7 @@ import { invite } from "../api";
 import { describe } from "../load";
 import { Wordmark } from "../components/Shell";
 import { t, useLanguage } from "../i18n";
-import { Button, Field, TextInput } from "../ui";
+import { Button, Field, Problem, TextInput } from "../ui";
 
 export function InviteView({ secret }: { secret: string }) {
   useLanguage();
@@ -63,7 +63,7 @@ export function InviteView({ secret }: { secret: string }) {
               <Field label={t("The same again")}>
                 <TextInput type="password" autoComplete="new-password" value={again} onChange={(e) => setAgain(e.target.value)} />
               </Field>
-              {problem ? <p className="problem" role="alert">{problem}</p> : null}
+              <Problem>{problem}</Problem>
               <Button className="fill" variant="primary" type="submit" disabled={busy || !password || !name.trim()}>
                 {busy ? t("Signing in…") : t("Set password and sign in")}
               </Button>

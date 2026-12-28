@@ -39,8 +39,6 @@ p:last-child { margin-bottom: 0; }
 }
 
 /* A link's words on a button, with an icon before them. */
-.link-button { margin-left: auto; border: 0; background: none; color: var(--brand-ink); font-size: var(--t-meta); padding: 0; display: inline-flex; align-items: center; gap: var(--s1); }
-.link-button > svg:first-child { vertical-align: -2px; margin-right: var(--s1); }
 .action-form { padding: var(--s3); border-top: 1px solid var(--rule); }
 .ui-dialog .action-form { padding: 0; border: 0; }
 .action-form.bulk { padding: var(--s3) var(--card-pad) var(--card-pad); border: 0; }
@@ -113,7 +111,6 @@ p:last-child { margin-bottom: 0; }
 /* A list's tools: filter, columns, following a link, saving it. */
 .panel-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); margin-top: var(--s3); }
 .panel-actions:first-child { margin-top: 0; }
-.panel-actions .link-button { margin-left: 0; }
 .column-groups { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: var(--s3) var(--s6); }
 .column-group { border: 0; margin: 0; padding: 0; min-width: 0; }
 .column-group legend { font-size: var(--t-meta); color: var(--ink-3); margin-bottom: var(--s1); padding: 0; }
@@ -290,6 +287,7 @@ p:last-child { margin-bottom: 0; }
 .figure-value > .bone { margin: calc((1lh - 10px) / 2) 0; }
 .figure-label > .bone { margin: calc((1lh - 8px) / 2) 0; }
 .bone-title { width: 200px; height: 16px; }
+.sheet-head h2 > .bone { margin: 4px 0; }
 .bone-name { width: min(100%, 180px); }
 .bone-sub { width: 72px; max-width: 100%; height: 8px; }
 .bone-value { width: 48px; max-width: 100%; }
@@ -563,7 +561,6 @@ a.fact .fact-value { color: var(--brand-ink); }
 .fact-name { color: var(--ink-3); }
 .fact-value { min-width: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 .fact-from { display: block; color: var(--ink-3); font-size: var(--t-meta); }
-.fact-value .link-button { margin: 0; }
 .fact-marks { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s2); padding: 0 var(--card-pad) var(--s2); }
 
 /* What happened, newest first, on one thread: a dot for an event, a face for what someone wrote. */
@@ -780,9 +777,8 @@ mark.quote { padding: 1px 2px; border-radius: var(--r-inset); background: var(--
 .setup-ask { display: grid; gap: var(--s3); margin-top: var(--s4); padding: var(--s4); border-radius: var(--r-surface); background: var(--paper-2); }
 .setup-ask-q { margin: 0; font-size: var(--t-text); font-weight: 500; }
 .setup-ask-a { margin: 2px 0 0; font-size: var(--t-text); color: var(--ink-2); }
-.setup-pairs { margin-top: var(--s5); }
-.connect-sheet .pairs { grid-template-columns: 116px minmax(0, 1fr); font-size: var(--t-text); }
-.connect-sheet .pairs > * { min-height: 40px; }
+.sheet-body .pairs { grid-template-columns: 116px minmax(0, 1fr); font-size: var(--t-text); }
+.sheet-body .pairs > * { min-height: 40px; }
 
 /* Access' audit log: the export's two days and its button, on one line. */
 @media (max-width: 1100px) {
@@ -793,7 +789,7 @@ mark.quote { padding: 1px 2px; border-radius: var(--r-inset); background: var(--
 }
 
 /* Firm: the firm's profile, in sections of two columns. */
-.app-done-line, .app-lead { margin: 0; }
+.app-done-line { margin: 0; }
 .firm-pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: var(--s3); }
 .firm-logo { display: flex; align-items: center; gap: var(--s3); flex-wrap: wrap; }
 .firm-logo-image, .firm-logo-empty { width: 72px; height: 48px; border: 1px solid var(--rule); border-radius: var(--r-control); background: var(--paper-2); }
@@ -810,9 +806,7 @@ mark.quote { padding: 1px 2px; border-radius: var(--r-inset); background: var(--
 .bento-tile.big .app-sub { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; white-space: normal; font-size: var(--t-text); }
 .app-state { position: absolute; top: var(--s3); right: var(--s3); display: flex; align-items: center; font-size: var(--t-meta); color: var(--ink-3); }
 .bento-tile.big .app-state { top: var(--card-pad); right: var(--card-pad); }
-.app-sheet .glyph { width: 32px; height: 32px; color: var(--brand-ink); background: var(--brand-wash); }
 .app-done { display: flex; flex-direction: column; align-items: center; text-align: center; gap: var(--s3); padding: var(--s4) 0; }
-.app-foot { flex-direction: column; align-items: stretch; }
 .app-details-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); min-height: var(--card-head); padding: 0 var(--card-pad); font-size: var(--t-text); font-weight: 500; cursor: pointer; list-style: none; }
 .app-details-head::-webkit-details-marker { display: none; }
 .app-details-body { padding: var(--s4) var(--card-pad) var(--card-pad); border-top: 1px solid var(--rule); }
@@ -1355,9 +1349,6 @@ a.explore-item:hover { background: var(--paper-2); text-decoration: none; }
 .tools-tool svg { flex: none; color: var(--ink-3); }
 .tools-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s4); }
 
-/* The sheet: what it asks for, and its buttons at the foot. */
-.tools-sheet { display: flex; flex-direction: column; padding-bottom: 0; }
-.tools-body { flex: 1; padding-bottom: var(--s5); }
 .tools-h3 { margin: var(--s2) 0 0; font-size: var(--t-text); font-weight: 600; }
 .tools-see { display: grid; gap: 2px; }
 .tools-see li { display: grid; grid-template-columns: auto 1fr; align-items: center; column-gap: var(--s3); padding: var(--s2) var(--s3); border-radius: var(--r-inset); background: var(--paper-2); font-size: var(--t-text); }
@@ -1379,8 +1370,6 @@ a.explore-item:hover { background: var(--paper-2); text-decoration: none; }
 .tools-pairs .mono { font-family: var(--mono); font-size: var(--t-meta); }
 .tools-link { display: inline-flex; align-items: center; gap: var(--s2); justify-self: start; color: var(--brand-ink); font-size: var(--t-text); }
 
-/* The foot stays at the sheet's bottom, across its whole width. */
-.tools-foot { position: sticky; bottom: 0; display: flex; justify-content: flex-end; gap: var(--s2); margin: 0 calc(-1 * var(--s6)); padding: var(--s4) var(--s6); border-top: 1px solid var(--rule); background: var(--paper); }
 @container page (max-width: 720px) {
   .tools-tiles { gap: var(--s2); }
   .bento-tile.tools-tile { min-height: 0; }
@@ -1624,7 +1613,6 @@ a.explore-item:hover { background: var(--paper-2); text-decoration: none; }
 .source-acts .ui-select { width: auto; }
 .source-acts .source-off { color: var(--ink-3); }
 .source-acts .source-off:hover { color: var(--alert); }
-.connect-foot .btn.ghost.wide { margin-top: var(--s2); }
 
 /* One drop for spreadsheets. What Sepia matched reads as words, and a click makes it a field to change. */
 .import-top .ui-select { width: auto; }
@@ -1735,7 +1723,7 @@ a.explore-item:hover { background: var(--paper-2); text-decoration: none; }
 
 /* AI's providers and default models (Providers.tsx). */
 button.row:hover { background: var(--paper-2); }
-.quiet-link { color: inherit; }
+.link.quiet-link { color: inherit; }
 .sheet-choices .logo { flex: none; width: 28px; height: 24px; }
 .sheet-tick { flex: none; color: var(--brand); }
 /* A setting unfolds under its own row, on the page. */
@@ -1748,10 +1736,10 @@ button.row:hover { background: var(--paper-2); }
 .unfold .card { --card-pad: 0px; border-radius: 0; background: none; }
 .unfold > div > :first-child { margin-top: var(--s1); }
 .unfold > div > :last-child { margin-bottom: var(--s6); }
-.unfold .connect-foot { display: flex; gap: var(--s2); padding-top: var(--s2); }
+.unfold .sheet-foot { justify-content: flex-start; padding-top: var(--s2); }
 .unfold .btn.wide { width: auto; margin: 0; }
-.sheet-form { display: flex; flex: 1; flex-direction: column; gap: var(--s3); margin-top: var(--s4); }
-.sheet-steps { display: grid; gap: var(--s5); margin-top: var(--s5); }
+.sheet-form { display: flex; flex: 1; flex-direction: column; gap: var(--s3); }
+.sheet-steps { display: grid; gap: var(--s5); }
 .job-agent .ui-select { flex: none; width: 200px; max-width: 55%; }
 .provider-models .btn-row { margin-top: var(--s2); }
 .provider-models .row { padding-right: var(--s2); }

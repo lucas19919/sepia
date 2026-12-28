@@ -12,7 +12,7 @@ import { Link, navigate } from "../router";
 import { ago, formatNumber, lower, recordPath, typeLabel, typePlural, typeOf } from "../format";
 import { t } from "../i18n";
 import { listHref } from "../listquery";
-import { Button, Menu } from "../ui";
+import { Button, Menu, Problem } from "../ui";
 import { BuildShell, Restricted, viewPath } from "../components/BuildTabs";
 import { useData } from "../components/DataNow";
 import { SHEETS, SheetDrop, useSheetDrop } from "../components/SheetDrop";
@@ -118,7 +118,7 @@ export function UploadsPage({ me, onSignedOut }: { me: Me; onSignedOut: () => vo
 
   return (
     <BuildShell at="data" view="uploads" actions={<ImportMenu onFiles={add} />} loaded={loaded}>
-      {data.problem ?? gone.problem ? <p className="problem mt-4" role="alert">{data.problem ?? gone.problem}</p> : null}
+      {data.problem ?? gone.problem ? <Problem className="mt-4">{data.problem ?? gone.problem}</Problem> : null}
       <div className={`uploads${drop.over ? " import-over" : ""}`} {...drop.props} data-uploads={uploads.length}>
         <PdfQueue pdfs={pdfs} me={me} lists onChanged={reload} />
         {loaded ? null : <Loading as="lines" n={4} card />}

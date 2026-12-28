@@ -8,7 +8,7 @@ import { describe, useTry } from "../load";
 import { formatDate, formatShare, formatStamp, idOf, isDateLike, label, plural, typeLabel, typeOf } from "../format";
 import { t } from "../i18n";
 import { RecordLink, SheetLink, Value } from "../components/Value";
-import { Badge, Button, Field, Popover, TextInput } from "../ui";
+import { Badge, Button, Field, LinkButton, Popover, Problem, TextInput } from "../ui";
 import { SourceMark } from "../components/Quote";
 import { DocumentSays } from "../components/FactView";
 import { Block, More, Withheld } from "../components/RecordParts";
@@ -333,9 +333,7 @@ function AskAccess({ object }: { object: string }) {
   return (
     <>
       {" · "}
-      <button
-        type="button"
-        className="link-button"
+      <LinkButton
         onClick={async () => {
           try {
             await tool("ask_access", { object });
@@ -346,8 +344,8 @@ function AskAccess({ object }: { object: string }) {
         }}
       >
         {t("Ask for access")}
-      </button>
-      {problem ? <span className="problem"> {problem}</span> : null}
+      </LinkButton>
+      <Problem inline>{problem}</Problem>
     </>
   );
 }

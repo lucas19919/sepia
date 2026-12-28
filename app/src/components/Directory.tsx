@@ -7,7 +7,7 @@ import { describe, useLoad } from "../load";
 import { formatDay, levelName, plural } from "../format";
 import { t } from "../i18n";
 import { navigate, useSearch } from "../router";
-import { Button, Checkbox, Dialog, Field, Section, Select, TextInput, useToast } from "../ui";
+import { Button, Checkbox, Dialog, Field, Problem, Section, Select, TextInput, useToast } from "../ui";
 import { accessHref } from "./AccessSettings";
 import { OpenRow, SettingRows, type SettingItem } from "./SideSheet";
 import { CopyField } from "./Copy";
@@ -65,9 +65,9 @@ function Provisioning({ r, onChanged }: { r: AccessRead; onChanged: () => void }
       {!r.sealing && from !== "env" ? <p className="soft small mb-0">{r.how_to_seal}</p> : null}
       <CopyField label={t("SCIM address")} value={address} />
       {r.people ? <p className="soft small mb-0">{t("{people} from the provider, in {groups}.", { people: plural(r.people, t("person"), t("people")), groups: plural(r.groups.length, t("group"), t("groups")) })}</p> : null}
-      {problem ? <p className="problem" role="alert">{problem}</p> : null}
+      <Problem>{problem}</Problem>
       {from === "env" ? null : (
-        <div className="connect-foot">
+        <div className="sheet-foot">
           <Button className="wide" variant="primary" disabled={!r.sealing} onClick={() => (from ? setConfirming("rotate") : void run("rotate"))}>{from ? t("Make a new token") : t("Make a token")}</Button>
           {from ? <Button className="wide mt-2" variant="ghost" onClick={() => setConfirming("remove")}>{t("Stop SCIM")}</Button> : null}
         </div>
@@ -147,8 +147,8 @@ function GroupForm({ r, group, roles, onChanged }: { r: AccessRead; group?: stri
       <Field label={t("Role")}>
         <Select value={role} onChange={setRole} options={[{ value: "", label: t("No role") }, ...roles.map((x) => ({ value: x.id, label: x.name }))]} />
       </Field>
-      {problem ? <p className="problem" role="alert">{problem}</p> : null}
-      <div className="connect-foot">
+      <Problem>{problem}</Problem>
+      <div className="sheet-foot">
         <Button type="submit" className="wide" variant="primary" disabled={!name.trim()}>{was ? t("Save") : t("Map group")}</Button>
         {was ? <Button type="button" className="wide mt-2" variant="ghost" onClick={() => void send({ do: "unmap_group", group: was.group }, (done) => t("Unmapped {group}: {lowered} lowered.", { group: was.group, lowered: done.lowered ?? 0 }))}>{t("Remove")}</Button> : null}
       </div>
@@ -160,7 +160,7 @@ function GroupForm({ r, group, roles, onChanged }: { r: AccessRead; group?: stri
 export function DirectoryView({ roles, onChanged, onSignedOut }: { roles: { id: string; name: string }[]; onChanged?: () => void; onSignedOut?: () => void }) {
   const read = useLoad<AccessRead>(() => access.read(), [], onSignedOut);
   const mapping = useSearch().get("sheet") === "map";
-  if (read.problem) return <p className="problem mb-4" role="alert">{read.problem}</p>;
+  if (read.problem) return <Problem className="mb-4">{read.problem}</Problem>;
   const r = read.data;
   if (!r) return <Loading as="facts" />;
   const changed = () => {

@@ -8,7 +8,7 @@ import { manager, type Me } from "../api";
 import { describe } from "../load";
 import { Link, navigate } from "../router";
 import { ago, formatDay, levelName } from "../format";
-import { Button, EmptyState } from "../ui";
+import { Button, EmptyState, Problem } from "../ui";
 import { GapsList } from "../components/Gaps";
 import { t } from "../i18n";
 import { type Change, type Changes, type Part, useTool, who, HOW } from "./ChangeShared";
@@ -26,7 +26,7 @@ export function OntologyChanges({ me, onSignedOut, found }: { me: Me; onSignedOu
   const c = found.data;
   return (
     <div className="cards" data-changes>
-      {found.problem ? <p className="problem" role="alert">{found.problem}</p> : null}
+      <Problem>{found.problem}</Problem>
       {!c && !found.problem ? <Loading as="plain" n={3} card /> : null}
       {c && c.waiting.length === 0 ? <EmptyState>{t("No changes in progress.")}</EmptyState> : null}
       {c?.waiting.map((w) => <ChangeCard key={w.name} me={me} waiting={w} onSignedOut={onSignedOut} onDone={found.reload} />)}
@@ -124,7 +124,7 @@ function ChangeCard({ me, waiting: w, onSignedOut, onDone }: { me: Me; waiting: 
           </ul>
         </div>
       ))}
-      {problem ? <p className="problem" role="alert">{problem}</p> : null}
+      <Problem>{problem}</Problem>
       <footer className="build-change-foot">
         <span data-readers>{t("Who can read: {level}", { level: levelName(readers) })}</span>
         <Button variant="primary" disabled={busy} onClick={publish}>{busy ? t("Publishing…") : t("Approve and publish")}</Button>
@@ -157,10 +157,10 @@ export function OntologyVersions({ me, found }: { me: Me; found: Found }) {
       setBusy(undefined);
     }
   };
-  if (!c) return found.problem ? <p className="problem" role="alert">{found.problem}</p> : <Loading as="plain" n={3} card />;
+  if (!c) return found.problem ? <Problem>{found.problem}</Problem> : <Loading as="plain" n={3} card />;
   return (
     <>
-      {problem ? <p className="problem" role="alert">{problem}</p> : null}
+      <Problem>{problem}</Problem>
       <div className="card rows" aria-label={t("Versions")}>
         {c.versions.length === 0 ? <div className="row soft">{t("No published versions.")}</div> : null}
         {c.versions.map((v) => (

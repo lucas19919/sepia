@@ -7,7 +7,7 @@ import { IconTrash } from "@tabler/icons-react";
 import { request } from "../api";
 import { formatStamp, formatWhen } from "../format";
 import { t } from "../i18n";
-import { Button, TextInput } from "../ui";
+import { Badge, Button, None, TextInput } from "../ui";
 import { plainText } from "../values";
 
 type Setup = { system: string; app_url: string; digest_hour: number; login_env: string; highest_level?: string | null; compartments?: string[] };
@@ -51,7 +51,7 @@ export function HeldReplies({ inbox, held, onChange }: { inbox: Inbox[]; held: H
         </p>
       )}
       {held.length === 0 ? (
-        inbox.length ? <p className="soft small">{t("No unmatched replies.")}</p> : null
+        inbox.length ? <None>{t("No unmatched replies.")}</None> : null
       ) : (
         <div className="table-wrap">
           <table className="table data">
@@ -72,7 +72,7 @@ export function HeldReplies({ inbox, held, onChange }: { inbox: Inbox[]; held: H
                     {h.withheld ? null : (
                       <>
                         {plainText(h.subject) ? <b>{plainText(h.subject)}</b> : null}
-                        {h.automatic ? <> <span className="tag">{t("Auto-reply")}</span></> : null}
+                        {h.automatic ? <> <Badge>{t("Auto-reply")}</Badge></> : null}
                         <span className="break pre-wrap"> {plainText(h.text).slice(0, 300) || t("(empty)")}</span>
                       </>
                     )}

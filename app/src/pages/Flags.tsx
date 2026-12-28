@@ -9,7 +9,7 @@ import { formatNumber, formatStamp, label, recordPath, typePlural } from "../for
 import { t } from "../i18n";
 import { listHref } from "../listquery";
 import { Value } from "../components/Value";
-import { Button, EmptyState, PageHead } from "../ui";
+import { Button, EmptyState, PageHead, Problem } from "../ui";
 
 type Flag = { id: number; kind: string; severity: string; opened_at: string; rule?: string; meaning?: string; message?: unknown; object: string; title: unknown };
 
@@ -34,7 +34,7 @@ export function FlagList({ me, typeName, rule, onSignedOut }: { me: Me; typeName
         title={rule ? label(rule) : known ? t("Signals: {type}", { type: typePlural(typeName) }) : t("Open signals")}
         count={listed.data?.total ? formatNumber(listed.data.total) : undefined}
       />
-      {listed.problem ? <p className="problem">{listed.problem}</p> : null}
+      <Problem>{listed.problem}</Problem>
       {listed.data?.total === 0 ? <EmptyState>{t("No open signals.")}</EmptyState> : null}
       {listed.data?.flags.length ? <div className="table-wrap">
         <table className="table data">

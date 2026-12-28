@@ -17,7 +17,7 @@ import { Chart, type ChartResult } from "../components/Chart";
 import { DataList, useSources } from "../components/DataNow";
 import { GroupRow } from "../components/GroupRow";
 import { ValueFigures, valueShown, type ValueRead } from "../components/Holdout";
-import { Button, EmptyState, PageHead } from "../ui";
+import { Button, EmptyState, None, PageHead, Problem } from "../ui";
 import { SetupPopup } from "./SetupPopup";
 import { Person } from "../people";
 import { plainText } from "../values";
@@ -216,7 +216,7 @@ function Since({ changed }: { changed: Changed }) {
         {changed.first_visit ? null : <span className="num">{whenWords(changed.since)}</span>}
       </h2>
       <div className="card-body">
-        {now.length ? <ul className="timeline">{now}</ul> : <p className="quiet">{t("Nothing new.")}</p>}
+        {now.length ? <ul className="timeline">{now}</ul> : <None>{t("Nothing new.")}</None>}
         {before.length ? (
           <>
             <h3 className="caption home-earlier">{t("Earlier this week")}</h3>
@@ -329,7 +329,7 @@ export function Home({ me, onSignedOut }: { me: Me; onSignedOut: () => void }) {
   return (
     <div className="page home-front" data-loaded={ready ? "" : undefined}>
       <PageHead title={greeting(me.name)} count={formatWhen(new Date(), { weekday: "long", day: "numeric", month: "long" })} />
-      {problem ? <p className="problem" role="alert">{problem}</p> : null}
+      <Problem>{problem}</Problem>
       {!known(waiting) ? (
         <LoadingHome />
       ) : (

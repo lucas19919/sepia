@@ -6,30 +6,34 @@ import type { ReactNode } from "react";
 import { IconCheck, IconChevronRight } from "@tabler/icons-react";
 import { navigate, useSearch } from "../router";
 import { t } from "../i18n";
-import { Button, SheetHead, useSheetKeys } from "../ui";
+import { Button, LinkButton, SheetHead, useSheetKeys } from "../ui";
 import { DockedSheet } from "./Dock";
 
-export function SideSheet({ mark, title, label, actions, onClose, setup, children }: { mark?: ReactNode; title: ReactNode; label: string; actions?: ReactNode; onClose: () => void; setup?: string; children: ReactNode }) {
-  const panel = useSheetKeys(onClose);
-  return (
-    <DockedSheet ref={panel} className="sheet connect-sheet setup-sheet" aria-label={label} data-setup-sheet={setup}>
-      <SheetHead mark={mark} title={title} onClose={onClose}>
-        {actions}
-      </SheetHead>
-      {children}
-    </DockedSheet>
-  );
-}
+type SheetProps = {
+  mark?: ReactNode;
+  title: ReactNode;
+  /** What it is, under its title. */
+  sub?: ReactNode;
+  /** What it's called to a screen reader, where its title isn't plain words. */
+  label?: string;
+  /** Buttons beside Close. */
+  actions?: ReactNode;
+  /** Its last step, which stays in sight at the bottom while the rest scrolls. */
+  foot?: ReactNode;
+  /** What takes the focus as it opens. */
+  first?: string;
+  onClose: () => void;
+  children: ReactNode;
+} & Record<`data-${string}`, string | undefined>;
 
-/** A sheet that says what it is under its title, and has a foot for its last step. */
-export function TitledSheet({ title, what, icon, foot, onClose, children }: { title: string; what?: ReactNode; icon: ReactNode; foot?: ReactNode; onClose: () => void; children: ReactNode }) {
-  const panel = useSheetKeys(onClose);
+/** The one sheet a page opens beside itself: its head, what's in it, and a foot. Escape closes it. */
+export function SideSheet({ mark, title, sub, label, actions, foot, first, onClose, children, ...data }: SheetProps) {
+  const panel = useSheetKeys(onClose, first);
   return (
-    <DockedSheet ref={panel} className="sheet connect-sheet tools-sheet" aria-label={title} data-x-sheet>
-      <SheetHead mark={<span className="glyph">{icon}</span>} title={title} sub={what} onClose={onClose}>
-      </SheetHead>
-      <div className="tools-body stack-4">{children}</div>
-      {foot ? <div className="tools-foot">{foot}</div> : null}
+    <DockedSheet ref={panel} className="sheet side-sheet" aria-label={label ?? (typeof title === "string" ? title : undefined)} {...data}>
+      <SheetHead mark={mark} title={title} sub={sub} onClose={onClose}>{actions}</SheetHead>
+      <div className="sheet-body">{children}</div>
+      {foot ? <div className="sheet-foot">{foot}</div> : null}
     </DockedSheet>
   );
 }
@@ -108,7 +112,7 @@ export function SheetSteps({ steps, at, onAt }: { steps: SheetStep[]; at: number
             <span className="setup-step-n">{state === "done" ? <IconCheck size={14} aria-hidden="true" /> : i + 1}</span>
             <div className="setup-step-body">
               <p className="setup-step-title">{step.title}</p>
-              {state === "done" ? <p className="setup-step-result">{step.said} · <button type="button" className="link" onClick={() => onAt(i)}>{t("Change")}</button></p> : null}
+              {state === "done" ? <p className="setup-step-result">{step.said} · <LinkButton onClick={() => onAt(i)}>{t("Change")}</LinkButton></p> : null}
               {state === "now" ? step.body : null}
               {state === "now" && i < steps.length - 1 ? <Button className="wide" disabled={!step.ready} onClick={() => onAt(i + 1)}>{t("Next")}</Button> : null}
             </div>

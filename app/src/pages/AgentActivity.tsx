@@ -11,6 +11,7 @@ import { RecordLink, Value } from "../components/Value";
 import { Cited, Sources, type Answer } from "../components/Copilot";
 import { type Session, type AgentRun, type Note, type Full, STATES, ACTION_STATES, TOOL_LABELS, type Step } from "./AgentShared";
 import { Loading } from "../components/Loading";
+import { Badge, None, Problem } from "../ui";
 
 /** The record a read gave the agent, so the person can open it as it stood then. */
 function readObject(step: Step): string | undefined {
@@ -43,7 +44,7 @@ function formatArgs(args?: Record<string, unknown>): string {
 
 function Steps({ agent, session, calls }: { agent: string; session: number; calls: number }) {
   const steps = useLoad<{ steps: Step[]; answer?: Answer | null }>(() => agents.steps(agent, session), [agent, session, calls]);
-  if (steps.problem) return <p className="problem steps">{steps.problem}</p>;
+  if (steps.problem) return <Problem className="steps">{steps.problem}</Problem>;
   if (!steps.data) return <Loading as="words" n={2} />;
   const answer = steps.data.answer;
   return (
@@ -97,7 +98,7 @@ export function Timeline({ agent }: { agent: Full }) {
     ...agent.runs.map((r) => ({ kind: "run" as const, at: r.created_at, run: r })),
     ...(agent.notes ?? []).map((n) => ({ kind: "note" as const, at: n.written_at, note: n })),
   ].sort((a, b) => (a.at < b.at ? 1 : -1));
-  if (moments.length === 0) return <p className="quiet small">{t("No activity.")}</p>;
+  if (moments.length === 0) return <None>{t("No activity.")}</None>;
   return (
     <ol className="timeline">
       {moments.slice(0, 60).map((m, i) => (
@@ -111,7 +112,7 @@ export function Timeline({ agent }: { agent: Full }) {
                   {m.session.rule ? label(m.session.rule) : m.session.reason === "goal" ? t("Scan") : m.session.reason === "check_again" ? t("Follow-up") : t("Action")}
                   {m.session.object ? <> · <RecordLink object={m.session.object} /></> : null}
                 </span>
-                <span className={`tag${m.session.state === "gave_up" || m.session.state === "failed" ? " decide" : ""}`}>{STATES[m.session.state] ? t(STATES[m.session.state]) : label(m.session.state)}</span>
+                <Badge tone={m.session.state === "gave_up" || m.session.state === "failed" ? "decide" : "neutral"}>{STATES[m.session.state] ? t(STATES[m.session.state]) : label(m.session.state)}</Badge>
                 <span className="meta">{plural(m.session.tool_calls, t("step"), t("steps"))}</span>
               </button>
               <div className="meta timeline-said">
@@ -123,7 +124,7 @@ export function Timeline({ agent }: { agent: Full }) {
             <div className="min-w-0">
               <div className="flex-row">
                 <span className="small">{label(m.run.action)}{m.run.object ? <> · <RecordLink object={m.run.object} /></> : null}</span>
-                <span className="tag">{ACTION_STATES[m.run.state] ? t(ACTION_STATES[m.run.state]) : label(m.run.state)}</span>
+                <Badge>{ACTION_STATES[m.run.state] ? t(ACTION_STATES[m.run.state]) : label(m.run.state)}</Badge>
               </div>
               {m.run.state === "stopped" && m.run.stopped_by ? (
                 <div className="meta" data-stopped-by={m.run.stopped_by}>

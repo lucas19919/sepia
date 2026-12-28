@@ -6,7 +6,7 @@ import { manager } from "../api";
 import { describe, useLoad } from "../load";
 import { Link, navigate } from "../router";
 import { plural, recordPath, typeLabel, typePlural } from "../format";
-import { Button, EmptyState, PageHead } from "../ui";
+import { Button, EmptyState, PageHead, Problem } from "../ui";
 import { isRestricted, Restricted } from "../components/BuildTabs";
 import { t } from "../i18n";
 import { Loading } from "../components/Loading";
@@ -16,7 +16,7 @@ function NotLoaded({ problem, restricted }: { problem: string; restricted?: bool
   if (restricted) return <Restricted needs="data" />;
   return (
     <div className="page">
-      <p className="problem" role="alert">{problem}</p>
+      <Problem>{problem}</Problem>
     </div>
   );
 }
@@ -94,12 +94,12 @@ export function QuarantinePage({ typeName, onSignedOut }: { typeName: string; on
         title={`${typePlural(typeName)} · ${t("Quarantine")}`}
         actions={rows && rows.length > 0 ? <Button disabled={fromLive.busy} onClick={() => fromLive.start({ fix: { type: typeName } })}>{t("Draft fix")}</Button> : undefined}
       />
-      {fromLive.problem ? <p className="problem" role="alert">{fromLive.problem}</p> : null}
+      <Problem>{fromLive.problem}</Problem>
       {!rows ? <Loading as="plain" card /> : null}
       {rows && rows.length === 0 ? <EmptyState>{t("No quarantined rows.")}</EmptyState> : null}
       <div className="stack-3">
         {rows?.map((r) => (
-          <div key={r.id} className="card ui-card-pad">
+          <div key={r.id} className="card">
             <div className="quarantine-head mb-2">
               <span className="mono strong">{typeLabel(typeName)} {r.id}</span>
               {r.id.startsWith("no key") ? null : <Link className="small" href={recordPath(`${typeName}/${r.id}`)}>{t("Current record")}</Link>}

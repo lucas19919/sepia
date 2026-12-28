@@ -7,7 +7,7 @@ import { tool } from "../api";
 import { describe, useLoad } from "../load";
 import { formatAmount, formatDate, formatNumber, label, lower } from "../format";
 import { t } from "../i18n";
-import { Button, TextInput } from "../ui";
+import { Button, None, TextInput } from "../ui";
 import { Value } from "./Value";
 import { isWithheld } from "../values";
 
@@ -391,7 +391,7 @@ function RecordGrid({ object, grid, onChanged }: { object: string; grid: Grid; o
             : t("Finalized on {date}. Its {rows} are frozen.", { date: formatDate(grid.frozen.at), rows: lower(grid.label ?? label(grid.link)) })}
         </div>
       ) : null}
-      {rows.length === 0 && !grid.add ? <p className="quiet small mb-0">{t("None yet.")}</p> : <PartTable grid={grid} rows={rows} setRows={setRows} mode="record" currency={currency} onSave={onSave} onRemove={(r) => void onRemove(r)} />}
+      {rows.length === 0 && !grid.add ? <None className="mb-0">{t("None yet.")}</None> : <PartTable grid={grid} rows={rows} setRows={setRows} mode="record" currency={currency} onSave={onSave} onRemove={(r) => void onRemove(r)} />}
     </section>
   );
 }

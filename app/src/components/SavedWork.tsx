@@ -8,7 +8,7 @@ import { label, levelName } from "../format";
 import { t } from "../i18n";
 import { columnLabel, type ListState, type Row } from "../listquery";
 import { csvCell } from "../csv";
-import { Button, Checkbox, Dialog, Segmented, TextInput } from "../ui";
+import { Button, Checkbox, Dialog, Problem, Segmented, TextInput } from "../ui";
 
 /** The list state a kept list's question opens as: its conditions as chips when the app built them, or as written. */
 export function stateOf(query: NonNullable<KeptList["query"]>): ListState {
@@ -40,7 +40,7 @@ export function KeepList({ query, onDone }: { query: QueryArgs & { ui?: { rows?:
     >
       <input className="ui-input" value={title} onChange={(e) => setTitle(e.target.value)} placeholder={t("Name")} aria-label={t("List name")} autoFocus />
       <Checkbox checked={pin} onChange={setPin} label={t("Pin to Home")} />
-      {problem ? <p className="problem">{problem}</p> : null}
+      <Problem>{problem}</Problem>
       <div className="panel-actions">
         <span className="grow" />
         <Button onClick={() => onDone()}>{t("Cancel")}</Button>
@@ -85,7 +85,7 @@ export function ShareList({ list, title, open, onOpenChange }: { list: number; t
         <TextInput className="grow" value={who} onChange={(e) => setWho(e.target.value)} placeholder={named} aria-label={named} />
       </div>
       <div className="mt-3"><Checkbox checked={pin} onChange={setPin} label={t("Pin to Home")} /></div>
-      {problem ? <p className="problem mt-2" role="alert">{problem}</p> : null}
+      <Problem className="mt-2">{problem}</Problem>
       {opened.data?.shares?.length ? (
         <div className="card rows mt-3" aria-label={t("Shared with")}>
           {opened.data.shares.map((s) => (

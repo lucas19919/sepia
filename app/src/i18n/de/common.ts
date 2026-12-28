@@ -3,7 +3,7 @@
 //
 // How Sepia reads in German: formal "Sie", short plain labels (a word or two), sentence case as German writes it
 // (nouns keep their capital), and the same German word for the same English word everywhere:
-//   signal → Signal, decision → Entscheidung, list → Liste, investigation → Untersuchung, board → Dashboard,
+//   signal → Signal, decision → Entscheidung, list → Liste, board → Dashboard,
 //   record → Datensatz, piece of work → Aufgabe, agent → Agent, clearance → Freigabe, withheld → zurückgehalten,
 //   Open → Öffnen, Ask → Fragen, Act → Handeln, Watch → Beobachten, source → Quelle, rule → Regel, action → Aktion,
 //   model → Modell, change → Änderung, approve → Genehmigen, decline → Ablehnen, settle → Erledigen.
@@ -30,7 +30,6 @@ const common: Record<string, string> = {
   Decision: "Entscheidung",
   list: "Liste",
   lists: "Listen",
-  Investigation: "Untersuchung",
   board: "Dashboard",
   Board: "Dashboard",
   record: "Datensatz",
@@ -93,6 +92,40 @@ const common: Record<string, string> = {
   "File ready": "Datei bereit",
   Download: "Herunterladen",
   "No {many} yet.": "Noch keine {many}.",
+
+  // Notes, records on a graph, and how things end.
+  note: "Notiz",
+  notes: "Notizen",
+  "Starting…": "Wird begonnen…",
+  Manual: "Manuell",
+  step: "Schritt",
+  steps: "Schritte",
+  "Open in Explore": "In Erkunden öffnen",
+  "Graph of records and their links": "Graph der Datensätze und ihrer Verknüpfungen",
+  Fit: "Einpassen",
+  Case: "Fall",
+  Notes: "Notizen",
+  Group: "Gruppe",
+  Set: "Auswahl",
+  declined: "abgelehnt",
+  withdrawn: "zurückgezogen",
+  failed: "fehlgeschlagen",
+  published: "veröffentlicht",
+  live: "aktiv",
+  Now: "Jetzt",
+  Message: "Nachricht",
+  search: "Suche",
+  set: "Auswahl",
+  withheld: "zurückgehalten",
+  none: "keine",
+  "Save as PDF": "Als PDF speichern",
+  "Whose view": "Sicht von",
+  Exported: "Exportiert",
+  "{from} to {to}": "{from} bis {to}",
+  Table: "Tabelle",
+  place: "Ort",
+  places: "Orte",
+  track: "Spur",
 };
 
 export default common;

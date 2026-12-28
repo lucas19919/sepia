@@ -9,7 +9,7 @@ import { Link } from "../router";
 import { formatStamp, formatBytes } from "../format";
 import { t } from "../i18n";
 import { Decision, Unread } from "../components/Decision";
-import { Button, Checkbox, Dialog, Field, Segmented, Select, TextInput, useToast } from "../ui";
+import { Button, Checkbox, Dialog, Field, LinkButton, None, Problem, Segmented, Select, TextInput, useToast } from "../ui";
 import { Loading } from "../components/Loading";
 
 type Check = { id: number; ok: boolean | null; at?: string | null; dismissed?: boolean } | null;
@@ -120,7 +120,7 @@ export function BackupsView({ onSignedOut }: { onSignedOut: () => void }) {
           ) : (
             <>
               <div className="figure-value">{t("None yet")}</div>
-              <div className="meta">{lastDone ? <button type="button" className="link-button" onClick={() => now("check")} data-check-now>{t("Check one now")}</button> : t("After the first backup")}</div>
+              <div className="meta">{lastDone ? <LinkButton onClick={() => now("check")} data-check-now>{t("Check one now")}</LinkButton> : t("After the first backup")}</div>
             </>
           )}
         </section>
@@ -139,7 +139,7 @@ export function BackupsView({ onSignedOut }: { onSignedOut: () => void }) {
         </div>
         <div className="card backups-card">
           {data.backups.length === 0 ? (
-            <p className="soft small">{t("No backups yet.")}</p>
+            <None>{t("No backups yet.")}</None>
           ) : (
             <table className="table small">
               <thead>
@@ -190,7 +190,7 @@ export function BackupsView({ onSignedOut }: { onSignedOut: () => void }) {
           <h2 className="h2">{t("Destinations")}</h2>
         </div>
         {data.destinations.length === 0 ? (
-          <p className="soft small">{t("No destinations yet.")}</p>
+          <None>{t("No destinations yet.")}</None>
         ) : (
           <div className="backups-sum">
             {data.destinations.map((d) => (
@@ -417,7 +417,7 @@ function DestinationSheet({ storage, onClose, onAdded, onSignedOut }: { storage?
         </div>
       )}
       {where !== "here" ? <Steps steps={steps} labels={PROBE} running={busy} /> : null}
-      {problem ? <p className="problem" role="alert">{problem}</p> : null}
+      <Problem>{problem}</Problem>
       <div className="backups-foot">
         <Button onClick={onClose}>{t("Cancel")}</Button>
         <span className="grow" />
@@ -577,7 +577,7 @@ function KeySheet({ data, onClose, onDestination, onDone, onSignedOut }: { data:
           </div>
         </li>
       </ol>
-      {problem ? <p className="problem" role="alert">{problem}</p> : null}
+      <Problem>{problem}</Problem>
     </Sheet>
   );
 }

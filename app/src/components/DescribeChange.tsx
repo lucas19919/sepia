@@ -8,7 +8,7 @@ import { manager, SignedOut, tool, type Me } from "../api";
 import { describe } from "../load";
 import { navigate, replace } from "../router";
 import { typeLabel } from "../format";
-import { Button, Chip, Dialog, TextArea } from "../ui";
+import { Button, Chip, Dialog, Problem, TextArea } from "../ui";
 import { t } from "../i18n";
 import type { Change } from "../pages/ChangeShared";
 
@@ -191,7 +191,7 @@ export function DescribeDialog({ me, type, initial, onClose, onStarted }: { me: 
           <div className="describe-ideas" role="group" aria-label={t("Ideas")}>
             {ideas.map((idea) => <Chip key={idea} onClick={() => fill(idea)}>{idea}</Chip>)}
           </div>
-          {problem ? <p className="problem mt-3" role="alert">{problem}</p> : null}
+          <Problem className="mt-3">{problem}</Problem>
         </>
       )}
     </Dialog>

@@ -9,7 +9,7 @@ import { describe, useLoad } from "../load";
 import type { Live } from "../events";
 import { ago, formatStamp, label } from "../format";
 import { t } from "../i18n";
-import { Button, Dialog, Menu, SearchField } from "../ui";
+import { Badge, Button, Dialog, Menu, None, Problem, SearchField } from "../ui";
 import { Value } from "../components/Value";
 import type { Run } from "../components/Runs";
 import { plain } from "../threads";
@@ -230,7 +230,7 @@ export function ThreadPlace({ me, type, entry, made, onSignedOut }: { me: Me; ty
               />
             </div>
           ))}
-          {listed.problem ? <p className="problem thread-pad">{listed.problem}</p> : null}
+          <Problem className="thread-pad">{listed.problem}</Problem>
           {(listed.loading && !listed.data) || !boxes.data ? <Loading as="plain" n={8} /> : null}
           {rows.map((r) => {
             const record = links.map((l) => linkedObject(r.fields[l])).find(Boolean);
@@ -251,13 +251,13 @@ export function ThreadPlace({ me, type, entry, made, onSignedOut }: { me: Me; ty
                 <span className="thread-subj">{plain(r.title)}</span>
                 <span className="btn-row min-w-0 mt-1">
                   {record ? <RecordChip object={record} /> : <span className="thread-rec none">{t("Not linked")}</span>}
-                  {typeof chip === "string" && chip ? <span className="tag" data-label={chip}>{label(chip)}</span> : null}
-                  {r.fields.warned === true ? <span className="tag alert">{t("Warned")}</span> : null}
+                  {typeof chip === "string" && chip ? <Badge data-label={chip}>{label(chip)}</Badge> : null}
+                  {r.fields.warned === true ? <Badge tone="alert">{t("Warned")}</Badge> : null}
                 </span>
               </button>
             );
           })}
-          {listed.data && boxes.data && !listed.loading && rows.length === 0 ? <p className="meta thread-pad">{t("Nothing here.")}</p> : null}
+          {listed.data && boxes.data && !listed.loading && rows.length === 0 ? <None className="thread-pad">{t("Nothing here.")}</None> : null}
         </section>
 
         <section className="thread-pane thread-read" aria-label={t("Thread")}>

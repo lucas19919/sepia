@@ -221,7 +221,3 @@ export function Line({ bad, children, data }: { bad?: boolean; children: ReactNo
     </p>
   );
 }
-
-export function Problem({ text }: { text?: string }) {
-  return text ? <p className="problem" role="alert">{text}</p> : null;
-}

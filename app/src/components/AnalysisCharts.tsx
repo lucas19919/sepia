@@ -9,6 +9,7 @@ import { locale, t } from "../i18n";
 import { Withheld } from "./Value";
 import { WorldMap, parsePlace, type LatLon } from "./WorldMap";
 import { isWithheld, plainText, amountOf, keyOf } from "../values";
+import { None } from "../ui";
 
 /** One number: the measure over some records, how many records, and the condition that picks them out, if it can be
  * opened. A group that's withheld can't be. */
@@ -183,7 +184,7 @@ export function BreakdownMap({ groups, total, returns, nowWords, noun, onPick }:
   const elsewhere = groups.filter((g) => !parsePlace(g.group));
   const most = Math.max(1, ...placed.map((p) => amountOf(p.g.now.value) ?? 0));
   const left = elsewhere.reduce((n, g) => n + g.now.count, 0);
-  if (!placed.length) return <p className="soft small">{t("No {things} with a place {period}.", { things: noun.toLowerCase(), period: lower(nowWords) })}</p>;
+  if (!placed.length) return <None>{t("No {things} with a place {period}.", { things: noun.toLowerCase(), period: lower(nowWords) })}</None>;
   return (
     <div className="map-chart">
       <WorldMap places={placed.map((p) => p.at)} label={t("The breakdown as a map")}>
@@ -248,7 +249,7 @@ export function PivotTable({ pivot, total, returns, heading, nowWords, onPick }:
     ) : (
       <td className={`end num${extra}`}>{measureText(c.value, returns)}</td>
     );
-  if (!pivot.rows.length) return <p className="soft small">{t("Nothing in this period.")}</p>;
+  if (!pivot.rows.length) return <None>{t("Nothing in this period.")}</None>;
   return (
     <table className="table" aria-label={t("The pivot")}>
       <thead>

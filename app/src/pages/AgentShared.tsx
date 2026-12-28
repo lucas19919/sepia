@@ -6,6 +6,7 @@ import { k, locale, t } from "../i18n";
 import { RecordLink, Value } from "../components/Value";
 import { eyesText } from "../components/Actions";
 import type { WorkItem } from "../components/Work";
+import { Badge, None, Problem } from "../ui";
 
 type Week = { taken?: number; dealt_with?: number; passed_to_a_person?: number; ran?: number; waiting_for_approval?: number; declined_or_unknown?: number };
 
@@ -173,7 +174,7 @@ export function MayDo({ actions }: { actions: { type: string; name: string; eyes
 
 /** What an agent would have done with each case it was tried on. */
 export function PreviewResults({ tried }: { tried: Tried[] }) {
-  if (tried.length === 0) return <p className="quiet small">{t("No matching records.")}</p>;
+  if (tried.length === 0) return <None>{t("No matching records.")}</None>;
   return (
     <div className="rows">
       {tried.map((ty, i) => (
@@ -182,13 +183,13 @@ export function PreviewResults({ tried }: { tried: Tried[] }) {
             <div className="small">
               {ty.rule ? label(ty.rule) : ty.reason === "goal" ? t("Scan") : t("Record")}
               {ty.object ? <> · <RecordLink object={ty.object} /></> : null}
-              <span className={`tag ml-2${ty.state === "answered" ? "" : " decide"}`}>{STATES[ty.state] ? t(STATES[ty.state]) : label(ty.state)}</span>
+              <Badge tone={ty.state === "answered" ? "neutral" : "decide"} className="ml-2">{STATES[ty.state] ? t(STATES[ty.state]) : label(ty.state)}</Badge>
             </div>
             {ty.would.length === 0 ? <div className="soft small">{t("No action.")}</div> : null}
             {ty.would.map((w, j) => (
               <div key={j} className="soft small">{wouldWords(w)}</div>
             ))}
-            {ty.said ? <div className="meta mt-1"><Value value={ty.said} /></div> : ty.problem ? <div className="problem meta mt-1">{ty.problem}</div> : null}
+            {ty.said ? <div className="meta mt-1"><Value value={ty.said} /></div> : ty.problem ? <Problem className="meta mt-1">{ty.problem}</Problem> : null}
           </div>
         </div>
       ))}
@@ -202,7 +203,7 @@ function wouldWords(w: Record<string, any>): ReactNode {
     return (
       <>
         {label(String(w.would_run.action))} {t("on")} <RecordLink object={String(w.would_run.object)} /> · {eyesText(Number(w.prepared?.eyes ?? 4))}
-        {blocked ? <span className="tag decide ml-2">{t("Blocked")}</span> : null}
+        {blocked ? <Badge tone="decide" className="ml-2">{t("Blocked")}</Badge> : null}
       </>
     );
   }

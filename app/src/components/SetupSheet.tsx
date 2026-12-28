@@ -6,7 +6,7 @@ import { SignedOut, setups } from "../api";
 import { levelName, shortModel } from "../format";
 import { describe, useLoad } from "../load";
 import { navigate } from "../router";
-import { Button, Checkbox, Field, Segmented, Select, TextInput, useToast } from "../ui";
+import { Badge, Button, Checkbox, Field, LinkButton, Problem, Segmented, Select, TextInput, useToast } from "../ui";
 import { HeldReplies, localHour, mail, type MailRead } from "./MailSettings";
 import { t, fill } from "../i18n";
 import { SideSheet } from "./SideSheet";
@@ -50,7 +50,7 @@ export function Frame({ spec, where, helping, onHelp, children, title, label }: 
   if (spec?.id === "siem") return <div data-setup-sheet={spec.id}>{children}</div>;
   return (
     <SideSheet
-      setup={spec?.id ?? ""}
+      data-setup-sheet={spec?.id ?? ""}
       mark={spec ? <Mark spec={spec} /> : null}
       title={title}
       label={label}
@@ -179,17 +179,17 @@ export function SetupSheet({ spec, read, onChanged, onSignedOut }: { spec: Spec;
     return (
       <Frame spec={spec} where={spec.where} helping={helping} onHelp={() => setHelping(!helping)} label={nameOf(spec)} title={nameOf(spec)}>
         {helping ? <HelpPanel spec={spec} help={spec.ask} /> : null}
-        <dl className="pairs setup-pairs">
+        <dl className="pairs">
           {pairs.map(([k, v], i) => (
             <Fragment key={k}>
               <dt>{k}</dt>
-              <dd>{v}{i === 0 ? <> · <button type="button" className="link" onClick={() => setManage(false)}>{t("Change")}</button></> : null}</dd>
+              <dd>{v}{i === 0 ? <> · <LinkButton onClick={() => setManage(false)}>{t("Change")}</LinkButton></> : null}</dd>
             </Fragment>
           ))}
           {spec.id === "email" && chat?.waiting ? (
             <>
               <dt>{t("Replies to sort")}</dt>
-              <dd><span className="tag decide">{chat.waiting}</span> · <button type="button" className="link" onClick={() => setSorting(!sorting)}>{sorting ? t("Hide") : t("Sort")}</button></dd>
+              <dd><Badge tone="decide">{chat.waiting}</Badge> · <LinkButton onClick={() => setSorting(!sorting)}>{sorting ? t("Hide") : t("Sort")}</LinkButton></dd>
             </>
           ) : null}
           {Object.entries(given).filter(([, g]) => g === "env").length ? (
@@ -197,8 +197,8 @@ export function SetupSheet({ spec, read, onChanged, onSignedOut }: { spec: Spec;
           ) : null}
         </dl>
         {sorting ? <MailReplies onChanged={onChanged} /> : null}
-        {problem ? <p className="problem mt-4" role="alert">{problem}</p> : null}
-        <div className="connect-foot">
+        <Problem className="mt-4">{problem}</Problem>
+        <div className="sheet-foot">
           <Button className="wide" disabled={busy} onClick={turnOff}>{t("Turn off")}</Button>
         </div>
       </Frame>
@@ -222,7 +222,7 @@ export function SetupSheet({ spec, read, onChanged, onSignedOut }: { spec: Spec;
     const title = <p className="setup-step-title">{t(s.title)}</p>;
     if (state === "later") return title;
     if (state === "done") {
-      const change = (redo: () => void) => <> · <button type="button" className="link" onClick={redo}>{t("Change")}</button></>;
+      const change = (redo: () => void) => <> · <LinkButton onClick={redo}>{t("Change")}</LinkButton></>;
       const result =
         s.t === "open" ? t(s.done)
         : s.t === "download" ? t("Downloaded. Upload it in Teams admin, under Manage apps.")
@@ -392,8 +392,8 @@ export function SetupSheet({ spec, read, onChanged, onSignedOut }: { spec: Spec;
           {spec.choices.map((c) => <div key={c} className="connect-part" data-part={c}>{part(c)}</div>)}
         </div>
       ) : null}
-      {problem ? <p className="problem mt-4" role="alert">{problem}</p> : null}
-      <div className="connect-foot">
+      <Problem className="mt-4">{problem}</Problem>
+      <div className="sheet-foot">
         <Button variant="primary" className="wide" disabled={busy || waiting || (spec.where === "ai" && !model)} onClick={finish}>{busy && !waiting ? t("Turning on…") : go}</Button>
       </div>
     </Frame>
@@ -418,10 +418,10 @@ function MailReplies({ onChanged }: { onChanged: () => void }) {
       return false;
     }
   };
-  if (!read.data) return read.problem ? <p className="problem">{read.problem}</p> : null;
+  if (!read.data) return read.problem ? <Problem>{read.problem}</Problem> : null;
   return (
     <div className="mt-4">
-      {problem ? <p className="problem" role="alert">{problem}</p> : null}
+      <Problem>{problem}</Problem>
       <HeldReplies inbox={read.data.inbox ?? []} held={read.data.held ?? []} onChange={change} />
     </div>
   );

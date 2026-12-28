@@ -7,7 +7,7 @@ import { tool } from "../api";
 import { useLoad, useTry } from "../load";
 import { formatStamp, label } from "../format";
 import { t } from "../i18n";
-import { Badge, Button, SheetHead, TextInput } from "../ui";
+import { Badge, Button, Problem, SheetHead, TextInput } from "../ui";
 import { DockedSheet, DockFull } from "./Dock";
 import { Value } from "./Value";
 import type { Run } from "./Runs";
@@ -167,7 +167,7 @@ function Extract({ name, kind, unit, now, read, run, onDecided }: { name: string
           <Button variant="ghost" onClick={() => setFixing(false)}>{t("Cancel")}</Button>
         </form>
       ) : null}
-      {problem ? <p className="problem" role="alert">{problem}</p> : null}
+      <Problem>{problem}</Problem>
     </section>
   );
 }
@@ -216,7 +216,7 @@ export function QuoteSheet({ opened, quoted, runs, onClose, onDecided }: { opene
           </div>
         ) : null}
         <article className="doc-page" data-page={page}>
-          {read.problem ? <p className="problem" role="alert">{read.problem}</p> : null}
+          <Problem>{read.problem}</Problem>
           {!read.data && !read.problem ? <Loading as="words" /> : null}
           {(read.data?.chunks ?? []).map((c) => (
             <Words key={c.part} chunk={c} passage={at} />

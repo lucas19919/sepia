@@ -14,7 +14,7 @@ import type { Change } from "./ChangeShared";
 import { approveAndPublish, modelChanged } from "./Change";
 import { ChangeMap } from "./ChangeParts";
 import { mustApprove } from "./ChangeCheck";
-import { Button } from "../ui";
+import { Button, Problem } from "../ui";
 import { LONGEST_WAIT_MS, type Plan, appName, BrandMark, Foot, Line, useCountUp } from "./SetupFrame";
 import { firstName } from "../people";
 import { asBase64 } from "../files";
@@ -302,7 +302,7 @@ export function BuildingStep({ me, firm, person, plan, onOpen }: { me: Me; firm?
           ))}
         </div>
       ) : null}
-      {problem ? <p className="problem" role="alert">{problem}</p> : null}
+      <Problem>{problem}</Problem>
       {looking?.file ? <SheetDrop files={[looking.file]} onClose={() => setLooking(undefined)} onImported={(_, outcome) => fixed(looking, outcome)} /> : null}
       <Foot>
         {waiting ? <Button variant="ghost" onClick={() => { stop.current = true; }} data-dont-wait="">{t("Don't wait")}</Button> : null}

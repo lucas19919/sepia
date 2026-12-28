@@ -7,7 +7,7 @@ import { useLoad } from "../load";
 import { navigate, replace, useSearch } from "../router";
 import { formatAmount, formatDate, formatNumber, label, lower, recordPath, typeLabel, whenWords } from "../format";
 import { k, t } from "../i18n";
-import { Button, PageHead } from "../ui";
+import { Badge, Button, PageHead, Problem } from "../ui";
 import { Decision } from "../components/Decision";
 import { SidePanel } from "../components/DecisionPanel";
 import { ListBar } from "../components/ListBar";
@@ -58,7 +58,7 @@ const OUTCOME_WORDS: Record<Outcome, string> = {
 };
 
 // Red where something went wrong, amber where a person must still settle it, and no colour otherwise.
-const OUTCOME_TONE: Partial<Record<Outcome, string>> = { rejected: "alert", declined: "alert", unknown: "decide" };
+const OUTCOME_TONE: Partial<Record<Outcome, "alert" | "decide">> = { rejected: "alert", declined: "alert", unknown: "decide" };
 
 const FILTERS: { name: Filter; label: string }[] = [
   { name: "person", label: k("Person") },
@@ -97,8 +97,7 @@ function lastMoved(d: Decided): string {
 }
 
 function Kind({ outcome }: { outcome: Outcome }) {
-  const tone = OUTCOME_TONE[outcome];
-  return <span className={`tag${tone ? ` ${tone}` : ""}`}>{outcome in OUTCOME_WORDS ? t(OUTCOME_WORDS[outcome]) : label(outcome)}</span>;
+  return <Badge tone={OUTCOME_TONE[outcome]}>{outcome in OUTCOME_WORDS ? t(OUTCOME_WORDS[outcome]) : label(outcome)}</Badge>;
 }
 
 /** What someone wrote, as words of theirs, or that it's withheld. */
@@ -286,7 +285,7 @@ function Detail({ d }: { d: Decided }) {
 const wordsOf = (d: Decided, name: Namer) => [label(d.action), typeLabel(d.type), d.object ?? "", decidedWords(d, name), valueWords("outcome", d.write.state)].join(" ").toLowerCase();
 
 const COLS = (name: Namer): Col<Decided>[] => [
-  { key: "action", label: t("Decision"), cell: (d) => <>{label(d.action)}{d.answers?.length ? <> <span className="tag">{d.answers.length === 1 ? t("Answered") : t("{n} answers", { n: d.answers.length })}</span></> : null}</>, by: (d) => label(d.action) },
+  { key: "action", label: t("Decision"), cell: (d) => <>{label(d.action)}{d.answers?.length ? <> <Badge>{d.answers.length === 1 ? t("Answered") : t("{n} answers", { n: d.answers.length })}</Badge></> : null}</>, by: (d) => label(d.action) },
   { key: "about", label: t("About"), cell: (d) => (d.object ? <Value value={d.object} /> : t("A new {type}", { type: lower(typeLabel(d.type)) })) },
   { key: "by", label: t("Decided by"), cell: (d) => decidedWords(d, name), by: (d) => decidedWords(d, name) },
   { key: "outcome", label: t("Outcome"), cell: (d) => <Kind outcome={d.write.state} />, by: (d) => d.write.state },
@@ -346,7 +345,7 @@ export function DecidedPage({ onSignedOut }: { onSignedOut: () => void }) {
           options: (reply.data?.filters[f.name] ?? []).map((v) => ({ value: v.value, label: f.name === "person" ? name(v.value) : valueWords(f.name, v.value), count: v.count })),
         }))}
       />}
-      {reply.problem ? <p className="problem">{reply.problem}</p> : null}
+      <Problem>{reply.problem}</Problem>
       <div className="card list-results">
         {!reply.data ? (
           reply.problem ? null : <Loading as="table" />

@@ -14,6 +14,7 @@ import { Block, More } from "../components/RecordParts";
 import { signalText } from "../components/Sheet";
 import type { ShownFlag } from "./Record";
 import type { HistoryEvent, SemanticObject } from "./DossierTypes";
+import { LinkButton, None, Problem } from "../ui";
 
 /** One event on the timeline, as a sentence. */
 export function eventText(e: HistoryEvent, type?: TypeInfo, onChanged?: () => void): ReactNode {
@@ -195,7 +196,7 @@ export function Activity({ r, type, object, canWrite, onChanged, refresh }: { r:
             ];
           })}
         </ul>
-      ) : <p className="meta block-foot">{t("No activity yet.")}</p>}
+      ) : <None className="block-foot">{t("No activity yet.")}</None>}
       {found.length > shown.length ? <More onClick={() => setAll(true)}>{t("{n} more", { n: found.length - shown.length })}</More> : r.history?.more ? <p className="meta block-foot">{t("Showing latest events.")}</p> : null}
     </Block>
   );
@@ -217,20 +218,20 @@ export function UndoMerge({ object, merged, onDone }: { object: string; merged: 
       {asking ? (
         <>
           <span className="soft">{t("Split them? They won't be joined again.")} </span>
-          <button type="button" className="link-button" disabled={busy} onClick={undo}>
+          <LinkButton disabled={busy} onClick={undo}>
             {t("Undo merge")}
-          </button>
+          </LinkButton>
           {" · "}
-          <button type="button" className="link-button" onClick={() => setAsking(false)}>
+          <LinkButton onClick={() => setAsking(false)}>
             {t("Cancel")}
-          </button>
+          </LinkButton>
         </>
       ) : (
-        <button type="button" className="link-button" onClick={() => setAsking(true)}>
+        <LinkButton onClick={() => setAsking(true)}>
           {t("Undo merge")}
-        </button>
+        </LinkButton>
       )}
-      {problem ? <span className="problem"> {problem}</span> : null}
+      <Problem inline>{problem}</Problem>
     </span>
   );
 }

@@ -10,6 +10,7 @@ import { t } from "../i18n";
 import { BreakdownBars, BreakdownMap, BreakdownTable, OverTime, PivotTable, changeText, groupText, type Cell, type Group, type Line, type Picked, type Pivot, type Point } from "./AnalysisCharts";
 import { Withheld } from "./Value";
 import { keyOf } from "../values";
+import { None } from "../ui";
 
 /** What an analysis read gives, as far as a board draws it. */
 export type AnalysisResult = {
@@ -56,7 +57,7 @@ export function BoardAnalysis({ kind, result, args }: { kind: string; result: An
     );
   }
   const total = result.total;
-  if (!total) return <p className="soft small">{t("Nothing to show.")}</p>;
+  if (!total) return <None>{t("Nothing to show.")}</None>;
   const key = typeof args?.period === "string" ? args.period : undefined;
   const nowWords = key ? (key === "all" ? periodWords("all") : periodLabel(key)) : result.period ? spanWords(result.period) : periodWords("all");
   const against = typeof args?.against === "string" ? args.against : undefined;
@@ -111,7 +112,7 @@ export function BoardAnalysis({ kind, result, args }: { kind: string; result: An
     if (result.groups) {
       return <BreakdownTable groups={result.groups} total={total} returns={result.returns} heading={heading} nowWords={nowWords} thenWords={thenWords} noun={noun} onPick={open} />;
     }
-    return <p className="soft small">{t("Nothing to show.")}</p>;
+    return <None>{t("Nothing to show.")}</None>;
   })();
   return (
     <div className="board-analysis">

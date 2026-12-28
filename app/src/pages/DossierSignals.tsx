@@ -11,7 +11,7 @@ import { t } from "../i18n";
 import { RecordTitle, SheetLink, Value } from "../components/Value";
 import { signalText } from "../components/Sheet";
 import { Due, OpenWorkDialog, Owner, STATE_WORDS, WorkPanel, workTitle, type WorkItem } from "../components/Work";
-import { Button, Dialog, Field, Popover, Select, TextInput } from "../ui";
+import { Badge, Button, Dialog, Field, Popover, Problem, Select, TextInput } from "../ui";
 import type { PathStep, ShownFlag } from "./Record";
 
 const RANK: Record<string, number> = { high: 0, medium: 1, low: 2 };
@@ -67,7 +67,7 @@ export function Attention({ object, signals, me, works, canClose, making, setMak
         {other.map((w) => (
           <Line key={`work-${w.id}`} item={w} wrong={w.severity === "high"} onOpen={setOpened}><span className="row-title">{workTitle(w)}</span></Line>
         ))}
-        {problem ? <p className="problem block-foot" role="alert">{problem}</p> : null}
+        <Problem className="block-foot">{problem}</Problem>
       </div>
       {opened !== undefined ? <WorkPanel id={opened} me={me} onClose={() => setOpened(undefined)} onChanged={changed} /> : null}
       {making ? <OpenWorkDialog object={object} onClose={() => setMaking(false)} onOpened={() => { setMaking(false); changed(); }} /> : null}
@@ -85,7 +85,7 @@ function Line({ item, title, wrong, end, onOpen, children }: { item?: WorkItem; 
       {item ? (
         <>
           <Due item={item} />
-          {item.state === "open" ? null : <span className={`tag state-${item.state}`}>{t(STATE_WORDS[item.state])}</span>}
+          {item.state === "open" ? null : <Badge>{t(STATE_WORDS[item.state])}</Badge>}
           <button type="button" className="attention-work" aria-label={t("Open {name}", { name: workTitle(item) })} onClick={() => onOpen(item.id)}><Owner item={item} /></button>
         </>
       ) : null}
@@ -128,7 +128,7 @@ export function RaiseSignal({ object, onClose, onRaised }: { object: string; onC
         <Field label={t("Severity")}>
           <Select value={severity} onChange={setSeverity} options={[{ value: "low", label: t("Low") }, { value: "medium", label: t("Medium") }, { value: "high", label: t("High") }]} />
         </Field>
-        {problem ? <p className="problem" role="alert">{problem}</p> : null}
+        <Problem>{problem}</Problem>
       </form>
     </Dialog>
   );

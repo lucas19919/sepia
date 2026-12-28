@@ -6,7 +6,7 @@ import { tool, type Me } from "../api";
 import { useTry } from "../load";
 import { rememberNames } from "../people";
 import { t } from "../i18n";
-import { Button, Field, TextInput, useToast } from "../ui";
+import { Button, Field, Problem, TextInput, useToast } from "../ui";
 
 export function NameSetting({ me, onSaved }: { me: Me; onSaved: () => void }) {
   const toast = useToast();
@@ -26,8 +26,8 @@ export function NameSetting({ me, onSaved }: { me: Me; onSaved: () => void }) {
       <Field label={t("Your name")} hint={t("Signs in as {name}", { name: me.id })}>
         <TextInput autoComplete="name" maxLength={80} value={name} onChange={(e) => setName(e.target.value)} />
       </Field>
-      {problem ? <p className="problem" role="alert">{problem}</p> : null}
-      <div className="connect-foot"><Button className="wide" variant="primary" type="submit" disabled={busy || name.trim() === (me.name ?? "")}>{t("Save")}</Button></div>
+      <Problem>{problem}</Problem>
+      <div className="sheet-foot"><Button className="wide" variant="primary" type="submit" disabled={busy || name.trim() === (me.name ?? "")}>{t("Save")}</Button></div>
     </form>
   );
 }

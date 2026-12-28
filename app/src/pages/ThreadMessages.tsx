@@ -6,7 +6,7 @@ import { tool, type Me, type TypeInfo } from "../api";
 import { describe, useLoad } from "../load";
 import { formatStamp, label } from "../format";
 import { t } from "../i18n";
-import { Button } from "../ui";
+import { Badge, Button, LinkButton, None, Problem } from "../ui";
 import { Value, Withheld, useTitle } from "../components/Value";
 import { DocumentReader, fileSize, type DocSummary } from "../components/Documents";
 import { addresses, ownAddresses, plain, replyAllCc } from "../threads";
@@ -133,7 +133,7 @@ export function OpenThread({
           <h2 className="h2 mt-0 mb-0 break"><Value value={row.title} /></h2>
           <div className="btn-row min-w-0 mt-1">
             {linked.length ? linked.map((o) => <RecordChip key={o} object={o} />) : <span className="thread-rec none">{t("Not linked")}</span>}
-            {typeof chip === "string" && chip ? <span className="tag" data-label={chip}>{label(chip)}</span> : null}
+            {typeof chip === "string" && chip ? <Badge data-label={chip}>{label(chip)}</Badge> : null}
             {[...actions].some((a) => a.startsWith("link_")) ? (
               <Button variant="ghost" icon={<IconLink size={15} aria-hidden="true" />} onClick={onLink} data-link>
                 {linked.length ? t("Change link") : t("Link")}
@@ -151,7 +151,7 @@ export function OpenThread({
 
       <div className="cards thread-body">
         <div className="cards">
-          {problem ? <p className="problem">{problem}</p> : null}
+          <Problem>{problem}</Problem>
           {said ? <p className="meta" role="status">{said}</p> : null}
           {warned ? (
             <div className="signal" data-warned>
@@ -160,7 +160,7 @@ export function OpenThread({
             </div>
           ) : null}
           {loading && !read ? <Loading as="words" /> : null}
-          {read && messages.length === 0 ? <p className="meta">{t("No messages yet.")}</p> : null}
+          {read && messages.length === 0 ? <None>{t("No messages yet.")}</None> : null}
           {messages.map((m) =>
             m !== last && !opened.has(m.id) ? (
               <button key={m.id} type="button" className="card thread-earlier" data-message={m.id} onClick={() => setOpened((s) => new Set(s).add(m.id))}>
@@ -290,13 +290,13 @@ function MessageCard({ message: m, asked, onImages, onAlways, onFile }: {
               {remote && !asked ? (
                 <>
                   <span aria-hidden="true">·</span>
-                  <button type="button" className="link" data-images onClick={onImages}>{t("Show images")}</button>
+                  <LinkButton data-images onClick={onImages}>{t("Show images")}</LinkButton>
                 </>
               ) : null}
               {remote && from && !isWithheld(m.from) ? (
                 <>
                   <span aria-hidden="true">·</span>
-                  <button type="button" className="link" data-always onClick={() => onAlways(from)}>{t("Always for this sender")}</button>
+                  <LinkButton data-always onClick={() => onAlways(from)}>{t("Always for this sender")}</LinkButton>
                 </>
               ) : null}
             </>

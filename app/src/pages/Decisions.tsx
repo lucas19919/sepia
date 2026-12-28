@@ -10,7 +10,7 @@ import { formatNumber, label, recordPath, typePlural } from "../format";
 import { t } from "../i18n";
 import { useNames } from "../people";
 import { Link, replace, useSearch } from "../router";
-import { EmptyState, PageHead } from "../ui";
+import { EmptyState, PageHead, Problem } from "../ui";
 import { DecisionView } from "../components/DecisionView";
 import { SidePanel } from "../components/DecisionPanel";
 import { useWaiting } from "../components/DecisionsFrame";
@@ -131,7 +131,7 @@ export function Decisions({ me, onSignedOut }: { me: Me; onSignedOut: () => void
           { id: "from", name: t("From"), options: optionsOf(groups, from, (name) => (groups.find((g) => from(g) === name)?.from?.kind === "person" ? nameOf(name) : name)) },
         ]}
       />
-      {waiting.problem ? <p className="problem">{waiting.problem}</p> : null}
+      <Problem>{waiting.problem}</Problem>
       <GoingAheadSoon runs={waiting.data?.going_ahead_soon ?? []} onChanged={waiting.reload} />
       {!waiting.data ? (
         waiting.problem ? null : <Loading as="rows" card />

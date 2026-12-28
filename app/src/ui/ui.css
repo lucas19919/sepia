@@ -88,7 +88,7 @@
 .ui-dialog-body { flex: 1; min-height: 0; padding: var(--s4) var(--s6) var(--s6); overflow: auto; }
 
 /* A foot, on the body's lines. */
-.ui-dialog-foot, .panel-foot { display: flex; justify-content: flex-end; gap: var(--s2); padding: var(--s3) var(--s6) var(--s6); }
+.ui-dialog-foot { display: flex; justify-content: flex-end; gap: var(--s2); padding: var(--s3) var(--s6) var(--s6); }
 /* A form that holds its own buttons ends the same way, and they stay in reach while it scrolls. */
 .ui-dialog-body:has(> .ui-form > .btn-row:last-child) { display: flex; flex-direction: column; padding-bottom: 0; }
 .ui-dialog-body > .ui-form:has(> .btn-row:last-child) { flex: 1 0 auto; display: flex; flex-direction: column; }
@@ -155,6 +155,7 @@ span.ui-chip-main { cursor: default; }
 /* Two-pane workspace with a dedicated full-width top bar above queue + detail. */
 
 .ml-2 { margin-left: var(--s2); }
+.ml-auto { margin-left: auto; }
 .mt-6 { margin-top: var(--s6); }
 .contents { display: contents; }
 .no-underline { text-decoration: none; color: inherit; }
@@ -270,7 +271,6 @@ span.ui-chip-main { cursor: default; }
   /* What opens beside a page on a wide screen comes up over it here, under the top bar. */
   .app.phone .main > .docked, .app.phone .sheet:not(.main > .sheet), .app.phone .main > .docked.full { position: fixed; inset: var(--strip) 0 var(--under); z-index: 39; width: auto !important; height: auto; border: 0; border-radius: var(--r-surface) var(--r-surface) 0 0; box-shadow: none; }
   .app.phone .docked > .dock-grip { display: none; }
-  .panel-foot { padding-bottom: var(--sheet-end); }
   .composer { margin: 0 var(--s4) var(--sheet-end); }
   .copilot-panel .panel-body { padding-right: var(--s4); padding-left: var(--s4); }
   .composer-text::after, .composer-text > textarea { font-size: var(--t-field) !important; }

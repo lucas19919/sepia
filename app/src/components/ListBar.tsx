@@ -40,7 +40,7 @@ export function ListBar({ text, onText, placeholder, groups = [], picks = {}, on
         trigger={
           <Button className="explore-tool" aria-label={t("Filter")} disabled={offered.length === 0}>
             <IconFilter size={14} aria-hidden="true" />
-            <span className="explore-tool-label">{t("Filter")}</span>
+            <span>{t("Filter")}</span>
             {chosen.length ? <span className="explore-badge num" aria-hidden="true">{chosen.length}</span> : null}
           </Button>
         }

@@ -254,9 +254,7 @@ const explore: Record<string, string> = {
 
   // How values spread.
   "How values spread": "Verteilung der Werte",
-  "Break down": "Aufschlüsseln",
   Empty: "Leer",
-  "From {date}": "Ab {date}",
   "+{n} more ({count})": "+{n} weitere ({count})",
 
   // Keeping and sharing a list.

@@ -8,7 +8,7 @@ import { tool } from "../api";
 import { describe, useLoad } from "../load";
 import { ago, formatNumber, label, plural, typePlural, formatShare } from "../format";
 import { t } from "../i18n";
-import { Button } from "../ui";
+import { Badge, Button, None, Problem } from "../ui";
 import { Loading } from "./Loading";
 
 type Money = { amount: number; currency: string };
@@ -82,14 +82,14 @@ export function AgentRecord({ agent, mine, mayManage, onSignedOut }: { agent: st
       setBusy(undefined);
     }
   };
-  if (found.problem) return <p className="problem">{found.problem}</p>;
+  if (found.problem) return <Problem>{found.problem}</Problem>;
   const r = found.data;
   if (!r) return <Loading as="plain" n={2} />;
   const past = r.rooms.filter((room) => room.ended_at);
   return (
     <div>
-      {problem ? <p className="problem">{problem}</p> : null}
-      {r.actions.length === 0 ? <p className="quiet small">{t("No decisions yet.")}</p> : null}
+      <Problem>{problem}</Problem>
+      {r.actions.length === 0 ? <None>{t("No decisions yet.")}</None> : null}
       <div className="rows">
         {r.actions.map((a) => (
           <div key={a.action} className="row top" data-action={a.action}>
@@ -105,7 +105,7 @@ export function AgentRecord({ agent, mine, mayManage, onSignedOut }: { agent: st
               <div className="meta">{outcomeWords(a)}</div>
               {a.room ? (
                 <div className="btn-row mt-2 meta">
-                  <span className="tag">{roomWords(a.room)}</span>
+                  <Badge>{roomWords(a.room)}</Badge>
                   <span className="quiet">{t("granted by {who} {when}", { who: a.room.given_by, when: ago(a.room.given_at) })}</span>
                   {mine || mayManage ? (
                     <Button size="s" onClick={() => change("take_room", a.action)} disabled={busy === a.action}>{t("Revoke")}</Button>
@@ -114,7 +114,7 @@ export function AgentRecord({ agent, mine, mayManage, onSignedOut }: { agent: st
               ) : null}
               {a.suggestion ? (
                 <div className="btn-row mt-2 meta">
-                  <span className="tag decide">{t("Suggested")}</span>
+                  <Badge tone="decide">{t("Suggested")}</Badge>
                   <span className="soft">{suggestionWords(a)}</span>
                   {r.you_can_give_room && !a.suggestion.blocked ? (
                     <Button size="s" variant="primary" onClick={() => change("give_room", a.action)} disabled={busy === a.action}>{t("Grant")}</Button>

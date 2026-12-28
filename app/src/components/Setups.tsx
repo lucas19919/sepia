@@ -4,7 +4,7 @@
 import { useState, type ReactNode } from "react";
 import { IconDownload, IconLock } from "@tabler/icons-react";
 import { navigate, useSearch } from "../router";
-import { Field, TextInput } from "../ui";
+import { Badge, Field, Problem, TextInput } from "../ui";
 import { t } from "../i18n";
 import { type SetupsRead, type Spec, SPECS, CHAT_TILES, SIGN_IN_TILES, isSetup, nameOf, Mark } from "./SetupSpecs";
 import { SetupSheet } from "./SetupSheet";
@@ -29,7 +29,7 @@ export function Tile({ spec, state, on, flag, where }: { spec: Spec; state?: str
 
 /** What stands where a board will, while it's read or once that failed. */
 export function Unread({ problem }: { problem?: string }) {
-  return problem ? <p className="problem mb-4" role="alert">{problem}</p> : <Loading as="tiles" n={5} />;
+  return problem ? <Problem className="mb-4">{problem}</Problem> : <Loading as="tiles" n={5} />;
 }
 
 /** Channels: Slack, Teams, Discord and Email, each a tile, and the firm's mailbox where an app keeps one, and the open
@@ -42,7 +42,7 @@ export function ChannelsBoard({ open, read: r, onChanged, onSignedOut }: { open?
         <div className={`setup-board${r.mailbox ? " five" : ""}`} aria-label={t("Channels")}>
           {CHAT_TILES.map((id) => {
             const c = r.chats.find((x) => x.id === id);
-            const flag = c?.waiting ? <span className="tag decide">{t("{n} to sort", { n: c.waiting })}</span> : null;
+            const flag = c?.waiting ? <Badge tone="decide">{t("{n} to sort", { n: c.waiting })}</Badge> : null;
             return <Tile key={id} spec={SPECS[id]} where="channels" on={c?.on} state={c?.on ? c.summary : ""} flag={flag} />;
           })}
           {r.mailbox ? <Tile spec={SPECS.mailbox} where="channels" on={r.mailbox.login.set} state={r.mailbox.login.set ? r.mailbox.pairs.find(([k]) => k === "Mailbox")?.[1] ?? t("Set where Sepia runs") : ""} /> : null}
@@ -93,7 +93,7 @@ export function AuditBoard({ open, read: r, onChanged, onSignedOut }: { open?: s
           data-setup="siem"
           title={nameOf(SPECS.siem)}
           sub={(sink?.on && sink.summary) || t("Not set up")}
-          end={sink?.on && sink.problem ? <span className="tag decide">{t("Not sending")}</span> : undefined}
+          end={sink?.on && sink.problem ? <Badge tone="decide">{t("Not sending")}</Badge> : undefined}
           open={open === "siem"}
           onOpen={() => navigate(open === "siem" ? accessHref("audit") : pathFor("access", "siem"))}
         >
@@ -107,7 +107,7 @@ export function AuditBoard({ open, read: r, onChanged, onSignedOut }: { open?: s
             <Field label={t("Until")}>
               <TextInput type="date" value={to} onChange={(e) => setTo(e.target.value)} />
             </Field>
-            <div className="connect-foot">
+            <div className="sheet-foot">
               <a className="btn primary wide" href={href} download="sepia-audit.ndjson" data-export>
                 <IconDownload size={14} aria-hidden="true" />{t("Export NDJSON")}
               </a>

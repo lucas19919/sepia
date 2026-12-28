@@ -9,7 +9,7 @@ import { openSheet, useSheet } from "../router";
 import { formatWhen, label, typeLabel } from "../format";
 import { stateQuery, type ListState } from "../listquery";
 import { language, t } from "../i18n";
-import { Button, Dialog, Segmented } from "../ui";
+import { Button, Dialog, Problem, Segmented } from "../ui";
 import { FilterBar } from "../components/Filters";
 import { ActionForm, outcomeText } from "../components/Actions";
 import { isoDay } from "../components/QuickEdit";
@@ -235,7 +235,7 @@ export function CalendarView({ me, type, entry, made, state, setState, onSignedO
           ]}
         />
       </div>
-      {listed.problem ? <p className="problem mb-3">{listed.problem}</p> : null}
+      <Problem className="mb-3">{listed.problem}</Problem>
       {listed.data && listed.data.total > MOST ? <p className="meta mb-2">{t("Showing the first {n}", { n: MOST })}</p> : null}
       {body}
       {making && make ? (

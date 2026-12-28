@@ -10,8 +10,8 @@ import { Refused, setup as setupApi, setups, type SetupRead } from "../api";
 import { levelName, shortModel } from "../format";
 import { describe } from "../load";
 import { k, t } from "../i18n";
-import { Button, Field, Segmented, Select, TextInput } from "../ui";
-import { type Added, Foot, Head, Problem, Tile } from "./SetupFrame";
+import { Button, Field, LinkButton, Problem, Segmented, Select, TextInput } from "../ui";
+import { type Added, Foot, Head, Tile } from "./SetupFrame";
 
 type Provider = {
   id: string;
@@ -332,7 +332,7 @@ export function ModelsStep({ read, added, onAdded, onBack, onNext, onLater }: { 
     <>
       <Head title={view === "choose" ? t("Pick your models") : view === "added" ? t("Your AI models") : t("Connect AI models")} />
       {body}
-      <Problem text={problem} />
+      <Problem>{problem}</Problem>
       <Foot onBack={back} onSkip={view === "pick" || view === "key" ? onLater : undefined}>
         {next}
       </Foot>
@@ -354,7 +354,7 @@ function Failed({ trial, onRetry }: { trial: { why: string; said?: string }; onR
       <span className="firstrun-st" role="alert">
         <span className="kind alert">{t("Not added")}</span>
         <span className="soft">
-          {trial.why} {t("Pick another model, or")} <button type="button" className="link" onClick={onRetry}>{t("try again")}</button>.
+          {trial.why} {t("Pick another model, or")} <LinkButton onClick={onRetry}>{t("try again")}</LinkButton>.
         </span>
       </span>
       {trial.said ? <Details said={trial.said} /> : null}

@@ -6,7 +6,7 @@ import { IconSearch } from "@tabler/icons-react";
 import type { Me, TypeInfo } from "../api";
 import { columnChoices, OWN_GROUPS } from "../listquery";
 import { t } from "../i18n";
-import { Button, Checkbox } from "../ui";
+import { Button, Checkbox, LinkButton } from "../ui";
 
 export function ColumnPicker({ me, type, columns, onApply, onCancel }: {
   me: Me;
@@ -42,7 +42,7 @@ export function ColumnPicker({ me, type, columns, onApply, onCancel }: {
         ))}
       </div>
       <div className="panel-actions">
-        <button className="link-button" onClick={() => setPicked(type.key_properties)}>{t("Reset columns")}</button>
+        <LinkButton className="ml-auto" onClick={() => setPicked(type.key_properties)}>{t("Reset columns")}</LinkButton>
         <span className="grow" />
         <Button onClick={onCancel}>{t("Cancel")}</Button>
         <Button variant="primary" onClick={() => onApply(picked)}>{t("Apply")}</Button>

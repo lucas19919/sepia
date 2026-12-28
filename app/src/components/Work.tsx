@@ -10,7 +10,7 @@ import { Link } from "../router";
 import { ago, formatNumber, label, lower, recordPath, typeLabel, measureText } from "../format";
 import { k, t } from "../i18n";
 import { setHref } from "../listquery";
-import { Button, Dialog, Field, Segmented, TextArea, TextInput, useToast, type MenuItem } from "../ui";
+import { Badge, Button, Dialog, Field, type MenuItem, Problem, Segmented, TextArea, TextInput, useToast } from "../ui";
 import { Decision, Unread } from "./Decision";
 import { Value, Withheld } from "./Value";
 import { usePersonName } from "../people";
@@ -145,7 +145,7 @@ export function WorkRow({ item, onOpen }: { item: WorkItem; onOpen: () => void }
       </span>
       <Due item={item} />
       <Owner item={item} />
-      <span className={`tag state-${item.state}`}>{t(STATE_WORDS[item.state])}</span>
+      <Badge>{t(STATE_WORDS[item.state])}</Badge>
     </button>
   );
 }
@@ -226,7 +226,7 @@ export function WorkBody({ id, me, from, onClosed, onChanged, onRead }: { id: nu
         <Link href={itemHref(item)} className="strong">
           {typeLabel(item.object.split("/")[0])} · <Value value={item.record} />
         </Link>
-        <span className={`tag state-${item.state}`}>{t(STATE_WORDS[item.state])}</span>
+        <Badge>{t(STATE_WORDS[item.state])}</Badge>
         <Owner item={item} />
         <Due item={item} />
       </div>
@@ -279,7 +279,7 @@ function HandOver({ busy, onHand, onCancel }: { busy: boolean; onHand: (to: NewO
   const [note, setNote] = useState("");
   return (
     <form
-      className="ui-form card ui-card-pad mt-3"
+      className="ui-form card mt-3"
       onSubmit={(event) => {
         event.preventDefault();
         onHand({ owner_kind: kind, owner: owner.trim(), note: note.trim() || undefined });
@@ -356,7 +356,7 @@ export function OpenWorkDialog({ object, onClose, onOpened }: { object: string; 
         <Field label={t("Due in days")}>
           <TextInput inputMode="numeric" value={days} onChange={(e) => setDays(e.target.value.replace(/\D/g, ""))} />
         </Field>
-        {problem ? <p className="problem">{problem}</p> : null}
+        <Problem>{problem}</Problem>
       </form>
     </Dialog>
   );

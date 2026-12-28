@@ -10,7 +10,7 @@ import { formatStamp, label, typeLabel, typePlural, idOf, typeOf } from "../form
 import { k, t } from "../i18n";
 import { closePhoneSheet, isPhone, togglePhoneSheet, usePhone, usePhoneFrame } from "../phone";
 import { navigate, openSheet } from "../router";
-import { Popover } from "../ui";
+import { Popover, Problem } from "../ui";
 import { DocumentReader, type DocToRead } from "./Documents";
 import { PhoneDrawer } from "./PhoneFrame";
 import { plainText } from "../values";
@@ -181,7 +181,7 @@ export function TopSearch({ keys: keyName }: { keys: string }) {
   const found = problem || items.length > 0 ? (
     // A finger that starts to scroll wants the room the keyboard takes.
     <div className="search-results" id="search-results" role="listbox" aria-label={t("Found")} onTouchMove={() => input.current?.blur()}>
-      {problem ? <p className="problem">{problem}</p> : null}
+      <Problem>{problem}</Problem>
       {items.map((item, i) => (
         <div key={item.key} role="presentation">
           {item.group ? <div className="palette-group" role="presentation">{item.group}</div> : null}

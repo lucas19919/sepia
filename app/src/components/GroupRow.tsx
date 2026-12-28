@@ -13,6 +13,7 @@ import { factTitle } from "./ChoiceRow";
 import { KIND_ICON } from "./DecisionsFrame";
 import { TypeIcon } from "./TypeIcon";
 import { Value } from "./Value";
+import { Badge } from "../ui";
 
 /** The tile before a row: its type's, or its kind's when it's about no one type. */
 function Mark({ me, group }: { me: Me; group: Group }) {
@@ -47,12 +48,12 @@ function On({ group }: { group: Group }) {
 /** The one thing worth knowing before it's opened: who proposed it, or its most serious signal. */
 function Tag({ group }: { group: Group }) {
   const name = usePerson(group.from?.kind === "person" ? group.from.name : undefined);
-  if (group.kind === "approve" && group.from?.name) return <span className="tag decide">{t("Proposed by {name}", { name: group.from.kind === "agent" ? group.from.name : name })}</span>;
+  if (group.kind === "approve" && group.from?.name) return <Badge tone="decide">{t("Proposed by {name}", { name: group.from.kind === "agent" ? group.from.name : name })}</Badge>;
   const [worst] = group.rules;
   if (group.action && worst) {
-    return <span className={worst.severity === "high" ? "tag alert" : worst.severity === "medium" ? "tag decide" : "tag"}>{label(worst.rule)}{group.rules.length > 1 && worst.count < group.count ? ` · ${formatNumber(worst.count)}` : null}</span>;
+    return <Badge tone={worst.severity === "high" ? "alert" : worst.severity === "medium" ? "decide" : "neutral"}>{label(worst.rule)}{group.rules.length > 1 && worst.count < group.count ? ` · ${formatNumber(worst.count)}` : null}</Badge>;
   }
-  if (group.late) return <span className="tag alert">{t("Late")}</span>;
+  if (group.late) return <Badge tone="alert">{t("Late")}</Badge>;
   return <span />;
 }
 
