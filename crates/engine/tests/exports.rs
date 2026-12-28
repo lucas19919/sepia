@@ -11,7 +11,7 @@
 use crate::store;
 use postgres::{Client, NoTls};
 use sepia_engine::tools::exports::{embed_for, embed_reader};
-use sepia_engine::{Actor, Engine, actors, dashboards, mail, views};
+use sepia_engine::{Actor, Engine, actors, dashboards, mail};
 use sepia_ontology::{Compiled, Inputs, compile_full};
 use serde_json::{Value, json};
 
@@ -407,18 +407,7 @@ fn sharing_renaming_arranging_and_deleting_a_board_and_saving_and_deleting_a_vie
     assert_eq!(deleted.iter().map(|l| (l.0.as_str(), l.1.as_str())).collect::<Vec<_>>(), [("dana", "refused"), ("ida", "ok")], "{deleted:?}");
     // The `share` tool is one call, on the record once, as `share`.
     assert!(lines("dashboards.share").len() == 1 && !f.audited("ida", "share").is_empty());
-
-    let saved = views::save(&mut e, &clerk, &json!({ "title": "Hamburg", "query": { "type": "Customer", "filter": "city == \"Hamburg\"" } }));
-    let view = saved["id"].as_i64().unwrap_or_else(|| panic!("{saved}"));
-    assert_eq!(views::save(&mut e, &clerk, &json!({ "title": "", "query": { "type": "Customer" } }))["error"], "bad_title");
-    assert_eq!(views::remove(&mut e, &manager, view)["error"], "not_found");
-    assert!(views::remove(&mut e, &clerk, view).get("error").is_none());
-    let saves = lines("views.save");
-    assert_eq!(saves.iter().map(|l| (l.0.as_str(), l.1.as_str())).collect::<Vec<_>>(), [("dana", "ok"), ("dana", "refused")], "{saves:?}");
-    let removes = lines("views.remove");
-    assert_eq!(removes.iter().map(|l| (l.0.as_str(), l.1.as_str())).collect::<Vec<_>>(), [("ida", "refused"), ("dana", "ok")], "{removes:?}");
-    assert_eq!(removes[1].2["view"], view);
     // Each line holds who it was at the clearance they held, as a call's line does.
-    let level: i32 = f.client().query_one("SELECT level FROM sepia.audit WHERE tool = 'views.remove' AND actor_id = 'dana'", &[]).unwrap().get(0);
+    let level: i32 = f.client().query_one("SELECT level FROM sepia.audit WHERE tool = 'dashboards.rename' AND actor_id = 'dana'", &[]).unwrap().get(0);
     assert_eq!(level, 1);
 }

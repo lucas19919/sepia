@@ -15,16 +15,17 @@ mod send;
 pub mod verify;
 
 use crate::actors::{self, Actor};
-use crate::channels::common::{self, CarrierTables, ChannelRef, asks_for_queue, hash, header, new_code, refused};
+use crate::channels::common::{self, CarrierTables, asks_for_queue, hash, header, new_code, refused};
 use crate::channels::posts;
+use crate::channels::shared::{self, Carrier, Shared};
 use crate::channels::{self, Ceiling, Post, Press, Reader, Setup};
 use crate::engine::Engine;
 use crate::manager::may_manage;
+use crate::places::Places;
 use sepia_gateway::{hosts, keys};
 use send::Target;
 use serde_json::{Value, json};
 use std::io::Read;
-use std::sync::atomic::{AtomicUsize, Ordering};
 
 pub use send::deliver;
 
@@ -36,7 +37,7 @@ const TABLES: CarrierTables = CarrierTables { carrier: "teams", links_table: "se
 const MSTEAMS: &str = "msteams";
 /// The Bot Framework's OpenID metadata, which names the keys that sign what Teams sends. It's fixed, so no setting can
 /// point it at keys someone else holds.
-pub const OPENID_URL: &str = "https://login.botframework.com/v1/.well-known/openidconfiguration";
+const OPENID_URL: &str = "https://login.botframework.com/v1/.well-known/openidconfiguration";
 /// Where the OpenID metadata and its keys may be.
 pub const OPENID_HOSTS: &[&str] = &["login.botframework.com"];
 /// The Bot Connector, the only host the token goes to.
@@ -45,21 +46,6 @@ const DEFAULT_SERVICE: &str = "https://smba.trafficmanager.net/teams";
 /// Microsoft's sign-in, the only host the client secret goes to.
 pub const LOGIN_HOSTS: &[&str] = &["login.microsoftonline.com"];
 pub(crate) const DEFAULT_LOGIN: &str = "https://login.microsoftonline.com";
-
-/// A shared channel Sepia posts to, as settings set it up.
-#[derive(Debug, Clone)]
-pub struct Shared {
-    /// Teams' id for it, such as 19:abc123@thread.tacv2.
-    pub id: String,
-    /// What people call it, such as Buyers > General, for settings.
-    pub name: String,
-    /// Its ceiling, already under the tenant's.
-    pub ceiling: Ceiling,
-    /// The team whose new work it gets, if any.
-    pub team: Option<String>,
-    /// Whether it gets decisions waiting.
-    pub decisions: bool,
-}
 
 /// How a firm's Teams is set up. The app id, tenant and client secret are only named, by the variables that hold them.
 #[derive(Debug, Clone)]
@@ -167,6 +153,8 @@ impl channels::Carrier for Config {
     }
 }
 
+const CARRIER: Carrier = Carrier { key: "teams", name: "Teams", whole: "tenant", longest_name: 80 };
+
 /// Teams as set up in settings, if it is. A ceiling the model doesn't have any more counts as the lowest, and a
 /// channel whose ceiling can't be read isn't posted to.
 pub fn config(engine: &mut Engine<'_>) -> Option<Config> {
@@ -175,20 +163,7 @@ pub fn config(engine: &mut Engine<'_>) -> Option<Config> {
     let ontology = &engine.compiled.ontology;
     let parsed = Ceiling::parse(ontology, &v["ceiling"]).ok();
     let ceiling = parsed.clone().unwrap_or_else(Ceiling::lowest);
-    let channels = v["channels"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(|c| {
-            Some(Shared {
-                id: c["id"].as_str()?.to_string(),
-                name: c["name"].as_str().unwrap_or_default().to_string(),
-                ceiling: Ceiling::parse(ontology, &c["ceiling"]).ok()?.meet(&ceiling),
-                team: c["team"].as_str().filter(|t| !t.is_empty()).map(str::to_string),
-                decisions: c["decisions"].as_bool().unwrap_or(false),
-            })
-        })
-        .collect();
+    let channels = shared::kept(ontology, &v, &ceiling);
     let url = |k: &str, default: &str| v[k].as_str().unwrap_or(default).trim_end_matches('/').to_string();
     let names = [v["app_id_env"].as_str()?.to_string(), v["tenant_env"].as_str()?.to_string(), v["client_secret_env"].as_str()?.to_string()];
     let sealed = names.clone().map(|n| keys::open_sealed(&mut engine.client, &n, USE).map(keys::Opened));
@@ -409,7 +384,7 @@ pub fn change(engine: &mut Engine<'_>, actor: &Actor, body: &Value) -> Value {
         })(),
         "set_config" => set_config(engine, &body["teams"]),
         "set_channel" => set_channel(engine, &body["channel"]),
-        "remove_channel" => remove_channel(engine, body["id"].as_str().unwrap_or_default()),
+        "remove_channel" => CARRIER.remove(engine, body["id"].as_str().unwrap_or_default()),
         _ => Err("That isn't a change Teams' settings make.".to_string()),
     };
     done.unwrap_or_else(|why| refused("refused", why))
@@ -491,60 +466,13 @@ pub(crate) fn set_channel(engine: &mut Engine<'_>, given: &Value) -> Result<Valu
     if !is_channel_id(&id) {
         return Err("A channel's id starts with 19: and ends with @thread.tacv2, such as 19:abc123@thread.tacv2. In Teams, it's in the link from the channel's menu, Get link to channel.".to_string());
     }
-    let name = given["name"].as_str().map(str::trim).unwrap_or_default().to_string();
-    if name.chars().count() > 80 {
-        return Err("A channel's name is at most 80 characters.".to_string());
-    }
-    let ontology = &engine.compiled.ontology;
-    let ceiling = Ceiling::parse(ontology, &given["ceiling"]).map_err(|why| format!("Give the channel a `ceiling`: what everyone in it may be shown. {why}"))?;
-    if !ceiling.within(&cfg.ceiling) {
-        return Err(format!(
-            "A channel's ceiling can't be above the tenant's, which is {} with {}. Lower the channel's, or raise the tenant's first.",
-            ontology.levels.get(cfg.ceiling.level).cloned().unwrap_or_default(),
-            if cfg.ceiling.compartments.is_empty() { "no compartments".to_string() } else { cfg.ceiling.compartments.iter().cloned().collect::<Vec<_>>().join(", ") },
-        ));
-    }
-    let team = given["team"].as_str().map(str::trim).filter(|t| !t.is_empty()).map(str::to_string);
-    if let Some(team) = &team {
-        let found = engine.client.query_opt("SELECT 1 FROM sepia.teams WHERE id = $1", &[team]).map_err(|e| e.to_string())?.is_some();
-        if !found {
-            return Err(format!("There's no team called `{team}`."));
-        }
-    }
-    let decisions = match &given["decisions"] {
-        Value::Null => false,
-        Value::Bool(b) => *b,
-        _ => return Err("`decisions` is true or false.".to_string()),
-    };
-    let channel = json!({ "id": id, "name": name, "ceiling": ceiling.to_json(ontology), "team": team, "decisions": decisions });
-    let mut stored = engine.client.query_one("SELECT value FROM sepia.settings WHERE key = 'teams'", &[]).map_err(|e| e.to_string())?.get::<_, Value>(0);
-    let mut channels: Vec<Value> = stored["channels"].as_array().cloned().unwrap_or_default().into_iter().filter(|c| c["id"] != json!(id)).collect();
-    channels.push(channel.clone());
-    stored["channels"] = json!(channels);
-    engine.client.execute("UPDATE sepia.settings SET value = $1 WHERE key = 'teams'", &[&stored]).map_err(|e| e.to_string())?;
-    Ok(json!({ "channel": channel }))
-}
-
-fn remove_channel(engine: &mut Engine<'_>, id: &str) -> Result<Value, String> {
-    let Some(row) = engine.client.query_opt("SELECT value FROM sepia.settings WHERE key = 'teams'", &[]).map_err(|e| e.to_string())? else {
-        return Err("Teams isn't set up.".to_string());
-    };
-    let mut stored: Value = row.get(0);
-    let before = stored["channels"].as_array().map(Vec::len).unwrap_or(0);
-    let channels: Vec<Value> = stored["channels"].as_array().cloned().unwrap_or_default().into_iter().filter(|c| c["id"] != json!(id)).collect();
-    let found = channels.len() < before;
-    stored["channels"] = json!(channels);
-    engine.client.execute("UPDATE sepia.settings SET value = $1 WHERE key = 'teams'", &[&stored]).map_err(|e| e.to_string())?;
-    Ok(json!({ "removed": id, "found": found }))
+    CARRIER.set(engine, &cfg.ceiling, &id, given)
 }
 
 // What Teams sends
 
 fn respond(request: tiny_http::Request, status: u16, body: &Value) {
-    let response = tiny_http::Response::from_string(body.to_string())
-        .with_status_code(status)
-        .with_header(tiny_http::Header::from_bytes("Content-Type", "application/json").expect("a valid header"));
-    let _ = request.respond(response);
+    common::respond(request, status, body)
 }
 
 /// An activity the Bot Framework can't be shown to have sent, or one for another tenant, is on the record as refused,
@@ -553,15 +481,6 @@ fn audit_refused(engine: &mut Engine<'_>, why: &str) {
     let (version, args) = (engine.compiled.version.clone(), json!({ "why": why }));
     let entry = crate::audit::Entry { actor_id: "unknown", level: -1, model_version: &version, tool: "teams.messages", args: &args, outcome: "refused", through: Some("teams"), ..Default::default() };
     let _ = engine.audit(&entry);
-}
-
-/// Holds a place for one question, for as long as it runs, as `/api/copilot` does.
-struct Place<'c>(&'c AtomicUsize);
-
-impl Drop for Place<'_> {
-    fn drop(&mut self) {
-        self.0.fetch_sub(1, Ordering::SeqCst);
-    }
 }
 
 /// One activity Teams sent, as far as Sepia reads it.
@@ -591,7 +510,7 @@ impl Activity<'_> {
 
 /// What Teams sends to `/api/teams/messages`, Sepia's messaging endpoint for the Bot Framework. Nothing is read or done
 /// until the activity is shown to be the Bot Framework's own, for this bot and this firm's tenant.
-pub fn inbound(engine: &mut Engine<'_>, mut request: tiny_http::Request, asking: &AtomicUsize, most_asking: usize) {
+pub fn inbound(engine: &mut Engine<'_>, mut request: tiny_http::Request, places: &Places) {
     let mut body = String::new();
     if request.as_reader().take(LONGEST_BODY + 1).read_to_string(&mut body).is_err() || body.len() as u64 > LONGEST_BODY {
         return respond(request, 400, &json!({ "error": "bad_request" }));
@@ -648,7 +567,7 @@ pub fn inbound(engine: &mut Engine<'_>, mut request: tiny_http::Request, asking:
         "message" => {
             // The Bot Framework doesn't wait long, so it gets its answer before anything slow.
             respond(request, 200, &json!({}));
-            message(engine, &cfg, &activity, asking, most_asking);
+            message(engine, &cfg, &activity, places);
             deliver(engine);
         }
         // A card's Action.Execute comes as an invoke, which Teams wants answered with what to say.
@@ -734,7 +653,7 @@ fn replied(engine: &mut Engine<'_>, cfg: &Config, activity: &Activity<'_>, text:
 
 /// Someone wrote to Sepia: a code to link, a reply to a question, the queue, or a question for the copilot. In a
 /// channel or a group chat it's a mention, and is answered in their own chat with Sepia, never where others read.
-fn message(engine: &mut Engine<'_>, cfg: &Config, activity: &Activity<'_>, asking: &AtomicUsize, most_asking: usize) {
+fn message(engine: &mut Engine<'_>, cfg: &Config, activity: &Activity<'_>, places: &Places) {
     if activity.user.starts_with("28:") || activity.aad.is_empty() {
         // Bots, Sepia included, aren't asked anything.
         return;
@@ -765,7 +684,7 @@ fn message(engine: &mut Engine<'_>, cfg: &Config, activity: &Activity<'_>, askin
     if asks_for_queue(&text) {
         return show_queue(engine, cfg, &person, &activity.aad, &format!("queue-{key}"));
     }
-    ask(engine, cfg, &person, &activity.aad, &text, key, asking, most_asking);
+    ask(engine, cfg, &person, &activity.aad, &text, key, places);
 }
 
 /// A person's one queue, in their chat with Sepia, read as them capped at the tenant's ceiling.
@@ -778,18 +697,16 @@ fn show_queue(engine: &mut Engine<'_>, cfg: &Config, person: &Actor, aad: &str, 
 /// Asks the copilot as the linked person, capped at the tenant's ceiling, and posts the answer to them alone when it's
 /// ready. An activity Teams sends again is answered once.
 #[allow(clippy::too_many_arguments)]
-fn ask(engine: &mut Engine<'_>, cfg: &Config, person: &Actor, aad: &str, question: &str, key: &str, asking: &AtomicUsize, most_asking: usize) {
+fn ask(engine: &mut Engine<'_>, cfg: &Config, person: &Actor, aad: &str, question: &str, key: &str, places: &Places) {
     let reader = cfg.ceiling.cap(person);
     let answer_key = format!("answer-{key}");
     if !send::hold(engine, &answer_key, &reader, aad) {
         return;
     }
-    if asking.fetch_add(1, Ordering::SeqCst) >= most_asking {
-        asking.fetch_sub(1, Ordering::SeqCst);
+    let Some(_place) = places.take() else {
         let body = render::activity(&Post::text("answer", "The copilot is busy with other questions. Ask again in a minute."));
         return send::fill(engine, &answer_key, &reader, &body);
-    }
-    let _place = Place(asking);
+    };
     engine.set_through(Some("teams"));
     let answer = crate::reason::ask(engine, &reader, question, None);
     engine.set_through(None);
@@ -884,7 +801,6 @@ pub fn run_once(engine: &mut Engine<'_>) -> Value {
     }
     let _ = engine.client.execute("DELETE FROM sepia.teams_activities WHERE seen_at < now() - interval '1 day'", &[]);
     let setup = cfg.setup();
-    let channels: Vec<ChannelRef<'_>> = cfg.channels.iter().map(|c| ChannelRef { id: &c.id, ceiling: &c.ceiling, team: c.team.as_deref(), decisions: c.decisions }).collect();
     let queued = match common::run_round(
         engine,
         TABLES,
@@ -892,7 +808,7 @@ pub fn run_once(engine: &mut Engine<'_>) -> Value {
         &cfg.ceiling,
         cfg.near_due_hours,
         cfg.digest_hour,
-        &channels,
+        &cfg.channels,
         |e, key, reader, to, kind, p| queue_post(e, key, Some(reader), to, Target::default(), kind, p),
         send::nothing,
     ) {

@@ -27,9 +27,9 @@ use serde_json::{Map, Value, json};
 use serde_norway::Value as Yaml;
 
 /// What an `inline_parts` entry may have.
-pub const PART_KEYS: [&str; 9] = ["type", "link", "label", "columns", "sort", "add_action", "edit_action", "remove_action", "total"];
+const PART_KEYS: [&str; 9] = ["type", "link", "label", "columns", "sort", "add_action", "edit_action", "remove_action", "total"];
 /// The kinds of value a grid's total multiplies.
-pub const NUMBERS: [&str; 3] = ["integer", "decimal", "money"];
+const NUMBERS: [&str; 3] = ["integer", "decimal", "money"];
 /// The most columns a grid may have.
 pub const MOST_COLUMNS: usize = 12;
 

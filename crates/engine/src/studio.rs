@@ -16,7 +16,6 @@ use crate::evals;
 use sepia_gateway::{Endpoint, NewEndpoint, check_url, keys, sealed};
 use sepia_ontology::check::Need;
 use serde_json::{Value, json};
-use std::collections::BTreeSet;
 use std::time::Duration;
 
 const RUNNER_TIMEOUT: Duration = Duration::from_secs(30);
@@ -1023,17 +1022,4 @@ pub fn resolve_endpoint(engine: &mut Engine<'_>, actor: &Actor, job: &str) -> Re
         return Ok(Some(ep));
     }
     Ok(None)
-}
-
-/// Ensures `sepia.job_tiers` can be inspected or cleared for a job if needed.
-pub fn tiers_for_job(engine: &mut Engine<'_>, job: &str) -> Vec<String> {
-    let mut seen: BTreeSet<String> = BTreeSet::new();
-    engine
-        .client
-        .query("SELECT endpoint_name FROM sepia.job_tiers WHERE job = $1 ORDER BY added_at DESC", &[&job])
-        .unwrap_or_default()
-        .into_iter()
-        .map(|r| r.get::<_, String>(0))
-        .filter(|name| seen.insert(name.clone()))
-        .collect()
 }

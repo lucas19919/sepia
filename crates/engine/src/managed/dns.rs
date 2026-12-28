@@ -13,7 +13,7 @@ use std::net::{IpAddr, SocketAddr, TcpStream, UdpSocket};
 use std::time::Duration;
 
 /// Where the resolver is set, as `1.2.3.4` or `1.2.3.4:5353`.
-pub const RESOLVER_ENV: &str = "SEPIA_DNS_RESOLVER";
+const RESOLVER_ENV: &str = "SEPIA_DNS_RESOLVER";
 /// How long one question waits for its answer.
 const WAIT: Duration = Duration::from_secs(3);
 /// The record types read.

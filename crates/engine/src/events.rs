@@ -30,7 +30,7 @@ pub const HEARTBEAT: Duration = Duration::from_secs(25);
 pub const MOST_PER_PERSON: usize = 5;
 
 /// The most streams the server keeps open in all.
-pub const MOST_STREAMS: usize = 500;
+const MOST_STREAMS: usize = 500;
 
 /// How many notices may wait for a stream that's slow to take them. Past that they're dropped: the ones waiting will
 /// have the screen read its views again anyway.
@@ -106,11 +106,6 @@ impl Hub {
         self.streams().retain(|s| s.id != id);
     }
 
-    /// How many streams are open, in all or for one person.
-    pub fn open_streams(&self, person: Option<&str>) -> usize {
-        self.streams().iter().filter(|s| person.is_none_or(|p| s.actor.id == p)).count()
-    }
-
     /// Sends a notice to every subscriber who may read its type, decided now, at each one's clearance now. One about a
     /// record at `level` only goes to those cleared for that. A notice with no type goes to everyone.
     pub fn publish(&self, engine: &Engine<'_>, kind: &str, ty: Option<&str>, level: Option<i32>) {
@@ -132,7 +127,7 @@ impl Hub {
     }
 
     /// Sends a notice with no type to one person's streams alone, such as that their own import has gone on.
-    pub fn publish_to(&self, person: &str, kind: &str) {
+    fn publish_to(&self, person: &str, kind: &str) {
         let notice = payload(kind, None);
         for stream in self.streams().iter().filter(|s| s.actor.id == person) {
             // A stream that's slow, or gone, is caught up or forgotten by the next notice to everyone.
@@ -202,7 +197,7 @@ static LIVE_STREAMS: AtomicU64 = AtomicU64::new(0);
 
 /// Which kinds of notice a change made by a tool is, once it has committed. A tool that's missing changes nothing
 /// anyone else is looking at.
-pub fn kinds_of(tool: &str) -> &'static [&'static str] {
+fn kinds_of(tool: &str) -> &'static [&'static str] {
     match tool {
         "run_action" | "undo" | "stop_run" | "go_ahead" | "decide" | "settle" | "proposal" | "undo_merge" | "decide_duplicate" | "decide_match" | "decide_facts" | "make_from_file" => &["records", "runs", "decisions"],
         "flag" | "close_flag" | "check_again" => &["records", "decisions"],

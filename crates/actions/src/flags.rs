@@ -8,7 +8,7 @@ use postgres::GenericClient;
 use postgres::types::Type;
 use sepia_ontology::Compiled;
 use sepia_ontology::check::{Checker, Need};
-use sepia_query::{ListV, Mode, Translator, V, bool_sql, json_sql};
+use sepia_query::{Joins, ListV, Mode, Translator, V, bool_sql, json_sql};
 use sepia_schema::changes::{Changes, Mark};
 use sepia_schema::table;
 use serde_json::{Value, json};
@@ -176,6 +176,16 @@ fn check<C: GenericClient>(client: &mut C, compiled: &Compiled, checker: &Checke
                 (None, Some(changes), Some(when)) if *name != QUARANTINED => due(client, compiled, checker, ty, when, condition, changes)?,
                 _ => Due::Every,
             };
+            // Checking every record of the type, the links the rule follows are joined.
+            let joins = Joins::default();
+            let every = match (&due, when) {
+                (Due::Every, Some(when)) if *name != QUARANTINED => {
+                    let root = V::Rec { ty: ty.clone(), id: "r._id".to_string(), alias: Some("r".to_string()) };
+                    Translator::new(&compiled.ontology, Mode::Full, Some(root), &next).joining(&joins).translate(when).and_then(|v| bool_sql(&v)).ok()
+                }
+                _ => None,
+            };
+            let condition = every.as_ref().unwrap_or(condition);
             let (record, flag, ids) = match due {
                 Due::Every => ("", "", Vec::new()),
                 Due::These(ids) => (" AND r._id = ANY($6)", " AND f.object_id = ANY($6)", ids),
@@ -195,7 +205,7 @@ fn check<C: GenericClient>(client: &mut C, compiled: &Compiled, checker: &Checke
             }
             let row = client.query_typed_one(
                 &format!(
-                    "WITH now_open AS MATERIALIZED (SELECT r._id AS id FROM {target} r WHERE COALESCE({condition}, FALSE){record}),
+                    "WITH now_open AS MATERIALIZED (SELECT r._id AS id FROM {target} r{joined} WHERE COALESCE({condition}, FALSE){record}),
                      closing AS (
                          UPDATE sepia.flags f SET closed_at = now()
                          WHERE f.kind = 'rule' AND f.closed_at IS NULL AND f.object_type = $1 AND f.rule = $2{flag}
@@ -210,6 +220,7 @@ fn check<C: GenericClient>(client: &mut C, compiled: &Compiled, checker: &Checke
                      )
                      SELECT (SELECT count(*) FROM opening), (SELECT count(*) FROM closing)",
                     target = table(ty),
+                    joined = joins.sql(),
                 ),
                 &params,
             )?;
@@ -311,14 +322,15 @@ fn threshold<C: GenericClient>(client: &mut C, compiled: &Compiled, checker: &Ch
     let need = checker.member_need(ty, name);
     let level = need.level;
     let root = V::Rec { ty: ty.to_string(), id: "r._id".to_string(), alias: Some("r".to_string()) };
+    let joins = Joins::default();
     let mut wheres = vec![format!("r._level <= {level}")];
     if let Some(filter) = rule.filter.as_deref() {
-        let condition = Translator::new(&compiled.ontology, Mode::Guarded(level), Some(root.clone()), next).translate(filter).and_then(|v| bool_sql(&v))?;
+        let condition = Translator::new(&compiled.ontology, Mode::Guarded(level), Some(root.clone()), next).joining(&joins).translate(filter).and_then(|v| bool_sql(&v))?;
         wheres.push(format!("COALESCE({condition}, FALSE)"));
     }
     let (key_sql, by_record) = match rule.by.as_deref() {
         Some(by) => {
-            let key = Translator::new(&compiled.ontology, Mode::Guarded(level), Some(root), next).translate(by)?;
+            let key = Translator::new(&compiled.ontology, Mode::Guarded(level), Some(root), next).joining(&joins).translate(by)?;
             (json_sql(&key)?, matches!(key, V::Rec { .. }))
         }
         None => ("NULL::jsonb".to_string(), false),
@@ -327,9 +339,10 @@ fn threshold<C: GenericClient>(client: &mut C, compiled: &Compiled, checker: &Ch
     let records = ListV { from: format!("unnest(g.ids) AS u(_id) JOIN {target} rec ON rec._id = u._id"), wheres: Vec::new(), item: V::Rec { ty: ty.to_string(), id: "rec._id".to_string(), alias: Some("rec".to_string()) } };
     let value = Translator::new(&compiled.ontology, Mode::Guarded(level), None, next).over_records(records).translate(&f.expression)?;
     let sql = format!(
-        "WITH m AS MATERIALIZED (SELECT r._id, {key_sql} AS k FROM {target} r WHERE {wheres}),
+        "WITH m AS MATERIALIZED (SELECT r._id, {key_sql} AS k FROM {target} r{joined} WHERE {wheres}),
               g AS MATERIALIZED (SELECT k, array_agg(_id) AS ids, count(*) AS n FROM m GROUP BY k)
          SELECT g.k, {value} AS v, g.n FROM g",
+        joined = joins.sql(),
         wheres = wheres.join(" AND "),
         value = json_sql(&value)?,
     );
@@ -388,7 +401,7 @@ fn threshold<C: GenericClient>(client: &mut C, compiled: &Compiled, checker: &Ch
 /// work comes from the routing in settings; failing that, whoever watched, for a rule drafted from a watch; failing
 /// that, an agent that handles the rule; and otherwise nobody yet, so it shows as unowned. A record's quarantine is a
 /// data problem for whoever manages the pipeline, not work.
-pub fn work_from_flags<C: GenericClient>(client: &mut C, only: Option<(&str, &str)>) -> Result<Value, Problem> {
+fn work_from_flags<C: GenericClient>(client: &mut C, only: Option<(&str, &str)>) -> Result<Value, Problem> {
     let (ty, id) = match only {
         Some((ty, id)) => (Some(ty), Some(id)),
         None => (None, None),

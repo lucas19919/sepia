@@ -58,8 +58,8 @@ fn reader(id: String, level: i32, compartments: Vec<String>) -> Actor {
 }
 
 /// How many public requests one address may make in a minute, and how many one link or form takes from everyone.
-pub const PER_ADDRESS: usize = 30;
-pub const PER_PAGE: usize = 300;
+const PER_ADDRESS: usize = 30;
+const PER_PAGE: usize = 300;
 const WINDOW: Duration = Duration::from_secs(60);
 /// How many addresses and pages are remembered before the quiet ones are forgotten.
 const REMEMBERED: usize = 10_000;

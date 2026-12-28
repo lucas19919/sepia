@@ -20,7 +20,7 @@ pub const PREFIX: &str = "SEPIA_KEY_";
 
 /// Whether a name has the shape of an environment variable: capitals, digits and underscores, not starting with a
 /// digit.
-pub fn is_variable(name: &str) -> bool {
+fn is_variable(name: &str) -> bool {
     !name.is_empty()
         && name.len() <= 128
         && name.chars().next().is_some_and(|c| c.is_ascii_uppercase() || c == '_')

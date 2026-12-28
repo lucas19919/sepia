@@ -22,7 +22,7 @@ const ATTACHED: &str = "attachment:";
 /// The connector that reads a file store, which a filed document goes to.
 const LAKE: &str = "lake";
 /// The setting that says where documents are filed: `{ "folder": "...", "types": { "Type": "..." } }`.
-pub const FILING: &str = "filing";
+const FILING: &str = "filing";
 /// The longest file name kept.
 const LONGEST_NAME: usize = 180;
 /// The most documents a record's listing shows.

@@ -14,7 +14,7 @@ use postgres::{Client, GenericClient};
 use sepia_ontology::Compiled;
 use sepia_ontology::check::{Checker, Mem, Need};
 use sepia_ontology::model::ObjectType;
-use sepia_query::{Mode, Translator, V, single_column};
+use sepia_query::{Joins, Mode, Translator, V, single_column};
 use sepia_schema::changes::Changes;
 use sepia_schema::{table, text};
 use serde_json::{Value, json};
@@ -67,11 +67,15 @@ fn want_type<C: GenericClient>(txn: &mut C, compiled: &Compiled, checker: &Check
     for level in read.level..ont.levels.len() {
         let next = Cell::new(0);
         let root = V::Rec { ty: ty.to_string(), id: "r._id".to_string(), alias: Some("r".to_string()) };
-        let translator = Translator::new(ont, Mode::Guarded(level), Some(root), &next);
-        let piece = |expression: &str| -> Result<String, String> {
+        let read_as = |translator: &Translator<'_>, expression: &str| -> Result<String, String> {
             let value = translator.translate(expression)?;
             Ok(format!("({})::text", single_column(&value)?))
         };
+        // Reading every record, the links their pieces follow are joined.
+        let joins = Joins::default();
+        let translator = Translator::new(ont, Mode::Guarded(level), Some(root.clone()), &next);
+        let whole = Translator::new(ont, Mode::Guarded(level), Some(root), &next).joining(&joins);
+        let piece = |expression: &str| read_as(if scoped { &translator } else { &whole }, expression);
         let mut pieces = Vec::new();
         if read.covers(&checker.member_need(ty, &t.title)) {
             pieces.push(piece(&t.title)?);
@@ -96,7 +100,8 @@ fn want_type<C: GenericClient>(txn: &mut C, compiled: &Compiled, checker: &Check
         if !pieces.is_empty() {
             txn.batch_execute(&format!(
                 "INSERT INTO wanted (object_type, object_id, part, level, compartments, text, about, vectorised)
-                 SELECT {ty_text}, r._id, '', {level}, {compartments}, concat_ws(' | ', {pieces}), {about}, {vectors} FROM {target} r{named} WHERE r._level = {level}{only};",
+                 SELECT {ty_text}, r._id, '', {level}, {compartments}, concat_ws(' | ', {pieces}), {about}, {vectors} FROM {target} r{named}{joined} WHERE r._level = {level}{only};",
+                joined = joins.sql(),
                 compartments = compartments_sql(&read),
                 pieces = pieces.join(", "),
                 about = text(&format!("{ty}: {}", t.meaning)),
@@ -116,8 +121,8 @@ fn want_type<C: GenericClient>(txn: &mut C, compiled: &Compiled, checker: &Check
                 part = text(name),
                 at = level.max(need.level),
                 compartments = compartments_sql(&need),
-                value = piece(name)?,
-                said = if name == &t.title { format!("concat_ws(' | ', ({})::text, named.names)", piece(name)?) } else { format!("({})::text", piece(name)?) },
+                value = read_as(&translator, name)?,
+                said = if name == &t.title { format!("concat_ws(' | ', ({})::text, named.names)", read_as(&translator, name)?) } else { format!("({})::text", read_as(&translator, name)?) },
                 joined = if name == &t.title { named.as_str() } else { "" },
                 semantic = p.search == "semantic",
             ))?;

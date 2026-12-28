@@ -29,7 +29,7 @@ const TEXTS: [(&str, usize); 17] = [
     ("datev_client", 5),
 ];
 /// The most a logo may weigh, decoded.
-pub const LARGEST_LOGO: usize = 512 * 1024;
+const LARGEST_LOGO: usize = 512 * 1024;
 
 /// The profile as it's kept, or an empty one.
 pub fn read(client: &mut postgres::Client) -> Value {

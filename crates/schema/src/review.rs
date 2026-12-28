@@ -19,7 +19,7 @@ pub fn yaml_at<'y>(value: &'y Yaml, path: &[&str]) -> Option<&'y Yaml> {
     Some(at)
 }
 
-pub fn hash_of(parts: &[Option<&Yaml>]) -> String {
+fn hash_of(parts: &[Option<&Yaml>]) -> String {
     let mut hasher = Sha256::new();
     for part in parts {
         hasher.update(part.map(|p| serde_norway::to_string(p).unwrap_or_default()).unwrap_or_default().as_bytes());

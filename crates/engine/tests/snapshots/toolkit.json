@@ -63,7 +63,8 @@
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Defaults to the type's key properties. An empty list gives only each record's title."
           },
           "sort": {
             "type": "string",
@@ -74,7 +75,7 @@
           },
           "limit": {
             "type": "integer",
-            "description": "At most 200. Defaults to 50."
+            "description": "At most 200. Defaults to 50. 0 gives only the total."
           },
           "offset": {
             "type": "integer"
@@ -1016,7 +1017,8 @@
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Defaults to the type's key properties. An empty list gives only each record's title."
           },
           "sort": {
             "type": "string",
@@ -1027,7 +1029,7 @@
           },
           "limit": {
             "type": "integer",
-            "description": "At most 200. Defaults to 50."
+            "description": "At most 200. Defaults to 50. 0 gives only the total."
           },
           "offset": {
             "type": "integer"
@@ -2339,7 +2341,7 @@
     },
     {
       "name": "watch",
-      "description": "Watches a record, a set or a number, so a signal is raised when it changes or crosses a line. It drafts a rule, which goes to whoever looks after the model as a change to review, and does nothing until it's published. Its signals then come to you. `about` is `record` (give `object`, the `value` to watch, and `changes`, `above` or `below`), `set` (give `type` and a `filter` or `ids`: a signal on each record in it, now or later), or `number` (give `measure` as Type.function, and `above` or `below`, with any `filter`, a breakdown `by`, one `group` of it, or `within_days` to count only recent records by `dated_by`), or `pattern` (from your own case, give `investigation`, `from`, a record on it, with `values`, each `{ value, above | below | is }`, and optionally `to`, a record on it linked to `from`, with `then`, conditions on it, and `within_days`, how soon after `from` it starts).",
+      "description": "Watches a record, a set or a number, so a signal is raised when it changes or crosses a line. It drafts a rule, which goes to whoever looks after the model as a change to review, and does nothing until it's published. Its signals then come to you. `about` is `record` (give `object`, the `value` to watch, and `changes`, `above` or `below`), `set` (give `type` and a `filter` or `ids`: a signal on each record in it, now or later), or `number` (give `measure` as Type.function, and `above` or `below`, with any `filter`, a breakdown `by`, one `group` of it, or `within_days` to count only recent records by `dated_by`).",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -2348,8 +2350,7 @@
             "enum": [
               "record",
               "set",
-              "number",
-              "pattern"
+              "number"
             ]
           },
           "object": {
@@ -2399,27 +2400,6 @@
               "medium",
               "high"
             ]
-          },
-          "investigation": {
-            "type": "integer"
-          },
-          "from": {
-            "type": "string"
-          },
-          "to": {
-            "type": "string"
-          },
-          "values": {
-            "type": "array",
-            "items": {
-              "type": "object"
-            }
-          },
-          "then": {
-            "type": "array",
-            "items": {
-              "type": "object"
-            }
           }
         },
         "required": [
@@ -2757,7 +2737,6 @@
     "governed_views",
     "hand_over",
     "history",
-    "home_layout",
     "ingest_document",
     "keep",
     "lately",
@@ -2782,8 +2761,6 @@
     "overview",
     "parts",
     "path",
-    "path_targets",
-    "paths",
     "people",
     "pin",
     "possible_match",

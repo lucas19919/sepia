@@ -469,52 +469,11 @@ impl Engine<'_> {
             "quarantine": { "waiting": waiting, "new": new, "types": types },
         }))
     }
-
-    /// How the person calling has arranged Home: its tiles in order, each with its size (`s`, `m`, `l`, or `off` for one
-    /// taken away), or null for Sepia's own arrangement. Given `tiles`, it's kept; an empty list goes back to Sepia's.
-    /// It names tiles only, never what's in them: each tile reads its own, through the guard.
-    fn home_layout(&mut self, call: &mut Call<'_>, args: &Value) -> Result<Value, Refusal> {
-        if call.actor.kind != "person" || call.actor.via.is_some() {
-            return Err(Refusal::new("people_only", "Only a person arranges their own Home.", "Arrange it on Home, signed in as yourself."));
-        }
-        let person = call.actor.id.clone();
-        if let Some(tiles) = args.get("tiles") {
-            let bad = || Refusal::new("bad_layout", format!("`tiles` is a list of at most {MOST_TILES} tiles, each once, as {{\"id\", \"size\"}}, with a size of s, m, l or off."), "Move or resize the tile on Home again.");
-            let tiles = tiles.as_array().filter(|t| t.len() <= MOST_TILES).ok_or_else(bad)?;
-            let mut kept: Vec<Value> = Vec::new();
-            for tile in tiles {
-                let id = tile["id"].as_str().filter(|id| tile_id(id) && !kept.iter().any(|k| k["id"] == **id)).ok_or_else(bad)?;
-                let size = tile["size"].as_str().filter(|s| ["s", "m", "l", "off"].contains(s)).ok_or_else(bad)?;
-                kept.push(json!({ "id": id, "size": size }));
-            }
-            if kept.is_empty() {
-                self.rows("DELETE FROM sepia.home_layouts WHERE person = $1", &[&person])?;
-            } else {
-                self.rows(
-                    "INSERT INTO sepia.home_layouts (person, tiles) VALUES ($1, $2)
-                     ON CONFLICT (person) DO UPDATE SET tiles = EXCLUDED.tiles, set_at = now()",
-                    &[&person, &json!(kept)],
-                )?;
-            }
-        }
-        let tiles: Option<Value> = self.rows("SELECT tiles FROM sepia.home_layouts WHERE person = $1", &[&person])?.first().map(|r| r.get(0));
-        Ok(json!({ "tiles": tiles }))
-    }
-}
-
-/// The most tiles a Home layout holds.
-const MOST_TILES: usize = 80;
-
-/// A tile's id as Home gives it: a word such as `needs`, or one with a chart's number, such as `chart:12`.
-fn tile_id(id: &str) -> bool {
-    let (word, number) = id.split_once(':').unwrap_or((id, "0"));
-    (1..=20).contains(&word.len()) && word.bytes().all(|b| b.is_ascii_lowercase()) && (1..=19).contains(&number.len()) && number.bytes().all(|b| b.is_ascii_digit())
 }
 
 /// The tools this answers, as the toolkit lists and runs them (see `crate::tools::Tool`).
 pub(crate) const TOOLS: &[Tool] = &[
     Tool::listed("what_changed", Who::People, 170, what_changed_definition, |e, c, a| e.what_changed(c, a)),
-    Tool::unlisted("home_layout", |e, c, a| e.home_layout(c, a)),
 ];
 
 fn what_changed_definition() -> Value {

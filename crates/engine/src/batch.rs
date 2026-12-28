@@ -19,10 +19,10 @@ use std::collections::BTreeMap;
 use std::time::Instant;
 
 /// How many alike decisions make a batch. Fewer are as quick to decide one at a time.
-pub const BATCH_FROM: usize = 3;
+const BATCH_FROM: usize = 3;
 
 /// How many decisions one batch holds at most. Past it, the rest wait for the next batch.
-pub const MOST_IN_BATCH: usize = 100;
+const MOST_IN_BATCH: usize = 100;
 
 /// How many of a batch are named to be checked in full.
 const SAMPLES: usize = 3;

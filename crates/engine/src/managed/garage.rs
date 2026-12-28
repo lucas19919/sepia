@@ -18,14 +18,14 @@ pub struct Garage;
 pub static GARAGE: Garage = Garage;
 
 /// Where Garage's S3 API is on the internal network, as the `lake` connector reaches it.
-pub const S3_HOST: &str = "garage";
-pub const S3_PORT: u16 = 3900;
+const S3_HOST: &str = "garage";
+const S3_PORT: u16 = 3900;
 
 /// The region Garage answers to, as its `garage.toml` in deploy/prod/managed/ sets it.
 pub const REGION: &str = "garage";
 
 /// The space a resource gets when the person doesn't say, in gigabytes.
-pub const DEFAULT_GB: u64 = 100;
+const DEFAULT_GB: u64 = 100;
 
 const GB: u64 = 1_000_000_000;
 

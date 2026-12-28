@@ -236,9 +236,9 @@ impl<'a> Engine<'a> {
     }
 
     /// How records of `ty` break down by `by`, for a breakdown or a pivot's columns.
-    fn breakdown(&self, call: &Call<'_>, ty: &str, by: &str) -> Result<Breakdown, Refusal> {
+    fn breakdown(&self, call: &Call<'_>, ty: &str, by: &str, joins: &Joins) -> Result<Breakdown, Refusal> {
         let group = self.usable(call, ty, by, "group")?;
-        let key = self.guarded(call, Some(Self::root(ty, "r"))).translate(by).map_err(cant_translate)?;
+        let key = self.joined(call, ty, joins).translate(by).map_err(cant_translate)?;
         if matches!(key, V::List(_)) {
             return Err(Refusal::new("bad_group", format!("`{by}` gives a list, so it can't break anything down."), "Break it down by one value for each record."));
         }
@@ -256,10 +256,7 @@ impl<'a> Engine<'a> {
             }),
             _ => None,
         };
-        let (title_sql, title_untrusted) = match title.as_deref().map(|text| self.column(call, ty, "r", "title", text, false)) {
-            Some(Ok(Column { value: Some(sql), untrusted, .. })) => (sql, untrusted),
-            _ => ("NULL::jsonb".to_string(), false),
-        };
+        let (title_sql, title_untrusted) = title.and_then(|text| self.title_for_group(call, ty, &text, joins)).unwrap_or_else(|| ("NULL::jsonb".to_string(), false));
         let key_untrusted = self.is_untrusted(&group);
         Ok(Breakdown { ty: group.ty, key_sql, title_sql, title_untrusted, key_untrusted })
     }
@@ -305,15 +302,16 @@ impl<'a> Engine<'a> {
     }
 
     /// The measure over each group of records, where `key_sql` gives a record's group as JSON, `title_sql` a title to
-    /// show for it, and `wheres` picks the records. Each group holds its records' ids, so the measure only visits its
+    /// show for it, `wheres` picks the records, and `joined` is what all three join to `r`. Each group holds its records' ids, so the measure only visits its
     /// own, as `metric` does.
-    pub(super) fn measure_groups(&mut self, call: &Call<'_>, ty: &str, f: &Function, wheres: &str, key_sql: &str, title_sql: &str, limit: i64) -> Result<Vec<(Value, Option<Value>, Cell)>, Refusal> {
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn measure_groups(&mut self, call: &Call<'_>, ty: &str, f: &Function, joined: &str, wheres: &str, key_sql: &str, title_sql: &str, limit: i64) -> Result<Vec<(Value, Option<Value>, Cell)>, Refusal> {
         let target = table(ty);
         let records = ListV { from: format!("unnest(g.ids) AS u(_id) JOIN {target} rec ON rec._id = u._id"), wheres: Vec::new(), item: Self::root(ty, "rec") };
         let translator = Translator::new(&self.compiled.ontology, Mode::Guarded(call.actor.clearance.level), None, &self.next).over_records(records);
         let value = translator.translate(&f.expression).map_err(cant_translate)?;
         let sql = format!(
-            "WITH m AS MATERIALIZED (SELECT r._id, {key_sql} AS k, {title_sql} AS t FROM {target} r WHERE {wheres}),
+            "WITH m AS MATERIALIZED (SELECT r._id, {key_sql} AS k, {title_sql} AS t FROM {target} r{joined} WHERE {wheres}),
                   g AS MATERIALIZED (SELECT k, MIN(t::text)::jsonb AS t, array_agg(_id) AS ids FROM m GROUP BY k)
              SELECT g.k, g.t, {value} AS v, cardinality(g.ids)::bigint FROM g ORDER BY g.k LIMIT {limit}",
             value = json_sql(&value).map_err(cant_translate)?,
@@ -375,11 +373,13 @@ impl<'a> Engine<'a> {
             out["unit"] = json!(unit);
         }
 
-        // The records it covers: those the reader may read, narrowed by the condition.
+        // The records it covers: those the reader may read, narrowed by the condition. Each is read, so the links it
+        // follows are joined.
+        let joins = Joins::default();
         let mut wheres = vec![format!("r._level <= {}", call.actor.clearance.level)];
         let filter = optional_string(args, "filter").filter(|f| !f.trim().is_empty());
         if let Some(filter) = filter {
-            wheres.push(self.filter_sql(call, ty, filter)?);
+            wheres.push(self.joined_filter(call, ty, filter, &joins)?);
         }
 
         // The date each record is placed in time by.
@@ -398,7 +398,7 @@ impl<'a> Engine<'a> {
         let over_time = args.get("over_time").filter(|o| o.is_object());
         let dated_sql = match &dated_by {
             Some(d) => {
-                let value = self.guarded(call, Some(Self::root(ty, "r"))).translate(d).map_err(cant_translate)?;
+                let value = self.joined(call, ty, &joins).translate(d).map_err(cant_translate)?;
                 Some(format!("(({})::date)", single_column(&value).map_err(cant_translate)?))
             }
             None => None,
@@ -422,6 +422,7 @@ impl<'a> Engine<'a> {
             _ => {}
         }
         let period_wheres = period_wheres.join(" AND ");
+        let covered = joins.sql();
         let compared = in_then.is_some();
 
         // The condition each number's records are picked out by, in the language, so Explore can read them again.
@@ -442,7 +443,7 @@ impl<'a> Engine<'a> {
         let empty = Cell { value: self.measure_of_nothing(call, ty, &f)?, count: 0 };
 
         // The whole, for each period.
-        let totals = self.measure_groups(call, ty, &f, &period_wheres, &tag_sql, "NULL::jsonb", 3)?;
+        let totals = self.measure_groups(call, ty, &f, &covered, &period_wheres, &tag_sql, "NULL::jsonb", 3)?;
         let total_of = |tag: &str| totals.iter().find(|(k, _, _)| k == tag).map(|(_, _, c)| c);
         let mut total = json!({ "now": cell(total_of("now").unwrap_or(&empty), set_of(&[filter_cel.clone(), now_cel.clone()])) });
         if compared {
@@ -466,9 +467,9 @@ impl<'a> Engine<'a> {
         let mut lines: Vec<Value> = Vec::new();
         let mut group_key_sql = None;
         if let Some(by) = by {
-            let rows_by = self.breakdown(call, ty, by)?;
+            let rows_by = self.breakdown(call, ty, by, &joins)?;
             let key_sql = rows_by.key_sql.clone();
-            let rows = self.measure_groups(call, ty, &f, &period_wheres, &format!("jsonb_build_array({tag_sql}, {key_sql})"), &rows_by.title_sql, (MOST_GROUPS as i64 + 1) * 40)?;
+            let rows = self.measure_groups(call, ty, &f, &joins.sql(), &period_wheres, &format!("jsonb_build_array({tag_sql}, {key_sql})"), &rows_by.title_sql, (MOST_GROUPS as i64 + 1) * 40)?;
             // Each group, with its numbers for both periods.
             let mut groups: Vec<(Value, Option<Value>, Option<Cell>, Option<Cell>)> = Vec::new();
             for (key, title, c) in rows {
@@ -522,14 +523,14 @@ impl<'a> Engine<'a> {
             // something this period. Only the records the reader may read are in any cell or total, and a column whose
             // value lies in a record they can't read is withheld, as a group is.
             if let Some(across) = across {
-                let columns_by = self.breakdown(call, ty, across)?;
+                let columns_by = self.breakdown(call, ty, across, &joins)?;
                 let mut now_wheres = wheres.clone();
                 if let Some(n) = &in_now {
                     now_wheres.push(n.clone());
                 }
                 let now_wheres = now_wheres.join(" AND ");
                 let column_sql = columns_by.key_sql.clone();
-                let mut columns = self.measure_groups(call, ty, &f, &now_wheres, &column_sql, &columns_by.title_sql, i64::MAX)?;
+                let mut columns = self.measure_groups(call, ty, &f, &joins.sql(), &now_wheres, &column_sql, &columns_by.title_sql, i64::MAX)?;
                 let columns_total = columns.len();
                 columns.sort_by(|a, b| highest_first(Some(&a.2), Some(&b.2)));
                 columns.truncate(MOST_COLUMNS);
@@ -541,7 +542,7 @@ impl<'a> Engine<'a> {
                     let in_rows = shown_rows.iter().map(|g| jsonb_literal(&g.0)).collect::<Vec<_>>().join(", ");
                     let in_columns = columns.iter().map(|c| jsonb_literal(&c.0)).collect::<Vec<_>>().join(", ");
                     let picked = format!("{now_wheres} AND COALESCE({key_sql}, 'null'::jsonb) IN ({in_rows}) AND COALESCE({column_sql}, 'null'::jsonb) IN ({in_columns})");
-                    self.measure_groups(call, ty, &f, &picked, &format!("jsonb_build_array({key_sql}, {column_sql})"), "NULL::jsonb", i64::MAX)?
+                    self.measure_groups(call, ty, &f, &joins.sql(), &picked, &format!("jsonb_build_array({key_sql}, {column_sql})"), "NULL::jsonb", i64::MAX)?
                 };
                 let column_named: Vec<Option<String>> = columns.iter().map(|c| equals(across, &c.0, &columns_by.ty)).collect();
                 let mut out_columns: Vec<Value> = Vec::new();
@@ -621,13 +622,13 @@ impl<'a> Engine<'a> {
                 Some(format!("{dated_by} >= date(\"{at}\") && {dated_by} < date(\"{start}\")"))
             };
             let mut series: Vec<Value> = Vec::new();
-            for (key, _, c) in self.measure_groups(call, ty, &f, &over_wheres, &bucket, "NULL::jsonb", MOST_BUCKETS)? {
+            for (key, _, c) in self.measure_groups(call, ty, &f, &covered, &over_wheres, &bucket, "NULL::jsonb", MOST_BUCKETS)? {
                 let at = key.as_str().unwrap_or_default().to_string();
                 series.push(json!({ "at": at, "value": c.value, "count": c.count, "set": set_of(&[filter_cel.clone(), bucket_cel(&at)]) }));
             }
             let mut out_over = json!({ "step": step, "from": span.from, "to": span.to, "total": series });
             if let (Some((key_sql, top, group_ty, key_untrusted)), Some(by)) = (&group_key_sql, by) {
-                let rows = self.measure_groups(call, ty, &f, &over_wheres, &format!("jsonb_build_array({bucket}, {key_sql})"), "NULL::jsonb", MOST_BUCKETS * (MOST_GROUPS as i64 + 1))?;
+                let rows = self.measure_groups(call, ty, &f, &joins.sql(), &over_wheres, &format!("jsonb_build_array({bucket}, {key_sql})"), "NULL::jsonb", MOST_BUCKETS * (MOST_GROUPS as i64 + 1))?;
                 let mut lines: Vec<Value> = Vec::new();
                 for group in top {
                     let named = equals(by, group, group_ty);

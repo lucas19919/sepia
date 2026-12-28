@@ -191,7 +191,7 @@ pub struct Moved {
 
 /// Puts a change on top of the model that's live now, if it started from an earlier one. What people approved, here or
 /// for the live model, stays approved where it's still exactly that. Only its text moves: it isn't tried again here.
-pub fn carry_over(client: &mut Client, job: &mut Onboarding, dir: &Path) -> Result<Moved, String> {
+fn carry_over(client: &mut Client, job: &mut Onboarding, dir: &Path) -> Result<Moved, String> {
     let still = Moved { moved: false, both: Vec::new() };
     let Ok(live) = read_dir(dir) else { return Ok(still) };
     let Ok(compiled) = compile_full(&live) else { return Err(format!("The live model in {} doesn't compile, so a change can't be put on top of it.", dir.display())) };

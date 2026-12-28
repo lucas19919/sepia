@@ -20,11 +20,11 @@ const MOST_PICKED: usize = 50;
 pub(super) fn definition() -> Value {
     json!({
         "name": "watch",
-        "description": "Watches a record, a set or a number, so a signal is raised when it changes or crosses a line. It drafts a rule, which goes to whoever looks after the model as a change to review, and does nothing until it's published. Its signals then come to you. `about` is `record` (give `object`, the `value` to watch, and `changes`, `above` or `below`), `set` (give `type` and a `filter` or `ids`: a signal on each record in it, now or later), or `number` (give `measure` as Type.function, and `above` or `below`, with any `filter`, a breakdown `by`, one `group` of it, or `within_days` to count only recent records by `dated_by`), or `pattern` (from your own case, give `investigation`, `from`, a record on it, with `values`, each `{ value, above | below | is }`, and optionally `to`, a record on it linked to `from`, with `then`, conditions on it, and `within_days`, how soon after `from` it starts).",
+        "description": "Watches a record, a set or a number, so a signal is raised when it changes or crosses a line. It drafts a rule, which goes to whoever looks after the model as a change to review, and does nothing until it's published. Its signals then come to you. `about` is `record` (give `object`, the `value` to watch, and `changes`, `above` or `below`), `set` (give `type` and a `filter` or `ids`: a signal on each record in it, now or later), or `number` (give `measure` as Type.function, and `above` or `below`, with any `filter`, a breakdown `by`, one `group` of it, or `within_days` to count only recent records by `dated_by`).",
         "inputSchema": {
             "type": "object",
             "properties": {
-                "about": { "type": "string", "enum": ["record", "set", "number", "pattern"] },
+                "about": { "type": "string", "enum": ["record", "set", "number"] },
                 "object": { "type": "string" },
                 "value": { "type": "string" },
                 "changes": { "type": "boolean" },
@@ -38,13 +38,7 @@ pub(super) fn definition() -> Value {
                 "group": {},
                 "within_days": { "type": "integer" },
                 "dated_by": { "type": "string" },
-                "severity": { "type": "string", "enum": ["low", "medium", "high"] },
-                "investigation": { "type": "integer" },
-                "from": { "type": "string" },
-                "to": { "type": "string" },
-                "values": { "type": "array", "items": { "type": "object" } },
-                "then": { "type": "array", "items": { "type": "object" } },
-                "within_days": { "type": "integer" }
+                "severity": { "type": "string", "enum": ["low", "medium", "high"] }
             },
             "required": ["about"]
         }

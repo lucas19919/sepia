@@ -158,7 +158,7 @@ pub struct Loaded {
 }
 
 /// The types whose rows can become one record: those with an `identity`, or read by several bindings.
-pub fn merging_types(compiled: &sepia_ontology::Compiled, bindings: &sepia_ontology::model::Bindings) -> Vec<String> {
+fn merging_types(compiled: &sepia_ontology::Compiled, bindings: &sepia_ontology::model::Bindings) -> Vec<String> {
     compiled
         .ontology
         .object_types

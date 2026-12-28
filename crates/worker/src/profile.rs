@@ -14,7 +14,7 @@ use std::path::Path;
 
 /// About how many rows of each table it reads. A table that holds more is read from all over, so a code only this year's
 /// rows have is found.
-pub const SAMPLE_ROWS: u64 = 20_000;
+const SAMPLE_ROWS: u64 = 20_000;
 
 /// A column with this few values gets them all listed, because it's probably a code with a meaning.
 const FEW_VALUES: i64 = 30;
@@ -700,7 +700,7 @@ pub fn for_model(table: &Value, samples_allowed: bool) -> Value {
 }
 
 /// One line about a table, for listing many.
-pub fn in_brief(table: &Value) -> Value {
+fn in_brief(table: &Value) -> Value {
     let columns = table["columns"].as_array();
     let names: Vec<&str> = columns.into_iter().flatten().filter_map(|c| c["name"].as_str()).take(12).collect();
     let mut brief = Map::new();

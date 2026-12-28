@@ -19,16 +19,17 @@ pub(crate) mod render;
 mod send;
 
 use crate::actors::{self, Actor};
-use crate::channels::common::{self, CarrierTables, ChannelRef, asks_for_queue, hash, header, hex, new_code, now, refused};
+use crate::channels::common::{self, CarrierTables, asks_for_queue, hash, header, hex, new_code, now, refused};
 use crate::channels::posts;
+use crate::channels::shared::{self, Carrier, Shared};
 use crate::channels::{self, Ceiling, Post, Press, Reader, Setup};
 use crate::engine::Engine;
 use crate::manager::may_manage;
+use crate::places::Places;
 use sepia_gateway::{hosts, keys};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::io::Read;
-use std::sync::atomic::{AtomicUsize, Ordering};
 
 pub use send::deliver;
 
@@ -41,21 +42,6 @@ const LONGEST_BODY: u64 = 1024 * 1024;
 /// How long a code for linking yourself lasts.
 const CODE_MINUTES: i32 = 15;
 const TABLES: CarrierTables = CarrierTables { carrier: "slack", links_table: "sepia.slack_links", user_col: "slack_user", messages_table: "sepia.slack_messages", cursor_key: "slack_cursor" };
-
-/// A shared channel Sepia posts to, as settings set it up.
-#[derive(Debug, Clone)]
-pub struct Shared {
-    /// Slack's id for it, such as C012AB3CD.
-    pub id: String,
-    /// What people call it, such as #buyers, for settings.
-    pub name: String,
-    /// Its ceiling, already under the workspace's.
-    pub ceiling: Ceiling,
-    /// The team whose new work it gets, if any.
-    pub team: Option<String>,
-    /// Whether it gets decisions waiting.
-    pub decisions: bool,
-}
 
 /// How a firm's Slack is set up. The tokens and secret are only named, by the variables that hold them, or by the slots
 /// they're sealed in when pasted in Settings (`sepia_gateway::keys`), which the variables win over.
@@ -202,6 +188,8 @@ fn replied(engine: &mut Engine<'_>, cfg: &Config, team: &str, user: &str, thread
     true
 }
 
+const CARRIER: Carrier = Carrier { key: "slack", name: "Slack", whole: "workspace", longest_name: 80 };
+
 /// Slack as set up in settings, if it is. A ceiling the model doesn't have any more counts as the lowest, and a
 /// channel whose ceiling can't be read isn't posted to.
 pub fn config(engine: &mut Engine<'_>) -> Option<Config> {
@@ -210,20 +198,7 @@ pub fn config(engine: &mut Engine<'_>) -> Option<Config> {
     let ontology = &engine.compiled.ontology;
     let parsed = Ceiling::parse(ontology, &v["ceiling"]).ok();
     let ceiling = parsed.clone().unwrap_or_else(Ceiling::lowest);
-    let channels = v["channels"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(|c| {
-            Some(Shared {
-                id: c["id"].as_str()?.to_string(),
-                name: c["name"].as_str().unwrap_or_default().to_string(),
-                ceiling: Ceiling::parse(ontology, &c["ceiling"]).ok()?.meet(&ceiling),
-                team: c["team"].as_str().filter(|t| !t.is_empty()).map(str::to_string),
-                decisions: c["decisions"].as_bool().unwrap_or(false),
-            })
-        })
-        .collect();
+    let channels = shared::kept(ontology, &v, &ceiling);
     let bot_token_env = v["bot_token_env"].as_str()?.to_string();
     let signing_secret_env = v["signing_secret_env"].as_str().filter(|n| !n.is_empty()).map(str::to_string);
     let app_token_env = v["app_token_env"].as_str().filter(|n| !n.is_empty()).map(str::to_string);
@@ -260,7 +235,7 @@ fn hmac_sha256(key: &[u8], message: &[u8]) -> [u8; 32] {
 
 /// Whether a request is Slack's: signed with the firm's secret over its timestamp and body, and recent, so an old
 /// request can't be sent again.
-pub fn signed_by_slack(secret: &str, timestamp: &str, body: &str, signature: &str, now: i64) -> bool {
+fn signed_by_slack(secret: &str, timestamp: &str, body: &str, signature: &str, now: i64) -> bool {
     let Ok(at) = timestamp.trim().parse::<i64>() else { return false };
     if (now - at).abs() > FRESH_SECONDS {
         return false;
@@ -455,7 +430,7 @@ pub fn change(engine: &mut Engine<'_>, actor: &Actor, body: &Value) -> Value {
         })(),
         "set_config" => set_config(engine, &body["slack"]),
         "set_channel" => set_channel(engine, &body["channel"]),
-        "remove_channel" => remove_channel(engine, body["id"].as_str().unwrap_or_default()),
+        "remove_channel" => CARRIER.remove(engine, body["id"].as_str().unwrap_or_default()),
         _ => Err("That isn't a change Slack's settings make.".to_string()),
     };
     done.unwrap_or_else(|why| refused("refused", why))
@@ -525,51 +500,7 @@ pub(crate) fn set_channel(engine: &mut Engine<'_>, given: &Value) -> Result<Valu
     if id.len() < 2 || id.len() > 32 || !id.starts_with(['C', 'G']) || !id.chars().all(|c| c.is_ascii_uppercase() || c.is_ascii_digit()) {
         return Err("A channel's id is letters and digits starting with C, such as C012AB3CD. In Slack it's at the bottom of the channel's details.".to_string());
     }
-    let name = given["name"].as_str().map(str::trim).unwrap_or_default().to_string();
-    if name.chars().count() > 80 {
-        return Err("A channel's name is at most 80 characters.".to_string());
-    }
-    let ontology = &engine.compiled.ontology;
-    let ceiling = Ceiling::parse(ontology, &given["ceiling"]).map_err(|why| format!("Give the channel a `ceiling`: what everyone in it may be shown. {why}"))?;
-    if !ceiling.within(&cfg.ceiling) {
-        return Err(format!(
-            "A channel's ceiling can't be above the workspace's, which is {} with {}. Lower the channel's, or raise the workspace's first.",
-            ontology.levels.get(cfg.ceiling.level).cloned().unwrap_or_default(),
-            if cfg.ceiling.compartments.is_empty() { "no compartments".to_string() } else { cfg.ceiling.compartments.iter().cloned().collect::<Vec<_>>().join(", ") },
-        ));
-    }
-    let team = given["team"].as_str().map(str::trim).filter(|t| !t.is_empty()).map(str::to_string);
-    if let Some(team) = &team {
-        let found = engine.client.query_opt("SELECT 1 FROM sepia.teams WHERE id = $1", &[team]).map_err(|e| e.to_string())?.is_some();
-        if !found {
-            return Err(format!("There's no team called `{team}`."));
-        }
-    }
-    let decisions = match &given["decisions"] {
-        Value::Null => false,
-        Value::Bool(b) => *b,
-        _ => return Err("`decisions` is true or false.".to_string()),
-    };
-    let channel = json!({ "id": id, "name": name, "ceiling": ceiling.to_json(ontology), "team": team, "decisions": decisions });
-    let mut stored = engine.client.query_one("SELECT value FROM sepia.settings WHERE key = 'slack'", &[]).map_err(|e| e.to_string())?.get::<_, Value>(0);
-    let mut channels: Vec<Value> = stored["channels"].as_array().cloned().unwrap_or_default().into_iter().filter(|c| c["id"] != json!(id)).collect();
-    channels.push(channel.clone());
-    stored["channels"] = json!(channels);
-    engine.client.execute("UPDATE sepia.settings SET value = $1 WHERE key = 'slack'", &[&stored]).map_err(|e| e.to_string())?;
-    Ok(json!({ "channel": channel }))
-}
-
-fn remove_channel(engine: &mut Engine<'_>, id: &str) -> Result<Value, String> {
-    let Some(row) = engine.client.query_opt("SELECT value FROM sepia.settings WHERE key = 'slack'", &[]).map_err(|e| e.to_string())? else {
-        return Err("Slack isn't set up.".to_string());
-    };
-    let mut stored: Value = row.get(0);
-    let before = stored["channels"].as_array().map(Vec::len).unwrap_or(0);
-    let channels: Vec<Value> = stored["channels"].as_array().cloned().unwrap_or_default().into_iter().filter(|c| c["id"] != json!(id)).collect();
-    let found = channels.len() < before;
-    stored["channels"] = json!(channels);
-    engine.client.execute("UPDATE sepia.settings SET value = $1 WHERE key = 'slack'", &[&stored]).map_err(|e| e.to_string())?;
-    Ok(json!({ "removed": id, "found": found }))
+    CARRIER.set(engine, &cfg.ceiling, &id, given)
 }
 
 // What Slack sends
@@ -584,10 +515,7 @@ pub(crate) enum Answer<'a> {
 fn respond(answer: Answer<'_>, status: u16, body: &Value) {
     match answer {
         Answer::Http(request) => {
-            let response = tiny_http::Response::from_string(body.to_string())
-                .with_status_code(status)
-                .with_header(tiny_http::Header::from_bytes("Content-Type", "application/json").expect("a valid header"));
-            let _ = request.respond(response);
+            common::respond(request, status, body)
         }
         // An envelope is always acknowledged, so Slack doesn't send it again; what the answer says goes with it.
         Answer::Socket(ack) => ack(body),
@@ -601,18 +529,9 @@ fn audit_refused(engine: &mut Engine<'_>, what: &str, why: &str) {
     let _ = engine.audit(&entry);
 }
 
-/// Holds a place for one question, for as long as it runs, as `/api/copilot` does.
-struct Place<'c>(&'c AtomicUsize);
-
-impl Drop for Place<'_> {
-    fn drop(&mut self) {
-        self.0.fetch_sub(1, Ordering::SeqCst);
-    }
-}
-
 /// What Slack sends to `/api/slack/events`, `/api/slack/commands` and `/api/slack/interactivity`. Nothing is read
 /// or done until the request is shown to be Slack's own, for this firm.
-pub fn inbound(engine: &mut Engine<'_>, mut http: tiny_http::Request, which: &str, asking: &AtomicUsize, most_asking: usize) {
+pub fn inbound(engine: &mut Engine<'_>, mut http: tiny_http::Request, which: &str, places: &Places) {
     let mut body = String::new();
     let read = http.as_reader().take(LONGEST_BODY + 1).read_to_string(&mut body);
     let (timestamp, signature) = (header(&http, "X-Slack-Request-Timestamp").to_string(), header(&http, "X-Slack-Signature").to_string());
@@ -639,8 +558,8 @@ pub fn inbound(engine: &mut Engine<'_>, mut http: tiny_http::Request, which: &st
         return respond(request, 401, &json!({ "error": "seen_before" }));
     }
     match which {
-        "events" => events(engine, request, &cfg, &body, asking, most_asking),
-        "commands" => command(engine, request, &cfg, &form(&body), asking, most_asking),
+        "events" => events(engine, request, &cfg, &body, places),
+        "commands" => command(engine, request, &cfg, &form(&body), places),
         "interactivity" => {
             let payload = form(&body).get("payload").and_then(Value::as_str).and_then(|p| serde_json::from_str::<Value>(p).ok()).unwrap_or(Value::Null);
             interact(engine, request, &cfg, &payload)
@@ -651,7 +570,7 @@ pub fn inbound(engine: &mut Engine<'_>, mut http: tiny_http::Request, which: &st
 
 /// One envelope from Socket Mode (`socket`), which Slack sends over the connection Sepia opened with its app token, so
 /// it's Slack's own without a signature. Each is taken once, by its envelope's id, and acknowledged through `ack`.
-pub(crate) fn from_socket(engine: &mut Engine<'_>, cfg: &Config, envelope: &Value, ack: &mut dyn FnMut(&Value), asking: &AtomicUsize, most_asking: usize) {
+pub(crate) fn from_socket(engine: &mut Engine<'_>, cfg: &Config, envelope: &Value, ack: &mut dyn FnMut(&Value), places: &Places) {
     let id = envelope["envelope_id"].as_str().unwrap_or_default();
     let kind = envelope["type"].as_str().unwrap_or_default();
     let first = !id.is_empty() && engine.client.execute("INSERT INTO sepia.slack_requests (signature) VALUES ($1) ON CONFLICT (signature) DO NOTHING", &[&hash(&format!("socket {id}"))]).is_ok_and(|n| n == 1);
@@ -664,8 +583,8 @@ pub(crate) fn from_socket(engine: &mut Engine<'_>, cfg: &Config, envelope: &Valu
     let payload = &envelope["payload"];
     let request = Answer::Socket(ack);
     match kind {
-        "events_api" => event(engine, request, cfg, payload, asking, most_asking),
-        "slash_commands" => command(engine, request, cfg, &payload.as_object().cloned().unwrap_or_default(), asking, most_asking),
+        "events_api" => event(engine, request, cfg, payload, places),
+        "slash_commands" => command(engine, request, cfg, &payload.as_object().cloned().unwrap_or_default(), places),
         "interactive" => interact(engine, request, cfg, payload),
         _ => respond(request, 200, &json!({})),
     }
@@ -687,16 +606,16 @@ fn queue_text(engine: &mut Engine<'_>, key: &str, user: &str, person: Option<&Ac
     queue_post(engine, key, reader.as_ref(), user, kind, &Post::text(kind, text));
 }
 
-fn events(engine: &mut Engine<'_>, request: Answer<'_>, cfg: &Config, body: &str, asking: &AtomicUsize, most_asking: usize) {
+fn events(engine: &mut Engine<'_>, request: Answer<'_>, cfg: &Config, body: &str, places: &Places) {
     let Ok(v) = serde_json::from_str::<Value>(body) else { return respond(request, 400, &json!({ "error": "bad_request" })) };
     if v["type"] == "url_verification" {
         return respond(request, 200, &json!({ "challenge": v["challenge"] }));
     }
-    event(engine, request, cfg, &v, asking, most_asking);
+    event(engine, request, cfg, &v, places);
 }
 
 /// One event: a direct message or a mention, or a reply in a question's thread.
-fn event(engine: &mut Engine<'_>, request: Answer<'_>, cfg: &Config, v: &Value, asking: &AtomicUsize, most_asking: usize) {
+fn event(engine: &mut Engine<'_>, request: Answer<'_>, cfg: &Config, v: &Value, places: &Places) {
     let event = &v["event"];
     let (team, event_id) = (v["team_id"].as_str().unwrap_or_default().to_string(), v["event_id"].as_str().unwrap_or_default().to_string());
     let user = event["user"].as_str().unwrap_or_default().to_string();
@@ -719,13 +638,13 @@ fn event(engine: &mut Engine<'_>, request: Answer<'_>, cfg: &Config, v: &Value, 
         deliver(engine);
         return;
     }
-    said(engine, cfg, &team, &user, &text, &format!("event-{event_id}"), asking, most_asking);
+    said(engine, cfg, &team, &user, &text, &format!("event-{event_id}"), places);
     deliver(engine);
 }
 
 /// Someone wrote to Sepia in Slack: a code to link, the queue, or a question.
 #[allow(clippy::too_many_arguments)]
-fn said(engine: &mut Engine<'_>, cfg: &Config, team: &str, user: &str, text: &str, key: &str, asking: &AtomicUsize, most_asking: usize) {
+fn said(engine: &mut Engine<'_>, cfg: &Config, team: &str, user: &str, text: &str, key: &str, places: &Places) {
     if let Some(code) = text.strip_prefix("link ").or_else(|| text.strip_prefix("Link ")) {
         let reply = match link_with_code(engine, team, user, code) {
             Ok(person) => format!("This Slack account is now linked to Sepia as {person}."),
@@ -743,7 +662,7 @@ fn said(engine: &mut Engine<'_>, cfg: &Config, team: &str, user: &str, text: &st
     if asks_for_queue(text) {
         return show_queue(engine, cfg, &person, user, &format!("queue-{key}"));
     }
-    ask(engine, cfg, &person, user, text, key, asking, most_asking);
+    ask(engine, cfg, &person, user, text, key, places);
 }
 
 const HELP: &str = "Ask me anything about what you can read in Sepia, such as `/sepia which orders are late?`, or send `/sepia queue` for what waits on your choice. Answers come to you alone, as a direct message.";
@@ -758,18 +677,16 @@ fn show_queue(engine: &mut Engine<'_>, cfg: &Config, person: &Actor, user: &str,
 /// Asks the copilot as the linked person, capped at the workspace's ceiling, and posts the answer to them alone when
 /// it's ready. A request Slack sends again is answered once.
 #[allow(clippy::too_many_arguments)]
-fn ask(engine: &mut Engine<'_>, cfg: &Config, person: &Actor, user: &str, question: &str, key: &str, asking: &AtomicUsize, most_asking: usize) {
+fn ask(engine: &mut Engine<'_>, cfg: &Config, person: &Actor, user: &str, question: &str, key: &str, places: &Places) {
     let reader = cfg.ceiling.cap(person);
     let answer_key = format!("answer-{key}");
     if !send::hold(engine, &answer_key, &reader, user) {
         return;
     }
-    if asking.fetch_add(1, Ordering::SeqCst) >= most_asking {
-        asking.fetch_sub(1, Ordering::SeqCst);
+    let Some(_place) = places.take() else {
         let body = render::encode(user, &Post::text("answer", "The copilot is busy with other questions. Ask again in a minute."));
         return send::fill(engine, &answer_key, &reader, &body);
-    }
-    let _place = Place(asking);
+    };
     engine.set_through(Some("slack"));
     let answer = crate::reason::ask(engine, &reader, question, None);
     engine.set_through(None);
@@ -779,7 +696,7 @@ fn ask(engine: &mut Engine<'_>, cfg: &Config, person: &Actor, user: &str, questi
     send::fill(engine, &answer_key, &reader, &body);
 }
 
-fn command(engine: &mut Engine<'_>, request: Answer<'_>, cfg: &Config, f: &serde_json::Map<String, Value>, asking: &AtomicUsize, most_asking: usize) {
+fn command(engine: &mut Engine<'_>, request: Answer<'_>, cfg: &Config, f: &serde_json::Map<String, Value>, places: &Places) {
     let field = |k: &str| f.get(k).and_then(Value::as_str).unwrap_or_default().to_string();
     let (team, user, text, trigger) = (field("team_id"), field("user_id"), field("text").trim().to_string(), field("trigger_id"));
     let ephemeral = |text: &str| json!({ "response_type": "ephemeral", "text": text });
@@ -807,7 +724,7 @@ fn command(engine: &mut Engine<'_>, request: Answer<'_>, cfg: &Config, f: &serde
         return;
     }
     respond(request, 200, &ephemeral("Asking Sepia. The answer will come to you as a direct message when it's ready."));
-    ask(engine, cfg, &person, &user, &text, &key, asking, most_asking);
+    ask(engine, cfg, &person, &user, &text, &key, places);
     deliver(engine);
 }
 
@@ -949,7 +866,6 @@ pub fn run_once(engine: &mut Engine<'_>) -> Value {
     }
     let _ = engine.client.execute("DELETE FROM sepia.slack_requests WHERE seen_at < now() - interval '1 hour'", &[]);
     let setup = cfg.setup();
-    let channels: Vec<ChannelRef<'_>> = cfg.channels.iter().map(|c| ChannelRef { id: &c.id, ceiling: &c.ceiling, team: c.team.as_deref(), decisions: c.decisions }).collect();
     let queued = match common::run_round(
         engine,
         TABLES,
@@ -957,7 +873,7 @@ pub fn run_once(engine: &mut Engine<'_>) -> Value {
         &cfg.ceiling,
         cfg.near_due_hours,
         cfg.digest_hour,
-        &channels,
+        &cfg.channels,
         |e, key, reader, to, kind, post| queue_post(e, key, Some(reader), to, kind, post),
         send::nothing,
     ) {

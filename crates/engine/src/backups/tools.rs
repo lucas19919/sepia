@@ -166,7 +166,7 @@ fn scratch() -> Result<tempdir::Dir, Problem> {
 /// A folder a backup or a check works in, removed when it's done: under `SEPIA_BACKUP_WORK`, which deploy/prod sets to
 /// a volume of its own since a backup is made whole there before it's sent, or else the system's temporary folder.
 pub mod tempdir {
-    pub const WORK_ENV: &str = "SEPIA_BACKUP_WORK";
+    const WORK_ENV: &str = "SEPIA_BACKUP_WORK";
 
     pub struct Dir(pub std::path::PathBuf);
 

@@ -47,7 +47,7 @@ fn named(t: &ObjectType) -> bool {
 }
 
 /// The links a person may confirm a match across, from the model and its bindings.
-pub fn links_across(compiled: &Compiled, bindings: &Bindings) -> Vec<Across> {
+fn links_across(compiled: &Compiled, bindings: &Bindings) -> Vec<Across> {
     let types = &compiled.ontology.object_types;
     let mut out: Vec<Across> = Vec::new();
     for binding in &bindings.bindings {
@@ -72,7 +72,7 @@ pub fn links_across(compiled: &Compiled, bindings: &Bindings) -> Vec<Across> {
 }
 
 /// One word of a name, written the way it'd be written whichever alphabet it came from.
-pub fn folded_word(word: &str) -> String {
+fn folded_word(word: &str) -> String {
     let mut w = word.replace("ch", "\u{1}");
     for (from, to) in [("x", "ks"), ("ph", "f"), ("th", "t"), ("kh", "h"), ("ck", "k"), ("q", "k"), ("c", "k"), ("w", "v"), ("ou", "u"), ("oo", "u"), ("y", "i"), ("j", "i")] {
         w = w.replace(from, to);

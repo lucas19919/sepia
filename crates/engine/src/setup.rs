@@ -18,13 +18,13 @@ use sha2::{Digest, Sha256};
 /// The setting setup is kept under.
 pub const KEY: &str = "setup";
 /// The workspace's language, for everyone who hasn't chosen their own in Me.
-pub const LANGUAGE_KEY: &str = "language";
+const LANGUAGE_KEY: &str = "language";
 /// The workspace's name, as people see it.
-pub const WORKSPACE_KEY: &str = "workspace";
+const WORKSPACE_KEY: &str = "workspace";
 /// The steps, in order.
-pub const STEPS: [&str; 5] = ["account", "workspace", "model", "data", "apps"];
+const STEPS: [&str; 5] = ["account", "workspace", "model", "data", "apps"];
 /// How long an invite's link works.
-pub const INVITE_DAYS: i32 = 7;
+const INVITE_DAYS: i32 = 7;
 /// The most people one invite may name.
 const MOST_INVITED: usize = 20;
 /// The longest a workspace's name may be.
@@ -344,12 +344,13 @@ fn is_email(email: &str) -> bool {
 }
 
 /// What an invite's link is kept as.
-pub fn invite_hash(secret: &str) -> String {
+fn invite_hash(secret: &str) -> String {
     format!("{:x}", Sha256::digest(format!("sepia invite\u{0}{secret}").as_bytes()))
 }
 
-/// An invite, which is no longer a step: makes each person an account at the clearance asked for, keeps their address for mail, and gives each a
-/// link that lets them choose their password once, for `INVITE_DAYS`. The links are only in this answer.
+/// An invite, which is no longer a step: makes each person an account at the clearance asked for, keeps their address
+/// for mail, and gives each a link that lets them choose their password once, for `INVITE_DAYS`. The links are only in
+/// this answer.
 fn invite(engine: &mut Engine<'_>, actor: &Actor, body: &Value) -> Result<Value, Value> {
     let people = body["people"].as_array().filter(|p| !p.is_empty()).ok_or_else(|| no("missing", "Name at least one person to invite.", "Give each an email and a role, or choose Not now."))?;
     if people.len() > MOST_INVITED {
@@ -452,14 +453,8 @@ pub fn open_invite(engine: &mut Engine<'_>, secret: &str) -> Result<Value, Refus
     Ok(json!({ "name": person, "workspace": workspace }))
 }
 
-/// `POST /api/invite/SECRET` with `password`: keeps the person's password, uses the link up, and signs them in. It
-/// returns their name and what their browser keeps in its cookie.
-pub fn accept_invite(engine: &mut Engine<'_>, secret: &str, password: &str) -> Result<(String, String), Refused> {
-    accept_named_invite(engine, secret, "", password)
-}
-
-/// [`accept_invite`], with the person's name as people read it, such as "Ida Berg", which they're asked for as they accept.
-/// An empty one keeps whatever name they had, and their sign-in name is shown until they give one.
+/// Takes an invite: keeps the password they chose, and their name as people read it, such as "Ida Berg", and signs them
+/// in. An empty one keeps whatever name they had, and their sign-in name is shown until they give one.
 pub fn accept_named_invite(engine: &mut Engine<'_>, secret: &str, full_name: &str, password: &str) -> Result<(String, String), Refused> {
     let unavailable = |_| Refused { status: 503, body: store_failed() };
     // A link that doesn't work is told so before the password is looked at, so a refusal says nothing about it.

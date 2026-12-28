@@ -26,8 +26,7 @@
 use crate::actors::Actor;
 use crate::engine::Engine;
 use crate::manager::may_manage;
-use postgres::types::Type;
-use postgres::{Client, GenericClient, IsolationLevel};
+use postgres::{Client, GenericClient, IsolationLevel, SimpleQueryMessage};
 use sepia_gateway::hosts;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -37,7 +36,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 /// The canonical form's name, written first in every entry it hashes.
-pub const FORM: &str = "sepia.audit/1";
+const FORM: &str = "sepia.audit/1";
 /// The `prev_hash` of the first entry chained.
 pub const GENESIS: &str = "0000000000000000000000000000000000000000000000000000000000000000";
 
@@ -145,6 +144,14 @@ pub fn canonical(id: i64, at_micros: i64, entry: &Entry<'_>, prev_hash: &str) ->
     out.push(b'\n');
     put(&mut out, Some(id.to_string().as_bytes()));
     put(&mut out, Some(at_micros.to_string().as_bytes()));
+    out.extend_from_slice(&body(entry));
+    put(&mut out, Some(prev_hash.as_bytes()));
+    out
+}
+
+/// The part of [`canonical`] that the entry says itself, which is known before it's written.
+fn body(entry: &Entry<'_>) -> Vec<u8> {
+    let mut out = Vec::with_capacity(512);
     put(&mut out, Some(entry.actor_id.as_bytes()));
     put(&mut out, Some(entry.level.to_string().as_bytes()));
     put_list(&mut out, entry.compartments);
@@ -158,12 +165,12 @@ pub fn canonical(id: i64, at_micros: i64, entry: &Entry<'_>, prev_hash: &str) ->
     put(&mut out, entry.via.map(str::as_bytes));
     put(&mut out, entry.through.map(str::as_bytes));
     put(&mut out, entry.disclosed.map(canonical_json).as_deref().map(str::as_bytes));
-    put(&mut out, Some(prev_hash.as_bytes()));
     out
 }
 
 fn hex(bytes: &[u8]) -> String {
-    bytes.iter().map(|b| format!("{b:02x}")).collect()
+    const DIGITS: &[u8; 16] = b"0123456789abcdef";
+    bytes.iter().flat_map(|b| [DIGITS[(b >> 4) as usize] as char, DIGITS[(b & 15) as usize] as char]).collect()
 }
 
 /// An entry's hash.
@@ -171,72 +178,89 @@ pub fn entry_hash(id: i64, at_micros: i64, entry: &Entry<'_>, prev_hash: &str) -
     hex(&Sha256::digest(canonical(id, at_micros, entry, prev_hash)))
 }
 
-/// Takes the chain's head and gives the last entry's hash, the id the new entry gets and its time. In read committed,
-/// which every transaction Sepia writes the log in is, a writer that waited for the head reads what the one before it
-/// left; in a stricter one it fails rather than fork the chain.
-fn take_head<C: GenericClient>(txn: &mut C) -> Result<(String, i64, i64), postgres::Error> {
-    const TAKE: &str = "UPDATE sepia.audit_chain SET last_id = last_id WHERE one
-        RETURNING last_hash, nextval(pg_get_serial_sequence('sepia.audit', 'id')), (extract(epoch FROM now()) * 1000000)::bigint";
-    let head = match txn.query_typed_opt(TAKE, &[])? {
-        Some(row) => row,
-        None => {
-            // The head's row isn't there: the first entry chained makes it, and one that was deleted is put back from the
-            // last entry chained, so the chain goes on from there. Two writers at once both try, and one waits for the other.
-            txn.execute(
-                "INSERT INTO sepia.audit_chain (one, last_id, last_hash)
-                 SELECT true, max(id), (SELECT entry_hash FROM sepia.audit WHERE entry_hash IS NOT NULL ORDER BY id DESC LIMIT 1)
-                 FROM sepia.audit WHERE entry_hash IS NOT NULL
-                 ON CONFLICT DO NOTHING",
-                &[],
-            )?;
-            txn.query_one(TAKE, &[])?
-        }
-    };
-    let prev: Option<String> = head.get(0);
-    Ok((prev.unwrap_or_else(|| GENESIS.to_string()), head.get(1), head.get(2)))
-}
-
 /// Chains an entry onto the log, inside a transaction the caller holds and commits. The head stays taken until then,
 /// so the caller commits soon after.
 pub fn append<C: GenericClient>(txn: &mut C, entry: &Entry<'_>) -> Result<i64, postgres::Error> {
-    let (prev, id, at) = take_head(txn)?;
-    let hash = entry_hash(id, at, entry, &prev);
-    let disclosed = entry.disclosed.cloned();
-    // Its values' types are said here, so the store isn't asked for them first: every call waits for its line.
-    txn.query_typed(
-        "WITH added AS (
-            INSERT INTO sepia.audit (id, actor_id, level, compartments, model_version, tool, args, outcome, records, withheld, millis, via, through, disclosed, prev_hash, entry_hash)
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16) RETURNING id
-         )
-         UPDATE sepia.audit_chain SET last_id = (SELECT id FROM added), last_hash = $16 WHERE one",
-        &[
-            (&id, Type::INT8),
-            (&entry.actor_id, Type::TEXT),
-            (&entry.level, Type::INT4),
-            (&entry.compartments, Type::TEXT_ARRAY),
-            (&entry.model_version, Type::TEXT),
-            (&entry.tool, Type::TEXT),
-            (entry.args, Type::JSONB),
-            (&entry.outcome, Type::TEXT),
-            (&entry.records, Type::TEXT_ARRAY),
-            (&entry.withheld, Type::TEXT_ARRAY),
-            (&entry.millis, Type::INT4),
-            (&entry.via, Type::TEXT),
-            (&entry.through, Type::TEXT),
-            (&disclosed, Type::JSONB),
-            (&prev, Type::TEXT),
-            (&hash, Type::TEXT),
-        ],
+    let line = line(entry);
+    if let Some(id) = added(&txn.simple_query(&line)?) {
+        return Ok(id);
+    }
+    // The head's row isn't there: the first entry chained makes it, and one that was deleted is put back from the
+    // last entry chained, so the chain goes on from there. Two writers at once both try, and one waits for the other.
+    txn.execute(
+        "INSERT INTO sepia.audit_chain (one, last_id, last_hash)
+         SELECT true, max(id), (SELECT entry_hash FROM sepia.audit WHERE entry_hash IS NOT NULL ORDER BY id DESC LIMIT 1)
+         FROM sepia.audit WHERE entry_hash IS NOT NULL
+         ON CONFLICT DO NOTHING",
+        &[],
     )?;
-    Ok(id)
+    Ok(added(&txn.simple_query(&line)?).expect("the head is there now"))
 }
 
 /// Chains an entry onto the log in a transaction of its own. For a client that isn't in a transaction already.
 pub fn write(client: &mut Client, entry: &Entry<'_>) -> Result<i64, postgres::Error> {
+    match client.simple_query(&format!("BEGIN ISOLATION LEVEL READ COMMITTED; {}; COMMIT", line(entry))) {
+        Ok(said) => {
+            if let Some(id) = added(&said) {
+                return Ok(id);
+            }
+        }
+        Err(e) => {
+            // Its transaction is still open, and can only be undone.
+            client.batch_execute("ROLLBACK").ok();
+            return Err(e);
+        }
+    }
     let mut txn = client.build_transaction().isolation_level(IsolationLevel::ReadCommitted).start()?;
     let id = append(&mut txn, entry)?;
     txn.commit()?;
     Ok(id)
+}
+
+/// The statements that chain an entry, sent together so the head is only held for as long as the store takes to run
+/// them. The first takes the head. In read committed, which every transaction Sepia writes the log in is, a writer that
+/// waited for it then reads what the one before it left; in a stricter one it fails rather than fork the chain. The
+/// store hashes the same bytes as [`canonical`], since the id, the time and the hash before are only known there. What
+/// the entry says goes over as hexadecimal, so nothing in it can be read as SQL.
+fn line(entry: &Entry<'_>) -> String {
+    let mut says = json!({
+        "actor": entry.actor_id, "level": entry.level, "compartments": entry.compartments, "version": entry.model_version,
+        "tool": entry.tool, "args": entry.args, "outcome": entry.outcome, "records": entry.records, "withheld": entry.withheld,
+        "millis": entry.millis, "via": entry.via, "through": entry.through,
+    });
+    if let Some(disclosed) = entry.disclosed {
+        says["disclosed"] = disclosed.clone();
+    }
+    let list = |name: &str| format!("ARRAY(SELECT x FROM jsonb_array_elements_text(e->'{name}') WITH ORDINALITY AS l(x, n) ORDER BY n)");
+    format!(
+        "UPDATE sepia.audit_chain SET last_id = last_id WHERE one;
+         WITH head AS MATERIALIZED (
+            SELECT nextval(pg_get_serial_sequence('sepia.audit', 'id')) AS id, (extract(epoch FROM now()) * 1000000)::bigint AS at,
+                   COALESCE(last_hash, '{GENESIS}') AS prev, convert_from('\\x{says}'::bytea, 'UTF8')::jsonb AS e
+            FROM sepia.audit_chain WHERE one
+         ), added AS (
+            INSERT INTO sepia.audit (id, actor_id, level, compartments, model_version, tool, args, outcome, records, withheld, millis, via, through, disclosed, prev_hash, entry_hash)
+            SELECT id, e->>'actor', (e->>'level')::int, {compartments}, e->>'version', e->>'tool', e->'args', e->>'outcome', {records}, {withheld},
+                   (e->>'millis')::int, e->>'via', e->>'through', e->'disclosed', prev,
+                   encode(sha256(convert_to(concat('{FORM}', chr(10), length(id::text), ':', id, chr(10), length(at::text), ':', at, chr(10)), 'UTF8')
+                       || '\\x{body}'::bytea || convert_to(concat(octet_length(prev), ':', prev, chr(10)), 'UTF8')), 'hex')
+            FROM head RETURNING id, entry_hash
+         )
+         UPDATE sepia.audit_chain c SET last_id = added.id, last_hash = added.entry_hash FROM added WHERE c.one RETURNING c.last_id",
+        says = hex(says.to_string().as_bytes()),
+        body = hex(&body(entry)),
+        compartments = list("compartments"),
+        records = list("records"),
+        withheld = list("withheld"),
+    )
+}
+
+/// The id [`line`] gave its entry, or nothing if there was no head to chain it to.
+fn added(said: &[SimpleQueryMessage]) -> Option<i64> {
+    said.iter().find_map(|message| match message {
+        SimpleQueryMessage::Row(row) => row.get(0)?.parse().ok(),
+        _ => None,
+    })
 }
 
 // Checking the chain
@@ -399,7 +423,7 @@ pub fn verify(client: &mut Client) -> Result<Verified, postgres::Error> {
 // Out: the export and the sink
 
 /// Whether this actor may read the whole log out of Sepia: a person who may manage, as themselves.
-pub fn may_export(engine: &Engine<'_>, actor: &Actor) -> bool {
+fn may_export(engine: &Engine<'_>, actor: &Actor) -> bool {
     actor.kind == "person" && actor.via.is_none() && may_manage(engine, actor)
 }
 
@@ -641,7 +665,7 @@ pub fn post(sink: &Sink, token: &str, body: &[u8]) -> Result<u16, &'static str> 
 }
 
 /// The sink's token: its variable, which wins, or the one sealed in Settings for its host.
-pub fn sink_token<C: GenericClient>(client: &mut C, sink: &Sink) -> Option<String> {
+fn sink_token<C: GenericClient>(client: &mut C, sink: &Sink) -> Option<String> {
     sepia_gateway::keys::secret(client, SINK_SLOT, &sink_use(&sink.host))
 }
 

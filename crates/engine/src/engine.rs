@@ -3,7 +3,7 @@
 //! the line saying who did it, so nothing changes without being logged.
 
 use crate::actors::Actor;
-use crate::sql::{Mode, Translator, V, first_sql, json_sql, reach_sql, touched_sql};
+use crate::sql::{Joins, Mode, Translator, V, first_sql, json_sql, reach_sql, touched_sql};
 use postgres::types::ToSql;
 use postgres::{Client, Row};
 use sepia_gateway::{Exchange, Purpose};
@@ -838,6 +838,11 @@ impl<'a> Engine<'a> {
         Translator::new(&self.compiled.ontology, Mode::Guarded(call.actor.clearance.level), root, &self.next)
     }
 
+    /// As [`Self::guarded`], over the record `r`, for a question that reads a whole set of them.
+    pub fn joined(&self, call: &Call<'_>, ty: &str, joins: &Joins) -> Translator<'_> {
+        self.guarded(call, Some(Self::root(ty, "r"))).joining(joins)
+    }
+
     pub fn root(ty: &str, alias: &str) -> V {
         V::Rec { ty: ty.to_string(), id: format!("{alias}._id"), alias: Some(alias.to_string()) }
     }
@@ -845,12 +850,24 @@ impl<'a> Engine<'a> {
     /// Prepares one value of a record called `alias`. `reach` is false for a plain list of linked
     /// records, which only ever holds what the actor may read, so a hidden one just doesn't come back.
     pub fn column(&self, call: &Call<'_>, ty: &str, alias: &str, name: &str, expression: &str, reach: bool) -> Result<Column, Refusal> {
+        let root = Self::root(ty, alias);
+        self.column_by(call, ty, self.guarded(call, Some(root.clone())), root, name, expression, reach)
+    }
+
+    /// The title a group is shown by, worked out for a whole set of the record `r`, and whether its text is untrusted.
+    /// Nothing if the actor may not read it.
+    pub(crate) fn title_for_group(&self, call: &Call<'_>, ty: &str, expression: &str, joins: &Joins) -> Option<(String, bool)> {
+        let column = self.column_by(call, ty, self.joined(call, ty, joins), Self::root(ty, "r"), "title", expression, false).ok()?;
+        Some((column.value?, column.untrusted))
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn column_by(&self, call: &Call<'_>, ty: &str, translator: Translator<'_>, root: V, name: &str, expression: &str, reach: bool) -> Result<Column, Refusal> {
         let checked = self.check(ty, expression)?;
         if !self.covers(call.actor, ty, &checked.reads) {
             return Ok(Column { name: name.to_string(), value: None, reach: None, touched: None, untrusted: false, list: false, names_records: false });
         }
-        let root = Self::root(ty, alias);
-        let value = self.guarded(call, Some(root.clone())).translate(expression).map_err(cant_translate)?;
+        let value = translator.translate(expression).map_err(cant_translate)?;
         let list = matches!(value, V::List(_));
         let json = match &value {
             // One more than can come back shows whether any were left out.

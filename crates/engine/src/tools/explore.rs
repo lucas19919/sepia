@@ -107,12 +107,19 @@ impl<'a> Engine<'a> {
         };
         let mut wheres = vec![format!("r._level <= {}", call.actor.clearance.level)];
         wheres.extend(self.set_wheres(call, ty, args)?);
-        if let Some(filter) = optional_string(args, "filter") {
-            wheres.push(self.filter_sql(call, ty, filter)?);
-        }
+        // The set as each question reads it: whole, so the links it follows are joined.
+        let filter = optional_string(args, "filter");
+        let set = |e: &Self, call: &Call<'_>, joins: &Joins| -> Result<String, Refusal> {
+            let mut wheres = wheres.clone();
+            if let Some(filter) = filter {
+                wheres.push(e.joined_filter(call, ty, filter, joins)?);
+            }
+            Ok(wheres.join(" AND "))
+        };
         let target = table(ty);
-        let wheres = wheres.join(" AND ");
-        let total: i64 = self.rows(&format!("SELECT count(*) FROM {target} r WHERE {wheres}"), &[])?[0].get(0);
+        let joins = Joins::default();
+        let picked = set(self, call, &joins)?;
+        let total: i64 = self.rows(&format!("SELECT count(*) FROM {target} r{} WHERE {picked}", joins.sql()), &[])?[0].get(0);
         let mut spreads = Vec::new();
         for path in by {
             let checked = match self.check(ty, &path) {
@@ -131,7 +138,9 @@ impl<'a> Engine<'a> {
                 continue;
             };
             let root = Self::root(ty, "r");
-            let value = self.guarded(call, Some(root.clone())).translate(&path).map_err(cant_translate)?;
+            let joins = Joins::default();
+            let wheres = set(self, call, &joins)?;
+            let value = self.joined(call, ty, &joins).translate(&path).map_err(cant_translate)?;
             let level = call.actor.clearance.level;
             let hidden = reach_sql(&self.compiled.ontology, level, &call.hidden, root, &path, &self.next).map_err(cant_translate)?.unwrap_or_else(|| "FALSE".into());
             let spread = match shape {
@@ -140,11 +149,12 @@ impl<'a> Engine<'a> {
                         Ty::Rec(linked) => self.object_type(linked).map(|g| format!("{path}.{}", g.title)),
                         _ => None,
                     };
-                    let title = title.as_deref().map(|text| self.column(call, ty, "r", "title", text, false)).transpose()?.and_then(|c| c.value.map(|sql| (sql, c.untrusted)));
+                    let title = title.and_then(|text| self.title_for_group(call, ty, &text, &joins));
                     let untrusted_key = self.is_untrusted(&checked);
-                    self.spread_values(call, &target, &wheres, &path, &value, &hidden, title, untrusted_key, top)?
+                    let from = format!("{target} r{}", joins.sql());
+                    self.spread_values(call, &from, &wheres, &path, &value, &hidden, title, untrusted_key, top)?
                 }
-                Shape::Ranges { date, whole } => self.spread_ranges(&target, &wheres, &path, &value, &hidden, date, whole)?,
+                Shape::Ranges { date, whole } => self.spread_ranges(&format!("{target} r{}", joins.sql()), &wheres, &path, &value, &hidden, date, whole)?,
             };
             spreads.push(spread);
         }
@@ -185,7 +195,7 @@ impl<'a> Engine<'a> {
     fn spread_values(
         &mut self,
         call: &mut Call<'_>,
-        target: &str,
+        from: &str,
         wheres: &str,
         path: &str,
         value: &V,
@@ -203,7 +213,7 @@ impl<'a> Engine<'a> {
             &format!(
                 "WITH s AS MATERIALIZED (SELECT CASE WHEN {hidden} THEN '{{\"withheld\": true}}'::jsonb ELSE {key} END AS k,
                                                 CASE WHEN {hidden} THEN NULL ELSE {title_sql} END AS t
-                                         FROM {target} r WHERE {wheres}),
+                                         FROM {from} WHERE {wheres}),
                       g AS (SELECT k, MIN(t::text)::jsonb AS t, count(*) AS n FROM s GROUP BY k)
                  SELECT k, t, n, (SELECT count(*) FROM g), (SELECT count(*) FROM s) FROM g ORDER BY n DESC, k::text LIMIT {top}"
             ),
@@ -238,11 +248,11 @@ impl<'a> Engine<'a> {
     /// Ranges with round edges, each holding the records from its `from` up to, but not including, its `to`. A whole
     /// number with only a few values is shown value by value instead, each as a range of one.
     #[allow(clippy::too_many_arguments)]
-    fn spread_ranges(&mut self, target: &str, wheres: &str, path: &str, value: &V, hidden: &str, date: bool, whole: bool) -> Result<Value, Refusal> {
+    fn spread_ranges(&mut self, from: &str, wheres: &str, path: &str, value: &V, hidden: &str, date: bool, whole: bool) -> Result<Value, Refusal> {
         let column = single_column(value).map_err(cant_translate)?;
         // Dates are counted as days since 1970, so the same arithmetic serves both.
         let number = if date { format!("(({column})::date - DATE '1970-01-01')::float8") } else { format!("({column})::float8") };
-        let base = format!("SELECT CASE WHEN {hidden} THEN NULL ELSE {number} END AS v, ({hidden}) AS h FROM {target} r WHERE {wheres}");
+        let base = format!("SELECT CASE WHEN {hidden} THEN NULL ELSE {number} END AS v, ({hidden}) AS h FROM {from} WHERE {wheres}");
         let stats = self.rows(
             &format!("WITH s AS MATERIALIZED ({base}) SELECT min(v), max(v), count(DISTINCT v), count(*) FILTER (WHERE v IS NULL AND NOT h), count(*) FILTER (WHERE h) FROM s"),
             &[],

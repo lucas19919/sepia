@@ -183,12 +183,12 @@ pub trait Provisioner: Sync {
 }
 
 /// Every kind of managed service Sepia has. A new kind is a line here and its module.
-pub fn provisioners() -> Vec<&'static dyn Provisioner> {
+fn provisioners() -> Vec<&'static dyn Provisioner> {
     vec![&garage::GARAGE, &stalwart::STALWART]
 }
 
 /// A kind of managed service, by its kind.
-pub fn provisioner(kind: &str) -> Option<&'static dyn Provisioner> {
+fn provisioner(kind: &str) -> Option<&'static dyn Provisioner> {
     provisioners().into_iter().find(|p| p.kind() == kind)
 }
 
@@ -364,13 +364,6 @@ pub fn admin(engine: &mut Engine<'_>, kind: &str) -> Result<(&'static dyn Provis
     let first = provisioner.secrets().first().copied().unwrap_or("admin_token");
     let key = secrets.get(first).and_then(Value::as_str).map(Secret::new).ok_or_else(|| Problem::new("no_admin_key", "The service has no admin key.", "Restart Sepia so it makes one."))?;
     Ok((provisioner, Admin { kind: provisioner.kind(), address: address_of(provisioner).trim_end_matches('/').to_string(), key, secrets }))
-}
-
-/// The admin API of the first managed service that meets a capability, for an engine step that needs it, such as
-/// Backups using storage on this server. `None` if no kind meets it.
-pub fn admin_for(engine: &mut Engine<'_>, capability: &str) -> Option<Result<(&'static dyn Provisioner, Admin), Problem>> {
-    let kind = meeting(capability).first()?.kind();
-    Some(admin(engine, kind))
 }
 
 fn resource_from(row: &postgres::Row) -> Resource {

@@ -180,6 +180,39 @@ fn the_chain_holds_on_a_clean_log_on_two_models() {
     }
 }
 
+/// The store hashes an entry as it's written, and the check hashes it again from what was kept, so both must see the same
+/// bytes, whatever the entry says. Nothing in it is ever read as SQL.
+#[test]
+fn an_entry_is_kept_and_hashed_as_it_was_said_whatever_it_says() {
+    let f = Fixture::new(LEDGER);
+    let mut client = f.client();
+    let awkward = ["", " ", "'; DROP TABLE sepia.audit; --", "\\x00 \\' \"quoted\" $1 {0}", "two\nlines\tand a tab", "Grüße 🦑", "null", "{a,b}", "4:abcd\n"];
+    let lists: Vec<String> = awkward.iter().map(|s| s.to_string()).collect();
+    for said in awkward {
+        let args = json!({ said: [said, null, true, 1.5, -0.25, 12345678901234567u64, { "z": said, "a": [] }] });
+        for (via, through, disclosed) in [(None, None, None), (Some(said), Some(said), Some(json!({ "rows": 3, "said": said }))), (None, Some(said), Some(Value::Null))] {
+            let entry = audit::Entry { actor_id: said, level: 2, compartments: &lists, model_version: said, tool: said, args: &args, outcome: said, records: &lists, withheld: &lists, millis: 7, via, through, disclosed: disclosed.as_ref() };
+            let id = audit::write(&mut client, &entry).unwrap();
+            let row = client
+                .query_one("SELECT actor_id, compartments, tool, args, records, withheld, via, through, disclosed, (extract(epoch FROM at) * 1000000)::bigint, prev_hash, entry_hash FROM sepia.audit WHERE id = $1", &[&id])
+                .unwrap();
+            assert_eq!((row.get::<_, &str>(0), row.get::<_, &str>(2)), (said, said));
+            assert_eq!((row.get::<_, Vec<String>>(1), row.get::<_, Vec<String>>(4), row.get::<_, Vec<String>>(5)), (lists.clone(), lists.clone(), lists.clone()));
+            assert_eq!((row.get::<_, Value>(3), row.get::<_, Option<Value>>(8)), (args.clone(), disclosed.clone()));
+            assert_eq!((row.get::<_, Option<&str>>(6), row.get::<_, Option<&str>>(7)), (via, through));
+            assert_eq!(row.get::<_, String>(11), audit::entry_hash(id, row.get(9), &entry, &row.get::<_, String>(10)), "{said:?}");
+        }
+    }
+    assert!(f.verify().holds(), "{:?}", f.verify().breaks);
+    // One the store can't keep isn't written, and the connection still works for the next.
+    let args = json!({ "nul": "\u{0}" });
+    assert!(audit::write(&mut client, &audit::Entry { actor_id: "dana", tool: "test.write", args: &args, outcome: "ok", ..Default::default() }).is_err());
+    // A head that was deleted is put back from the last entry, so the chain goes on.
+    client.batch_execute("DELETE FROM sepia.audit_chain").unwrap();
+    audit::write(&mut client, &audit::Entry { actor_id: "dana", tool: "test.write", outcome: "ok", ..Default::default() }).unwrap();
+    assert!(f.verify().holds(), "{:?}", f.verify().breaks);
+}
+
 #[test]
 fn verify_names_the_entry_that_was_changed() {
     let f = Fixture::new(LEDGER);

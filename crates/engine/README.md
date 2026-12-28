@@ -173,7 +173,7 @@ a person's own:
 
 ## Sepia's own things
 
-Decisions, signals, agents, documents, sources, syncs, boards, investigations and changes to the model are types built into Sepia
+Decisions, signals, agents, documents, sources, syncs, boards and changes to the model are types built into Sepia
 (`src/tools/own.rs`), in every model's catalog the same way, marked `builtin`. Nobody reviews or changes their
 definitions, and a model can't use their names: the engine won't start on one that does, and says to rename it. They're read with the same tools as a model's types: `read` gives the same seven
 parts, `query` lists them with `filter`, `fields`, `sort`, `ids`, `text` and `via`, `spread` counts their values,
@@ -191,7 +191,6 @@ see (`src/tools/own_cel.rs`). The records behind a set of decisions or signals a
 | `Sync` | load of the store | `sources` | `type_count`; over a set, `quarantined_total` | Whoever may manage |
 | `Document` | document: its kind, format, source, pages, level and when it was added | `about`, the records it's filed on; `mentions`, the records it names; each can lead to several types | over a set, `without_text` | Whoever may read the document and everything it's filed on. See [Documents as records](#documents-as-records) |
 | `Board` | board | | | Its owner, and people it's shared with, under the title they may read |
-| `Investigation` | case: its question, owner, and how many records, pins and notes the reader may read, with who opened it and each pin and note on its timeline | `records` | | Its owner, and people it's shared with, each counting only what they may read of it. See [Investigations](#investigations) |
 | `ModelChange` | onboarding, fix or growth | | `days_open` | Whoever may manage |
 
 A type the reader may not read is `unknown_type`, the same as one that doesn't exist, and a record they may not see is
@@ -254,36 +253,9 @@ on or names (`src/facts.rs`, `crates/worker/src/facts.rs`, migration 73), and co
 - **What the model has no place for:** once half of a kind's documents say something, and at least three do, it's in Build's
   [gaps](#gaps).
 
-## Investigations
+## Exports, shares and pages for people outside
 
-A case on the canvas (`src/tools/cases.rs`, migration 13). Every call is a person's own: a
-model working for them reads none of it and keeps none of it.
-
-A case's question is words a person wrote, so it keeps its writer's clearance (migration 27), and a reader cleared for
-less gets it withheld, in the case, `investigations`, the case report, the `Investigation` type and `find`, which then
-finds the case only by its number. A question kept just as `canvas` seeded it from a record's, signal's or decision's
-title is read as that title is instead: it shows to a reader only if they'd be given the same question from it now.
-Handing a case on doesn't hand its question the new owner's clearance.
-
-| Tool | What it does |
-|---|---|
-| `canvas(records?, from?, expand?)` | The records on a canvas at the reader's clearance: each with its title and open signals, its links as counts of what isn't drawn yet, and the links between them. `from` starts one from a record (`object`), a `signal`, a `decision`, a search (`text`) or a `set`, and a record, signal or decision starts with its few-record links drawn. `expand` opens one record's link, up to 25 records, or says how many there are when it's more |
-| `investigations()` | The person's cases and those shared with them, each counting only what they may read |
-| `investigation(investigation)` | One case: its canvas with where each record sits, what's pinned, its notes, what it was opened from, and who it's shared with if it's theirs |
-| `start_case(question, from?, canvas)` | Keeps a new case. What it was opened from is kept as what picks it out, never as what it said |
-| `save_case(investigation, question?, canvas?)` | Saves a case's question or canvas, as its owner. A record the owner can't read any more stays on it |
-| `paths(from, to, steps?)` | Every record within `steps` of `from` (4 unless asked, 10 at most) that matches `to`, nearest first, each with its chain of records and links (`src/tools/paths.rs`). `to` is a `type`, a `condition` (the name of a yes-or-no value, on every type that has it, or any condition with `type`), or a `signal` (a rule's name, or `true` for any). A step is a link, and a record that only joins two others (its type has just two links, both to one record and required, and nothing links to it), such as a stake between two companies, is passed through as part of one step. A chain doesn't pass through another record of `from`'s type, and a dead end (a record whose type's one link is its own and to one record, and that nothing links to, such as a vessel's positions) isn't visited unless it could be what's asked for. It walks only records and links the reader may read, so its reply is the same as if what's above them weren't there. It visits at most 5,000 records and says where it `stopped`, and returns at most 25 chains and 120 records, counting the rest in `more` |
-| `path_targets()` | What `paths` can look for in the reader's model: its yes-or-no values with the types that have them, most shared first, its signals and its types, and a `default`: a value two or more types keep among their key properties, or else any open signal |
-| `views(records, from?, to?)` | The canvas's records as a table, a timeline and a map (`src/tools/linked_views.rs`): each with its title, key values, time (its type's `when`, as `at` or `from` and `to`), places (its `place` properties, as latitude and longitude) and the records it links to by its `one` links; what happened `nearby`, records of a type with a time linked from one on the canvas and within the window, up to 40 a link; and `tracks`, a record's linked records with a moment and a place, in time order, thinned evenly past 400 points. The window is `from` and `to`, or the canvas's own times with a little either side, or the month up to the latest thing nearby. A record, time or place the reader can't read isn't returned or counted, a link they can't read isn't followed, and a track holds only points they may read |
-| `case_pin(investigation, kind, ...)` | Pins a `record`, a `group` with a `title`, a `chain` (`objects` and the `links` `path` or `paths` gave, each checked to be there, up to 21 records), a `set` as `query` would be asked for it, or an `answer`: one of the person's own copilot answers by `session` and `turn`, read from the conversation as it was kept |
-| `case_note(investigation, text, about? or on?)` | A note on records, on a pin's records, or on the case |
-| `case_unpin(investigation, item)` | Takes a pin or note off. It stays on the case's timeline |
-| `share(investigation, person or team)` | Shares it, the way a list is shared |
-| `export(investigation)` | The case report: the case as the exporter reads it, each pin a finding with its notes, the chains, the timeline of the case and its records' signals, and every read numbered, saying whose view it is, and how it ended as its `status` |
-| `case_endings(investigation, from?, to?)` | What its owner may end it with (`src/tools/case_ends.rs`): the records on it they may read, each with the actions they may run on it, and the sets pinned to it. With `from`, and `to`, what a pattern from them could watch: each record's numbers, yes-or-no values and values from a list, with what they are now, the links between the two, and whether both have a time |
-| `end_case(investigation, how, ...)` | Ends it one more way, as its owner. `signal`: a flag raised by hand, with `severity` and the owner's `message`, on `records` on the case and the records of a pinned `set` as they read it now, up to 50. `action`: `action` proposed on `object`, a record on the case, with `params` and `reason`, through `start_run`, so it waits in Decisions for its approvals; the same `key` gives the same run. `hand_on`: `person` becomes its owner, and whoever handed it on keeps it as a share, with an optional `note`. `rule`: the `watch` a pattern from the case drafted, which `POST /api/manager/watch` sends itself once the change is started. Each is kept in `cases.ended` with who and when |
-
-A board and a dossier export the same way (`src/tools/exports.rs`):
+A board and a dossier export one way (`src/tools/exports.rs`):
 
 | Call | What it does |
 |---|---|
@@ -313,20 +285,6 @@ kind `public` call only `public_page`, `public_document`, `public_send_code`, `p
 action, whatever its arguments say. A code is put on the audit log as "(a code, not kept here)". Every refusal a person
 outside may see is said plainly, any other is a 409 that names nothing, and every link that opens nothing is the same
 404.
-
-What's kept with a case is read at the level of what it's about, as a comment is. A pinned
-record, a note, a set or the copilot's answer about a record the reader can't read leaves no trace, not even as a
-count. A group shows the records the reader may read, and a chain the steps up to the first one they can't, which comes
-back as `withheld_after`. Their words show only to someone who may read all of what they're about. A note about no
-record is read at its writer's clearance when it was written, and an answer at what its reads needed: each type its
-conversation read, and every member of those its conversation could read. Guard tests are in `tests/investigate.rs`.
-
-How a case ended is kept as what each way names, never what those records said, except the owner's own words, and is
-read again at each reader's clearance. A signal shows the records the reader may read, and its message only if
-they may read all of them and are cleared as the owner was. An action shows only if they may see its run, through
-`proposal`, and a rule only if they're cleared for what it names. A handed-on note is read at its writer's clearance.
-Anything else is `withheld`, and nothing hidden is counted. A record named for any way has to be one the owner may read
-and on the case, and one they can't read is refused as if it weren't there. Guard tests are in `tests/case_ends.rs`.
 
 ## The decisions queue
 
@@ -584,12 +542,6 @@ person's, and drafts a rule from what they watch, with no model, so it works whe
   hold, now or later.
 - `about: "number"`, with `measure` (Type.function), `above` or `below`, and any `filter`, `by`, one `group` of it, or
   `within_days` with `dated_by` for a rolling window: a threshold (`kind: threshold`).
-- `about: "pattern"`, from the person's own case, with `investigation`, `from`, a record on it, and `values`,
-  each `{ value, above | below | is }`, and optionally `to`, a record on it linked to `from` within three steps, with
-  `then`, conditions on it, and `within_days`, how soon after `from` starts it starts, from both types' `when`: a flag on
-  `from`'s type that follows the shortest chain between them (`exists` over a link to many), named `case_N_pattern`. It
-  names no record, so it watches every record like the one the case found. Sent with `investigation`, `POST
-  /api/manager/watch` ends the case with it once its change is started.
 
 What it names is read as the person, through the guard: a record they may read, a value and a condition on what they
 may read, and a group of the breakdown that holds a record they may read. A condition can't name a record by hand. The
@@ -730,7 +682,7 @@ whether it reads a source's tables, the capabilities it meets, its verbs from `V
 system's id, name, logo or glyph, kind, size, connector, preset, source, app and login fields). `READERS`, `PRESETS`, the
 app sources in `sources` and the worker's readers all come from it. The `connectors` tool gives the whole registry to
 any person, since nothing in it is secret, and `sources` gives the board as `systems`; both are on the audit log. Its
-tests check every system and manifest is whole, that each logo is in `app/public/logos`, and that every login label has
+tests check every system and manifest is whole, that each logo is in `app/src/logos`, and that every login label has
 German in `app/src/i18n/de`; the worker's `connect` suite checks each Python connector speaks the verbs its manifest
 says.
 
@@ -1382,9 +1334,7 @@ refused before it's read. A client can still change the timeout with `SET` in it
 key it answers a client's request for TLS, ends TLS with rustls and passes the bytes on to the same session over a
 loopback socket of its own, and takes a connection without TLS only from this machine (`wire::Plain`); without them it
 won't listen beyond this machine. The password still goes as cleartext inside TLS: SCRAM sign-in isn't built. Each
-query reads its views again whole, every column, so an
-import is the fit. A query takes 0.4 s over 10,000 records and 1 s over 100,000, and 11 s over a million lines, nearly
-all of it the guarded read following each line's `order` one at a time. A record function is worked out for each row
+query reads its views again whole, every column, so  A record function is worked out for each row
 the same way, so on maritime `Shipment` takes 11 s for 975 rows and the rest under 2.2 s. Both get faster when links
 outside lambdas are joins. `examples/governed_benchmark.rs` measures it.
 
@@ -1420,8 +1370,6 @@ sh scripts/test.sh quick guard::                        # Hand-written rows, eve
 sh scripts/test.sh quick acting::                       # Hand-written rows, every way an action can go
 sh scripts/test.sh quick home::                         # What changed since the last visit, at every clearance
 sh scripts/test.sh quick own::                          # Sepia's own things, at every clearance
-sh scripts/test.sh quick investigate::                  # The canvas, cases, pins, notes and case reports, at two clearances
-sh scripts/test.sh quick paths::                        # Paths within N steps, their bound, and what's hidden staying hidden
 sh scripts/test.sh quick governed::                     # Governed views over SQL, through the guard, at two clearances
 sh scripts/test.sh quick reasoning::                    # The loop, the gateway and agents, against a fake model in the test
 py -3 tests/agent/reasoning.py                          # The loop with a real model, on the real sample

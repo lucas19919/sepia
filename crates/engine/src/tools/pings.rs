@@ -22,8 +22,8 @@ const MOST_NAMES_LOOKED_AT: usize = 500;
 
 /// The kinds of notice a person chooses for, the places one may go and how often.
 pub const KINDS: [&str; 3] = ["mention", "watch", "past_due"];
-pub const PLACES: [&str; 3] = ["channel", "email", "sepia"];
-pub const OFTEN: [&str; 2] = ["now", "digest"];
+const PLACES: [&str; 3] = ["channel", "email", "sepia"];
+const OFTEN: [&str; 2] = ["now", "digest"];
 /// The languages Sepia's own screens come in. English is the default.
 pub const LANGUAGES: [&str; 2] = ["en", "de"];
 
@@ -489,7 +489,7 @@ pub fn choice(client: &mut postgres::Client, person: &str, kind: &str, linked: b
     }
 }
 
-pub fn ask_definition() -> Value {
+fn ask_definition() -> Value {
     json!({
         "name": "ask_person",
         "description": "Asks a person something about a piece of your own open work, when you need them to tell you or decide something before you can carry on. They're asked where they are, such as a direct message, or in Sepia's inbox. Their answer goes on the work as theirs, and you're given the work again with it, so finish after asking. The question may only name what they may read: cite numbers with `facts`, as in give_answer. One question at a time on a piece of work.",

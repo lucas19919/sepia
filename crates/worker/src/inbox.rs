@@ -50,7 +50,7 @@ const SAME_DOMAIN: f64 = 0.6;
 const MOST_WITH_A_DOMAIN: usize = 3;
 
 /// The thread type a mail system's mail is filed into: a type shaped as a thread whose actions send through it.
-pub fn thread_type_for(compiled: &Compiled, system: &str) -> Option<String> {
+fn thread_type_for(compiled: &Compiled, system: &str) -> Option<String> {
     let ont = &compiled.ontology;
     ont.object_types
         .iter()

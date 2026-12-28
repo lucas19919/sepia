@@ -862,6 +862,108 @@ fn a_link_with_two_records_joins_once_and_never_to_a_hidden_one() {
     assert_eq!(e.call(&buyer, "compute", &json!({ "object": "Order/O4", "function": "supplier_name" }))["value"], WITHHELD());
 }
 
+/// A page of a list looks each record's links up, and a question that reads a whole set, such as a count, an order, a
+/// grouping or a chart, joins them. Both must say the same at every clearance, whatever the links hold.
+#[test]
+fn a_whole_set_follows_links_just_as_one_record_does() {
+    let f = Fixture::new();
+    // O1 and O4 name the hidden Bolt before the supplier they had, O2 names two that anyone cleared may read, and O6 only
+    // names Bolt. Acme is owned by Bolt, and Cog by Acme. O5 loses its supplier.
+    f.client()
+        .batch_execute(
+            r#"INSERT INTO objects."Supplier" (_id, _level, _first_sync, _last_change, name, code, on_watch) VALUES ('erp:0', 2, 1, 1, 'Axle', 'A-0', false);
+               INSERT INTO sepia.links (from_type, link, from_id, to_type, to_id) VALUES
+                 ('Order', 'supplier', 'O1', 'Supplier', 'erp:0'), ('Order', 'supplier', 'O4', 'Supplier', 'erp:2'), ('Order', 'supplier', 'O2', 'Supplier', 'erp:3'),
+                 ('Supplier', 'parent', 'erp:1', 'Supplier', 'erp:2'), ('Supplier', 'parent', 'erp:3', 'Supplier', 'erp:1');
+               DELETE FROM sepia.links WHERE from_type = 'Order' AND link = 'supplier' AND from_id = 'O5'"#,
+        )
+        .unwrap();
+    let mut e = f.engine();
+    let paths = ["supplier", "supplier.name", "supplier_name", "supplier.parent", "supplier.parent.name", "supplier.owner.code"];
+    let firm = |id: &str| match id {
+        "erp:0" => ("Axle", "A-0"),
+        "erp:1" => ("Acme", "A-1"),
+        "erp:2" => ("Bolt", "B-2"),
+        _ => ("Cog", "C-3"),
+    };
+    // The first supplier of each order that each may read, and the first owner of each supplier.
+    let buyers = (vec![("O1", "erp:1"), ("O2", "erp:1"), ("O4", "erp:3")], vec![("erp:3", "erp:1")]);
+    let controllers = (vec![("O1", "erp:0"), ("O2", "erp:1"), ("O3", "erp:2"), ("O4", "erp:2"), ("O6", "erp:2")], vec![("erp:1", "erp:2"), ("erp:3", "erp:1")]);
+    for (actor, (suppliers, owners)) in [(f.buyer(&mut e), buyers), (f.controller(&mut e), controllers)] {
+        let one_by_one = e.call(&actor, "query", &json!({ "type": "Order", "fields": paths }));
+        let ids = objects(&one_by_one);
+        assert!(ids.len() >= 4, "{one_by_one}");
+        for path in paths {
+            let value = |id: &String| field(&one_by_one, id, path);
+            let says = |id: &String| -> Option<String> {
+                let supplier = suppliers.iter().find(|(order, _)| id.ends_with(order))?.1;
+                let owner = owners.iter().find(|(owned, _)| *owned == supplier).map(|(_, owner)| *owner);
+                Some(match path {
+                    "supplier" => supplier,
+                    "supplier.name" | "supplier_name" => firm(supplier).0,
+                    "supplier.parent" => owner?,
+                    "supplier.parent.name" => firm(owner?).0,
+                    _ => firm(owner?).1,
+                }
+                .to_string())
+            };
+            // Grouped, each value holds the records that say it, and one that's hidden is withheld rather than empty.
+            let grouped = e.call(&actor, "metric", &json!({ "name": "Order.count", "group_by": path }));
+            let groups = grouped["groups"].as_array().unwrap_or_else(|| panic!("{path}: {grouped}"));
+            assert_eq!(groups.iter().map(|g| g["value"].as_i64().unwrap()).sum::<i64>(), ids.len() as i64, "{path}: {grouped}");
+            for group in groups {
+                let holds = ids.iter().filter(|id| value(id) == group["group"]).count();
+                assert_eq!(group["value"], holds, "{path} for {}: {grouped} against {one_by_one}", actor.id);
+            }
+            // In order, those with nothing to say come last, and ties go by id.
+            for descending in [false, true] {
+                let mut wanted = ids.clone();
+                wanted.sort_by(|a, b| match (says(a), says(b)) {
+                    (Some(x), Some(y)) if x != y => if descending { y.cmp(&x) } else { x.cmp(&y) },
+                    (Some(_), None) => std::cmp::Ordering::Less,
+                    (None, Some(_)) => std::cmp::Ordering::Greater,
+                    _ => a.cmp(b),
+                });
+                let sorted = json!({ "type": "Order", "sort": path, "descending": descending, "fields": [path] });
+                let all = e.call(&actor, "query", &sorted);
+                assert_eq!(objects(&all), wanted, "{path} for {}", actor.id);
+                for id in &ids {
+                    assert_eq!(field(&all, id, path), value(id), "{path} of {id} for {}", actor.id);
+                }
+                // Its pages follow on from each other, and each knows how many there are, even one past the end.
+                let mut paged = Vec::new();
+                for offset in (0..=ids.len() + 2).step_by(2) {
+                    let page = e.call(&actor, "query", &json!({ "type": "Order", "sort": path, "descending": descending, "limit": 2, "offset": offset }));
+                    assert_eq!(page["total"], ids.len(), "{path} from {offset}: {page}");
+                    paged.extend(objects(&page));
+                }
+                assert_eq!(paged, wanted, "{path} for {}", actor.id);
+            }
+            // A condition picks the same records, for a page, a count alone and a metric, and never one that's hidden.
+            let record = ["supplier", "supplier.parent"].contains(&path);
+            for wanted in ["Axle", "Bolt", "Acme", "Cog", "A-0", "B-2", "A-1", "erp:0", "erp:1", "erp:2", "erp:3"] {
+                if record != wanted.starts_with("erp:") {
+                    continue;
+                }
+                let condition = if record { format!("{path} == record('Supplier/{wanted}')") } else { format!("{path} == '{wanted}'") };
+                let hold: Vec<String> = ids.iter().filter(|id| says(id).as_deref() == Some(wanted)).cloned().collect();
+                let picked = e.call(&actor, "query", &json!({ "type": "Order", "filter": condition }));
+                assert_eq!((objects(&picked), &picked["total"]), (hold.clone(), &json!(hold.len())), "{condition} for {}: {picked}", actor.id);
+                assert_eq!(e.call(&actor, "query", &json!({ "type": "Order", "filter": condition, "limit": 0 }))["total"], hold.len(), "{condition}");
+                assert_eq!(e.call(&actor, "metric", &json!({ "name": "Order.count", "filter": condition }))["value"], hold.len(), "{condition}");
+                let split = e.call(&actor, "metric", &json!({ "name": "Order.count", "filter": condition, "group_by": path }));
+                assert_eq!(split["groups"].as_array().unwrap().iter().map(|g| g["value"].as_i64().unwrap()).sum::<i64>(), hold.len() as i64, "{condition}: {split}");
+            }
+        }
+        // A chart counts by the link the same way.
+        let spread = e.call(&actor, "spread", &json!({ "type": "Order", "by": ["supplier"] }));
+        for shown in spread["spreads"][0]["values"].as_array().unwrap_or_else(|| panic!("{spread}")) {
+            let holds = ids.iter().filter(|id| field(&one_by_one, id, "supplier") == shown["value"]).count();
+            assert_eq!(shown["count"], holds, "for {}: {spread} against {one_by_one}", actor.id);
+        }
+    }
+}
+
 /// Acme is owned by Bolt, which is owned by Cog. Bolt is hidden from the buyer.
 fn with_a_chain(f: &Fixture) {
     f.client()

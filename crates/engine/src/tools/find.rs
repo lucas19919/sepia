@@ -1,6 +1,6 @@
 //! Search from anywhere: what Ctrl+K finds, by title, key or the words in it, at the searcher's clearance. Each kind of
-//! thing it finds is a source, and the search only asks each source in turn, so a new kind, such as investigations, is
-//! one more source in `SOURCES` and nothing else here changes. A source only ever returns what the searcher may read,
+//! thing it finds is a source, and the search only asks each source in turn, so a new kind is one
+//! more source in `SOURCES` and nothing else here changes. A source only ever returns what the searcher may read,
 //! or for an action, may run, and never says how many it left out.
 
 use super::*;

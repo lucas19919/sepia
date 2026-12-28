@@ -18,7 +18,7 @@ pub fn load(dir: &Path) -> Result<Compiled, String> {
 
 /// The model an empty workspace starts with: no types, and the levels a model from nothing is drafted with, so the first
 /// one published from Build's Connect means the same by each level.
-pub const EMPTY_MODEL: &str = "# An empty workspace, with no types yet. Connect a source in Build to draft the first model.
+const EMPTY_MODEL: &str = "# An empty workspace, with no types yet. Connect a source in Build to draft the first model.
 language: \"0.1\"
 levels: [public, internal, confidential, restricted]
 object_types: {}

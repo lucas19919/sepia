@@ -13,6 +13,7 @@
 
 pub mod common;
 pub mod posts;
+pub mod shared;
 
 use crate::actors::Actor;
 use crate::engine::Engine;
@@ -323,7 +324,7 @@ pub struct Setup<'s> {
 }
 
 /// What a tool's answer means to whoever pressed the button.
-pub fn said_of(answer: &Value, done: &str) -> String {
+fn said_of(answer: &Value, done: &str) -> String {
     match answer["message"].as_str().filter(|_| answer.get("error").is_some()) {
         Some(why) => format!("That didn't happen. {why}"),
         None => done.to_string(),

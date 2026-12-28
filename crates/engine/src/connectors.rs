@@ -499,7 +499,7 @@ mod tests {
             assert!(system.glyph.is_none_or(|g| ["file", "shield", "cloud", "server", "mail", "webhook"].contains(&g)), "{}", system.id);
             assert!(system.size.is_none_or(|s| ["big", "wide"].contains(&s)), "{}", system.id);
             if let Some(logo) = system.logo {
-                let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../app/public/logos").join(format!("{logo}.svg"));
+                let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../app/src/logos").join(format!("{logo}.svg"));
                 assert!(file.is_file(), "{} has no logo at {}", system.id, file.display());
             }
             match system.connector {

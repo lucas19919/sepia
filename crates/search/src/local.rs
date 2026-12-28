@@ -37,7 +37,7 @@ impl Does {
         }
     }
 
-    pub fn of_job(job: &str) -> Option<Self> {
+    fn of_job(job: &str) -> Option<Self> {
         [Does::Search, Does::Rerank, Does::Scans].into_iter().find(|d| d.job() == job)
     }
 
@@ -199,7 +199,7 @@ pub const OFF: &str = "off";
 /// How many passages a reranker reads for one search, unless it's set. Its first ten hold nearly every right passage, and
 /// each more takes as long again.
 pub const READS: usize = 10;
-pub const MOST_READS: usize = 50;
+const MOST_READS: usize = 50;
 
 /// The models chosen on this machine.
 #[derive(Debug, Clone, Default)]

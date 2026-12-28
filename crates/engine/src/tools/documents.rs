@@ -56,7 +56,7 @@ pub fn read_definition() -> Value {
     })
 }
 
-pub fn list_definition() -> Value {
+fn list_definition() -> Value {
     json!({
         "name": "documents",
         "description": "Lists documents you are cleared to read, optionally filtered to one ontology record (`object: \"Type/id\"`), linked `types`, or `source`.",

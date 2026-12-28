@@ -29,13 +29,13 @@ use serde_norway::Value as Yaml;
 use std::collections::BTreeMap;
 
 /// What a `documents` entry may have.
-pub const DOCUMENT_KEYS: [&str; 11] = ["type", "template", "finalize", "number", "sequence", "corrections", "parts", "include", "einvoice", "file", "file_name"];
+const DOCUMENT_KEYS: [&str; 11] = ["type", "template", "finalize", "number", "sequence", "corrections", "parts", "include", "einvoice", "file", "file_name"];
 /// What an `exports` entry may have.
-pub const EXPORT_KEYS: [&str; 5] = ["name", "label", "type", "template", "file_name"];
+const EXPORT_KEYS: [&str; 5] = ["name", "label", "type", "template", "file_name"];
 /// The e-invoices Sepia embeds in a PDF: Factur-X (ZUGFeRD) at the EN 16931 profile.
 pub const EINVOICE_PROFILES: [&str; 1] = ["facturx-en16931"];
 /// The most a template may weigh, and how many a pack may bring.
-pub const LONGEST_TEMPLATE: usize = 256 * 1024;
+const LONGEST_TEMPLATE: usize = 256 * 1024;
 pub const MOST_TEMPLATES: usize = 32;
 
 fn get<'y>(y: &'y Yaml, key: &str) -> Option<&'y Yaml> {

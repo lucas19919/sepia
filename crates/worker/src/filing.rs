@@ -19,7 +19,7 @@ use std::path::PathBuf;
 use std::process::{Command, Stdio};
 
 /// How long each try waits after the one before failed, in seconds: 1, 5, 15 and 60 minutes.
-pub const BACKOFF: [i64; 4] = [60, 5 * 60, 15 * 60, 60 * 60];
+const BACKOFF: [i64; 4] = [60, 5 * 60, 15 * 60, 60 * 60];
 /// How many documents one round files at most.
 const MOST_PER_ROUND: usize = 50;
 

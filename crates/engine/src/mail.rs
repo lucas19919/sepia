@@ -531,7 +531,7 @@ fn widget_lines(kind: &str, result: &Value) -> Vec<String> {
 /// A board's weekly digest for one person, as its subject and text: the board read as `reader` through `export`, at
 /// their clearance capped at the mail system's level, with every number worked out for them. `None` when they can't
 /// open the board any more, or it can't be read.
-pub fn board_digest(engine: &mut Engine<'_>, cfg: &Config, reader: &Actor, board: i64, set_by: &str) -> Option<(String, String)> {
+fn board_digest(engine: &mut Engine<'_>, cfg: &Config, reader: &Actor, board: i64, set_by: &str) -> Option<(String, String)> {
     let read = engine.call_through(reader, "mail", "export", &json!({ "board": board }));
     if read.get("error").is_some() {
         return None;

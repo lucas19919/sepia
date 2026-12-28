@@ -372,7 +372,7 @@ fn withheld_properties(bindings: &Bindings, profile: &Value, ty: &str) -> BTreeS
 /// model is cleared for, a database's words become the kind of error it was, a value becomes its shape, and a record's
 /// key isn't named. A value from a column that looks sensitive keeps no shape either. The profile's tools give a model
 /// what it may see.
-pub fn task_for_a_model(job: &Onboarding) -> Option<String> {
+fn task_for_a_model(job: &Onboarding) -> Option<String> {
     if !job.starts_from_live() {
         return None;
     }

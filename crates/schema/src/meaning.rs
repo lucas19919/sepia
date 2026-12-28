@@ -16,7 +16,7 @@ use serde_json::{Value, json};
 pub const MODEL: &str = "";
 
 /// Whether the model has an action saying anything this reads.
-pub fn says_any(ont: &Ontology) -> bool {
+fn says_any(ont: &Ontology) -> bool {
     ont.object_types.values().flat_map(|t| t.actions.values()).any(|a| a.delay_seconds.is_some() || a.freeze.is_some() || a.public.is_some())
 }
 

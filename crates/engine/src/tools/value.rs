@@ -187,7 +187,8 @@ impl<'a> Engine<'a> {
         match (&dated_by, first_read) {
             (Some(dated), Some(start)) => {
                 let today = self.today()?;
-                let date = self.guarded(call, Some(Self::root(ty, "r"))).translate(dated).map_err(cant_translate)?;
+                let joins = Joins::default();
+                let date = self.joined(call, ty, &joins).translate(dated).map_err(cant_translate)?;
                 let date = format!("(({})::date)", single_column(&date).map_err(cant_translate)?);
                 let spans = [("before", start - BASELINE_DAYS, start), ("since", start, today + 1)];
                 let tag = format!(
@@ -197,7 +198,7 @@ impl<'a> Engine<'a> {
                     s0 = day_text(spans[1].1),
                     s1 = day_text(spans[1].2),
                 );
-                let cells = self.measure_groups(call, ty, &f, &format!("{readable} AND {tag} IS NOT NULL"), &tag, "NULL::jsonb", 3)?;
+                let cells = self.measure_groups(call, ty, &f, &joins.sql(), &format!("{readable} AND {tag} IS NOT NULL"), &tag, "NULL::jsonb", 3)?;
                 let mut baseline = json!({ "sepia_since": day_text(start) });
                 for (key, from, to) in spans {
                     let cell = cells.iter().find(|(k, _, _)| k == key).map(|(_, _, c)| c).unwrap_or(&empty);
@@ -221,7 +222,7 @@ impl<'a> Engine<'a> {
             let chosen = self.chosen_sql(call, ty, &held.agent)?;
             let wheres = format!("{readable} AND EXISTS ({chosen})");
             let key_sql = format!("(SELECT to_jsonb(c.held_out) FROM ({chosen}) c ORDER BY c.id LIMIT 1)");
-            let cells = self.measure_groups(call, ty, &f, &wheres, &key_sql, "NULL::jsonb", 3)?;
+            let cells = self.measure_groups(call, ty, &f, "", &wheres, &key_sql, "NULL::jsonb", 3)?;
             let records = self.group_records(&wheres, &key_sql, ty, &chosen)?;
             let mut entry = json!({ "agent": held.agent, "share": held.share });
             if held.share.is_none() {

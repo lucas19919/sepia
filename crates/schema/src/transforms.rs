@@ -128,7 +128,7 @@ impl Transforms {
 /// The floor of each step: the highest level of the sources it reads, through the steps before it, and which source
 /// that is. A step that says `release` is kept at that level instead, if it's lower. Steps reading no source with a
 /// floor have none.
-pub fn floors(ont: &sepia_ontology::model::Ontology, bindings: &sepia_ontology::model::Bindings, transforms: &Transforms) -> BTreeMap<String, (usize, String)> {
+fn floors(ont: &sepia_ontology::model::Ontology, bindings: &sepia_ontology::model::Bindings, transforms: &Transforms) -> BTreeMap<String, (usize, String)> {
     let level = |name: &str| ont.levels.iter().position(|l| l == name);
     let mut out: BTreeMap<String, (usize, String)> = BTreeMap::new();
     for step in &transforms.steps {
@@ -231,7 +231,7 @@ pub fn read(dir: &Path, sources: &[String]) -> Result<Option<Transforms>, Vec<Pr
 }
 
 /// A name a step can have: letters, digits and `_`, starting with a letter or `_`, so it needs no quoting.
-pub fn is_a_step_name(name: &str) -> bool {
+fn is_a_step_name(name: &str) -> bool {
     let mut chars = name.chars();
     chars.next().is_some_and(|c| c.is_ascii_alphabetic() || c == '_') && chars.all(|c| c.is_ascii_alphanumeric() || c == '_') && name.len() <= 63
 }

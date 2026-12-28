@@ -28,7 +28,7 @@ pub struct Known {
 }
 
 /// The session an actor is acting through, if it's one.
-pub fn session_of(actor: &Actor) -> Option<i64> {
+fn session_of(actor: &Actor) -> Option<i64> {
     actor.via.as_deref()?.strip_prefix("session:")?.parse().ok()
 }
 

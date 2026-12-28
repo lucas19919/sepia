@@ -101,7 +101,7 @@ pub fn add_in<C: postgres::GenericClient>(
 }
 
 /// The shortest secret a service account may be given.
-pub const SHORTEST_SECRET: usize = 32;
+const SHORTEST_SECRET: usize = 32;
 
 /// Registers a service account whose secret was set where Sepia runs, as an environment variable, so it's never shown,
 /// printed or written anywhere. Only its hash is kept, the same as a token's.

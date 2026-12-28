@@ -28,13 +28,13 @@ const ENTRY_KEYS: [&str; 23] = [
 /// that logs a call.
 const QUEUE_KEYS: [&str; 3] = ["label", "call", "log"];
 /// The kinds of widget an overview may have: a dashboard's, but for a graph, which is about one record.
-pub const WIDGET_KINDS: [&str; 8] = ["number", "bars", "line", "table", "records", "flags", "decisions", "heading"];
+const WIDGET_KINDS: [&str; 8] = ["number", "bars", "line", "table", "records", "flags", "decisions", "heading"];
 /// The kinds of widget that read one of the model's measures.
 pub const MEASURED: [&str; 4] = ["number", "bars", "line", "table"];
 /// What a widget may say.
 const WIDGET_KEYS: [&str; 14] = ["kind", "label", "width", "measure", "compare", "filter", "by", "dated_by", "type", "columns", "sort", "descending", "limit", "rule"];
 /// How wide a widget can be, in twelfths of the tab, as a board's widgets are.
-pub const WIDGET_WIDTHS: [i64; 4] = [3, 4, 6, 12];
+const WIDGET_WIDTHS: [i64; 4] = [3, 4, 6, 12];
 /// The periods an overview can be read over.
 pub const PERIODS: [&str; 3] = ["6m", "12m", "24m"];
 /// How many records or flags a widget may list.
@@ -85,11 +85,6 @@ impl Pack {
         (needs, optional)
     }
 
-    /// The capabilities it declares itself, beside the standard ones, by name.
-    pub fn declared_capabilities(&self) -> Vec<String> {
-        get(&Yaml::Mapping(self.top.clone()), "capabilities").and_then(Yaml::as_mapping).into_iter().flatten().filter_map(|(k, _)| k.as_str()).map(str::to_string).collect()
-    }
-
     /// Each operation of each system its profiles describe, as `system.operation`.
     pub fn operations(&self) -> Vec<String> {
         operations_in(&self.connectors)
@@ -97,7 +92,7 @@ impl Pack {
 }
 
 /// Each operation of each profile, as `system.operation`.
-pub fn operations_in(profiles: &[(String, String)]) -> Vec<String> {
+fn operations_in(profiles: &[(String, String)]) -> Vec<String> {
     let mut out = Vec::new();
     for (system, text) in profiles {
         let profile: Yaml = serde_norway::from_str(text).unwrap_or(Yaml::Null);
@@ -111,7 +106,7 @@ pub fn operations_in(profiles: &[(String, String)]) -> Vec<String> {
 }
 
 /// An operation's own text in a profile, so a change to it can be told from one left as it was.
-pub fn operation_text(profiles: &[(String, String)], operation: &str) -> Option<String> {
+fn operation_text(profiles: &[(String, String)], operation: &str) -> Option<String> {
     let (system, op) = operation.split_once('.')?;
     let (_, text) = profiles.iter().find(|(s, _)| s == system)?;
     let profile: Yaml = serde_norway::from_str(text).ok()?;
@@ -140,7 +135,7 @@ pub fn still_reviewed(reviewed: &serde_json::Value, before: &[(String, String)],
 
 /// The most files a pack may hold, and the most it may weigh in all.
 pub const MOST_FILES: usize = 64;
-pub const LARGEST_PACK: usize = 4 * 1024 * 1024;
+const LARGEST_PACK: usize = 4 * 1024 * 1024;
 
 /// Reads a pack from its folder: `ontology.yaml`, holding its types (and `language`, and in `0.2` the capabilities it
 /// needs), and `app.yaml`, with `bindings.yaml`, `transforms.yaml`, the profiles in `connectors/` and the templates in
@@ -312,7 +307,7 @@ fn profile_says(y: &Yaml, at: &str, found: &mut Vec<String>) {
 
 /// What's wrong with a system's profile that a pack a workspace or an AI wrote brings, each with its fix: it may say
 /// what the system offers, never where it is or how to sign in to it.
-pub fn profile_problems(system: &str, text: &str) -> Vec<String> {
+fn profile_problems(system: &str, text: &str) -> Vec<String> {
     let profile: Yaml = match serde_norway::from_str(text) {
         Ok(profile) => profile,
         Err(e) => return vec![format!("The app's profile for `{system}` isn't YAML: {e}. Fix it where the message says.")],
@@ -327,7 +322,7 @@ pub fn profile_problems(system: &str, text: &str) -> Vec<String> {
 
 /// What's wrong with a template a pack brings, beside its name and size: it may only fill in the record it's given, in
 /// the worker's sandbox, so it can't load another file or reach into how a value is made.
-pub fn template_problems(name: &str, text: &str) -> Vec<String> {
+fn template_problems(name: &str, text: &str) -> Vec<String> {
     let mut problems = Vec::new();
     let mut rest = text;
     while let Some(open) = rest.find(['{']) {
@@ -640,31 +635,4 @@ fn overview_shape(entry: &Yaml, called: &str) -> Vec<String> {
         }
     }
     problems
-}
-
-/// What an app.yaml may say, written from the lists [`check_shape`] and [`check_views`] check it with, so a model asked
-/// to write one is told exactly what this version accepts, and a new kind of view is told as soon as it's checked.
-pub fn app_grammar() -> String {
-    format!(
-        "app.yaml says how the app shows its types, as tabs. It's a map with these keys and no others: {app_keys}.
-- `name`: the name people see. `icon`: one plain lower-case word, such as `calendar`. `summary`: one sentence.
-- `needs`: the ids of installed apps whose types the app's types link to, such as `[crm]`. Leave it out when they link only to the model's own types.
-- `needs_source` or `optional_source`: a kind of connected source the app reads, one of the capabilities {sources}. Leave them out unless asked.
-- `entries`: at least one. Each entry is a tab, a map with these keys and no others: {entry_keys}.
-  - `name`: plain, lower-case and unique, such as `renewals`. `label`: the tab's title.
-  - `view`: one of {views}. `table` lists one type's records. `board` shows them in columns by an enum property, and needs `group_by` (that enum's name) and may give `move_action` (an action of the type that sets it), `sum` (one of the type's measures over a set, worked out for each column), `owner` (a property naming who has the record, shown as their initials), `since` (the date a record reached its column, shown as days on its card), `late` (a yes-or-no that turns those days red) and `open` (a yes-or-no: records that aren't open show for the last 30 days by `since` until the reader takes that filter off). `calendar` places them on days by `date` (one of the type's dates), as a month and a week, and may mark `late` and `open` by yes-or-no properties or functions, and say `hours: true` to draw a timestamp's week by the hour. `thread` and `files` are for a mailbox's threads and a type's documents: don't use them unless asked.
-  - `type`: the type it lists, one the app adds or the model has.
-  - `columns` and `filters`: names of the type's properties, functions or links, or paths through links such as `client.name`.
-  - `sort`: `{{ by: PROPERTY, order: asc }}` or `desc`.
-  - `actions`: names of the type's own actions, as the tab offers them.
-  - `quick_edit` (a table or board): properties changed in place, each by an action of the type that takes a parameter of that name and sets it.
-  - `queue_mode` (a table or board): `true`, or a map of `label` (the button that starts it), `call` (a property holding a number to call) and `log` (an action on one record whose enum parameter's values are the outcomes), to step through the records one by one.
-- `agents`: suggested agents, each a map with only {agent_keys}. `id` is plain, `task` is a sentence, `level` is one of the model's levels, and `handles` lists flags as `Type.rule`, each a rule of kind `flag`. Leave it out unless asked.
-- `undo_windows`: actions that wait a while before they go ahead, so they need no click but can be stopped, each a map of `type`, `action` and `delay_seconds` (10 to 86400). Leave it out unless asked.",
-        app_keys = APP_KEYS.join(", "),
-        sources = sepia_ontology::load::standard().1.keys().cloned().collect::<Vec<_>>().join(", "),
-        entry_keys = ENTRY_KEYS.join(", "),
-        views = VIEWS.join(", "),
-        agent_keys = AGENT_KEYS.join(", "),
-    )
 }

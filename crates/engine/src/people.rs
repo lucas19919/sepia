@@ -38,7 +38,7 @@ pub fn keep_in<C: GenericClient>(client: &mut C, id: &str, name: Option<&str>) -
 }
 
 /// The names of these accounts, for those that are people with one: their own, else their directory's.
-pub fn names_of<C: GenericClient>(client: &mut C, ids: &[String]) -> Result<Map<String, Value>, postgres::Error> {
+fn names_of<C: GenericClient>(client: &mut C, ids: &[String]) -> Result<Map<String, Value>, postgres::Error> {
     let rows = client.query(
         "SELECT a.id, COALESCE(NULLIF(a.display_name, ''), NULLIF(btrim(d.display_name), ''))
            FROM sepia.actors a LEFT JOIN sepia.directory_people d ON d.actor_id = a.id
