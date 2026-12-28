@@ -17,6 +17,10 @@ use std::error::Error;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+/// How many requests are answered at once. A screen asks for up to ten things as it opens, and each waits mostly on the
+/// store, so with fewer than this they'd queue behind each other.
+const ANSWERING: usize = 8;
+
 const USAGE: &str = "usage:
   sepia-engine serve MODEL_DIR [--store DSN] [--worker PATH] [--python CMD]
   sepia-engine http MODEL_DIR [--host HOST] [--port PORT] [--app DIR] [--secure-cookies] [--forwarded-for] [--agents] [--worker PATH] [--python COMMAND] [--sql-host HOST] [--sql-port PORT] [--no-sql] [--store DSN]
@@ -450,7 +454,7 @@ fn serve_http(args: &[String]) -> Result<(), Box<dyn Error>> {
         // A SIGTERM, as `docker stop` sends, lets the requests being answered finish, then ends everything here,
         // rather than waiting for the loops above, which only ever sleep or start their next round.
         production::stop_on_sigterm();
-        http::serve_until(&server, &live, &store, 4, &app, &production::STOPPING);
+        http::serve_until(&server, &live, &store, ANSWERING, &app, &production::STOPPING);
         eprintln!("sepia: told to stop, so the requests it was answering are finished and it has stopped");
         std::process::exit(0);
     });

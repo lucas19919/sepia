@@ -340,6 +340,12 @@ fn signals_and_others_decisions_since_the_last_visit_are_listed() {
     let quiet = changed(&mut e, &p.dana, json!({}));
     assert_eq!(quiet["signals"]["total"], 0, "{quiet}");
     assert_eq!(quiet["decided"]["total"], 0, "{quiet}");
+    // So it has what changed in the week before, which it leaves out while there's something new.
+    let before = &quiet["earlier"];
+    assert!(signals(before).contains(&"Invoice very_late x1".to_string()), "{quiet}");
+    assert_eq!(decided(before).len(), 3, "{quiet}");
+    names_nothing_of(&quiet, &["Check the"]);
+    assert!(reply.get("earlier").is_none(), "{reply}");
 }
 
 /// Something changed on a record the reader can't read is never listed or counted, and neither is a decision about
@@ -377,6 +383,11 @@ fn a_change_or_decision_on_a_hidden_record_is_never_listed_or_counted() {
     assert_eq!(after["decided"]["groups"][0]["said"], json!({ "withheld": true }), "{after}");
     names_nothing_of(&after, &["I3", "I-3", "Payslip", "P1", "Ida", "secret", "Settled", "audit", "correct"]);
     assert!(after.get("data").is_none(), "data problems aren't hers: {after}");
+    // What's told of the week before, when nothing is new, leaves out the same.
+    f.execute("UPDATE sepia.visits SET previous = now() WHERE actor = 'dana'");
+    let quiet = changed(&mut e, &p.dana, json!({}));
+    assert_eq!(decided(&quiet["earlier"]), ["declined rosa Invoice remind x1"], "{quiet}");
+    names_nothing_of(&quiet, &["I3", "I-3", "Payslip", "P1", "Ida", "secret", "Settled", "audit", "correct"]);
     // Sam, another clerk, sees the same, from his own visit.
     let sam = changed(&mut e, &p.sam, json!({}));
     assert_eq!(decided(&sam), ["declined rosa Invoice remind x1"]);

@@ -1297,6 +1297,7 @@ fn a_browser_signs_in_and_reads_only_what_its_person_may() {
     std::fs::create_dir_all(dir.join("assets")).unwrap();
     std::fs::write(dir.join("index.html"), "<p>the app</p>").unwrap();
     std::fs::write(dir.join("assets").join("a.js"), "let a;").unwrap();
+    std::fs::write(dir.join("assets").join("a.js.br"), "a, in brotli").unwrap();
     std::fs::write(std::env::temp_dir().join(format!("{}-secret.txt", f.name)), "the secret").unwrap();
     let live: &'static Live = Box::leak(Box::new(Live::new(None, compile_full(&Inputs { ontology: MODEL.to_string(), bindings: None, connectors: Vec::new() }).unwrap())));
     let server: &'static tiny_http::Server = Box::leak(Box::new(tiny_http::Server::http("127.0.0.1:0").unwrap()));
@@ -1312,6 +1313,12 @@ fn a_browser_signs_in_and_reads_only_what_its_person_may() {
     let (_, head, body) = http_full(port, "GET", "/assets/a.js", "", "");
     assert_eq!(body, "let a;");
     assert!(head.contains("content-type: text/javascript"), "{head}");
+    assert!(!head.contains("content-encoding"), "{head}");
+    // A browser that takes it gets the file as the build compressed it, and one that refuses it gets it plain.
+    let (_, head, body) = http_full(port, "GET", "/assets/a.js", "Accept-Encoding: gzip, br\r\n", "");
+    assert_eq!(body, "a, in brotli");
+    assert!(head.contains("content-encoding: br") && head.contains("content-type: text/javascript") && head.contains("vary: accept-encoding"), "{head}");
+    assert_eq!(http_full(port, "GET", "/assets/a.js", "Accept-Encoding: br;q=0\r\n", "").2, "let a;");
     let escaped = http_full(port, "GET", &format!("/../{}-secret.txt", f.name), "", "").2;
     assert_ne!(escaped, "the secret", "a path can't leave the app's folder");
     assert_eq!(http_call(port, "GET", "/api/me", "", "").0, 401);
@@ -1334,6 +1341,17 @@ fn a_browser_signs_in_and_reads_only_what_its_person_may() {
     assert_eq!(status, 200);
     let me: Value = serde_json::from_str(&body).unwrap();
     assert_eq!((me["id"].as_str(), me["level"].as_str()), (Some("dana"), Some("internal")));
+    // The same answer goes out compressed to a browser that takes it.
+    let mut stream = TcpStream::connect(("127.0.0.1", port as u16)).unwrap();
+    stream.set_read_timeout(Some(std::time::Duration::from_secs(60))).unwrap();
+    write!(stream, "GET /api/me HTTP/1.0\r\nAccept-Encoding: gzip\r\n{}\r\n", browser("")).unwrap();
+    let mut reply = Vec::new();
+    stream.read_to_end(&mut reply).unwrap();
+    let cut = reply.windows(4).position(|w| w == b"\r\n\r\n").unwrap();
+    assert!(String::from_utf8_lossy(&reply[..cut]).to_lowercase().contains("content-encoding: gzip"));
+    let mut plain = String::new();
+    flate2::read::GzDecoder::new(&reply[cut + 4..]).read_to_string(&mut plain).unwrap();
+    assert_eq!(serde_json::from_str::<Value>(&plain).unwrap()["id"], "dana");
     let order = me["catalog"]["types"].as_array().unwrap().iter().find(|t| t["name"] == "Order").cloned().unwrap_or_else(|| panic!("{me}"));
     // Only the actions she may run, each with how many eyes it needs from her.
     let actions: Vec<&str> = order["actions"].as_array().unwrap().iter().filter_map(|a| a["name"].as_str()).collect();

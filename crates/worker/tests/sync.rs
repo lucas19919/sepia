@@ -70,6 +70,7 @@ impl Fixture {
             .arg(&self.raw)
             .env("SEPIA_SOURCE_ERP_DSN", erp_url)
             .env("SEPIA_SOURCE_SUPPLIER_COMMS_DSN", &self.supplier_url)
+            .env("SEPIA_ALLOW_LOCAL_SERVICES", "1")
             .output()
             .expect("the worker runs");
         let stdout = String::from_utf8_lossy(&output.stdout);
@@ -150,6 +151,11 @@ fn the_data_path() {
         assert_eq!(got, want, "{ty}");
         assert_eq!(stats(&first, ty, "created"), want, "{ty}");
     }
+    // Every type's records are found by id through an index made for it, and the store has measured what it holds.
+    let types = count(&mut store, "SELECT count(*) FROM pg_indexes WHERE schemaname = 'objects' AND indexname LIKE '%\\_\\_level'");
+    assert!(types > 0);
+    assert_eq!(count(&mut store, "SELECT count(*) FROM pg_indexes WHERE schemaname = 'objects' AND indexname LIKE '%\\_\\_by\\_id' AND indexdef LIKE '%USING hash%'"), types);
+    assert!(store.query_one("SELECT reltuples FROM pg_class WHERE oid = 'objects.\"OrderLine\"'::regclass", &[]).unwrap().get::<_, f32>(0) > 0.0);
     let bom_with_assembly = count(&mut erp, "SELECT count(*) FROM production.billofmaterials WHERE productassemblyid IS NOT NULL");
     assert_eq!(count(&mut store, "SELECT count(*) FROM objects.\"BomLine\""), bom_with_assembly);
 

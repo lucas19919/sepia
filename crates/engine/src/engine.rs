@@ -118,6 +118,10 @@ pub const STATEMENT_TIMEOUT: &str = "30s";
 /// with a value written into its SQL is prepared each time, and only the first ones of those are kept.
 const MOST_PREPARED: usize = 256;
 
+/// The most statements kept prepared between calls (`Engine::rows`), and the most seen once that are remembered.
+const MOST_KEPT: usize = 256;
+const MOST_ASKED: usize = 8192;
+
 /// How a transaction is committed. Postgres answers `COMMIT` on a transaction that has failed by rolling it back, with
 /// no error, so a statement only a sound one can run goes first, in the same round trip, and fails if it isn't.
 const COMMIT: &str = "SELECT 1; COMMIT";
@@ -216,6 +220,9 @@ pub struct Engine<'a> {
     pub(crate) accepted: Option<Vec<crate::quotes::Quote>>,
     /// Statements prepared while an import's chunk is open, by their SQL (`rows`), dropped when it ends.
     prepared: HashMap<String, postgres::Statement>,
+    /// Statements prepared for as long as the connection lives, by their SQL, and a hash of each asked once so far.
+    kept: HashMap<String, postgres::Statement>,
+    asked: std::collections::HashSet<u64>,
 }
 
 impl<'a> Engine<'a> {
@@ -240,10 +247,11 @@ impl<'a> Engine<'a> {
             return Err(format!("The model has a type called {name}, a name Sepia keeps for its own {name} records. Rename that type in the model, then sync again.").into());
         }
         // Dates are compared in UTC, as the spec says, and a runaway filter can't hold the store. Postgres doesn't
-        // compile queries to machine code here: a metric whose functions nest grows into one long statement, and
-        // compiling it took three times as long as running it.
+        // plan a statement that's kept prepared once for everyone, since what's quick for one person's level isn't for
+        // the next. It doesn't compile queries to machine code either: a metric whose functions nest grows into one
+        // long statement, and compiling it took three times as long as running it.
         client
-            .batch_execute(&format!("SET TIME ZONE 'UTC'; SET statement_timeout = '{STATEMENT_TIMEOUT}'; SET standard_conforming_strings = on; SET hnsw.iterative_scan = strict_order; SET jit = off;"))
+            .batch_execute(&format!("SET TIME ZONE 'UTC'; SET statement_timeout = '{STATEMENT_TIMEOUT}'; SET standard_conforming_strings = on; SET hnsw.iterative_scan = strict_order; SET jit = off; SET plan_cache_mode = force_custom_plan;"))
             .map_err(|e| match e.as_db_error() {
                 // These are Sepia's own settings, so the message quotes nothing stored.
                 Some(db) => format!(
@@ -257,7 +265,7 @@ impl<'a> Engine<'a> {
         checker.run();
         *checker.diags.borrow_mut() = Default::default();
         let owned = sepia_schema::owned_types(&compiled.ontology, compiled.bindings.as_ref());
-        Ok(Self { compiled, checker, client, next: Cell::new(0), through: None, evidence_seen: None, owned, worker: None, events: None, client_name: None, in_txn: false, chunk: false, held: false, importing: None, accepted: None, prepared: HashMap::new() })
+        Ok(Self { compiled, checker, client, next: Cell::new(0), through: None, evidence_seen: None, owned, worker: None, events: None, client_name: None, in_txn: false, chunk: false, held: false, importing: None, accepted: None, prepared: HashMap::new(), kept: HashMap::new(), asked: std::collections::HashSet::new() })
     }
 
     /// What an actor needs for an action to exist for it: what the model's `run` says, and, where the action writes a
@@ -393,7 +401,8 @@ impl<'a> Engine<'a> {
     /// undone alone. The chunk commits once, with every row's line, or not at all. A run made inside it names the file
     /// it was imported from.
     pub(crate) fn begin_chunk(&mut self, file: &str) -> Result<(), postgres::Error> {
-        self.client.batch_execute("BEGIN")?;
+        // The rows of one file are alike, so here one plan does for them all.
+        self.client.batch_execute("BEGIN; SET LOCAL plan_cache_mode = auto;")?;
         self.in_txn = true;
         self.chunk = true;
         self.importing = Some(file.to_string());
@@ -502,6 +511,9 @@ impl<'a> Engine<'a> {
 
     fn call_with<'c>(&mut self, actor: &'c Actor, tool: &str, args: &Value, copy: Option<&'c mut (dyn FnMut(&[u8]) -> std::io::Result<()> + 'c)>) -> Value {
         let started = Instant::now();
+        // The names inside a statement count from one in every call, so the same question is the same text each time and
+        // finds itself kept prepared (`kept_rows`).
+        self.next.set(0);
         // A link or a request form opens one page, so it calls only the tools of that page, and nothing else calls
         // those. Either way the call is on the record, refused, as one for a tool that isn't there.
         if (actor.kind == crate::public::PUBLIC) != crate::public::TOOLS.contains(&tool) {
@@ -936,7 +948,7 @@ impl<'a> Engine<'a> {
             return Ok(self.client.query_typed(sql, &[])?);
         }
         if !self.chunk {
-            return Ok(self.client.query(sql, params)?);
+            return self.kept_rows(sql, params);
         }
         // Inside an import's chunk the same statements come for every row, so each is prepared once for the chunk.
         let statement = match self.prepared.get(sql) {
@@ -949,6 +961,31 @@ impl<'a> Engine<'a> {
                 statement
             }
         };
+        Ok(self.client.query(&statement, params)?)
+    }
+
+    /// Asks with a statement kept prepared, which saves a trip to the store each time. It's kept from the second time
+    /// it comes: one with a value or a name of its own written into its SQL never comes again.
+    fn kept_rows(&mut self, sql: &str, params: &[&(dyn ToSql + Sync)]) -> Result<Vec<Row>, Refusal> {
+        if let Some(statement) = self.kept.get(sql) {
+            let statement = statement.clone();
+            // One that fails is let go of, since a table it reads may have changed under it.
+            return self.client.query(&statement, params).map_err(|error| {
+                self.kept.remove(sql);
+                error.into()
+            });
+        }
+        use std::hash::{Hash, Hasher};
+        let mut hash = std::hash::DefaultHasher::new();
+        sql.hash(&mut hash);
+        if self.asked.len() >= MOST_ASKED {
+            self.asked.clear();
+        }
+        if self.asked.insert(hash.finish()) || self.kept.len() >= MOST_KEPT {
+            return Ok(self.client.query(sql, params)?);
+        }
+        let statement = self.client.prepare(sql)?;
+        self.kept.insert(sql.to_string(), statement.clone());
         Ok(self.client.query(&statement, params)?)
     }
 }

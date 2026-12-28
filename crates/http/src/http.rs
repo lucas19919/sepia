@@ -58,8 +58,37 @@ fn header(name: &str, value: &str) -> Header {
     Header::from_bytes(name, value).expect("these headers are valid")
 }
 
+/// Whether the browser takes an answer packed this way.
+fn takes(request: &Request, coding: &str) -> bool {
+    header_value(request, "Accept-Encoding").is_some_and(|all| {
+        all.split(',').any(|one| {
+            let mut parts = one.split(';').map(str::trim);
+            parts.next() == Some(coding) && !parts.any(|p| p.strip_prefix("q=").and_then(|q| q.parse::<f32>().ok()) == Some(0.0))
+        })
+    })
+}
+
+/// An answer this long or longer goes out compressed. A shorter one fits in one packet as it is.
+const PACK_FROM: usize = 1400;
+
+fn gzipped(bytes: &[u8]) -> Option<Vec<u8>> {
+    use std::io::Write;
+    let mut pack = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+    pack.write_all(bytes).ok()?;
+    pack.finish().ok()
+}
+
 fn reply_with(request: Request, status: u16, body: &Value, extra: Vec<Header>) {
-    let mut response = Response::from_string(body.to_string()).with_status_code(status).with_header(header("Content-Type", "application/json"));
+    let mut bytes = body.to_string().into_bytes();
+    let packed = if bytes.len() >= PACK_FROM && takes(&request, "gzip") { gzipped(&bytes) } else { None };
+    let is_packed = packed.is_some();
+    if let Some(packed) = packed {
+        bytes = packed;
+    }
+    let mut response = Response::from_data(bytes).with_status_code(status).with_header(header("Content-Type", "application/json"));
+    if is_packed {
+        response.add_header(header("Content-Encoding", "gzip"));
+    }
     // What one person read mustn't wait in a cache for the next.
     response.add_header(header("Cache-Control", "no-store"));
     // An answer is only ever what it says it is, never sniffed into a page.
@@ -355,10 +384,23 @@ fn serve_app(app: &App, request: Request, url: &str) {
     let safe = parts.iter().all(|p| *p != ".." && *p != "." && !p.contains('\\') && !p.contains(':'));
     let wanted = if safe { parts.iter().fold(dir.clone(), |path, part| path.join(part)) } else { dir.join("index.html") };
     let file = if wanted.is_file() { wanted } else { dir.join("index.html") };
-    let Ok(bytes) = std::fs::read(&file) else {
+    // The build leaves each script and stylesheet compressed beside itself, and the browser gets the smallest it takes.
+    let packed = [("br", "br"), ("gzip", "gz")].into_iter().find_map(|(coding, end)| {
+        let mut beside = file.clone().into_os_string();
+        beside.push(format!(".{end}"));
+        if takes(&request, coding) { std::fs::read(beside).ok().map(|bytes| (bytes, Some(coding))) } else { None }
+    });
+    let Some((bytes, coding)) = packed.or_else(|| std::fs::read(&file).ok().map(|bytes| (bytes, None))) else {
         return reply(request, 404, &json!({ "error": "no_app", "message": "The app isn't built.", "fix": "Run `npm run build` in app/." }));
     };
-    let cache = if file.starts_with(dir.join("assets")) { "public, max-age=31536000, immutable" } else { "no-cache" };
+    // A page is asked for each time, so a new version shows at once. A logo or an icon is kept for an hour.
+    let cache = if file.starts_with(dir.join("assets")) {
+        "public, max-age=31536000, immutable"
+    } else if matches!(file.extension().and_then(|e| e.to_str()), Some("svg" | "png" | "ico")) {
+        "public, max-age=3600"
+    } else {
+        "no-cache"
+    };
     let mut response = Response::from_data(bytes).with_header(header("Content-Type", content_type(&file)));
     // An embedded board is the one screen another site may show inside its own page. It changes nothing, and Sepia's
     // sign-in isn't sent to it there, so nothing can be done through it. Every other screen may only be Sepia's own.
@@ -367,11 +409,15 @@ fn serve_app(app: &App, request: Request, url: &str) {
     let policy = format!("default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-ancestors {ancestors}; base-uri 'none'; form-action 'self'");
     let mut headers = vec![
         header("Cache-Control", cache),
+        header("Vary", "Accept-Encoding"),
         header("X-Content-Type-Options", "nosniff"),
         header("Referrer-Policy", "no-referrer"),
         // Everything the app needs is its own: no fonts, scripts or calls from anywhere else.
         header("Content-Security-Policy", &policy),
     ];
+    if let Some(coding) = coding {
+        headers.push(header("Content-Encoding", coding));
+    }
     if !embedded {
         headers.push(header("X-Frame-Options", "DENY"));
     }

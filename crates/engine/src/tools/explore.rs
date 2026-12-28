@@ -14,8 +14,9 @@ const MOST_SPREADS: usize = 8;
 const RANGES: f64 = 4.0;
 /// A whole number with this many different values or fewer is shown value by value, not in ranges.
 const FEW_VALUES: i64 = 6;
-/// How far back in a person's own calls `lately` looks for records they opened.
-const LATELY_CALLS: i64 = 2000;
+/// How far back `lately` looks in a person's own calls, in days and in calls that opened something.
+const LATELY_DAYS: i64 = 30;
+const LATELY_CALLS: i64 = 200;
 const LATELY_RECORDS: i64 = 8;
 const LATELY_SETS: i64 = 12;
 
@@ -282,13 +283,18 @@ impl<'a> Engine<'a> {
     /// record they can no longer read, and a set that no longer reads for them, is left out, the same as one that's
     /// gone. A set comes back as its definition and how many records it holds for them now, never as what it held when
     /// it was carried.
-    pub(super) fn lately(&mut self, call: &mut Call<'_>, _args: &Value) -> Result<Value, Refusal> {
+    pub(super) fn lately(&mut self, call: &mut Call<'_>, args: &Value) -> Result<Value, Refusal> {
         let actor = call.actor.id.clone();
-        // Only records the person opened themself, not what a model read for them.
+        // Only records the person opened themself, not what a model read for them. A record's page asks where it's
+        // mentioned, and a sheet reads its links; a `read` alone may be of a link they only pointed at.
         let opened = self.rows(
             &format!(
-                "SELECT a.args->>'object', max(a.at)::text FROM (SELECT tool, args, outcome, via, at FROM sepia.audit WHERE actor_id = $1 ORDER BY at DESC LIMIT {LATELY_CALLS}) a
-                 WHERE a.tool = 'open' AND a.outcome = 'ok' AND a.via IS NULL AND a.args ? 'object' GROUP BY 1 ORDER BY max(a.at) DESC LIMIT {}",
+                "SELECT a.args->>'object', max(a.at)::text FROM (
+                     SELECT args, at FROM sepia.audit
+                     WHERE actor_id = $1 AND at > now() - interval '{LATELY_DAYS} days' AND outcome = 'ok' AND via IS NULL AND args ? 'object'
+                       AND (tool IN ('open', 'mentioned_in') OR (tool = 'read' AND args->'parts' ? 'links'))
+                     ORDER BY at DESC LIMIT {LATELY_CALLS}) a
+                 GROUP BY 1 ORDER BY max(a.at) DESC LIMIT {}",
                 LATELY_RECORDS * 2
             ),
             &[&actor],
@@ -305,6 +311,10 @@ impl<'a> Engine<'a> {
             if records.len() as i64 >= LATELY_RECORDS {
                 break;
             }
+        }
+        // Home shows only the records, and each set would be counted again for nothing.
+        if args["records_only"] == json!(true) {
+            return Ok(json!({ "records": records }));
         }
         let seen = self.rows(&format!("SELECT definition, came_from, at::text FROM sepia.sets_seen WHERE actor = $1 ORDER BY at DESC, id DESC LIMIT {LATELY_SETS}"), &[&actor])?;
         let mut sets = Vec::new();
@@ -347,7 +357,7 @@ impl<'a> Engine<'a> {
         let actor = call.actor.id.clone();
         let opened = self.rows(
             &format!(
-                "SELECT a.args, max(a.at)::text FROM (SELECT tool, args, outcome, via, at FROM sepia.audit WHERE actor_id = $1 AND tool = 'analysis' ORDER BY at DESC LIMIT {LATELY_CALLS}) a
+                "SELECT a.args, max(a.at)::text FROM (SELECT tool, args, outcome, via, at FROM sepia.audit WHERE actor_id = $1 AND tool = 'analysis' AND at > now() - interval '{LATELY_DAYS} days' ORDER BY at DESC LIMIT {LATELY_CALLS}) a
                  WHERE a.outcome = 'ok' AND a.via IS NULL AND a.args ? 'ui' GROUP BY a.args->'ui', a.args ORDER BY max(a.at) DESC LIMIT {}",
                 LATELY_RECORDS * 2
             ),
