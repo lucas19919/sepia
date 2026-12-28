@@ -148,8 +148,8 @@ export function DataStep({ firm, plan, onPlan, onBack, onNext, onSignedOut }: {
       {/* Before a file: one quiet place to drop them. After: the files themselves, in one card. */}
       <input ref={chooser} type="file" hidden multiple accept={`${SHEETS},${PDFS}`} onChange={(e) => { add(e.target.files); e.target.value = ""; }} aria-label={t("Choose files")} />
       {count ? (
-        <div className="card wz-sheets">
-          <ul ref={list} className="rows sd-queue" aria-label={t("Files")}>
+        <div className="card wizard-sheets">
+          <ul ref={list} className="rows import-queue" aria-label={t("Files")}>
             {sheets.map((i) => (
               <li key={i.key} data-file={i.file.name} data-state={readiness(i)}>
                 <QueueRow item={i} onOpen={() => setLooking(i)} />
@@ -164,35 +164,35 @@ export function DataStep({ firm, plan, onPlan, onBack, onNext, onSignedOut }: {
               </li>
             ))}
           </ul>
-          <div className="wz-sheets-foot">
+          <div className="wizard-sheets-foot">
             <Button variant="ghost" icon={<IconPlus size={14} aria-hidden="true" />} onClick={() => chooser.current?.click()}>{t("Add more")}</Button>
             <Button variant="ghost" onClick={() => onPlan((now) => ({ ...now, sheets: [], papers: [] }))}>{t("Remove all")}</Button>
           </div>
         </div>
       ) : (
-        <div className="wz-files">
+        <div className="wizard-files">
           <span className="ic"><IconUpload size={20} aria-hidden="true" /></span>
           <b className="grow">{t("Drop spreadsheets or PDFs")}</b>
           <Button onClick={() => chooser.current?.click()}>{t("Choose files")}</Button>
         </div>
       )}
       <Problem text={problem} />
-      <label className="wz-search">
+      <label className="wizard-search">
         <IconSearch size={18} aria-hidden="true" />
         <TextInput autoFocus type="search" aria-label={t("Search systems")} placeholder={t("Search {n} systems", { n: systems.length })} value={search} onChange={(e) => setSearch(e.target.value)} />
       </label>
       {found.problem ? <Problem text={found.problem} /> : null}
-      <div className="wz-logos" role="group" aria-label={t("Systems")}>
+      <div className="wizard-logos" role="group" aria-label={t("Systems")}>
         {shown.map((s, i) => (
           <Tile key={s.id} index={i} data={s.id} on={plan.picked.includes(s.id)} name={s.name} logo={s.logo} icon={<SystemGlyph system={s} size={24} />} onClick={() => flip(s.id)} />
         ))}
       </div>
       {!query && !all && systems.length > SHOWN ? (
-        <Button variant="ghost" className="wz-more" onClick={() => setAll(true)}>{t("All {n}", { n: systems.length })}</Button>
+        <Button variant="ghost" className="wizard-more" onClick={() => setAll(true)}>{t("All {n}", { n: systems.length })}</Button>
       ) : null}
-      {query && !shown.length ? <p className="meta wz-center">{t("No system called that. Add it later in Build.")}</p> : null}
+      {query && !shown.length ? <p className="meta wizard-center">{t("No system called that. Add it later in Build.")}</p> : null}
       {over ? (
-        <div className="wz-drop" aria-hidden="true">
+        <div className="wizard-drop" aria-hidden="true">
           <span className="ic"><IconUpload size={28} /></span>
           <b>{t("Drop to add")}</b>
         </div>
@@ -360,8 +360,8 @@ export function SigninStep({ plan, onPlan, onBack, onNext, onSignedOut }: {
     <>
       <Head title={t("Sign in to each")} />
       {found.problem ? <Problem text={found.problem} /> : null}
-      <div className="wz-signin">
-        <ul className="wz-queue" aria-label={t("To sign in to")}>
+      <div className="wizard-signin">
+        <ul className="wizard-queue" aria-label={t("To sign in to")}>
           {plan.queue.map((q) => {
             const s = systemOf(q);
             return (
@@ -385,8 +385,8 @@ export function SigninStep({ plan, onPlan, onBack, onNext, onSignedOut }: {
           ) : null}
         </ul>
         {item && system && shape ? (
-          <form key={item.key} className="card wz-card" onSubmit={connect} autoComplete="off" data-system={system.id}>
-            <div className="wz-card-head">
+          <form key={item.key} className="card wizard-card" onSubmit={connect} autoComplete="off" data-system={system.id}>
+            <div className="wizard-card-head">
               {system.logo ? <img src={`/logos/${system.logo}.svg`} alt="" /> : <SystemGlyph system={system} size={28} />}
               <b>{system.name}</b>
             </div>
@@ -395,7 +395,7 @@ export function SigninStep({ plan, onPlan, onBack, onNext, onSignedOut }: {
                 {connectedNow?.app ? t("Signed in. {app} reads it once it's installed.", { app: system.app_name ?? system.app ?? "" }) : item.tables === 1 ? t("Signed in: 1 table.") : t("Signed in: {n} tables.", { n: item.tables ?? 0 })}
               </Line>
             ) : sealing ? (
-              <div className="wz-two">
+              <div className="wizard-two">
                 {fields.map(([f, fieldLabel]) => (
                   <Field key={f} label={t(fieldLabel)}>
                     <TextInput autoFocus={f === firstEmpty} spellCheck={false} autoComplete="off" value={login[f] ?? ""} onChange={(e) => setLogin({ ...login, [f]: e.target.value })} />
@@ -423,7 +423,7 @@ export function SigninStep({ plan, onPlan, onBack, onNext, onSignedOut }: {
             {waiting?.key === item.key ? <p className="meta" role="status">{t("Finish signing in in the other tab.")}</p> : null}
             <Problem text={problem} />
             {item.state === "done" ? null : (
-              <div className="wz-card-foot">
+              <div className="flex-row">
                 <Button variant="ghost" onClick={() => settle(item, { state: "skipped" })} data-skip-one="">{t("Skip this one")}</Button>
                 <span className="grow" />
                 {system.kind === "db" ? <Button onClick={another} data-another="">{t("+ Another database here")}</Button> : null}
@@ -432,7 +432,7 @@ export function SigninStep({ plan, onPlan, onBack, onNext, onSignedOut }: {
             )}
           </form>
         ) : (
-          <div className="card wz-card" aria-busy={!found.data}>
+          <div className="card wizard-card" aria-busy={!found.data}>
             <Problem text={problem} />
           </div>
         )}

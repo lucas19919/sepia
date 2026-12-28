@@ -93,20 +93,11 @@ const apps: Record<string, string> = {
   "Starts with Sepia-owned records. You can also connect {kind} in Sources anytime.":
     "Beginnt mit von Sepia geführten Datensätzen. Sie können jederzeit auch {kind} unter Quellen verbinden.",
   "App settings": "App-Einstellungen",
+  "None connected": "Keine verbunden",
   "{name} settings": "{name}-Einstellungen",
   "Uninstalling…": "Wird deinstalliert…",
   "Confirm uninstall": "Deinstallation bestätigen",
   "Data source": "Datenquelle",
-  "Connected: {list}": "Verbunden: {list}",
-  "No source connected yet.": "Noch keine Quelle verbunden.",
-  "Using Sepia-owned records. Connect an external source anytime.":
-    "Nutzt von Sepia geführte Datensätze. Eine externe Quelle kann jederzeit verbunden werden.",
-  "Manage source": "Quelle verwalten",
-  "Model, fields & permissions": "Modell, Felder & Rechte",
-  "Edit properties, rules, actions, or access levels for this app's types.":
-    "Bearbeiten Sie Eigenschaften, Regeln, Aktionen oder Zugriffsstufen für die Typen dieser App.",
-  "Edit in Ontology": "In Ontologie bearbeiten",
-  "Configure agents": "Agenten konfigurieren",
   // An app's tabs, changed from its settings, and an app of the workspace's own.
   Tabs: "Tabs",
   "Published.": "Veröffentlicht.",
@@ -149,7 +140,6 @@ const apps: Record<string, string> = {
   "Small office": "Kleines Büro",
   "The basics: contacts, the mailbox and shared files.": "Das Nötigste: Kontakte, das Postfach und geteilte Dateien.",
   "Last {n} months": "Letzte {n} Monate",
-  "Read now, at your clearance": "Jetzt gelesen, mit deiner Freigabe",
   "Open these records": "Diese Datensätze öffnen",
   "Filter the tab by this": "Den Tab danach filtern",
   "Remove this filter": "Diesen Filter entfernen",

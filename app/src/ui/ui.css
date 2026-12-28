@@ -3,10 +3,10 @@
 .btn { justify-content: center; }
 .btn > svg { flex: none; }
 .btn.danger { color: var(--alert); }
-.btn.danger:hover { background: var(--alert-wash); border-color: var(--alert); }
-.btn:disabled, .btn:disabled:hover { color: var(--ink-3); background: var(--paper-2); border-color: var(--rule); box-shadow: none; cursor: default; }
-.btn.ghost:disabled, .btn.ghost:disabled:hover { color: var(--ink-4); background: none; border-color: transparent; }
-.btn.active, .btn.on { background: var(--brand-wash); border-color: var(--brand); color: var(--brand-ink); }
+.btn.danger:hover { background: var(--alert-wash); }
+.btn:disabled, .btn:disabled:hover { color: var(--ink-3); background: var(--paper-2); cursor: default; }
+.btn.ghost:disabled, .btn.ghost:disabled:hover { color: var(--ink-4); background: none; }
+.btn.active, .btn.on { background: var(--brand-wash); color: var(--brand-ink); }
 .btn:focus-visible, .ui-select:focus-visible, .ui-checkbox:focus-visible, .ui-switch:focus-visible, .ui-segment:focus-visible, .ui-chip button:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
 
 /* Fields. */
@@ -19,29 +19,30 @@
 .ui-hint { font-size: var(--t-meta); color: var(--ink-3); }
 .ui-error { font-size: var(--t-meta); color: var(--alert); }
 .block { display: block; }
-.ui-input, .ui-select { font: inherit; font-size: var(--t-body); color: var(--ink); background: var(--paper); border: 1px solid var(--edge); border-radius: var(--r-control); height: var(--control); padding: 0 var(--s3); width: 100%; outline: 0; }
+.ui-input, .ui-select { font: inherit; font-size: var(--t-text); color: var(--ink); background: var(--paper-3); border: 1px solid transparent; border-radius: var(--r-control); height: var(--control); padding: 0 var(--s3); width: 100%; outline: 0; }
 /* Where words are typed to find something: a field with its icon, and a cross once there's something in it. */
-.ui-search { flex: none; display: flex; align-items: center; gap: var(--s2); min-width: 0; height: var(--control); padding: 0 var(--s3); border: 1px solid var(--edge); border-radius: var(--r-control); background: var(--paper); color: var(--ink-3); }
-.ui-search input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; outline: 0; background: none; color: var(--ink); font-size: var(--t-body); text-overflow: ellipsis; }
+.ui-search { flex: none; display: flex; align-items: center; gap: var(--s2); min-width: 0; height: var(--control); padding: 0 var(--s3); border: 1px solid transparent; border-radius: var(--r-round); background: var(--paper-3); color: var(--ink-3); }
+.ui-search input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; outline: 0; background: none; color: var(--ink); font-size: var(--t-text); text-overflow: ellipsis; }
 .ui-search > button:not(.btn) { display: inline-flex; padding: var(--s1); border: 0; background: none; color: var(--ink-3); cursor: pointer; }
 :is(.ui-input, .ui-search input, .composer textarea)::placeholder, .ui-placeholder { color: var(--ink-3); }
-.ui-input:focus, .ui-select[data-state="open"], .ui-search:focus-within, .composer:focus-within { border-color: var(--brand); box-shadow: 0 0 0 3px var(--brand-wash); }
+.ui-input:focus, .ui-select[data-state="open"], .ui-search:focus-within, .composer:focus-within { border-color: var(--brand); background: var(--float); box-shadow: 0 0 0 3px var(--brand-wash); }
+.composer:focus-within { box-shadow: 0 0 0 1px var(--brand), 0 0 0 4px var(--brand-wash); }
 .ui-input[aria-invalid="true"] { border-color: var(--alert); }
-.ui-input:disabled, .ui-select:disabled { background: var(--paper-2); color: var(--ink-3); border-color: var(--rule-2); }
+.ui-input:disabled, .ui-select:disabled { background: var(--paper-2); color: var(--ink-3); }
 .ui-textarea { height: auto; padding: var(--s2) var(--s3); min-height: 96px; resize: vertical; line-height: 1.5; }
 .ui-select { display: inline-flex; align-items: center; justify-content: space-between; gap: var(--s2); text-align: left; cursor: pointer; }
-.ui-select.small { font-size: var(--t-small); }
+.ui-select.small { font-size: var(--t-text); }
 .ui-select > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ui-select-icon { color: var(--ink-3); flex: none; }
 
-/* Anything that floats over the page is one surface: white, one hairline, the floating shadow. */
-.ui-popover { background: var(--paper); border: 1px solid var(--rule); border-radius: var(--r-surface); box-shadow: var(--shadow-2); z-index: 50; font-size: var(--t-body); color: var(--ink); }
+/* Anything that floats over the page is one surface, told from it by its shadow. */
+.ui-popover { background: var(--float); border-radius: var(--r-surface); box-shadow: var(--shadow-2); z-index: 50; font-size: var(--t-text); color: var(--ink); }
 .ui-listbox, .ui-menu { padding: var(--s2); min-width: max(var(--radix-select-trigger-width, 0px), 180px); max-height: min(360px, var(--radix-select-content-available-height, 360px)); overflow: auto; }
 .ui-menu { min-width: 200px; }
-.ui-panel { padding: var(--s4); width: 360px; max-width: calc(100vw - 32px); }
+.ui-panel { padding: var(--card-pad); width: 360px; max-width: calc(100vw - 32px); }
 
 /* One row in any list that floats: a menu, a picker, search's results. */
-.ui-option, .palette-item { display: flex; align-items: center; gap: var(--s2); min-height: var(--control); padding: var(--s1) var(--s3); border-radius: var(--r-inset); color: var(--ink); cursor: pointer; outline: 0; user-select: none; }
+.ui-option, .palette-item { display: flex; align-items: center; gap: var(--s2); min-height: var(--control); padding: var(--s1) var(--s3); border-radius: var(--r-control); color: var(--ink); cursor: pointer; outline: 0; user-select: none; }
 .ui-option[data-highlighted], .palette-item:hover, .palette-item.on { background: var(--paper-3); text-decoration: none; }
 .ui-option.active { background: var(--brand-wash); color: var(--brand-ink); }
 .ui-option[data-disabled] { color: var(--ink-3); cursor: default; }
@@ -56,60 +57,47 @@
 /* A divider runs the list's full width, through its inset. */
 .ui-divider { height: 1px; background: var(--rule); margin: var(--s2) calc(-1 * var(--s2)); }
 .ui-combobox { width: 320px; max-width: calc(100vw - 32px); padding: 0; overflow: hidden; }
-.ui-combobox-search { display: flex; align-items: center; gap: var(--s2); padding: var(--s2) var(--s3); border-bottom: 1px solid var(--rule); color: var(--ink-3); }
-.ui-combobox-search input { border: 0; outline: 0; font: inherit; font-size: var(--t-body); width: 100%; background: none; color: var(--ink); }
-.ui-combobox-list { max-height: 320px; overflow: auto; padding: var(--s1); }
-.ui-empty-line { padding: var(--s3); color: var(--ink-3); font-size: var(--t-small); }
+.ui-combobox-search { display: flex; align-items: center; gap: var(--s2); min-height: calc(var(--control) + 2 * var(--nest)); padding: 0 var(--card-pad); border-bottom: 1px solid var(--rule); color: var(--ink-3); }
+:is(.ui-combobox-search, .phone-search) input::-webkit-search-cancel-button { display: none; }
+.ui-combobox-search:last-child { border-bottom: 0; }
+.ui-combobox-search input { border: 0; outline: 0; font: inherit; font-size: var(--t-text); width: 100%; background: none; color: var(--ink); }
+.ui-combobox-list { max-height: 320px; overflow: auto; padding: var(--s2); }
+.ui-empty-line { padding: var(--s3); color: var(--ink-3); font-size: var(--t-text); }
 
-/* Dialogs & overlays: smooth open/close animations and top-anchored positioning so dynamic content never jumps the header. */
-@keyframes ui-fade-in {
-  from { opacity: 0; }
-  to { opacity: 1; }
-}
-@keyframes ui-fade-out {
-  from { opacity: 1; }
-  to { opacity: 0; }
-}
-@keyframes ui-dialog-in {
-  from { opacity: 0; transform: translateY(6px) scale(0.975); }
-  to { opacity: 1; transform: none; }
-}
-@keyframes ui-dialog-out {
-  from { opacity: 1; transform: none; }
-  to { opacity: 0; transform: translateY(4px) scale(0.985); }
-}
-@keyframes ui-pop-in {
-  from { opacity: 0; transform: translateY(-4px) scale(0.985); }
-  to { opacity: 1; transform: none; }
-}
-.ui-listbox[data-state="open"], .ui-menu[data-state="open"], .ui-panel[data-state="open"] { animation: ui-pop-in 140ms cubic-bezier(0.16, 1, 0.3, 1); }
-.ui-overlay { position: fixed; inset: 0; background: var(--scrim); z-index: 40; }
-.ui-overlay[data-state="open"] { animation: ui-fade-in 180ms ease-out; }
-.ui-overlay[data-state="closed"] { animation: ui-fade-out 130ms ease-in; }
+/* A menu grows from what opened it. */
+@keyframes ui-pop-in { from { opacity: 0; translate: 0 -6px; } }
+.ui-listbox[data-state="open"], .ui-menu[data-state="open"], .ui-panel[data-state="open"] { animation: ui-pop-in 180ms var(--ease-out); }
 
-/* Centred by margin, not by a half-way transform, so it never lands on half a pixel and its text stays sharp. */
-.ui-dialog { position: fixed; inset: 0; margin: auto; height: fit-content; width: min(520px, calc(100vw - 32px)); max-height: calc(100vh - 64px); display: flex; flex-direction: column; background: var(--paper); border: 1px solid var(--rule); border-radius: var(--r-surface); box-shadow: var(--shadow-2); overflow: hidden; z-index: 41; outline: 0; }
-.ui-dialog[data-state="open"] { animation: ui-dialog-in 210ms cubic-bezier(0.16, 1, 0.3, 1); }
-.ui-dialog[data-state="closed"] { animation: ui-dialog-out 130ms cubic-bezier(0.4, 0, 1, 1); }
-.ui-dialog.wide { width: min(760px, calc(100vw - 32px)); }
+/* A panel: a form or something to read, as a card that slides in at the frame's right while the page makes room, just
+   as a record opened beside a list does. Over what's already beside the page, it takes its place. */
+.ui-overlay { position: fixed; inset: 0; z-index: 40; }
+.ui-dialog { --panel-w: 480px; position: fixed; top: var(--frame-top); right: var(--gap); bottom: var(--gap); z-index: 41; display: flex; flex-direction: column; width: min(var(--panel-w), calc(100vw - 2 * var(--gap))); border-radius: var(--r-surface); background: var(--paper); overflow: hidden; outline: 0; }
+.ui-dialog.wide { --panel-w: 720px; }
+@keyframes panel-in { from { translate: calc(100% + var(--gap)) 0; } }
+@keyframes panel-out { to { translate: calc(100% + var(--gap)) 0; } }
+.ui-dialog[data-state="open"] { animation: panel-in var(--slow) var(--ease-slide); }
+.ui-dialog[data-state="closed"] { animation: panel-out 220ms var(--ease-slide) forwards; }
+:root[data-beside] .main:not(:has(> .docked, > .panel)) { padding-right: calc(480px + var(--gap)); }
+:root[data-beside="wide"] .main:not(:has(> .docked, > .panel)) { padding-right: calc(720px + var(--gap)); }
+/* Where the page would be too narrow beside it, it lies over it. */
+@media (max-width: 1100px) {
+  :root[data-beside][data-beside] .main:not(:has(> .docked, > .panel)) { padding-right: 0; }
+  .ui-overlay { background: var(--scrim); }
+}
 
-/* The head of anything with a title over or beside the page. */
-.ui-dialog-head, .panel-head { display: flex; align-items: center; gap: var(--s2); min-height: calc(var(--control) + 2 * var(--s4)); padding: var(--s4) var(--s4) var(--s4) var(--s6); }
-.ui-dialog-head { justify-content: space-between; padding-bottom: 0; }
-.panel-head { min-height: 0; padding: var(--s2) var(--s2) var(--s2) var(--s6); }
-.ui-dialog-title, .panel-head .panel-title { font-size: var(--t-h2); font-weight: 600; margin: 0; }
-.ui-dialog-description { padding: var(--s1) var(--s6) 0; color: var(--ink-2); font-size: var(--t-small); margin: 0; }
-.ui-dialog-body { padding: var(--s4) var(--s6); overflow: auto; }
+.ui-dialog-body { flex: 1; min-height: 0; padding: var(--s4) var(--s6) var(--s6); overflow: auto; }
 
-/* A foot, under a hairline, on the body's lines. */
-.ui-dialog-foot, .panel-foot { display: flex; justify-content: flex-end; gap: var(--s2); padding: var(--s3) var(--s6) var(--s4); border-top: 1px solid var(--rule); }
+/* A foot, on the body's lines. */
+.ui-dialog-foot, .panel-foot { display: flex; justify-content: flex-end; gap: var(--s2); padding: var(--s3) var(--s6) var(--s6); }
 /* A form that holds its own buttons ends the same way, and they stay in reach while it scrolls. */
-.ui-dialog-body > .ui-form > .ui-actions:last-child { position: sticky; bottom: calc(-1 * var(--s4)); margin: 0 calc(-1 * var(--s6)) calc(-1 * var(--s4)); padding: var(--s3) var(--s6) var(--s4); border-top: 1px solid var(--rule); background: var(--paper); }
+.ui-dialog-body:has(> .ui-form > .btn-row:last-child) { display: flex; flex-direction: column; padding-bottom: 0; }
+.ui-dialog-body > .ui-form:has(> .btn-row:last-child) { flex: 1 0 auto; display: flex; flex-direction: column; }
+.ui-dialog-body > .ui-form > .btn-row:last-child { position: sticky; bottom: 0; margin: auto calc(-1 * var(--s6)) 0; padding: var(--s4) var(--s6) var(--s6); background: linear-gradient(transparent, var(--paper) var(--s4)); }
 
 /* Checkboxes and switches. */
-.ui-check-line { display: flex; align-items: flex-start; gap: var(--s2); font-size: var(--t-body); }
+.ui-check-line { display: flex; align-items: flex-start; gap: var(--s2); font-size: var(--t-text); }
 .ui-check-line > label { cursor: pointer; line-height: 18px; }
-.ui-checkbox { flex: none; width: 18px; height: 18px; border-radius: var(--r-tag); border: 1px solid var(--edge); background: var(--paper); display: inline-flex; align-items: center; justify-content: center; color: var(--on-brand); cursor: pointer; padding: 0; }
+.ui-checkbox { flex: none; width: 18px; height: 18px; border-radius: var(--r-check); border: 1.5px solid var(--edge); background: none; display: inline-flex; align-items: center; justify-content: center; color: var(--on-brand); cursor: pointer; padding: 0; }
 .ui-checkbox[data-state="checked"], .ui-checkbox[data-state="indeterminate"] { background: var(--brand); border-color: var(--brand); }
 .ui-checkbox:disabled { background: var(--paper-2); border-color: var(--rule-2); cursor: default; }
 .ui-checkbox[data-state="checked"]:disabled { background: var(--ink-3); border-color: var(--ink-3); }
@@ -118,24 +106,22 @@
 .ui-switch-thumb { display: block; width: 14px; height: 14px; border-radius: var(--r-round); background: var(--on-brand); box-shadow: var(--shadow-1); transform: translateX(2px); transition: transform 120ms; }
 .ui-switch[data-state="checked"] .ui-switch-thumb { transform: translateX(16px); }
 
-/* A segmented choice. Its segments sit --s1 in and round by --r-inset, so the curves nest. */
-.ui-segmented { display: inline-flex; align-items: center; height: var(--control); padding: var(--s1); gap: var(--s1); border-radius: var(--r-control); background: var(--paper-3); }
-.ui-segment { display: inline-flex; align-items: center; height: calc(var(--control) - 2 * var(--s1)); padding: 0 var(--s3); font: inherit; font-size: var(--t-small); font-weight: 500; border: 0; background: none; color: var(--ink-2); border-radius: var(--r-inset); cursor: pointer; }
-.ui-segment:hover { color: var(--ink); }
-.ui-segment[data-state="on"] { background: var(--paper); color: var(--ink); box-shadow: 0 0 0 1px var(--rule), var(--shadow-1); }
-/* The views of a page, under its title: drawn as the filters beside a search are, not as a choice in a form. */
-.ui-segmented.views { padding: 0; background: none; }
-.ui-segmented.views .ui-segment { height: var(--control); border-radius: var(--r-round); font-weight: 400; }
-.ui-segmented.views .ui-segment:hover { background: var(--paper-3); }
-.ui-segmented.views .ui-segment[data-state="on"] { background: var(--paper-3); box-shadow: none; font-weight: 500; }
+/* Pills: the one way to pick a view, a tab, a filter or one of a few. The picked one is filled. */
+.ui-segmented, .record-tabs, .connect-chips { display: inline-flex; align-items: center; gap: 2px; }
+.ui-segment, .record-tab, .connect-chip { display: inline-flex; flex: none; align-items: center; gap: 6px; height: var(--control); padding: 0 var(--s3); border: 0; border-radius: var(--r-round); background: none; color: var(--ink-2); font: inherit; font-size: var(--t-text); font-weight: 500; white-space: nowrap; cursor: pointer; }
+:is(.ui-segment, .record-tab, .connect-chip):hover { background: var(--paper-2); color: var(--ink); }
+.ui-segment[data-state="on"], .record-tab[aria-selected="true"], .connect-chip.on { background: var(--paper-3); color: var(--ink); }
+/* In a form it's a field, so it sits on a field's ground and what's picked stands out in the brand's wash. */
+.ui-form .ui-segmented { flex-wrap: wrap; }
+.ui-form .ui-segment[data-state="on"] { background: var(--brand-wash); color: var(--brand-ink); }
 @media (max-width: 760px) {
   .ui-segmented { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
   .ui-segment { flex: none; }
 }
 
 /* Chips. */
-.ui-chip { display: inline-flex; align-items: center; border: 1px solid var(--rule-2); border-radius: var(--r-control); background: var(--paper); font-size: var(--t-small); max-width: 100%; }
-.ui-chip.active { border-color: var(--brand); background: var(--brand-wash); }
+.ui-chip { display: inline-flex; align-items: center; border-radius: var(--r-round); background: var(--paper-3); font-size: var(--t-text); max-width: 100%; }
+.ui-chip.active { background: var(--brand-wash); }
 .ui-chip-main { font: inherit; border: 0; background: none; color: var(--ink); padding: var(--s1) var(--s3); min-height: 28px; display: inline-flex; align-items: center; gap: var(--s1); cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 span.ui-chip-main { cursor: default; }
 .ui-chip-remove { border: 0; background: none; color: var(--ink-3); display: inline-flex; align-items: center; padding: 0 var(--s2) 0 0; min-height: 28px; cursor: pointer; }
@@ -143,18 +129,12 @@ span.ui-chip-main { cursor: default; }
 
 /* Toasts. */
 .ui-toasts { position: fixed; bottom: var(--s6); right: var(--s6); display: flex; flex-direction: column; gap: var(--s2); width: 360px; max-width: calc(100vw - 32px); margin: 0; padding: 0; list-style: none; z-index: 70; outline: 0; }
-.ui-toast { display: flex; align-items: center; gap: var(--s3); background: var(--ink); color: var(--on-brand); border-radius: var(--r-surface); padding: var(--s3) var(--s4); box-shadow: var(--shadow-2); font-size: var(--t-small); }
+.ui-toast { display: flex; align-items: center; gap: var(--s3); background: var(--tip); color: var(--on-brand); border-radius: var(--r-surface); padding: var(--s3) var(--s4); box-shadow: var(--shadow-2); font-size: var(--t-text); }
 .ui-toast-text { flex: 1; }
-.ui-toast .btn.ghost { color: var(--on-brand); border-color: var(--rail-ink); }
-.ui-toast .btn.ghost:hover { background: var(--rail-on); }
+.ui-toast .btn.ghost, .ui-toast .btn.ghost:hover { background: var(--tip-2); color: var(--on-brand); }
 
-/* The top of a page, sections and empty states. */
-.ui-page-head { margin-bottom: var(--s3); }
+/* Sections and empty states. */
 .ui-section { margin-bottom: var(--s6); }
-.ui-page-title-row { display: flex; align-items: center; gap: var(--s3); flex-wrap: wrap; }
-.ui-page-title-row .title { margin-right: auto; }
-.ui-page-head .meaning { margin: var(--s1) 0 0; max-width: 72ch; }
-.ui-actions { display: flex; align-items: center; gap: var(--s2); flex-wrap: wrap; }
 .ui-section-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); min-height: var(--control); margin-bottom: var(--s2); }
 
 /* Shared layout utilities replacing inline styles. */
@@ -162,11 +142,11 @@ span.ui-chip-main { cursor: default; }
 .ui-section-head .section-title { margin: 0; }
 /* A button with no box of its own ends its words on the edge of what's under it. */
 :is(.section-head, .ui-section-head) .btn.ghost:last-child { margin-right: calc(-1 * var(--s3)); }
-.ui-section-meaning { margin: var(--s1) 0 0; font-size: var(--t-small); color: var(--ink-2); }
+.ui-section-meaning { margin: var(--s1) 0 0; font-size: var(--t-text); color: var(--ink-2); }
 .ui-empty { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--s2); min-height: 144px; padding: var(--s6); color: var(--ink-2); text-align: center; }
 .bento > .ui-empty { grid-column: 1 / -1; }
 .ui-empty-mark { color: var(--brand); display: inline-flex; }
-.ui-empty-text { color: var(--ink-2); font-size: var(--t-body); margin: 0; max-width: 48ch; }
+.ui-empty-text { color: var(--ink-2); font-size: var(--t-text); margin: 0; max-width: 48ch; }
 
 /* A form laid out in rows of fields. */
 .ui-form { display: grid; gap: var(--s4); }
@@ -188,135 +168,147 @@ span.ui-chip-main { cursor: default; }
 
 /* What a card of its own opens as, in a side panel. */
 
-/* Sepia on a phone: a bar on top, the spaces along the bottom, and everything else in sheets from the bottom edge.
-   What a finger touches is 44px or, inside a row, 40. Last, since here it wins over everything above. */
+/* Sepia on a phone: a dark bar on top, the page as a card that fades into the icons along the bottom, and places behind
+   the card, which slides down off them. Nothing pops up or fades in: it slides. What a finger touches is 44px or, inside
+   a row, 40. Last, since here it wins over everything above. */
 
 /* A sheet from the bottom edge (ui/BottomSheet.tsx). */
 @keyframes sheet-up { from { transform: translateY(100%); } }
 @keyframes sheet-down { to { transform: translateY(100%); } }
-.ui-bottom { position: fixed; inset: auto 0 var(--under, 0px); z-index: 41; display: flex; flex-direction: column; max-height: calc(100dvh - var(--strip) - var(--s2) - var(--under, 0px)); border-radius: var(--r-sheet) var(--r-sheet) 0 0; background: var(--paper); color: var(--ink); box-shadow: var(--shadow-2); outline: 0; }
-.ui-bottom[data-state="open"] { animation: sheet-up 280ms var(--ease-out); }
-.ui-bottom[data-state="closed"] { animation: sheet-down 160ms ease-in; }
+.ui-bottom { position: fixed; inset: auto 0 var(--under, 0px); z-index: 41; display: flex; flex-direction: column; max-height: calc(100dvh - var(--strip) - var(--s2) - var(--under, 0px)); border-radius: var(--r-surface) var(--r-surface) 0 0; background: var(--paper); color: var(--ink); box-shadow: var(--shadow-2); outline: 0; }
+.ui-bottom[data-state="open"] { animation: sheet-up var(--slow) var(--ease-slide); }
+.ui-bottom[data-state="closed"] { animation: sheet-down 220ms var(--ease-slide) forwards; }
 .ui-bottom-handle { flex: none; display: grid; place-items: center; height: 28px; touch-action: none; }
 .ui-bottom-handle::after { content: ""; width: 36px; height: 4px; border-radius: var(--r-round); background: var(--rule-2); }
-.ui-bottom-body { display: grid; align-content: start; gap: var(--s4); min-height: 0; padding: 0 var(--s3) var(--sheet-end, var(--s4)); overflow-y: auto; overscroll-behavior: contain; }
+.ui-bottom-body { display: grid; align-content: start; gap: var(--s4); min-height: 0; padding: 0 var(--s4) var(--sheet-end, var(--s4)); overflow-y: auto; overscroll-behavior: contain; }
 
-/* The top bar. */
-.phone-top { display: flex; align-items: center; min-width: 0; padding: env(safe-area-inset-top, 0px) var(--s1) 0; background: var(--rail-deep); color: var(--on-brand); }
-.phone-top .icon { width: 20px; height: 20px; }
-.phone-mark { display: grid; place-items: center; flex: none; width: 36px; height: 44px; padding-left: var(--s2); }
-.phone-title { display: inline-flex; align-items: center; gap: var(--s1); min-width: 0; height: 44px; padding: 0 var(--s3); border: 0; border-radius: var(--r-control); background: none; color: inherit; font: inherit; font-size: var(--t-h2); font-weight: 600; }
-.phone-title .icon { flex: none; color: var(--ink-on-strip); transition: transform 200ms var(--ease-out); }
-.phone-title[aria-expanded="true"] .icon { transform: rotate(180deg); }
-button.phone-title:active, .phone-btn:active, .phone-end .frame-btn:active { background: var(--rail-on); }
-.phone-end { display: flex; align-items: center; flex: none; margin-left: auto; }
-.phone-btn, .phone-end .frame-btn, .phone-end .frame-btn.square { display: inline-grid; place-items: center; flex: none; width: 44px; height: 44px; padding: 0; border: 0; border-radius: var(--r-control); background: none; color: var(--ink-on-strip); }
-.phone-btn.on { background: var(--rail); color: var(--on-brand); }
-.phone-btn + .phone-title { padding-left: var(--s1); }
+/* The top bar: the space's name, then what's always at hand as round tiles in the card's colour. */
+.phone-top { display: flex; align-items: center; gap: var(--s1); min-width: 0; padding: env(safe-area-inset-top, 0px) var(--s4) 0; background: var(--frame); color: var(--ink); }
+.phone-top .icon { width: 18px; height: 18px; }
+.phone-mark { display: grid; place-items: center; flex: none; width: 28px; height: 44px; }
+.phone-title { display: inline-flex; align-items: center; gap: var(--s1); min-width: 0; height: 44px; padding: 0 var(--s2); border: 0; background: none; color: inherit; font: inherit; font-size: var(--t-heading); font-weight: 600; }
+.phone-title .icon { flex: none; color: var(--ink-3); transition: rotate var(--slow) var(--ease-out); }
+.phone-title[aria-expanded="true"] .icon { rotate: 180deg; }
+.phone-end { display: flex; align-items: center; flex: none; gap: var(--s2); margin-left: auto; }
+.phone-btn, .phone-end .frame-btn, .phone-end .frame-btn.square { position: relative; display: inline-grid; place-items: center; flex: none; width: 36px; height: 36px; padding: 0; border: 0; border-radius: var(--r-round); background: var(--paper); color: var(--ink); font: inherit; font-size: var(--t-text); font-weight: 600; cursor: pointer; }
+/* A tile is 36px across, and a finger may land 4px outside it. */
+.phone-btn::before, .phone-end .frame-btn::before { content: ""; position: absolute; inset: -4px; }
+.phone-btn.bare { width: 36px; margin-left: calc(-1 * var(--s2)); background: none; color: var(--ink); }
+.phone-btn.bare .icon { width: 22px; height: 22px; }
+.phone-btn:is([aria-pressed="true"], [aria-expanded="true"]) { background: var(--frame-on); color: var(--ink); }
 .phone-end .work-sign-label, .phone-end .work-sign-pct { display: none; }
 
-/* The bottom bar: an icon over its name, and what waits as a count on the icon. */
-/* Five of one width, or a little more for a name that's longer, as German has. */
-.phone-tabs { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(min-content, 1fr); padding: 0 var(--s1) env(safe-area-inset-bottom, 0px); background: var(--rail-deep); }
-.phone-tab { display: grid; align-content: center; justify-items: center; gap: 2px; min-width: 0; height: 56px; padding: 0; border: 0; background: none; color: var(--ink-on-strip); font: inherit; font-size: var(--t-meta); text-decoration: none; -webkit-tap-highlight-color: transparent; }
-.phone-tab:hover { color: var(--on-brand); text-decoration: none; }
-.phone-tab-icon { position: relative; display: grid; place-items: center; width: 52px; height: 28px; border-radius: var(--r-round); transition: background-color 160ms; }
-.phone-tab-icon .icon { width: 20px; height: 20px; }
-.phone-tab[aria-current="page"] { color: var(--on-brand); font-weight: 500; }
-.phone-tab[aria-current="page"] .phone-tab-icon { background: var(--rail); }
-.phone-tab-name { line-height: 16px; white-space: nowrap; }
-.phone-tab-count { position: absolute; top: 0; left: 31px; min-width: 16px; padding: 0 var(--s1); border-radius: var(--r-round); background: var(--rail-badge); color: var(--rail-deep); font-size: var(--t-sup); font-weight: 600; line-height: 16px; text-align: center; }
+/* The bottom bar: icons on the card's own colour, which the page fades into, and one pill that goes to the open one. */
+.phone-tabs { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); padding-bottom: env(safe-area-inset-bottom, 0px); background: var(--paper); }
+.phone-tab { position: relative; display: grid; place-items: center; min-width: 0; height: 56px; padding: 0; border: 0; background: none; color: var(--ink-3); cursor: pointer; }
+.phone-tab .icon { width: 24px; height: 24px; }
+.phone-tab:is([aria-current="page"], [aria-expanded="true"]) { color: var(--brand-ink); }
+.phone-tabs:has([aria-expanded="true"]) .phone-tab[aria-current="page"]:not([aria-expanded="true"]) { color: var(--ink-3); }
+.phone-lit { position: absolute; top: 10px; left: calc(50% / var(--of) - 30px); translate: calc(var(--at) * 100vw / var(--of)) 0; width: 60px; height: 36px; border-radius: var(--r-round); background: var(--paper-3); transition: translate 380ms var(--ease-slide); }
+.phone-tab-count { position: absolute; top: 9px; left: calc(50% + 4px); min-width: 16px; padding: 0 var(--s1); border-radius: var(--r-round); background: var(--badge); color: var(--on-badge); font-size: var(--t-meta); font-weight: 600; line-height: 16px; text-align: center; }
 
-/* What More holds: search, the apps as tiles, then the workspace and the account as rows. */
-.phone-find { display: flex; align-items: center; gap: var(--s3); height: 44px; padding: 0 var(--s4); border: 0; border-radius: var(--r-control); background: var(--paper-3); color: var(--ink-3); font: inherit; font-size: var(--t-lead); text-align: left; }
+/* What More holds: every place as a tile. */
 .phone-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--s2); }
-.phone-tile { display: grid; align-content: center; justify-items: center; gap: var(--s2); min-width: 0; height: 76px; padding: 0 var(--s1); border: 1px solid var(--rule); border-radius: var(--r-box); color: var(--ink-2); font-size: var(--t-meta); font-weight: 500; }
-.phone-tile .icon { width: 22px; height: 22px; color: var(--ink); }
+.phone-tile { display: grid; align-content: center; justify-items: center; gap: var(--s2); min-width: 0; height: 80px; padding: 0 var(--s1); border-radius: var(--r-surface); background: var(--paper-2); color: var(--ink-2); font-size: var(--t-meta); font-weight: 500; text-decoration: none; }
+.phone-tile .icon { width: 24px; height: 24px; color: var(--ink); }
 .phone-tile .truncate { max-width: 100%; }
-.phone-tile[aria-current="page"] { border-color: var(--brand); color: var(--ink); }
+.phone-tile[aria-current="page"] { background: var(--paper-4); color: var(--ink); }
 
-/* Rows in a sheet: a space's sections, and the end of More. They're the column's rows, drawn for a finger. */
-.phone-nav { display: grid; }
+/* The frame behind the card, seen only while the card is down. */
+.phone-drawer { grid-area: 2 / 1; align-self: start; max-height: calc(100% - 96px); padding: 0 var(--s4) var(--s4); overflow-y: auto; overscroll-behavior: contain; visibility: hidden; transition: visibility 380ms; }
+.phone-drawer[data-open] { visibility: visible; transition: none; }
+
+.phone-drawer[data-tall] { height: calc(100% - 96px); }
+
+/* Search there: its question as the open section's pill, and what it finds as sections are listed. */
+.phone-search { display: flex; align-items: center; gap: var(--s3); height: 44px; padding: 0 var(--s3); border-radius: var(--r-round); background: var(--frame-on); color: var(--ink-3); }
+.phone-search .icon { flex: none; width: 20px; height: 20px; }
+.phone-search input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; outline: 0; background: none; color: var(--ink); font: inherit; }
+.phone-search input::placeholder { color: var(--ink-3); }
+.phone-drawer .search-results { max-height: none; padding: 0; overflow: visible; }
+.phone-drawer .palette-group { display: flex; align-items: flex-end; height: 32px; padding: 0 var(--s3) 6px; }
+.phone-drawer .palette-item { gap: var(--s3); height: 44px; border-radius: var(--r-round); font-size: var(--t-name); font-weight: 500; }
+.phone-drawer .palette-item:is(.on, :hover) { background: var(--frame-hover); }
+
+/* Its rows: a space's sections, or the account. They're the column's rows, drawn for a finger. */
 .phone-nav .subnav-group { display: grid; }
-.phone-nav .subnav-group-label { display: flex; align-items: flex-end; height: 32px; padding: 0 var(--s3) 6px; }
-.phone-nav .subnav-item { gap: var(--s3); width: 100%; height: 48px; margin: 0; padding: 0 var(--s3); border: 0; border-radius: var(--r-control); background: none; color: var(--ink); font: inherit; font-size: var(--t-lead); text-align: left; }
-.phone-nav .subnav-item:active { background: var(--paper-2); }
-.phone-nav .subnav-item.active { background: var(--paper-3); font-weight: 500; }
+.phone-nav .subnav-group-label { display: flex; align-items: flex-end; height: 32px; padding: 0 var(--s3) 6px; color: var(--ink-3); }
+.phone-nav .subnav-item { gap: var(--s3); width: 100%; height: 44px; margin: 0; padding: 0 var(--s3); border: 0; border-radius: var(--r-round); background: none; color: var(--ink); font: inherit; font-size: var(--t-name); font-weight: 500; text-align: left; }
+.phone-nav .subnav-item > svg, .phone-nav .subnav-count { color: var(--ink-3); }
+.phone-nav .subnav-item.active { background: var(--frame-on); }
+.phone-nav .subnav-item.active > svg { color: var(--brand-ink); }
 .phone-nav .subnav-item::after { display: none; }
 .phone-nav .subnav-item > span:not([class]) { flex: 1; min-width: 0; }
-.phone-nav .subnav-count { font-size: var(--t-small); }
-.phone-avatar { display: grid; place-items: center; flex: none; width: 20px; height: 20px; border-radius: var(--r-round); background: var(--rail); color: var(--on-brand); font-size: var(--t-sup); font-weight: 600; }
+.phone-nav .subnav-count { font-size: var(--t-text); }
 
 /* A table's rows, two lines each (components/PhoneRows.tsx). */
-.phone-rows-head { display: flex; align-items: center; justify-content: space-between; min-height: var(--head); padding: 0 var(--s4); }
+.phone-rows-head { display: flex; align-items: center; justify-content: space-between; min-height: var(--head); padding: 0 var(--card-pad); }
 .phone-sort { display: inline-flex; align-items: center; gap: var(--s1); height: var(--head); margin-left: auto; padding: 0; border: 0; background: none; color: var(--ink-3); font: inherit; font-size: var(--t-meta); }
-.phone-row { padding: 0 0 0 var(--s4); gap: 0; }
+.phone-row { padding: 0 0 0 var(--card-pad); gap: 0; }
 .phone-row.on { background: var(--brand-wash); }
 .phone-row > .ui-checkbox { margin-right: var(--s3); }
-.phone-row-open { display: flex; align-items: center; gap: var(--s3); flex: 1; min-width: 0; min-height: var(--line-2); padding: var(--s2) var(--s4) var(--s2) 0; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.phone-row-open { display: flex; align-items: center; gap: var(--s3); flex: 1; min-width: 0; min-height: var(--line-2); padding: var(--s2) var(--card-pad) var(--s2) 0; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .phone-row-open a { color: inherit; pointer-events: none; }
 .phone-row-end { flex: none; max-width: 45%; text-align: right; }
 
 @media (max-width: 760px) {
-  :root { --strip: calc(56px + env(safe-area-inset-top, 0px)); --dock: calc(56px + env(safe-area-inset-bottom, 0px)); --control: 40px; --row: 40px; --card-pad: var(--s4); --sheet-pad: var(--s4); --under: 0px; --sheet-end: calc(var(--s4) + env(safe-area-inset-bottom, 0px)); }
+  :root { --strip: calc(56px + env(safe-area-inset-top, 0px)); --dock: calc(56px + env(safe-area-inset-bottom, 0px)); --control: 40px; --row: 40px; --page-pad: var(--s4); --under: 0px; --sheet-end: calc(var(--s4) + env(safe-area-inset-bottom, 0px)); }
 
   /* The bottom bar is always there, in its own colour: whatever comes up over a page stands on it. */
-  :root:has(.phone-tabs) { --under: var(--dock); --sheet-end: var(--s4); }
-  .phone-tabs { position: relative; z-index: 51; }
-  :root:has(.ui-bottom) .phone-tabs { pointer-events: auto; }
+  :root[data-phone] { --under: var(--dock); --sheet-end: var(--s4); }
+  .phone-tabs { position: relative; z-index: 51; pointer-events: auto; }
+  .app.phone > .main::after { content: ""; position: absolute; inset: auto 0 0; z-index: 1; height: 24px; background: linear-gradient(transparent, var(--paper)); pointer-events: none; }
 
   /* Past the page's ends, and behind the clock, the frame's colour shows, never a white edge. */
-  html:has(.app.phone), html:has(.app.phone) body { background: var(--rail-deep); }
-  body::before { content: ""; position: fixed; inset: 0 0 auto; z-index: 100; height: env(safe-area-inset-top, 0px); background: var(--rail-deep); }
+  :root[data-phone], :root[data-phone] body { background: var(--paper); }
+  body::before { content: ""; position: fixed; inset: 0 0 auto; z-index: 100; height: env(safe-area-inset-top, 0px); background: var(--frame); }
 
   /* What's touched answers in its own shape, instead of the browser's grey square. */
   body { -webkit-tap-highlight-color: transparent; }
-  .row:is(a, button):active, .ex-type:active, .ex-item:active, .phone-row:active { background: var(--paper-3); }
-  .bento-tile:is(a, button):active, .phone-tile:active { border-color: var(--rule-2); background: var(--paper-2); }
-  .app.phone { grid-template-columns: minmax(0, 1fr); grid-template-rows: var(--strip) minmax(0, 1fr) var(--dock); height: 100dvh; }
-  .app.phone > .main { grid-area: 2 / 1; border-radius: var(--r-sheet) var(--r-sheet) 0 0; }
+  .row:is(a, button):active, .explore-type:active, .explore-item:active, .phone-row:active { background: var(--paper-3); }
+  .bento-tile:is(a, button):active, .phone-tile:active { background: var(--paper-3); }
+  .app.phone { grid-template-columns: minmax(0, 1fr); grid-template-rows: var(--strip) minmax(0, 1fr) var(--dock); height: 100dvh; padding: 0; }
+  .app.phone > .main { grid-area: 2 / 1; z-index: 1; translate: 0 var(--drop, 0px); border-radius: var(--r-surface) var(--r-surface) 0 0; background: var(--paper); transition: translate 380ms var(--ease-slide); }
+  .app.phone:not([style*="--drop"]) > .main { translate: none; }
+  .app.phone > .main > .scroll { border-radius: 0; background: none; padding-bottom: var(--s6); }
   .app.phone .subnav-shell { grid-template-columns: minmax(0, 1fr); }
 
   /* A browser zooms into a field whose words are smaller than this. */
   input:not([type="checkbox"], [type="radio"]), textarea, .ui-input { font-size: var(--t-field) !important; }
 
   /* What opens beside a page on a wide screen comes up over it here, under the top bar. */
-  /* What a fade would show through is the bar, so a sheet has none. */
-  .app.phone .docked[data-more], .app.phone .sheet[data-more] { -webkit-mask-image: none; mask-image: none; }
-  .app.phone .main > .docked, .app.phone .sheet:not(.main > .sheet), .app.phone .main > .docked.full { position: fixed; inset: var(--strip) 0 var(--under); z-index: 39; width: auto !important; height: auto; border: 0; border-radius: var(--r-sheet) var(--r-sheet) 0 0; box-shadow: none; animation: sheet-up 280ms var(--ease-out); }
+  .app.phone .main > .docked, .app.phone .sheet:not(.main > .sheet), .app.phone .main > .docked.full { position: fixed; inset: var(--strip) 0 var(--under); z-index: 39; width: auto !important; height: auto; border: 0; border-radius: var(--r-surface) var(--r-surface) 0 0; box-shadow: none; animation: sheet-up var(--slow) var(--ease-slide); }
   .app.phone .docked > .dock-grip { display: none; }
   .panel-foot { padding-bottom: var(--sheet-end); }
   .composer { margin: 0 var(--s4) var(--sheet-end); }
   .copilot-panel .panel-body { padding-right: var(--s4); padding-left: var(--s4); }
   .composer-text::after, .composer-text > textarea { font-size: var(--t-field) !important; }
-  .composer-chip, .composer-send, .starter { min-height: 40px; }
-  .composer-send { width: 40px; }
+  .starter { min-height: var(--control); }
 
-  .ui-dialog, .ui-dialog.wide { inset: auto 0 var(--under); width: 100%; max-width: none; height: auto; max-height: calc(100dvh - var(--strip) - var(--s2) - var(--under)); margin: 0; border-width: 1px 0 0; border-radius: var(--r-sheet) var(--r-sheet) 0 0; }
-  .ui-dialog[data-state="open"] { animation: sheet-up 280ms var(--ease-out); }
-  .ui-dialog[data-state="closed"] { animation: sheet-down 160ms ease-in; }
-  .ui-dialog-head { padding-left: var(--s4); }
-  .panel-head { padding-left: var(--s4); }
+  .ui-dialog, .ui-dialog.wide { inset: auto 0 var(--under); width: 100%; max-width: none; height: auto; max-height: calc(100dvh - var(--strip) - var(--s2) - var(--under)); margin: 0; border-radius: var(--r-surface) var(--r-surface) 0 0; }
+  .ui-dialog[data-state="open"] { animation: sheet-up var(--slow) var(--ease-slide); }
+  .ui-dialog[data-state="closed"] { animation: sheet-down 220ms var(--ease-slide) forwards; }
   .ui-dialog-body { padding: var(--s4); }
-  .ui-dialog-description { padding: var(--s1) var(--s4) 0; }
   .ui-dialog-foot { padding: var(--s3) var(--s4) var(--sheet-end); }
-  .ui-dialog-body > .ui-form > .ui-actions:last-child { margin: 0 calc(-1 * var(--s4)) calc(-1 * var(--s4)); padding: var(--s3) var(--s4) var(--sheet-end); border-radius: 0; }
-
-  /* Search fills the screen from the top, where the keyboard isn't. */
-  .search-window { bottom: var(--under); padding: calc(var(--s2) + env(safe-area-inset-top, 0px)) var(--s2) var(--s2); }
-  .search-results { max-height: 50dvh; }
+  .ui-dialog-body:has(> .ui-form > .btn-row:last-child) { padding-bottom: 0; }
+  .ui-dialog-body > .ui-form > .btn-row:last-child { margin: auto calc(-1 * var(--s4)) 0; padding: var(--s4) var(--s4) var(--sheet-end); }
 
   /* A menu, a list and a small form come up from the bottom too. Radix places them with styles of its own, which
      these are stronger than. */
   [data-radix-popper-content-wrapper]:has(> .ui-popover) { position: fixed !important; inset: auto 0 var(--under) !important; z-index: 50 !important; transform: none !important; min-width: 0 !important; }
-  .ui-popover.ui-menu, .ui-popover.ui-listbox, .ui-popover.ui-panel { width: 100% !important; max-width: none; max-height: 70dvh; padding: var(--s3) var(--s3) var(--sheet-end); overflow: auto; border-width: 1px 0 0; border-radius: var(--r-sheet) var(--r-sheet) 0 0; box-shadow: 0 0 0 100vmax var(--scrim); }
+  .ui-popover.ui-menu, .ui-popover.ui-listbox, .ui-popover.ui-panel { width: 100% !important; max-width: none; max-height: 70dvh; padding: var(--s3) var(--s3) var(--sheet-end); overflow: auto; border-width: 1px 0 0; border-radius: var(--r-surface) var(--r-surface) 0 0; box-shadow: 0 0 0 100vmax var(--scrim); }
   .ui-popover.ui-panel { padding: var(--s4) var(--s4) var(--sheet-end); }
-  .ui-popover:is(.ui-menu, .ui-listbox, .ui-panel)[data-state="open"] { animation: sheet-up 240ms var(--ease-out); }
-  .ui-option { gap: var(--s3); min-height: 48px; font-size: var(--t-lead); }
+  .ui-popover:is(.ui-menu, .ui-listbox, .ui-panel)[data-state="open"] { animation: sheet-up var(--slow) var(--ease-slide); }
+  .ui-option { gap: var(--s3); min-height: 48px; font-size: var(--t-name); }
   .ui-option-icon > svg { width: 20px; height: 20px; }
+  .column-group > .ui-check-line { min-height: 44px; font-size: var(--t-name); }
+  .column-group > .ui-check-line > label { flex: 1; padding: var(--s3) 0; }
+  /* A finger that tapped a button isn't pointing at it to be told its name. */
+  [data-tip]:is(:hover, :focus-visible)::after { content: none; }
 
-  /* The bar already names the space on its front page, and has its own Ask. */
-  .names-space, .moves-ask, .ex-sep { display: none; }
+  /* What a page does starts under its name when the two don't fit one line. */
+  .page-head:has(> .btn-row) > :nth-last-child(2) { flex-grow: 1; }
+  .page-head > .btn-row { max-width: 100%; }
 
   /* A record's page: the way back is on the bar, so its name has the line, and its actions are one line that slides. */
   .sheet-moves > .btn-row { flex-wrap: nowrap; margin-right: calc(-1 * var(--s4)); margin-left: calc(-1 * var(--s4)); padding: 0 var(--s4); overflow-x: auto; }
@@ -324,8 +316,6 @@ button.phone-title:active, .phone-btn:active, .phone-end .frame-btn:active { bac
 
   /* Tiles are two across, all one size. */
   .main .bento-tile.wide, .main .bento-tile.big { grid-column: span 1; }
-  .main .bento-tile.big .app-sub { display: block; font-size: var(--t-meta); white-space: nowrap; }
-  .main .bento-tile .glyph { flex: none; width: 28px; height: 28px; }
 
   /* Filters are one line that slides. */
   .connect-filter { flex-wrap: wrap; gap: var(--s2); }
@@ -334,14 +324,28 @@ button.phone-title:active, .phone-btn:active, .phone-end .frame-btn:active { bac
   /* A line that slides sideways fades only at its sides. */
   :is(.connect-chips, .sheet-moves > .btn-row)[data-more] { --fade: var(--s6); --fade-up: 0px; --fade-down: 0px; }
 
-  /* Every button beside a list's name is drawn alike. */
-  .list-moves .btn.ghost { border-color: var(--rule-2); background: var(--paper); box-shadow: var(--shadow-1); }
-
   /* A row's one control stays at its end. */
   .setup-rows .row > .grow { flex-basis: 8rem; }
+  .open-row:has(> .ui-segmented) { flex-wrap: wrap; padding-block: var(--s3); }
+  .open-row > .ui-segmented { flex-basis: 100%; }
   .ui-toasts { right: var(--s4); bottom: calc(var(--dock) + var(--s3)); }
   .setup-popup { right: var(--s3); bottom: calc(var(--dock) + var(--s3)); left: var(--s3); width: auto; }
 }
 @media (prefers-reduced-motion: reduce) {
   .ui-bottom, .ui-overlay, .ui-popover, .ui-dialog, .app.phone .docked { animation: none !important; }
 }
+
+/* One page slides out as the next slides in (slide.ts). Only the card moves: the bars stand still over it. */
+:root[data-way="1"] { --way: 1; }
+:root[data-way="-1"] { --way: -1; }
+:root[data-way] .app.phone > .main { view-transition-name: page; }
+:root[data-way] .phone-tabs { view-transition-name: tabs; }
+:root[data-way] .app.phone .docked { animation: none; }
+::view-transition { pointer-events: none; }
+::view-transition-old(root), ::view-transition-old(tabs) { display: none; }
+::view-transition-new(root), ::view-transition-new(tabs) { animation: none; }
+::view-transition-group(page) { overflow: clip; border-radius: var(--r-surface) var(--r-surface) 0 0; animation: none; }
+::view-transition-old(page) { animation: page-out 380ms var(--ease-slide) both; }
+::view-transition-new(page) { animation: page-in 380ms var(--ease-slide) both; }
+@keyframes page-out { to { translate: calc(-100% * var(--way)) 0; } }
+@keyframes page-in { from { translate: calc(100% * var(--way)) 0; } }

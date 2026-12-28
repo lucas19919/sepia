@@ -6,6 +6,7 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { forgetAhead, listening, Refused, SignedOut } from "./api";
 import { useLive, type Live } from "./events";
 import { t } from "./i18n";
+import { afterSlide } from "./phone";
 
 export type Loaded<T> = { data?: T; problem?: string; loading: boolean };
 
@@ -148,12 +149,12 @@ export function useLoad<T>(
     }
     if (key) keep(key, since, result);
     result.then(
-      (data) => {
+      (data) => afterSlide(() => {
         if (!current) return;
         setState({ data, loading: false });
         if (turn.ended()) again();
-      },
-      (error) => {
+      }),
+      (error) => afterSlide(() => {
         if (!current) return;
         if (turn.ended()) again();
         if (error instanceof SignedOut) {
@@ -164,7 +165,7 @@ export function useLoad<T>(
           return;
         }
         setState({ problem: describe(error), loading: false });
-      },
+      }),
     );
     return () => {
       current = false;

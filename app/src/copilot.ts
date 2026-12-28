@@ -20,7 +20,7 @@ export type About =
 
 type Panel = {
   open: boolean;
-  /** What it's asked about, when that's one thing, as Ask on a record gives it. `null` for nothing in particular, and
+  /** What it's asked about, when that's one thing, as a conversation opened from elsewhere gives it. `null` for nothing in particular, and
    * left out to follow what's on screen as the person moves. */
   about?: About | null;
   /** A question to put in the box, for the person to finish. */
@@ -29,7 +29,7 @@ type Panel = {
   ask?: string;
   /** An earlier conversation to open. */
   session?: number;
-  /** Starts a new conversation, as Ask on something does. */
+  /** Starts a new conversation. */
   fresh?: boolean;
   /** Counts each time the panel is opened with something new, so it takes that in. */
   round: number;
@@ -80,17 +80,20 @@ export function closePalette() {
   tell();
 }
 
-// What a screen says it shows, which the address alone can't tell. Only the last screen to say counts.
-let declared: About | undefined;
+// What a screen says it shows, which the address alone can't tell. The last part of it to say counts, and once that
+// has nothing to say, the one before it does.
+let declared: { about: About }[] = [];
 
 /** A screen says what it shows, for as long as it shows it. */
 export function useOnScreen(about: About | undefined) {
   const key = JSON.stringify(about ?? null);
   useEffect(() => {
-    declared = about;
+    if (!about) return;
+    const said = { about };
+    declared = [...declared, said];
     tell();
     return () => {
-      if (JSON.stringify(declared ?? null) === key) declared = undefined;
+      declared = declared.filter((d) => d !== said);
       tell();
     };
     // The key holds all of `about`.
@@ -103,7 +106,8 @@ export function onScreen(me: Me): About | undefined {
   const search = new URLSearchParams(window.location.search);
   const sheet = search.get("open");
   if (sheet) return { kind: "record", object: sheet };
-  if (declared) return declared;
+  const said = declared.at(-1);
+  if (said) return said.about;
   const parts = window.location.pathname.split("/").filter(Boolean).map(decodeURIComponent);
   if (parts[0] === "explore" && parts[1]) {
     if (parts[2]) return { kind: "record", object: `${parts[1]}/${parts[2]}` };

@@ -2,11 +2,11 @@
 // definition, never values read for the screen, and Sepia reads it again at what the model may receive.
 
 import { useRef, useState, type ReactNode } from "react";
-import { IconBolt, IconExternalLink, IconEye, IconPlus, IconSparkles } from "@tabler/icons-react";
+import { IconBolt, IconExternalLink, IconEye, IconPlus } from "@tabler/icons-react";
 import type { Me, QueryArgs, TypeAction } from "../api";
 import { label, recordPath, typeLabel, idOf, typeOf } from "../format";
 import { t } from "../i18n";
-import { openCopilot, type About } from "../copilot";
+import type { About } from "../copilot";
 import { setHref, type SetFrom } from "../listquery";
 import { aheadOn, navigate, openSheet } from "../router";
 import { Button, Dialog, Menu, type MenuItem } from "../ui";
@@ -47,11 +47,6 @@ export function aboutTarget(target: Target): About {
   return { kind: "set", type: target.type, query: definition };
 }
 
-/** Opens the copilot about exactly this, in a new conversation. Nothing is asked until the person sends a question. */
-function ask(target: Target) {
-  openCopilot({ about: aboutTarget(target), fresh: true });
-}
-
 /** Opening a set is its list in Explore, read again there at whoever holds it. Only its definition travels: the
  * records it names, or what picks them out, never what was read of them here. */
 function openSet(target: RecordSet) {
@@ -63,7 +58,7 @@ function openSet(target: RecordSet) {
 }
 
 /** What Watch is about, for a target: the record, or the set by the records picked or the list's conditions. */
-function watchedOf(target: Target): Watched {
+export function watchedOf(target: Target): Watched {
   if (target.kind === "record") return { kind: "record", object: target.object };
   return { kind: "set", type: target.type, objects: target.objects, query: target.query };
 }
@@ -79,7 +74,7 @@ type Acting =
  * The moves on one thing, as a row of buttons, with the form an action opens in a dialog, or below it for a set. `lead` and `trail` sit in the
  * row before and after the moves, and `row` is the row's own class, so the moves fit the bar or page they're on.
  */
-export function Moves({ me, target, lead, trail, row = "btn-row", featured = [], quiet, page, onActed, onClosed, onRunning }: {
+export function Moves({ me, target, lead, trail, row = "btn-row", featured = [], watch = true, onActed, onClosed, onRunning }: {
   me: Me;
   target: Target;
   lead?: ReactNode;
@@ -88,10 +83,9 @@ export function Moves({ me, target, lead, trail, row = "btn-row", featured = [],
   /** Actions on the record to show as buttons of their own, first, the first of them the primary one, such as the ones
    * an installed app's view names. Each is shown only if the person may run it, and the rest stay under Act. */
   featured?: string[];
-  /** Where room is short, the moves every record has, such as Ask and Watch, are icons once it has its own. */
-  quiet?: boolean;
-  /** On a record's own page: Act keeps its word, and Ask and Watch are icons after a line, beside the page's own. */
-  page?: boolean;
+  /** Whether Watch is here: last under Act, or a button when there's nothing to act with. A page with a menu of its own
+   * has it there instead. */
+  watch?: boolean;
   /** Called once an action has run, so what's shown can be read again. */
   onActed?: () => void;
   /** Called when a form on a set is closed, which is when its records are done with. */
@@ -140,20 +134,15 @@ export function Moves({ me, target, lead, trail, row = "btn-row", featured = [],
     else navigate(recordPath(target.object));
   };
 
-  const icons = quiet && (buttons.length > 0 || Boolean(lead));
-  const asks = me.kind === "person" ? (
-    <Button key="ask" className="moves-ask" variant={icons || page ? "ghost" : "secondary"} label={t("Ask")} icon={<IconSparkles className="icon" aria-hidden="true" />} onClick={() => ask(target)}>
-      {icons || page ? null : t("Ask")}
-    </Button>
-  ) : null;
+  const watches = watch && me.kind === "person" && (target.kind === "record" || !!target.objects?.length || !!target.query);
+  if (watches && items.length) items.push("divider", { label: t("Watch"), icon: <IconEye size={15} aria-hidden="true" />, onSelect: () => setWatching(true) });
   const acts = items.length > 0 ? (
     <Menu
-      key="act"
       align="start"
       items={items}
       trigger={
-        <Button variant={icons ? "ghost" : "secondary"} label={t("Act")} icon={<IconBolt className="icon" aria-hidden="true" />} className={acting ? "active" : undefined} disabled={running}>
-          {icons ? null : t("Act")}
+        <Button icon={<IconBolt className="icon" aria-hidden="true" />} className={acting ? "active" : undefined} disabled={running}>
+          {t("Act")}
         </Button>
       }
     />
@@ -162,14 +151,13 @@ export function Moves({ me, target, lead, trail, row = "btn-row", featured = [],
     <>
       {opens ? (
         <Button
-          variant={icons ? "ghost" : target.kind === "record" && !buttons.length ? "primary" : "secondary"}
-          label={t("Open record")}
+          variant={target.kind === "record" && !buttons.length && !lead ? "primary" : "secondary"}
           icon={<IconExternalLink className="icon" aria-hidden="true" />}
           onClick={open}
           // A record's page is read ahead as the button is pointed at, as a link's is.
           {...(target.kind === "record" && target.open === "page" ? aheadOn<HTMLButtonElement>(recordPath(target.object)) : {})}
         >
-          {icons ? null : target.kind === "record" && target.open === "page" ? t("Open record") : target.kind === "set" ? t("Open as a list") : t("Open")}
+          {target.kind === "record" && target.open === "page" ? t("Open record") : target.kind === "set" ? t("Open as a list") : t("Open")}
         </Button>
       ) : null}
       {makes.map((a) => (
@@ -186,11 +174,9 @@ export function Moves({ me, target, lead, trail, row = "btn-row", featured = [],
           {label(a.name)}
         </Button>
       ))}
-      {page ? [acts, acts || buttons.length ? <span key="sep" className="ex-sep" aria-hidden="true" /> : null, asks] : [asks, acts]}
-      {me.kind === "person" && (target.kind === "record" || target.objects?.length || target.query) ? (
-        <Button variant="ghost" label={t("Watch")} icon={<IconEye className="icon" aria-hidden="true" />} onClick={() => setWatching(true)}>
-          {icons || page ? null : t("Watch")}
-        </Button>
+      {acts}
+      {watches && !items.length ? (
+        <Button variant="ghost" icon={<IconEye className="icon" aria-hidden="true" />} onClick={() => setWatching(true)}>{t("Watch")}</Button>
       ) : null}
     </>
   );
@@ -214,7 +200,7 @@ export function Moves({ me, target, lead, trail, row = "btn-row", featured = [],
             </Button>
           );
         })}
-        {icons ? <span className="moves-icons">{every}</span> : every}
+        {every}
         {trail}
       </div>
       {watching ? <WatchDialog me={me} watched={watchedOf(target)} onClose={() => setWatching(false)} /> : null}

@@ -15,6 +15,7 @@ import { SideSheet } from "../components/SideSheet";
 import { EmptyState, Segmented } from "../ui";
 import { useTypeColours } from "./Graph";
 import { k, t } from "../i18n";
+import { Loading } from "../components/Loading";
 
 export type Needs = { level: string; compartments: string[] };
 type MapType = { name: string; withheld?: boolean; needs: Needs; meaning?: string; records?: number; values?: number; measures?: number; links?: number; rules?: number; actions?: number; parts_withheld?: number; sources?: string[] };
@@ -111,7 +112,7 @@ export function TypeGraph({ me, nodes, edges, focus, height, label: named }: { m
     if (id && id !== focus && !nodes.find((n) => n.id === id)?.faded) navigate(typePath(id));
   };
   return (
-    <div className="o-graph" data-said>
+    <div className="ontology-graph" data-said>
       <GraphCanvas nodes={nodes} edges={edges} selected={focus} colourOf={colourOf} onSelect={open} onOpen={open} height={height} labelEdges rows label={named} />
     </div>
   );
@@ -128,12 +129,6 @@ export function TypePage({ me, name, onSignedOut }: { me: Me; name: string; onSi
   if (found.refused) return <Restricted needs="model" />;
   const info = found.data;
   const held = info?.withheld === true;
-  const title = (
-    <span className="o-title">
-      <span className={held ? "o-held-mark" : undefined}><TypeIcon me={me} type={name} size={24} /></span>
-      <span>{typePlural(name)}</span>
-    </span>
-  );
   const actions = info && !held ? (
     <>
       <Link className="btn" href={`/explore/${encodeURIComponent(name)}`}><IconListSearch size={16} aria-hidden="true" />{t("Explore")}</Link>
@@ -141,12 +136,12 @@ export function TypePage({ me, name, onSignedOut }: { me: Me; name: string; onSi
     </>
   ) : undefined;
   return (
-    <BuildShell at="ontology" title={title} actions={actions} loaded={Boolean(info || found.problem)}>
+    <BuildShell at="ontology" title={typePlural(name)} actions={actions} loaded={Boolean(info || found.problem)}>
       {found.problem ? <p className="problem" role="alert">{found.problem}</p> : null}
-      {!info && !found.problem ? <p className="soft" aria-busy="true">{t("Loading…")}</p> : null}
+      {!info && !found.problem ? <Loading as="facts" n={8} card /> : null}
       {info && held ? (
-        <section className="o-type" aria-label={typePlural(name)} data-type={name} data-withheld="">
-          <ul className="o-facts" data-said>
+        <section className="ontology-type" aria-label={typePlural(name)} data-type={name} data-withheld="">
+          <ul className="ontology-facts" data-said>
             <li><IconLock size={16} aria-hidden="true" />{t("Withheld · requires {needs}", { needs: needWords(info.needs) })}</li>
           </ul>
         </section>
@@ -166,9 +161,9 @@ function TypeBody({ me, name, info, tab }: { me: Me; name: string; info: TypeMap
   const sources = [...new Set((info.sources ?? []).map((s) => s.source))];
   const count = (n: number) => <span className="count ml-1">{formatNumber(n)}</span>;
   return (
-    <section className="o-type" aria-label={typePlural(name)} data-type={name}>
+    <section className="ontology-type" aria-label={typePlural(name)} data-type={name}>
       {info.meaning ? <p className="soft mb-3 measure" data-said>{info.meaning}</p> : null}
-      <ul className="o-facts" data-said>
+      <ul className="ontology-facts" data-said>
         <li><b className="num">{formatNumber(info.records ?? 0)}</b> {(info.records ?? 0) === 1 ? t("record") : t("records")}</li>
         <li><IconShield size={16} aria-hidden="true" />{needWords(info.needs)}</li>
         {sources.length ? <li><IconDatabase size={16} aria-hidden="true" />{sources.join(", ")}</li> : null}
@@ -187,7 +182,7 @@ function TypeBody({ me, name, info, tab }: { me: Me; name: string; info: TypeMap
           ]}
         />
       </div>
-      <div className="stack-4">
+      <div className="cards">
         {tab === "properties" ? <Properties me={me} info={info} withheld={withheld} /> : null}
         {tab === "logic" ? <Logic name={name} info={info} withheld={withheld} /> : null}
         {tab === "access" ? <Access me={me} info={info} /> : null}
@@ -213,7 +208,7 @@ function WithheldRows({ groups, kind, span }: { groups?: Withheld; kind: string;
       {(groups ?? []).map((g, i) => (
         <tr key={i} data-withheld="">
           <td colSpan={span}>
-            <span className="o-lock"><IconLock size={14} aria-hidden="true" />{t("{parts} withheld · requires {needs}", { parts: plural(g.count, t(PART_WORDS[kind][0]), t(PART_WORDS[kind][1])), needs: needWords(g.needs) })}</span>
+            <span className="ontology-lock"><IconLock size={14} aria-hidden="true" />{t("{parts} withheld · requires {needs}", { parts: plural(g.count, t(PART_WORDS[kind][0]), t(PART_WORDS[kind][1])), needs: needWords(g.needs) })}</span>
           </td>
         </tr>
       ))}
@@ -273,7 +268,7 @@ function Properties({ me, info, withheld }: { me: Me; info: TypeMap; withheld: R
               return (
                 <PartRow key={v.name} kind="value" name={v.name} title={label(v.name, v.unit)}>
                   <td>{typeWords(v.type, v.values)}</td>
-                  <td className="hide-narrow" data-said>{from.source ? <span className="source">{from.text}</span> : <span className="muted">{from.text}</span>}</td>
+                  <td className="hide-narrow" data-said>{from.source ? <span className="source">{from.text}</span> : <span className="quiet">{from.text}</span>}</td>
                 </PartRow>
               );
             })}
@@ -290,7 +285,7 @@ function Properties({ me, info, withheld }: { me: Me; info: TypeMap; withheld: R
                 <tr key={l.name} className="clickable" data-link={l.name} onClick={() => navigate(typePath(l.to))}>
                   <td data-said><Link className="no-underline" href={typePath(l.to)}>{label(l.name)}</Link></td>
                   <td>
-                    <span className="o-to"><TypeIcon me={me} type={l.to} size={20} />{l.many ? t("Many {types}", { types: typePlural(l.to).toLowerCase() }) : t("One {type}", { type: typeLabel(l.to).toLowerCase() })}</span>
+                    <span className="ontology-to"><TypeIcon me={me} type={l.to} size={20} />{l.many ? t("Many {types}", { types: typePlural(l.to).toLowerCase() }) : t("One {type}", { type: typeLabel(l.to).toLowerCase() })}</span>
                   </td>
                   <td className="go"><IconChevronRight size={16} aria-hidden="true" /></td>
                 </tr>
@@ -371,15 +366,14 @@ function PartSheet({ name, info }: { name: string; info: TypeMap }) {
     icon = <IconBolt size={16} aria-hidden="true" />;
     if (action.use_when) facts.push([t("When"), action.use_when]);
     facts.push([t("Approval"), approvalWords(action.approval)], [t("Clearance"), needWords(action.runs_at)]);
-    for (const s of action.sends) facts.push([t("Sends to {system}", { system: label(s.system) }), <>{s.fields.length ? fields(s.fields) : "—"}{s.fields_withheld ? <span className="muted"> {t("+{n} withheld", { n: s.fields_withheld })}</span> : null}</>]);
+    for (const s of action.sends) facts.push([t("Sends to {system}", { system: label(s.system) }), <>{s.fields.length ? fields(s.fields) : "—"}{s.fields_withheld ? <span className="quiet"> {t("+{n} withheld", { n: s.fields_withheld })}</span> : null}</>]);
     if (action.afterwards.length) facts.push([t("Afterwards"), t("Sets {values}", { values: andList(action.afterwards.map((p) => label(p).toLowerCase())) })]);
     facts.push([t("Undo"), action.undo ? label(action.undo) : t("Not reversible")]);
   } else {
     return null;
   }
   return (
-    <SideSheet key={`${kind}:${part}`} mark={<span className="glyph brand">{icon}</span>} label={title} onClose={() => open()}>
-      <h2 className="h2 connect-title" data-said>{title}</h2>
+    <SideSheet key={`${kind}:${part}`} mark={<span className="glyph brand">{icon}</span>} title={<span data-said>{title}</span>} label={title} onClose={() => open()}>
       {meaning ? <p className="soft small mt-1" data-said>{meaning}</p> : null}
       <dl className="pairs setup-pairs" data-said>
         {facts.map(([what, said]) => (
@@ -461,7 +455,7 @@ function Access({ me, info }: { me: Me; info: TypeMap }) {
       {matrix ? (
         <Card title={t("Who sees what")} label={t("Access matrix")}>
           <div className="scroll-x">
-            <table className="table data o-matrix" aria-label={t("Access matrix")}>
+            <table className="table data ontology-matrix" aria-label={t("Access matrix")}>
               <thead>
                 <tr>
                   <th>{t("Clearance")}</th>
@@ -479,16 +473,16 @@ function Access({ me, info }: { me: Me; info: TypeMap }) {
               </thead>
               <tbody>
                 {matrix.rows.map((r) => (
-                  <tr key={`${r.level}|${r.compartments.join(",")}`} className={r.people === 0 ? "o-nobody" : undefined} data-you={r.you ? "" : undefined}>
+                  <tr key={`${r.level}|${r.compartments.join(",")}`} className={r.people === 0 ? "ontology-nobody" : undefined} data-you={r.you ? "" : undefined}>
                     <td>
                       {needWords({ level: r.level, compartments: r.compartments })}
-                      {r.you ? <span className="kind o-you">{t("You")}</span> : null}
+                      {r.you ? <span className="kind ontology-you">{t("You")}</span> : null}
                     </td>
                     {r.sees.map((yes, i) =>
                       yes ? (
-                        <td key={i} aria-label={t("Yes")}><span className="o-yes"><IconCheck size={14} aria-hidden="true" /></span></td>
+                        <td key={i} aria-label={t("Yes")}><span className="ontology-yes"><IconCheck size={14} aria-hidden="true" /></span></td>
                       ) : (
-                        <td key={i} aria-label={t("No")}><span className="o-no" /></td>
+                        <td key={i} aria-label={t("No")}><span className="ontology-no" /></td>
                       ),
                     )}
                     <td className="num">{formatNumber(r.people)}</td>
@@ -509,7 +503,7 @@ function Access({ me, info }: { me: Me; info: TypeMap }) {
                     <td className="go">{r.to ? <IconArrowUp size={16} aria-hidden="true" /> : <IconArrowFork size={16} aria-hidden="true" />}</td>
                     <td className="wrap fill">
                       {r.to
-                        ? <>{capital(r.to)}{r.when ? <span className="muted"> {t("when {when}", { when: conditionWords(r.when) })}</span> : null}</>
+                        ? <>{capital(r.to)}{r.when ? <span className="quiet"> {t("when {when}", { when: conditionWords(r.when) })}</span> : null}</>
                         : t("As secret as its {link}", { link: r.from_link ? label(r.from_link).toLowerCase() : t("linked record") })}
                     </td>
                   </tr>
@@ -517,9 +511,9 @@ function Access({ me, info }: { me: Me; info: TypeMap }) {
               </tbody>
             </table>
           ) : (
-            <p className="o-empty">{t("None.")}</p>
+            <p className="ontology-empty">{t("None.")}</p>
           )}
-          {me.may_manage ? <div className="o-foot"><Link href="/settings?tab=access">{t("Manage access in Settings")}</Link></div> : null}
+          {me.may_manage ? <div className="ontology-foot"><Link href="/settings?tab=access">{t("Manage access in Settings")}</Link></div> : null}
         </Card>
       ) : null}
     </>
@@ -547,7 +541,7 @@ function Relations({ me, name, info, withheld }: { me: Me; name: string; info: T
       {held ? (
         <div className="card">
           {(withheld.links ?? []).map((g, i) => (
-            <div className="o-held-line" key={i} data-withheld="">
+            <div className="ontology-held-line" key={i} data-withheld="">
               <IconLock size={14} aria-hidden="true" />
               {t("{parts} withheld · requires {needs}", { parts: plural(g.count, t("link"), t("links")), needs: needWords(g.needs) })}
             </div>

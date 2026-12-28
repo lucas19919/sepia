@@ -23,15 +23,17 @@ const SCROLLERS = [
   "[data-scrolls]",
 ].join(", ");
 
+/** A few pixels past an edge aren't more to see, and a box scrolled to its end by a fraction is at its end. */
+const HARDLY = 4;
+
 /** What's past each edge, in the order the attribute lists it. */
 function more(el: Element): string {
   const box = el as HTMLElement;
   const edges: string[] = [];
-  // A pixel of slack, so a box that's scrolled to its end by a fraction still counts as at its end.
-  if (box.scrollTop > 1) edges.push("up");
-  if (box.scrollTop + box.clientHeight < box.scrollHeight - 1) edges.push("down");
-  if (box.scrollLeft > 1) edges.push("left");
-  if (box.scrollLeft + box.clientWidth < box.scrollWidth - 1) edges.push("right");
+  if (box.scrollTop > HARDLY) edges.push("up");
+  if (box.scrollTop + box.clientHeight < box.scrollHeight - HARDLY) edges.push("down");
+  if (box.scrollLeft > HARDLY) edges.push("left");
+  if (box.scrollLeft + box.clientWidth < box.scrollWidth - HARDLY) edges.push("right");
   return edges.join(" ");
 }
 

@@ -253,7 +253,7 @@ export function WorkBody({ id, me, from, onClosed, onChanged, onRead }: { id: nu
           {(item.thread ?? []).map((e, i) => (
             <li key={i}>
               <span className="strong small">{e.actor === "rule" ? "Sepia" : e.actor}</span>
-              <span className="quiet t-s"> · {threadWords(e.kind, e.text)} · {ago(e.at)}</span>
+              <span className="meta"> · {threadWords(e.kind, e.text)} · {ago(e.at)}</span>
               {e.kind === "note" || e.kind === "access_asked" ? (
                 <div className="small mt-1 pre-wrap">{typeof e.text === "string" ? e.text : <Value value={e.text} />}</div>
               ) : null}
@@ -298,7 +298,7 @@ function HandOver({ busy, onHand, onCancel }: { busy: boolean; onHand: (to: NewO
       <Field label={t("Note (optional)")}>
         <TextInput value={note} onChange={(e) => setNote(e.target.value)} />
       </Field>
-      <div className="ui-actions push-end">
+      <div className="btn-row push-end">
         <Button onClick={onCancel}>{t("Cancel")}</Button>
         <Button type="submit" variant="primary" disabled={busy || !owner.trim()}>{t("Hand over")}</Button>
       </div>

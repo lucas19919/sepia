@@ -1,6 +1,6 @@
-// Whether the window is a phone's, where Sepia has a frame of its own: a bar on top, the spaces along the bottom, and
-// sheets that come up from the bottom edge. A space's column opens as one of them, so it says here what it's called,
-// which makes the top bar's title the button that opens it.
+// Whether the window is a phone's, where Sepia has a frame of its own: a bar on top, the spaces along the bottom, and the
+// page as a card between them. A space's column is on the frame behind the card, so it says here what it's called, which
+// makes the top bar's title the button that slides the card down off it.
 
 import { useEffect, useSyncExternalStore } from "react";
 import { watchers } from "./store";
@@ -14,14 +14,33 @@ export function usePhone(): boolean {
       narrow?.addEventListener("change", listener);
       return () => narrow?.removeEventListener("change", listener);
     },
-    () => narrow?.matches ?? false,
+    isPhone,
   );
+}
+
+export const isPhone = () => narrow?.matches ?? false;
+
+let sliding: Promise<void> | undefined;
+
+/** Says a page is sliding until `done` (slide.ts). */
+export function holdFor(done: Promise<void>) {
+  const mine = done.then(() => {
+    if (sliding === mine) sliding = undefined;
+  });
+  sliding = mine;
+}
+
+/** Does something once no page is sliding, at once if none is: what arrives halfway would redraw the page as it moves. */
+export function afterSlide(work: () => void) {
+  if (sliding) void sliding.then(work);
+  else work();
 }
 
 type PhoneFrame = {
   /** The space whose sections the title opens, when the space has a column. */
   column?: string;
-  open?: "sections" | "more";
+  /** What's open: search, the space's sections or the account behind the card, or More from the bottom. */
+  open?: "search" | "sections" | "account" | "more";
 };
 
 let frame: PhoneFrame = {};
@@ -36,7 +55,7 @@ export function usePhoneFrame(): PhoneFrame {
   return useSyncExternalStore(subscribe, () => frame);
 }
 
-export const openPhoneSheet = (open: PhoneFrame["open"]) => set({ open });
+export const togglePhoneSheet = (open: PhoneFrame["open"]) => set({ open: frame.open === open ? undefined : open });
 export const closePhoneSheet = () => frame.open && set({ open: undefined });
 
 /** Says the page is in a space with a column, for as long as it is. */

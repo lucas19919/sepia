@@ -4,7 +4,7 @@
 // suggests doing is only ever a suggestion: running it is the person's call.
 
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type MouseEvent } from "react";
-import { IconChevronDown, IconExternalLink, IconHistory, IconLock, IconPin, IconPlus, IconThumbDown, IconThumbUp, IconX } from "@tabler/icons-react";
+import { IconChevronDown, IconExternalLink, IconHistory, IconLock, IconPin, IconPlus, IconThumbDown, IconThumbUp } from "@tabler/icons-react";
 import { copilot, dashboards, tool, type Me } from "../api";
 import { aboutArg, closeCopilot, onScreen, usePanel, type About } from "../copilot";
 import { Link, navigate, usePath, useSearch } from "../router";
@@ -14,7 +14,7 @@ import { t } from "../i18n";
 import { usePhone } from "../phone";
 import { RecordLink } from "./Value";
 import { ActionForm, eyesText, outcomeText } from "./Actions";
-import { Button, Field, TextInput } from "../ui";
+import { Button, Field, SheetHead, TextInput } from "../ui";
 import { Composer, useModelChoice } from "./Composer";
 import { DockFull, useDock } from "./Dock";
 
@@ -143,7 +143,7 @@ export function Sources({ facts, session }: { facts: Fact[]; session?: number })
             {sourceText(fact)}
             {typeof fact.source.args.filter === "string" ? <code className="filter">{fact.source.args.filter}</code> : null}
             {fact.source.objects && fact.source.objects.length > 0 ? (
-              <span className="source-records">
+              <span>
                 {fact.source.objects.slice(0, 5).map((object, i) => (
                   <span key={object}>{i > 0 ? ", " : " · "}<RecordLink object={object} /></span>
                 ))}
@@ -166,13 +166,13 @@ function Suggestion({ suggested }: { suggested: Suggested }) {
   const [outcome, setOutcome] = useState<string>();
   return (
     <div className="card suggestion">
-      <div className="suggestion-line">
+      <div>
         <div className="grow">
           <div className="small strong">
             {t("Suggested: {name}", { name: label(suggested.action) })} · <RecordLink object={suggested.object} />
           </div>
           <div className="soft small">{suggested.why}</div>
-          <div className="quiet t-s">
+          <div className="meta">
             {suggested.allowed_now === false ? t("Not allowed") : eyesText(suggested.eyes)}
           </div>
         </div>
@@ -225,7 +225,7 @@ function AnswerFoot({ facts, session, turn }: { facts: Fact[]; session?: number;
         ) : null}
         <span className="grow" />
         {saved ? (
-          <span className="quiet t-s" role="status">{saved === "right" ? t("Marked helpful.") : t("Marked wrong. Thank you.")}</span>
+          <span className="meta" role="status">{saved === "right" ? t("Marked helpful.") : t("Marked wrong. Thank you.")}</span>
         ) : session ? (
           <>
             <Button variant="ghost" size="s" icon={<IconThumbUp size={16} aria-hidden="true" />} label={t("Right")} disabled={busy} onClick={() => void send("right")} />
@@ -318,7 +318,7 @@ function SignInCard({ call }: { call: Call }) {
   return (
     <section className="card build-signin" aria-label={t("Sign in to {name}", { name: target?.name ?? "" })} data-signin="">
       <span className="strong">{t("Sign in to {name}", { name: target?.name ?? "" })}</span>
-      <p className="soft t-s">{t("The AI never sees the login.")}</p>
+      <p className="meta">{t("The AI never sees the login.")}</p>
       <div className="btn-row">
         <Button variant="primary" icon={<IconExternalLink size={14} aria-hidden="true" />} onClick={() => navigate(path)}>{t("Open sign-in")}</Button>
       </div>
@@ -337,8 +337,8 @@ function TurnView({ turn, session, n }: { turn: Turn; session?: number; n: numbe
   }, [turn.asking]);
   const answer = turn.answer;
   return (
-    <div className="turn">
-      {turn.about ? <div className="turn-about quiet t-s">{t("About")} <AboutName about={turn.about} /></div> : null}
+    <div className="stack-2">
+      {turn.about ? <div className="turn-about meta">{t("About")} <AboutName about={turn.about} /></div> : null}
       <div className="bubble">{turn.question}</div>
       {turn.asking ? (
         <p className="quiet small" role="status">{t("Working… {n}s", { n: Math.round((now - started) / 1000) })}</p>
@@ -347,7 +347,7 @@ function TurnView({ turn, session, n }: { turn: Turn; session?: number; n: numbe
       {answer?.calls?.some((c) => c.result != null) ? <BuildCalls calls={answer.calls} /> : null}
       {answer?.calls?.filter((c) => c.tool === "start_connect" && c.ok && c.result?.link).map((c) => <SignInCard key={c.call} call={c} />)}
       {answer ? (
-        <div className="answer">
+        <div>
           <Cited answer={answer} />
           {answer.some_values_were_withheld ? (
             <p className="quiet note-line"><IconLock size={13} aria-hidden="true" /> {t("Some values withheld.")}</p>
@@ -537,11 +537,11 @@ export function CopilotPanel({ me }: { me: Me }) {
   return (
     <aside className={`panel copilot-panel docked${dock.full ? " full" : ""}`} style={dock.full ? undefined : { width: dock.width }} aria-label={t("Copilot")} onKeyDown={leave} onClick={follow}>
       {dock.grip}
-      <div className="panel-head">
-        <span className="grow strong panel-title">
-          {earlier ? t("Earlier conversations") : building && thread.turns.length === 0 ? t("Ask") : thread.turns[0]?.question ?? t("Copilot")}
-          {building && !earlier ? <span className="panel-sub"> · {t("Build, as {name}", { name: me.id })}</span> : null}
-        </span>
+      <SheetHead
+        title={earlier ? t("Earlier conversations") : building && thread.turns.length === 0 ? t("Ask") : thread.turns[0]?.question ?? t("Copilot")}
+        sub={building && !earlier ? t("Build, as {name}", { name: me.id }) : null}
+        onClose={closeCopilot}
+      >
         <Button variant="ghost" className={earlier ? "on" : undefined} icon={<IconHistory size={16} aria-hidden="true" />} label={t("Earlier conversations")} aria-pressed={earlier} onClick={() => setEarlier((on) => !on)} />
         <Button
           variant="ghost"
@@ -555,13 +555,12 @@ export function CopilotPanel({ me }: { me: Me }) {
           }}
         />
         <DockFull dock={dock} />
-        <Button variant="ghost" icon={<IconX size={16} aria-hidden="true" />} label={t("Close")} onClick={closeCopilot} />
-      </div>
+      </SheetHead>
       <>
         <div className="panel-body">
           {earlier ? (
             <nav aria-label={t("Earlier conversations")} className="stack-1">
-              {sessions.length === 0 ? <p className="quiet t-s">{t("Nothing yet.")}</p> : null}
+              {sessions.length === 0 ? <p className="meta">{t("Nothing yet.")}</p> : null}
               {sessions.map((s) => (
                 <button
                   key={s.session}
@@ -586,7 +585,7 @@ export function CopilotPanel({ me }: { me: Me }) {
               {thread.turns.map((turn, i) => <TurnView key={i} turn={turn} session={thread.session} n={i} />)}
               {problem ? <p className="problem">{problem}</p> : null}
               {building ? (
-                <p className="quiet t-s build-mcp-line">
+                <p className="meta build-mcp-line">
                   {t("Any AI can do this over MCP.")} <Link href="/settings?sheet=ai">{t("Connect yours")}</Link>
                 </p>
               ) : null}

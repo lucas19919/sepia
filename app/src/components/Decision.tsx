@@ -7,6 +7,7 @@ import { IconCheck } from "@tabler/icons-react";
 import { t } from "../i18n";
 import { usePageKeys } from "../keys";
 import { Button, Field, TextArea } from "../ui";
+import { Loading } from "./Loading";
 
 /** One thing to do: at once, or when it `asks`, once it's said why. */
 export type Move = {
@@ -129,7 +130,7 @@ export function Decision({
 
 /** A decision still being read, or why it couldn't be. */
 export function Unread({ problem }: { problem?: string }) {
-  return <div className="detail-inner">{problem ? <p className="problem">{problem}</p> : <div className="skeleton tall" aria-label={t("Loading")} />}</div>;
+  return <div className="detail-inner">{problem ? <p className="problem">{problem}</p> : <Loading as="facts" />}</div>;
 }
 
 export type Side = { key: string; head: ReactNode; sub?: ReactNode };

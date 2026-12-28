@@ -1,8 +1,9 @@
 // Whether the spaces' own columns are folded to their icons: one choice for every space, kept on this browser as the
 // sidebar's is. The frame (Shell) marks itself with it, and each column's title carries the button that changes it.
 
-import { createContext, useContext, useSyncExternalStore, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useSyncExternalStore, type ReactNode } from "react";
 import { IconLayoutSidebar } from "@tabler/icons-react";
+import { crowded, onCrowd, sheetOpens } from "../beside";
 import { t } from "../i18n";
 import { usePhone } from "../phone";
 import { PhoneSections } from "./PhoneFrame";
@@ -21,11 +22,36 @@ function read(): boolean {
 
 let folded = read();
 
+/** Whether the person opened the column again since what's beside the page crowded it. */
+let reopened = false;
+
+onCrowd(() => {
+  if (!crowded()) reopened = false;
+});
+
+function follow(changed: () => void) {
+  const stops = [onCrowd(changed), subscribe(changed)];
+  return () => stops.forEach((stop) => stop());
+}
+
+/** Folded as the person chose, or while what's beside the page leaves it too little room. */
 export function useColumnFolded(): boolean {
-  return useSyncExternalStore(subscribe, () => folded);
+  return useSyncExternalStore(follow, () => folded || (crowded() && !reopened));
+}
+
+/** In a sheet beside the page, so it counts while it's open. */
+export function Beside() {
+  useEffect(sheetOpens, []);
+  return null;
 }
 
 function setFolded(next: boolean) {
+  // Folded for want of room, it opens and folds again without changing what the person chose.
+  if (crowded() && !folded) {
+    reopened = !next;
+    tell();
+    return;
+  }
   folded = next;
   try {
     window.localStorage.setItem(KEPT, next ? "1" : "0");

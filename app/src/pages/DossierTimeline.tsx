@@ -223,7 +223,7 @@ export function UndoMerge({ object, merged, onDone }: { object: string; merged: 
       onDone();
     });
   return (
-    <span className="undo-merge">
+    <span>
       {" "}
       {asking ? (
         <>

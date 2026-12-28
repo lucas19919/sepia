@@ -113,7 +113,7 @@ function PartsRead({ run }: { run: Run }) {
   }
   const objects = Array.from(new Set([...Object.keys(readAt), ...grouped.keys()]));
   return (
-    <details className="quiet t-s mt-1 parts-read">
+    <details className="meta mt-1 parts-read">
       <summary>{t("Sources read: {n}", { n: parts.length })}</summary>
       <ul>
         {objects.map((object) => {
@@ -183,7 +183,7 @@ export function RunBanner({ run, me, onChanged }: { run: Run; me: string; onChan
         <div className="grow">
           <Countdown run={run} onChanged={onChanged}>
             {t("Goes ahead by itself: {name}", { name: label(run.action) })}
-            <div className="soft t-s">
+            <div className="meta">
               <Proposer run={run} /> · <Value value={run.reason} /> · {run.you_can_stop ? t("Stop it, and nothing happens.") : t("Whoever may run it may stop it.")}
             </div>
           </Countdown>
@@ -202,7 +202,7 @@ export function RunBanner({ run, me, onChanged }: { run: Run; me: string; onChan
           <div className="soft small">
             {t("Check the other system, then record it.")} {t("Proposed by")} <Proposer run={run} />.
           </div>
-          {run.message ? <div className="quiet t-s">{t("Response:")} <Value value={run.message} /></div> : null}
+          {run.message ? <div className="meta">{t("Response:")} <Value value={run.message} /></div> : null}
           {problem ? <div className="problem">{problem}</div> : null}
         </div>
         <div className="decision-buttons">
@@ -243,7 +243,7 @@ export function RunBanner({ run, me, onChanged }: { run: Run; me: string; onChan
         </div>
         <Params params={run.params} quotes={run.quotes} />
         <PartsRead run={run} />
-        <div className="quiet t-s mt-1">
+        <div className="meta mt-1">
           {approvalText}
           {hasSome ? ` ${t("Approved so far by {names}.", { names: run.decisions.map((d) => d.person).join(", ") })}` : ""}
         </div>
@@ -280,7 +280,7 @@ export function RunRow({ run }: { run: Run }) {
           {label(run.action)}
           {run.title ? <> · <Value value={run.title} /></> : null}
         </div>
-        <div className="quiet t-s">
+        <div className="meta">
           {run.proposed_by}
           {run.proposed_by_kind === "agent" ? ` (${t("agent")})` : ""}
           {run.state === "waiting" && run.approvals_still_needed ? ` · ${run.approvals_still_needed === 1 ? t("one approval to go") : t("{n} approvals to go", { n: run.approvals_still_needed })}` : ""}

@@ -104,15 +104,15 @@ export function Frame({ step, wide, language, children }: { step: string; wide?:
   const [foot, setFoot] = useState<HTMLElement | null>(null);
   const [later, setLater] = useState<HTMLElement | null>(null);
   return (
-    <div className="wz" data-step={step}>
-      <header className="wz-top">
+    <div className="wizard" data-step={step}>
+      <header className="wizard-top">
         <Wordmark height={24} />
         <span className="push" ref={setLater}>{language ? <LanguagePick /> : null}</span>
       </header>
-      <main className="wz-main" aria-live="polite" data-scrolls="">
-        <section key={step} className={`wz-step${wide ? " wide" : ""}`}>
+      <main className="wizard-main" aria-live="polite" data-scrolls="">
+        <section key={step} className={`wizard-step${wide ? " wide" : ""}`}>
           <SlotContext.Provider value={{ foot, later }}>{children}</SlotContext.Provider>
-          <div className="wz-foot lg" ref={setFoot} />
+          <div className="wizard-foot lg" ref={setFoot} />
         </section>
       </main>
     </div>
@@ -124,15 +124,15 @@ export function Frame({ step, wide, language, children }: { step: string; wide?:
 export function BrandMark({ state = "drawn", size = 56 }: { state?: "drawn" | "working" | "done"; size?: number }) {
   const arms = ARMS.split("M").filter(Boolean).map((a) => `M${a.trim()}`);
   return (
-    <span className={`wz-mark ${state}`} data-mark={state} aria-hidden="true">
-      <span className="wz-orbit" />
+    <span className={`wizard-mark ${state}`} data-mark={state} aria-hidden="true">
+      <span className="wizard-orbit" />
       <svg viewBox="10 0 44 64" width={(size * 44) / 64} height={size} data-drawing="">
         <path className="body" fill="currentColor" fillRule="evenodd" d={BODY} />
         {arms.map((d, n) => (
           <path key={d} className="arm" fill="none" stroke="currentColor" strokeWidth="4.4" strokeLinecap="round" pathLength={1} d={d} style={{ "--n": n } as CSSProperties} />
         ))}
       </svg>
-      {state === "done" ? <span className="wz-done"><IconCheck size={14} /></span> : null}
+      {state === "done" ? <span className="wizard-done"><IconCheck size={14} /></span> : null}
     </span>
   );
 }
@@ -140,9 +140,9 @@ export function BrandMark({ state = "drawn", size = 56 }: { state?: "drawn" | "w
 /** A step's question, and at most one short line under it, with Sepia's mark above it on the steps that open and end. */
 export function Head({ title, line, mark }: { title: string; line?: string; mark?: ReactNode }) {
   return (
-    <div className="wz-head">
+    <div className="wizard-head">
       {mark}
-      <h1 className="wz-title">{title}</h1>
+      <h1 className="wizard-title">{title}</h1>
       {line ? <p>{line}</p> : null}
     </div>
   );
@@ -182,11 +182,11 @@ export function Tile({ on, name, line, logo, icon, disabled, title, onClick, dat
   index?: number;
 }) {
   return (
-    <button type="button" className={`wz-tile${on ? " on" : ""}`} aria-pressed={on} disabled={disabled} title={title} onClick={onClick} data-tile={data} style={{ "--i": Math.min(index, 24) } as CSSProperties}>
+    <button type="button" className={`wizard-tile${on ? " on" : ""}`} aria-pressed={on} disabled={disabled} title={title} onClick={onClick} data-tile={data} style={{ "--i": Math.min(index, 24) } as CSSProperties}>
       {logo ? <img className="logo" src={`/logos/${logo}.svg`} alt="" /> : <span className="glyph">{icon}</span>}
       <b>{name}</b>
       {line ? <span className="meta">{line}</span> : null}
-      <span className="wz-tick" aria-hidden="true"><IconCheck size={12} /></span>
+      <span className="wizard-tick" aria-hidden="true"><IconCheck size={12} /></span>
     </button>
   );
 }
@@ -215,7 +215,7 @@ export function useCountUp(to: number | undefined, ms = 900): number {
 /** A line saying how something went: a tick when it worked, a warning when it didn't. */
 export function Line({ bad, children, data }: { bad?: boolean; children: ReactNode; data?: string }) {
   return (
-    <p className={`wz-line${bad ? " bad" : ""}`} data-line={data}>
+    <p className={`wizard-line${bad ? " bad" : ""}`} data-line={data}>
       {bad ? <IconAlertTriangle size={16} aria-hidden="true" /> : <IconCheck size={16} aria-hidden="true" />}
       <span className="grow">{children}</span>
     </p>

@@ -276,9 +276,9 @@ export function BuildingStep({ me, firm, person, plan, onOpen }: { me: Me; firm?
   const review = built?.change ? `/build/changes/${encodeURIComponent(built.change)}` : undefined;
   return (
     <>
-      <div className="wz-head">
+      <div className="wizard-head">
         <BrandMark state={built ? "done" : "working"} />
-        <h1 className="wz-title">{!built ? t("Building {name}", { name: firm || "Sepia" }) : model ? t("Your model") : person ? t("Welcome, {name}", { name: firstName(person) }) : t("Welcome to Sepia")}</h1>
+        <h1 className="wizard-title">{!built ? t("Building {name}", { name: firm || "Sepia" }) : model ? t("Your model") : person ? t("Welcome, {name}", { name: firstName(person) }) : t("Welcome to Sepia")}</h1>
         {built ? null : <p role="status">{going}</p>}
       </div>
       {model ? (
@@ -287,12 +287,12 @@ export function BuildingStep({ me, firm, person, plan, onOpen }: { me: Me; firm?
         </div>
       ) : null}
       {found.length && !model ? (
-        <div className="wz-found" data-found={found.length}>
+        <div className="wizard-found" data-found={found.length}>
           {found.map((f) => <TypeCard key={f.key} found={f} />)}
         </div>
       ) : null}
       {built && (built.apps.length || built.left.length) ? (
-        <div className="wz-left">
+        <div className="wizard-left">
           {built.apps.length ? <Line data="apps">{t("{names} installed", { names: built.apps.join(", ") })}</Line> : null}
           {built.left.map((l) => (
             <Line key={l.id} bad={!l.fine} data={l.id}>
@@ -321,7 +321,7 @@ function TypeCard({ found }: { found: Found }) {
   const to = found.records ?? undefined;
   const n = useCountUp(to, 1100);
   return (
-    <div className="card wz-type" data-type={found.key}>
+    <div className="card wizard-type" data-type={found.key}>
       <b>{found.name}</b>
       {to !== undefined ? <span className="n">{formatNumber(n)}</span> : null}
       {found.from.length ? (

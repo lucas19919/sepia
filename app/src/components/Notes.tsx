@@ -134,7 +134,7 @@ function Note({ e }: { e: HistoryEvent }) {
   const name = usePersonName(agent ? undefined : e.by);
   const by = name ?? e.by ?? "";
   return (
-    <li className="note" data-note={e.kind} data-part={e.part}>
+    <li data-note={e.kind} data-part={e.part}>
       <span className={`avatar${agent ? " agent" : ""}`} aria-hidden="true">{personInitials(by)}</span>
       <div className="note-body">
         <div>
@@ -158,7 +158,7 @@ function Note({ e }: { e: HistoryEvent }) {
 /** An agent still reading what it was asked, under the note that asked it. */
 function Reading({ agent }: { agent: string }) {
   return (
-    <li className="note" data-note="reading">
+    <li data-note="reading">
       <span className="avatar agent" aria-hidden="true">{personInitials(agent)}</span>
       <div className="note-body">
         <div>

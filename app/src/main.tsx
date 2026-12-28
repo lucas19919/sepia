@@ -13,6 +13,21 @@ import { EmbedView } from "./pages/Exports";
 import { RequestView, SignView } from "./pages/Public";
 import { InviteView } from "./pages/Invite";
 import { watchScrolling } from "./scrolling";
+import { slideMoves } from "./slide";
+import { startTheme } from "./theme";
+
+startTheme();
+slideMoves();
+
+// After an update, a page that was open asks for parts of the version before, which are gone. Loading it again brings
+// the new ones. It's done once a minute at most, so a server that can't be reached isn't asked over and over.
+window.addEventListener("vite:preloadError", (event) => {
+  const last = Number(window.sessionStorage.getItem("sepia.reloaded") ?? 0);
+  if (Date.now() - last < 60_000) return;
+  window.sessionStorage.setItem("sepia.reloaded", String(Date.now()));
+  event.preventDefault();
+  window.location.reload();
+});
 
 // Nothing draws a scrollbar, so every box that scrolls fades at the edges it has more past (scrolling.ts).
 watchScrolling();

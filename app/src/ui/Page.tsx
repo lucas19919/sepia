@@ -2,16 +2,17 @@
 
 import type { ReactNode } from "react";
 
-export function PageHead({ eyebrow, title, meaning, actions }: { eyebrow?: ReactNode; title: ReactNode; meaning?: ReactNode; actions?: ReactNode }) {
+export function PageHead({ title, count, mark, meaning, actions }: { title: ReactNode; count?: ReactNode; mark?: ReactNode; meaning?: ReactNode; actions?: ReactNode }) {
   return (
-    <header className="ui-page-head">
-      {eyebrow ? <div className="eyebrow">{eyebrow}</div> : null}
-      <div className="ui-page-title-row">
-        <h1 className="title">{title}</h1>
-        {actions ? <div className="ui-actions">{actions}</div> : null}
-      </div>
-      {meaning ? <p className="meaning">{meaning}</p> : null}
-    </header>
+    <>
+      <header className="page-head">
+        <h1>{title}</h1>
+        {count === undefined ? null : <span className="page-count">{count}</span>}
+        {mark}
+        {actions ? <div className="btn-row">{actions}</div> : null}
+      </header>
+      {meaning ? <p className="page-note">{meaning}</p> : null}
+    </>
   );
 }
 
@@ -24,7 +25,7 @@ export function Section({ title, meaning, actions, children, className, id }: { 
             {title ? <h2 className="section-title">{title}</h2> : null}
             {meaning ? <p className="ui-section-meaning">{meaning}</p> : null}
           </div>
-          {actions ? <div className="ui-actions">{actions}</div> : null}
+          {actions ? <div className="btn-row">{actions}</div> : null}
         </div>
       ) : null}
       {children}
@@ -38,7 +39,17 @@ export function EmptyState({ icon, children, action, ...data }: { icon?: ReactNo
     <div className="card ui-empty" {...data}>
       {icon ? <div className="ui-empty-mark" aria-hidden="true">{icon}</div> : null}
       <p className="ui-empty-text">{children}</p>
-      {action ? <div className="ui-empty-action">{action}</div> : null}
+      {action ? <div>{action}</div> : null}
+    </div>
+  );
+}
+
+/** The whole page when there's nothing at its address, or nothing the person may open: what it is, and why. */
+export function NoPage({ title, children, action, ...data }: { title: ReactNode; children: ReactNode; action?: ReactNode; "data-dossier-missing"?: string }) {
+  return (
+    <div className="page" {...data}>
+      <PageHead title={title} />
+      <EmptyState action={action}>{children}</EmptyState>
     </div>
   );
 }

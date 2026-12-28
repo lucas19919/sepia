@@ -16,11 +16,12 @@ import { Chart, type ChartResult } from "../components/Chart";
 import { DataList, useData } from "../components/DataNow";
 import { GroupRow } from "../components/GroupRow";
 import { homeValue, ValueFigures, valueShown, type ValueRead } from "../components/Holdout";
-import { Button, EmptyState } from "../ui";
+import { Button, EmptyState, PageHead } from "../ui";
 import { Said } from "./DossierTimeline";
 import { ListRow } from "./Explorer";
 import { SetupPopup } from "./SetupPopup";
 import { Person } from "../people";
+import { Loading, LoadingHome } from "../components/Loading";
 
 type Named = { object: string; title: unknown };
 type By = { name: string; kind?: string | null };
@@ -54,6 +55,14 @@ export type Changed = {
   decided: { total: number; groups: DecidedGroup[]; more?: boolean };
   data?: DataSince;
 };
+
+/** Good morning, by the reader's own clock, and their first name if Sepia knows it. */
+function greeting(name?: string | null): string {
+  const hour = new Date().getHours();
+  const hello = hour < 5 || hour >= 18 ? t("Good evening") : hour < 12 ? t("Good morning") : t("Good afternoon");
+  const first = name?.trim().split(/\s+/)[0];
+  return first ? `${hello}, ${first}` : hello;
+}
 
 /** How many things to do Home lists. The rest are a click away in Decisions. */
 const SHOWN = 8;
@@ -205,11 +214,11 @@ function Pinned({ chart, onRemoved }: { chart: ChartData; onRemoved?: () => void
         <h2 data-said>{chart.title}</h2>
         {onRemoved ? <Button variant="ghost" icon={<IconX size={14} aria-hidden="true" />} label={t("Take {name} off Home", { name: chart.title })} onClick={() => dashboards.arrange(chart.id, { remove: true }).then(onRemoved, (e) => setProblem(describe(e)))} /> : null}
       </div>
-      <div className="pv-in">
+      <div className="card-body">
         {problem || read.problem ? (
-          <p className="ex-none">{problem ?? read.problem}</p>
+          <p className="explore-none">{problem ?? read.problem}</p>
         ) : !read.data ? (
-          <div className="skeleton" aria-label={t("Loading")} />
+          <Loading as="chart" />
         ) : read.data.withheld || !read.data.result ? (
           <Value value={{ withheld: true }} />
         ) : (
@@ -241,8 +250,8 @@ export function Home({ me, onSignedOut }: { me: Me; onSignedOut: () => void }) {
   const data = useData(onSignedOut, Boolean(changed.data?.data));
   if (!person) {
     return (
-      <div className="pv">
-        <div className="pv-head"><h1>{t("Home")}</h1></div>
+      <div className="page">
+        <PageHead title={t("Home")} />
         <EmptyState>{t("Not available for agent accounts.")}</EmptyState>
       </div>
     );
@@ -262,18 +271,15 @@ export function Home({ me, onSignedOut }: { me: Me; onSignedOut: () => void }) {
   const problem = waiting.problem ?? changed.problem;
   const beside = narrow.length > 0 || pinned.length > 0 || !!sources;
   return (
-    <div className="pv home-front" data-loaded={ready ? "" : undefined}>
-      <div className="pv-head">
-        <h1>{t("Home")}</h1>
-        <span className="pv-count">{formatWhen(new Date(), { weekday: "long", day: "numeric", month: "long" })}</span>
-      </div>
+    <div className="page home-front" data-loaded={ready ? "" : undefined}>
+      <PageHead title={greeting(me.name)} count={formatWhen(new Date(), { weekday: "long", day: "numeric", month: "long" })} />
       {problem ? <p className="problem" role="alert">{problem}</p> : null}
       {!ready ? (
-        <div className="card"><div className="skeleton tall" aria-label={t("Loading")} /></div>
+        <LoadingHome />
       ) : (
-        <div className={`ex-front${beside ? "" : " alone"}`}>
+        <div className={`page-columns${beside ? "" : " alone"}`}>
           <div className="stack-5">
-            <section className="card ex-types" aria-label={t("Waiting for you")}>
+            <section className="card explore-types" aria-label={t("Waiting for you")}>
               {groups.slice(0, SHOWN).map((g) => <GroupRow key={g.key} me={me} group={g} />)}
               {groups.length > SHOWN ? <Link className="home-all" href="/decisions">{t("All {n}", { n: formatNumber(groups.length) })}</Link> : null}
               {groups.length === 0 ? (
@@ -287,7 +293,7 @@ export function Home({ me, onSignedOut }: { me: Me; onSignedOut: () => void }) {
             {lines.length ? (
               <section className="card" aria-label={t("What changed")}>
                 <h2>{changed.data!.first_visit ? t("In the last day") : since === t("Yesterday") ? t("Since yesterday") : t("Since {when}", { when: since })}</h2>
-                <div className="pv-in">
+                <div className="card-body">
                   <ul className="timeline">{lines}</ul>
                   {changed.data!.signals.more || changed.data!.decided.more ? <p className="meta">{t("Showing latest changes.")}</p> : null}
                 </div>
@@ -313,7 +319,7 @@ export function Home({ me, onSignedOut }: { me: Me; onSignedOut: () => void }) {
             {value.data && valueShown(value.data).length ? (
               <section className="card" aria-label={t("Value")}>
                 <h2>{t("Value")}</h2>
-                <div className="pv-in"><ValueFigures read={value.data} /></div>
+                <div className="card-body"><ValueFigures read={value.data} /></div>
               </section>
             ) : null}
           </div>
@@ -321,16 +327,16 @@ export function Home({ me, onSignedOut }: { me: Me; onSignedOut: () => void }) {
             <aside className="stack-5">
               {narrow.map((c) => <Pinned key={c.id} chart={c} onRemoved={removed} />)}
               {pinned.length ? (
-                <section className="card ex-side" aria-label={t("Lists pinned to Home")}>
-                  <div className="ex-part">
+                <section className="card explore-side" aria-label={t("Lists pinned to Home")}>
+                  <div className="explore-part">
                     <h2>{t("Your lists")}</h2>
                     {pinned.map((l) => <ListRow key={l.id} list={l} />)}
                   </div>
                 </section>
               ) : null}
               {sources ? (
-                <section className="card ex-side" aria-label={t("Data")}>
-                  <div className="ex-part">
+                <section className="card explore-side" aria-label={t("Data")}>
+                  <div className="explore-part">
                     <h2>{t("Data")}</h2>
                     <div className="rows"><DataList found={sources} /></div>
                   </div>

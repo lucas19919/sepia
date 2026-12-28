@@ -84,13 +84,13 @@ export function QuickEdit({ object, field, value, known = [], onChanged }: { obj
         onOpenChange={setOpen}
         width={220}
         trigger={
-          <button type="button" className="qe" data-qe={field.path} aria-label={t("Change {field}", { field: name })} aria-expanded={open} disabled={busy} onClick={(e) => e.stopPropagation()}>
+          <button type="button" className="quick-edit" data-qe={field.path} aria-label={t("Change {field}", { field: name })} aria-expanded={open} disabled={busy} onClick={(e) => e.stopPropagation()}>
             <Value value={value} values={enumValues} />
-            <IconChevronDown size={12} aria-hidden="true" className="qe-chevron" />
+            <IconChevronDown size={12} aria-hidden="true" className="quick-edit-chevron" />
           </button>
         }
       >
-        <div className="qe-choices" role="group" aria-label={t("Change {field}", { field: name })} onClick={(e) => e.stopPropagation()}>
+        <div className="quick-edit-choices" role="group" aria-label={t("Change {field}", { field: name })} onClick={(e) => e.stopPropagation()}>
           {choices.map((c) => (
             <button key={String(c.value)} type="button" className={`ui-option${c.value === value ? " active" : ""}`} data-set={String(c.value)} onClick={() => pick(c.value)}>
               {c.label}

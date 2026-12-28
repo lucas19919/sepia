@@ -44,9 +44,9 @@ export function HeldReplies({ inbox, held, onChange }: { inbox: Inbox[]; held: H
     <div className="mt-3" aria-label={t("Replies")}>
       <h3 className="section-title mb-2">{t("Replies")}</h3>
       {inbox.length === 0 ? (
-        <p className="quiet t-s mb-2">{t("IMAP not configured.")}</p>
+        <p className="meta mb-2">{t("IMAP not configured.")}</p>
       ) : (
-        <p className="quiet t-s mb-2">
+        <p className="meta mb-2">
           {inbox.map((i) => (i.problem ? `${i.system}: ${i.problem}` : t("{system}: last read {when}.", { system: i.system, when: i.read_at ? formatStamp(i.read_at) : t("never") }))).join(" ")}
         </p>
       )}

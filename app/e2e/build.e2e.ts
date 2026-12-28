@@ -2,7 +2,7 @@
 // server, and Agents.
 
 import { expect, test, type APIRequestContext } from "@playwright/test";
-import { makeClerk, me, signIn } from "./helpers";
+import { abandon, makeClerk, me, signIn } from "./helpers";
 
 const shots = process.env.E2E_SHOTS;
 
@@ -27,7 +27,7 @@ test("Build Ontology: Types, Changes and Versions, TypePage, Access Matrix, SDK,
 
   // Open first type's dedicated page & check Access tab.
   await page.goto(`/build/model/${types[0].name}`);
-  const detail = page.locator(`section.o-type[data-type="${types[0].name}"]`);
+  const detail = page.locator(`section.ontology-type[data-type="${types[0].name}"]`);
   await expect(detail).toBeVisible();
   await detail.getByRole("radio", { name: "Access" }).click();
   await expect(detail.getByRole("table", { name: "Access matrix" })).toBeVisible();
@@ -210,7 +210,7 @@ test("Dropped spreadsheets: two files make one new type, a list takes a new fiel
   await page.getByRole("menu", { name: "Import" }).getByRole("menuitem", { name: "Spreadsheet (CSV, Excel)" }).click();
   await (await choosing).setFiles([first, second]);
   const dialog = page.locator('[data-sheet="sheet-drop"]');
-  await expect(dialog.locator(".ui-dialog-title")).toHaveText("Bring in 2 spreadsheets");
+  await expect(dialog.locator(".sheet-head h2")).toHaveText("Bring in 2 spreadsheets");
   await expect(dialog.locator('li[data-state="ready"]')).toHaveCount(2, { timeout: 30_000 });
   await expect(dialog.locator(`li[data-file="${first.name}"]`)).toContainText("a new type");
   if (shots) await page.screenshot({ path: `${shots}/sheet-drop-queue-${info.project.name}.png` });
@@ -218,7 +218,7 @@ test("Dropped spreadsheets: two files make one new type, a list takes a new fiel
   // A file opens as itself: where it goes is the title, from the file's name to the type's, and each column a kind.
   await expect(dialog.locator(`li[data-file="${first.name}"] .row-title`)).toHaveText(`Kiln${stamp} batches → ${type}`);
   await dialog.locator(`li[data-file="${first.name}"] button`).click();
-  await expect(dialog.locator(".ui-dialog-title")).toHaveText(`Kiln${stamp} batches → ${type}`);
+  await expect(dialog.locator(".sheet-head h2")).toHaveText(`Kiln${stamp} batches → ${type}`);
   await expect(dialog.locator("[data-new]")).toHaveText("New type");
   await expect(dialog.locator("[data-field]")).toHaveCount(4);
   await expect(dialog.locator('[data-field="Fired on"]')).toHaveAttribute("data-kind", "date");
@@ -238,10 +238,10 @@ test("Dropped spreadsheets: two files make one new type, a list takes a new fiel
 
   // Its list takes the next file as itself: Batch and Glaze match quietly, and only Kiln asks.
   await page.goto(`/explore/${type}`);
-  await expect(page.locator(".ex-list")).toBeVisible();
-  await dropOn(page, ".ex-list", "more.csv", "Batch,Glaze,Kiln\nK-7,Tenmoku,North\nK-8,Celadon,South\n");
+  await expect(page.locator(".explore-list")).toBeVisible();
+  await dropOn(page, ".explore-list", "more.csv", "Batch,Glaze,Kiln\nK-7,Tenmoku,North\nK-8,Celadon,South\n");
   await expect(dialog.locator(`[data-stage="existing"][data-into="${type}"]`)).toBeVisible({ timeout: 30_000 });
-  await expect(dialog.locator(".ui-dialog-title")).toHaveText(new RegExp(`^More → Kiln${stamp} batch$`));
+  await expect(dialog.locator(".sheet-head h2")).toHaveText(new RegExp(`^More → Kiln${stamp} batch$`));
   await expect(dialog.locator('[data-column="Batch"]')).toHaveAttribute("data-field", "batch");
   await expect(dialog.locator('[data-column="Batch"]').getByRole("combobox")).toHaveCount(0);
   const kiln = dialog.locator('[data-unmatched][data-column="Kiln"]');
@@ -281,8 +281,8 @@ test("Dropped spreadsheets: two files make one new type, a list takes a new fiel
     await signIn(clerk, "e2e_clerk");
     await clerk.setViewportSize({ width: 1440, height: 900 });
     await clerk.goto(`/explore/${type}`);
-    await expect(clerk.locator(".ex-list")).toBeVisible();
-    await dropOn(clerk, ".ex-list", "shelf.csv", "Batch,Glaze,Shelf\nK-9,Celadon,Top\n");
+    await expect(clerk.locator(".explore-list")).toBeVisible();
+    await dropOn(clerk, ".explore-list", "shelf.csv", "Batch,Glaze,Shelf\nK-9,Celadon,Top\n");
     const theirs = clerk.locator('[data-sheet="sheet-drop"]');
     await expect(theirs.locator(`[data-stage="existing"][data-into="${type}"]`)).toBeVisible({ timeout: 30_000 });
     const shelf = theirs.locator('[data-unmatched][data-column="Shelf"]');
@@ -363,7 +363,7 @@ test("Messy spreadsheets: Sepia says what it did, asks only what a file can't se
   const made = await (await page.request.post("/tools/query", { headers: SEPIA, data: { type: type.name, limit: 5 } })).json();
   expect(JSON.stringify(made)).toContain("2026-03-04");
   await page.goto(`/explore/${type.name}`);
-  const list = page.locator(".ex-list");
+  const list = page.locator(".explore-list");
   await expect(list).toContainText("Печь");
   await expect(list).toContainText("Проверена");
   if (shots) await page.screenshot({ path: `${shots}/messy-list-${info.project.name}.png` });
@@ -378,8 +378,8 @@ test("Messy spreadsheets: Sepia says what it did, asks only what a file can't se
     await signIn(clerk, "e2e_clerk");
     await clerk.setViewportSize({ width: 1440, height: 900 });
     await clerk.goto(`/explore/${type.name}`);
-    await expect(clerk.locator(".ex-list")).toBeVisible();
-    await dropOn(clerk, ".ex-list", "more.csv", "Печь;Проверена\nВосточная;02/03/2026\n");
+    await expect(clerk.locator(".explore-list")).toBeVisible();
+    await dropOn(clerk, ".explore-list", "more.csv", "Печь;Проверена\nВосточная;02/03/2026\n");
     const theirs = clerk.locator('[data-sheet="sheet-drop"]');
     await expect(theirs.locator('[data-ask="dates"]')).toBeVisible({ timeout: 30_000 });
     await expect(theirs.locator("[data-go]")).toBeDisabled();
@@ -391,8 +391,8 @@ test("Messy spreadsheets: Sepia says what it did, asks only what a file can't se
 
     // Columns that say nothing Sepia knows: each has the type's fields to pick from.
     await clerk.goto(`/explore/${type.name}`);
-    await expect(clerk.locator(".ex-list")).toContainText("Восточная");
-    await dropOn(clerk, ".ex-list", "loose.csv", "Qqx,Zzv\nЗападная,b1\n");
+    await expect(clerk.locator(".explore-list")).toContainText("Восточная");
+    await dropOn(clerk, ".explore-list", "loose.csv", "Qqx,Zzv\nЗападная,b1\n");
     await expect(theirs.locator("[data-needs]")).toContainText("Печь needs a column", { timeout: 30_000 });
     await expect(theirs.locator("[data-go]")).toBeDisabled();
     await theirs.getByRole("combobox", { name: "Field for Qqx" }).click();
@@ -472,18 +472,6 @@ test("Ontology: a change that only adds a type is approved on its card, and Vers
     await expect(versions.first()).toContainText(/Roll back to version/);
   }
 });
-
-/** Waits for a change's run to finish, then abandons it, so the test leaves no change waiting. */
-async function abandon(request: APIRequestContext, name: string) {
-  const path = `/api/manager/onboardings/${encodeURIComponent(name)}`;
-  await expect
-    .poll(async () => {
-      const change = await (await request.get(path)).json().catch(() => undefined);
-      return Boolean(change) && !change.error && (!change.run || Boolean(change.run.finished_at));
-    }, { timeout: 300_000, intervals: [2_000] })
-    .toBe(true);
-  await request.post(path, { headers: SEPIA, data: { do: "abandon" } });
-}
 
 test("Build: a change is described in a dialog over the page, drafted, and opened", async ({ page, browser, baseURL }) => {
   test.setTimeout(600_000);

@@ -2,7 +2,7 @@
 // a mailbox are a person's own.
 
 import { useEffect, useState, type ReactNode } from "react";
-import { IconCheck, IconRefresh, IconServer } from "@tabler/icons-react";
+import { IconCheck, IconRefresh } from "@tabler/icons-react";
 import { mailServer, type MailDns, type MailRecord, type MailStatus, type MailTest } from "../api";
 import { levelName, formatBytes } from "../format";
 import { describe, useLoad, useTry } from "../load";
@@ -10,6 +10,7 @@ import { k, t } from "../i18n";
 import { Link } from "../router";
 import { Button, Checkbox, Field, PageHead, Section, Select, TextInput } from "../ui";
 import { CopyButton } from "../components/Copy";
+import { Loading } from "../components/Loading";
 
 const STATE_WORD: Record<MailRecord["state"], string> = { found: k("Found"), notyet: k("Not yet"), wrong: k("Wrong"), unknown: k("Checking") };
 // How each state is marked: the system's dot and word, in the colour its meaning has.
@@ -255,20 +256,16 @@ function Setup({ status, reload, done }: { status: MailStatus; reload: () => voi
     i === 0 ? <DomainStep {...props} /> : i === 1 ? <DnsStep {...props} dns={dns} recheck={recheck} checking={checking} /> : i === 2 ? <SendingStep {...props} dns={dns} /> : i === 3 ? <MailboxesStep {...props} /> : <TestStep test={test} run={run} busy={testing} />;
   return (
     <section className="card mail-setup" aria-label={t("Sepia hosts your mail")} data-loaded="">
-      <div className="ui-actions">
-        <span className="glyph brand"><IconServer size={18} aria-hidden="true" /></span>
-        <h2 className="h2">{t("Sepia hosts your mail")}</h2>
-      </div>
       <div className="stack-5">
         {STEPS.map((title, i) => {
           const at = i < step ? "done" : i === step ? "now" : "later";
           return (
-            <div key={title} className={`stp ${at}`} data-step={i + 1} data-at={at}>
-              <span className="stp-n">{at === "done" ? <IconCheck size={14} aria-hidden="true" /> : i + 1}</span>
-              <div className="stp-body">
-                <p className="stp-title">{t(title)}</p>
+            <div key={title} className={`setup-step ${at}`} data-step={i + 1} data-at={at}>
+              <span className="setup-step-n">{at === "done" ? <IconCheck size={14} aria-hidden="true" /> : i + 1}</span>
+              <div className="setup-step-body">
+                <p className="setup-step-title">{t(title)}</p>
                 {at === "done" ? (
-                  <p className="stp-result">{result(i)} · <button type="button" className="link" onClick={() => setStep(i)}>{t("Change")}</button></p>
+                  <p className="setup-step-result">{result(i)} · <button type="button" className="link" onClick={() => setStep(i)}>{t("Change")}</button></p>
                 ) : at === "now" ? (
                   body(i)
                 ) : null}
@@ -390,7 +387,7 @@ export function MailServerPage({ onSignedOut }: { onSignedOut?: () => void }) {
       </>
     );
   }
-  if (!read.data || inSetup === undefined) return <p className="meta">{t("Loading…")}</p>;
+  if (!read.data || inSetup === undefined) return <Loading as="facts" card />;
   if (inSetup || !read.data.on) {
     return (
       <>

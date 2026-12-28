@@ -30,15 +30,15 @@ export function Proposals({ runs, onChanged }: { runs: Run[]; onChanged: () => v
     }
   };
   return (
-    <section className="card tp-card stack-3" aria-label={t("From this email")}>
-      <div className="tp-card-head">
+    <section className="card thread-card stack-3" aria-label={t("From this email")}>
+      <div className="thread-card-head">
         <h3 className="h3 mt-0 mb-0">{t("From this email")}</h3>
       </div>
       {runs.map((r) => (
-        <div key={runId(r)} className="tp-prop" data-run={runId(r)}>
+        <div key={runId(r)} className="thread-prop" data-run={runId(r)}>
           {outcomes[runId(r)] ? (
             <span className="grow small">
-              <IconCheck size={16} aria-hidden="true" className="tp-ok" /> {label(r.action)}: {outcomes[runId(r)]}
+              <IconCheck size={16} aria-hidden="true" className="thread-ok" /> {label(r.action)}: {outcomes[runId(r)]}
             </span>
           ) : (
             <>
@@ -94,7 +94,7 @@ function CitedText({ text, facts }: { text: string; facts: Fact[] }) {
     cursor = x.end;
   }
   pieces.push(text.slice(cursor));
-  return <div className="tp-draft-body">{pieces}</div>;
+  return <div className="thread-draft-body">{pieces}</div>;
 }
 
 /** An agent's drafted message, waiting for a person's Send. One that cites what the reader can't read can't be sent
@@ -118,8 +118,8 @@ export function Draft({ run, mine, to, onEdit, onSent, onGone }: { run: Run; min
       onGone();
     });
   return (
-    <section className="card tp-card stack-3" aria-label={t("Drafted reply")} data-draft={runId(run)}>
-      <div className="tp-card-head">
+    <section className="card thread-card stack-3" aria-label={t("Drafted reply")} data-draft={runId(run)}>
+      <div className="thread-card-head">
         <span className="avatar agent">{personInitials(label(run.proposed_by ?? ""))}</span>
         <b>{label(run.proposed_by ?? "")}</b>
         <span className="grow" />
@@ -200,7 +200,7 @@ export function RunWindow({ id, going, gone, waiting, onSettled }: { id: number;
   else if (state === "declined") body = <div className="grow small">{t("Discarded.")}</div>;
   else body = <div className="grow small">{label(state)}{plain(run.message) ? `: ${plain(run.message)}` : ""}</div>;
   return (
-    <div className={`tp-wait${inWindow ? "" : " info"}`} data-run={id} data-state={state}>
+    <div className={`thread-wait${inWindow ? "" : " info"}`} data-run={id} data-state={state}>
       {body}
       {problem ? <p className="problem">{problem}</p> : null}
     </div>
@@ -224,7 +224,7 @@ function WindowClock({ run, going, busy, onStop, onUp }: { run: Run; going: Reac
   }, [left === 0]);
   return (
     <>
-      <span className="tp-clock" aria-label={t("Time left")}>{clock(left)}</span>
+      <span className="thread-clock" aria-label={t("Time left")}>{clock(left)}</span>
       <div className="grow small min-w-0">
         {left > 0 ? going : t("Sending…")}
         <div className="countdown-bar" aria-hidden="true">

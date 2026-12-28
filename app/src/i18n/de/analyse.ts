@@ -108,7 +108,6 @@ const analyse: Record<string, string> = {
   "A person": "Eine Person",
   "A team": "Ein Team",
   Team: "Team",
-  "Ask the copilot": "Copilot fragen",
   "Open signals": "Offene Signale",
   "Waiting for approval.": "Wartet auf Genehmigung.",
   Undo: "Rückgängig",

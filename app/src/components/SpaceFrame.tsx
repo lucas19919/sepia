@@ -68,7 +68,7 @@ export function SpaceFrame({ nav, routeKey, folded, children }: { nav: ReactNode
     <div className={`subnav-shell${isFolded ? " folded" : ""}`}>
         {nav}
         <div className="subnav-main min-w-0">
-          <div key={routeKey} className="page-enter">
+          <div key={routeKey}>
             {children}
           </div>
         </div>

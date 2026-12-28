@@ -18,6 +18,7 @@ import { RecordChip, OpenThread } from "./ThreadMessages";
 import { RunWindow } from "./ThreadDrafts";
 import { LinkDialog } from "./ThreadComposer";
 import { usePageKeys } from "../keys";
+import { Loading } from "../components/Loading";
 
 export function ThreadPlace({ me, type, entry, made, onSignedOut }: { me: Me; type: TypeInfo; entry: AppEntry; made: number; onSignedOut: () => void }) {
   const [box, setBox] = useState<string>();
@@ -145,7 +146,7 @@ export function ThreadPlace({ me, type, entry, made, onSignedOut }: { me: Me; ty
       <button
         key={address || "all"}
         type="button"
-        className={`tp-box${address === current ? " on" : ""}`}
+        className={`thread-box${address === current ? " on" : ""}`}
         data-mailbox={address || "all"}
         aria-current={address === current ? "true" : undefined}
         onClick={() => {
@@ -163,7 +164,7 @@ export function ThreadPlace({ me, type, entry, made, onSignedOut }: { me: Me; ty
   };
 
   return (
-    <section aria-label={t(entry.label)} data-view="thread" className="tp">
+    <section aria-label={t(entry.label)} data-view="thread" className="threads">
       <div className="flex-row mb-3">
         <SearchField ref={searchRef} value={search} onChange={setSearch} placeholder={t("Search threads")} />
         <span className="grow" />
@@ -173,24 +174,24 @@ export function ThreadPlace({ me, type, entry, made, onSignedOut }: { me: Me; ty
           items={[{ label: t("Shortcuts"), onSelect: () => setShortcuts(true) }]}
         />
       </div>
-      <div className="card tp-grid" data-pane={pane}>
-        <nav className="tp-pane tp-boxes" aria-label={t("Mailboxes")}>
+      <div className="card thread-grid" data-pane={pane}>
+        <nav className="thread-pane thread-boxes" aria-label={t("Mailboxes")}>
           {mailboxes.length === 0 ? (
             boxItem(undefined)
           ) : (
             <>
               {mine.length ? <p className="subnav-heading">{t("Mine")}</p> : null}
               {mine.map(boxItem)}
-              {shared.length ? <p className="subnav-heading tp-group">{t("Shared")}</p> : null}
+              {shared.length ? <p className="subnav-heading thread-group">{t("Shared")}</p> : null}
               {shared.map(boxItem)}
             </>
           )}
-          <p className="subnav-heading tp-group">{t("Queues")}</p>
+          <p className="subnav-heading thread-group">{t("Queues")}</p>
           {states.map((s) => (
             <button
               key={s}
               type="button"
-              className={`tp-box${s === shownQueue ? " on" : ""}`}
+              className={`thread-box${s === shownQueue ? " on" : ""}`}
               data-queue={s}
               aria-current={s === shownQueue ? "true" : undefined}
               onClick={() => {
@@ -206,9 +207,9 @@ export function ThreadPlace({ me, type, entry, made, onSignedOut }: { me: Me; ty
           ))}
         </nav>
 
-        <section className="tp-pane tp-list" aria-label={t("Threads")}>
-          <div className="tp-list-head">
-            <Button variant="ghost" className="tp-m-only" icon={<IconArrowLeft size={16} aria-hidden="true" />} label={t("Mailboxes")} onClick={() => setPane("boxes")} />
+        <section className="thread-pane thread-list" aria-label={t("Threads")}>
+          <div className="thread-list-head">
+            <Button variant="ghost" className="thread-m-only" icon={<IconArrowLeft size={16} aria-hidden="true" />} label={t("Mailboxes")} onClick={() => setPane("boxes")} />
             <div className="grow min-w-0">
               <div className="h3 mt-0 mb-0">{queueName(shownQueue)}</div>
               <div className="meta truncate">{boxName}</div>
@@ -216,7 +217,7 @@ export function ThreadPlace({ me, type, entry, made, onSignedOut }: { me: Me; ty
             <span className="meta">{listed.data ? rows.length : ""}</span>
           </div>
           {closing.map((c) => (
-            <div className="tp-closing" key={c.run}>
+            <div className="thread-closing" key={c.run}>
               <RunWindow
                 id={c.run}
                 going={<>{t("Done#thread")}: <Value value={c.title} /></>}
@@ -229,8 +230,8 @@ export function ThreadPlace({ me, type, entry, made, onSignedOut }: { me: Me; ty
               />
             </div>
           ))}
-          {listed.problem ? <p className="problem tp-pad">{listed.problem}</p> : null}
-          {(listed.loading && !listed.data) || !boxes.data ? <p className="meta tp-pad">{t("Loading…")}</p> : null}
+          {listed.problem ? <p className="problem thread-pad">{listed.problem}</p> : null}
+          {(listed.loading && !listed.data) || !boxes.data ? <Loading as="plain" n={8} /> : null}
           {rows.map((r) => {
             const record = links.map((l) => linkedObject(r.fields[l])).find(Boolean);
             const chip = chipColumn ? r.fields[chipColumn] : undefined;
@@ -238,29 +239,29 @@ export function ThreadPlace({ me, type, entry, made, onSignedOut }: { me: Me; ty
               <button
                 key={r.object}
                 type="button"
-                className={`tp-row${r.object === active?.object ? " on" : ""}${r.fields.state === states[0] ? " tp-waiting" : ""}`}
+                className={`thread-row${r.object === active?.object ? " on" : ""}${r.fields.state === states[0] ? " thread-waiting" : ""}`}
                 data-record={r.object}
                 aria-current={r.object === active?.object ? "true" : undefined}
                 onClick={() => open(r.object)}
               >
-                <span className="tp-row-top">
-                  <span className="tp-from">{plain(r.fields.correspondent) || "—"}</span>
+                <span className="thread-row-top">
+                  <span className="thread-from">{plain(r.fields.correspondent) || "—"}</span>
                   {typeof r.fields.last_message_at === "string" ? <span className="meta" title={formatStamp(r.fields.last_message_at)}>{ago(r.fields.last_message_at)}</span> : null}
                 </span>
-                <span className="tp-subj">{plain(r.title)}</span>
+                <span className="thread-subj">{plain(r.title)}</span>
                 <span className="btn-row min-w-0 mt-1">
-                  {record ? <RecordChip object={record} /> : <span className="tp-rec none">{t("Not linked")}</span>}
+                  {record ? <RecordChip object={record} /> : <span className="thread-rec none">{t("Not linked")}</span>}
                   {typeof chip === "string" && chip ? <span className="tag" data-label={chip}>{label(chip)}</span> : null}
                   {r.fields.warned === true ? <span className="tag alert">{t("Warned")}</span> : null}
                 </span>
               </button>
             );
           })}
-          {listed.data && boxes.data && !listed.loading && rows.length === 0 ? <p className="meta tp-pad">{t("Nothing here.")}</p> : null}
+          {listed.data && boxes.data && !listed.loading && rows.length === 0 ? <p className="meta thread-pad">{t("Nothing here.")}</p> : null}
         </section>
 
-        <section className="tp-pane tp-read" aria-label={t("Thread")}>
-          <Button variant="ghost" className="tp-m-only tp-back" icon={<IconArrowLeft size={16} aria-hidden="true" />} onClick={() => setPane("list")}>
+        <section className="thread-pane thread-read" aria-label={t("Thread")}>
+          <Button variant="ghost" className="thread-m-only thread-back" icon={<IconArrowLeft size={16} aria-hidden="true" />} onClick={() => setPane("list")}>
             {queueName(shownQueue)}
           </Button>
           {active ? (
@@ -283,7 +284,7 @@ export function ThreadPlace({ me, type, entry, made, onSignedOut }: { me: Me; ty
               onChanged={() => setRound((n) => n + 1)}
             />
           ) : (
-            <div className="tp-empty">
+            <div className="thread-empty">
               <p className="meta">{listed.data ? t("Pick a thread.") : ""}</p>
             </div>
           )}
@@ -293,7 +294,7 @@ export function ThreadPlace({ me, type, entry, made, onSignedOut }: { me: Me; ty
       {linking && active ? <LinkDialog object={active.object} actions={[...actions].filter((a) => a.startsWith("link_"))} onClose={() => setLinking(false)} onLinked={() => { setLinking(false); setRound((n) => n + 1); }} /> : null}
 
       <Dialog open={shortcuts} onOpenChange={setShortcuts} title={t("Shortcuts")}>
-        <dl className="tp-keys">
+        <dl className="thread-keys">
           <dt><kbd>j</kbd> <kbd>k</kbd></dt>
           <dd>{t("Next, previous")}</dd>
           <dt><kbd>e</kbd></dt>

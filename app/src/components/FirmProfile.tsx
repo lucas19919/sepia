@@ -1,8 +1,8 @@
 // The firm's profile, in Settings' Firm: who the firm is on its own documents, such as an invoice or a quote. An
 // app's templates read it as `firm`. Only someone who may manage sees or changes it, and each change is on the record.
 
-import { useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from "react";
-import { IconBuilding, IconBuildingBank, IconFileExport, IconPhoto, IconReceiptTax } from "@tabler/icons-react";
+import { useRef, useState, type ChangeEvent, type FormEvent } from "react";
+import { IconPhoto } from "@tabler/icons-react";
 import { t } from "../i18n";
 import { navigate } from "../router";
 import { Button, Checkbox, Field, TextInput } from "../ui";
@@ -151,18 +151,18 @@ function PartForm({ part, firm, attempt }: { part: Part; firm: Firm; attempt: At
 
 /** The profile's parts, a row each, saying what's filled in. */
 export function FirmProfile({ firm, attempt }: { firm: Firm; attempt: Attempt }) {
-  const part = (id: Part, name: string, said: (string | undefined)[], icon: ReactNode): SettingItem => ({
-    id, name, state: said.filter(Boolean).join(" · ") || t("Not filled in"), mark: <span className="glyph brand">{icon}</span>, body: <PartForm part={id} firm={firm} attempt={attempt} />,
+  const part = (id: Part, name: string, said: (string | undefined)[]): SettingItem => ({
+    id, name, state: said.filter(Boolean).join(" · ") || t("Not filled in"), body: <PartForm part={id} firm={firm} attempt={attempt} />,
   });
   return (
     <SettingRows
       label={t("Firm")}
       href={href}
       items={[
-        part("firm", t("Name and address"), [firm.legal_name, firm.street, [firm.postcode, firm.city].filter(Boolean).join(" ")], <IconBuilding size={16} aria-hidden="true" />),
-        part("tax", t("Tax"), [firm.vat_id || firm.tax_number, firm.small_business ? t("No VAT") : firm.default_tax_rate === undefined ? undefined : `${firm.default_tax_rate} %`, firm.payment_days ? t("{n} days to pay", { n: firm.payment_days }) : undefined], <IconReceiptTax size={16} aria-hidden="true" />),
-        part("bank", t("Bank"), [firm.bank_name, firm.iban ? `… ${firm.iban.slice(-4)}` : undefined], <IconBuildingBank size={16} aria-hidden="true" />),
-        part("accounting", t("Accountant's export"), [firm.datev_consultant, firm.datev_client], <IconFileExport size={16} aria-hidden="true" />),
+        part("firm", t("Name and address"), [firm.legal_name, firm.street, [firm.postcode, firm.city].filter(Boolean).join(" ")]),
+        part("tax", t("Tax"), [firm.vat_id || firm.tax_number, firm.small_business ? t("No VAT") : firm.default_tax_rate === undefined ? undefined : `${firm.default_tax_rate} %`, firm.payment_days ? t("{n} days to pay", { n: firm.payment_days }) : undefined]),
+        part("bank", t("Bank"), [firm.bank_name, firm.iban ? `… ${firm.iban.slice(-4)}` : undefined]),
+        part("accounting", t("Accountant's export"), [firm.datev_consultant, firm.datev_client]),
       ]}
     />
   );

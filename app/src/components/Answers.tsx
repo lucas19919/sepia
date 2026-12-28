@@ -61,7 +61,7 @@ export function AnswerText({ a }: { a: Answer }) {
 /** A decision's replies, oldest first, as a timeline. */
 export function Answers({ answers }: { answers: Answer[] }) {
   return (
-    <ul className="timeline answers">
+    <ul className="timeline">
       {answers.map((a) => (
         <li key={a.reply} data-event="reply">
           <span className="dot person" />

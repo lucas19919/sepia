@@ -16,6 +16,7 @@ import { AgentRecord } from "../components/AgentRecord";
 import { AgentEvals } from "../components/AgentEvals";
 import { type Agent, type Full, type Tried, money, triggerWords, typesOf, MayDo, PreviewResults, alonePerDayOptions, type Endpoints } from "./AgentShared";
 import { Timeline } from "./AgentActivity";
+import { LoadingPage } from "../components/Loading";
 
 /** An agent's holdout in words: the share of its items it leaves alone, and the measure it's judged by. */
 function holdoutWords(agent: Agent): string {
@@ -74,8 +75,7 @@ function EditAgent({ me, agent, onClose, onSaved, onSignedOut }: { me: Me; agent
     });
   };
   return (
-    <SideSheet mark={<span className="glyph brand"><IconRobot size={16} aria-hidden="true" /></span>} label={t("Edit {name}", { name: agent.id })} onClose={onClose}>
-      <h2 className="h2 connect-title">{agent.id}</h2>
+    <SideSheet mark={<span className="glyph brand"><IconRobot size={16} aria-hidden="true" /></span>} title={agent.id} label={t("Edit {name}", { name: agent.id })} onClose={onClose}>
       <form className="sheet-form" onSubmit={save} data-edit-agent>
         <Field label={t("What it does")}>
           <TextArea rows={8} value={task} onChange={(e) => setTask(e.target.value)} />
@@ -128,7 +128,7 @@ export function AgentPage({ me, id, onSignedOut }: { me: Me; id: string; onSigne
     );
   }
   const a = found.data;
-  if (!a) return <div className="page"><div className="skeleton tall" aria-label={t("Loading")} /></div>;
+  if (!a) return <LoadingPage path={window.location.pathname} />;
   const mine = a.works_for === me.id;
   const change = async (body: Record<string, unknown>) => {
     setProblem(undefined);
@@ -163,7 +163,7 @@ export function AgentPage({ me, id, onSignedOut }: { me: Me; id: string; onSigne
       a.spend ? (
         <>
           {money(a.spend.this_month)}
-          <div className="quiet t-s">{a.spend.most_per_month ? t("of {amount}", { amount: money(a.spend.most_per_month) }) : t("No cap")}</div>
+          <div className="meta">{a.spend.most_per_month ? t("of {amount}", { amount: money(a.spend.most_per_month) }) : t("No cap")}</div>
         </>
       ) : "–",
     ],
@@ -241,7 +241,7 @@ export function AgentPage({ me, id, onSignedOut }: { me: Me; id: string; onSigne
             </div>
           )}
           {a.follow_ups?.due ? (
-            <p className="quiet t-s mt-2">
+            <p className="meta mt-2">
               {t("{followups} due", { followups: plural(a.follow_ups.due, t("follow-up"), t("follow-ups")) })}
               {a.follow_ups.next_at ? ` · ${t("next {when}", { when: formatStamp(a.follow_ups.next_at) })}` : ""}.
             </p>

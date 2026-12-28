@@ -1,10 +1,9 @@
 // Something proposed, to approve or decline: what changes, why it was proposed, and what happened before.
 
 import { Fragment, type ReactNode } from "react";
-import { IconDots, IconSparkles } from "@tabler/icons-react";
+import { IconDots } from "@tabler/icons-react";
 import { tool, type Me, type TypeInfo } from "../api";
 import { useLoad, useTry } from "../load";
-import { openCopilot } from "../copilot";
 import { Link, navigate } from "../router";
 import { asOfPath, formatAmount, formatNumber, formatStamp, label, lower, memberOf, plural, recordPath, typeLabel, typeOf } from "../format";
 import { t, fill } from "../i18n";
@@ -276,7 +275,7 @@ function Why({ d }: { d: DecisionRead }) {
                   <span className="type">
                     {typeLabel(typeOf(r.object))} <Value value={r.title} />
                   </span>
-                  <span className="muted">{r.parts.filter(Boolean).join(", ")}</span>
+                  <span className="quiet">{r.parts.filter(Boolean).join(", ")}</span>
                 </SheetLink>
               ))}
             </div>
@@ -423,7 +422,6 @@ export function DecisionView({ id, me, eyebrow, onDecided, onSignedOut }: { id: 
       problem={problem}
       others={
         <>
-          {me.kind === "person" ? <Button icon={<IconSparkles size={16} aria-hidden="true" />} onClick={() => openCopilot({ about: { kind: "record", object: d.object }, fresh: true })}>{t("Ask")}</Button> : null}
           <Menu
             label={t("More")}
             items={[{ label: t("Open as a page"), onSelect: () => navigate(recordPath(d.object)) }]}

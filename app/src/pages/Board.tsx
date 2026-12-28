@@ -240,7 +240,7 @@ export function BoardView({ me, type, entry, made, state, setState, table, onSig
                 ) : null}
               </div>
               <div className="board-cards">
-                {board.data && records.length === 0 ? <p className="board-empty quiet t-s">{t("No records")}</p> : null}
+                {board.data && records.length === 0 ? <p className="meta">{t("No records")}</p> : null}
                 {records.map((r) => (
                   <BoardCard
                     key={r.object}

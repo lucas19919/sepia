@@ -15,6 +15,7 @@ import { RecordGraph } from "./Graph";
 import { listPage, type Listed } from "./RecordList";
 import type { SemanticLink, SemanticObject } from "./DossierTypes";
 import { plainText } from "../values";
+import { Loading } from "../components/Loading";
 
 /** The most rows a tab shows. The whole set opens in Explore. */
 const MOST_ROWS = 6;
@@ -67,7 +68,7 @@ function LinkedRows({ r, me, object, link, onSignedOut }: { r: SemanticObject; m
     onSignedOut,
     type ? { live: { kinds: ["records", "runs"], types: [type.name] } } : undefined,
   );
-  if (type && !read.data) return read.problem ? <p className="problem block-foot">{read.problem}</p> : <div className="skeleton tall" aria-label={t("Loading")} />;
+  if (type && !read.data) return read.problem ? <p className="problem block-foot">{read.problem}</p> : <Loading as="table" n={4} />;
   const since = new Map(link.first.map((f) => [f.object, f.from?.since]));
   const rows: Listed[] = type ? read.data!.records : link.first.map((f) => ({ object: f.object, title: f.title, fields: {} }));
   const own = plainText(r.identity.title);

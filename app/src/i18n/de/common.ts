@@ -86,7 +86,6 @@ const common: Record<string, string> = {
   "Sign out": "Abmelden",
   Language: "Sprache",
   "just now": "gerade eben",
-  "{n} open": "{n} offen",
   "No page at this address.": "Unter dieser Adresse gibt es keine Seite.",
   File: "Datei",
   "Files must be 25 MB or smaller.": "Dateien dürfen höchstens 25 MB groß sein.",

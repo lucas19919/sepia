@@ -8,12 +8,13 @@ import { manager, type Me } from "../api";
 import { describe } from "../load";
 import { Link, navigate } from "../router";
 import { ago, formatDay, levelName } from "../format";
-import { Button } from "../ui";
+import { Button, EmptyState } from "../ui";
 import { GapsList } from "../components/Gaps";
 import { t } from "../i18n";
 import { type Change, type Changes, type Part, useTool, who, HOW } from "./ChangeShared";
 import { typeWords } from "./Model";
 import { approveAndPublish, modelChanged } from "./Change";
+import { Loading } from "../components/Loading";
 
 type Found = { data?: Changes; problem?: string; reload: () => void };
 type Waiting = Changes["waiting"][number];
@@ -24,10 +25,10 @@ const changePath = (name: string) => `/build/changes/${encodeURIComponent(name)}
 export function OntologyChanges({ me, onSignedOut, found }: { me: Me; onSignedOut: () => void; found: Found }) {
   const c = found.data;
   return (
-    <div className="stack-3" data-changes>
+    <div className="cards" data-changes>
       {found.problem ? <p className="problem" role="alert">{found.problem}</p> : null}
-      {!c && !found.problem ? <p className="soft" aria-busy="true">{t("Loading…")}</p> : null}
-      {c && c.waiting.length === 0 ? <p className="soft">{t("No changes in progress.")}</p> : null}
+      {!c && !found.problem ? <Loading as="plain" n={3} card /> : null}
+      {c && c.waiting.length === 0 ? <EmptyState>{t("No changes in progress.")}</EmptyState> : null}
       {c?.waiting.map((w) => <ChangeCard key={w.name} me={me} waiting={w} onSignedOut={onSignedOut} onDone={found.reload} />)}
       <GapsList me={me} onSignedOut={onSignedOut} quiet />
     </div>
@@ -156,7 +157,7 @@ export function OntologyVersions({ me, found }: { me: Me; found: Found }) {
       setBusy(undefined);
     }
   };
-  if (!c) return found.problem ? <p className="problem" role="alert">{found.problem}</p> : <p className="soft" aria-busy="true">{t("Loading…")}</p>;
+  if (!c) return found.problem ? <p className="problem" role="alert">{found.problem}</p> : <Loading as="plain" n={3} card />;
   return (
     <>
       {problem ? <p className="problem" role="alert">{problem}</p> : null}

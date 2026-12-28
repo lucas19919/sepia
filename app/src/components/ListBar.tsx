@@ -35,7 +35,7 @@ export function ListBar({ text, onText, placeholder, groups = [], picks = {}, on
     onPicks?.({ ...picks, [group.id]: on ? (group.single ? [value] : [...now, value]) : now.filter((v) => v !== value) });
   };
   return (
-    <div className="ex-bar">
+    <div className="explore-bar">
       <SearchField value={text} onChange={onText} placeholder={placeholder} />
       {children ?? (
         <Popover
@@ -43,19 +43,19 @@ export function ListBar({ text, onText, placeholder, groups = [], picks = {}, on
           onOpenChange={setOpen}
           width={280}
           trigger={
-            <Button className="ex-tool" aria-label={t("Filter")} disabled={offered.length === 0}>
+            <Button className="explore-tool" aria-label={t("Filter")} disabled={offered.length === 0}>
               <IconFilter size={14} aria-hidden="true" />
-              <span className="ex-tool-label">{t("Filter")}</span>
-              {chosen.length ? <span className="ex-badge num" aria-hidden="true">{chosen.length}</span> : null}
+              <span className="explore-tool-label">{t("Filter")}</span>
+              {chosen.length ? <span className="explore-badge num" aria-hidden="true">{chosen.length}</span> : null}
             </Button>
           }
         >
-          <div className="d-filter">
+          <div className="decision-filter">
             {offered.map((g) => (
               <fieldset key={g.id} data-filter={g.id}>
                 <legend>{g.name}</legend>
                 {g.options.map((o) => (
-                  <div key={o.value} className="d-filter-row">
+                  <div key={o.value} className="decision-filter-row">
                     <Checkbox label={o.label} checked={(picks[g.id] ?? []).includes(o.value)} onChange={(on) => toggle(g, o.value, on)} />
                     {o.count !== undefined ? <span className="num">{formatNumber(o.count)}</span> : null}
                   </div>
@@ -65,7 +65,7 @@ export function ListBar({ text, onText, placeholder, groups = [], picks = {}, on
           </div>
         </Popover>
       )}
-      <div className="ex-chips list-filters">
+      <div className="explore-chips list-filters">
         {chips}
         {chosen.map((c) => (
           <Chip key={`${c.group.id} ${c.value}`} onRemove={() => toggle(c.group, c.value, false)} removeLabel={t("Remove {name}", { name: c.label })}>{c.label}</Chip>

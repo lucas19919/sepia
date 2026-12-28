@@ -4,9 +4,9 @@
 // the guard.
 
 import { useEffect, useMemo, useState, type FormEvent } from "react";
-import { IconCheck, IconDots, IconFilter, IconFlag, IconRobot, IconSparkles } from "@tabler/icons-react";
+import { IconCheck, IconDots, IconFilter, IconFlag } from "@tabler/icons-react";
 import { tool, type ActionParam, type Me, type TypeInfo } from "../api";
-import { openCopilot, useOnScreen } from "../copilot";
+import { useOnScreen } from "../copilot";
 import { LIVE_WAITING, choicePath, groupPath, groupRead, groupTitle, namedBy, onAGroup, type Group, type GroupRecord, type OneGroup } from "../decisions";
 import { formatAmount, formatDate, formatNumber, label, lower, plural, typeLabel, typePlural, whenWords, idOf } from "../format";
 import { t } from "../i18n";
@@ -14,7 +14,7 @@ import { columnLabel, isNumericKind, kindOf, readState, resolve, setHref, stateQ
 import { describe, useLoad } from "../load";
 import { useNames } from "../people";
 import { workThrough } from "../queue";
-import { Link, navigate, openSheet, replace, useSearch } from "../router";
+import { navigate, openSheet, replace, useSearch } from "../router";
 import { BulkActionForm } from "../components/Actions";
 import { type Choice } from "../components/ChoiceRow";
 import { DecisionPanel } from "../components/DecisionPanel";
@@ -27,10 +27,11 @@ import { ListBar, optionsOf, type Picks } from "../components/ListBar";
 import { RowsTable, type Col } from "../components/RowsTable";
 import { Spreads } from "../components/Spreads";
 import { Value } from "../components/Value";
-import { Button, Chip, Dialog, EmptyState, Field, Menu, TextArea, useToast, type MenuItem } from "../ui";
+import { Button, Chip, Dialog, EmptyState, Field, Menu, PageHead, TextArea, useToast, type MenuItem } from "../ui";
 import { ListSearch, RecordTable, listPage } from "./RecordList";
 import { plainText } from "../values";
 import { usePageKeys } from "../keys";
+import { Loading } from "../components/Loading";
 
 export function DecisionGroup({ me, groupKey, onSignedOut }: { me: Me; groupKey: string; onSignedOut: () => void }) {
   const waiting = useWaiting();
@@ -45,13 +46,14 @@ export function DecisionGroup({ me, groupKey, onSignedOut }: { me: Me; groupKey:
   const type = me.catalog.types.find((x) => x.name === (group?.type ?? namedBy(groupKey).type));
   if (group?.records && type) return <Records me={me} group={group} type={type} records={read.data?.records ?? []} columns={read.data?.columns ?? []} onChanged={reload} onSignedOut={onSignedOut} />;
   if (group) return <Choices me={me} group={group} type={type} choices={read.data?.choices ?? []} onChanged={reload} onSignedOut={onSignedOut} />;
+  const { action } = namedBy(groupKey);
   return (
-    <div className="pv">
-      <div className="pv-head"><h1>{title}</h1></div>
+    <div className="page">
+      <PageHead title={title} actions={action && !read.data ? <Button variant="primary" disabled>{label(action)}</Button> : undefined} />
       {read.data ? null : <ListBar text="" onText={() => undefined} placeholder={t("Search decisions")} />}
       {read.problem ? <p className="problem">{read.problem}</p> : null}
       <div className="card list-results">
-        {read.data ? <EmptyState>{t("Nothing is waiting here.")}</EmptyState> : <div className="skeleton tall" aria-label={t("Loading")} />}
+        {read.data ? <EmptyState>{t("Nothing is waiting here.")}</EmptyState> : <Loading as="table" />}
       </div>
     </div>
   );
@@ -84,7 +86,7 @@ function Dismiss({ work, n, onDone, onClose }: { work: number[]; n: number; onDo
           <TextArea rows={2} value={why} maxLength={2000} onChange={(e) => setWhy(e.target.value)} autoFocus />
         </Field>
         {problem ? <p className="problem mb-0" role="alert">{problem}</p> : null}
-        <div className="ui-actions">
+        <div className="btn-row">
           <Button type="submit" variant="primary" disabled={busy || !why.trim()}>{busy ? t("Working…") : t("Dismiss")}</Button>
           <Button onClick={onClose} disabled={busy}>{t("Cancel")}</Button>
         </div>
@@ -139,38 +141,39 @@ function Records({ me, group, type, records, columns, onChanged, onSignedOut }: 
   const actions = type.actions.filter((a) => a.target !== "none");
   const main = actions.find((a) => a.name === group.action);
   const none = picked.length === 0;
+  useOnScreen(aboutTarget({ kind: "set", type: type.name, ...(none ? { query } : { objects: picked }) }));
   const workOn = records.filter((r) => picked.includes(r.object)).flatMap((r) => r.work);
+  const handles = group.rules.map((r) => `handles=${encodeURIComponent(`${type.name}.${r.rule}`)}`).join("&");
   const more: MenuItem[] = [
     ...actions.filter((a) => a !== main).map((action) => ({ label: label(action.name), disabled: none, onSelect: () => setActing({ action, objects: picked }) })),
     ...(actions.length > (main ? 1 : 0) ? (["divider"] as MenuItem[]) : []),
-    ...(me.kind === "person" ? [{ label: t("Ask"), icon: <IconSparkles size={15} />, onSelect: () => openCopilot({ about: aboutTarget({ kind: "set", type: type.name, ...(none ? { query } : { objects: picked }) }), fresh: true }) }] : []),
     { label: t("Open in Explore"), disabled: none, onSelect: () => navigate(setHref({ type: type.name, ids: picked.map(idOf) }, { space: "decisions" })) },
     { label: t("Dismiss"), disabled: workOn.length === 0, onSelect: () => setDismissing({ work: workOn, n: picked.length }) },
+    ...(me.kind === "person" && handles ? (["divider", { label: t("Assign agent"), onSelect: () => navigate(`/build/agents/new?${handles}`) }] as MenuItem[]) : []),
   ];
   const narrowed = (state.rows?.length ?? 0) + (state.cel?.trim() ? 1 : 0) + (state.flagged ? 1 : 0);
   const all = `${formatNumber(group.count)}${group.more ? "+" : ""}`;
-  const handles = group.rules.map((r) => `handles=${encodeURIComponent(`${type.name}.${r.rule}`)}`).join("&");
 
   return (
-    <div className="pv ex-list" data-group-page={group.key}>
-      <div className="pv-head">
-        <h1>{groupTitle(group)}</h1>
-        <span className="pv-count">{total !== undefined && total !== group.count ? t("{n} of {all}", { n: formatNumber(total), all }) : all}</span>
-        <span className="pv-grow" />
-        <div className="ex-acts">
-          {me.kind === "person" && handles ? <Link className="btn" href={`/build/agents/new?${handles}`}><IconRobot size={14} aria-hidden="true" />{t("Assign agent")}</Link> : null}
-          {main ? <Button variant="primary" disabled={none} onClick={() => setActing({ action: main, objects: picked })} data-main>{label(main.name)}{none ? null : ` · ${formatNumber(picked.length)}`}</Button> : null}
-          <Menu label={t("More")} items={more} trigger={<Button icon={<IconDots size={16} aria-hidden="true" />} label={t("More")} />} />
-        </div>
-      </div>
-      <div className="ex-bar">
+    <div className="page explore-list" data-group-page={group.key}>
+      <PageHead
+        title={groupTitle(group)}
+        count={total !== undefined && total !== group.count ? t("{n} of {all}", { n: formatNumber(total), all }) : all}
+        actions={
+          <>
+            {main ? <Button variant="primary" disabled={none} onClick={() => setActing({ action: main, objects: picked })} data-main>{label(main.name)}{none ? null : ` · ${formatNumber(picked.length)}`}</Button> : null}
+            <Menu label={t("More")} items={more} trigger={<Button icon={<IconDots size={16} aria-hidden="true" />} label={t("More")} />} />
+          </>
+        }
+      />
+      <div className="explore-bar">
         <ListSearch key={group.key} type={type} value={state.text ?? ""} onSearch={(text) => go({ ...readState(new URLSearchParams(window.location.search)), text })} />
-        <Button className="ex-tool" aria-pressed={rail} aria-label={t("Filter")} onClick={() => setRail(!rail)}>
+        <Button className="explore-tool" aria-pressed={rail} aria-label={t("Filter")} onClick={() => setRail(!rail)}>
           <IconFilter size={14} aria-hidden="true" />
-          <span className="ex-tool-label">{t("Filter")}</span>
-          {narrowed ? <span className="ex-badge num" aria-hidden="true">{narrowed}</span> : null}
+          <span className="explore-tool-label">{t("Filter")}</span>
+          {narrowed ? <span className="explore-badge num" aria-hidden="true">{narrowed}</span> : null}
         </Button>
-        <div className="ex-chips list-filters">
+        <div className="explore-chips list-filters">
           {state.flagged ? (
             <Chip onRemove={() => go({ ...state, flagged: undefined })} removeLabel={t("Remove signal filter")}>
               <IconFlag size={13} aria-hidden="true" />{label(state.flagged)}
@@ -180,22 +183,22 @@ function Records({ me, group, type, records, columns, onChanged, onSignedOut }: 
           {filters.clear}
         </div>
       </div>
-      <div className={`ex-body${rail ? " open" : ""}`}>
+      <div className={`explore-body${rail ? " open" : ""}`}>
         {rail ? (
-          <aside className="card ex-rail" aria-label={t("Filter")}>
-            <div className="ex-rail-head">
+          <aside className="card explore-rail" aria-label={t("Filter")}>
+            <div className="explore-rail-head">
               <h2>{t("Filter")}</h2>
               {filters.adder}
             </div>
             {group.rules.length > 1 ? (
-              <section className="ex-spread">
+              <section className="explore-spread">
                 <h2>{t("Signals")}</h2>
-                <div className="pv-bars">
+                <div className="spread-bars">
                   {group.rules.map((r) => (
                     <button key={r.rule} type="button" className={state.flagged === r.rule ? "on" : undefined} aria-pressed={state.flagged === r.rule} onClick={() => go({ ...state, flagged: state.flagged === r.rule ? undefined : r.rule })}>
                       <i style={{ width: `${(r.count / group.count) * 100}%` }} />
                       <span>{label(r.rule)}</span>
-                      <span className="pv-n">{formatNumber(r.count)}</span>
+                      <span className="spread-count">{formatNumber(r.count)}</span>
                     </button>
                   ))}
                 </div>
@@ -468,29 +471,22 @@ function Choices({ me, group, type, choices, onChanged, onSignedOut }: { me: Me;
   const cols = approving ? proposalCols(me, type, group, choices, known) : kindCols(group, nameOf);
   const count = `${formatNumber(group.count)}${group.more ? "+" : ""}`;
   return (
-    <div className="pv ex-list" data-group-page={group.key}>
-      <div className="pv-head">
-        <h1>{groupTitle(group)}</h1>
-        <span className="pv-count">{shown.length !== choices.length ? t("{n} of {all}", { n: formatNumber(shown.length), all: count }) : count}</span>
-        <span className="pv-grow" />
-        {approving ? (
-          <div className="ex-acts">
-            <Button disabled={busy || picked.length === 0} onClick={() => setDeclining(true)}>{t("Decline")}</Button>
-            <Button variant="primary" disabled={busy || picked.length === 0} onClick={() => void decide("approve")} data-main>
-              <IconCheck size={16} aria-hidden="true" />
-              {t("Approve {n}", { n: formatNumber(picked.length) })}
-            </Button>
-          </div>
-        ) : null}
-        {files ? (
-          <div className="ex-acts">
-            <Button variant="primary" disabled={busy || complete.length === 0} onClick={() => void makeAll()} data-main>
-              <IconCheck size={16} aria-hidden="true" />
-              {t("Accept {n}", { n: formatNumber(complete.length) })}
-            </Button>
-          </div>
-        ) : null}
-      </div>
+    <div className="page explore-list" data-group-page={group.key}>
+      <PageHead
+        title={groupTitle(group)}
+        count={shown.length !== choices.length ? t("{n} of {all}", { n: formatNumber(shown.length), all: count }) : count}
+        actions={
+          <>
+            {approving ? <Button disabled={busy || picked.length === 0} onClick={() => setDeclining(true)}>{t("Decline")}</Button> : null}
+            {approving || files ? (
+              <Button variant="primary" disabled={busy || (approving ? picked : complete).length === 0} onClick={() => void (approving ? decide("approve") : makeAll())} data-main>
+                <IconCheck size={16} aria-hidden="true" />
+                {approving ? t("Approve {n}", { n: formatNumber(picked.length) }) : t("Accept {n}", { n: formatNumber(complete.length) })}
+              </Button>
+            ) : null}
+          </>
+        }
+      />
       <ListBar
         text={text}
         onText={setText}

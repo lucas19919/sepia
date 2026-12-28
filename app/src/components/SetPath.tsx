@@ -69,7 +69,7 @@ export function SetPath({ type, via, from, root, onSignedOut }: { type: string; 
   const carried = from && from.space !== "explore";
   const parts = [
     ...(root ? [<Link key="root" href="/explore">{t("Explore")}</Link>] : []),
-    ...(carried ? [<span key="from" className="path-from">{fromWords(from)}</span>] : []),
+    ...(carried ? [<span key="from">{fromWords(from)}</span>] : []),
     ...steps.map((hop, i) => <Step key={i} hop={hop} count={counts.data?.[i]} />),
     ...(via || root ? [<span key="here" data-said={via ? true : undefined}>{via ? label(via.link) : typePlural(type)}</span>] : []),
   ];

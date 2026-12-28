@@ -6,9 +6,10 @@ import { manager, type Me } from "../api";
 import { describe, useLoad } from "../load";
 import { Link, navigate } from "../router";
 import { plural, recordPath, typeLabel, typePlural } from "../format";
-import { Button, PageHead } from "../ui";
+import { Button, EmptyState, PageHead } from "../ui";
 import { isRestricted, Restricted } from "../components/BuildTabs";
 import { t } from "../i18n";
+import { Loading } from "../components/Loading";
 
 /** A read that failed: Build refusing this person is the same page as on every tab, and anything else is a problem. */
 function NotLoaded({ problem, restricted }: { problem: string; restricted?: boolean }) {
@@ -94,8 +95,8 @@ export function QuarantinePage({ typeName, onSignedOut }: { me: Me; typeName: st
         actions={rows && rows.length > 0 ? <Button disabled={fromLive.busy} onClick={() => fromLive.start({ fix: { type: typeName } })}>{t("Draft fix")}</Button> : undefined}
       />
       {fromLive.problem ? <p className="problem" role="alert">{fromLive.problem}</p> : null}
-      {!rows ? <p className="meta">{t("Loading…")}</p> : null}
-      {rows && rows.length === 0 ? <p className="soft small">{t("No quarantined rows.")}</p> : null}
+      {!rows ? <Loading as="plain" card /> : null}
+      {rows && rows.length === 0 ? <EmptyState>{t("No quarantined rows.")}</EmptyState> : null}
       <div className="stack-3">
         {rows?.map((r) => (
           <div key={r.id} className="card ui-card-pad">

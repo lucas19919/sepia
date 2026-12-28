@@ -1,7 +1,7 @@
 // Build's Agents tab: every agent, what it did this week, and the agents a model suggests.
 
 import { useState } from "react";
-import { IconPlus, IconRobot, IconSparkles } from "@tabler/icons-react";
+import { IconPlus, IconRobot } from "@tabler/icons-react";
 import { agents, type Me, type TypeInfo } from "../api";
 import { useLoad } from "../load";
 import { Link, navigate, useSearch } from "../router";
@@ -11,6 +11,7 @@ import { Button } from "../ui";
 import { BuildShell } from "../components/BuildTabs";
 import { type Agent, triggerWords } from "./AgentShared";
 import { NewAgentSheet } from "./AgentNew";
+import { Loading } from "../components/Loading";
 
 /** Jobs the model itself suggests: a flag rule that names actions to take, which no agent handles yet. */
 function suggestions(me: Me, taken: string[]): { key: string; type: TypeInfo; rule: string; meaning: string; actions: TypeInfo["actions"] }[] {
@@ -52,7 +53,7 @@ export function AgentList({
   return (
     <BuildShell at="agents" view="agents" manages={me.may_manage} loaded={Boolean(listed.data || listed.problem)} actions={make}>
       {listed.problem ? <p className="problem">{listed.problem}</p> : null}
-      {!listed.data ? <div className="skeleton tall" aria-label={t("Loading")} /> : null}
+      {!listed.data ? <Loading as="tiles" /> : null}
       {listed.data && all.length === 0 && suggested.length === 0 ? (
         <div className="card rows">
           <div className="row soft small">{t("No agents yet.")}</div>
@@ -61,7 +62,7 @@ export function AgentList({
       {listed.data && (all.length > 0 || suggested.length > 0) ? (
         <div className="setup-board" aria-label={t("Agents")}>
           {all.map((a) => (
-            <Link key={a.id} href={`/build/agents/${a.id}`} className="bento-tile setup-tile no-underline">
+            <Link key={a.id} href={`/build/agents/${a.id}`} className="bento-tile no-underline">
               <span className="glyph">
                 <IconRobot size={16} color={a.enabled ? "var(--brand)" : "var(--ink-3)"} aria-hidden="true" />
               </span>
@@ -76,11 +77,11 @@ export function AgentList({
             <button
               key={s.key}
               type="button"
-              className="bento-tile setup-tile"
+              className="bento-tile"
               onClick={() => setCreating({ open: true, suggest: s.key })}
             >
               <span className="glyph">
-                <IconSparkles size={16} color="var(--brand)" aria-hidden="true" />
+                <IconPlus size={16} aria-hidden="true" />
               </span>
               <span className="setup-tile-text">
                 <span className="bento-name">{label(s.rule)}</span>

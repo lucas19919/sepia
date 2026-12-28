@@ -35,12 +35,13 @@ export default defineConfig({
       testMatch: ["**/core.e2e.ts", "**/explore.e2e.ts", "**/decisions.e2e.ts"],
       use: { baseURL: process.env.E2E_MARITIME ?? "http://127.0.0.1:8792" },
     },
-    // Record actions walk + multi-step link following + alike records acted on together, which only this sample has.
+    // Record actions walk + multi-step link following + alike records acted on together, which only this sample has. It's
+    // the one that runs dark, so every check of the look is made in both.
     {
       name: "adventureworks",
       metadata: { walk: "actions" },
       testMatch: ["**/system.e2e.ts", "**/explore.e2e.ts", "**/quote.e2e.ts", "**/passages.e2e.ts", "**/facts.e2e.ts", "**/decisions.e2e.ts"],
-      use: { baseURL: process.env.E2E_ADVENTUREWORKS ?? "http://127.0.0.1:8793" },
+      use: { baseURL: process.env.E2E_ADVENTUREWORKS ?? "http://127.0.0.1:8793", colorScheme: "dark" },
     },
     // Merged customer provenance + duplicate review & undo + erasing a customer, the sample that marks what's personal.
     {

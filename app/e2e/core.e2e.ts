@@ -112,7 +112,7 @@ test("Setup never slides sideways, at any width", async ({ browser, baseURL }, i
       await page.keyboard.press("Enter");
       await expect(page.getByLabel("Username")).toHaveValue("ida");
       const slid = await page.evaluate(() => {
-        const frames = [document.scrollingElement!, document.querySelector(".wz")!, document.querySelector(".wz-main")!];
+        const frames = [document.scrollingElement!, document.querySelector(".wizard")!, document.querySelector(".wizard-main")!];
         return frames.map((el) => { el.scrollLeft = 500; return el.scrollLeft; });
       });
       expect(slid, `${width} px wide`).toEqual([0, 0, 0]);

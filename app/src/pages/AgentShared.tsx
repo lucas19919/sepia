@@ -188,7 +188,7 @@ export function PreviewResults({ tried }: { tried: Tried[] }) {
             {ty.would.map((w, j) => (
               <div key={j} className="soft small">{wouldWords(w)}</div>
             ))}
-            {ty.said ? <div className="quiet t-s mt-1"><Value value={ty.said} /></div> : ty.problem ? <div className="problem t-s mt-1">{ty.problem}</div> : null}
+            {ty.said ? <div className="meta mt-1"><Value value={ty.said} /></div> : ty.problem ? <div className="problem meta mt-1">{ty.problem}</div> : null}
           </div>
         </div>
       ))}

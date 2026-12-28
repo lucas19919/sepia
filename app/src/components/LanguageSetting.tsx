@@ -4,8 +4,7 @@
 import { tool } from "../api";
 import { useTry } from "../load";
 import { LANGUAGES, language, setLanguage, t, useLanguage, type Language } from "../i18n";
-import { useToast } from "../ui";
-import { ChoiceRows } from "./SideSheet";
+import { Segmented, useToast } from "../ui";
 
 export function LanguageSetting() {
   const shown = useLanguage();
@@ -21,8 +20,8 @@ export function LanguageSetting() {
   };
   return (
     <>
-      <ChoiceRows label={t("Language")} value={shown} disabled={busy} choices={LANGUAGES.map((l) => ({ value: l.value, name: String(l.label) }))} onChange={(next) => void choose(next)} />
-      {problem ? <p className="problem mt-4" role="alert">{problem}</p> : null}
+      {problem ? <span className="problem small" role="alert">{problem}</span> : null}
+      <Segmented aria-label={t("Language")} value={shown} options={LANGUAGES.map((l) => ({ value: l.value, label: String(l.label) }))} onChange={(next) => void choose(next)} />
     </>
   );
 }

@@ -240,7 +240,7 @@ export function Details({ r, me, object, rows, more, past, onChanged }: { r: Sem
       data-section="values"
       end={<Button variant="ghost" size="s" aria-pressed={sources} onClick={() => setSources((s) => !s)}>{sources ? t("Hide sources") : t("Sources")}</Button>}
     >
-      <div className="facts">
+      <div>
         {ones.map((l) => {
           const to = l.first[0];
           const from = [to.from?.source ?? null, to.from?.since ? t("since {date}", { date: formatDate(to.from.since) }) : null].filter(Boolean).join(" · ");

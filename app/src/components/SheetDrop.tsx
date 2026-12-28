@@ -149,7 +149,7 @@ function rowsFor(draft: Draft): number {
 
 /** Words Sepia chose, which a click turns into a field to change. */
 function Pick({ value, options, onChange, label, soft }: { value: string; options: { value: string; label: string }[]; onChange: (v: string) => void; label: string; soft?: boolean }) {
-  return <Select size="s" className={soft ? "sd-pick soft" : "sd-pick"} aria-label={label} value={value} onChange={onChange} options={options} />;
+  return <Select size="s" className={soft ? "import-pick soft" : "import-pick"} aria-label={label} value={value} onChange={onChange} options={options} />;
 }
 
 /** A field's name in words, which a click makes a field to type in. */
@@ -157,13 +157,13 @@ function Name({ value, onChange }: { value: string; onChange: (v: string) => voi
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState(value);
   if (!editing) {
-    return <button type="button" className="sd-name" onClick={() => { setText(value); setEditing(true); }}>{value}</button>;
+    return <button type="button" className="import-name" onClick={() => { setText(value); setEditing(true); }}>{value}</button>;
   }
   const done = () => {
     if (text.trim()) onChange(text.trim());
     setEditing(false);
   };
-  return <TextInput autoFocus className="sd-name-input" aria-label={value} value={text} onChange={(e) => setText(e.target.value)} onBlur={done} onKeyDown={(e) => { if (e.key === "Enter") done(); if (e.key === "Escape") setEditing(false); }} />;
+  return <TextInput autoFocus className="import-name-input" aria-label={value} value={text} onChange={(e) => setText(e.target.value)} onBlur={done} onKeyDown={(e) => { if (e.key === "Enter") done(); if (e.key === "Escape") setEditing(false); }} />;
 }
 
 /** A new type's name, who can read it, and its fields, the same in the dialog, in setup, and drafted from a PDF. */
@@ -186,7 +186,7 @@ export function NewTypeFields({ draft, onChange, links = true }: { draft: Draft;
   const one = draft.type.trim() || t("records");
   return (
     <>
-      <div className="sd-two">
+      <div className="import-two">
         <Field label={t("Name")}>
           <TextInput value={draft.type} onChange={(e) => onChange({ ...draft, type: e.target.value })} data-type-name="" />
         </Field>
@@ -194,7 +194,7 @@ export function NewTypeFields({ draft, onChange, links = true }: { draft: Draft;
           <Select value={draft.level} onChange={(level) => onChange({ ...draft, level })} options={draft.levels.map((l) => ({ value: l, label: levelName(l) }))} aria-label={t("Who can read")} />
         </Field>
       </div>
-      <ul className="sd-list sd-fields" aria-label={t("Fields")}>
+      <ul className="import-list import-fields" aria-label={t("Fields")}>
         {draft.fields.map((f) => (
           <li key={f.column} data-field={f.column} data-kind={kindOf(f)}>
             <Name value={f.label} onChange={(label) => set(f.column, { label })} />
@@ -216,7 +216,7 @@ export function NewTypeFields({ draft, onChange, links = true }: { draft: Draft;
 /** The rows that weren't made, behind See which. */
 function Left({ left }: { left: { row: number; why: string }[] }) {
   return (
-    <ul className="sd-problems" data-left="">
+    <ul className="import-problems" data-left="">
       {left.slice(0, 200).map((p) => (
         <li key={`${p.row}-${p.why}`}><span className="num">{t("Row {row}", { row: p.row })}</span><span data-said>{p.why}</span></li>
       ))}
@@ -499,7 +499,7 @@ export function SheetDrop({ files, into, onClose, onImported }: { files: File[];
   const choices = item?.plan ? [...item.plan.types.map((x) => ({ value: x.type, label: typeLabel(x.type) })), ...(item.plan.may_change ? [{ value: NEW, label: t("A new type") }] : [])] : [];
   const description =
     item?.plan && item.state === "planned" ? (
-      <span className="sd-top">
+      <span className="btn-row import-top">
         {item.type === NEW ? <span className="tag" data-new="">{t("New type")}</span> : null}
         <span>{t("{rows} from {file}", { rows: plural(item.plan.file.rows, t("row"), t("rows")), file: item.plan.file.name })}</span>
         {choices.length > 1 ? (
@@ -536,10 +536,10 @@ export function SheetDrop({ files, into, onClose, onImported }: { files: File[];
   return (
     <Dialog
       open
+      wide
       onOpenChange={(next) => (next || working ? undefined : onClose())}
       title={title}
       description={description}
-      className="sd"
       dataSheet="sheet-drop"
       footer={
         <>
@@ -551,7 +551,7 @@ export function SheetDrop({ files, into, onClose, onImported }: { files: File[];
       }
     >
       {item ? detail : (
-        <ul className="card rows sd-queue" aria-label={t("Files")}>
+        <ul className="card rows import-queue" aria-label={t("Files")}>
           {items.map((i) => (
             <li key={i.key} data-file={i.file.name} data-state={readiness(i)}>
               <QueueRow item={i} onOpen={() => { setOpen(i.key); setChanging(false); setWhich(false); }} />
@@ -581,10 +581,10 @@ export function QueueRow({ item, onOpen }: { item: Item; onOpen: () => void }) {
     : item.type && c ? (c.counts?.new ? plural(c.counts.new, lower(typeLabel(item.type)), lower(typePlural(item.type))) : t("Nothing new for {types}", { types: lower(typePlural(item.type)) }))
     : t("No type you may import into fits this file.");
   const mark =
-    item.problem && r === "ready" ? <span className="sd-look">{t("Try again")}</span>
+    item.problem && r === "ready" ? <span className="import-look">{t("Try again")}</span>
     : r === "ready" ? <span className="meta">{t("Ready")}</span>
-    : r === "look" ? <span className="sd-look">{t("Needs a look")}</span>
-    : r === "done" ? <IconCheck size={16} className="sd-done-mark" aria-label={t("Done")} />
+    : r === "look" ? <span className="import-look">{t("Needs a look")}</span>
+    : r === "done" ? <IconCheck size={16} className="import-done-mark" aria-label={t("Done")} />
     : r === "reading" || r === "working" ? <span className="spinner" aria-hidden="true" />
     : null;
   return (
@@ -651,7 +651,7 @@ function Detail({ item, which, setWhich, onRecheck, onReread, onUpdate }: {
   return (
     <div className="stack-5" data-stage={item.state === "planned" ? (item.type === NEW ? "new" : item.type ? "existing" : "nothing") : item.state} data-into={item.state === "planned" && item.type !== NEW ? item.type : undefined}>
       {item.state === "reading" || item.state === "working" ? (
-        <div className="sd-reading"><span className="spinner" aria-hidden="true" /><span>{item.busy ?? t("Reading {file}…", { file: item.file.name })}</span></div>
+        <div className="import-reading"><span className="spinner" aria-hidden="true" /><span>{item.busy ?? t("Reading {file}…", { file: item.file.name })}</span></div>
       ) : null}
 
       {r === "nothing" && !item.type ? <p className="soft">{t("No type you may import into fits this file.")}</p> : null}
@@ -660,11 +660,11 @@ function Detail({ item, which, setWhich, onRecheck, onReread, onUpdate }: {
 
       {item.state === "planned" && item.type && item.type !== NEW && c ? (
         <>
-          <ul className="sd-list sd-map" aria-label={t("Columns")}>
+          <ul className="import-list import-map" aria-label={t("Columns")}>
             {mapped.map((col) => (
               <li key={col} data-column={col} data-field={byColumn[col]}>
                 <span className="truncate">{col}</span>
-                <span className="sd-arrow" aria-hidden="true">→</span>
+                <span className="import-arrow" aria-hidden="true">→</span>
                 {item.byHand && c.mapping[byColumn[col]] === col ? fieldPick(col) : <span className="truncate">{words(byColumn[col])}</span>}
                 <span className="meta truncate" data-said>{renamed(byColumn[col]).length ? renamed(byColumn[col]).map(([v, to]) => `${v} → ${words(to)}`).join(", ") : example(col)}</span>
               </li>
@@ -672,7 +672,7 @@ function Detail({ item, which, setWhich, onRecheck, onReread, onUpdate }: {
             {unmatched.map((col) => (
               <li key={col} data-column={col} data-unmatched="">
                 <span className="truncate">{col}</span>
-                <span className="sd-arrow" aria-hidden="true">→</span>
+                <span className="import-arrow" aria-hidden="true">→</span>
                 {item.byHand ? (
                   fieldPick(col)
                 ) : mayAdd ? (
@@ -691,17 +691,17 @@ function Detail({ item, which, setWhich, onRecheck, onReread, onUpdate }: {
             ))}
           </ul>
           {Object.keys(c.values ?? {}).filter((field) => byColumn[c.mapping?.[field] ?? takenToo(c)[field]] && none(field).length).map((field) => (
-            <div key={field} className="sd-left" data-left-values={field}>
+            <div key={field} className="stack-2" data-left-values={field}>
               <p className="small">
                 <span className="soft">{t("{field}: no match for {values}", { field: words(field), values: none(field).slice(0, 4).join(", ") + (none(field).length > 4 ? ", …" : "") })}</span>{" "}
                 <button type="button" className="link" onClick={() => setChoosing(choosing === field ? undefined : field)} data-choose={field}>{choosing === field ? t("Hide") : t("Choose")}</button>
               </p>
               {choosing === field ? (
-                <ul className="sd-list sd-map" aria-label={t("Values of {field}", { field: words(field) })}>
+                <ul className="import-list import-map" aria-label={t("Values of {field}", { field: words(field) })}>
                   {none(field).map((v) => (
                     <li key={v} data-value={v}>
                       <span className="truncate">{v}</span>
-                      <span className="sd-arrow" aria-hidden="true">→</span>
+                      <span className="import-arrow" aria-hidden="true">→</span>
                       <Pick soft label={t("{value} as {field}", { value: v, field: words(field) })} value={valuesOf(field)[v] ?? ""} onChange={(to) => pick(field, v, to)} options={[{ value: "", label: t("Leave empty") }, ...(c.allowed?.[field] ?? []).map((a) => ({ value: a, label: words(a) }))]} />
                       <span />
                     </li>
@@ -717,7 +717,7 @@ function Detail({ item, which, setWhich, onRecheck, onReread, onUpdate }: {
             </p>
           ))}
           {counts ? (
-            <div className="sd-sum" data-counts="">
+            <div className="import-sum" data-counts="">
               <p>
                 <b>{t("{n} new", { n: formatNumber(counts.new) })}</b>
                 {counts.duplicate ? ` · ${t("{n} already there", { n: formatNumber(counts.duplicate) })}` : ""}
@@ -732,7 +732,7 @@ function Detail({ item, which, setWhich, onRecheck, onReread, onUpdate }: {
               </p>
               {which ? <Left left={(c.problems ?? []).map((p) => ({ row: p.row, why: p.problem }))} /> : null}
               {c.import.params.some((p) => p.type === "money" && c.mapping?.[p.name]) && counts.problem ? (
-                <TextInput className="sd-currency" value={item.currency} placeholder="EUR" aria-label={t("Currency")} onChange={(e) => onUpdate({ currency: e.target.value.toUpperCase().slice(0, 3) })} onBlur={() => onRecheck({ currency: item.currency })} />
+                <TextInput className="import-currency" value={item.currency} placeholder="EUR" aria-label={t("Currency")} onChange={(e) => onUpdate({ currency: e.target.value.toUpperCase().slice(0, 3) })} onBlur={() => onRecheck({ currency: item.currency })} />
               ) : null}
             </div>
           ) : null}
@@ -742,7 +742,7 @@ function Detail({ item, which, setWhich, onRecheck, onReread, onUpdate }: {
       {item.state === "planned" && item.type === NEW && item.draft ? <NewTypeFields draft={item.draft} onChange={(draft) => onUpdate({ draft, seen: true })} /> : null}
 
       {item.state === "done" && item.outcome ? (
-        <div className="sd-done" data-done={item.outcome.done}>
+        <div className="import-done" data-done={item.outcome.done}>
           <p className="h3">{t("{records} are in", { records: plural(item.outcome.done, typeLabel(item.outcome.type), typePlural(item.outcome.type)) })}</p>
           {item.outcome.waiting ? <p className="soft small">{t("{n} wait for approval in Decisions.", { n: formatNumber(item.outcome.waiting) })}</p> : null}
           {item.outcome.left.length ? (
@@ -788,15 +788,15 @@ function HowRead({ item, onRecheck, onReread, onUpdate }: { item: Item; onRechec
     if (item.type !== NEW) onRecheck({ how });
   };
   return (
-    <div className="sd-left" data-how="">
+    <div className="stack-2" data-how="">
       {f.encodings?.length ? (
-        <div className="sd-ask" data-ask="encoding">
+        <div className="import-ask" data-ask="encoding">
           <span>{t("Which reads right?")}</span>
           <Segmented size="s" aria-label={t("Which reads right?")} value="" onChange={(encoding) => onReread({ encoding })} options={f.encodings.map((e) => ({ value: e.encoding, label: e.sample }))} />
         </div>
       ) : null}
       {days.map((d) => (
-        <div key={d.column} className="sd-ask" data-ask="dates" data-column={d.column}>
+        <div key={d.column} className="import-ask" data-ask="dates" data-column={d.column}>
           <span>{t("{column}: which day is {example}?", { column: d.column, example: d.example })}</span>
           <Segmented size="s" aria-label={d.column} value={d.given ?? ""} onChange={(first) => pickDays(d.column, first === "day" ? "day" : "month")} options={[{ value: "day", label: d.day ? formatDate(d.day) : t("Day first") }, { value: "month", label: d.month ? formatDate(d.month) : t("Month first") }]} />
         </div>

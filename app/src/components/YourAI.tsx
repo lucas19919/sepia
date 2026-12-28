@@ -40,7 +40,7 @@ export function YourAI() {
   };
   const command = made ? `claude mcp add --transport http sepia ${address} --header "Authorization: Bearer ${made.token}"` : "";
   return (
-    <div className="your-ai mt-4">
+    <div className="mt-4">
       <dl className="pairs">
         <dt>{t("Address")}</dt>
         <dd>

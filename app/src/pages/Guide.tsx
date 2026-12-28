@@ -4,6 +4,7 @@
 import { IconBuildingFactory2, IconChecklist, IconLayoutGrid, IconSparkles } from "@tabler/icons-react";
 import { k, t } from "../i18n";
 import { Link } from "../router";
+import { PageHead } from "../ui";
 
 const PARTS = [
   {
@@ -38,7 +39,7 @@ const PARTS = [
 export function Guide() {
   return (
     <div className="page guide">
-      <h1 className="title names-space">{t("Guide")}</h1>
+      <PageHead title={t("Guide")} />
       {PARTS.map(({ id, Icon, title, href, text }) => (
         <section key={id} className="guide-part" data-guide={id}>
           <span className="glyph"><Icon size={18} aria-hidden="true" /></span>

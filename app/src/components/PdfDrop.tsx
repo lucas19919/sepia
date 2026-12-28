@@ -12,6 +12,7 @@ import { Button, Dialog } from "../ui";
 import { NewTypeFields, fieldsOf, publishAndWait, type Draft } from "./SheetDrop";
 import { pathFor } from "./SetupSpecs";
 import { asBase64 } from "../files";
+import { Loading } from "./Loading";
 
 /** What the PDF chooser takes. */
 export const PDFS = ".pdf,application/pdf";
@@ -175,16 +176,16 @@ export function PdfQueue({ pdfs, me, lists = false, onChanged }: { pdfs: Pdfs; m
       {acts}
     </div>
   );
-  const off = (name: string, run: () => void) => <Button variant="ghost" className="pd-off" icon={<IconX size={16} aria-hidden="true" />} label={t("Remove {name}", { name })} disabled={busy} onClick={run} />;
+  const off = (name: string, run: () => void) => <Button variant="ghost" className="pdf-off" icon={<IconX size={16} aria-hidden="true" />} label={t("Remove {name}", { name })} disabled={busy} onClick={run} />;
   return (
-    <section className="card rows pd-drop" aria-label={t("Dropped files")}>
-      {problem ? <p className="problem pd-problem" role="alert">{problem}</p> : null}
+    <section className="card rows pdf-drop" aria-label={t("Dropped files")}>
+      {problem ? <p className="problem pdf-problem" role="alert">{problem}</p> : null}
       {ready.length && !lists ? (
         <Link className="row" href={ready.length === 1 ? `/decisions?choice=file:${ready[0].id}` : "/decisions?kind=files"} data-ready={ready.length}>
           <span className="glyph brand"><IconFileText className="icon" aria-hidden="true" /></span>
           <span className="grow row-title">{plural(ready.length, t("record from a PDF"), t("records from PDFs"))}</span>
           <span className="meta">{t("In Decisions")}</span>
-          <IconChevronRight size={16} className="pd-go" aria-hidden="true" />
+          <IconChevronRight size={16} className="pdf-go" aria-hidden="true" />
         </Link>
       ) : null}
       {rest.map((f) =>
@@ -232,14 +233,14 @@ function DraftFrom({ file, onClose, onDone }: { file: DroppedFile; onClose: () =
     <Dialog
       open
       onOpenChange={(o) => (o || busy ? undefined : onClose())}
-      className="sd"
+      wide
       dataSheet="pdf-draft"
       title={t("A new type")}
       description={<span data-said>{file.name}</span>}
       footer={<Button variant="primary" disabled={busy || !draft?.type.trim()} onClick={create}>{t("Create {type}", { type: draft?.type.trim() || "…" })}</Button>}
     >
       <div className="stack-5">
-        {draft ? <NewTypeFields draft={draft} onChange={setChanged} /> : read.problem ? <p className="problem" role="alert">{read.problem}</p> : <div className="skeleton tall" aria-label={t("Loading")} />}
+        {draft ? <NewTypeFields draft={draft} onChange={setChanged} /> : read.problem ? <p className="problem" role="alert">{read.problem}</p> : <Loading as="facts" />}
         {problem ? <p className="problem" role="alert">{problem}</p> : null}
       </div>
     </Dialog>

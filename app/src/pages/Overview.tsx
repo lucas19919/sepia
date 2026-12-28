@@ -2,14 +2,15 @@
 // a bar pressed narrows the rest of the tab.
 
 import { useState } from "react";
-import { IconAlertTriangle, IconArrowUpRight, IconPlus, IconRefresh } from "@tabler/icons-react";
+import { createPortal } from "react-dom";
+import { IconAlertTriangle, IconArrowUpRight, IconRefresh } from "@tabler/icons-react";
 import { tool } from "../api";
 import { useLoad } from "../load";
 import { navigate, openSheet } from "../router";
 import { ago, label, plural, typeLabel, typePlural } from "../format";
 import { barFilter, barRows, filterArgs, isPicked, months, pickedOn, setLink, toggled, type OverviewFilter } from "../overview";
 import { language, t } from "../i18n";
-import { Button, Chip, Dialog, Segmented } from "../ui";
+import { Button, Chip, Dialog, Select } from "../ui";
 import { ActionForm, outcomeText } from "../components/Actions";
 import { Value } from "../components/Value";
 import { Chart, type ChartResult } from "../components/Chart";
@@ -18,6 +19,7 @@ import type { AnalysisResult } from "../components/BoardAnalysis";
 import { buckets } from "../analysis";
 import type { AppEntry } from "../apps";
 import { amountOf } from "../values";
+import { Loading } from "../components/Loading";
 
 type QuickAction = { type: string; name: string; meaning?: string };
 
@@ -80,7 +82,6 @@ export function QuickActions({ actions, onMade }: { actions: QuickAction[]; onMa
         <Button
           key={`${a.type}.${a.name}`}
           variant={i === 0 ? "primary" : "secondary"}
-          icon={i === 0 ? undefined : <IconPlus size={16} aria-hidden="true" />}
           title={a.meaning}
           data-action={`${a.type}.${a.name}`}
           onClick={() => {
@@ -109,7 +110,7 @@ export function QuickActions({ actions, onMade }: { actions: QuickAction[]; onMa
   );
 }
 
-export function OverviewView({ app, entry, made, onSignedOut }: { app: string; entry: OverviewEntry; made: number; onSignedOut: () => void }) {
+export function OverviewView({ app, entry, made, at, onSignedOut }: { app: string; entry: OverviewEntry; made: number; at: HTMLElement | null; onSignedOut: () => void }) {
   const [period, setPeriod] = useState(entry.period ?? "12m");
   const [filters, setFilters] = useState<OverviewFilter[]>([]);
   const args = filters.length ? { filters: filterArgs(filters) } : {};
@@ -122,11 +123,7 @@ export function OverviewView({ app, entry, made, onSignedOut }: { app: string; e
   const narrowed = read.data?.narrowed ?? [];
   return (
     <div className="overview" data-period={period} data-filters={filters.length}>
-      <div className="btn-row mb-4">
-        <Segmented size="s" aria-label={t("Period")} value={period} onChange={setPeriod} options={periods.map((p) => ({ value: p, label: periodWords(p) }))} />
-        <span className="grow" />
-        <span className="meta">{t("Read now, at your clearance")}</span>
-      </div>
+      {at ? createPortal(<Select aria-label={t("Period")} value={period} onChange={setPeriod} options={periods.map((p) => ({ value: p, label: periodWords(p) }))} />, at) : null}
       {filters.length ? (
         <div className="overview-filters" role="group" aria-label={t("Filters")}>
           {filters.map((f) => (
@@ -148,13 +145,7 @@ export function OverviewView({ app, entry, made, onSignedOut }: { app: string; e
       {read.problem ? (
         <p className="problem">{read.problem}</p>
       ) : !read.data ? (
-        <div className="board-grid" aria-busy="true">
-          {[3, 3, 3, 3, 6, 6].map((w, i) => (
-            <div key={i} className="card chart-card" style={{ gridColumn: `span ${w}` }}>
-              <div className={`skeleton ${w === 3 ? "short" : ""}`} aria-label={t("Loading")} />
-            </div>
-          ))}
-        </div>
+        <Loading as="charts" />
       ) : (
         <div className="board-grid">
           {read.data.widgets.map((w, i) => (
@@ -231,7 +222,7 @@ function NumberWidget({ result, period }: { result: AnalysisResult; period: stri
     <div className="overview-number">
       <button type="button" className="chart-number" title={t("Open these records")} onClick={() => openSet(result.type, now.set)}>
         {valueText(now.value, result.returns)}
-        {result.unit && now.value !== null && now.value !== undefined ? <span className="small muted"> {result.unit}</span> : null}
+        {result.unit && now.value !== null && now.value !== undefined ? <span className="small quiet"> {result.unit}</span> : null}
       </button>
       <span className="meta">
         {result.period ? periodWords(period) : plural(now.count, t("record"), t("records"))}

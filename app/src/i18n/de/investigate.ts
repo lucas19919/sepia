@@ -14,7 +14,6 @@ const investigate: Record<string, string> = {
   "Shared with you": "Mit Ihnen geteilt",
 
   // Finding paths.
-  "Ask the copilot": "Copilot fragen",
   Find: "Finden",
   Values: "Werte",
   Types: "Typen",

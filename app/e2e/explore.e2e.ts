@@ -19,7 +19,7 @@ test("Explore front page, type search, spreads filter, follow link, and side she
   const types = await catalog(page);
   await page.goto("/explore");
   await expect(page.getByRole("heading", { level: 1, name: "Explore" })).toBeVisible();
-  const rows = page.getByRole("main").locator(".ex-types .ex-type");
+  const rows = page.getByRole("main").locator(".explore-types .explore-type");
   await expect(rows).toHaveCount(types.length);
 
   // Instant type filter works.
@@ -34,9 +34,9 @@ test("Explore front page, type search, spreads filter, follow link, and side she
     await page.goto(`/explore/${found.type.name}`);
     const all = await listTotal(page);
     await openFilters(page);
-    const bar = page.locator(".ex-spreads .pv-bars button:not([disabled])").first();
+    const bar = page.locator(".explore-spreads .spread-bars button:not([disabled])").first();
     await expect(bar).toBeVisible();
-    const expected = Number((await bar.locator(".pv-n").innerText()).replace(/\D/g, ""));
+    const expected = Number((await bar.locator(".spread-count").innerText()).replace(/\D/g, ""));
     await bar.click();
     await expect(page.locator(".list-filters .ui-chip")).toHaveCount(1);
     await expect.poll(() => listTotal(page)).toBe(expected);

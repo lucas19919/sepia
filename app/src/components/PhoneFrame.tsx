@@ -1,14 +1,15 @@
-// The frame on a phone. On top, one bar: the way back from a page inside a space, the space's name, which opens its
-// sections, then search and Ask. Along the bottom, the first four spaces in the person's order, and More, a sheet with
-// the installed apps, Settings and the account.
+// The frame on a phone, with the page as a card on it. On top, one dark bar: the way back from a page inside a space, the
+// space's name, which slides the card down off its sections, then search, Ask and the account. Along the bottom, the
+// first four spaces in the person's order as icons, and More, a sheet with every place as a tile.
 
-import { useEffect, type ReactNode } from "react";
-import { IconBook, IconChevronDown, IconChevronLeft, IconDots, IconLogout, IconSearch, IconSettings, IconSparkles, type Icon } from "@tabler/icons-react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+import { IconBook, IconChevronDown, IconChevronLeft, IconLogout, IconMenu2, IconSettings, IconSparkles, IconUser, type Icon } from "@tabler/icons-react";
 import type { Me } from "../api";
-import { closeCopilot, openPalette, toggleCopilot, usePanel } from "../copilot";
+import { closeCopilot, toggleCopilot, usePanel } from "../copilot";
 import { t } from "../i18n";
 import { personInitials } from "../people";
-import { closePhoneSheet, openPhoneSheet, usePhoneColumn, usePhoneFrame } from "../phone";
+import { closePhoneSheet, togglePhoneSheet, usePhoneColumn, usePhoneFrame } from "../phone";
 import { Link, navigate, usePath, useSearch } from "../router";
 import { tabBack, useTabs } from "../tabs";
 import { BottomSheet } from "../ui";
@@ -25,7 +26,7 @@ function parentOf(path: string): string | undefined {
   return undefined;
 }
 
-export function PhoneTop({ title, home, mark, working, search }: { title: string; home: boolean; mark: ReactNode; working: ReactNode; search: ReactNode }) {
+export function PhoneTop({ me, title, mark, working, search }: { me: Me; title: string; mark: ReactNode; working: ReactNode; search: ReactNode }) {
   const path = usePath();
   const { column, open } = usePhoneFrame();
   const { tabs, active } = useTabs();
@@ -39,13 +40,14 @@ export function PhoneTop({ title, home, mark, working, search }: { title: string
   return (
     <header className="phone-top">
       {parent ? (
-        <button type="button" className="phone-btn" aria-label={t("Back")} onClick={back}>
+        <button type="button" className="phone-btn bare" aria-label={t("Back")} onClick={back}>
           <IconChevronLeft className="icon" aria-hidden="true" />
         </button>
-      ) : null}
-      {home ? <span className="phone-mark">{mark}</span> : null}
+      ) : (
+        <span className="phone-mark">{mark}</span>
+      )}
       {column ? (
-        <button type="button" className="phone-title" aria-haspopup="dialog" aria-expanded={open === "sections"} onClick={() => openPhoneSheet("sections")}>
+        <button type="button" className="phone-title" aria-expanded={open === "sections"} onClick={() => togglePhoneSheet("sections")}>
           <span className="truncate">{title}</span>
           <IconChevronDown className="icon" aria-hidden="true" />
         </button>
@@ -55,11 +57,53 @@ export function PhoneTop({ title, home, mark, working, search }: { title: string
       <span className="phone-end">
         {working}
         {search}
-        <button type="button" className={`phone-btn${panel.open ? " on" : ""}`} aria-label={t("Ask")} aria-pressed={panel.open} onClick={toggleCopilot}>
+        <button type="button" className="phone-btn" aria-label={t("Ask")} aria-pressed={panel.open} onClick={() => { closePhoneSheet(); toggleCopilot(); }}>
           <IconSparkles className="icon" aria-hidden="true" />
+        </button>
+        <button type="button" className="phone-btn" aria-label={t("Your account")} aria-expanded={open === "account"} onClick={() => togglePhoneSheet("account")}>
+          <span aria-hidden="true">{personInitials(me.name ?? me.id)}</span>
         </button>
       </span>
     </header>
+  );
+}
+
+/** What's on the frame behind the page's card. Opened, the card slides down by its height, and back at a tap on it, on a
+ * place that's there, or on Escape. `tall`, the card goes all the way down and stays there, however much there is. */
+export function PhoneDrawer({ id, label, tall, children }: { id: "search" | "sections" | "account"; label: string; tall?: boolean; children: ReactNode }) {
+  const { open } = usePhoneFrame();
+  const box = useRef<HTMLElement>(null);
+  const [app, setApp] = useState<HTMLElement | null>(null);
+  const on = open === id;
+  useLayoutEffect(() => setApp(document.querySelector<HTMLElement>(".app.phone")), []);
+  useLayoutEffect(() => {
+    if (!on || !app) return;
+    const card = app.querySelector(".main");
+    const height = () => app.style.setProperty("--drop", `${box.current?.offsetHeight ?? 0}px`);
+    const back = (event: Event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      closePhoneSheet();
+    };
+    const key = (event: KeyboardEvent) => event.key === "Escape" && closePhoneSheet();
+    height();
+    const grown = new ResizeObserver(height);
+    if (box.current) grown.observe(box.current);
+    card?.addEventListener("click", back, true);
+    window.addEventListener("keydown", key);
+    return () => {
+      app.style.removeProperty("--drop");
+      grown.disconnect();
+      card?.removeEventListener("click", back, true);
+      window.removeEventListener("keydown", key);
+    };
+  }, [on, app]);
+  if (!app) return null;
+  return createPortal(
+    <nav ref={box} className="phone-drawer phone-nav" aria-label={label} data-open={on ? "" : undefined} data-tall={tall ? "" : undefined} onClick={(event) => event.target instanceof Element && event.target.closest("a") && leave()}>
+      {children}
+    </nav>,
+    app,
   );
 }
 
@@ -84,71 +128,52 @@ export function PhoneTabs({ me, items, atSettings, onSignOut }: { me: Me; items:
   }, [path, search]);
   const bar = items.slice(0, ON_THE_BAR);
   const rest = items.slice(ON_THE_BAR);
-  const tab = ({ id, label, href, Glyph, on, waiting }: PhoneItem) => (
-    <Link key={id} href={href} className="phone-tab" data-rail={id} onClick={leave} aria-label={waiting ? t("{space}, {n} waiting", { space: label, n: waiting }) : label} aria-current={on ? "page" : undefined}>
-      <span className="phone-tab-icon">
-        <Glyph className="icon" aria-hidden="true" />
-        {waiting ? <span className="phone-tab-count num" aria-hidden="true">{waiting > 99 ? "99+" : waiting}</span> : null}
-      </span>
-      <span className="phone-tab-name">{label}</span>
-    </Link>
-  );
+  // The highlight is one pill that goes where the open space's icon is.
+  const at = open === "more" ? bar.length : bar.findIndex((i) => i.on);
+  const lit = at >= 0 ? at : atSettings || path === "/guide" || rest.some((i) => i.on) ? bar.length : undefined;
+  const places = [
+    ...items,
+    ...(me.may_manage ? [{ id: "settings", label: t("Settings"), href: "/settings?tab=firm", Glyph: IconSettings, on: atSettings }] : []),
+    { id: "guide", label: t("Guide"), href: "/guide", Glyph: IconBook, on: path === "/guide" },
+  ];
   return (
     <nav className="phone-tabs" aria-label={t("Spaces")}>
-      {bar.map(tab)}
-      <button type="button" className="phone-tab" aria-haspopup="dialog" aria-expanded={open === "more"} aria-current={atSettings || rest.some((i) => i.on) ? "page" : undefined} onClick={() => (open === "more" ? closePhoneSheet() : openPhoneSheet("more"))}>
-        <span className="phone-tab-icon"><IconDots className="icon" aria-hidden="true" /></span>
-        <span className="phone-tab-name">{t("More")}</span>
+      {lit !== undefined ? <span className="phone-lit" style={{ ["--at" as string]: lit, ["--of" as string]: bar.length + 1 }} aria-hidden="true" /> : null}
+      {bar.map(({ id, label, href, Glyph, on, waiting }) => (
+        <Link key={id} href={href} className="phone-tab" data-rail={id} onClick={leave} aria-label={waiting ? t("{space}, {n} waiting", { space: label, n: waiting }) : label} aria-current={on ? "page" : undefined}>
+          <Glyph className="icon" aria-hidden="true" />
+          {waiting ? <span className="phone-tab-count num" aria-hidden="true">{waiting > 99 ? "99+" : waiting}</span> : null}
+        </Link>
+      ))}
+      <button type="button" className="phone-tab" aria-label={t("More")} aria-haspopup="dialog" aria-expanded={open === "more"} onClick={() => togglePhoneSheet("more")}>
+        <IconMenu2 className="icon" aria-hidden="true" />
       </button>
       <BottomSheet open={open === "more"} onOpenChange={(on) => !on && closePhoneSheet()} label={t("More")}>
-        <button type="button" className="phone-find" onClick={() => { closePhoneSheet(); openPalette(); }}>
-          <IconSearch className="icon" aria-hidden="true" />
-          {t("Search")}
-        </button>
-        {rest.length ? (
-          <div className="phone-tiles">
-            {rest.map(({ id, label, href, Glyph, on }) => (
-              <Link key={id} href={href} className="phone-tile" aria-current={on ? "page" : undefined} onClick={leave}>
-                <Glyph className="icon" aria-hidden="true" />
-                <span className="truncate">{label}</span>
-              </Link>
-            ))}
-          </div>
-        ) : null}
-        <div className="phone-nav">
-          {me.may_manage ? (
-            <Link href="/settings?tab=firm" className="subnav-item" onClick={leave}>
-              <IconSettings size={20} aria-hidden="true" />
-              <span className="subnav-label">{t("Settings")}</span>
+        <div className="phone-tiles">
+          {places.map(({ id, label, href, Glyph, on }) => (
+            <Link key={id} href={href} className="phone-tile" aria-current={on ? "page" : undefined} onClick={leave}>
+              <Glyph className="icon" aria-hidden="true" />
+              <span className="truncate">{label}</span>
             </Link>
-          ) : null}
-          <Link href="/guide" className="subnav-item" onClick={leave}>
-            <IconBook size={20} aria-hidden="true" />
-            <span className="subnav-label">{t("Guide")}</span>
-          </Link>
-          <Link href="/settings" className="subnav-item" onClick={leave}>
-            <span className="phone-avatar" aria-hidden="true">{personInitials(me.name ?? me.id)}</span>
-            <span className="subnav-label">{me.name ?? t("Your account")}</span>
-          </Link>
-          <button type="button" className="subnav-item" onClick={() => { closePhoneSheet(); onSignOut(); }}>
-            <IconLogout size={20} aria-hidden="true" />
-            <span className="subnav-label">{t("Sign out")}</span>
-          </button>
+          ))}
         </div>
       </BottomSheet>
+      <PhoneDrawer id="account" label={t("Your account")}>
+        <Link href="/settings" className="subnav-item">
+          <IconUser size={20} aria-hidden="true" />
+          <span className="subnav-label">{me.name ?? t("Your account")}</span>
+        </Link>
+        <button type="button" className="subnav-item" onClick={() => { closePhoneSheet(); onSignOut(); }}>
+          <IconLogout size={20} aria-hidden="true" />
+          <span className="subnav-label">{t("Sign out")}</span>
+        </button>
+      </PhoneDrawer>
     </nav>
   );
 }
 
-/** A space's sections on a phone: its column's rows, in the sheet the top bar's title opens. */
+/** A space's sections on a phone: its column's rows, which the top bar's title slides the card down off. */
 export function PhoneSections({ title, children }: { title: string; children: ReactNode }) {
   usePhoneColumn(title);
-  const { open } = usePhoneFrame();
-  return (
-    <BottomSheet open={open === "sections"} onOpenChange={(on) => !on && closePhoneSheet()} label={title}>
-      <nav className="phone-nav" aria-label={title} onClick={(event) => event.target instanceof Element && event.target.closest("a") && leave()}>
-        {children}
-      </nav>
-    </BottomSheet>
-  );
+  return <PhoneDrawer id="sections" label={title}>{children}</PhoneDrawer>;
 }

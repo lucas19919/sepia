@@ -59,7 +59,7 @@ export function AgentModels({ me, onSignedOut, view }: { me: Me; onSignedOut: ()
         <>
           {setupsRead.data ? <ProvidersBoard open={open} read={setupsRead.data} agents={agentsRead.data?.agents} onChanged={() => { setupsRead.reload(); agentsRead.reload(); evalsRead.reload(); }} onSignedOut={onSignedOut} /> : <Unread problem={setupsRead.problem} />}
           {s?.models.length ? (
-            <Section title={t("Fine-tuned")} className="setup-section">
+            <Section title={t("Fine-tuned")}>
               <FineTuned models={s.models} onChanged={() => { studioRead.reload(); setupsRead.reload(); }} />
             </Section>
           ) : null}

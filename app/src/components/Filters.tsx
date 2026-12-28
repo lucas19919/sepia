@@ -59,7 +59,7 @@ function RowEditor({ me, type, row, onChange }: { me: Me; type: TypeInfo; row: R
     );
   } else if (row.op === "last_days") {
     value = (
-      <div className="filter-inline">
+      <div className="btn-row filter-inline">
         <TextInput aria-label={t("Days")} inputMode="numeric" value={row.value} onChange={(e) => set({ value: e.target.value.replace(/\D/g, "") })} className="filter-short" />
         <span className="soft small">{t("days")}</span>
         <div className="filter-presets">
@@ -78,7 +78,7 @@ function RowEditor({ me, type, row, onChange }: { me: Me; type: TypeInfo; row: R
       <TextInput aria-label={t(name)} type={date ? "date" : "text"} inputMode={number ? "decimal" : undefined} value={v} onChange={(e) => onValue(e.target.value)} autoFocus={name === "Value" || name === "From"} />
     );
     value = (
-      <div className="filter-inline">
+      <div className="btn-row filter-inline">
         {row.op === "between" ? (
           <>
             {input(row.value, (v) => set({ value: v }), k("From"))}
@@ -154,7 +154,7 @@ function ConditionPopover({ me, type, start, trigger, open, onOpenChange, onDone
               </div>
             </form>
           ) : (
-            <div className="filter-fields">
+            <div>
               <div className="ui-combobox-search">
                 <IconFilter size={14} aria-hidden="true" />
                 <input autoFocus value={typed} onChange={(e) => setTyped(e.target.value)} placeholder={t("Find a field")} aria-label={t("Find a field")} />

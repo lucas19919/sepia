@@ -121,18 +121,18 @@ export function Spreads({ me, type, state, onRows, onSignedOut, within, by, onBr
     const ranged = (sp: Spread) => Boolean(sp.ranges?.length);
     const ordered = [...shown.filter((sp) => sp.date), ...shown.filter((sp) => !sp.date && ranged(sp)), ...shown.filter((sp) => !ranged(sp))];
     return (
-      <section className={rail ? "ex-spreads" : "pv-cards"} aria-label={label}>
-        {read.problem ? <p className={`problem ${rail ? "ex-spread" : "card wide"}`}>{read.problem}</p> : null}
+      <section className={rail ? "explore-spreads" : "spreads"} aria-label={label}>
+        {read.problem ? <p className={`problem ${rail ? "explore-spread" : "card wide"}`}>{read.problem}</p> : null}
         {ordered.map((spread, at) => {
           const m = resolve(me, type, spread.by);
           const name = columnLabel(spread.by, m?.unit);
-          const box = rail ? "ex-spread" : "card";
+          const box = rail ? "explore-spread" : "card";
           const wide = at === 0 && !rail ? " wide" : "";
           if (spread.withheld) {
             return (
               <div key={spread.by} className={`${box}${wide}`} role="group" aria-label={name}>
                 <h2 data-said>{name}</h2>
-                <div className="pv-in"><Withheld /></div>
+                <div className="card-body"><Withheld /></div>
               </div>
             );
           }
@@ -147,8 +147,8 @@ export function Spreads({ me, type, state, onRows, onSignedOut, within, by, onBr
             <div key={spread.by} className={`${box}${wide}`} role="group" aria-label={name}>
               <h2 data-said>{name}</h2>
               {ranges.length ? (
-                <div className="pv-in">
-                  <div className="pv-cols">
+                <div className="card-body">
+                  <div className="spread-cols">
                     {ranges.map((r, i) => {
                       const on = !!matching(me, type, rows, spread.by, { range: r });
                       return (
@@ -165,14 +165,14 @@ export function Spreads({ me, type, state, onRows, onSignedOut, within, by, onBr
                       );
                     })}
                   </div>
-                  <div className="pv-axis">
+                  <div className="spread-axis">
                     <span>{rangeName(ranges[0]!)}</span>
                     {ranges.length > 2 ? <span>{rangeName(ranges[Math.floor(ranges.length / 2)]!)}</span> : null}
                     <span>{rangeName(ranges[ranges.length - 1]!)}</span>
                   </div>
                 </div>
               ) : (
-                <div className="pv-in pv-bars">
+                <div className="card-body spread-bars">
                   {(spread.values ?? []).map((v, i) => {
                     const hidden = isWithheld(v.value);
                     const on = !hidden && !!matching(me, type, rows, spread.by, { value: v.value });
@@ -181,7 +181,7 @@ export function Spreads({ me, type, state, onRows, onSignedOut, within, by, onBr
                         <i style={{ width: share(v.count) }} />
                         {/* The values are the firm's own words. */}
                         <span data-said>{hidden ? <Withheld /> : words(v)}</span>
-                        <span className="pv-n">{formatNumber(v.count)}</span>
+                        <span className="spread-count">{formatNumber(v.count)}</span>
                       </button>
                     );
                   })}
@@ -189,7 +189,7 @@ export function Spreads({ me, type, state, onRows, onSignedOut, within, by, onBr
                     <button type="button" onClick={() => onRows(toggled(me, type, rows, spread.by, { empty: true }))}>
                       <i style={{ width: share(spread.empty) }} />
                       <span>{t("Empty")}</span>
-                      <span className="pv-n">{formatNumber(spread.empty)}</span>
+                      <span className="spread-count">{formatNumber(spread.empty)}</span>
                     </button>
                   ) : null}
                   {spread.more ? <span className="meta">{t("+{n} more ({count})", { n: formatNumber(spread.more.values), count: formatNumber(spread.more.count) })}</span> : null}

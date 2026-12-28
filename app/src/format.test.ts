@@ -132,6 +132,6 @@ describe("in German", () => {
 
   it("fills blanks where German puts them", () => {
     setLanguage("de");
-    expect(t("{n} open", { n: formatNumber(1200) })).toBe("1.200 offen");
+    expect(t("{n} late", { n: formatNumber(1200) })).toBe("1.200 überfällig");
   });
 });

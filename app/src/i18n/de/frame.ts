@@ -2,6 +2,12 @@
 
 const frame: Record<string, string> = {
   Spaces: "Bereiche",
+  "Good morning": "Guten Morgen",
+  "Good afternoon": "Guten Tag",
+  "Good evening": "Guten Abend",
+  Appearance: "Darstellung",
+  Light: "Hell",
+  Dark: "Dunkel",
   "Show labels": "Beschriftungen zeigen",
   "Hide labels": "Beschriftungen ausblenden",
   "Open tabs": "Offene Tabs",

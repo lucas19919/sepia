@@ -18,6 +18,8 @@ import { STATE_WORDS, WorkBody, groupFigure, workTitle, type WorkItem } from "..
 import { useNames } from "../people";
 import { useOnScreen } from "../copilot";
 import { plainText } from "../values";
+import { Loading } from "../components/Loading";
+import { PageHead } from "../ui";
 
 type Whose = "me" | "unowned" | "agents" | "made" | "all";
 type State = "open" | "closed";
@@ -69,12 +71,12 @@ export function Inbox({ me, onSignedOut }: { me: Me; onSignedOut: () => void }) 
   useOnScreen(open?.work ? { kind: "decision", work: open.work.id, title: workTitle(open.work) } : undefined);
 
   return (
-    <div className="pv">
-      <div className="pv-head">
-        <h1>{t(WHOSE[whose])}</h1>
-        {listed.data ? <span className="pv-count">{text.trim() ? t("{n} of {all}", { n: formatNumber(shown.length), all: formatNumber(total) }) : formatNumber(total)}</span> : null}
-        {listed.data?.overdue ? <span className="pv-count late">{t("{n} late", { n: formatNumber(listed.data.overdue) })}</span> : null}
-      </div>
+    <div className="page">
+      <PageHead
+        title={t(WHOSE[whose])}
+        count={listed.data ? text.trim() ? t("{n} of {all}", { n: formatNumber(shown.length), all: formatNumber(total) }) : formatNumber(total) : undefined}
+        mark={listed.data?.overdue ? <span className="page-count late">{t("{n} late", { n: formatNumber(listed.data.overdue) })}</span> : null}
+      />
       <ListBar
         text={text}
         onText={setText}
@@ -93,7 +95,7 @@ export function Inbox({ me, onSignedOut }: { me: Me; onSignedOut: () => void }) 
       {listed.problem ? <p className="problem">{listed.problem}</p> : null}
       <div className="card list-results">
         {!listed.data ? (
-          listed.problem ? null : <div className="skeleton tall" aria-label={t("Loading")} />
+          listed.problem ? null : <Loading as="table" />
         ) : (
           <RowsTable
             rows={shown}

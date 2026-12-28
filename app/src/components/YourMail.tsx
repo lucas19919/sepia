@@ -42,7 +42,7 @@ export function YourMail() {
   const host = mail.settings?.host ?? "";
   return (
     <>
-      <div className="your-mail mt-4">
+      <div className="mt-4">
         <div>
           <dl className="pairs">
             <dt>{t("Address")}</dt>
@@ -101,7 +101,7 @@ export function YourMail() {
         </div>
       </div>
       {mail.shared?.length ? (
-        <div className="connect-part your-shared-mail">
+        <div className="connect-part">
           <p className="connect-part-title">{t("Shared")}</p>
           <div className="card rows">
             {mail.shared.map((s) => (

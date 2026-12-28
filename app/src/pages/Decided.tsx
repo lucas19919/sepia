@@ -7,7 +7,7 @@ import { useLoad } from "../load";
 import { navigate, replace, useSearch } from "../router";
 import { formatAmount, formatDate, formatNumber, label, lower, recordPath, typeLabel, whenWords } from "../format";
 import { k, t } from "../i18n";
-import { Button } from "../ui";
+import { Button, PageHead } from "../ui";
 import { Decision } from "../components/Decision";
 import { SidePanel } from "../components/DecisionPanel";
 import { ListBar } from "../components/ListBar";
@@ -15,6 +15,7 @@ import { RowsTable, type Col } from "../components/RowsTable";
 import { SheetLink, Value } from "../components/Value";
 import { Answers, type Answer } from "../components/Answers";
 import { useNames } from "../people";
+import { Loading } from "../components/Loading";
 
 type Outcome = "done" | "rejected" | "unknown" | "not_done" | "pending" | "declined" | "withdrawn" | "stopped";
 
@@ -326,11 +327,11 @@ export function DecidedPage({ onSignedOut }: { me: Me; onSignedOut: () => void }
   const plus = reply.data?.more ? "+" : "";
   const n = text.trim() ? shown.length : reply.data?.matching ?? 0;
   return (
-    <div className="pv">
-      <div className="pv-head">
-        <h1>{t("Decided")}</h1>
-        {reply.data ? <span className="pv-count">{n !== reply.data.total ? t("{n} of {all}", { n: formatNumber(n), all: `${formatNumber(reply.data.total)}${plus}` }) : `${formatNumber(reply.data.total)}${plus}`}</span> : null}
-      </div>
+    <div className="page">
+      <PageHead
+        title={t("Decided")}
+        count={reply.data ? n !== reply.data.total ? t("{n} of {all}", { n: formatNumber(n), all: `${formatNumber(reply.data.total)}${plus}` }) : `${formatNumber(reply.data.total)}${plus}` : undefined}
+      />
       {/* With nothing decided yet there's nothing to find. */}
       {reply.data?.total === 0 ? null : <ListBar
         text={text}
@@ -348,7 +349,7 @@ export function DecidedPage({ onSignedOut }: { me: Me; onSignedOut: () => void }
       {reply.problem ? <p className="problem">{reply.problem}</p> : null}
       <div className="card list-results">
         {!reply.data ? (
-          reply.problem ? null : <div className="skeleton tall" aria-label={t("Loading")} />
+          reply.problem ? null : <Loading as="table" />
         ) : (
           <RowsTable
             rows={shown}

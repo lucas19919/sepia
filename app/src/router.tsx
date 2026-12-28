@@ -5,20 +5,35 @@ import { watchers } from "./store";
 
 const { tell, subscribe } = watchers();
 
+const address = () => window.location.pathname + window.location.search;
+
+let shown = address();
+let carry: ((from: string, to: string, draw: () => void) => void) | undefined;
+
+/** Who carries the screen from one address to the next, as a phone's frame does by sliding it (`slide.ts`). */
+export function onMove(by: typeof carry) {
+  carry = by;
+}
+
+function moved() {
+  const from = shown;
+  shown = address();
+  if (carry && from !== shown) carry(from, shown, tell);
+  else tell();
+}
+
 export function navigate(path: string) {
-  if (path !== window.location.pathname + window.location.search) {
-    window.history.pushState(null, "", path);
-  }
-  tell();
+  if (path !== address()) window.history.pushState(null, "", path);
+  moved();
 }
 
 /** Changes screen without leaving the old address in the history, for an address that's moved. */
 export function replace(path: string) {
   window.history.replaceState(null, "", path);
-  tell();
+  moved();
 }
 
-window.addEventListener("popstate", tell);
+window.addEventListener("popstate", moved);
 
 /** Hears every change of address: a move, a sheet opening or closing, back and forward. */
 export const onAddress = subscribe;
@@ -72,15 +87,15 @@ export function openSheet(object: string) {
   const before = sheetState();
   // The address keeps a record's slash and colon as they are, so it reads like the record's own.
   const named = encodeURIComponent(object).replace(/%2F/gi, "/").replace(/%3A/gi, ":");
-  const address = `${over}${over.includes("?") ? "&" : "?"}${SHEET}=${named}`;
+  const to = `${over}${over.includes("?") ? "&" : "?"}${SHEET}=${named}`;
   if (new URLSearchParams(window.location.search).has(SHEET) && !(before && before.over === over)) {
     // A sheet that came with the address, from a link, has nothing under it to go back to, so the next one takes its
     // place, and closing leaves the screen it was over.
-    window.history.replaceState(null, "", address);
+    window.history.replaceState(null, "", to);
   } else {
-    window.history.pushState({ sheet: true, over, depth: before && before.over === over ? before.depth + 1 : 1 } satisfies SheetState, "", address);
+    window.history.pushState({ sheet: true, over, depth: before && before.over === over ? before.depth + 1 : 1 } satisfies SheetState, "", to);
   }
-  tell();
+  moved();
 }
 
 /** Puts another record in the side sheet in place of the one there, as stepping through a queue does, so back and
@@ -90,7 +105,7 @@ export function swapSheet(object: string) {
   const over = withoutSheet();
   const named = encodeURIComponent(object).replace(/%2F/gi, "/").replace(/%3A/gi, ":");
   window.history.replaceState(window.history.state, "", `${over}${over.includes("?") ? "&" : "?"}${SHEET}=${named}`);
-  tell();
+  moved();
 }
 
 /** Closes the side sheet, back to exactly where it was opened from. Opened here, that's going back past every sheet

@@ -1,10 +1,9 @@
 // One setup's sheet: its steps, the fields it asks for, sealed once given, and its choices, with the help beside it.
 
 import { Fragment, useEffect, useState, type ReactNode } from "react";
-import { IconArrowUp, IconCheck, IconExternalLink, IconSparkles } from "@tabler/icons-react";
+import { IconCheck, IconExternalLink, IconHelp } from "@tabler/icons-react";
 import { SignedOut, setups } from "../api";
 import { levelName } from "../format";
-import { openCopilot } from "../copilot";
 import { describe, useLoad } from "../load";
 import { navigate } from "../router";
 import { Button, Checkbox, Field, Segmented, Select, TextInput, useToast } from "../ui";
@@ -18,11 +17,11 @@ type Ceiling = { level: string; compartments: string[] };
 
 function CeilingChoice({ label, value, onChange, levels, compartments }: { label: string; value: Ceiling; onChange: (c: Ceiling) => void; levels: string[]; compartments: string[] }) {
   return (
-    <div className="setup-ceiling">
+    <div className="btn-row">
       <Select className="setup-level" value={value.level} onChange={(level) => onChange({ ...value, level })} options={levels.map((l) => ({ value: l, label: t("Up to {level}", { level: levelName(l) }) }))} aria-label={t("{label}: level", { label })} />
       {compartments.map((c) => (
         <label key={c} className="setup-pick">
-          <input type="checkbox" checked={value.compartments.includes(c)} onChange={() => onChange({ ...value, compartments: value.compartments.includes(c) ? value.compartments.filter((x) => x !== c) : [...value.compartments, c] })} />
+          <Checkbox aria-label={c} checked={value.compartments.includes(c)} onChange={() => onChange({ ...value, compartments: value.compartments.includes(c) ? value.compartments.filter((x) => x !== c) : [...value.compartments, c] })} />
           {c}
         </label>
       ))}
@@ -30,14 +29,8 @@ function CeilingChoice({ label, value, onChange, levels, compartments }: { label
   );
 }
 
-/** Ask: the setup's own questions and answers, and a box that asks the copilot about it. */
-export function AskPanel({ spec, help }: { spec: Spec; help: [string, string][] }) {
-  const [question, setQuestion] = useState("");
-  const send = () => {
-    if (!question.trim()) return;
-    openCopilot({ ask: t("About setting up {name} in Settings: {question}", { name: nameOf(spec), question: question.trim() }), about: null, fresh: true });
-    setQuestion("");
-  };
+/** The setup's own questions and answers. */
+export function HelpPanel({ spec, help }: { spec: Spec; help: [string, string][] }) {
   return (
     <div className="setup-ask" data-ask={spec.id}>
       {help.map(([q, a]) => (
@@ -46,23 +39,20 @@ export function AskPanel({ spec, help }: { spec: Spec; help: [string, string][] 
           <p className="setup-ask-a">{t(a)}</p>
         </div>
       ))}
-      <form className="ui-search" onSubmit={(e) => { e.preventDefault(); send(); }}>
-        <IconSparkles size={16} aria-hidden="true" />
-        <input value={question} onChange={(e) => setQuestion(e.target.value)} placeholder={t("Ask about {name}", { name: nameOf(spec) })} aria-label={t("Ask about {name}", { name: nameOf(spec) })} />
-        <Button type="submit" variant="ghost" icon={<IconArrowUp size={14} />} label={t("Ask the copilot")} disabled={!question.trim()} />
-      </form>
     </div>
   );
 }
 
-/** The sheet's frame: the setup's mark, Ask, close. */
-export function Frame({ spec, where, asking, onAsk, children, label }: { spec?: Spec; where: Where; asking?: boolean; onAsk?: () => void; children: ReactNode; label: string }) {
+/** The sheet's frame: the setup's mark, help, close. The audit log's own setup is a setting, so it unfolds in its row. */
+export function Frame({ spec, where, helping, onHelp, children, title, label }: { spec?: Spec; title: ReactNode; where: Where; helping?: boolean; onHelp?: () => void; children: ReactNode; label: string }) {
+  if (spec?.id === "siem") return <div data-setup-sheet={spec.id}>{children}</div>;
   return (
     <SideSheet
       setup={spec?.id ?? ""}
       mark={spec ? <Mark spec={spec} /> : null}
+      title={title}
       label={label}
-      actions={onAsk ? <Button variant="ghost" icon={<IconSparkles size={16} aria-hidden="true" />} aria-pressed={asking} onClick={onAsk}>{t("Ask")}</Button> : null}
+      actions={onHelp ? <Button variant="ghost" icon={<IconHelp size={16} aria-hidden="true" />} label={t("Help")} aria-pressed={helping} onClick={onHelp} /> : null}
       onClose={() => navigate(pathFor(where))}
     >
       {children}
@@ -83,7 +73,7 @@ export function SetupSheet({ spec, read, onChanged, onSignedOut }: { spec: Spec;
   const isOn = Boolean(chat?.on || signIn || box?.login.set || sink?.on);
   const given: Record<string, Given> = chat?.given ?? (signIn ? { secret: signIn.secret } : box ? { password: box.login.from ?? null } : sink ? sink.given : {});
   const [manage, setManage] = useState(isOn);
-  const [asking, setAsking] = useState(false);
+  const [helping, setHelping] = useState(false);
   const [sorting, setSorting] = useState(false);
   const [opened, setOpened] = useState<Record<number, boolean>>(() => (isOn ? Object.fromEntries(spec.steps.map((s, i) => [i, s.t === "open" || s.t === "download"])) : {}));
   const [values, setValues] = useState<Record<string, string>>(() => Object.fromEntries(spec.steps.flatMap((s) => (s.t === "paste" ? s.fields.filter((f) => f.value).map((f) => [f.name, f.value!]) : []))));
@@ -169,7 +159,7 @@ export function SetupSheet({ spec, read, onChanged, onSignedOut }: { spec: Spec;
 
   if (finished) {
     return (
-      <Frame spec={spec} where={spec.where} asking={asking} onAsk={() => setAsking(!asking)} label={t("Set up {name}", { name: nameOf(spec) })}>
+      <Frame spec={spec} where={spec.where} helping={helping} onHelp={() => setHelping(!helping)} title={nameOf(spec)} label={t("Set up {name}", { name: nameOf(spec) })}>
         <div className="connect-done" data-finished={spec.id}>
           <span className="connect-tick"><IconCheck size={22} aria-hidden="true" /></span>
           <h2 className="h2">{finished}</h2>
@@ -185,9 +175,8 @@ export function SetupSheet({ spec, read, onChanged, onSignedOut }: { spec: Spec;
     // A pair Sepia hasn't found yet, such as the server of a mailbox set where Sepia runs, is left out rather than blank.
     const pairs = (chat?.pairs ?? signIn?.pairs ?? box?.pairs ?? sink?.pairs ?? []).filter(([, v]) => v !== "");
     return (
-      <Frame spec={spec} where={spec.where} asking={asking} onAsk={() => setAsking(!asking)} label={nameOf(spec)}>
-        <h2 className="h2 connect-title">{nameOf(spec)}</h2>
-        {asking ? <AskPanel spec={spec} help={spec.ask} /> : null}
+      <Frame spec={spec} where={spec.where} helping={helping} onHelp={() => setHelping(!helping)} label={nameOf(spec)} title={nameOf(spec)}>
+        {helping ? <HelpPanel spec={spec} help={spec.ask} /> : null}
         <dl className="pairs setup-pairs">
           {pairs.map(([k, v], i) => (
             <Fragment key={k}>
@@ -228,7 +217,7 @@ export function SetupSheet({ spec, read, onChanged, onSignedOut }: { spec: Spec;
     s.t !== "paste" || s.fields.every((f) => f.optional || values[f.name]?.trim() || (f.keep && given[f.keep]) || (f.secret && !read.sealing && given[f.keep ?? f.name] === "env"));
 
   const stepBody = (s: Step, i: number, state: "now" | "done" | "later") => {
-    const title = <p className="stp-title">{t(s.title)}</p>;
+    const title = <p className="setup-step-title">{t(s.title)}</p>;
     if (state === "later") return title;
     if (state === "done") {
       const change = (redo: () => void) => <> · <button type="button" className="link" onClick={redo}>{t("Change")}</button></>;
@@ -238,7 +227,7 @@ export function SetupSheet({ spec, read, onChanged, onSignedOut }: { spec: Spec;
         : s.t === "address" ? <>{address?.line}{change(() => setAddress(undefined))}</>
         : s.t === "server" ? checked?.guild?.line
         : <>{checked?.line}{change(() => { setChecked(undefined); setPlaces(new Set()); })}</>;
-      return <>{title}<p className="stp-result">{result}</p></>;
+      return <>{title}<p className="setup-step-result">{result}</p></>;
     }
     if (s.t === "open") {
       return (
@@ -326,9 +315,9 @@ export function SetupSheet({ spec, read, onChanged, onSignedOut }: { spec: Spec;
     const state = blocked ? "later" : done(s, i) ? "done" : "now";
     if (state === "now") blocked = true;
     return (
-      <div key={i} className={`stp ${state}`} data-step={s.t} data-state={state}>
-        <span className="stp-n">{state === "done" ? <IconCheck size={14} aria-hidden="true" /> : n}</span>
-        <div className="stp-body">{stepBody(s, i, state)}</div>
+      <div key={i} className={`setup-step ${state}`} data-step={s.t} data-state={state}>
+        <span className="setup-step-n">{state === "done" ? <IconCheck size={14} aria-hidden="true" /> : n}</span>
+        <div className="setup-step-body">{stepBody(s, i, state)}</div>
       </div>
     );
   });
@@ -392,9 +381,8 @@ export function SetupSheet({ spec, read, onChanged, onSignedOut }: { spec: Spec;
 
   const go = spec.where === "ai" ? t("Add model") : spec.id === "oidc" ? t("Turn on sign-in") : t("Turn on {name}", { name: shortOf(spec) });
   return (
-    <Frame spec={spec} where={spec.where} asking={asking} onAsk={() => setAsking(!asking)} label={t("Set up {name}", { name: nameOf(spec) })}>
-      <h2 className="h2 connect-title">{spec.where === "ai" ? t("Add {name}", { name: nameOf(spec) }) : t("Set up {name}", { name: nameOf(spec) })}</h2>
-      {asking ? <AskPanel spec={spec} help={help} /> : null}
+    <Frame spec={spec} where={spec.where} helping={helping} onHelp={() => setHelping(!helping)} label={t("Set up {name}", { name: nameOf(spec) })} title={spec.where === "ai" ? t("Add {name}", { name: nameOf(spec) }) : t("Set up {name}", { name: nameOf(spec) })}>
+      {helping ? <HelpPanel spec={spec} help={help} /> : null}
       {sealingLine}
       <div className="setup-steps">{steps}</div>
       {!waiting && spec.choices.length ? (

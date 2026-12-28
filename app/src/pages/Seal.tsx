@@ -12,6 +12,7 @@ import { formatStamp } from "../format";
 import { openCopilot } from "../copilot";
 import { t } from "../i18n";
 import { Button, Field, Select, TextInput } from "../ui";
+import { Loading } from "../components/Loading";
 
 /** A link that can't be used, saying only why. */
 function Nothing({ title }: { title: string }) {
@@ -20,7 +21,7 @@ function Nothing({ title }: { title: string }) {
       <section className="card seal-card">
         <div className="seal-icon off"><IconLock size={22} aria-hidden="true" /></div>
         <h1 className="h2 seal-title">{title}</h1>
-        <p className="soft t-s">{t("Ask whoever sent it for a new one.")}</p>
+        <p className="meta">{t("Ask whoever sent it for a new one.")}</p>
         <div className="btn-row mt-4">
           <Link className="btn" href="/">{t("Go home")}</Link>
         </div>
@@ -45,7 +46,7 @@ export function SealPage({ token }: { token: string }) {
   const [cancelled, setCancelled] = useState(false);
 
   if (read.problem) return <Nothing title={t("There's nothing here")} />;
-  if (!read.data) return <p className="meta seal">{t("Loading…")}</p>;
+  if (!read.data) return <div className="seal"><Loading as="words" /></div>;
   if ("refused" in read.data) {
     const code = read.data.refused;
     if (code === "expired") return <Nothing title={t("This link has expired")} />;
@@ -61,7 +62,7 @@ export function SealPage({ token }: { token: string }) {
         <section className="card seal-card">
           <div className="seal-icon"><IconCheck size={22} aria-hidden="true" /></div>
           <h1 className="h2 seal-title">{t("{name} is connected", { name: sealed.name })}</h1>
-          {sealed.address ? <p className="soft t-s">{t("As {address}", { address: sealed.address })}</p> : null}
+          {sealed.address ? <p className="meta">{t("As {address}", { address: sealed.address })}</p> : null}
           <div className="btn-row mt-4">
             {link.asked_through === "copilot" ? (
               <Button variant="primary" onClick={() => openCopilot({ about: { kind: "build" } })}>{t("Back to Ask")}</Button>
@@ -137,7 +138,7 @@ export function SealPage({ token }: { token: string }) {
             </Field>
           ) : null}
           {problem ? <p className="problem" role="alert">{problem}</p> : null}
-          <Button variant="primary" type="submit" className="seal-go" disabled={busy} icon={<IconLock size={16} aria-hidden="true" />}>{busy ? t("Checking…") : t("Seal")}</Button>
+          <Button variant="primary" type="submit" className="wide" disabled={busy} icon={<IconLock size={16} aria-hidden="true" />}>{busy ? t("Checking…") : t("Seal")}</Button>
         </form>
         <p className="meta seal-cancel">
           {t("Didn't expect this?")} <button type="button" className="link-button" onClick={() => void cancel()}>{t("Cancel")}</button>

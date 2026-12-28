@@ -9,7 +9,7 @@ import { TypeIcon } from "../components/TypeIcon";
 import { Link } from "../router";
 import { t } from "../i18n";
 import { type Change, type Part, who } from "./ChangeShared";
-import { actionName, DiffLines, useChangeColours } from "./ChangeParts";
+import { actionName, DiffLines } from "./ChangeParts";
 import { typeWords } from "./Model";
 
 /** Where a value is read from, short: "erp · clients.name" is `name`. */
@@ -26,7 +26,6 @@ function toApprove(c: Change, type: string): Part[] {
 }
 
 export function ChangeTypeSheet({ me, c, name, can, busy, onApprove, onClose }: { me: Me; c: Change; name: string; can: boolean; busy: boolean; onApprove: (parts: Part[]) => void; onClose: () => void }) {
-  const colourOf = useChangeColours(me, c);
   const part = c.parts.find((p) => p.part === name);
   const live = me.catalog.types.find((ty) => ty.name === name);
   const its = c.parts.filter((p) => p.kind === "action" && p.type === name && p.change !== "unchanged");
@@ -62,7 +61,7 @@ export function ChangeTypeSheet({ me, c, name, can, busy, onApprove, onClose }: 
     <TitledSheet
       title={typePlural(name)}
       what={what || undefined}
-      icon={<TypeIcon me={me} type={name} colour={colourOf(name)} />}
+      icon={<TypeIcon me={me} type={name} />}
       onClose={onClose}
       foot={
         still ? (
@@ -81,8 +80,8 @@ export function ChangeTypeSheet({ me, c, name, can, busy, onApprove, onClose }: 
     >
       {properties.length ? (
         <section aria-label={t("Properties")}>
-          <h3 className="cs-head">{change === "changed" ? t("New properties") : t("Properties")}</h3>
-          <ul className="cs-rows">
+          <h3 className="change-sheet-head">{change === "changed" ? t("New properties") : t("Properties")}</h3>
+          <ul className="change-sheet-rows">
             {properties.map((p) => (
               <li key={p.name} title={p.title ?? undefined}>
                 <span>{p.name}</span>
@@ -96,30 +95,30 @@ export function ChangeTypeSheet({ me, c, name, can, busy, onApprove, onClose }: 
       ) : null}
       {rest.length ? (
         <section aria-label={t("Changed")}>
-          <h3 className="cs-head">{t("Changed")}</h3>
+          <h3 className="change-sheet-head">{t("Changed")}</h3>
           <DiffLines lines={rest} />
         </section>
       ) : null}
       {links.length ? (
         <section aria-label={t("Links")}>
-          <h3 className="cs-head">{t("Links")}</h3>
-          <div className="cs-chips">
+          <h3 className="change-sheet-head">{t("Links")}</h3>
+          <div className="change-sheet-chips">
             {links.map((l, i) => (
-              <span key={`${l.to} ${i}`} className="cs-link" title={l.title ?? undefined}><TypeIcon me={me} type={l.to} colour={colourOf(l.to)} />{typePlural(l.to)}</span>
+              <span key={`${l.to} ${i}`} className="change-sheet-link" title={l.title ?? undefined}><TypeIcon me={me} type={l.to} />{typePlural(l.to)}</span>
             ))}
           </div>
         </section>
       ) : null}
       {rules.length ? (
         <section aria-label={t("Rules")}>
-          <h3 className="cs-head">{t("Rules")}</h3>
-          <div className="cs-chips">{rules.map((r) => <span key={r.name} className="tag decide" title={r.title ?? undefined}><IconFlag size={14} aria-hidden="true" />{r.name}</span>)}</div>
+          <h3 className="change-sheet-head">{t("Rules")}</h3>
+          <div className="change-sheet-chips">{rules.map((r) => <span key={r.name} className="tag decide" title={r.title ?? undefined}><IconFlag size={14} aria-hidden="true" />{r.name}</span>)}</div>
         </section>
       ) : null}
       {actions.length || changedActions.length ? (
         <section aria-label={t("Actions")}>
-          <h3 className="cs-head">{t("Actions")}</h3>
-          {actions.length ? <div className="cs-chips">{actions.map((a) => <span key={a.name} className="tag" title={a.title ?? undefined}><IconBolt size={14} aria-hidden="true" />{a.name}</span>)}</div> : null}
+          <h3 className="change-sheet-head">{t("Actions")}</h3>
+          {actions.length ? <div className="change-sheet-chips">{actions.map((a) => <span key={a.name} className="tag" title={a.title ?? undefined}><IconBolt size={14} aria-hidden="true" />{a.name}</span>)}</div> : null}
           {changedActions.map((a) => (
             <div key={a.part}>
               <p className="row-title">{actionName(a)}</p>
@@ -129,8 +128,8 @@ export function ChangeTypeSheet({ me, c, name, can, busy, onApprove, onClose }: 
         </section>
       ) : null}
       {part?.tried?.quarantined ? <p className="meta">{t("{n} rows left out", { n: formatNumber(part.tried.quarantined) })}</p> : null}
-      {part?.widens && toApprove(c, name).length ? <p className="x-warn">{t("More people can read this than before.")}</p> : null}
-      {still ? <p className="meta cs-same"><IconCheck size={14} aria-hidden="true" />{t("Stays as it is")}</p> : null}
+      {part?.widens && toApprove(c, name).length ? <p className="tools-warn">{t("More people can read this than before.")}</p> : null}
+      {still ? <p className="meta flex-row"><IconCheck size={14} aria-hidden="true" />{t("Stays as it is")}</p> : null}
     </TitledSheet>
   );
 }

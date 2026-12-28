@@ -49,9 +49,9 @@ function NameStep({ name, onName, onNext }: { name: string; onName: (name: strin
   return (
     <>
       <Head mark={<BrandMark />} title={t("What's your name?")} />
-      <form id={FORM} className="ui-form lg wz-solo" onSubmit={submit} aria-label={t("Your name")}>
+      <form id={FORM} className="ui-form lg wizard-solo" onSubmit={submit} aria-label={t("Your name")}>
         <TextInput autoFocus autoComplete="name" maxLength={80} aria-label={t("Your name")} value={name} onChange={(e) => onName(e.target.value)} />
-        <Button variant="primary" type="submit" className="wz-go" disabled={!name.trim()}>{t("Continue")}</Button>
+        <Button variant="primary" type="submit" className="wizard-go" disabled={!name.trim()}>{t("Continue")}</Button>
       </form>
     </>
   );
@@ -103,10 +103,10 @@ function AccountStep({ fullName, onBack, onSignedIn }: { fullName: string; onBac
           <TextInput type="password" autoFocus autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />
         </Field>
         <Field label={t("Setup code")} hint={t("Printed in Sepia's log when it started.")}>
-          <TextInput className="wz-code" autoComplete="one-time-code" spellCheck={false} value={code} onChange={(e) => setCode(e.target.value)} />
+          <TextInput className="wizard-code" autoComplete="one-time-code" spellCheck={false} value={code} onChange={(e) => setCode(e.target.value)} />
         </Field>
         <Problem text={problem} />
-        <Button variant="primary" type="submit" className="wz-go" disabled={busy}>{busy ? t("Creating account…") : t("Create account")}</Button>
+        <Button variant="primary" type="submit" className="wizard-go" disabled={busy}>{busy ? t("Creating account…") : t("Create account")}</Button>
       </form>
       <Foot onBack={onBack} />
     </>
@@ -131,10 +131,10 @@ function FirmStep({ read, onNext }: { read: SetupRead; onNext: (firm: string) =>
   return (
     <>
       <Head title={t("What's your firm called?")} />
-      <form id={FORM} className="ui-form lg wz-solo" onSubmit={submit}>
+      <form id={FORM} className="ui-form lg wizard-solo" onSubmit={submit}>
         <TextInput autoFocus aria-label={t("Name")} value={name} onChange={(e) => setName(e.target.value)} maxLength={200} autoComplete="organization" />
         <Problem text={problem} />
-        <Button variant="primary" type="submit" className="wz-go" disabled={busy}>{t("Continue")}</Button>
+        <Button variant="primary" type="submit" className="wizard-go" disabled={busy}>{t("Continue")}</Button>
       </form>
     </>
   );
@@ -173,11 +173,11 @@ function SignedInSetup({ me, name: person, onDone, onSignedOut }: { me: Me; name
       <Frame step="problem">
         <Head title={t("Setting up Sepia")} />
         <Problem text={read.problem} />
-        <Button variant="primary" className="wz-go" onClick={() => onDone()}>{t("Open Sepia")}</Button>
+        <Button variant="primary" className="wizard-go" onClick={() => onDone()}>{t("Open Sepia")}</Button>
       </Frame>
     );
   }
-  if (!data || !at) return <div className="wz" aria-busy="true" />;
+  if (!data || !at) return <div className="wizard" aria-busy="true" />;
 
   // On from a step: to the next one not done yet, with sign-in only straight after the data step and only when it
   // picked something to sign in to. Coming back to setup from Home's card goes through only what was left, and

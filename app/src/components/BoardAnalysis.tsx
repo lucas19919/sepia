@@ -74,7 +74,7 @@ export function BoardAnalysis({ kind, result, args }: { kind: string; result: An
         <div>
           <button type="button" className="figure-cell chart-number" onClick={(e) => open({ cell: total.now, who: t("Total"), when: nowWords, at: e.currentTarget.getBoundingClientRect() })}>
             {valueText(total.now.value, result.returns)}
-            {result.unit && total.now.value !== null && total.now.value !== undefined ? <span className="small muted"> {result.unit}</span> : null}
+            {result.unit && total.now.value !== null && total.now.value !== undefined ? <span className="small quiet"> {result.unit}</span> : null}
           </button>
           <div className="meta">{nowWords}{change && thenWords ? ` · ${t("{change} against {then}", { change, then: thenWords.replace(/^The/, "the") })}` : ""}</div>
         </div>

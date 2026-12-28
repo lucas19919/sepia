@@ -42,7 +42,7 @@ type BoardExport = {
 function ExportedCharts({ charts }: { charts: ExportedChart[] }) {
   if (charts.length === 0) return <p className="soft">{t("Nothing on this board.")}</p>;
   return (
-    <div className="board-grid exported-grid">
+    <div className="board-grid">
       {charts.map((c) =>
         c.withheld ? (
           <div key={c.id} className="card chart-card withheld-card" style={{ gridColumn: `span ${c.width}` }} data-withheld>

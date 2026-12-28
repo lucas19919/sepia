@@ -83,7 +83,7 @@ function BuildNav({ at }: { at: BuildTab }) {
       data-tip={label}
     >
       {icon}
-      <span>{label}</span>
+      <span className="subnav-label">{label}</span>
       {count ? (
         <span className="subnav-wait" data-waiting={count} aria-label={t("{n} waiting", { n: count })}>
           {count}
@@ -111,7 +111,7 @@ export function BuildFrame({ at, routeKey, children }: { at: BuildTab; routeKey:
       <div className={`subnav-shell${folded ? " folded" : ""}`}>
         <BuildNav at={at} />
         <div className="subnav-main min-w-0">
-          <div key={routeKey} className="page-enter">
+          <div key={routeKey}>
             {children}
           </div>
         </div>
@@ -128,7 +128,6 @@ export function BuildShell({
   find,
   manages = true,
   title,
-  eyebrow,
   meaning,
   actions,
   loaded,
@@ -139,7 +138,6 @@ export function BuildShell({
   find?: ReactNode;
   manages?: boolean;
   title?: ReactNode;
-  eyebrow?: ReactNode;
   meaning?: ReactNode;
   actions?: ReactNode;
   loaded?: boolean;
@@ -150,7 +148,7 @@ export function BuildShell({
   const folded = useColumnFolded();
   const page = (
     <div className="page" data-loaded={loaded ? true : undefined}>
-      <PageHead eyebrow={eyebrow} title={title ?? t(BUILD_TITLE[at])} meaning={meaning} actions={actions} />
+      <PageHead title={title ?? t(BUILD_TITLE[at])} meaning={meaning} actions={actions} />
       {views.length > 1 || find ? (
         <div className="connect-filter">
           {views.length > 1 ? <Segmented views aria-label={t("Show")} value={view!} onChange={(v) => navigate(viewPath(at as keyof typeof VIEWS, v))} options={views.map((v) => ({ value: v.id, label: t(v.name) }))} /> : null}

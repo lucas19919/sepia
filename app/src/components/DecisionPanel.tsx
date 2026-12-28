@@ -39,8 +39,8 @@ export function SidePanel({ name, onClose, children }: { name: string; onClose: 
     return () => document.removeEventListener("keydown", onKey);
   }, [sheet, onClose]);
   return (
-    <DockedSheet className="sheet d-panel" aria-label={name} hidden={sheet !== undefined}>
-      <div className="d-panel-tools">
+    <DockedSheet className="sheet decision-panel" aria-label={name} hidden={sheet !== undefined}>
+      <div className="decision-panel-tools">
         <DockFull />
         <Button variant="ghost" icon={<IconX className="icon" aria-hidden="true" />} label={t("Close")} onClick={onClose} />
       </div>

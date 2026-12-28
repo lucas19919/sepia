@@ -10,6 +10,7 @@ import { t } from "../i18n";
 import { RecordLink, Value } from "../components/Value";
 import { Cited, Sources, type Answer } from "../components/Copilot";
 import { type Session, type AgentRun, type Note, type Full, STATES, ACTION_STATES, TOOL_LABELS, type Step } from "./AgentShared";
+import { Loading } from "../components/Loading";
 
 /** The record a read gave the agent, so the person can open it as it stood then. */
 function readObject(step: Step): string | undefined {
@@ -43,7 +44,7 @@ function formatArgs(args?: Record<string, unknown>): string {
 function Steps({ agent, session, calls }: { agent: string; session: number; calls: number }) {
   const steps = useLoad<{ steps: Step[]; answer?: Answer | null }>(() => agents.steps(agent, session), [agent, session, calls]);
   if (steps.problem) return <p className="problem steps">{steps.problem}</p>;
-  if (!steps.data) return <div className="skeleton short" aria-label={t("Loading")} />;
+  if (!steps.data) return <Loading as="words" n={2} />;
   const answer = steps.data.answer;
   return (
     <div className="steps">
@@ -67,7 +68,7 @@ function Steps({ agent, session, calls }: { agent: string; session: number; call
                   {argsText ? <span className="quiet" data-said>{argsText}</span> : null}
                 </summary>
                 {readObject(step) ? (
-                  <p className="t-s">
+                  <p className="meta">
                     <Link href={asOfPath(readObject(step)!, step.at)} data-saw={readObject(step)}>{t("Record as of {when}", { when: formatStamp(step.at!) })}</Link>
                   </p>
                 ) : null}
@@ -80,6 +81,8 @@ function Steps({ agent, session, calls }: { agent: string; session: number; call
     </div>
   );
 }
+
+const DOTS = { session: "person", run: "decide", note: "" };
 
 type Moment =
   | { kind: "session"; at: string; session: Session }
@@ -96,12 +99,12 @@ export function Timeline({ agent }: { agent: Full }) {
   ].sort((a, b) => (a.at < b.at ? 1 : -1));
   if (moments.length === 0) return <p className="quiet small">{t("No activity.")}</p>;
   return (
-    <ol className="agent-timeline">
+    <ol className="timeline">
       {moments.slice(0, 60).map((m, i) => (
-        <li key={i} className={`timeline-item ${m.kind}`}>
-          <span className="timeline-dot" aria-hidden="true" />
+        <li key={i}>
+          <span className={`dot ${DOTS[m.kind]}`} aria-hidden="true" />
           {m.kind === "session" ? (
-            <div className="timeline-body">
+            <div className="min-w-0">
               <button className="timeline-head" onClick={() => setOpen(open === m.session.session ? undefined : m.session.session)} aria-expanded={open === m.session.session} disabled={m.session.withheld}>
                 {open === m.session.session ? <IconChevronDown size={14} aria-hidden="true" /> : <IconChevronRight size={14} aria-hidden="true" />}
                 <span className="small">
@@ -109,36 +112,35 @@ export function Timeline({ agent }: { agent: Full }) {
                   {m.session.object ? <> · <RecordLink object={m.session.object} /></> : null}
                 </span>
                 <span className={`tag${m.session.state === "gave_up" || m.session.state === "failed" ? " decide" : ""}`}>{STATES[m.session.state] ? t(STATES[m.session.state]) : label(m.session.state)}</span>
-                <span className="quiet t-s push nowrap">{plural(m.session.tool_calls, t("step"), t("steps"))} · {ago(m.at)}</span>
+                <span className="meta">{plural(m.session.tool_calls, t("step"), t("steps"))}</span>
               </button>
-              <div className="soft t-s timeline-said">
+              <div className="meta timeline-said">
                 {m.session.withheld ? t("Withheld") : m.session.said ? <Value value={m.session.said} /> : m.session.problem ?? ""}
               </div>
               {open === m.session.session ? <Steps agent={agent.id} session={m.session.session} calls={m.session.tool_calls} /> : null}
             </div>
           ) : m.kind === "run" ? (
-            <div className="timeline-body">
-              <div className="timeline-head static">
+            <div className="min-w-0">
+              <div className="flex-row">
                 <span className="small">{label(m.run.action)}{m.run.object ? <> · <RecordLink object={m.run.object} /></> : null}</span>
                 <span className="tag">{ACTION_STATES[m.run.state] ? t(ACTION_STATES[m.run.state]) : label(m.run.state)}</span>
-                <span className="quiet t-s push nowrap">{ago(m.at)}</span>
               </div>
               {m.run.state === "stopped" && m.run.stopped_by ? (
-                <div className="soft t-s" data-stopped-by={m.run.stopped_by}>
+                <div className="meta" data-stopped-by={m.run.stopped_by}>
                   {m.run.stopped_by === "sepia" ? t("It didn't go ahead when its time was up.") : t("Stopped by {name} before it went ahead.", { name: m.run.stopped_by })}
                 </div>
               ) : null}
             </div>
           ) : (
-            <div className="timeline-body">
-              <div className="timeline-head static">
+            <div className="min-w-0">
+              <div className="flex-row">
                 <IconNote size={14} aria-hidden="true" />
                 <span className="small">{t("Note on")} <RecordLink object={m.note.object} /></span>
-                <span className="quiet t-s push nowrap">{ago(m.at)}</span>
               </div>
-              <div className="soft t-s timeline-said"><Value value={m.note.text} /></div>
+              <div className="meta timeline-said"><Value value={m.note.text} /></div>
             </div>
           )}
+          <span className="when">{ago(m.at)}</span>
         </li>
       ))}
     </ol>

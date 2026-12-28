@@ -50,12 +50,12 @@ export function QuestionBody({ q, onAnswered }: { q: Question; onAnswered: () =>
       <div className="eyebrow">{t("{name} asks", { name: q.agent })} · {ago(q.asked_at)}</div>
       <div>
         <p className="answer-text">{typeof q.text === "string" ? plainText(q.text) : <Withheld />}</p>
-        {q.saw_values ? <p className="quiet t-s mb-2">{t("Quotes source data.")}</p> : null}
+        {q.saw_values ? <p className="meta mb-2">{t("Quotes source data.")}</p> : null}
         {problem ? <p className="problem mb-2" role="alert">{problem}</p> : null}
         <Field label={t("Your answer")} hint={t("The agent reads it.")}>
           <TextArea rows={2} value={text} onChange={(e) => setText(e.target.value)} />
         </Field>
-        <div className="ui-actions push-end mt-2">
+        <div className="btn-row push-end mt-2">
           <Button type="submit" variant="primary" disabled={busy || !text.trim()}>{t("Send answer")}</Button>
         </div>
       </div>

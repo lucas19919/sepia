@@ -7,7 +7,7 @@ import { movedTo } from "./spaces";
 import { language, setLanguage, t, useLanguage } from "./i18n";
 import { openCopilot } from "./copilot";
 import { Shell } from "./components/Shell";
-import { Button } from "./ui";
+import { Button, NoPage } from "./ui";
 import { forgetTitles } from "./components/Value";
 import { forgetNames } from "./people";
 import { appsChanged, forgetApps } from "./apps";
@@ -24,9 +24,11 @@ import { BuildFrame, viewOf, type BuildTab } from "./components/BuildTabs";
 import type { AgentModelsView } from "./pages/AgentModels";
 import { DecisionsFrame } from "./components/DecisionsFrame";
 import { ExploreFrame } from "./components/ExploreFrame";
+import { LoadingPage } from "./components/Loading";
+import { SettingsFrame } from "./components/SettingsFrame";
 
 // The screens most people open rarely load only when they're opened, so the first load stays small: everything but
-// Home, Explore and Decisions comes in its own chunk, with a skeleton while it loads.
+// Home, Explore and Decisions comes in its own chunk, with its layout while it loads.
 const FlagList = lazy(() => import("./pages/Flags").then((m) => ({ default: m.FlagList })));
 const Inbox = lazy(() => import("./pages/Inbox").then((m) => ({ default: m.Inbox })));
 const DecidedPage = lazy(() => import("./pages/Decided").then((m) => ({ default: m.DecidedPage })));
@@ -52,15 +54,6 @@ const AppPlace = lazy(() => import("./pages/AppPlace").then((m) => ({ default: m
 const Setup = lazy(() => import("./pages/Setup").then((m) => ({ default: m.Setup })));
 const SignedIn = lazy(() => import("./pages/SignedIn").then((m) => ({ default: m.SignedIn })));
 
-/** What shows while a screen's chunk loads. */
-function Loading() {
-  return (
-    <div className="page">
-      <div className="skeleton tall" aria-label={t("Loading")} />
-    </div>
-  );
-}
-
 /** Forgets what was read for the last person: record titles and the apps they may see. */
 function forgetPerson() {
   forgetTitles();
@@ -69,12 +62,7 @@ function forgetPerson() {
 }
 
 function NotBuilt({ area }: { area: string }) {
-  return (
-    <div className="page">
-      <h1 className="title">{area}</h1>
-      <p className="soft">{t("No page at this address.")}</p>
-    </div>
-  );
+  return <NoPage title={area}>{t("No page at this address.")}</NoPage>;
 }
 
 /** A dossier, or its export as a PDF with `?report`. The query changes without the path changing, so this follows it. */
@@ -103,20 +91,20 @@ function Screen({ path, me, onSignedOut, onSignOut, onMeChanged }: { path: strin
     case undefined:
       return <Home {...props} />;
     case "decisions": {
-      if (parts[1] === "signals") return <FlagList {...props} typeName={parts[2] ?? ""} rule={parts[3]} />;
-      // What waits, one group of it, the work given to the person, or every decision no longer waiting. All of them sit
+      // What waits, one group of it, the work given to the person, a type's signals, or what's decided. All of them sit
       // in Decisions' frame, whose column lists the groups.
       let at = "waiting";
       let content: ReactNode = <Decisions {...props} />;
       if (parts[1] === "work") [at, content] = ["work", <Inbox {...props} />];
       else if (parts[1] === "decided") [at, content] = ["decided", <DecidedPage {...props} />];
+      else if (parts[1] === "signals") [at, content] = ["signals", <FlagList {...props} typeName={parts[2] ?? ""} rule={parts[3]} />];
       else if (parts[2]) {
         at = `${parts[1]}/${parts[2]}`;
         content = <DecisionGroup key={at} {...props} groupKey={at} />;
       }
       return (
         <DecisionsFrame me={me} at={at} routeKey={parts.join("/")} onSignedOut={onSignedOut}>
-          <Suspense fallback={<Loading />}>{content}</Suspense>
+          <Suspense fallback={<LoadingPage path={path} />}>{content}</Suspense>
         </DecisionsFrame>
       );
     }
@@ -129,7 +117,7 @@ function Screen({ path, me, onSignedOut, onSignOut, onMeChanged }: { path: strin
       else content = parts[1] ? <RecordList {...props} typeName={parts[1]} /> : <Explorer {...props} />;
       return (
         <ExploreFrame me={me} at={parts[1]} routeKey={parts.join("/")} onSignedOut={onSignedOut}>
-          <Suspense fallback={<Loading />}>{content}</Suspense>
+          <Suspense fallback={<LoadingPage path={path} />}>{content}</Suspense>
         </ExploreFrame>
       );
     }
@@ -198,7 +186,7 @@ function Screen({ path, me, onSignedOut, onSignOut, onMeChanged }: { path: strin
       const routeKey = sources ? "data" : ontology ? "model" : parts[1] === "apps" || (parts[1] === "systems" && parts[2] !== "mail") ? "apps" : parts.slice(1).join("/");
       return (
         <BuildFrame at={at} routeKey={routeKey}>
-          <Suspense fallback={<Loading />}>{content}</Suspense>
+          <Suspense fallback={<LoadingPage path={path} />}>{content}</Suspense>
         </BuildFrame>
       );
     }
@@ -209,7 +197,11 @@ function Screen({ path, me, onSignedOut, onSignOut, onMeChanged }: { path: strin
       // The copilot is a panel now, and its old addresses open it (see `App`).
       return null;
     case "settings":
-      return <Settings {...props} onSignOut={onSignOut} onMeChanged={onMeChanged} />;
+      return (
+        <SettingsFrame me={me}>
+          <Suspense fallback={<LoadingPage path={path} />}><Settings {...props} onSignOut={onSignOut} onMeChanged={onMeChanged} /></Suspense>
+        </SettingsFrame>
+      );
     case "guide":
       // The guide, from setup's welcome and the account menu.
       return <Guide />;
@@ -224,11 +216,9 @@ function Screen({ path, me, onSignedOut, onSignOut, onMeChanged }: { path: strin
 /** What's shown when Sepia can't say who's signed in, for a reason other than the sign-in ending. */
 function Unreachable({ problem, onRetry }: { problem: string; onRetry: () => void }) {
   return (
-    <div className="page">
-      <h1 className="title">{t("Sepia can't be reached")}</h1>
-      <p className="meaning" role="alert">{problem}</p>
-      <Button variant="primary" onClick={onRetry}>{t("Try again")}</Button>
-    </div>
+    <NoPage title={t("Sepia can't be reached")} action={<Button variant="primary" onClick={onRetry}>{t("Try again")}</Button>}>
+      <span role="alert">{problem}</span>
+    </NoPage>
   );
 }
 
@@ -389,14 +379,14 @@ export function App() {
     setSignedOut(true);
   };
   // A tab that setup opened to sign in to a system, back from there.
-  if (path === "/signed-in") return <Suspense fallback={<Loading />}><SignedIn /></Suspense>;
+  if (path === "/signed-in") return <Suspense fallback={<LoadingPage path={path} />}><SignedIn /></Suspense>;
   // A new install's first admin sees only the setup frame, with no rail or search, until they finish or skip.
   // After a skip, Home's popup brings them back to it at /setup. Nobody else is ever told of setup.
   const here = `${round} ${current.id} ${path === "/setup"}`;
   if (current.setup && ((current.setup.open && !leftSetup) || path === "/setup")) inSetup.current = here;
   if (inSetup.current === here) {
     return (
-      <Suspense fallback={<Loading />}>
+      <Suspense fallback={<LoadingPage path={path} />}>
         <Setup
           me={current}
           onSignedOut={ended}
@@ -415,7 +405,7 @@ export function App() {
   return (
     // A new language renders every screen again in it, from the frame down.
     <Shell key={`${shown} ${standing}`} path={path} me={current} onSignedOut={ended} onSignOut={leave}>
-      <Suspense fallback={<Loading />}>
+      <Suspense fallback={<LoadingPage path={path} />}>
         <Screen key={`${standing} ${path}`} path={path} me={current} onSignOut={leave} onMeChanged={who.reload} onSignedOut={ended} />
       </Suspense>
     </Shell>

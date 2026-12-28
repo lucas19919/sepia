@@ -37,7 +37,7 @@ test("What a document says is found from anywhere and in Explore, and never by s
 
   // From anywhere: under Documents, with its page, and it opens on what was asked for.
   await page.goto("/explore");
-  await expect(page.getByRole("group", { name: "Types" }).or(page.locator(".ex-types")).first()).toBeVisible();
+  await expect(page.getByRole("group", { name: "Types" }).or(page.locator(".explore-types")).first()).toBeVisible();
   await page.keyboard.press("Control+k");
   await page.getByRole("combobox", { name: "Search" }).fill("quokka");
   const found = page.getByRole("listbox", { name: "Found" }).getByRole("option");

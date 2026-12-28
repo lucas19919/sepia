@@ -2,7 +2,6 @@
 // clearance, and an unmapped one gives nothing.
 
 import { useState, type FormEvent } from "react";
-import { IconKey, IconUsersGroup } from "@tabler/icons-react";
 import { access } from "../api";
 import { describe, useLoad } from "../load";
 import { formatDay, levelName, plural } from "../format";
@@ -10,8 +9,9 @@ import { t } from "../i18n";
 import { navigate, useSearch } from "../router";
 import { Button, Checkbox, Dialog, Field, Section, Select, TextInput, useToast } from "../ui";
 import { accessHref } from "./AccessSettings";
-import { SettingRows, SideSheet, type SettingItem } from "./SideSheet";
+import { OpenRow, SettingRows, type SettingItem } from "./SideSheet";
 import { CopyField } from "./Copy";
+import { Loading } from "./Loading";
 
 type Made = { by: string; at: string };
 type Mapping = { group: string; role?: string | null; level: string; compartments: string[] };
@@ -162,12 +162,11 @@ export function DirectoryView({ roles, onChanged, onSignedOut }: { roles: { id: 
   const mapping = useSearch().get("sheet") === "map";
   if (read.problem) return <p className="problem mb-4" role="alert">{read.problem}</p>;
   const r = read.data;
-  if (!r) return <div className="skeleton tall" aria-label={t("Loading")} />;
+  if (!r) return <Loading as="facts" />;
   const changed = () => {
     read.reload();
     onChanged?.();
   };
-  const glyph = <span className="glyph brand"><IconUsersGroup size={16} aria-hidden="true" /></span>;
   const members = (group: string) => r.groups.find((g) => [g.name.toLowerCase(), g.idp_id?.toLowerCase()].includes(group.toLowerCase()))?.members;
   const unmapped = r.groups.filter((g) => !r.mappings.some((m) => [g.name.toLowerCase(), g.idp_id?.toLowerCase()].includes(m.group.toLowerCase())));
   const group = (name: string, state: string): SettingItem => {
@@ -177,7 +176,6 @@ export function DirectoryView({ roles, onChanged, onSignedOut }: { roles: { id: 
       name,
       state,
       end: count === undefined ? undefined : <span className="meta">{plural(count, t("person"), t("people"))}</span>,
-      mark: glyph,
       body: <GroupForm r={r} group={name} roles={roles} onChanged={changed} />,
     };
   };
@@ -187,7 +185,6 @@ export function DirectoryView({ roles, onChanged, onSignedOut }: { roles: { id: 
     id: "scim",
     name: t("SCIM"),
     state: r.scim.from ? t("People come from your provider") : t("Off"),
-    mark: <span className="glyph brand"><IconKey size={16} aria-hidden="true" /></span>,
     body: <Provisioning r={r} onChanged={changed} />,
   };
   const groups = [
@@ -197,13 +194,12 @@ export function DirectoryView({ roles, onChanged, onSignedOut }: { roles: { id: 
   return (
     <div data-loaded data-directory>
       <Section><SettingRows label={t("Directory")} items={[scim]} href={href} /></Section>
-      {groups.length ? <Section title={t("Groups")}><SettingRows label={t("Groups")} items={groups} href={href} /></Section> : null}
       {mapping ? (
-        <SideSheet mark={glyph} label={t("Map group")} onClose={() => navigate(href())}>
-          <h2 className="h2 connect-title">{t("Map group")}</h2>
-          <GroupForm r={r} roles={roles} onChanged={changed} />
-        </SideSheet>
+        <Section>
+          <div className="card rows"><OpenRow title={t("Map group")} open onOpen={() => navigate(href())}><GroupForm r={r} roles={roles} onChanged={changed} /></OpenRow></div>
+        </Section>
       ) : null}
+      {groups.length ? <Section title={t("Groups")}><SettingRows label={t("Groups")} items={groups} href={href} /></Section> : null}
     </div>
   );
 }

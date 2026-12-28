@@ -47,7 +47,7 @@ export function WhatItTouches({ me, c }: { me: Me; c: Change }) {
     );
   }
   const used = (items: Used[]) => (
-    <ul className="touches">
+    <ul className="stack-2 touches">
       {items.map((u) => (
         <li key={`${u.type}.${u.name}`}>
           <b>{u.said}</b>
@@ -99,7 +99,7 @@ export function WhatItTouches({ me, c }: { me: Me; c: Change }) {
             <>
               <dt>{t("Boards and lists")}</dt>
               <dd>
-                <ul className="touches">
+                <ul className="stack-2 touches">
                   {tc.boards.map((b) => (
                     <li key={`board ${b.id}`}>
                       <span>{b.title}</span>
@@ -128,7 +128,7 @@ export function WhatItTouches({ me, c }: { me: Me; c: Change }) {
             <>
               <dt>{t("Agents")}</dt>
               <dd>
-                <ul className="touches">
+                <ul className="stack-2 touches">
                   {tc.agents.map((a) => (
                     <li key={a.id}>
                       <Link href={`/build/agents/${encodeURIComponent(a.id)}`}>{a.id}</Link>
@@ -145,7 +145,7 @@ export function WhatItTouches({ me, c }: { me: Me; c: Change }) {
               <dt>{t("Breaking")}</dt>
               <dd>
                 {tc.breaks.length > 0 ? (
-                  <ul className="touches" aria-label={t("Breaking changes")}>
+                  <ul className="stack-2 touches" aria-label={t("Breaking changes")}>
                     {tc.breaks.map((b) => <li key={`${b.kind} ${b.id} ${b.name}`}><b>{b.name}</b>: <Capital text={andList(b.why)} />.</li>)}
                   </ul>
                 ) : null}
@@ -158,7 +158,7 @@ export function WhatItTouches({ me, c }: { me: Me; c: Change }) {
               <dt>{t("Gains access")}</dt>
               <dd>
                 <span>{plural(tc.more, t("person"), t("people"))}</span>
-                <ul className="touches">{more.map((s) => <li key={s.name}><b>{s.name}</b><span className="meta">: {seenBy(s)} · +{formatNumber(s.more)}</span></li>)}</ul>
+                <ul className="stack-2 touches">{more.map((s) => <li key={s.name}><b>{s.name}</b><span className="meta">: {seenBy(s)} · +{formatNumber(s.more)}</span></li>)}</ul>
               </dd>
             </>
           ) : null}
@@ -167,7 +167,7 @@ export function WhatItTouches({ me, c }: { me: Me; c: Change }) {
               <dt>{t("Loses access")}</dt>
               <dd>
                 <span>{plural(tc.less, t("person"), t("people"))}</span>
-                <ul className="touches">{less.map((s) => <li key={s.name}><b>{s.name}</b><span className="meta">: {seenBy(s)} · −{formatNumber(s.less)}</span></li>)}</ul>
+                <ul className="stack-2 touches">{less.map((s) => <li key={s.name}><b>{s.name}</b><span className="meta">: {seenBy(s)} · −{formatNumber(s.less)}</span></li>)}</ul>
               </dd>
             </>
           ) : null}
