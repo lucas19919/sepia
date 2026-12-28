@@ -9,6 +9,7 @@ import { describe, useLoad } from "../load";
 import { ago, formatNumber, label, plural, typePlural, formatShare } from "../format";
 import { t } from "../i18n";
 import { Button } from "../ui";
+import { Loading } from "./Loading";
 
 type Money = { amount: number; currency: string };
 type Room = { room: number; action: string; limits: Money[]; given_by: string; given_at: string; ended_by?: string | null; ended_at?: string | null; ran_alone_in_it: number };
@@ -83,10 +84,10 @@ export function AgentRecord({ agent, mine, mayManage, onSignedOut }: { agent: st
   };
   if (found.problem) return <p className="problem">{found.problem}</p>;
   const r = found.data;
-  if (!r) return <div className="skeleton short" aria-label={t("Loading")} />;
+  if (!r) return <Loading as="plain" n={2} />;
   const past = r.rooms.filter((room) => room.ended_at);
   return (
-    <div className="agent-record">
+    <div>
       {problem ? <p className="problem">{problem}</p> : null}
       {r.actions.length === 0 ? <p className="quiet small">{t("No decisions yet.")}</p> : null}
       <div className="rows">
@@ -94,16 +95,16 @@ export function AgentRecord({ agent, mine, mayManage, onSignedOut }: { agent: st
           <div key={a.action} className="row top" data-action={a.action}>
             <div className="grow">
               <div className="small" title={a.meaning}>{actionWords(a.action)}</div>
-              <div className="soft t-s">
+              <div className="meta">
                 {plural(a.decision_count, t("decision"), t("decisions"))}
                 {a.alone_count ? ` · ${t("{n} autonomous", { n: a.alone_count })}` : ""}
                 {a.waiting_count ? ` · ${t("{n} pending", { n: a.waiting_count })}` : ""}
                 {" · "}
                 {a.run.clean ? t("{n} consecutive approvals", { n: a.run.approved_in_a_row }) : t("{n}/{needed} consecutive approvals", { n: a.run.approved_in_a_row, needed: a.run.needed })}
               </div>
-              <div className="quiet t-s">{outcomeWords(a)}</div>
+              <div className="meta">{outcomeWords(a)}</div>
               {a.room ? (
-                <div className="btn-row mt-2 t-s">
+                <div className="btn-row mt-2 meta">
                   <span className="tag">{roomWords(a.room)}</span>
                   <span className="quiet">{t("granted by {who} {when}", { who: a.room.given_by, when: ago(a.room.given_at) })}</span>
                   {mine || mayManage ? (
@@ -112,7 +113,7 @@ export function AgentRecord({ agent, mine, mayManage, onSignedOut }: { agent: st
                 </div>
               ) : null}
               {a.suggestion ? (
-                <div className="btn-row mt-2 t-s">
+                <div className="btn-row mt-2 meta">
                   <span className="tag decide">{t("Suggested")}</span>
                   <span className="soft">{suggestionWords(a)}</span>
                   {r.you_can_give_room && !a.suggestion.blocked ? (
@@ -121,15 +122,15 @@ export function AgentRecord({ agent, mine, mayManage, onSignedOut }: { agent: st
                 </div>
               ) : null}
             </div>
-            <div className="agent-record-rate t-right">
+            <div className="agent-record-rate align-right">
               <div className="figure-value">{formatShare(a.approval_rate)}</div>
-              <div className="quiet t-s">{t("approved ({n})", { n: a.approved_count + a.declined_count })}</div>
+              <div className="meta">{t("approved ({n})", { n: a.approved_count + a.declined_count })}</div>
             </div>
           </div>
         ))}
       </div>
       {past.length ? (
-        <details className="mt-3 t-s">
+        <details className="mt-3 meta">
           <summary className="quiet">{t("Past auto-approvals · {n}", { n: past.length })}</summary>
           <div className="rows">
             {past.map((room) => (
@@ -151,7 +152,7 @@ export function AgentRecord({ agent, mine, mayManage, onSignedOut }: { agent: st
           </div>
         </details>
       ) : null}
-      {r.more ? <p className="quiet t-s mt-2">{t("Based on recent decisions.")}</p> : null}
+      {r.more ? <p className="meta mt-2">{t("Based on recent decisions.")}</p> : null}
     </div>
   );
 }

@@ -11,6 +11,7 @@ import { t } from "../i18n";
 import { Button, Dialog, TextInput } from "../ui";
 import { Block } from "./RecordParts";
 import { asBase64 } from "../files";
+import { Loading } from "./Loading";
 
 export type DocSummary = {
   id: string;
@@ -118,7 +119,7 @@ export function DocumentReader({ doc, asked = "", onClose }: { doc: DocToRead; a
       </form>
       {problem ? <p className="problem mb-3" role="alert">{problem}</p> : null}
       {detail.problem ? <p className="problem mb-3" role="alert">{detail.problem}</p> : null}
-      {!detail.data && !detail.problem ? <p className="meta">{t("Loading…")}</p> : null}
+      {!detail.data && !detail.problem ? <Loading as="words" /> : null}
       {hits !== null ? (
         hits.length ? (
           <div className="card rows">

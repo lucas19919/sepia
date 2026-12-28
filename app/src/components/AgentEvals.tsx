@@ -10,6 +10,7 @@ import { k, t } from "../i18n";
 import { RecordLink, Value } from "./Value";
 import { Button, Dialog, Field, Section, Segmented, Select, TextInput } from "../ui";
 import { plainText } from "../values";
+import { Loading } from "./Loading";
 
 type Rate = number | null;
 type Run = {
@@ -139,7 +140,7 @@ export function AgentEvals({ agent, actions, onSignedOut }: { agent: string; act
   const data = found.data;
   const endpoints = useLoad<Endpoints>(() => (data?.may_run ? ai.endpoints() : Promise.resolve({ endpoints: [] })), [data?.may_run], onSignedOut);
   if (found.problem) return <p className="problem">{found.problem}</p>;
-  if (!data) return <div className="skeleton tall" aria-label={t("Loading")} />;
+  if (!data) return <Loading as="plain" card />;
 
   const chosenSet = set ?? (data.sets[0] ? String(data.sets[0].set) : "");
   const chosenEndpoint = endpoint ?? data.endpoint ?? endpoints.data?.endpoints[0]?.name ?? "";
@@ -166,15 +167,15 @@ export function AgentEvals({ agent, actions, onSignedOut }: { agent: string; act
   const fewer = shown?.only_what_you_may_read;
 
   return (
-    <div className="agent-evals">
+    <div>
       {problem ? <p className="problem">{problem}</p> : null}
       {said ? <p className="soft" role="status">{said}</p> : null}
 
       <div className="figures plain mb-5" aria-label={t("Latest run")}>
         <div className="figure"><div className="figure-label">{t("Action match")}</div><div className="figure-value" data-figure="match">{formatShare(shown?.match_rate ?? null)}</div></div>
         <div className="figure"><div className="figure-label">{t("Citations")}</div><div className="figure-value" data-figure="citations">{formatShare(shown?.citation_rate ?? null)}</div></div>
-        <div className="figure"><div className="figure-label">{t("Guard and spend")}</div><div className="figure-value">{shown ? shown.violations : "–"} <span className="t-s quiet">{t("violations")}</span></div></div>
-        <div className="figure"><div className="figure-label">{t("Per case")}</div><div className="figure-value">{shown?.millis_per_case != null ? formatNumber(Math.round(shown.millis_per_case / 100) / 10) : "–"} <span className="t-s quiet">{t("s · {tokens} tokens", { tokens: tokens(shown?.tokens_per_case ?? null) })}</span></div></div>
+        <div className="figure"><div className="figure-label">{t("Guard and spend")}</div><div className="figure-value">{shown ? shown.violations : "–"} <span className="meta">{t("violations")}</span></div></div>
+        <div className="figure"><div className="figure-label">{t("Per case")}</div><div className="figure-value">{shown?.millis_per_case != null ? formatNumber(Math.round(shown.millis_per_case / 100) / 10) : "–"} <span className="meta">{t("s · {tokens} tokens", { tokens: tokens(shown?.tokens_per_case ?? null) })}</span></div></div>
       </div>
 
       <Section
@@ -182,7 +183,7 @@ export function AgentEvals({ agent, actions, onSignedOut }: { agent: string; act
         className="mb-5"
         actions={data.may_run && data.sets.length ? (
           <div className="eval-run">
-            {running !== undefined ? <span className="t-s soft" role="status">{t("Replaying {n} cases · dry run, nothing written", { n: running })}</span> : null}
+            {running !== undefined ? <span className="meta" role="status">{t("Replaying {n} cases · dry run, nothing written", { n: running })}</span> : null}
             <Select aria-label={t("Eval set")} size="s" value={chosenSet} onChange={setSet} options={data.sets.map((s) => ({ value: String(s.set), label: `${plainText(s.name)} · ${s.cases}` }))} />
             <Select aria-label={t("Model")} size="s" value={chosenEndpoint} onChange={setEndpoint} options={(endpoints.data?.endpoints ?? []).map((e) => ({ value: e.name, label: e.model === e.name ? e.name : `${e.name} · ${e.model}` }))} />
             <Button variant="primary" icon={<IconPlayerPlay size={14} aria-hidden="true" />} onClick={run} disabled={running !== undefined || !chosenSet || !chosenEndpoint}>{running !== undefined ? t("Running…") : t("Run")}</Button>
@@ -244,17 +245,17 @@ export function AgentEvals({ agent, actions, onSignedOut }: { agent: string; act
           {detail ? (
             <div className="eval-diff" aria-label={t("What differs")}>
               <div className="card eval-side">
-                <div className="t-s quiet">{t("Decided by a person")}</div>
+                <div className="meta">{t("Decided by a person")}</div>
                 <div className="small strong">{decidedWords(detail)}</div>
-                {detail.decided.by ? <div className="t-s soft">{detail.decided.by}{detail.decided.at ? ` · ${formatStamp(detail.decided.at)}` : ""}</div> : null}
-                {detail.decided.note ? <div className="t-s"><Value value={detail.decided.note} /></div> : null}
+                {detail.decided.by ? <div className="meta">{detail.decided.by}{detail.decided.at ? ` · ${formatStamp(detail.decided.at)}` : ""}</div> : null}
+                {detail.decided.note ? <div className="meta"><Value value={detail.decided.note} /></div> : null}
               </div>
               <div className="card eval-side">
-                <div className="t-s quiet">{t("Proposed now")}</div>
+                <div className="meta">{t("Proposed now")}</div>
                 <div className="small strong eval-missed">{nowWords(detail)}</div>
-                {detail.said ? <div className="t-s pre-wrap"><Value value={detail.said} /></div> : null}
-                {detail.problem ? <div className="t-s problem"><Value value={detail.problem} /></div> : null}
-                {detail.unbacked ? <div className="t-s soft">{t("{n} numbers it couldn't back with a read", { n: detail.unbacked })}</div> : null}
+                {detail.said ? <div className="meta pre-wrap"><Value value={detail.said} /></div> : null}
+                {detail.problem ? <div className="meta problem"><Value value={detail.problem} /></div> : null}
+                {detail.unbacked ? <div className="meta">{t("{n} numbers it couldn't back with a read", { n: detail.unbacked })}</div> : null}
               </div>
             </div>
           ) : null}

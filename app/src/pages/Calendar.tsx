@@ -90,7 +90,7 @@ export function CalendarView({ me, type, entry, made, state, setState, onSignedO
       .map((c) => [c, r.fields[c.path]] as const)
       .filter(([, v]) => v !== null && v !== undefined && v !== "" && !(typeof v === "object" && "withheld" in (v as object)))
       .map(([c, v]) => (
-        <span key={c.path} className="cal-sub-part">
+        <span key={c.path} className="calendar-sub-part">
           <Value value={v} values={Array.isArray(c.values) ? c.values : undefined} />
         </span>
       ));
@@ -99,23 +99,23 @@ export function CalendarView({ me, type, entry, made, state, setState, onSignedO
     <button
       key={r.object}
       type="button"
-      className={`cal-ev${looks(r)}${open === r.object ? " on" : ""}`}
+      className={`calendar-event${looks(r)}${open === r.object ? " on" : ""}`}
       data-record={r.object}
       onClick={(e) => {
         e.stopPropagation();
         openSheet(r.object);
       }}
     >
-      <span className="cal-dot" aria-hidden="true" />
+      <span className="calendar-dot" aria-hidden="true" />
       {full ? (
-        <span className="cal-ev-text">
-          <span className="cal-ev-title">
+        <span className="calendar-event-text">
+          <span className="calendar-event-title">
             <Value value={r.title} />
           </span>
-          {sub(r).length ? <span className="cal-ev-sub">{sub(r)}</span> : null}
+          {sub(r).length ? <span className="calendar-event-sub">{sub(r)}</span> : null}
         </span>
       ) : (
-        <span className="cal-ev-title">
+        <span className="calendar-event-title">
           <Value value={r.title} />
         </span>
       )}
@@ -146,9 +146,9 @@ export function CalendarView({ me, type, entry, made, state, setState, onSignedO
   let body: ReactNode;
   if (mode === "month") {
     body = (
-      <div className="card cal-month">
+      <div className="card calendar-month">
         {days.slice(0, 7).map((d) => (
-          <div key={`dow-${isoDay(d)}`} className="cal-dow">
+          <div key={`dow-${isoDay(d)}`} className="calendar-dow">
             {dayName(d)}
           </div>
         ))}
@@ -156,14 +156,14 @@ export function CalendarView({ me, type, entry, made, state, setState, onSignedO
           const records = on(d);
           return day(
             d,
-            `cal-day${d.getMonth() !== at.getMonth() ? " out" : ""}`,
-            <span className="cal-n">{d.getDate()}</span>,
+            `calendar-day${d.getMonth() !== at.getMonth() ? " out" : ""}`,
+            <span className="calendar-n">{d.getDate()}</span>,
             <>
               {records.slice(0, 3).map((r) => chip(r))}
               {records.length > 3 ? (
                 <button
                   type="button"
-                  className="cal-more"
+                  className="calendar-more"
                   aria-label={t("{n} more", { n: records.length - 3 })}
                   onClick={(e) => {
                     e.stopPropagation();
@@ -180,7 +180,7 @@ export function CalendarView({ me, type, entry, made, state, setState, onSignedO
       </div>
     );
   } else if (mode === "week" && !hours) {
-    body = <div className="cal-week">{days.map((d) => day(d, "card cal-col", <div className="cal-head meta mb-1">{dayName(d)} {d.getDate()}</div>, on(d).map((r) => chip(r, true))))}</div>;
+    body = <div className="calendar-week">{days.map((d) => day(d, "card calendar-col", <div className="calendar-head meta mb-1">{dayName(d)} {d.getDate()}</div>, on(d).map((r) => chip(r, true))))}</div>;
   } else if (mode === "week") {
     // By the hour, for a moment: each record in the row of its hour, from the first hour anything is in to the last.
     const hourOf = (r: Listed) => new Date(String(r.fields[date]).replace(" ", "T").replace(/\+00$/, "Z")).getHours();
@@ -189,17 +189,17 @@ export function CalendarView({ me, type, entry, made, state, setState, onSignedO
     const to = Math.max(18, ...placed);
     const rows = Array.from({ length: to - from + 1 }, (_, i) => from + i);
     body = (
-      <div className="card cal-hours">
+      <div className="card calendar-hours">
         <span />
         {days.map((d) => (
-          <div key={`h-${isoDay(d)}`} className={`cal-head meta mb-1${sameDay(d, today) ? " today" : ""}`}>
+          <div key={`h-${isoDay(d)}`} className={`calendar-head meta mb-1${sameDay(d, today) ? " today" : ""}`}>
             {dayName(d)} {d.getDate()}
           </div>
         ))}
         {rows.map((h) => (
           <div key={`row-${h}`} className="contents">
-            <span className="cal-hour">{formatWhen(new Date(2000, 0, 1, h), { hour: "2-digit", minute: "2-digit" })}</span>
-            {days.map((d) => day(d, "cal-slot", null, on(d).filter((r) => hourOf(r) === h).map((r) => chip(r)), `${isoDay(d)}T${String(h).padStart(2, "0")}:00`))}
+            <span className="calendar-hour">{formatWhen(new Date(2000, 0, 1, h), { hour: "2-digit", minute: "2-digit" })}</span>
+            {days.map((d) => day(d, "calendar-slot", null, on(d).filter((r) => hourOf(r) === h).map((r) => chip(r)), `${isoDay(d)}T${String(h).padStart(2, "0")}:00`))}
           </div>
         ))}
       </div>
@@ -212,13 +212,13 @@ export function CalendarView({ me, type, entry, made, state, setState, onSignedO
       <div className="list-filters mb-4">
         <FilterBar me={me} type={type} rows={state.rows ?? []} cel={state.cel ?? ""} onChange={(rows, cel) => setState({ ...state, rows, cel })} />
       </div>
-      <div className="cal-bar">
+      <div className="calendar-bar">
         <Button variant="ghost" icon={<IconChevronLeft size={16} aria-hidden="true" />} label={t("Earlier")} onClick={() => step(-1)} />
         <Button variant="ghost" onClick={() => setAt(new Date())}>
           {t("Today")}
         </Button>
         <Button variant="ghost" icon={<IconChevronRight size={16} aria-hidden="true" />} label={t("Later")} onClick={() => step(1)} />
-        <h2 className="h2 cal-title">{title}</h2>
+        <h2 className="h2 calendar-title">{title}</h2>
         <span className="grow" />
         {outcome ? (
           <span className="meta" role="status">

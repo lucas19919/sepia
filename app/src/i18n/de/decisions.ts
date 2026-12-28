@@ -93,6 +93,7 @@ const decisions: Record<string, string> = {
 
   // Signals of a type.
   "Open signals": "Offene Signale",
+  "Signals: {type}": "Signale: {type}",
   Opened: "Eröffnet",
   "Showing the first 200": "Die ersten 200 werden angezeigt",
 

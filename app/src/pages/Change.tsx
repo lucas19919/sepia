@@ -2,12 +2,12 @@
 // and one button approves the rest and publishes. A part the reader can't read isn't shown or counted.
 
 import { useEffect, useState } from "react";
-import { IconAlertTriangle, IconSparkles } from "@tabler/icons-react";
+import { IconAlertTriangle } from "@tabler/icons-react";
 import { manager, type Me } from "../api";
 import { clearLoadCache, describe } from "../load";
 import { navigate, replace, useSearch } from "../router";
 import { andList } from "../format";
-import { Button, Dialog, Field, Segmented, TextArea } from "../ui";
+import { Button, Dialog, Field, PageHead, Segmented, TextArea } from "../ui";
 import { Restricted } from "../components/BuildTabs";
 import { usePhone } from "../phone";
 import { appsChanged } from "../apps";
@@ -18,6 +18,7 @@ import { ChangeTypeSheet } from "./ChangeSheet";
 import { ToCheck, countChecks, mustApprove } from "./ChangeCheck";
 import { ChangeDetails } from "./ChangeDetails";
 import { DraftIt } from "./ChangeTouches";
+import { Loading } from "../components/Loading";
 
 type View = "model" | "types" | "check" | "details";
 
@@ -68,7 +69,7 @@ export function ChangePage({ me, name, onSignedOut }: { me: Me; name: string; on
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [working]);
   if (found.refused === "not_a_model_manager") return <Restricted needs="model" />;
-  if (!c) return <div className="page">{found.problem ? <p className="problem" role="alert">{found.problem}</p> : <p className="soft" aria-busy="true">{t("Loading…")}</p>}</div>;
+  if (!c) return <div className="page">{found.problem ? <p className="problem" role="alert">{found.problem}</p> : <Loading as="plain" card />}</div>;
 
   const run = async (call: () => Promise<string | undefined | void>) => {
     setBusy(true);
@@ -152,13 +153,12 @@ export function ChangePage({ me, name, onSignedOut }: { me: Me; name: string; on
   const openType = (type?: string) => type && (open ? replace(address(view, type)) : navigate(address(view, type)));
 
   return (
-    <div className="page change-page" data-loaded>
-      <div className="change-head">
-        <h1 className="title">{c.title}</h1>
-        <span className={`kind${drafted ? " decide" : c.published?.live ? " ok" : ""}`}>{stateOf(c)}</span>
-        <span className="grow" />
-        <div className="btn-row">
-          {drafted && drafts ? <Button icon={<IconSparkles size={16} aria-hidden="true" />} disabled={busy} onClick={() => setAsking(true)}>{t("Prompt a change")}</Button> : null}
+    <div className="page" data-loaded>
+      <PageHead
+        title={c.title}
+        mark={<span className={`kind${drafted ? " decide" : c.published?.live ? " ok" : ""}`}>{stateOf(c)}</span>}
+        actions={<>
+          {drafted && drafts ? <Button disabled={busy} onClick={() => setAsking(true)}>{t("Prompt a change")}</Button> : null}
           {drafted && !above ? (
             first ? (
               <Button variant="primary" disabled={busy} onClick={() => navigate(address("check"))}>{t("Check {n} first", { n: first })}</Button>
@@ -167,8 +167,8 @@ export function ChangePage({ me, name, onSignedOut }: { me: Me; name: string; on
             )
           ) : null}
           {c.roll_back && !c.rollback_waiting && !c.rolled_back ? <Button disabled={busy} onClick={() => setRolling(true)}>{c.kind === "rollback" ? t("Republish v{n}", { n: c.roll_back.to }) : t("Roll back to v{n}", { n: c.roll_back.to })}</Button> : null}
-        </div>
-      </div>
+        </>}
+      />
 
       {working && c.working ? (
         <div className="decision neutral change-notice" role="status">

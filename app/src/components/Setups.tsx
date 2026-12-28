@@ -8,12 +8,13 @@ import { Field, TextInput } from "../ui";
 import { t } from "../i18n";
 import { type SetupsRead, type Where, type Spec, SPECS, CHAT_TILES, SIGN_IN_TILES, isSetup, nameOf, Mark, pathFor } from "./SetupSpecs";
 import { SetupSheet } from "./SetupSheet";
-import { OpenRow, SideSheet } from "./SideSheet";
+import { OpenRow } from "./SideSheet";
 import { accessHref } from "./AccessSettings";
+import { Loading } from "./Loading";
 
 export function Tile({ spec, state, on, flag, where }: { spec: Spec; state?: string | null; on?: boolean; flag?: ReactNode; where: Where }) {
   return (
-    <button type="button" className="bento-tile setup-tile" data-setup={spec.id} data-on={on ? "" : undefined} aria-label={nameOf(spec)} onClick={() => navigate(pathFor(where, spec.id))}>
+    <button type="button" className="bento-tile" data-setup={spec.id} data-on={on ? "" : undefined} aria-label={nameOf(spec)} onClick={() => navigate(pathFor(where, spec.id))}>
       <Mark spec={spec} />
       {flag ? <span className="setup-flag">{flag}</span> : on ? <span className="bento-on">{t("On")}</span> : null}
       <span className="setup-tile-text">
@@ -26,7 +27,7 @@ export function Tile({ spec, state, on, flag, where }: { spec: Spec; state?: str
 
 /** What stands where a board will, while it's read or once that failed. */
 export function Unread({ problem }: { problem?: string }) {
-  return problem ? <p className="problem mb-4" role="alert">{problem}</p> : <div className="skeleton tall" aria-label={t("Loading")} />;
+  return problem ? <p className="problem mb-4" role="alert">{problem}</p> : <Loading as="tiles" n={5} />;
 }
 
 /** Channels: Slack, Teams, Discord and Email, each a tile, and the firm's mailbox where an app keeps one, and the open
@@ -35,7 +36,7 @@ export function ChannelsBoard({ open, read: r, onChanged, onSignedOut }: { open?
   const spec = isSetup(open) && SPECS[open].where === "channels" ? SPECS[open] : undefined;
   return (
     <div data-loaded>
-      <section className="ui-section setup-section" aria-label={t("Channels")}>
+      <section className="ui-section" aria-label={t("Channels")}>
         <div className={`setup-board${r.mailbox ? " five" : ""}`} aria-label={t("Channels")}>
           {CHAT_TILES.map((id) => {
             const c = r.chats.find((x) => x.id === id);
@@ -57,7 +58,7 @@ export function SignInBoard({ open, read: r, onChanged, onSignedOut }: { open?: 
   return (
     <div data-loaded>
       <div className="setup-board five" aria-label={t("Sign-in")}>
-        <div className="bento-tile setup-tile setup-static" data-setup="password" title={t("Passwords stay on for anyone single sign-on doesn't cover.")}>
+        <div className="bento-tile setup-static" data-setup="password" title={t("Passwords stay on for anyone single sign-on doesn't cover.")}>
           <span className="glyph"><IconLock size={16} aria-hidden="true" /></span>
           {on ? null : <span className="bento-on">{t("On")}</span>}
           <span className="setup-tile-text">
@@ -78,7 +79,6 @@ export function AuditBoard({ open, read: r, onChanged, onSignedOut }: { open?: s
   const [to, setTo] = useState("");
   const exporting = useSearch().get("sheet") === "export";
   const sink = r.siem;
-  const mark = <span className="glyph brand"><IconDownload size={16} aria-hidden="true" /></span>;
   const range = new URLSearchParams();
   if (from) range.set("from", from);
   if (to) range.set("to", to);
@@ -92,27 +92,27 @@ export function AuditBoard({ open, read: r, onChanged, onSignedOut }: { open?: s
           title={nameOf(SPECS.siem)}
           sub={(sink?.on && sink.summary) || t("Not set up")}
           end={sink?.on && sink.problem ? <span className="tag decide">{t("Not sending")}</span> : undefined}
-          onOpen={() => navigate(pathFor("access", "siem"))}
-        />
-        <OpenRow data-setting="export" title={t("Export")} sub={t("NDJSON, each entry with its hash")} onOpen={() => navigate(accessHref("export"))} />
+          open={open === "siem"}
+          onOpen={() => navigate(open === "siem" ? accessHref("audit") : pathFor("access", "siem"))}
+        >
+          <SetupSheet spec={SPECS.siem} read={r} onChanged={onChanged} onSignedOut={onSignedOut} />
+        </OpenRow>
+        <OpenRow data-setting="export" title={t("Export")} sub={t("NDJSON, each entry with its hash")} open={exporting} onOpen={() => navigate(accessHref(exporting ? "audit" : "export"))}>
+          <form className="sheet-form" onSubmit={(e) => e.preventDefault()}>
+            <Field label={t("From")}>
+              <TextInput type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
+            </Field>
+            <Field label={t("Until")}>
+              <TextInput type="date" value={to} onChange={(e) => setTo(e.target.value)} />
+            </Field>
+            <div className="connect-foot">
+              <a className="btn primary wide" href={href} download="sepia-audit.ndjson" data-export>
+                <IconDownload size={14} aria-hidden="true" />{t("Export NDJSON")}
+              </a>
+            </div>
+          </form>
+        </OpenRow>
       </div>
-      {exporting ? <SideSheet mark={mark} label={t("Export")} onClose={() => navigate(accessHref("audit"))}>
-        <h2 className="h2 connect-title">{t("Export the audit log")}</h2>
-        <form className="sheet-form" onSubmit={(e) => e.preventDefault()}>
-          <Field label={t("From")}>
-            <TextInput type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
-          </Field>
-          <Field label={t("Until")}>
-            <TextInput type="date" value={to} onChange={(e) => setTo(e.target.value)} />
-          </Field>
-          <div className="connect-foot">
-            <a className="btn primary wide" href={href} download="sepia-audit.ndjson" data-export>
-              <IconDownload size={14} aria-hidden="true" />{t("Export NDJSON")}
-            </a>
-          </div>
-        </form>
-      </SideSheet> : null}
-      {open === "siem" ? <SetupSheet key="siem" spec={SPECS.siem} read={r} onChanged={onChanged} onSignedOut={onSignedOut} /> : null}
     </div>
   );
 }

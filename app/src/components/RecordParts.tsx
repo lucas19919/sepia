@@ -18,7 +18,7 @@ export function Block({ title, count, end, className, children, ...rest }: {
   return (
     <section className={["card block", className].filter(Boolean).join(" ")} aria-label={title} {...rest}>
       <div className="block-head">
-        <h2 className="block-title">{title}</h2>
+        <h2 className="h3">{title}</h2>
         {count ? <span className="count">{formatNumber(count)}</span> : null}
         <span className="grow" />
         {end}

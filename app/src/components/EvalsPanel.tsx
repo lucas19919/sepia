@@ -74,10 +74,10 @@ export function EvalsPanel({
             const pct = latest ? Math.round(latest.pass_rate * 100) : null;
             const checking = busy === ep.name;
             return (
-              <div key={ep.name} className="row setup-row" data-eval-endpoint={ep.name}>
+              <div key={ep.name} className="row" data-eval-endpoint={ep.name}>
                 <IconFlask size={16} aria-hidden="true" />
                 <span className="grow row-title">
-                  {ep.model} <span className="quiet t-s">· {ep.name}</span>
+                  {ep.model} <span className="meta">· {ep.name}</span>
                 </span>
                 {latest ? (
                   <span className={latest.ok ? "tag" : "tag decide"}>
@@ -111,7 +111,7 @@ export function EvalsPanel({
           wide
           title={t("Evaluation · {model}", { model: detail.model })}
         >
-          <p className="quiet t-s mb-3">
+          <p className="meta mb-3">
             {detail.ok ? t("Passed") : t("Below threshold")} ·{" "}
             {t("{pct}% ({passed}/{total}, minimum {min}%)", { pct: Math.round(detail.pass_rate * 100), passed: detail.passed, total: detail.total, min: Math.round(detail.min_pass_rate * 100) })}
           </p>
@@ -132,7 +132,7 @@ export function EvalsPanel({
                     <td className="strong">{c.type}</td>
                     <td>
                       <div>{c.question}</div>
-                      {c.problem ? <div className="quiet t-s">{c.problem}</div> : null}
+                      {c.problem ? <div className="meta">{c.problem}</div> : null}
                     </td>
                     <td>{c.grounded ? t("Yes") : t("No")}</td>
                     <td>{c.used_expected ? t("Yes") : t("No")}</td>
@@ -154,7 +154,7 @@ export function EvalsPanel({
 
   if (bare) return body;
   return (
-    <Section title={t("Model evaluations")} className="setup-section">
+    <Section title={t("Model evaluations")}>
       {body}
     </Section>
   );

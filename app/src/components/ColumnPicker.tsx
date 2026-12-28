@@ -6,7 +6,7 @@ import { IconSearch } from "@tabler/icons-react";
 import type { Me, TypeInfo } from "../api";
 import { columnChoices, OWN_GROUPS } from "../listquery";
 import { t } from "../i18n";
-import { Button } from "../ui";
+import { Button, Checkbox } from "../ui";
 
 export function ColumnPicker({ me, type, columns, onApply, onCancel }: {
   me: Me;
@@ -36,9 +36,7 @@ export function ColumnPicker({ me, type, columns, onApply, onCancel }: {
             {/* A group named after a link, and each column's name, are the model's words. */}
             <legend data-said={OWN_GROUPS.has(g) ? undefined : true}>{OWN_GROUPS.has(g) ? t(g) : g}</legend>
             {found.filter((c) => c.group === g).map((c) => (
-              <label key={c.path} className="check-line">
-                <input type="checkbox" checked={picked.includes(c.path)} onChange={() => flip(c.path)} /> <span data-said>{c.label}</span>
-              </label>
+              <Checkbox key={c.path} checked={picked.includes(c.path)} onChange={() => flip(c.path)} label={<span data-said>{c.label}</span>} />
             ))}
           </fieldset>
         ))}

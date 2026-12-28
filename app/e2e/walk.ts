@@ -2,7 +2,7 @@
 // what it runs out of time for, the next walk sweeps up.
 
 import { test as base, expect, type APIRequestContext, type Page } from "@playwright/test";
-import { catalog, listTool, me, openFilters, recordPath, signIn, type TypeInfo } from "./helpers";
+import { abandon, answered, catalog, listTool, me, openFilters, recordPath, signIn, type TypeInfo } from "./helpers";
 
 const SEPIA = { "X-Sepia": "1" };
 const PASSWORD = () => process.env.E2E_PASSWORD ?? "";
@@ -19,38 +19,6 @@ const AGENT = { id: "e2e_checked", task: "Look for records that need a person, a
 const GOAL = "Checked by the browser tests: what the model could add next.";
 
 const json = async (r: Promise<import("@playwright/test").APIResponse>) => (await r).json().catch(() => ({}));
-
-/** Waits for a change's run, such as profiling its sources, to finish, so it can be abandoned without leaving rows. A
- * read that fails says nothing about the run, so it counts as not finished yet. */
-async function settled(request: APIRequestContext, name: string) {
-  const path = `/api/manager/onboardings/${encodeURIComponent(name)}`;
-  await expect
-    .poll(async () => {
-      const reply = await request.get(path).catch(() => undefined);
-      // A change that's gone has nothing left to wait for.
-      if (reply?.status() === 404) return true;
-      if (!reply?.ok()) return false;
-      // The engine answers most refusals with 200 and an `error`, which says nothing about the run.
-      const change = await reply.json().catch(() => undefined);
-      return Boolean(change) && !change.error && (!change.run || Boolean(change.run.finished_at));
-    }, { timeout: 300_000, intervals: [2_000] })
-    .toBe(true);
-}
-
-/** Abandons a change once its run has finished. Build still lists it, as abandoned. One that's gone is done already. */
-async function abandon(request: APIRequestContext, name: string) {
-  await settled(request, name);
-  const reply = await request.post(`/api/manager/onboardings/${encodeURIComponent(name)}`, { headers: SEPIA, data: { do: "abandon" } });
-  if (reply.status() === 404) return;
-  await answered(Promise.resolve(reply), `abandon ${name}`);
-}
-
-/** Throws unless a reply is a success without an `error`, so a tidying step that didn't happen says so. */
-async function answered(reply: Promise<import("@playwright/test").APIResponse>, what: string) {
-  const r = await reply;
-  const body = await r.json().catch(() => ({}));
-  if (!r.ok() || body.error) throw new Error(`Couldn't ${what}: ${r.status()} ${JSON.stringify(body).slice(0, 200)}`);
-}
 
 /** Takes away what an earlier walk left, if it stopped before it could: its list, and its open changes whose run
  * has finished. One still running is left for a later sweep, rather than waited on out of this walk's budget. */
@@ -176,7 +144,7 @@ async function screens(page: Page, made: Made): Promise<View[]> {
     { path: "/build/systems/mail", landmark: "[data-loaded]" },
     { path: "/settings", landmark: '[data-setting="accounts"]' },
     { path: "/settings?sheet=ai", landmark: "[data-mcp-address]" },
-    { path: "/settings?tab=firm&sheet=firm", landmark: "aside.setup-sheet .firm-logo" },
+    { path: "/settings?tab=firm&sheet=firm", landmark: "[data-unfolded] .firm-logo" },
     { path: "/settings?tab=access", landmark: '[aria-label="People and accounts"]' },
     { path: "/settings?tab=routing", landmark: '[aria-label="Signal routing"]' },
     { path: "/settings?tab=spend", landmark: '[data-setting="cap"]' },
@@ -252,8 +220,8 @@ function overlays(page: Page, types: TypeInfo[], made: Made): Overlay[] {
       open: async () => {
         await page.keyboard.press("Control+k");
         // Ctrl+K opens search's window with the cursor in it, and what's found is listed under the question.
-        await expect(page.getByRole("banner").getByRole("combobox", { name: "Search" })).toBeFocused();
-        await page.getByRole("banner").getByRole("combobox", { name: "Search" }).fill(types[0].name.slice(0, 3));
+        await expect(page.getByRole("dialog").getByRole("combobox", { name: "Search" })).toBeFocused();
+        await page.getByRole("dialog").getByRole("combobox", { name: "Search" }).fill(types[0].name.slice(0, 3));
         await expect(page.getByRole("listbox", { name: "Found" }).getByRole("option").first()).toBeVisible();
       },
     });
@@ -277,7 +245,7 @@ function overlays(page: Page, types: TypeInfo[], made: Made): Overlay[] {
       path: `/explore/${type.name}`,
       open: async () => {
         await openFilters(page);
-        await page.locator(".ex-rail").getByRole("button", { name: "Condition" }).click();
+        await page.locator(".explore-rail").getByRole("button", { name: "Condition" }).click();
         await expect(page.getByRole("textbox", { name: "Find a field" })).toBeVisible();
       },
     });
@@ -397,7 +365,7 @@ function overlays(page: Page, types: TypeInfo[], made: Made): Overlay[] {
 /** Waits for a screen to settle: its reads answered and its loading shapes gone. */
 async function settle(page: Page) {
   await page.waitForLoadState("networkidle", { timeout: 120_000 });
-  await expect(page.locator(".skeleton")).toHaveCount(0, { timeout: 30_000 }).catch(() => undefined);
+  await expect(page.locator(".loading")).toHaveCount(0, { timeout: 30_000 }).catch(() => undefined);
 }
 
 /** A screen that failed shows one of these instead of itself, and would pass every check, so none may show: a failure's

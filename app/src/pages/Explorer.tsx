@@ -16,7 +16,7 @@ import { useCounts } from "../components/ExploreFrame";
 import { TypeIcon, useTypeGlyphs } from "../components/TypeIcon";
 import { DocumentReader, type DocToRead } from "../components/Documents";
 import { RETIRED_TYPES } from "../spaces";
-import { SearchField } from "../ui";
+import { PageHead, SearchField } from "../ui";
 import { plainText } from "../values";
 
 type Found = { object: string; title: unknown };
@@ -80,8 +80,8 @@ export function ListRow({ list }: { list: KeptList }) {
 function Item({ icon, title, sub, count, said = true }: { icon: ReactNode; title: ReactNode; sub?: ReactNode; count?: ReactNode; said?: boolean }) {
   return (
     <>
-      <span className="ex-item-icon">{icon}</span>
-      <span className="ex-item-what">
+      <span className="explore-item-icon">{icon}</span>
+      <span className="explore-item-what">
         <b data-said={said ? true : undefined}>{title}</b>
         {sub ? <span>{sub}</span> : null}
       </span>
@@ -94,7 +94,7 @@ function ListItem({ list }: { list: KeptList }) {
   const icon = list.pinned ? <IconPin size={16} aria-hidden="true" /> : <IconList size={16} aria-hidden="true" />;
   if (list.withheld) {
     return (
-      <div className="ex-item">
+      <div className="explore-item">
         <Item icon={icon} title={<Withheld />} sub={t("Shared by {name}", { name: list.owner })} said={false} />
       </div>
     );
@@ -103,7 +103,7 @@ function ListItem({ list }: { list: KeptList }) {
   const sub = list.mine ? (list.pinned ? `${type} · ${t("Pinned to Home")}` : type) : `${type} · ${list.owner}`;
   const count = list.total !== undefined ? formatNumber(list.total) : list.problem ? t("Error") : "";
   return (
-    <Link className="ex-item" href={listPath(list)}>
+    <Link className="explore-item" href={listPath(list)}>
       <Item icon={icon} title={list.title} sub={sub} count={count} />
     </Link>
   );
@@ -122,7 +122,7 @@ function SetItem({ me, entry }: { me: Me; entry: Lately["sets"][number] }) {
     );
   const carried = from?.space && from.space !== "explore";
   return (
-    <Link className="ex-item" href={setHref(entry.set, from ? { space: from.space, object: from.object, link: from.link } : undefined)}>
+    <Link className="explore-item" href={setHref(entry.set, from ? { space: from.space, object: from.object, link: from.link } : undefined)}>
       <Item icon={<Glyph size={16} aria-hidden="true" />} title={title} sub={carried ? `${fromWords(from)} · ${ago(entry.at)}` : ago(entry.at)} count={formatNumber(entry.total)} />
     </Link>
   );
@@ -131,7 +131,7 @@ function SetItem({ me, entry }: { me: Me; entry: Lately["sets"][number] }) {
 /** A part of the card beside the types, under its small heading. A part with nothing in it isn't drawn. */
 function Part({ name, count, children }: { name: string; count?: number; children: ReactNode }) {
   return (
-    <section className="ex-part" aria-label={name}>
+    <section className="explore-part" aria-label={name}>
       <h2>
         {name}
         {count !== undefined ? <span className="num">{formatNumber(count)}</span> : null}
@@ -187,14 +187,14 @@ export function Explorer({ me, onSignedOut }: { me: Me; onSignedOut: () => void 
   const anything = mine.length + theirs.length + dossiers.length + recent + carried.length > 0 || !!lists.problem;
 
   return (
-    <div className="pv explore-front">
-      <div className="pv-head names-space">
-        <h1>{t("Explore")}</h1>
-        {firms.length ? <span className="pv-count">{plural(firms.length, t("type"), t("types"))}</span> : null}
-      </div>
+    <div className="page">
+      <PageHead
+        title={t("Explore")}
+        count={firms.length ? plural(firms.length, t("type"), t("types")) : undefined}
+      />
       {firms.length ? (
         <SearchField
-          className="ex-find"
+          className="explore-find"
           value={typed}
           placeholder={t("Find a type or a record")}
           onChange={(text) => {
@@ -214,12 +214,12 @@ export function Explorer({ me, onSignedOut }: { me: Me; onSignedOut: () => void 
         </SearchField>
       ) : null}
 
-      <div className={`ex-front${person && anything ? "" : " alone"}`}>
+      <div className={`page-columns${person && anything ? "" : " alone"}`}>
         <div className="min-w-0">
           {asked ? (
-            <section className="ex-found" aria-label={t("Found for {name}", { name: asked })}>
+            <section className="explore-found" aria-label={t("Found for {name}", { name: asked })}>
               {found.problem ? <p className="problem">{found.problem}</p> : null}
-              {found.data && found.data.results.length === 0 && !found.data.passages?.length && !found.loading ? <p className="ex-none">{t("No matches.")}</p> : null}
+              {found.data && found.data.results.length === 0 && !found.data.passages?.length && !found.loading ? <p className="explore-none">{t("No matches.")}</p> : null}
               {found.data && found.data.results.length > 0
                 ? groups(found.data.results).map(([typeName, results]) => (
                     // What a search found of one type is a set: it opens as a list, and the copilot and actions take it whole.
@@ -283,14 +283,14 @@ export function Explorer({ me, onSignedOut }: { me: Me; onSignedOut: () => void 
           {reading ? <DocumentReader doc={reading} asked={asked} onClose={() => setReading(null)} /> : null}
 
           {shown.length ? (
-            <div className="card ex-types" aria-label={t("Types")}>
+            <div className="card explore-types" aria-label={t("Types")}>
               {shown.map((type) => {
                 const n = counts?.types[type.name];
                 const top = counts?.signals.find((s) => s.type === type.name);
                 return (
-                  <Link key={type.name} className="ex-type" href={`/explore/${encodeURIComponent(type.name)}`} data-type={type.name}>
+                  <Link key={type.name} className="explore-type" href={`/explore/${encodeURIComponent(type.name)}`} data-type={type.name}>
                     <TypeIcon me={me} type={type.name} size={32} />
-                    <span className="ex-type-name">
+                    <span className="explore-type-name">
                       <b>{typePlural(type.name)}</b>
                       {type.meaning ? <span data-said>{firstSentence(type.meaning)}</span> : null}
                     </span>
@@ -301,30 +301,30 @@ export function Explorer({ me, onSignedOut }: { me: Me; onSignedOut: () => void 
                     ) : (
                       <span />
                     )}
-                    <span className="soft small t-right num">{n === undefined ? "…" : formatNumber(n)}</span>
-                    <IconChevronRight size={16} className="ex-go" aria-hidden="true" />
+                    <span className="soft small align-right num">{n === undefined ? "…" : formatNumber(n)}</span>
+                    <IconChevronRight size={16} className="explore-go" aria-hidden="true" />
                   </Link>
                 );
               })}
             </div>
           ) : firms.length ? (
-            asked ? null : <p className="ex-none">{t("No type matches.")}</p>
+            asked ? null : <p className="explore-none">{t("No type matches.")}</p>
           ) : (
             // An empty workspace: the firm's first types come from a source connected in Build.
-            <p className="ex-none">
+            <p className="explore-none">
               {t("No types yet.")}{me.may_manage && me.spaces?.includes("build") ? <> <Link href="/build/connect">{t("Connect a source")}</Link></> : null}
             </p>
           )}
 
           {ownShown.length ? (
             <section className="mt-4">
-              <button type="button" className="ex-fold" aria-expanded={systemOpen || !!words} onClick={foldSystem}>
+              <button type="button" className="explore-fold" aria-expanded={systemOpen || !!words} onClick={foldSystem}>
                 <IconChevronDown size={16} aria-hidden="true" />
                 {t("System")}
                 <span className="num">{formatNumber(ownShown.length)}</span>
               </button>
               {systemOpen || words ? (
-                <div className="ex-own" aria-label={t("System")}>
+                <div className="explore-own" aria-label={t("System")}>
                   {ownShown.map((type) => {
                     const Glyph = glyphOf(type.name);
                     const n = counts?.types[type.name];
@@ -343,8 +343,8 @@ export function Explorer({ me, onSignedOut }: { me: Me; onSignedOut: () => void 
         </div>
 
         {person && anything ? (
-          <aside className="card ex-side" aria-label={t("Lists and recent")}>
-            {lists.problem ? <p className="problem ex-part">{lists.problem}</p> : null}
+          <aside className="card explore-side" aria-label={t("Lists and recent")}>
+            {lists.problem ? <p className="problem explore-part">{lists.problem}</p> : null}
             {mine.length ? (
               <Part name={t("Your lists")} count={mine.length}>
                 {mine.map((l) => <ListItem key={l.id} list={l} />)}
@@ -358,7 +358,7 @@ export function Explorer({ me, onSignedOut }: { me: Me; onSignedOut: () => void 
                 {dossiers.map((d) => {
                   const Glyph = glyphOf(d.type);
                   return (
-                    <SheetLink key={d.object} object={d.object} className="ex-item" data-shared={d.object}>
+                    <SheetLink key={d.object} object={d.object} className="explore-item" data-shared={d.object}>
                       <Item icon={<Glyph size={16} aria-hidden="true" />} title={plainText(d.title) || d.object} sub={`${typeLabel(d.type)} · ${d.shared_by} · ${ago(d.at)}`} />
                     </SheetLink>
                   );
@@ -371,7 +371,7 @@ export function Explorer({ me, onSignedOut }: { me: Me; onSignedOut: () => void 
                   const type = typeOf(r.object);
                   const Glyph = glyphOf(type);
                   return (
-                    <SheetLink key={r.object} object={r.object} className="ex-item">
+                    <SheetLink key={r.object} object={r.object} className="explore-item">
                       <Item icon={<Glyph size={16} aria-hidden="true" />} title={plainText(r.title) || r.object} sub={`${typeLabel(type)} · ${ago(r.at)}`} />
                     </SheetLink>
                   );

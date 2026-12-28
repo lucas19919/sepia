@@ -10,6 +10,7 @@ import { t } from "../i18n";
 import { Button, Field, TextInput } from "../ui";
 import { sourceKindLabel } from "./Apps";
 import { type Plan, type StoreApp, appName, Foot, Head, Problem, Tile } from "./SetupFrame";
+import { Loading } from "../components/Loading";
 
 export type Service = { kind: string; reachable: boolean };
 
@@ -96,10 +97,10 @@ export function AppsStep({ services, plan, onPlan, onBack, onFinish, onSignedOut
     <>
       <Head title={t("Apps and systems")} />
       {store.problem || store.data?.problem ? <Problem text={store.problem ?? store.data?.problem} /> : null}
-      <div className="wz-group">
+      <div className="stack-2">
         <p className="meta">{t("Apps")}</p>
-        {!store.data && !store.problem ? <p className="meta">{t("Loading…")}</p> : null}
-        <div className="wz-tiles" role="group" aria-label={t("Apps")}>
+        {!store.data && !store.problem ? <Loading as="tiles" n={6} /> : null}
+        <div className="wizard-tiles" role="group" aria-label={t("Apps")}>
           {offered.map((a, i) => {
             const Icon = appIcon(a.icon);
             return (
@@ -120,9 +121,9 @@ export function AppsStep({ services, plan, onPlan, onBack, onFinish, onSignedOut
         </div>
       </div>
       {backups || run("stalwart") || run("garage") ? (
-        <div className="wz-group">
+        <div className="stack-2">
           <p className="meta">{t("Systems Sepia sets up for you")}</p>
-          <div className="wz-tiles" role="group" aria-label={t("Systems Sepia sets up for you")}>
+          <div className="wizard-tiles" role="group" aria-label={t("Systems Sepia sets up for you")}>
             {backups ? <Tile data="system:backups" on={backup} name={t("Backups")} line={t("Nightly, encrypted and checked")} icon={<IconHistory size={20} aria-hidden="true" />} onClick={() => setBackup(!backup)} /> : null}
             {run("stalwart") ? (
               <Tile data="system:mail" on={mail} disabled={!runsHere("stalwart")} name={t("Mail & Calendar")} line={runsHere("stalwart") ? t("Mailboxes and calendars") : t("Not on this server")} icon={<IconMail size={20} aria-hidden="true" />} onClick={() => setMail(!mail)} />
@@ -134,7 +135,7 @@ export function AppsStep({ services, plan, onPlan, onBack, onFinish, onSignedOut
         </div>
       ) : null}
       {mail ? (
-        <div className="card wz-panel">
+        <div className="card wizard-panel">
           <Field label={t("Your domain")} hint={t("Mail is sent and received at it, such as firm.example.")}>
             <TextInput autoFocus spellCheck={false} value={domain} onChange={(e) => setDomain(e.target.value)} />
           </Field>

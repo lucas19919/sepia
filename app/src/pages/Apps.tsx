@@ -1,19 +1,19 @@
 // Build's Apps: every pack as a tile. Installing and uninstalling are changes to the model, reviewed like any other.
 
 import { useState, type ReactNode } from "react";
-import { IconArrowRight, IconCheck, IconCode, IconPlus, IconSparkles, IconX } from "@tabler/icons-react";
+import { IconArrowRight, IconCheck, IconCode, IconPlus } from "@tabler/icons-react";
 import { manager, Refused, type Me } from "../api";
 import { appHref, appIcon, appsChanged, connectKind, type StoreApp } from "../apps";
 import { clearLoadCache, useLoad, useTry } from "../load";
 import { Link, navigate, useSearch } from "../router";
 import { label, typeLabel, andList } from "../format";
 import { openCopilot } from "../copilot";
-import { Button, Checkbox, EmptyState, SearchField, Select, TextInput, useSheetKeys } from "../ui";
+import { Button, Checkbox, EmptyState, SearchField, Select, SheetHead, TextInput, useSheetKeys } from "../ui";
 import { nextInPack, packApps, PACKS, type Pack } from "../packs";
 import { BuildShell, Restricted, viewPath } from "../components/BuildTabs";
 import { CustomAppDialog } from "./AppEditing";
 import { t } from "../i18n";
-import { DockedSheet, DockFull } from "../components/Dock";
+import { DockedSheet } from "../components/Dock";
 
 type Store = { apps: StoreApp[]; problem?: string };
 
@@ -109,7 +109,7 @@ export function AppsPage({ me, onSignedOut, onMeChanged, tile }: { me: Me; onSig
               const inPack = packApps(pack, apps);
               const done = inPack.filter((a) => a.installed).length;
               return (
-                <button key={pack.id} type="button" className="bento-tile app-tile pack-tile wide" data-pack={pack.id} aria-label={t(pack.name)} onClick={() => navigate(`/build/apps/pack:${pack.id}?view=packs`)}>
+                <button key={pack.id} type="button" className="bento-tile wide" data-pack={pack.id} aria-label={t(pack.name)} onClick={() => navigate(`/build/apps/pack:${pack.id}?view=packs`)}>
                   <span className="pack-glyphs" aria-hidden="true">
                     {inPack.map((a) => <Glyph key={a.app} app={a} />)}
                   </span>
@@ -254,16 +254,10 @@ function Frame({
   const panel = useSheetKeys(onClose, "button.primary, button:not([aria-label])");
   return (
     <DockedSheet ref={panel} className="sheet connect-sheet app-sheet side-panel" aria-label={nameOf(app)} data-sheet={app.app}>
-      {/* As the copilot draws itself: the title in the head with its buttons, the body that scrolls, and the foot. */}
-      <div className="panel-head">
-        <Glyph app={app} />
-        <h2 className="grow panel-title">{heading}</h2>
+      <SheetHead mark={<Glyph app={app} />} title={heading} onClose={onClose}>
         {onEdit ? <Button variant="ghost" icon={<IconCode size={16} aria-hidden="true" />} label={t("Edit app")} onClick={onEdit} /> : null}
-        <Button variant="ghost" icon={<IconSparkles size={16} aria-hidden="true" />} label={t("Ask")} onClick={() => openCopilot({ about: null, fresh: true })} />
-        <DockFull />
-        <Button variant="ghost" icon={<IconX size={16} />} label={t("Close")} onClick={onClose} />
-      </div>
-      <div className="panel-body app-sheet-body">
+      </SheetHead>
+      <div className="panel-body">
         {description ? <p className="soft small app-lead">{description}</p> : null}
         {children}
       </div>
@@ -557,10 +551,10 @@ function InstallForm({ app, busy, problem, onInstall, onClose, onEdit }: { app: 
         {app.needs_source && !app.source_ready ? (
           <div className="card app-source-banner" data-needs-source={app.needs_source}>
             <p className="small">{t("{name} reads from {kind}. Connect one in Sources so its records can sync.", { name, kind: sourceKindLabel(app.needs_source) })}</p>
-            <Link className="btn small-btn" href={`/build/data?kind=${encodeURIComponent(connectKind(app.needs_source))}`}>{connectSourceLabel(app.needs_source)}</Link>
+            <Link className="btn" href={`/build/data?kind=${encodeURIComponent(connectKind(app.needs_source))}`}>{connectSourceLabel(app.needs_source)}</Link>
             {connectKind(app.needs_source) === "mail" ? (
               // No mail server of the firm's own: Sepia runs one on this server, for the firm's domain.
-              <Link className="btn small-btn" href="/build/systems/mail" data-sepia-hosts-mail="">{t("Sepia hosts your mail")}</Link>
+              <Link className="btn" href="/build/systems/mail" data-sepia-hosts-mail="">{t("Sepia hosts your mail")}</Link>
             ) : null}
           </div>
         ) : (app.needs_source || app.optional_source) && (app.connected_sources?.length ?? 0) > 0 ? (
@@ -571,16 +565,16 @@ function InstallForm({ app, busy, problem, onInstall, onClose, onEdit }: { app: 
         ) : app.optional_source ? (
           <div className="card app-source-banner" data-optional-source={app.optional_source}>
             <p className="small">{t("Starts with Sepia-owned records. You can also connect {kind} in Sources anytime.", { kind: sourceKindLabel(app.optional_source) })}</p>
-            <Link className="btn small-btn" href={`/build/data?kind=${encodeURIComponent(connectKind(app.optional_source))}`}>{connectSourceLabel(app.optional_source)}</Link>
+            <Link className="btn" href={`/build/data?kind=${encodeURIComponent(connectKind(app.optional_source))}`}>{connectSourceLabel(app.optional_source)}</Link>
           </div>
         ) : null}
 
-        <details className="card app-details">
+        <details className="card">
           <summary className="app-details-head">
             <span>{t("What {name} adds", { name })}</span>
             <span className="meta">{andList(summaryBits)}</span>
           </summary>
-          <div className="app-adds app-details-body">
+          <div className="stack-3 app-adds app-details-body">
             <div>
               <p className="connect-part-title">{t("Types")}</p>
               <ul>

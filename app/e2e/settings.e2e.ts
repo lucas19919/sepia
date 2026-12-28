@@ -18,30 +18,30 @@ test("Settings tabs and channel tiles open for managers; clerks see only Me", as
   await expect(page.locator("aside.sheet")).toBeVisible();
   await page.keyboard.press("Escape");
 
-  // A person is a row, and everything about them is in their sheet, which the address keeps.
+  // A person is a row, and everything about them unfolds under it, which the address keeps.
   await makeClerk(page.request);
   await page.goto("/settings?tab=access");
   await page.locator('[data-account="e2e_clerk"]').click();
   await expect(page).toHaveURL(/sheet=person%3Ae2e_clerk/);
-  const sheet = page.locator("aside.setup-sheet");
-  await sheet.getByLabel("Name").fill("Kim Clerk");
-  await sheet.getByRole("button", { name: "Save" }).click();
-  await expect(sheet).toHaveCount(0);
+  const form = page.locator("[data-unfolded]");
+  await form.getByLabel("Name").fill("Kim Clerk");
+  await form.getByRole("button", { name: "Save" }).click();
+  await expect(form).toHaveCount(0);
   await expect(page.locator('[data-account="e2e_clerk"]')).toContainText("Kim Clerk");
   await page.locator('[data-account="e2e_clerk"]').click();
-  await sheet.getByLabel("Name").fill("");
-  await sheet.getByRole("button", { name: "Save" }).click();
+  await form.getByLabel("Name").fill("");
+  await form.getByRole("button", { name: "Save" }).click();
   await expect(page.locator('[data-account="e2e_clerk"]')).toContainText("e2e_clerk");
 
   // A part of the firm's profile saves on its own, and its row says what's in it.
   await page.goto("/settings?tab=firm");
   await page.locator('[data-setting="bank"]').click();
-  await sheet.getByLabel("Bank").fill("Example Bank");
-  await sheet.getByRole("button", { name: "Save" }).click();
+  await form.getByLabel("Bank").fill("Example Bank");
+  await form.getByRole("button", { name: "Save" }).click();
   await expect(page.locator('[data-setting="bank"]')).toContainText("Example Bank");
   await page.locator('[data-setting="bank"]').click();
-  await sheet.getByLabel("Bank").fill("");
-  await sheet.getByRole("button", { name: "Save" }).click();
+  await form.getByLabel("Bank").fill("");
+  await form.getByRole("button", { name: "Save" }).click();
   await expect(page.locator('[data-setting="bank"]')).toContainText("Not filled in");
 
   // Clerk sees only Me (no admin sidebar).

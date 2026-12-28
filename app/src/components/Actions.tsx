@@ -120,7 +120,7 @@ function FileUploadInput({
   const [err, setErr] = useState<string>();
   const MAX_BYTES = 25 * 1024 * 1024;
   return (
-    <div className="file-upload-field">
+    <div>
       <input
         type="file"
         onChange={(e) => {
@@ -154,8 +154,8 @@ function FileUploadInput({
           reader.readAsDataURL(file);
         }}
       />
-      {pickedName ? <span className="quiet t-s">{pickedName}</span> : value ? <span className="quiet t-s">{t("File ready")}</span> : null}
-      {err ? <span className="problem t-s">{err}</span> : null}
+      {pickedName ? <span className="meta">{pickedName}</span> : value ? <span className="meta">{t("File ready")}</span> : null}
+      {err ? <span className="problem meta">{err}</span> : null}
     </div>
   );
 }
@@ -340,8 +340,8 @@ export function ActionForm({ object, type, action, onDone, onCancel, runFor, ini
         </Field>
       )}
       {problem ? <p className="problem mb-0" role="alert">{problem}</p> : null}
-      <div className="ui-actions">
-        {progress ? <span className="grow small soft" role="status" data-progress>{progress}</span> : <span className="grow quiet t-s">{eyesText(p.eyes)}</span>}
+      <div className="btn-row">
+        {progress ? <span className="grow small soft" role="status" data-progress>{progress}</span> : <span className="grow meta">{eyesText(p.eyes)}</span>}
         <Button onClick={made ? () => onDone("done") : onCancel}>{made ? t("Close") : t("Cancel")}</Button>
         <Button variant="primary" type="submit" disabled={busy} data-create>{busy ? t("Working…") : made ? t("Add the rest") : p.eyes > 0 ? t("Propose") : t("Execute")}</Button>
       </div>
@@ -406,10 +406,11 @@ export function BulkActionForm({ objects, action, onDone, onCancel, onBusy, plai
 
   const counted = (state: string) => outcomes?.filter((o) => o.state === state).length ?? 0;
   const refused = outcomes?.filter((o) => o.problem) ?? [];
+  const one = objects.length === 1;
   return (
     <form className={plain ? "ui-form" : "action-form bulk ui-form mt-3"} onSubmit={submit}>
       {plain ? null : <div>
-        <div className="small strong">{objects.length === 1 ? t("{action}, on one record", { action: label(action.name) }) : t("{action}, on {n} records", { action: label(action.name), n: objects.length })}</div>
+        <div className="small strong">{one ? t("{action}, on one record", { action: label(action.name) }) : t("{action}, on {n} records", { action: label(action.name), n: objects.length })}</div>
         <p className="soft small mt-1 mb-0">{action.use_when} <span className="quiet">{eyesText(action.eyes)}.</span></p>
       </div>}
       <ParamFields params={action.params} values={values} currencies={currencies} setValues={setValues} setCurrencies={setCurrencies} />
@@ -423,9 +424,9 @@ export function BulkActionForm({ objects, action, onDone, onCancel, onBusy, plai
           {refused.length > 0 ? `${outcomes.length > refused.length ? ", " : ""}${t("{n} refused: {problem}", { n: refused.length, problem: refused[0].problem ?? "" })}` : ""}
         </p>
       ) : null}
-      <div className="ui-actions push-end">
+      <div className="btn-row push-end">
         <Button onClick={onCancel} disabled={busy}>{outcomes ? t("Close") : t("Cancel")}</Button>
-        {!outcomes ? <Button variant="primary" type="submit" disabled={busy}>{busy ? t("Working…") : plain ? (action.eyes > 0 ? t("Propose") : label(action.name)) : action.eyes > 0 ? t("Propose all") : t("Execute all")}</Button> : null}
+        {!outcomes ? <Button variant="primary" type="submit" disabled={busy}>{busy ? t("Working…") : plain ? (action.eyes > 0 ? t("Propose") : label(action.name)) : one ? (action.eyes > 0 ? t("Propose") : t("Execute")) : action.eyes > 0 ? t("Propose all") : t("Execute all")}</Button> : null}
       </div>
     </form>
   );

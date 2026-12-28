@@ -1,14 +1,13 @@
-// Who gets each signal's work. A row says the signal and who has it; its sheet says what the signal means and changes
-// who gets it and how many days they have. Setting it hands over the signal's unowned work.
+// Who gets each signal's work. A row says the signal and who has it; it unfolds what the signal means and
+// changes who gets it and how many days they have. Setting it hands over the signal's unowned work.
 
 import { useState, type FormEvent } from "react";
-import { IconRoute } from "@tabler/icons-react";
 import { label, plural, typePlural } from "../format";
 import { t } from "../i18n";
 import { Link, navigate, useSearch } from "../router";
 import { Button, Combobox, Field, TextInput } from "../ui";
 import type { Account, Attempt, Team } from "./AccessSettings";
-import { OpenRow, SideSheet } from "./SideSheet";
+import { OpenRow } from "./SideSheet";
 
 export type Route = { rule: string; meaning: string; severity?: string | null; owner_kind?: string | null; owner?: string | null; due_days?: number | null };
 type Owner = { value: string; label: string; hint: string };
@@ -17,7 +16,7 @@ const href = (rule?: string) => `/settings?tab=routing${rule ? `&sheet=${encodeU
 const nameOf = (rule: string) => label(rule.split(".")[1] ?? rule);
 const ownerOf = (route: Route) => (route.owner ? `${route.owner_kind}:${route.owner}` : "");
 
-function RouteSheet({ route, owners, agentsOn, attempt }: { route: Route; owners: Owner[]; agentsOn: string[]; attempt: Attempt }) {
+function RouteForm({ route, owners, agentsOn, attempt }: { route: Route; owners: Owner[]; agentsOn: string[]; attempt: Attempt }) {
   const [owner, setOwner] = useState(ownerOf(route));
   const [days, setDays] = useState(route.due_days ? String(route.due_days) : "");
   const [problem, setProblem] = useState<string>();
@@ -33,9 +32,8 @@ function RouteSheet({ route, owners, agentsOn, attempt }: { route: Route; owners
     if (!why) navigate(href());
   };
   return (
-    <SideSheet mark={<span className="glyph brand"><IconRoute size={16} aria-hidden="true" /></span>} label={name} onClose={() => navigate(href())}>
-      <h2 className="h2 connect-title" data-said>{name}</h2>
-      {route.meaning ? <p className="soft small mt-1" data-said>{route.meaning}</p> : null}
+    <>
+      {route.meaning ? <p className="soft small" data-said>{route.meaning}</p> : null}
       <form className="sheet-form" onSubmit={save}>
         <Field label={t("Goes to")}>
           <Combobox value={owner} placeholder={t("Nobody")} options={[{ value: "", label: t("Nobody") }, ...owners]} onChange={setOwner} aria-label={t("Goes to")} />
@@ -54,13 +52,12 @@ function RouteSheet({ route, owners, agentsOn, attempt }: { route: Route; owners
         {problem ? <p className="problem" role="alert">{problem}</p> : null}
         <div className="connect-foot"><Button type="submit" className="wide" variant="primary" disabled={!changed}>{t("Save")}</Button></div>
       </form>
-    </SideSheet>
+    </>
   );
 }
 
 export function RoutingSettings({ routing, accounts, teams, agents, attempt }: { routing: Route[]; accounts: Account[]; teams: Team[]; agents: { id: string; enabled: boolean; handles?: string[]; trigger?: { flags?: string[] } | null }[]; attempt: Attempt }) {
   const at = useSearch().get("sheet");
-  const open = routing.find((r) => r.rule === at);
   const owners: Owner[] = [
     ...accounts.filter((a) => !a.disabled && a.kind === "person").map((a) => ({ value: `person:${a.id}`, label: a.name ?? a.id, hint: t("Person") })),
     ...teams.map((team) => ({ value: `team:${team.id}`, label: team.name, hint: t("Team") })),
@@ -80,12 +77,14 @@ export function RoutingSettings({ routing, accounts, teams, agents, attempt }: {
               title={<><span className={`severity ${route.severity ?? "low"}`} aria-hidden="true" /> <span data-said>{nameOf(route.rule)}</span></>}
               sub={typePlural(route.rule.split(".")[0])}
               end={<span className={has ? "small" : "meta"}>{has ?? t("Nobody")}{has && route.due_days ? <span className="meta"> · {plural(route.due_days, t("day"), t("days"))}</span> : null}</span>}
-              onOpen={() => navigate(href(route.rule))}
-            />
+              open={at === route.rule}
+              onOpen={() => navigate(href(at === route.rule ? undefined : route.rule))}
+            >
+              <RouteForm route={route} owners={owners} agentsOn={agentsOn(route.rule)} attempt={attempt} />
+            </OpenRow>
           );
         })}
       </div>
-      {open ? <RouteSheet key={open.rule} route={open} owners={owners} agentsOn={agentsOn(open.rule)} attempt={attempt} /> : null}
     </>
   );
 }

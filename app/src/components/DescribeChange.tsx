@@ -4,7 +4,6 @@
 
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { flushSync } from "react-dom";
-import { IconSparkles } from "@tabler/icons-react";
 import { manager, SignedOut, tool, type Me } from "../api";
 import { describe } from "../load";
 import { navigate, replace } from "../router";
@@ -39,7 +38,6 @@ export function DescribeChange({ me, type, startOpen, onStarted }: { me: Me; typ
   return (
     <>
       <Button variant="primary" onClick={() => setOpen(true)} data-describe-change="">
-        <IconSparkles size={16} aria-hidden="true" />
         {t("Prompt a change")}
       </Button>
       {open ? <DescribeDialog me={me} type={type} onClose={() => close(false)} onStarted={onStarted} /> : null}
@@ -148,13 +146,13 @@ export function DescribeDialog({ me, type, initial, onClose, onStarted }: { me: 
   const open = (change: string) => navigate(`/build/changes/${encodeURIComponent(change)}`);
   const footer = drafting ? (
     <>
-      <span className="meta dc-hint">{t("It opens when it's drafted")}</span>
+      <span className="meta describe-hint">{t("It opens when it's drafted")}</span>
       <Button onClick={onClose}>{t("Close")}</Button>
       <Button variant="primary" disabled>{t("Open the change")}</Button>
     </>
   ) : (
     <>
-      <span className="meta dc-hint">{IS_MAC ? t("⌘ Enter to draft") : t("Ctrl Enter to draft")}</span>
+      <span className="meta describe-hint">{IS_MAC ? t("⌘ Enter to draft") : t("Ctrl Enter to draft")}</span>
       {failed ? <Button onClick={() => open(failed)}>{t("Open the change")}</Button> : null}
       <Button onClick={onClose}>{t("Cancel")}</Button>
       <Button variant="primary" disabled={!words.trim()} onClick={() => void start()} data-draft-it="">{t("Draft it")}</Button>
@@ -175,7 +173,7 @@ export function DescribeDialog({ me, type, initial, onClose, onStarted }: { me: 
     >
       {drafting ? (
         <div data-drafting="">
-          <p className="dc-quote">{words.trim()}</p>
+          <p className="describe-quote">{words.trim()}</p>
           <Progress stage={stage} />
         </div>
       ) : (
@@ -190,7 +188,7 @@ export function DescribeDialog({ me, type, initial, onClose, onStarted }: { me: 
             onChange={(e) => setWords(e.target.value)}
             onKeyDown={onKey}
           />
-          <div className="dc-ideas" role="group" aria-label={t("Ideas")}>
+          <div className="describe-ideas" role="group" aria-label={t("Ideas")}>
             {ideas.map((idea) => <Chip key={idea} onClick={() => fill(idea)}>{idea}</Chip>)}
           </div>
           {problem ? <p className="problem mt-3" role="alert">{problem}</p> : null}
@@ -209,10 +207,10 @@ function Progress({ stage }: { stage: Stage }) {
     { done: false, now: at === 3, text: at === 3 ? t("Drafting from live model…") : t("Drafting from live model") },
   ];
   return (
-    <ul className="dc-steps" role="status" aria-label={t("Progress")}>
+    <ul className="describe-steps" role="status" aria-label={t("Progress")}>
       {rows.map((row, i) => (
         <li key={i} className={row.done || row.now ? undefined : "wait"}>
-          {row.now ? <span className="spinner" aria-hidden="true" /> : <span className={row.done ? "dc-dot" : "dc-ring"} aria-hidden="true" />}
+          {row.now ? <span className="spinner" aria-hidden="true" /> : <span className={row.done ? "describe-dot" : "describe-ring"} aria-hidden="true" />}
           {row.text}
         </li>
       ))}

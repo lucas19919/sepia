@@ -213,7 +213,7 @@ export function ModelsStep({ read, added, onAdded, onBack, onNext, onLater }: { 
 
   const back = { pick: onBack, key: () => setView("pick"), choose: () => setView("key"), added: onBack }[view];
   const head = (
-    <div className="wz-card-head">
+    <div className="wizard-card-head">
       {provider.logo ? <img src={`/logos/${provider.logo}.svg`} alt="" /> : <span className="glyph">{provider.id === "opencode" ? <IconPlugConnected size={20} aria-hidden="true" /> : <IconServer2 size={20} aria-hidden="true" />}</span>}
       <b>{who}</b>
     </div>
@@ -223,8 +223,8 @@ export function ModelsStep({ read, added, onAdded, onBack, onNext, onLater }: { 
   let next;
   if (view === "added") {
     body = (
-      <div className="card wz-sheets">
-        <ul className="rows firstrun-added" aria-label={t("Models added")}>
+      <div className="card wizard-sheets">
+        <ul className="rows" aria-label={t("Models added")}>
           {added.map((a) => (
             <li key={a.name} className="row" data-added={a.name}>
               <span className="grow">
@@ -235,7 +235,7 @@ export function ModelsStep({ read, added, onAdded, onBack, onNext, onLater }: { 
             </li>
           ))}
         </ul>
-        <div className="wz-sheets-foot">
+        <div className="wizard-sheets-foot">
           <Button variant="ghost" icon={<IconPlus size={14} aria-hidden="true" />} onClick={() => setView("pick")}>{t("Add another")}</Button>
         </div>
       </div>
@@ -243,7 +243,7 @@ export function ModelsStep({ read, added, onAdded, onBack, onNext, onLater }: { 
     next = <Button variant="primary" disabled={busy} onClick={() => go(() => finish(added))}>{t("Continue")}</Button>;
   } else if (view === "pick") {
     body = (
-      <div className="wz-tiles" role="group" aria-label={t("Providers")}>
+      <div className="wizard-tiles" role="group" aria-label={t("Providers")}>
         {PROVIDERS.map((p, i) => (
           <Tile
             key={p.id}
@@ -262,7 +262,7 @@ export function ModelsStep({ read, added, onAdded, onBack, onNext, onLater }: { 
     next = <Button variant="primary" disabled>{t("Continue")}</Button>;
   } else if (view === "key") {
     body = (
-      <div className="card wz-card">
+      <div className="card wizard-card">
         {head}
         <form id={FORM} className="ui-form" onSubmit={check} autoComplete="off" data-provider={provider.id}>
           {provider.id === "opencode" ? (
@@ -291,9 +291,9 @@ export function ModelsStep({ read, added, onAdded, onBack, onNext, onLater }: { 
     );
   } else if (view === "choose") {
     body = (
-      <div className="card wz-card">
+      <div className="card wizard-card">
         {head}
-        <ul className="firstrun-jobs">
+        <ul className="stack-3 firstrun-jobs">
           {JOBS.map((job) => {
             const list = job.id === "embeddings" ? checked?.vectors ?? [] : checked?.chat ?? [];
             const model = picks[job.id];

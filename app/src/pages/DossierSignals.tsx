@@ -153,47 +153,54 @@ function SignalPath({ path }: { path: PathStep[] }) {
 }
 
 /** Sets the page to a date, or back to now, as `?as_of=` in its address. */
-export function AsOf({ asOf, shown }: { asOf?: string; shown?: string }) {
-  const [open, setOpen] = useState(false);
+function showAsOf(at: string | undefined) {
+  const search = new URLSearchParams(window.location.search);
+  if (at) search.set("as_of", at);
+  else search.delete("as_of");
+  const rest = search.toString();
+  navigate(`${window.location.pathname}${rest ? `?${rest}` : ""}`);
+}
+
+function AsOfForm({ asOf, onDone }: { asOf?: string; onDone: () => void }) {
   const [day, setDay] = useState("");
-  const today = localDay(new Date());
-  const go = (at: string | undefined) => {
-    const search = new URLSearchParams(window.location.search);
-    if (at) search.set("as_of", at);
-    else search.delete("as_of");
-    const rest = search.toString();
-    setOpen(false);
-    navigate(`${window.location.pathname}${rest ? `?${rest}` : ""}`);
-  };
   const show = (event: FormEvent) => {
     event.preventDefault();
     if (!day) return;
     // The end of the chosen day where the reader is, or now if that's today.
     const end = new Date(`${day}T23:59:59.999`);
-    go((end.getTime() > Date.now() ? new Date() : end).toISOString());
+    onDone();
+    showAsOf((end.getTime() > Date.now() ? new Date() : end).toISOString());
   };
-  const shownAs = asOf ? t("As of {when}", { when: shown ? formatStamp(shown) : t("a date") }) : t("As of now");
+  return (
+    <form className="ui-form" onSubmit={show}>
+      <Field label={t("As of")}>
+        <TextInput type="date" max={localDay(new Date())} value={day} onChange={(e) => setDay(e.target.value)} />
+      </Field>
+      <div className="btn-row">
+        <Button variant="primary" type="submit" disabled={!day}>{t("Show")}</Button>
+        {asOf ? <Button onClick={() => { onDone(); showAsOf(undefined); }}>{t("Back to now")}</Button> : null}
+      </div>
+    </form>
+  );
+}
+
+/** The day to see a record as it stood on, from its menu. */
+export function AsOfDialog({ onClose }: { onClose: () => void }) {
+  return <Dialog open onOpenChange={(open) => (open ? null : onClose())} title={t("See an earlier day")}><AsOfForm onDone={onClose} /></Dialog>;
+}
+
+/** The day a record is shown as it stood on, which picks another or goes back to now. */
+export function AsOf({ asOf, shown }: { asOf: string; shown?: string }) {
+  const [open, setOpen] = useState(false);
   return (
     <Popover
       open={open}
       onOpenChange={setOpen}
       align="end"
       width={280}
-      trigger={
-        <Button variant={asOf ? "secondary" : "ghost"} icon={<IconHistory size={16} aria-hidden="true" />} label={t("{name}: see it as it stood on a date", { name: shownAs })} aria-label={t("{name}: see it as it stood on a date", { name: shownAs })}>
-          {asOf ? shownAs : null}
-        </Button>
-      }
+      trigger={<Button icon={<IconHistory size={16} aria-hidden="true" />}>{t("As of {when}", { when: shown ? formatStamp(shown) : t("a date") })}</Button>}
     >
-      <form className="ui-form" onSubmit={show}>
-        <Field label={t("As of")}>
-          <TextInput type="date" max={today} value={day} onChange={(e) => setDay(e.target.value)} />
-        </Field>
-        <div className="btn-row">
-          <Button variant="primary" type="submit" disabled={!day}>{t("Show")}</Button>
-          {asOf ? <Button onClick={() => go(undefined)}>{t("Back to now")}</Button> : null}
-        </div>
-      </form>
+      <AsOfForm asOf={asOf} onDone={() => setOpen(false)} />
     </Popover>
   );
 }

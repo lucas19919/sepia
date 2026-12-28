@@ -32,7 +32,7 @@ export function KeepList({ query, onDone }: { query: QueryArgs & { ui?: { rows?:
   };
   return (
     <form
-      className="keep-list"
+      className="stack-3 keep-list"
       onSubmit={(e) => {
         e.preventDefault();
         if (title.trim()) keep();

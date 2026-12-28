@@ -2,7 +2,7 @@
 // Someone who isn't cleared for everything can't connect, through the API either.
 
 import { expect, test, type APIRequestContext } from "@playwright/test";
-import { me, signIn } from "./helpers";
+import { abandon, me, signIn } from "./helpers";
 
 const SEPIA = { "X-Sepia": "1" };
 const shots = process.env.E2E_SHOTS;
@@ -233,7 +233,7 @@ test("the board connects a system with a login that's sealed and never shown aga
   const review = done.getByRole("link", { name: "Review the change" });
   const change = decodeURIComponent((await review.getAttribute("href"))!.split("/").pop()!);
   if (shots) await page.screenshot({ path: `${shots}/connect-done-${info.project.name}.png` });
-  await page.request.post(`/api/manager/onboardings/${encodeURIComponent(change)}`, { headers: SEPIA, data: { do: "abandon" } });
+  await abandon(page.request, change);
   expect(await (await page.request.post("/tools/sources", { headers: SEPIA, data: {} })).text()).not.toContain(ERP.password);
 
   // Someone who looks after the model but isn't cleared for everything is told Connect isn't theirs, as every Build tab
@@ -339,7 +339,7 @@ test("Google signs the person in from the first setup in a tab of its own, and s
   if (shots) await failed.screenshot({ path: `${shots}/setup-google-no-${info.project.name}.png` });
 });
 
-test("a sheet opens beside Sources; it drags wider, goes full screen and back", async ({ page }) => {
+test("a sheet opens beside Sources and drags wider, and the copilot goes full screen and back", async ({ page }) => {
   await signIn(page);
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/build/connect");
@@ -371,12 +371,17 @@ test("a sheet opens beside Sources; it drags wider, goes full screen and back", 
   await expect(sheet).toBeVisible();
   expect(Math.abs((await sheet.boundingBox())!.width - wider)).toBeLessThan(2);
 
-  // Full screen fills the card, and goes back to the side.
-  await sheet.getByRole("button", { name: "Full screen" }).click();
-  const card = (await page.locator(".main").boundingBox())!;
-  const full = (await sheet.boundingBox())!;
-  expect(Math.abs(full.width - card.width)).toBeLessThan(2);
-  await sheet.getByRole("button", { name: "Back to the side" }).click();
-  expect(Math.abs((await sheet.boundingBox())!.width - wider)).toBeLessThan(2);
   await page.evaluate(() => localStorage.removeItem("sepia.dock.sheet"));
+  await sheet.getByRole("button", { name: "Close" }).click();
+
+  // The copilot, where there's more to read, also fills the card and goes back to the side.
+  await page.keyboard.press("Control+j");
+  const copilot = page.locator(".copilot-panel");
+  await expect(copilot).toBeVisible();
+  const side = (await copilot.boundingBox())!;
+  await copilot.getByRole("button", { name: "Full screen" }).click();
+  const card = (await page.locator(".main").boundingBox())!;
+  await expect.poll(async () => Math.abs((await copilot.boundingBox())!.width - card.width)).toBeLessThan(2);
+  await copilot.getByRole("button", { name: "Back to the side" }).click();
+  await expect.poll(async () => Math.abs((await copilot.boundingBox())!.width - side.width)).toBeLessThan(2);
 });

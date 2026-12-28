@@ -265,7 +265,7 @@ export function PivotTable({ pivot, total, returns, heading, nowWords, picked, o
     );
   if (!pivot.rows.length) return <p className="soft small">{t("Nothing in this period.")}</p>;
   return (
-    <table className="table pivot" aria-label={t("The pivot")}>
+    <table className="table" aria-label={t("The pivot")}>
       <thead>
         <tr>
           <th>{heading}</th>

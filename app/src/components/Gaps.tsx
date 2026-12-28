@@ -127,7 +127,7 @@ export function GapsList({ me, onSignedOut, quiet }: { me: Me; onSignedOut: () =
   const asked = all.filter(isConnectorRequest);
   if (quiet && g && !groups.length && !asked.length && !state.problem) return null;
   return (
-    <div className="gaps" data-gaps>
+    <div data-gaps>
       <div className="section-head">
         <h2 className="section-title">{t("Gaps")}</h2>
         <span className="count">{groups.length}</span>

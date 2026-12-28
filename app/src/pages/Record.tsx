@@ -11,7 +11,7 @@ import { label, memberOf, typeLabel } from "../format";
 import { t } from "../i18n";
 import { Value } from "../components/Value";
 import { RecordTable } from "./RecordList";
-import { PageHead } from "../ui";
+import { NoPage, PageHead } from "../ui";
 
 /** A signal on a record, as `open`, `read` and the flag tools give it. */
 /** One step of the path that explains a rule's signal: a record, and the link followed from it to the next. */
@@ -32,16 +32,12 @@ export function LinkedPage({ me, typeName, id, link, onSignedOut }: { me: Me; ty
   const title = useLoad<{ identity: { title: unknown } } | undefined>(() => (isLink ? Promise.resolve(undefined) : tool("read", { object, parts: [] })), [object, isLink], onSignedOut);
   if (isLink) return null;
   if (!from || !type) {
-    return (
-      <div className="page">
-        <PageHead title={t("Nothing here")} meaning={t("Can't open this link.")} />
-      </div>
-    );
+    return <NoPage title={t("Nothing here")}>{t("Can't open this link.")}</NoPage>;
   }
   return (
     <div className="page">
       <PageHead
-        eyebrow={<Link href={`/explore/${typeName}/${encodeURIComponent(id)}`}>{title.data ? <Value value={title.data.identity.title} /> : typeLabel(typeName)}</Link>}
+        mark={<Link href={`/explore/${typeName}/${encodeURIComponent(id)}`}>{title.data ? <Value value={title.data.identity.title} /> : typeLabel(typeName)}</Link>}
         title={label(link)}
       />
       <RecordTable

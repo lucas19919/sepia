@@ -49,7 +49,7 @@ test("Queue ordering, kind filter, and clerk clearance hold", async ({ page, bro
     const row = clerk.locator("tbody tr").filter({ hasText: title });
     await expect(row).toHaveCount(1);
     await row.click();
-    await expect(clerk.locator(".d-panel h1")).toContainText(title);
+    await expect(clerk.locator(".decision-panel h1")).toContainText(title);
     // By what to do, the queue counts the same, and still names nothing the clerk may not read.
     const grouped = await call(clerk.request, "decisions", { groups: true });
     expect(grouped.kinds).toEqual(clerks.kinds);
@@ -93,9 +93,9 @@ test("Records with a signal are searched, narrowed by signal, picked and acted o
   await table.getByRole("button", { name: "Filter", exact: true }).click();
   if (group!.rules.length > 1) {
     const [first] = group!.rules;
-    await table.locator(".ex-rail section").filter({ hasText: "Signals" }).getByRole("button").first().click();
+    await table.locator(".explore-rail section").filter({ hasText: "Signals" }).getByRole("button").first().click();
     await expect(page).toHaveURL(/flagged/);
-    await expect(table.locator(".pv-count")).toContainText(first.count === group!.count ? String(first.count) : `${first.count} of`);
+    await expect(table.locator(".page-count")).toContainText(first.count === group!.count ? String(first.count) : `${first.count} of`);
   }
   // A record opens beside the table, with what to do as its first button and the next one a click away.
   await table.locator("tbody tr").first().locator("td.title").click();
@@ -205,6 +205,9 @@ test("Possible sanctions match confirm (maritime)", async ({ page }, info) => {
   await expect(view.locator("[data-line][data-match]").first()).toBeVisible();
   await view.locator(".decision-buttons").getByRole("button", { name: /^Confirm/ }).click();
   await view.getByLabel("Why they're the same").fill("Transliterated name and swapped IMO digits.");
+  // The server works out every level and signal again before it answers, which takes a while on a busy machine.
+  const answered = page.waitForResponse((r) => r.url().endsWith("/tools/decide_match"), { timeout: 45_000 });
   await view.getByRole("button", { name: "Confirm and link" }).click();
+  expect((await answered).ok()).toBe(true);
   await expect(page.locator(`[data-choice="${noor!.key}"]`)).toHaveCount(0);
 });

@@ -1,11 +1,12 @@
 // Things that open over the page: a menu of actions, a popover with a small form, a dialog, a tooltip.
 
+import { dialogOpens } from "../beside";
 import { t } from "../i18n";
 import * as RadixDialog from "@radix-ui/react-dialog";
 import * as RadixMenu from "@radix-ui/react-dropdown-menu";
 import * as RadixPopover from "@radix-ui/react-popover";
 import { IconX } from "@tabler/icons-react";
-import { useState, type ReactNode } from "react";
+import { useLayoutEffect, useState, type ReactNode } from "react";
 import { usePhone } from "../phone";
 
 export type MenuItem = { label: ReactNode; icon?: ReactNode; onSelect: () => void; danger?: boolean; disabled?: boolean; hint?: ReactNode } | "divider";
@@ -38,19 +39,21 @@ export function Menu({ trigger, items, align = "end", side = "bottom", label }: 
   );
 }
 
-export function Popover({ trigger, children, open, onOpenChange, align = "start", width }: {
+export function Popover({ trigger, children, open, onOpenChange, align = "start", width, list }: {
   trigger: ReactNode;
   children: ReactNode;
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
   align?: "start" | "center" | "end";
   width?: number;
+  /** A field over a list, edge to edge, instead of a form with room around it. */
+  list?: boolean;
 }) {
   return (
     <RadixPopover.Root open={open} onOpenChange={onOpenChange}>
       <RadixPopover.Trigger asChild>{trigger}</RadixPopover.Trigger>
       <RadixPopover.Portal>
-        <RadixPopover.Content className="ui-popover ui-panel" align={align} sideOffset={6} collisionPadding={8} style={width ? { width } : undefined}>
+        <RadixPopover.Content className={`ui-popover ${list ? "ui-combobox" : "ui-panel"}`} align={align} sideOffset={6} collisionPadding={8} style={width ? { width } : undefined}>
           {children}
         </RadixPopover.Content>
       </RadixPopover.Portal>
@@ -58,9 +61,17 @@ export function Popover({ trigger, children, open, onOpenChange, align = "start"
   );
 }
 
-export function Dialog({ open, onOpenChange, title, description, children, footer, wide, dataSheet, className }: {
+/** What opens takes the keys itself, rather than its Close, unless something in it asked for them. */
+function settle(event: Event) {
+  event.preventDefault();
+  (event.currentTarget as HTMLElement).focus();
+}
+
+export function Dialog({ open, onOpenChange, mark, title, description, children, footer, wide, dataSheet, className }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** What it's about, before its title: an app's or a system's own mark. */
+  mark?: ReactNode;
   title: ReactNode;
   description?: ReactNode;
   children: ReactNode;
@@ -69,18 +80,22 @@ export function Dialog({ open, onOpenChange, title, description, children, foote
   dataSheet?: string;
   className?: string;
 }) {
+  useLayoutEffect(() => (open ? dialogOpens(wide ? "wide" : "narrow") : undefined), [open, wide]);
   return (
     <RadixDialog.Root open={open} onOpenChange={onOpenChange}>
       <RadixDialog.Portal>
         <RadixDialog.Overlay className="ui-overlay" />
-        <RadixDialog.Content className={`ui-dialog${wide ? " wide" : ""}${className ? ` ${className}` : ""}`} data-sheet={dataSheet} aria-describedby={description ? undefined : undefined}>
-          <div className="ui-dialog-head">
-            <RadixDialog.Title className="ui-dialog-title">{title}</RadixDialog.Title>
+        <RadixDialog.Content className={`ui-dialog${wide ? " wide" : ""}${className ? ` ${className}` : ""}`} data-sheet={dataSheet} onOpenAutoFocus={settle} {...(description ? {} : { "aria-describedby": undefined })}>
+          <div className="sheet-head">
+            {mark}
+            <div className="grow min-w-0">
+              <RadixDialog.Title>{title}</RadixDialog.Title>
+              {description ? <RadixDialog.Description className="meta">{description}</RadixDialog.Description> : null}
+            </div>
             <RadixDialog.Close className="btn ghost square" aria-label={t("Close")}>
               <IconX size={16} />
             </RadixDialog.Close>
           </div>
-          {description ? <RadixDialog.Description className="ui-dialog-description">{description}</RadixDialog.Description> : null}
           <div className="ui-dialog-body">{children}</div>
           {footer ? <div className="ui-dialog-foot">{footer}</div> : null}
         </RadixDialog.Content>

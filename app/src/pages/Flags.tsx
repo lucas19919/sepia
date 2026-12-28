@@ -9,7 +9,7 @@ import { formatNumber, formatStamp, label, recordPath, typePlural } from "../for
 import { t } from "../i18n";
 import { listHref } from "../listquery";
 import { Value } from "../components/Value";
-import { Button, PageHead } from "../ui";
+import { Button, EmptyState, PageHead } from "../ui";
 
 type Flag = { id: number; kind: string; severity: string; opened_at: string; rule?: string; meaning?: string; message?: unknown; object: string; title: unknown };
 
@@ -31,11 +31,11 @@ export function FlagList({ me, typeName, rule, onSignedOut }: { me: Me; typeName
   return (
     <div className="page">
       <PageHead
-        title={rule ? label(rule) : t("Open signals")}
-        meaning={known ? typePlural(typeName) : undefined}
+        title={rule ? label(rule) : known ? t("Signals: {type}", { type: typePlural(typeName) }) : t("Open signals")}
+        count={listed.data?.total ? formatNumber(listed.data.total) : undefined}
       />
       {listed.problem ? <p className="problem">{listed.problem}</p> : null}
-      <div className="quiet small mb-2">{listed.data?.total === 0 ? t("No open signals.") : listed.data ? t("{n} open", { n: formatNumber(listed.data.total) }) : t("Loading…")}</div>
+      {listed.data?.total === 0 ? <EmptyState>{t("No open signals.")}</EmptyState> : null}
       {listed.data?.flags.length ? <div className="table-wrap">
         <table className="table data">
           <thead>

@@ -3,12 +3,12 @@
 // never shown again.
 
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
-import { IconCheck, IconCloud, IconFile, IconMail, IconPlus, IconServer, IconShield, IconWebhook, IconX } from "@tabler/icons-react";
+import { IconCheck, IconCloud, IconFile, IconMail, IconPlus, IconServer, IconShield, IconWebhook } from "@tabler/icons-react";
 import { manager, SignedOut, tool, type Me, type SourceSettings } from "../api";
 import { describe, useTry } from "../load";
 import { Link, navigate, replace, useSearch } from "../router";
 import { lower } from "../format";
-import { Button, Checkbox, EmptyState, Field, SearchField, Segmented, Select, TextArea, TextInput, useSheetKeys } from "../ui";
+import { Button, Checkbox, EmptyState, Field, SearchField, Segmented, Select, SheetHead, TextArea, TextInput, useSheetKeys } from "../ui";
 import { BuildShell, Restricted } from "../components/BuildTabs";
 import { DescribeDialog } from "../components/DescribeChange";
 import { SyncNow, useData } from "../components/DataNow";
@@ -16,7 +16,8 @@ import { useSheetDrop } from "../components/SheetDrop";
 import { ImportMenu, toUploads } from "./Uploads";
 import { every as everyLabel, PRESET_TABLES, SCHEDULES, type SignsIn, type Sources, type System } from "../components/Sources";
 import { k, t, fill } from "../i18n";
-import { DockedSheet, DockFull } from "../components/Dock";
+import { DockedSheet } from "../components/Dock";
+import { Loading } from "../components/Loading";
 
 type Kind = "crm" | "billing" | "finance" | "erp" | "lake" | "db" | "files" | "mail" | "services" | "backups";
 /** How a live system signs in: its fields, each `[name, label]`, the ones that may be left empty, a choice between a
@@ -184,7 +185,7 @@ export function SourcesPage({ me, onSignedOut, tile: picked }: { me: Me; onSigne
   return (
     <BuildShell at="data" view="sources" find={<><Select aria-label={t("Kinds of system")} size="s" value={kind} onChange={(v) => setKind(v as Kind | "all")} options={KINDS.map(([id, label]) => ({ value: id, label: t(label) }))} /><SearchField value={query} onChange={setQuery} placeholder={t("Search")} label={t("Search systems")} /></>} actions={<>{found?.sources.length ? <SyncNow syncing={syncing} onSync={() => void data.sync()} /> : null}<ImportMenu onFiles={toUploads} /></>} loaded={Boolean(found || data.problem)}>
       {data.problem ? <p className="problem mt-4" role="alert">{data.problem}</p> : null}
-      <div className={drop.over ? "sd-over" : undefined} {...drop.props}>
+      <div className={drop.over ? "import-over" : undefined} {...drop.props}>
       <Board
         me={me}
         found={found}
@@ -283,8 +284,7 @@ function SourceSheet({ me, tile, lines, syncing, onChanged, onClose }: { me: Me;
       onChanged();
     });
   return (
-    <Frame tile={tile} onClose={onClose} label={nameOf(tile)}>
-      <h2 className="h2 connect-title">{nameOf(tile)}</h2>
+    <Frame tile={tile} onClose={onClose} label={nameOf(tile)} title={nameOf(tile)}>
       {lines.map((line) => (
         <SourcePart key={line.name} tile={tile} line={line} busy={busy} onSchedule={(m) => act(() => manager.schedule(m, { source: line.name }))} onDisconnect={() => setDisconnecting(line.name)} />
       ))}
@@ -340,16 +340,12 @@ function SourcePart({ tile, line, busy, onSchedule, onDisconnect }: { tile: Tile
 const OTHER: Tile = { id: "other", name: k("Something else"), kind: "files" };
 
 /** The sheet's frame: the system's mark, a close button, and what's in it. Escape closes it. */
-function Frame({ tile, onClose, label, children }: { tile: Tile; onClose: () => void; label?: string; children: ReactNode }) {
+function Frame({ tile, title, onClose, label, children }: { tile: Tile; title: ReactNode; onClose: () => void; label?: string; children: ReactNode }) {
   const panel = useSheetKeys(onClose, `input, button.primary, button:not([aria-label="${t("Close")}"])`);
   return (
     <DockedSheet ref={panel} className="sheet connect-sheet" aria-label={label ?? t("Connect {name}", { name: nameOf(tile) })} data-sheet={tile.id}>
-      <div className="sheet-head">
-        {tile.id === "other" ? <span className="glyph"><IconPlus size={16} aria-hidden="true" /></span> : <Mark tile={tile} />}
-        <span className="grow" />
-        <DockFull />
-        <Button variant="ghost" icon={<IconX size={16} />} label={t("Close")} onClick={onClose} />
-      </div>
+      <SheetHead mark={tile.id === "other" ? <span className="glyph"><IconPlus size={16} aria-hidden="true" /></span> : <Mark tile={tile} />} title={title} onClose={onClose}>
+      </SheetHead>
       {children}
     </DockedSheet>
   );
@@ -381,8 +377,7 @@ function AskSheet({ tile, onClose, soon }: { tile: Tile; onClose: () => void; so
     }
   };
   return (
-    <Frame tile={tile} onClose={onClose}>
-      <h2 className="h2 connect-title">{nameOf(tile)}</h2>
+    <Frame tile={tile} onClose={onClose} title={nameOf(tile)}>
       <form className="connect-part" onSubmit={ask}>
         {soon ? <p className="soft small">{t("Coming soon.")}</p> : (
           <Field label={t("Which system?")}>
@@ -511,7 +506,7 @@ function LiveSheet({ tile, found, onConnected, onSignedOut, onClose }: { tile: T
 
   if (updating && checked?.ok && (checked.sealed || cameBack)) {
     return (
-      <Frame tile={tile} onClose={onClose}>
+      <Frame tile={tile} title={nameOf(tile)} onClose={onClose}>
         <div className="connect-done" data-updated={name}>
           <span className="connect-tick"><IconCheck size={22} aria-hidden="true" /></span>
           <h2 className="h2">{t("Login updated")}</h2>
@@ -527,7 +522,7 @@ function LiveSheet({ tile, found, onConnected, onSignedOut, onClose }: { tile: T
   // An app's login, sealed before the app is installed: the app's install reads it.
   if (sealed && !updating) {
     return (
-      <Frame tile={tile} onClose={onClose}>
+      <Frame tile={tile} title={nameOf(tile)} onClose={onClose}>
         <div className="connect-done" data-sealed={name}>
           <span className="connect-tick"><IconCheck size={22} aria-hidden="true" /></span>
           <h2 className="h2">{t("Login sealed")}</h2>
@@ -542,7 +537,7 @@ function LiveSheet({ tile, found, onConnected, onSignedOut, onClose }: { tile: T
 
   if (done) {
     return (
-      <Frame tile={tile} onClose={onClose}>
+      <Frame tile={tile} title={nameOf(tile)} onClose={onClose}>
         <div className="connect-done" data-connected={name}>
           <span className="connect-tick"><IconCheck size={22} aria-hidden="true" /></span>
           <h2 className="h2">{t("{name} is connected", { name: nameOf(tile) })}</h2>
@@ -565,7 +560,7 @@ function LiveSheet({ tile, found, onConnected, onSignedOut, onClose }: { tile: T
 
   let signInPart: ReactNode;
   if (!found) {
-    signInPart = <p className="meta">{t("Loading…")}</p>;
+    signInPart = <Loading as="words" n={2} />;
   } else if (checked?.ok) {
     signInPart = signedLine;
   } else if (fromVariable) {
@@ -627,8 +622,7 @@ function LiveSheet({ tile, found, onConnected, onSignedOut, onClose }: { tile: T
     // An app's source, added by its install, may have no login yet.
     const first = Boolean(tile.app) && !found?.sources.find((s) => s.name === name)?.login.set;
     return (
-      <Frame tile={tile} onClose={onClose}>
-        <h2 className="h2 connect-title">{first ? t("Connect {name}", { name: nameOf(tile) }) : t("Update login")}</h2>
+      <Frame tile={tile} onClose={onClose} title={first ? t("Connect {name}", { name: nameOf(tile) }) : t("Update login")}>
         <div className="connect-part" data-part="sign-in">
           <p className="connect-part-title">{name}</p>
           {signInPart}
@@ -641,8 +635,7 @@ function LiveSheet({ tile, found, onConnected, onSignedOut, onClose }: { tile: T
   // An app's login only signs in here: what it reads, and how often, come with the app.
   if (tile.app) {
     return (
-      <Frame tile={tile} onClose={onClose}>
-        <h2 className="h2 connect-title">{t("Connect {name}", { name: nameOf(tile) })}</h2>
+      <Frame tile={tile} onClose={onClose} title={t("Connect {name}", { name: nameOf(tile) })}>
         <div className="connect-part" data-part="sign-in">
           <p className="connect-part-title">{t("Sign in")}</p>
           {signInPart}
@@ -658,8 +651,7 @@ function LiveSheet({ tile, found, onConnected, onSignedOut, onClose }: { tile: T
   }
 
   return (
-    <Frame tile={tile} onClose={onClose}>
-      <h2 className="h2 connect-title">{t("Connect {name}", { name: nameOf(tile) })}</h2>
+    <Frame tile={tile} onClose={onClose} title={t("Connect {name}", { name: nameOf(tile) })}>
       <div className="connect-part" data-part="sign-in">
         <p className="connect-part-title">{t("Sign in")}</p>
         {signInPart}

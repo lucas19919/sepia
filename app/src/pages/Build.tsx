@@ -11,11 +11,12 @@ import { BuildShell, isRestricted, Restricted } from "../components/BuildTabs";
 import { TypeIcon } from "../components/TypeIcon";
 import { DescribeChange } from "../components/DescribeChange";
 import { SheetDrop, useSheetDrop } from "../components/SheetDrop";
-import { Segmented } from "../ui";
+import { EmptyState, Segmented } from "../ui";
 import { needWords, typePath, type ModelMap } from "./Model";
 import { OntologyChanges, OntologyVersions } from "./ChangeList";
 import { type Changes, useTool } from "./ChangeShared";
 import { t } from "../i18n";
+import { Loading } from "../components/Loading";
 
 type View = "types" | "changes" | "versions";
 
@@ -73,9 +74,9 @@ export function OntologyPage({ me, onSignedOut, view: given, describing }: { me:
       }
     >
       {mapRead.problem ? <p className="problem mb-4" role="alert">{mapRead.problem}</p> : null}
-      {!map && !mapRead.problem ? <p className="quiet small">{t("Loading…")}</p> : null}
+      {!map && !mapRead.problem ? <Loading as="rows" card /> : null}
       {map ? (
-        <div className={drop.over ? "build-body sd-over" : "build-body"} {...drop.props} data-drop="">
+        <div className={drop.over ? "stack-4 import-over" : "stack-4"} {...drop.props} data-drop="">
           <div className="connect-filter">
           <Segmented
             views
@@ -101,7 +102,7 @@ export function OntologyPage({ me, onSignedOut, view: given, describing }: { me:
 
 /** Each type in one line: its name, how many records, and where they come from. */
 function TypeRows({ me, types }: { me: Me; types: ModelMap["types"] }) {
-  if (!types.length) return <p className="soft">{t("No types yet.")}</p>;
+  if (!types.length) return <EmptyState>{t("No types yet.")}</EmptyState>;
   return (
     <div className="card rows" aria-label={t("Types")}>
       {types.map((type) =>

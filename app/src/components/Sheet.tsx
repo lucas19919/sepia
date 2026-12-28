@@ -2,25 +2,24 @@
 // back to exactly there, and it's one `read` through the guard, the same the dossier and an agent make.
 
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { IconChevronLeft, IconChevronRight, IconPhone, IconX } from "@tabler/icons-react";
+import { IconChevronLeft, IconChevronRight, IconPhone } from "@tabler/icons-react";
 import { tool, type Me, type TypeInfo } from "../api";
 import { useLoad } from "../load";
 import { closeSheet, Link, useSheet } from "../router";
 import { knownId, label, memberOf, typeLabel, idOf, typeOf } from "../format";
 import { t } from "../i18n";
-import { Badge, Button } from "../ui";
+import { Badge, Button, Dialog, SheetHead } from "../ui";
 import { Moves } from "./Moves";
 import { featuredActions, useApps } from "../apps";
 import { queueChanged, stepQueue, useQueue, type Queue } from "../queue";
 import { describe } from "../load";
-import { Dialog } from "../ui";
 import { ActionForm, outcomeText } from "./Actions";
 import { SheetLink, Value } from "./Value";
 import type { ShownFlag } from "../pages/Record";
 import type { SemanticObject } from "../pages/DossierTypes";
-import { DockFull, useDock } from "./Dock";
+import { useDock } from "./Dock";
 import { Notice, RecordNotices, Withheld } from "./RecordParts";
-import { TypeIcon } from "./TypeIcon";
+import { Loading } from "./Loading";
 
 /** A signal as one line: the rule that raised it or who did, with its message. */
 export function signalText(f: ShownFlag): string {
@@ -107,32 +106,24 @@ function Sheet({ me, object, onSignedOut }: { me: Me; object: string; onSignedOu
     <aside ref={panel} className={`sheet docked${dock.full ? " full" : ""}`} style={dock.full ? undefined : { width: dock.width }} role="dialog" aria-modal="false" aria-label={typeLabel(typeName)} tabIndex={-1} data-sheet={object}>
       {dock.grip}
       {/* Its name over what it is, as its page has them, with Close at the end, then its moves, signals and values. */}
-      <div className="sheet-head sheet-record">
-        <TypeIcon me={me} type={typeName} size={36} />
-        <div className="record-who">
-          <h2>{r ? <Value value={r.identity.title} /> : opened.problem ? t("Not found") : null}</h2>
-          <p className="meta">{[typeLabel(typeName), knownId(id)].filter(Boolean).join(" · ")}</p>
-        </div>
+      <SheetHead title={r ? <Value value={r.identity.title} /> : opened.problem ? t("Not found") : null} sub={[typeLabel(typeName), knownId(id)].filter(Boolean).join(" · ")} onClose={closeSheet}>
         {queued ? (
           <span className="sheet-stepper" data-queue={queued.type}>
             <Button variant="ghost" icon={<IconChevronLeft size={16} aria-hidden="true" />} label={t("Previous")} disabled={at === 0} onClick={() => stepQueue(object, -1)} />
-            <span className="meta tabular" data-queue-at>
+            <span className="meta" data-queue-at>
               {t("{n} of {total}", { n: at + 1, total: Math.max(queued.total, queued.objects.length) })}
             </span>
             <Button variant="ghost" icon={<IconChevronRight size={16} aria-hidden="true" />} label={t("Next")} disabled={at >= queued.objects.length - 1} onClick={() => stepQueue(object, 1)} />
           </span>
         ) : null}
-        <DockFull dock={dock} />
-        <Button variant="ghost" icon={<IconX className="icon" aria-hidden="true" />} label={t("Close")} onClick={closeSheet} />
-      </div>
-      {opened.problem ? <p className="soft small sheet-gap">{opened.problem}</p> : r ? null : <div className="skeleton tall" aria-label={t("Loading")} />}
+      </SheetHead>
+      {opened.problem ? <p className="soft small sheet-gap">{opened.problem}</p> : r ? null : <Loading as="facts" n={8} />}
       {r ? (
         <>
           <div className="sheet-moves">
             <Moves
               me={me}
               target={{ kind: "record", object, actions: r.actions?.actions ?? [], open: "page" }}
-              quiet
               featured={featured}
               lead={number ? (
                 <a className="btn primary" href={`tel:${number.replace(/[^\d+]/g, "")}`} data-call>

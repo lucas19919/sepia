@@ -1,15 +1,18 @@
 // Search from anywhere (Ctrl+K), through the engine's `find`. A new kind of result is one more entry in KINDS and one
 // more source in the engine.
 
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { IconBolt, IconFileText, IconListSearch, IconMail, IconSearch } from "@tabler/icons-react";
 import { tool } from "../api";
 import { describe } from "../load";
 import { closePalette, openPalette, usePalette } from "../copilot";
 import { formatStamp, label, typeLabel, typePlural, idOf, typeOf } from "../format";
 import { k, t } from "../i18n";
+import { closePhoneSheet, isPhone, togglePhoneSheet, usePhone, usePhoneFrame } from "../phone";
 import { navigate, openSheet } from "../router";
+import { Popover } from "../ui";
 import { DocumentReader, type DocToRead } from "./Documents";
+import { PhoneDrawer } from "./PhoneFrame";
 import { plainText } from "../values";
 
 type Found = Record<string, unknown>;
@@ -54,10 +57,17 @@ const KINDS: Record<string, Kind> = {
 /** How long typing has to stop before it's searched. */
 const PAUSE_MS = 120;
 
-/** The top row's search button, and the window it opens: the question, and what it finds under it. The button or
- * Ctrl+K opens it; Escape, a choice or a click outside closes it and empties it. */
+/** Opens search, from its button or with Ctrl+K. */
+export const openSearch = () => (isPhone() ? togglePhoneSheet("search") : openPalette());
+
+/** The top row's search button, and what it opens: the question, and what it finds under it. Beside a mouse it drops from
+ * the button as a menu does. On a phone the page's card slides down off it, as off a space's sections. */
 export function TopSearch({ keys: keyName }: { keys: string }) {
-  const open = usePalette();
+  const phone = usePhone();
+  const palette = usePalette();
+  const frame = usePhoneFrame();
+  const open = phone ? frame.open === "search" : palette;
+  const close = phone ? closePhoneSheet : closePalette;
   const [typed, setTyped] = useState("");
   const [groups, setGroups] = useState<Group[]>([]);
   const [problem, setProblem] = useState<string>();
@@ -66,11 +76,14 @@ export function TopSearch({ keys: keyName }: { keys: string }) {
   const asked = useRef(0);
   const input = useRef<HTMLInputElement>(null);
 
-  // Opened, the cursor goes in the question. Closed, the question empties.
-  useEffect(() => {
-    if (open) input.current?.focus();
-    else setTyped("");
-  }, [open]);
+  // Opened, the last question is gone and the cursor is in the next. On a phone it keeps its words while the card slides
+  // back over it.
+  useLayoutEffect(() => {
+    if (!open) return;
+    setTyped("");
+    setGroups([]);
+    if (phone) input.current?.focus();
+  }, [open, phone]);
   useEffect(() => {
     const wanted = typed.trim();
     const mine = ++asked.current;
@@ -108,7 +121,7 @@ export function TopSearch({ keys: keyName }: { keys: string }) {
           <>
             {shown.icon}
             <span className="truncate">{shown.name}</span>
-            <span className="muted">{shown.what}</span>
+            <span className="quiet">{shown.what}</span>
           </>
         ),
       });
@@ -129,15 +142,11 @@ export function TopSearch({ keys: keyName }: { keys: string }) {
   const choose = (index: number) => {
     const item = items[index];
     if (!item) return;
-    closePalette();
+    close();
     item.go();
   };
   const keys = (event: KeyboardEvent) => {
-    if (event.key === "Escape") {
-      event.preventDefault();
-      event.stopPropagation();
-      closePalette();
-    } else if (event.key === "ArrowDown") {
+    if (event.key === "ArrowDown") {
       event.preventDefault();
       setAt((n) => Math.min(n + 1, items.length - 1));
     } else if (event.key === "ArrowUp") {
@@ -150,55 +159,68 @@ export function TopSearch({ keys: keyName }: { keys: string }) {
   };
 
   const showing = open && (items.length > 0 || Boolean(problem));
-  return (
-    <>
-      <button type="button" className="frame-btn square" data-tip={t("Search")} data-tip-below aria-label={t("Search")} aria-keyshortcuts={keyName} onClick={openPalette}>
-        <IconSearch className="icon" aria-hidden="true" />
-      </button>
-      {open ? (
-        // A click on the dimmed page, outside the window, closes it.
-        <div className="search-window" onMouseDown={(e) => e.target === e.currentTarget && closePalette()}>
-          <div className="search-box" role="dialog" aria-label={t("Search")} onKeyDown={keys}>
-            <label className="search">
-              <IconSearch className="icon" aria-hidden="true" />
-              <input
-                ref={input}
-                type="search"
-                value={typed}
-                onChange={(e) => setTyped(e.target.value)}
-                placeholder={t("Search records, documents and email")}
-                aria-label={t("Search")}
-                aria-keyshortcuts={keyName}
-                role="combobox"
-                aria-expanded={showing}
-                aria-controls="search-results"
-                aria-activedescendant={showing && items[at] ? `search-${at}` : undefined}
-              />
-            </label>
-            {showing ? (
-              <div className="search-results" id="search-results" role="listbox" aria-label={t("Found")}>
-                {problem ? <p className="problem palette-problem">{problem}</p> : null}
-                {items.map((item, i) => (
-                  <div key={item.key} role="presentation">
-                    {item.group ? <div className="palette-group" role="presentation">{item.group}</div> : null}
-                    <div
-                      id={`search-${i}`}
-                      role="option"
-                      aria-selected={i === at}
-                      className={`palette-item${i === at ? " on" : ""}`}
-                      onMouseEnter={() => setAt(i)}
-                      onMouseDown={(e) => e.preventDefault()}
-                      onClick={() => choose(i)}
-                    >
-                      {item.row}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            ) : null}
+  const field = (
+    <label className={phone ? "phone-search" : "ui-combobox-search"}>
+      <IconSearch className="icon" aria-hidden="true" />
+      <input
+        ref={input}
+        type="search"
+        value={typed}
+        onChange={(e) => setTyped(e.target.value)}
+        onKeyDown={keys}
+        placeholder={t("Search records, documents and email")}
+        aria-label={t("Search")}
+        aria-keyshortcuts={keyName}
+        role="combobox"
+        aria-expanded={showing}
+        aria-controls="search-results"
+        aria-activedescendant={showing && items[at] ? `search-${at}` : undefined}
+      />
+    </label>
+  );
+  const found = problem || items.length > 0 ? (
+    // A finger that starts to scroll wants the room the keyboard takes.
+    <div className="search-results" id="search-results" role="listbox" aria-label={t("Found")} onTouchMove={() => input.current?.blur()}>
+      {problem ? <p className="problem">{problem}</p> : null}
+      {items.map((item, i) => (
+        <div key={item.key} role="presentation">
+          {item.group ? <div className="palette-group" role="presentation">{item.group}</div> : null}
+          <div
+            id={`search-${i}`}
+            role="option"
+            aria-selected={i === at}
+            className={`palette-item${i === at ? " on" : ""}`}
+            onMouseEnter={() => setAt(i)}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => choose(i)}
+          >
+            {item.row}
           </div>
         </div>
-      ) : null}
+      ))}
+    </div>
+  ) : null;
+  const button = (
+    <button type="button" className="frame-btn square" data-tip={t("Search")} data-tip-below aria-label={t("Search")} aria-keyshortcuts={keyName} aria-expanded={open} onClick={phone ? openSearch : undefined}>
+      <IconSearch className="icon" aria-hidden="true" />
+    </button>
+  );
+  return (
+    <>
+      {phone ? (
+        <>
+          {button}
+          <PhoneDrawer id="search" label={t("Search")} tall={Boolean(typed)}>
+            {field}
+            {found}
+          </PhoneDrawer>
+        </>
+      ) : (
+        <Popover list align="end" width={420} open={open} onOpenChange={(on) => (on ? openPalette() : closePalette())} trigger={button}>
+          {field}
+          {found}
+        </Popover>
+      )}
       {reading ? <DocumentReader doc={reading.doc} asked={reading.asked} onClose={() => setReading(null)} /> : null}
     </>
   );

@@ -19,7 +19,7 @@ test("an erasure says what goes from Sepia, and what to erase in the systems tha
   await page.goto(recordPath(customer));
   await page.getByRole("button", { name: "More", exact: true }).click();
   await page.getByRole("menuitem", { name: "Erase personal data" }).click();
-  const sheet = page.locator(`[data-erase-sheet="${customer}"]`);
+  const sheet = page.locator(`[data-sheet="erase:${customer}"]`);
   await expect(sheet.locator('[data-group="delete"]')).toContainText("1 note");
   await expect(sheet.locator('[data-group="elsewhere"]')).toBeVisible();
   await shot(page, "preview");

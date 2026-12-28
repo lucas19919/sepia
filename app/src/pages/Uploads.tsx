@@ -118,7 +118,7 @@ export function UploadsPage({ me, onSignedOut }: { me: Me; onSignedOut: () => vo
   return (
     <BuildShell at="data" view="uploads" actions={<ImportMenu onFiles={add} />} loaded={loaded}>
       {data.problem ?? gone.problem ? <p className="problem mt-4" role="alert">{data.problem ?? gone.problem}</p> : null}
-      <div className={`uploads${drop.over ? " sd-over" : ""}`} {...drop.props} data-uploads={uploads.length}>
+      <div className={`uploads${drop.over ? " import-over" : ""}`} {...drop.props} data-uploads={uploads.length}>
         <PdfQueue pdfs={pdfs} me={me} lists onChanged={reload} />
         {uploads.length ? (
           <section className="card rows" aria-label={t("Uploads")}>

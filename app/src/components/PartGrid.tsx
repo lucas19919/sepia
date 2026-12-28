@@ -120,9 +120,9 @@ function waitingText(state?: string): string | undefined {
 /** A grid's rows, saved or not, as a table: editable where the reader may change them, read-only otherwise. */
 /** A column's width class: numbers, choices and dates take what they need, and text shares the rest. */
 function widthOf(c: GridColumn): string | undefined {
-  if (c.kind === "money") return "num pg-w-money";
-  if (c.kind === "integer" || c.kind === "decimal") return "num pg-w-num";
-  if (c.kind === "date" || c.kind === "datetime" || enumValues(c).length > 0) return "pg-w-pick";
+  if (c.kind === "money") return "num part-grid-w-money";
+  if (c.kind === "integer" || c.kind === "decimal") return "num part-grid-w-num";
+  if (c.kind === "date" || c.kind === "datetime" || enumValues(c).length > 0) return "part-grid-w-pick";
   return undefined;
 }
 
@@ -199,7 +199,7 @@ function PartTable({ grid, rows, setRows, mode, currency, onSave, onRemove }: {
     const isNew = i >= rows.length;
     if (!editable(row, c)) {
       const read = row.read[c.path];
-      return <span className="pg-read">{isWithheld(read) ? <Value value={read} /> : read !== undefined && read !== null && read !== "" ? shownValue(c, read) : row.cells[c.path] ? shownText(c, row.cells[c.path]) : ""}</span>;
+      return <span className="part-grid-read">{isWithheld(read) ? <Value value={read} /> : read !== undefined && read !== null && read !== "" ? shownValue(c, read) : row.cells[c.path] ? shownText(c, row.cells[c.path]) : ""}</span>;
     }
     const common = {
       "data-row": i,
@@ -232,41 +232,41 @@ function PartTable({ grid, rows, setRows, mode, currency, onSave, onRemove }: {
 
   return (
     <>
-      <table className="pg" ref={table} data-grid={grid.link}>
+      <table className="part-grid" ref={table} data-grid={grid.link}>
         <thead>
           <tr>
-            <th className="pg-gut" aria-hidden="true" />
+            <th className="part-grid-gut" aria-hidden="true" />
             {grid.columns.map((c) => (
               <th key={c.path} className={widthOf(c)} title={c.meaning}>{label(c.path, c.unit)}</th>
             ))}
-            {totals ? <th className="num pg-w-sum">{t("Subtotal")}</th> : null}
-            {ends ? <th className="pg-end" aria-hidden="true" /> : null}
+            {totals ? <th className="num part-grid-w-sum">{t("Subtotal")}</th> : null}
+            {ends ? <th className="part-grid-end" aria-hidden="true" /> : null}
           </tr>
         </thead>
         <tbody>
           {shown.map((row, i) => {
             const isNew = i >= rows.length;
             const total = totals ? rowTotal(row, totals) : undefined;
-            const mark = row.saving ? <span className="muted">…</span> : row.error ? "!" : mode === "record" && !isNew && dirty(row) ? <span className="pg-dot" title={t("Not saved")} /> : isNew ? "" : i + 1;
+            const mark = row.saving ? <span className="quiet">…</span> : row.error ? "!" : mode === "record" && !isNew && dirty(row) ? <span className="part-grid-dot" title={t("Not saved")} /> : isNew ? "" : i + 1;
             return [
-              <tr key={row.key} data-index={i} data-row-of={row.object ?? ""} className={[isNew ? "pg-new" : "", row.error ? "pg-err" : ""].join(" ").trim() || undefined}>
-                <td className="pg-gut">{mark}</td>
+              <tr key={row.key} data-index={i} data-row-of={row.object ?? ""} className={[isNew ? "part-grid-new" : "", row.error ? "part-grid-err" : ""].join(" ").trim() || undefined}>
+                <td className="part-grid-gut">{mark}</td>
                 {grid.columns.map((c) => (
                   <td key={c.path} className={["integer", "decimal", "money"].includes(c.kind ?? "") ? "num" : undefined}>{cell(row, i, c)}</td>
                 ))}
-                {totals ? <td className="num"><span className="pg-read">{total === undefined || (isNew && !Object.values(row.cells).some(Boolean)) ? "" : amount(total)}</span></td> : null}
+                {totals ? <td className="num"><span className="part-grid-read">{total === undefined || (isNew && !Object.values(row.cells).some(Boolean)) ? "" : amount(total)}</span></td> : null}
                 {ends ? (
-                  <td className="pg-end">
+                  <td className="part-grid-end">
                     {!isNew && canRemove && (mode === "record" || !row.object) ? (
-                      <Button variant="ghost" className="pg-x" icon={<IconX size={16} aria-hidden="true" />} label={t("Remove row")} onClick={() => onRemove?.(row)} data-remove={row.object ?? row.key} />
+                      <Button variant="ghost" className="part-grid-x" icon={<IconX size={16} aria-hidden="true" />} label={t("Remove row")} onClick={() => onRemove?.(row)} data-remove={row.object ?? row.key} />
                     ) : null}
                   </td>
                 ) : null}
               </tr>,
               row.error ? (
-                <tr key={`${row.key}-error`} className="pg-err-row">
+                <tr key={`${row.key}-error`} className="part-grid-err-row">
                   <td colSpan={grid.columns.length + (totals ? 1 : 0) + (ends ? 2 : 1)}>
-                    <div className="pg-err-line" role="alert">{row.error}</div>
+                    <div className="part-grid-err-line" role="alert">{row.error}</div>
                   </td>
                 </tr>
               ) : null,
@@ -275,13 +275,13 @@ function PartTable({ grid, rows, setRows, mode, currency, onSave, onRemove }: {
         </tbody>
       </table>
       {grid.total ? (
-        <dl className="pg-totals" data-total>
-          <dt className="pg-sum">{t("Total")}</dt>
-          <dd className="pg-sum">{"withheld" in grid.total ? <span className="withheld">{t("Withheld")}</span> : amount(sum)}</dd>
+        <dl className="part-grid-totals" data-total>
+          <dt className="part-grid-sum">{t("Total")}</dt>
+          <dd className="part-grid-sum">{"withheld" in grid.total ? <span className="withheld">{t("Withheld")}</span> : amount(sum)}</dd>
           {pending ? <><dt /><dd className="meta">{t("Includes rows not saved yet")}</dd></> : null}
         </dl>
       ) : null}
-      {grid.more ? <p className="quiet t-s">{t("Showing the first 500 rows.")}</p> : null}
+      {grid.more ? <p className="meta">{t("Showing the first 500 rows.")}</p> : null}
     </>
   );
 }
@@ -299,7 +299,7 @@ function shownText(c: GridColumn, v: string) {
 
 /** The currency typed beside a grid whose money it doesn't know yet. */
 function CurrencyInput({ value, onChange }: { value: string; onChange: (v: string) => void }) {
-  return <TextInput className="money-currency pg-currency" value={value} onChange={(e) => onChange(e.target.value.toUpperCase().slice(0, 3))} placeholder="EUR" maxLength={3} aria-label={t("Currency")} />;
+  return <TextInput className="money-currency part-grid-currency" value={value} onChange={(e) => onChange(e.target.value.toUpperCase().slice(0, 3))} placeholder="EUR" maxLength={3} aria-label={t("Currency")} />;
 }
 
 /** One grid on a record: each row saved as it's left, through the pack's own actions. */
@@ -375,16 +375,16 @@ function RecordGrid({ object, grid, onChanged }: { object: string; grid: Grid; o
   const editable = !grid.frozen && Boolean(grid.add || grid.edit);
   const moneyIn = grid.columns.some((c) => c.kind === "money" && (c.add || c.edit));
   return (
-    <section className="card pg-card" aria-label={grid.label ?? label(grid.link)} data-part-grid={grid.link} data-frozen={grid.frozen ? "" : undefined}>
-      <div className="pg-head">
+    <section className="card part-grid-card" aria-label={grid.label ?? label(grid.link)} data-part-grid={grid.link} data-frozen={grid.frozen ? "" : undefined}>
+      <div className="part-grid-head">
         <h2 className="h3">{grid.label ?? label(grid.link)}</h2>
-        {said ? <span className="quiet t-s" role="status">{said}</span> : null}
+        {said ? <span className="meta" role="status">{said}</span> : null}
         <span className="grow" />
         {editable ? <span className="meta">{t("Tab next · Enter save row · Esc undo row")}</span> : null}
         {editable && moneyIn && !currencyOf(grid) ? <CurrencyInput value={currency} onChange={setCurrency} /> : null}
       </div>
       {grid.frozen ? (
-        <div className="pg-lock" data-locked>
+        <div className="part-grid-lock" data-locked>
           <IconLock size={16} aria-hidden="true" />
           {grid.frozen.number
             ? t("Finalized as {number} on {date}. Its {rows} are frozen.", { number: grid.frozen.number, date: formatDate(grid.frozen.at), rows: lower(grid.label ?? label(grid.link)) })
@@ -480,8 +480,8 @@ export function DraftGrids({ drafts, setDrafts }: { drafts: Drafts; setDrafts: (
         const rows = drafts.rows[grid.link] ?? [];
         const setRows = (change: (rows: GridRow[]) => GridRow[]) => setDrafts((d) => ({ ...d, rows: { ...d.rows, [grid.link]: change(d.rows[grid.link] ?? []) } }));
         return (
-          <div className="pg-draft" key={grid.link} data-part-grid={grid.link}>
-            <div className="pg-head">
+          <div className="part-grid-draft" key={grid.link} data-part-grid={grid.link}>
+            <div className="part-grid-head">
               <h3 className="h3">{grid.label ?? label(grid.link)}</h3>
               <span className="grow" />
               <span className="meta">{t("Tab next · Enter new row")}</span>

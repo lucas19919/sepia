@@ -5,6 +5,7 @@ const settings: Record<string, string> = {
   Channels: "Kanäle",
   Access: "Zugriff",
   Routing: "Zuweisung",
+  Help: "Hilfe",
   "Signed in as {name}": "Angemeldet als {name}",
 
   // Access: people and their accounts.
@@ -151,9 +152,6 @@ const settings: Record<string, string> = {
   "{label}: level": "{label}: Stufe",
   "Copied.": "Kopiert.",
   Copy: "Kopieren",
-  "About setting up {name} in Settings: {question}": "Zur Einrichtung von {name} in den Einstellungen: {question}",
-  "Ask about {name}": "Frage zu {name}",
-  "Ask the copilot": "Copilot fragen",
   "{model} is added": "{model} ist hinzugefügt",
   "Sign in with {name} is on": "Anmeldung mit {name} ist an",
   "{name} is on": "{name} ist an",
@@ -475,7 +473,6 @@ const settings: Record<string, string> = {
   "SCIM": "SCIM",
   "People come from your provider": "Personen kommen von Ihrem Anbieter",
   "NDJSON, each entry with its hash": "NDJSON, jeder Eintrag mit Hash",
-  "Export the audit log": "Prüfprotokoll exportieren",
   "Groups": "Gruppen",
   "{n} days to pay": "{n} Tage Zahlungsziel",
   "{input} in, {output} out per million tokens": "{input} Eingabe, {output} Ausgabe je Million Tokens",

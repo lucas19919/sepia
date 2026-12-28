@@ -24,11 +24,11 @@ import { SPACES, spaceOf, type SpaceId } from "../spaces";
 import { appHref, appIcon, useApps } from "../apps";
 import { t } from "../i18n";
 import { personInitials, rememberNames } from "../people";
-import { openPalette, toggleCopilot, usePanel } from "../copilot";
+import { toggleCopilot, usePanel } from "../copilot";
 import { usePhone } from "../phone";
 import { CopilotPanel } from "./Copilot";
 import { PhoneTabs, PhoneTop } from "./PhoneFrame";
-import { TopSearch } from "./Search";
+import { TopSearch, openSearch } from "./Search";
 import { SideSheet } from "./Sheet";
 import { TabStrip } from "./TabStrip";
 import { WorkingSign } from "./Working";
@@ -38,7 +38,7 @@ import { startTabs, stopTabs, tabBack, tabForward, useTabs } from "../tabs";
 export const BODY = "M32 3 49 20l-9 5v10H24V25l-9-5ZM35 27.5a3 3 0 1 0-6 0a3 3 0 1 0 6 0Z";
 export const ARMS = "M26 33 13 52M29.5 33 22 59M32 33v27M34.5 33 42 59M38 33l13 19";
 
-export function Mark({ colour = "var(--on-brand)", width = 20 }: { colour?: string; width?: number }) {
+export function Mark({ colour = "var(--brand-ink)", width = 20 }: { colour?: string; width?: number }) {
   return (
     <svg viewBox="10 0 44 64" width={width} height={(width * 64) / 44} aria-hidden="true">
       <path fill={colour} fillRule="evenodd" d={BODY} />
@@ -92,7 +92,7 @@ function useShortcuts() {
       const key = event.key.toLowerCase();
       if (key === "k") {
         event.preventDefault();
-        openPalette();
+        openSearch();
       } else if (key === "j") {
         event.preventDefault();
         toggleCopilot();
@@ -184,6 +184,11 @@ export function Shell({ path, me, onSignedOut, onSignOut, children }: { path: st
   const shown = new Set(me.spaces ?? SPACES.map((s) => s.id));
   const panel = usePanel();
   const phone = usePhone();
+  // What floats over the page is outside the app's own box, so the document says it's a phone's too.
+  useLayoutEffect(() => {
+    document.documentElement.toggleAttribute("data-phone", phone);
+    return () => document.documentElement.removeAttribute("data-phone");
+  }, [phone]);
   const isMac = typeof navigator !== "undefined" && /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent);
   const [order, setOrder] = useState<string[]>(() => loadRailOrder(me.id));
   const [dragging, setDragging] = useState<string | null>(null);
@@ -231,7 +236,7 @@ export function Shell({ path, me, onSignedOut, onSignOut, children }: { path: st
       {phone ? (
         <PhoneTop
           title={here === "home" ? (me.workspace ?? "Sepia") : here ? t(SPACES.find((s) => s.id === here)!.label) : atSettings ? t("Settings") : (rail.find((i) => i.on)?.label ?? (path === "/guide" ? t("Guide") : "Sepia"))}
-          home={here === "home"}
+          me={me}
           mark={<Mark width={16} />}
           working={<WorkingSign person={me.id} />}
           search={<TopSearch keys={isMac ? "Meta+K" : "Control+K"} />}
@@ -258,7 +263,7 @@ export function Shell({ path, me, onSignedOut, onSignOut, children }: { path: st
                 onClick={toggleCopilot}
               >
                 <IconSparkles className="icon" aria-hidden="true" />
-                <span className="frame-ask-label">{t("Ask")}</span>
+                <span>{t("Ask")}</span>
               </button>
               <Menu
                 side="bottom"
@@ -282,7 +287,7 @@ export function Shell({ path, me, onSignedOut, onSignOut, children }: { path: st
             {/* The rail's first row opens it to show the spaces' names, level with the fold of a space's column. */}
             <button
               type="button"
-              className="rail-item rail-toggle"
+              className="rail-item"
               data-tip={open ? undefined : t("Show labels")}
               aria-label={open ? t("Hide labels") : t("Show labels")}
               aria-pressed={open}
@@ -363,7 +368,7 @@ export function Shell({ path, me, onSignedOut, onSignOut, children }: { path: st
         <main className="scroll">
           <div
             key={path.startsWith("/build") ? "build" : path.startsWith("/settings") ? "settings" : openApp ? `app:${openApp}` : path}
-            className="route-view page-enter"
+            className="route-view"
           >
             {children}
           </div>

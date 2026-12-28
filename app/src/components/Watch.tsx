@@ -111,7 +111,7 @@ export function WatchDialog({ me, watched, onClose }: { me: Me; watched: Watched
       <Dialog open onOpenChange={(o) => (o ? null : onClose())} title={t("Watch drafted")} description={t("Goes to Build for review.")}>
         <div className="ui-form">
           <p className="small" data-said>{drafted}</p>
-          <div className="ui-actions push-end">
+          <div className="btn-row push-end">
             <Button variant="primary" onClick={onClose}>{t("Done")}</Button>
           </div>
         </div>
@@ -167,7 +167,7 @@ export function WatchDialog({ me, watched, onClose }: { me: Me; watched: Watched
         {watched.kind === "number" && watched.datedBy && watched.days ? (
           <Checkbox checked={recent} onChange={setRecent} label={t("Only the last {n} days", { n: watched.days })} hint={t("By {name}", { name: label(watched.datedBy).toLowerCase() })} />
         ) : null}
-        <div className="ui-actions push-end">
+        <div className="btn-row push-end">
           <Button onClick={onClose}>{t("Cancel")}</Button>
           <Button type="submit" variant="primary" disabled={!ready}>{t("Watch")}</Button>
         </div>

@@ -95,13 +95,13 @@ export function ModelGraph({ me, counts, height = 460, focus, actions }: {
             <div className="flex-row mb-2">
               <span className="type-dot" style={{ background: colourOf(chosen.name) }} />
               <span className="strong">{typePlural(chosen.name)}</span>
-              {counts?.[chosen.name] !== undefined ? <span className="quiet t-s">{formatNumber(counts[chosen.name])}</span> : null}
+              {counts?.[chosen.name] !== undefined ? <span className="meta">{formatNumber(counts[chosen.name])}</span> : null}
             </div>
             <p className="soft small mb-3">{chosen.meaning}</p>
             {linksOf(chosen, all).length ? (
               <>
-                <div className="quiet t-s mb-1">{t("Links")}</div>
-                <ul className="graph-links mb-3">
+                <div className="meta mb-1">{t("Links")}</div>
+                <ul className="stack-1 mb-3">
                   {linksOf(chosen, all).map((l) => (
                     <li key={l.name} title={l.meaning}>
                       <button type="button" className="link-button" onClick={() => setSelected(l.to)}>{label(l.name)}</button>
@@ -113,8 +113,8 @@ export function ModelGraph({ me, counts, height = 460, focus, actions }: {
             ) : null}
             {(chosen.rules ?? []).length ? (
               <>
-                <div className="quiet t-s mb-1">{t("Rules")}</div>
-                <ul className="graph-links mb-3">
+                <div className="meta mb-1">{t("Rules")}</div>
+                <ul className="stack-1 mb-3">
                   {(chosen.rules ?? []).map((r) => <li key={r.name} title={r.meaning}>{label(r.name)}</li>)}
                 </ul>
               </>

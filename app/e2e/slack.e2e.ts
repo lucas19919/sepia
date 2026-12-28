@@ -36,15 +36,14 @@ test("a manager sets Slack up from its sheet, one step at a time, and the tokens
   const s = sheet(page);
   await expect(s.getByRole("heading", { name: "Set up Slack" })).toBeVisible();
   // Only the first step is open; the next shows its title; nothing to choose yet, and the foot waits.
-  await expect(s.locator('.stp[data-state="now"]')).toHaveAttribute("data-step", "open");
-  await expect(s.locator('.stp[data-state="later"]')).toContainText("Paste from Slack");
+  await expect(s.locator('.setup-step[data-state="now"]')).toHaveAttribute("data-step", "open");
+  await expect(s.locator('.setup-step[data-state="later"]')).toContainText("Paste from Slack");
   await expect(s.locator(".setup-after")).toHaveCount(0);
   await expect(s.getByRole("button", { name: "Turn on Slack" })).toBeDisabled();
-  // Ask opens Slack's own questions, and a box to ask the copilot.
-  await s.getByRole("button", { name: "Ask", exact: true }).click();
+  // Help opens Slack's own questions.
+  await s.getByRole("button", { name: "Help", exact: true }).click();
   await expect(s.locator(".setup-ask")).toContainText("Where's the bot token?");
-  await expect(s.getByRole("textbox", { name: "Ask about Slack" })).toBeVisible();
-  await s.getByRole("button", { name: "Ask", exact: true }).click();
+  await s.getByRole("button", { name: "Help", exact: true }).click();
   if (shots) await page.screenshot({ path: `${shots}/setup-slack-first-manager-${info.project.name}.png` });
 
   // Creating the app is a link, with Sepia's manifest for Socket Mode in it; once followed, the step is a line.
@@ -53,7 +52,7 @@ test("a manager sets Slack up from its sheet, one step at a time, and the tokens
   const popup = page.waitForEvent("popup");
   await create.click();
   await (await popup).close();
-  await expect(s.locator('.stp[data-step="open"]')).toContainText("Created in Slack");
+  await expect(s.locator('.setup-step[data-step="open"]')).toContainText("Created in Slack");
 
   // The tokens are typed hidden, sent to Sepia to check, and what Sepia found shows as the step's result.
   const bot = s.getByLabel("Bot token");
@@ -61,7 +60,7 @@ test("a manager sets Slack up from its sheet, one step at a time, and the tokens
   await bot.fill(PASTED.bot_token);
   await s.getByLabel("App token").fill(PASTED.app_token);
   await s.getByRole("button", { name: "Check" }).click();
-  await expect(s.locator('.stp[data-step="paste"]')).toContainText("Acme Finance, as @sepia");
+  await expect(s.locator('.setup-step[data-step="paste"]')).toContainText("Acme Finance, as @sepia");
   await expect(s).not.toContainText(PASTED.bot_token);
   expect(sent[0]).toMatchObject({ setup: "slack", do: "check", fields: PASTED });
 

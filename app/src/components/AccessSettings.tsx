@@ -1,16 +1,14 @@
-// Settings' Access: people, roles and teams. A row says who or what it is, and its sheet holds everything about it, so
-// the lists stay names. What a person may read comes from their clearance alone; a role only decides the spaces on
-// their rail.
+// Settings' Access: people, roles and teams. A row says who or what it is and unfolds everything about it, so the lists
+// stay names. What a person may read comes from their clearance alone; a role only decides the spaces on their rail.
 
 import { useState, type FormEvent, type ReactNode } from "react";
-import { IconShieldLock, IconUser, IconUsers } from "@tabler/icons-react";
 import type { Me } from "../api";
 import { levelName, plural } from "../format";
 import { t } from "../i18n";
 import { Link, navigate, useSearch } from "../router";
 import { SPACES } from "../spaces";
 import { Button, Checkbox, Field, Select, TextInput } from "../ui";
-import { OpenRow, SideSheet } from "./SideSheet";
+import { OpenRow } from "./SideSheet";
 import { toggled } from "../values";
 
 export type Account = { id: string; name?: string | null; kind: string; level: string; compartments: string[]; disabled: boolean; has_password: boolean; works_for?: string | null; teams: string[]; role?: string | null };
@@ -22,10 +20,9 @@ export type Attempt = (body: Record<string, unknown>, said?: string) => Promise<
 
 export const accessHref = (sheet?: string) => `/settings?tab=access${sheet ? `&sheet=${encodeURIComponent(sheet)}` : ""}`;
 const close = () => navigate(accessHref());
-const mark = (icon: ReactNode) => <span className="glyph brand">{icon}</span>;
 
-/** A sheet's form: what it changes, why it failed, and its one button. */
-function SheetForm({ title, icon, submit, ready, onSubmit, children, after }: { title: string; icon: ReactNode; submit: string; ready: boolean; onSubmit: () => Promise<string | undefined>; children: ReactNode; after?: ReactNode }) {
+/** A row's form: what it changes, why it failed, and its one button. */
+function RowForm({ submit, ready, onSubmit, children, after }: { submit: string; ready: boolean; onSubmit: () => Promise<string | undefined>; children: ReactNode; after?: ReactNode }) {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string>();
   const send = async (event: FormEvent) => {
@@ -37,17 +34,14 @@ function SheetForm({ title, icon, submit, ready, onSubmit, children, after }: { 
     if (!why) close();
   };
   return (
-    <SideSheet mark={mark(icon)} label={title} onClose={close}>
-      <h2 className="h2 connect-title">{title}</h2>
-      <form className="sheet-form" onSubmit={send}>
-        {children}
-        {problem ? <p className="problem" role="alert">{problem}</p> : null}
-        <div className="connect-foot">
-          <Button type="submit" className="wide" variant="primary" disabled={!ready || busy}>{submit}</Button>
-          {after}
-        </div>
-      </form>
-    </SideSheet>
+    <form className="sheet-form" onSubmit={send}>
+      {children}
+      {problem ? <p className="problem" role="alert">{problem}</p> : null}
+      <div className="connect-foot">
+        <Button type="submit" className="wide" variant="primary" disabled={!ready || busy}>{submit}</Button>
+        {after}
+      </div>
+    </form>
   );
 }
 
@@ -66,7 +60,7 @@ function Picks({ label, all, picked, disabled, onPick }: { label: string; all: {
   );
 }
 
-function PersonSheet({ account, all, me, attempt }: { account?: Account; all: AccessRead; me: Me; attempt: Attempt }) {
+function PersonForm({ account, all, me, attempt }: { account?: Account; all: AccessRead; me: Me; attempt: Attempt }) {
   const savedExternal = account ? (all.external_ids?.[account.id] ?? "") : "";
   const [id, setId] = useState("");
   const [name, setName] = useState(account?.name ?? "");
@@ -99,9 +93,7 @@ function PersonSheet({ account, all, me, attempt }: { account?: Account; all: Ac
     setProblem(await attempt({ do: "change_account", id: account.id, disabled: !account.disabled }, account.disabled ? t("Enabled {name}.", { name: account.id }) : t("Disabled {name}.", { name: account.id })));
   };
   return (
-    <SheetForm
-      title={account ? (account.name ?? account.id) : t("Add person")}
-      icon={<IconUser size={16} aria-hidden="true" />}
+    <RowForm
       submit={account ? t("Save") : t("Add person")}
       ready={account ? Object.keys(changes).length > 0 : Boolean(id.trim())}
       onSubmit={save}
@@ -141,11 +133,11 @@ function PersonSheet({ account, all, me, attempt }: { account?: Account; all: Ac
         </Field>
       ) : null}
       {problem ? <p className="problem" role="alert">{problem}</p> : null}
-    </SheetForm>
+    </RowForm>
   );
 }
 
-function RoleSheet({ role, attempt }: { role?: Role; attempt: Attempt }) {
+function RoleForm({ role, attempt }: { role?: Role; attempt: Attempt }) {
   const [id, setId] = useState("");
   const [name, setName] = useState(role?.name ?? "");
   const [spaces, setSpaces] = useState(role ? role.spaces.filter((s) => SPACES.some((known) => known.id === s)) : ["home", "decisions", "explore"]);
@@ -154,9 +146,7 @@ function RoleSheet({ role, attempt }: { role?: Role; attempt: Attempt }) {
       ? attempt({ do: "change_role", id: role.id, spaces }, t("Updated {name}.", { name: role.name }))
       : attempt({ do: "add_role", id: id.trim(), name: name.trim(), spaces }, t("Added {name}.", { name: name.trim() || id.trim() }));
   return (
-    <SheetForm
-      title={role?.name ?? t("Add role")}
-      icon={<IconShieldLock size={16} aria-hidden="true" />}
+    <RowForm
       submit={role ? t("Save") : t("Add role")}
       ready={role ? spaces.slice().sort().join() !== role.spaces.slice().sort().join() : Boolean(id.trim())}
       onSubmit={save}
@@ -169,11 +159,11 @@ function RoleSheet({ role, attempt }: { role?: Role; attempt: Attempt }) {
         </>
       ) : null}
       <Picks label={t("Visible spaces")} all={SPACES.map((s) => ({ id: s.id, name: t(s.label), fixed: s.id === "home" }))} picked={spaces} onPick={(s) => setSpaces((x) => toggled(x, s))} />
-    </SheetForm>
+    </RowForm>
   );
 }
 
-function TeamSheet({ team, all, attempt }: { team?: Team; all: AccessRead; attempt: Attempt }) {
+function TeamForm({ team, all, attempt }: { team?: Team; all: AccessRead; attempt: Attempt }) {
   const [id, setId] = useState("");
   const [name, setName] = useState("");
   const [members, setMembers] = useState(team?.members ?? []);
@@ -196,9 +186,7 @@ function TeamSheet({ team, all, attempt }: { team?: Team; all: AccessRead; attem
     return undefined;
   };
   return (
-    <SheetForm
-      title={team?.name ?? t("Add team")}
-      icon={<IconUsers size={16} aria-hidden="true" />}
+    <RowForm
       submit={team ? t("Save") : t("Add team")}
       ready={team ? members.slice().sort().join() !== was.slice().sort().join() : Boolean(id.trim())}
       onSubmit={save}
@@ -211,19 +199,32 @@ function TeamSheet({ team, all, attempt }: { team?: Team; all: AccessRead; attem
         </>
       ) : null}
       <Picks label={t("Members")} all={people.map((p) => ({ id: p.id, name: p.name ?? p.id }))} picked={members} onPick={(p) => setMembers((x) => toggled(x, p))} />
-    </SheetForm>
+    </RowForm>
   );
 }
 
+type Kind = "person" | "role" | "team";
+
+/** What a row needs to unfold: whether it's the open one, and the address that opens or closes it. */
+function useUnfolded(kind: Kind) {
+  const at = useSearch().get("sheet");
+  return {
+    adding: at === kind,
+    row: (id: string) => ({ open: at === `${kind}:${id}`, onOpen: () => navigate(accessHref(at === `${kind}:${id}` ? undefined : `${kind}:${id}`)) }),
+  };
+}
+
 /** People, and the other accounts that aren't agents behind a toggle. Agents are looked after in Build. */
-function PeopleList({ all }: { all: AccessRead }) {
+function PeopleList({ all, me, attempt }: { all: AccessRead; me: Me; attempt: Attempt }) {
   const [showOthers, setShowOthers] = useState(false);
+  const { adding, row } = useUnfolded("person");
   const people = all.accounts.filter((a) => a.kind === "person");
   const agentCount = all.accounts.filter((a) => a.kind === "agent").length;
   const others = all.accounts.filter((a) => a.kind !== "person" && a.kind !== "agent");
   return (
     <>
       <div className="card rows" aria-label={t("People and accounts")}>
+        {adding ? <OpenRow title={t("Add person")} open onOpen={close}><PersonForm all={all} me={me} attempt={attempt} /></OpenRow> : null}
         {[...people, ...(showOthers ? others : [])].map((a) => (
           <OpenRow
             key={a.id}
@@ -232,12 +233,14 @@ function PeopleList({ all }: { all: AccessRead }) {
             title={a.name ?? a.id}
             sub={[levelName(a.level), (all.roles ?? []).find((r) => r.id === a.role)?.name, ...a.teams, a.kind !== "person" ? a.kind : null].filter(Boolean).join(" · ")}
             end={a.disabled ? <span className="tag">{t("Disabled")}</span> : undefined}
-            onOpen={() => navigate(accessHref(`person:${a.id}`))}
-          />
+            {...row(a.id)}
+          >
+            <PersonForm account={a} all={all} me={me} attempt={attempt} />
+          </OpenRow>
         ))}
       </div>
       {agentCount || others.length ? (
-        <div className="settings-accounts-more quiet t-s">
+        <div className="settings-accounts-more meta">
           {agentCount ? <Link href="/build/agents">{plural(agentCount, t("agent"), t("agents"))}</Link> : null}
           {others.length ? (
             <Button variant="ghost" size="s" onClick={() => setShowOthers(!showOthers)}>
@@ -250,47 +253,40 @@ function PeopleList({ all }: { all: AccessRead }) {
   );
 }
 
-const empty = (said: string) => <div className="card rows"><div className="row soft small">{said}</div></div>;
+const Empty = ({ said }: { said: string }) => <div className="row soft small">{said}</div>;
 
-export function AccessLists({ view, all }: { view: "people" | "roles" | "teams"; all: AccessRead }) {
-  if (view === "people") return <PeopleList all={all} />;
+function RoleList({ all, attempt }: { all: AccessRead; attempt: Attempt }) {
+  const { adding, row } = useUnfolded("role");
   const roles = all.roles ?? [];
-  if (view === "roles") {
-    if (!roles.length) return empty(t("No roles yet."));
-    return (
-      <div className="card rows" aria-label={t("Roles")}>
-        {roles.map((r) => (
-          <OpenRow key={r.id} data-role-row={r.id} title={r.name} sub={SPACES.filter((s) => r.spaces.includes(s.id)).map((s) => t(s.label)).join(" · ")} end={<span className="meta">{plural(r.people.length, t("person"), t("people"))}</span>} onOpen={() => navigate(accessHref(`role:${r.id}`))} />
-        ))}
-      </div>
-    );
-  }
-  if (!all.teams.length) return empty(t("No teams yet."));
   return (
-    <div className="card rows" aria-label={t("Teams")}>
-      {all.teams.map((team) => (
-        <OpenRow key={team.id} data-team-row={team.id} title={team.name} sub={team.members.join(", ")} end={<span className="meta">{plural(team.members.length, t("person"), t("people"))}</span>} onOpen={() => navigate(accessHref(`team:${team.id}`))} />
+    <div className="card rows" aria-label={t("Roles")}>
+      {adding ? <OpenRow title={t("Add role")} open onOpen={close}><RoleForm attempt={attempt} /></OpenRow> : null}
+      {roles.length || adding ? null : <Empty said={t("No roles yet.")} />}
+      {roles.map((r) => (
+        <OpenRow key={r.id} data-role-row={r.id} title={r.name} sub={SPACES.filter((s) => r.spaces.includes(s.id)).map((s) => t(s.label)).join(" · ")} end={<span className="meta">{plural(r.people.length, t("person"), t("people"))}</span>} {...row(r.id)}>
+          <RoleForm role={r} attempt={attempt} />
+        </OpenRow>
       ))}
     </div>
   );
 }
 
-/** The sheet the address names: a person, a role or a team, or a new one. */
-export function AccessSheet({ all, me, attempt }: { all: AccessRead; me: Me; attempt: Attempt }) {
-  const at = useSearch().get("sheet") ?? "";
-  const [kind, ...rest] = at.split(":");
-  const id = rest.join(":");
-  if (kind === "person") {
-    const account = all.accounts.find((a) => a.id === id);
-    return account || !id ? <PersonSheet key={at} account={account} all={all} me={me} attempt={attempt} /> : null;
-  }
-  if (kind === "role") {
-    const role = all.roles?.find((r) => r.id === id);
-    return role || !id ? <RoleSheet key={at} role={role} attempt={attempt} /> : null;
-  }
-  if (kind === "team") {
-    const team = all.teams.find((x) => x.id === id);
-    return team || !id ? <TeamSheet key={at} team={team} all={all} attempt={attempt} /> : null;
-  }
-  return null;
+function TeamList({ all, attempt }: { all: AccessRead; attempt: Attempt }) {
+  const { adding, row } = useUnfolded("team");
+  return (
+    <div className="card rows" aria-label={t("Teams")}>
+      {adding ? <OpenRow title={t("Add team")} open onOpen={close}><TeamForm all={all} attempt={attempt} /></OpenRow> : null}
+      {all.teams.length || adding ? null : <Empty said={t("No teams yet.")} />}
+      {all.teams.map((team) => (
+        <OpenRow key={team.id} data-team-row={team.id} title={team.name} sub={team.members.join(", ")} end={<span className="meta">{plural(team.members.length, t("person"), t("people"))}</span>} {...row(team.id)}>
+          <TeamForm team={team} all={all} attempt={attempt} />
+        </OpenRow>
+      ))}
+    </div>
+  );
+}
+
+export function AccessLists({ view, all, me, attempt }: { view: "people" | "roles" | "teams"; all: AccessRead; me: Me; attempt: Attempt }) {
+  if (view === "people") return <PeopleList all={all} me={me} attempt={attempt} />;
+  return view === "roles" ? <RoleList all={all} attempt={attempt} /> : <TeamList all={all} attempt={attempt} />;
 }

@@ -64,7 +64,7 @@ test("CRM installs from Build -> Apps, opens on rail with clearance, and rolls b
 
     // Create a lead and quick-edit its stage.
     await page.goto("/apps/crm/leads");
-    await page.locator('.ui-page-head [data-action="new"]').click();
+    await page.locator('.page-head [data-action="new"]').click();
     const dialog = page.getByRole("dialog");
     await dialog.getByLabel("Name", { exact: true }).fill("Praxis E2E");
     await dialog.getByLabel("Reason", { exact: true }).fill("Requested quote.");
@@ -73,7 +73,7 @@ test("CRM installs from Build -> Apps, opens on rail with clearance, and rolls b
     const row = page.locator("table.data tr", { has: page.locator('a[data-record^="Lead/"]', { hasText: "Praxis E2E" }) });
     await expect(row).toBeVisible();
     await row.locator('[data-qe="stage"]').click();
-    await page.locator('.qe-choices [data-set="contacted"]').click();
+    await page.locator('.quick-edit-choices [data-set="contacted"]').click();
     await expect(row.locator('[data-qe="stage"]')).toHaveText(/Contacted/);
 
     // The board: each column's head counts and sums, a card shows its owner and days, and a move that needs
@@ -109,10 +109,10 @@ test("CRM installs from Build -> Apps, opens on rail with clearance, and rolls b
 
     // The calendar keeps Month and Week, and the deal closing today is on its day.
     await page.goto("/apps/crm/closing");
-    await expect(page.locator('[data-view="calendar"] .cal-bar .ui-segment')).toHaveText(["Month", "Week"]);
-    await expect(page.locator(`.cal-day[data-day="${today}"] .cal-ev`, { hasText: "Data platform E2E" })).toBeVisible();
-    await page.locator('[data-view="calendar"] .cal-bar .ui-segment', { hasText: "Week" }).click();
-    await expect(page.locator(`.cal-col[data-day="${today}"] .cal-ev`, { hasText: "Data platform E2E" }).locator(".cal-ev-sub")).toContainText("88");
+    await expect(page.locator('[data-view="calendar"] .calendar-bar .ui-segment')).toHaveText(["Month", "Week"]);
+    await expect(page.locator(`.calendar-day[data-day="${today}"] .calendar-event`, { hasText: "Data platform E2E" })).toBeVisible();
+    await page.locator('[data-view="calendar"] .calendar-bar .ui-segment', { hasText: "Week" }).click();
+    await expect(page.locator(`.calendar-col[data-day="${today}"] .calendar-event`, { hasText: "Data platform E2E" }).locator(".calendar-event-sub")).toContainText("88");
 
     // Clerk sees CRM without confidential margin widgets, and the board's counts are what they may read.
     await makeClerk(page.request);

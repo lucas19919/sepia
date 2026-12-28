@@ -48,7 +48,7 @@ function Cited({ f, m, from }: { f: ValueFigure; m: MeasureValue; from: "home" }
   const shown = (
     <>
       {valueText(f.value, m.returns)}
-      {m.unit && f.value !== null && f.value !== undefined ? <span className="small muted"> {m.unit}</span> : null}
+      {m.unit && f.value !== null && f.value !== undefined ? <span className="small quiet"> {m.unit}</span> : null}
     </>
   );
   const href = opens(f, m.type, from);

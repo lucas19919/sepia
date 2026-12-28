@@ -10,7 +10,7 @@ import { formatNumber, label, recordPath, typePlural } from "../format";
 import { t } from "../i18n";
 import { useNames } from "../people";
 import { Link, replace, useSearch } from "../router";
-import { EmptyState } from "../ui";
+import { EmptyState, PageHead } from "../ui";
 import { DecisionView } from "../components/DecisionView";
 import { SidePanel } from "../components/DecisionPanel";
 import { useWaiting } from "../components/DecisionsFrame";
@@ -20,6 +20,7 @@ import { Countdown, type Run } from "../components/Runs";
 import { Value } from "../components/Value";
 import { useOnScreen } from "../copilot";
 import type { Kind } from "../components/ChoiceRow";
+import { Loading } from "../components/Loading";
 
 /** Kinds that are a group of their own wherever they come from, and the section each is in. */
 const OWN_GROUP: Partial<Record<Kind, Section>> = {
@@ -41,7 +42,7 @@ const OWN_GROUP: Partial<Record<Kind, Section>> = {
 function GoingAheadSoon({ runs, onChanged }: { runs: Run[]; onChanged: () => void }) {
   if (runs.length === 0) return null;
   return (
-    <section className="card rows d-soon" aria-label={t("Going ahead soon")} data-going-ahead>
+    <section className="card rows decision-soon" aria-label={t("Going ahead soon")} data-going-ahead>
       <h2>{t("Going ahead soon")}</h2>
       {runs.map((run) => (
         <div className="row" key={run.run}>
@@ -113,11 +114,11 @@ export function Decisions({ me, onSignedOut }: { me: Me; onSignedOut: () => void
   const narrowed = shown.length !== groups.length;
 
   return (
-    <div className="pv">
-      <div className="pv-head">
-        <h1>{t("Waiting")}</h1>
-        {waiting.data && groups.length ? <span className="pv-count">{narrowed ? t("{n} of {all}", { n: formatNumber(shown.length), all: formatNumber(groups.length) }) : formatNumber(groups.length)}</span> : null}
-      </div>
+    <div className="page">
+      <PageHead
+        title={t("Waiting")}
+        count={waiting.data && groups.length ? narrowed ? t("{n} of {all}", { n: formatNumber(shown.length), all: formatNumber(groups.length) }) : formatNumber(groups.length) : undefined}
+      />
       <ListBar
         text={text}
         onText={setText}
@@ -133,9 +134,9 @@ export function Decisions({ me, onSignedOut }: { me: Me; onSignedOut: () => void
       {waiting.problem ? <p className="problem">{waiting.problem}</p> : null}
       <GoingAheadSoon runs={waiting.data?.going_ahead_soon ?? []} onChanged={waiting.reload} />
       {!waiting.data ? (
-        waiting.problem ? null : <div className="card"><div className="skeleton tall" aria-label={t("Loading")} /></div>
+        waiting.problem ? null : <Loading as="rows" card />
       ) : (
-        <section className="card ex-types" aria-label={t("Waiting for you")}>
+        <section className="card explore-types" aria-label={t("Waiting for you")}>
           {shown.map((g) => <GroupRow key={g.key} me={me} group={g} />)}
           {shown.length === 0 ? <EmptyState icon={<IconChecks size={28} />}>{groups.length ? t("Nothing matches.") : t("Nothing is waiting for you.")}</EmptyState> : null}
         </section>

@@ -67,15 +67,15 @@ export function GroupRow({ me, group }: { me: Me; group: Group }) {
   // A task or a data problem is named by itself when it's the only one.
   const named = group.one && !group.action && !group.rule && !group.type && group.one.object && typeof group.one.title === "string" && group.kind === "handle" ? group.one.title : undefined;
   return (
-    <Link className="ex-type d-row" href={group.one ? choicePath(group.key, group.one.key) : groupPath(group.key)} data-group={group.key}>
+    <Link className="explore-type decision-row" href={group.one ? choicePath(group.key, group.one.key) : groupPath(group.key)} data-group={group.key}>
       <Mark me={me} group={group} />
-      <span className="ex-type-name">
+      <span className="explore-type-name">
         <b data-said={named ? true : undefined}>{named ?? groupTitle(group)}</b>
         <span><On group={group} /></span>
       </span>
       <Tag group={group} />
-      <span className="num d-worth" title={all.join("\n") || undefined}>{most ? formatShort(most[1], most[0]) : null}{all.length > 1 ? " +" : null}</span>
-      <IconChevronRight size={16} className="ex-go" aria-hidden="true" />
+      <span className="num decision-worth" title={all.join("\n") || undefined}>{most ? formatShort(most[1], most[0]) : null}{all.length > 1 ? " +" : null}</span>
+      <IconChevronRight size={16} className="explore-go" aria-hidden="true" />
     </Link>
   );
 }

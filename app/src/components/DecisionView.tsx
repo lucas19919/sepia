@@ -1,14 +1,11 @@
 // Something proposed, to approve or decline: what changes, why it was proposed, and what happened before.
 
 import { Fragment, type ReactNode } from "react";
-import { IconDots, IconSparkles } from "@tabler/icons-react";
 import { tool, type Me, type TypeInfo } from "../api";
 import { useLoad, useTry } from "../load";
-import { openCopilot } from "../copilot";
 import { Link, navigate } from "../router";
 import { asOfPath, formatAmount, formatNumber, formatStamp, label, lower, memberOf, plural, recordPath, typeLabel, typeOf } from "../format";
 import { t, fill } from "../i18n";
-import { Button, Menu } from "../ui";
 import { dotOf, eventText } from "../pages/DossierTimeline";
 import type { HistoryEvent } from "../pages/DossierTypes";
 import { SheetLink, Value, Withheld } from "./Value";
@@ -276,7 +273,7 @@ function Why({ d }: { d: DecisionRead }) {
                   <span className="type">
                     {typeLabel(typeOf(r.object))} <Value value={r.title} />
                   </span>
-                  <span className="muted">{r.parts.filter(Boolean).join(", ")}</span>
+                  <span className="quiet">{r.parts.filter(Boolean).join(", ")}</span>
                 </SheetLink>
               ))}
             </div>
@@ -421,16 +418,7 @@ export function DecisionView({ id, me, eyebrow, onDecided, onSignedOut }: { id: 
       note={mustSettle ? t("Outcome unknown. Check the other system, then record it here.") : undefined}
       busy={busy}
       problem={problem}
-      others={
-        <>
-          {me.kind === "person" ? <Button icon={<IconSparkles size={16} aria-hidden="true" />} onClick={() => openCopilot({ about: { kind: "record", object: d.object }, fresh: true })}>{t("Ask")}</Button> : null}
-          <Menu
-            label={t("More")}
-            items={[{ label: t("Open as a page"), onSelect: () => navigate(recordPath(d.object)) }]}
-            trigger={<Button variant="ghost" icon={<IconDots size={16} aria-hidden="true" />} label={t("More")} data-tip={t("More")} data-tip-below />}
-          />
-        </>
-      }
+      more={[{ label: t("Open as a page"), onSelect: () => navigate(recordPath(d.object)) }]}
     >
       {d.answers?.length ? (
         <section className="section" aria-label={t("Answers")}>

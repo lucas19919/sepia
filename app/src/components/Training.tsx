@@ -134,17 +134,17 @@ export function TrainingPanel({ data: s, onChanged, starting: trainOpen, onStart
   return (
     <>
       {problem ? <p className="problem mb-3" role="alert">{problem}</p> : null}
-      <Section title={t("Datasets")} className="setup-section" actions={<Button size="s" icon={<IconDatabaseExport size={14} aria-hidden="true" />} disabled={busy} onClick={() => setFreezeOpen(true)}>{t("Freeze dataset")}</Button>}>
+      <Section title={t("Datasets")} actions={<Button size="s" icon={<IconDatabaseExport size={14} aria-hidden="true" />} disabled={busy} onClick={() => setFreezeOpen(true)}>{t("Freeze dataset")}</Button>}>
           {s.datasets.length === 0 ? (
             <div className="card rows"><div className="row soft small">{t("No frozen datasets yet.")}</div></div>
           ) : (
             <div className="card rows setup-rows">
               {s.datasets.map((d) => (
-                <div key={d.id} className="row setup-row" data-studio-dataset={d.id}>
+                <div key={d.id} className="row" data-studio-dataset={d.id}>
                   <IconDatabaseExport size={16} aria-hidden="true" />
                   <span className="grow row-title">
                     {d.name}{" "}
-                    <span className="quiet t-s">
+                    <span className="meta">
                       · {d.format.toUpperCase()} · {t("{n} examples", { n: d.examples })}
                       {d.redacted_values ? ` · ${t("{n} redacted", { n: d.redacted_values })}` : ""}
                     </span>
@@ -157,14 +157,14 @@ export function TrainingPanel({ data: s, onChanged, starting: trainOpen, onStart
             </div>
           )}
       </Section>
-      <Section title={t("Training servers")} className="setup-section" actions={<Button size="s" icon={<IconPlus size={14} aria-hidden="true" />} disabled={busy} onClick={() => setServerOpen(true)}>{t("Add server")}</Button>}>
+      <Section title={t("Training servers")} actions={<Button size="s" icon={<IconPlus size={14} aria-hidden="true" />} disabled={busy} onClick={() => setServerOpen(true)}>{t("Add server")}</Button>}>
           {s.runners.length > 0 ? (
             <div className="card rows setup-rows">
               {s.runners.map((r) => (
-                <div key={r.name} className="row setup-row" data-studio-server={r.name}>
+                <div key={r.name} className="row" data-studio-server={r.name}>
                   <IconServer size={16} aria-hidden="true" />
                   <span className="grow row-title">
-                    {r.name} <span className="quiet t-s">· {r.url}</span>
+                    {r.name} <span className="meta">· {r.url}</span>
                   </span>
                   <span className="tag">{t("Up to {level}", { level: levelLabel(r.highest_level) })}</span>
                   <span className="meta">{r.runs === "inside" ? t("Inside network") : t("External")}</span>
@@ -189,14 +189,14 @@ export function TrainingPanel({ data: s, onChanged, starting: trainOpen, onStart
           )}
       </Section>
       {s.jobs.length ? (
-        <Section title={t("Jobs")} className="setup-section">
+        <Section title={t("Jobs")}>
             <div className="card rows setup-rows">
               {s.jobs.map((j) => (
-                <div key={j.id} className="row setup-row" data-studio-job={j.id}>
+                <div key={j.id} className="row" data-studio-job={j.id}>
                   <IconCpu size={16} aria-hidden="true" />
                   <span className="grow row-title">
                     {j.base_model}{" "}
-                    <span className="quiet t-s">
+                    <span className="meta">
                       · {j.method.toUpperCase()} · {t("{dataset} on {runner}", { dataset: j.dataset_name, runner: j.runner_name })}
                     </span>
                   </span>
@@ -425,11 +425,11 @@ export function FineTuned({ models, onChanged }: { models: StudioModel[]; onChan
                 const ev = m.eval;
                 const pct = ev ? Math.round(ev.pass_rate * 100) : null;
                 return (
-                  <div key={m.id} className="row setup-row" data-studio-model={m.id}>
+                  <div key={m.id} className="row" data-studio-model={m.id}>
                     <IconSparkles size={16} aria-hidden="true" />
                     <span className="grow row-title">
                       {m.name}{" "}
-                      <span className="quiet t-s">
+                      <span className="meta">
                         · {m.base_model}
                         {m.promoted_job ? ` · ${m.promoted_job}` : ""}
                       </span>

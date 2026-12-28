@@ -14,6 +14,7 @@ import { Button, Field, TextInput, useToast } from "../ui";
 import { k, t } from "../i18n";
 import { Steps } from "./Backups";
 import { TitledSheet } from "../components/SideSheet";
+import { Loading } from "../components/Loading";
 
 const HOME = "/build/systems";
 const close = () => navigate(viewPath("apps", "systems"));
@@ -119,7 +120,7 @@ export function SystemsPage({ me, onSignedOut, sheet }: { me: Me; onSignedOut: (
     <BuildShell at="apps" view="systems" loaded={open || Boolean(read.problem || mail.problem || backups.problem)}>
       {read.problem ? <p className="problem mb-4" role="alert">{read.problem}</p> : null}
       {open ? (
-        <div className="sys-tiles" aria-label={t("Systems")}>
+        <div className="system-tiles" aria-label={t("Systems")}>
           {tile("stalwart", mail.problem ? "attention" : mailState(mailData))}
           {tile("garage", read.problem ? "attention" : storageState(service("garage")))}
           <SystemTile id="backups" icon={<IconHistory size={18} aria-hidden="true" />} name={t("Backups")} gives={t("Nightly, encrypted and checked")} state={backups.problem ? "attention" : backupsState(backupsData)} />
@@ -145,25 +146,25 @@ function SystemTile({ id, icon, name, gives, state }: { id: string; icon: ReactN
   const body = (
     <>
       <span className="glyph">{icon}</span>
-      <span className="x-tile-text">
+      <span className="stack-1 tools-tile-text">
         <span className="bento-name">{name}</span>
-        <span className="small muted">{gives}</span>
+        <span className="small quiet">{gives}</span>
       </span>
-      <span className="sys-foot">
-        {state ? <span className={`${STATE_KIND[state]} sys-state`} data-state={state}>{t(STATE_WORD[state])}</span> : <span className="kind sys-state">{t("Checking…")}</span>}
-        {opens && state ? <span className="sys-action">{action}</span> : null}
+      <span className="system-foot">
+        {state ? <span className={`${STATE_KIND[state]} system-state`} data-state={state}>{t(STATE_WORD[state])}</span> : <span className="kind system-state">{t("Checking…")}</span>}
+        {opens && state ? <span className="system-action">{action}</span> : null}
       </span>
     </>
   );
   if (!opens) {
     return (
-      <div className="bento-tile x-tile sys-tile quiet" data-system={id} data-state={state}>
+      <div className="bento-tile tools-tile system-tile quiet" data-system={id} data-state={state}>
         {body}
       </div>
     );
   }
   return (
-    <button type="button" className="bento-tile x-tile sys-tile" data-system={id} data-state={state} aria-label={`${name}: ${action}`} onClick={() => navigate(`${HOME}/${id}`)}>
+    <button type="button" className="bento-tile tools-tile system-tile" data-system={id} data-state={state} aria-label={`${name}: ${action}`} onClick={() => navigate(`${HOME}/${id}`)}>
       {body}
     </button>
   );
@@ -269,7 +270,7 @@ function BackupsSheet({ data, problem }: { data?: BackupsState; problem?: string
       }
     >
       {problem ? <p className="problem" role="alert">{problem}</p> : null}
-      {!data && !problem ? <p className="soft small">{t("Loading…")}</p> : null}
+      {!data && !problem ? <Loading as="facts" /> : null}
       {data && state ? <div className={`signal${state === "attention" ? "" : " info"}`} data-backups-state={state}>{t(STATE_WORD[state])}</div> : null}
       {data ? (
         <dl className="pairs" data-backups-health>

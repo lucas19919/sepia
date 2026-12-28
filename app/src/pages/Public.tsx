@@ -7,6 +7,7 @@ import { describe, useLoad } from "../load";
 import { formatDate } from "../format";
 import { setLanguage, t } from "../i18n";
 import { Button, Checkbox, Field, TextArea, TextInput } from "../ui";
+import { Loading } from "../components/Loading";
 
 /** What a public address answered that it won't do, with the words to show. */
 class Refusal extends Error {
@@ -130,7 +131,7 @@ export function SignView({ secret }: { secret: string }) {
   }, [read.data, base]);
   if (read.problem) return <Nothing />;
   const p = page;
-  if (!p) return <Shell state="loading"><p className="soft">{t("Loading…")}</p></Shell>;
+  if (!p) return <Shell state="loading"><Loading as="words" /></Shell>;
 
   const act = async (what: () => Promise<void>) => {
     setBusy(true);
@@ -312,7 +313,7 @@ export function RequestView({ address }: { address: string }) {
   const [busy, setBusy] = useState(false);
   if (read.problem) return <Nothing />;
   const f = read.data;
-  if (!f) return <Shell state="loading"><p className="soft">{t("Loading…")}</p></Shell>;
+  if (!f) return <Shell state="loading"><Loading as="words" /></Shell>;
   if (sent) {
     return (
       <Shell state="thanks">

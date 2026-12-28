@@ -99,16 +99,19 @@ export const InUtc = createContext(false);
 export function Value({ value, unit, values }: { value: unknown; unit?: string; values?: string[] }) {
   const utc = useContext(InUtc);
   if (value === null || value === undefined || value === "") {
-    return <span className="muted">—</span>;
+    return <span className="quiet">—</span>;
   }
   if (isObject(value)) {
     if (value.withheld === true) return <Withheld />;
     if ("untrusted_text" in value) return <Value value={value.untrusted_text} unit={unit} />;
     if ("amount" in value && "currency" in value) {
-      return <span className="tabular">{formatAmount(value.amount as number, String(value.currency))}</span>;
+      return <span>{formatAmount(value.amount as number, String(value.currency))}</span>;
     }
     if (Array.isArray(value.first)) {
       return <ValueList items={value.first} more={value.more === true} />;
+    }
+    if (Array.isArray(value.records)) {
+      return <ValueList items={value.records} more={value.more === true} />;
     }
     if (typeof value.object === "string") {
       return <SheetLink object={value.object}>{String(value.title ?? value.object)}</SheetLink>;
@@ -143,7 +146,7 @@ function breaking(text: string): ReactNode {
 }
 
 function ValueList({ items, more }: { items: unknown[]; more: boolean }) {
-  if (items.length === 0) return <span className="muted">{t("None")}</span>;
+  if (items.length === 0) return <span className="quiet">{t("None")}</span>;
   return (
     <span>
       {items.slice(0, 3).map((item, i) => (

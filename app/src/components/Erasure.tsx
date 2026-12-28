@@ -7,9 +7,10 @@ import { useLoad, useTry } from "../load";
 import { Link } from "../router";
 import { formatDate, formatDay, label, lower, plural, recordPath, typeLabel, typePlural, formatBytes, idOf, typeOf } from "../format";
 import { k, t } from "../i18n";
-import { Button, Drawer, Field, Select, TextInput, useToast } from "../ui";
+import { Button, Dialog, Field, Select, TextInput, useToast } from "../ui";
 import { Decision, Unread } from "./Decision";
 import { Value } from "./Value";
+import { Loading } from "./Loading";
 
 /** What else Sepia keeps about somebody: their email, conversations that read their records, what's about their
  * records, and what somebody else wrote that names them. */
@@ -101,7 +102,7 @@ function PreviewGroups({ p }: { p: ErasurePreview }) {
   if (about) words.push([t("Words about them"), t("in {places}", { places: plural(about, t("signal, task or request"), t("signals, tasks and requests")) })]);
   if (w.named) words.push([t("Their name"), t("taken out of {places}", { places: plural(w.named, t("other text"), t("other texts")) })]);
   return (
-    <div className="erasure-groups" data-erasure-preview>
+    <div data-erasure-preview>
       {p.blank.length ? (
         <>
           <p className="erasure-group">{t("Blanked")}</p>
@@ -232,15 +233,20 @@ export function EraseSheet({ object, title, onClose, onAsked }: { object: string
       onClose();
     });
   return (
-    <Drawer
-      className="erasure-sheet"
-      role="dialog"
-      aria-modal="false"
-      label={t("Erase personal data")}
-      what={`${typeLabel(ty)} · ${idOf(object)}`}
+    <Dialog
+      open
       title={fillTitle(title)}
-      onClose={onClose}
-      data-erase-sheet={object}
+      description={`${typeLabel(ty)} · ${idOf(object)}`}
+      dataSheet={`erase:${object}`}
+      onOpenChange={(open) => !open && onClose()}
+      footer={
+        <>
+          <Button onClick={onClose}>{t("Cancel")}</Button>
+          <Button variant="primary" disabled={busy || !preview.data || !askedOn} onClick={() => void ask()} data-ask-erasure>
+            {t("Ask for approval")}
+          </Button>
+        </>
+      }
     >
       <div className="erasure-form">
         <Field label={t("Asked by the person on")}>
@@ -250,16 +256,9 @@ export function EraseSheet({ object, title, onClose, onAsked }: { object: string
           <Select aria-label={t("How they asked")} value={how} onChange={setHow} options={Object.keys(HOW).map((value) => ({ value, label: howWords(value) }))} />
         </Field>
       </div>
-      {preview.problem ? <p className="problem">{preview.problem}</p> : preview.data ? <PreviewGroups p={preview.data} /> : <div className="skeleton tall" aria-label={t("Loading")} />}
+      {preview.problem ? <p className="problem">{preview.problem}</p> : preview.data ? <PreviewGroups p={preview.data} /> : <Loading as="plain" n={3} />}
       {problem ? <p className="problem">{problem}</p> : null}
-      <div className="erasure-foot">
-        <Button onClick={onClose}>{t("Cancel")}</Button>
-        <span className="grow" />
-        <Button variant="primary" disabled={busy || !preview.data || !askedOn} onClick={() => void ask()} data-ask-erasure>
-          {t("Ask for approval")}
-        </Button>
-      </div>
-    </Drawer>
+    </Dialog>
   );
 }
 

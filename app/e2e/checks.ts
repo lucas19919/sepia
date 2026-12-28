@@ -36,7 +36,10 @@ export function system(page: Page): Promise<string[]> {
         colours.add(getComputedStyle(probe).color);
       }
       if (name.startsWith("--t-")) sizes.add(raw);
-      if (name.startsWith("--r-")) radii.add(raw);
+      if (name.startsWith("--r-")) {
+        probe.style.borderRadius = `var(${name})`;
+        radii.add(getComputedStyle(probe).borderTopLeftRadius);
+      }
     }
     probe.remove();
     const control = getComputedStyle(document.documentElement).getPropertyValue("--control").trim();
@@ -104,12 +107,13 @@ export function layout(page: Page): Promise<string[]> {
     };
     const name = (el: Element) => `${el.tagName.toLowerCase()}${el.className && typeof el.className === "string" ? `.${el.className.trim().split(/\s+/).join(".")}` : ""}`;
     const drawn = (s: CSSStyleDeclaration, side: "Left" | "Right") => parseFloat(s[`border${side}Width`]) > 0 && s[`border${side}Style`] !== "none" && s[`border${side}Color`] !== "rgba(0, 0, 0, 0)";
-    /** The nearest box with an edge drawn on both sides and round corners: a card, a button, a field. */
+    const clear = (c: string) => c === "transparent" || /, 0\)$/.test(c);
+    /** The nearest box a person sees as one, by its line or its own colour, with round corners: a card, a button, a field. */
     const boxOf = (from: Element) => {
       for (let at: Element | null = from; at && at !== document.body; at = at.parentElement) {
         const s = getComputedStyle(at);
         if (s.position === "fixed" && at !== from) return undefined;
-        if (drawn(s, "Left") && drawn(s, "Right") && parseFloat(s.borderTopLeftRadius) > 0) return at;
+        if (parseFloat(s.borderTopLeftRadius) > 0 && ((drawn(s, "Left") && drawn(s, "Right")) || !clear(s.backgroundColor))) return at;
       }
       return undefined;
     };
@@ -131,7 +135,6 @@ export function layout(page: Page): Promise<string[]> {
     // them. From 12px in, the two no longer read as one, and no corner is under 6px.
     const SMALLEST = 6;
     const CORNERS = [["TopLeft", "Top", "Left"], ["TopRight", "Top", "Right"], ["BottomLeft", "Bottom", "Left"], ["BottomRight", "Bottom", "Right"]] as const;
-    const clear = (c: string) => c === "transparent" || /, 0\)$/.test(c);
     const painted = (s: CSSStyleDeclaration) => !clear(s.backgroundColor) || (drawn(s, "Left") && drawn(s, "Right"));
     const radius = (s: CSSStyleDeclaration, corner: string) => parseFloat(s.getPropertyValue(`border-${corner.replace(/(?!^)([A-Z])/, "-$1").toLowerCase()}-radius`)) || 0;
     for (const el of Array.from(document.querySelectorAll("body *"))) {
@@ -164,6 +167,28 @@ export function layout(page: Page): Promise<string[]> {
         if (own < fits - 2 || (Math.abs(across - down) <= 3 && own > Math.max(fits, SMALLEST) + 2)) out.add(`a corner of ${Math.round(own)}px where ${Math.round(fits)} fits: ${name(el)} in ${name(outer)}`);
       }
     }
+    // One grid: a page's name starts on the page's own line, level with the first row of controls, and what's stacked
+    // under it starts and ends on the same two lines.
+    for (const sheet of Array.from(document.querySelectorAll(".main > .scroll .page"))) {
+      if (!seen(sheet)) continue;
+      const s = getComputedStyle(sheet);
+      const edge = sheet.getBoundingClientRect();
+      const [left, right] = [edge.left + parseFloat(s.paddingLeft), edge.right - parseFloat(s.paddingRight)];
+      const parts = Array.from(sheet.children).filter((c) => seen(c) && !["absolute", "fixed"].includes(getComputedStyle(c).position));
+      for (const part of parts) {
+        const box = part.getBoundingClientRect();
+        if (Math.abs(box.left - left) > 1) out.add(`${name(part)} starts ${Math.round(box.left - left)}px off the page's line`);
+        if (box.right - right > 1) out.add(`${name(part)} runs ${Math.round(box.right - right)}px past the page's line`);
+      }
+      const title = parts[0]?.matches(".page-head, .record-head") ? parts[0].querySelector("h1") : null;
+      if (!title) continue;
+      const words = document.createRange();
+      words.selectNodeContents(title);
+      const line = words.getClientRects()[0];
+      const level = edge.top + parseFloat(s.paddingTop) + (parseFloat(getComputedStyle(title).lineHeight) || 0) / 2;
+      if (line && Math.abs(line.left - left) > 2) out.add(`the page's name starts ${Math.round(line.left - left)}px off its line`);
+      if (line && Math.abs(line.top + line.height / 2 - level) > 2) out.add(`the page's name stands ${Math.round(line.top + line.height / 2 - level)}px off its line`);
+    }
     for (const table of Array.from(document.querySelectorAll("main table.table"))) {
       if (seen(table) && !boxOf(table) && !table.closest(".sheet, .ui-dialog")) out.add(`a table with no card round it: ${name(table)} in ${name(table.parentElement!)}`);
     }
@@ -179,8 +204,9 @@ export function layout(page: Page): Promise<string[]> {
   });
 }
 
-// Every page can be read: text at least 4.5:1 against what's behind it (3:1 when large), the edge of anything a
-// person types into or picks from at least 3:1, and nothing a person reads under 12px.
+// Every page can be read: text at least 4.5:1 against what's behind it (3:1 when large), a line drawn round something
+// a person types into or picks from at least 3:1, and nothing a person reads under 12px. A field with no line is a
+// filled shape: its words say what it is, and its fill has to stand out from what it's on.
 export function contrast(page: Page): Promise<string[]> {
   return page.evaluate(() => {
     const parse = (c: string) => (c.match(/[\d.]+/g) ?? []).map(Number);
@@ -228,7 +254,14 @@ export function contrast(page: Page): Promise<string[]> {
       if (!seen(el) || (el as HTMLInputElement).disabled || el.closest(".ui-search") && el.tagName === "INPUT") continue;
       const s = getComputedStyle(el);
       if (parseFloat(s.borderTopWidth) === 0) continue; // drawn by its container
-      const r = ratio(parse(s.borderTopColor), behind(el.parentElement));
+      const under = behind(el.parentElement);
+      const line = parse(s.borderTopColor);
+      if (line[3] === 0) {
+        const fill = ratio(behind(el), under);
+        if (fill < 1.1) problems.push(`fill ${fill.toFixed(2)}:1 on ${el.tagName.toLowerCase()}.${(el as HTMLElement).className}`);
+        continue;
+      }
+      const r = ratio(line, under);
       if (r < 3) problems.push(`edge ${r.toFixed(2)}:1 on ${el.tagName.toLowerCase()}.${(el as HTMLElement).className}`);
     }
     return problems;

@@ -9,7 +9,8 @@ import { Link } from "../router";
 import { formatStamp, formatBytes } from "../format";
 import { t } from "../i18n";
 import { Decision, Unread } from "../components/Decision";
-import { Button, Checkbox, Drawer, Field, Segmented, Select, TextInput, useToast } from "../ui";
+import { Button, Checkbox, Dialog, Field, Segmented, Select, TextInput, useToast } from "../ui";
+import { Loading } from "../components/Loading";
 
 type Check = { id: number; ok: boolean | null; at?: string | null; dismissed?: boolean } | null;
 type Backup = {
@@ -69,7 +70,7 @@ export function BackupsView({ onSignedOut }: { onSignedOut: () => void }) {
       </div>
     );
   }
-  if (!data) return <p className="soft small">{t("Loading…")}</p>;
+  if (!data) return <Loading as="facts" />;
 
   const setUp = Boolean(data.recipient) && data.started;
   const now = async (what: "backup" | "check") => {
@@ -245,9 +246,9 @@ function CheckCell({ check }: { check: Check }) {
 /** A side sheet, as Connect's: its head, a close button, and Escape closes it. */
 export function Sheet({ title, onClose, children, label }: { title: string; onClose: () => void; children: ReactNode; label: string }) {
   return (
-    <Drawer className="backups-sheet" title={title} label={label} data-sheet={label} onClose={onClose}>
+    <Dialog open className="backups-sheet" title={title} dataSheet={label} onOpenChange={(open) => !open && onClose()}>
       {children}
-    </Drawer>
+    </Dialog>
   );
 }
 
@@ -536,10 +537,10 @@ function KeySheet({ data, onClose, onDestination, onDone, onSignedOut }: { data:
   return (
     <Sheet title={t("Set up backups")} onClose={onClose} label={t("Set up backups")}>
       <ol className="setup-steps">
-        <li className={`stp ${destination ? "done" : "now"}`}>
-          <span className="stp-n">{destination ? <IconCheck size={14} aria-hidden="true" /> : "1"}</span>
-          <div className="stp-body">
-            <h3 className="stp-title">{t("Where")}</h3>
+        <li className={`setup-step ${destination ? "done" : "now"}`}>
+          <span className="setup-step-n">{destination ? <IconCheck size={14} aria-hidden="true" /> : "1"}</span>
+          <div className="setup-step-body">
+            <h3 className="setup-step-title">{t("Where")}</h3>
             {destination ? (
               <p className="meta">{destination.label} · {t("checked")}</p>
             ) : (
@@ -547,10 +548,10 @@ function KeySheet({ data, onClose, onDestination, onDone, onSignedOut }: { data:
             )}
           </div>
         </li>
-        <li className={`stp ${keyDone ? "done" : destination ? "now" : "later"}`}>
-          <span className="stp-n">{keyDone ? <IconCheck size={14} aria-hidden="true" /> : "2"}</span>
-          <div className="stp-body">
-            <h3 className="stp-title">{t("Recovery key")}</h3>
+        <li className={`setup-step ${keyDone ? "done" : destination ? "now" : "later"}`}>
+          <span className="setup-step-n">{keyDone ? <IconCheck size={14} aria-hidden="true" /> : "2"}</span>
+          <div className="setup-step-body">
+            <h3 className="setup-step-title">{t("Recovery key")}</h3>
             {keyDone ? (
               <p className="meta">{t("Stored off this server")}</p>
             ) : destination ? (
@@ -567,10 +568,10 @@ function KeySheet({ data, onClose, onDestination, onDone, onSignedOut }: { data:
             ) : null}
           </div>
         </li>
-        <li className={`stp ${keyDone && destination ? "now" : "later"}`}>
-          <span className="stp-n">3</span>
-          <div className="stp-body">
-            <h3 className="stp-title">{t("When")}</h3>
+        <li className={`setup-step ${keyDone && destination ? "now" : "later"}`}>
+          <span className="setup-step-n">3</span>
+          <div className="setup-step-body">
+            <h3 className="setup-step-title">{t("When")}</h3>
             {keyDone && destination ? (
               <>
                 <p className="small soft">{t("Nightly at {hour}:00 · restore check on Sundays", { hour })}</p>
@@ -638,7 +639,7 @@ export function BackupDecision({ choice, eyebrow, onChanged, onSignedOut }: { ch
           : { label: t("Back up now"), icon: <IconRefresh size={16} aria-hidden="true" />, run: () => void act(() => backupsApi.run("backup"), "Backing up now.") }
       }
       no={check ? { label: t("Dismiss"), mark: "dismiss", run: () => void act(() => backupsApi.dismiss(check.id), "Dismissed.") } : undefined}
-      others={check ? <Button variant="ghost" onClick={() => setLog((l) => !l)} data-open-log>{log ? t("Hide log") : t("Open log")}</Button> : null}
+      more={check ? [{ label: log ? t("Hide log") : t("Open log"), onSelect: () => setLog((l) => !l) }] : undefined}
       busy={busy}
       problem={problem}
     >

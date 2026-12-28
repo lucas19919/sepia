@@ -387,11 +387,9 @@ export function RequestForms({ app }: { app: string }) {
     }
   };
   return (
-    <section aria-label={t("Request forms")} data-request-forms>
-      <div className="section-head">
-        <h2 className="h2">{t("Request forms")}</h2>
-      </div>
-      <div className="card rows">
+    <section className="card" aria-label={t("Request forms")} data-request-forms>
+      <h2>{t("Request forms")}</h2>
+      <div className="rows">
         {forms.map((f) => (
           <div key={f.name} className="row" data-form={f.name} data-on={f.on ? "" : undefined}>
             <div className="grow">

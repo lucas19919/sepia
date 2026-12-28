@@ -15,13 +15,14 @@ import { Proposals, Draft, RunWindow } from "./ThreadDrafts";
 import { Composer, Context } from "./ThreadComposer";
 import { personInitials } from "../people";
 import { isWithheld } from "../values";
+import { Loading } from "../components/Loading";
 
 /** The values of the system's tokens a sandboxed frame needs, read from this page, since the frame can't read them. */
 function frameStyle(): string {
   const root = getComputedStyle(document.documentElement);
   const token = (name: string) => root.getPropertyValue(name).trim();
   return [
-    `body{margin:0;padding:0;font-family:${token("--font")};font-size:${token("--t-body")};line-height:1.6;color:${token("--ink")};background:${token("--paper")};overflow-wrap:anywhere}`,
+    `body{margin:0;padding:0;font-family:${token("--font")};font-size:${token("--t-name")};line-height:1.6;color:${token("--ink")};background:${token("--paper")};overflow-wrap:anywhere}`,
     `a{color:${token("--brand-ink")}}`,
     `img{max-width:100%;height:auto}`,
     `img[data-blocked-src]{display:inline-block;min-width:24px;min-height:24px;border:1px dashed ${token("--rule-2")};border-radius:${token("--r-tag")}}`,
@@ -48,7 +49,7 @@ export function RecordChip({ object }: { object: string }) {
   const title = useTitle(object);
   if (title === null) return null;
   return (
-    <span className="tp-rec" data-linked={object}>
+    <span className="thread-rec" data-linked={object}>
       <IconLink size={13} aria-hidden="true" />
       <span className="truncate">{title ?? "…"}</span>
     </span>
@@ -131,7 +132,7 @@ export function OpenThread({
           <div className="eyebrow"><span>{mailbox || t("All threads")}</span></div>
           <h2 className="h2 mt-0 mb-0 break"><Value value={row.title} /></h2>
           <div className="btn-row min-w-0 mt-1">
-            {linked.length ? linked.map((o) => <RecordChip key={o} object={o} />) : <span className="tp-rec none">{t("Not linked")}</span>}
+            {linked.length ? linked.map((o) => <RecordChip key={o} object={o} />) : <span className="thread-rec none">{t("Not linked")}</span>}
             {typeof chip === "string" && chip ? <span className="tag" data-label={chip}>{label(chip)}</span> : null}
             {[...actions].some((a) => a.startsWith("link_")) ? (
               <Button variant="ghost" icon={<IconLink size={15} aria-hidden="true" />} onClick={onLink} data-link>
@@ -148,8 +149,8 @@ export function OpenThread({
         </div>
       </div>
 
-      <div className="tp-body stack-4">
-        <div className="stack-4">
+      <div className="cards thread-body">
+        <div className="cards">
           {problem ? <p className="problem">{problem}</p> : null}
           {said ? <p className="meta" role="status">{said}</p> : null}
           {warned ? (
@@ -158,11 +159,11 @@ export function OpenThread({
               {warnings.has("lookalike") ? ` ${t("Lookalike address.")}` : ""}
             </div>
           ) : null}
-          {loading && !read ? <p className="meta">{t("Loading…")}</p> : null}
+          {loading && !read ? <Loading as="words" /> : null}
           {read && messages.length === 0 ? <p className="meta">{t("No messages yet.")}</p> : null}
           {messages.map((m) =>
             m !== last && !opened.has(m.id) ? (
-              <button key={m.id} type="button" className="card tp-earlier" data-message={m.id} onClick={() => setOpened((s) => new Set(s).add(m.id))}>
+              <button key={m.id} type="button" className="card thread-earlier" data-message={m.id} onClick={() => setOpened((s) => new Set(s).add(m.id))}>
                 <span className="avatar">{personInitials(plain(m.from))}</span>
                 <span className="truncate">
                   {plain(m.from) || (m.direction === "out" ? t("Us") : t("Correspondent"))}
@@ -229,7 +230,7 @@ export function OpenThread({
             />
           ) : null}
         </div>
-        <aside className="card tp-ctx stack-4" aria-label={t("In Sepia")}>
+        <aside className="card thread-ctx stack-4" aria-label={t("In Sepia")}>
           <h3 className="h3 mt-0 mb-0">{t("In Sepia")}</h3>
           {linked.length ? (
             linked.map((o) => <Context key={o} me={me} object={o} thread={type.name} />)
@@ -261,8 +262,8 @@ function MessageCard({ message: m, asked, onImages, onAlways, onFile }: {
   const trackers = m.trackers ?? 0;
   const remote = m.remote_images ?? 0;
   return (
-    <article className="card tp-msg" data-message={m.id} data-direction={m.direction}>
-      <div className="tp-msg-head">
+    <article className="card" data-message={m.id} data-direction={m.direction}>
+      <div className="thread-msg-head">
         <span className="avatar">{personInitials(from)}</span>
         <div className="min-w-0">
           <div className="truncate">
@@ -276,7 +277,7 @@ function MessageCard({ message: m, asked, onImages, onAlways, onFile }: {
         {m.at ? <span className="meta" title={formatStamp(m.at)}>{formatStamp(m.at)}</span> : null}
       </div>
       {trackers || remote ? (
-        <div className="tp-trackers" data-trackers={trackers}>
+        <div className="thread-trackers" data-trackers={trackers}>
           {shown ? (
             <>
               <IconPhoto size={14} aria-hidden="true" />
@@ -304,7 +305,7 @@ function MessageCard({ message: m, asked, onImages, onAlways, onFile }: {
       ) : null}
       {html ? (
         <iframe
-          className="tp-frame"
+          className="thread-frame"
           title={t("Message from {sender}", { sender: from || t("Correspondent") })}
           sandbox=""
           referrerPolicy="no-referrer"
@@ -312,12 +313,12 @@ function MessageCard({ message: m, asked, onImages, onAlways, onFile }: {
           style={{ height: frameHeight(html) }}
         />
       ) : (
-        <div className="tp-text">{isWithheld(m.text) ? <Withheld /> : plain(m.text)}</div>
+        <div className="thread-text">{isWithheld(m.text) ? <Withheld /> : plain(m.text)}</div>
       )}
       {m.files?.length ? (
-        <div className="tp-files">
+        <div className="thread-files">
           {m.files.map((f, i) => (
-            <button key={`${f.name}-${i}`} type="button" className="tp-file" data-file={f.name} data-indexed={f.document ? "" : undefined} disabled={!f.document} onClick={() => onFile(f)}>
+            <button key={`${f.name}-${i}`} type="button" className="thread-file" data-file={f.name} data-indexed={f.document ? "" : undefined} disabled={!f.document} onClick={() => onFile(f)}>
               <IconPaperclip size={14} aria-hidden="true" />
               <span className="truncate">{f.name}</span>
               <span className="meta">
@@ -328,7 +329,7 @@ function MessageCard({ message: m, asked, onImages, onAlways, onFile }: {
           ))}
         </div>
       ) : m.attachments ? (
-        <div className="tp-files meta">
+        <div className="thread-files meta">
           <IconPaperclip size={14} aria-hidden="true" />
           {m.attachments}
         </div>

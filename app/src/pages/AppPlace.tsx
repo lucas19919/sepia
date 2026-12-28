@@ -2,7 +2,7 @@
 // app, and what the reader may not see isn't there.
 
 import { useEffect, useRef, useState } from "react";
-import { IconArrowUpRight, IconDatabase, IconFileText, IconPhone, IconPlus, IconRobot, IconSchema, IconSettings, IconTrash } from "@tabler/icons-react";
+import { IconChevronRight, IconFileText, IconPhone, IconSettings, IconTrash } from "@tabler/icons-react";
 import { manager, tool, type Me, type QueryArgs, type TypeInfo } from "../api";
 import { appHref, appIcon, appsChanged, connectKind, useApps, type AppEntry, type InstalledApp, type StoreApp } from "../apps";
 import { clearLoadCache, useLoad, useTry } from "../load";
@@ -10,7 +10,7 @@ import { Link, navigate, replace, useSearch } from "../router";
 import { formatStamp, label, plural, typeLabel, typePlural } from "../format";
 import { readState, stateQuery, type ListState } from "../listquery";
 import { language, t } from "../i18n";
-import { Button, Dialog, PageHead, Segmented } from "../ui";
+import { Button, Dialog, NoPage, PageHead, Segmented } from "../ui";
 import { RequestForms } from "../components/Outside";
 import { FilterBar } from "../components/Filters";
 import { ActionForm, outcomeText } from "../components/Actions";
@@ -22,9 +22,12 @@ import { BoardView } from "./Board";
 import { ThreadPlace } from "./ThreadPlace";
 import { QuickEdit } from "../components/QuickEdit";
 import { useQueueRound, workThrough } from "../queue";
+import { useOnScreen } from "../copilot";
+import { aboutTarget } from "../components/Moves";
 import { AppTabsEditor } from "./AppEditing";
 import { OverviewView, QuickActions, type OverviewEntry } from "./Overview";
 import { BackupsView } from "./Backups";
+import { Loading, LoadingPage } from "../components/Loading";
 
 /** What a tab counts: the records of its type, or the documents it lists, as the reader may read them. */
 function useCounts(app: InstalledApp | undefined, made: number, onSignedOut: () => void) {
@@ -67,6 +70,8 @@ export function AppPlace({ me, onSignedOut, onMeChanged, app: id, entry: picked 
   const app = apps?.find((a) => a.app === id);
   const [made, setMade] = useState(0);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  /** The end of the tabs' row, where a tab puts what it shows by. */
+  const [tabsEnd, setTabsEnd] = useState<HTMLElement | null>(null);
   const counts = useCounts(app, made, onSignedOut);
   const search = useSearch();
   const entry = app?.entries.find((e) => e.name === picked) ?? app?.entries[0];
@@ -84,14 +89,9 @@ export function AppPlace({ me, onSignedOut, onMeChanged, app: id, entry: picked 
     appsChanged();
   }, [id]);
 
-  if (!apps) return <div className="page"><div className="skeleton tall" aria-label={t("Loading")} /></div>;
+  if (!apps) return <LoadingPage path={window.location.pathname} />;
   if (!app || !entry) {
-    return (
-      <div className="page">
-        <h1 className="title">{t("Nothing here")}</h1>
-        <p className="soft">{t("No app called {name} that you can open.", { name: id })}</p>
-      </div>
-    );
+    return <NoPage title={t("Nothing here")}>{t("No app called {name} that you can open.", { name: id })}</NoPage>;
   }
   const type = entry.type ? me.catalog.types.find((ty) => ty.name === entry.type) : undefined;
   const makes = (entry.actions ?? []).filter((a) => a.makes_a_record);
@@ -110,9 +110,7 @@ export function AppPlace({ me, onSignedOut, onMeChanged, app: id, entry: picked 
             {type && makes.length ? <MakeButtons type={type} entry={entry} onMade={() => setMade((n) => n + 1)} /> : null}
             {entry.view === "overview" ? <QuickActions actions={(entry as OverviewEntry).quick_actions ?? []} onMade={() => setMade((n) => n + 1)} /> : null}
             {me.may_manage ? (
-              <Button variant="ghost" icon={<IconSettings size={16} aria-hidden="true" />} onClick={() => setSettingsOpen(true)}>
-                {t("App settings")}
-              </Button>
+              <Button icon={<IconSettings size={16} aria-hidden="true" />} label={t("App settings")} onClick={() => setSettingsOpen(true)} />
             ) : null}
           </>
         }
@@ -133,15 +131,16 @@ export function AppPlace({ me, onSignedOut, onMeChanged, app: id, entry: picked 
             ),
           }))}
         />
+        <div className="app-tabs-end" ref={setTabsEnd} />
       </div>
       {entry.view === "overview" ? (
-        <OverviewView key={entry.name} app={app.app} entry={entry as OverviewEntry} made={made} onSignedOut={onSignedOut} />
+        <OverviewView key={entry.name} app={app.app} entry={entry as OverviewEntry} made={made} at={tabsEnd} onSignedOut={onSignedOut} />
       ) : entry.view === "backups" ? (
         <BackupsView key={entry.name} onSignedOut={onSignedOut} />
       ) : entry.view === "files" ? (
         <FilesView key={entry.name} entry={entry} onSignedOut={onSignedOut} />
       ) : !type ? (
-        <p className="soft small">{missing ? t("Loading…") : t("Nothing here")}</p>
+        missing ? <Loading as="table" card /> : <p className="soft small">{t("Nothing here")}</p>
       ) : entry.view === "thread" ? (
         <ThreadPlace key={entry.name} me={me} type={type} entry={entry} made={made} onSignedOut={onSignedOut} />
       ) : entry.view === "calendar" && entry.date ? (
@@ -149,7 +148,7 @@ export function AppPlace({ me, onSignedOut, onMeChanged, app: id, entry: picked 
       ) : entry.view === "board" && entry.group_by ? (
         <BoardPlace key={entry.name} me={me} type={type} entry={entry} made={made} onSignedOut={onSignedOut} />
       ) : (
-        <TableView key={entry.name} me={me} type={type} entry={entry} made={made} onMade={() => setMade((n) => n + 1)} onSignedOut={onSignedOut} />
+        <TableView key={entry.name} me={me} type={type} entry={entry} made={made} onSignedOut={onSignedOut} />
       )}
       {settingsOpen ? (
         <AppSettingsDialog app={app} onClose={() => setSettingsOpen(false)} onUninstalled={() => { setSettingsOpen(false); appsChanged(); onMeChanged?.(); }} onSignedOut={onSignedOut} />
@@ -203,104 +202,49 @@ function AppSettingsDialog({
       onOpenChange={(o) => {
         if (!o) onClose();
       }}
-      title={
-        <span className="app-modal-title">
-          <span className="glyph brand"><Icon className="icon" aria-hidden="true" /></span>
-          <span>{t("{name} settings", { name: app.name })}</span>
-        </span>
-      }
-      description={app.summary ?? undefined}
-      footer={
-        <div className="app-modal-foot">
-          {confirmUninstall ? (
-            <div className="btn-row">
-              <Button variant="danger" disabled={busy} onClick={uninstall}>
-                {busy ? t("Uninstalling…") : t("Confirm uninstall")}
-              </Button>
-              <Button variant="ghost" disabled={busy} onClick={() => setConfirmUninstall(false)}>
-                {t("Cancel")}
-              </Button>
-            </div>
-          ) : (
-            <Button variant="ghost" icon={<IconTrash size={15} aria-hidden="true" />} onClick={() => setConfirmUninstall(true)}>
-              {t("Uninstall")}
-            </Button>
-          )}
-          <span className="grow" />
-          <Button variant="primary" onClick={onClose}>{t("Done")}</Button>
-        </div>
-      }
+      mark={<span className="glyph brand"><Icon className="icon" aria-hidden="true" /></span>}
+      title={t("{name} settings", { name: app.name })}
+      footer={confirmUninstall ? (
+        <>
+          <Button variant="danger" disabled={busy} onClick={uninstall}>{busy ? t("Uninstalling…") : t("Confirm uninstall")}</Button>
+          <Button variant="ghost" disabled={busy} onClick={() => setConfirmUninstall(false)}>{t("Cancel")}</Button>
+        </>
+      ) : (
+        <Button variant="ghost" icon={<IconTrash size={16} aria-hidden="true" />} onClick={() => setConfirmUninstall(true)}>{t("Uninstall")}</Button>
+      )}
     >
-      <div className="stack-3">
+      <div className="cards">
         <AppTabsEditor app={app.app} onSignedOut={onSignedOut} onDone={onClose} />
-
-        {sourceKind ? (
-          <div className="card app-settings-card">
-            <div className="app-settings-row">
-              <span className="app-settings-icon"><IconDatabase size={16} aria-hidden="true" /></span>
-              <div className="grow">
-                <div className="app-settings-title">{t("Data source")}</div>
-                <div className="meta">
-                  {connected.length
-                    ? t("Connected: {list}", { list: connected.join(", ") })
-                    : info?.needs_source
-                      ? t("No source connected yet.")
-                      : t("Using Sepia-owned records. Connect an external source anytime.")}
-                </div>
-              </div>
-              <Link className="btn small-btn" href={`/build/data?kind=${encodeURIComponent(connectKind(sourceKind))}`} onClick={onClose}>
-                {t("Manage source")}
-                <IconArrowUpRight size={14} aria-hidden="true" />
-              </Link>
-            </div>
-          </div>
-        ) : null}
-
-        <div className="card app-settings-card">
-          <div className="app-settings-row">
-            <span className="app-settings-icon"><IconSchema size={16} aria-hidden="true" /></span>
-            <div className="grow">
-              <div className="app-settings-title">{t("Model, fields & permissions")}</div>
-              <div className="meta">{t("Edit properties, rules, actions, or access levels for this app's types.")}</div>
-            </div>
-            <Link className="btn small-btn" href="/build/ontology" onClick={onClose}>
-              {t("Edit in Ontology")}
-              <IconArrowUpRight size={14} aria-hidden="true" />
-            </Link>
-          </div>
-          {typeNames.length ? (
-            <div className="app-settings-chips">
-              {typeNames.map((ty) => (
-                <Link key={ty} className="app-settings-chip" href="/build/ontology" onClick={onClose}>
-                  {typeLabel(ty)}
-                </Link>
-              ))}
-            </div>
+        <div className="card rows">
+          {sourceKind ? (
+            <PlaceRow
+              href={`/build/data?kind=${encodeURIComponent(connectKind(sourceKind))}`}
+              title={t("Data source")}
+              sub={connected.length ? connected.join(", ") : t("None connected")}
+              onGo={onClose}
+            />
           ) : null}
+          <PlaceRow href="/build/ontology" title={t("Ontology")} sub={typeNames.map((ty) => typePlural(ty)).join(", ")} onGo={onClose} />
+          {agents.length ? <PlaceRow href="/build/agents" title={t("Agents")} sub={agents.map((a) => label(a.id)).join(", ")} onGo={onClose} /> : null}
         </div>
-
         {/* The app's request forms, for anyone outside to send a request through. */}
         <RequestForms app={app.app} />
-
-        {agents.length ? (
-          <div className="card app-settings-card">
-            <div className="app-settings-row">
-              <span className="app-settings-icon"><IconRobot size={16} aria-hidden="true" /></span>
-              <div className="grow">
-                <div className="app-settings-title">{t("Agents")}</div>
-                <div className="meta">{agents.map((a) => label(a.id)).join(", ")}</div>
-              </div>
-              <Link className="btn small-btn" href="/build/agents" onClick={onClose}>
-                {t("Configure agents")}
-                <IconArrowUpRight size={14} aria-hidden="true" />
-              </Link>
-            </div>
-          </div>
-        ) : null}
-
         {problem ? <p className="problem" role="alert">{problem}</p> : null}
       </div>
     </Dialog>
+  );
+}
+
+/** What of the app's is set somewhere else, and the way there. */
+function PlaceRow({ href, title, sub, onGo }: { href: string; title: string; sub: string; onGo: () => void }) {
+  return (
+    <Link className="row open-row" href={href} onClick={onGo}>
+      <span className="grow min-w-0">
+        <span className="row-title block truncate">{title}</span>
+        <span className="row-sub block truncate">{sub}</span>
+      </span>
+      <IconChevronRight size={16} className="chevron" aria-hidden="true" />
+    </Link>
   );
 }
 
@@ -314,7 +258,7 @@ function MakeButtons({ type, entry, onMade }: { type: TypeInfo; entry: AppEntry;
     <>
       {outcome ? <span className="meta" role="status">{outcome}</span> : null}
       {makes.map((a, i) => (
-        <Button key={a.name} variant={i === 0 ? "primary" : "secondary"} icon={i === 0 ? undefined : <IconPlus size={16} aria-hidden="true" />} title={a.meaning} data-action={a.name} onClick={() => { setOutcome(undefined); setActing(a.name); }}>
+        <Button key={a.name} variant={i === 0 ? "primary" : "secondary"} title={a.meaning} data-action={a.name} onClick={() => { setOutcome(undefined); setActing(a.name); }}>
           {named(a.name)}
         </Button>
       ))}
@@ -384,7 +328,7 @@ function knownValues(rows: Row[], path: string): string[] {
   return Array.from(new Set(rows.map((r) => r.fields[path]).filter((v): v is string => typeof v === "string" && v.trim() !== ""))).sort();
 }
 
-function TableView({ me, type, entry, made, onMade, onSignedOut }: { me: Me; type: TypeInfo; entry: AppEntry; made: number; onMade?: () => void; onSignedOut: () => void }) {
+function TableView({ me, type, entry, made, onSignedOut }: { me: Me; type: TypeInfo; entry: AppEntry; made: number; onSignedOut: () => void }) {
   const [state, setState] = useNarrowing();
   const query = stateQuery(me, type, state);
   const [changed, setChanged] = useState(0);
@@ -394,7 +338,7 @@ function TableView({ me, type, entry, made, onMade, onSignedOut }: { me: Me; typ
   const columns = (entry.columns ?? []).map((c) => c.path).filter((p) => p !== type.title);
   const one = typeLabel(type.name).toLowerCase();
   const many = typePlural(type.name).toLowerCase();
-  const makes = (entry.actions ?? []).filter((a) => a.makes_a_record && type.actions.some((x) => x.name === a.name));
+  useOnScreen(aboutTarget({ kind: "set", type: type.name, query }));
   return (
     <section aria-label={t(entry.label)} data-view="table">
       <div className="list-filters mb-4">
@@ -407,7 +351,6 @@ function TableView({ me, type, entry, made, onMade, onSignedOut }: { me: Me; typ
         sorted={entry.sort ?? undefined}
         titleOpensPage
         counted={[one, many]}
-        emptyAction={makes.length && onMade ? <MakeButtons type={type} entry={entry} onMade={onMade} /> : undefined}
         keys={[type.name, JSON.stringify(query), made, columns.join("|"), changed, round]}
         onSignedOut={onSignedOut}
         load={(args) => tool("query", { ...query, ...args })}
@@ -432,7 +375,7 @@ function FilesView({ entry, onSignedOut }: { entry: AppEntry; onSignedOut: () =>
   const docs = files.data ?? [];
   return (
     <section aria-label={t(entry.label)} data-view="files">
-      <div className="quiet small mb-2">{files.data ? plural(docs.length, t("document"), t("documents")) : t("Loading…")}</div>
+      <div className="quiet small mb-2">{files.data ? plural(docs.length, t("document"), t("documents")) : "\u00A0"}</div>
       {files.problem ? <p className="problem">{files.problem}</p> : null}
       {files.data && docs.length === 0 ? <p className="soft small">{t("No documents yet.")}</p> : null}
       {docs.length ? (

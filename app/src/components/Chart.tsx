@@ -53,7 +53,7 @@ function NumberChart({ value, earlier }: { value: unknown; earlier?: { value: un
         <Value value={value} />
       </div>
       {change !== undefined && earlier ? (
-        <div className="quiet t-s">
+        <div className="meta">
           {t("{change} vs {days}d ago", { change: change === 0 ? t("No change") : `${change > 0 ? "+" : "−"}${formatNumber(Math.abs(change))}`, days: earlier.days })}
         </div>
       ) : null}
@@ -83,7 +83,7 @@ export function Line({ result }: { result: ChartResult }) {
           </circle>
         ))}
       </svg>
-      <div className="line-axis quiet t-s">
+      <div className="line-axis meta">
         <span>{groupText(points[0])}</span>
         <span>{groupText(points[points.length - 1])}</span>
       </div>
@@ -122,8 +122,8 @@ function Bars({ result }: { result: ChartResult }) {
           <div className="bar-value">{valueText(g.value)}</div>
         </div>
       ))}
-      {(result.groups_total ?? 0) > shown.length + empty ? <p className="quiet t-s mt-2 mb-0">{t("Top {n} of {total}.", { n: shown.length, total: result.groups_total ?? 0 })}</p> : null}
-      {empty > 0 ? <p className="quiet t-s mt-1 mb-0">{t("{n} empty omitted", { n: empty })}</p> : null}
+      {(result.groups_total ?? 0) > shown.length + empty ? <p className="meta mt-2 mb-0">{t("Top {n} of {total}.", { n: shown.length, total: result.groups_total ?? 0 })}</p> : null}
+      {empty > 0 ? <p className="meta mt-1 mb-0">{t("{n} empty omitted", { n: empty })}</p> : null}
     </div>
   );
 }
@@ -188,7 +188,7 @@ function RecordsChart({ result }: { result: ChartResult }) {
           {fields.slice(0, 2).map((f) => <span key={f} className="soft small nowrap"><Value value={r.fields[f]} /></span>)}
         </Link>
       ))}
-      {(result.total ?? 0) > 8 ? <p className="quiet t-s mt-2">{t("8 of {total}", { total: formatNumber(result.total ?? 0) })}</p> : null}
+      {(result.total ?? 0) > 8 ? <p className="meta mt-2">{t("8 of {total}", { total: formatNumber(result.total ?? 0) })}</p> : null}
     </div>
   );
 }
@@ -224,7 +224,7 @@ function DecisionsChart({ result }: { result: ChartResult }) {
       <div className="widget-rows">
         <div className="rows">{shown.map((c) => <ChoiceRow key={c.key} choice={c} />)}</div>
         {result.choices.length > shown.length || result.more ? (
-          <Link className="quiet t-s" href="/decisions">
+          <Link className="meta" href="/decisions">
             {t("All decisions")}
           </Link>
         ) : null}
@@ -240,7 +240,7 @@ function DecisionsChart({ result }: { result: ChartResult }) {
       {mine.length ? <div className="rows mb-3">{mine.slice(0, 6).map((r) => <RunRow key={r.run} run={r} />)}</div> : <p className="quiet small mb-3">{t("None waiting on you.")}</p>}
       {others.length ? (
         <>
-          <div className="quiet t-s mb-1">{t("Waiting on others")}</div>
+          <div className="meta mb-1">{t("Waiting on others")}</div>
           <div className="rows">{others.slice(0, 4).map((r) => <RunRow key={r.run} run={r} />)}</div>
         </>
       ) : null}

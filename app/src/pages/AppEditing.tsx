@@ -2,7 +2,7 @@
 // change in Build.
 
 import { useState } from "react";
-import { IconArrowDown, IconArrowUp, IconChevronDown, IconChevronRight, IconCode, IconLayoutList } from "@tabler/icons-react";
+import { IconArrowDown, IconArrowUp, IconChevronDown, IconChevronRight, IconCode } from "@tabler/icons-react";
 import { manager, Refused } from "../api";
 import { appsChanged, type StoreApp } from "../apps";
 import { clearLoadCache, describe, useLoad } from "../load";
@@ -10,6 +10,7 @@ import { navigate } from "../router";
 import { label } from "../format";
 import { t } from "../i18n";
 import { Button, Checkbox, Dialog, Field, Segmented, TextArea, TextInput } from "../ui";
+import { Loading } from "../components/Loading";
 
 /** One tab of an app's app.yaml as it's installed: its columns and actions are names, not what the reader may see. */
 type RawEntry = {
@@ -46,7 +47,7 @@ function problemsOf(error: unknown): string[] {
 function Problems({ problems }: { problems: string[] }) {
   if (!problems.length) return null;
   return (
-    <ul className="app-edit-problems" role="alert">
+    <ul className="stack-1" role="alert">
       {problems.map((p, i) => (
         <li key={i} className="problem">{p}</li>
       ))}
@@ -81,7 +82,7 @@ export function AppTabsEditor({ app, onSignedOut, onDone }: { app: string; onSig
   const [done, setDone] = useState<string>();
 
   if (read.problem) return <p className="problem" role="alert">{read.problem}</p>;
-  if (!read.data) return <p className="soft small">{t("Loading…")}</p>;
+  if (!read.data) return <Loading as="plain" />;
   const loaded = read.data;
   const views = draft ?? loaded.views;
   const text = yaml ?? loaded.app_yaml;
@@ -129,12 +130,9 @@ export function AppTabsEditor({ app, onSignedOut, onDone }: { app: string; onSig
   };
 
   return (
-    <div className="card app-settings-card" data-editor="tabs">
-      <div className="app-settings-row">
-        <span className="app-settings-icon"><IconLayoutList size={16} aria-hidden="true" /></span>
-        <div className="grow">
-          <div className="app-settings-title">{t("Tabs")}</div>
-        </div>
+    <section className="card app-edit-card" aria-label={t("Tabs")} data-editor="tabs">
+      <div className="block-head">
+        <h2 className="h3 grow">{t("Tabs")}</h2>
         <Segmented
           size="s"
           aria-label={t("How to edit")}
@@ -218,7 +216,7 @@ export function AppTabsEditor({ app, onSignedOut, onDone }: { app: string; onSig
           </Button>
         ) : null}
       </div>
-    </div>
+    </section>
   );
 }
 

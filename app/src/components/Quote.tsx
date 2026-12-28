@@ -2,16 +2,17 @@
 // model read and nobody accepted yet is accepted, corrected or rejected here.
 
 import { createContext, useContext, useState, type ReactNode } from "react";
-import { IconCheck, IconChevronLeft, IconChevronRight, IconFileText, IconLock, IconMail, IconX } from "@tabler/icons-react";
+import { IconCheck, IconChevronLeft, IconChevronRight, IconFileText, IconLock, IconMail } from "@tabler/icons-react";
 import { tool } from "../api";
 import { useLoad, useTry } from "../load";
 import { formatStamp, label } from "../format";
 import { t } from "../i18n";
-import { Badge, Button, TextInput } from "../ui";
+import { Badge, Button, SheetHead, TextInput } from "../ui";
 import { DockedSheet, DockFull } from "./Dock";
 import { Value } from "./Value";
 import type { Run } from "./Runs";
 import { plainText } from "../values";
+import { Loading } from "./Loading";
 
 /** Where a passage is, as the engine tells a reader cleared for its document. */
 export type Passage = {
@@ -76,7 +77,7 @@ export function SourceMark({ quote, value }: { quote: Quote; value?: string }) {
     </>
   );
   // Where there's no dossier to open it beside, such as in Decisions, the mark only says where it was read.
-  if (!opener) return <span className="src-mark still" data-source={p.cite}>{mark}</span>;
+  if (!opener) return <span className="src-mark" data-source={p.cite}>{mark}</span>;
   const on = opener.opened?.passage.cite === p.cite && opener.opened.value === value;
   return (
     <button type="button" className={on ? "src-mark on" : "src-mark"} data-source={p.cite} onClick={() => opener.open(on ? null : { passage: p, value })}>
@@ -201,13 +202,10 @@ export function QuoteSheet({ opened, quoted, runs, onClose, onDecided }: { opene
   const at = page === p.page ? p : { ...p, start: undefined, end: undefined };
   return (
     <DockedSheet className="sheet doc-sheet" role="dialog" aria-modal="false" aria-label={plainText(p.title)} data-quote-sheet={p.cite}>
-      <div className="sheet-head">
-        <h2 className="grow" data-said>{plainText(p.title)}</h2>
+      <SheetHead title={<span data-said>{plainText(p.title)}</span>} sub={<>{p.kind === "email" ? t("Email") : p.kind === "pdf" ? t("PDF") : t("File")} · {formatStamp(p.at)}</>} onClose={onClose}>
         <DockFull />
-        <Button variant="ghost" icon={<IconX size={16} aria-hidden="true" />} label={t("Close")} onClick={onClose} />
-      </div>
-      <div className="sheet-body">
-        <p className="eyebrow sheet-what">{p.kind === "email" ? t("Email") : p.kind === "pdf" ? t("PDF") : t("File")} · {formatStamp(p.at)}</p>
+      </SheetHead>
+      <div>
         {quoted ? <Extract key={`${quoted.read.run}-${quoted.read.state}`} name={quoted.name} kind={quoted.kind} unit={quoted.unit} now={quoted.now} read={quoted.read} run={run} onDecided={onDecided} /> : null}
         {was ? <p className="meta" data-changed>{t("The file has changed since. This is what it said on page {n}.", { n: p.page })}</p> : null}
         {p.pages > 1 && !was ? (
@@ -219,7 +217,7 @@ export function QuoteSheet({ opened, quoted, runs, onClose, onDecided }: { opene
         ) : null}
         <article className="doc-page" data-page={page}>
           {read.problem ? <p className="problem" role="alert">{read.problem}</p> : null}
-          {!read.data && !read.problem ? <p className="meta">{t("Loading…")}</p> : null}
+          {!read.data && !read.problem ? <Loading as="words" /> : null}
           {(read.data?.chunks ?? []).map((c) => (
             <Words key={c.part} chunk={c} passage={at} />
           ))}

@@ -60,35 +60,35 @@ export function Composer({ type, object, mode, action, subject, correspondent, c
     }
   };
   return (
-    <section className="card tp-card stack-3 tp-compose" aria-label={title} data-composer={mode}>
-      <div className="tp-card-head">
+    <section className="card thread-card stack-3 thread-compose" aria-label={title} data-composer={mode}>
+      <div className="thread-card-head">
         <h3 className="h3 mt-0 mb-0">{title}</h3>
         <span className="grow" />
         <Button variant="ghost" icon={<IconX size={16} aria-hidden="true" />} label={t("Close")} onClick={onClose} />
       </div>
       <div className="stack-2">
-        <label className="tp-compose-row">
+        <label className="thread-compose-row">
           <span>{t("To")}</span>
-          {forward ? <TextInput value={to} onChange={(e) => setTo(e.target.value)} aria-label={t("To")} /> : <span className="tp-fixed">{correspondent}</span>}
+          {forward ? <TextInput value={to} onChange={(e) => setTo(e.target.value)} aria-label={t("To")} /> : <span className="thread-fixed">{correspondent}</span>}
           <span />
         </label>
         {takes.has("cc") ? (
-          <label className="tp-compose-row">
+          <label className="thread-compose-row">
             <span>{t("CC")}</span>
             <TextInput value={cc} onChange={(e) => setCc(e.target.value)} aria-label={t("CC")} />
             {takes.has("bcc") && !withBcc ? <Button variant="ghost" onClick={() => setWithBcc(true)}>{t("Bcc")}</Button> : <span />}
           </label>
         ) : null}
         {withBcc ? (
-          <label className="tp-compose-row">
+          <label className="thread-compose-row">
             <span>{t("BCC")}</span>
             <TextInput value={bcc} onChange={(e) => setBcc(e.target.value)} aria-label={t("BCC")} />
             <span />
           </label>
         ) : null}
-        <div className="tp-compose-row">
+        <div className="thread-compose-row">
           <span>{t("Subject")}</span>
-          <span className="tp-fixed">{shownSubject}</span>
+          <span className="thread-fixed">{shownSubject}</span>
           <span />
         </div>
         <TextArea rows={7} value={text} onChange={(e) => setText(e.target.value)} aria-label={t("Message")} />
@@ -118,14 +118,14 @@ export function Context({ me, object, thread }: { me: Me; object: string; thread
   return (
     <div className="stack-1" data-context={object}>
       <p className="caption">{typeLabel(ty)}</p>
-      <button type="button" className="tp-ctx-item" onClick={() => openSheet(object)}>
+      <button type="button" className="thread-ctx-item" onClick={() => openSheet(object)}>
         <span className="truncate">{around.data ? <Value value={around.data.title} /> : "…"}</span>
       </button>
       {groups.map((g) => (
         <div key={g.link} className="stack-1 mt-3" data-link={g.link}>
           <p className="caption">{label(g.link)}</p>
           {g.records!.map((r) => (
-            <button key={r.object} type="button" className="tp-ctx-item" onClick={() => openSheet(r.object)}>
+            <button key={r.object} type="button" className="thread-ctx-item" onClick={() => openSheet(r.object)}>
               <span className="truncate"><Value value={r.title} /></span>
             </button>
           ))}

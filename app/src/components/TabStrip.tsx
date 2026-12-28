@@ -64,6 +64,14 @@ function face(tab: Tab, glyphOf: (type: string) => Icon, apps: InstalledApp[] | 
   return { name: own ?? name, Glyph: space.Glyph, space: (own ?? name) === spaceName ? undefined : spaceName };
 }
 
+/** What the open tab is called, for a page that isn't there yet. */
+export function useTabName(): string {
+  const { tabs, active } = useTabs();
+  const apps = useApps();
+  const tab = tabs.find((one) => one.id === active);
+  return tab ? face(tab, () => IconHome, apps).name : "";
+}
+
 type Drag = { id: string; from: number; x0: number; lefts: number[]; widths: number[]; to: number; dx: number; moved: boolean };
 
 export function TabStrip({ me }: { me: Me }) {

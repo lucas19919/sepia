@@ -3,10 +3,12 @@
 
 import { useFramed } from "../components/SpaceFrame";
 import { useEffect, useState, type ReactNode } from "react";
-import { IconAffiliate, IconFlag, IconArrowDown, IconArrowRight, IconArrowUp, IconColumns3, IconDots, IconDownload, IconFilter, IconPin, IconPinnedFilled, IconRobot, IconRoute, IconShare, IconTrash } from "@tabler/icons-react";
+import { IconAffiliate, IconEye, IconFlag, IconArrowDown, IconArrowRight, IconArrowUp, IconColumns3, IconDots, IconDownload, IconFilter, IconPin, IconPinnedFilled, IconRobot, IconRoute, IconShare, IconTrash } from "@tabler/icons-react";
 import { saved, tool, type KeptList, type Me, type QueryArgs, type TypeInfo } from "../api";
 import { ModelGraph } from "../components/ModelGraph";
-import { Moves } from "../components/Moves";
+import { Moves, aboutTarget, watchedOf } from "../components/Moves";
+import { WatchDialog } from "../components/Watch";
+import { useOnScreen } from "../copilot";
 import { ColumnPicker } from "../components/ColumnPicker";
 import { useFilters } from "../components/Filters";
 import { FollowPicker, followHref } from "../components/Follow";
@@ -15,7 +17,7 @@ import { PhoneRows } from "../components/PhoneRows";
 import { usePhone } from "../phone";
 import { SetPath } from "../components/SetPath";
 import { Spreads } from "../components/Spreads";
-import { Button, Checkbox, Chip, Dialog, EmptyState, Menu, Popover, SearchField, type MenuItem } from "../ui";
+import { BottomSheet, Button, Checkbox, Chip, Dialog, EmptyState, Menu, NoPage, PageHead, Popover, SearchField, type MenuItem } from "../ui";
 import { describe, useLoad } from "../load";
 import { Link, navigate, openSheet, replace, useSearch, useSheet } from "../router";
 import { formatNumber, label, plural, recordPath, typeLabel, typePlural, idOf } from "../format";
@@ -26,6 +28,7 @@ import { useCounts } from "../components/ExploreFrame";
 import { SheetDrop, useSheetDrop } from "../components/SheetDrop";
 import { PdfQueue, sorted, usePdfs } from "../components/PdfDrop";
 import { plainText } from "../values";
+import { Loading, LoadingCells, LoadingPage } from "../components/Loading";
 
 /** How many rows a list shows at first, and how many more each Show more adds. */
 export const PAGE = 50;
@@ -43,7 +46,7 @@ type Reply = { total: number; returned: number; records: Listed[] };
 /** A row's name, for a screen reader: its record's title, or its id when the title is withheld. */
 const rowName = (r: Listed): string => plainText(r.title) || idOf(r.object);
 
-export function RecordTable({ me, type, columns, load, keys, onSignedOut, sortable = true, sorted, titleOpensPage, counted, emptyAction, cell, onOpen, onTotal, picks, named }: {
+export function RecordTable({ me, type, columns, load, keys, onSignedOut, sortable = true, sorted, titleOpensPage, counted, cell, onOpen, onTotal, picks, named }: {
   me: Me;
   type: TypeInfo;
   /** CEL fields to show after the title. The type's key properties when not given. */
@@ -58,8 +61,6 @@ export function RecordTable({ me, type, columns, load, keys, onSignedOut, sortab
   titleOpensPage?: boolean;
   /** How the count above the table names the records, one and many. */
   counted?: [string, string];
-  /** Optional CTA shown inside the empty state when there are 0 records. */
-  emptyAction?: ReactNode;
   /** What a cell shows in place of its value, such as a field changed in place, or nothing to show the value. */
   cell?: (record: Listed, path: string, shown: Listed[]) => ReactNode | undefined;
   /** Opens a record some other way than the side sheet alone, such as a queue, told the order the table is in. */
@@ -75,6 +76,8 @@ export function RecordTable({ me, type, columns, load, keys, onSignedOut, sortab
   const [own, setOwn] = useState<string[]>([]);
   const picked = picks?.picked ?? own;
   const setPicked = picks?.onPick ?? setOwn;
+  // Ask in the top bar is about the picked records, when there are any.
+  useOnScreen(!picks && picked.length ? aboutTarget({ kind: "set", type: type.name, objects: picked }) : undefined);
   // While an action runs on the picked records, the picks are held: they can't change or be cleared until it's done.
   const [held, setHeld] = useState(false);
   // The record open in the side sheet, which its row shows.
@@ -126,14 +129,14 @@ export function RecordTable({ me, type, columns, load, keys, onSignedOut, sortab
     <>
       {onTotal ? null : (
         <div className="quiet small mb-2 table-count-bar">
-          {listed.data ? plural(listed.data.total, counted?.[0] ?? t("record"), manyLabel) : listed.loading ? t("Loading…") : "\u00A0"}
+          {listed.data ? plural(listed.data.total, counted?.[0] ?? t("record"), manyLabel) : "\u00A0"}
         </div>
       )}
       {listed.problem ? <p className="problem">{listed.problem}</p> : null}
       {isEmpty ? (
-        <EmptyState action={emptyAction} data-empty-table={type.name}>{t("No {many} yet.", { many: manyLabel })}</EmptyState>
-      ) : !listed.data && listed.loading ? (
-        <div className="card" aria-busy="true"><div className="skeleton tall" aria-label={t("Loading")} /></div>
+        <EmptyState data-empty-table={type.name}>{t("No {many} yet.", { many: manyLabel })}</EmptyState>
+      ) : phone && !listed.data && listed.loading ? (
+        <Loading as="table" n={8} card />
       ) : phone ? (
         <PhoneRows
           rows={listed.data?.records ?? []}
@@ -191,6 +194,7 @@ export function RecordTable({ me, type, columns, load, keys, onSignedOut, sortab
             </tr>
           </thead>
           <tbody>
+            {!listed.data && listed.loading ? <LoadingCells picks numbers={shownColumns.map(numeric)} /> : null}
             {listed.data?.records.map((r) => (
               <tr
                 key={r.object}
@@ -273,6 +277,17 @@ export function RecordTable({ me, type, columns, load, keys, onSignedOut, sortab
 
 type Pop = "columns" | "follow" | "save";
 
+/** One of the toolbar's tools and what it opens. On a phone the button is under the page's More, and what it opens comes
+ * up from the bottom. */
+function Tool({ name, icon, align, open, onOpenChange, children }: { name: string; icon: ReactNode; align?: "end"; open: boolean; onOpenChange: (open: boolean) => void; children: ReactNode }) {
+  if (usePhone()) return <BottomSheet open={open} onOpenChange={onOpenChange} label={name}>{children}</BottomSheet>;
+  return (
+    <Popover open={open} onOpenChange={onOpenChange} align={align} width={320} trigger={<Button className="explore-tool" icon={icon}>{name}</Button>}>
+      {children}
+    </Popover>
+  );
+}
+
 /** Whether a list's Filter rail, how its values spread beside its rows, is open: the person's last choice, kept in
  * this browser. */
 const RAIL = "sepia.list.spreads";
@@ -284,6 +299,8 @@ export function RecordList({ me, typeName, onSignedOut }: { me: Me; typeName: st
   const [pop, setPop] = useState<Pop>();
   const [graph, setGraph] = useState(false);
   const [sharing, setSharing] = useState(false);
+  const [watching, setWatching] = useState(false);
+  const phone = usePhone();
   const [problem, setProblem] = useState<string>();
   const [rail, setRailOpen] = useState(() => localStorage.getItem(RAIL) === "open");
   const setRail = (open: boolean) => {
@@ -329,25 +346,16 @@ export function RecordList({ me, typeName, onSignedOut }: { me: Me; typeName: st
   const filters = useFilters({ me, type: type ?? me.catalog.types[0], rows: state.rows ?? [], cel: state.cel ?? "", onChange: (rows, cel) => go({ ...state, rows, cel }), addLabel: t("Condition") });
 
   if (!type || !query) {
-    return (
-      <div className="page">
-        <h1 className="title">{t("Nothing here")}</h1>
-        <p className="soft">{t("No type called {name}.", { name: typeName })}</p>
-      </div>
-    );
+    return <NoPage title={t("Nothing here")}>{t("No type called {name}.", { name: typeName })}</NoPage>;
   }
   if (state.list !== undefined && (kept.data?.withheld || kept.problem)) {
     return (
-      <div className="pv">
-        <SetPath type={type.name} root onSignedOut={onSignedOut} />
-        <div className="pv-head">
-          <h1>{kept.data?.withheld ? <Withheld /> : t("This list can't be opened")}</h1>
-        </div>
-        <p className="soft">{kept.data?.withheld ? t("Shared by {name}. Access restricted.", { name: kept.data.owner }) : kept.problem}</p>
-      </div>
+      <NoPage title={kept.data?.withheld ? <Withheld /> : t("This list can't be opened")}>
+        {kept.data?.withheld ? t("Shared by {name}. Access restricted.", { name: kept.data.owner }) : kept.problem}
+      </NoPage>
     );
   }
-  if (onlyTheList && !kept.data?.query) return <div className="pv"><p className="soft">{t("Loading…")}</p></div>;
+  if (onlyTheList && !kept.data?.query) return <LoadingPage path={window.location.pathname} />;
 
   const list = state.list !== undefined ? kept.data : undefined;
   const opener = (p: Pop) => (open: boolean) => setPop(open ? p : undefined);
@@ -360,8 +368,12 @@ export function RecordList({ me, typeName, onSignedOut }: { me: Me; typeName: st
   // Sepia's own types list and narrow like any other, but aren't on the model's graph or kept as lists yet.
   const own = !!type.builtin;
   const exportIt = () => exportRows(type, list ? { list: list.id } : { query: { ...query, fields: state.columns } }, title).catch((error) => setProblem(describe(error)));
-  // Under More: the types around this one, taking the list away as a file, and deleting a kept list.
+  // Under More: on a phone the toolbar's own tools, then the types around this one, taking the list away as a file, being
+  // told when it changes, and deleting a kept list.
   const more: MenuItem[] = type.builtin ? [] : [{ label: t("Graph"), icon: <IconAffiliate size={15} />, onSelect: () => setGraph(true) }, { label: t("Export CSV"), icon: <IconDownload size={15} />, onSelect: exportIt }];
+  if (state.flagged) more.push({ label: t("Assign agent"), icon: <IconRobot size={15} />, onSelect: () => navigate(`/build/agents/new?handles=${encodeURIComponent(`${type.name}.${state.flagged}`)}`) });
+  if (person) more.push({ label: t("Watch"), icon: <IconEye size={15} />, onSelect: () => setWatching(true) });
+  if (phone) more.unshift({ label: t("Follow link"), icon: <IconRoute size={15} />, onSelect: () => setPop("follow") }, { label: t("Columns"), icon: <IconColumns3 size={15} />, onSelect: () => setPop("columns") }, "divider");
   if (list?.mine) {
     more.push("divider", { label: t("Delete list"), danger: true, icon: <IconTrash size={15} />, onSelect: () => saved.forget(list.id).then(() => navigate("/explore"), (error) => setProblem(describe(error))) });
   }
@@ -373,48 +385,43 @@ export function RecordList({ me, typeName, onSignedOut }: { me: Me; typeName: st
   const counted = total === undefined ? undefined : all !== undefined && all !== total ? t("{n} of {all}", { n: formatNumber(total), all: formatNumber(all) }) : formatNumber(total);
 
   return (
-    <div className={drop.over && !own ? "pv ex-list sd-over" : "pv ex-list"} {...(own ? {} : drop.props)}>
+    <div className={drop.over && !own ? "page explore-list import-over" : "page explore-list"} {...(own ? {} : drop.props)}>
       {trail ? <SetPath type={type.name} via={state.via} from={state.from} root={!framed} onSignedOut={onSignedOut} /> : null}
       {/* The head is one row: the list's name and how many it holds, then what can be done to the set. */}
-      <div className="pv-head">
-        <h1 data-said={list ? undefined : true}>{title}</h1>
-        {counted ? <span className="pv-count">{counted}</span> : null}
-        {by ? <span className="pv-count ex-by">{by}</span> : null}
-        <span className="pv-grow" />
-        <div className="ex-acts">
-          {state.flagged ? (
-            <Link className="btn" href={`/build/agents/new?handles=${encodeURIComponent(`${type.name}.${state.flagged}`)}`}>
-              <IconRobot size={14} aria-hidden="true" />{t("Assign agent")}
-            </Link>
-          ) : null}
-          {person && !list && !own ? (
-            <Popover
-              open={pop === "save"}
-              onOpenChange={opener("save")}
-              align="end"
-              width={320}
-              trigger={<Button>{t("Save list")}</Button>}
-            >
-              <KeepList
-                query={{ ...query, fields: state.columns, ui: state.rows?.length ? { rows: state.rows, cel: state.cel } : undefined }}
-                onDone={(done) => {
-                  setPop(undefined);
-                  if (done) navigate(listHref(type.name, { ...state, from: undefined, list: done.id }));
-                }}
-              />
-            </Popover>
-          ) : null}
-          {person && list ? (
-            <Button icon={list.pinned ? <IconPinnedFilled size={14} /> : <IconPin size={14} />} onClick={() => saved.pin(list.id, !list.pinned).then(kept.reload, (error) => setProblem(describe(error)))}>
-              {list.pinned ? t("Pinned to Home") : t("Pin to Home")}
-            </Button>
-          ) : null}
-          {person && list?.mine ? <Button icon={<IconShare size={14} />} onClick={() => setSharing(true)}>{t("Share")}</Button> : null}
-          <span className="ex-sep" aria-hidden="true" />
-          <Moves me={me} target={{ kind: "set", type: type.name, query }} row="list-moves" onActed={() => setMade((n) => n + 1)} />
-          {more.length ? <Menu label={t("More")} items={more} trigger={<Button icon={<IconDots size={16} aria-hidden="true" />} label={t("More")} />} /> : null}
-        </div>
-      </div>
+      <PageHead
+        title={list ? title : <span data-said>{title}</span>}
+        count={counted || undefined}
+        mark={by ? <span className="page-count explore-by">{by}</span> : null}
+        actions={
+          <>
+            {person && !list && !own ? (
+              <Popover
+                open={pop === "save"}
+                onOpenChange={opener("save")}
+                align="end"
+                width={320}
+                trigger={<Button>{t("Save list")}</Button>}
+              >
+                <KeepList
+                  query={{ ...query, fields: state.columns, ui: state.rows?.length ? { rows: state.rows, cel: state.cel } : undefined }}
+                  onDone={(done) => {
+                    setPop(undefined);
+                    if (done) navigate(listHref(type.name, { ...state, from: undefined, list: done.id }));
+                  }}
+                />
+              </Popover>
+            ) : null}
+            {person && list ? (
+              <Button icon={list.pinned ? <IconPinnedFilled size={14} /> : <IconPin size={14} />} onClick={() => saved.pin(list.id, !list.pinned).then(kept.reload, (error) => setProblem(describe(error)))}>
+                {list.pinned ? t("Pinned to Home") : t("Pin to Home")}
+              </Button>
+            ) : null}
+            {person && list?.mine ? <Button icon={<IconShare size={14} />} onClick={() => setSharing(true)}>{t("Share")}</Button> : null}
+            <Moves me={me} target={{ kind: "set", type: type.name, query }} row="flex-row list-moves" watch={false} onActed={() => setMade((n) => n + 1)} />
+            {more.length ? <Menu label={t("More")} items={more} trigger={<Button icon={<IconDots size={16} aria-hidden="true" />} label={t("More")} />} /> : null}
+          </>
+        }
+      />
       {list?.columns_you_cant_read ? (
         <p className="soft small">{t("{count} hidden (restricted).", { count: plural(list.columns_you_cant_read, t("column"), t("columns")) })}</p>
       ) : null}
@@ -422,27 +429,17 @@ export function RecordList({ me, typeName, onSignedOut }: { me: Me; typeName: st
 
       {/* One row that never wraps: finding, narrowing and following on the left, the conditions as chips, and the
           columns at its end. */}
-      <div className="ex-bar">
+      <div className="explore-bar">
         <ListSearch key={type.name} type={type} value={state.text ?? ""} onSearch={(text) => replace(listHref(type.name, { ...readState(new URLSearchParams(window.location.search)), text: text || undefined, list: undefined }))} />
-        <Button className="ex-tool" aria-pressed={rail} aria-label={t("Filter")} title={t("How values spread")} onClick={() => setRail(!rail)}>
+        <Button className="explore-tool" aria-pressed={rail} aria-label={t("Filter")} title={t("How values spread")} onClick={() => setRail(!rail)}>
           <IconFilter size={14} aria-hidden="true" />
-          <span className="ex-tool-label">{t("Filter")}</span>
-          {narrowed ? <span className="ex-badge num" aria-hidden="true">{narrowed}</span> : null}
+          <span className="explore-tool-label">{t("Filter")}</span>
+          {narrowed ? <span className="explore-badge num" aria-hidden="true">{narrowed}</span> : null}
         </Button>
-        <Popover
-          open={pop === "follow"}
-          onOpenChange={opener("follow")}
-          width={320}
-          trigger={
-            <Button className="ex-tool" aria-label={t("Follow link")}>
-              <IconRoute size={14} aria-hidden="true" />
-              <span className="ex-tool-label">{t("Follow link")}</span>
-            </Button>
-          }
-        >
+        <Tool name={t("Follow link")} icon={<IconRoute size={14} aria-hidden="true" />} open={pop === "follow"} onOpenChange={opener("follow")}>
           <FollowPicker me={me} type={type} query={query} onSignedOut={onSignedOut} onFollow={() => setPop(undefined)} />
-        </Popover>
-        <div className="ex-chips list-filters">
+        </Tool>
+        <div className="explore-chips list-filters">
           {state.ids ? (
             <Chip onRemove={() => go({ ...state, ids: undefined })} removeLabel={t("Remove selection filter")}>
               {/* Not counted: the address may name a record above whoever opens it, and a count would show it's there. */}
@@ -457,28 +454,17 @@ export function RecordList({ me, typeName, onSignedOut }: { me: Me; typeName: st
           {filters.chips}
           {filters.clear}
         </div>
-        <Popover
-          open={pop === "columns"}
-          onOpenChange={opener("columns")}
-          align="end"
-          width={320}
-          trigger={
-            <Button className="ex-tool" aria-label={t("Columns")}>
-              <IconColumns3 size={14} aria-hidden="true" />
-              <span className="ex-tool-label">{t("Columns")}</span>
-            </Button>
-          }
-        >
+        <Tool name={t("Columns")} icon={<IconColumns3 size={14} aria-hidden="true" />} align="end" open={pop === "columns"} onOpenChange={opener("columns")}>
           <ColumnPicker me={me} type={type} columns={state.columns ?? type.key_properties} onCancel={() => setPop(undefined)} onApply={(columns) => go({ ...state, columns })} />
-        </Popover>
+        </Tool>
       </div>
 
       <PdfQueue pdfs={pdfs} me={me} />
 
-      <div className={`ex-body${rail ? " open" : ""}`}>
+      <div className={`explore-body${rail ? " open" : ""}`}>
         {rail ? (
-          <aside className="card ex-rail" aria-label={t("How values spread")}>
-            <div className="ex-rail-head">
+          <aside className="card explore-rail" aria-label={t("How values spread")}>
+            <div className="explore-rail-head">
               <h2>{t("How values spread")}</h2>
               {filters.adder}
             </div>
@@ -501,6 +487,7 @@ export function RecordList({ me, typeName, onSignedOut }: { me: Me; typeName: st
           }}
         />
       ) : null}
+      {watching ? <WatchDialog me={me} watched={watchedOf({ kind: "set", type: type.name, query })} onClose={() => setWatching(false)} /> : null}
       {graph ? (
         <Dialog open={graph} onOpenChange={setGraph} title={t("{name} and what they link to", { name: typePlural(type.name) })} wide>
           <TypeGraph

@@ -232,8 +232,7 @@ export function NewAgentSheet({
   ];
   const title = fromSuggestion ? label(fromSuggestion.name) : t("New agent");
   return (
-    <SideSheet mark={<span className="glyph brand"><IconRobot size={16} aria-hidden="true" /></span>} label={title} onClose={onClose}>
-      <h2 className="h2 connect-title">{title}</h2>
+    <SideSheet mark={<span className="glyph brand"><IconRobot size={16} aria-hidden="true" /></span>} title={title} label={title} onClose={onClose}>
       <SheetSteps steps={steps} at={step} onAt={(next) => { if (next === steps.length - 1) named(); setStep(next); }} />
       {problem ? <p className="problem mt-4" role="alert">{problem}</p> : null}
       <div className="connect-foot">

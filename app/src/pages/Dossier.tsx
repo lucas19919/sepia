@@ -4,7 +4,7 @@
 // shows the record as it stood, and nothing can be done from it.
 
 import { useState } from "react";
-import { IconBraces, IconDots, IconDownload, IconEraser, IconFileText, IconFlag, IconPrinter, IconShare, IconSubtask } from "@tabler/icons-react";
+import { IconBraces, IconDots, IconDownload, IconEraser, IconEye, IconFileText, IconFlag, IconHistory, IconPrinter, IconShare, IconSubtask } from "@tabler/icons-react";
 import { tool, type Me } from "../api";
 import { useLoad } from "../load";
 import { Link, navigate, useSearch } from "../router";
@@ -13,14 +13,14 @@ import { asOfPath, formatDate, formatStamp, knownId, label, plural, typeLabel } 
 import { t } from "../i18n";
 import { Value } from "../components/Value";
 import { RunBanner, type Run } from "../components/Runs";
-import { Moves } from "../components/Moves";
+import { Moves, watchedOf } from "../components/Moves";
+import { WatchDialog } from "../components/Watch";
 import { featuredActions, useApps } from "../apps";
 import { MentionedIn, WhatItSays } from "../components/FactView";
 import { DocumentReader, RecordFiles } from "../components/Documents";
 import { typeLinks } from "../components/ModelGraph";
-import { TypeIcon } from "../components/TypeIcon";
 import { Notice, RecordNotices } from "../components/RecordParts";
-import { Button, Dialog, Menu, type MenuItem } from "../ui";
+import { Button, Dialog, Menu, NoPage, type MenuItem } from "../ui";
 import { ShareDossier } from "./Exports";
 import { OutsideLinks, OutsideSignal, SendForSigning, SignatureCard, useOutside } from "../components/Outside";
 import { PartGrids } from "../components/PartGrid";
@@ -30,8 +30,9 @@ import { ByAction, Details, Figures, placed, RecordName, Tags } from "./DossierS
 import { Related, tabbed } from "./DossierLinks";
 import { Activity } from "./DossierTimeline";
 import { QuoteProvider, QuoteSheet, type Opened } from "../components/Quote";
-import { AsOf, Attention, RaiseSignal } from "./DossierSignals";
+import { AsOf, AsOfDialog, Attention, RaiseSignal } from "./DossierSignals";
 import { plainText } from "../values";
+import { LoadingRecord } from "../components/Loading";
 
 /** A dossier's read, as it is or as it stood on a date, shared with `ahead.ts`. */
 export const dossierRead = (object: string, asOf?: string): Promise<SemanticObject> => tool("read", asOf ? { object, as_of: asOf } : { object });
@@ -51,6 +52,8 @@ export function Dossier({ me, typeName, id, onSignedOut }: { me: Me; typeName: s
   const [raising, setRaising] = useState(false);
   const [making, setMaking] = useState(false);
   const [sharing, setSharing] = useState(false);
+  const [watching, setWatching] = useState(false);
+  const [dating, setDating] = useState(false);
   // Read again whenever the record changes, so its grids lock once it's finalized.
   const [round, setRound] = useState(0);
   // An installed app's own moves on its records come first, such as making a client of a lead.
@@ -77,21 +80,22 @@ export function Dossier({ me, typeName, id, onSignedOut }: { me: Me; typeName: s
 
   if (read.problem) {
     return (
-      <div className="page" data-dossier-missing={object}>
-        <div className="eyebrow">{typeLabel(typeName)}</div>
-        <h1 className="h1">{t("Nothing here")}</h1>
-        <p className="lead">{read.problem}</p>
-        {asOf ? (
-          <div className="btn-row mt-4">
+      <NoPage
+        title={t("Nothing here")}
+        data-dossier-missing={object}
+        action={asOf ? (
+          <div className="btn-row">
             <AsOf asOf={asOf} />
             <Link className="btn" href={asOfPath(object)}>{t("Back to now")}</Link>
           </div>
-        ) : null}
-      </div>
+        ) : undefined}
+      >
+        {read.problem}
+      </NoPage>
     );
   }
   const r = read.data;
-  if (!r) return <div className="page"><div className="skeleton tall" aria-label={t("Loading")} /></div>;
+  if (!r) return <LoadingRecord />;
   const past = Boolean(r.as_of);
   const todayLinks = (r.links?.links ?? []).filter((l) => l.shows === "today").map((l) => label(l.link).toLowerCase());
   const reload = () => {
@@ -118,6 +122,8 @@ export function Dossier({ me, typeName, id, onSignedOut }: { me: Me; typeName: s
   const menu: MenuItem[] = [
     ...(person && !past && !own ? [{ label: t("Open work"), icon: <IconSubtask size={15} />, onSelect: () => setMaking(true) }] : []),
     ...(past || own ? [] : [{ label: t("Raise a signal"), icon: <IconFlag size={15} />, onSelect: () => setRaising(true) }]),
+    ...(person && !past ? [{ label: t("Watch"), icon: <IconEye size={15} />, onSelect: () => setWatching(true) }] : []),
+    ...(own || past ? [] : [{ label: t("See an earlier day"), icon: <IconHistory size={15} />, onSelect: () => setDating(true) }]),
     ...(person && !past ? [
       // Shared as its address, so each person reads it again at their own clearance.
       { label: t("Share"), icon: <IconShare size={15} />, onSelect: () => setSharing(true) },
@@ -133,9 +139,8 @@ export function Dossier({ me, typeName, id, onSignedOut }: { me: Me; typeName: s
 
   return (
     <QuoteProvider opened={opened} open={setOpened}>
-    <div className="page dossier" data-dossier={object}>
+    <div className="page" data-dossier={object}>
       <header className="record-head">
-        <TypeIcon me={me} type={typeName} size={36} />
         <div className="record-who">
           <div className="record-line">
             <RecordName r={r} e={title} object={object} onNames={own || past || !person ? undefined : reload} />
@@ -159,9 +164,9 @@ export function Dossier({ me, typeName, id, onSignedOut }: { me: Me; typeName: s
               {t("Download")}
             </a>
           ) : null}
-          {past ? null : <Moves me={me} target={{ kind: "record", object, actions: r.actions?.actions ?? [] }} featured={featured} page onActed={reload} />}
-          {own ? null : <AsOf asOf={asOf} shown={r.as_of} />}
-          <Menu label={t("More")} items={menu} trigger={<Button variant="ghost" icon={<IconDots size={16} aria-hidden="true" />} label={t("More")} data-record-menu />} />
+          {past ? null : <Moves me={me} target={{ kind: "record", object, actions: r.actions?.actions ?? [] }} featured={featured} watch={false} onActed={reload} />}
+          {asOf ? <AsOf asOf={asOf} shown={r.as_of} /> : null}
+          <Menu label={t("More")} items={menu} trigger={<Button icon={<IconDots size={16} aria-hidden="true" />} label={t("More")} data-record-menu />} />
         </div>
       </header>
 
@@ -229,6 +234,8 @@ export function Dossier({ me, typeName, id, onSignedOut }: { me: Me; typeName: s
       </div>
 
       {erasing ? <EraseSheet object={object} title={r.identity.title ? <Value value={r.identity.title} /> : null} onClose={() => setErasing(false)} onAsked={reload} /> : null}
+      {watching ? <WatchDialog me={me} watched={watchedOf({ kind: "record", object, actions: [] })} onClose={() => setWatching(false)} /> : null}
+      {dating ? <AsOfDialog onClose={() => setDating(false)} /> : null}
       {raising ? <RaiseSignal object={object} onClose={() => setRaising(false)} onRaised={reload} /> : null}
       {json ? <Dialog open wide onOpenChange={(open) => (open ? null : setJson(false))} title="JSON"><pre className="source dossier-raw">{JSON.stringify(r, null, 2)}</pre></Dialog> : null}
       {reading ? <DocumentReader doc={{ id, filename: plainText(kept("filename")), title: plainText(r.identity.title), source: String(kept("source") ?? ""), page_count: Number(kept("pages") ?? 1) }} onClose={() => setReading(false)} /> : null}

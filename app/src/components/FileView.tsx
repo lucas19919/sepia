@@ -71,11 +71,11 @@ function Sheet({ page, text, fields, on, onPick }: { page: number; text: string;
     // Two fields read from the same words share the first one's mark.
     if (f.start! < from) continue;
     parts.push(chars.slice(from, f.start!).join(""));
-    parts.push(<mark key={f.name} className={on === f.name ? "pd-q on" : "pd-q"} data-q={f.name} onClick={() => onPick(f.name)}>{chars.slice(f.start!, f.end!).join("")}</mark>);
+    parts.push(<mark key={f.name} className={on === f.name ? "pdf-q on" : "pdf-q"} data-q={f.name} onClick={() => onPick(f.name)}>{chars.slice(f.start!, f.end!).join("")}</mark>);
     from = f.end!;
   }
   parts.push(chars.slice(from).join(""));
-  return <article className="pd-sheet" aria-label={t("Page {n}", { n: page })} data-said>{parts}</article>;
+  return <article className="pdf-sheet" aria-label={t("Page {n}", { n: page })} data-said>{parts}</article>;
 }
 
 export function FileView({ id, eyebrow, onDecided, onSignedOut }: { id: number; eyebrow: ReactNode; onDecided: () => void; onSignedOut: () => void }) {
@@ -120,7 +120,7 @@ export function FileView({ id, eyebrow, onDecided, onSignedOut }: { id: number; 
       problem={problem}
     >
       <div className="file-two">
-        <div className="pd-fields">
+        <div className="pdf-fields">
           {fields.map((x) => {
             const edit = edits[x.name];
             const shown = edit ?? asText(x);
@@ -128,18 +128,18 @@ export function FileView({ id, eyebrow, onDecided, onSignedOut }: { id: number; 
             const picked = on === x.name;
             const look = !edit && Boolean(x.check) && (!empty || Boolean(x.matched));
             return (
-              <div key={x.name} className={picked ? "pd-field on" : "pd-field"} data-field={x.name} data-check={look ? "" : undefined}>
-                <button type="button" className="pd-pick" aria-expanded={picked} onClick={() => pick(x.name)}>
+              <div key={x.name} className={picked ? "pdf-field on" : "pdf-field"} data-field={x.name} data-check={look ? "" : undefined}>
+                <button type="button" className="pdf-pick" aria-expanded={picked} onClick={() => pick(x.name)}>
                   <span className="meta">{label(x.name)}</span>
-                  {look ? <span className="sd-look">{t("Check this")}</span> : empty && x.required ? <span className="sd-look">{t("Needed")}</span> : null}
+                  {look ? <span className="import-look">{t("Check this")}</span> : empty && x.required ? <span className="import-look">{t("Needed")}</span> : null}
                   {picked ? null : (
-                    <span className={empty ? "pd-value muted" : "pd-value"}>
+                    <span className={empty ? "pdf-value quiet" : "pdf-value"}>
                       {empty ? (x.matched && x.words ? t("Not matched") : f.why ? t("Not read") : t("Not on the file")) : edit ? (x.type === "record" ? <Value value={edit.title ?? edit.text} /> : <Value value={givenValue({ type: x.type }, edit.text, edit.currency)} />) : <Value value={x.title ?? x.value} />}
                     </span>
                   )}
                 </button>
                 {picked ? (
-                  <div className="pd-edit">
+                  <div className="pdf-edit">
                     {x.type === "record" && x.of ? (
                       <RecordPick of={x.of} value={shown.text} title={edit?.title ?? x.title} onChange={(text, title) => setEdit(x.name, { text, currency: "", title })} />
                     ) : (
@@ -152,7 +152,7 @@ export function FileView({ id, eyebrow, onDecided, onSignedOut }: { id: number; 
             );
           })}
         </div>
-        <div className="pd-doc" ref={pages}>
+        <div className="pdf-doc" ref={pages}>
           {(f.pages ?? []).map((p) => <Sheet key={p.page} page={p.page} text={p.text} fields={fields} on={on} onPick={pick} />)}
         </div>
       </div>

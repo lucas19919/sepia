@@ -113,7 +113,7 @@ test("Dropped PDFs: one becomes a type, the rest wait in their dropper's Decisio
     await page.getByRole("button", { name: "Import" }).click();
     await page.getByRole("menu", { name: "Import" }).getByRole("menuitem", { name: "PDFs" }).click();
     await (await choosing).setFiles([pdf("Scan_0412.pdf", bill("NW-0412", "EUR 1,240.00", ["Due date: 18 June 2026"]))]);
-    const queue = page.locator(".pd-drop");
+    const queue = page.locator(".pdf-drop");
     await expect(row(queue, "Scan_0412.pdf")).toContainText("Doesn't fit a type", { timeout: 60_000 });
     await shoot(page, "no-type");
     await row(queue, "Scan_0412.pdf").getByRole("button", { name: "Draft a type from it" }).click();
@@ -148,9 +148,9 @@ test("Dropped PDFs: one becomes a type, the rest wait in their dropper's Decisio
     await settings({ do: "add_endpoint", id: `reader-${stamp}`, url: model.url, model: "reader", runs: "inside", highest_level: levels[1], compartments });
     await settings({ do: "assign", id: `reader-${stamp}`, job: "documents" });
     await page.goto(`/explore/${type}`);
-    await expect(page.locator(".ex-list")).toBeVisible();
+    await expect(page.locator(".explore-list")).toBeVisible();
     const secret = `Zephyr-${stamp}.pdf`;
-    await dropOn(page, ".ex-list", [
+    await dropOn(page, ".explore-list", [
       pdf("Invoice_0413.pdf", bill("NW-0413", "EUR 1,240.00", ["Please pay within 30 days"])),
       pdf("Invoice_0414.pdf", bill("NW-0414", "EUR 86.50", ["Due date: 19 June 2026"])),
       pdf("Rechnung_0077.pdf", bill("NW-0415", "EUR 512.00", ["Due date: 20 June 2026"], shared)),
@@ -178,13 +178,13 @@ test("Dropped PDFs: one becomes a type, the rest wait in their dropper's Decisio
     const due = first.locator('[data-field="due_date"], [data-field="due"], [data-field="due_on"]');
     await expect(due).toContainText("Check this");
     await expect(first.locator('[data-field="amount"]')).not.toContainText("Check this");
-    await due.locator(".pd-pick").click();
+    await due.locator(".pdf-pick").click();
     await expect(due).toContainText("88% sure");
-    await expect(first.locator(".pd-q.on")).toHaveText("within 30 days");
+    await expect(first.locator(".pdf-q.on")).toHaveText("within 30 days");
     await shoot(page, "review");
     await page.getByRole("button", { name: "Full screen" }).click();
     await shoot(page, "review-full");
-    await first.locator('.pd-q[data-q="amount"]').click();
+    await first.locator('.pdf-q[data-q="amount"]').click();
     await expect(first.locator('[data-field="amount"]')).toContainText("Read word for word.");
     await first.getByRole("button", { name: /^Make / }).click();
     await expect(page.locator("[data-choice]")).toHaveCount(4, { timeout: 30_000 });
@@ -195,7 +195,7 @@ test("Dropped PDFs: one becomes a type, the rest wait in their dropper's Decisio
     const second = await open("Rechnung_0077.pdf");
     const who = second.locator('[data-field="customer"]');
     await expect(who).toContainText("Not matched");
-    await who.locator(".pd-pick").click();
+    await who.locator(".pdf-pick").click();
     await who.getByRole("button", { name: "Customer" }).last().click();
     await page.getByRole("combobox", { name: "Search" }).fill(shared);
     await expect(page.getByRole("option").filter({ hasText: shared }).nth(1)).toBeVisible();
@@ -223,8 +223,8 @@ test("Dropped PDFs: one becomes a type, the rest wait in their dropper's Decisio
     const count = async (of: Page) => ((await (await of.request.post("/tools/query", { headers: SEPIA, data: { type, limit: 20 } })).json()).records as unknown[]).length;
     expect([await count(page), await count(clerk)]).toEqual([5, 4]);
     await clerk.goto(`/explore/${type}`);
-    await expect(clerk.locator(".ex-list")).toContainText("NW-0414");
-    await expect(clerk.locator(".pd-drop")).toHaveCount(0);
+    await expect(clerk.locator(".explore-list")).toContainText("NW-0414");
+    await expect(clerk.locator(".pdf-drop")).toHaveCount(0);
     await nothing(clerk);
     await shoot(clerk, "list-clerk");
 

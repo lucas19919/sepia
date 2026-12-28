@@ -2,7 +2,6 @@
 // against its own cap, a row each. An agent past its own cap, or the firm past its cap, doesn't start again until the month turns.
 
 import { useState, type FormEvent } from "react";
-import { IconCoins } from "@tabler/icons-react";
 import { navigate } from "../router";
 import { Button, Field, Section, TextInput } from "../ui";
 import { formatAmount } from "../format";
@@ -83,7 +82,6 @@ export function SpendSettings({ spend, endpoints, agents, attempt }: { spend: Sp
     name: t("This month"),
     state: against(spend.this_month, spend.most_per_month),
     end: spend.unpriced_calls ? <span className="meta">{t("{n} unpriced calls", { n: spend.unpriced_calls })}</span> : undefined,
-    mark: <span className="glyph brand"><IconCoins size={16} aria-hidden="true" /></span>,
     body: <CapSheet spend={spend} attempt={attempt} />,
   };
   const models = endpoints.map((e): SettingItem => {
@@ -93,7 +91,6 @@ export function SpendSettings({ spend, endpoints, agents, attempt }: { spend: Sp
       id: `price:${e.name}`,
       name,
       state: price ? t("{input} in, {output} out per million tokens", { input: formatAmount(price.input_per_million, spend.currency), output: formatAmount(price.output_per_million, spend.currency) }) : t("No price"),
-      mark: <span className="glyph letter" aria-hidden="true">{name.slice(0, 1).toUpperCase()}</span>,
       body: <PriceSheet endpoint={e.name} price={price} currency={spend.currency} attempt={attempt} />,
     };
   });

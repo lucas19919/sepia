@@ -15,7 +15,7 @@ export async function signIn(page: Page, name = "e2e") {
 }
 
 /** A list's count in its head: how many it holds, or how many of all its type's records. */
-export const listCount = (page: Page) => page.locator(".pv-head .pv-count").first();
+export const listCount = (page: Page) => page.locator(".page-head .page-count").first();
 
 /** How many records a list holds, read from its head. */
 export async function listTotal(page: Page): Promise<number> {
@@ -38,7 +38,7 @@ export async function openFilters(page: Page) {
   const filter = page.getByRole("button", { name: "Filter", exact: true });
   await expect(filter).toBeVisible();
   if ((await filter.getAttribute("aria-pressed")) !== "true") await filter.click();
-  await expect(page.locator(".ex-rail")).toBeVisible();
+  await expect(page.locator(".explore-rail")).toBeVisible();
 }
 
 export async function me(request: APIRequestContext) {
@@ -79,4 +79,36 @@ export async function findAbove(request: import("@playwright/test").APIRequestCo
   if (!record?.object) return undefined;
   const title = typeof record.title === "string" ? record.title : record.title?.untrusted_text;
   return { object: record.object, title: typeof title === "string" && title.length >= 3 ? title : undefined };
+}
+
+/** Waits for a change's run, such as profiling its sources, to finish, so it can be abandoned without leaving rows. A
+ * read that fails says nothing about the run, so it counts as not finished yet. */
+async function settled(request: APIRequestContext, name: string) {
+  const path = `/api/manager/onboardings/${encodeURIComponent(name)}`;
+  await expect
+    .poll(async () => {
+      const reply = await request.get(path).catch(() => undefined);
+      // A change that's gone has nothing left to wait for.
+      if (reply?.status() === 404) return true;
+      if (!reply?.ok()) return false;
+      // The engine answers most refusals with 200 and an `error`, which says nothing about the run.
+      const change = await reply.json().catch(() => undefined);
+      return Boolean(change) && !change.error && (!change.run || Boolean(change.run.finished_at));
+    }, { timeout: 300_000, intervals: [2_000] })
+    .toBe(true);
+}
+
+/** Abandons a change once its run has finished. Build still lists it, as abandoned. One that's gone is done already. */
+export async function abandon(request: APIRequestContext, name: string) {
+  await settled(request, name);
+  const reply = await request.post(`/api/manager/onboardings/${encodeURIComponent(name)}`, { headers: SEPIA, data: { do: "abandon" } });
+  if (reply.status() === 404) return;
+  await answered(Promise.resolve(reply), `abandon ${name}`);
+}
+
+/** Throws unless a reply is a success without an `error`, so a tidying step that didn't happen says so. */
+export async function answered(reply: Promise<import("@playwright/test").APIResponse>, what: string) {
+  const r = await reply;
+  const body = await r.json().catch(() => ({}));
+  if (!r.ok() || body.error) throw new Error(`Couldn't ${what}: ${r.status()} ${JSON.stringify(body).slice(0, 200)}`);
 }

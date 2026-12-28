@@ -134,8 +134,7 @@ const explore: Record<string, string> = {
   " · through ": " · über ",
   "As of {when}": "Stand {when}",
   "a date": "einem Datum",
-  "As of now": "Stand jetzt",
-  "{name}: see it as it stood on a date": "{name}: Stand an einem Datum ansehen",
+  "See an earlier day": "Früheren Tag ansehen",
   "As of": "Stand",
   Show: "Anzeigen",
   "Back to now": "Zurück zu jetzt",
@@ -412,7 +411,6 @@ const explore: Record<string, string> = {
   "Ask a follow-up": "Nachfrage stellen",
   "Ask anything": "Fragen Sie etwas",
   "Your question": "Ihre Frage",
-  "Ask the copilot": "Copilot fragen",
 
   // A record's files: the dropzone, the list, the preview and where filing stands.
   "{n} bytes": "{n} Bytes",
