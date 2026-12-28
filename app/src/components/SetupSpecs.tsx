@@ -89,7 +89,7 @@ const keyFields = (hint?: string): Ask[] => [{ name: "key", label: k("API key"),
 
 /** A provider that runs other makers' models, which only needs its key. */
 const hosted = (id: ProviderId, name: string, short = name): Spec => ({
-  id, name, short, where: "ai", may: k("It may see"), steps: [{ t: "paste", title: k("Your key"), fields: keyFields() }], choices: ["model", "ceiling", "runs"],
+  id, name, short, logo: id, where: "ai", may: k("It may see"), steps: [{ t: "paste", title: k("Your key"), fields: keyFields() }], choices: ["model", "ceiling", "runs"],
   ask: [[k("Where's my key?"), k("In its console, under API keys. A key for Sepia alone makes it easy to stop later.")]],
 });
 

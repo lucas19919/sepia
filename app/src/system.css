@@ -647,7 +647,7 @@ button.row { width: 100%; border-width: 0; background: none; color: inherit; fon
 /* A picture or PDF shown in a dialog: as wide as the dialog, and never taller than the window. */
 .file-preview { display: block; width: 100%; height: 70vh; background: var(--paper-2); object-fit: contain; }
 /* A mark drawn in black or nearly so is turned light in the dark, keeping its hue. */
-:root[data-theme="dark"] .logo:is([data-logo="pipedrive"], [data-logo="zendesk"], [data-logo="mysql"], [data-logo="odoo"], [data-logo="openai"], [data-logo="anthropic"], [data-logo="ollama"], [data-logo="okta"], [data-logo="json"], [data-logo="postgres"]) { filter: invert(1) hue-rotate(180deg) brightness(1.3); }
+:root[data-theme="dark"] .logo:is([data-logo="pipedrive"], [data-logo="zendesk"], [data-logo="mysql"], [data-logo="odoo"], [data-logo="openai"], [data-logo="anthropic"], [data-logo="ollama"], [data-logo="okta"], [data-logo="json"], [data-logo="postgres"], [data-logo="groq"], [data-logo="nebius"], [data-logo="cerebras"], [data-logo="deepinfra"], [data-logo="fireworks"]) { filter: invert(1) hue-rotate(180deg) brightness(1.3); }
 .logo { display: block; height: 28px; width: auto; max-width: 96px; object-fit: contain; object-position: left center; }
 .bento-tile.wide .logo { height: 32px; }
 .bento-tile.big .logo { height: 56px; max-width: 160px; }
