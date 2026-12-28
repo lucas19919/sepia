@@ -205,6 +205,9 @@ test("Possible sanctions match confirm (maritime)", async ({ page }, info) => {
   await expect(view.locator("[data-line][data-match]").first()).toBeVisible();
   await view.locator(".decision-buttons").getByRole("button", { name: /^Confirm/ }).click();
   await view.getByLabel("Why they're the same").fill("Transliterated name and swapped IMO digits.");
+  // The server works out every level and signal again before it answers, which takes a while on a busy machine.
+  const answered = page.waitForResponse((r) => r.url().endsWith("/tools/decide_match"), { timeout: 45_000 });
   await view.getByRole("button", { name: "Confirm and link" }).click();
+  expect((await answered).ok()).toBe(true);
   await expect(page.locator(`[data-choice="${noor!.key}"]`)).toHaveCount(0);
 });
