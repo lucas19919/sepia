@@ -241,10 +241,10 @@ export function App() {
   // Another tab may have signed out or in as someone else, so who's signed in is read again when this tab comes back.
   const reread = who.reload;
   useEffect(() => {
-    // A tab that comes back is both seen and focused, and one read answers both.
-    let last = Date.now();
+    // A tab that comes back is seen and focused at the same moment, and one read answers both.
+    let last = 0;
     const back = () => {
-      if (document.visibilityState !== "visible" || Date.now() - last < 1000) return;
+      if (document.visibilityState !== "visible" || Date.now() - last < 200) return;
       last = Date.now();
       reread();
     };

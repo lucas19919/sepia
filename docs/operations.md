@@ -795,8 +795,9 @@ it speaks TLS, and then takes a connection without it only from the same machine
 anywhere else. `deploy/prod` publishes 5433 with Caddy's certificate, so a tool connects with `sslmode=require`, or
 Power BI's "Encrypt connection" ticked.
 
-**Import rather than query live.** Each query reads its views again whole: 0.4 s over 10,000 records, 1 s over 100,000,
-and 11 s over a million. [Governed views](../crates/engine/README.md#governed-views) says what's in a view.
+**Import rather than query live.** Each query reads its views again whole: under half a second over 10,000 records, 1 to
+3 s over 100,000, and 4 to 8 s over 300,000. [Governed views](../crates/engine/README.md#governed-views) says what's in a
+view.
 
 ## The typed SDK
 

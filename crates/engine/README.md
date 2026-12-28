@@ -1301,8 +1301,7 @@ A firm's own BI tool reads Sepia over SQL, as a service account, at its clearanc
 - **A value withheld in one row,** because it follows a link into a record the account can't read, is null there, and
   that row's `withheld` names it, so a null never stands for withheld without saying so.
 - **Each metric it may read is a view of one row,** named `Type_metric`, as `Order_open_count`, counting only what it
-  may read. Grouping is done in the BI tool, over the types' views, since a metric grouped by a link over a million
-  records still passes 30 s.
+  may read. Grouping is done in the BI tool, over the types' views.
 - Text isn't marked as untrusted here, because a BI tool isn't a model.
 
 ```bash
@@ -1334,9 +1333,10 @@ refused before it's read. A client can still change the timeout with `SET` in it
 key it answers a client's request for TLS, ends TLS with rustls and passes the bytes on to the same session over a
 loopback socket of its own, and takes a connection without TLS only from this machine (`wire::Plain`); without them it
 won't listen beyond this machine. The password still goes as cleartext inside TLS: SCRAM sign-in isn't built. Each
-query reads its views again whole, every column, so  A record function is worked out for each row
-the same way, so on maritime `Shipment` takes 11 s for 975 rows and the rest under 2.2 s. Both get faster when links
-outside lambdas are joins. `examples/governed_benchmark.rs` measures it.
+query reads its views again whole, every column, so an import is the fit. The links in a view are joined once for the
+whole set, so the time grows in step with its records: under half a second over 10,000 lines, 1 to 3 s over 100,000
+and 4 to 8 s over 300,000, on a laptop busy with other work. There, a million passed the 30 s limit.
+`examples/governed_benchmark.rs` measures it.
 
 ## The typed SDK
 
@@ -1426,10 +1426,9 @@ includes what it replaced. A hidden record's old ID looks like nothing, the same
   a flag.
 - **More of channels:** Discord. Teams is tested only against a fake of the Bot Framework, not the real
   service. A post that may have gone out isn't checked against Slack's or Teams' history yet. An agent asks one person at a time about a piece of work, and can't withdraw a question.
-- **Fast grouping across links:** inside a lambda a `one` link is a join, so a metric that follows links for every
-  record of a million takes about 1 s. Outside one, as in a metric's `group_by` or a list's field, a link is still
-  looked up for each record, which is fine for a page of 50, but grouping a million records by `order.supplier` still
-  passes the 30 s limit.
+- **Fast lists of values that look through many records:** a `one` link is a join wherever a whole set is read, but a
+  list's fields are worked out record by record. On AdventureWorks, the shortage before each of 50 order lines arrives
+  looks at 76,000 work orders, which takes about a second.
 - **Actions with several external calls,** and **list parameters:** the first isn't in this version of the language,
   and the second is refused when it's given.
 - **Search for what an action changed:** the index catches up at the next sync, except for changes of level, which it
