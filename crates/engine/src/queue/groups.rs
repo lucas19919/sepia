@@ -152,9 +152,7 @@ impl Engine<'_> {
             out["records"] = order.iter().take(MOST_RECORDS).filter_map(|o| records.remove(o)).collect();
         } else {
             let mut choices: Vec<Value> = group.members.into_iter().take(limit).collect();
-            for choice in &mut choices {
-                self.name_record(call, choice)?;
-            }
+            self.name_records(call, &mut choices)?;
             out["choices"] = json!(choices);
         }
         Ok(out)
@@ -274,8 +272,9 @@ impl Engine<'_> {
             out["more"] = json!(true);
         }
         if count == 1 {
-            let mut one = group.members[0].clone();
-            self.name_record(call, &mut one)?;
+            let mut one = [group.members[0].clone()];
+            self.name_records(call, &mut one)?;
+            let [one] = one;
             out["one"] = one;
         }
         Ok(out)

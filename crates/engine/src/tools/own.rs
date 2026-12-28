@@ -772,19 +772,31 @@ impl<'a> Engine<'a> {
         Ok((out, more))
     }
 
-    /// The titles of some records of one model type, as the reader may read them.
-    fn model_titles(&mut self, call: &mut Call<'_>, ty: &str, ids: &[String]) -> Result<HashMap<String, Value>, Refusal> {
-        let Some(t) = self.object_type(ty) else { return Ok(HashMap::new()) };
-        let column = self.column(call, ty, "r", "title", &t.title, true)?;
-        let select = Self::select_list(std::slice::from_ref(&column));
+    /// Reads `what` of the flags the reader may see, a type at a time: what `load_signals` lists and what a count of them
+    /// counts, so the two never say different things.
+    fn signals_seen(&mut self, call: &mut Call<'_>, what: &str, ending: &str) -> Result<Vec<(String, Vec<postgres::Row>)>, Refusal> {
         let level = call.actor.clearance.level as i32;
-        let columns = if select.is_empty() { String::new() } else { format!(", {}", select.join(", ")) };
-        let mut out = HashMap::new();
-        for row in self.rows(&format!("SELECT r._id{columns} FROM {} r WHERE r._id = ANY($1) AND r._level <= $2", table(ty)), &[&ids, &level])? {
-            let id: String = row.get(0);
-            let object = format!("{ty}/{id}");
-            let mut values = Self::read_columns(call, &object, std::slice::from_ref(&column), &row, 1)?;
-            out.insert(id, values.remove("title").unwrap_or(Value::Null));
+        let held: Vec<String> = call.actor.clearance.compartments.iter().cloned().collect();
+        let mut out = Vec::new();
+        for ty in self.types_of("SELECT DISTINCT object_type FROM sepia.flags", &[])? {
+            if self.object_type(&ty).is_none() || !self.can_read_type(call.actor, &ty) {
+                continue;
+            }
+            let (readable, hidden) = self.rule_reach(call, &ty)?;
+            let rows = self.rows(
+                &format!(
+                    "SELECT {what}
+                     FROM sepia.flags f
+                     LEFT JOIN sepia.merges m ON m.object_type = f.object_type AND m.from_id = f.object_id
+                     JOIN {target} r ON r._id = COALESCE(m.into_id, f.object_id)
+                     WHERE f.object_type = $1 AND r._level <= $2 AND f.level <= $2 AND f.compartments <@ $3
+                       AND (f.kind <> 'rule' OR f.rule = ANY($4)){hidden}
+                     {ending}",
+                    target = table(&ty),
+                ),
+                &[&ty, &level, &held, &readable],
+            )?;
+            out.push((ty, rows));
         }
         Ok(out)
     }
@@ -792,32 +804,14 @@ impl<'a> Engine<'a> {
     /// Signals: the flags the reader may see, through the same conditions as `flags` and a record's signals, so one on a
     /// record they can't read, or whose rule reads what they can't, isn't there.
     fn load_signals(&mut self, call: &mut Call<'_>, owns: &mut Owns) -> Result<(Vec<Own>, bool), Refusal> {
-        let level = call.actor.clearance.level as i32;
-        let held: Vec<String> = call.actor.clearance.compartments.iter().cloned().collect();
-        let types: Vec<String> = self.compiled.ontology.object_types.keys().filter(|ty| self.can_read_type(call.actor, ty)).cloned().collect();
+        let what = "f.id, f.kind, f.rule, f.severity, f.message, f.opened_at::text, f.closed_at::text, r._id, f.raised_by, f.closed_by, f.run_id";
         let mut found: Vec<Flag> = Vec::new();
         let mut more = false;
-        for ty in types {
-            let (readable, hidden) = self.rule_reach(call, &ty)?;
-            let rows = self.rows(
-                &format!(
-                    "SELECT f.id, f.kind, f.rule, f.severity, f.message, f.opened_at::text, f.closed_at::text, r._id, f.raised_by, f.closed_by, f.run_id
-                     FROM sepia.flags f
-                     LEFT JOIN sepia.merges m ON m.object_type = f.object_type AND m.from_id = f.object_id
-                     JOIN {target} r ON r._id = COALESCE(m.into_id, f.object_id)
-                     WHERE f.object_type = $1 AND r._level <= $2 AND f.level <= $2 AND f.compartments <@ $3
-                       AND (f.kind <> 'rule' OR f.rule = ANY($4)){hidden}
-                     ORDER BY f.id DESC LIMIT {}",
-                    MOST_OWN + 1,
-                    target = table(&ty),
-                ),
-                &[&ty, &level, &held, &readable],
-            )?;
+        for (ty, rows) in self.signals_seen(call, what, &format!("ORDER BY f.id DESC LIMIT {}", MOST_OWN + 1))? {
             more |= rows.len() > MOST_OWN;
-            let ids: Vec<String> = rows.iter().map(|r| r.get(7)).collect();
-            let titles = self.model_titles(call, &ty, &ids)?;
-            for r in rows.iter().take(MOST_OWN) {
-                let record: String = r.get(7);
+            let objects: Vec<String> = rows.iter().take(MOST_OWN).map(|r| format!("{ty}/{}", r.get::<_, String>(7))).collect();
+            let titles = self.titles_by_object(call, &objects)?;
+            for (r, object) in rows.iter().zip(objects) {
                 found.push(Flag {
                     id: r.get(0),
                     kind: r.get(1),
@@ -826,8 +820,8 @@ impl<'a> Engine<'a> {
                     message: r.get(4),
                     opened: r.get(5),
                     closed: r.get(6),
-                    title: titles.get(&record).cloned().unwrap_or(Value::Null),
-                    object: format!("{ty}/{record}"),
+                    title: titles.get(&object).cloned().unwrap_or(Value::Null),
+                    object,
                     ty: ty.clone(),
                     raised_by: r.get(8),
                     closed_by: r.get(9),
@@ -1498,11 +1492,16 @@ impl<'a> Engine<'a> {
     /// How many of one of Sepia's own types there are for the reader, as its list says.
     pub(super) fn own_total(&mut self, call: &mut Call<'_>, owns: &mut Owns, name: &str) -> Result<Value, Refusal> {
         let t = self.readable_own(call, name)?;
-        Ok(self.own_query(call, owns, t, &json!({ "limit": 1, "fields": [] }))?["total"].take())
+        // Counting signals doesn't take reading each one, with its record's name.
+        if name == "Signal" {
+            let counted = self.signals_seen(call, "count(*)", "")?;
+            return Ok(json!(counted.iter().map(|(_, rows)| rows[0].get::<_, i64>(0)).sum::<i64>().min(MOST_OWN as i64)));
+        }
+        Ok(self.own_query(call, owns, t, &json!({ "limit": 0, "fields": [] }))?["total"].take())
     }
 
     fn own_query(&mut self, call: &mut Call<'_>, owns: &mut Owns, t: &'static OwnType, args: &Value) -> Result<Value, Refusal> {
-        let limit = args.get("limit").and_then(Value::as_u64).map(|n| n as usize).unwrap_or(DEFAULT_LIMIT).clamp(1, MOST_LIMIT);
+        let limit = args.get("limit").and_then(Value::as_u64).map(|n| n as usize).unwrap_or(DEFAULT_LIMIT).clamp(0, MOST_LIMIT);
         let offset = args.get("offset").and_then(Value::as_u64).unwrap_or(0) as usize;
         // A page of decisions, newest first, as a list and every count reads them: each run is checked, and only the
         // page is read in full, so a count doesn't read every run there is.

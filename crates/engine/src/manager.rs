@@ -13,6 +13,7 @@ use crate::{Actor, Engine};
 use postgres::{Client, NoTls};
 use sepia_schema::table;
 use serde_json::{Value, json};
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
 
@@ -285,7 +286,13 @@ fn with_reads(engine: &mut Engine<'_>, mut sources: Vec<Value>) -> Vec<Value> {
         .map(|rows| rows.iter().map(|r| (r.get(0), r.get(1), r.get(2))).collect())
         .unwrap_or_default();
     let compiled = engine.compiled;
-    let types: Vec<String> = compiled.ontology.object_types.keys().cloned().collect();
+    let counts: Vec<String> = compiled.ontology.object_types.keys().map(|ty| format!("SELECT _source, count(*) FROM {} GROUP BY 1", table(ty))).collect();
+    let mut records: BTreeMap<String, i64> = BTreeMap::new();
+    if !counts.is_empty() {
+        for row in engine.client.query_typed(&counts.join(" UNION ALL "), &[]).unwrap_or_default() {
+            *records.entry(row.get::<_, Option<String>>(0).unwrap_or_default()).or_default() += row.get::<_, i64>(1);
+        }
+    }
     for source in &mut sources {
         let name = source["name"].as_str().unwrap_or_default().to_string();
         let mut tables: Vec<Value> = Vec::new();
@@ -304,13 +311,8 @@ fn with_reads(engine: &mut Engine<'_>, mut sources: Vec<Value>) -> Vec<Value> {
                 _ => {}
             }
         }
-        let mut records: i64 = 0;
-        for ty in &types {
-            let counted = engine.client.query_one(&format!("SELECT count(*) FROM {} WHERE _source = $1", sepia_schema::table(ty)), &[&name]);
-            records += counted.map(|r| r.get::<_, i64>(0)).unwrap_or(0);
-        }
         source["tables"] = json!(tables);
-        source["records"] = json!(records);
+        source["records"] = json!(records.get(&name).unwrap_or(&0));
     }
     sources
 }

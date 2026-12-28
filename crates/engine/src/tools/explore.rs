@@ -299,19 +299,20 @@ impl<'a> Engine<'a> {
             ),
             &[&actor],
         )?;
-        let mut records = Vec::new();
-        for row in opened {
-            let (object, at): (Option<String>, String) = (row.get(0), row.get(1));
-            let Some(object) = object else { continue };
-            let Ok((ty, id)) = self.visible(call, &object) else { continue };
-            let ty = ty.to_string();
-            let title = self.title_of(call, &ty, &id)?;
-            call.records.push(format!("{ty}/{id}"));
-            records.push(json!({ "object": format!("{ty}/{id}"), "title": title, "at": at }));
-            if records.len() as i64 >= LATELY_RECORDS {
-                break;
-            }
+        let opened: Vec<(String, String)> = opened.iter().filter_map(|row| Some((row.get::<_, Option<String>>(0)?, row.get(1)))).collect();
+        let mut by_type: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
+        for (ty, id) in opened.iter().filter_map(|(object, _)| object.split_once('/')) {
+            by_type.entry(ty).or_default().push(id);
         }
+        let mut now: BTreeMap<String, String> = BTreeMap::new();
+        for (ty, ids) in by_type {
+            now.extend(self.read_plainly(call, ty, &ids)?.into_iter().map(|(id, current)| (format!("{ty}/{id}"), format!("{ty}/{current}"))));
+        }
+        let shown: Vec<(&String, &String)> = opened.iter().filter_map(|(object, at)| Some((now.get(object)?, at))).take(LATELY_RECORDS as usize).collect();
+        let objects: Vec<String> = shown.iter().map(|(object, _)| object.to_string()).collect();
+        let titles = self.titles_by_object(call, &objects)?;
+        let records: Vec<Value> = shown.iter().map(|(object, at)| json!({ "object": object, "title": titles.get(*object), "at": at })).collect();
+        call.records.extend(objects);
         // Home shows only the records, and each set would be counted again for nothing.
         if args["records_only"] == json!(true) {
             return Ok(json!({ "records": records }));
@@ -325,7 +326,7 @@ impl<'a> Engine<'a> {
                 continue;
             }
             let mut counting = definition.clone();
-            counting["limit"] = json!(1);
+            counting["limit"] = json!(0);
             counting["fields"] = json!([]);
             // A set that no longer reads, such as one whose condition the person can't use now, is left out.
             let Ok(read) = self.query(call, &counting) else { continue };

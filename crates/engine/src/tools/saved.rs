@@ -211,7 +211,7 @@ impl<'a> Engine<'a> {
                 q.remove("descending");
             }
             counting["fields"] = json!([]);
-            counting["limit"] = json!(1);
+            counting["limit"] = json!(0);
             match self.query(call, &counting) {
                 Ok(read) => out["total"] = read["total"].clone(),
                 // A list that doesn't run for them, such as one on records since removed, says so rather than counting.

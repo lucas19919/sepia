@@ -10,6 +10,7 @@ use sepia_gateway::Purpose;
 use sepia_search::embed::{self, Embedder};
 use sepia_search::index::words_of_name;
 use serde_json::{Map, Value, json};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 mod analysis;
 mod apps;
@@ -341,6 +342,20 @@ impl<'a> Engine<'a> {
         }
     }
 
+    /// Which of these records of a type the actor's clearance reads, held or not, each with what it's called now, as
+    /// `plainly_visible` says of one.
+    pub(crate) fn read_plainly(&mut self, call: &Call<'_>, ty: &str, ids: &[&str]) -> Result<HashMap<String, String>, Refusal> {
+        if !self.can_read_type(call.actor, ty) {
+            return Ok(HashMap::new());
+        }
+        let level = call.actor.clearance.level as i32;
+        let rows = self.rows(
+            &format!("SELECT x.id, r._id FROM unnest($1::text[]) AS x(id) LEFT JOIN sepia.merges m ON m.object_type = $2 AND m.from_id = x.id JOIN {} r ON r._id = COALESCE(m.into_id, x.id) AND r._level <= $3", table(ty)),
+            &[&ids, &ty, &level],
+        )?;
+        Ok(rows.iter().map(|r| (r.get(0), r.get(1))).collect())
+    }
+
     /// The record's type and current id, if it exists and the actor's clearance reads it, held or not.
     pub(crate) fn plainly_visible<'x>(&mut self, call: &Call<'_>, object: &'x str) -> Result<(&'x str, String), Refusal> {
         let (ty, id) = parse_object(object)?;
@@ -473,12 +488,7 @@ impl<'a> Engine<'a> {
     fn titles(&mut self, call: &mut Call<'_>, args: &Value) -> Result<Value, Refusal> {
         let objects: Vec<String> = args["objects"].as_array().into_iter().flatten().filter_map(Value::as_str).take(100).map(str::to_string).collect();
         let mut out = Map::new();
-        for object in &objects {
-            let Ok((ty, id)) = self.visible(call, object) else { continue };
-            let ty = ty.to_string();
-            let title = self.title_of(call, &ty, &id)?;
-            out.insert(object.clone(), title);
-        }
+        out.extend(self.titles_by_object(call, &objects)?);
         self.own_titles(call, &objects, &mut out)?;
         Ok(json!({ "titles": out }))
     }
@@ -919,19 +929,17 @@ impl<'a> Engine<'a> {
         Ok(out)
     }
 
+    /// How many records to give, and from which on. None at all gives only how many there are.
     fn limits(args: &Value) -> Result<(i64, i64), Refusal> {
-        let limit = args.get("limit").and_then(Value::as_i64).unwrap_or(DEFAULT_LIMIT).clamp(1, MOST_RECORDS);
+        let limit = args.get("limit").and_then(Value::as_i64).unwrap_or(DEFAULT_LIMIT).clamp(0, MOST_RECORDS);
         Ok((limit, offset(args)?))
     }
 
-    fn default_fields(t: &ObjectType) -> Vec<String> {
-        t.key_properties.clone()
-    }
-
+    /// The fields asked for, which can be none, or the type's key properties when it isn't said.
     fn fields_arg(args: &Value, t: &ObjectType) -> Vec<String> {
         match args.get("fields").and_then(Value::as_array) {
-            Some(list) if !list.is_empty() => list.iter().filter_map(Value::as_str).map(str::to_string).collect(),
-            _ => Self::default_fields(t),
+            Some(list) => list.iter().filter_map(Value::as_str).map(str::to_string).collect(),
+            None => t.key_properties.clone(),
         }
     }
 
@@ -1139,7 +1147,7 @@ impl<'a> Engine<'a> {
         let target = table(ty);
         let wheres = wheres.join(" AND ");
         let (limit, offset) = (listing.limit, listing.offset);
-        let rows = self.rows(&format!("SELECT r._id{select} FROM {target} r WHERE {wheres} ORDER BY {order}r._id LIMIT {limit} OFFSET {offset}"), &[])?;
+        let rows = if limit == 0 { Vec::new() } else { self.rows(&format!("SELECT r._id{select} FROM {target} r WHERE {wheres} ORDER BY {order}r._id LIMIT {limit} OFFSET {offset}"), &[])? };
         let mut records = Vec::new();
         for row in &rows {
             let id: String = row.get(0);
@@ -1268,6 +1276,36 @@ impl<'a> Engine<'a> {
         let column = self.column(call, ty, "r", "title", &t.title, true)?;
         let mut value = self.select_one(call, ty, id, &object, std::slice::from_ref(&column))?;
         Ok(value.remove("title").unwrap_or(Value::Null))
+    }
+
+    /// The titles of many records, by the `Type/id` each was asked for by, as `title_of` reads one, a trip for each type.
+    /// A record merged into another is named by the one it's part of now. One the actor can't read isn't in it.
+    pub(crate) fn titles_by_object(&mut self, call: &mut Call<'_>, objects: &[String]) -> Result<HashMap<String, Value>, Refusal> {
+        let mut by_type: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
+        for (ty, id) in objects.iter().filter_map(|object| object.split_once('/')) {
+            by_type.entry(ty).or_default().insert(id);
+        }
+        let level = call.actor.clearance.level as i32;
+        let mut out = HashMap::new();
+        for (ty, ids) in by_type {
+            let Some(t) = self.object_type(ty).filter(|_| self.can_read_type(call.actor, ty)) else { continue };
+            let columns = [self.column(call, ty, "r", "title", &t.title, true)?];
+            let select: String = Self::select_list(&columns).into_iter().map(|c| format!(", {c}")).collect();
+            let ids: Vec<&str> = ids.into_iter().collect();
+            let rows = self.rows(
+                &format!(
+                    "SELECT x.id, r._id{select} FROM unnest($1::text[]) AS x(id) LEFT JOIN sepia.merges m ON m.object_type = $2 AND m.from_id = x.id
+                     JOIN {} r ON r._id = COALESCE(m.into_id, x.id) AND r._level <= $3",
+                    table(ty)
+                ),
+                &[&ids, &ty, &level],
+            )?;
+            for row in &rows {
+                let mut read = Self::read_columns(call, &format!("{ty}/{}", row.get::<_, &str>(1)), &columns, row, 2)?;
+                out.insert(format!("{ty}/{}", row.get::<_, &str>(0)), read.remove("title").unwrap_or(Value::Null));
+            }
+        }
+        Ok(out)
     }
 
     pub(crate) fn select_one(&mut self, call: &mut Call<'_>, ty: &str, id: &str, object: &str, columns: &[Column]) -> Result<Map<String, Value>, Refusal> {
@@ -1833,10 +1871,10 @@ fn query_definition() -> Value {
             "properties": {
                 "type": { "type": "string" },
                 "filter": { "type": "string", "description": "CEL, as in status == 'pending' && placed_on >= date(\"2026-07-01\") && supplier == record(\"Supplier/erp:1492\")" },
-                "fields": { "type": "array", "items": { "type": "string" } },
+                "fields": { "type": "array", "items": { "type": "string" }, "description": "Defaults to the type's key properties. An empty list gives only each record's title." },
                 "sort": { "type": "string", "description": "A CEL expression to sort by. Empty values come last." },
                 "descending": { "type": "boolean" },
-                "limit": { "type": "integer", "description": "At most 200. Defaults to 50." },
+                "limit": { "type": "integer", "description": "At most 200. Defaults to 50. 0 gives only the total." },
                 "offset": { "type": "integer" },
                 "via": {
                     "type": "object",

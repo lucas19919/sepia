@@ -17,6 +17,7 @@
 use crate::tools::{Tool, Who};
 use crate::engine::{Call, Engine, Refusal, untrusted, withheld};
 use sepia_ontology::check::Need;
+use postgres::types::ToSql;
 use sepia_schema::table;
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
@@ -139,8 +140,7 @@ impl Engine<'_> {
         let compiled = self.compiled;
         let mut groups = Vec::new();
         let (mut total, mut more) = (0i64, false);
-        // Asked once which types have any, so the rest aren't each asked for nothing. Home is opened often.
-        let with = self.types_of("SELECT DISTINCT object_type FROM sepia.flags WHERE closed_at IS NULL AND opened_at > $1::text::timestamptz", since)?;
+        let with = self.types_of("SELECT DISTINCT object_type FROM sepia.flags WHERE closed_at IS NULL AND opened_at > $1::text::timestamptz", &[since])?;
         for (ty, t) in &compiled.ontology.object_types {
             if !with.contains(ty) || !self.can_read_type(call.actor, ty) {
                 continue;
@@ -208,20 +208,18 @@ impl Engine<'_> {
         Ok((groups, total, more))
     }
 
-    /// The types a question about what happened since names. It only decides what's asked next, and is never shown.
-    fn types_of(&mut self, question: &str, since: &String) -> Result<BTreeSet<String>, Refusal> {
-        Ok(self.rows(question, &[since])?.iter().map(|row| row.get(0)).collect())
+    /// The types a question names, such as which have any open signal, so the rest aren't each asked for nothing. It only
+    /// decides what's asked next, and is never shown.
+    pub(crate) fn types_of(&mut self, question: &str, given: &[&(dyn ToSql + Sync)]) -> Result<BTreeSet<String>, Refusal> {
+        Ok(self.rows(question, given)?.iter().map(|row| row.get(0)).collect())
     }
 
     /// The first few of these records with their titles, as the reader may read them.
     fn named(&mut self, call: &mut Call<'_>, ty: &str, ids: &[String]) -> Result<Value, Refusal> {
-        let mut out = Vec::new();
-        for id in ids.iter().take(MOST_NAMED) {
-            // A record that's since been raised out of reach keeps its place but not its name.
-            let title = self.title_of(call, ty, id).unwrap_or(Value::Null);
-            out.push(json!({ "object": format!("{ty}/{id}"), "title": title }));
-        }
-        Ok(json!(out))
+        let objects: Vec<String> = ids.iter().take(MOST_NAMED).map(|id| format!("{ty}/{id}")).collect();
+        let titles = self.titles_by_object(call, &objects)?;
+        // A record that's since been raised out of reach keeps its place but not its name.
+        Ok(objects.iter().map(|object| json!({ "object": object, "title": titles.get(object) })).collect())
     }
 
     /// The choices others and agents made since: proposals approved or declined, actions run without needing anyone's
@@ -327,7 +325,7 @@ impl Engine<'_> {
         let with = self.types_of(
             "SELECT DISTINCT split_part(w.object, '/', 1) FROM sepia.work_events e JOIN sepia.work_items w ON w.id = e.item_id
              WHERE e.kind = 'state' AND e.text IN ('done', 'dropped') AND w.object IS NOT NULL AND e.at > $1::text::timestamptz",
-            since,
+            &[since],
         )?;
         for ty in compiled.ontology.object_types.keys() {
             if !with.contains(ty) || !self.can_read_type(call.actor, ty) {

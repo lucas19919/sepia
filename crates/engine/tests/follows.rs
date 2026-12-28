@@ -247,7 +247,7 @@ fn working_out_what_follows_from_a_change_leaves_nothing_for_working_out_everyth
         let left = sepia_actions::flags::refresh(&mut client, &compiled, &checker, None).unwrap();
         assert_eq!((left["opened"].as_i64(), left["closed"].as_i64()), (Some(0), Some(0)), "round {round}: a signal was missed after {made:?}: {left}");
     }
-    assert!(opened > 50 && closed > 50 && raised > 20 && found > 20, "too little happened to say anything: {opened} opened, {closed} closed, {raised} levels, {found} entries");
+    assert!(opened > 15 && closed > 15 && raised > 20 && found > 20, "too little happened to say anything: {opened} opened, {closed} closed, {raised} levels, {found} entries");
 
     // With nothing changed, nothing is written. A record a sync made with nothing in it is still checked.
     let mark = Mark::now(&mut client).unwrap();

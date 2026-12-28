@@ -26,6 +26,7 @@
 use crate::actors::Actor;
 use crate::engine::Engine;
 use crate::manager::may_manage;
+use postgres::types::Type;
 use postgres::{Client, GenericClient, IsolationLevel};
 use sepia_gateway::hosts;
 use serde_json::{Value, json};
@@ -176,7 +177,7 @@ pub fn entry_hash(id: i64, at_micros: i64, entry: &Entry<'_>, prev_hash: &str) -
 fn take_head<C: GenericClient>(txn: &mut C) -> Result<(String, i64, i64), postgres::Error> {
     const TAKE: &str = "UPDATE sepia.audit_chain SET last_id = last_id WHERE one
         RETURNING last_hash, nextval(pg_get_serial_sequence('sepia.audit', 'id')), (extract(epoch FROM now()) * 1000000)::bigint";
-    let head = match txn.query_opt(TAKE, &[])? {
+    let head = match txn.query_typed_opt(TAKE, &[])? {
         Some(row) => row,
         None => {
             // The head's row isn't there: the first entry chained makes it, and one that was deleted is put back from the
@@ -201,29 +202,30 @@ pub fn append<C: GenericClient>(txn: &mut C, entry: &Entry<'_>) -> Result<i64, p
     let (prev, id, at) = take_head(txn)?;
     let hash = entry_hash(id, at, entry, &prev);
     let disclosed = entry.disclosed.cloned();
-    txn.execute(
+    // Its values' types are said here, so the store isn't asked for them first: every call waits for its line.
+    txn.query_typed(
         "WITH added AS (
             INSERT INTO sepia.audit (id, actor_id, level, compartments, model_version, tool, args, outcome, records, withheld, millis, via, through, disclosed, prev_hash, entry_hash)
             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16) RETURNING id
          )
          UPDATE sepia.audit_chain SET last_id = (SELECT id FROM added), last_hash = $16 WHERE one",
         &[
-            &id,
-            &entry.actor_id,
-            &entry.level,
-            &entry.compartments,
-            &entry.model_version,
-            &entry.tool,
-            entry.args,
-            &entry.outcome,
-            &entry.records,
-            &entry.withheld,
-            &entry.millis,
-            &entry.via,
-            &entry.through,
-            &disclosed,
-            &prev,
-            &hash,
+            (&id, Type::INT8),
+            (&entry.actor_id, Type::TEXT),
+            (&entry.level, Type::INT4),
+            (&entry.compartments, Type::TEXT_ARRAY),
+            (&entry.model_version, Type::TEXT),
+            (&entry.tool, Type::TEXT),
+            (entry.args, Type::JSONB),
+            (&entry.outcome, Type::TEXT),
+            (&entry.records, Type::TEXT_ARRAY),
+            (&entry.withheld, Type::TEXT_ARRAY),
+            (&entry.millis, Type::INT4),
+            (&entry.via, Type::TEXT),
+            (&entry.through, Type::TEXT),
+            (&disclosed, Type::JSONB),
+            (&prev, Type::TEXT),
+            (&hash, Type::TEXT),
         ],
     )?;
     Ok(id)

@@ -575,20 +575,12 @@ impl<'a> Engine<'a> {
                 (true, Some(_)) => on_records.entry(ty.as_str()).or_default().push(n),
             }
         }
-        let level = call.actor.clearance.level as i32;
         for (ty, at) in on_records {
-            let mut plain: BTreeSet<String> = BTreeSet::new();
-            if self.can_read_type(call.actor, ty) {
-                let ids: Vec<&str> = at.iter().filter_map(|n| runs[*n].1.as_deref()).collect();
-                let found = self.rows(
-                    &format!("SELECT x.id FROM unnest($1::text[]) AS x(id) LEFT JOIN sepia.merges m ON m.object_type = $2 AND m.from_id = x.id JOIN {} r ON r._id = COALESCE(m.into_id, x.id) AND r._level <= $3", table(ty)),
-                    &[&ids, &ty, &level],
-                )?;
-                plain = found.iter().map(|r| r.get(0)).collect();
-            }
+            let ids: Vec<&str> = at.iter().filter_map(|n| runs[*n].1.as_deref()).collect();
+            let plain = self.read_plainly(call, ty, &ids)?;
             for n in at {
                 let id = runs[n].1.as_deref().unwrap_or_default();
-                out[n] = plain.contains(id) || self.visible(call, &format!("{ty}/{id}")).is_ok();
+                out[n] = plain.contains_key(id) || self.visible(call, &format!("{ty}/{id}")).is_ok();
             }
         }
         Ok(out)
@@ -1401,8 +1393,10 @@ impl<'a> Engine<'a> {
         let counting = args.get("counts").and_then(Value::as_bool).unwrap_or(false);
         let mut counts = Vec::new();
         let compiled = self.compiled;
+        let with = self.types_of("SELECT DISTINCT object_type FROM sepia.flags WHERE closed_at IS NULL", &[])?;
         for (ty, t) in &compiled.ontology.object_types {
-            if only.is_some_and(|o| o != ty) || !self.can_read_type(call.actor, ty) {
+            // The type that's asked for is read even without any, so a wrong condition on its records is still refused.
+            if only.map_or(!with.contains(ty), |o| o != ty) || !self.can_read_type(call.actor, ty) {
                 continue;
             }
             // A flag from a rule is seen only by actors who can read everything the rule reads, including a
@@ -1458,8 +1452,9 @@ impl<'a> Engine<'a> {
                 &[ty, &level, &held, &readable, &severity, &only_rule],
             )?;
             let first = found.len();
-            for row in &rows {
-                let object = format!("{ty}/{}", row.get::<_, String>(9));
+            let objects: Vec<String> = rows.iter().map(|row| format!("{ty}/{}", row.get::<_, String>(9))).collect();
+            let titles = self.titles_by_object(call, &objects)?;
+            for (row, object) in rows.iter().zip(objects) {
                 let mut flag = raised_flag(row);
                 if let Some(rule) = row.get::<_, Option<String>>(2).and_then(|r| t.rules.get(&r)) {
                     flag["meaning"] = json!(rule.meaning);
@@ -1468,7 +1463,7 @@ impl<'a> Engine<'a> {
                     flag["meaning"] = json!(flags::QUARANTINED_MEANING);
                 }
                 flag["object"] = json!(object);
-                flag["title"] = self.title_of(call, ty, &row.get::<_, String>(9))?;
+                flag["title"] = json!(titles.get(&object));
                 let rank = match row.get::<_, String>(3).as_str() {
                     "high" => 0,
                     "medium" => 1,

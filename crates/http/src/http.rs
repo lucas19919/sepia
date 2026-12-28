@@ -25,6 +25,7 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::time::Instant;
 use tiny_http::{Header, Method, Request, Response, Server};
 
 /// The most a request can hold. A question or a tool's arguments never need more.
@@ -1646,6 +1647,9 @@ fn handle(engine: &mut Engine<'_>, app: &App, mut request: Request, asking: &Ato
     }
 }
 
+/// How long a connection may go unused before it's tried with a limit on the wait.
+const QUIET: std::time::Duration = std::time::Duration::from_secs(30);
+
 /// Answers requests on `workers` threads, each with its own connection to the store, until the server stops. When a
 /// sync loads a new model, each moves to it before its next request. The store must be up to date already: the
 /// threads don't migrate it (see `Engine::connect`).
@@ -1704,9 +1708,12 @@ pub fn serve_until(server: &Server, live: &Live, store: &str, workers: usize, ap
                     engine.worker = app.worker.clone();
                     engine.events = Some(hub.clone());
                     // A connection only finds out it has broken, such as when Postgres restarts, when it's next used. So
-                    // it's checked before each request that needs the store, and made again if it has broken, rather
-                    // than failing that request. Only a request carried over to a connection just made for it isn't.
+                    // each request that needs the store starts by asking which model it was last loaded with, and if
+                    // that fails the connection is made again, rather than failing the request. One that's been quiet
+                    // for a while is tried first with a limit on the wait. Only a request carried over to a connection
+                    // just made for it goes ahead whatever comes back.
                     let mut fresh = waiting.is_some();
+                    let mut used = Instant::now();
                     loop {
                         let request = match waiting.take() {
                             Some(request) => request,
@@ -1719,16 +1726,14 @@ pub fn serve_until(server: &Server, live: &Live, store: &str, workers: usize, ap
                             },
                         };
                         if request.url().starts_with("/api/") || request.url().starts_with("/tools/") || request.url().starts_with("/scim/") {
-                            if !fresh && (engine.client.is_closed() || engine.client.is_valid(std::time::Duration::from_secs(5)).is_err()) {
+                            let quiet = used.elapsed() > QUIET && engine.client.is_valid(std::time::Duration::from_secs(5)).is_err();
+                            let works = !quiet && live.catch_up(&mut engine.client);
+                            if (!works && !fresh) || !Arc::ptr_eq(&compiled, &live.current()) {
                                 waiting = Some(request);
                                 break;
                             }
                             fresh = false;
-                            live.catch_up(&mut engine.client);
-                            if !Arc::ptr_eq(&compiled, &live.current()) {
-                                waiting = Some(request);
-                                break;
-                            }
+                            used = Instant::now();
                         }
                         // The store has just answered, on a connection checked or just made, so Sepia can answer.
                         let Some(request) = health(request, || true, app) else { continue };

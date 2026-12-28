@@ -336,11 +336,12 @@ impl Engine<'_> {
         };
         let place = only.as_ref().map(|o| format!(" AND w.object = {}", text(o))).unwrap_or_default();
         let compiled = self.compiled;
+        let with = self.types_of(&format!("SELECT DISTINCT split_part(w.object, '/', 1) FROM sepia.work_items w WHERE {states}"), &[])?;
         let mut found: Vec<(bool, Option<String>, i64, Value)> = Vec::new();
         let mut total = 0i64;
         let mut overdue = 0i64;
         for ty in compiled.ontology.object_types.keys() {
-            if !self.can_read_type(call.actor, ty) || only.as_ref().is_some_and(|o| !o.starts_with(&format!("{ty}/"))) {
+            if !with.contains(ty) || !self.can_read_type(call.actor, ty) || only.as_ref().is_some_and(|o| !o.starts_with(&format!("{ty}/"))) {
                 continue;
             }
             let seen = self.work_seen(call, ty)?;
@@ -350,11 +351,17 @@ impl Engine<'_> {
             total += counted[0].get::<_, i64>(0);
             overdue += counted[0].get::<_, i64>(1);
             let rows = self.rows(&format!("SELECT {ITEM_COLUMNS} {from} WHERE {wheres} ORDER BY w.due_at NULLS LAST, w.id DESC LIMIT {limit}"), &[])?;
+            let objects: Vec<String> = rows.iter().map(|row| row.get(1)).collect();
+            let titles = self.titles_by_object(call, &objects)?;
             for row in &rows {
                 let late = row.get::<_, Option<bool>>(10).unwrap_or(false);
                 let due: Option<String> = row.get(9);
                 let id: i64 = row.get(0);
-                let item = self.item_json(call, ty, row)?;
+                let mut item = self.item_json_with(call, ty, row, false)?;
+                // One on a threshold's group is named already, and isn't a record.
+                if let Some(title) = item["object"].as_str().and_then(|object| titles.get(object)) {
+                    item["record"] = title.clone();
+                }
                 found.push((late, due, id, item));
             }
         }
@@ -379,8 +386,9 @@ impl Engine<'_> {
         );
         let compiled = self.compiled;
         let (mut out, mut more) = (Vec::new(), false);
+        let with = self.types_of("SELECT DISTINCT split_part(object, '/', 1) FROM sepia.work_items WHERE state IN ('open', 'in_progress', 'waiting')", &[])?;
         for ty in compiled.ontology.object_types.keys() {
-            if !self.can_read_type(call.actor, ty) {
+            if !with.contains(ty) || !self.can_read_type(call.actor, ty) {
                 continue;
             }
             let seen = self.work_seen(call, ty)?;
