@@ -7,10 +7,10 @@ import { IconCopy, IconLock, IconPrinter } from "@tabler/icons-react";
 import { saved, tool, type ExportView, type Me, type Source } from "../api";
 import { describe, useLoad } from "../load";
 import { Link } from "../router";
-import { formatStamp, label, levelName, plural, recordPath, typeLabel, typePlural } from "../format";
+import { formatUtc, label, levelName, plural, recordPath, typeLabel, typePlural } from "../format";
 import { t } from "../i18n";
 import { Chart, type ChartResult } from "../components/Chart";
-import { Value, Withheld } from "../components/Value";
+import { InUtc, Value, Withheld } from "../components/Value";
 import { Button, Dialog, Segmented, TextInput } from "../ui";
 import { eventText } from "./DossierTimeline";
 import type { SemanticObject } from "./DossierTypes";
@@ -146,8 +146,14 @@ export function ShareDossier({ object, title, onClose }: { object: string; title
 type DossierExport = SemanticObject & { kind: "dossier"; view: ExportView };
 
 /** A dossier exported as a PDF: the record as the person exporting reads it, every part of it, saying whose view
- * it is. What they can't read is withheld and isn't counted. */
-export function DossierReport({ me, onSignedOut, typeName, id }: { me: Me; onSignedOut: () => void; typeName: string; id: string }) {
+ * it is. What they can't read is withheld and isn't counted. Its times are in UTC, since the PDF is passed on. */
+export function DossierReport(props: ReportProps) {
+  return <InUtc value><Report {...props} /></InUtc>;
+}
+
+type ReportProps = { me: Me; onSignedOut: () => void; typeName: string; id: string };
+
+function Report({ me, onSignedOut, typeName, id }: ReportProps) {
   const object = `${typeName}/${id}`;
   const read = useLoad<DossierExport>(() => tool("export", { object }), [object], onSignedOut);
   const r = read.data;
@@ -167,10 +173,10 @@ export function DossierReport({ me, onSignedOut, typeName, id }: { me: Me; onSig
           <h1 className="h1"><Value value={r.identity.title} /></h1>
           <dl className="pairs mt-6">
             <dt>{t("Whose view")}</dt><dd data-whose>{whoseView(r.view, me)}</dd>
-            <dt>{t("Exported")}</dt><dd>{formatStamp(r.view.at)} UTC</dd>
+            <dt>{t("Exported")}</dt><dd>{formatUtc(r.view.at)} UTC</dd>
             <dt>{t("Record")}</dt><dd className="source">{r.object}</dd>
           </dl>
-          <p className="meta">{t("Withheld values aren't counted.")}</p>
+          <p className="meta">{t("Withheld values aren't counted.")} {t("Times are in UTC.")}</p>
           {r.measures?.measures.length ? (
             <section className="section" aria-label={t("Measures")}>
               <h2 className="h2">{t("Measures")}</h2>
@@ -221,7 +227,7 @@ export function DossierReport({ me, onSignedOut, typeName, id }: { me: Me; onSig
               <table className="table">
                 <tbody>
                   {r.history.events.map((e) => (
-                    <tr key={e.part}><td className="meta report-when">{formatStamp(e.at)}</td><td>{eventText(e, type)}</td></tr>
+                    <tr key={e.part}><td className="meta report-when">{formatUtc(e.at)}</td><td>{eventText(e, type)}</td></tr>
                   ))}
                 </tbody>
               </table>

@@ -85,7 +85,7 @@ export function asOfPath(object: string, at?: string | null): string {
   return at ? `${recordPath(object)}?as_of=${encodeURIComponent(at)}` : recordPath(object);
 }
 
-type Formats = { numbers: Intl.NumberFormat; amounts: Intl.NumberFormat; dates: Intl.DateTimeFormat; times: Intl.DateTimeFormat; ago: Intl.RelativeTimeFormat };
+type Formats = { numbers: Intl.NumberFormat; amounts: Intl.NumberFormat; dates: Intl.DateTimeFormat; times: Intl.DateTimeFormat; utc: Intl.DateTimeFormat; ago: Intl.RelativeTimeFormat };
 
 // Each locale's formats are made once, the first time they're needed.
 const formats = new Map<string, Formats>();
@@ -93,11 +93,13 @@ const formats = new Map<string, Formats>();
 function formatsFor(at: string): Formats {
   let f = formats.get(at);
   if (!f) {
+    const time = { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" } as const;
     f = {
       numbers: new Intl.NumberFormat(at, { maximumFractionDigits: 2 }),
       amounts: new Intl.NumberFormat(at, { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
       dates: new Intl.DateTimeFormat(at, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }),
-      times: new Intl.DateTimeFormat(at, { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "UTC" }),
+      times: new Intl.DateTimeFormat(at, time),
+      utc: new Intl.DateTimeFormat(at, { ...time, timeZone: "UTC" }),
       ago: new Intl.RelativeTimeFormat(at, { numeric: "always" }),
     };
     formats.set(at, f);
@@ -140,15 +142,37 @@ export function andList(items: string[]): string {
   return t("{list} and {last}", { list: items.slice(0, -1).join(", "), last: items[items.length - 1] });
 }
 
-/** A date, or a date and time, in the reader's locale: "2 Nov 2026", or "2. Nov. 2026" in German. */
+const isDay = (value: string): boolean => /^\d{4}-\d{2}-\d{2}$/.test(value);
+const hasZone = (time: string): boolean => /:.*(Z|[+-]\d{2}(:?\d{2})?)$/.test(time);
+
+/** The moment a time is, as the store writes it, `2026-11-02 15:11:20.12+00`, or as a value has it,
+ * `2026-11-02T15:11:20+00:00`. */
+export function momentOf(at: string): Date {
+  return new Date(at.replace(" ", "T").replace(/([+-]\d{2})$/, "$1:00") + (hasZone(at) ? "" : "Z"));
+}
+
+/** A date, or a date and time, in the reader's locale: "2 Nov 2026", or "2. Nov. 2026" in German. A date is the same
+ * day everywhere, and a time is in the reader's own zone. A time that says no zone, such as text from a source, reads
+ * as it's written. */
 export function formatDate(value: string): string {
   const f = formatsFor(locale());
-  return /^\d{4}-\d{2}-\d{2}$/.test(value) ? f.dates.format(new Date(`${value}T00:00:00Z`)) : f.times.format(new Date(value));
+  if (isDay(value)) return f.dates.format(new Date(`${value}T00:00:00Z`));
+  return (hasZone(value) ? f.times : f.utc).format(momentOf(value));
+}
+
+/** The same in UTC, for a page that's passed on to people in other zones and says so. */
+export function formatUtc(value: string): string {
+  return isDay(value) ? formatDate(value) : formatsFor(locale()).utc.format(momentOf(value));
 }
 
 /** A time as the store writes it, such as `2026-11-02 15:11:20.12+00`. */
 export function formatStamp(at: string): string {
-  return formatDate(at.replace(" ", "T").replace(/\+00$/, "Z"));
+  return formatDate(at);
+}
+
+/** Only the day a moment was, on the reader's own calendar. */
+export function formatDay(at: string): string {
+  return formatWhen(momentOf(at), { day: "numeric", month: "short", year: "numeric" });
 }
 
 /** Other dates and times in the reader's locale, with options of their own, such as a weekday or only the hour. */
@@ -159,7 +183,7 @@ export function formatWhen(at: Date, options: Intl.DateTimeFormatOptions): strin
 /** A time as the store writes it, by how near it is: today as its hour, yesterday as "Yesterday", then its date, with
  * the year once it's another one. */
 export function whenWords(at: string): string {
-  const then = new Date(at.replace(" ", "T").replace(/\+00$/, "Z"));
+  const then = momentOf(at);
   const now = new Date();
   const day = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
   const days = Math.round((day(now) - day(then)) / 86_400_000);
@@ -183,7 +207,7 @@ export function isRecordRef(value: unknown): boolean {
 
 /** How long ago a time was, in the largest whole unit: "just now", "4 minutes ago", "3 hours ago", "2 days ago". */
 export function ago(at: string, now: number = Date.now()): string {
-  const then = new Date(at.replace(" ", "T").replace(/\+00$/, "Z")).getTime();
+  const then = momentOf(at).getTime();
   const minutes = Math.floor((now - then) / 60000);
   if (minutes < 1) return t("just now");
   const say = formatsFor(locale()).ago;

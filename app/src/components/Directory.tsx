@@ -5,7 +5,7 @@ import { useState, type FormEvent } from "react";
 import { IconKey, IconUsersGroup } from "@tabler/icons-react";
 import { access } from "../api";
 import { describe, useLoad } from "../load";
-import { levelName, plural } from "../format";
+import { formatDay, levelName, plural } from "../format";
 import { t } from "../i18n";
 import { navigate, useSearch } from "../router";
 import { Button, Checkbox, Dialog, Field, Section, Select, TextInput, useToast } from "../ui";
@@ -57,7 +57,7 @@ function Provisioning({ r, onChanged }: { r: AccessRead; onChanged: () => void }
   const state = from === "env"
     ? t("Set where Sepia runs, in {variable}", { variable: r.scim.variable })
     : from === "sealed" && r.scim.made
-      ? t("Made by {name} on {date}, sealed", { name: r.scim.made.by, date: r.scim.made.at.slice(0, 10) })
+      ? t("Made by {name} on {date}, sealed", { name: r.scim.made.by, date: formatDay(r.scim.made.at) })
       : t("No token yet, so SCIM is off");
   return (
     <div className="sheet-form" data-scim={from ?? "off"}>

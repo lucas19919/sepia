@@ -163,3 +163,32 @@ test("Carried set and dossier respect clearance, and CRM shows merged sources", 
     await ctx.close();
   }
 });
+
+test("A dossier's times are in the reader's zone, and its export's are in UTC and say so", async ({ browser, baseURL }) => {
+  const zone = "America/New_York";
+  const ctx = await browser.newContext({ baseURL, timezoneId: zone });
+  const page = await ctx.newPage();
+  try {
+    await signIn(page);
+    const type = (await catalog(page))[0];
+    const object = (await call(page, "query", { type: type.name, limit: 1, fields: [] })).records[0].object as string;
+    const at = (await call(page, "export", { object })).history.events[0].at as string;
+    // The time as the browser itself writes it in a zone.
+    const reads = (timeZone: string) =>
+      page.evaluate(([at, timeZone]) => new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone }).format(new Date(at)), [at, timeZone]);
+    const [here, utc] = [await reads(zone), await reads("UTC")];
+    expect(here).not.toBe(utc);
+
+    await page.goto(recordPath(object));
+    await expect(page.getByRole("region", { name: "Activity" }).locator(".when").filter({ hasText: here }).first()).toBeVisible();
+    await expect(page.getByRole("region", { name: "Activity" }).locator(".when").filter({ hasText: utc })).toHaveCount(0);
+
+    await page.goto(`${recordPath(object)}?report`);
+    const paper = page.getByRole("article", { name: "Dossier export" });
+    await expect(paper.locator(".report-when").first()).toHaveText(utc);
+    await expect(paper).toContainText("Times are in UTC.");
+    await expect(paper.locator("dd").nth(1)).toHaveText(/, \d{2}:\d{2} UTC$/);
+  } finally {
+    await ctx.close();
+  }
+});

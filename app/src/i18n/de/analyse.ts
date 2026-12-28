@@ -126,6 +126,7 @@ const analyse: Record<string, string> = {
   "Whose view": "Sicht von",
   Exported: "Exportiert",
   "Withheld values aren't counted.": "Zurückgehaltene Werte werden nicht gezählt.",
+  "Times are in UTC.": "Zeiten sind in UTC.",
   "Sepia's reply couldn't be read.": "Die Antwort von Sepia konnte nicht gelesen werden.",
   "Not signed in: shown at {level}": "Nicht angemeldet: angezeigt auf {level}",
   You: "Sie",
