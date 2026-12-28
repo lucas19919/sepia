@@ -2,7 +2,7 @@
 // can be done with it, and a dialog to open new work on a record. The words come from the model's rules and from
 // whoever wrote them; nothing here knows a business.
 
-import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useId, useState, type FormEvent, type ReactNode } from "react";
 import { IconAlertTriangle, IconClock, IconDots, IconRobot, IconUser, IconUsers } from "@tabler/icons-react";
 import { tool } from "../api";
 import { describe, useLoad, useTry } from "../load";
@@ -321,13 +321,14 @@ function threadWords(kind: string, text: unknown): string {
 }
 
 /** Opening new work on a record: what needs doing, who has it, and by when. */
-function OpenWorkDialog({ object, onClose, onOpened }: { object: string; onClose: () => void; onOpened: () => void }) {
+export function OpenWorkDialog({ object, onClose, onOpened }: { object: string; onClose: () => void; onOpened: () => void }) {
   const [title, setTitle] = useState("");
   const [mine, setMine] = useState<"me" | "someone">("me");
   const [kind, setKind] = useState<"person" | "team" | "agent">("person");
   const [owner, setOwner] = useState("");
   const [days, setDays] = useState("");
   const [problem, setProblem] = useState<string>();
+  const form = useId();
   const open = async (event: FormEvent) => {
     event.preventDefault();
     setProblem(undefined);
@@ -344,8 +345,18 @@ function OpenWorkDialog({ object, onClose, onOpened }: { object: string; onClose
     }
   };
   return (
-    <Dialog open onOpenChange={(o) => (o ? null : onClose())} title={t("Open work")}>
-      <form className="ui-form" onSubmit={open}>
+    <Dialog
+      open
+      onOpenChange={(o) => (o ? null : onClose())}
+      title={t("Open work")}
+      footer={
+        <>
+          <Button onClick={onClose}>{t("Cancel")}</Button>
+          <Button type="submit" form={form} variant="primary" disabled={!title.trim() || (mine === "someone" && !owner.trim())}>{t("Open work")}</Button>
+        </>
+      }
+    >
+      <form id={form} className="ui-form" onSubmit={open}>
         <Field label={t("Title")}>
           <TextInput value={title} onChange={(e) => setTitle(e.target.value)} autoFocus maxLength={200} />
         </Field>
@@ -355,36 +366,7 @@ function OpenWorkDialog({ object, onClose, onOpened }: { object: string; onClose
           <TextInput inputMode="numeric" value={days} onChange={(e) => setDays(e.target.value.replace(/\D/g, ""))} />
         </Field>
         {problem ? <p className="problem">{problem}</p> : null}
-        <div className="ui-actions push-end">
-          <Button type="submit" variant="primary" disabled={!title.trim() || (mine === "someone" && !owner.trim())}>{t("Open work")}</Button>
-        </div>
       </form>
     </Dialog>
-  );
-}
-
-/** The work on one record, for its page. */
-export function RecordWork({ object, me }: { object: string; me: string }) {
-  const found = useLoad<{ work: WorkItem[] }>(() => tool("work", { owner: "all", state: "all", object, limit: 20 }), [object]);
-  const [opened, setOpened] = useState<number>();
-  const [making, setMaking] = useState(false);
-  const items = found.data?.work ?? [];
-  const open = items.filter((w) => ["open", "in_progress", "waiting"].includes(w.state));
-  const closed = items.filter((w) => !["open", "in_progress", "waiting"].includes(w.state));
-  return (
-    <section className="ui-section">
-      <div className="ui-section-head">
-        <h2 className="section-title">{t("Work")}</h2>
-        <Button size="s" variant="ghost" onClick={() => setMaking(true)}>{t("Open work")}</Button>
-      </div>
-      {found.problem ? <p className="problem small">{found.problem}</p> : null}
-      {open.length === 0 && found.data ? <p className="quiet small">{t("No open work.")}</p> : null}
-      {open.length ? <div className="card rows">
-        {open.map((w) => <WorkRow key={w.id} item={w} showRecord={false} onOpen={() => setOpened(w.id)} />)}
-      </div> : null}
-      {closed.length ? <p className="quiet t-s mt-2">{closed.length === 1 ? t("1 closed") : t("{n} closed", { n: closed.length })}, {t("last {ago}", { ago: ago(closed[0].closed_at ?? closed[0].created_at) })}</p> : null}
-      {opened !== undefined ? <WorkPanel id={opened} me={me} onClose={() => setOpened(undefined)} onChanged={found.reload} /> : null}
-      {making ? <OpenWorkDialog object={object} onClose={() => setMaking(false)} onOpened={() => { setMaking(false); found.reload(); }} /> : null}
-    </section>
   );
 }

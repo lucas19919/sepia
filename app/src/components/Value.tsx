@@ -1,6 +1,6 @@
 // One value from Sepia, shown the same way on every screen. A value someone can't see never looks like an empty one.
 
-import { createContext, useContext, useEffect, useState, type AnchorHTMLAttributes, type MouseEvent } from "react";
+import { createContext, Fragment, useContext, useEffect, useState, type AnchorHTMLAttributes, type MouseEvent, type ReactNode } from "react";
 import { IconLock } from "@tabler/icons-react";
 import { tool } from "../api";
 import { openSheet } from "../router";
@@ -131,9 +131,15 @@ export function Value({ value, unit, values }: { value: unknown; unit?: string; 
     if (isDateLike(value)) return <span>{utc ? formatUtc(value) : formatDate(value)}</span>;
     // An enum's value is a name from the model, so it reads as words.
     if (values?.includes(value)) return <span className="enum">{label(value)}</span>;
-    return <span>{value}{unit ? ` ${unit}` : ""}</span>;
+    return <span>{breaking(value)}{unit ? ` ${unit}` : ""}</span>;
   }
   return <span>{String(value)}</span>;
+}
+
+/** An address or a path, which has no spaces, may go onto a second line after its @ or a slash rather than mid-word. */
+function breaking(text: string): ReactNode {
+  const parts = /\s/.test(text) ? [text] : text.split(/(?<=[@/])/);
+  return parts.length === 1 ? text : parts.map((part, i) => <Fragment key={i}>{i > 0 ? <wbr /> : null}{part}</Fragment>);
 }
 
 function ValueList({ items, more }: { items: unknown[]; more: boolean }) {

@@ -367,7 +367,7 @@ function overlays(page: Page, types: TypeInfo[], made: Made): Overlay[] {
           }
           await page.locator("aside.sheet").getByRole("button", { name: "Act" }).click();
           await page.getByRole("menu", { name: "Act" }).locator("[role=menuitem]:not([data-disabled])").first().click();
-          await expect(page.locator("aside.sheet form.action-form")).toBeVisible();
+          await expect(page.locator(".ui-dialog form.action-form")).toBeVisible();
         },
       });
     } else notChecked("the actions on a record in the side sheet", "no type this person can read has an action on its records");

@@ -17,7 +17,8 @@ test("an erasure says what goes from Sepia, and what to erase in the systems tha
   const customer: string = (await call("query", { type: "Customer", limit: 9 })).records[7].object;
   expect((await call("comment", { object: customer, text: "They moved to a new address." })).error).toBeUndefined();
   await page.goto(recordPath(customer));
-  await page.locator("[data-erase]").click();
+  await page.getByRole("button", { name: "More", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Erase personal data" }).click();
   const sheet = page.locator(`[data-erase-sheet="${customer}"]`);
   await expect(sheet.locator('[data-group="delete"]')).toContainText("1 note");
   await expect(sheet.locator('[data-group="elsewhere"]')).toBeVisible();

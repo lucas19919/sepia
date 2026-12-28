@@ -34,12 +34,12 @@ const READABLE = 0.7;
 /** How far a finger may slip on a node and still have tapped it. */
 const TAP = 8;
 
-function short(text: string, most = 26): string {
+export function short(text: string, most = 26): string {
   return text.length > most ? `${text.slice(0, most - 1)}…` : text;
 }
 
 /** Half a node's width and height, for where edges stop and how much room the layout leaves. */
-function extent(n: GNode): { w: number; h: number } {
+export function extent(n: GNode): { w: number; h: number } {
   if (n.card) return { w: Math.max(n.label.length * 7.4, (n.sub ?? "").length * 6.4, 60) / 2 + 16, h: n.sub ? 23 : 16 };
   if (n.group) return { w: Math.max(40, n.label.length * 3.4 + 22), h: 12 };
   return { w: 10, h: 10 };
@@ -138,7 +138,17 @@ function route(nodes: GNode[], edges: GEdge[], at: (id: string) => Pos | undefin
   });
 }
 
-export function GraphCanvas({ nodes, edges, selected, marked, colourOf, onSelect, onOpen, height = 560, labelEdges = false, spring, rows = false, label = t("Graph of records and their links"), places, onMoved }: {
+/** An edge from one card's side to another's, leaving and arriving level, for cards in columns. */
+function sideways(a: Pos | undefined, b: Pos | undefined, from: { w: number }, to: { w: number }): { d: string; text?: Point } | null {
+  if (!a || !b) return null;
+  const way = b.x < a.x ? -1 : 1;
+  const start = a.x + way * from.w;
+  const end = b.x - way * to.w;
+  const mid = (start + end) / 2;
+  return { d: `M ${start} ${a.y} C ${mid} ${a.y} ${mid} ${b.y} ${end} ${b.y}` };
+}
+
+export function GraphCanvas({ nodes, edges, selected, marked, colourOf, onSelect, onOpen, height = 560, labelEdges = false, rows = false, columns = false, label = t("Graph of records and their links"), places, onMoved }: {
   nodes: GNode[];
   edges: GEdge[];
   selected?: string;
@@ -151,10 +161,10 @@ export function GraphCanvas({ nodes, edges, selected, marked, colourOf, onSelect
   height?: number;
   /** Name every edge, not only those next to the selected node. */
   labelEdges?: boolean;
-  /** How far apart linked nodes rest. */
-  spring?: number;
   /** In rows, with every arrow pointing up, rather than by force. For a small graph with a direction. */
   rows?: boolean;
+  /** Placed in columns, so lines run from side to side. */
+  columns?: boolean;
   label?: string;
   /** Where each node sits, kept by whoever draws the graph, so a saved layout comes back exactly and can be saved
    * again. A node with a place is pinned there. */
@@ -233,7 +243,7 @@ export function GraphCanvas({ nodes, edges, selected, marked, colourOf, onSelect
       }
     } else {
       const room = new Map(nodes.map((n) => [n.id, n.card || n.group ? Math.max(sizes.get(n.id)!.w, sizes.get(n.id)!.h) : Math.min(short(n.label).length * 3.3, 44)]));
-      settle(nodes.map((n) => n.id), edges.map((e) => [e.from, e.to]), positions.current, 260, room, spring);
+      settle(nodes.map((n) => n.id), edges.map((e) => [e.from, e.to]), positions.current, 260, room);
     }
     if (!moved.current) setView(fitted());
     setVersion((v) => v + 1);
@@ -366,7 +376,7 @@ export function GraphCanvas({ nodes, edges, selected, marked, colourOf, onSelect
   };
 
   const at = (id: string) => positions.current.get(id);
-  const ways = route(nodes, edges, at, drawn, (e) => {
+  const ways = columns ? edges.map((e) => sideways(at(e.from), at(e.to), drawn.get(e.from)!, drawn.get(e.to)!)) : route(nodes, edges, at, drawn, (e) => {
     if (selected && (e.from === selected || e.to === selected)) return `${selected}|${e.label}`;
     return labelEdges || e.highlight ? `${e.from}|${e.to}|${e.label}` : null;
   });

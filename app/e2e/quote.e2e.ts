@@ -51,9 +51,9 @@ test("a value read from a document opens its passage, and a reader below the doc
   await expect(sheet.locator("[data-reject]")).toBeVisible();
   await value.scrollIntoViewIfNeeded();
   if (process.env.E2E_SHOTS) await page.screenshot({ path: `${process.env.E2E_SHOTS}/quote-to-confirm.png` });
-  // Reject declines it, and the value is no longer waiting.
+  // Reject declines it, and the value is no longer waiting. Empty again, it's folded away with the other empty ones.
   await sheet.locator("[data-reject]").click();
-  await expect(value).not.toHaveAttribute("data-read", "to_confirm");
+  await expect(page.locator('[data-value="supplier_date"][data-read="to_confirm"]')).toHaveCount(0);
   await sheet.getByRole("button", { name: "Close" }).click();
 
   // Then the data manager reads it from the supplier's confirmation, a PDF only finance may read.

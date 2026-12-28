@@ -457,7 +457,7 @@ a.row:hover, button.row:hover { background: var(--paper-2); text-decoration: non
 
 /* The values, as the mock has them: a name column of 132, rows of 38. */
 .sheet-pairs { grid-template-columns: 132px minmax(0, 1fr); font-size: var(--t-small); }
-.sheet-pairs > * { border-top: 0; border-bottom: 1px solid var(--rule); }
+.sheet-pairs > * { min-height: var(--row); padding: 9px 0; line-height: 18px; border-top: 0; border-bottom: 1px solid var(--rule); }
 .sheet-pairs > :nth-last-child(-n + 2) { border-bottom: 0; }
 .panel { position: fixed; top: var(--s2); right: var(--s2); bottom: var(--s2); width: 420px; background: var(--paper); border: 1px solid var(--rule); border-radius: var(--r-surface); box-shadow: var(--shadow-2); z-index: 40; display: flex; flex-direction: column; overflow: hidden; }
 .panel-body { flex: 1; overflow: auto; padding: var(--s2) var(--s6) var(--s4); display: grid; align-content: start; gap: var(--s4); }
@@ -472,8 +472,6 @@ details.sources summary { cursor: pointer; font-size: var(--t-small); color: var
 details.sources summary::-webkit-details-marker { display: none; }
 details.sources ol { margin: var(--s2) 0 0; padding-left: var(--s5); font-size: var(--t-small); color: var(--ink-3); display: grid; gap: 2px; }
 .columns { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--s10); }
-.with-aside { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: var(--s10); align-items: start; }
-.with-aside > * > .section:first-child { margin-top: 0; }
 .home { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: var(--s10); align-items: start; }
 
 /* A section that starts a column starts on the column's top line, level with its neighbour's heading. */
@@ -572,7 +570,6 @@ details.sources ol { margin: var(--s2) 0 0; padding-left: var(--s5); font-size: 
 
 /* What folds on the page's own width, not the window's. Only these are containers, since one places anything fixed
    inside it by itself. */
-.fold-box { container-type: inline-size; }
 
 /* Filters beside a list fold above it when its box is narrow. */
 @container (max-width: 640px) {
@@ -657,13 +654,9 @@ button.row { width: 100%; border-width: 0; background: none; color: inherit; fon
   .connect-sheet { left: var(--s2); width: auto; }
 }
 @media (max-width: 900px) {
-  .home, .with-aside, .columns { grid-template-columns: minmax(0, 1fr); }
+  .home, .columns { grid-template-columns: minmax(0, 1fr); }
 }
 
-/* A record's side column goes under it when its box is too narrow for both. */
-@container (max-width: 940px) {
-  .with-aside { grid-template-columns: minmax(0, 1fr); }
-}
 @keyframes page-enter {
   from { opacity: 0.72; }
   to { opacity: 1; }

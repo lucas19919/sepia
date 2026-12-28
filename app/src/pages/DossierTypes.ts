@@ -7,7 +7,7 @@ import type { ReadFrom } from "../components/Quote";
 /** Where a value came from: the system, and the table and column a binding read it from. */
 export type ValueSource = { system: string; row: string; table?: string; column?: string; worked_out?: boolean };
 
-type SemanticValue = {
+export type SemanticValue = {
   part: string;
   name: string;
   type: string;
@@ -30,7 +30,7 @@ type SemanticValue = {
 
 export type OtherName = { name: unknown; by: string; at: string };
 
-type SemanticLink = {
+export type SemanticLink = {
   part: string;
   link: string;
   /** The type it leads to, unless it leads to records of several. */

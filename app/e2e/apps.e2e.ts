@@ -84,7 +84,8 @@ test("CRM installs from Build -> Apps, opens on rail with clearance, and rolls b
       expect(ran.state, JSON.stringify(ran)).toBe("done");
       return (ran.changed as { object: string; created?: boolean }[]).find((c) => c.created)!.object;
     };
-    const today = new Date().toISOString().slice(0, 10);
+    // The calendar goes by the reader's own day, which is ahead of UTC's for an hour or two after midnight.
+    const today = new Date().toLocaleDateString("sv-SE");
     const client = await made(types.Client, { name: "Nordlicht E2E" });
     const deal = (name: string, amount: number, stage: string) => made(types.Opportunity, { name, client, stage, owner: "Lena Hoff", close_on: today, amount: { amount, currency: "EUR" } });
     const big = await deal("Data platform E2E", 88000, "negotiation");

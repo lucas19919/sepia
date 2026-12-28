@@ -375,7 +375,7 @@ function RecordGrid({ object, grid, onChanged }: { object: string; grid: Grid; o
   const editable = !grid.frozen && Boolean(grid.add || grid.edit);
   const moneyIn = grid.columns.some((c) => c.kind === "money" && (c.add || c.edit));
   return (
-    <section className="card pg-card section" aria-label={grid.label ?? label(grid.link)} data-part-grid={grid.link} data-frozen={grid.frozen ? "" : undefined}>
+    <section className="card pg-card" aria-label={grid.label ?? label(grid.link)} data-part-grid={grid.link} data-frozen={grid.frozen ? "" : undefined}>
       <div className="pg-head">
         <h2 className="h3">{grid.label ?? label(grid.link)}</h2>
         {said ? <span className="quiet t-s" role="status">{said}</span> : null}
@@ -397,8 +397,14 @@ function RecordGrid({ object, grid, onChanged }: { object: string; grid: Grid; o
 }
 
 /** A record's grids, on its dossier. `round` reads them again, such as after it's finalized. */
-export function PartGrids({ object, round, onChanged }: { object: string; round: number; onChanged: () => void }) {
+export function PartGrids({ object, round, onChanged, onShown }: { object: string; round: number; onChanged: () => void; /** Told which links it shows, so nothing else on the page does. */ onShown: (links: string[]) => void }) {
   const parts = useLoad<Parts>(() => tool("parts", { object }) as Promise<Parts>, [object, round], undefined, { fresh: true });
+  const links = parts.data?.grids.map((g) => g.link).join(" ") ?? "";
+  useEffect(() => {
+    onShown(links ? links.split(" ") : []);
+    // Only when the grids change.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [links]);
   if (!parts.data?.grids.length) return null;
   return (
     <>

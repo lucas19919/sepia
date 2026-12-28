@@ -117,6 +117,7 @@ test("A document is listed, opened and followed like any record, and never by so
     await page.goto("/explore/Document/e2e-record-open");
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Narwhal delivery note.pdf");
     await expect(page.locator('[data-link="about"]')).toBeVisible();
+    await page.getByRole("tab", { name: "Map" }).click();
     const graph = page.getByRole("region", { name: "Neighbourhood" }).locator(".graph-node");
     await expect(graph).toHaveCount(2);
     await shoot(page, "document");
@@ -126,6 +127,7 @@ test("A document is listed, opened and followed like any record, and never by so
 
     // Beside the record it's on.
     await page.goto(`/explore/${on!.object}`);
+    await page.getByRole("tab", { name: "Map" }).click();
     await expect(graph.filter({ hasText: "Narwhal" })).toHaveCount(2);
     await shoot(page, "record");
 

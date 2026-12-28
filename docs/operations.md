@@ -841,7 +841,7 @@ the copy that proves the log is the one that left:
 The model says what's personal: a property with `personal: true`. Only a person who may manage, cleared for the highest
 level and every compartment, can erase it. **It takes two of them,** since the one who asked can never approve it.
 
-Erase personal data, on the record's dossier, first shows everything it touches, up to six steps away, with what's kept
+Erase personal data, under More on the record's page, first shows everything it touches, up to six steps away, with what's kept
 by law and records a source still fills, whose values Sepia leaves as they are **for the firm to erase in that system**.
 Once the source has dropped one, erase it here too. Once approved:
 

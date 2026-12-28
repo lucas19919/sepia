@@ -11,6 +11,7 @@ import { formatStamp } from "../format";
 import { t } from "../i18n";
 import { Button, Dialog, Field, Segmented, TextArea, TextInput, useToast } from "../ui";
 import { plainText } from "../values";
+import { Block, Notice } from "./RecordParts";
 
 type LinkEvent = { event: string; at: string; detail?: Record<string, unknown> };
 
@@ -186,17 +187,13 @@ export function OutsideSignal({ outside }: { outside: RecordOutside }) {
   const signed = outside.links.find((l) => l.state === "signed");
   if (signed?.signed_at) {
     return (
-      <div className="signal info mt-2" data-outside-signal="signed">
-        <span className="grow">{t("Signed by {name} on {when}.", { name: plainText(signed.signed_name) || t("withheld"), when: formatStamp(signed.signed_at) })}</span>
-      </div>
+      <Notice data-outside-signal="signed">{t("Signed by {name} on {when}.", { name: plainText(signed.signed_name) || t("withheld"), when: formatStamp(signed.signed_at) })}</Notice>
     );
   }
   const out = outside.links.find((l) => l.state === "waiting" || l.state === "confirmed" || l.state === "sending");
   if (!out) return null;
   return (
-    <div className="signal info mt-2" data-outside-signal="waiting">
-      <span className="grow">{t("Waiting for {name} to sign. The link expires on {when}.", { name: plainText(out.signer_name) || plainText(out.address) || t("withheld"), when: formatStamp(out.expires_at) })}</span>
-    </div>
+    <Notice data-outside-signal="waiting">{t("Waiting for {name} to sign. The link expires on {when}.", { name: plainText(out.signer_name) || plainText(out.address) || t("withheld"), when: formatStamp(out.expires_at) })}</Notice>
   );
 }
 
@@ -205,12 +202,8 @@ export function OutsideLinks({ outside, onChanged }: { outside: RecordOutside; o
   const [revoking, setRevoking] = useState<OutsideLink | null>(null);
   if (!outside.links.length && !outside.offers.length) return null;
   return (
-    <section aria-label={t("Links for people outside")} data-outside-links>
-      <div className="section-head">
-        <h2 className="h2">{t("Links for people outside")}</h2>
-        {outside.links.length ? <span className="count">{outside.links.length}</span> : null}
-      </div>
-      <div className="card rows">
+    <Block title={t("Links for people outside")} count={outside.links.length} data-outside-links>
+      <div className="rows">
         {outside.links.length === 0 ? (
           <div className="row">
             <span className="soft small">
@@ -235,7 +228,7 @@ export function OutsideLinks({ outside, onChanged }: { outside: RecordOutside; o
         ))}
       </div>
       {revoking ? <RevokeDialog link={revoking} onClose={() => setRevoking(null)} onDone={onChanged} /> : null}
-    </section>
+    </Block>
   );
 }
 
@@ -297,20 +290,16 @@ export function SignatureCard({ object, outside }: { object: string; outside: Re
   if (!signed?.protocol) {
     if (!outside.links.some((l) => ["sending", "waiting", "confirmed"].includes(l.state))) return null;
     return (
-      <section className="section" aria-label={t("Signature")} data-signature="not_yet">
-        <div className="section-head"><h2 className="h2">{t("Signature")}</h2></div>
-        <p className="soft small">{t("Not signed yet.")}</p>
-      </section>
+      <Block title={t("Signature")} data-signature="not_yet">
+        <p className="meta block-foot">{t("Not signed yet.")}</p>
+      </Block>
     );
   }
   const p = signed.protocol;
   const document = p.signed_document?.replace(/^Document\//, "");
   return (
-    <section className="section" aria-label={t("Signature")} data-signature="signed">
-      <div className="section-head">
-        <h2 className="h2">{t("Signature")}</h2>
-      </div>
-      <div className="card ui-card-pad">
+    <Block title={t("Signature")} data-signature="signed">
+      <div className="ui-card-pad">
         <dl className="pairs">
           <dt>{t("Signed by")}</dt>
           <dd>{t("{name}, typing their name", { name: plainText(p.name) || t("withheld") })}</dd>
@@ -351,7 +340,7 @@ export function SignatureCard({ object, outside }: { object: string; outside: Re
           </div>
         ) : null}
       </div>
-    </section>
+    </Block>
   );
 }
 
