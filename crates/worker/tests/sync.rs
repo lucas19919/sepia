@@ -205,6 +205,7 @@ fn the_data_path() {
     // One changed value: exactly one history row, with the old and new values.
     erp.execute("UPDATE purchasing.vendor SET name = 'Renamed Ltd' WHERE businessentityid = $1", &[&vendor_id]).unwrap();
     let renamed = f.sync();
+    nothing_left(&f, &mut store, &renamed);
     assert_eq!(renamed["history_rows"], 1, "{renamed}");
     assert_eq!(stats(&renamed, "Supplier", "changed"), 1);
     assert_eq!(stats(&renamed, "Supplier", "unchanged"), suppliers - 1);
@@ -227,6 +228,7 @@ fn the_data_path() {
     let other: i32 = erp.query_one("SELECT businessentityid FROM purchasing.vendor WHERE businessentityid <> $1 LIMIT 1", &[&old_vendor]).unwrap().get(0);
     erp.execute("UPDATE purchasing.purchaseorderheader SET vendorid = $1 WHERE purchaseorderid = $2", &[&other, &order_id]).unwrap();
     let relinked = f.sync();
+    nothing_left(&f, &mut store, &relinked);
     assert_eq!(count(&mut store, &format!("SELECT count(*) FROM sepia.links WHERE from_type = 'PurchaseOrder' AND link = 'supplier' AND from_id = 'erp:{order_id}' AND to_id = 'erp:{other}'")), 1);
     assert_eq!(count(&mut store, &format!("SELECT count(*) FROM sepia.links WHERE from_type = 'PurchaseOrder' AND link = 'supplier' AND from_id = 'erp:{order_id}'")), 1, "the old link is gone");
     // The order's lines link to the supplier's terms, so those move with it. The rest don't.
@@ -241,6 +243,7 @@ fn the_data_path() {
     erp.execute("DELETE FROM production.workorderrouting WHERE workorderid = $1", &[&work_order]).unwrap();
     erp.execute("DELETE FROM production.workorder WHERE workorderid = $1", &[&work_order]).unwrap();
     let gone = f.sync();
+    nothing_left(&f, &mut store, &gone);
     assert_eq!(stats(&gone, "WorkOrder", "missing"), 1, "{gone}");
     assert_eq!(gone["links_removed"], 0, "a missing record keeps its links");
     let kept = store.query_one("SELECT _source_missing FROM objects.\"WorkOrder\" WHERE _id = $1", &[&work_id]).unwrap();
@@ -272,6 +275,7 @@ fn the_data_path() {
     let line_links_before = count(&mut store, "SELECT count(*) FROM sepia.links WHERE from_type = 'OrderLine' AND link = 'order'");
     erp.batch_execute(&format!("ALTER TABLE purchasing.purchaseorderheader DROP CONSTRAINT IF EXISTS ck_purchaseorderheader_status; UPDATE purchasing.purchaseorderheader SET status = 9 WHERE purchaseorderid = {bad_order}")).unwrap();
     let quarantined = f.sync();
+    nothing_left(&f, &mut store, &quarantined);
     assert_eq!(stats(&quarantined, "PurchaseOrder", "quarantined"), 1, "{quarantined}");
     assert_eq!(stats(&quarantined, "OrderLine", "quarantined"), lines_of_bad, "lines that require the order");
     assert_eq!(quarantined["history_rows"], 0, "nothing changes, {quarantined}");
@@ -287,6 +291,7 @@ fn the_data_path() {
     // Fixing the source clears it.
     erp.execute("UPDATE purchasing.purchaseorderheader SET status = $1 WHERE purchaseorderid = $2", &[&original_status, &bad_order]).unwrap();
     let fixed = f.sync();
+    nothing_left(&f, &mut store, &fixed);
     assert_eq!(fixed["open_quarantine"], 0, "{fixed}");
     assert_eq!(fixed["history_rows"], 0, "the values are back to what they were");
     assert!(!store.query_one("SELECT _quarantined FROM objects.\"PurchaseOrder\" WHERE _id = $1", &[&bad_id]).unwrap().get::<_, bool>(0));
@@ -295,6 +300,7 @@ fn the_data_path() {
     let line: i32 = erp.query_one("SELECT purchaseorderdetailid FROM purchasing.purchaseorderdetail ORDER BY 1 LIMIT 1", &[]).unwrap().get(0);
     erp.execute("UPDATE purchasing.purchaseorderdetail SET rejectedqty = receivedqty + 1 WHERE purchaseorderdetailid = $1", &[&line]).unwrap();
     let broken = f.sync();
+    nothing_left(&f, &mut store, &broken);
     assert_eq!(stats(&broken, "OrderLine", "quarantined"), 1, "{broken}");
     let reasons: String = store.query_one("SELECT reasons::text FROM sepia.quarantine WHERE object_type = 'OrderLine' AND resolved_sync IS NULL", &[]).unwrap().get(0);
     assert!(reasons.contains("It breaks"), "{reasons}");
@@ -340,6 +346,7 @@ fn the_data_path() {
 
     // The level drops when the reason goes away, for the records that follow it too.
     let lowered = f.sync();
+    nothing_left(&f, &mut store, &lowered);
     assert!(lowered["levels_changed"].as_i64().unwrap() > 0, "{lowered}");
     assert_eq!(count(&mut store, &format!("SELECT count(*) FROM objects.\"PurchaseOrder\" WHERE _level = {restricted}")), 0);
     assert_eq!(count(&mut store, &format!("SELECT count(*) FROM objects.\"OrderLine\" WHERE _level = {restricted}")), 0);
@@ -409,6 +416,22 @@ fn the_data_path() {
     assert!(!down.to_string().contains("wrong"), "a login must never appear in an error: {down}");
 }
 
+/// Working out every level, signal and search entry again finds nothing the last sync missed.
+fn nothing_left(f: &Fixture, store: &mut Client, sync: &Value) {
+    assert!(sync["flags"].get("problem").is_none() && sync["search"]["entries_changed"].is_number(), "{sync}");
+    let kept: bool = store.query_one("SELECT stats ? 'checked' FROM sepia.syncs WHERE id = $1", &[&sync["sync"].as_i64().unwrap()]).unwrap().get(0);
+    assert!(kept, "the next sync starts from this one: {sync}");
+    let inputs = sepia_ontology::read_dir(&f.model).unwrap();
+    let compiled = sepia_ontology::compile_full(&inputs).unwrap_or_else(|o| panic!("{:#?}", o.errors));
+    let checker = sepia_ontology::check::Checker::new(&compiled.ontology, compiled.bindings.as_ref(), &compiled.profiles);
+    checker.run();
+    assert_eq!(sepia_schema::apply_levels(store, &compiled.ontology, None).unwrap(), 0, "a level was missed: {sync}");
+    let signals = sepia_actions::flags::refresh(store, &compiled, &checker, None).unwrap();
+    assert_eq!((signals["opened"].as_i64(), signals["closed"].as_i64()), (Some(0), Some(0)), "a signal was missed: {signals} after {sync}");
+    let search = sepia_search::index::update(store, &compiled).unwrap();
+    assert_eq!((search["entries_changed"].as_i64(), search["entries_removed"].as_i64()), (Some(0), Some(0)), "search missed something: {search} after {sync}");
+}
+
 /// Every record's level, by type and id.
 fn levels(store: &mut Client) -> Vec<(String, String, i32)> {
     let mut out = Vec::new();
@@ -447,6 +470,7 @@ fn levels_worked_out_for_what_changed_are_the_same_as_working_out_everything() {
     erp.execute("UPDATE purchasing.vendor SET creditrating = 5 WHERE businessentityid = ANY($1)", &[&calm]).unwrap();
     erp.execute("UPDATE purchasing.purchaseorderheader SET vendorid = $1 WHERE purchaseorderid = $2", &[&staying, &moved]).unwrap();
     let changed = f.sync();
+    nothing_left(&f, &mut store, &changed);
     let worked_out = changed["levels_worked_out"].as_i64().unwrap_or_else(|| panic!("it worked out everything: {changed}"));
     let all = count(&mut store, "SELECT (SELECT count(*) FROM objects.\"Supplier\") + (SELECT count(*) FROM objects.\"PurchaseOrder\") + (SELECT count(*) FROM objects.\"OrderLine\")");
     assert!(worked_out > 0 && worked_out < all / 2, "{worked_out} of {all}");

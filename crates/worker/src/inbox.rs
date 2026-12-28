@@ -583,6 +583,22 @@ fn mail_history(txn: &mut postgres::Transaction<'_>, ty: &str, id: &str, propert
     Ok(())
 }
 
+/// When a new thread's first and latest message came, on its history.
+fn started(txn: &mut postgres::Transaction<'_>, ty: &str, id: &str) -> Result<(), postgres::Error> {
+    let row = txn.query_one(&format!("SELECT to_jsonb(first_message_at), to_jsonb(last_message_at) FROM {} WHERE _id = $1", table(ty)), &[&id])?;
+    mail_history(txn, ty, id, "first_message_at", None, row.get(0))?;
+    mail_history(txn, ty, id, "last_message_at", None, row.get(1))
+}
+
+/// Links a record to another, and says so on its history. Nothing happens if the link is there.
+fn add_link(txn: &mut postgres::Transaction<'_>, ty: &str, link: &str, id: &str, to: &str, far: &str) -> Result<(), postgres::Error> {
+    let added = txn.execute("INSERT INTO sepia.links (from_type, link, from_id, to_type, to_id) VALUES ($1, $2, $3, $4, $5) ON CONFLICT DO NOTHING", &[&ty, &link, &id, &to, &far])?;
+    if added > 0 {
+        mail_history(txn, ty, id, &format!("link:{link}"), None, Some(json!(far)))?;
+    }
+    Ok(())
+}
+
 /// Files one message into its thread: the thread of a message it refers to, or of one the server put in the same
 /// thread, or a new one. Gives the thread's id and whether it's new, or nothing if the message was filed before, or is
 /// the firm's own and in no thread someone outside wrote in (`written_to`).
@@ -637,14 +653,18 @@ fn file(txn: &mut postgres::Transaction<'_>, system: &str, ty: &str, key: &str, 
     let (id, new) = match joins {
         Some(id) if own => {
             // The firm answered, outside Sepia: if it's the latest, it's their turn now.
-            let row = txn.query_one(&format!("SELECT state, message_count, COALESCE($2::text::timestamptz, now()) >= COALESCE(last_message_at, '-infinity') FROM {t} WHERE _id = $1 FOR UPDATE"), &[&id, &sent_at])?;
-            let (was_state, was_count, latest): (Option<String>, Option<i64>, bool) = (row.get(0), row.get(1), row.get(2));
+            let row = txn.query_one(
+                &format!("SELECT state, message_count, COALESCE($2::text::timestamptz, now()) >= COALESCE(last_message_at, '-infinity'), to_jsonb(last_message_at) FROM {t} WHERE _id = $1 FOR UPDATE"),
+                &[&id, &sent_at],
+            )?;
+            let (was_state, was_count, latest, was_at): (Option<String>, Option<i64>, bool, Option<Value>) = (row.get(0), row.get(1), row.get(2), row.get(3));
             let state = if latest && was_state.as_deref() != Some("closed") { Some("waiting_on_them".to_string()) } else { was_state.clone() };
             let count = was_count.unwrap_or(0) + 1;
-            txn.execute(
-                &format!("UPDATE {t} SET state = $2, last_message_at = GREATEST(last_message_at, COALESCE($3::text::timestamptz, now())), message_count = $4 WHERE _id = $1"),
+            let at = txn.query_one(
+                &format!("UPDATE {t} SET state = $2, last_message_at = GREATEST(last_message_at, COALESCE($3::text::timestamptz, now())), message_count = $4 WHERE _id = $1 RETURNING to_jsonb(last_message_at)"),
                 &[&id, &state, &sent_at, &count],
             )?;
+            mail_history(txn, ty, &id, "last_message_at", was_at, at.get(0))?;
             mail_history(txn, ty, &id, "state", was_state.map(Value::from), state.map(Value::from))?;
             mail_history(txn, ty, &id, "message_count", was_count.map(Value::from), Some(json!(count)))?;
             (id, false)
@@ -672,23 +692,26 @@ fn file(txn: &mut postgres::Transaction<'_>, system: &str, ty: &str, key: &str, 
             mail_history(txn, ty, &id, "correspondent", None, to.map(Value::from))?;
             mail_history(txn, ty, &id, "state", None, Some(json!("waiting_on_them")))?;
             mail_history(txn, ty, &id, "message_count", None, Some(json!(1)))?;
+            started(txn, ty, &id)?;
             (id, true)
         }
         Some(id) => {
-            let row = txn.query_one(&format!("SELECT correspondent, state, message_count, last_message_id FROM {t} WHERE _id = $1 FOR UPDATE"), &[&id])?;
+            let row = txn.query_one(&format!("SELECT correspondent, state, message_count, last_message_id, to_jsonb(last_message_at) FROM {t} WHERE _id = $1 FOR UPDATE"), &[&id])?;
             let (was_from, was_state, was_count, was_id): (Option<String>, Option<String>, Option<i64>, Option<String>) = (row.get(0), row.get(1), row.get(2), row.get(3));
+            let was_at: Option<Value> = row.get(4);
             // An automatic answer, such as someone being away, doesn't make it the firm's turn.
             let state = if automatic { was_state.clone() } else { Some("waiting_on_us".to_string()) };
             let correspondent = if automatic { was_from.clone() } else { sender.clone().or(was_from.clone()) };
             let count = was_count.unwrap_or(0) + 1;
             let last_id = if automatic { was_id.clone() } else { Some(key.to_string()).or(was_id.clone()) };
-            txn.execute(
+            let at = txn.query_one(
                 &format!(
                     "UPDATE {t} SET correspondent = $2, state = $3, last_message_at = GREATEST(last_message_at, COALESCE($4::text::timestamptz, now())),
-                     message_count = $5, last_message_id = $6 WHERE _id = $1"
+                     message_count = $5, last_message_id = $6 WHERE _id = $1 RETURNING to_jsonb(last_message_at)"
                 ),
                 &[&id, &correspondent, &state, &sent_at, &count, &last_id],
             )?;
+            mail_history(txn, ty, &id, "last_message_at", was_at, at.get(0))?;
             mail_history(txn, ty, &id, "correspondent", was_from.map(Value::from), correspondent.map(Value::from))?;
             mail_history(txn, ty, &id, "state", was_state.map(Value::from), state.map(Value::from))?;
             mail_history(txn, ty, &id, "message_count", was_count.map(Value::from), Some(json!(count)))?;
@@ -715,6 +738,7 @@ fn file(txn: &mut postgres::Transaction<'_>, system: &str, ty: &str, key: &str, 
             mail_history(txn, ty, &id, "correspondent", None, sender.clone().map(Value::from))?;
             mail_history(txn, ty, &id, "state", None, Some(json!(state)))?;
             mail_history(txn, ty, &id, "message_count", None, Some(json!(1)))?;
+            started(txn, ty, &id)?;
             mail_history(txn, ty, &id, "last_message_id", None, Some(json!(key)))?;
             (id, true)
         }
@@ -819,7 +843,7 @@ fn link_by_addresses(txn: &mut postgres::Transaction<'_>, compiled: &Compiled, t
         for address in addresses {
             let found = txn.query(&format!("SELECT _id FROM {} WHERE lower(trim(email)) = $1 LIMIT 2", table(&link.to)), &[address])?;
             if found.len() == 1 {
-                txn.execute("INSERT INTO sepia.links (from_type, link, from_id, to_type, to_id) VALUES ($1, $2, $3, $4, $5) ON CONFLICT DO NOTHING", &[&ty, name, &id, &link.to, &found[0].get::<_, String>(0)])?;
+                add_link(txn, ty, name, id, &link.to, &found[0].get::<_, String>(0))?;
                 break;
             }
         }
@@ -833,7 +857,7 @@ fn link_by_addresses(txn: &mut postgres::Transaction<'_>, compiled: &Compiled, t
             let Some(via) = ont.object_types.get(&from_link.to).and_then(|a| a.links.iter().find(|(_, l)| l.to == link.to && l.cardinality == "one").map(|(n, _)| n.clone())) else { continue };
             let far: Option<String> = txn.query_opt("SELECT to_id FROM sepia.links WHERE from_type = $1 AND link = $2 AND from_id = $3 LIMIT 1", &[&from_link.to, &via, &record])?.map(|r| r.get(0));
             if let Some(far) = far {
-                txn.execute("INSERT INTO sepia.links (from_type, link, from_id, to_type, to_id) VALUES ($1, $2, $3, $4, $5) ON CONFLICT DO NOTHING", &[&ty, name, &id, &link.to, &far])?;
+                add_link(txn, ty, name, id, &link.to, &far)?;
                 break;
             }
         }
@@ -886,6 +910,9 @@ pub(crate) fn file_calendars(client: &mut Client, compiled: &Compiled, system: &
                 if added == 0 {
                     continue;
                 }
+                for (property, value) in [("name", Some(name.as_str())), ("email", Some(email.as_str())), ("phone", phone)] {
+                    mail_history(&mut txn, &people, &id, property, None, value.map(Value::from))?;
+                }
                 // Its company names the record it works at, where exactly one has that name.
                 if let Some(company) = card["company"].as_str().map(str::trim).filter(|c| !c.is_empty())
                     && let Some((works_at, to)) = pt.links.iter().find(|(_, l)| l.cardinality == "one").map(|(n, l)| (n.clone(), l.to.clone()))
@@ -893,7 +920,7 @@ pub(crate) fn file_calendars(client: &mut Client, compiled: &Compiled, system: &
                 {
                     let found = txn.query(&format!("SELECT _id FROM {} WHERE lower(trim({})) = lower($1) LIMIT 2", table(&to), ident(&named)), &[&company])?;
                     if found.len() == 1 {
-                        txn.execute("INSERT INTO sepia.links (from_type, link, from_id, to_type, to_id) VALUES ($1, $2, $3, $4, $5) ON CONFLICT DO NOTHING", &[&people, &works_at, &id, &to, &found[0].get::<_, String>(0)])?;
+                        add_link(&mut txn, &people, &works_at, &id, &to, &found[0].get::<_, String>(0))?;
                     }
                 }
                 if managed && !account.is_empty() {
@@ -957,21 +984,26 @@ pub(crate) fn file_calendars(client: &mut Client, compiled: &Compiled, system: &
                 params.push(text);
             }
             let set: Vec<String> = columns.iter().map(|c| format!("{c} = EXCLUDED.{c}")).collect();
-            txn.execute(
-                &format!(
-                    "INSERT INTO {} (_id, _first_sync, _last_change, {}) VALUES ($1, {last}, {last}, {}) ON CONFLICT (_id) DO UPDATE SET {}",
-                    table(&ty),
-                    columns.join(", "),
-                    casts.join(", "),
-                    set.join(", ")
-                ),
-                &params,
-            )?;
+            let held = format!("jsonb_build_array({})", columns.iter().map(|c| format!("m.{c}")).collect::<Vec<_>>().join(", "));
+            let was: Value = txn.query_opt(&format!("SELECT {held} FROM {} m WHERE m._id = $1 FOR UPDATE", table(&ty)), &[&id])?.map_or(Value::Null, |r| r.get(0));
+            let is: Value = txn
+                .query_one(
+                    &format!(
+                        "INSERT INTO {} AS m (_id, _first_sync, _last_change, {}) VALUES ($1, {last}, {last}, {}) ON CONFLICT (_id) DO UPDATE SET {} RETURNING {held}",
+                        table(&ty),
+                        columns.join(", "),
+                        casts.join(", "),
+                        set.join(", ")
+                    ),
+                    &params,
+                )?
+                .get(0);
+            for (i, (property, _)) in values.iter().enumerate() {
+                let value = |all: &Value| all.get(i).filter(|v| !v.is_null()).cloned();
+                mail_history(&mut txn, &ty, &id, property, value(&was), value(&is))?;
+            }
             if txn.execute(&format!("UPDATE {} SET _source_missing = false WHERE _id = $1 AND _source_missing", table(&ty)), &[&id])? > 0 {
                 mail_history(&mut txn, &ty, &id, "source_missing", Some(json!(true)), Some(json!(false)))?;
-                if says_off {
-                    mail_history(&mut txn, &ty, &id, "called_off", Some(json!(true)), Some(json!(false)))?;
-                }
             }
             given.insert(id.clone());
             link_by_addresses(&mut txn, compiled, &ty, &id, &addresses)?;
@@ -1040,13 +1072,7 @@ fn link_thread(txn: &mut postgres::Transaction<'_>, compiled: &Compiled, ty: &st
     let linked = |txn: &mut postgres::Transaction<'_>, link: &str| -> Result<Option<String>, postgres::Error> {
         Ok(txn.query_opt("SELECT to_id FROM sepia.links WHERE from_type = $1 AND link = $2 AND from_id = $3 LIMIT 1", &[&ty, &link, &id])?.map(|r| r.get(0)))
     };
-    let add = |txn: &mut postgres::Transaction<'_>, link: &str, to: &str, far: &str| -> Result<(), postgres::Error> {
-        let added = txn.execute("INSERT INTO sepia.links (from_type, link, from_id, to_type, to_id) VALUES ($1, $2, $3, $4, $5) ON CONFLICT DO NOTHING", &[&ty, &link, &id, &to, &far])?;
-        if added > 0 {
-            mail_history(txn, ty, id, &format!("link:{link}"), None, Some(json!(far)))?;
-        }
-        Ok(())
-    };
+    let add = |txn: &mut postgres::Transaction<'_>, link: &str, to: &str, far: &str| add_link(txn, ty, link, id, to, far);
     let ones: Vec<(&String, &sepia_ontology::model::Link)> = t.links.iter().filter(|(_, l)| l.cardinality == "one").collect();
     // By the address: one record with it, no more.
     for (name, link) in &ones {
@@ -1129,8 +1155,10 @@ pub fn file_sent(txn: &mut postgres::Transaction<'_>, compiled: &Compiled, run: 
         return Ok(());
     }
     let t = table(&ty);
-    let was: Option<i64> = txn.query_opt(&format!("SELECT message_count FROM {t} WHERE _id = $1 FOR UPDATE"), &[&id])?.and_then(|r| r.get(0));
-    txn.execute(&format!("UPDATE {t} SET message_count = COALESCE(message_count, 0) + 1, last_message_at = now() WHERE _id = $1"), &[&id])?;
+    let row = txn.query_opt(&format!("SELECT message_count, to_jsonb(last_message_at) FROM {t} WHERE _id = $1 FOR UPDATE"), &[&id])?;
+    let (was, was_at): (Option<i64>, Option<Value>) = row.map_or((None, None), |r| (r.get(0), r.get(1)));
+    let at = txn.query_opt(&format!("UPDATE {t} SET message_count = COALESCE(message_count, 0) + 1, last_message_at = now() WHERE _id = $1 RETURNING to_jsonb(last_message_at)"), &[&id])?;
+    mail_history(txn, &ty, id, "last_message_at", was_at, at.and_then(|r| r.get(0)))?;
     mail_history(txn, &ty, id, "message_count", was.map(Value::from), Some(json!(was.unwrap_or(0) + 1)))?;
     Ok(())
 }

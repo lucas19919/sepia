@@ -15,6 +15,7 @@ use sepia_ontology::Compiled;
 use sepia_ontology::check::{Checker, Mem, Need};
 use sepia_ontology::model::ObjectType;
 use sepia_query::{Mode, Translator, V, single_column};
+use sepia_schema::changes::Changes;
 use sepia_schema::{table, text};
 use serde_json::{Value, json};
 use std::cell::Cell;
@@ -125,10 +126,30 @@ fn want_type<C: GenericClient>(txn: &mut C, compiled: &Compiled, checker: &Check
     Ok(())
 }
 
-/// Brings the entries in line with what's stored, in one transaction, and returns how many changed and went.
-fn update_entries(client: &mut Client, compiled: &Compiled, checker: &Checker<'_>) -> Result<(u64, u64), Box<dyn Error>> {
+/// The most records whose entries are built again one by one. Past that, building them all is as quick.
+const MOST_SCOPED: i64 = 20_000;
+
+/// Brings the entries in line with what's stored, in one transaction, and returns how many changed and went. With
+/// `changes`, only those of the records that changed, and of every record that links to one.
+fn update_entries(client: &mut Client, compiled: &Compiled, checker: &Checker<'_>, changes: Option<&Changes>) -> Result<(u64, u64), Box<dyn Error>> {
     let mut txn = client.transaction()?;
-    let counted = entries(&mut txn, compiled, checker, false)?;
+    let mut scoped = false;
+    if let Some(changes) = changes.filter(|c| !c.unsaid) {
+        txn.batch_execute(&format!(
+            "DROP TABLE IF EXISTS refreshing;
+             CREATE TEMP TABLE refreshing ON COMMIT DROP AS {};
+             ANALYZE refreshing;
+             INSERT INTO refreshing SELECT DISTINCT l.from_type, l.from_id FROM sepia.links l JOIN refreshing r ON l.to_type = r.object_type AND l.to_id = r.object_id;
+             ANALYZE refreshing;",
+            changes.records_sql()
+        ))?;
+        let many: i64 = txn.query_typed_one("SELECT count(*) FROM refreshing", &[])?.get(0);
+        if many == 0 {
+            return Ok((0, 0));
+        }
+        scoped = many <= MOST_SCOPED;
+    }
+    let counted = entries(&mut txn, compiled, checker, scoped)?;
     txn.commit()?;
     Ok(counted)
 }
@@ -384,9 +405,14 @@ fn embed_all(client: &mut Client, compiled: &Compiled, checker: &Checker<'_>) ->
 /// Brings the index up to date. If the model can't run, what can be found by words is still current, and
 /// the failure is said in the result. The next sync catches up.
 pub fn update(client: &mut Client, compiled: &Compiled) -> Result<Value, Box<dyn Error>> {
+    update_for(client, compiled, None)
+}
+
+/// Brings the index up to date with `changes`, for one that was up to date before them, or with everything.
+pub fn update_for(client: &mut Client, compiled: &Compiled, changes: Option<&Changes>) -> Result<Value, Box<dyn Error>> {
     let checker = Checker::new(&compiled.ontology, compiled.bindings.as_ref(), &compiled.profiles);
     checker.run();
-    let (changed, removed) = update_entries(client, compiled, &checker)?;
+    let (changed, removed) = update_entries(client, compiled, &checker, changes)?;
     update_catalog(client, compiled)?;
     crate::passages::lay_out(client, compiled, &checker)?;
     let (mut embedded, mut problem) = (0, None);

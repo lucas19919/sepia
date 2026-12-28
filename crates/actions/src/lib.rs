@@ -13,7 +13,7 @@ use sepia_ontology::check::{Checker, Mem};
 use sepia_ontology::infer::{Read, Scope, Ty};
 use sepia_ontology::model::{Action, Effect, ObjectType, Param, Property, Raise, Undo};
 use sepia_query::{Kind, Mode, Translator, V, Values, bool_sql, json_sql, raised_sql, single_column};
-use sepia_schema::{apply_levels, columns_of, ident, table, text};
+use sepia_schema::{apply_levels_to, changed_since, columns_of, ident, table, text};
 use serde_json::{Map, Value, json};
 use std::cell::Cell;
 use std::collections::{BTreeSet, HashMap};
@@ -489,7 +489,11 @@ impl<'a> Acting<'a> {
             self.effect(client, target, effect, run, i, &mut changes)?;
         }
         if self.levels_could_change(&changed) {
-            apply_levels(client, &self.compiled.ontology, None).map_err(|e| Problem::cant_translate(e.to_string()))?;
+            let ont = &self.compiled.ontology;
+            let mut written = changed_since(client, ont, mark)?;
+            // One made with nothing in it has no line of its own.
+            written.extend(changes.iter().filter_map(|c| c["object"].as_str()?.split_once('/')).map(|(ty, id)| (ty.to_string(), id.to_string())));
+            apply_levels_to(client, ont, &written).map_err(|e| Problem::cant_translate(e.to_string()))?;
         }
         for was in before {
             let now: BTreeSet<String> = client.query_typed(&was.sql, &[])?.iter().map(|r| r.get(0)).collect();
@@ -517,8 +521,7 @@ impl<'a> Acting<'a> {
         Ok(changes)
     }
 
-    /// Whether a change could alter any record's level. Working levels out reads every record, so it only
-    /// happens when it could matter.
+    /// Whether a change could alter any record's level.
     fn levels_could_change(&self, changed: &Changed) -> bool {
         self.compiled.ontology.object_types.iter().any(|(ty, t)| {
             t.security.raise.iter().any(|raise| match raise {
@@ -802,7 +805,7 @@ impl<'a> Acting<'a> {
         changes.push(json!({ "object": format!("{ty}/{id}"), "created": true }));
         // The new record's level follows from its links, so it's worked out before anything is moved into it.
         if !t.security.raise.is_empty() {
-            apply_levels(client, &self.compiled.ontology, None).map_err(|e| Problem::cant_translate(e.to_string()))?;
+            apply_levels_to(client, &self.compiled.ontology, &BTreeSet::from([(ty.to_string(), id.clone())])).map_err(|e| Problem::cant_translate(e.to_string()))?;
         }
         let level: i32 = client.query_one(&format!("SELECT _level FROM {} WHERE _id = $1", table(ty)), &[&id])?.get(0);
         let expressions: Vec<&str> = set.iter().filter(|(name, value)| !is_enum_name(&t.properties[*name], value)).map(|(_, value)| value.as_str()).collect();

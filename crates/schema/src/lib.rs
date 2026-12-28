@@ -4,10 +4,12 @@ use postgres::GenericClient;
 use sepia_ontology::model::{Bindings, Ontology, Property, Raise};
 use sepia_ontology::sql;
 use sha2::{Digest, Sha256};
+use std::collections::{BTreeMap, BTreeSet};
 use std::error::Error;
 
 pub mod apps;
 pub mod carry;
+pub mod changes;
 pub mod documents;
 pub mod events;
 pub mod meaning;
@@ -681,7 +683,7 @@ pub fn connect_store(store: &str) -> Result<postgres::Client, ConnectError> {
     if config.get_keepalives_interval().is_none() {
         config.keepalives_interval(std::time::Duration::from_secs(10));
     }
-    config.connect(postgres::NoTls).map_err(|e| {
+    let mut client = config.connect(postgres::NoTls).map_err(|e| {
         // The classes of error that come while connecting, signing in or choosing the database hold no stored value,
         // so their message is shown, and any other only by its code.
         let (message, fix) = match e.as_db_error() {
@@ -694,7 +696,11 @@ pub fn connect_store(store: &str) -> Result<postgres::Client, ConnectError> {
             None => (format!("Can't connect to the store: {e}."), check),
         };
         ConnectError { message, fix: fix.to_string() }
-    })
+    })?;
+    // Postgres doesn't compile Sepia's queries to machine code. A rule whose functions nest is one long statement, and
+    // compiling it takes longer than running it.
+    client.batch_execute("SET jit = off").map_err(|e| ConnectError { message: format!("The connection to the store broke while it was being set up: {e}."), fix: check.to_string() })?;
+    Ok(client)
 }
 
 /// Brings the system tables up to the latest of `MIGRATIONS`, and otherwise leaves them alone. See `migrate`.
@@ -794,43 +800,33 @@ pub fn ensure_schema<C: GenericClient>(txn: &mut C, ont: &Ontology) -> Result<()
             );",
             table = table(ty),
         ))?;
+        // What the table has already, looked up once, because altering a table locks it, and a sync mustn't hold up reads.
+        let there: BTreeMap<String, String> =
+            txn.query("SELECT column_name::text, data_type::text FROM information_schema.columns WHERE table_schema = 'objects' AND table_name = $1", &[&ty])?.iter().map(|r| (r.get(0), r.get(1))).collect();
+        let indexes: BTreeSet<String> = txn.query("SELECT indexname::text FROM pg_indexes WHERE schemaname = 'objects' AND tablename = $1", &[&ty])?.iter().map(|r| r.get(0)).collect();
         // A store from before a record could have several sources.
-        let has_sources = txn.query_opt(
-            "SELECT 1 FROM information_schema.columns WHERE table_schema = 'objects' AND table_name = $1 AND column_name = '_sources'",
-            &[&ty],
-        )?;
-        if has_sources.is_none() {
+        if !there.contains_key("_sources") {
             txn.batch_execute(&format!("ALTER TABLE {} ADD COLUMN _sources jsonb;", table(ty)))?;
         }
-        // What each source holds for a merged record, added the way `_sources` was. It looks first, because altering a
-        // table locks it, and a sync mustn't hold up reads.
-        let has_offered = txn.query_opt(
-            "SELECT 1 FROM information_schema.columns WHERE table_schema = 'objects' AND table_name = $1 AND column_name = '_offered'",
-            &[&ty],
-        )?;
-        if has_offered.is_none() {
+        // What each source holds for a merged record, added the way `_sources` was.
+        if !there.contains_key("_offered") {
             txn.batch_execute(&format!("ALTER TABLE {} ADD COLUMN _offered jsonb;", table(ty)))?;
         }
         let index = format!("{ty}__level");
-        if txn.query_opt("SELECT 1 FROM pg_indexes WHERE schemaname = 'objects' AND indexname = $1", &[&index])?.is_none() {
+        if !indexes.contains(&index) {
             txn.batch_execute(&format!("CREATE INDEX {} ON {} (_level);", ident(&index), table(ty)))?;
         }
         // A question that follows links finds each record by its id, one at a time. The primary key compares ids by the
         // language's rules on the way down, which a hash doesn't, so it finds them in about half the time.
         let by_id = format!("{ty}__by_id");
-        if txn.query_opt("SELECT 1 FROM pg_indexes WHERE schemaname = 'objects' AND indexname = $1", &[&by_id])?.is_none() {
+        if !indexes.contains(&by_id) {
             txn.batch_execute(&format!("CREATE INDEX {} ON {} USING hash (_id);", ident(&by_id), table(ty)))?;
         }
         for (name, p) in &t.properties {
             for (column, kind) in columns_of(name, p) {
-                let existing = txn.query_opt(
-                    "SELECT data_type FROM information_schema.columns WHERE table_schema = 'objects' AND table_name = $1 AND column_name = $2",
-                    &[&ty, &column],
-                )?;
-                match existing {
+                match there.get(&column) {
                     None => txn.batch_execute(&format!("ALTER TABLE {} ADD COLUMN {} {kind};", table(ty), ident(&column)))?,
-                    Some(row) => {
-                        let found: String = row.get(0);
+                    Some(found) => {
                         let same = match kind {
                             "timestamptz" => found == "timestamp with time zone",
                             other => found == other,
@@ -993,6 +989,77 @@ pub fn apply_levels<C: GenericClient>(txn: &mut C, ont: &Ontology, sync: Option<
         }
     }
     Ok(changed)
+}
+
+/// Works out the levels of `records` and of every record that follows one whose level moves, in this transaction, and
+/// gives how many moved. The rest had the right level before the change that names these, so it gives the same levels as
+/// [`apply_levels`] when they're the records it wrote and both ends of each link it made or took away. A level that
+/// follows the date or the time moves with the next sync, as it does between any two.
+pub fn apply_levels_to<C: GenericClient>(txn: &mut C, ont: &Ontology, records: &BTreeSet<(String, String)>) -> Result<i64, Box<dyn Error>> {
+    let rules = level_rules(ont)?;
+    let mut due: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    for (ty, id) in records {
+        due.entry(ty.clone()).or_default().insert(id.clone());
+    }
+    let mut changed = 0;
+    // `from` links form no cycle, so it settles within as many rounds as there are types.
+    for _ in 0..=rules.len() {
+        let mut moved: BTreeMap<&str, Vec<String>> = BTreeMap::new();
+        for r in &rules {
+            let Some(ids) = due.get(&r.ty) else { continue };
+            let ids: Vec<&String> = ids.iter().collect();
+            let rows = txn.query(
+                &format!(
+                    "WITH worked AS (SELECT t._id, t._level AS was, {level} AS level FROM {target} t{lateral} WHERE t._id = ANY($1)),
+                          moved AS (UPDATE {target} c SET _level = n.level FROM worked n WHERE c._id = n._id AND c._level IS DISTINCT FROM n.level RETURNING c._id, n.was, n.level),
+                          logged AS ({log} FROM moved)
+                     SELECT _id FROM moved",
+                    level = r.level,
+                    target = table(&r.ty),
+                    lateral = r.lateral,
+                    log = level_history(&r.ty, None),
+                ),
+                &[&ids],
+            )?;
+            if !rows.is_empty() {
+                changed += rows.len() as i64;
+                moved.insert(&r.ty, rows.iter().map(|row| row.get(0)).collect());
+            }
+        }
+        if moved.is_empty() {
+            return Ok(changed);
+        }
+        // Whatever follows a record that moved is due next.
+        due = BTreeMap::new();
+        for r in &rules {
+            for from in &r.from {
+                let Some(ids) = moved.get(from.parent.as_str()) else { continue };
+                let rows = txn.query(&format!("SELECT DISTINCT l.{} FROM sepia.links l WHERE {} AND l.{} = ANY($1)", from.near, from.rows(&r.ty), from.far), &[ids])?;
+                due.entry(r.ty.clone()).or_default().extend(rows.iter().map(|row| row.get::<_, String>(0)));
+            }
+        }
+    }
+    Ok(changed + apply_levels(txn, ont, None)?)
+}
+
+/// The records a transaction changed since a line of the history, with both ends of each link it made or took away.
+pub fn changed_since<C: GenericClient>(txn: &mut C, ont: &Ontology, line: i64) -> Result<BTreeSet<(String, String)>, postgres::Error> {
+    let rows = txn.query_typed(
+        "SELECT DISTINCT object_type, object_id, CASE WHEN property LIKE 'link:%' THEN substr(property, 6) END, CASE WHEN property LIKE 'link:%' THEN COALESCE(new_value, old_value) #>> '{}' END
+         FROM sepia.history WHERE id > $1",
+        &[(&line, postgres::types::Type::INT8)],
+    )?;
+    let mut out = BTreeSet::new();
+    for row in rows {
+        let (ty, id, link, far): (String, String, Option<String>, Option<String>) = (row.get(0), row.get(1), row.get(2), row.get(3));
+        if let (Some(link), Some(far)) = (link, far)
+            && let Some(l) = ont.object_types.get(&ty).and_then(|t| t.links.get(&link))
+        {
+            out.insert((l.to.clone(), far));
+        }
+        out.insert((ty, id));
+    }
+    Ok(out)
 }
 
 /// The start of a statement that writes each record in `moved` whose level changed into the history, at the time of

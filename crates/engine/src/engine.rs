@@ -248,10 +248,9 @@ impl<'a> Engine<'a> {
         }
         // Dates are compared in UTC, as the spec says, and a runaway filter can't hold the store. Postgres doesn't
         // plan a statement that's kept prepared once for everyone, since what's quick for one person's level isn't for
-        // the next. It doesn't compile queries to machine code either: a metric whose functions nest grows into one
-        // long statement, and compiling it took three times as long as running it.
+        // the next.
         client
-            .batch_execute(&format!("SET TIME ZONE 'UTC'; SET statement_timeout = '{STATEMENT_TIMEOUT}'; SET standard_conforming_strings = on; SET hnsw.iterative_scan = strict_order; SET jit = off; SET plan_cache_mode = force_custom_plan;"))
+            .batch_execute(&format!("SET TIME ZONE 'UTC'; SET statement_timeout = '{STATEMENT_TIMEOUT}'; SET standard_conforming_strings = on; SET hnsw.iterative_scan = strict_order; SET plan_cache_mode = force_custom_plan;"))
             .map_err(|e| match e.as_db_error() {
                 // These are Sepia's own settings, so the message quotes nothing stored.
                 Some(db) => format!(

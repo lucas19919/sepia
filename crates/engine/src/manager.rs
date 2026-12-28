@@ -365,7 +365,7 @@ pub fn pipeline(engine: &mut Engine<'_>, actor: &Actor) -> Value {
     let runs = engine.client.query(&format!("SELECT {RUN_COLUMNS} FROM sepia.pipeline_runs ORDER BY id DESC LIMIT 20"), &[]).map(|rows| rows.iter().map(run_json).collect::<Vec<_>>()).unwrap_or_default();
     let syncs = engine
         .client
-        .query("SELECT id, version, started_at::text, stats FROM sepia.syncs ORDER BY id DESC LIMIT 10", &[])
+        .query("SELECT id, version, started_at::text, stats - 'checked' FROM sepia.syncs ORDER BY id DESC LIMIT 10", &[])
         .map(|rows| rows.iter().map(|r| json!({ "sync": r.get::<_, i64>(0), "version": r.get::<_, String>(1), "started_at": r.get::<_, String>(2), "stats": r.get::<_, Option<Value>>(3) })).collect::<Vec<_>>())
         .unwrap_or_default();
     let waiting = engine

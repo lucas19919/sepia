@@ -209,7 +209,7 @@ fn trial_report(trial: &mut Client, compiled: &Compiled, bindings: &Bindings, ta
     let mut quarantine: Vec<((String, String), i64)> = reasons.into_iter().collect();
     quarantine.sort_by_key(|(_, count)| -count);
     let shown: Vec<Value> = quarantine.iter().take(30).map(|((ty, reason), count)| json!({ "type": ty, "reason": reason, "rows": count })).collect();
-    let flags_result = crate::outbox::refresh_flags(trial, compiled);
+    let flags_result = crate::outbox::refresh_flags(trial, compiled, None);
     let flagged: Vec<Value> = trial
         .query("SELECT object_type, rule, count(*) FROM sepia.flags WHERE closed_at IS NULL GROUP BY 1, 2 ORDER BY 1, 2", &[])
         .map_err(store_problem)?

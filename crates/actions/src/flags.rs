@@ -1,6 +1,7 @@
 //! Which flags are open. There's one open flag per rule and record, however many times its condition is
-//! checked, and it closes when the condition stops being true. A sync checks them all, and an action checks
-//! the record it changed straight away, because what depends on it through links can wait for the worker.
+//! checked, and it closes when the condition stops being true. An action checks the record it changed straight away,
+//! because what depends on it through links can wait for the worker. The worker and a sync check only what the changes
+//! since the last check could have moved, with the same outcome as checking everything.
 
 use crate::{Problem, Run};
 use postgres::GenericClient;
@@ -8,9 +9,11 @@ use postgres::types::Type;
 use sepia_ontology::Compiled;
 use sepia_ontology::check::{Checker, Need};
 use sepia_query::{ListV, Mode, Translator, V, bool_sql, json_sql};
-use sepia_schema::{table, text};
+use sepia_schema::changes::{Changes, Mark};
+use sepia_schema::table;
 use serde_json::{Value, json};
 use std::cell::Cell;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// The built-in flag on a record whose newest source row failed a check.
 pub const QUARANTINED: &str = "quarantined";
@@ -21,6 +24,118 @@ pub const QUARANTINED_MEANING: &str = "A problem: this record's newest source ro
 /// Opens and closes rule flags, across every record, or just one. A rule that can't be worked out is named
 /// in the result, and the others still run.
 pub fn refresh<C: GenericClient>(client: &mut C, compiled: &Compiled, checker: &Checker<'_>, only: Option<(&str, &str)>) -> Result<Value, Problem> {
+    check(client, compiled, checker, only, None)
+}
+
+/// Opens and closes the rule flags that the changes since `mark` could have moved, for a store whose flags were right
+/// then: the same ones as [`refresh`] across every record would.
+pub fn refresh_since<C: GenericClient>(client: &mut C, compiled: &Compiled, checker: &Checker<'_>, mark: &Mark) -> Result<Value, Problem> {
+    let changes = Changes::since(client, mark)?;
+    refresh_for(client, compiled, checker, Some(&changes))
+}
+
+/// The same for changes that were read already, or across every record without them.
+pub fn refresh_for<C: GenericClient>(client: &mut C, compiled: &Compiled, checker: &Checker<'_>, changes: Option<&Changes>) -> Result<Value, Problem> {
+    check(client, compiled, checker, None, changes)
+}
+
+/// The records a rule is checked on.
+enum Due {
+    Every,
+    These(Vec<String>),
+    Nothing,
+}
+
+/// The most records a rule is checked on one by one. Past that, every record is as quick.
+const MOST_DUE: usize = 5_000;
+
+/// Which records of `ty` a rule could now say something else about: those that changed in something it reads, and those
+/// it reads such a record from, however many links away, found by following its links backwards from each change.
+fn due<C: GenericClient>(client: &mut C, compiled: &Compiled, checker: &Checker<'_>, ty: &str, when: &str, condition: &str, changes: &Changes) -> Result<Due, Problem> {
+    if changes.unsaid || condition.contains("CURRENT_TIMESTAMP") || (changes.another_day && condition.contains("CURRENT_DATE")) {
+        return Ok(Due::Every);
+    }
+    let mut seen: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    // One a sync made with nothing in it has no line of its own.
+    if let Some(sync) = changes.synced_since {
+        let made = client.query_typed(&format!("SELECT _id FROM {} WHERE _first_sync > $1 LIMIT {}", table(ty), MOST_DUE + 1), &[(&sync, Type::INT8)])?;
+        if made.len() > MOST_DUE {
+            return Ok(Due::Every);
+        }
+        seen.insert(ty.to_string(), made.iter().map(|r| r.get(0)).collect());
+    }
+    let reads = crate::evidence::rule_reads(compiled, checker, ty, when);
+    let reached = |other: &str| other == ty || reads.steps.iter().any(|s| s.to == other);
+    // Whether a record is there at all is read by reaching it.
+    let matters = |other: &str, property: &str| match property {
+        "source_missing" | crate::DELETED => reached(other),
+        _ => reads.members.contains(&(other.to_string(), property.to_string())),
+    };
+    let touched = reads.members.iter().any(|(other, name)| changes.has(other, name))
+        || reads.steps.iter().any(|s| changes.has(&s.from_type, &format!("link:{}", s.link)))
+        || compiled.ontology.object_types.keys().any(|other| reached(other) && ["source_missing", crate::DELETED].iter().any(|p| changes.has(other, p)));
+    if touched {
+        let Some(lines) = &changes.lines else { return Ok(Due::Every) };
+        for line in lines {
+            if let Some(link) = line.property.strip_prefix("link:") {
+                for step in reads.steps.iter().filter(|s| s.from_type == line.ty && s.link == link) {
+                    seen.entry(line.ty.clone()).or_default().insert(line.id.clone());
+                    if let Some(far) = &line.far {
+                        seen.entry(if step.forward { &step.to } else { &step.owner }.clone()).or_default().insert(far.clone());
+                    }
+                }
+            } else if matters(&line.ty, &line.property) {
+                seen.entry(line.ty.clone()).or_default().insert(line.id.clone());
+            }
+        }
+    }
+    let mut frontier = seen.clone();
+    while !frontier.is_empty() {
+        let mut next: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+        for step in &reads.steps {
+            let Some(ids) = frontier.get(&step.to) else { continue };
+            let ids: Vec<&String> = ids.iter().collect();
+            let sql = if step.forward {
+                "SELECT DISTINCT from_id FROM sepia.links WHERE from_type = $1 AND link = $2 AND to_type = $3 AND to_id = ANY($4)"
+            } else {
+                "SELECT DISTINCT to_id FROM sepia.links WHERE from_type = $1 AND link = $2 AND to_type = $3 AND from_id = ANY($4)"
+            };
+            let to_type = if step.forward { &step.to } else { &step.owner };
+            for row in client.query_typed(sql, &[(&step.from_type, Type::TEXT), (&step.link, Type::TEXT), (to_type, Type::TEXT), (&ids, Type::TEXT_ARRAY)])? {
+                let id: String = row.get(0);
+                if !seen.get(&step.owner).is_some_and(|known| known.contains(&id)) {
+                    next.entry(step.owner.clone()).or_default().insert(id);
+                }
+            }
+        }
+        for (other, ids) in &next {
+            seen.entry(other.clone()).or_default().extend(ids.iter().cloned());
+        }
+        if seen.values().map(BTreeSet::len).sum::<usize>() > MOST_DUE {
+            return Ok(Due::Every);
+        }
+        frontier = next;
+    }
+    Ok(match seen.remove(ty) {
+        Some(ids) if !ids.is_empty() => Due::These(ids.into_iter().collect()),
+        _ => Due::Nothing,
+    })
+}
+
+/// Whether a threshold could be past its line now and not before, or the other way round. It's about groups of records,
+/// so any change could move it, and so could the date or the time, where it reads them.
+fn threshold_due(compiled: &Compiled, checker: &Checker<'_>, ty: &str, rule: &sepia_ontology::model::Rule, changes: &Changes) -> bool {
+    if changes.unsaid || changes.another_day || changes.synced_since.is_some() || !changes.is_empty() {
+        return true;
+    }
+    let measure = rule.measure.as_ref().and_then(|m| compiled.ontology.object_types.get(ty)?.functions.get(m)).map(|f| f.expression.as_str());
+    let reads: BTreeSet<(String, String)> =
+        [rule.filter.as_deref(), rule.by.as_deref(), measure].into_iter().flatten().flat_map(|e| crate::evidence::rule_reads(compiled, checker, ty, e).members).collect();
+    let functions = reads.iter().filter_map(|(owner, name)| compiled.ontology.object_types.get(owner)?.functions.get(name)).map(|f| f.expression.as_str());
+    [rule.filter.as_deref(), rule.by.as_deref(), measure].into_iter().flatten().chain(functions).any(|e| e.contains("now"))
+}
+
+fn check<C: GenericClient>(client: &mut C, compiled: &Compiled, checker: &Checker<'_>, only: Option<(&str, &str)>, changes: Option<&Changes>) -> Result<Value, Problem> {
     let next = Cell::new(0);
     let (mut opened, mut closed) = (0i64, 0i64);
     let mut problems = Vec::new();
@@ -42,7 +157,7 @@ pub fn refresh<C: GenericClient>(client: &mut C, compiled: &Compiled, checker: &
         // A threshold is about a group of records rather than one, so a change to one record waits for the next full
         // refresh to move it.
         if only.is_none() {
-            for (name, rule) in t.rules.iter().filter(|(_, r)| r.kind == "threshold") {
+            for (name, rule) in t.rules.iter().filter(|(_, r)| r.kind == "threshold" && changes.is_none_or(|c| threshold_due(compiled, checker, ty, r, c))) {
                 match threshold(client, compiled, checker, ty, name, rule, &next) {
                     Ok((o, c)) => {
                         opened += o;
@@ -54,10 +169,30 @@ pub fn refresh<C: GenericClient>(client: &mut C, compiled: &Compiled, checker: &
         }
         for (name, condition, severity, need) in &rules {
             let compartments: Vec<&str> = need.compartments.iter().map(String::as_str).collect();
-            let (record, flag) = match only {
-                Some((_, id)) => (format!(" AND r._id = {}", text(id)), format!(" AND f.object_id = {}", text(id))),
-                None => (String::new(), String::new()),
+            let when = t.rules.get(*name).and_then(|r| r.when.as_deref());
+            // A row that fails its checks leaves no line in the history, and telling which have is quick.
+            let due = match (only, changes, when) {
+                (Some((_, id)), _, _) => Due::These(vec![id.to_string()]),
+                (None, Some(changes), Some(when)) if *name != QUARANTINED => due(client, compiled, checker, ty, when, condition, changes)?,
+                _ => Due::Every,
             };
+            let (record, flag, ids) = match due {
+                Due::Every => ("", "", Vec::new()),
+                Due::These(ids) => (" AND r._id = ANY($6)", " AND f.object_id = ANY($6)", ids),
+                Due::Nothing => {
+                    // One opened earlier can still be waiting for its path.
+                    if let Err(why) = explain_open(client, compiled, checker, ty, name, only) {
+                        problems.push(format!("{ty}.{name}: its signals' paths weren't worked out: {why}"));
+                    }
+                    continue;
+                }
+            };
+            let level = need.level as i32;
+            let mut params: Vec<(&(dyn postgres::types::ToSql + Sync), Type)> =
+                vec![(ty, Type::TEXT), (name, Type::TEXT), (severity, Type::TEXT), (&level, Type::INT4), (&compartments, Type::TEXT_ARRAY)];
+            if !ids.is_empty() {
+                params.push((&ids, Type::TEXT_ARRAY));
+            }
             let row = client.query_typed_one(
                 &format!(
                     "WITH now_open AS MATERIALIZED (SELECT r._id AS id FROM {target} r WHERE COALESCE({condition}, FALSE){record}),
@@ -76,7 +211,7 @@ pub fn refresh<C: GenericClient>(client: &mut C, compiled: &Compiled, checker: &
                      SELECT (SELECT count(*) FROM opening), (SELECT count(*) FROM closing)",
                     target = table(ty),
                 ),
-                &[(ty, Type::TEXT), (name, Type::TEXT), (severity, Type::TEXT), (&(need.level as i32), Type::INT4), (&compartments, Type::TEXT_ARRAY)],
+                &params,
             )?;
             opened += row.get::<_, i64>(0);
             closed += row.get::<_, i64>(1);

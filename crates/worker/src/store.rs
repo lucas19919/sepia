@@ -4,7 +4,7 @@
 use crate::identity::Known;
 use crate::transform::{Bound, Stage, Staged, stage_table};
 use duckdb::Connection as DuckDb;
-use duckdb::arrow::array::{Array, RecordBatch};
+use duckdb::arrow::array::{Array, RecordBatch, StringArray};
 use duckdb::arrow::util::display::{ArrayFormatter, FormatOptions};
 use postgres::{Client, Transaction};
 use sepia_ontology::Compiled;
@@ -12,6 +12,7 @@ use sepia_ontology::model::Ontology;
 use sepia_schema::{Levels, apply_levels, apply_levels_since, columns_of, ensure_schema, ident, merges, table, text};
 use serde_json::{Map, Value, json};
 use std::error::Error;
+use std::fmt::Write as _;
 use std::io::Write;
 
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
@@ -23,33 +24,56 @@ fn among_unread(name: &str, skipped: &str) -> String {
     format!("({name} = ANY({skipped}) OR string_to_array({name}, '+') && {skipped})")
 }
 
+/// How much of a COPY is put together before it's sent.
+const COPY_BYTES: usize = 1 << 20;
+
+/// Adds a cell to a line of COPY's CSV, in quotes, with each quote in it doubled.
+fn push_quoted(buffer: &mut String, value: &str) {
+    buffer.push('"');
+    for (i, part) in value.split('"').enumerate() {
+        if i > 0 {
+            buffer.push_str("\"\"");
+        }
+        buffer.push_str(part);
+    }
+    buffer.push('"');
+}
+
 /// Writes Arrow batches as COPY's CSV text. A null is an unquoted `\N`, so it can't be mistaken for text.
 fn copy_batches(db: &DuckDb, select: &str, txn: &mut Transaction<'_>, target: &str) -> Result<()> {
     let mut statement = db.prepare(select)?;
     let mut writer = txn.copy_in(&format!("COPY {target} FROM STDIN (FORMAT csv, NULL '\\N')"))?;
     let options = FormatOptions::default();
+    let (mut buffer, mut cell) = (String::with_capacity(COPY_BYTES + 4096), String::new());
     for batch in statement.query_arrow([])? {
         let batch: RecordBatch = batch;
+        // Nearly every column is text already, and is copied as it is.
+        let texts: Vec<Option<&StringArray>> = batch.columns().iter().map(|c| c.as_any().downcast_ref()).collect();
         let formatters: Vec<ArrayFormatter> =
             batch.columns().iter().map(|c| ArrayFormatter::try_new(c.as_ref(), &options)).collect::<std::result::Result<_, _>>()?;
-        let mut buffer = String::new();
         for row in 0..batch.num_rows() {
-            for (i, (formatter, column)) in formatters.iter().zip(batch.columns()).enumerate() {
+            for (i, column) in batch.columns().iter().enumerate() {
                 if i > 0 {
                     buffer.push(',');
                 }
                 if column.is_null(row) {
                     buffer.push_str("\\N");
+                } else if let Some(text) = texts[i] {
+                    push_quoted(&mut buffer, text.value(row));
                 } else {
-                    buffer.push('"');
-                    buffer.push_str(&formatter.value(row).to_string().replace('"', "\"\""));
-                    buffer.push('"');
+                    cell.clear();
+                    write!(cell, "{}", formatters[i].value(row))?;
+                    push_quoted(&mut buffer, &cell);
                 }
             }
             buffer.push('\n');
+            if buffer.len() >= COPY_BYTES {
+                writer.write_all(buffer.as_bytes())?;
+                buffer.clear();
+            }
         }
-        writer.write_all(buffer.as_bytes())?;
     }
+    writer.write_all(buffer.as_bytes())?;
     writer.finish()?;
     Ok(())
 }
@@ -186,7 +210,7 @@ fn load_type(txn: &mut Transaction<'_>, db: &DuckDb, ont: &Ontology, stage: &Sta
         }
     }
     copy_batches(db, &format!("SELECT {} FROM {}", select.join(", "), stage_table("merged", ty)), txn, "incoming")?;
-    txn.batch_execute("CREATE INDEX ON incoming (_id); ANALYZE incoming;")?;
+    txn.batch_execute("ANALYZE incoming;")?;
 
     if stage.merging {
         // A property whose source has gone keeps its value, and the record it came from.
@@ -204,70 +228,62 @@ fn load_type(txn: &mut Transaction<'_>, db: &DuckDb, ont: &Ontology, stage: &Sta
         txn.batch_execute("UPDATE incoming SET _sources = jsonb_strip_nulls(_sources);")?;
     }
 
-    let mut stats = TypeStats { seen: txn.query_one("SELECT count(*) FROM incoming", &[])?.get(0), ..TypeStats::default() };
-    stats.created = txn
-        .query_one(&format!("SELECT count(*) FROM incoming i WHERE NOT EXISTS (SELECT 1 FROM {target} t WHERE t._id = i._id)"), &[])?
-        .get(0);
-
-    // History records every property that differs, including a record's first values, and which source
-    // gave it.
-    for p in &stage.properties {
-        let new_value = value_json("i", &p.name, p);
-        let old_value = value_json("t", &p.name, p);
-        let source = if stage.merging {
-            format!("split_part(i._sources ->> {}, ':', 1)", text(&p.name))
-        } else if stage.traced.contains(&p.name) {
-            // A row joined from several sources names the source of each value.
-            format!("COALESCE(NULLIF(split_part(i._sources ->> {}, ':', 1), ''), i._source)", text(&p.name))
-        } else {
-            "i._source".to_string()
-        };
-        txn.batch_execute(&format!(
-            "INSERT INTO sepia.history (sync_id, object_type, object_id, property, old_value, new_value, source)
-             SELECT {sync}, {ty_text}, i._id, {prop}, {old_value}, {new_value}, {source}
-             FROM incoming i LEFT JOIN {target} t ON t._id = i._id
-             WHERE ({new_value}) IS DISTINCT FROM ({old_value});",
-            ty_text = text(ty),
-            prop = text(&p.name),
-        ))?;
-    }
-
-    // A row that had gone and has come back is a change too.
-    txn.batch_execute(&format!(
-        "INSERT INTO sepia.history (sync_id, object_type, object_id, property, old_value, new_value, source)
-         SELECT {sync}, {ty_text}, t._id, 'source_missing', 'true', 'false', i._source
-         FROM {target} t JOIN incoming i ON i._id = t._id WHERE t._source_missing;",
-        ty_text = text(ty),
-    ))?;
-
-    let column_list = columns.iter().map(|c| ident(c)).collect::<Vec<_>>().join(", ");
-    let extra_columns = if columns.is_empty() { String::new() } else { format!(", {column_list}") };
-    let updates = columns.iter().map(|c| format!("{c} = EXCLUDED.{c}", c = ident(c))).collect::<Vec<_>>();
+    // The records that are new or differ, worked out once: everything below is about these alone, so a sync that finds
+    // nothing new compares each type once and writes nothing.
     let differs = columns
         .iter()
-        .map(|c| format!("t.{c} IS DISTINCT FROM EXCLUDED.{c}", c = ident(c)))
-        .chain([
-            "t._source_missing".to_string(),
-            "t._quarantined".to_string(),
-            "t._source IS DISTINCT FROM EXCLUDED._source".to_string(),
-            "t._sources IS DISTINCT FROM EXCLUDED._sources".to_string(),
-            "t._offered IS DISTINCT FROM EXCLUDED._offered".to_string(),
-        ])
+        .map(|c| ident(c))
+        .chain(["_source", "_sources", "_offered"].map(str::to_string))
+        .map(|c| format!("t.{c} IS DISTINCT FROM i.{c}"))
+        .chain(["t._source_missing".to_string(), "t._quarantined".to_string()])
         .collect::<Vec<_>>()
         .join(" OR ");
-    let set_clause = if updates.is_empty() { String::new() } else { format!("{}, ", updates.join(", ")) };
-    stats.changed = txn
-        .execute(
-            &format!(
-                "INSERT INTO {target} AS t (_id, _source, _sources, _offered, _first_sync, _last_change{extra_columns})
-                 SELECT _id, _source, _sources, _offered, {sync}, {sync}{extra_columns} FROM incoming
-                 ON CONFLICT (_id) DO UPDATE SET {set_clause}_source = EXCLUDED._source, _sources = EXCLUDED._sources, _offered = EXCLUDED._offered, _last_change = {sync}, _source_missing = false, _quarantined = false
-                 WHERE {differs}"
-            ),
-            &[],
-        )
-        .map(|n| n as i64)?
-        - stats.created;
+    txn.batch_execute(&format!(
+        "DROP TABLE IF EXISTS differing;
+         CREATE TEMP TABLE differing ON COMMIT DROP AS
+           SELECT i.*, t._id IS NULL AS is_new FROM incoming i LEFT JOIN {target} t ON t._id = i._id WHERE t._id IS NULL OR {differs} ORDER BY i._id;
+         ANALYZE differing;"
+    ))?;
+    let row = txn.query_one("SELECT (SELECT count(*) FROM incoming), count(*) FILTER (WHERE is_new), count(*) FILTER (WHERE NOT is_new) FROM differing", &[])?;
+    let mut stats = TypeStats { seen: row.get(0), created: row.get(1), changed: row.get(2), ..TypeStats::default() };
+
+    if stats.created + stats.changed > 0 {
+        // History records every property that differs, including a record's first values, and which source gave it.
+        let values = stage
+            .properties
+            .iter()
+            .map(|p| {
+                let source = if stage.merging {
+                    format!("split_part(i._sources ->> {}, ':', 1)", text(&p.name))
+                } else if stage.traced.contains(&p.name) {
+                    // A row joined from several sources names the source of each value.
+                    format!("COALESCE(NULLIF(split_part(i._sources ->> {}, ':', 1), ''), i._source)", text(&p.name))
+                } else {
+                    "i._source".to_string()
+                };
+                format!("({}, {}, {}, {source})", text(&p.name), value_json("t", &p.name, p), value_json("i", &p.name, p))
+            })
+            // A row that had gone and has come back is a change too.
+            .chain(["('source_missing', CASE WHEN t._source_missing THEN 'true'::jsonb END, CASE WHEN t._source_missing THEN 'false'::jsonb END, i._source)".to_string()])
+            .collect::<Vec<_>>()
+            .join(", ");
+        txn.batch_execute(&format!(
+            "INSERT INTO sepia.history (sync_id, object_type, object_id, property, old_value, new_value, source)
+             SELECT {sync}, {ty_text}, i._id, v.property, v.old_value, v.new_value, v.source
+             FROM differing i LEFT JOIN {target} t ON t._id = i._id
+             CROSS JOIN LATERAL (VALUES {values}) AS v (property, old_value, new_value, source)
+             WHERE v.new_value IS DISTINCT FROM v.old_value;",
+            ty_text = text(ty),
+        ))?;
+
+        let column_list = columns.iter().map(|c| format!(", {}", ident(c))).collect::<String>();
+        let updates = columns.iter().map(|c| format!("{c} = EXCLUDED.{c}, ", c = ident(c))).collect::<String>();
+        txn.batch_execute(&format!(
+            "INSERT INTO {target} (_id, _source, _sources, _offered, _first_sync, _last_change{column_list})
+             SELECT _id, _source, _sources, _offered, {sync}, {sync}{column_list} FROM differing
+             ON CONFLICT (_id) DO UPDATE SET {updates}_source = EXCLUDED._source, _sources = EXCLUDED._sources, _offered = EXCLUDED._offered, _last_change = {sync}, _source_missing = false, _quarantined = false;"
+        ))?;
+    }
     stats.unchanged = stats.seen - stats.created - stats.changed;
 
     if stage.merging {
@@ -275,15 +291,19 @@ fn load_type(txn: &mut Transaction<'_>, db: &DuckDb, ont: &Ontology, stage: &Sta
     }
     load_quarantine(txn, db, stage, sync, &mut stats, skipped)?;
     // A record that came from a source this sync doesn't read hasn't gone anywhere.
-    let skipped_list = if skipped.is_empty() { "ARRAY[]::text[]".to_string() } else { format!("ARRAY[{}]", skipped.iter().map(|s| text(s)).collect::<Vec<_>>().join(", ")) };
-    let unread = format!(
-        "{}
-         OR EXISTS (SELECT 1 FROM sepia.identity i WHERE i.object_type = {ty_text} AND i.object_id = t._id AND {})",
-        among_unread("split_part(t._id, ':', 1)", &skipped_list),
-        among_unread("i.source", &skipped_list),
-        ty_text = text(ty),
-    );
-
+    let read = if skipped.is_empty() {
+        String::new()
+    } else {
+        let list = format!("ARRAY[{}]", skipped.iter().map(|s| text(s)).collect::<Vec<_>>().join(", "));
+        format!(
+            "
+                   AND NOT ({}
+                     OR EXISTS (SELECT 1 FROM sepia.identity i WHERE i.object_type = {} AND i.object_id = t._id AND {}))",
+            among_unread("split_part(t._id, ':', 1)", &list),
+            text(ty),
+            among_unread("i.source", &list),
+        )
+    };
     // A record whose rows have all gone stays, marked as missing. A quarantined row hasn't gone, it's just bad. When
     // only rows that changed were read, a record that isn't here hasn't gone, so nothing is marked.
     stats.missing = if stage.partial {
@@ -295,19 +315,20 @@ fn load_type(txn: &mut Transaction<'_>, db: &DuckDb, ont: &Ontology, stage: &Sta
                 "UPDATE {target} t SET _source_missing = true, _last_change = {sync}
                  WHERE NOT t._source_missing AND t._source IS NOT NULL
                    AND NOT EXISTS (SELECT 1 FROM incoming i WHERE i._id = t._id)
-                   AND NOT EXISTS (SELECT 1 FROM quarantined q WHERE q.object_id = t._id)
-                   AND NOT ({unread})"
+                   AND NOT EXISTS (SELECT 1 FROM quarantined q WHERE q.object_id = t._id){read}"
             ),
             &[],
         )
         .map(|n| n as i64)?
     };
-    txn.batch_execute(&format!(
-        "INSERT INTO sepia.history (sync_id, object_type, object_id, property, old_value, new_value, source)
-         SELECT {sync}, {ty_text}, t._id, 'source_missing', 'false', 'true', t._source
-         FROM {target} t WHERE t._source_missing AND t._last_change = {sync};",
-        ty_text = text(ty),
-    ))?;
+    if stats.missing > 0 {
+        txn.batch_execute(&format!(
+            "INSERT INTO sepia.history (sync_id, object_type, object_id, property, old_value, new_value, source)
+             SELECT {sync}, {ty_text}, t._id, 'source_missing', 'false', 'true', t._source
+             FROM {target} t WHERE t._source_missing AND t._last_change = {sync};",
+            ty_text = text(ty),
+        ))?;
+    }
     Ok(stats)
 }
 
@@ -346,6 +367,7 @@ fn load_quarantine(txn: &mut Transaction<'_>, db: &DuckDb, stage: &Stage, sync: 
         txn,
         "quarantined",
     )?;
+    txn.batch_execute("ANALYZE quarantined;")?;
     stats.quarantined = txn.query_one("SELECT count(*) FROM quarantined", &[])?.get(0);
     let ty_text = text(ty);
     // A bad row's record is the one its source row belongs to, if it already has one.
@@ -372,24 +394,30 @@ fn load_links(txn: &mut Transaction<'_>, db: &DuckDb, stage: &Stage, stages: &[S
     let good = stage_table("good", &stage.ty);
     let merging = |ty: &str| stages.iter().any(|s| s.ty == ty && s.merging);
     let matches_kept: bool = txn.query_one("SELECT to_regclass('sepia.matches') IS NOT NULL", &[])?.get(0);
+    // The bindings `good_rows` holds the rows of, which most links of a type share.
+    let mut good_for: Option<String> = None;
     for link in stage.links.iter().filter(|l| l.is_read(stage)) {
         let column = ident(&link.column);
         let other = if link.forward { &link.target } else { &link.declared_on };
         // A key becomes the record it now belongs to, on either end.
-        let mut joins = String::new();
-        let mut me = "g._id".to_string();
-        if stage.merging {
-            joins.push_str(&format!(" LEFT JOIN {} me ON me._id = g._id", stage_table("ids", &stage.ty)));
-            me = "COALESCE(me.object_id, g._id)".to_string();
-        }
+        let (mine, me) = if stage.merging {
+            (format!(" LEFT JOIN {} me ON me._id = g._id", stage_table("ids", &stage.ty)), "COALESCE(me.object_id, g._id)".to_string())
+        } else {
+            (String::new(), "g._id".to_string())
+        };
+        let mut joins = mine.clone();
         let mut them = format!("g.{column}");
         if merging(other) {
             joins.push_str(&format!(" LEFT JOIN {} them ON them._id = g.{column}", stage_table("ids", other)));
             them = format!("COALESCE(them.object_id, g.{column})");
         }
         let bindings = link.bindings.iter().map(usize::to_string).collect::<Vec<_>>().join(", ");
-        txn.batch_execute("DROP TABLE IF EXISTS good_rows; CREATE TEMP TABLE good_rows (_id text PRIMARY KEY) ON COMMIT DROP;")?;
-        copy_batches(db, &format!("SELECT DISTINCT {me} FROM {good} g{joins} WHERE g._binding IN ({bindings})"), txn, "good_rows")?;
+        if good_for.as_ref() != Some(&bindings) {
+            txn.batch_execute("DROP TABLE IF EXISTS good_rows; CREATE TEMP TABLE good_rows (_id text) ON COMMIT DROP;")?;
+            copy_batches(db, &format!("SELECT DISTINCT {me} FROM {good} g{mine} WHERE g._binding IN ({bindings})"), txn, "good_rows")?;
+            txn.batch_execute("ANALYZE good_rows;")?;
+            good_for = Some(bindings);
+        }
         let (from_type, to_type, from_id, to_id) = if link.forward {
             (&stage.ty, &link.target, me.clone(), them.clone())
         } else {
@@ -405,6 +433,7 @@ fn load_links(txn: &mut Transaction<'_>, db: &DuckDb, stage: &Stage, stages: &[S
         let select = format!("SELECT DISTINCT from_id, to_id FROM (SELECT {from_id} AS from_id, {to_id} AS to_id FROM {good} g{joins} WHERE g.{column} IS NOT NULL {choose})");
         txn.batch_execute("DROP TABLE IF EXISTS incoming_links; CREATE TEMP TABLE incoming_links (from_id text, to_id text) ON COMMIT DROP;")?;
         copy_batches(db, &select, txn, "incoming_links")?;
+        txn.batch_execute("ANALYZE incoming_links;")?;
         let (from_text, link_text, to_text) = (text(from_type), text(&link.declared_name), text(to_type));
         // Every binding that fills this link reads the same source for its rows, so name the first.
         let source = text(&stage.sources[link.bindings[0]]);
@@ -421,23 +450,25 @@ fn load_links(txn: &mut Transaction<'_>, db: &DuckDb, stage: &Stage, stages: &[S
              AND EXISTS (SELECT 1 FROM good_rows g WHERE g._id = {owner_column})
              AND NOT EXISTS (SELECT 1 FROM incoming_links i WHERE i.from_id = l.from_id AND i.to_id = l.to_id){confirmed}"
         );
-        txn.batch_execute(&format!(
-            "INSERT INTO sepia.history (sync_id, object_type, object_id, property, old_value, new_value, source)
-             SELECT {sync}, {from_text}, l.from_id, {property}, to_jsonb(l.to_id), NULL, {source}
-             FROM sepia.links l WHERE {stale};"
-        ))?;
-        removed += txn.execute(&format!("DELETE FROM sepia.links l WHERE {stale}"), &[])? as i64;
-        txn.batch_execute(&format!(
-            "INSERT INTO sepia.history (sync_id, object_type, object_id, property, old_value, new_value, source)
-             SELECT {sync}, {from_text}, i.from_id, {property}, NULL, to_jsonb(i.to_id), {source}
-             FROM incoming_links i
-             WHERE NOT EXISTS (SELECT 1 FROM sepia.links l WHERE l.from_type = {from_text} AND l.link = {link_text} AND l.from_id = i.from_id AND l.to_id = i.to_id);"
-        ))?;
+        removed += txn.execute(
+            &format!(
+                "WITH gone AS (DELETE FROM sepia.links l WHERE {stale} RETURNING l.from_id, l.to_id)
+                 INSERT INTO sepia.history (sync_id, object_type, object_id, property, old_value, new_value, source)
+                 SELECT {sync}, {from_text}, from_id, {property}, to_jsonb(to_id), NULL, {source} FROM gone"
+            ),
+            &[],
+        )? as i64;
         added += txn.execute(
             &format!(
-                "INSERT INTO sepia.links (from_type, link, from_id, to_type, to_id)
-                 SELECT {from_text}, {link_text}, from_id, {to_text}, to_id FROM incoming_links
-                 ON CONFLICT DO NOTHING"
+                "WITH fresh AS (
+                     INSERT INTO sepia.links (from_type, link, from_id, to_type, to_id)
+                     SELECT {from_text}, {link_text}, i.from_id, {to_text}, i.to_id FROM incoming_links i
+                     WHERE NOT EXISTS (SELECT 1 FROM sepia.links l WHERE l.from_type = {from_text} AND l.link = {link_text} AND l.from_id = i.from_id AND l.to_id = i.to_id)
+                     ORDER BY i.from_id, i.to_id
+                     RETURNING from_id, to_id
+                 )
+                 INSERT INTO sepia.history (sync_id, object_type, object_id, property, old_value, new_value, source)
+                 SELECT {sync}, {from_text}, from_id, {property}, NULL, to_jsonb(to_id), {source} FROM fresh"
             ),
             &[],
         )? as i64;
@@ -495,8 +526,9 @@ pub fn save_marks(client: &mut Client, reads: &std::collections::HashMap<(String
 
 pub fn load(store: &mut Client, db: &DuckDb, compiled: &Compiled, staged: &Staged, raw: &str, skipped: &[String]) -> Result<Value> {
     let mut txn = store.transaction()?;
-    // Only one sync can run at a time, because each compares against the last one's result.
-    txn.batch_execute("SET LOCAL TIME ZONE 'UTC'; SELECT pg_advisory_xact_lock(7364921);")?;
+    // Only one sync can run at a time, because each compares against the last one's result. As it's the only one, it may
+    // compare whole types in memory rather than on disk.
+    txn.batch_execute("SET LOCAL TIME ZONE 'UTC'; SET LOCAL work_mem = '64MB'; SELECT pg_advisory_xact_lock(7364921);")?;
     ensure_schema(&mut txn, &compiled.ontology)?;
     let language = compiled.ontology.language.clone();
     let model_text = compiled.model.to_string();
