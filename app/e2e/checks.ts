@@ -19,22 +19,33 @@ export function system(page: Page): Promise<string[]> {
         continue;
       }
       for (const rule of Array.from(rules)) {
-        if (rule instanceof CSSStyleRule && rule.selectorText === ":root") {
+        if (rule instanceof CSSStyleRule && rule.selectorText.split(/,\s*/).includes(":root")) {
           for (const prop of Array.from(rule.style)) if (prop.startsWith("--")) names.push(prop);
         }
       }
     }
+    // The frame's parts have tones and inks of their own, so what's in one is held to those, and the page to the page's.
+    const FRAME = ".frame-mark, .topbar, .rail, .phone-top, .phone-drawer";
+    const coloursIn = (at: Element) => {
+      const probe = document.createElement("div");
+      at.appendChild(probe);
+      const found = new Set(["rgba(0, 0, 0, 0)"]);
+      for (const name of names) {
+        if (!CSS.supports("color", getComputedStyle(at).getPropertyValue(name).trim())) continue;
+        probe.style.color = `var(${name})`;
+        found.add(getComputedStyle(probe).color);
+      }
+      probe.remove();
+      return found;
+    };
+    const page = coloursIn(document.body);
+    const parts = new Map(Array.from(document.querySelectorAll(FRAME), (part) => [part, coloursIn(part)] as const));
     const probe = document.createElement("div");
     document.body.appendChild(probe);
-    const colours = new Set(["rgba(0, 0, 0, 0)"]);
     const sizes = new Set<string>();
     const radii = new Set(["0px"]);
     for (const name of names) {
       const raw = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-      if (CSS.supports("color", raw)) {
-        probe.style.color = `var(${name})`;
-        colours.add(getComputedStyle(probe).color);
-      }
       if (name.startsWith("--t-")) sizes.add(raw);
       if (name.startsWith("--r-")) {
         probe.style.borderRadius = `var(${name})`;
@@ -57,6 +68,8 @@ export function system(page: Page): Promise<string[]> {
       if (!seen(el) || el.closest("script, style")) continue;
       const s = getComputedStyle(el);
       const inSvg = el instanceof SVGElement;
+      const frame = el.closest(FRAME);
+      const colours = (frame && parts.get(frame)) || page;
       const colour = (what: string, value: string) => {
         if (!colours.has(value)) out.push(`${what} ${value} on ${name(el)}`);
       };

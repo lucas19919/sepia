@@ -22,7 +22,7 @@
 :root {
   /* Light and dark are the same steps in plain greys: the page, a card on it, a control, and what's chosen. A card moves
      --paper and its two greys on by a step for all it holds, so nothing inside has to know what it lies on. */
-  --tone-0: #ffffff; --tone-1: #f6f6f6; --tone-2: #ececec; --tone-3: #e0e0e0; --float: #ffffff; --bar: #ffffff;
+  --tone-0: #ffffff; --tone-1: #f6f6f6; --tone-2: #eaeaea; --tone-3: #dedede; --float: #ffffff; --bar: #ffffff;
   --ink: #111111; --ink-2: #383838; --ink-3: #575757; --ink-4: #919191;
   --rule: #e4e4e4; --rule-2: #cfcfcf; --edge: #7a7a7a;
   /* One deep blue is the frame and what you press, and in the dark black and white are. Only what needs someone has
