@@ -619,11 +619,13 @@ class Jmap(Mail):
         did. Nothing a server pushes is passed on."""
         what = "nothing was watched"
         names = self._mailboxes_named() if self.master else [self.sender]
-        changed, done = [], threading.Event()
+        # Done as soon as one changed, or none is left waiting. The others' servers may say nothing for half a minute.
+        changed, waiting, done = [], len(names), threading.Event()
         lock = threading.Lock()
         deadline = time.monotonic() + WATCH_SECONDS
 
         def one(address: str):
+            nonlocal waiting
             mine = copy.copy(self)
             mine._sessions = dict(self._sessions)
             mine._as(address)
@@ -634,13 +636,17 @@ class Jmap(Mail):
                     done.set()
             except (MailError, _Unsent, _NoAnswer):
                 pass
+            finally:
+                with lock:
+                    waiting -= 1
+                    if not waiting:
+                        done.set()
 
-        threads = [threading.Thread(target=one, args=(a,), daemon=True) for a in names]
-        for t in threads:
-            t.start()
-        for t in threads:
-            t.join(max(0.0, deadline - time.monotonic()) + 5)
-        return {"changed": bool(changed), "mailboxes": sorted(changed)}
+        for address in names:
+            threading.Thread(target=one, args=(address,), daemon=True).start()
+        done.wait(WATCH_SECONDS + 5)
+        with lock:
+            return {"changed": bool(changed), "mailboxes": sorted(changed)}
 
     def _waited(self, deadline: float, done: threading.Event, what: str) -> bool:
         """Whether this mailbox's mail changed before the deadline, by its event source."""

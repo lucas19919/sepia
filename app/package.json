@@ -5,6 +5,7 @@
   "type": "module",
   "packageManager": "bun@1.5.0",
   "scripts": {
+    "prepare": "git config core.hooksPath .githooks || true",
     "dev": "vite",
     "build": "bun check && vite build",
     "rules": "bun lint",

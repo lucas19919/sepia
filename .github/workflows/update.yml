@@ -31,14 +31,14 @@ jobs:
       CARGO_INCREMENTAL: "0"
       CARGO_PROFILE_DEV_DEBUG: "0"
     steps:
-      - uses: actions/checkout@v4.2.2
+      - uses: actions/checkout@v7.0.1
         with:
           fetch-depth: 0
       - run: docker build -f deploy/Dockerfile -t sepia:update .
         if: github.event_name == 'push'
       - run: python3 scripts/ci.py prepare-image
         if: github.event_name == 'pull_request'
-      - uses: actions/cache/restore@v4.2.0
+      - uses: actions/cache/restore@v6.1.0
         if: github.event_name == 'pull_request'
         with:
           path: |
