@@ -12,7 +12,8 @@ cd deploy && docker compose -p sepia-core up -d store sample-erp test-store
 ```
 
 Install [Bun](https://bun.com) 1.5.0, then the app's packages with `bun install --frozen-lockfile` in `app/`, and the connectors' with
-`pip install -r connectors/requirements.txt`. [docs/operations.md](docs/operations.md) says how to run each part, and the
+`pip install -r connectors/requirements.txt`. Installing the app's turns on two git hooks: a commit lints the files it
+changes, and a push checks the app if it changed. [docs/operations.md](docs/operations.md) says how to run each part, and the
 [README](README.md#technical-details) where everything is.
 
 ## Branches

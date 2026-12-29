@@ -1,0 +1,5 @@
+#!/bin/sh
+# Lints the app's files this commit changes. `bun install` in app/ turns these hooks on.
+files="$(git diff --cached --name-only --diff-filter=ACMR -- 'app/*.ts' 'app/*.tsx' | sed 's#^app/##')"
+[ -z "$files" ] && exit 0
+cd app && echo "$files" | tr '\n' '\0' | xargs -0 bun lint --no-error-on-unmatched-pattern
