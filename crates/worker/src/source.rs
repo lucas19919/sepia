@@ -504,6 +504,9 @@ enum Heard {
     Ended,
 }
 
+/// How long a process gets to end by itself once it's closed.
+const CLOSES_WITHIN: Duration = Duration::from_secs(if cfg!(test) { 1 } else { 10 });
+
 impl Served {
     /// Asks it one operation, and waits for its answer for as long as it's never silent for `limit`. The message it's
     /// on goes in `on`, and a refresh token replaced on the way in `early`, for when no answer comes to bring it.
@@ -536,9 +539,17 @@ impl Served {
         }
     }
 
-    /// Closes a process that's waiting: with its input closed, it ends once it's done.
+    /// Closes a process that's waiting: with its input closed, it ends by itself, and one that hasn't soon after is ended.
     fn close(mut self) {
         drop(self.asks);
+        let by = Instant::now() + CLOSES_WITHIN;
+        while matches!(self.child.try_wait(), Ok(None)) {
+            if Instant::now() > by {
+                let _ = self.child.kill();
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
         let _ = self.child.wait();
     }
 
@@ -995,6 +1006,16 @@ for line in sys.stdin:
         served.stop();
         assert!(started.elapsed().as_secs() < 120);
         drop(connectors);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_process_that_doesnt_end_once_its_closed_is_ended() {
+        let (connectors, dir) = faked(&format!("{FAKE_SERVE}\nimport time\ntime.sleep(600)\n"));
+        connectors.run("lingers", "fake", &["discover"]).unwrap();
+        let started = std::time::Instant::now();
+        drop(connectors);
+        assert!(started.elapsed().as_secs() < 60);
         let _ = std::fs::remove_dir_all(&dir);
     }
 
