@@ -1008,6 +1008,27 @@ else did, the app's checks and the browser tests on `unseen` when only `app/` ch
 `crates/` changed, and everything otherwise. It takes a lock, so only one goes at a time on a checkout and its
 worktrees. `SEPIA_TEST_LOCK` puts it elsewhere.
 
+**On GitHub** every pull request runs the app's checks, the connectors' tests and the Rust tests, which `scripts/ci.py`
+shares between machines by how long each took (`scripts/test-times.json`). A pull request into `staging` runs only the
+Rust tests its change can reach:
+
+| What changed | What runs |
+|---|---|
+| `app/`, `docs/` and the notes beside the README | None: no Rust test reads them, and they're deleted before the tests run, so one that did would fail |
+| One suite in `crates/engine`, `http` or `worker` | That suite, and those that use its code |
+| Anything else in a crate | That crate's tests, and those of every crate built on it |
+| Everything else, such as `samples/`, `connectors/`, `deploy/`, `Cargo.lock` or `tests/` | All of them |
+
+Every push to `staging` and every pull request into `main` runs all of them. The `rust` check passes only if the
+machines' reports together hold every test. `python scripts/ci.py share 1/12` shows what a machine would run, and after
+the tests change a lot, `python scripts/ci.py times FOLDER` takes new times from the reports of a pull request that ran
+all of them.
+
+The worker's suites start it hundreds of times, and loading the search model each time took longer than everything they
+check. On a pull request into `staging` they get a tiny one (`tests/fakes/small_model.py`), which is loaded and run the
+same way but finds nothing by meaning. The engine's suites, which check how well search finds things, always get the
+real one, and so does every full run.
+
 **Where tests go.** Each crate's suites are modules of one test binary, `tests/all.rs`. A new file in `tests/` goes in
 the list there, and a test fails until it does. The fakes in `tests/fakes` stand in for outside services and models.
 
