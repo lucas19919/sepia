@@ -55,7 +55,6 @@ jobs:
   # On Ubuntu 24.04, whose C library is older than the one in Sepia's image, so what's built here runs there (update.yml).
   share:
     name: tests (${{ matrix.machine }})
-    if: github.head_ref != 'rust-in-shards'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     strategy:
@@ -122,7 +121,7 @@ jobs:
 
   # Builds everything afresh on `staging`, for the pull requests after it to start from.
   build:
-    if: github.event_name == 'push' || github.head_ref == 'rust-in-shards'
+    if: github.event_name == 'push'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
