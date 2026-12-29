@@ -964,6 +964,44 @@ fn a_whole_set_follows_links_just_as_one_record_does() {
     }
 }
 
+/// Only so many links are joined, and the rest are looked up. A path long enough to need both ends at the same record
+/// as one that's all looked up, and still never goes through one that's hidden.
+#[test]
+fn a_path_past_the_most_links_joined_ends_where_a_short_one_does() {
+    let f = Fixture::new();
+    // Acme and Cog own each other, and Acme names the hidden Bolt first, which nobody owns.
+    f.client()
+        .batch_execute(
+            "INSERT INTO sepia.links (from_type, link, from_id, to_type, to_id) VALUES
+               ('Supplier', 'parent', 'erp:1', 'Supplier', 'erp:2'), ('Supplier', 'parent', 'erp:1', 'Supplier', 'erp:3'), ('Supplier', 'parent', 'erp:3', 'Supplier', 'erp:1')",
+        )
+        .unwrap();
+    let mut e = f.engine();
+    let (buyer, controller) = (f.buyer(&mut e), f.controller(&mut e));
+    for steps in [1, 2, 15, 16, 17, 18, 33, 40] {
+        let path = format!("{}.name", vec!["parent"; steps].join("."));
+        let args = json!({ "type": "Supplier", "filter": format!("{path} == 'Acme'"), "sort": path, "fields": [path] });
+        // An even number of steps from Acme is Acme again, and an odd number from Cog is.
+        let from = if steps % 2 == 0 { "Supplier/erp:1" } else { "Supplier/erp:3" };
+        let picked = e.call(&buyer, "query", &args);
+        assert_eq!((objects(&picked), &picked["total"]), (vec![from.to_string()], &json!(1)), "{steps} steps: {picked}");
+        // The controller reads Bolt, so from Acme every path goes there, and ends.
+        let picked = e.call(&controller, "query", &args);
+        assert_eq!(picked["total"], if steps == 1 { 1 } else { 0 }, "{steps} steps: {picked}");
+        // Grouped, each value holds the records that show it on their own, and says so where one is hidden.
+        for actor in [&buyer, &controller] {
+            let shown = e.call(actor, "query", &json!({ "type": "Supplier", "fields": [path] }));
+            let grouped = e.call(actor, "metric", &json!({ "name": "Supplier.count", "group_by": path }));
+            assert!(actor.id != buyer.id || !grouped.to_string().contains("Bolt"), "{steps} steps: {grouped}");
+            let ids = objects(&shown);
+            for group in grouped["groups"].as_array().unwrap_or_else(|| panic!("{grouped}")) {
+                let holds = ids.iter().filter(|id| field(&shown, id, &path) == group["group"]).count();
+                assert_eq!(group["value"], holds, "{steps} steps for {}: {grouped} against {shown}", actor.id);
+            }
+        }
+    }
+}
+
 /// Acme is owned by Bolt, which is owned by Cog. Bolt is hidden from the buyer.
 fn with_a_chain(f: &Fixture) {
     f.client()

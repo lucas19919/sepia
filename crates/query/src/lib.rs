@@ -35,6 +35,10 @@ const MOST_OPERATORS: usize = 128;
 /// nothing if it is.
 const LONGEST_PATTERN: usize = 200;
 
+/// The most links joined to one table. Any past that are looked up where they're read, because Postgres takes longer
+/// the more a question joins, however little the tables hold: up to seconds for a hundred links.
+const MOST_JOINED: usize = 16;
+
 /// Why an expression is too long or nests too deep to parse, if it is. The parser goes one call deeper for every
 /// bracket and every `!` or `-` in front of a value, and checking and translating go one deeper for every operator in a
 /// chain, and a request's thread has a small stack, so an expression a few hundred deep would end the whole process
@@ -683,10 +687,11 @@ impl<'a> Translator<'a> {
     }
 
     /// Inside a lambda, a `one` link becomes a join on the lambda's list, and with [`Joins`] one on the record's own
-    /// table, so Postgres can join every item's linked record at once, rather than look each one up. The join gives at most one row per item: of the records the
-    /// link holds that the actor may read, the one with the lowest id, which is what looking it up gives. Every
-    /// record it reaches passes the guard, and so does every record it passes over, so a hidden record never
-    /// decides which one is shown. With nothing to join to, or when looking for hidden records, it gives nothing.
+    /// table, so Postgres can join every item's linked record at once, rather than look each one up. The join gives at
+    /// most one row per item: of the records the link holds that the actor may read, the one with the lowest id, which
+    /// is what looking it up gives. Every record it reaches passes the guard, and so does every record it passes over,
+    /// so a hidden record never decides which one is shown. With nothing to join to, with `MOST_JOINED` joined already,
+    /// or when looking for hidden records, it gives nothing.
     fn join_one(&self, ty: &str, declared: &str, forward: bool, link: &Link, source_id: &str) -> Option<V> {
         if !matches!(self.mode, Mode::Guarded(_) | Mode::Only(_) | Mode::Full) || self.scopes.borrow().is_empty() {
             return None;
@@ -694,6 +699,9 @@ impl<'a> Translator<'a> {
         let key = format!("{ty}.{declared}.{forward}@{source_id}");
         if let Some(value) = self.scopes.borrow().iter().rev().find_map(|scope| scope.joined.get(&key).cloned()) {
             return Some(value);
+        }
+        if self.scopes.borrow().last().is_some_and(|scope| scope.joins.len() >= MOST_JOINED) {
+            return None;
         }
         let (near, far) = if forward { ("from_id", "to_id") } else { ("to_id", "from_id") };
         let rows = |l: &str| {
