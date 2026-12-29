@@ -1,0 +1,1707 @@
+{
+  "e2e/apps.e2e.ts": {
+    "no-shadow": {
+      "count": 1
+    }
+  },
+  "e2e/checks.ts": {
+    "no-param-reassign": {
+      "count": 1
+    },
+    "no-shadow": {
+      "count": 3
+    },
+    "unicorn/prefer-string-starts-ends-with": {
+      "count": 1
+    }
+  },
+  "e2e/connect.e2e.ts": {
+    "no-shadow": {
+      "count": 1
+    }
+  },
+  "e2e/explore.e2e.ts": {
+    "no-shadow": {
+      "count": 2
+    }
+  },
+  "e2e/helpers.ts": {
+    "typescript/no-explicit-any": {
+      "count": 2
+    }
+  },
+  "e2e/phone.e2e.ts": {
+    "no-empty-function": {
+      "count": 1
+    },
+    "no-shadow": {
+      "count": 2
+    }
+  },
+  "e2e/proposal.e2e.ts": {
+    "typescript/no-explicit-any": {
+      "count": 2
+    }
+  },
+  "e2e/providers.e2e.ts": {
+    "typescript/no-misused-spread": {
+      "count": 1
+    },
+    "unicorn/no-new-array": {
+      "count": 1
+    }
+  },
+  "e2e/slack.e2e.ts": {
+    "no-unused-vars": {
+      "count": 1
+    },
+    "typescript/no-explicit-any": {
+      "count": 1
+    }
+  },
+  "e2e/walk.ts": {
+    "typescript/only-throw-error": {
+      "count": 1
+    },
+    "unicorn/no-immediate-mutation": {
+      "count": 1
+    }
+  },
+  "src/App.tsx": {
+    "no-useless-assignment": {
+      "count": 1
+    },
+    "react/jsx-key": {
+      "count": 3
+    },
+    "typescript/no-floating-promises": {
+      "count": 1
+    },
+    "typescript/no-misused-promises": {
+      "count": 2
+    }
+  },
+  "src/ahead.ts": {
+    "no-useless-return": {
+      "count": 2
+    },
+    "typescript/no-floating-promises": {
+      "count": 9
+    },
+    "unicorn/require-post-message-target-origin": {
+      "count": 1
+    }
+  },
+  "src/analysis.ts": {
+    "typescript/switch-exhaustiveness-check": {
+      "count": 1
+    }
+  },
+  "src/api.ts": {
+    "typescript/no-explicit-any": {
+      "count": 3
+    }
+  },
+  "src/apps.ts": {
+    "typescript/no-redundant-type-constituents": {
+      "count": 5
+    },
+    "typescript/unbound-method": {
+      "count": 1
+    }
+  },
+  "src/beside.ts": {
+    "typescript/unbound-method": {
+      "count": 1
+    }
+  },
+  "src/components/AccessSettings.tsx": {
+    "jsx-a11y/prefer-tag-over-role": {
+      "count": 1
+    },
+    "typescript/no-deprecated": {
+      "count": 1
+    },
+    "typescript/no-misused-promises": {
+      "count": 1
+    }
+  },
+  "src/components/Actions.tsx": {
+    "jsx-a11y/no-autofocus": {
+      "count": 1
+    },
+    "jsx-a11y/prefer-tag-over-role": {
+      "count": 2
+    },
+    "typescript/no-base-to-string": {
+      "count": 1
+    },
+    "typescript/no-deprecated": {
+      "count": 2
+    },
+    "typescript/no-misused-promises": {
+      "count": 2
+    },
+    "typescript/no-unnecessary-boolean-literal-compare": {
+      "count": 1
+    },
+    "typescript/no-unnecessary-type-assertion": {
+      "count": 1
+    }
+  },
+  "src/components/AgentEvals.tsx": {
+    "jsx-a11y/control-has-associated-label": {
+      "count": 1
+    },
+    "jsx-a11y/prefer-tag-over-role": {
+      "count": 2
+    },
+    "typescript/no-misused-promises": {
+      "count": 2
+    }
+  },
+  "src/components/AgentRecord.tsx": {
+    "typescript/no-misused-promises": {
+      "count": 2
+    }
+  },
+  "src/components/AnalysisCharts.tsx": {
+    "jsx-a11y/control-has-associated-label": {
+      "count": 1
+    },
+    "jsx-a11y/prefer-tag-over-role": {
+      "count": 2
+    },
+    "unicorn/no-thenable": {
+      "count": 2
+    }
+  },
+  "src/components/BoardAnalysis.tsx": {
+    "unicorn/no-thenable": {
+      "count": 1
+    }
+  },
+  "src/components/Chart.tsx": {
+    "jsx-a11y/control-has-associated-label": {
+      "count": 1
+    },
+    "jsx-a11y/prefer-tag-over-role": {
+      "count": 2
+    },
+    "no-shadow": {
+      "count": 1
+    },
+    "react/no-array-index-key": {
+      "count": 4
+    },
+    "typescript/no-unnecessary-type-assertion": {
+      "count": 1
+    }
+  },
+  "src/components/ChatChannel.tsx": {
+    "typescript/no-explicit-any": {
+      "count": 1
+    }
+  },
+  "src/components/ColumnFold.tsx": {
+    "typescript/unbound-method": {
+      "count": 1
+    }
+  },
+  "src/components/ColumnPicker.tsx": {
+    "jsx-a11y/no-autofocus": {
+      "count": 1
+    }
+  },
+  "src/components/Composer.tsx": {
+    "jsx-a11y/prefer-tag-over-role": {
+      "count": 1
+    }
+  },
+  "src/components/Copilot.tsx": {
+    "jsx-a11y/no-noninteractive-element-interactions": {
+      "count": 1
+    },
+    "jsx-a11y/prefer-tag-over-role": {
+      "count": 4
+    },
+    "no-shadow": {
+      "count": 1
+    },
+    "react/no-array-index-key": {
+      "count": 4
+    },
+    "react/purity": {
+      "count": 1
+    },
+    "typescript/no-deprecated": {
+      "count": 1
+    },
+    "typescript/no-misused-promises": {
+      "count": 1
+    },
+    "typescript/switch-exhaustiveness-check": {
+      "count": 1
+    }
+  },
+  "src/components/DataProblem.tsx": {
+    "react/no-array-index-key": {
+      "count": 2
+    },
+    "typescript/no-explicit-any": {
+      "count": 1
+    },
+    "typescript/no-unnecessary-type-conversion": {
+      "count": 1
+    },
+    "typescript/switch-exhaustiveness-check": {
+      "count": 1
+    }
+  },
+  "src/components/Decision.tsx": {
+    "jsx-a11y/control-has-associated-label": {
+      "count": 1
+    },
+    "react/no-object-type-as-default-prop": {
+      "count": 1
+    },
+    "typescript/no-deprecated": {
+      "count": 1
+    }
+  },
+  "src/components/DecisionView.tsx": {
+    "react/no-array-index-key": {
+      "count": 3
+    }
+  },
+  "src/components/DecisionsFrame.tsx": {
+    "no-duplicate-imports": {
+      "count": 1
+    }
+  },
+  "src/components/DescribeChange.tsx": {
+    "jsx-a11y/no-autofocus": {
+      "count": 1
+    },
+    "jsx-a11y/prefer-tag-over-role": {
+      "count": 2
+    },
+    "react/no-array-index-key": {
+      "count": 1
+    },
+    "react/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "src/components/Directory.tsx": {
+    "jsx-a11y/prefer-tag-over-role": {
+      "count": 1
+    },
+    "typescript/no-deprecated": {
+      "count": 1
+    }
+  },
+  "src/components/Dock.tsx": {
+    "jsx-a11y/prefer-tag-over-role": {
+      "count": 1
+    },
+    "react/refs": {
+      "count": 1
+    },
+    "react/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "src/components/Documents.tsx": {
+    "react/iframe-missing-sandbox": {
+      "count": 1
+    },
+    "typescript/no-deprecated": {
+      "count": 1
+    }
+  },
+  "src/components/Erasure.tsx": {
+    "no-shadow": {
+      "count": 2
+    }
+  },
+  "src/components/EvalsPanel.tsx": {
+    "react/no-array-index-key": {
+      "count": 1
+    }
+  },
+  "src/components/FileView.tsx": {
+    "jsx-a11y/click-events-have-key-events": {
+      "count": 1
+    },
+    "jsx-a11y/no-noninteractive-element-interactions": {
+      "count": 1
+    },
+    "typescript/no-base-to-string": {
+      "count": 2
+    }
+  },
+  "src/components/Filing.tsx": {
+    "react/set-state-in-effect": {
+      "count": 1
+    },
+    "typescript/no-misused-promises": {
+      "count": 1
+    }
+  },
+  "src/components/Filters.tsx": {
+    "jsx-a11y/no-autofocus": {
+      "count": 3
+    },
+    "jsx-a11y/prefer-tag-over-role": {
+      "count": 3
+    },
+    "react/no-array-index-key": {
+      "count": 1
+    }
+  },
+  "src/components/FirmProfile.tsx": {
+    "typescript/no-base-to-string": {
+      "count": 1
+    },
+    "typescript/no-deprecated": {
+      "count": 1
+    },
+    "typescript/no-misused-promises": {
+      "count": 1
+    }
+  },
+  "src/components/Follow.tsx": {
+    "jsx-a11y/prefer-tag-over-role": {
+      "count": 2
+    }
+  },
+  "src/components/Gaps.tsx": {
+    "jsx-a11y/prefer-tag-over-role": {
+      "count": 5
+    },
+    "react/no-array-index-key": {
+      "count": 1
+    },
+    "typescript/no-misused-promises": {
+      "count": 3
+    }
+  },
+  "src/components/GraphCanvas.tsx": {
+    "jsx-a11y/prefer-tag-over-role": {
+      "count": 3
+    },
+    "no-shadow": {
+      "count": 6
+    },
+    "react/no-array-index-key": {
+      "count": 1
+    },
+    "typescript/no-deprecated": {
+      "count": 1
+    },
+    "unicorn/no-useless-spread": {
+      "count": 1
+    }
+  },
+  "src/components/Holdout.tsx": {
+    "no-shadow": {
+      "count": 1
+    }
+  },
+  "src/components/LanguageSetting.tsx": {
+    "typescript/no-floating-promises": {
+      "count": 1
+    },
+    "typescript/no-unnecessary-type-conversion": {
+      "count": 1
+    }
+  },
+  "src/components/ListBar.tsx": {
+    "react/no-object-type-as-default-prop": {
+      "count": 2
+    }
+  },
+  "src/components/Loading.tsx": {
+    "jsx-a11y/control-has-associated-label": {
+      "count": 1
+    },
+    "jsx-a11y/prefer-tag-over-role": {
+      "count": 3
+    },
+    "react/no-array-index-key": {
+      "count": 2
+    }
+  },
+  "src/components/Moves.tsx": {
+    "jsx-a11y/prefer-tag-over-role": {
+      "count": 1
+    },
+    "no-shadow": {
+      "count": 1
+    },
+    "react/no-object-type-as-default-prop": {
+      "count": 1
+    }
+  },
+  "src/components/MyAccounts.tsx": {
+    "typescript/no-base-to-string": {
+      "count": 1
+    },
+    "typescript/no-deprecated": {
+      "count": 1
+    },
+    "typescript/no-misused-promises": {
+      "count": 2
+    }
+  },
+  "src/components/NameSetting.tsx": {
+    "typescript/no-deprecated": {
+      "count": 1
+    },
+    "typescript/no-misused-promises": {
+      "count": 1
+    }
+  },
+  "src/components/Notes.tsx": {
+    "jsx-a11y/prefer-tag-over-role": {
+      "count": 2
+    },
+    "react/no-array-index-key": {
+      "count": 5
+    },
+    "react/set-state-in-effect": {
+      "count": 1
+    },
+    "typescript/no-deprecated": {
+      "count": 1
+    },
+    "typescript/no-misused-promises": {
+      "count": 1
+    }
+  },
+  "src/components/NotificationSettings.tsx": {
+    "no-shadow": {
+      "count": 1
+    }
+  },
+  "src/components/Outside.tsx": {
+    "react/no-array-index-key": {
+      "count": 1
+    }
+  },
+  "src/components/PartGrid.tsx": {
+    "jsx-a11y/prefer-tag-over-role": {
+      "count": 1
+    },
+    "no-shadow": {
+      "count": 1
+    },
+    "react/refs": {
+      "count": 1
+    },
+    "react/set-state-in-effect": {
+      "count": 2
+    },
+    "typescript/no-base-to-string": {
+      "count": 1
+    },
+    "typescript/switch-exhaustiveness-check": {
+      "count": 1
+    }
+  },
+  "src/components/PdfDrop.tsx": {
+    "react/immutability": {
+      "count": 1
+    },
+    "react/memo-dependencies": {
+      "count": 1
+    },
+    "typescript/no-misused-promises": {
+      "count": 1
+    }
+  },
+  "src/components/PhoneFrame.tsx": {
+    "jsx-a11y/click-events-have-key-events": {
+      "count": 1
+    },
+    "jsx-a11y/no-noninteractive-element-interactions": {
+      "count": 1
+    },
+    "react/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "src/components/PhoneRows.tsx": {
+    "jsx-a11y/prefer-tag-over-role": {
+      "count": 1
+    }
+  },
+  "src/components/Providers.tsx": {
+    "jsx-a11y/no-autofocus": {
+      "count": 1
+    },
+    "react/set-state-in-effect": {
+      "count": 1
+    },
+    "typescript/no-deprecated": {
+      "count": 1
+    }
+  },
+  "src/components/Questions.tsx": {
+    "no-duplicate-imports": {
+      "count": 1
+    },
+    "typescript/no-deprecated": {
+      "count": 1
+    },
+    "typescript/no-misused-promises": {
+      "count": 1
+    }
+  },
+  "src/components/QuickEdit.tsx": {
+    "jsx-a11y/click-events-have-key-events": {
+      "count": 1
+    },
+    "jsx-a11y/no-noninteractive-element-interactions": {
+      "count": 1
+    },
+    "jsx-a11y/prefer-tag-over-role": {
+      "count": 1
+    },
+    "react/no-object-type-as-default-prop": {
+      "count": 1
+    },
+    "typescript/no-floating-promises": {
+      "count": 1
+    },
+    "typescript/no-misused-promises": {
+      "count": 3
+    }
+  },
+  "src/components/Quote.tsx": {
+    "jsx-a11y/prefer-tag-over-role": {
+      "count": 1
+    },
+    "react/jsx-no-constructed-context-values": {
+      "count": 1
+    },
+    "typescript/no-base-to-string": {
+      "count": 1
+    },
+    "typescript/no-misused-promises": {
+      "count": 2
+    },
+    "typescript/no-unnecessary-type-assertion": {
+      "count": 1
+    }
+  },
+  "src/components/RoutingSettings.tsx": {
+    "typescript/no-deprecated": {
+      "count": 1
+    },
+    "typescript/no-misused-promises": {
+      "count": 1
+    }
+  },
+  "src/components/RowsTable.tsx": {
+    "jsx-a11y/no-interactive-element-to-noninteractive-role": {
+      "count": 1
+    },
+    "jsx-a11y/no-redundant-roles": {
+      "count": 1
+    },
+    "typescript/no-unnecessary-type-assertion": {
+      "count": 1
+    }
+  },
+  "src/components/Runs.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 2
+    },
+    "typescript/no-misused-promises": {
+      "count": 6
+    }
+  },
+  "src/components/SavedWork.tsx": {
+    "jsx-a11y/no-autofocus": {
+      "count": 1
+    },
+    "typescript/no-base-to-string": {
+      "count": 1
+    },
+    "typescript/no-floating-promises": {
+      "count": 1
+    },
+    "typescript/no-misused-promises": {
+      "count": 2
+    },
+    "typescript/restrict-template-expressions": {
+      "count": 2
+    }
+  },
+  "src/components/Search.tsx": {
+    "jsx-a11y/click-events-have-key-events": {
+      "count": 1
+    },
+    "jsx-a11y/interactive-supports-focus": {
+      "count": 1
+    },
+    "jsx-a11y/prefer-tag-over-role": {
+      "count": 2
+    },
+    "react/set-state-in-effect": {
+      "count": 2
+    },
+    "typescript/no-base-to-string": {
+      "count": 1
+    }
+  },
+  "src/components/SetPath.tsx": {
+    "react/no-array-index-key": {
+      "count": 2
+    },
+    "typescript/switch-exhaustiveness-check": {
+      "count": 1
+    }
+  },
+  "src/components/SetupSheet.tsx": {
+    "no-duplicate-imports": {
+      "count": 1
+    },
+    "react/no-array-index-key": {
+      "count": 1
+    },
+    "typescript/no-explicit-any": {
+      "count": 1
+    },
+    "typescript/no-misused-promises": {
+      "count": 3
+    },
+    "typescript/no-unnecessary-type-conversion": {
+      "count": 1
+    }
+  },
+  "src/components/Setups.tsx": {
+    "no-duplicate-imports": {
+      "count": 1
+    }
+  },
+  "src/components/Sheet.tsx": {
+    "import/no-duplicates": {
+      "count": 1
+    },
+    "jsx-a11y/prefer-tag-over-role": {
+      "count": 2
+    },
+    "no-duplicate-imports": {
+      "count": 1
+    },
+    "no-shadow": {
+      "count": 1
+    },
+    "react/refs": {
+      "count": 4
+    },
+    "typescript/no-misused-promises": {
+      "count": 1
+    },
+    "typescript/no-unnecessary-type-assertion": {
+      "count": 1
+    }
+  },
+  "src/components/SheetDrop.tsx": {
+    "jsx-a11y/no-autofocus": {
+      "count": 1
+    },
+    "no-control-regex": {
+      "count": 1
+    },
+    "no-shadow": {
+      "count": 1
+    },
+    "unicorn/no-useless-fallback-in-spread": {
+      "count": 7
+    }
+  },
+  "src/components/Shell.tsx": {
+    "jsx-a11y/prefer-tag-over-role": {
+      "count": 1
+    },
+    "react/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "src/components/SideSheet.tsx": {
+    "jsx-a11y/prefer-tag-over-role": {
+      "count": 1
+    }
+  },
+  "src/components/SpaceFrame.tsx": {
+    "jsx-a11y/prefer-tag-over-role": {
+      "count": 1
+    }
+  },
+  "src/components/SpendSettings.tsx": {
+    "typescript/no-deprecated": {
+      "count": 2
+    },
+    "typescript/no-misused-promises": {
+      "count": 2
+    }
+  },
+  "src/components/Spreads.tsx": {
+    "jsx-a11y/prefer-tag-over-role": {
+      "count": 1
+    },
+    "react/no-array-index-key": {
+      "count": 2
+    },
+    "typescript/no-base-to-string": {
+      "count": 2
+    },
+    "typescript/no-unnecessary-type-assertion": {
+      "count": 3
+    }
+  },
+  "src/components/TabStrip.tsx": {
+    "jsx-a11y/interactive-supports-focus": {
+      "count": 2
+    },
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    },
+    "typescript/no-unnecessary-type-assertion": {
+      "count": 10
+    }
+  },
+  "src/components/Training.tsx": {
+    "jsx-a11y/no-autofocus": {
+      "count": 3
+    },
+    "typescript/no-deprecated": {
+      "count": 4
+    }
+  },
+  "src/components/TypeIcon.tsx": {
+    "react/static-components": {
+      "count": 1
+    }
+  },
+  "src/components/Value.tsx": {
+    "jsx-a11y/anchor-has-content": {
+      "count": 1
+    },
+    "react/no-array-index-key": {
+      "count": 3
+    },
+    "typescript/no-base-to-string": {
+      "count": 2
+    }
+  },
+  "src/components/Watch.tsx": {
+    "no-shadow": {
+      "count": 2
+    },
+    "typescript/no-deprecated": {
+      "count": 1
+    },
+    "typescript/no-misused-promises": {
+      "count": 1
+    },
+    "typescript/no-redundant-type-constituents": {
+      "count": 1
+    },
+    "unicorn/no-useless-spread": {
+      "count": 1
+    }
+  },
+  "src/components/Work.tsx": {
+    "jsx-a11y/no-autofocus": {
+      "count": 1
+    },
+    "no-shadow": {
+      "count": 1
+    },
+    "react/no-array-index-key": {
+      "count": 1
+    },
+    "react/purity": {
+      "count": 1
+    },
+    "typescript/no-deprecated": {
+      "count": 1
+    },
+    "typescript/no-misused-promises": {
+      "count": 1
+    }
+  },
+  "src/components/Working.tsx": {
+    "jsx-a11y/prefer-tag-over-role": {
+      "count": 1
+    },
+    "react/set-state-in-effect": {
+      "count": 1
+    },
+    "typescript/no-unnecessary-type-assertion": {
+      "count": 1
+    }
+  },
+  "src/components/WorldMap.tsx": {
+    "jsx-a11y/prefer-tag-over-role": {
+      "count": 1
+    },
+    "react/no-array-index-key": {
+      "count": 1
+    }
+  },
+  "src/components/YourAI.tsx": {
+    "jsx-a11y/no-autofocus": {
+      "count": 1
+    },
+    "typescript/no-deprecated": {
+      "count": 1
+    },
+    "typescript/no-misused-promises": {
+      "count": 1
+    }
+  },
+  "src/components/YourMail.tsx": {
+    "jsx-a11y/no-autofocus": {
+      "count": 1
+    },
+    "typescript/no-deprecated": {
+      "count": 1
+    },
+    "typescript/no-misused-promises": {
+      "count": 1
+    }
+  },
+  "src/copilot.ts": {
+    "typescript/unbound-method": {
+      "count": 1
+    }
+  },
+  "src/events.test.ts": {
+    "unicorn/no-useless-spread": {
+      "count": 1
+    }
+  },
+  "src/events.ts": {
+    "no-multi-assign": {
+      "count": 2
+    },
+    "no-shadow": {
+      "count": 1
+    },
+    "react/set-state-in-effect": {
+      "count": 1
+    },
+    "unicorn/no-useless-spread": {
+      "count": 1
+    }
+  },
+  "src/format.test.ts": {
+    "no-shadow": {
+      "count": 1
+    }
+  },
+  "src/format.ts": {
+    "no-control-regex": {
+      "count": 1
+    },
+    "typescript/no-base-to-string": {
+      "count": 1
+    }
+  },
+  "src/graphlayout.ts": {
+    "unicorn/no-useless-spread": {
+      "count": 1
+    }
+  },
+  "src/i18n.test.ts": {
+    "no-shadow": {
+      "count": 1
+    }
+  },
+  "src/i18n.ts": {
+    "typescript/no-unnecessary-type-assertion": {
+      "count": 1
+    },
+    "typescript/unbound-method": {
+      "count": 1
+    }
+  },
+  "src/i18n/de/explore.ts": {
+    "unicorn/no-thenable": {
+      "count": 1
+    }
+  },
+  "src/keys.ts": {
+    "react/refs": {
+      "count": 1
+    }
+  },
+  "src/listquery.ts": {
+    "no-shadow": {
+      "count": 2
+    }
+  },
+  "src/load.test.ts": {
+    "typescript/no-floating-promises": {
+      "count": 12
+    }
+  },
+  "src/load.ts": {
+    "no-multi-assign": {
+      "count": 1
+    },
+    "no-shadow": {
+      "count": 2
+    }
+  },
+  "src/pages/AgentActivity.tsx": {
+    "react/no-array-index-key": {
+      "count": 3
+    },
+    "typescript/no-unnecessary-type-assertion": {
+      "count": 1
+    },
+    "typescript/restrict-template-expressions": {
+      "count": 2
+    }
+  },
+  "src/pages/AgentNew.tsx": {
+    "jsx-a11y/no-autofocus": {
+      "count": 2
+    },
+    "jsx-a11y/prefer-tag-over-role": {
+      "count": 2
+    }
+  },
+  "src/pages/AgentShared.tsx": {
+    "react/no-array-index-key": {
+      "count": 2
+    },
+    "typescript/no-explicit-any": {
+      "count": 2
+    }
+  },
+  "src/pages/Agents.tsx": {
+    "jsx-a11y/prefer-tag-over-role": {
+      "count": 1
+    },
+    "typescript/no-deprecated": {
+      "count": 1
+    },
+    "typescript/no-misused-promises": {
+      "count": 3
+    }
+  },
+  "src/pages/AppEditing.tsx": {
+    "jsx-a11y/prefer-tag-over-role": {
+      "count": 1
+    },
+    "react/no-array-index-key": {
+      "count": 1
+    },
+    "typescript/no-misused-promises": {
+      "count": 3
+    }
+  },
+  "src/pages/AppPlace.tsx": {
+    "jsx-a11y/prefer-tag-over-role": {
+      "count": 1
+    },
+    "react/no-unstable-nested-components": {
+      "count": 2
+    },
+    "react/static-components": {
+      "count": 1
+    },
+    "typescript/no-misused-promises": {
+      "count": 2
+    },
+    "typescript/no-unnecessary-type-assertion": {
+      "count": 1
+    }
+  },
+  "src/pages/Apps.tsx": {
+    "react/no-array-index-key": {
+      "count": 1
+    },
+    "react/static-components": {
+      "count": 1
+    },
+    "typescript/no-misused-promises": {
+      "count": 3
+    },
+    "typescript/no-unnecessary-type-assertion": {
+      "count": 5
+    },
+    "typescript/no-unnecessary-type-conversion": {
+      "count": 2
+    }
+  },
+  "src/pages/Backups.tsx": {
+    "react/purity": {
+      "count": 1
+    },
+    "typescript/no-floating-promises": {
+      "count": 1
+    },
+    "typescript/no-misused-promises": {
+      "count": 7
+    },
+    "typescript/no-misused-spread": {
+      "count": 2
+    },
+    "typescript/no-unnecessary-type-assertion": {
+      "count": 2
+    }
+  },
+  "src/pages/Board.tsx": {
+    "jsx-a11y/click-events-have-key-events": {
+      "count": 1
+    },
+    "jsx-a11y/no-static-element-interactions": {
+      "count": 1
+    },
+    "react/purity": {
+      "count": 1
+    },
+    "typescript/no-base-to-string": {
+      "count": 2
+    },
+    "typescript/no-unnecessary-type-assertion": {
+      "count": 1
+    }
+  },
+  "src/pages/Calendar.tsx": {
+    "jsx-a11y/no-static-element-interactions": {
+      "count": 1
+    },
+    "jsx-a11y/prefer-tag-over-role": {
+      "count": 1
+    },
+    "no-shadow": {
+      "count": 1
+    },
+    "react/purity": {
+      "count": 1
+    },
+    "typescript/no-unnecessary-type-assertion": {
+      "count": 1
+    }
+  },
+  "src/pages/Change.tsx": {
+    "jsx-a11y/no-autofocus": {
+      "count": 1
+    },
+    "jsx-a11y/prefer-tag-over-role": {
+      "count": 2
+    },
+    "react/no-array-index-key": {
+      "count": 1
+    },
+    "typescript/no-invalid-void-type": {
+      "count": 1
+    },
+    "typescript/no-misused-promises": {
+      "count": 11
+    }
+  },
+  "src/pages/ChangeDetails.tsx": {
+    "react/no-array-index-key": {
+      "count": 2
+    }
+  },
+  "src/pages/ChangeList.tsx": {
+    "typescript/no-misused-promises": {
+      "count": 2
+    },
+    "unicorn/new-for-builtins": {
+      "count": 1
+    }
+  },
+  "src/pages/ChangeParts.tsx": {
+    "react/no-array-index-key": {
+      "count": 2
+    },
+    "react/no-object-type-as-default-prop": {
+      "count": 1
+    },
+    "typescript/no-unnecessary-template-expression": {
+      "count": 1
+    },
+    "unicorn/no-new-array": {
+      "count": 1
+    },
+    "unicorn/no-useless-spread": {
+      "count": 1
+    }
+  },
+  "src/pages/ChangeSheet.tsx": {
+    "react/no-array-index-key": {
+      "count": 1
+    },
+    "unicorn/new-for-builtins": {
+      "count": 1
+    }
+  },
+  "src/pages/ChangeTouches.tsx": {
+    "no-shadow": {
+      "count": 1
+    }
+  },
+  "src/pages/Connect.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    },
+    "react/set-state-in-effect": {
+      "count": 1
+    },
+    "typescript/no-deprecated": {
+      "count": 3
+    },
+    "typescript/no-floating-promises": {
+      "count": 2
+    },
+    "typescript/no-misused-promises": {
+      "count": 6
+    },
+    "typescript/no-unnecessary-type-assertion": {
+      "count": 1
+    }
+  },
+  "src/pages/Decided.tsx": {
+    "no-shadow": {
+      "count": 2
+    },
+    "react/no-array-index-key": {
+      "count": 1
+    },
+    "react/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "src/pages/DecisionGroup.tsx": {
+    "jsx-a11y/no-autofocus": {
+      "count": 1
+    },
+    "no-loop-func": {
+      "count": 1
+    },
+    "typescript/no-deprecated": {
+      "count": 1
+    },
+    "typescript/no-misused-promises": {
+      "count": 1
+    },
+    "typescript/no-unnecessary-type-assertion": {
+      "count": 1
+    },
+    "typescript/restrict-template-expressions": {
+      "count": 2
+    },
+    "typescript/switch-exhaustiveness-check": {
+      "count": 1
+    }
+  },
+  "src/pages/Dossier.tsx": {
+    "no-shadow": {
+      "count": 2
+    },
+    "typescript/no-base-to-string": {
+      "count": 1
+    }
+  },
+  "src/pages/DossierLinks.tsx": {
+    "jsx-a11y/prefer-tag-over-role": {
+      "count": 1
+    },
+    "react/no-unstable-nested-components": {
+      "count": 2
+    }
+  },
+  "src/pages/DossierSections.tsx": {
+    "jsx-a11y/prefer-tag-over-role": {
+      "count": 1
+    },
+    "typescript/no-misused-promises": {
+      "count": 2
+    }
+  },
+  "src/pages/DossierSignals.tsx": {
+    "jsx-a11y/no-autofocus": {
+      "count": 1
+    },
+    "react/purity": {
+      "count": 1
+    },
+    "typescript/no-deprecated": {
+      "count": 2
+    },
+    "typescript/no-misused-promises": {
+      "count": 1
+    }
+  },
+  "src/pages/DossierTimeline.tsx": {
+    "typescript/no-misused-promises": {
+      "count": 1
+    },
+    "typescript/no-unnecessary-type-assertion": {
+      "count": 3
+    },
+    "typescript/switch-exhaustiveness-check": {
+      "count": 1
+    }
+  },
+  "src/pages/Explorer.tsx": {
+    "jsx-a11y/prefer-tag-over-role": {
+      "count": 2
+    },
+    "react/no-array-index-key": {
+      "count": 3
+    },
+    "react/set-state-in-effect": {
+      "count": 1
+    },
+    "react/static-components": {
+      "count": 1
+    }
+  },
+  "src/pages/Exports.tsx": {
+    "no-shadow": {
+      "count": 1
+    },
+    "typescript/no-deprecated": {
+      "count": 1
+    },
+    "typescript/no-misused-promises": {
+      "count": 2
+    },
+    "typescript/no-unnecessary-template-expression": {
+      "count": 1
+    }
+  },
+  "src/pages/ExternalTools.tsx": {
+    "jsx-a11y/prefer-tag-over-role": {
+      "count": 1
+    },
+    "no-redeclare": {
+      "count": 1
+    },
+    "react/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "src/pages/Flags.tsx": {
+    "jsx-a11y/control-has-associated-label": {
+      "count": 1
+    }
+  },
+  "src/pages/Graph.tsx": {
+    "no-shadow": {
+      "count": 1
+    },
+    "react/refs": {
+      "count": 1
+    }
+  },
+  "src/pages/Home.tsx": {
+    "react/no-unescaped-entities": {
+      "count": 2
+    },
+    "react/purity": {
+      "count": 1
+    },
+    "typescript/no-base-to-string": {
+      "count": 1
+    },
+    "typescript/no-misused-promises": {
+      "count": 1
+    }
+  },
+  "src/pages/Invite.tsx": {
+    "jsx-a11y/no-autofocus": {
+      "count": 1
+    },
+    "typescript/no-deprecated": {
+      "count": 1
+    },
+    "typescript/no-misused-promises": {
+      "count": 1
+    }
+  },
+  "src/pages/MailServer.tsx": {
+    "jsx-a11y/no-autofocus": {
+      "count": 1
+    },
+    "react-hooks/exhaustive-deps": {
+      "count": 2
+    },
+    "react/set-state-in-effect": {
+      "count": 3
+    }
+  },
+  "src/pages/Manager.tsx": {
+    "react/no-array-index-key": {
+      "count": 2
+    },
+    "typescript/no-base-to-string": {
+      "count": 2
+    },
+    "typescript/no-misused-promises": {
+      "count": 1
+    },
+    "typescript/restrict-template-expressions": {
+      "count": 2
+    }
+  },
+  "src/pages/Model.tsx": {
+    "jsx-a11y/control-has-associated-label": {
+      "count": 5
+    },
+    "no-useless-assignment": {
+      "count": 2
+    },
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    },
+    "react/jsx-key": {
+      "count": 2
+    },
+    "react/no-array-index-key": {
+      "count": 6
+    },
+    "typescript/no-unnecessary-type-assertion": {
+      "count": 1
+    }
+  },
+  "src/pages/Overview.tsx": {
+    "jsx-a11y/control-has-associated-label": {
+      "count": 1
+    },
+    "jsx-a11y/prefer-tag-over-role": {
+      "count": 3
+    },
+    "no-redeclare": {
+      "count": 1
+    },
+    "react/no-array-index-key": {
+      "count": 1
+    }
+  },
+  "src/pages/Public.tsx": {
+    "react/refs": {
+      "count": 1
+    },
+    "react/set-state-in-effect": {
+      "count": 1
+    },
+    "typescript/no-deprecated": {
+      "count": 3
+    },
+    "typescript/no-explicit-any": {
+      "count": 2
+    },
+    "typescript/no-floating-promises": {
+      "count": 1
+    },
+    "typescript/no-misused-promises": {
+      "count": 1
+    }
+  },
+  "src/pages/Record.tsx": {
+    "no-shadow": {
+      "count": 2
+    }
+  },
+  "src/pages/RecordList.tsx": {
+    "jsx-a11y/no-interactive-element-to-noninteractive-role": {
+      "count": 1
+    },
+    "jsx-a11y/no-redundant-roles": {
+      "count": 1
+    },
+    "no-empty-function": {
+      "count": 2
+    },
+    "no-shadow": {
+      "count": 3
+    },
+    "no-unused-vars": {
+      "count": 2
+    },
+    "react/no-unstable-nested-components": {
+      "count": 2
+    },
+    "typescript/no-misused-promises": {
+      "count": 3
+    }
+  },
+  "src/pages/Seal.tsx": {
+    "typescript/no-deprecated": {
+      "count": 1
+    },
+    "typescript/no-misused-promises": {
+      "count": 1
+    },
+    "typescript/prefer-promise-reject-errors": {
+      "count": 1
+    }
+  },
+  "src/pages/Settings.tsx": {
+    "jsx-a11y/prefer-tag-over-role": {
+      "count": 1
+    },
+    "react/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "src/pages/Setup.tsx": {
+    "jsx-a11y/no-autofocus": {
+      "count": 3
+    },
+    "react/set-state-in-effect": {
+      "count": 1
+    },
+    "typescript/no-deprecated": {
+      "count": 3
+    },
+    "typescript/no-misused-promises": {
+      "count": 2
+    }
+  },
+  "src/pages/SetupApps.tsx": {
+    "jsx-a11y/no-autofocus": {
+      "count": 1
+    },
+    "jsx-a11y/prefer-tag-over-role": {
+      "count": 2
+    }
+  },
+  "src/pages/SetupData.tsx": {
+    "jsx-a11y/label-has-associated-control": {
+      "count": 1
+    },
+    "jsx-a11y/no-autofocus": {
+      "count": 3
+    },
+    "jsx-a11y/prefer-tag-over-role": {
+      "count": 2
+    },
+    "no-empty-function": {
+      "count": 1
+    },
+    "react/purity": {
+      "count": 1
+    },
+    "react/refs": {
+      "count": 2
+    },
+    "typescript/no-deprecated": {
+      "count": 1
+    },
+    "typescript/no-misused-promises": {
+      "count": 2
+    }
+  },
+  "src/pages/SetupFrame.tsx": {
+    "react/jsx-no-constructed-context-values": {
+      "count": 1
+    }
+  },
+  "src/pages/SetupModel.tsx": {
+    "jsx-a11y/no-autofocus": {
+      "count": 2
+    },
+    "jsx-a11y/prefer-tag-over-role": {
+      "count": 3
+    },
+    "no-shadow": {
+      "count": 1
+    },
+    "typescript/no-deprecated": {
+      "count": 1
+    },
+    "typescript/no-floating-promises": {
+      "count": 1
+    },
+    "typescript/no-unnecessary-type-assertion": {
+      "count": 2
+    }
+  },
+  "src/pages/SetupReady.tsx": {
+    "jsx-a11y/prefer-tag-over-role": {
+      "count": 1
+    },
+    "no-lonely-if": {
+      "count": 1
+    },
+    "no-shadow": {
+      "count": 2
+    },
+    "typescript/no-misused-promises": {
+      "count": 1
+    }
+  },
+  "src/pages/SignIn.tsx": {
+    "jsx-a11y/no-autofocus": {
+      "count": 2
+    },
+    "typescript/no-deprecated": {
+      "count": 2
+    },
+    "typescript/no-misused-promises": {
+      "count": 2
+    },
+    "typescript/no-unnecessary-boolean-literal-compare": {
+      "count": 1
+    }
+  },
+  "src/pages/SignedIn.tsx": {
+    "unicorn/require-post-message-target-origin": {
+      "count": 1
+    }
+  },
+  "src/pages/Systems.tsx": {
+    "typescript/no-misused-promises": {
+      "count": 2
+    },
+    "typescript/no-unnecessary-type-assertion": {
+      "count": 1
+    }
+  },
+  "src/pages/ThreadDrafts.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 4
+    }
+  },
+  "src/pages/ThreadMessages.tsx": {
+    "jsx-a11y/prefer-tag-over-role": {
+      "count": 1
+    },
+    "react/no-array-index-key": {
+      "count": 1
+    }
+  },
+  "src/pages/ThreadPlace.tsx": {
+    "no-shadow": {
+      "count": 1
+    },
+    "typescript/no-base-to-string": {
+      "count": 3
+    },
+    "unicorn/no-useless-fallback-in-spread": {
+      "count": 1
+    }
+  },
+  "src/pages/ThreadShared.ts": {
+    "typescript/no-redundant-type-constituents": {
+      "count": 2
+    }
+  },
+  "src/people.test.ts": {
+    "typescript/no-floating-promises": {
+      "count": 1
+    }
+  },
+  "src/people.ts": {
+    "typescript/no-misused-spread": {
+      "count": 1
+    },
+    "typescript/unbound-method": {
+      "count": 2
+    }
+  },
+  "src/phone.ts": {
+    "typescript/unbound-method": {
+      "count": 1
+    }
+  },
+  "src/queue.ts": {
+    "typescript/unbound-method": {
+      "count": 1
+    }
+  },
+  "src/router.tsx": {
+    "jsx-a11y/anchor-has-content": {
+      "count": 1
+    },
+    "typescript/unbound-method": {
+      "count": 1
+    }
+  },
+  "src/slide.test.ts": {
+    "typescript/no-floating-promises": {
+      "count": 1
+    }
+  },
+  "src/slide.ts": {
+    "typescript/no-dynamic-delete": {
+      "count": 1
+    }
+  },
+  "src/tabs.ts": {
+    "typescript/no-unnecessary-type-assertion": {
+      "count": 3
+    },
+    "typescript/unbound-method": {
+      "count": 1
+    }
+  },
+  "src/theme.ts": {
+    "typescript/unbound-method": {
+      "count": 1
+    }
+  },
+  "src/ui/Button.tsx": {
+    "react/button-has-type": {
+      "count": 1
+    }
+  },
+  "src/ui/Combobox.tsx": {
+    "jsx-a11y/click-events-have-key-events": {
+      "count": 1
+    },
+    "jsx-a11y/interactive-supports-focus": {
+      "count": 1
+    },
+    "jsx-a11y/no-autofocus": {
+      "count": 1
+    },
+    "jsx-a11y/prefer-tag-over-role": {
+      "count": 2
+    }
+  },
+  "src/ui/Field.tsx": {
+    "react/jsx-no-constructed-context-values": {
+      "count": 1
+    }
+  },
+  "src/ui/Overlays.tsx": {
+    "react/no-array-index-key": {
+      "count": 2
+    }
+  },
+  "src/ui/Toast.tsx": {
+    "no-empty-function": {
+      "count": 1
+    }
+  },
+  "src/values.ts": {
+    "typescript/no-base-to-string": {
+      "count": 1
+    }
+  },
+  "src/working.ts": {
+    "typescript/no-unnecessary-type-assertion": {
+      "count": 1
+    },
+    "typescript/switch-exhaustiveness-check": {
+      "count": 1
+    }
+  }
+}

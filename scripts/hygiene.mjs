@@ -1,5 +1,5 @@
 // Automated anti-swamp hygiene check for Sepia's frontend.
-// Run with `npm run hygiene` (in app/) or `node scripts/hygiene.mjs`.
+// Run with `bun run hygiene` in app/.
 // Checks: (1) max 3 CSS files, (2) zero raw `<button className="...btn...">`, (3) zero unreachable TS/TSX files,
 // (4) zero orphaned German i18n keys, (5) zero static inline styles, (6) zero names put in small letters without
 // `lower()`, (7) reports oversized monolith files (>800 lines) for ongoing cleanup.

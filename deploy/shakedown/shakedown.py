@@ -219,11 +219,10 @@ def build():
         if subprocess.run(["cargo", "build", "-q", "-p", "sepia-http", "-p", "sepia-worker"], cwd=REPO).returncode != 0:
             raise Failed("cargo build failed; fix what it says, then run this again")
     if not (REPO / "app" / "dist" / "index.html").exists():
-        npm = "npm.cmd" if WINDOWS else "npm"
-        say("building the app (npm ci --offline, npm run build, in app/)")
-        for args in (["ci", "--offline"], ["run", "build"]):
-            if subprocess.run([npm, *args], cwd=REPO / "app").returncode != 0:
-                raise Failed(f"`npm {' '.join(args)}` failed in app/; run it there to see why")
+        say("building the app (bun install, bun run build, in app/)")
+        for args in (["install", "--frozen-lockfile"], ["run", "build"]):
+            if subprocess.run(["bun", *args], cwd=REPO / "app").returncode != 0:
+                raise Failed(f"`bun {' '.join(args)}` failed in app/; run it there to see why")
 
 
 def sepia_env(v: dict) -> dict:

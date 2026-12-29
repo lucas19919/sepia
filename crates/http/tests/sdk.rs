@@ -1,7 +1,7 @@
 //! The typed SDK: `sepia-engine sdk` and `GET /api/sdk` write a TypeScript or Python client from
 //! the model, which calls Sepia's guarded tools with an actor's token.
 //!
-//! - The clients for two samples, crm and maritime, are kept as snapshots, and each compiles: `tsc --noEmit` for the
+//! - The clients for two samples, crm and maritime, are kept as snapshots, and each compiles: `bun check` for the
 //!   TypeScript and `py_compile` for the Python. Run with `SEPIA_SDK_SNAPSHOTS=update` to accept a change to them.
 //! - Made over HTTP, a client names only what the caller may read and run, and only someone who looks after the
 //!   model gets one. Against real Postgres: needs `docker compose up` in `deploy/`.
@@ -117,13 +117,11 @@ fn python() -> Command {
     command
 }
 
-/// The TypeScript compiler from the app's own packages.
-fn tsc() -> Command {
-    let compiler = repo().join("app").join("node_modules").join("typescript").join("bin").join("tsc");
-    assert!(compiler.exists(), "TypeScript isn't installed in app/. Run `npm ci --offline` in app/ first.");
-    let mut command = Command::new("node");
-    command.arg(compiler);
-    command
+/// Checks TypeScript as strictly as a firm's own compiler may, with Bun, which reports what `tsc` does.
+fn type_checks(file: &Path) -> String {
+    let mut check = Command::new("bun");
+    check.args(["check", "--strict", "--target", "es2020", "--lib", "es2020,dom", "--module", "es2020", "--moduleResolution", "bundler"]).arg(file);
+    ran(check.current_dir(file.parent().unwrap()), &format!("bun check on {}", file.display()))
 }
 
 fn ran(command: &mut Command, what: &str) -> String {
@@ -135,7 +133,7 @@ fn ran(command: &mut Command, what: &str) -> String {
 
 fn compiles(lang: Lang, file: &Path) {
     match lang {
-        Lang::Ts => ran(tsc().args(["--noEmit", "--strict", "--target", "es2020", "--lib", "es2020,dom", "--module", "es2020"]).arg(file), &format!("tsc on {}", file.display())),
+        Lang::Ts => type_checks(file),
         Lang::Py => ran(python().args(["-m", "py_compile"]).arg(file), &format!("py_compile on {}", file.display())),
     };
 }
@@ -373,7 +371,7 @@ print(json.dumps(out))
     assert_ne!(py["payroll"], "read", "the agent read payroll: {py}");
     assert_eq!(py["run"], "done", "{py}");
 
-    // TypeScript, compiled and run with node, with the same token.
+    // TypeScript, checked and run with Bun, with the same token.
     std::fs::write(
         dir.join("run.ts"),
         format!(
@@ -402,9 +400,8 @@ main().catch((failed) => console.log(JSON.stringify({{ failed: String(failed) }}
         ),
     )
     .unwrap();
-    let out = dir.join("out");
-    ran(tsc().args(["--strict", "--target", "es2020", "--lib", "es2020,dom", "--module", "commonjs", "--outDir"]).arg(&out).arg(dir.join("run.ts")), "tsc on the TypeScript client");
-    let said = ran(Command::new("node").arg(out.join("run.js")), "the TypeScript client");
+    type_checks(&dir.join("run.ts"));
+    let said = ran(Command::new("bun").arg(dir.join("run.ts")), "the TypeScript client");
     let ts: Value = serde_json::from_str(said.trim().lines().last().unwrap_or_default()).unwrap_or_else(|_| panic!("the TypeScript client said {said}"));
     assert_eq!(ts["total"], 1, "{ts}");
     assert_eq!(ts["number"], "TK-1", "{ts}");

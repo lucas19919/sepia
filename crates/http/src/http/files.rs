@@ -12,7 +12,7 @@ use tiny_http::{Method, Request, Response};
 /// folder can be named.
 pub(super) fn serve_app(app: &App, request: Request, url: &str) {
     let Some(dir) = &app.dir else {
-        return reply(request, 404, &json!({ "error": "no_app", "message": "This server has no app to show.", "fix": "Build it with `npm run build` in app/, and start the server with --app." }));
+        return reply(request, 404, &json!({ "error": "no_app", "message": "This server has no app to show.", "fix": "Build it with `bun run build` in app/, and start the server with --app." }));
     };
     let parts: Vec<&str> = url.split('/').filter(|p| !p.is_empty()).collect();
     let safe = parts.iter().all(|p| *p != ".." && *p != "." && !p.contains('\\') && !p.contains(':'));
@@ -25,7 +25,7 @@ pub(super) fn serve_app(app: &App, request: Request, url: &str) {
         if takes(&request, coding) { std::fs::read(beside).ok().map(|bytes| (bytes, Some(coding))) } else { None }
     });
     let Some((bytes, coding)) = packed.or_else(|| std::fs::read(&file).ok().map(|bytes| (bytes, None))) else {
-        return reply(request, 404, &json!({ "error": "no_app", "message": "The app isn't built.", "fix": "Run `npm run build` in app/." }));
+        return reply(request, 404, &json!({ "error": "no_app", "message": "The app isn't built.", "fix": "Run `bun run build` in app/." }));
     };
     // A page is asked for each time, so a new version shows at once. A logo or an icon is kept for an hour.
     let cache = if file.starts_with(dir.join("assets")) {

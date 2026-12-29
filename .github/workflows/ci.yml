@@ -23,15 +23,16 @@ jobs:
         working-directory: app
     steps:
       - uses: actions/checkout@v4.2.2
-      - uses: actions/setup-node@v4.1.0
+      - uses: oven-sh/setup-bun@v2.2.0
         with:
-          node-version: 24
-          cache: npm
-          cache-dependency-path: app/package-lock.json
-      - run: npm ci --no-audit --no-fund
-      - run: npm run hygiene
-      - run: npm test
-      - run: npm run build
+          bun-version-file: app/package.json
+      - uses: actions/cache@v4.2.0
+        with:
+          path: app/node_modules
+          key: app-${{ runner.os }}-${{ hashFiles('app/bun.lock') }}
+      - run: bun install --frozen-lockfile
+      # All at once, and each runs to its end whatever the others find.
+      - run: bun run checks
 
   connectors:
     runs-on: ubuntu-latest
@@ -87,16 +88,11 @@ jobs:
           cache: pip
           cache-dependency-path: connectors/requirements.txt
       - run: pip install -r connectors/requirements.txt
-      # The TypeScript client is compiled with the app's own compiler.
-      - uses: actions/setup-node@v4.1.0
+      # Checks and runs the TypeScript client.
+      - uses: oven-sh/setup-bun@v2.2.0
         if: matrix.crate == 'http'
         with:
-          node-version: 24
-          cache: npm
-          cache-dependency-path: app/package-lock.json
-      - run: npm ci --no-audit --no-fund
-        if: matrix.crate == 'http'
-        working-directory: app
+          bun-version-file: app/package.json
       - uses: actions/cache@v4.2.0
         with:
           path: data/models
