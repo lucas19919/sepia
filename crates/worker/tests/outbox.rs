@@ -983,6 +983,7 @@ impl Supply {
     fn worker(&self, command: &str, extra: &[&str]) -> Value {
         let output = Command::new(env!("CARGO_BIN_EXE_sepia-worker"))
             .env("SEPIA_SOURCE_SUPPLIER_COMMS_DSN", format!("http://127.0.0.1:{}?key=supplier-test-key", self.port))
+            .env("SEPIA_ALLOW_LOCAL_SERVICES", "1")
             .current_dir(repo())
             .arg(command)
             .arg(&self.model)

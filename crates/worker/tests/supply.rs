@@ -222,6 +222,7 @@ fn world() -> World {
     let env = vec![
         ("SEPIA_SOURCE_ERP_DSN".to_string(), erp.clone()),
         ("SEPIA_SOURCE_SUPPLIER_COMMS_DSN".to_string(), format!("http://127.0.0.1:{}?key=supplier-test-key", supplier.port("port"))),
+        ("SEPIA_ALLOW_LOCAL_SERVICES".to_string(), "1".to_string()),
         (
             "SEPIA_SOURCE_MAIL_DSN".to_string(),
             format!(
