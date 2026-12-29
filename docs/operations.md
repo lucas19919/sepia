@@ -1020,7 +1020,8 @@ Rust tests its change can reach:
 | Anything else in a crate | That crate's tests, and those of every crate built on it |
 | Everything else, such as `samples/`, `connectors/`, `deploy/`, `Cargo.lock` or `tests/` | All of them |
 
-Every push to `staging` and every pull request into `main` runs all of them. The `rust` check passes only if the
+Every push to `staging` and every pull request into `main` runs all of them. One into `main` takes about 25 minutes,
+because GitHub keeps what `staging` built from it, so it compiles everything first. The `rust` check passes only if the
 machines' reports together hold every test. `python scripts/ci.py share 1/12` shows what a machine would run, and after
 the tests change a lot, `python scripts/ci.py times FOLDER` takes new times from the reports of a pull request that ran
 all of them.

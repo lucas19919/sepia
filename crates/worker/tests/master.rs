@@ -19,7 +19,7 @@ use std::process::{Child, Command, Stdio};
 
 const PASSWORD: &str = "showcase-test-password";
 /// The reconciler meets twenty firms and draws which to leave alone. At the script's one in five, one run in 87 left
-/// none, and the sales rep, who sees fewer of them, had none to compare more often than that. At one in two, some are always left.
+/// none. At one in two, that takes a million.
 const RECONCILER_LEAVES_ALONE: f64 = 0.5;
 
 /// The stand-in model, which prints its port and runs until its stdin closes.

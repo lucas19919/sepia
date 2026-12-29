@@ -1,5 +1,6 @@
-# What every pull request must pass: the app's checks, the connectors' tests, and every Rust test, the guard's among
-# them, which check that what's hidden stays hidden. Only the browser tests are left to scripts/test.sh.
+# What every pull request must pass: the app's checks, the connectors' tests, and the Rust tests, the guard's among
+# them, which check that what's hidden stays hidden. One into `staging` runs the Rust tests its change can reach. One
+# into `main`, and every push, runs them all. Only the browser tests are left to scripts/test.sh.
 name: CI
 
 on:
