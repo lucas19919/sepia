@@ -29,6 +29,7 @@
 - A token for your AI reads and uses Sepia's tools, and nothing else. Whatever changes Sepia itself needs you signed in.
 - A mailbox on a private network needs its server pinned in production, as databases there do:
   [how](docs/operations.md#which-addresses-sepia-may-reach).
+- Publishing a change no longer hides types it didn't touch from the people who read them.
 - Google Drive reads My Drive, or the folder you give it. What others only shared with the account isn't read any more.
 
 ### Security
