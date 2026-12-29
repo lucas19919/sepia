@@ -260,8 +260,11 @@ class SeveralMailboxes(FakeServer, unittest.TestCase):
             self.receive(**{"account": "anna@agency.example", "from": "ben@kunde.example", "subject": "Ping", "text": "Hi.", "message_id": "<p1@kunde.example>"})
 
         threading.Thread(target=later, daemon=True).start()
+        began = clock.monotonic()
         said = jmap.watch()
         self.assertEqual(said, {"changed": True, "mailboxes": ["anna@agency.example"]})
+        # The other mailbox's stream stays quiet for ten seconds, and nobody waits for it.
+        self.assertLess(clock.monotonic() - began, 8)
 
     def test_plain_http_goes_only_to_this_machine_or_the_pinned_host(self):
         import os
