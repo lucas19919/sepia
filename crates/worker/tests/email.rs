@@ -566,10 +566,17 @@ fn over_microsoft_365_threads_hold_what_the_firm_sent_from_outlook_and_meetings_
     let read = mailbox_read(&round(&w, &env));
     assert_eq!((read["filed"].as_i64(), read["threads"].as_i64(), read["answered"].as_i64()), (Some(1), Some(0), Some(1)), "{read}");
     assert_eq!(directions(&mut e, &fiona), ["out", "in", "out", "in"], "the copy in Sent Items is the reply Sepia already keeps");
+    // An answer that comes within the second is still after what it answers, though its date has no fractions.
+    let same_second = "UPDATE sepia.email_messages SET sent_at = (SELECT date_trunc('second', sent_at) FROM sepia.email_messages ORDER BY id DESC LIMIT 1) + interval '0.5 seconds'
+         WHERE id = (SELECT max(id) FROM sepia.email_messages WHERE direction = 'out')";
+    assert_eq!(w.client().execute(same_second, &[]).unwrap(), 1);
+    assert_eq!(directions(&mut e, &fiona), ["out", "in", "out", "in"]);
 
     // The firm answers from Outlook: their turn. One meeting is called off and one moves, and ten minutes on the
     // calendar is read again.
-    post("/_receive", json!({ "from": "hello@agency.example", "to": "crew@kestrel.example", "subject": "Re: Berth for Kestrel", "text": "See you.", "in_reply_to": "<a2@kestrel.example>", "thread": "c1" }));
+    // The firm's answer has the same second as the message before it, and is still the latest.
+    let second = one(&w, r#"UPDATE objects."Email" SET last_message_at = date_trunc('second', last_message_at) + interval '0.5 seconds' RETURNING to_char(last_message_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')"#).unwrap();
+    post("/_receive", json!({ "from": "hello@agency.example", "to": "crew@kestrel.example", "subject": "Re: Berth for Kestrel", "text": "See you.", "in_reply_to": "<a2@kestrel.example>", "thread": "c1", "received": second }));
     post("/_event", json!({ "id": "dock", "gone": true }));
     post("/_event", event("berth", "Berth visit, moved", 6, json!({})));
     let earlier = r#"UPDATE sepia.mail_inbox SET cursor = regexp_replace(cursor, '"calendar":"[^"]*"', '"calendar":"2026-01-01T00:00:00Z"')"#;

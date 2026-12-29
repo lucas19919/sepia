@@ -57,9 +57,11 @@ impl Engine<'_> {
         }
         let addresses = call.actor.clearance.covers(&self.checker.member_need(&ty, "correspondent"));
         let subjects = call.actor.clearance.covers(&self.checker.member_need(&ty, "subject"));
+        // An email's date is to the second and what Sepia sends is to the microsecond, so an answer that comes at once would
+        // be put before what it answers.
         let rows = self.rows(
             "SELECT id, direction, sender, recipients, subject, body, quoted, truncated, automatic, attachments, run_id, COALESCE(sent_at, read_at)::text, html, cc, files, warnings
-             FROM sepia.email_messages WHERE thread_type = $1 AND thread_id = $2 ORDER BY COALESCE(sent_at, read_at), id LIMIT $3",
+             FROM sepia.email_messages WHERE thread_type = $1 AND thread_id = $2 ORDER BY date_trunc('second', COALESCE(sent_at, read_at)), id LIMIT $3",
             &[&ty, &id, &(MOST_MESSAGES + 1)],
         )?;
         // Remote images shown this once, or always for the senders this person chose.
