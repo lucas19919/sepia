@@ -6,7 +6,7 @@
 # time: E2E_PORT=8801 serves unseen on 8801 and crm on 8805, and the tests then need E2E_UNSEEN and the rest. With
 # E2E_PORT, each sample's store is named after it too, as sepia_e2e_8801_unseen, so starting one checkout's samples
 # never drops another's. Without it, the stores are sepia_e2e_unseen and the rest, as before. SAMPLES serves only the
-# samples it names, such as SAMPLES=unseen, for the tests of one: `npm run test:e2e -- --project=unseen`.
+# samples it names, such as SAMPLES=unseen, for the tests of one: `bun run test:e2e --project=unseen`.
 #
 # The stores are on the test store (SEPIA_TEST_STORE, 127.0.0.1:55442 unless it's set), never the one with the dev data.
 # Each sample is seeded and synced once into a template there, named after a hash of the sample, the connectors, the
@@ -30,7 +30,7 @@
 # mail leaves this machine. Its outbox runs beside its server, and reads the replies back every half minute.
 #
 #     E2E_PASSWORD=... sh app/e2e/samples.sh        # in one terminal
-#     E2E_PASSWORD=... npm run test:e2e             # in app/, in another
+#     E2E_PASSWORD=... bun run test:e2e             # in app/, in another
 #
 # `sh scripts/test.sh e2e unseen` does both for the samples it names, and stops the samples afterwards.
 #

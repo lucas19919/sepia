@@ -87,7 +87,7 @@ e2e() {
     E2E_PASSWORD="$($SEPIA_PYTHON -c "import secrets; print(secrets.token_urlsafe(18))")"
   fi
   export E2E_PASSWORD
-  (cd app && npm run build > /dev/null) || { echo "The app didn't build, so the browser tests can't run." >&2; return 1; }
+  (cd app && bun run build > /dev/null) || { echo "The app didn't build, so the browser tests can't run." >&2; return 1; }
   mkdir -p data/e2e
   SAMPLES="$samples" sh app/e2e/samples.sh > data/e2e/samples.log 2>&1 &
   served=$!
@@ -124,7 +124,7 @@ e2e() {
   at_once="${E2E_AT_ONCE:-$(free_gb_over 12 && echo 2 || echo 1)}"
   if [ "$at_once" -lt 2 ] || [ "$(echo $samples | wc -w)" -lt 2 ]; then
     # shellcheck disable=SC2086
-    (cd app && npx playwright test $projects $extra)
+    (cd app && bunx playwright test $projects $extra)
     return
   fi
   # Each group of samples runs in a Playwright of its own, with its own results and report.
@@ -139,7 +139,7 @@ e2e() {
       i=$((i + 1))
     done
     # shellcheck disable=SC2086
-    (cd app && PLAYWRIGHT_HTML_OUTPUT_DIR="playwright-report/group-$group" npx playwright test $mine $extra --output="test-results/group-$group" > "../data/e2e/playwright-$group.log" 2>&1) &
+    (cd app && PLAYWRIGHT_HTML_OUTPUT_DIR="playwright-report/group-$group" bunx playwright test $mine $extra --output="test-results/group-$group" > "../data/e2e/playwright-$group.log" 2>&1) &
     pids="$pids $!"
     group=$((group + 1))
   done
@@ -268,7 +268,7 @@ full() {
   fi
   if [ -n "$dry" ]; then
     if [ -n "$everything" ]; then echo "full would run everything, $everything."
-    elif [ -n "$run_app" ]; then echo "full would run app unit tests, build, and e2e unseen (only app/ changed)."
+    elif [ -n "$run_app" ]; then echo "full would run the app's checks and e2e unseen (only app/ changed)."
     elif [ -n "$run_rust" ]; then echo "full would run cargo test --workspace (only crates/ changed)."
     elif [ -n "$suites" ]; then echo "full would run only these suites:$suites."
     else echo "full would run nothing: only docs and design changed, or nothing did."; fi
@@ -290,8 +290,8 @@ full() {
 - cargo, though no test said it failed, so something may not have built: see data/test-full-cargo.log"
       fi
     fi
-    if ! (cd app && npm test); then failures="$failures
-- the app's unit tests: see their output above"; fi
+    if ! (cd app && bun run checks); then failures="$failures
+- the app's checks: see their output above"; fi
     echo "cargo and the app's tests took $(( $(date +%s) - started ))s. Now the browser tests on all four samples."
     if ! e2e unseen maritime adventureworks crm; then failures="$failures
 - the browser tests: see data/e2e/ and app/playwright-report/"; fi
@@ -300,8 +300,8 @@ full() {
       return 1
     fi
   elif [ -n "$run_app" ]; then
-    echo "Only app/ changed: running hygiene, app unit tests, build, and e2e unseen."
-    (cd app && npm run hygiene && npm test)
+    echo "Only app/ changed: running the app's checks and e2e unseen."
+    (cd app && bun run checks)
     e2e unseen
   elif [ -n "$run_rust" ]; then
     echo "Only crates/ changed: running cargo test --workspace (skipping browser tests)."

@@ -1,0 +1,3 @@
+[install]
+# Real folders in node_modules, never links to somewhere else.
+linker = "hoisted"

@@ -4,7 +4,7 @@
 // answered by the test, Slack's own site is blocked, and the engine's tests post to a fake of Slack's API.
 
 import { expect, test, type Page } from "@playwright/test";
-import { makeClerk, signIn } from "./helpers";
+import { signIn } from "./helpers";
 
 const SEPIA = { "X-Sepia": "1" };
 const shots = process.env.E2E_SHOTS;

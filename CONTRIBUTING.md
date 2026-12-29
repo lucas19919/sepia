@@ -11,7 +11,7 @@ You need Rust, Node 24, Python 3 and Docker. Start the databases the tests use:
 cd deploy && docker compose -p sepia-core up -d store sample-erp test-store
 ```
 
-Install the app's packages with `npm ci` in `app/`, and the connectors' with
+Install [Bun](https://bun.com) 1.5.0, then the app's packages with `bun install --frozen-lockfile` in `app/`, and the connectors' with
 `pip install -r connectors/requirements.txt`. [docs/operations.md](docs/operations.md) says how to run each part, and the
 [README](README.md#technical-details) where everything is.
 

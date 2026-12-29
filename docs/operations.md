@@ -443,7 +443,7 @@ Build the app, set a person's password and serve it on http://127.0.0.1:8787. `s
 `cargo run -p sepia-worker --`:
 
 ```bash
-cd app && npm install && npm run build && cd ..
+cd app && bun install --frozen-lockfile && bun run build && cd ..
 sepia-engine person password samples/adventureworks dana        # type the password, then Enter
 sepia-engine http samples/adventureworks --store "host=127.0.0.1 port=55440 user=sepia password=sepia-dev dbname=sepia"
 ```
@@ -1011,7 +1011,9 @@ worktrees. `SEPIA_TEST_LOCK` puts it elsewhere.
 **Where tests go.** Each crate's suites are modules of one test binary, `tests/all.rs`. A new file in `tests/` goes in
 the list there, and a test fails until it does. The fakes in `tests/fakes` stand in for outside services and models.
 
-**The app.** `npm run dev` in `app/` serves it on port 5173 and sends the API to the engine on 8787.
+**The app.** `bun run dev` in `app/` serves it on port 5173 and sends the API to the engine on 8787.
+`bun run checks` runs the type check, the linter, the hygiene check, the unit tests and the build at once.
+`app/oxlint-suppressions.json` holds what the linter found when it was turned on, so only new findings fail.
 `app/src/i18n.test.ts` fails on any word without its German in `app/src/i18n/de`.
 
 **The browser tests** run on four samples that share nothing, so a screen that only works for one business fails. They

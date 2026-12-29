@@ -106,7 +106,7 @@ export function Timeline({ agent }: { agent: Full }) {
           <span className={`dot ${DOTS[m.kind]}`} aria-hidden="true" />
           {m.kind === "session" ? (
             <div className="min-w-0">
-              <button className="timeline-head" onClick={() => setOpen(open === m.session.session ? undefined : m.session.session)} aria-expanded={open === m.session.session} disabled={m.session.withheld}>
+              <button type="button" className="timeline-head" onClick={() => setOpen(open === m.session.session ? undefined : m.session.session)} aria-expanded={open === m.session.session} disabled={m.session.withheld}>
                 {open === m.session.session ? <IconChevronDown size={14} aria-hidden="true" /> : <IconChevronRight size={14} aria-hidden="true" />}
                 <span className="small">
                   {m.session.rule ? label(m.session.rule) : m.session.reason === "goal" ? t("Scan") : m.session.reason === "check_again" ? t("Follow-up") : t("Action")}

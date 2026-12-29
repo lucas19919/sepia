@@ -15,12 +15,12 @@
 #
 # Nothing here holds a login. The store's and the sample's come from the environment where the image runs.
 
-FROM node:24-alpine AS app
+FROM oven/bun:1.5.0-alpine AS app
 WORKDIR /src/app
-COPY app/package.json app/package-lock.json ./
-RUN npm ci --no-audit --no-fund
+COPY app/package.json app/bun.lock app/bunfig.toml ./
+RUN bun install --frozen-lockfile
 COPY app/ ./
-RUN npm run build
+RUN bun run build
 
 FROM rust:1.98.1-trixie AS build
 # How many jobs cargo runs at once. Empty means one per core. DuckDB's C++ takes about 1.5 GB a job.
