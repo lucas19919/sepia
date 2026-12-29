@@ -22,9 +22,11 @@ use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
 
 const PASSWORD: &str = "showcase-test-password";
-/// The agents' limits, as the script sets them.
+/// The buyer's limit is the script's. The chaser meets some thirty lines and draws which to leave alone, so with the
+/// script's 25 a day and one line in five, a run could never reach its limit, or leave nothing alone. These always do both.
 const BUYER_ALONE_A_DAY: i64 = 40;
-const CHASER_ALONE_A_DAY: i64 = 25;
+const CHASER_ALONE_A_DAY: i64 = 10;
+const CHASER_LEAVES_ALONE: f64 = 0.3;
 
 /// AdventureWorks cut down for the test: only open work orders matter to the model, so the others go, and only the late
 /// lines of the first suppliers by number, and of those on credit watch, stay late. The rest are due a month on.
@@ -282,7 +284,7 @@ fn the_supply_chain_showcase_orders_within_its_limit_chases_by_email_and_measure
             "id": "chaser", "task": "Email late suppliers for a date, and record the date they reply with.", "level": "confidential",
             "compartments": procurement, "handles": ["OrderLine.delivery_late"], "endpoint": "stand-in", "most_steps": 4,
             "most_runs_per_day": CHASER_ALONE_A_DAY, "most_spend_per_month": 40,
-            "holdout": { "share": 0.2, "measure": "OrderLine.dated_share" },
+            "holdout": { "share": CHASER_LEAVES_ALONE, "measure": "OrderLine.dated_share" },
         }),
     ] {
         let made = agents::create(&mut e, &lena, &agent);
