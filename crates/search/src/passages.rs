@@ -5,8 +5,8 @@
 //! as they're kept, and their vectors after each sync, or within the minute from the outbox worker.
 //!
 //! A passage is never above what it's from: `documents_within` and `messages_within` are the one place that says which
-//! may be read at a clearance, as the records they belong to are now. The engine asks them for a reader, and embedding
-//! asks them for an endpoint, so what an endpoint may not receive is never sent.
+//! may be read at a clearance, as the records they belong to are now. The engine asks them for a reader, and
+//! `documents_for` for a model that embeds a document or reads it, so what a model may not receive is never sent.
 
 use crate::embed::Embedder;
 use crate::index::{embed_entries, embed_missing, fit_columns};
@@ -217,32 +217,42 @@ pub fn messages_within(types: &[String], level: usize) -> String {
     if arms.is_empty() { "false".to_string() } else { format!("CASE m.thread_type {} ELSE false END", arms.join(" ")) }
 }
 
+/// The types a query names, such as `LINKED_TYPES`, that a model may receive: up to `level`, and in these compartments,
+/// or in every one where there's no list.
+fn types_for<C: GenericClient>(client: &mut C, compiled: &Compiled, checker: &Checker<'_>, sql: &str, level: usize, compartments: Option<&[String]>) -> Result<Vec<String>, postgres::Error> {
+    let named: Vec<String> = client.query(sql, &[])?.iter().map(|r| r.get(0)).collect();
+    Ok(named
+        .into_iter()
+        .filter(|ty| compiled.ontology.object_types.contains_key(ty))
+        .filter(|ty| {
+            let need = checker.read_need(ty);
+            need.level <= level && compartments.is_none_or(|held| need.compartments.iter().all(|c| held.contains(c)))
+        })
+        .collect())
+}
+
+/// SQL for whether a document `d` may go to a model now: the document itself, and every record it's filed on, as they
+/// are now. The model may receive up to `level`, and these compartments, or every one where there's no list.
+pub fn documents_for<C: GenericClient>(client: &mut C, compiled: &Compiled, checker: &Checker<'_>, level: usize, compartments: Option<&[String]>) -> Result<String, postgres::Error> {
+    let level = level.min(compiled.ontology.levels.len().saturating_sub(1));
+    let linked = types_for(client, compiled, checker, LINKED_TYPES, level, compartments)?;
+    let held = compartments
+        .map(|held| format!(" AND d.compartments <@ ARRAY[{}]::text[]", held.iter().map(|c| text(c)).collect::<Vec<_>>().join(", ")))
+        .unwrap_or_default();
+    Ok(format!("d.level <= {level}{held} AND {}", documents_within(&linked, level)))
+}
+
 /// The passages that have no vector and that this embedder may receive, as `embed_missing` reads them, for documents
 /// and then for messages.
 fn waiting(client: &mut Client, compiled: &Compiled, checker: &Checker<'_>, embedder: &Embedder) -> Result<[String; 2], postgres::Error> {
     let top = compiled.ontology.levels.len().saturating_sub(1);
     let level = embedder.highest_level().unwrap_or(top).min(top);
-    let mut may_receive = |sql: &str| -> Result<Vec<String>, postgres::Error> {
-        let named: Vec<String> = client.query(sql, &[])?.iter().map(|r| r.get(0)).collect();
-        Ok(named
-            .into_iter()
-            .filter(|ty| compiled.ontology.object_types.contains_key(ty))
-            .filter(|ty| {
-                let need = checker.read_need(ty);
-                need.level <= level && embedder.compartments().is_none_or(|held| need.compartments.iter().all(|c| held.contains(c)))
-            })
-            .collect())
-    };
-    let (linked, threads) = (may_receive(LINKED_TYPES)?, may_receive(THREAD_TYPES)?);
-    let held = embedder
-        .compartments()
-        .map(|held| format!(" AND d.compartments <@ ARRAY[{}]::text[]", held.iter().map(|c| text(c)).collect::<Vec<_>>().join(", ")))
-        .unwrap_or_default();
+    let threads = types_for(client, compiled, checker, THREAD_TYPES, level, embedder.compartments())?;
     Ok([
         format!(
             "SELECT concat_ws(E'\\n', c.about, c.text), c.id::text, '', '' FROM sepia.document_chunks c JOIN sepia.documents d ON d.id = c.document_id
-             WHERE c.embedding IS NULL AND d.level <= {level}{held} AND {}",
-            documents_within(&linked, level)
+             WHERE c.embedding IS NULL AND {}",
+            documents_for(client, compiled, checker, level, embedder.compartments())?
         ),
         format!(
             "SELECT concat_ws(E'\\n', p.about, substr(m.body, p.char_start + 1, p.char_end - p.char_start)), p.id::text, '', ''

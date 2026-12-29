@@ -72,8 +72,10 @@ The image has none of the programs the Backups app runs, such as `pg_dump`, `age
 `docker compose pull`, then `docker compose up`, moves to the latest release and keeps your data. Update the checkout to
 match with `git pull`.
 
-Version 0.1.0 never sent what was approved here, because it started no outbox worker. A newer version sends it when it first
-starts, unless it no longer applies, such as a reminder for an invoice that has since been paid.
+Version 0.1.0 never sent what was approved here, because it started no outbox worker. A newer version sends what was
+approved in the last 7 days when it first starts, unless it no longer applies, such as a reminder for an invoice that has
+since been paid. Anything approved before that isn't sent: its record says so, and you ask for it again if it's still
+needed.
 
 ### Building the image
 
@@ -617,6 +619,8 @@ each connector, and every system on Build's Connect.
 - **HubSpot** lists only what the token may read. A field marked as sensitive isn't read, and tickets, products, quotes,
   emails and custom objects aren't either.
 - **Retries.** A web API that answers 429 or 5xx is tried up to five times, never more than a minute apart.
+- **One that hangs.** A connector that gets nowhere for 20 minutes while it reads a source, 5 while it sends or is
+  tried, or 3 while it reads mail, is ended, and what was asked of it fails and says so.
 - **Refresh tokens.** When a system rotates one, Sepia seals the new one into the source's login. It can't change a
   login that comes from a variable, so give a login with a refresh token in Connect.
 - **Time zones.** A Postgres source can be in any zone. Every other connector reads UTC only.
@@ -636,7 +640,8 @@ is one file, and at the next whole read when it's several.
 
 In a workbook each visible sheet is a table: `files.<name>` for the only one, or else `files.<name>_<sheet>`. The
 headings are found under a title, and a profile's `sheet` and `header` name them when they aren't. A formula is read as
-the value Excel last worked out, and a time of day as a fraction of a day.
+the value Excel last worked out, and a time of day as a fraction of a day. A workbook whose sheets spread over more
+than 10 million cells isn't read.
 
 Nothing outside the folder is read: a pattern can't hold `..` or an absolute path, and a link out of it is skipped. An
 error names the file and line, and never quotes a value.
@@ -647,6 +652,9 @@ The `lake` connector lists an S3-compatible store (AWS, MinIO, R2, Wasabi and th
 OneDrive, for the Drive app. An SFTP login is
 `sftp://HOST[:PORT]/FOLDER?user=USER&password=PASSWORD&host_key=SHA256:...`, and the server's host key is checked before
 the password goes anywhere. There's one file store per firm: giving another login replaces the first.
+
+Without a folder in its login, a Google Drive is only the account's own My Drive, never what others have shared with it.
+Names that start with a dot are left out of every store, and over SFTP a link is never followed, nor written through.
 
 A sync lists the store. The outbox worker then reads what each new or changed file says, one at a time and at most
 25 MB each, and keeps its text at the file's own level, so search finds it for whoever may read the file. The file
@@ -760,10 +768,16 @@ says how:
   `SEPIA_SOURCE_MAILBOX_DSN`.
 - **What the firm sent** from its own mailbox joins its thread, over JMAP and with Microsoft 365. Mail nobody outside
   wrote back to isn't kept.
-- **Meetings** come from the same two, from 30 days back to 90 ahead. One marked private, personal or confidential in
-  Outlook is never read. One that's called off, or goes from the calendar, stays in Sepia as called off.
+- **Meetings** come from the same two, from 30 days back to 90 ahead. One that isn't public there, such as
+  one marked private, personal or confidential in Outlook, is never read. One that's called off, or goes from the
+  calendar, stays in Sepia as called off.
 - **A reply** is matched to the message it answers by In-Reply-To or References only, never by sender or subject. One
   that names nothing Sepia sent is held in Settings for someone who may manage.
+- **A message that can't be read** never holds up the others. In its place Sepia keeps a line that says to open it in
+  the mailbox: at once if it's too big or reading it hangs, and after 15 minutes if the server won't give it.
+- **On a private network,** a mail server in production needs its `host:port`
+  [pinned](#which-addresses-sepia-may-reach): the port mail is sent to, or JMAP's. It's then read over IMAP on 993 or 143
+  too, under the same name.
 - **A message that may have been sent** but was never confirmed is settled by a person, because mail can't be safely
   repeated.
 - **With your own Stalwart 0.11,** turn off `session.auth.must-match-sender`: while it's on, every JMAP submission is
@@ -813,6 +827,9 @@ Over HTTP, an agent connects to `/api/mcp` with a person's own token, made in Se
 with the `claude mcp add` line to use. It acts as that person, at their clearance, until the token is revoked or they're
 deactivated. Over stdio, `sepia-engine serve MODEL_DIR` serves the actor whose token is in `SEPIA_TOKEN`.
 
+The token reads and uses the tools, over MCP or HTTP, and nothing else: whatever changes Sepia itself, such as a setting
+or an account, needs that person signed in. A new password ends their tokens too.
+
 A client working for a person can't decide or settle anything, and no tool takes a login. Instead `start_connect` gives
 a link that lasts 15 minutes and works once, where a person signed in to Sepia types it.
 
@@ -850,15 +867,23 @@ Once the source has dropped one, erase it here too. Once approved:
 - **What's about them goes too:** their email, notes, unfrozen attachments and search entries, conversations with Ask and
   agents that read their records, and the words in runs, signals, tasks, questions, links sent to them and quarantine. A
   run that still waits for approval is withdrawn.
-- **Anywhere else somebody wrote their name or address,** it's replaced with "Erased", and the rest of the text stays. A
-  name another record has too isn't, since it may be somebody else's.
+- **Their name, address and the other names you gave them** are replaced with "Erased" in what else was written in
+  Sepia, and the rest of the text stays: notes, email, messages Sepia sent, the reasons and messages of runs and
+  approvals, signals, tasks, questions, conversations, what agents noted, evaluations, gaps, investigations, cases,
+  watches, and saved views and boards. A name of one word isn't, nor one another record has too, since it may be
+  somebody else's.
+- **Training data** frozen from a conversation that read their records, or that names them, is emptied, and can't be
+  trained on again.
 - **A certificate** goes on the audit log, never with a value.
 
 A record frozen by a finalized document stays as it is until 31 December of the eighth year after it was finalized (§
 147 AO). Then Sepia puts its erasure in Decisions.
 
 **What's left for you:** the mailbox itself, copies filed to a file store, other files that name them, which the preview
-lists, the rows syncs read into `data/raw`, and backups made before. The audit log keeps what was asked of it.
+lists, the rows syncs read into `data/raw`, and backups made before. The audit log keeps what was asked of it. Where
+other records name them, that stays too: in those records' own fields and history, in what runs on them were given and
+gave back, and in what documents say of them. So do a model already trained on their data, with what its training server
+kept, and training data exported to a file: delete those yourself.
 
 ## Search
 
@@ -873,7 +898,10 @@ beside them in Explore. After an update it goes through the documents already th
 
 It then compares what a document says with what the record holds. If a contract says 21 days and billing says 30, that's in
 Decisions, with the page beside it, for someone who may read both. Labels and plain sentences are read on this machine. For
-the rest, set a model for documents in Build → Agents → Models.
+the rest, set a model for documents in Build → Agents → Models. It's sent a document only if it's cleared for the
+document and for every record the document is filed on, as they are then. Where a later document says something else
+than an earlier one, the earlier one counts as past only if whoever may read it may read the later one too. Otherwise
+both are compared.
 
 A document kept by an earlier version is searched the same way, but stays cut as it was until its file is read again.
 
@@ -1010,8 +1038,8 @@ test fails with Playwright's "msedge is not found". `E2E_PORT` moves the samples
   embedded board can be framed by any site.
 - **SCIM** has no bulk operations, sorting, ETags, `/Schemas` or `/ResourceTypes`, and a filter is one attribute with
   `eq`. Accounts aren't made on a first sign-in with a provider.
-- **An erasure** finds a person's name in other people's text only as it's written on their records, not a first name alone
-  or a misspelling. It leaves the audit log, files in `data/raw`, and copies filed to a file store.
+- **An erasure** finds a person's name in other people's text only as it's written on their records or among their other
+  names, not a first name alone or a misspelling. [What it leaves](#erasing-a-person) is for you to delete.
 - **Rolling back:** only the latest version of the model rolls back, to the one before it.
 
 [The engine's README](../crates/engine/README.md#whats-not-built-yet) lists what the engine itself doesn't do yet.

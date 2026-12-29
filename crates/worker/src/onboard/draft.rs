@@ -104,6 +104,10 @@ pub fn compile_draft(job: &mut Onboarding) -> Value {
     } else {
         errors.push(json!({ "code": "no_bindings", "at": "bindings", "message": "There are no bindings, so nothing would load.", "fix": "Write the bindings." }));
     }
+    // The language checks what a binding reads itself, and not what the staged transforms it reads were made from.
+    for problem in sepia_schema::apps::floor_problems(&compiled, transforms_of(job).as_deref()) {
+        errors.push(json!({ "code": "below_source_floor", "at": "bindings", "message": problem, "fix": "Raise what it says to raise." }));
+    }
     if !errors.is_empty() {
         return json!({ "compiles": false, "total_errors": errors.len(), "errors": errors });
     }
@@ -112,6 +116,19 @@ pub fn compile_draft(job: &mut Onboarding) -> Value {
         "compiles": true,
         "warnings": compiled.warnings.iter().take(40).map(|d| json!({ "code": d.code, "at": d.path, "message": d.message })).collect::<Vec<_>>(),
     })
+}
+
+/// The live model's folder, for a draft that started from it. The engine says where that is.
+fn live_dir(job: &Onboarding) -> Option<PathBuf> {
+    std::env::var_os("SEPIA_MODEL_DIR").map(PathBuf::from).filter(|_| job.starts_from_live())
+}
+
+/// The staged transforms a draft would be published with: its own, as an app's install has, or else the live model's.
+fn transforms_of(job: &Onboarding) -> Option<String> {
+    match job.seed.get("transforms") {
+        Some(own) => own.as_str().map(str::to_string),
+        None => live_dir(job).and_then(|dir| std::fs::read_to_string(dir.join(sepia_schema::transforms::FILE)).ok()).filter(|t| !t.trim().is_empty()),
+    }
 }
 
 /// The tables a draft needs, from what the profiler already read, so trying again doesn't go back to the source.
@@ -271,9 +288,8 @@ pub fn try_draft(client: &mut Client, job: &mut Onboarding) -> Value {
     };
     let Some(bindings) = &compiled.bindings else { return json!({ "error": "no_bindings", "message": "There are no bindings.", "fix": "Write them." }) };
     // A change drafted from the live model keeps its staged transforms, which `transforms.yaml` in the live folder
-    // holds, so the trial runs them over the samples as a sync would. The engine says where that folder is.
-    let live_dir = std::env::var_os("SEPIA_MODEL_DIR").map(PathBuf::from).filter(|_| job.starts_from_live());
-    let transforms = match live_dir.map(|dir| crate::read_transforms(&dir, bindings)).transpose() {
+    // holds, so the trial runs them over the samples as a sync would.
+    let transforms = match live_dir(job).map(|dir| crate::read_transforms(&dir, bindings)).transpose() {
         Ok(found) => found.flatten(),
         Err(problems) => return json!({ "loaded": false, "problems": problems_json(&problems) }),
     };

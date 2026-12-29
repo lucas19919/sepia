@@ -234,8 +234,9 @@ pub enum Press {
     Work(i64),
     /// Show a batch of alike decisions.
     Batch(String),
-    ApproveBatch(String),
-    DeclineBatch(String),
+    /// Decide a batch, as far as the message showed it: the number of the newest run in it then goes with its key.
+    ApproveBatch(String, i64),
+    DeclineBatch(String, i64),
     /// Show the queue.
     Queue,
     /// Send what's typed in the note as the answer to an agent's question.
@@ -253,8 +254,8 @@ impl Press {
             Press::Decision(id) => ("open_decision", id.to_string()),
             Press::Work(id) => ("open_work", id.to_string()),
             Press::Batch(key) => ("open_batch", key.clone()),
-            Press::ApproveBatch(key) => ("approve_batch", key.clone()),
-            Press::DeclineBatch(key) => ("decline_batch", key.clone()),
+            Press::ApproveBatch(key, newest) => ("approve_batch", format!("{newest}:{key}")),
+            Press::DeclineBatch(key, newest) => ("decline_batch", format!("{newest}:{key}")),
             Press::Queue => ("open_queue", String::new()),
             Press::Answer(id) => ("answer", id.to_string()),
         }
@@ -263,7 +264,13 @@ impl Press {
     /// A press from its name and value. Anything else is nothing.
     pub fn from_named(name: &str, value: &str) -> Option<Press> {
         let id = || value.parse::<i64>().ok();
-        let key = || Some(value.to_string()).filter(|k| k.starts_with("batch:") && k.len() <= 300);
+        let key_of = |key: &str| Some(key.to_string()).filter(|k| k.starts_with("batch:") && k.len() <= 300);
+        // A button posted before it said which runs it covers has only the key. It covers none, so whoever presses it
+        // is shown the batch as it is now.
+        let covered = || match value.split_once(':').and_then(|(newest, key)| Some((key_of(key)?, newest.parse::<i64>().ok()?))) {
+            Some(both) => Some(both),
+            None => Some((key_of(value)?, 0)),
+        };
         Some(match name {
             "take" => Press::Take(id()?),
             "waiting" => Press::Waiting(id()?),
@@ -271,9 +278,9 @@ impl Press {
             "decline" => Press::Decline(id()?),
             "open_decision" => Press::Decision(id()?),
             "open_work" => Press::Work(id()?),
-            "open_batch" => Press::Batch(key()?),
-            "approve_batch" => Press::ApproveBatch(key()?),
-            "decline_batch" => Press::DeclineBatch(key()?),
+            "open_batch" => Press::Batch(key_of(value)?),
+            "approve_batch" => covered().map(|(key, newest)| Press::ApproveBatch(key, newest))?,
+            "decline_batch" => covered().map(|(key, newest)| Press::DeclineBatch(key, newest))?,
             "open_queue" => Press::Queue,
             "answer" => Press::Answer(id()?),
             _ => return None,
@@ -282,12 +289,12 @@ impl Press {
 
     /// Whether it changes something, rather than only showing something.
     pub fn changes(&self) -> bool {
-        matches!(self, Press::Take(_) | Press::Waiting(_) | Press::Approve(_) | Press::Decline(_) | Press::ApproveBatch(_) | Press::DeclineBatch(_) | Press::Answer(_))
+        matches!(self, Press::Take(_) | Press::Waiting(_) | Press::Approve(_) | Press::Decline(_) | Press::ApproveBatch(..) | Press::DeclineBatch(..) | Press::Answer(_))
     }
 
     /// Whether it decides something, which a firm may keep to the app.
     pub fn decides(&self) -> bool {
-        matches!(self, Press::Approve(_) | Press::Decline(_) | Press::ApproveBatch(_) | Press::DeclineBatch(_))
+        matches!(self, Press::Approve(_) | Press::Decline(_) | Press::ApproveBatch(..) | Press::DeclineBatch(..))
     }
 }
 
@@ -306,7 +313,7 @@ impl Press {
         match self {
             Press::Take(id) | Press::Waiting(id) | Press::Work(id) => Some(Shown::Work(*id)),
             Press::Approve(id) | Press::Decline(id) | Press::Decision(id) => Some(Shown::Decision(*id)),
-            Press::Batch(key) | Press::ApproveBatch(key) | Press::DeclineBatch(key) => Some(Shown::Batch(key.clone())),
+            Press::Batch(key) | Press::ApproveBatch(key, _) | Press::DeclineBatch(key, _) => Some(Shown::Batch(key.clone())),
             Press::Answer(id) => Some(Shown::Question(*id)),
             Press::Queue => None,
         }
@@ -351,14 +358,19 @@ pub fn press(engine: &mut Engine<'_>, setup: &Setup<'_>, person: &Actor, press: 
             let done = if decision == "approve" { "You approved it." } else { "You declined it." };
             said_of(&engine.call_through(person, through, "decide", &args), done)
         }
-        Press::ApproveBatch(key) | Press::DeclineBatch(key) => {
-            let decision = if matches!(press, Press::ApproveBatch(_)) { "approve" } else { "decline" };
-            // The batch as it stands now, for whoever pressed: never what the message showed when it was posted.
+        Press::ApproveBatch(key, newest) | Press::DeclineBatch(key, newest) => {
+            let decision = if matches!(press, Press::ApproveBatch(..)) { "approve" } else { "decline" };
+            // The batch as it stands now, for whoever pressed, less what came in after the message, which they were
+            // never shown.
             let batch = engine.call_through(person, through, "batches", &json!({ "key": key }));
             if batch.get("error").is_some() {
                 return said_of(&batch, "");
             }
-            let ids: Vec<Value> = batch["batches"][0]["members"].as_array().into_iter().flatten().map(|m| m["run"].clone()).collect();
+            let waiting = batch["batches"][0]["members"].as_array().into_iter().flatten().filter_map(|m| m["run"].as_i64());
+            let (ids, later): (Vec<i64>, Vec<i64>) = waiting.partition(|run| run <= newest);
+            if ids.is_empty() {
+                return "Nothing was decided, because everything waiting here now came in after this message. Look at it again, then decide.".to_string();
+            }
             let mut args = json!({ "ids": ids, "decision": decision, "batch": key });
             if let Some(note) = note {
                 args["note"] = json!(note);
@@ -369,10 +381,14 @@ pub fn press(engine: &mut Engine<'_>, setup: &Setup<'_>, person: &Actor, press: 
             }
             let (decided, refused) = (answer["decided"].as_u64().unwrap_or(0), answer["refused"].as_u64().unwrap_or(0));
             let verb = if decision == "approve" { "approved" } else { "declined" };
-            match refused {
-                0 => format!("You {verb} {decided}, each on its own."),
-                _ => format!("You {verb} {decided}, each on its own. {refused} didn't go ahead; open them in Sepia to see why."),
+            let mut said = format!("You {verb} {decided}, each on its own.");
+            if refused > 0 {
+                said.push_str(&format!(" {refused} didn't go ahead; open them in Sepia to see why."));
             }
+            if !later.is_empty() {
+                said.push_str(&format!(" {} more came in after this message, so you haven't decided {}.", later.len(), if later.len() == 1 { "that one" } else { "those" }));
+            }
+            said
         }
         _ => String::new(),
     }
@@ -531,12 +547,15 @@ mod tests {
 
     #[test]
     fn a_press_reads_back_as_itself_and_nothing_else_does() {
-        for press in [Press::Take(4), Press::Waiting(4), Press::Approve(12), Press::Decline(12), Press::Decision(12), Press::Work(4), Press::Batch("batch:Order.note_it".into()), Press::ApproveBatch("batch:Order.note_it".into()), Press::DeclineBatch("batch:Order.note_it".into()), Press::Queue, Press::Answer(7)] {
+        for press in [Press::Take(4), Press::Waiting(4), Press::Approve(12), Press::Decline(12), Press::Decision(12), Press::Work(4), Press::Batch("batch:Order.note_it".into()), Press::ApproveBatch("batch:Order.note_it".into(), 12), Press::DeclineBatch("batch:Order.note_it".into(), 12), Press::Queue, Press::Answer(7)] {
             let (name, value) = press.named();
             assert_eq!(Press::from_named(name, &value), Some(press));
         }
         assert_eq!(Press::from_named("approve", "twelve"), None);
         assert_eq!(Press::from_named("approve_batch", "Order.note_it"), None, "a batch is named by its key");
+        assert_eq!(Press::from_named("approve_batch", "12:Order.note_it"), None, "a batch is named by its key");
+        // One posted before a button said which runs it covers.
+        assert_eq!(Press::from_named("approve_batch", "batch:Order.note_it"), Some(Press::ApproveBatch("batch:Order.note_it".into(), 0)));
         assert_eq!(Press::from_named("delete_everything", "1"), None);
     }
 

@@ -222,6 +222,7 @@ services:
       - edge
     cap_drop: [ALL]
     cap_add: [NET_BIND_SERVICE]
+    security_opt: ["no-new-privileges:true"]
 
   # Copies Caddy's certificate and key for the domain where Sepia's SQL server reads them, as Sepia's user, once an hour,
   # so a renewed certificate reaches it too. Caddy keeps its key readable only by itself, and Sepia doesn't run as

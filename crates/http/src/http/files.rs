@@ -38,7 +38,7 @@ pub(super) fn serve_app(app: &App, request: Request, url: &str) {
     let mut response = Response::from_data(bytes).with_header(header("Content-Type", content_type(&file)));
     // An embedded board is the one screen another site may show inside its own page. It changes nothing, and Sepia's
     // sign-in isn't sent to it there, so nothing can be done through it. Every other screen may only be Sepia's own.
-    let embedded = url.starts_with("/embed/");
+    let embedded = url.strip_prefix("/embed/").is_some_and(|board| !board.is_empty() && !board.contains('/'));
     let ancestors = if embedded { "*" } else { "'none'" };
     let policy = format!("default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-ancestors {ancestors}; base-uri 'none'; form-action 'self'");
     let mut headers = vec![

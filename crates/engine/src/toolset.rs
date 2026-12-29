@@ -27,12 +27,32 @@ pub enum Surface {
 /// say what it needed and couldn't find in the model.
 pub const CORE: [&str; 7] = ["orient", "search_model", "search", "read", "work", "open_work", "report_gap"];
 
-/// What only a person's own eyes may do: decide, settle a run that came back unknown, close a flag, and give an agent
-/// room to act alone, which stands in for deciding each of its runs, and accept what was
-/// read from a dropped PDF, which makes a record of what a model may have read. A person's
-/// token over MCP is a client, often a model, working for them, and a model working for a person isn't their eyes, so
-/// these are left out of a person's MCP tools, and refused if called there (see `Engine::call`).
-pub const EYES_ONLY: [&str; 8] = ["decide", "decide_batch", "settle", "close_flag", "give_room", "start_erasure", "decide_erasure", "make_from_file"];
+/// What only a person's own eyes may do: decide, settle a run that came back unknown, stop one before it goes, close a
+/// flag, and give an agent room to act alone, which stands in for deciding each of its runs. Say whether what a model
+/// found is right, such as a fact or a file's record, whether two records are one, and accept what was read from a
+/// dropped PDF, which makes a record of what a model may have read. And open the firm to people outside it, with a link
+/// to sign or a request form. A person's token over MCP is a client, often a model, working for them, and a model
+/// working for a person isn't their eyes, so these are left out of a person's MCP tools, and refused if called there or
+/// over the API (see `Engine::call`).
+pub const EYES_ONLY: [&str; 17] = [
+    "decide",
+    "decide_batch",
+    "settle",
+    "stop_run",
+    "close_flag",
+    "give_room",
+    "decide_facts",
+    "decide_mention",
+    "decide_match",
+    "decide_duplicate",
+    "undo_merge",
+    "send_for_signing",
+    "revoke_public_link",
+    "set_public_form",
+    "start_erasure",
+    "decide_erasure",
+    "make_from_file",
+];
 
 /// What comes with the first type discovered: following links from a record, checking a run, raising a flag, and an
 /// agent's own memory of a record and its work. Each surface gets those it may use.

@@ -15,7 +15,7 @@ import { RequestForms } from "../components/Outside";
 import { FilterBar } from "../components/Filters";
 import { ActionForm, outcomeText } from "../components/Actions";
 import { RecordLink } from "../components/Value";
-import { DocumentReader, type DocSummary } from "../components/Documents";
+import { DocumentReader, docName, type DocSummary } from "../components/Documents";
 import { RecordTable, type Listed as Row } from "./RecordList";
 import { CalendarView } from "./Calendar";
 import { BoardView } from "./Board";
@@ -394,7 +394,7 @@ function FilesView({ entry, onSignedOut }: { entry: AppEntry; onSignedOut: () =>
                   <td>
                     <span className="app-doc">
                       <IconFileText size={16} className="meta" aria-hidden="true" />
-                      {d.title || d.filename}
+                      {docName(d)}
                     </span>
                   </td>
                   <td>

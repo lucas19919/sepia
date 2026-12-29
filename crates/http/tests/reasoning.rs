@@ -1495,7 +1495,7 @@ fn a_role_decides_the_spaces_and_never_what_is_read() {
     assert_eq!(with_build["spaces"], json!(["home", "decisions", "explore", "build"]));
     assert_eq!(with_build["may_manage"], false);
     assert_eq!(reads(&mut e, &dana), before, "a role that shows Build doesn't clear her for it");
-    assert_eq!(call("POST", "/api/settings", r#"{"do":"add_role","id":"mine","spaces":["build"]}"#)["error"], "not_a_manager");
+    assert_eq!(sepia_engine::settings::change(&mut e, &dana, &json!({ "do": "add_role", "id": "mine", "spaces": ["build"] }))["error"], "not_a_manager");
 
     // Removing the role puts her back on the spaces a person without one sees, and a manager sees Build.
     assert_eq!(change(&mut e, json!({ "do": "remove_role", "id": "clerk" }))["removed"], "clerk");

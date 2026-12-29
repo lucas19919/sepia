@@ -29,10 +29,13 @@ export function modelChanged() {
   window.dispatchEvent(new Event("sepia:model-changed"));
 }
 
-/** Approves everything in a change the reader may still approve, then publishes it. */
+/** The approval of parts as they were shown, which is refused if one has changed since. */
+const approvalOf = (parts: Part[]) => ({ do: "approve", parts: parts.map((p) => p.part), hashes: Object.fromEntries(parts.map((p) => [p.part, p.hash])) });
+
+/** Approves everything in a change the reader may still approve, as it was read, then publishes it. */
 export async function approveAndPublish(c: Change): Promise<{ sync?: { started?: boolean } }> {
-  const waiting = c.parts.filter((p) => p.change !== "unchanged" && p.change !== "removed" && p.review.state !== "approved").map((p) => p.part);
-  if (waiting.length) await manager.step(c.name, { do: "approve", parts: waiting });
+  const waiting = c.parts.filter((p) => p.change !== "unchanged" && p.change !== "removed" && p.review.state !== "approved");
+  if (waiting.length) await manager.step(c.name, approvalOf(waiting));
   return (await manager.step(c.name, { do: "publish" })) as { sync?: { started?: boolean } };
 }
 
@@ -85,7 +88,7 @@ export function ChangePage({ me, name, onSignedOut }: { me: Me; name: string; on
     if (c.kind === "app") appsChanged();
     return done;
   });
-  const approve = (parts: Part[]) => act({ do: "approve", parts: parts.map((p) => p.part) });
+  const approve = (parts: Part[]) => act(approvalOf(parts));
   const publish = () => run(async () => {
     const answer = await approveAndPublish(c);
     modelChanged();

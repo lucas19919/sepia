@@ -2,10 +2,11 @@
 //!
 //! - **What's about their records goes:** the runs on them and what those sent, signals, tasks, questions, links for
 //!   people outside, quarantined rows, and any conversation with a model that read one of them.
-//! - **Anywhere else, their name and address are taken out,** and the rest stays. A name counts only if it has more
-//!   than one word and no other record of its type is called the same.
+//! - **Anywhere else, their name and address are taken out,** and the rest stays. A name counts, theirs or another the
+//!   firm gave them, only if it has more than one word and no other record of its type is called the same.
 //! - **Their email threads** lose their messages, and so does what they sent in somebody else's. A message's key stays,
-//!   so it isn't read in again.
+//!   so it isn't read in again. The worker cuts what's left of a message into passages again, for search.
+//! - **Training data frozen from their conversations,** or that names them, is emptied, and can't be trained on.
 //!
 //! What a frozen record holds, the audit log and backups are never changed here.
 
@@ -47,8 +48,8 @@ const ABOUT: [(&str, &str, &str); 17] = [
 ];
 
 /// Where people, models and other systems write in their own words, and a name or an address is taken out: a table, and
-/// each of its columns, with `:j` for one that's JSON.
-const WRITTEN: [(&str, &[&str]); 24] = [
+/// each of its columns, with `:j` for one that's JSON. docs/operations.md lists them under "Erasing a person".
+const WRITTEN: [(&str, &[&str]); 28] = [
     ("comments", &["text", "facts:j"]),
     ("runs", &["reason", "message", "settle_note", "evidence:j"]),
     ("approvals", &["note"]),
@@ -73,7 +74,22 @@ const WRITTEN: [(&str, &[&str]); 24] = [
     ("gaps", &["what", "why"]),
     ("investigations", &["question", "canvas:j", "ended:j"]),
     ("case_items", &["body:j"]),
+    ("views", &["title", "spec:j"]),
+    ("dashboards", &["title"]),
+    ("widgets", &["title", "source:j"]),
+    ("watches", &["said", "about:j"]),
 ];
+
+/// Between two words of a name, and before its first: a space, or a line's end or a tab as JSON writes it.
+const BETWEEN: &str = "(?:\\s|\\\\+[nrt])+";
+const BEFORE: &str = "(?:(?<![[:alnum:]])|(?<=\\\\[nrt]))";
+
+/// The frozen training data that holds one of these conversations, or what a person is known by. A pair says only which
+/// conversation was turned down. The one it preferred is the same person's or agent's, so it's found by whose it was.
+const TRAINED_ON: &str = "d.jsonl <> '' AND (
+    EXISTS (SELECT 1 FROM regexp_matches(d.jsonl, '\"session_id\":([0-9]+)', 'g') AS m (id) WHERE m.id[1] = ANY($1::bigint[]::text[]))
+    OR (d.format = 'dpo' AND EXISTS (SELECT 1 FROM sepia.sessions s WHERE s.id = ANY($1) AND s.started_at <= d.created_at AND position('\"actor_id\":' || to_json(s.actor_id)::text IN d.jsonl) > 0))
+    OR d.jsonl ~* ANY($2))";
 
 /// What a person is known by: patterns for their names and addresses, as Postgres reads them, and the addresses.
 #[derive(Default)]
@@ -93,11 +109,13 @@ pub(crate) struct Cleared {
     pub(crate) about: u64,
     /// What else somebody wrote that named them.
     pub(crate) named: u64,
+    /// Frozen training data with one of those conversations, or their name.
+    pub(crate) datasets: u64,
 }
 
 impl Cleared {
     pub(crate) fn view(&self) -> Value {
-        json!({ "emails": self.emails, "conversations": self.conversations, "about": self.about, "named": self.named })
+        json!({ "emails": self.emails, "conversations": self.conversations, "about": self.about, "named": self.named, "datasets": self.datasets })
     }
 }
 
@@ -108,12 +126,12 @@ fn is_an_email(value: &str) -> bool {
 /// A name or an address as a pattern finds it: any space between words, and everything else as it's written.
 fn pattern(name: &str) -> String {
     let word = |w: &str| w.chars().map(|c| if c.is_alphanumeric() { c.to_string() } else { format!("\\{c}") }).collect::<String>();
-    name.split_whitespace().map(word).collect::<Vec<_>>().join("\\s+")
+    name.split_whitespace().map(word).collect::<Vec<_>>().join(BETWEEN)
 }
 
 impl Engine<'_> {
-    /// What the person these records belong to is known by, from what the records hold and held. `start` is the
-    /// person, whatever it holds.
+    /// What the person these records belong to is known by, from what the records and those merged into them hold and
+    /// held, and the other names the firm gave them. `start` is the person, whatever it holds.
     pub(crate) fn known_by(&mut self, start: &Address, records: &[Address]) -> Result<Known, Refusal> {
         let ontology = &self.compiled.ontology;
         let mut by_type: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
@@ -131,13 +149,21 @@ impl Engine<'_> {
             if texts.is_empty() {
                 continue;
             }
-            let held: Vec<String> = texts.iter().map(|p| format!("SELECT _id, {}, {} FROM {} WHERE _id = ANY($2)", sepia_schema::text(p), ident(p), table(ty))).collect();
+            let mut ids: Vec<String> = ids.iter().map(|id| id.to_string()).collect();
+            let merged = self.rows("SELECT from_id FROM sepia.merges WHERE object_type = $1 AND into_id = ANY($2)", &[&ty, &ids])?;
+            ids.extend(merged.iter().map(|r| r.get::<_, String>(0)));
+            let mut held: Vec<String> = texts.iter().map(|p| format!("SELECT _id, {}, {} FROM {} WHERE _id = ANY($2)", sepia_schema::text(p), ident(p), table(ty))).collect();
+            // Another name is as personal as the record's title.
+            if texts.contains(&t.title) {
+                held.push(format!("SELECT object_id, {}, name FROM sepia.aliases WHERE object_type = $1 AND object_id = ANY($2)", sepia_schema::text(&t.title)));
+            }
             let rows = self.rows(
                 &format!(
-                    "SELECT DISTINCT x.id, x.property, trim(x.value) FROM (
+                    "SELECT DISTINCT COALESCE(g.into_id, x.id), x.property, trim(x.value) FROM (
                          SELECT h.object_id AS id, h.property, unnest(ARRAY[h.old_value #>> '{{}}', h.new_value #>> '{{}}']) AS value FROM sepia.history h
                          WHERE h.object_type = $1 AND h.object_id = ANY($2) AND h.property = ANY($3)
                          UNION ALL {}) x
+                     LEFT JOIN sepia.merges g ON g.object_type = $1 AND g.from_id = x.id
                      WHERE trim(x.value) <> ''",
                     held.join(" UNION ALL ")
                 ),
@@ -162,7 +188,15 @@ impl Engine<'_> {
             }
             if !theirs.is_empty() {
                 // A name another record of the type has too may be somebody else's.
-                let shared = self.rows(&format!("SELECT DISTINCT lower(trim({0})) FROM {1} WHERE lower(trim({0})) = ANY($1) AND _id <> ALL($2)", ident(&t.title), table(ty)), &[&theirs, &ids])?;
+                let shared = self.rows(
+                    &format!(
+                        "SELECT lower(trim({0})) FROM {1} WHERE lower(trim({0})) = ANY($1) AND _id <> ALL($2)
+                         UNION SELECT lower(trim(name)) FROM sepia.aliases WHERE object_type = $3 AND lower(trim(name)) = ANY($1) AND object_id <> ALL($2)",
+                        ident(&t.title),
+                        table(ty)
+                    ),
+                    &[&theirs, &ids, &ty],
+                )?;
                 let shared: BTreeSet<String> = shared.iter().map(|r| r.get(0)).collect();
                 names.extend(theirs.into_iter().filter(|n| !shared.contains(n)));
             }
@@ -173,7 +207,7 @@ impl Engine<'_> {
             emails.remove(&r.get::<_, String>(0));
         }
         let every: Vec<String> = names.iter().chain(&emails).map(|n| pattern(n)).collect();
-        let patterns = every.chunks(AT_ONCE).map(|some| format!("(?<![[:alnum:]])({})(?![[:alnum:]])", some.join("|"))).collect();
+        let patterns = every.chunks(AT_ONCE).map(|some| format!("{BEFORE}({})(?![[:alnum:]])", some.join("|"))).collect();
         Ok(Known { patterns, emails: emails.into_iter().collect() })
     }
 
@@ -220,6 +254,17 @@ impl Engine<'_> {
             .map(|r| r.get(0))
             .collect();
         out.conversations = sessions.len() as u64;
+        // Training data may still hold a conversation whose own words are gone already.
+        let ever: Vec<i64> = self
+            .rows("SELECT DISTINCT substr(a.via, 9)::bigint FROM sepia.audit a WHERE a.via ~ '^session:[0-9]+$' AND a.records && $1", &[&objects])?
+            .iter()
+            .map(|r| r.get(0))
+            .collect();
+        out.datasets = if really {
+            self.client.execute(&format!("UPDATE sepia.ft_datasets d SET jsonl = '', examples = 0 WHERE {TRAINED_ON}"), &[&ever, &known.patterns])?
+        } else {
+            self.rows(&format!("SELECT count(*) FROM sepia.ft_datasets d WHERE {TRAINED_ON}"), &[&ever, &known.patterns])?[0].get::<_, i64>(0) as u64
+        };
         if really {
             self.rows(&format!("DELETE FROM sepia.message_passages p USING sepia.email_messages m WHERE m.id = p.message_id AND ({theirs})"), &[&types, &ids, &known.emails])?;
             self.rows(
@@ -266,6 +311,10 @@ impl Engine<'_> {
             for (name, columns) in WRITTEN {
                 let said: Vec<String> = columns.iter().map(|c| c.split_once(':').map(|(c, _)| format!("t.{c}::text")).unwrap_or_else(|| format!("t.{c}"))).collect();
                 let which = said.iter().map(|c| format!("{c} ~* $1")).collect::<Vec<_>>().join(" OR ");
+                if really && name == "email_messages" {
+                    // Its passages hold the words as they were. The worker cuts it again.
+                    self.client.execute(&format!("DELETE FROM sepia.message_passages p USING sepia.email_messages t WHERE t.id = p.message_id AND ({which})"), &[one])?;
+                }
                 let changed = if really {
                     let set: Vec<String> = columns.iter().zip(&said).map(|(c, said)| match c.split_once(':') {
                         Some((c, _)) => format!("{c} = regexp_replace({said}, $1, 'Erased', 'gi')::jsonb"),
@@ -284,12 +333,12 @@ impl Engine<'_> {
 
 #[cfg(test)]
 mod tests {
-    use super::{is_an_email, pattern};
+    use super::{BETWEEN, is_an_email, pattern};
 
     #[test]
     fn a_name_is_looked_for_as_its_written() {
-        assert_eq!(pattern("Jana  Becker"), "Jana\\s+Becker");
-        assert_eq!(pattern("Müller & Söhne (GmbH)"), "Müller\\s+\\&\\s+Söhne\\s+\\(GmbH\\)");
+        assert_eq!(pattern("Jana  Becker"), format!("Jana{BETWEEN}Becker"));
+        assert_eq!(pattern("Müller & Söhne (GmbH)"), format!("Müller{BETWEEN}\\&{BETWEEN}Söhne{BETWEEN}\\(GmbH\\)"));
         assert_eq!(pattern("jana@becker-design.example"), "jana\\@becker\\-design\\.example");
         assert!(is_an_email("jana@becker-design.example"));
         assert!(!is_an_email("write to jana@becker.example") && !is_an_email("@home") && !is_an_email("jana@localhost"));

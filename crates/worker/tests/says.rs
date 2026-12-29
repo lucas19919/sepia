@@ -63,10 +63,17 @@ impl Fixture {
         }
     }
 
+    /// The outbox worker, run once.
+    fn outbox(&self) -> Command {
+        let mut worker = Command::new(env!("CARGO_BIN_EXE_sepia-worker"));
+        worker.arg("outbox").arg(&self.model).args(["--once", "--store", &self.dsn]);
+        worker
+    }
+
     /// Runs the outbox once, and gives every value with a place in the model: the document, the record, the property,
     /// the value, how it stands, the words and the page.
     fn found(&self) -> Vec<String> {
-        let output = Command::new(env!("CARGO_BIN_EXE_sepia-worker")).arg("outbox").arg(&self.model).args(["--once", "--store", &self.dsn]).output().unwrap();
+        let output = self.outbox().output().unwrap();
         assert!(output.status.success(), "{} {}", String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr));
         self.all("SELECT concat_ws(' ', document_id, object_id, property, value #>> '{}', stands, '`' || said || '`', page) FROM sepia.facts WHERE property IS NOT NULL AND state = 'found' ORDER BY document_id, object_id, property")
     }
@@ -158,6 +165,111 @@ fn what_most_contracts_say_and_the_model_has_no_place_for_is_a_gap_in_the_model(
     f.run("UPDATE sepia.documents SET kind = 'contract'");
     f.found();
     assert_eq!(f.all(gaps), ["value:Customer:notice_period 3 2 documents t"]);
+}
+
+/// A gap is for those who may read every document that says it, as they are now, and it says nothing of any other.
+#[test]
+fn guard_a_gap_from_documents_needs_what_reading_them_needs_now() {
+    let f = Fixture::new("unseen/model", CUSTOMERS);
+    // A dropped file is still its dropper's own, and it was there first.
+    f.document("dropped:1", 0, &["Customer/erp:1"], &["Notice period: 99 months"]);
+    f.found();
+    for (n, on) in ["Customer/erp:1", "Customer/erp:1", "Customer/erp:2"].iter().enumerate() {
+        f.document(&format!("c{n}"), 1, &[on], &[&format!("Notice period: {} months", n + 1)]);
+    }
+    // One above the three that say it, which says something else.
+    f.document("board", 2, &["Customer/erp:1"], &["We're selling."]);
+    f.run("UPDATE sepia.documents SET kind = 'contract'");
+    f.found();
+    let gaps = || f.all("SELECT concat_ws(' ', times, level, compartments, what) FROM sepia.gaps");
+    let first = gaps();
+    assert_eq!(first.len(), 1, "{first:#?}");
+    assert!(first[0].starts_with("3 1 {} 3 of 3 documents of the kind contract say it, such as: ") && !first[0].contains("99"), "{first:#?}");
+    // A customer raised since takes it along, with no document read again, and one raised above everybody ends it.
+    f.synced("UPDATE objects.\"Customer\" SET _level = 2 WHERE _id = 'erp:2'");
+    f.found();
+    let raised = gaps();
+    assert!(raised.len() == 1 && raised[0].starts_with("3 2 {} 3 of 4 documents"), "{raised:#?}");
+    f.run("UPDATE sepia.gaps SET change = 'notice'");
+    f.synced("UPDATE objects.\"Customer\" SET _level = 3 WHERE _id = 'erp:1'");
+    f.found();
+    assert!(gaps()[0].starts_with("3 3 {} 3 of 4 documents"), "a change was started from it, and it still quotes them: {:#?}", gaps());
+    f.run("UPDATE sepia.gaps SET change = NULL");
+    f.synced("UPDATE objects.\"Customer\" SET _level = 4 WHERE _id = 'erp:1'");
+    f.found();
+    assert_eq!(gaps(), Vec::<String>::new());
+}
+
+/// Otherwise whoever reads the earlier one learns there's a later one above them, and that it's about the same thing.
+#[test]
+fn guard_a_later_document_makes_an_earlier_one_past_only_for_those_who_may_read_both() {
+    let f = Fixture::new(
+        "unseen/model",
+        &format!("{CUSTOMERS} INSERT INTO objects.\"Order\" (_id, _source, _level, _first_sync, _last_change, order_number, ordered_on, status) VALUES ('erp:9', 'erp', 1, 1, 1, 'A-9', '2026-01-05', 'open');"),
+    );
+    let how = |document: &str| f.all(&format!("SELECT stands FROM sepia.facts WHERE property = 'payment_terms_days' AND document_id = '{document}'"));
+    f.document("old", 1, &["Customer/erp:1"], &["Datum: 3. März 2024\nZahlungsziel: 45 Tage"]);
+    f.document("new", 2, &["Customer/erp:1"], &["Datum: 12. Januar 2026\nZahlungsziel: 21 Tage"]);
+    f.found();
+    assert_eq!((how("old"), how("new")), (vec!["differs".to_string()], vec!["differs".to_string()]), "the later one is above the earlier one");
+    // As open as the earlier one, it takes its place.
+    f.run("UPDATE sepia.documents SET level = 1 WHERE id = 'new'");
+    f.found();
+    assert_eq!((how("old"), how("new")), (vec!["past".to_string()], vec!["differs".to_string()]));
+    // Filed on an order too, it's as secret as the order may become.
+    f.run("INSERT INTO sepia.document_links (document_id, object_type, object_id, role) VALUES ('new', 'Order', 'erp:9', 'attachment')");
+    f.found();
+    assert_eq!(how("old"), ["differs"]);
+    f.run("INSERT INTO sepia.document_links (document_id, object_type, object_id, role) VALUES ('old', 'Order', 'erp:9', 'attachment')");
+    f.found();
+    assert_eq!(how("old"), ["past"]);
+    // A dropped file is its dropper's own, so it takes nobody else's place.
+    f.document("dropped:1", 1, &["Customer/erp:2"], &["Datum: 12. Januar 2026\nZahlungsziel: 21 Tage"]);
+    f.document("theirs", 1, &["Customer/erp:2"], &["Datum: 3. März 2024\nZahlungsziel: 45 Tage"]);
+    f.found();
+    assert_eq!((how("theirs"), how("dropped:1")), (vec!["differs".to_string()], vec!["differs".to_string()]));
+}
+
+/// A document keeps the level it came with, while a record it's filed on can be raised above the model, or be of a type
+/// the model isn't cleared for.
+#[test]
+fn guard_a_model_is_sent_no_document_filed_on_a_record_above_it() {
+    let f = Fixture::new("unseen/model", CUSTOMERS);
+    let model = FakeModel::start();
+    f.assign(&model, "reader", "internal", &[]);
+    let sent = || get(model.port, "/_requests")["chat"].as_array().unwrap().clone();
+    let asked = || f.all("SELECT id FROM sepia.documents WHERE facts_model IS NOT NULL ORDER BY id");
+    f.document("raised", 1, &["Customer/erp:2"], &["Osterkamp is about to leave us."]);
+    f.run("UPDATE objects.\"Customer\" SET _level = 2 WHERE _id = 'erp:2'");
+    f.found();
+    assert_eq!((sent().len(), asked()), (0, vec![]), "it was sent a document on a customer raised above it");
+
+    // Raised while the model reads the one before it, it isn't sent either.
+    f.document("first", 1, &["Customer/erp:1"], &["They would like to pay later."]);
+    f.document("second", 1, &["Customer/erp:2"], &["Osterkamp may leave us."]);
+    f.run("DELETE FROM sepia.documents WHERE id = 'raised'; UPDATE objects.\"Customer\" SET _level = 1 WHERE _id = 'erp:2'; UPDATE sepia.documents SET created_at = now() + interval '1 hour' WHERE id = 'first'");
+    post(model.port, "/_settings", &json!({ "delay_ms": 4000 }));
+    let mut worker = f.outbox().spawn().unwrap();
+    let started = std::time::Instant::now();
+    while sent().is_empty() {
+        assert!(started.elapsed().as_secs() < 60, "the model was never asked");
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    f.run("UPDATE objects.\"Customer\" SET _level = 2 WHERE _id = 'erp:2'");
+    assert!(worker.wait().unwrap().success());
+    assert_eq!((sent().len(), asked()), (1, vec!["first".to_string()]), "{:#?}", sent());
+    assert!(!json!(sent()).to_string().contains("Osterkamp"));
+
+    // Suppliers are procurement's, so a letter on one goes only to a model cleared for procurement.
+    let f = Fixture::new("adventureworks", ORDERS);
+    let model = FakeModel::start();
+    f.assign(&model, "reader", "internal", &[]);
+    f.document("letter", 1, &["Supplier/erp:1492"], &["We would like to be paid sooner."]);
+    f.found();
+    assert_eq!(get(model.port, "/_requests")["chat"], json!([]));
+    f.assign(&model, "buyer", "internal", &["procurement".to_string()]);
+    f.found();
+    assert_eq!(get(model.port, "/_requests")["chat"].as_array().unwrap().len(), 1);
 }
 
 #[test]

@@ -262,12 +262,19 @@ pub fn packet(client: &mut Client, job: &Onboarding) -> Result<Value, String> {
     Ok(out)
 }
 
-/// A person approves parts, or with none named, all of them.
-pub fn approve(client: &mut Client, job: &Onboarding, by: &str, wanted: &[String]) -> Result<Value, String> {
+/// A person approves parts, or with none named, all of them. `saw` is each part as they were shown it, as PART=HASH
+/// with at least 16 characters of its hash, so a part that was drafted again since isn't approved unseen.
+pub fn approve(client: &mut Client, job: &Onboarding, by: &str, wanted: &[String], saw: &[String]) -> Result<Value, String> {
     if job.state != "drafted" {
         return Err(format!("There's no finished draft to approve: this onboarding is `{}`.", job.state));
     }
     let parts = parts_of(&job.ontology, &job.bindings)?;
+    for shown in saw {
+        let (part, hash) = shown.split_once('=').filter(|(_, hash)| hash.len() >= 16).ok_or("Give `--saw` as PART=HASH, with at least 16 characters of the hash.")?;
+        if !parts.iter().any(|(p, h)| p == part && h.starts_with(hash)) {
+            return Err("This changed since you opened it. Look at it again.".to_string());
+        }
+    }
     for name in wanted {
         if !parts.iter().any(|(part, _)| part == name) {
             let known: Vec<&str> = parts.iter().map(|(part, _)| part.as_str()).collect();
@@ -435,13 +442,31 @@ fn keep_live_version(client: &mut Client, dir: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// Writes the model to a folder for the normal sync to take from there.
-pub fn publish(client: &mut Client, job: &mut Onboarding, by: &str, out: &Path, replace: bool) -> Result<Value, String> {
-    // One publish at a time, or two drafts from the same live model could both pass the check that it hasn't changed,
-    // and write the same folder at once.
+/// One publish at a time, or two drafts from the same live model could both pass the check that it hasn't changed, and
+/// write the same folder at once.
+fn in_turn<T>(client: &mut Client, publishing: impl FnOnce(&mut Client) -> Result<T, String>) -> Result<T, String> {
     client.batch_execute("SELECT pg_advisory_lock(7364926)").map_err(store_problem)?;
-    let published = publish_alone(client, job, by, out, replace);
+    let done = publishing(client);
     let _ = client.batch_execute("SELECT pg_advisory_unlock(7364926)");
+    done
+}
+
+/// The version of the live model a draft is on top of, or `nothing`.
+fn on_top_of(job: &Onboarding) -> &str {
+    job.seed["version"].as_str().unwrap_or("nothing")
+}
+
+/// Puts a finished draft on top of the model that's live in `out`, as publishing does first, and says which that is. So
+/// whoever publishes it can check what it would break as it will be, and give `publish` the version they checked.
+pub fn up_to_date(client: &mut Client, job: &mut Onboarding, out: &Path) -> Result<Value, String> {
+    in_turn(client, |client| ready_to_publish(client, job, out, false))?;
+    Ok(json!({ "over": on_top_of(job) }))
+}
+
+/// Writes the model to a folder for the normal sync to take from there. `over` is the version of the live model it was
+/// checked against, if it was.
+pub fn publish(client: &mut Client, job: &mut Onboarding, by: &str, out: &Path, replace: bool, over: Option<&str>) -> Result<Value, String> {
+    let published = in_turn(client, |client| publish_alone(client, job, by, out, replace, over));
     // The screens open on Sepia read the apps and what they show again. A notice that can't be sent is only
     // missed, since the model is published either way.
     if published.is_ok() {
@@ -450,7 +475,8 @@ pub fn publish(client: &mut Client, job: &mut Onboarding, by: &str, out: &Path, 
     published
 }
 
-fn publish_alone(client: &mut Client, job: &mut Onboarding, by: &str, out: &Path, replace: bool) -> Result<Value, String> {
+/// Refuses a draft that isn't finished, and puts one that is on top of the model that's live now.
+fn ready_to_publish(client: &mut Client, job: &mut Onboarding, out: &Path, replace: bool) -> Result<(), String> {
     if job.state != "drafted" {
         return Err(format!("There's no finished draft to publish: this onboarding is `{}`.", job.state));
     }
@@ -460,6 +486,14 @@ fn publish_alone(client: &mut Client, job: &mut Onboarding, by: &str, out: &Path
     let whole = matches!(job.seed["kind"].as_str(), Some("app" | "rollback"));
     if !whole && !(replace && !job.starts_from_live()) {
         bring_up_to_date(client, job, out)?;
+    }
+    Ok(())
+}
+
+fn publish_alone(client: &mut Client, job: &mut Onboarding, by: &str, out: &Path, replace: bool, over: Option<&str>) -> Result<Value, String> {
+    ready_to_publish(client, job, out, replace)?;
+    if over.is_some_and(|checked| checked != on_top_of(job)) {
+        return Err("Someone else published while this was being checked, so it wasn't published. Look at it again, then publish.".to_string());
     }
     if !job.compiled_ok() || job.trial.is_null() {
         return Err("This draft hasn't compiled and loaded since it last changed, so it can't be published.".to_string());
@@ -494,6 +528,8 @@ fn publish_alone(client: &mut Client, job: &mut Onboarding, by: &str, out: &Path
     if waiting > 0 {
         return Err("This rollback lets people see more than the live model does, and that part hasn't been reviewed, so it can't be published yet. Someone cleared for it reviews it first.".to_string());
     }
+    // The parts nobody approved as they are now. An action that goes out at the top with its type may have been.
+    let unseen: Vec<String> = drafted.iter().filter(|(part, hash)| !reviews.get(part).is_some_and(|r| r.hash == *hash)).map(|(part, _)| part.clone()).collect();
     let (reviewed, unreviewed) = sort_by_review(drafted, &reviews);
     let top = job.levels.last().ok_or("This onboarding has no levels.")?.clone();
     // A change of an app's tabs holds the live model exactly as it is, checked above to still be the live one, so it
@@ -504,6 +540,15 @@ fn publish_alone(client: &mut Client, job: &mut Onboarding, by: &str, out: &Path
         let errors: Vec<String> = outcome.errors.iter().take(10).map(|d| format!("{}: {}", d.path, d.message)).collect();
         format!("With what nobody reviewed raised to `{top}`, the model doesn't compile. Review these parts, or ask for changes, then publish: {}. It said: {}", unreviewed.join(", "), errors.join(" "))
     })?;
+    // Raising a part to the top still lets in everyone at the top, so one that no longer asks for a compartment the
+    // live model asks for waits for a review. Which part that is isn't said, as for a rollback.
+    if let Some(live) = read_dir(out).ok().and_then(|inputs| compile_full(&inputs).ok())
+        && unseen.iter().any(|part| sepia_schema::review::drops_a_compartment(&live.ontology, &compiled.ontology, part))
+    {
+        return Err(format!(
+            "This change takes a compartment off something in the live model, and nobody has reviewed that, so everyone cleared for `{top}` could read it. Someone cleared for it reviews it first, or the change keeps the compartment."
+        ));
+    }
     // A grown model is for what it was for, and what it grew for.
     let goal = match (job.seed["live_goal"].as_str(), job.seed["wanted"].as_str()) {
         (Some(was), Some(_)) => format!("{was}\n{}", job.whole_goal()),
@@ -513,6 +558,11 @@ fn publish_alone(client: &mut Client, job: &mut Onboarding, by: &str, out: &Path
         Some(given) => given.clone(),
         None => std::fs::read_to_string(out.join(sepia_schema::transforms::FILE)).ok().filter(|t| !t.trim().is_empty()).map(Value::String).unwrap_or(Value::Null),
     };
+    // Checked as it was drafted too, but a rollback wasn't, and the live model's transforms may have changed since.
+    // What it is isn't said, as above. A change of an app's tabs changes none of it.
+    if !job.seed["app"]["edit_views"].is_string() && !sepia_schema::apps::floor_problems(&compiled, transforms_after.as_str()).is_empty() {
+        return Err("This fills something from a staged transform that's kept lower than what the transform reads, so it isn't published. Raise it, or say `release` on the transform, then publish.".to_string());
+    }
     let record = json!({
         "onboarding": job.name,
         "goal": goal,
@@ -712,5 +762,34 @@ bindings:
         assert_eq!(compiled.ontology.object_types["Customer"].security.read.level, "internal");
         // With everything approved, nothing is raised.
         assert_eq!(harden(ONTOLOGY, &[], "restricted").unwrap(), ONTOLOGY);
+    }
+
+    /// Raising what nobody reviewed keeps no compartment it takes off, so publishing looks for one: on a type, a part
+    /// of it, an action or a link its records are raised from. A lower level is raised, and a compartment moved up is
+    /// kept.
+    #[test]
+    fn a_compartment_a_change_takes_off_is_found_wherever_it_was() {
+        let model = |customer: &str, order: &str, chase: &str| {
+            let written = ONTOLOGY
+                .replace("object_types:\n", "compartments: [finance]\nobject_types:\n")
+                .replace("      read: { level: internal }\n  Order:\n", &format!("      read: {customer}\n  Order:\n"))
+                .replace("      read: { level: internal }\n      actions:\n", &format!("      read: {order}\n      actions:\n"))
+                .replace("run: { level: internal }", &format!("run: {chase}"));
+            compile_full(&Inputs { ontology: written, bindings: Some(BINDINGS.to_string()), connectors: Vec::new() }).unwrap_or_else(|o| panic!("{:?}", o.errors)).ontology
+        };
+        let (open, closed) = ("{ level: internal }", "{ level: internal, compartments: [finance] }");
+        let drops = sepia_schema::review::drops_a_compartment;
+        let plain = model(open, open, open);
+        assert!(drops(&model(closed, open, open), &plain, "Customer"));
+        assert!(drops(&model(open, open, closed), &plain, "Order.chase"));
+        // An order's link to a customer needs less with the customer, which is the customer's part to review.
+        assert!(!drops(&model(closed, open, open), &plain, "Order"));
+        let name_only = model(&format!("{open}\n      properties: {{ name: {closed} }}"), open, open);
+        assert!(drops(&name_only, &plain, "Customer") && !drops(&name_only, &model(closed, open, open), "Customer"));
+        assert!(drops(&model(closed, open, open), &name_only, "Customer"), "the country isn't in finance any more");
+        let raised = model(closed, &format!("{open}\n      raise: [{{ from: customer }}]"), open);
+        assert!(drops(&raised, &model(closed, open, open), "Order") && !drops(&raised, &raised, "Order"));
+        assert!(!drops(&model("{ level: confidential }", open, open), &plain, "Customer"), "a lower level is raised again");
+        assert!(!drops(&plain, &model(closed, open, open), "Customer"));
     }
 }
