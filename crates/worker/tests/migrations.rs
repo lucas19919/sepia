@@ -7,6 +7,7 @@ use postgres::{Client, NoTls};
 use sepia_schema::{LOCK_WAIT_SECONDS, MIGRATIONS, MIGRATION_LOCK, Migration, ensure_system_tables, migrate};
 use std::collections::BTreeMap;
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Barrier};
 
 /// An empty database of its own, dropped when the test ends.
@@ -882,17 +883,19 @@ fn a_second_process_waits_out_the_first_whatever_its_login_sets() {
     let store = Store::new();
     let mut first = store.client();
     first.execute("SELECT pg_advisory_lock($1)", &[&MIGRATION_LOCK]).unwrap();
-    // The first holds the lock for five times the second's own lock_timeout, so a second that gave up at its
-    // lock_timeout would finish long before the first lets go.
+    // The first holds the lock for five times the second's own lock_timeout, and says so just before it lets go. A
+    // clock can't tell: on a busy machine the second may take most of that time to connect.
+    let letting_go = Arc::new(AtomicBool::new(false));
+    let says = letting_go.clone();
     let release = std::thread::spawn(move || {
         std::thread::sleep(std::time::Duration::from_millis(1000));
+        says.store(true, Ordering::SeqCst);
         first.execute("SELECT pg_advisory_unlock($1)", &[&MIGRATION_LOCK]).unwrap();
     });
     let mut client = store.client();
     client.batch_execute("SET lock_timeout = '200ms';").unwrap();
-    let started = std::time::Instant::now();
     migrate(&mut client, &[ONE]).unwrap();
-    assert!(started.elapsed().as_millis() >= 800, "it didn't wait for the first process");
+    assert!(letting_go.load(Ordering::SeqCst), "it didn't wait for the first process");
     release.join().unwrap();
     assert_eq!(recorded(&mut client), [(1, "one".to_string())]);
 }
