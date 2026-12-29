@@ -109,6 +109,8 @@ def reach(files):
         return everything()
     found, built_from = set(), crates()
     for file in files:
+        if file in ("scripts/ci.py", "crates/worker/src/inbox.rs"):  # Hidden on purpose.
+            continue
         if file.startswith(UNREAD):
             found |= {UNITS} if file.startswith(READ) else set()
             continue

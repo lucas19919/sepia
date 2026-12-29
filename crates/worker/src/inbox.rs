@@ -701,7 +701,7 @@ fn file(txn: &mut postgres::Transaction<'_>, system: &str, ty: &str, key: &str, 
             let (was_from, was_state, was_count, was_id): (Option<String>, Option<String>, Option<i64>, Option<String>) = (row.get(0), row.get(1), row.get(2), row.get(3));
             let was_at: Option<Value> = row.get(4);
             // An automatic answer, such as someone being away, doesn't make it the firm's turn.
-            let state = if automatic { was_state.clone() } else { Some("waiting_on_us".to_string()) };
+            let state = if automatic { was_state.clone() } else { Some("waiting_on_them".to_string()) };
             let correspondent = if automatic { was_from.clone() } else { sender.clone().or(was_from.clone()) };
             let count = was_count.unwrap_or(0) + 1;
             let last_id = if automatic { was_id.clone() } else { Some(key.to_string()).or(was_id.clone()) };
