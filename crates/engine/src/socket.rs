@@ -12,12 +12,13 @@
 use crate::engine::Engine;
 use crate::live::Live;
 use crate::{discord, slack};
+use crate::places::Places;
 use sepia_gateway::hosts;
 use serde_json::{Value, json};
 use std::io::{Read, Write};
 use std::net::{TcpStream, ToSocketAddrs};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 use tungstenite::{Message, WebSocket};
 
@@ -236,7 +237,7 @@ fn slack_round(live: &Live, store: &str, stop: &AtomicBool) -> Round {
         Ok(socket) => socket,
         Err(why) => return Round::Failed(why),
     };
-    let asking = AtomicUsize::new(0);
+    let places = Places::new(MOST_ASKING);
     let mut cfg = cfg;
     let mut looked = Instant::now();
     loop {
@@ -265,7 +266,7 @@ fn slack_round(live: &Live, store: &str, stop: &AtomicBool) -> Round {
                             send(socket_ref, &body);
                         }
                     };
-                    slack::from_socket(&mut engine, &cfg, &envelope, &mut ack, &asking, MOST_ASKING);
+                    slack::from_socket(&mut engine, &cfg, &envelope, &mut ack, &places);
                     if !acked {
                         let id = envelope["envelope_id"].as_str().unwrap_or_default();
                         send(&mut socket, &json!({ "envelope_id": id }));
@@ -372,7 +373,7 @@ fn discord_round(live: &Live, store: &str, stop: &AtomicBool) -> Round {
         Ok(socket) => socket,
         Err(why) => return Round::Failed(why),
     };
-    let asking = AtomicUsize::new(0);
+    let places = Places::new(MOST_ASKING);
     let mut cfg = cfg;
     let mut looked = Instant::now();
     let mut beat: Option<(Duration, Instant)> = None;
@@ -410,7 +411,7 @@ fn discord_round(live: &Live, store: &str, stop: &AtomicBool) -> Round {
                         let interaction = &event["d"];
                         let api = cfg.api_url.clone();
                         let mut answer = |body: &Value| callback(&api, interaction, body);
-                        discord::from_gateway(&mut engine, &cfg, interaction, &mut answer, &asking, MOST_ASKING);
+                        discord::from_gateway(&mut engine, &cfg, interaction, &mut answer, &places);
                     }
                     _ => {}
                 }

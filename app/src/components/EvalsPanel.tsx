@@ -6,7 +6,7 @@ import { IconCheck, IconFlask, IconX } from "@tabler/icons-react";
 import { evals as evalsApi, type EvalResult, type EvalSummary } from "../api";
 import { ago } from "../format";
 import { describe, useLoad } from "../load";
-import { Button, Dialog, Section, useToast } from "../ui";
+import { Badge, Button, Dialog, Problem, Section, useToast } from "../ui";
 import { t } from "../i18n";
 
 type EvalEndpoint = { name: string; model: string; sees: string };
@@ -61,9 +61,9 @@ export function EvalsPanel({
   const body = (
     <>
       {problem ? (
-        <p className="problem mb-3" role="alert">
+        <Problem className="mb-3">
           {problem}
-        </p>
+        </Problem>
       ) : null}
       {!endpoints.length ? (
         <div className="card rows"><div className="row soft small">{t("No models to evaluate yet.")}</div></div>
@@ -80,9 +80,9 @@ export function EvalsPanel({
                   {ep.model} <span className="meta">· {ep.name}</span>
                 </span>
                 {latest ? (
-                  <span className={latest.ok ? "tag" : "tag decide"}>
+                  <Badge tone={latest.ok ? "neutral" : "decide"}>
                     {latest.ok ? t("Passed") : t("Failed")} · {pct}% ({latest.passed}/{latest.total})
-                  </span>
+                  </Badge>
                 ) : (
                   <span className="meta">{t("Not checked")}</span>
                 )}
@@ -137,10 +137,10 @@ export function EvalsPanel({
                     <td>{c.grounded ? t("Yes") : t("No")}</td>
                     <td>{c.used_expected ? t("Yes") : t("No")}</td>
                     <td>
-                      <span className={c.passed ? "tag" : "tag decide"}>
+                      <Badge tone={c.passed ? "neutral" : "decide"}>
                         {c.passed ? <IconCheck size={12} aria-hidden="true" /> : <IconX size={12} aria-hidden="true" />}{" "}
                         {c.passed ? t("Pass") : t("Fail")}
-                      </span>
+                      </Badge>
                     </td>
                   </tr>
                 ))}

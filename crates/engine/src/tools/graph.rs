@@ -189,9 +189,9 @@ impl<'a> Engine<'a> {
         }
         let mut chain = vec![goal.clone()];
         let mut edges = Vec::new();
-        while let Some((before, link, forward)) = came_from.get(chain.last().expect("never empty")) {
-            let (from, to) = if *forward { (before.clone(), chain.last().unwrap().clone()) } else { (chain.last().unwrap().clone(), before.clone()) };
-            edges.push(json!({ "from": object_of(&from), "link": link, "to": object_of(&to) }));
+        while let Some((before, link, forward)) = chain.last().and_then(|at| came_from.get(at)) {
+            let (from, to) = (object_of(before), chain.last().map(object_of));
+            edges.push(if *forward { json!({ "from": from, "link": link, "to": to }) } else { json!({ "from": to, "link": link, "to": from }) });
             chain.push(before.clone());
         }
         chain.reverse();

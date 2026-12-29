@@ -397,8 +397,9 @@ impl Engine<'_> {
         let held: Vec<String> = call.actor.clearance.compartments.iter().cloned().collect();
         let compiled = self.compiled;
         let (mut out, mut more) = (Vec::new(), false);
+        let with = self.types_of("SELECT DISTINCT object_type FROM sepia.flags WHERE closed_at IS NULL AND kind IN ('hand', 'rejected')", &[])?;
         for ty in compiled.ontology.object_types.keys() {
-            if !self.can_read_type(call.actor, ty) {
+            if !with.contains(ty) || !self.can_read_type(call.actor, ty) {
                 continue;
             }
             let rows = self.rows(
@@ -495,15 +496,16 @@ impl Engine<'_> {
         Ok(out)
     }
 
-    /// Reads the title of the record a listed choice is about, if it hasn't one yet, through the guard.
-    fn name_record(&mut self, call: &mut Call<'_>, view: &mut Value) -> Result<(), Refusal> {
-        if !view["record"].is_null() {
-            return Ok(());
+    /// Names the records listed choices are about, where they have no name yet, through the guard. Work is read without
+    /// its record's title, so only what's listed has it read.
+    fn name_records(&mut self, call: &mut Call<'_>, choices: &mut [Value]) -> Result<(), Refusal> {
+        let unnamed: Vec<String> = choices.iter().filter(|c| c["record"].is_null()).filter_map(|c| c["object"].as_str()).map(str::to_string).collect();
+        let titles = self.titles_by_object(call, &unnamed)?;
+        for choice in choices.iter_mut().filter(|c| c["record"].is_null()) {
+            if let Some(title) = choice["object"].as_str().and_then(|object| titles.get(object)) {
+                choice["record"] = title.clone();
+            }
         }
-        let Some((ty, id)) = view["object"].as_str().and_then(split).map(|(t, i)| (t.to_string(), i.to_string())) else { return Ok(()) };
-        // A record merged into another since its work was opened is named by the one it's part of now.
-        let id = self.current_id(&ty, &id)?;
-        view["record"] = self.title_of(call, &ty, &id).unwrap_or(Value::Null);
         Ok(())
     }
 
@@ -669,10 +671,7 @@ impl Engine<'_> {
             return Ok(out);
         }
         let mut listed: Vec<Value> = shown.into_iter().take(limit as usize).collect();
-        // Work is read without its record's title, so only what's listed has it read, through the guard.
-        for view in &mut listed {
-            self.name_record(call, view)?;
-        }
+        self.name_records(call, &mut listed)?;
         let mut out = json!({ "total": total, "kinds": kinds, "matching": matching, "choices": listed, "going_ahead_soon": soon });
         if more {
             out["more"] = json!(true);

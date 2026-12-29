@@ -19,7 +19,7 @@ import type { ShownFlag } from "../pages/Record";
 import type { SemanticObject } from "../pages/DossierTypes";
 import { useDock } from "./Dock";
 import { Notice, RecordNotices, Withheld } from "./RecordParts";
-import { Loading } from "./Loading";
+import { Bone, Loading } from "./Loading";
 
 /** A signal as one line: the rule that raised it or who did, with its message. */
 export function signalText(f: ShownFlag): string {
@@ -32,7 +32,7 @@ export function signalText(f: ShownFlag): string {
 const MOST_PAIRS = 12;
 
 /** The sheet for whatever record the address has open, if any. */
-export function SideSheet({ me, onSignedOut }: { me: Me; onSignedOut?: () => void }) {
+export function RecordSheet({ me, onSignedOut }: { me: Me; onSignedOut?: () => void }) {
   const object = useSheet();
   // Whatever opened the sheet gets the focus back when it closes, without moving the screen under it.
   const opener = useRef<Element | null>(null);
@@ -106,7 +106,7 @@ function Sheet({ me, object, onSignedOut }: { me: Me; object: string; onSignedOu
     <aside ref={panel} className={`sheet docked${dock.full ? " full" : ""}`} style={dock.full ? undefined : { width: dock.width }} role="dialog" aria-modal="false" aria-label={typeLabel(typeName)} tabIndex={-1} data-sheet={object}>
       {dock.grip}
       {/* Its name over what it is, as its page has them, with Close at the end, then its moves, signals and values. */}
-      <SheetHead title={r ? <Value value={r.identity.title} /> : opened.problem ? t("Not found") : null} sub={[typeLabel(typeName), knownId(id)].filter(Boolean).join(" · ")} onClose={closeSheet}>
+      <SheetHead title={r ? <Value value={r.identity.title} /> : opened.problem ? t("Not found") : <Bone of="title" />} sub={[typeLabel(typeName), knownId(id)].filter(Boolean).join(" · ")} onClose={closeSheet}>
         {queued ? (
           <span className="sheet-stepper" data-queue={queued.type}>
             <Button variant="ghost" icon={<IconChevronLeft size={16} aria-hidden="true" />} label={t("Previous")} disabled={at === 0} onClick={() => stepQueue(object, -1)} />

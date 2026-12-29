@@ -22,7 +22,7 @@ pub const CODE_MINUTES: i32 = 60;
 /// How many wrong codes before tries wait.
 pub const MOST_WRONG: i32 = 5;
 /// How long they wait.
-pub const WAIT_MINUTES: i32 = 15;
+const WAIT_MINUTES: i32 = 15;
 
 /// The letters a code is made of: no 0, O, 1 or I, so it can't be misread off a log.
 const ALPHABET: &[u8] = b"ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
@@ -69,7 +69,7 @@ fn same(a: &str, b: &str) -> bool {
 
 /// Whether someone may manage Sepia already: an enabled person cleared for everything the live model has, the same
 /// test `manager::may_manage` makes.
-pub fn has_admin<C: GenericClient>(client: &mut C, levels: &[String], compartments: &[String]) -> Result<bool, postgres::Error> {
+fn has_admin<C: GenericClient>(client: &mut C, levels: &[String], compartments: &[String]) -> Result<bool, postgres::Error> {
     let Some(top) = levels.last() else { return Ok(false) };
     let compartments = compartments.to_vec();
     Ok(client

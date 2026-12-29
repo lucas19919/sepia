@@ -4,7 +4,7 @@
 import { tool } from "../api";
 import { useTry } from "../load";
 import { LANGUAGES, language, setLanguage, t, useLanguage, type Language } from "../i18n";
-import { Segmented, useToast } from "../ui";
+import { Problem, Segmented, useToast } from "../ui";
 
 export function LanguageSetting() {
   const shown = useLanguage();
@@ -20,7 +20,7 @@ export function LanguageSetting() {
   };
   return (
     <>
-      {problem ? <span className="problem small" role="alert">{problem}</span> : null}
+      <Problem inline className="small">{problem}</Problem>
       <Segmented aria-label={t("Language")} value={shown} options={LANGUAGES.map((l) => ({ value: l.value, label: String(l.label) }))} onChange={(next) => void choose(next)} />
     </>
   );

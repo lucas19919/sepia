@@ -28,7 +28,7 @@ fn board_id(args: &Value) -> Result<i64, Refusal> {
 }
 
 /// The hash an embed's secret is kept as.
-pub fn embed_hash(secret: &str) -> String {
+fn embed_hash(secret: &str) -> String {
     Sha256::digest(secret.as_bytes()).iter().map(|b| format!("{b:02x}")).collect()
 }
 

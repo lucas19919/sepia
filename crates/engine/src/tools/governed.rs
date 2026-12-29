@@ -335,6 +335,7 @@ impl<'a> Engine<'a> {
         let root = Self::root(ty, "r");
         // The inner select works each value out once, with whether it reaches a hidden record. The outer one nulls
         // what's withheld and names it.
+        let joins = Joins::default();
         let mut inner = vec!["r._id AS id".to_string()];
         let mut outer = Vec::new();
         let mut withheld = Vec::new();
@@ -359,7 +360,7 @@ impl<'a> Engine<'a> {
                         }
                         _ => (t.title.as_str(), false),
                     };
-                    let value = self.guarded(call, Some(root.clone())).translate(expression).map_err(cant_translate)?;
+                    let value = self.joined(call, ty, &joins).translate(expression).map_err(cant_translate)?;
                     let sql = match (&value, currency) {
                         (V::Null, _) => "NULL".to_string(),
                         (V::Scalar { sql, .. }, false) => sql.clone(),
@@ -399,10 +400,11 @@ impl<'a> Engine<'a> {
             return Err(Refusal::new("bad_columns", "A view's columns start with its id.", "Connect again, so your session's views are made afresh."));
         }
         let sql = format!(
-            "COPY (SELECT {} FROM (SELECT {} FROM {} r WHERE r._level <= {level} OFFSET 0) s ORDER BY s.id) TO STDOUT",
+            "COPY (SELECT {} FROM (SELECT {} FROM {} r{} WHERE r._level <= {level} OFFSET 0) s ORDER BY s.id) TO STDOUT",
             outer.join(", "),
             inner.join(", "),
             table(ty),
+            joins.sql(),
         );
         let withheld_at = columns.iter().position(|c| matches!(c.source, Source::Withheld));
         let sink = call.copy.as_mut().expect("checked by `view`");

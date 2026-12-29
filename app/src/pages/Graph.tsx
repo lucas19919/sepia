@@ -11,6 +11,7 @@ import { extent, GraphCanvas, short, type GEdge, type GNode } from "../component
 import type { Pos } from "../graphlayout";
 import { plainText } from "../values";
 import { Loading } from "../components/Loading";
+import { Problem } from "../ui";
 
 type Flag = { rule: string; severity?: string | null };
 type Shown = { object: string; title: unknown; flags?: Flag[] };
@@ -45,7 +46,7 @@ export function RecordGraph({ me, object, onSignedOut }: { me: Me; object: strin
   const [selected, setSelected] = useState<string>();
   const places = useRef(new Map<string, Pos>());
   const drawn = useMemo(() => (read.data ? around(read.data) : undefined), [read.data]);
-  if (!drawn) return read.problem ? <p className="problem block-foot">{read.problem}</p> : <Loading as="rows" />;
+  if (!drawn) return read.problem ? <Problem className="block-foot">{read.problem}</Problem> : <Loading as="rows" />;
   places.current = drawn.places;
   const withheld = read.data?.links_withheld ?? 0;
   return (

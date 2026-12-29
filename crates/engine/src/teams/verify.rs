@@ -21,7 +21,7 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 /// Who issues the tokens the Bot Framework sends with an activity.
-pub const ISSUER: &str = "https://api.botframework.com";
+const ISSUER: &str = "https://api.botframework.com";
 /// How far clocks may differ, as the Bot Framework allows.
 const SKEW_SECONDS: u64 = 300;
 const KEEP_KEYS: Duration = Duration::from_secs(24 * 3600);

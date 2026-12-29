@@ -7,7 +7,7 @@ import { agents, evals, setups, studio, type EvalSummary, type Me, type StudioOv
 import { Loading } from "../components/Loading";
 import { useLoad } from "../load";
 import { Link, useSearch } from "../router";
-import { Button, Section } from "../ui";
+import { Button, Problem, Section } from "../ui";
 import { BuildShell, Restricted } from "../components/BuildTabs";
 import { EvalsPanel } from "../components/EvalsPanel";
 import { ProvidersBoard } from "../components/Providers";
@@ -55,7 +55,7 @@ export function AgentModels({ me, onSignedOut, view }: { me: Me; onSignedOut: ()
 
   return (
     <BuildShell at="agents" view={view} loaded={Boolean(setupsRead.data)} actions={actions}>
-      {setupsRead.problem ? <p className="problem mb-4" role="alert">{setupsRead.problem}</p> : null}
+      <Problem className="mb-4">{setupsRead.problem}</Problem>
       {view === "models" ? (
         <>
           {setupsRead.data ? <ProvidersBoard open={open} read={setupsRead.data} agents={agentsRead.data?.agents} onChanged={() => { setupsRead.reload(); agentsRead.reload(); evalsRead.reload(); }} onSignedOut={onSignedOut} /> : <Unread problem={setupsRead.problem} />}

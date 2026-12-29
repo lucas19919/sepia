@@ -7,6 +7,7 @@ use postgres::{Client, NoTls};
 use sepia_schema::{LOCK_WAIT_SECONDS, MIGRATIONS, MIGRATION_LOCK, Migration, ensure_system_tables, migrate};
 use std::collections::BTreeMap;
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Barrier};
 
 /// An empty database of its own, dropped when the test ends.
@@ -162,6 +163,7 @@ const PINNED: &[(i32, &str)] = &[
     (73, "db1aaf18bbe05d11c5c0a51746cbf770e98e728f9da0ec915a8bc9189284decf"),
     (74, "844b4cff276552675f9b33b865a6f2ae0f084a906b63d1b5324ddebf75c0af20"),
     (75, "f7fc1b97c648623011b1627303929bd23ff6e689ca81ccca921e90664f2c0992"),
+    (76, "ea078efd13b6c1b0d0f6aa6e0da5c6d4eab1346d24445db27140d289733ac618"),
 ];
 
 /// A migration's statements, each as its words in upper case with its commas and brackets, leaving out comments, string literals, quoted names and
@@ -881,17 +883,19 @@ fn a_second_process_waits_out_the_first_whatever_its_login_sets() {
     let store = Store::new();
     let mut first = store.client();
     first.execute("SELECT pg_advisory_lock($1)", &[&MIGRATION_LOCK]).unwrap();
-    // The first holds the lock for five times the second's own lock_timeout, so a second that gave up at its
-    // lock_timeout would finish long before the first lets go.
+    // The first holds the lock for five times the second's own lock_timeout, and says so just before it lets go. A
+    // clock can't tell: on a busy machine the second may take most of that time to connect.
+    let letting_go = Arc::new(AtomicBool::new(false));
+    let says = letting_go.clone();
     let release = std::thread::spawn(move || {
         std::thread::sleep(std::time::Duration::from_millis(1000));
+        says.store(true, Ordering::SeqCst);
         first.execute("SELECT pg_advisory_unlock($1)", &[&MIGRATION_LOCK]).unwrap();
     });
     let mut client = store.client();
     client.batch_execute("SET lock_timeout = '200ms';").unwrap();
-    let started = std::time::Instant::now();
     migrate(&mut client, &[ONE]).unwrap();
-    assert!(started.elapsed().as_millis() >= 800, "it didn't wait for the first process");
+    assert!(letting_go.load(Ordering::SeqCst), "it didn't wait for the first process");
     release.join().unwrap();
     assert_eq!(recorded(&mut client), [(1, "one".to_string())]);
 }

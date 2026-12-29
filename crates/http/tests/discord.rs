@@ -719,8 +719,11 @@ fn guard_a_shared_channel_is_shown_only_what_its_ceiling_covers() {
     assert!(text_of(&after[0]).contains("That didn't happen") && !text_of(&after[0]).contains("PO-222"), "{after:?}");
 
     // Erin takes the team's work from the channel, as herself; someone not linked gets only how to link.
+    let before = f.posts().len();
     f.interact(press(ERIN, &format!("take:{work}"), &work_post));
     assert_eq!(work_state(&f, work), ("in_progress".to_string(), Some("erin".to_string())));
+    // Her answer and the channel's message are sent after the press is, and mustn't take the refusal further down.
+    f.wait_for_posts(before + 2);
     let (_, reply) = f.interact(press(STRANGER, &format!("take:{work}"), &work_post));
     assert!(reply["data"]["content"].as_str().unwrap().contains("isn't linked to Sepia"), "{reply}");
 

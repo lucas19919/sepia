@@ -14,7 +14,8 @@ use postgres::{Client, GenericClient};
 use sepia_ontology::Compiled;
 use sepia_ontology::check::{Checker, Mem, Need};
 use sepia_ontology::model::ObjectType;
-use sepia_query::{Mode, Translator, V, single_column};
+use sepia_query::{Joins, Mode, Translator, V, single_column};
+use sepia_schema::changes::Changes;
 use sepia_schema::{table, text};
 use serde_json::{Value, json};
 use std::cell::Cell;
@@ -66,11 +67,15 @@ fn want_type<C: GenericClient>(txn: &mut C, compiled: &Compiled, checker: &Check
     for level in read.level..ont.levels.len() {
         let next = Cell::new(0);
         let root = V::Rec { ty: ty.to_string(), id: "r._id".to_string(), alias: Some("r".to_string()) };
-        let translator = Translator::new(ont, Mode::Guarded(level), Some(root), &next);
-        let piece = |expression: &str| -> Result<String, String> {
+        let read_as = |translator: &Translator<'_>, expression: &str| -> Result<String, String> {
             let value = translator.translate(expression)?;
             Ok(format!("({})::text", single_column(&value)?))
         };
+        // Reading every record, the links their pieces follow are joined.
+        let joins = Joins::default();
+        let translator = Translator::new(ont, Mode::Guarded(level), Some(root.clone()), &next);
+        let whole = Translator::new(ont, Mode::Guarded(level), Some(root), &next).joining(&joins);
+        let piece = |expression: &str| read_as(if scoped { &translator } else { &whole }, expression);
         let mut pieces = Vec::new();
         if read.covers(&checker.member_need(ty, &t.title)) {
             pieces.push(piece(&t.title)?);
@@ -95,7 +100,8 @@ fn want_type<C: GenericClient>(txn: &mut C, compiled: &Compiled, checker: &Check
         if !pieces.is_empty() {
             txn.batch_execute(&format!(
                 "INSERT INTO wanted (object_type, object_id, part, level, compartments, text, about, vectorised)
-                 SELECT {ty_text}, r._id, '', {level}, {compartments}, concat_ws(' | ', {pieces}), {about}, {vectors} FROM {target} r{named} WHERE r._level = {level}{only};",
+                 SELECT {ty_text}, r._id, '', {level}, {compartments}, concat_ws(' | ', {pieces}), {about}, {vectors} FROM {target} r{named}{joined} WHERE r._level = {level}{only};",
+                joined = joins.sql(),
                 compartments = compartments_sql(&read),
                 pieces = pieces.join(", "),
                 about = text(&format!("{ty}: {}", t.meaning)),
@@ -115,8 +121,8 @@ fn want_type<C: GenericClient>(txn: &mut C, compiled: &Compiled, checker: &Check
                 part = text(name),
                 at = level.max(need.level),
                 compartments = compartments_sql(&need),
-                value = piece(name)?,
-                said = if name == &t.title { format!("concat_ws(' | ', ({})::text, named.names)", piece(name)?) } else { format!("({})::text", piece(name)?) },
+                value = read_as(&translator, name)?,
+                said = if name == &t.title { format!("concat_ws(' | ', ({})::text, named.names)", read_as(&translator, name)?) } else { format!("({})::text", read_as(&translator, name)?) },
                 joined = if name == &t.title { named.as_str() } else { "" },
                 semantic = p.search == "semantic",
             ))?;
@@ -125,10 +131,30 @@ fn want_type<C: GenericClient>(txn: &mut C, compiled: &Compiled, checker: &Check
     Ok(())
 }
 
-/// Brings the entries in line with what's stored, in one transaction, and returns how many changed and went.
-fn update_entries(client: &mut Client, compiled: &Compiled, checker: &Checker<'_>) -> Result<(u64, u64), Box<dyn Error>> {
+/// The most records whose entries are built again one by one. Past that, building them all is as quick.
+const MOST_SCOPED: i64 = 20_000;
+
+/// Brings the entries in line with what's stored, in one transaction, and returns how many changed and went. With
+/// `changes`, only those of the records that changed, and of every record that links to one.
+fn update_entries(client: &mut Client, compiled: &Compiled, checker: &Checker<'_>, changes: Option<&Changes>) -> Result<(u64, u64), Box<dyn Error>> {
     let mut txn = client.transaction()?;
-    let counted = entries(&mut txn, compiled, checker, false)?;
+    let mut scoped = false;
+    if let Some(changes) = changes.filter(|c| !c.unsaid) {
+        txn.batch_execute(&format!(
+            "DROP TABLE IF EXISTS refreshing;
+             CREATE TEMP TABLE refreshing ON COMMIT DROP AS {};
+             ANALYZE refreshing;
+             INSERT INTO refreshing SELECT DISTINCT l.from_type, l.from_id FROM sepia.links l JOIN refreshing r ON l.to_type = r.object_type AND l.to_id = r.object_id;
+             ANALYZE refreshing;",
+            changes.records_sql()
+        ))?;
+        let many: i64 = txn.query_typed_one("SELECT count(*) FROM refreshing", &[])?.get(0);
+        if many == 0 {
+            return Ok((0, 0));
+        }
+        scoped = many <= MOST_SCOPED;
+    }
+    let counted = entries(&mut txn, compiled, checker, scoped)?;
     txn.commit()?;
     Ok(counted)
 }
@@ -384,9 +410,14 @@ fn embed_all(client: &mut Client, compiled: &Compiled, checker: &Checker<'_>) ->
 /// Brings the index up to date. If the model can't run, what can be found by words is still current, and
 /// the failure is said in the result. The next sync catches up.
 pub fn update(client: &mut Client, compiled: &Compiled) -> Result<Value, Box<dyn Error>> {
+    update_for(client, compiled, None)
+}
+
+/// Brings the index up to date with `changes`, for one that was up to date before them, or with everything.
+pub fn update_for(client: &mut Client, compiled: &Compiled, changes: Option<&Changes>) -> Result<Value, Box<dyn Error>> {
     let checker = Checker::new(&compiled.ontology, compiled.bindings.as_ref(), &compiled.profiles);
     checker.run();
-    let (changed, removed) = update_entries(client, compiled, &checker)?;
+    let (changed, removed) = update_entries(client, compiled, &checker, changes)?;
     update_catalog(client, compiled)?;
     crate::passages::lay_out(client, compiled, &checker)?;
     let (mut embedded, mut problem) = (0, None);

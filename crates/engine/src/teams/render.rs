@@ -16,7 +16,7 @@ const LONGEST_TEXT: usize = 2900;
 const MOST_ITEMS: usize = 60;
 /// Teams shows at most six buttons in a row.
 const MOST_BUTTONS: usize = 6;
-pub const CARD: &str = "application/vnd.microsoft.card.adaptive";
+const CARD: &str = "application/vnd.microsoft.card.adaptive";
 
 fn cut(text: &str, most: usize) -> String {
     crate::channels::posts::cut(text, most)

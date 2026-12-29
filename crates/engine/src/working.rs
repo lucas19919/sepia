@@ -22,7 +22,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 /// How long a job that has ended is still listed, so the frame can say it's done, or that it failed.
-pub const KEPT_MINUTES: i32 = 10;
+const KEPT_MINUTES: i32 = 10;
 
 /// The least time between two progress notices for one import, so a fast one isn't a notice a row.
 const NOTICE_EVERY_MS: u64 = 1000;

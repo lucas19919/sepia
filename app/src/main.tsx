@@ -1,4 +1,4 @@
-import { StrictMode } from "react";
+import { StrictMode, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import "@fontsource/figtree/400.css";
 import "@fontsource/figtree/500.css";
@@ -9,9 +9,8 @@ import "./app.css";
 import "./ui/ui.css";
 import { ToastProvider } from "./ui";
 import { App } from "./App";
-import { EmbedView } from "./pages/Exports";
-import { RequestView, SignView } from "./pages/Public";
-import { InviteView } from "./pages/Invite";
+import { languageReady } from "./i18n";
+import { screenAt } from "./screens";
 import { watchScrolling } from "./scrolling";
 import { slideMoves } from "./slide";
 import { startTheme } from "./theme";
@@ -32,29 +31,24 @@ window.addEventListener("vite:preloadError", (event) => {
 // Nothing draws a scrollbar, so every box that scrolls fades at the edges it has more past (scrolling.ts).
 watchScrolling();
 
-// A board embedded in another page is the one screen shown there, and nothing else of Sepia ever opens in its place,
-// however its address changes later.
-const embed = window.location.pathname.match(/^\/embed\/([^/]+)\/?$/);
-// A link for people outside opens its one page the same way: a signing page, or a request form.
-const signing = window.location.pathname.match(/^\/sign\/([^/]+)\/?$/);
-const request = window.location.pathname.match(/^\/in\/([^/]+)\/?$/);
-// An invite's link opens the page where the person invited chooses their password.
-const invited = window.location.pathname.match(/^\/invite\/([^/]+)\/?$/);
+/** What an address shows. A board embedded in another page is the one screen shown there, and nothing else of Sepia ever
+ * opens in its place, however its address changes later. A link for people outside opens its one page the same way: a
+ * signing page, a request form, or where someone invited chooses their password. */
+async function shown(): Promise<ReactNode> {
+  const [, page, secret] = window.location.pathname.match(/^\/(embed|sign|in|invite)\/([^/]+)\/?$/) ?? [];
+  if (page === "embed") return import("./pages/Exports").then(({ EmbedView }) => <EmbedView secret={decodeURIComponent(secret)} />);
+  if (page === "sign") return import("./pages/Public").then(({ SignView }) => <SignView secret={decodeURIComponent(secret)} />);
+  if (page === "in") return import("./pages/Public").then(({ RequestView }) => <RequestView address={decodeURIComponent(secret)} />);
+  if (page === "invite") return import("./pages/Invite").then(({ InviteView }) => <InviteView secret={decodeURIComponent(secret)} />);
+  // The page a link opens starts loading with the app, rather than once it's drawn.
+  void screenAt(window.location.pathname)?.load().catch(() => undefined);
+  return <App />;
+}
 
-createRoot(document.getElementById("root")!).render(
-  <StrictMode>
-    <ToastProvider>
-      {embed ? (
-        <EmbedView secret={decodeURIComponent(embed[1])} />
-      ) : signing ? (
-        <SignView secret={decodeURIComponent(signing[1])} />
-      ) : request ? (
-        <RequestView address={decodeURIComponent(request[1])} />
-      ) : invited ? (
-        <InviteView secret={decodeURIComponent(invited[1])} />
-      ) : (
-        <App />
-      )}
-    </ToastProvider>
-  </StrictMode>,
+void Promise.all([shown(), languageReady()]).then(([page]) =>
+  createRoot(document.getElementById("root")!).render(
+    <StrictMode>
+      <ToastProvider>{page}</ToastProvider>
+    </StrictMode>,
+  ),
 );

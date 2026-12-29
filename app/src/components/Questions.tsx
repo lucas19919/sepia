@@ -8,7 +8,7 @@ import { useLoad, useTry } from "../load";
 import { ago } from "../format";
 import { t } from "../i18n";
 import type { FormEvent } from "react";
-import { Button, Field, TextArea, useToast } from "../ui";
+import { Button, Field, Problem, TextArea, useToast } from "../ui";
 import { SheetLink, Value, Withheld } from "./Value";
 import { plainText } from "../values";
 
@@ -51,7 +51,7 @@ export function QuestionBody({ q, onAnswered }: { q: Question; onAnswered: () =>
       <div>
         <p className="answer-text">{typeof q.text === "string" ? plainText(q.text) : <Withheld />}</p>
         {q.saw_values ? <p className="meta mb-2">{t("Quotes source data.")}</p> : null}
-        {problem ? <p className="problem mb-2" role="alert">{problem}</p> : null}
+        <Problem className="mb-2">{problem}</Problem>
         <Field label={t("Your answer")} hint={t("The agent reads it.")}>
           <TextArea rows={2} value={text} onChange={(e) => setText(e.target.value)} />
         </Field>

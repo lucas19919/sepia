@@ -20,7 +20,7 @@ use std::collections::{HashMap, HashSet};
 use std::time::Instant;
 
 /// The most cases one set holds, and so one run replays.
-pub const MOST_SET_CASES: usize = 50;
+const MOST_SET_CASES: usize = 50;
 const LONGEST_SET_NAME: usize = 80;
 /// How many of an agent's runs its Evaluations show.
 const RUNS_SHOWN: i64 = 20;

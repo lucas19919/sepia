@@ -9,7 +9,6 @@ const setup: Record<string, string> = {
   "Your data": "Ihre Daten",
   "Apps and systems": "Apps und Systeme",
   "Setting up Sepia": "Sepia einrichten",
-  Later: "Später",
   Continue: "Weiter",
   "Open Sepia": "Sepia öffnen",
 
@@ -41,7 +40,6 @@ const setup: Record<string, string> = {
   "{model} · recommended": "{model} · empfohlen",
   "None from {provider}": "Keines von {provider}",
   "Trying it…": "Wird getestet …",
-  Works: "Funktioniert",
   "Not added": "Nicht hinzugefügt",
   "Pick another model, or": "Wählen Sie ein anderes Modell oder",
   "try again": "versuchen Sie es erneut",
@@ -53,7 +51,6 @@ const setup: Record<string, string> = {
   // Where the data lives, and signing in to each.
   "Where does {firm}'s data live?": "Wo liegen die Daten von {firm}?",
   "Search {n} systems": "{n} Systeme durchsuchen",
-  "All {n}": "Alle {n}",
   "No system called that. Add it later in Build.": "Kein System mit diesem Namen. Fügen Sie es später unter Aufbau hinzu.",
   "Drop spreadsheets or PDFs": "Tabellen oder PDFs ablegen",
   "Drop spreadsheets or PDFs here.": "Tabellen oder PDFs hier ablegen.",
@@ -96,7 +93,6 @@ const setup: Record<string, string> = {
   "Setting up Cloud storage": "Cloud-Speicher wird eingerichtet",
   "Cloud storage:": "Cloud-Speicher:",
   "Choose another": "Andere wählen",
-  "Importing {file}": "{file} wird importiert",
   "{file}: {n} rows weren't made": "{file}: {n} Zeilen wurden nicht angelegt",
   "{file} needs a look": "{file} braucht einen Blick",
   "Reading {names}": "{names} wird gelesen",
@@ -104,11 +100,8 @@ const setup: Record<string, string> = {
   "Your model": "Ihr Modell",
   Finishing: "Wird abgeschlossen",
   "Don't wait": "Nicht warten",
-  types: "Typen",
-  records: "Datensätze",
   systems: "Systeme",
   "Review your model": "Ihr Modell prüfen",
-  "Your question": "Ihre Frage",
 
   // Home's card, for what was left for later.
   "Finish setting up": "Einrichtung abschließen",

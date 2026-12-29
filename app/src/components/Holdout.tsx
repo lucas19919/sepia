@@ -2,12 +2,11 @@
 // holdout left alone. Every figure is read through `value` at the reader's clearance, opens its records as a set in
 // Explore, and says on hover the read it came from, so it's cited like any other number.
 
-import { tool } from "../api";
 import { Link } from "../router";
-import { formatDate, formatDay, label, plural, typeLabel, typePlural } from "../format";
+import { formatDate, formatDay, label, plural, typeLabel, typePlural, measureText } from "../format";
 import { t } from "../i18n";
 import { setHref } from "../listquery";
-import { valueText } from "./AnalysisCharts";
+import { None } from "../ui";
 
 type Read = { tool: string; args: Record<string, unknown>; part: string };
 type Stake = { rule: string; total: unknown; records: number };
@@ -47,7 +46,7 @@ function opens(f: ValueFigure, type: string, from: "home"): string | undefined {
 function Cited({ f, m, from }: { f: ValueFigure; m: MeasureValue; from: "home" }) {
   const shown = (
     <>
-      {valueText(f.value, m.returns)}
+      {measureText(f.value, m.returns)}
       {m.unit && f.value !== null && f.value !== undefined ? <span className="small quiet"> {m.unit}</span> : null}
     </>
   );
@@ -64,7 +63,7 @@ function stakeWords(stake?: Stake[] | null): string | undefined {
   if (!stake || stake.length === 0) return undefined;
   return stake
     .map((s) => {
-      const total = Array.isArray(s.total) ? s.total.map((t) => valueText(t)).join(", ") : valueText(s.total);
+      const total = Array.isArray(s.total) ? s.total.map((t) => measureText(t)).join(", ") : measureText(s.total);
       return t("{total} still at stake", { total });
     })
     .join("; ");
@@ -74,7 +73,7 @@ function stakeWords(stake?: Stake[] | null): string | undefined {
 function AgentFigures({ a, m, from }: { a: AgentValue; m: MeasureValue; from: "home" }) {
   const boxed = from === "home" ? "figures card" : "figures plain";
   const share = a.share ? `${Math.round(a.share * 100)}%` : undefined;
-  const effect = typeof a.effect === "number" ? `${a.effect > 0 ? "+" : a.effect < 0 ? "−" : ""}${valueText(Math.abs(a.effect), "decimal")}${m.unit ? ` ${m.unit}` : ""}` : undefined;
+  const effect = typeof a.effect === "number" ? `${a.effect > 0 ? "+" : a.effect < 0 ? "−" : ""}${measureText(Math.abs(a.effect), "decimal")}${m.unit ? ` ${m.unit}` : ""}` : undefined;
   return (
     <div className={boxed} aria-label={t("{agent} against its holdout", { agent: label(a.agent) })} data-agent={a.agent}>
       <div className="figure">
@@ -101,7 +100,7 @@ function Baseline({ m, from }: { m: MeasureValue; from: "home" }) {
   const b = m.baseline;
   if (!b) return null;
   if (b.undated) return <p className="soft small">{t("{things} have no date.", { things: typePlural(m.type) })}</p>;
-  if (b.not_read_yet || !b.before || !b.since) return <p className="soft small">{t("Nothing read yet.")}</p>;
+  if (b.not_read_yet || !b.before || !b.since) return <None>{t("Nothing read yet.")}</None>;
   return (
     <div className={from === "home" ? "figures card" : "figures plain"} aria-label={t("Against a baseline")}>
       <div className="figure">
@@ -117,9 +116,6 @@ function Baseline({ m, from }: { m: MeasureValue; from: "home" }) {
     </div>
   );
 }
-
-/** What Home's Value tile reads, shared with `ahead.ts`. */
-export const homeValue = (): Promise<ValueRead> => tool("value", {});
 
 /** The measures with an agent to judge, which is when Home has a Value tile. */
 export const valueShown = (read: ValueRead) => (read.measures ?? []).filter((m) => !m.withheld && (m.agents ?? []).length > 0);

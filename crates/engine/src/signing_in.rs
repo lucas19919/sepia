@@ -24,10 +24,10 @@ use std::time::Duration;
 pub const SALESFORCE_LOGIN: &str = "SEPIA_SALESFORCE_LOGIN_URL";
 /// Stand-ins for Google and Microsoft, for the tests: where they sign people in, and what's read with it. Only an
 /// address on this machine is taken, and only when local services are allowed.
-pub const GOOGLE_LOGIN: &str = "SEPIA_GOOGLE_LOGIN_URL";
-pub const MICROSOFT_LOGIN: &str = "SEPIA_MICROSOFT_LOGIN_URL";
+const GOOGLE_LOGIN: &str = "SEPIA_GOOGLE_LOGIN_URL";
+const MICROSOFT_LOGIN: &str = "SEPIA_MICROSOFT_LOGIN_URL";
 /// The firm's Microsoft tenant, for an app registered for that tenant alone.
-pub const MICROSOFT_TENANT: &str = "SEPIA_KEY_MICROSOFT_TENANT_ID";
+const MICROSOFT_TENANT: &str = "SEPIA_KEY_MICROSOFT_TENANT_ID";
 
 /// Salesforce's own hosts, which a Salesforce login and code may go to.
 pub(crate) const SALESFORCE_HOSTS: [&str; 1] = [".salesforce.com"];

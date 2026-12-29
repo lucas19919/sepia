@@ -8,7 +8,7 @@ import { describe, useTry } from "../load";
 import { formatDate, formatShare, formatStamp, idOf, isDateLike, label, plural, typeLabel, typeOf } from "../format";
 import { t } from "../i18n";
 import { RecordLink, SheetLink, Value } from "../components/Value";
-import { Badge, Button, Field, Popover, TextInput } from "../ui";
+import { Badge, Button, Field, LinkButton, Popover, Problem, TextInput } from "../ui";
 import { SourceMark } from "../components/Quote";
 import { DocumentSays } from "../components/FactView";
 import { Block, More, Withheld } from "../components/RecordParts";
@@ -17,10 +17,10 @@ import type { ActionRecord, Measure, OtherName, SemanticObject, SemanticValue, V
 import { plainText } from "../values";
 
 /** One thing a record says of itself: a value it holds, or one worked out from it. */
-export type Entry = { name: string; shown: unknown; unit?: string; values?: string[]; held?: SemanticValue; worked?: Measure };
+type Entry = { name: string; shown: unknown; unit?: string; values?: string[]; held?: SemanticValue; worked?: Measure };
 
 /** Where each thing on the page goes, so none is shown twice. */
-export type Placed = { title?: Entry; tags: Entry[]; figures: Entry[]; rows: Entry[]; more: Entry[] };
+type Placed = { title?: Entry; tags: Entry[]; figures: Entry[]; rows: Entry[]; more: Entry[] };
 
 const MOST_FIGURES = 4;
 const MOST_TAGS = 4;
@@ -333,9 +333,7 @@ function AskAccess({ object }: { object: string }) {
   return (
     <>
       {" · "}
-      <button
-        type="button"
-        className="link-button"
+      <LinkButton
         onClick={async () => {
           try {
             await tool("ask_access", { object });
@@ -346,8 +344,8 @@ function AskAccess({ object }: { object: string }) {
         }}
       >
         {t("Ask for access")}
-      </button>
-      {problem ? <span className="problem"> {problem}</span> : null}
+      </LinkButton>
+      <Problem inline>{problem}</Problem>
     </>
   );
 }

@@ -11,7 +11,7 @@ import { Link, openSheet, replace, useSearch, useSheet } from "../router";
 import { label, idOf } from "../format";
 import { stateQuery, type ListState } from "../listquery";
 import { t } from "../i18n";
-import { Badge, Chip, Dialog, Segmented } from "../ui";
+import { Badge, Chip, Dialog, None, Problem, Segmented } from "../ui";
 import { FilterBar } from "../components/Filters";
 import { ActionForm } from "../components/Actions";
 import { Value } from "../components/Value";
@@ -198,8 +198,8 @@ export function BoardView({ me, type, entry, made, state, setState, table, onSig
         </div>
         {switcher}
       </div>
-      {board.problem ? <p className="problem mb-3">{board.problem}</p> : null}
-      {moveProblem ? <p className="problem mb-3" role="alert">{moveProblem}</p> : null}
+      <Problem className="mb-3">{board.problem}</Problem>
+      <Problem className="mb-3">{moveProblem}</Problem>
       <div className="board-columns" data-board-group={groupField}>
         {(board.data?.columns ?? stages.map((stage) => ({ stage, total: 0, records: [] }))).map(({ stage, total, records }) => {
           const sum = shown(board.data?.sums[stage]);
@@ -240,7 +240,7 @@ export function BoardView({ me, type, entry, made, state, setState, table, onSig
                 ) : null}
               </div>
               <div className="board-cards">
-                {board.data && records.length === 0 ? <p className="meta">{t("No records")}</p> : null}
+                {board.data && records.length === 0 ? <None>{t("No records")}</None> : null}
                 {records.map((r) => (
                   <BoardCard
                     key={r.object}

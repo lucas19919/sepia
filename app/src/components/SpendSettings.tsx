@@ -3,12 +3,11 @@
 
 import { useState, type FormEvent } from "react";
 import { navigate } from "../router";
-import { Button, Field, Section, TextInput } from "../ui";
-import { formatAmount } from "../format";
+import { Badge, Button, Field, Problem, Section, TextInput } from "../ui";
+import { formatAmount, shortModel } from "../format";
 import { t } from "../i18n";
 import type { Attempt } from "./AccessSettings";
 import { OpenRow, SettingRows, type SettingItem } from "./SideSheet";
-import { shortModel } from "./SetupSpecs";
 
 type Money = { amount: number; currency: string };
 export type SpendRead = {
@@ -42,8 +41,8 @@ function CapSheet({ spend, attempt }: { spend: SpendRead; attempt: Attempt }) {
       <Field label={t("Most a month ({currency})", { currency: spend.currency })}>
         <TextInput inputMode="decimal" placeholder={t("No cap")} value={cap} onChange={(e) => setCap(digits(e.target.value))} />
       </Field>
-      {problem ? <p className="problem" role="alert">{problem}</p> : null}
-      <div className="connect-foot"><Button type="submit" className="wide" variant="primary" disabled={cap === saved}>{t("Save")}</Button></div>
+      <Problem>{problem}</Problem>
+      <div className="sheet-foot"><Button type="submit" className="wide" variant="primary" disabled={cap === saved}>{t("Save")}</Button></div>
     </form>
   );
 }
@@ -70,8 +69,8 @@ function PriceSheet({ endpoint, price, currency, attempt }: { endpoint: string; 
       <Field label={t("Out, per million tokens ({currency})", { currency })}>
         <TextInput inputMode="decimal" value={output} onChange={(e) => setOutput(digits(e.target.value))} placeholder="0" />
       </Field>
-      {problem ? <p className="problem" role="alert">{problem}</p> : null}
-      <div className="connect-foot"><Button type="submit" className="wide" variant="primary" disabled={!changed}>{t("Save")}</Button></div>
+      <Problem>{problem}</Problem>
+      <div className="sheet-foot"><Button type="submit" className="wide" variant="primary" disabled={!changed}>{t("Save")}</Button></div>
     </form>
   );
 }
@@ -108,7 +107,7 @@ export function SpendSettings({ spend, endpoints, agents, attempt }: { spend: Sp
                 data-agent={a.id}
                 title={a.id}
                 sub={a.spend ? against(a.spend.this_month, a.spend.most_per_month) : undefined}
-                end={a.spend?.reached ? <span className="tag decide">{t("Spend cap reached")}</span> : undefined}
+                end={a.spend?.reached ? <Badge tone="decide">{t("Spend cap reached")}</Badge> : undefined}
                 onOpen={() => navigate(`/build/agents/${encodeURIComponent(a.id)}`)}
               />
             ))}

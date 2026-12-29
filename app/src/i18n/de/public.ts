@@ -98,8 +98,6 @@ const outside: Record<string, string> = {
   "Thank you": "Vielen Dank",
   "Your request reached {firm}. They'll get back to you.": "Ihre Anfrage ist bei {firm} angekommen. Sie hören bald von uns.",
   "What you send goes to {firm} only.": "Was Sie senden, geht nur an {firm}.",
-
-  // The packs' own words for these pages, from their app.yaml.
 };
 
 export default outside;

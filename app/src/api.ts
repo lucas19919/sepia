@@ -128,7 +128,7 @@ export function requestKey(path: string, body?: unknown): string {
 }
 
 /** JSON with every object's fields in order of name, and what's undefined left out, as JSON leaves it out. */
-export function steady(value: unknown): string {
+function steady(value: unknown): string {
   return JSON.stringify(value, (_, v) =>
     v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, v[k]])) : v,
   );
@@ -205,8 +205,9 @@ const MOST_AGAIN = 3;
 export async function request(path: string, body?: unknown, again = 0): Promise<any> {
   const response = await fetch(path, {
     method: body === undefined ? "GET" : "POST",
-    // Sepia only takes a change from a browser that says it's its own screen.
-    headers: { "Content-Type": "application/json", "X-Sepia": "1" },
+    // Sepia only takes a change from a browser that says it's its own screen. A read says nothing, so it can take the
+    // answer the page already asked for as it opened (`early` in vite.config.ts).
+    headers: body === undefined ? undefined : { "Content-Type": "application/json", "X-Sepia": "1" },
     body: body === undefined ? undefined : JSON.stringify(body),
     credentials: "same-origin",
   });

@@ -11,7 +11,7 @@ test("Systems shows each system's state and one action, opens its sheet, and the
   await signIn(page);
   await page.goto("/build/apps?view=systems");
   const tabs = page.getByRole("navigation", { name: "Build" });
-  await expect(tabs.locator('[data-tab="apps"]')).toHaveAttribute("aria-current", "page");
+  await expect(tabs.locator('[data-nav="apps"]')).toHaveAttribute("aria-current", "page");
   const tiles = page.locator("[data-system]");
   await expect(page.locator('[data-system="mail"]')).toBeVisible();
   await expect(page.locator('[data-system="storage"]')).toBeVisible();
@@ -33,7 +33,7 @@ test("Systems shows each system's state and one action, opens its sheet, and the
   // Storage opens its sheet beside the page, which drags wider, and Escape closes it.
   await page.locator('[data-system="storage"]').click();
   await expect(page).toHaveURL(/\/build\/systems\/storage$/);
-  const sheet = page.locator("[data-x-sheet]");
+  const sheet = page.locator("aside.side-sheet");
   await expect(sheet).toBeVisible();
   await expect(sheet.locator(".dock-grip")).toBeVisible();
   await expect(sheet.locator("[data-storage-on]")).toBeVisible({ timeout: 60_000 });
@@ -43,14 +43,14 @@ test("Systems shows each system's state and one action, opens its sheet, and the
 
   // Backups shows its health in a sheet.
   await page.locator('[data-system="backups"]').click();
-  await expect(page.locator("[data-x-sheet] [data-backups-health]")).toBeVisible();
+  await expect(page.locator("aside.side-sheet [data-backups-health]")).toBeVisible();
   if (shots) await page.screenshot({ path: `${shots}/systems-backups-${info.project.name}.png`, fullPage: true });
 
   // Mail & Calendar is a page of its own, under Apps, and the address it had under Sources leads there.
   await page.goto("/build/sources/mail");
   await expect(page).toHaveURL(/\/build\/systems\/mail$/);
   await expect(page.locator('section[aria-label="Sepia hosts your mail"]')).toBeVisible();
-  await expect(tabs.locator('[data-tab="apps"]')).toHaveAttribute("aria-current", "page");
+  await expect(tabs.locator('[data-nav="apps"]')).toHaveAttribute("aria-current", "page");
   // Connect's old tile for storage on this server leads to its sheet here.
   await page.goto("/build/connect/storage_here");
   await expect(page).toHaveURL(/\/build\/systems\/storage$/);
@@ -71,7 +71,7 @@ test("a clerk is shown no system, and the server refuses them every read behind 
     expect(said.services ?? said.mailboxes ?? said.backups).toBeUndefined();
   }
   await theirs.goto("/build/systems/storage");
-  await expect(theirs.locator("[data-x-sheet]")).toHaveCount(0);
+  await expect(theirs.locator("aside.side-sheet")).toHaveCount(0);
   if (shots) await theirs.screenshot({ path: `${shots}/systems-clerk-${info.project.name}.png`, fullPage: true });
   await clerk.close();
 });

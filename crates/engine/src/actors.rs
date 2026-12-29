@@ -5,6 +5,7 @@
 use argon2::password_hash::{PasswordHash, PasswordHasher, PasswordVerifier, SaltString};
 use argon2::Argon2;
 use postgres::Client;
+use postgres::types::Type;
 use sepia_ontology::check::Need;
 use sepia_ontology::model::Ontology;
 use sha2::{Digest, Sha256};
@@ -100,7 +101,7 @@ pub fn add_in<C: postgres::GenericClient>(
 }
 
 /// The shortest secret a service account may be given.
-pub const SHORTEST_SECRET: usize = 32;
+const SHORTEST_SECRET: usize = 32;
 
 /// Registers a service account whose secret was set where Sepia runs, as an environment variable, so it's never shown,
 /// printed or written anywhere. Only its hash is kept, the same as a token's.
@@ -250,19 +251,33 @@ pub fn start_login(client: &mut Client, id: &str) -> Result<String, Box<dyn Erro
 /// How long a browser stays signed in.
 pub const LOGIN_HOURS: i32 = 12;
 
-/// Who a browser is signed in as, while that lasts. The account is read as it stands, so disabling it counts at once.
+/// Who a browser is signed in as, while that lasts, noting at most once a minute that it was seen.
 pub fn signed_in(client: &mut Client, ont: &Ontology, token: &str) -> Result<Actor, Box<dyn Error>> {
-    let row = client
-        .query_opt("UPDATE sepia.logins SET seen_at = now() WHERE token_hash = $1 AND ends_at > now() RETURNING actor_id", &[&hash(token)])?
-        .ok_or("That sign-in has ended.")?;
-    current(client, ont, &row.get::<_, String>(0))
+    let (actor, stale) = login(client, ont, token)?;
+    if stale {
+        client.execute("UPDATE sepia.logins SET seen_at = now() WHERE token_hash = $1", &[&hash(token)])?;
+    }
+    Ok(actor)
 }
 
 /// Who a sign-in is for, if it hasn't ended, at their clearance now. Unlike `signed_in`, it's only a look: it doesn't
 /// count as the browser being seen, so a stream left open doesn't keep a sign-in looking used.
 pub fn still_signed_in(client: &mut Client, ont: &Ontology, token: &str) -> Result<Actor, Box<dyn Error>> {
-    let row = client.query_opt("SELECT actor_id FROM sepia.logins WHERE token_hash = $1 AND ends_at > now()", &[&hash(token)])?.ok_or("That sign-in has ended.")?;
-    current(client, ont, &row.get::<_, String>(0))
+    Ok(login(client, ont, token)?.0)
+}
+
+/// Whose sign-in this is, and whether it's a minute since it was last seen. The account is read as it stands, so
+/// disabling it counts at once. Every request asks this first, so it's one trip to the store.
+fn login(client: &mut Client, ont: &Ontology, token: &str) -> Result<(Actor, bool), Box<dyn Error>> {
+    let row = client
+        .query_typed_opt(
+            "SELECT a.id, a.kind, a.level, a.compartments, a.model_limit, a.works_for, l.seen_at < now() - interval '1 minute'
+             FROM sepia.logins l JOIN sepia.actors a ON a.id = l.actor_id
+             WHERE l.token_hash = $1 AND l.ends_at > now() AND a.disabled_at IS NULL",
+            &[(&hash(token), Type::TEXT)],
+        )?
+        .ok_or("That sign-in has ended, or its account can't be used.")?;
+    Ok((actor_from(ont, &row)?, row.get(6)))
 }
 
 pub fn sign_out(client: &mut Client, token: &str) -> Result<(), Box<dyn Error>> {

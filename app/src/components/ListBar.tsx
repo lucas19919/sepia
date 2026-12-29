@@ -3,7 +3,7 @@
 // every page.
 
 import { IconFilter } from "@tabler/icons-react";
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { formatNumber } from "../format";
 import { t } from "../i18n";
 import { Button, Checkbox, Chip, Popover, SearchField } from "../ui";
@@ -14,17 +14,13 @@ type PickOption = { value: string; label: string; count?: number };
 type PickGroup = { id: string; name: string; options: PickOption[]; single?: boolean; fixed?: boolean };
 export type Picks = Record<string, string[]>;
 
-export function ListBar({ text, onText, placeholder, groups = [], picks = {}, onPicks, chips, children }: {
+export function ListBar({ text, onText, placeholder, groups = [], picks = {}, onPicks }: {
   text: string;
   onText: (text: string) => void;
   placeholder: string;
   groups?: PickGroup[];
   picks?: Picks;
   onPicks?: (picks: Picks) => void;
-  /** Chips of the page's own, before those of the filter. */
-  chips?: ReactNode;
-  /** What stands in Filter's place, when a page has its own way to narrow. */
-  children?: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
   // Nothing to choose between is no filter, unless it's what the list is narrowed by.
@@ -37,36 +33,33 @@ export function ListBar({ text, onText, placeholder, groups = [], picks = {}, on
   return (
     <div className="explore-bar">
       <SearchField value={text} onChange={onText} placeholder={placeholder} />
-      {children ?? (
-        <Popover
-          open={open}
-          onOpenChange={setOpen}
-          width={280}
-          trigger={
-            <Button className="explore-tool" aria-label={t("Filter")} disabled={offered.length === 0}>
-              <IconFilter size={14} aria-hidden="true" />
-              <span className="explore-tool-label">{t("Filter")}</span>
-              {chosen.length ? <span className="explore-badge num" aria-hidden="true">{chosen.length}</span> : null}
-            </Button>
-          }
-        >
-          <div className="decision-filter">
-            {offered.map((g) => (
-              <fieldset key={g.id} data-filter={g.id}>
-                <legend>{g.name}</legend>
-                {g.options.map((o) => (
-                  <div key={o.value} className="decision-filter-row">
-                    <Checkbox label={o.label} checked={(picks[g.id] ?? []).includes(o.value)} onChange={(on) => toggle(g, o.value, on)} />
-                    {o.count !== undefined ? <span className="num">{formatNumber(o.count)}</span> : null}
-                  </div>
-                ))}
-              </fieldset>
-            ))}
-          </div>
-        </Popover>
-      )}
+      <Popover
+        open={open}
+        onOpenChange={setOpen}
+        width={280}
+        trigger={
+          <Button className="explore-tool" aria-label={t("Filter")} disabled={offered.length === 0}>
+            <IconFilter size={14} aria-hidden="true" />
+            <span>{t("Filter")}</span>
+            {chosen.length ? <span className="explore-badge num" aria-hidden="true">{chosen.length}</span> : null}
+          </Button>
+        }
+      >
+        <div className="decision-filter">
+          {offered.map((g) => (
+            <fieldset key={g.id} data-filter={g.id}>
+              <legend>{g.name}</legend>
+              {g.options.map((o) => (
+                <div key={o.value} className="decision-filter-row">
+                  <Checkbox label={o.label} checked={(picks[g.id] ?? []).includes(o.value)} onChange={(on) => toggle(g, o.value, on)} />
+                  {o.count !== undefined ? <span className="num">{formatNumber(o.count)}</span> : null}
+                </div>
+              ))}
+            </fieldset>
+          ))}
+        </div>
+      </Popover>
       <div className="explore-chips list-filters">
-        {chips}
         {chosen.map((c) => (
           <Chip key={`${c.group.id} ${c.value}`} onRemove={() => toggle(c.group, c.value, false)} removeLabel={t("Remove {name}", { name: c.label })}>{c.label}</Chip>
         ))}

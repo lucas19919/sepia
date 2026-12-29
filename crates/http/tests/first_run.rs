@@ -419,7 +419,6 @@ fn before_its_first_admin_an_empty_workspace_lets_nothing_be_read() {
         ("GET", "/api/manager/ontology"),
         ("GET", "/api/manager/pipeline"),
         ("GET", "/api/dashboards"),
-        ("GET", "/api/views"),
         ("GET", "/api/agents"),
         ("GET", "/api/ai/endpoints"),
         ("GET", "/api/studio"),

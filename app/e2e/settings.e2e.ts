@@ -60,7 +60,7 @@ test("Settings tabs and channel tiles open for managers; clerks see only Me", as
 test("making an agent goes a step at a time, each done one saying what was chosen", async ({ page }) => {
   await signIn(page);
   await page.goto("/build/agents/new");
-  const sheet = page.locator("aside.setup-sheet");
+  const sheet = page.locator("aside.side-sheet");
   const step = (n: number) => sheet.locator(`[data-step="${n}"]`);
   await expect(step(1)).toHaveAttribute("data-state", "now");
   await expect(step(2)).toHaveAttribute("data-state", "later");

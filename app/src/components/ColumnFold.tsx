@@ -1,7 +1,7 @@
 // Whether the spaces' own columns are folded to their icons: one choice for every space, kept on this browser as the
 // sidebar's is. The frame (Shell) marks itself with it, and each column's title carries the button that changes it.
 
-import { createContext, useContext, useSyncExternalStore, type ReactNode } from "react";
+import { useSyncExternalStore, type ReactNode } from "react";
 import { IconLayoutSidebar } from "@tabler/icons-react";
 import { crowded, onCrowd } from "../beside";
 import { t } from "../i18n";
@@ -56,17 +56,6 @@ function setFolded(next: boolean) {
   tell();
 }
 
-/** A page's own fold, for a page that folds its column by default, such as a case's canvas: folded or not, and the
- * way to change it there alone. */
-export const PageFold = createContext<{ folded: boolean; toggle: () => void } | null>(null);
-
-/** Whether this column is folded: by its page, when the page folds it, or as the person chose for every space. */
-function useFolded(): boolean {
-  const page = useContext(PageFold);
-  const chosen = useColumnFolded();
-  return page ? page.folded : chosen;
-}
-
 /** A space's sections: the column beside its pages, or on a phone the sheet the top bar's title opens. */
 export function Column({ title, children }: { title: string; children: ReactNode }) {
   if (usePhone()) return <PhoneSections title={title}>{children}</PhoneSections>;
@@ -81,8 +70,7 @@ export function Column({ title, children }: { title: string; children: ReactNode
 /** A column's title row, in its first row's place, level with the rail's first: the button that folds it, its icon on
  * the line the rows' icons are on, and the space's name. */
 function ColumnTop({ title }: { title: string }) {
-  const page = useContext(PageFold);
-  const isFolded = useFolded();
+  const isFolded = useColumnFolded();
   const name = isFolded ? t("Expand {name}", { name: title }) : t("Collapse {name}", { name: title });
   return (
     <div className="subnav-top">
@@ -92,7 +80,7 @@ function ColumnTop({ title }: { title: string }) {
         data-tip={name}
         aria-label={name}
         aria-pressed={isFolded}
-        onClick={() => glide(() => (page ? page.toggle() : setFolded(!isFolded)))}
+        onClick={() => glide(() => setFolded(!isFolded))}
       >
         {/* The same glyph as the rail's own toggle, beside it. */}
         <IconLayoutSidebar className="icon" aria-hidden="true" />

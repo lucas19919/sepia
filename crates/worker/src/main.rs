@@ -34,6 +34,7 @@ mod store;
 mod transform;
 mod webhook;
 
+use sepia_schema::changes::{Changes, Mark};
 use serde_json::{Value, json};
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -157,7 +158,7 @@ pub struct Loaded {
 }
 
 /// The types whose rows can become one record: those with an `identity`, or read by several bindings.
-pub fn merging_types(compiled: &sepia_ontology::Compiled, bindings: &sepia_ontology::model::Bindings) -> Vec<String> {
+fn merging_types(compiled: &sepia_ontology::Compiled, bindings: &sepia_ontology::model::Bindings) -> Vec<String> {
     compiled
         .ontology
         .object_types
@@ -417,12 +418,24 @@ fn sync(args: &Args) -> Result<(Value, Vec<Problem>), Vec<Problem>> {
     if !read_whole.is_empty() {
         stats["read_whole"] = json!(read_whole);
     }
-    // What was loaded stands either way, and the next sync catches the index and the flags up.
-    stats["search"] = match sepia_search::index::update(&mut client, &compiled) {
+    // What was loaded stands either way, and the next sync catches the index and the flags up. Where the last sync left
+    // both up to date, only what changed since is looked at again.
+    let now = Mark::now(&mut client).map_err(|e| internal(&e))?;
+    let changes = match Mark::kept(&mut client, &compiled.version, stats["sync"].as_i64()).map_err(|e| internal(&e))? {
+        Some(mark) => Some(Changes::since(&mut client, &mark).map_err(|e| internal(&e))?),
+        None => None,
+    };
+    stats["search"] = match sepia_search::index::update_for(&mut client, &compiled, changes.as_ref()) {
         Ok(result) => result,
         Err(e) => json!({ "problem": format!("The search index wasn't updated: {e}") }),
     };
-    stats["flags"] = outbox::refresh_flags(&mut client, &compiled);
+    stats["flags"] = outbox::refresh_flags(&mut client, &compiled, changes.as_ref());
+    if let Some(sync) = stats["sync"].as_i64()
+        && stats["flags"]["problem"].is_null()
+        && stats["search"]["entries_changed"].is_number()
+    {
+        now.keep(&mut client, sync).map_err(|e| internal(&e))?;
+    }
     // Possible duplicates, for people to review in Decisions, worked out after the sync has landed.
     let sync_id = stats["sync"].as_i64();
     stats["duplicates"] = duplicates::suggest(&mut client, &compiled, &merging_types(&compiled, bindings), sync_id);

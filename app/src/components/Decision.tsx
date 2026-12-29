@@ -6,7 +6,7 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "rea
 import { IconCheck, IconDots } from "@tabler/icons-react";
 import { t } from "../i18n";
 import { usePageKeys } from "../keys";
-import { Button, Field, Menu, TextArea, type MenuItem } from "../ui";
+import { Button, Field, Menu, type MenuItem, Problem, TextArea } from "../ui";
 import { Loading } from "./Loading";
 
 /** One thing to do: at once, or when it `asks`, once it's said why. */
@@ -124,7 +124,7 @@ export function Decision({
         </div>
       ) : null}
       {asked?.asks ? <WhyBox key={asking} asks={asked.asks} send={asked.send ?? asked.label} busy={busy} onSend={asked.run} onCancel={() => setAsking(undefined)} /> : null}
-      {problem ? <p className="problem" role="alert">{problem}</p> : null}
+      <Problem>{problem}</Problem>
       {note ? <p className="meta decision-note">{note}</p> : null}
       {children}
     </div>
@@ -133,10 +133,10 @@ export function Decision({
 
 /** A decision still being read, or why it couldn't be. */
 export function Unread({ problem }: { problem?: string }) {
-  return <div className="detail-inner">{problem ? <p className="problem">{problem}</p> : <Loading as="facts" />}</div>;
+  return <div className="detail-inner">{problem ? <Problem>{problem}</Problem> : <Loading as="facts" />}</div>;
 }
 
-export type Side = { key: string; head: ReactNode; sub?: ReactNode };
+type Side = { key: string; head: ReactNode; sub?: ReactNode };
 export type Line = { key: string; name: ReactNode; a: ReactNode; b: ReactNode; /** How the two match, when they do. */ match?: ReactNode };
 
 /** Two answers side by side: one value large, or a table of them, those that match marked with how. */

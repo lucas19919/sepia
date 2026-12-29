@@ -8,7 +8,7 @@ import { describe, useLoad, useTry } from "../load";
 import { formatAmount, formatDate, formatNumber, formatStamp, isDateLike, label, memberOf, plural, recordPath, typeLabel, typeOf } from "../format";
 import { t } from "../i18n";
 import { Link } from "../router";
-import { Button, Checkbox, useToast } from "../ui";
+import { Button, Checkbox, Problem, useToast } from "../ui";
 import { Words, useOpenQuote, type Passage } from "./Quote";
 import { SheetLink, Value } from "./Value";
 import { Block } from "./RecordParts";
@@ -18,7 +18,7 @@ import { Compare, Decision, Unread } from "./Decision";
 type Doc = { id: string; title: unknown; kind?: string | null };
 
 /** One value a document states. */
-export type Said = {
+type Said = {
   id: number;
   object: string;
   type: string;
@@ -281,7 +281,7 @@ export function MentionedIn({ object, round, canDecide }: { object: string; roun
   };
   return (
     <Block title={t("Mentioned in")} count={found.length} data-section="mentioned">
-      {problem ? <p className="problem block-foot" role="alert">{problem}</p> : null}
+      <Problem className="block-foot">{problem}</Problem>
       <div className="rows">
         {found.map((m) => (
           <div className="row mention-row" key={m.document.id} data-mention={m.document.id}>

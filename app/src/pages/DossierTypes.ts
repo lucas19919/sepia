@@ -139,7 +139,7 @@ export type SemanticObject = {
 };
 
 /** The sections a dossier can show, each built from one part of the semantic object. */
-export type SectionName = "measures" | "values" | "links" | "history";
+type SectionName = "measures" | "values" | "links" | "history";
 
 /** Every type shows these, in this order, unless its model says which come first. */
 const DEFAULT_SECTIONS: SectionName[] = ["measures", "values", "links", "history"];

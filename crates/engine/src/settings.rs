@@ -13,7 +13,7 @@ use sepia_search::local;
 use serde_json::{Value, json};
 
 /// The four spaces, in the rail's order. A role names the ones its people see, and Home is always one of them.
-pub const SPACES: &[&str] = &["home", "decisions", "explore", "build"];
+const SPACES: &[&str] = &["home", "decisions", "explore", "build"];
 
 /// Spaces taken out of the app. A role saved with one still names it, so it's left out quietly
 /// rather than refused, whether it's read or given back.

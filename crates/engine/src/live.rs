@@ -18,7 +18,7 @@ pub fn load(dir: &Path) -> Result<Compiled, String> {
 
 /// The model an empty workspace starts with: no types, and the levels a model from nothing is drafted with, so the first
 /// one published from Build's Connect means the same by each level.
-pub const EMPTY_MODEL: &str = "# An empty workspace, with no types yet. Connect a source in Build to draft the first model.
+const EMPTY_MODEL: &str = "# An empty workspace, with no types yet. Connect a source in Build to draft the first model.
 language: \"0.1\"
 levels: [public, internal, confidential, restricted]
 object_types: {}
@@ -63,11 +63,17 @@ impl Live {
         self.current.read().map(|c| c.clone()).unwrap_or_else(|poisoned| poisoned.into_inner().clone())
     }
 
-    /// Moves to the folder's model if the store's last sync loaded it.
-    pub fn catch_up<C: GenericClient>(&self, client: &mut C) {
-        let Some(dir) = &self.dir else { return };
-        let Ok(Some(row)) = client.query_opt("SELECT version FROM sepia.syncs ORDER BY id DESC LIMIT 1", &[]) else { return };
-        let latest: String = row.get(0);
+    /// Moves to the folder's model if the store's last sync loaded it, and says whether the store answered, so a request
+    /// finds out in the same trip that its connection still works.
+    pub fn catch_up<C: GenericClient>(&self, client: &mut C) -> bool {
+        let Ok(synced) = client.query_typed_opt("SELECT version FROM sepia.syncs ORDER BY id DESC LIMIT 1", &[]) else { return false };
+        if let (Some(dir), Some(row)) = (&self.dir, synced) {
+            self.move_to(dir, row.get(0));
+        }
+        true
+    }
+
+    fn move_to(&self, dir: &Path, latest: String) {
         if latest == self.current().version {
             return;
         }

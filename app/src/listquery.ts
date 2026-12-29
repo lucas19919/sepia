@@ -97,7 +97,7 @@ function shown(m: Member): boolean {
   return m.kind === "function" && m.returns !== "list";
 }
 
-export type Choice = { path: string; label: string; group: string };
+type Choice = { path: string; label: string; group: string };
 
 /** The groups of columns Sepia names itself. Every other group is named after a link in the model. */
 export const OWN_GROUPS = new Set<string>([k("Fields"), k("Measures"), k("Counts")]);

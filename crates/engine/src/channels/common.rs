@@ -3,6 +3,7 @@
 
 use crate::actors::{self, Actor};
 use crate::channels::posts::{self, Notice};
+use crate::channels::shared::Shared;
 use crate::channels::{Ceiling, Post, Reader, Setup};
 use crate::engine::Engine;
 use serde_json::{Value, json};
@@ -19,14 +20,6 @@ pub struct CarrierTables {
     pub user_col: &'static str,
     pub messages_table: &'static str,
     pub cursor_key: &'static str,
-}
-
-/// View of a configured shared channel passed to [`run_round`].
-pub struct ChannelRef<'a> {
-    pub id: &'a str,
-    pub ceiling: &'a Ceiling,
-    pub team: Option<&'a str>,
-    pub decisions: bool,
 }
 
 pub fn now() -> i64 {
@@ -51,6 +44,12 @@ pub fn new_code() -> Result<String, String> {
 
 pub fn refused(code: &str, message: impl Into<String>) -> Value {
     json!({ "error": code, "message": message.into() })
+}
+
+/// Answers a carrier's request with JSON.
+pub fn respond(request: tiny_http::Request, status: u16, body: &Value) {
+    let json = tiny_http::Header::from_bytes("Content-Type", "application/json").expect("a valid header");
+    let _ = request.respond(tiny_http::Response::from_string(body.to_string()).with_status_code(status).with_header(json));
 }
 
 pub fn audit(engine: &mut Engine<'_>, carrier: &str, actor: &Actor, what: &str, args: &Value, outcome: &str) -> bool {
@@ -106,7 +105,7 @@ pub fn run_round(
     ceiling: &Ceiling,
     near_due_hours: i64,
     digest_hour: i64,
-    channels: &[ChannelRef<'_>],
+    channels: &[Shared],
     mut enqueue: impl FnMut(&mut Engine<'_>, &str, &Reader<'_>, &str, &str, &Post) -> bool,
     mut enqueue_nothing: impl FnMut(&mut Engine<'_>, &str, &Actor, &str, &str),
 ) -> Result<usize, &'static str> {
@@ -125,7 +124,7 @@ pub fn run_round(
         Some(c) => (c["events"].as_i64().unwrap_or(last_event), c["runs"].as_i64().unwrap_or(last_run)),
         None => (last_event, last_run),
     };
-    let readers: Vec<(Actor, &ChannelRef<'_>)> = channels.iter().map(|c| (c.ceiling.reader(tables.carrier, c.id), c)).collect();
+    let readers: Vec<(Actor, &Shared)> = channels.iter().map(|c| (c.ceiling.reader(tables.carrier, &c.id), c)).collect();
 
     // New work: an item opened with an owner, or handed to someone. Whoever did it isn't told what they did.
     let assigned = engine
@@ -152,7 +151,7 @@ pub fn run_round(
             }
         }
         for (reader, shared) in &readers {
-            if kind != "team" || shared.team != Some(owner.as_str()) {
+            if kind != "team" || shared.team.as_deref() != Some(owner.as_str()) {
                 continue;
             }
             let key = format!("assigned-{event}-to-{}", shared.id);
@@ -160,7 +159,7 @@ pub fn run_round(
                 continue;
             }
             if let Some(post) = posts::work(engine, setup, &Reader::Channel(reader), item, Notice::Assigned) {
-                queued += enqueue(engine, &key, &Reader::Channel(reader), shared.id, "assigned", &post) as usize;
+                queued += enqueue(engine, &key, &Reader::Channel(reader), &shared.id, "assigned", &post) as usize;
             }
         }
     }
@@ -238,7 +237,7 @@ pub fn run_round(
                     continue;
                 }
                 if let Some(post) = posts::decision(engine, setup, &Reader::Channel(reader), run, true) {
-                    queued += enqueue(engine, &key, &Reader::Channel(reader), shared.id, "approval", &post) as usize;
+                    queued += enqueue(engine, &key, &Reader::Channel(reader), &shared.id, "approval", &post) as usize;
                 }
             }
         }

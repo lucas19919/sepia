@@ -4,7 +4,7 @@
 import { useState } from "react";
 import { tool } from "../api";
 import { describe, useLoad } from "../load";
-import { Field, Segmented, Select, useToast } from "../ui";
+import { Field, Problem, Segmented, Select, useToast } from "../ui";
 import { k, t } from "../i18n";
 
 type Choice = { kind: "mention" | "watch" | "past_due"; place: "channel" | "email" | "sepia"; often: "now" | "digest"; chosen: boolean };
@@ -32,7 +32,7 @@ export function NotificationSettings() {
   const toast = useToast();
   const [problem, setProblem] = useState<string>();
   const r = read.data;
-  if (!r) return read.problem ? <p className="problem mt-4">{read.problem}</p> : null;
+  if (!r) return read.problem ? <Problem className="mt-4">{read.problem}</Problem> : null;
   const send = async (args: Record<string, unknown>, said: string) => {
     setProblem(undefined);
     try {
@@ -56,7 +56,7 @@ export function NotificationSettings() {
   ];
   return (
     <>
-      {problem ? <p className="problem mb-3" role="alert">{problem}</p> : null}
+      <Problem className="mb-3">{problem}</Problem>
       {chats.length > 1 ? (
         <div className="connect-part">
           <Field label={t("Preferred chat")}>

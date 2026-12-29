@@ -9,7 +9,6 @@ import {
   IconCalendarEvent,
   IconCheckbox,
   IconChartBar,
-  IconChartDots3,
   IconClockHour4,
   IconFileText,
   IconFlag,
@@ -33,7 +32,6 @@ const OWN: Record<string, Icon> = {
   Sync: IconRefresh,
   Document: IconFileText,
   Board: IconChartBar,
-  Investigation: IconChartDots3,
   ModelChange: IconGitPullRequest,
 };
 

@@ -7,9 +7,9 @@ import { manager } from "../api";
 import { useLoad } from "../load";
 import { appIcon } from "../apps";
 import { t } from "../i18n";
-import { Button, Field, TextInput } from "../ui";
+import { Button, Field, Problem, TextInput } from "../ui";
 import { sourceKindLabel } from "./Apps";
-import { type Plan, type StoreApp, appName, Foot, Head, Problem, Tile } from "./SetupFrame";
+import { type Plan, type StoreApp, appName, Foot, Head, Tile } from "./SetupFrame";
 import { Loading } from "../components/Loading";
 
 export type Service = { kind: string; reachable: boolean };
@@ -96,7 +96,7 @@ export function AppsStep({ services, plan, onPlan, onBack, onFinish, onSignedOut
   return (
     <>
       <Head title={t("Apps and systems")} />
-      {store.problem || store.data?.problem ? <Problem text={store.problem ?? store.data?.problem} /> : null}
+      <Problem>{store.problem ?? store.data?.problem}</Problem>
       <div className="stack-2">
         <p className="meta">{t("Apps")}</p>
         {!store.data && !store.problem ? <Loading as="tiles" n={6} /> : null}

@@ -17,16 +17,7 @@ import { studio, type StudioModel, type StudioOverview } from "../api";
 import { ago, levelName } from "../format";
 import { useTry } from "../load";
 import { t } from "../i18n";
-import {
-  Button,
-  Checkbox,
-  Dialog,
-  Field,
-  Section,
-  Select,
-  TextInput,
-  useToast,
-} from "../ui";
+import { Badge, Button, Checkbox, Dialog, Field, Problem, Section, Select, TextInput, useToast } from "../ui";
 import { toggled } from "../values";
 
 const levelLabel = (l?: string | null): string => levelName(l) || t("Public");
@@ -133,7 +124,7 @@ export function TrainingPanel({ data: s, onChanged, starting: trainOpen, onStart
 
   return (
     <>
-      {problem ? <p className="problem mb-3" role="alert">{problem}</p> : null}
+      <Problem className="mb-3">{problem}</Problem>
       <Section title={t("Datasets")} actions={<Button size="s" icon={<IconDatabaseExport size={14} aria-hidden="true" />} disabled={busy} onClick={() => setFreezeOpen(true)}>{t("Freeze dataset")}</Button>}>
           {s.datasets.length === 0 ? (
             <div className="card rows"><div className="row soft small">{t("No frozen datasets yet.")}</div></div>
@@ -149,7 +140,7 @@ export function TrainingPanel({ data: s, onChanged, starting: trainOpen, onStart
                       {d.redacted_values ? ` · ${t("{n} redacted", { n: d.redacted_values })}` : ""}
                     </span>
                   </span>
-                  <span className="tag">{levelLabel(d.trained_level)}</span>
+                  <Badge>{levelLabel(d.trained_level)}</Badge>
                   <span className="meta">{d.sha256.slice(0, 10)}</span>
                   <span className="meta">{ago(d.created_at)}</span>
                 </div>
@@ -166,7 +157,7 @@ export function TrainingPanel({ data: s, onChanged, starting: trainOpen, onStart
                   <span className="grow row-title">
                     {r.name} <span className="meta">· {r.url}</span>
                   </span>
-                  <span className="tag">{t("Up to {level}", { level: levelLabel(r.highest_level) })}</span>
+                  <Badge>{t("Up to {level}", { level: levelLabel(r.highest_level) })}</Badge>
                   <span className="meta">{r.runs === "inside" ? t("Inside network") : t("External")}</span>
                   <Button
                     variant="ghost"
@@ -200,9 +191,9 @@ export function TrainingPanel({ data: s, onChanged, starting: trainOpen, onStart
                       · {j.method.toUpperCase()} · {t("{dataset} on {runner}", { dataset: j.dataset_name, runner: j.runner_name })}
                     </span>
                   </span>
-                  <span className={j.state === "failed" ? "tag decide" : "tag"}>
+                  <Badge tone={j.state === "failed" ? "decide" : "neutral"}>
                     {j.state} · {Math.round(j.progress * 100)}%
-                  </span>
+                  </Badge>
                   <Button
                     variant="ghost"
                     size="s"
@@ -419,7 +410,7 @@ export function FineTuned({ models, onChanged }: { models: StudioModel[]; onChan
 
   return (
     <>
-      {problem ? <p className="problem mb-3" role="alert">{problem}</p> : null}
+      <Problem className="mb-3">{problem}</Problem>
       <div className="card rows setup-rows">
               {models.map((m) => {
                 const ev = m.eval;
@@ -434,11 +425,11 @@ export function FineTuned({ models, onChanged }: { models: StudioModel[]; onChan
                         {m.promoted_job ? ` · ${m.promoted_job}` : ""}
                       </span>
                     </span>
-                    <span className="tag">{levelLabel(m.trained_level)}</span>
+                    <Badge>{levelLabel(m.trained_level)}</Badge>
                     {ev ? (
-                      <span className={ev.ok ? "tag" : "tag decide"}>
+                      <Badge tone={ev.ok ? "neutral" : "decide"}>
                         {t("Eval {pct}% ({passed}/{total})", { pct: String(pct), passed: ev.passed, total: ev.total })}
-                      </span>
+                      </Badge>
                     ) : (
                       <span className="meta">{t("Not checked")}</span>
                     )}

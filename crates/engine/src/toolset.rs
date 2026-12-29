@@ -132,7 +132,7 @@ pub fn type_tool_names(engine: &Engine<'_>, actor: &Actor, ty: &str, surface: Su
 }
 
 /// A type's own tools, as this actor may use them: none, if it can't read the type.
-pub fn type_tools(engine: &Engine<'_>, actor: &Actor, ty: &str, surface: Surface) -> Vec<Value> {
+fn type_tools(engine: &Engine<'_>, actor: &Actor, ty: &str, surface: Surface) -> Vec<Value> {
     let Some(t) = engine.compiled.ontology.object_types.get(ty) else { return Vec::new() };
     if !engine.can_read_type(actor, ty) || ty.len() + "measure_".len() > LONGEST_NAME {
         return Vec::new();

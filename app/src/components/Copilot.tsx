@@ -14,7 +14,7 @@ import { t } from "../i18n";
 import { usePhone } from "../phone";
 import { RecordLink } from "./Value";
 import { ActionForm, eyesText, outcomeText } from "./Actions";
-import { Button, Field, SheetHead, TextInput } from "../ui";
+import { Button, Field, None, Problem, SheetHead, TextInput } from "../ui";
 import { Composer, useModelChoice } from "./Composer";
 import { DockFull, useDock } from "./Dock";
 
@@ -115,7 +115,7 @@ function PinPanel({ fact, session, onClose }: { fact: Fact; session?: number; on
         <Button variant="primary" type="submit">{kindOf(fact.source) === "bars" ? t("Pin bars") : kindOf(fact.source) === "number" ? t("Pin number") : t("Pin table")}</Button>
         <Button onClick={onClose}>{t("Cancel")}</Button>
       </div>
-      {problem ? <span className="problem pin-problem">{problem}</span> : null}
+      <Problem inline className="pin-problem">{problem}</Problem>
     </form>
   );
 }
@@ -246,7 +246,7 @@ function AnswerFoot({ facts, session, turn }: { facts: Fact[]; session?: number;
           <Button type="submit" variant="primary" disabled={busy}>{t("Send")}</Button>
         </form>
       ) : null}
-      {problem ? <p className="problem mt-1" role="alert">{problem}</p> : null}
+      <Problem className="mt-1">{problem}</Problem>
     </>
   );
 }
@@ -343,7 +343,7 @@ function TurnView({ turn, session, n }: { turn: Turn; session?: number; n: numbe
       {turn.asking ? (
         <p className="quiet small" role="status">{t("Working… {n}s", { n: Math.round((now - started) / 1000) })}</p>
       ) : null}
-      {turn.problem && !answer ? <p className="problem">{turn.problem}</p> : null}
+      {turn.problem && !answer ? <Problem>{turn.problem}</Problem> : null}
       {answer?.calls?.some((c) => c.result != null) ? <BuildCalls calls={answer.calls} /> : null}
       {answer?.calls?.filter((c) => c.tool === "start_connect" && c.ok && c.result?.link).map((c) => <SignInCard key={c.call} call={c} />)}
       {answer ? (
@@ -560,7 +560,7 @@ export function CopilotPanel({ me }: { me: Me }) {
         <div className="panel-body">
           {earlier ? (
             <nav aria-label={t("Earlier conversations")} className="stack-1">
-              {sessions.length === 0 ? <p className="meta">{t("Nothing yet.")}</p> : null}
+              {sessions.length === 0 ? <None>{t("Nothing yet.")}</None> : null}
               {sessions.map((s) => (
                 <button
                   key={s.session}
@@ -583,7 +583,7 @@ export function CopilotPanel({ me }: { me: Me }) {
                 </div>
               ) : null}
               {thread.turns.map((turn, i) => <TurnView key={i} turn={turn} session={thread.session} n={i} />)}
-              {problem ? <p className="problem">{problem}</p> : null}
+              <Problem>{problem}</Problem>
               {building ? (
                 <p className="meta build-mcp-line">
                   {t("Any AI can do this over MCP.")} <Link href="/settings?sheet=ai">{t("Connect yours")}</Link>

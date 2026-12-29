@@ -5,7 +5,7 @@
 import { useState, type FormEvent } from "react";
 import { IconMail } from "@tabler/icons-react";
 import { useLoad } from "../load";
-import { Button, Checkbox, TextInput } from "../ui";
+import { Button, Checkbox, None, Problem, TextInput } from "../ui";
 import { t } from "../i18n";
 import { CHATS, CHAT_IDS, ceilingWords, chatApi, useChange, type Chat, type ChatRead } from "./ChatChannel";
 import { mail, type MailRead } from "./MailSettings";
@@ -37,7 +37,7 @@ function ChatAccount({ chat, r, onChanged }: { chat: Chat; r: ChatRead; onChange
         </div>
         {!me && r.asked ? <div className="meta mt-1">{t("{person} asked to link {account}.", { person: r.asked.asked_by, account: r.asked.account })}</div> : null}
         {!me && code ? <CodeLine code={code} sendIn={t(spec.sendIn)} /> : null}
-        {problem ? <div className="problem meta mt-1" role="alert">{problem}</div> : null}
+        <Problem className="meta mt-1">{problem}</Problem>
       </span>
       <span className="my-account-controls">
         {me ? (
@@ -86,7 +86,7 @@ function MailAccount({ r, onChanged }: { r: MailRead; onChanged: () => void }) {
           <TextInput type="email" value={mine} onChange={(e) => setAddress(e.target.value)} placeholder="you@firm.example" autoComplete="email" aria-label={t("Your email")} />
           <Button type="submit" size="s" disabled={!mine.trim() || mine.trim() === r.me?.address}>{t("Save")}</Button>
         </form>
-        {problem ? <div className="problem meta mt-1" role="alert">{problem}</div> : null}
+        <Problem className="meta mt-1">{problem}</Problem>
       </span>
       {r.me ? (
         <span className="my-account-controls">
@@ -109,9 +109,9 @@ export const linkedCount = (r: Reads) => r.chats.filter(([, c]) => c.me).length 
 export function MyAccounts() {
   const read = useLoad<Reads>(readAccounts, []);
   const r = read.data;
-  if (!r) return read.problem ? <p className="problem mt-4">{read.problem}</p> : null;
+  if (!r) return read.problem ? <Problem className="mt-4">{read.problem}</Problem> : null;
   const mailSetUp = Boolean(r.mail?.configured);
-  if (r.chats.length === 0 && !mailSetUp) return <p className="soft small mt-4">{t("No channels configured.")}</p>;
+  if (r.chats.length === 0 && !mailSetUp) return <None className="mt-4">{t("No channels configured.")}</None>;
   return (
     <div className="card rows">
       {r.chats.map(([chat, theirs]) => (

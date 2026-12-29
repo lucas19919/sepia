@@ -5,7 +5,7 @@ import { useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import { IconPhoto } from "@tabler/icons-react";
 import { t } from "../i18n";
 import { navigate } from "../router";
-import { Button, Checkbox, Field, TextInput } from "../ui";
+import { Button, Checkbox, Field, Problem, TextInput } from "../ui";
 import type { Attempt } from "./AccessSettings";
 import { SettingRows, type SettingItem } from "./SideSheet";
 
@@ -143,8 +143,8 @@ function PartForm({ part, firm, attempt }: { part: Part; firm: Firm; attempt: At
           {text("datev_client", t("Client number"), { inputMode: "numeric" })}
         </>
       ) : null}
-      {problem ? <p className="problem" role="alert">{problem}</p> : null}
-      <div className="connect-foot"><Button type="submit" className="wide" variant="primary" disabled={saving}>{saving ? t("Saving…") : t("Save")}</Button></div>
+      <Problem>{problem}</Problem>
+      <div className="sheet-foot"><Button type="submit" className="wide" variant="primary" disabled={saving}>{saving ? t("Saving…") : t("Save")}</Button></div>
     </form>
   );
 }

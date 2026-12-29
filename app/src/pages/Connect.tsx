@@ -9,7 +9,7 @@ import { manager, SignedOut, tool, type Me, type SourceSettings } from "../api";
 import { describe, useTry } from "../load";
 import { Link, navigate, replace, useSearch } from "../router";
 import { lower } from "../format";
-import { Button, Checkbox, EmptyState, Field, SearchField, Segmented, Select, SheetHead, TextArea, TextInput, useSheetKeys } from "../ui";
+import { Button, Checkbox, EmptyState, Field, None, Problem, SearchField, Segmented, Select, TextArea, TextInput } from "../ui";
 import { BuildShell, Restricted } from "../components/BuildTabs";
 import { DescribeDialog } from "../components/DescribeChange";
 import { SyncNow, useData } from "../components/DataNow";
@@ -17,7 +17,7 @@ import { useSheetDrop } from "../components/SheetDrop";
 import { ImportMenu, toUploads } from "./Uploads";
 import { every as everyLabel, PRESET_TABLES, SCHEDULES, type SignsIn, type Sources, type System } from "../components/Sources";
 import { k, t, fill } from "../i18n";
-import { DockedSheet } from "../components/Dock";
+import { SideSheet } from "../components/SideSheet";
 import { Loading } from "../components/Loading";
 
 type Kind = "crm" | "billing" | "finance" | "erp" | "lake" | "db" | "files" | "mail" | "services" | "backups";
@@ -185,7 +185,7 @@ export function SourcesPage({ me, onSignedOut, tile: picked }: { me: Me; onSigne
 
   return (
     <BuildShell at="data" view="sources" find={<><Select aria-label={t("Kinds of system")} size="s" value={kind} onChange={(v) => setKind(v as Kind | "all")} options={KINDS.map(([id, label]) => ({ value: id, label: t(label) }))} /><SearchField value={query} onChange={setQuery} placeholder={t("Search")} label={t("Search systems")} /></>} actions={<>{found?.sources.length ? <SyncNow syncing={syncing} onSync={() => void data.sync()} /> : null}<ImportMenu onFiles={toUploads} /></>} loaded={Boolean(found || data.problem)}>
-      {data.problem ? <p className="problem mt-4" role="alert">{data.problem}</p> : null}
+      <Problem className="mt-4">{data.problem}</Problem>
       <div className={drop.over ? "import-over" : undefined} {...drop.props}>
       <Board
         me={me}
@@ -290,8 +290,8 @@ function SourceSheet({ me, tile, lines, syncing, onChanged, onClose }: { me: Me;
       {lines.map((line) => (
         <SourcePart key={line.name} tile={tile} line={line} busy={busy} onSchedule={(m) => act(() => manager.schedule(m, { source: line.name }))} onDisconnect={() => setDisconnecting(line.name)} />
       ))}
-      {problem ? <p className="problem mt-4" role="alert">{problem}</p> : null}
-      <div className="connect-foot">
+      <Problem className="mt-4">{problem}</Problem>
+      <div className="sheet-foot">
         <Button variant="primary" className="wide" disabled={busy || syncing} onClick={() => act(() => manager.sync())}>{syncing ? t("Syncing…") : t("Sync now")}</Button>
         {tile.app ? null : <Button variant="ghost" className="wide" onClick={() => navigate(`/build/connect/${tile.id}?new`)}>{t("Connect another")}</Button>}
       </div>
@@ -343,13 +343,17 @@ const OTHER: Tile = { id: "other", name: k("Something else"), kind: "files" };
 
 /** The sheet's frame: the system's mark, a close button, and what's in it. Escape closes it. */
 function Frame({ tile, title, onClose, label, children }: { tile: Tile; title: ReactNode; onClose: () => void; label?: string; children: ReactNode }) {
-  const panel = useSheetKeys(onClose, `input, button.primary, button:not([aria-label="${t("Close")}"])`);
   return (
-    <DockedSheet ref={panel} className="sheet connect-sheet" aria-label={label ?? t("Connect {name}", { name: nameOf(tile) })} data-sheet={tile.id}>
-      <SheetHead mark={tile.id === "other" ? <span className="glyph"><IconPlus size={16} aria-hidden="true" /></span> : <Mark tile={tile} />} title={title} onClose={onClose}>
-      </SheetHead>
+    <SideSheet
+      mark={tile.id === "other" ? <span className="glyph"><IconPlus size={16} aria-hidden="true" /></span> : <Mark tile={tile} />}
+      title={title}
+      label={label ?? t("Connect {name}", { name: nameOf(tile) })}
+      first={`input, button.primary, button:not([aria-label="${t("Close")}"])`}
+      onClose={onClose}
+      data-sheet={tile.id}
+    >
       {children}
-    </DockedSheet>
+    </SideSheet>
   );
 }
 
@@ -386,8 +390,8 @@ function AskSheet({ tile, onClose, soon }: { tile: Tile; onClose: () => void; so
             <TextInput value={which} onChange={(e) => setWhich(e.target.value)} maxLength={120} autoComplete="off" />
           </Field>
         )}
-        {problem ? <p className="problem" role="alert">{problem}</p> : null}
-        <div className="connect-foot">
+        <Problem>{problem}</Problem>
+        <div className="sheet-foot">
           {asked ? <p className="connect-signed"><IconCheck size={16} aria-hidden="true" /><span className="grow">{t("Asked")}</span></p> : (
             <Button variant={soon ? "secondary" : "primary"} type="submit" className="wide" disabled={!soon && !which.trim()}>{t("Ask for it")}</Button>
           )}
@@ -629,7 +633,7 @@ function LiveSheet({ tile, found, onConnected, onSignedOut, onClose }: { tile: T
           <p className="connect-part-title">{name}</p>
           {signInPart}
         </div>
-        {problem ? <p className="problem mt-4" role="alert">{problem}</p> : null}
+        <Problem className="mt-4">{problem}</Problem>
       </Frame>
     );
   }
@@ -642,9 +646,9 @@ function LiveSheet({ tile, found, onConnected, onSignedOut, onClose }: { tile: T
           <p className="connect-part-title">{t("Sign in")}</p>
           {signInPart}
         </div>
-        {problem ? <p className="problem mt-4" role="alert">{problem}</p> : null}
+        <Problem className="mt-4">{problem}</Problem>
         {checked?.ok ? (
-          <div className="connect-foot">
+          <div className="sheet-foot">
             <Link className="btn primary wide" href={`/build/apps/${encodeURIComponent(tile.app)}`}>{t("Install {name}", { name: tile.appName ?? tile.app })}</Link>
           </div>
         ) : null}
@@ -670,7 +674,7 @@ function LiveSheet({ tile, found, onConnected, onSignedOut, onClose }: { tile: T
                   </div>
                 ))}
               </div>
-            ) : <p className="meta">{t("Nothing to tick.")}</p>}
+            ) : <None>{t("Nothing to tick.")}</None>}
           </div>
           <div className="connect-part" data-part="every">
             <p className="connect-part-title">{t("How often")}</p>
@@ -678,8 +682,8 @@ function LiveSheet({ tile, found, onConnected, onSignedOut, onClose }: { tile: T
           </div>
         </>
       ) : null}
-      {problem ? <p className="problem mt-4" role="alert">{problem}</p> : null}
-      <div className="connect-foot">
+      <Problem className="mt-4">{problem}</Problem>
+      <div className="sheet-foot">
         <Button variant="primary" className="wide" disabled={busy || !checked?.ok || (names.length > 0 && picked.size === 0)} onClick={connect}>{busy && checked?.ok ? t("Connecting…") : t("Connect")}</Button>
       </div>
     </Frame>

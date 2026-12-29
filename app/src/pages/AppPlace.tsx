@@ -10,7 +10,7 @@ import { Link, navigate, replace, useSearch } from "../router";
 import { formatStamp, label, plural, typeLabel, typePlural } from "../format";
 import { readState, stateQuery, type ListState } from "../listquery";
 import { language, t } from "../i18n";
-import { Button, Dialog, NoPage, PageHead, Segmented } from "../ui";
+import { Button, Dialog, None, NoPage, PageHead, Problem, Segmented } from "../ui";
 import { RequestForms } from "../components/Outside";
 import { FilterBar } from "../components/Filters";
 import { ActionForm, outcomeText } from "../components/Actions";
@@ -42,7 +42,7 @@ function useCounts(app: InstalledApp | undefined, made: number, onSignedOut: () 
           if (e.view === "calendar") return [e.name, undefined] as const;
           // Nor Backups' own view, which isn't records.
           if (e.view === "backups") return [e.name, undefined] as const;
-          const read = await tool("query", { type: e.type, limit: 1, fields: [] }).catch(() => ({ total: undefined }));
+          const read = await tool("query", { type: e.type, limit: 0, fields: [] }).catch(() => ({ total: undefined }));
           return [e.name, read.total as number | undefined] as const;
         }),
       );
@@ -140,7 +140,7 @@ export function AppPlace({ me, onSignedOut, onMeChanged, app: id, entry: picked 
       ) : entry.view === "files" ? (
         <FilesView key={entry.name} entry={entry} onSignedOut={onSignedOut} />
       ) : !type ? (
-        missing ? <Loading as="table" card /> : <p className="soft small">{t("Nothing here")}</p>
+        missing ? <Loading as="table" card /> : <None>{t("Nothing here")}</None>
       ) : entry.view === "thread" ? (
         <ThreadPlace key={entry.name} me={me} type={type} entry={entry} made={made} onSignedOut={onSignedOut} />
       ) : entry.view === "calendar" && entry.date ? (
@@ -229,7 +229,7 @@ function AppSettingsDialog({
         </div>
         {/* The app's request forms, for anyone outside to send a request through. */}
         <RequestForms app={app.app} />
-        {problem ? <p className="problem" role="alert">{problem}</p> : null}
+        <Problem>{problem}</Problem>
       </div>
     </Dialog>
   );
@@ -376,8 +376,8 @@ function FilesView({ entry, onSignedOut }: { entry: AppEntry; onSignedOut: () =>
   return (
     <section aria-label={t(entry.label)} data-view="files">
       <div className="quiet small mb-2">{files.data ? plural(docs.length, t("document"), t("documents")) : "\u00A0"}</div>
-      {files.problem ? <p className="problem">{files.problem}</p> : null}
-      {files.data && docs.length === 0 ? <p className="soft small">{t("No documents yet.")}</p> : null}
+      <Problem>{files.problem}</Problem>
+      {files.data && docs.length === 0 ? <None>{t("No documents yet.")}</None> : null}
       {docs.length ? (
         <div className="table-wrap">
           <table className="table data">

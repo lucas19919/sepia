@@ -8,7 +8,7 @@ import { mailServer, type MyMail } from "../api";
 import { describe, useLoad, useTry } from "../load";
 import { formatStamp, levelName, formatBytes } from "../format";
 import { t } from "../i18n";
-import { Button, Field, TextInput } from "../ui";
+import { Button, Field, Problem, TextInput } from "../ui";
 import { CopyButton } from "./Copy";
 
 export function YourMail() {
@@ -65,7 +65,7 @@ export function YourMail() {
               <Button variant="primary" icon={<IconPlus size={14} aria-hidden="true" />} onClick={() => setNaming(true)}>{t("Add a phone")}</Button>
             </div>
           )}
-          {problem ? <p className="problem" role="alert">{problem}</p> : null}
+          <Problem>{problem}</Problem>
           {made ? (
             <section className="card token-fresh mt-4" aria-label={made.name} data-app-password="">
               <div className="btn-row">

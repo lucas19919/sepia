@@ -31,9 +31,9 @@ pub const SOURCE: &str = "mailbox";
 /// The DKIM selector Sepia makes the firm's key under.
 pub const DKIM_SELECTOR: &str = "sepia2026";
 /// The master user Sepia reads every mailbox as, over JMAP: `address%sepia-master`.
-pub const MASTER_USER: &str = "sepia-master";
+const MASTER_USER: &str = "sepia-master";
 /// How Sepia's login for the firm's mail says it's this server's, in `sepia.source_logins.how`.
-pub const HOW: &str = "stalwart";
+const HOW: &str = "stalwart";
 
 /// One relay mail can go out through: its own host, what SPF includes for it, and the record it adds for bounces.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -176,7 +176,7 @@ impl Api {
     }
 
     /// The firm's domain, made if it isn't there.
-    pub fn ensure_domain(&self, domain: &str) -> Result<(), Problem> {
+    fn ensure_domain(&self, domain: &str) -> Result<(), Problem> {
         if self.principal(domain)?.is_none() {
             self.create("making the domain", &json!({ "type": "domain", "name": domain, "description": "Made by Sepia" }))?;
         }
@@ -184,7 +184,7 @@ impl Api {
     }
 
     /// A DKIM key for the domain, made on the server, under Sepia's selector. Asking again keeps the one it has.
-    pub fn ensure_dkim(&self, domain: &str) -> Result<(), Problem> {
+    fn ensure_dkim(&self, domain: &str) -> Result<(), Problem> {
         self.ok("making the DKIM key", "POST", "/api/dkim", Some(&json!({ "id": null, "algorithm": "Rsa", "domain": domain, "selector": DKIM_SELECTOR }))).map(|_| ())
     }
 

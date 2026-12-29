@@ -17,7 +17,7 @@ use std::collections::BTreeSet;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 /// The variable that turns production mode on, when it's `1`.
-pub const PROD_ENV: &str = "SEPIA_PROD";
+const PROD_ENV: &str = "SEPIA_PROD";
 
 /// The address people reach Sepia at, when it's behind a proxy.
 pub const PUBLIC_URL_ENV: &str = "SEPIA_PUBLIC_URL";

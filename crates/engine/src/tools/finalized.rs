@@ -83,7 +83,7 @@ impl<'a> Engine<'a> {
 
     /// The next number of a sequence such as `RE-{YYYY}-{0000}`, in the year and month the store says it is. It's
     /// taken in the caller's transaction: its row stays locked until that ends, and rolling back gives it back.
-    pub fn next_sequence(&mut self, pattern: &str) -> Result<String, Refusal> {
+    fn next_sequence(&mut self, pattern: &str) -> Result<String, Refusal> {
         let now = self.rows("SELECT extract(year FROM now())::int, extract(month FROM now())::int", &[])?;
         let (year, month): (i32, i32) = (now[0].get(0), now[0].get(1));
         let sequence = Sequence::at(pattern, year, month as u32).map_err(|why| Refusal::new("bad_sequence", why, "Fix the sequence in the app's app.yaml."))?;

@@ -6,7 +6,7 @@ import { IconDownload } from "@tabler/icons-react";
 import { describe, useLoad } from "../load";
 import { formatDate } from "../format";
 import { setLanguage, t } from "../i18n";
-import { Button, Checkbox, Field, TextArea, TextInput } from "../ui";
+import { Button, Checkbox, Field, Problem, TextArea, TextInput } from "../ui";
 import { Loading } from "../components/Loading";
 
 /** What a public address answered that it won't do, with the words to show. */
@@ -288,7 +288,7 @@ export function SignView({ secret }: { secret: string }) {
           </form>
         </div>
       </div>
-      {said.problem ? <p className="problem">{said.problem}</p> : null}
+      <Problem>{said.problem}</Problem>
       {p.expires_at ? (
         <p className="out-foot">{t("Expires on {when}.", { when: formatDate(p.expires_at) })}</p>
       ) : null}
@@ -359,7 +359,7 @@ export function RequestView({ address }: { address: string }) {
             )}
           </Field>
         ))}
-        {problem ? <p className="problem">{problem}</p> : null}
+        <Problem>{problem}</Problem>
         <div className="btn-row">
           <Button type="submit" variant="primary" disabled={busy} data-request>{t("Send")}</Button>
         </div>

@@ -7,7 +7,7 @@ import { describe, useLoad } from "../load";
 import { openSheet } from "../router";
 import { label, typeLabel, typeOf } from "../format";
 import { t } from "../i18n";
-import { Button, Dialog, Segmented, TextArea, TextInput } from "../ui";
+import { Button, Dialog, Problem, Segmented, TextArea, TextInput } from "../ui";
 import { ActionForm } from "../components/Actions";
 import { Value } from "../components/Value";
 import type { Run } from "../components/Runs";
@@ -100,7 +100,7 @@ export function Composer({ type, object, mode, action, subject, correspondent, c
           {t("Send")}
         </Button>
       </div>
-      {problem ? <p className="problem">{problem}</p> : null}
+      <Problem>{problem}</Problem>
     </section>
   );
 }

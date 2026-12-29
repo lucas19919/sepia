@@ -9,7 +9,7 @@ import { navigate } from "../router";
 import { formatDate, formatNumber, label as words, levelName, lower, plural, typeLabel, typePlural } from "../format";
 import { listHref } from "../listquery";
 import { k, t } from "../i18n";
-import { Button, Dialog, Field, Segmented, Select, TextInput } from "../ui";
+import { Badge, Button, Dialog, Field, LinkButton, None, Problem, Segmented, Select, TextInput } from "../ui";
 import { modelChanged } from "../pages/Change";
 import { asBase64 } from "../files";
 
@@ -69,7 +69,7 @@ type Checked = {
 };
 type DraftField = { column: string; name: string; label: string; kind: string; to?: string; title: boolean; meaning: string; examples: string[]; choices: string[]; filled: number };
 export type Draft = { type: string; label?: string | null; meaning: string; level: string; levels: string[]; fields: DraftField[]; suggestions: { column: string; to: string }[]; link_types: string[] };
-export type Given = { name: string; content: string };
+type Given = { name: string; content: string };
 /** What an import came to: the records made, those waiting for approval, and each row that wasn't made and why. */
 export type Outcome = { type: string; done: number; waiting: number; left: { row: number; why: string }[] };
 
@@ -167,12 +167,11 @@ function Name({ value, onChange }: { value: string; onChange: (v: string) => voi
 }
 
 /** A new type's name, who can read it, and its fields, the same in the dialog, in setup, and drafted from a PDF. */
-export function NewTypeFields({ draft, onChange, links = true }: { draft: Draft; onChange: (draft: Draft) => void; links?: boolean }) {
+export function NewTypeFields({ draft, onChange }: { draft: Draft; onChange: (draft: Draft) => void }) {
   const set = (column: string, change: Partial<DraftField>) => onChange({ ...draft, fields: draft.fields.map((f) => (f.column === column ? { ...f, ...change } : f)) });
-  const linkable = links ? draft.link_types : [];
   const kinds = (f: DraftField) => [
     ...KINDS.filter(([kind]) => kind !== "enum" || f.choices.length > 0).map(([kind, words]) => ({ value: kind, label: t(words) })),
-    ...linkable.map((ty) => ({ value: `link:${ty}`, label: t("a {type}", { type: typeLabel(ty) }) })),
+    ...draft.link_types.map((ty) => ({ value: `link:${ty}`, label: t("a {type}", { type: typeLabel(ty) }) })),
     { value: "none", label: t("Not imported") },
   ];
   const kindOf = (f: DraftField) => (f.kind === "link" ? `link:${f.to}` : SAME[f.kind] ?? f.kind);
@@ -182,7 +181,7 @@ export function NewTypeFields({ draft, onChange, links = true }: { draft: Draft;
     const same = SAME[f.kind] === value ? f.kind : value;
     set(f.column, { kind: same, to: undefined });
   };
-  const suggestion = links ? draft.suggestions.find((s) => draft.fields.some((f) => f.column === s.column && f.kind !== "link" && f.kind !== "none")) : undefined;
+  const suggestion = draft.suggestions.find((s) => draft.fields.some((f) => f.column === s.column && f.kind !== "link" && f.kind !== "none"));
   const one = draft.type.trim() || t("records");
   return (
     <>
@@ -206,7 +205,7 @@ export function NewTypeFields({ draft, onChange, links = true }: { draft: Draft;
       {suggestion ? (
         <p className="small soft" data-suggest={suggestion.column}>
           {t("{column} looks like your {types}.", { column: suggestion.column, types: typePlural(suggestion.to) })}{" "}
-          <button type="button" className="link" onClick={() => set(suggestion.column, { kind: "link", to: suggestion.to })}>{t("Link them")}</button>
+          <LinkButton onClick={() => set(suggestion.column, { kind: "link", to: suggestion.to })}>{t("Link them")}</LinkButton>
         </p>
       ) : null}
     </>
@@ -500,13 +499,13 @@ export function SheetDrop({ files, into, onClose, onImported }: { files: File[];
   const description =
     item?.plan && item.state === "planned" ? (
       <span className="btn-row import-top">
-        {item.type === NEW ? <span className="tag" data-new="">{t("New type")}</span> : null}
+        {item.type === NEW ? <Badge data-new="">{t("New type")}</Badge> : null}
         <span>{t("{rows} from {file}", { rows: plural(item.plan.file.rows, t("row"), t("rows")), file: item.plan.file.name })}</span>
         {choices.length > 1 ? (
           changing ? (
             <Select size="s" aria-label={t("Type")} value={item.type ?? ""} onChange={(v) => { setChanging(false); void recheck(item, { type: v, columns: null }); }} options={choices} />
           ) : (
-            <button type="button" className="link" onClick={() => setChanging(true)} data-change="">{t("Choose another")}</button>
+            <LinkButton onClick={() => setChanging(true)} data-change="">{t("Choose another")}</LinkButton>
           )
         ) : null}
       </span>
@@ -654,7 +653,7 @@ function Detail({ item, which, setWhich, onRecheck, onReread, onUpdate }: {
         <div className="import-reading"><span className="spinner" aria-hidden="true" /><span>{item.busy ?? t("Reading {file}…", { file: item.file.name })}</span></div>
       ) : null}
 
-      {r === "nothing" && !item.type ? <p className="soft">{t("No type you may import into fits this file.")}</p> : null}
+      {r === "nothing" && !item.type ? <None>{t("No type you may import into fits this file.")}</None> : null}
 
       {item.state === "planned" && item.type ? <HowRead item={item} onRecheck={onRecheck} onReread={onReread} onUpdate={onUpdate} /> : null}
 
@@ -694,7 +693,7 @@ function Detail({ item, which, setWhich, onRecheck, onReread, onUpdate }: {
             <div key={field} className="stack-2" data-left-values={field}>
               <p className="small">
                 <span className="soft">{t("{field}: no match for {values}", { field: words(field), values: none(field).slice(0, 4).join(", ") + (none(field).length > 4 ? ", …" : "") })}</span>{" "}
-                <button type="button" className="link" onClick={() => setChoosing(choosing === field ? undefined : field)} data-choose={field}>{choosing === field ? t("Hide") : t("Choose")}</button>
+                <LinkButton onClick={() => setChoosing(choosing === field ? undefined : field)} data-choose={field}>{choosing === field ? t("Hide") : t("Choose")}</LinkButton>
               </p>
               {choosing === field ? (
                 <ul className="import-list import-map" aria-label={t("Values of {field}", { field: words(field) })}>
@@ -712,7 +711,7 @@ function Detail({ item, which, setWhich, onRecheck, onReread, onUpdate }: {
           ))}
           {c.unmapped.map((p) => (
             <p key={p} className="small" data-needs={p}>
-              <span className="problem">{t("{field} needs a column", { field: words(p) })}</span>{" "}
+              <Problem inline>{t("{field} needs a column", { field: words(p) })}</Problem>{" "}
               {item.byHand ? null : <Pick label={t("Column for {field}", { field: words(p) })} value="" onChange={(col) => col && onRecheck({ columns: { ...(c.mapping ?? {}), [p]: col } })} options={[{ value: "", label: t("Choose") }, ...unmatched.map((col) => ({ value: col, label: col }))]} />}
             </p>
           ))}
@@ -726,7 +725,7 @@ function Detail({ item, which, setWhich, onRecheck, onReread, onUpdate }: {
                   <>
                     {" · "}
                     {t("{n} can't be made", { n: formatNumber(counts.problem) })}{" "}
-                    <button type="button" className="link" onClick={() => setWhich(!which)} data-which="">{which ? t("Hide") : t("See which")}</button>
+                    <LinkButton onClick={() => setWhich(!which)} data-which="">{which ? t("Hide") : t("See which")}</LinkButton>
                   </>
                 ) : null}
               </p>
@@ -749,7 +748,7 @@ function Detail({ item, which, setWhich, onRecheck, onReread, onUpdate }: {
             <>
               <p className="soft small">
                 {item.outcome.left.length === 1 ? t("1 row wasn't made.") : t("{n} rows weren't made.", { n: formatNumber(item.outcome.left.length) })}{" "}
-                <button type="button" className="link" onClick={() => setWhich(!which)} data-which="">{which ? t("Hide") : t("See which")}</button>
+                <LinkButton onClick={() => setWhich(!which)} data-which="">{which ? t("Hide") : t("See which")}</LinkButton>
               </p>
               {which ? <Left left={item.outcome.left} /> : null}
             </>
@@ -757,7 +756,7 @@ function Detail({ item, which, setWhich, onRecheck, onReread, onUpdate }: {
         </div>
       ) : null}
 
-      {item.problem ? <p className="problem" role="alert">{item.problem}</p> : null}
+      <Problem>{item.problem}</Problem>
       {item.busy && item.state === "planned" ? <p className="meta" aria-busy="true">{item.busy}</p> : null}
     </div>
   );
@@ -813,7 +812,7 @@ function HowRead({ item, onRecheck, onReread, onUpdate }: { item: Item; onRechec
               options={[...(f.first_rows ?? []).map((r) => ({ value: String(r.row), label: `${r.row}: ${r.cells.filter(Boolean).slice(0, 4).join(", ")}` })), { value: "0", label: t("No header row") }]}
             />
           ) : (
-            <button type="button" className="link" onClick={() => setMoving(true)} data-move-header="">{t("Change")}</button>
+            <LinkButton onClick={() => setMoving(true)} data-move-header="">{t("Change")}</LinkButton>
           )}
         </p>
       ) : null}

@@ -30,7 +30,7 @@ use serde_json::{Map, Value};
 use serde_norway::Value as Yaml;
 
 /// What a `public` entry may have.
-pub const PUBLIC_KEYS: [&str; 11] = ["name", "kind", "type", "label", "summary", "action", "signer", "shows", "template", "fields", "set"];
+const PUBLIC_KEYS: [&str; 11] = ["name", "kind", "type", "label", "summary", "action", "signer", "shows", "template", "fields", "set"];
 /// The kinds of page a link opens.
 pub const KINDS: [&str; 2] = ["sign", "request"];
 /// The most fields a request form may have.

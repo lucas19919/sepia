@@ -7,11 +7,10 @@ import { IconAlertTriangle, IconClock, IconRobot, IconUser, IconUsers } from "@t
 import { tool } from "../api";
 import { describe, useLoad, useTry } from "../load";
 import { Link } from "../router";
-import { ago, formatNumber, label, lower, recordPath, typeLabel } from "../format";
+import { ago, formatNumber, label, lower, recordPath, typeLabel, measureText } from "../format";
 import { k, t } from "../i18n";
 import { setHref } from "../listquery";
-import { valueText } from "./AnalysisCharts";
-import { Button, Dialog, Field, Segmented, TextArea, TextInput, useToast, type MenuItem } from "../ui";
+import { Badge, Button, Dialog, Field, type MenuItem, Problem, Segmented, TextArea, TextInput, useToast } from "../ui";
 import { Decision, Unread } from "./Decision";
 import { Value, Withheld } from "./Value";
 import { usePersonName } from "../people";
@@ -49,8 +48,8 @@ type WorkGroup = { measure: string; by?: string | null; key: unknown; value: unk
 /** A threshold's number in words: "Days to get paid 80 days, above 55". */
 export function groupFigure(group: WorkGroup): string {
   const unit = group.unit ? ` ${group.unit}` : "";
-  const line = group.above != null ? t("above {n}", { n: valueText(group.above) }) : t("below {n}", { n: valueText(group.below) });
-  return `${label(group.measure)} ${valueText(group.value)}${unit}, ${line}`;
+  const line = group.above != null ? t("above {n}", { n: measureText(group.above) }) : t("below {n}", { n: measureText(group.below) });
+  return `${label(group.measure)} ${measureText(group.value)}${unit}, ${line}`;
 }
 
 /** Where an item's record opens: its page, or for a threshold's signal, its records as a list in Explore. */
@@ -133,22 +132,20 @@ function EvidenceView({ evidence }: { evidence: unknown }) {
 }
 
 /** One piece of work in a list. */
-export function WorkRow({ item, onOpen, showRecord = true }: { item: WorkItem; onOpen: () => void; showRecord?: boolean }) {
+export function WorkRow({ item, onOpen }: { item: WorkItem; onOpen: () => void }) {
   return (
     <button type="button" className="row" onClick={onOpen}>
       <span className={`severity ${item.severity ?? (item.origin === "rule" ? "low" : "none")}`} aria-hidden="true" />
       <span className="work-row-main">
         <span className="strong">{workTitle(item)}</span>
-        {showRecord ? (
-          <span className="soft small">
-            {typeLabel(item.object.split("/")[0])} · <Value value={item.record} />
-            {item.group ? ` · ${groupFigure(item.group)}` : null}
-          </span>
-        ) : null}
+        <span className="soft small">
+          {typeLabel(item.object.split("/")[0])} · <Value value={item.record} />
+          {item.group ? ` · ${groupFigure(item.group)}` : null}
+        </span>
       </span>
       <Due item={item} />
       <Owner item={item} />
-      <span className={`tag state-${item.state}`}>{t(STATE_WORDS[item.state])}</span>
+      <Badge>{t(STATE_WORDS[item.state])}</Badge>
     </button>
   );
 }
@@ -229,7 +226,7 @@ export function WorkBody({ id, me, from, onClosed, onChanged, onRead }: { id: nu
         <Link href={itemHref(item)} className="strong">
           {typeLabel(item.object.split("/")[0])} · <Value value={item.record} />
         </Link>
-        <span className={`tag state-${item.state}`}>{t(STATE_WORDS[item.state])}</span>
+        <Badge>{t(STATE_WORDS[item.state])}</Badge>
         <Owner item={item} />
         <Due item={item} />
       </div>
@@ -282,7 +279,7 @@ function HandOver({ busy, onHand, onCancel }: { busy: boolean; onHand: (to: NewO
   const [note, setNote] = useState("");
   return (
     <form
-      className="ui-form card ui-card-pad mt-3"
+      className="ui-form card mt-3"
       onSubmit={(event) => {
         event.preventDefault();
         onHand({ owner_kind: kind, owner: owner.trim(), note: note.trim() || undefined });
@@ -359,7 +356,7 @@ export function OpenWorkDialog({ object, onClose, onOpened }: { object: string; 
         <Field label={t("Due in days")}>
           <TextInput inputMode="numeric" value={days} onChange={(e) => setDays(e.target.value.replace(/\D/g, ""))} />
         </Field>
-        {problem ? <p className="problem">{problem}</p> : null}
+        <Problem>{problem}</Problem>
       </form>
     </Dialog>
   );

@@ -2,7 +2,6 @@
 // be taken away, so narrowing is clicking rather than writing an expression. A property that has conditions of its own
 // is counted without them, so another of its values can be added. Every count is what the reader may read.
 
-import type { ReactNode } from "react";
 import { tool, type Me, type TypeInfo } from "../api";
 import { useLoad } from "../load";
 import { formatDate, formatNumber } from "../format";
@@ -10,6 +9,7 @@ import { t } from "../i18n";
 import { columnLabel, kindOf, rangeWords, resolve, stateQuery, type ListState, type Row } from "../listquery";
 import { Withheld } from "./Value";
 import { isWithheld, plainText } from "../values";
+import { Problem } from "../ui";
 
 type SpreadValue = { value: unknown; title?: unknown; count: number };
 type SpreadRange = { from: number | string; to: number | string; count: number };
@@ -64,35 +64,19 @@ function toggled(me: Me, type: TypeInfo, rows: Row[], path: string, pick: Pick):
   return [...rows, { path, op: "==", value }];
 }
 
-/** `within` narrows the counts without showing as a condition, `by` names what to count by, and with `onBreakDown` each
- * property offers to become an analysis's breakdown. */
-export function Spreads({ me, type, state, onRows, onSignedOut, within, by, onBreakDown, label = t("How values spread"), foot, cards, rail }: {
-  me: Me;
-  type: TypeInfo;
-  state: ListState;
-  onRows: (rows: Row[]) => void;
-  onSignedOut: () => void;
-  within?: string;
-  by?: string[];
-  onBreakDown?: (path: string) => void;
-  label?: string;
-  foot?: string;
-  /** Each spread on a card of its own, in a grid, the first across it. */
-  cards?: boolean;
-  /** The spreads one under another, in a narrow column beside a list's rows, as its Filter rail shows them. */
-  rail?: boolean;
-}) {
+/** How a set's values spread, one property under another, in the narrow column beside a list's rows. Those with values
+ * in order come first as columns, over dates where there is one, and values by name follow as bars. */
+export function Spreads({ me, type, state, onRows, onSignedOut }: { me: Me; type: TypeInfo; state: ListState; onRows: (rows: Row[]) => void; onSignedOut: () => void }) {
   const rows = state.rows ?? [];
   const query = stateQuery(me, type, state);
-  const inside = (filter?: string) => [filter, within].filter(Boolean).map((f) => (within ? `(${f})` : f)).join(" && ") || undefined;
-  const set = { type: type.name, filter: inside(query.filter), via: query.via, flagged: query.flagged, text: query.text, ids: query.ids, by };
+  const set = { type: type.name, filter: query.filter || undefined, via: query.via, flagged: query.flagged, text: query.text, ids: query.ids };
   const read = useLoad<Spread[]>(
     async () => {
       const all: { spreads: Spread[] } = await tool("spread", set);
       const narrowedBy = [...new Set(rows.map((r) => r.path))].filter((p) => all.spreads.some((s) => s.by === p));
       const without = await Promise.all(
         narrowedBy.map((p) =>
-          tool("spread", { ...set, filter: inside(stateQuery(me, type, { ...state, rows: rows.filter((r) => r.path !== p) }).filter), by: [p] }).then((r: { spreads: Spread[] }) => r.spreads[0]),
+          tool("spread", { ...set, filter: stateQuery(me, type, { ...state, rows: rows.filter((r) => r.path !== p) }).filter || undefined, by: [p] }).then((r: { spreads: Spread[] }) => r.spreads[0]),
         ),
       );
       return all.spreads.map((s) => without.find((w) => w?.by === s.by) ?? s);
@@ -100,150 +84,78 @@ export function Spreads({ me, type, state, onRows, onSignedOut, within, by, onBr
     [JSON.stringify(set), JSON.stringify(rows)],
     onSignedOut,
   );
-
-  const bar = (path: string, key: string, text: ReactNode, count: number, most: number, pick: Pick, disabled = false) => {
-    const on = !disabled && !!matching(me, type, rows, path, pick);
-    return (
-      <button key={key} type="button" className={`bar${on ? " on" : ""}`} aria-pressed={on} disabled={disabled} onClick={() => onRows(toggled(me, type, rows, path, pick))}>
-        {/* The values are the firm's own words. */}
-        <span data-said>{text}</span>
-        <span className="n">{formatNumber(count)}</span>
-        <span className="fill" style={{ width: `${Math.round((count / Math.max(1, most)) * 100)}%` }} />
-      </button>
-    );
-  };
-
-  if (cards || rail) {
-    // Values by name as bars and values in order as columns, those in order first, over dates where there is one. As
-    // cards, each spread is one, the first the full width, as a line of columns reads best wide; in a rail, they stand
-    // one under another.
-    const shown = (read.data ?? []).filter((sp) => !sp.cant_spread);
-    const ranged = (sp: Spread) => Boolean(sp.ranges?.length);
-    const ordered = [...shown.filter((sp) => sp.date), ...shown.filter((sp) => !sp.date && ranged(sp)), ...shown.filter((sp) => !ranged(sp))];
-    return (
-      <section className={rail ? "explore-spreads" : "spreads"} aria-label={label}>
-        {read.problem ? <p className={`problem ${rail ? "explore-spread" : "card wide"}`}>{read.problem}</p> : null}
-        {ordered.map((spread, at) => {
-          const m = resolve(me, type, spread.by);
-          const name = columnLabel(spread.by, m?.unit);
-          const box = rail ? "explore-spread" : "card";
-          const wide = at === 0 && !rail ? " wide" : "";
-          if (spread.withheld) {
-            return (
-              <div key={spread.by} className={`${box}${wide}`} role="group" aria-label={name}>
-                <h2 data-said>{name}</h2>
-                <div className="card-body"><Withheld /></div>
-              </div>
-            );
-          }
-          const counts = [...(spread.values ?? []).map((v) => v.count), ...(spread.ranges ?? []).map((r) => r.count), spread.empty ?? 0];
-          const most = Math.max(1, ...counts);
-          const share = (n: number) => `${Math.max(2, Math.round((n / most) * 100))}%`;
-          const words = (v: SpreadValue) =>
-            v.value === null ? t("Empty") : typeof v.value === "boolean" ? (v.value ? t("Yes") : t("No")) : v.title !== undefined && v.title !== null ? plainText(v.title) : plainText(v.value);
-          const rangeName = (r: SpreadRange) => (spread.date ? formatDate(String(r.from)) : rangeWords(spread.whole ? "integer" : "decimal", String(r.from), String(r.to)));
-          const ranges = spread.ranges ?? [];
-          return (
-            <div key={spread.by} className={`${box}${wide}`} role="group" aria-label={name}>
-              <h2 data-said>{name}</h2>
-              {ranges.length ? (
-                <div className="card-body">
-                  <div className="spread-cols">
-                    {ranges.map((r, i) => {
-                      const on = !!matching(me, type, rows, spread.by, { range: r });
-                      return (
-                        <button
-                          key={i}
-                          type="button"
-                          className={on ? "on" : undefined}
-                          aria-pressed={on}
-                          aria-label={`${rangeName(r)}: ${formatNumber(r.count)}`}
-                          data-tip={`${rangeName(r)}: ${formatNumber(r.count)}`}
-                          style={{ height: share(r.count) }}
-                          onClick={() => onRows(toggled(me, type, rows, spread.by, { range: r }))}
-                        />
-                      );
-                    })}
-                  </div>
-                  <div className="spread-axis">
-                    <span>{rangeName(ranges[0]!)}</span>
-                    {ranges.length > 2 ? <span>{rangeName(ranges[Math.floor(ranges.length / 2)]!)}</span> : null}
-                    <span>{rangeName(ranges[ranges.length - 1]!)}</span>
-                  </div>
-                </div>
+  const shown = (read.data ?? []).filter((s) => !s.cant_spread);
+  const ranged = (s: Spread) => Boolean(s.ranges?.length);
+  const ordered = [...shown.filter((s) => s.date), ...shown.filter((s) => !s.date && ranged(s)), ...shown.filter((s) => !ranged(s))];
+  return (
+    <section className="explore-spreads" aria-label={t("How values spread")}>
+      <Problem className="explore-spread">{read.problem}</Problem>
+      {ordered.map((spread) => {
+        const name = columnLabel(spread.by, resolve(me, type, spread.by)?.unit);
+        return (
+          <div key={spread.by} className="explore-spread" role="group" aria-label={name}>
+            <h2 data-said>{name}</h2>
+            <div className="card-body">
+              {spread.withheld ? (
+                <Withheld />
               ) : (
-                <div className="card-body spread-bars">
-                  {(spread.values ?? []).map((v, i) => {
-                    const hidden = isWithheld(v.value);
-                    const on = !hidden && !!matching(me, type, rows, spread.by, { value: v.value });
-                    return (
-                      <button key={i} type="button" className={on ? "on" : undefined} aria-pressed={on} disabled={hidden} onClick={() => onRows(toggled(me, type, rows, spread.by, { value: v.value }))}>
-                        <i style={{ width: share(v.count) }} />
-                        {/* The values are the firm's own words. */}
-                        <span data-said>{hidden ? <Withheld /> : words(v)}</span>
-                        <span className="spread-count">{formatNumber(v.count)}</span>
-                      </button>
-                    );
-                  })}
-                  {spread.empty ? (
-                    <button type="button" onClick={() => onRows(toggled(me, type, rows, spread.by, { empty: true }))}>
-                      <i style={{ width: share(spread.empty) }} />
-                      <span>{t("Empty")}</span>
-                      <span className="spread-count">{formatNumber(spread.empty)}</span>
-                    </button>
-                  ) : null}
-                  {spread.more ? <span className="meta">{t("+{n} more ({count})", { n: formatNumber(spread.more.values), count: formatNumber(spread.more.count) })}</span> : null}
-                </div>
+                <Counts spread={spread} isOn={(pick) => !!matching(me, type, rows, spread.by, pick)} onPick={(pick) => onRows(toggled(me, type, rows, spread.by, pick))} />
               )}
             </div>
-          );
-        })}
-      </section>
-    );
-  }
-
-  return (
-    <aside aria-label={label}>
-      {read.problem ? <p className="problem">{read.problem}</p> : null}
-      {(read.data ?? []).filter((s) => !s.cant_spread).map((spread) => {
-        const m = resolve(me, type, spread.by);
-        const name = columnLabel(spread.by, m?.unit);
-        const head = onBreakDown ? (
-          <div className="meta strong mb-1 spread-head">
-            <span data-said>{name}</span>
-            {!spread.withheld ? <button type="button" className="link-button" onClick={() => onBreakDown(spread.by)}>{t("Break down")}</button> : null}
-          </div>
-        ) : (
-          <div className="meta strong mb-1" data-said>{name}</div>
-        );
-        if (spread.withheld) {
-          return (
-            <div key={spread.by} className="spread" role="group" aria-label={name}>
-              {head}
-              <Withheld />
-            </div>
-          );
-        }
-        const counts = [...(spread.values ?? []).map((v) => v.count), ...(spread.ranges ?? []).map((r) => r.count), spread.empty ?? 0, spread.withheld_count ?? 0];
-        const most = Math.max(1, ...counts);
-        const words = (v: SpreadValue) =>
-          v.value === null ? t("Empty") : typeof v.value === "boolean" ? (v.value ? t("Yes") : t("No")) : v.title !== undefined && v.title !== null ? plainText(v.title) : plainText(v.value);
-        return (
-          <div key={spread.by} className="spread" role="group" aria-label={name}>
-            {head}
-            {(spread.values ?? []).map((v, i) =>
-              isWithheld(v.value) ? bar(spread.by, `w${i}`, <Withheld />, v.count, most, {}, true) : bar(spread.by, `v${i}`, words(v), v.count, most, { value: v.value }),
-            )}
-            {(spread.ranges ?? []).map((r, i) =>
-              bar(spread.by, `r${i}`, spread.date ? t("From {date}", { date: formatDate(String(r.from)) }) : rangeWords(spread.whole ? "integer" : "decimal", String(r.from), String(r.to)), r.count, most, { range: r }),
-            )}
-            {spread.empty ? bar(spread.by, "empty", t("Empty"), spread.empty, most, { empty: true }) : null}
-            {spread.withheld_count ? bar(spread.by, "withheld", <Withheld />, spread.withheld_count, most, {}, true) : null}
-            {spread.more ? <div className="meta">{t("+{n} more ({count})", { n: formatNumber(spread.more.values), count: formatNumber(spread.more.count) })}</div> : null}
           </div>
         );
       })}
-      {read.data && foot ? <p className="meta spread-foot">{foot}</p> : null}
-    </aside>
+    </section>
+  );
+}
+
+function Counts({ spread, isOn, onPick }: { spread: Spread; isOn: (pick: Pick) => boolean; onPick: (pick: Pick) => void }) {
+  const values = spread.values ?? [];
+  const ranges = spread.ranges ?? [];
+  const most = Math.max(1, ...values.map((v) => v.count), ...ranges.map((r) => r.count), spread.empty ?? 0);
+  const share = (n: number) => `${Math.max(2, Math.round((n / most) * 100))}%`;
+  if (ranges.length) {
+    const rangeName = (r: SpreadRange) => (spread.date ? formatDate(String(r.from)) : rangeWords(spread.whole ? "integer" : "decimal", String(r.from), String(r.to)));
+    return (
+      <>
+        <div className="spread-cols">
+          {ranges.map((range, i) => {
+            const on = isOn({ range });
+            const words = `${rangeName(range)}: ${formatNumber(range.count)}`;
+            return <button key={i} type="button" className={on ? "on" : undefined} aria-pressed={on} aria-label={words} data-tip={words} style={{ height: share(range.count) }} onClick={() => onPick({ range })} />;
+          })}
+        </div>
+        <div className="spread-axis">
+          <span>{rangeName(ranges[0]!)}</span>
+          {ranges.length > 2 ? <span>{rangeName(ranges[Math.floor(ranges.length / 2)]!)}</span> : null}
+          <span>{rangeName(ranges[ranges.length - 1]!)}</span>
+        </div>
+      </>
+    );
+  }
+  const words = ({ value, title }: SpreadValue) => (value === null ? t("Empty") : typeof value === "boolean" ? (value ? t("Yes") : t("No")) : plainText(title ?? value));
+  return (
+    <div className="spread-bars">
+      {values.map((v, i) => {
+        const hidden = isWithheld(v.value);
+        const on = !hidden && isOn({ value: v.value });
+        return (
+          <button key={i} type="button" className={on ? "on" : undefined} aria-pressed={on} disabled={hidden} onClick={() => onPick({ value: v.value })}>
+            <i style={{ width: share(v.count) }} />
+            {/* The values are the firm's own words. */}
+            <span data-said>{hidden ? <Withheld /> : words(v)}</span>
+            <span className="spread-count">{formatNumber(v.count)}</span>
+          </button>
+        );
+      })}
+      {spread.empty ? (
+        <button type="button" onClick={() => onPick({ empty: true })}>
+          <i style={{ width: share(spread.empty) }} />
+          <span>{t("Empty")}</span>
+          <span className="spread-count">{formatNumber(spread.empty)}</span>
+        </button>
+      ) : null}
+      {spread.more ? <span className="meta">{t("+{n} more ({count})", { n: formatNumber(spread.more.values), count: formatNumber(spread.more.count) })}</span> : null}
+    </div>
   );
 }

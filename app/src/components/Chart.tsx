@@ -7,10 +7,12 @@ import { formatAmount, formatNumber, isDateLike, formatDate, label, recordPath, 
 import { Link, openSheet } from "../router";
 import { RunRow, type Run } from "./Runs";
 import { ChoiceRow, type Choice } from "./ChoiceRow";
-import { GraphCanvas, type GEdge, type GNode } from "./GraphCanvas";
+import type { GEdge, GNode } from "./GraphCanvas";
 import { t } from "../i18n";
 import { BoardAnalysis, isAnalysis, type AnalysisArgs } from "./BoardAnalysis";
 import { isWithheld, amountOf, plainText } from "../values";
+import { Suspense, lazy } from "react";
+import { None } from "../ui";
 
 export type ChartResult = {
   error?: string;
@@ -62,7 +64,7 @@ function NumberChart({ value, earlier }: { value: unknown; earlier?: { value: un
 }
 
 /** A line over time, for a metric grouped by month or year. */
-export function Line({ result }: { result: ChartResult }) {
+function Line({ result }: { result: ChartResult }) {
   const points = (result.groups ?? [])
     .filter((g) => typeof g.group === "string" && isDateLike(g.group as string) && amountOf(g.value) !== undefined)
     .sort((a, b) => String(a.group).localeCompare(String(b.group)));
@@ -98,7 +100,7 @@ function Bars({ result }: { result: ChartResult }) {
   const shown = overTime ? [...groups].sort((a, b) => String(a.group).localeCompare(String(b.group))) : groups.slice(0, BARS_SHOWN);
   const highest = Math.max(...shown.map((g) => Math.abs(amountOf(g.value) ?? 0)), 0);
   const empty = (result.groups ?? []).length - groups.length;
-  if (shown.length === 0) return <p className="quiet small">{t("Nothing to show.")}</p>;
+  if (shown.length === 0) return <None>{t("Nothing to show.")}</None>;
   if (overTime) {
     return (
       <div className="column-chart" role="img" aria-label={t("Values over time")}>
@@ -129,7 +131,7 @@ function Bars({ result }: { result: ChartResult }) {
 }
 
 /** A value in the reader's locale. */
-export function valueText(value: unknown): string {
+function valueText(value: unknown): string {
   if (value && typeof value === "object" && "amount" in value && "currency" in value) {
     const money = value as { amount: number | string; currency: string };
     return formatAmount(money.amount, money.currency);
@@ -178,7 +180,7 @@ function TableChart({ result }: { result: ChartResult }) {
 /** Records, with the columns their read asked for, each opening its record. */
 function RecordsChart({ result }: { result: ChartResult }) {
   const records = result.records ?? [];
-  if (records.length === 0) return <p className="quiet small">{t("None right now.")}</p>;
+  if (records.length === 0) return <None>{t("None right now.")}</None>;
   const fields = Object.keys(records[0].fields);
   return (
     <div className="rows widget-rows">
@@ -196,7 +198,7 @@ function RecordsChart({ result }: { result: ChartResult }) {
 /** The open flags: how many for each rule, or the flags themselves. */
 function FlagsChart({ result }: { result: ChartResult }) {
   if (result.counts) {
-    if (result.counts.length === 0) return <p className="quiet small">{t("No open signals.")}</p>;
+    if (result.counts.length === 0) return <None>{t("No open signals.")}</None>;
     return (
       <div className="rows widget-rows">
         {result.counts.map((c) => (
@@ -218,7 +220,7 @@ function FlagsChart({ result }: { result: ChartResult }) {
 /** What waits on a decision: the person's own first, then what waits on someone else. */
 function DecisionsChart({ result }: { result: ChartResult }) {
   if (result.choices) {
-    if (result.choices.length === 0) return <p className="quiet small">{t("Nothing is waiting.")}</p>;
+    if (result.choices.length === 0) return <None>{t("Nothing is waiting.")}</None>;
     const shown = result.choices.slice(0, 8);
     return (
       <div className="widget-rows">
@@ -232,12 +234,12 @@ function DecisionsChart({ result }: { result: ChartResult }) {
     );
   }
   const runs = result.runs ?? [];
-  if (runs.length === 0) return <p className="quiet small">{t("Nothing is waiting.")}</p>;
+  if (runs.length === 0) return <None>{t("Nothing is waiting.")}</None>;
   const mine = runs.filter((r) => r.you_can_decide);
   const others = runs.filter((r) => !r.you_can_decide);
   return (
     <div className="widget-rows">
-      {mine.length ? <div className="rows mb-3">{mine.slice(0, 6).map((r) => <RunRow key={r.run} run={r} />)}</div> : <p className="quiet small mb-3">{t("None waiting on you.")}</p>}
+      {mine.length ? <div className="rows mb-3">{mine.slice(0, 6).map((r) => <RunRow key={r.run} run={r} />)}</div> : <None className="mb-3">{t("None waiting on you.")}</None>}
       {others.length ? (
         <>
           <div className="meta mb-1">{t("Waiting on others")}</div>
@@ -248,9 +250,12 @@ function DecisionsChart({ result }: { result: ChartResult }) {
   );
 }
 
+const GraphCanvas = lazy(() => import("./GraphCanvas").then((m) => ({ default: m.GraphCanvas })));
+const GRAPH_HIGH = 240;
+
 /** A record and what it's linked to, small, opening the full graph. */
 function GraphChart({ result }: { result: ChartResult }) {
-  if (!result.object) return <p className="quiet small">{t("Nothing to draw.")}</p>;
+  if (!result.object) return <None>{t("Nothing to draw.")}</None>;
   const centre = result.object;
   const nodes: GNode[] = [{ id: centre, label: typeof result.title === "string" ? result.title : centre, type: centre.split("/")[0] }];
   const edges: GEdge[] = [];
@@ -262,14 +267,16 @@ function GraphChart({ result }: { result: ChartResult }) {
   }
   const order = [...new Set(nodes.map((n) => n.type))];
   return (
-    <GraphCanvas
-      nodes={nodes}
-      edges={edges}
-      colourOf={(t) => `var(--type-${(order.indexOf(t) % 8) + 1})`}
-      onSelect={() => undefined}
-      onOpen={(id) => openSheet(id)}
-      height={240}
-    />
+    <Suspense fallback={<div style={{ height: GRAPH_HIGH }} />}>
+      <GraphCanvas
+        nodes={nodes}
+        edges={edges}
+        colourOf={(t) => `var(--type-${(order.indexOf(t) % 8) + 1})`}
+        onSelect={() => undefined}
+        onOpen={(id) => openSheet(id)}
+        height={GRAPH_HIGH}
+      />
+    </Suspense>
   );
 }
 

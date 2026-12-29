@@ -125,7 +125,7 @@ test("External tools: connections by tool and person, filtered, given to someone
 
     // Its sheet gives it to someone else, and the list, still filtered, says whose it is now.
     await list.locator(`[data-connection="${board}"]`).click();
-    const sheet = page.locator("[data-x-sheet]");
+    const sheet = page.locator("aside.side-sheet");
     await sheet.getByRole("combobox", { name: "Person" }).click();
     const [answer] = await Promise.all([page.waitForResponse((r) => r.url().endsWith(`/accounts/${board}`)), page.getByRole("option").first().click()]);
     expect(answer.status()).toBe(200);
@@ -156,7 +156,7 @@ test("Sources: the board, a connected tile's sheet, and Import, which goes to Up
   if (first) {
     const tile = page.locator(".bento-tile[data-connected]").first();
     await tile.click();
-    const sheet = page.locator("aside.connect-sheet");
+    const sheet = page.locator("aside.side-sheet");
     const part = sheet.locator('[data-part="source"]').first();
     await expect(part).toBeVisible();
     await expect(sheet.getByRole("button", { name: "Sync now" })).toBeVisible();

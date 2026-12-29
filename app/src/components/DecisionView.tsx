@@ -13,6 +13,7 @@ import type { Run } from "./Runs";
 import { Answers, type Answer } from "./Answers";
 import { isWithheld, plainText } from "../values";
 import { Decision, Unread, type Move } from "./Decision";
+import { None } from "../ui";
 
 type Fact = { id: number; withheld?: true; shown?: string; value?: unknown; field?: string | null; about?: { object: string; title: unknown } | null; tool?: string; part?: string };
 type ReadRecord = { object: string; title: unknown; parts: string[]; read_at?: string };
@@ -250,7 +251,7 @@ function Why({ d }: { d: DecisionRead }) {
       ) : reason ? (
         <Reason text={reason} facts={facts} />
       ) : (
-        <p className="soft">{t("No reason was given.")}</p>
+        <None>{t("No reason was given.")}</None>
       )}
       {d.why.signals?.length ? (
         <p className="meta mt-3">

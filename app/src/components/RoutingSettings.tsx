@@ -5,7 +5,7 @@ import { useState, type FormEvent } from "react";
 import { label, plural, typePlural } from "../format";
 import { t } from "../i18n";
 import { Link, navigate, useSearch } from "../router";
-import { Button, Combobox, Field, TextInput } from "../ui";
+import { Button, Combobox, Field, Problem, TextInput } from "../ui";
 import type { Account, Attempt, Team } from "./AccessSettings";
 import { OpenRow } from "./SideSheet";
 
@@ -49,8 +49,8 @@ function RouteForm({ route, owners, agentsOn, attempt }: { route: Route; owners:
             <span className="small">{agentsOn.map((a, i) => <span key={a}>{i ? ", " : null}<Link href={`/build/agents/${encodeURIComponent(a)}`}>{a}</Link></span>)}</span>
           </div>
         ) : null}
-        {problem ? <p className="problem" role="alert">{problem}</p> : null}
-        <div className="connect-foot"><Button type="submit" className="wide" variant="primary" disabled={!changed}>{t("Save")}</Button></div>
+        <Problem>{problem}</Problem>
+        <div className="sheet-foot"><Button type="submit" className="wide" variant="primary" disabled={!changed}>{t("Save")}</Button></div>
       </form>
     </>
   );

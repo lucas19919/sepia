@@ -6,7 +6,7 @@ import { manager, type Me, type QueryArgs } from "../api";
 import { label, typeLabel, typePlural, idOf, typeOf } from "../format";
 import { t } from "../i18n";
 import { useTry } from "../load";
-import { Button, Checkbox, Dialog, Field, Segmented, Select, TextInput } from "../ui";
+import { Button, Checkbox, Dialog, Field, Problem, Segmented, Select, TextInput } from "../ui";
 
 /** What can be watched: a record, a set of one type, or a number of an analysis. */
 export type Watched =
@@ -171,7 +171,7 @@ export function WatchDialog({ me, watched, onClose }: { me: Me; watched: Watched
           <Button onClick={onClose}>{t("Cancel")}</Button>
           <Button type="submit" variant="primary" disabled={!ready}>{t("Watch")}</Button>
         </div>
-        {problem ? <p className="problem">{problem}</p> : null}
+        <Problem>{problem}</Problem>
       </form>
     </Dialog>
   );

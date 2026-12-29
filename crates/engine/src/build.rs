@@ -56,7 +56,7 @@ pub const TOOLS: [&str; 25] = [
 pub const PEOPLE_ONLY: [&str; 9] = ["publish_change", "pin_private_host", "review_pack_writes", "turn_on_storage", "back_up_now", "check_restore", "set_backup_retention", "turn_on_mail_server", "set_mail_sending"];
 
 /// How long a sealing link works, in minutes.
-pub const SEAL_MINUTES: i32 = 15;
+const SEAL_MINUTES: i32 = 15;
 
 /// Where a sealing link opens, before its token.
 pub const SEAL_PATH: &str = "/build/data/seal/";
@@ -80,7 +80,7 @@ pub fn definitions() -> Vec<Value> {
 }
 
 /// Every Build tool's definition, as MCP lists a tool: `name`, `description` and `inputSchema`.
-pub fn all_definitions() -> Vec<Value> {
+fn all_definitions() -> Vec<Value> {
     let tool = |name: &str, description: &str, input: Value| json!({ "name": name, "description": description, "inputSchema": input });
     vec![
         tool(

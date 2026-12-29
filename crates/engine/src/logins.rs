@@ -17,7 +17,7 @@ use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 
 /// The folder a files source chosen in the browser has to be inside. Without it, a folder only comes from the variable.
-pub const FILES_ROOT: &str = "SEPIA_FILES_ROOT";
+const FILES_ROOT: &str = "SEPIA_FILES_ROOT";
 
 /// The most characters a typed field may hold.
 const LONGEST_FIELD: usize = 2000;

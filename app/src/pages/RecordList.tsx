@@ -1,10 +1,9 @@
 // A list of one type's records. Its columns, conditions and the links it followed are all in the address, so a set can be
 // carried anywhere and read again there.
 
-import { useFramed } from "../components/SpaceFrame";
-import { useEffect, useState, type ReactNode } from "react";
+import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { IconAffiliate, IconEye, IconFlag, IconArrowDown, IconArrowRight, IconArrowUp, IconColumns3, IconDots, IconDownload, IconFilter, IconPin, IconPinnedFilled, IconRobot, IconRoute, IconShare, IconTrash } from "@tabler/icons-react";
-import { saved, tool, type KeptList, type Me, type QueryArgs, type TypeInfo } from "../api";
+import { saved, tool, type KeptList, type Me, type TypeInfo } from "../api";
 import { ModelGraph } from "../components/ModelGraph";
 import { Moves, aboutTarget, watchedOf } from "../components/Moves";
 import { WatchDialog } from "../components/Watch";
@@ -17,7 +16,7 @@ import { PhoneRows } from "../components/PhoneRows";
 import { usePhone } from "../phone";
 import { SetPath } from "../components/SetPath";
 import { Spreads } from "../components/Spreads";
-import { BottomSheet, Button, Checkbox, Chip, Dialog, EmptyState, Menu, NoPage, PageHead, Popover, SearchField, type MenuItem } from "../ui";
+import { BottomSheet, Button, Checkbox, Chip, Dialog, EmptyState, Menu, type MenuItem, NoPage, PageHead, Popover, Problem, SearchField } from "../ui";
 import { describe, useLoad } from "../load";
 import { Link, navigate, openSheet, replace, useSearch, useSheet } from "../router";
 import { formatNumber, label, plural, recordPath, typeLabel, typePlural, idOf } from "../format";
@@ -27,11 +26,9 @@ import { Value, Withheld } from "../components/Value";
 import { useCounts } from "../components/ExploreFrame";
 import { SheetDrop, useSheetDrop } from "../components/SheetDrop";
 import { PdfQueue, sorted, usePdfs } from "../components/PdfDrop";
-import { plainText } from "../values";
+import { plainText, toggled } from "../values";
 import { Bone, Loading, LoadingCells, LoadingPage } from "../components/Loading";
-
-/** How many rows a list shows at first, and how many more each Show more adds. */
-export const PAGE = 50;
+import { PAGE, type Reply, listPage } from "../reads";
 
 /** How long a list waits for all its values before it asks for only the stored ones. */
 const FIRST_MS = 250;
@@ -39,15 +36,68 @@ const FIRST_MS = 250;
 /** The most rows one `query` gives, so a list showing more reads them in pages this long, side by side. */
 const MOST_A_READ = 200;
 
-/** One page of a set's rows, shared with `ahead.ts`, which reads a list's first page when a link to it is pointed at. */
-export const listPage = (query: QueryArgs, args: { fields: string[]; sort?: string; descending?: boolean; limit: number; offset: number }): Promise<Reply> =>
-  tool("query", { ...query, ...args });
-
 export type Listed = { object: string; title: unknown; fields: Record<string, unknown> };
-type Reply = { total: number; returned: number; records: Listed[] };
 
 /** A row's name, for a screen reader: its record's title, or its id when the title is withheld. */
 const rowName = (r: Listed): string => plainText(r.title) || idOf(r.object);
+
+type ShownColumn = { path: string; number: boolean; unit?: string; values?: string[] };
+
+/** One record's row. It's drawn again only when something of its own changes, so picking one or opening its sheet leaves
+ * the others alone. `own` is what its cells show in place of their values, and `whole` whether every value is here. */
+const Row = memo(function Row({ r, columns, own, whole, picked, open, held, titleOpensPage, onPick, onOpen }: {
+  r: Listed;
+  columns: ShownColumn[];
+  own?: (ReactNode | undefined)[];
+  whole: boolean;
+  picked: boolean;
+  open: boolean;
+  held: boolean;
+  titleOpensPage?: boolean;
+  onPick: (object: string) => void;
+  onOpen: (object: string) => void;
+}) {
+  return (
+    <tr
+      className={`clickable${picked ? " picked" : ""}${open ? " in-sheet" : ""}`}
+      role="row"
+      aria-label={rowName(r)}
+      aria-current={open ? "true" : undefined}
+      tabIndex={0}
+      onClick={(e) => {
+        // A record link in a cell opens only its own record, so the row doesn't open on top of it.
+        // A menu or form a cell opened is drawn elsewhere on the page, and its clicks aren't the row's.
+        if (e.target instanceof Node && !e.currentTarget.contains(e.target)) return;
+        if (e.target instanceof Element && e.target.closest("a, button")) return;
+        onOpen(r.object);
+      }}
+      onKeyDown={(e) => {
+        if ((e.key === "Enter" || e.key === " ") && e.target === e.currentTarget) {
+          e.preventDefault();
+          onOpen(r.object);
+        }
+      }}
+    >
+      <td className="pick" onClick={(e) => e.stopPropagation()}>
+        <Checkbox aria-label={t("Select")} checked={picked} disabled={held} onChange={() => onPick(r.object)} />
+      </td>
+      <td className="title">
+        {titleOpensPage ? (
+          <Link href={recordPath(r.object)} data-record={r.object}>
+            <Value value={r.title} />
+          </Link>
+        ) : (
+          <Value value={r.title} />
+        )}
+      </td>
+      {columns.map(({ path, number, unit, values }, i) => (
+        <td key={path} className={number ? "number" : undefined}>
+          {own?.[i] ?? (whole || path in r.fields ? <Value value={r.fields[path]} unit={unit} values={values} /> : <Bone of="value" />)}
+        </td>
+      ))}
+    </tr>
+  );
+});
 
 export function RecordTable({ me, type, columns, load, keys, onSignedOut, sortable = true, sorted, titleOpensPage, counted, cell, onOpen, onTotal, picks, named }: {
   me: Me;
@@ -86,7 +136,6 @@ export function RecordTable({ me, type, columns, load, keys, onSignedOut, sortab
   // The record open in the side sheet, which its row shows.
   const inSheet = useSheet();
   const phone = usePhone();
-  const toggle = (object: string) => setPicked(picked.includes(object) ? picked.filter((o) => o !== object) : [...picked, object]);
   const [shown, setShown] = useState(PAGE);
   const shownColumns = columns?.length ? columns : type.key_properties;
   const listed = useLoad<Reply>(
@@ -133,6 +182,19 @@ export function RecordTable({ me, type, columns, load, keys, onSignedOut, sortab
     if (!sortable || resolve(me, type, path)?.written) return;
     setSort((s) => (s?.by === path ? { by: path, descending: !s.descending } : { by: path, descending: numeric(path) }));
   };
+  const drawn = useMemo<ShownColumn[]>(
+    () => shownColumns.map((path) => ({ path, number: numeric(path), unit: resolve(me, type, path)?.unit, values: resolve(me, type, path)?.values })),
+    // The columns by their names, and the model they're of.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [me.catalog, type, shownColumns.join("|")],
+  );
+  // What a row does, as the table is now, though a row keeps the same functions.
+  const now = useRef({ pick: (_: string) => {}, open: (_: string) => {} });
+  now.current = {
+    pick: (object) => setPicked(toggled(picked, object)),
+    open: (object) => (onOpen ? onOpen(object, sort) : openSheet(object)),
+  };
+  const [does] = useState(() => ({ pick: (object: string) => now.current.pick(object), open: (object: string) => now.current.open(object) }));
   const headOf = (path: string) => {
     const m = resolve(me, type, path);
     const link = named && path.includes(".") ? path.slice(0, path.lastIndexOf(".")) : undefined;
@@ -158,7 +220,7 @@ export function RecordTable({ me, type, columns, load, keys, onSignedOut, sortab
           {rows ? plural(rows.total, counted?.[0] ?? t("record"), manyLabel) : "\u00A0"}
         </div>
       )}
-      {listed.problem ? <p className="problem">{listed.problem}</p> : null}
+      <Problem>{listed.problem}</Problem>
       {isEmpty ? (
         <EmptyState data-empty-table={type.name}>{t("No {many} yet.", { many: manyLabel })}</EmptyState>
       ) : phone && !rows && listed.loading ? (
@@ -182,7 +244,7 @@ export function RecordTable({ me, type, columns, load, keys, onSignedOut, sortab
           picks={{ picked, onPick: setPicked }}
           held={held}
           open={inSheet}
-          onOpen={(r) => (onOpen ? onOpen(r.object, sort) : openSheet(r.object))}
+          onOpen={(r) => does.open(r.object)}
           sort={sortable ? { by: sort?.by, descending: sort?.descending, options: [type.title, ...shownColumns].filter((path) => !resolve(me, type, path)?.written).map((path) => ({ key: path, label: path === type.title ? label(type.title) : headOf(path) })), onSort: sortBy } : undefined}
         />
       ) : (
@@ -222,51 +284,19 @@ export function RecordTable({ me, type, columns, load, keys, onSignedOut, sortab
           <tbody>
             {!rows && listed.loading ? <LoadingCells picks numbers={shownColumns.map(numeric)} /> : null}
             {rows?.records.map((r) => (
-              <tr
+              <Row
                 key={r.object}
-                className={`clickable${picked.includes(r.object) ? " picked" : ""}${inSheet === r.object ? " in-sheet" : ""}`}
-                role="row"
-                aria-label={rowName(r)}
-                aria-current={inSheet === r.object ? "true" : undefined}
-                tabIndex={0}
-                onClick={(e) => {
-                  // A record link in a cell opens only its own record, so the row doesn't open on top of it.
-                  // A menu or form a cell opened is drawn elsewhere on the page, and its clicks aren't the row's.
-                  if (e.target instanceof Node && !e.currentTarget.contains(e.target)) return;
-                  if (e.target instanceof Element && e.target.closest("a, button")) return;
-                  if (onOpen) onOpen(r.object, sort);
-                  else openSheet(r.object);
-                }}
-                onKeyDown={(e) => {
-                  if ((e.key === "Enter" || e.key === " ") && e.target === e.currentTarget) {
-                    e.preventDefault();
-                    if (onOpen) onOpen(r.object, sort);
-                    else openSheet(r.object);
-                  }
-                }}
-              >
-                <td className="pick" onClick={(e) => e.stopPropagation()}>
-                  <Checkbox aria-label={t("Select")} checked={picked.includes(r.object)} disabled={held} onChange={() => toggle(r.object)} />
-                </td>
-                <td className="title">
-                  {titleOpensPage ? (
-                    <Link href={recordPath(r.object)} data-record={r.object}>
-                      <Value value={r.title} />
-                    </Link>
-                  ) : (
-                    <Value value={r.title} />
-                  )}
-                </td>
-                {shownColumns.map((path) => {
-                  const m = resolve(me, type, path);
-                  const own = cell?.(r, path, rows?.records ?? []);
-                  return (
-                    <td key={path} className={numeric(path) ? "number" : undefined}>
-                      {own ?? (rows === listed.data || path in r.fields ? <Value value={r.fields[path]} unit={m?.unit} values={m?.values} /> : <Bone of="value" />)}
-                    </td>
-                  );
-                })}
-              </tr>
+                r={r}
+                columns={drawn}
+                own={cell && shownColumns.map((path) => cell(r, path, rows.records))}
+                whole={rows === listed.data}
+                picked={picked.includes(r.object)}
+                open={inSheet === r.object}
+                held={held}
+                titleOpensPage={titleOpensPage}
+                onPick={does.pick}
+                onOpen={does.open}
+              />
             ))}
           </tbody>
         </table>
@@ -319,7 +349,6 @@ function Tool({ name, icon, align, open, onOpenChange, children }: { name: strin
 const RAIL = "sepia.list.spreads";
 
 export function RecordList({ me, typeName, onSignedOut }: { me: Me; typeName: string; onSignedOut: () => void }) {
-  const framed = useFramed();
   const search = useSearch();
   // One popover at a time: Columns, Follow link or Save list. The graph opens in a dialog.
   const [pop, setPop] = useState<Pop>();
@@ -389,7 +418,7 @@ export function RecordList({ me, typeName, onSignedOut }: { me: Me; typeName: st
   // The trail shows the links followed to get here and where the set was carried in from. For one type on its own, the
   // frame's column already says where.
   const carried = !!state.from && state.from.space !== "explore";
-  const trail = Boolean(state.via) || carried || !framed;
+  const trail = Boolean(state.via) || carried;
   const by = list && !list.mine ? t("Shared by {name}", { name: list.owner }) : undefined;
   // Sepia's own types list and narrow like any other, but aren't on the model's graph or kept as lists yet.
   const own = !!type.builtin;
@@ -412,7 +441,7 @@ export function RecordList({ me, typeName, onSignedOut }: { me: Me; typeName: st
 
   return (
     <div className={drop.over && !own ? "page explore-list import-over" : "page explore-list"} {...(own ? {} : drop.props)}>
-      {trail ? <SetPath type={type.name} via={state.via} from={state.from} root={!framed} onSignedOut={onSignedOut} /> : null}
+      {trail ? <SetPath via={state.via} from={state.from} onSignedOut={onSignedOut} /> : null}
       {/* The head is one row: the list's name and how many it holds, then what can be done to the set. */}
       <PageHead
         title={list ? title : <span data-said>{title}</span>}
@@ -451,7 +480,7 @@ export function RecordList({ me, typeName, onSignedOut }: { me: Me; typeName: st
       {list?.columns_you_cant_read ? (
         <p className="soft small">{t("{count} hidden (restricted).", { count: plural(list.columns_you_cant_read, t("column"), t("columns")) })}</p>
       ) : null}
-      {problem ? <p className="problem" role="alert">{problem}</p> : null}
+      <Problem>{problem}</Problem>
 
       {/* One row that never wraps: finding, narrowing and following on the left, the conditions as chips, and the
           columns at its end. */}
@@ -459,7 +488,7 @@ export function RecordList({ me, typeName, onSignedOut }: { me: Me; typeName: st
         <ListSearch key={type.name} type={type} value={state.text ?? ""} onSearch={(text) => replace(listHref(type.name, { ...readState(new URLSearchParams(window.location.search)), text: text || undefined, list: undefined }))} />
         <Button className="explore-tool" aria-pressed={rail} aria-label={t("Filter")} title={t("How values spread")} onClick={() => setRail(!rail)}>
           <IconFilter size={14} aria-hidden="true" />
-          <span className="explore-tool-label">{t("Filter")}</span>
+          <span>{t("Filter")}</span>
           {narrowed ? <span className="explore-badge num" aria-hidden="true">{narrowed}</span> : null}
         </Button>
         <Tool name={t("Follow link")} icon={<IconRoute size={14} aria-hidden="true" />} open={pop === "follow"} onOpenChange={opener("follow")}>
@@ -481,7 +510,7 @@ export function RecordList({ me, typeName, onSignedOut }: { me: Me; typeName: st
           {filters.clear}
         </div>
         <Tool name={t("Columns")} icon={<IconColumns3 size={14} aria-hidden="true" />} align="end" open={pop === "columns"} onOpenChange={opener("columns")}>
-          <ColumnPicker me={me} type={type} columns={state.columns ?? type.key_properties} onCancel={() => setPop(undefined)} onApply={(columns) => go({ ...state, columns })} />
+          <ColumnPicker me={me} type={type} columns={state.columns ?? type.key_properties} onCancel={() => setPop(undefined)} onApply={(columns) => go({ ...state, columns: columns.length ? columns : undefined })} />
         </Tool>
       </div>
 
@@ -494,7 +523,7 @@ export function RecordList({ me, typeName, onSignedOut }: { me: Me; typeName: st
               <h2>{t("How values spread")}</h2>
               {filters.adder}
             </div>
-            <Spreads me={me} type={type} state={state} onRows={(rows) => go({ ...state, rows })} onSignedOut={onSignedOut} rail />
+            <Spreads me={me} type={type} state={state} onRows={(rows) => go({ ...state, rows })} onSignedOut={onSignedOut} />
           </aside>
         ) : null}
         <div className="card list-results">

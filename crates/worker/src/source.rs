@@ -563,9 +563,12 @@ pub struct Extracted {
     pub failed: IndexMap<String, Vec<Problem>>,
 }
 
-/// Reads each source on its own. A source is checked first, and all its tables found, so one run reports everything
-/// it's missing. A source with a problem is left out, with its problems, and the others are still read. Only the
-/// sources `due` says are read at all.
+/// The most sources read at the same time.
+const AT_ONCE: usize = 4;
+
+/// Reads each source on its own, a few side by side. A source is checked first, and all its tables found, so one run
+/// reports everything it's missing. A source with a problem is left out, with its problems, and the others are still
+/// read. Only the sources `due` says are read at all.
 pub fn extract(
     connectors: &Connectors,
     bindings: &Bindings,
@@ -576,13 +579,26 @@ pub fn extract(
     transforms: Option<&sepia_schema::transforms::Transforms>,
 ) -> Extracted {
     let needed = needed_tables(bindings, transforms);
-    let mut out = Extracted::default();
-    for (source, tables) in &needed {
-        let Some(info) = bindings.sources.get(source) else { continue };
-        if !due(source) {
-            continue;
+    let wanted: Vec<_> = needed.iter().filter(|(source, _)| due(source)).filter_map(|(source, tables)| Some((source, bindings.sources.get(source)?, tables))).collect();
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let read: Mutex<Vec<(usize, Result<Vec<Table>, Vec<Problem>>)>> = Mutex::new(Vec::new());
+    std::thread::scope(|scope| {
+        for _ in 0..wanted.len().min(AT_ONCE) {
+            scope.spawn(|| {
+                while let Some((at, (source, info, tables))) = Some(next.fetch_add(1, std::sync::atomic::Ordering::Relaxed)).and_then(|at| Some((at, wanted.get(at)?))) {
+                    let found = extract_one(connectors, source, info, tables, raw, stamp, reads);
+                    read.lock().unwrap_or_else(|p| p.into_inner()).push((at, found));
+                }
+            });
         }
-        match extract_one(connectors, source, info, tables, raw, stamp, reads) {
+    });
+    // In the order the bindings name them, whichever was read first.
+    let mut read = read.into_inner().unwrap_or_else(|p| p.into_inner());
+    read.sort_by_key(|(at, _)| *at);
+    let mut out = Extracted::default();
+    for (at, found) in read {
+        let source = wanted[at].0;
+        match found {
             Ok(found) => out.tables.extend(found),
             Err(problems) => {
                 out.failed.insert(source.clone(), problems.into_iter().map(|p| p.from_source(source)).collect());

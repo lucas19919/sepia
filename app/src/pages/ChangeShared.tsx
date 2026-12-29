@@ -1,8 +1,7 @@
 // What the change screens share: the shapes the `changes` and `change` tools give, reading a tool, and who did what.
 
-import { useEffect, useState } from "react";
-import { Refused, SignedOut, tool, type Me } from "../api";
-import { describe } from "../load";
+import { tool, type Me } from "../api";
+import { useLoad } from "../load";
 import { k, t } from "../i18n";
 
 type Waiting = { name: string; title: string; kind: string; how: string; state: string; started_by?: string | null; started_at: string; changed_at: string; parts: number; reviewed: number; working: boolean; drafted_with?: string | null };
@@ -95,39 +94,12 @@ export type Change = {
   may_let_values_through: boolean;
 };
 
-export const TOOL_CACHE = new Map<string, unknown>();
+/** Kept in place of an answer that isn't asked for yet. */
+const NOTHING = { key: "nothing", load: () => Promise.resolve(undefined) };
 
-/** A tool's answer, telling a refusal apart from a failure, read again when `key` changes or `reload` is called. */
-export function useTool<T>(name: string, args: Record<string, unknown>, key: string, onSignedOut: () => void) {
-  const cacheKey = `${name}:${key}`;
-  const [state, setState] = useState<{ data?: T; refused?: string; problem?: string; key?: string }>(() =>
-    TOOL_CACHE.has(cacheKey) ? { data: TOOL_CACHE.get(cacheKey) as T, key } : {},
-  );
-  const [round, setRound] = useState(0);
-  useEffect(() => {
-    if (key === "skip") return;
-    let current = true;
-    tool(name, args).then(
-      (data) => {
-        TOOL_CACHE.set(cacheKey, data);
-        if (current) setState({ data: data as T, key });
-      },
-      (error) => {
-        if (!current) return;
-        if (error instanceof SignedOut) {
-          TOOL_CACHE.clear();
-          onSignedOut();
-        }
-        setState({ refused: error instanceof Refused ? error.code : undefined, problem: describe(error), key });
-      },
-    );
-    return () => {
-      current = false;
-    };
-    // The key and the round are what the read depends on.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, round]);
-  return { ...(state.key === key ? state : {}), reload: () => setRound((r) => r + 1) };
+/** A tool's answer, read again when `key` changes, or not at all while there's none. */
+export function useTool<T>(name: string, args: Record<string, unknown>, key: string | undefined, onSignedOut: () => void) {
+  return useLoad<T | undefined>(key === undefined ? NOTHING : { key: `${name}:${key}`, load: () => tool(name, args) as Promise<T> }, [], onSignedOut);
 }
 
 /** Who did something, as the reader reads it: "you", "Sepia", or the person. */

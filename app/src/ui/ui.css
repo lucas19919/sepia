@@ -14,7 +14,6 @@
 
 /* Fields one after another in a dialog keep one gap between them. */
 .ui-dialog-body > .ui-field + .ui-field { margin-top: var(--s4); }
-.ui-field.inline { flex-direction: row; align-items: center; gap: var(--s2); }
 .ui-label { font-size: var(--t-meta); font-weight: 500; color: var(--ink-2); }
 .ui-hint { font-size: var(--t-meta); color: var(--ink-3); }
 .ui-error { font-size: var(--t-meta); color: var(--alert); }
@@ -52,7 +51,7 @@
 .ui-option-hint { margin-left: auto; font-size: var(--t-meta); color: var(--ink-3); }
 .ui-option-hint.block { margin-left: 0; }
 .ui-option-check { margin-left: auto; color: var(--brand); display: inline-flex; }
-.ui-group-label, .palette-group { font-size: var(--t-meta); font-weight: 600; color: var(--ink-3); padding: var(--s2) var(--s3) var(--s1); }
+.palette-group { font-size: var(--t-meta); font-weight: 600; color: var(--ink-3); padding: var(--s2) var(--s3) var(--s1); }
 
 /* A divider runs the list's full width, through its inset. */
 .ui-divider { height: 1px; background: var(--rule); margin: var(--s2) calc(-1 * var(--s2)); }
@@ -89,7 +88,7 @@
 .ui-dialog-body { flex: 1; min-height: 0; padding: var(--s4) var(--s6) var(--s6); overflow: auto; }
 
 /* A foot, on the body's lines. */
-.ui-dialog-foot, .panel-foot { display: flex; justify-content: flex-end; gap: var(--s2); padding: var(--s3) var(--s6) var(--s6); }
+.ui-dialog-foot { display: flex; justify-content: flex-end; gap: var(--s2); padding: var(--s3) var(--s6) var(--s6); }
 /* A form that holds its own buttons ends the same way, and they stay in reach while it scrolls. */
 .ui-dialog-body:has(> .ui-form > .btn-row:last-child) { display: flex; flex-direction: column; padding-bottom: 0; }
 .ui-dialog-body > .ui-form:has(> .btn-row:last-child) { flex: 1 0 auto; display: flex; flex-direction: column; }
@@ -138,11 +137,10 @@ span.ui-chip-main { cursor: default; }
 .ui-section-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); min-height: var(--control); margin-bottom: var(--s2); }
 
 /* Shared layout utilities replacing inline styles. */
-.ui-section-titles, .min-w-0 { min-width: 0; }
+.min-w-0 { min-width: 0; }
 .ui-section-head .section-title { margin: 0; }
 /* A button with no box of its own ends its words on the edge of what's under it. */
 :is(.section-head, .ui-section-head) .btn.ghost:last-child { margin-right: calc(-1 * var(--s3)); }
-.ui-section-meaning { margin: var(--s1) 0 0; font-size: var(--t-text); color: var(--ink-2); }
 .ui-empty { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--s2); min-height: 144px; padding: var(--s6); color: var(--ink-2); text-align: center; }
 .bento > .ui-empty { grid-column: 1 / -1; }
 .ui-empty-mark { color: var(--brand); display: inline-flex; }
@@ -153,20 +151,14 @@ span.ui-chip-main { cursor: default; }
 .ui-form > .ui-segmented { justify-self: start; }
 /* Labels and controls of one row line up; a hint under one of them hangs below. */
 .ui-form-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: var(--s3); align-items: start; }
-.ui-card-pad { padding: var(--s4); }
-
-/* Standardized row icons and trailing cells. */
-.ui-row-icon { display: inline-flex; align-items: center; color: var(--ink-3); flex: none; }
-.ui-row-end { display: inline-flex; align-items: center; gap: var(--s2); flex: none; }
 
 /* Two-pane workspace with a dedicated full-width top bar above queue + detail. */
 
 .ml-2 { margin-left: var(--s2); }
+.ml-auto { margin-left: auto; }
 .mt-6 { margin-top: var(--s6); }
 .contents { display: contents; }
 .no-underline { text-decoration: none; color: inherit; }
-
-/* What a card of its own opens as, in a side panel. */
 
 /* Sepia on a phone: a dark bar on top, the page as a card that fades into the icons along the bottom, and places behind
    the card, which slides down off them. Nothing pops up or fades in: it slides. What a finger touches is 44px or, inside
@@ -279,7 +271,6 @@ span.ui-chip-main { cursor: default; }
   /* What opens beside a page on a wide screen comes up over it here, under the top bar. */
   .app.phone .main > .docked, .app.phone .sheet:not(.main > .sheet), .app.phone .main > .docked.full { position: fixed; inset: var(--strip) 0 var(--under); z-index: 39; width: auto !important; height: auto; border: 0; border-radius: var(--r-surface) var(--r-surface) 0 0; box-shadow: none; }
   .app.phone .docked > .dock-grip { display: none; }
-  .panel-foot { padding-bottom: var(--sheet-end); }
   .composer { margin: 0 var(--s4) var(--sheet-end); }
   .copilot-panel .panel-body { padding-right: var(--s4); padding-left: var(--s4); }
   .composer-text::after, .composer-text > textarea { font-size: var(--t-field) !important; }

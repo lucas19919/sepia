@@ -5,15 +5,11 @@ import { settings, setups, type Me } from "./api";
 import { prefetch, recall } from "./load";
 import { SPACES } from "./spaces";
 import { readState, stateQuery } from "./listquery";
-import { homeBoard, homeLately, homeMentions, homePinned } from "./pages/Home";
 import { sourcesRead } from "./components/DataNow";
-import { homeValue } from "./components/Holdout";
 import { groupRead, waitingRead, type OneGroup, type Waiting } from "./decisions";
-import { exploreLately, exploreLists } from "./pages/Explorer";
 import { exploreCounts } from "./components/ExploreFrame";
-import { dossierRead } from "./pages/Dossier";
-import { groupRows } from "./pages/DecisionGroup";
-import { listPage, PAGE } from "./pages/RecordList";
+import { dossierRead, exploreLately, exploreLists, groupRows, homeBoard, homeLately, homeMentions, homePinned, homeValue, listPage, PAGE } from "./reads";
+import { screenAt } from "./screens";
 
 /** What decides what the person may read, as one string: who they are, their kind, level, compartments and role. */
 export function standingOf(me: Me): string {
@@ -34,33 +30,6 @@ export function onSessionChange(heard: () => void): () => void {
   if (!channel) return () => undefined;
   channel.addEventListener("message", heard);
   return () => channel.removeEventListener("message", heard);
-}
-
-/** The code of a screen that loads only when it's opened (see `App.tsx`), by its address. A dossier's
- * report is in the first load already, as the dossier uses it. */
-function chunkOf(parts: string[]): (() => Promise<unknown>) | undefined {
-  switch (parts[0]) {
-    case "decisions":
-      if (parts[1] === "signals") return () => import("./pages/Flags");
-      if (parts[1] === "work") return () => import("./pages/Inbox");
-      if (parts[1] === "decided") return () => import("./pages/Decided");
-      return undefined;
-    case "settings":
-      return () => import("./pages/Settings");
-    case "apps":
-      return parts[1] ? () => import("./pages/AppPlace") : undefined;
-    case "build":
-      if (parts[1] === "agents") return parts[2] && parts[2] !== "new" ? () => import("./pages/Agents") : () => import("./pages/AgentList");
-      if (parts[1] === "apps") return () => import("./pages/Apps");
-      if (!parts[1] || parts[1] === "connect" || (parts[1] === "data" && !parts[2]) || (parts[1] === "changes" && parts[2] === "new")) return () => import("./pages/Connect");
-      if (parts[1] === "tools") return () => import("./pages/ExternalTools");
-      if (parts[1] === "changes" || parts[1] === "grow") return parts[2] && parts[1] === "changes" ? () => import("./pages/Change") : () => import("./pages/ChangeList");
-      if (parts[1] === "model" || parts[1] === "ontology") return parts[2] ? () => import("./pages/Model") : () => import("./pages/Build");
-      if (parts[1] === "sources" && parts[2] === "mail") return () => import("./pages/MailServer");
-      return () => import("./pages/Manager");
-    default:
-      return undefined;
-  }
 }
 
 /** How many of the lists that wait are read ahead. */
@@ -93,7 +62,7 @@ export function fetchAhead(href: string, me: Me) {
   if (url.origin !== window.location.origin) return;
   const parts = url.pathname.split("/").filter(Boolean).map(decodeURIComponent);
   const search = url.searchParams;
-  chunkOf(parts)?.()?.catch(() => undefined);
+  screenAt(url.pathname)?.load().catch(() => undefined);
   // A link to the screen already open reads nothing ahead: the screen has what it shows.
   if (url.pathname === window.location.pathname && url.search === window.location.search) return;
   const person = me.kind === "person";

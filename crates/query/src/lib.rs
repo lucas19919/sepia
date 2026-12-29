@@ -23,17 +23,21 @@ use std::collections::{BTreeSet, HashMap};
 use std::rc::Rc;
 
 /// The longest expression an actor may send, in bytes.
-pub const LONGEST_EXPRESSION: usize = 4096;
+const LONGEST_EXPRESSION: usize = 4096;
 /// The deepest an expression an actor sends may nest: brackets, and `!` or `-` in front of a value, each count one.
-pub const DEEPEST_EXPRESSION: usize = 64;
+const DEEPEST_EXPRESSION: usize = 64;
 /// The most operators and followed members (`a.b`) an expression an actor sends may hold. A chain such as
 /// `a || b || c` nests one deeper for each, though it has no brackets.
-pub const MOST_OPERATORS: usize = 128;
+const MOST_OPERATORS: usize = 128;
 
 /// The longest pattern `matches` takes. Postgres runs it with `~`, and a long pattern can take a long time. One written
 /// out is refused if it's longer, and one put together or read from a property, which is only known as it runs, matches
 /// nothing if it is.
-pub const LONGEST_PATTERN: usize = 200;
+const LONGEST_PATTERN: usize = 200;
+
+/// The most links joined to one table. Any past that are looked up where they're read, because Postgres takes longer
+/// the more a question joins, however little the tables hold: up to seconds for a hundred links.
+const MOST_JOINED: usize = 16;
 
 /// Why an expression is too long or nests too deep to parse, if it is. The parser goes one call deeper for every
 /// bracket and every `!` or `-` in front of a value, and checking and translating go one deeper for every operator in a
@@ -141,6 +145,25 @@ struct JoinScope {
     joined: HashMap<String, V>,
 }
 
+/// The joins that expressions over the same record share, for a question that reads a whole set of them: a count, a
+/// grouping, an order or a view. Each `one` link they follow from the record is then joined once for the whole set,
+/// rather than looked up for each record. A question that stops at its first few records is better off looking them up.
+pub struct Joins(Rc<RefCell<Vec<JoinScope>>>);
+
+impl Default for Joins {
+    fn default() -> Self {
+        Self(Rc::new(RefCell::new(vec![JoinScope::default()])))
+    }
+}
+
+impl Joins {
+    /// What goes after the table the record is read from. Each gives at most one row for a record, so the set keeps its
+    /// records.
+    pub fn sql(&self) -> String {
+        self.0.borrow()[0].joins.concat()
+    }
+}
+
 /// The values under a name like `params`, already written as SQL.
 pub type Values = HashMap<String, HashMap<String, V>>;
 
@@ -204,8 +227,8 @@ pub struct Translator<'a> {
     values: Values,
     next: &'a Cell<usize>,
     depth: usize,
-    /// One scope for each lambda being translated, innermost last. Outside every lambda there's none, and a
-    /// `one` link is looked up where it's read instead.
+    /// One scope for each lambda being translated, innermost last, after the one [`Joins`] gives. With neither, a `one`
+    /// link is looked up where it's read instead.
     scopes: Rc<RefCell<Vec<JoinScope>>>,
 }
 
@@ -269,6 +292,12 @@ impl<'a> Translator<'a> {
 
     pub fn with_values(mut self, values: Values) -> Self {
         self.values = values;
+        self
+    }
+
+    /// Joins the `one` links it follows from its record, and leaves the joins in `joins`.
+    pub fn joining(mut self, joins: &Joins) -> Self {
+        self.scopes = Rc::clone(&joins.0);
         self
     }
 
@@ -657,11 +686,12 @@ impl<'a> Translator<'a> {
         })))
     }
 
-    /// Inside a lambda, a `one` link becomes a join on the lambda's list, so Postgres can join every item's linked
-    /// record at once, rather than look each one up. The join gives at most one row per item: of the records the
-    /// link holds that the actor may read, the one with the lowest id, which is what looking it up gives. Every
-    /// record it reaches passes the guard, and so does every record it passes over, so a hidden record never
-    /// decides which one is shown. Outside a lambda, or when looking for hidden records, it gives nothing.
+    /// Inside a lambda, a `one` link becomes a join on the lambda's list, and with [`Joins`] one on the record's own
+    /// table, so Postgres can join every item's linked record at once, rather than look each one up. The join gives at
+    /// most one row per item: of the records the link holds that the actor may read, the one with the lowest id, which
+    /// is what looking it up gives. Every record it reaches passes the guard, and so does every record it passes over,
+    /// so a hidden record never decides which one is shown. With nothing to join to, with `MOST_JOINED` joined already,
+    /// or when looking for hidden records, it gives nothing.
     fn join_one(&self, ty: &str, declared: &str, forward: bool, link: &Link, source_id: &str) -> Option<V> {
         if !matches!(self.mode, Mode::Guarded(_) | Mode::Only(_) | Mode::Full) || self.scopes.borrow().is_empty() {
             return None;
@@ -669,6 +699,9 @@ impl<'a> Translator<'a> {
         let key = format!("{ty}.{declared}.{forward}@{source_id}");
         if let Some(value) = self.scopes.borrow().iter().rev().find_map(|scope| scope.joined.get(&key).cloned()) {
             return Some(value);
+        }
+        if self.scopes.borrow().last().is_some_and(|scope| scope.joins.len() >= MOST_JOINED) {
+            return None;
         }
         let (near, far) = if forward { ("from_id", "to_id") } else { ("to_id", "from_id") };
         let rows = |l: &str| {

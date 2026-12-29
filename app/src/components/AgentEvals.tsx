@@ -8,7 +8,7 @@ import { describe, useLoad, useTry } from "../load";
 import { formatNumber, formatStamp, label, formatShare } from "../format";
 import { k, t } from "../i18n";
 import { RecordLink, Value } from "./Value";
-import { Button, Dialog, Field, Section, Segmented, Select, TextInput } from "../ui";
+import { Button, Dialog, Field, None, Problem, Section, Segmented, Select, TextInput } from "../ui";
 import { plainText } from "../values";
 import { Loading } from "./Loading";
 
@@ -120,7 +120,7 @@ function NewSet({ agent, actions, open, onClose, onMade }: { agent: string; acti
         <Field label={t("Proposed by")}>
           <Select value={by} onChange={setBy} options={[{ value: "anyone", label: t("Anyone") }, { value: "agent", label: t("This agent") }]} />
         </Field>
-        {problem ? <p className="problem">{problem}</p> : null}
+        <Problem>{problem}</Problem>
       </div>
     </Dialog>
   );
@@ -139,7 +139,7 @@ export function AgentEvals({ agent, actions, onSignedOut }: { agent: string; act
   const [problem, setProblem] = useState<string>();
   const data = found.data;
   const endpoints = useLoad<Endpoints>(() => (data?.may_run ? ai.endpoints() : Promise.resolve({ endpoints: [] })), [data?.may_run], onSignedOut);
-  if (found.problem) return <p className="problem">{found.problem}</p>;
+  if (found.problem) return <Problem>{found.problem}</Problem>;
   if (!data) return <Loading as="plain" card />;
 
   const chosenSet = set ?? (data.sets[0] ? String(data.sets[0].set) : "");
@@ -168,7 +168,7 @@ export function AgentEvals({ agent, actions, onSignedOut }: { agent: string; act
 
   return (
     <div>
-      {problem ? <p className="problem">{problem}</p> : null}
+      <Problem>{problem}</Problem>
       {said ? <p className="soft" role="status">{said}</p> : null}
 
       <div className="figures plain mb-5" aria-label={t("Latest run")}>
@@ -263,7 +263,7 @@ export function AgentEvals({ agent, actions, onSignedOut }: { agent: string; act
       ) : null}
 
       <Section title={t("Eval sets")} actions={data.may_run ? <Button icon={<IconPlus size={14} aria-hidden="true" />} onClick={() => setMaking(true)}>{t("Create from Decided")}</Button> : undefined}>
-        {data.sets.length === 0 ? <p className="quiet small">{t("No eval sets yet.")}</p> : (
+        {data.sets.length === 0 ? <None>{t("No eval sets yet.")}</None> : (
           <div className="table-wrap">
             <table className="table data" aria-label={t("Eval sets")}>
               <thead>

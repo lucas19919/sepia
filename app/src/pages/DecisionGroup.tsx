@@ -27,11 +27,12 @@ import { ListBar, optionsOf, type Picks } from "../components/ListBar";
 import { RowsTable, type Col } from "../components/RowsTable";
 import { Spreads } from "../components/Spreads";
 import { Value } from "../components/Value";
-import { Button, Chip, Dialog, EmptyState, Field, Menu, PageHead, TextArea, useToast, type MenuItem } from "../ui";
-import { ListSearch, PAGE, RecordTable, listPage } from "./RecordList";
+import { Button, Chip, Dialog, EmptyState, Field, Menu, type MenuItem, PageHead, Problem, TextArea, useToast } from "../ui";
+import { ListSearch, RecordTable } from "./RecordList";
 import { plainText } from "../values";
 import { usePageKeys } from "../keys";
 import { Loading } from "../components/Loading";
+import { listPage, mostFirst } from "../reads";
 
 export function DecisionGroup({ me, groupKey, onSignedOut }: { me: Me; groupKey: string; onSignedOut: () => void }) {
   const waiting = useWaiting();
@@ -51,7 +52,7 @@ export function DecisionGroup({ me, groupKey, onSignedOut }: { me: Me; groupKey:
     <div className="page">
       <PageHead title={title} actions={action && !read.data ? <Button variant="primary" disabled>{label(action)}</Button> : undefined} />
       {read.data ? null : <ListBar text="" onText={() => undefined} placeholder={t("Search decisions")} />}
-      {read.problem ? <p className="problem">{read.problem}</p> : null}
+      <Problem>{read.problem}</Problem>
       <div className="card list-results">
         {read.data ? <EmptyState>{t("Nothing is waiting here.")}</EmptyState> : <Loading as="table" />}
       </div>
@@ -85,7 +86,7 @@ function Dismiss({ work, n, onDone, onClose }: { work: number[]; n: number; onDo
         <Field label={t("Reason")}>
           <TextArea rows={2} value={why} maxLength={2000} onChange={(e) => setWhy(e.target.value)} autoFocus />
         </Field>
-        {problem ? <p className="problem mb-0" role="alert">{problem}</p> : null}
+        <Problem className="mb-0">{problem}</Problem>
         <div className="btn-row">
           <Button type="submit" variant="primary" disabled={busy || !why.trim()}>{busy ? t("Working…") : t("Dismiss")}</Button>
           <Button onClick={onClose} disabled={busy}>{t("Cancel")}</Button>
@@ -93,22 +94,6 @@ function Dismiss({ work, n, onDone, onClose }: { work: number[]; n: number; onDo
       </form>
     </Dialog>
   );
-}
-
-/** The column a list of records to act on starts sorted by: the last one that says what's at stake. */
-function mostFirst(me: Me, type: TypeInfo, columns: string[]): { by: string; descending: boolean } | undefined {
-  const kinds = [...(columns.length ? columns : type.key_properties)].reverse().map((path) => ({ path, kind: kindOf(resolve(me, type, path)) }));
-  const by = kinds.find((c) => c.kind === "money") ?? kinds.find((c) => isNumericKind(c.kind));
-  return by ? { by: by.path, descending: true } : undefined;
-}
-
-/** The first rows of a list of records to act on, as its table asks for them, for `ahead.ts`. */
-export function groupRows(me: Me, { group, records, columns }: OneGroup): (() => Promise<unknown>) | undefined {
-  const type = me.catalog.types.find((t) => t.name === group?.type);
-  if (!group?.records || !type || !records?.length) return undefined;
-  const sort = mostFirst(me, type, columns ?? []);
-  const args = { fields: columns?.length ? columns : type.key_properties, sort: sort?.by, descending: sort?.descending, limit: PAGE, offset: 0 };
-  return () => listPage(stateQuery(me, type, { ids: records.map((r) => idOf(r.object)) }), args);
 }
 
 /** Records to act on, as a list in Explore, with what they wait for as the page's main button. */
@@ -179,7 +164,7 @@ function Records({ me, group, type, records, columns, onChanged, onSignedOut }: 
         <ListSearch key={group.key} type={type} value={state.text ?? ""} onSearch={(text) => go({ ...readState(new URLSearchParams(window.location.search)), text })} />
         <Button className="explore-tool" aria-pressed={rail} aria-label={t("Filter")} onClick={() => setRail(!rail)}>
           <IconFilter size={14} aria-hidden="true" />
-          <span className="explore-tool-label">{t("Filter")}</span>
+          <span>{t("Filter")}</span>
           {narrowed ? <span className="explore-badge num" aria-hidden="true">{narrowed}</span> : null}
         </Button>
         <div className="explore-chips list-filters">
@@ -213,7 +198,7 @@ function Records({ me, group, type, records, columns, onChanged, onSignedOut }: 
                 </div>
               </section>
             ) : null}
-            <Spreads me={me} type={type} state={inside} onRows={(rows) => go({ ...state, rows })} onSignedOut={onSignedOut} rail />
+            <Spreads me={me} type={type} state={inside} onRows={(rows) => go({ ...state, rows })} onSignedOut={onSignedOut} />
           </aside>
         ) : null}
         <div className="card list-results">
@@ -508,7 +493,7 @@ function Choices({ me, group, type, choices, onChanged, onSignedOut }: { me: Me;
           { id: "late", name: t("Due"), options: optionsOf(choices, (c) => (c.late ? "late" : "on_time"), (v) => (v === "late" ? t("Late") : t("On time"))) },
         ]}
       />
-      {problem ? <p className="problem" role="alert">{problem}</p> : null}
+      <Problem>{problem}</Problem>
       <div className="card list-results">
         <RowsTable
           rows={shown}

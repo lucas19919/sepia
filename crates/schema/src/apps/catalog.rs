@@ -1,11 +1,9 @@
 //! What's listed and installable: the packs in a folder, the apps a published model has installed, whether a pack
 //! installs into the live model, and the summaries a model drafts a pack against.
 
-use super::{Installed, Pack, check_pack, check_views, get, install_transforms, install_with, read_pack};
-use sepia_ontology::model::Ontology;
+use super::{Installed, Pack, check_pack, check_views, install_transforms, install_with, read_pack};
 use serde_json::{Value, json};
 use serde_norway::Value as Yaml;
-use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 /// Installs a pack into the live model without keeping anything, as a check: the install has to work out, the model it
@@ -68,89 +66,4 @@ pub fn read_packs(dir: &Path) -> Vec<Result<Pack, String>> {
 /// The apps a published model has installed, from what its review kept.
 pub fn installed(review: &Value) -> Vec<Value> {
     review["apps"].as_array().cloned().unwrap_or_default()
-}
-
-/// A short summary of a model's types for a model to draft against: each type's name, which installed app added
-/// it, what it means, and its properties with their kinds and an enum's values, its links, actions and flags. It's the
-/// model's schema only and never holds a record: nothing here reads the store. Also says how many types it holds and
-/// which apps they came from.
-pub fn model_summary(ont: &Ontology, installed: &[Value]) -> (String, Value) {
-    let mut from_app: BTreeMap<String, (String, String)> = BTreeMap::new();
-    for record in installed {
-        let id = record["app"].as_str().unwrap_or_default().to_string();
-        let name = record["name"].as_str().map(str::to_string).unwrap_or_else(|| id.clone());
-        for went in record["types"].as_object().into_iter().flatten().filter_map(|(_, v)| v.as_str()) {
-            from_app.insert(went.to_string(), (id.clone(), name.clone()));
-        }
-    }
-    let mut text = String::new();
-    let mut apps = BTreeSet::new();
-    for (name, t) in &ont.object_types {
-        match from_app.get(name) {
-            Some((id, app)) => {
-                apps.insert(app.clone());
-                text.push_str(&format!("{name} (from the app {app}, id `{id}`)"));
-            }
-            None => text.push_str(name),
-        }
-        if !t.meaning.trim().is_empty() {
-            text.push_str(&format!(": {}", t.meaning.trim()));
-        }
-        text.push('\n');
-        let properties: Vec<String> = t
-            .properties
-            .iter()
-            .map(|(n, p)| if p.ty == "enum" && !p.values.is_empty() { format!("{n} enum [{}]", p.values.join(", ")) } else { format!("{n} {}", p.ty) })
-            .collect();
-        if !properties.is_empty() {
-            text.push_str(&format!("  properties: {}\n", properties.join(", ")));
-        }
-        let links: Vec<String> = t.links.iter().map(|(n, l)| format!("{n} -> {} ({})", l.to, if l.cardinality.is_empty() { "one" } else { &l.cardinality })).collect();
-        if !links.is_empty() {
-            text.push_str(&format!("  links: {}\n", links.join(", ")));
-        }
-        if !t.actions.is_empty() {
-            text.push_str(&format!("  actions: {}\n", t.actions.keys().cloned().collect::<Vec<_>>().join(", ")));
-        }
-        let flags: Vec<&String> = t.rules.iter().filter(|(_, r)| r.kind == "flag").map(|(n, _)| n).collect();
-        if !flags.is_empty() {
-            text.push_str(&format!("  flags: {}\n", flags.iter().map(|f| f.as_str()).collect::<Vec<_>>().join(", ")));
-        }
-    }
-    let read = json!({ "types": ont.object_types.len(), "from": apps.into_iter().collect::<Vec<_>>(), "records": 0 });
-    (text, read)
-}
-
-/// What a drafted pack adds, for a person to read before it's saved: its types with what each means, the links
-/// from them to the model's types, its tabs, its actions and its rules, and how many of each.
-pub fn pack_outline(pack: &Pack) -> Value {
-    let own: BTreeSet<&str> = pack.types.keys().filter_map(Yaml::as_str).collect();
-    let (mut types, mut links, mut actions, mut rules) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
-    for (name, t) in &pack.types {
-        let name = name.as_str().unwrap_or_default();
-        types.push(json!({ "type": name, "meaning": get(t, "meaning").and_then(Yaml::as_str) }));
-        for (link, l) in get(t, "links").and_then(Yaml::as_mapping).into_iter().flatten() {
-            let to = get(l, "to").and_then(Yaml::as_str).unwrap_or_default();
-            if !own.contains(to) {
-                links.push(json!({ "type": name, "link": link.as_str(), "to": to }));
-            }
-        }
-        for (action, _) in get(t, "actions").and_then(Yaml::as_mapping).into_iter().flatten() {
-            actions.push(json!({ "type": name, "action": action.as_str() }));
-        }
-        for (rule, r) in get(t, "rules").and_then(Yaml::as_mapping).into_iter().flatten() {
-            rules.push(json!({ "type": name, "rule": rule.as_str(), "meaning": get(r, "meaning").and_then(Yaml::as_str) }));
-        }
-    }
-    let tabs: Vec<Value> = get(&pack.app, "entries")
-        .and_then(Yaml::as_sequence)
-        .into_iter()
-        .flatten()
-        .map(|e| json!({ "name": get(e, "name").and_then(Yaml::as_str), "label": get(e, "label").and_then(Yaml::as_str), "view": get(e, "view").and_then(Yaml::as_str), "type": get(e, "type").and_then(Yaml::as_str) }))
-        .collect();
-    json!({
-        "name": get(&pack.app, "name").and_then(Yaml::as_str),
-        "counts": { "types": types.len(), "tabs": tabs.len(), "actions": actions.len(), "rules": rules.len() },
-        "types": types, "links": links, "tabs": tabs, "actions": actions, "rules": rules,
-    })
 }

@@ -4,15 +4,15 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { IconChevronRight, IconFileText, IconFileUnknown, IconX } from "@tabler/icons-react";
 import { manager, tool, type Me } from "../api";
-import { describe, useLoad, useTry } from "../load";
+import { describe, useEvery, useLoad, useTry } from "../load";
 import { Link } from "../router";
 import { levelName, plural } from "../format";
 import { t } from "../i18n";
-import { Button, Dialog } from "../ui";
+import { Button, Dialog, Problem } from "../ui";
 import { NewTypeFields, fieldsOf, publishAndWait, type Draft } from "./SheetDrop";
-import { pathFor } from "./SetupSpecs";
 import { asBase64 } from "../files";
 import { Loading } from "./Loading";
+import { pathFor } from "../spaces";
 
 /** What the PDF chooser takes. */
 export const PDFS = ".pdf,application/pdf";
@@ -127,11 +127,7 @@ export function usePdfs(on: string | undefined, enabled: boolean) {
   // One still being read, as after a reload of the page, is asked about again until it's done. Those sent from here
   // say so themselves.
   const reading = (read.data?.files ?? []).some((f) => f.state === "reading") && sending.every((s) => s.problem);
-  useEffect(() => {
-    if (!reading) return;
-    const every = window.setInterval(reload, 3000);
-    return () => window.clearInterval(every);
-  }, [reading, reload]);
+  useEvery(3000, reading, read.refresh);
 
   return { files: read.data?.files ?? [], mayDraft: read.data?.may_draft ?? false, sending, add, reload, forget: (key: string) => setSending((now) => now.filter((s) => s.key !== key)) };
 }
@@ -179,7 +175,7 @@ export function PdfQueue({ pdfs, me, lists = false, onChanged }: { pdfs: Pdfs; m
   const off = (name: string, run: () => void) => <Button variant="ghost" className="pdf-off" icon={<IconX size={16} aria-hidden="true" />} label={t("Remove {name}", { name })} disabled={busy} onClick={run} />;
   return (
     <section className="card rows pdf-drop" aria-label={t("Dropped files")}>
-      {problem ? <p className="problem pdf-problem" role="alert">{problem}</p> : null}
+      <Problem className="pdf-problem">{problem}</Problem>
       {ready.length && !lists ? (
         <Link className="row" href={ready.length === 1 ? `/decisions?choice=file:${ready[0].id}` : "/decisions?kind=files"} data-ready={ready.length}>
           <span className="glyph brand"><IconFileText className="icon" aria-hidden="true" /></span>
@@ -240,8 +236,8 @@ function DraftFrom({ file, onClose, onDone }: { file: DroppedFile; onClose: () =
       footer={<Button variant="primary" disabled={busy || !draft?.type.trim()} onClick={create}>{t("Create {type}", { type: draft?.type.trim() || "…" })}</Button>}
     >
       <div className="stack-5">
-        {draft ? <NewTypeFields draft={draft} onChange={setChanged} /> : read.problem ? <p className="problem" role="alert">{read.problem}</p> : <Loading as="facts" />}
-        {problem ? <p className="problem" role="alert">{problem}</p> : null}
+        {draft ? <NewTypeFields draft={draft} onChange={setChanged} /> : read.problem ? <Problem>{read.problem}</Problem> : <Loading as="facts" />}
+        <Problem>{problem}</Problem>
       </div>
     </Dialog>
   );

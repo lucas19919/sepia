@@ -18,9 +18,9 @@ use serde_json::{Value, json};
 use std::collections::BTreeSet;
 
 /// The slot the SCIM token is sealed in, named like the variable that wins over it.
-pub const SCIM_SLOT: &str = "SEPIA_KEY_SCIM_TOKEN";
+const SCIM_SLOT: &str = "SEPIA_KEY_SCIM_TOKEN";
 /// The one use the sealed SCIM token opens for.
-pub const SCIM_USE: &str = "scim";
+const SCIM_USE: &str = "scim";
 /// The shortest SCIM token Sepia takes from its variable.
 const SHORTEST_TOKEN: usize = 32;
 
@@ -53,7 +53,7 @@ pub fn mappings(client: &mut postgres::Client) -> Result<Vec<Mapping>, postgres:
 
 /// Every name a person's groups go by: each SCIM group's name and provider id, and what their last sign-in's `groups`
 /// claim named. Compared without case.
-pub fn groups_of(client: &mut postgres::Client, id: &str) -> Result<BTreeSet<String>, postgres::Error> {
+fn groups_of(client: &mut postgres::Client, id: &str) -> Result<BTreeSet<String>, postgres::Error> {
     let mut names = BTreeSet::new();
     for row in client.query(
         "SELECT g.display_name, g.idp_id FROM sepia.directory_groups g JOIN sepia.directory_members m ON m.group_id = g.id WHERE m.actor_id = $1",
@@ -187,7 +187,7 @@ pub fn above_groups(engine: &mut Engine<'_>, id: &str, level: Option<&str>, comp
 }
 
 /// Applies every kept person's groups again, after a mapping changed. Says how many were lowered and raised.
-pub fn sync_everyone(engine: &mut Engine<'_>) -> Result<(usize, usize), String> {
+fn sync_everyone(engine: &mut Engine<'_>) -> Result<(usize, usize), String> {
     let ids: Vec<String> = engine
         .client
         .query(

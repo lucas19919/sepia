@@ -2,13 +2,14 @@
 // when who's signed in or what they may read changes, and an answer that comes back after that is dropped. A load whose
 // answer fills a form says `fresh`, so a form never starts from an old one.
 
-import { useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { forgetAhead, listening, Refused, SignedOut } from "./api";
 import { useLive, type Live } from "./events";
 import { t } from "./i18n";
 import { afterSlide } from "./phone";
 
-export type Loaded<T> = { data?: T; problem?: string; loading: boolean };
+/** `refused` is the code of a refusal, which tells it apart from a failure. */
+export type Loaded<T> = { data?: T; problem?: string; refused?: string; loading: boolean };
 
 /** A load that puts several requests together, under a key of its own that says what it is and what it's of. */
 export type Read<T> = { key: string; load: () => Promise<T> };
@@ -154,13 +155,17 @@ export function useLoad<T>(
   const [round, setRound] = useState(0);
   const quiet = useRef(false);
   const [turn] = useState(turns);
-  const again = () => {
-    quiet.current = true;
-    setRound((r) => r + 1);
-  };
-  const refresh = () => {
-    if (turn.arrived()) again();
-  };
+  // The same functions for as long as the screen is there, so what's given one isn't drawn again for a new one.
+  const [{ again, refresh, reload }] = useState(() => {
+    const again = () => {
+      quiet.current = true;
+      setRound((r) => r + 1);
+    };
+    const refresh = () => {
+      if (turn.arrived()) again();
+    };
+    return { again, refresh, reload: () => setRound((r) => r + 1) };
+  });
   useLive(live, refresh);
   // Before paint, so a kept answer shows in the first frame the screen is drawn in, never after an empty one.
   useLayoutEffect(() => {
@@ -196,7 +201,7 @@ export function useLoad<T>(
           // A live update's read that failed leaves the screen as it was, and the next one tries again.
           return;
         }
-        setState({ problem: describe(error), loading: false });
+        setState({ problem: describe(error), refused: error instanceof Refused ? error.code : undefined, loading: false });
       }),
     );
     return () => {
@@ -205,7 +210,35 @@ export function useLoad<T>(
     // The keys are what the caller says it depends on.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [...keys, read?.key, round]);
-  return { ...state, reload: () => setRound((r) => r + 1), refresh };
+  return { ...state, reload, refresh };
+}
+
+/** Reads again every `ms` while `on`, for what no live update tells of. A tab nobody is looking at waits, and reads at
+ * once when it's looked at again. */
+export function useEvery(ms: number, on: boolean, again: () => void) {
+  const latest = useRef(again);
+  useLayoutEffect(() => {
+    latest.current = again;
+  });
+  useEffect(() => {
+    if (!on) return;
+    let missed = false;
+    const tick = () => {
+      if (document.hidden) missed = true;
+      else latest.current();
+    };
+    const seen = () => {
+      if (document.hidden || !missed) return;
+      missed = false;
+      latest.current();
+    };
+    const every = window.setInterval(tick, ms);
+    document.addEventListener("visibilitychange", seen);
+    return () => {
+      window.clearInterval(every);
+      document.removeEventListener("visibilitychange", seen);
+    };
+  }, [ms, on]);
 }
 
 /** Does what a person asked for, such as saving a form: whether it's going on, and what went wrong with the last try.

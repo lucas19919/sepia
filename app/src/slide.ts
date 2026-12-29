@@ -10,6 +10,7 @@
 
 import { flushSync } from "react-dom";
 import { holdFor, isPhone } from "./phone";
+import { turnsPage } from "./places";
 import { onMove } from "./router";
 
 const space = (address: string) => address.split(/[/?]/)[1] ?? "";
@@ -26,12 +27,6 @@ export function wayBetween(from: string, to: string, tabs: string[]): 1 | 0 | -1
   if (space(from) === space(to)) return Math.sign(depth(to) - depth(from)) as 1 | 0 | -1;
   const place = (address: string) => (tabs.includes(space(address)) ? tabs.indexOf(space(address)) : tabs.length);
   return place(to) >= place(from) ? 1 : -1;
-}
-
-/** Whether another page is shown, rather than the same one filtered, or with something open beside it. */
-export function turnsPage(from: string, to: string): boolean {
-  const [a, b] = [from, to].map((address) => new URL(address, "http://sepia"));
-  return a.pathname !== b.pathname || ["view", "tab"].some((name) => a.searchParams.get(name) !== b.searchParams.get(name));
 }
 
 /** What an address opens beside its page: a record, a setting or something to connect. */

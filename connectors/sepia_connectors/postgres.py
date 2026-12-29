@@ -9,11 +9,14 @@ from zoneinfo import ZoneInfo
 import psycopg
 from psycopg.conninfo import conninfo_to_dict
 import pyarrow as pa
+import pyarrow.csv as pc
 import pyarrow.parquet as pq
 
 from .base import TIME, Column, Connector, Entity, OwnError, reach
 
 BATCH_ROWS = 50_000
+# How much of a table is turned into columns at a time.
+PART_BYTES = 16 * 1024 * 1024
 # A table up to this many pages is counted, and a larger one's rows are worked out from this many.
 COUNTED_PAGES = 1000
 # More rows than a page can hold.
@@ -185,10 +188,17 @@ class Postgres(Connector):
             yield self._kept
 
     def read(self, schema: str, name: str, out: Path) -> int:
-        entity = next((e for e in self.discover() if e.schema == schema and e.name == name), None)
-        if entity is None:
+        with psycopg.connect(self.dsn) as conn:
+            columns = conn.execute(
+                """
+                select column_name, data_type, is_nullable = 'YES' from information_schema.columns
+                where table_schema = %s and table_name = %s order by ordinal_position
+                """,
+                [schema, name],
+            ).fetchall()
+        if not columns:
             raise LookupError(f"{schema}.{name} doesn't exist")
-        return self.read_entity(entity, out)
+        return self.read_entity(Entity(schema, name, [Column(*c) for c in columns], []), out)
 
     def read_entity(self, entity: Entity, out: Path) -> int:
         fields = [pa.field(c.name, ARROW_TYPES.get(c.type, pa.string())) for c in entity.columns]
@@ -221,8 +231,11 @@ class Postgres(Connector):
                 query += f" TABLESAMPLE SYSTEM ({percent:.6f}) REPEATABLE (1) LIMIT {2 * int(self.limit)}"
             else:
                 query += f" LIMIT {int(self.limit)}"
-        rows = 0
         out.parent.mkdir(parents=True, exist_ok=True)
+        rows = self._copied(query, params, arrow_schema, out)
+        if rows is not None:
+            return rows
+        rows = 0
         with self._connected() as conn, conn.cursor(name="sepia_read") as cursor:
             cursor.itersize = BATCH_ROWS
             cursor.execute(query, params or None)
@@ -232,6 +245,39 @@ class Postgres(Connector):
                     arrays = [self._array(col, field) for col, field in zip(columns, fields)]
                     writer.write_table(pa.Table.from_arrays(arrays, schema=arrow_schema))
                     rows += len(batch)
+        return rows
+
+    def _copied(self, query: str, params: list[str], schema: pa.Schema, out: Path) -> int | None:
+        """Reads a query's rows as one CSV, which Arrow turns into columns itself, many times as fast as row by row.
+        None when there's a value it can't take as it is, such as a number with more decimals than Parquet keeps, or
+        when the database doesn't copy. The rows are then read one by one, which also says what's wrong."""
+        convert = pc.ConvertOptions(column_types=schema, null_values=[""], strings_can_be_null=True, quoted_strings_can_be_null=False, true_values=["t"], false_values=["f"])
+        parse = pc.ParseOptions(newlines_in_values=True, ignore_empty_lines=False)
+        rows = 0
+
+        def write(writer, lines: list) -> int:
+            data = pa.py_buffer(b"".join(lines))
+            table = pc.read_csv(pa.BufferReader(data), pc.ReadOptions(column_names=schema.names, block_size=max(data.size, 1)), parse, convert)
+            writer.write_table(table)
+            return table.num_rows
+
+        try:
+            with self._connected() as conn, conn.cursor() as cursor:
+                cursor.execute("SET LOCAL client_encoding = 'UTF8'")
+                cursor.execute("SET LOCAL datestyle = 'ISO'")
+                with cursor.copy(f"COPY ({query}) TO STDOUT (FORMAT csv)", params or None) as copy, pq.ParquetWriter(out, schema, compression="zstd") as writer:
+                    lines, held = [], 0
+                    # Postgres sends each row by itself, so a part always ends with a whole one.
+                    for line in copy:
+                        lines.append(line)
+                        held += len(line)
+                        if held >= PART_BYTES:
+                            rows += write(writer, lines)
+                            lines, held = [], 0
+                    if lines:
+                        rows += write(writer, lines)
+        except (pa.ArrowInvalid, psycopg.Error):
+            return None
         return rows
 
     def _array(self, values, field: pa.Field) -> pa.Array:
@@ -246,6 +292,8 @@ class Postgres(Connector):
         name = _quote(c.name)
         if c.type not in ARROW_TYPES:
             return f"{name}::text AS {name}"
+        if c.type == "timestamp with time zone":
+            return f"({name} AT TIME ZONE 'UTC') AS {name}"
         if c.type == "timestamp without time zone" and self.timezone.upper() != "UTC":
             return f"(({name} AT TIME ZONE '{self.timezone}') AT TIME ZONE 'UTC') AS {name}"
         return name

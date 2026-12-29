@@ -1,18 +1,18 @@
 // A proposal: the model as it will be, with what changes in colour. A type opens beside it to be looked at and approved,
 // and one button approves the rest and publishes. A part the reader can't read isn't shown or counted.
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { IconAlertTriangle } from "@tabler/icons-react";
 import { manager, type Me } from "../api";
-import { clearLoadCache, describe } from "../load";
+import { clearLoadCache, describe, useEvery } from "../load";
 import { navigate, replace, useSearch } from "../router";
 import { andList } from "../format";
-import { Button, Dialog, Field, PageHead, Segmented, TextArea } from "../ui";
+import { Button, Dialog, Field, PageHead, Problem, Segmented, TextArea } from "../ui";
 import { Restricted } from "../components/BuildTabs";
 import { usePhone } from "../phone";
 import { appsChanged } from "../apps";
 import { t } from "../i18n";
-import { type Change, type Part, TOOL_CACHE, useTool } from "./ChangeShared";
+import { type Change, type Part, useTool } from "./ChangeShared";
 import { ChangeMap, PartCard } from "./ChangeParts";
 import { ChangeTypeSheet } from "./ChangeSheet";
 import { ToCheck, countChecks, mustApprove } from "./ChangeCheck";
@@ -25,7 +25,6 @@ type View = "model" | "types" | "check" | "details";
 /** Tells every screen the live model changed, so what they read of it is read again. */
 export function modelChanged() {
   clearLoadCache();
-  TOOL_CACHE.clear();
   appsChanged();
   window.dispatchEvent(new Event("sepia:model-changed"));
 }
@@ -62,14 +61,9 @@ export function ChangePage({ me, name, onSignedOut }: { me: Me; name: string; on
   const [why, setWhy] = useState("");
   const c = found.data;
   const working = Boolean(c?.working);
-  useEffect(() => {
-    if (!working) return;
-    const tick = window.setInterval(found.reload, 3000);
-    return () => window.clearInterval(tick);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [working]);
+  useEvery(3000, working, found.refresh);
   if (found.refused === "not_a_model_manager") return <Restricted needs="model" />;
-  if (!c) return <div className="page">{found.problem ? <p className="problem" role="alert">{found.problem}</p> : <Loading as="plain" card />}</div>;
+  if (!c) return <div className="page">{found.problem ? <Problem>{found.problem}</Problem> : <Loading as="plain" card />}</div>;
 
   const run = async (call: () => Promise<string | undefined | void>) => {
     setBusy(true);
@@ -192,10 +186,10 @@ export function ChangePage({ me, name, onSignedOut }: { me: Me; name: string; on
         </div>
       ) : null}
       {above ? <p className="signal change-notice" data-breaks-above>{t("Breaks something above your clearance. Needs someone cleared for it.")}</p> : null}
-      {problem ? <p className="problem" role="alert">{problem}</p> : null}
+      <Problem>{problem}</Problem>
       {said ? <p className="soft" role="status">{said}</p> : null}
       {canDraft ? <DraftIt c={c} busy={busy} act={act} /> : null}
-      {c.compiles === false && !working ? <p className="problem" role="alert">{t("Draft has validation errors. Redraft or request changes.")}</p> : null}
+      {c.compiles === false && !working ? <Problem>{t("Draft has validation errors. Redraft or request changes.")}</Problem> : null}
 
       {views.length > 1 ? (
         <div className="connect-filter">

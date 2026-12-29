@@ -9,7 +9,7 @@ import { attachments, tool } from "../api";
 import { describe, useLoad, useTry } from "../load";
 import { formatStamp } from "../format";
 import { t } from "../i18n";
-import { Button, Dialog, Field, Segmented, TextArea, TextInput, useToast } from "../ui";
+import { Badge, Button, Dialog, Field, Problem, Segmented, TextArea, TextInput, useToast } from "../ui";
 import { plainText } from "../values";
 import { Block, Notice } from "./RecordParts";
 
@@ -177,7 +177,7 @@ function SendSheet({ object, offer, onClose, onSent }: { object: string; offer: 
       <Field label={t("Message")} hint={t("Optional.")}>
         <TextArea value={message} maxLength={2000} onChange={(e) => setMessage(e.target.value)} />
       </Field>
-      {problem ? <p className="problem">{problem}</p> : null}
+      <Problem>{problem}</Problem>
     </Dialog>
   );
 }
@@ -215,7 +215,7 @@ export function OutsideLinks({ outside, onChanged }: { outside: RecordOutside; o
           <div key={l.id} className="row" data-link={l.id} data-state={l.state}>
             <div className="grow">
               <div className="row-title">
-                {t(l.label)} · {plainText(l.signer_name) || plainText(l.address) || t("withheld")} <span className={`tag outside-state ${l.state}`}>{stateLabel(l.state)}</span>
+                {t(l.label)} · {plainText(l.signer_name) || plainText(l.address) || t("withheld")} <Badge className={`outside-state ${l.state}`}>{stateLabel(l.state)}</Badge>
               </div>
               <div className="row-sub">{linkLine(l)}</div>
             </div>
@@ -279,7 +279,7 @@ function RevokeDialog({ link, onClose, onDone }: { link: OutsideLink; onClose: (
       <Field label={t("Why, for the record")}>
         <TextInput value={why} maxLength={500} onChange={(e) => setWhy(e.target.value)} />
       </Field>
-      {problem ? <p className="problem">{problem}</p> : null}
+      <Problem>{problem}</Problem>
     </Dialog>
   );
 }
@@ -299,7 +299,7 @@ export function SignatureCard({ object, outside }: { object: string; outside: Re
   const document = p.signed_document?.replace(/^Document\//, "");
   return (
     <Block title={t("Signature")} data-signature="signed">
-      <div className="ui-card-pad">
+      <div>
         <dl className="pairs">
           <dt>{t("Signed by")}</dt>
           <dd>{t("{name}, typing their name", { name: plainText(p.name) || t("withheld") })}</dd>
@@ -394,7 +394,7 @@ export function RequestForms({ app }: { app: string }) {
           <div key={f.name} className="row" data-form={f.name} data-on={f.on ? "" : undefined}>
             <div className="grow">
               <div className="row-title">
-                {t(f.label)} <span className={`tag outside-state ${f.on ? "waiting" : "revoked"}`}>{f.on ? t("On") : t("Off")}</span>
+                {t(f.label)} <Badge className={`outside-state ${f.on ? "waiting" : "revoked"}`}>{f.on ? t("On") : t("Off")}</Badge>
               </div>
               <div className="row-sub">
                 {t("Fields from {action}: {fields}", { action: f.action, fields: f.fields.map((x) => x.label).join(", ") })} ·{" "}
@@ -416,7 +416,7 @@ export function RequestForms({ app }: { app: string }) {
           </div>
         ))}
       </div>
-      {problem ? <p className="problem">{problem}</p> : null}
+      <Problem>{problem}</Problem>
     </section>
   );
 }

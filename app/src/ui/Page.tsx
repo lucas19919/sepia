@@ -16,15 +16,12 @@ export function PageHead({ title, count, mark, meaning, actions }: { title: Reac
   );
 }
 
-export function Section({ title, meaning, actions, children, className, id }: { title?: ReactNode; meaning?: ReactNode; actions?: ReactNode; children: ReactNode; className?: string; id?: string }) {
+export function Section({ title, actions, children, className }: { title?: ReactNode; actions?: ReactNode; children: ReactNode; className?: string }) {
   return (
-    <section id={id} className={["ui-section", className ?? ""].filter(Boolean).join(" ")}>
-      {title || actions || meaning ? (
+    <section className={["ui-section", className ?? ""].filter(Boolean).join(" ")}>
+      {title || actions ? (
         <div className="ui-section-head">
-          <div className="ui-section-titles">
-            {title ? <h2 className="section-title">{title}</h2> : null}
-            {meaning ? <p className="ui-section-meaning">{meaning}</p> : null}
-          </div>
+          {title ? <h2 className="section-title">{title}</h2> : null}
           {actions ? <div className="btn-row">{actions}</div> : null}
         </div>
       ) : null}

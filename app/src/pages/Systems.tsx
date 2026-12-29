@@ -10,10 +10,10 @@ import { formatStamp, formatBytes } from "../format";
 import { useApps } from "../apps";
 import { BuildShell, isRestricted, Restricted, viewPath } from "../components/BuildTabs";
 import { FilingSection } from "../components/Filing";
-import { Button, Field, TextInput, useToast } from "../ui";
+import { Button, Field, Problem, TextInput, useToast } from "../ui";
 import { k, t } from "../i18n";
 import { Steps } from "./Backups";
-import { TitledSheet } from "../components/SideSheet";
+import { SideSheet } from "../components/SideSheet";
 import { Loading } from "../components/Loading";
 
 const HOME = "/build/systems";
@@ -118,7 +118,7 @@ export function SystemsPage({ me, onSignedOut, sheet }: { me: Me; onSignedOut: (
 
   return (
     <BuildShell at="apps" view="systems" loaded={open || Boolean(read.problem || mail.problem || backups.problem)}>
-      {read.problem ? <p className="problem mb-4" role="alert">{read.problem}</p> : null}
+      <Problem className="mb-4">{read.problem}</Problem>
       {open ? (
         <div className="system-tiles" aria-label={t("Systems")}>
           {tile("stalwart", mail.problem ? "attention" : mailState(mailData))}
@@ -196,16 +196,16 @@ function StorageSheet({ loaded, problem: unread, service, onChanged, onSignedOut
 
   if (!loaded) {
     return (
-      <TitledSheet onClose={close} title={t("Cloud storage")} icon={icon}>
-        {unread ? <p className="problem" role="alert">{unread}</p> : <p className="soft small">{t("Checking…")}</p>}
-      </TitledSheet>
+      <SideSheet onClose={close} title={t("Cloud storage")} mark={<span className="glyph">{icon}</span>}>
+        {unread ? <Problem>{unread}</Problem> : <p className="soft small">{t("Checking…")}</p>}
+      </SideSheet>
     );
   }
   if (running) {
     return (
-      <TitledSheet onClose={close}
+      <SideSheet onClose={close}
         title={t("Cloud storage")}
-        icon={icon}
+        mark={<span className="glyph">{icon}</span>}
         foot={
           <>
             <Button onClick={() => act(() => managed.change("garage", { name: "files", do: "suspend" }), "Off. Its files are kept.")} disabled={busy} data-storage-off>{t("Turn off")}</Button>
@@ -225,14 +225,14 @@ function StorageSheet({ loaded, problem: unread, service, onChanged, onSignedOut
           <Link className="btn" href="/apps?install=drive">{t("Use for Drive")}</Link>
           <Link className="btn" href="/apps/backups">{t("Add to Backups")}</Link>
         </div>
-        {problem ? <p className="problem" role="alert" data-said>{problem}</p> : null}
-      </TitledSheet>
+        <Problem data-said>{problem}</Problem>
+      </SideSheet>
     );
   }
   return (
-    <TitledSheet onClose={close}
+    <SideSheet onClose={close}
       title={t("Cloud storage")}
-      icon={icon}
+      mark={<span className="glyph">{icon}</span>}
       foot={
         <>
           <Button onClick={close}>{t("Cancel")}</Button>
@@ -244,8 +244,8 @@ function StorageSheet({ loaded, problem: unread, service, onChanged, onSignedOut
       <Field label={t("Use up to, in GB")}><TextInput value={gb} onChange={(e) => setGb(e.target.value)} inputMode="numeric" data-field="gigabytes" /></Field>
       {files?.state === "suspended" ? <p className="meta">{t("Off. Its files are kept.")}</p> : null}
       <Steps steps={steps} labels={["Starting", "Sealing Sepia's account", "Checking"]} running={busy} />
-      {problem ? <p className="problem" role="alert" data-said>{problem}</p> : null}
-    </TitledSheet>
+      <Problem data-said>{problem}</Problem>
+    </SideSheet>
   );
 }
 
@@ -259,9 +259,9 @@ function BackupsSheet({ data, problem }: { data?: BackupsState; problem?: string
   const icon = <IconHistory size={16} aria-hidden="true" />;
   const open = (sheet?: string) => (installed ? `/apps/backups${sheet ? `?sheet=${sheet}` : ""}` : "/build/apps/backups");
   return (
-    <TitledSheet onClose={close}
+    <SideSheet onClose={close}
       title={t("Backups")}
-      icon={icon}
+      mark={<span className="glyph">{icon}</span>}
       foot={
         <>
           <span className="grow" />
@@ -269,7 +269,7 @@ function BackupsSheet({ data, problem }: { data?: BackupsState; problem?: string
         </>
       }
     >
-      {problem ? <p className="problem" role="alert">{problem}</p> : null}
+      <Problem>{problem}</Problem>
       {!data && !problem ? <Loading as="facts" /> : null}
       {data && state ? <div className={`signal${state === "attention" ? "" : " info"}`} data-backups-state={state}>{t(STATE_WORD[state])}</div> : null}
       {data ? (
@@ -301,6 +301,6 @@ function BackupsSheet({ data, problem }: { data?: BackupsState; problem?: string
           {!data.recipient ? <Link className="btn" href={open("key")} data-backups-key>{t("Set up backups")}</Link> : null}
         </div>
       ) : null}
-    </TitledSheet>
+    </SideSheet>
   );
 }

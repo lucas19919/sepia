@@ -152,7 +152,7 @@ fn run(dsn: &str, lines: i64, orders: i64, suppliers: i64) {
     client.batch_execute("ANALYZE").unwrap();
     // Each case is a sync of its own: the change is written as a sync writes it, then levels are worked out for only
     // what it changed, and then for every record, which must find nothing left to change.
-    let mut case = |client: &mut Client, label: &str, change: &str| {
+    let case = |client: &mut Client, label: &str, change: &str| {
         let sync: i64 = client.query_one(&format!("INSERT INTO sepia.syncs (version) VALUES ('{}') RETURNING id", compiled.version), &[]).unwrap().get(0);
         client.batch_execute(&change.replace("{sync}", &sync.to_string())).unwrap();
         let started = Instant::now();

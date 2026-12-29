@@ -20,7 +20,6 @@ use sepia_actions::{Acting, Target};
 use sepia_ontology::check::Need;
 use sepia_schema::public::Page;
 use sha2::{Digest, Sha256};
-use std::collections::BTreeSet;
 
 /// How long a link may stay open, in days, as Send for signing offers.
 pub const DAYS: [i64; 3] = [7, 14, 30];
@@ -963,11 +962,6 @@ impl<'a> Engine<'a> {
         self.start_run(call, &page.ty, None, &page.action, Some(&Value::Object(params)), &json!({ "reason": reason, "key": key }), None)?;
         Ok(json!({ "sent": true, "form": form }))
     }
-}
-
-/// The clearance a link's own actor reads with: exactly what its page needs.
-pub fn link_clearance(level: i32, compartments: &[String]) -> Need {
-    Need { level: level.max(0) as usize, compartments: compartments.iter().cloned().collect::<BTreeSet<_>>() }
 }
 
 /// Whether a PDF's bytes are the ones whose hash was kept when it was frozen or signed. One with no hash kept isn't.

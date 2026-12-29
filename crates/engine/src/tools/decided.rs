@@ -21,7 +21,7 @@ use serde_json::{Map, Value, json};
 use std::collections::{BTreeMap, HashMap};
 
 /// What can happen to a decision's write once nobody's waiting on it, in the order a person reads them.
-pub const OUTCOMES: [&str; 8] = ["done", "rejected", "unknown", "not_done", "pending", "declined", "withdrawn", "stopped"];
+const OUTCOMES: [&str; 8] = ["done", "rejected", "unknown", "not_done", "pending", "declined", "withdrawn", "stopped"];
 
 const DEFAULT_LIMIT: usize = 50;
 const MOST_LIMIT: usize = 200;
@@ -148,7 +148,7 @@ impl Engine<'_> {
             for filter in FILTERS {
                 if fails.iter().all(|x| *x == filter) {
                     for value in f.values(filter) {
-                        *counts.get_mut(filter).unwrap().entry(value).or_default() += 1;
+                        *counts.entry(filter).or_default().entry(value).or_default() += 1;
                     }
                 }
             }

@@ -13,16 +13,17 @@ pub(crate) mod render;
 mod send;
 
 use crate::actors::{self, Actor};
-use crate::channels::common::{self, CarrierTables, ChannelRef, asks_for_queue, hash, header, new_code, now, refused};
+use crate::channels::common::{self, CarrierTables, asks_for_queue, hash, header, new_code, now, refused};
 use crate::channels::posts;
+use crate::channels::shared::{self, Carrier, Shared};
 use crate::channels::{self, Ceiling, Post, Press, Reader, Setup};
 use crate::engine::Engine;
 use crate::manager::may_manage;
+use crate::places::Places;
 use sepia_gateway::{hosts, keys};
 use send::Edit;
 use serde_json::{Value, json};
 use std::io::Read;
-use std::sync::atomic::{AtomicUsize, Ordering};
 
 pub use send::deliver;
 
@@ -48,21 +49,6 @@ const MESSAGE: i64 = 4;
 const ACKNOWLEDGE: i64 = 6;
 const MODAL: i64 = 9;
 const EPHEMERAL: i64 = 64;
-
-/// A shared channel Sepia posts to, as settings set it up.
-#[derive(Debug, Clone)]
-pub struct Shared {
-    /// Discord's id for it, a number such as 1062347238790283264.
-    pub id: String,
-    /// What people call it, such as #buyers, for settings.
-    pub name: String,
-    /// Its ceiling, already under the server's.
-    pub ceiling: Ceiling,
-    /// The team whose new work it gets, if any.
-    pub team: Option<String>,
-    /// Whether it gets decisions waiting.
-    pub decisions: bool,
-}
 
 /// How a firm's Discord is set up. The token and the public key are only named, by the variables that hold them, or by
 /// the slots they're sealed in when pasted in Settings (`sepia_gateway::keys`), which the variables win over.
@@ -163,6 +149,8 @@ impl channels::Carrier for Config {
     }
 }
 
+const CARRIER: Carrier = Carrier { key: "discord", name: "Discord", whole: "server", longest_name: 100 };
+
 /// Discord as set up in settings, if it is. A ceiling the model doesn't have any more counts as the lowest, and a
 /// channel whose ceiling can't be read isn't posted to.
 pub fn config(engine: &mut Engine<'_>) -> Option<Config> {
@@ -171,20 +159,7 @@ pub fn config(engine: &mut Engine<'_>) -> Option<Config> {
     let ontology = &engine.compiled.ontology;
     let parsed = Ceiling::parse(ontology, &v["ceiling"]).ok();
     let ceiling = parsed.clone().unwrap_or_else(Ceiling::lowest);
-    let channels = v["channels"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(|c| {
-            Some(Shared {
-                id: c["id"].as_str()?.to_string(),
-                name: c["name"].as_str().unwrap_or_default().to_string(),
-                ceiling: Ceiling::parse(ontology, &c["ceiling"]).ok()?.meet(&ceiling),
-                team: c["team"].as_str().filter(|t| !t.is_empty()).map(str::to_string),
-                decisions: c["decisions"].as_bool().unwrap_or(false),
-            })
-        })
-        .collect();
+    let channels = shared::kept(ontology, &v, &ceiling);
     let bot_token_env = v["bot_token_env"].as_str()?.to_string();
     let public_key_env = v["public_key_env"].as_str().filter(|n| !n.is_empty()).map(str::to_string);
     let sealed_token = keys::open_sealed(&mut engine.client, &bot_token_env, USE).map(keys::Opened);
@@ -390,7 +365,7 @@ pub fn change(engine: &mut Engine<'_>, actor: &Actor, body: &Value) -> Value {
         })(),
         "set_config" => set_config(engine, &body["discord"]),
         "set_channel" => set_channel(engine, &body["channel"]),
-        "remove_channel" => remove_channel(engine, body["id"].as_str().unwrap_or_default()),
+        "remove_channel" => CARRIER.remove(engine, body["id"].as_str().unwrap_or_default()),
         _ => Err("That isn't a change Discord's settings make.".to_string()),
     };
     done.unwrap_or_else(|why| refused("refused", why))
@@ -458,51 +433,7 @@ pub(crate) fn set_channel(engine: &mut Engine<'_>, given: &Value) -> Result<Valu
     if !is_snowflake(&id) {
         return Err("A channel's id is a number, such as 1062347238790283264. With Developer Mode on, right-click the channel and choose Copy Channel ID.".to_string());
     }
-    let name = given["name"].as_str().map(str::trim).unwrap_or_default().to_string();
-    if name.chars().count() > 100 {
-        return Err("A channel's name is at most 100 characters.".to_string());
-    }
-    let ontology = &engine.compiled.ontology;
-    let ceiling = Ceiling::parse(ontology, &given["ceiling"]).map_err(|why| format!("Give the channel a `ceiling`: what everyone in it may be shown. {why}"))?;
-    if !ceiling.within(&cfg.ceiling) {
-        return Err(format!(
-            "A channel's ceiling can't be above the server's, which is {} with {}. Lower the channel's, or raise the server's first.",
-            ontology.levels.get(cfg.ceiling.level).cloned().unwrap_or_default(),
-            if cfg.ceiling.compartments.is_empty() { "no compartments".to_string() } else { cfg.ceiling.compartments.iter().cloned().collect::<Vec<_>>().join(", ") },
-        ));
-    }
-    let team = given["team"].as_str().map(str::trim).filter(|t| !t.is_empty()).map(str::to_string);
-    if let Some(team) = &team {
-        let found = engine.client.query_opt("SELECT 1 FROM sepia.teams WHERE id = $1", &[team]).map_err(|e| e.to_string())?.is_some();
-        if !found {
-            return Err(format!("There's no team called `{team}`."));
-        }
-    }
-    let decisions = match &given["decisions"] {
-        Value::Null => false,
-        Value::Bool(b) => *b,
-        _ => return Err("`decisions` is true or false.".to_string()),
-    };
-    let channel = json!({ "id": id, "name": name, "ceiling": ceiling.to_json(ontology), "team": team, "decisions": decisions });
-    let mut stored = engine.client.query_one("SELECT value FROM sepia.settings WHERE key = 'discord'", &[]).map_err(|e| e.to_string())?.get::<_, Value>(0);
-    let mut channels: Vec<Value> = stored["channels"].as_array().cloned().unwrap_or_default().into_iter().filter(|c| c["id"] != json!(id)).collect();
-    channels.push(channel.clone());
-    stored["channels"] = json!(channels);
-    engine.client.execute("UPDATE sepia.settings SET value = $1 WHERE key = 'discord'", &[&stored]).map_err(|e| e.to_string())?;
-    Ok(json!({ "channel": channel }))
-}
-
-fn remove_channel(engine: &mut Engine<'_>, id: &str) -> Result<Value, String> {
-    let Some(row) = engine.client.query_opt("SELECT value FROM sepia.settings WHERE key = 'discord'", &[]).map_err(|e| e.to_string())? else {
-        return Err("Discord isn't set up.".to_string());
-    };
-    let mut stored: Value = row.get(0);
-    let before = stored["channels"].as_array().map(Vec::len).unwrap_or(0);
-    let channels: Vec<Value> = stored["channels"].as_array().cloned().unwrap_or_default().into_iter().filter(|c| c["id"] != json!(id)).collect();
-    let found = channels.len() < before;
-    stored["channels"] = json!(channels);
-    engine.client.execute("UPDATE sepia.settings SET value = $1 WHERE key = 'discord'", &[&stored]).map_err(|e| e.to_string())?;
-    Ok(json!({ "removed": id, "found": found }))
+    CARRIER.set(engine, &cfg.ceiling, &id, given)
 }
 
 // What Discord sends
@@ -517,10 +448,7 @@ pub(crate) enum Answer<'a> {
 fn respond(answer: Answer<'_>, status: u16, body: &Value) {
     match answer {
         Answer::Http(request) => {
-            let response = tiny_http::Response::from_string(body.to_string())
-                .with_status_code(status)
-                .with_header(tiny_http::Header::from_bytes("Content-Type", "application/json").expect("a valid header"));
-            let _ = request.respond(response);
+            common::respond(request, status, body)
         }
         // Over the gateway only a real answer goes back; a refusal has nobody waiting on it.
         Answer::Gateway(callback) => {
@@ -549,15 +477,6 @@ fn audit_refused(engine: &mut Engine<'_>, why: &str) {
     let _ = engine.audit(&entry);
 }
 
-/// Holds a place for one question, for as long as it runs, as `/api/copilot` does.
-struct Place<'c>(&'c AtomicUsize);
-
-impl Drop for Place<'_> {
-    fn drop(&mut self) {
-        self.0.fetch_sub(1, Ordering::SeqCst);
-    }
-}
-
 /// Who sent an interaction, and from where.
 struct From {
     user: String,
@@ -571,7 +490,7 @@ struct From {
 
 /// What Discord sends to `/api/discord/interactions`. Nothing is read or done until it's shown to be Discord's own,
 /// signed with this firm's application's key, recent, and never seen before.
-pub fn inbound(engine: &mut Engine<'_>, mut http: tiny_http::Request, asking: &AtomicUsize, most_asking: usize) {
+pub fn inbound(engine: &mut Engine<'_>, mut http: tiny_http::Request, places: &Places) {
     let mut body = String::new();
     let read = http.as_reader().take(LONGEST_BODY + 1).read_to_string(&mut body);
     let (timestamp, signature) = (header(&http, "X-Signature-Timestamp").to_string(), header(&http, "X-Signature-Ed25519").to_string());
@@ -591,17 +510,17 @@ pub fn inbound(engine: &mut Engine<'_>, mut http: tiny_http::Request, asking: &A
         return respond(request, 401, &json!({ "error": "not_from_discord" }));
     }
     let Ok(v) = serde_json::from_str::<Value>(&body) else { return respond(request, 400, &json!({ "error": "bad_request" })) };
-    interaction(engine, request, &cfg, &v, asking, most_asking);
+    interaction(engine, request, &cfg, &v, places);
 }
 
 /// An interaction that came over the gateway (`socket`), on the connection Sepia opened with its bot token, so it's
 /// Discord's own without a signature. Its answer goes to Discord's callback for it, through `callback`.
-pub(crate) fn from_gateway(engine: &mut Engine<'_>, cfg: &Config, v: &Value, callback: &mut dyn FnMut(&Value), asking: &AtomicUsize, most_asking: usize) {
-    interaction(engine, Answer::Gateway(callback), cfg, v, asking, most_asking);
+pub(crate) fn from_gateway(engine: &mut Engine<'_>, cfg: &Config, v: &Value, callback: &mut dyn FnMut(&Value), places: &Places) {
+    interaction(engine, Answer::Gateway(callback), cfg, v, places);
 }
 
 /// An interaction known to be Discord's own: taken once, by its id, then a command, a press or a submitted box.
-fn interaction(engine: &mut Engine<'_>, request: Answer<'_>, cfg: &Config, v: &Value, asking: &AtomicUsize, most_asking: usize) {
+fn interaction(engine: &mut Engine<'_>, request: Answer<'_>, cfg: &Config, v: &Value, places: &Places) {
     let id = v["id"].as_str().unwrap_or_default().to_string();
     // Discord sends each interaction once, so one seen before is someone sending it again.
     let first = !id.is_empty() && engine.client.execute("INSERT INTO sepia.discord_interactions (id) VALUES ($1) ON CONFLICT (id) DO NOTHING", &[&id]).is_ok_and(|n| n == 1);
@@ -626,7 +545,7 @@ fn interaction(engine: &mut Engine<'_>, request: Answer<'_>, cfg: &Config, v: &V
         return ephemeral(request, "This Discord server isn't the one Sepia is set up for.");
     }
     match kind {
-        COMMAND => command(engine, request, cfg, &from, &v["data"], asking, most_asking),
+        COMMAND => command(engine, request, cfg, &from, &v["data"], places),
         COMPONENT => component(engine, request, cfg, &from, v),
         MODAL_SUBMIT => submitted(engine, request, cfg, &from, v),
         _ => respond(request, 400, &json!({ "error": "bad_request" })),
@@ -645,7 +564,7 @@ fn queue_text(engine: &mut Engine<'_>, key: &str, user: &str, person: Option<&Ac
 }
 
 /// `/sepia TEXT`: a code to link, the queue, help, or a question for the copilot.
-fn command(engine: &mut Engine<'_>, request: Answer<'_>, cfg: &Config, from: &From, data: &Value, asking: &AtomicUsize, most_asking: usize) {
+fn command(engine: &mut Engine<'_>, request: Answer<'_>, cfg: &Config, from: &From, data: &Value, places: &Places) {
     let text = data["options"].as_array().into_iter().flatten().find(|o| o["name"] == "text").and_then(|o| o["value"].as_str()).unwrap_or_default().trim().to_string();
     if let Some(code) = text.strip_prefix("link ").or_else(|| text.strip_prefix("Link ")) {
         let reply = match link_with_code(engine, &from.user, code) {
@@ -670,25 +589,23 @@ fn command(engine: &mut Engine<'_>, request: Answer<'_>, cfg: &Config, from: &Fr
         return;
     }
     ephemeral(request, "Asking Sepia. The answer will come to you as a direct message when it's ready.");
-    ask(engine, cfg, &person, &from.user, &text, &key, asking, most_asking);
+    ask(engine, cfg, &person, &from.user, &text, &key, places);
     deliver(engine);
 }
 
 /// Asks the copilot as the linked person, capped at the server's ceiling, and posts the answer to them alone when
 /// it's ready.
 #[allow(clippy::too_many_arguments)]
-fn ask(engine: &mut Engine<'_>, cfg: &Config, person: &Actor, user: &str, question: &str, key: &str, asking: &AtomicUsize, most_asking: usize) {
+fn ask(engine: &mut Engine<'_>, cfg: &Config, person: &Actor, user: &str, question: &str, key: &str, places: &Places) {
     let reader = cfg.ceiling.cap(person);
     let answer_key = format!("answer-{key}");
     if !send::hold(engine, &answer_key, &reader, user) {
         return;
     }
-    if asking.fetch_add(1, Ordering::SeqCst) >= most_asking {
-        asking.fetch_sub(1, Ordering::SeqCst);
+    let Some(_place) = places.take() else {
         let body = render::encode(&Post::text("answer", "The copilot is busy with other questions. Ask again in a minute."));
         return send::fill(engine, &answer_key, &reader, &body);
-    }
-    let _place = Place(asking);
+    };
     engine.set_through(Some("discord"));
     let answer = crate::reason::ask(engine, &reader, question, None);
     engine.set_through(None);
@@ -940,7 +857,6 @@ pub fn run_once(engine: &mut Engine<'_>) -> Value {
     let _ = engine.client.execute("DELETE FROM sepia.discord_interactions WHERE seen_at < now() - interval '1 hour'", &[]);
     let answered = replies(engine);
     let setup = cfg.setup();
-    let channels: Vec<ChannelRef<'_>> = cfg.channels.iter().map(|c| ChannelRef { id: &c.id, ceiling: &c.ceiling, team: c.team.as_deref(), decisions: c.decisions }).collect();
     let queued = match common::run_round(
         engine,
         TABLES,
@@ -948,7 +864,7 @@ pub fn run_once(engine: &mut Engine<'_>) -> Value {
         &cfg.ceiling,
         cfg.near_due_hours,
         cfg.digest_hour,
-        &channels,
+        &cfg.channels,
         |e, key, reader, to, kind, post| queue_post(e, key, Some(reader), to, kind, post),
         send::nothing,
     ) {

@@ -37,12 +37,12 @@ function more(el: Element): string {
   return edges.join(" ");
 }
 
-function mark(el: Element) {
-  const now = more(el);
-  if (now) {
-    if (el.getAttribute("data-more") !== now) el.setAttribute("data-more", now);
-  } else if (el.hasAttribute("data-more")) {
-    el.removeAttribute("data-more");
+/** Marks each box, after measuring them all, so the browser lays the page out once rather than once a box. */
+function mark(boxes: Element[]) {
+  const found = boxes.map((el) => [el, more(el)] as const);
+  for (const [el, now] of found) {
+    if (!now) el.removeAttribute("data-more");
+    else if (el.getAttribute("data-more") !== now) el.setAttribute("data-more", now);
   }
 }
 
@@ -54,17 +54,20 @@ export function watchScrolling() {
   started = true;
   // A box's size changes when its content or the window does, so each one known is watched for both.
   // A box's first child is watched for its size too, and its change marks the box it's in: the child doesn't scroll.
-  const sized = new ResizeObserver((entries) => entries.forEach((entry) => mark(entry.target.matches(SCROLLERS) ? entry.target : entry.target.parentElement ?? entry.target)));
-  const known = new WeakSet<Element>();
+  const sized = new ResizeObserver((entries) => mark([...new Set(entries.map(({ target }) => (target.matches(SCROLLERS) ? target : target.parentElement ?? target)))]));
+  // Each box known, with the child of it that's watched. Watching one tells of its size at once, which marks its box, so
+  // a box is only measured when it's new, when its content is, or when either changes size.
+  const known = new WeakMap<Element, Element | null>();
   const look = () => {
-    for (const el of Array.from(document.querySelectorAll(SCROLLERS))) {
-      if (!known.has(el)) {
-        known.add(el);
-        sized.observe(el);
-        // What's inside grows without the box growing, so the first child is watched as well.
-        if (el.firstElementChild) sized.observe(el.firstElementChild);
-      }
-      mark(el);
+    for (const el of document.querySelectorAll(SCROLLERS)) {
+      const inside = el.firstElementChild;
+      if (known.get(el) === inside) continue;
+      if (!known.has(el)) sized.observe(el);
+      const before = known.get(el);
+      if (before) sized.unobserve(before);
+      // What's inside grows without the box growing, so the first child is watched as well.
+      if (inside) sized.observe(inside);
+      known.set(el, inside);
     }
   };
   // Screens, sheets and menus come and go, so what's on the page is looked at again once a frame at most.
@@ -81,8 +84,7 @@ export function watchScrolling() {
   // A scroll anywhere marks the box that scrolled, whether or not it's one of the known kinds.
   document.addEventListener("scroll", (event) => {
     const target = event.target;
-    if (target instanceof Element) mark(target);
+    if (target instanceof Element) mark([target]);
   }, { capture: true, passive: true });
-  window.addEventListener("resize", soon);
   look();
 }

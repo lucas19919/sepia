@@ -7,7 +7,7 @@ import { tool } from "../api";
 import { describe, useLoad } from "../load";
 import { formatAmount, formatDate, formatNumber, label, lower } from "../format";
 import { t } from "../i18n";
-import { Button, TextInput } from "../ui";
+import { Button, None, TextInput } from "../ui";
 import { Value } from "./Value";
 import { isWithheld } from "../values";
 
@@ -26,7 +26,7 @@ type Grid = {
   rows: { object: string; values: Record<string, unknown> }[];
   more?: boolean;
 };
-export type Parts = { object?: string; type: string; grids: Grid[] };
+type Parts = { object?: string; type: string; grids: Grid[] };
 
 /** One row as the grid holds it: each cell as the text typed, what it was when last saved, and where its save is. */
 type GridRow = { key: string; object?: string; cells: Record<string, string>; saved: Record<string, string>; read: Record<string, unknown>; saving?: boolean; error?: string };
@@ -80,7 +80,7 @@ function rowTotal(row: GridRow, of: string[]): number | undefined {
   return product;
 }
 
-export function rowsOf(grid: Grid): GridRow[] {
+function rowsOf(grid: Grid): GridRow[] {
   return grid.rows.map((r) => {
     const cells = Object.fromEntries(grid.columns.map((c) => [c.path, asCell(r.values[c.path])]));
     return { key: r.object, object: r.object, cells, saved: { ...cells }, read: r.values };
@@ -391,7 +391,7 @@ function RecordGrid({ object, grid, onChanged }: { object: string; grid: Grid; o
             : t("Finalized on {date}. Its {rows} are frozen.", { date: formatDate(grid.frozen.at), rows: lower(grid.label ?? label(grid.link)) })}
         </div>
       ) : null}
-      {rows.length === 0 && !grid.add ? <p className="quiet small mb-0">{t("None yet.")}</p> : <PartTable grid={grid} rows={rows} setRows={setRows} mode="record" currency={currency} onSave={onSave} onRemove={(r) => void onRemove(r)} />}
+      {rows.length === 0 && !grid.add ? <None className="mb-0">{t("None yet.")}</None> : <PartTable grid={grid} rows={rows} setRows={setRows} mode="record" currency={currency} onSave={onSave} onRemove={(r) => void onRemove(r)} />}
     </section>
   );
 }

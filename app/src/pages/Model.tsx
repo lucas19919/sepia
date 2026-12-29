@@ -12,12 +12,12 @@ import { GraphCanvas, type GEdge, type GNode } from "../components/GraphCanvas";
 import { TypeIcon } from "../components/TypeIcon";
 import { DescribeChange } from "../components/DescribeChange";
 import { SideSheet } from "../components/SideSheet";
-import { EmptyState, Segmented } from "../ui";
+import { EmptyState, LinkButton, Problem, Segmented } from "../ui";
 import { useTypeColours } from "./Graph";
 import { k, t } from "../i18n";
 import { Loading } from "../components/Loading";
 
-export type Needs = { level: string; compartments: string[] };
+type Needs = { level: string; compartments: string[] };
 type MapType = { name: string; withheld?: boolean; needs: Needs; meaning?: string; records?: number; values?: number; measures?: number; links?: number; rules?: number; actions?: number; parts_withheld?: number; sources?: string[] };
 type MapLink = { from: string; to: string; name: string; inverse: string; many: boolean };
 export type ModelMap = { version: string; live_since?: string | null; levels: string[]; types: MapType[]; links: MapLink[]; sources: { name: string; connector: string }[] };
@@ -106,7 +106,7 @@ function useMap<T>(args: Record<string, unknown>, key: string, onSignedOut: () =
 export const typePath = (name: string) => `/build/model/${encodeURIComponent(name)}`;
 
 /** The types as a graph, a click opening one. A type the reader can't read is a faded card with nothing leading to it. */
-export function TypeGraph({ me, nodes, edges, focus, height, label: named }: { me: Me; nodes: GNode[]; edges: GEdge[]; focus?: string; height: number; label: string }) {
+function TypeGraph({ me, nodes, edges, focus, height, label: named }: { me: Me; nodes: GNode[]; edges: GEdge[]; focus?: string; height: number; label: string }) {
   const colourOf = useTypeColours(me);
   const open = (id?: string) => {
     if (id && id !== focus && !nodes.find((n) => n.id === id)?.faded) navigate(typePath(id));
@@ -137,7 +137,7 @@ export function TypePage({ me, name, onSignedOut }: { me: Me; name: string; onSi
   ) : undefined;
   return (
     <BuildShell at="ontology" title={typePlural(name)} actions={actions} loaded={Boolean(info || found.problem)}>
-      {found.problem ? <p className="problem" role="alert">{found.problem}</p> : null}
+      <Problem>{found.problem}</Problem>
       {!info && !found.problem ? <Loading as="facts" n={8} card /> : null}
       {info && held ? (
         <section className="ontology-type" aria-label={typePlural(name)} data-type={name} data-withheld="">
@@ -247,7 +247,7 @@ function PartRow({ kind, name, title, children }: { kind: PartKind; name: string
   const at = `${kind}:${name}`;
   return (
     <tr className="clickable" data-part={at} onClick={() => open(at)}>
-      <td data-said><button type="button" className="link quiet-link" onClick={(e) => { e.stopPropagation(); open(at); }}>{title}</button></td>
+      <td data-said><LinkButton className="quiet-link" onClick={(e) => { e.stopPropagation(); open(at); }}>{title}</LinkButton></td>
       {children}
       <td className="go"><IconChevronRight size={16} aria-hidden="true" /></td>
     </tr>
@@ -375,7 +375,7 @@ function PartSheet({ name, info }: { name: string; info: TypeMap }) {
   return (
     <SideSheet key={`${kind}:${part}`} mark={<span className="glyph brand">{icon}</span>} title={<span data-said>{title}</span>} label={title} onClose={() => open()}>
       {meaning ? <p className="soft small mt-1" data-said>{meaning}</p> : null}
-      <dl className="pairs setup-pairs" data-said>
+      <dl className="pairs" data-said>
         {facts.map(([what, said]) => (
           <Fragment key={what}><dt>{what}</dt><dd>{said}</dd></Fragment>
         ))}

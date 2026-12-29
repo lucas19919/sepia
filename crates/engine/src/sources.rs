@@ -20,7 +20,7 @@ use serde_json::{Map, Value, json};
 pub type Reader = crate::connectors::Manifest;
 
 /// The types a REST entity's field can have, as the rest connector reads them.
-pub const FIELD_TYPES: [&str; 7] = ["string", "text", "integer", "decimal", "boolean", "date", "timestamp"];
+const FIELD_TYPES: [&str; 7] = ["string", "text", "integer", "decimal", "boolean", "date", "timestamp"];
 
 /// The most entities, and fields in one, a profile written here may hold.
 const MOST_ENTITIES: usize = 50;
@@ -153,7 +153,7 @@ pub fn given(source: &Value, level: &str) -> Result<Given, Value> {
 /// The profile of an OpenSanctions export read as a files source: its simplified `targets.simple.csv`, read with the
 /// files connector's ready profile for it, so every column is text and `id` is the key. Its level is the model's
 /// lowest, since the list is public.
-pub fn opensanctions_profile(name: &str, level: &str) -> String {
+fn opensanctions_profile(name: &str, level: &str) -> String {
     format!(
         "# {name}, an OpenSanctions export connected from the browser: its targets.simple.csv, in the folder given as its login.
 # It's only read, so nothing is ever sent to it.

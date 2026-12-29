@@ -20,6 +20,7 @@ use postgres::Client;
 use sepia_actions::{Acting, Problem, RUN_FIELDS, Run, Target, flags};
 use sepia_ontology::check::Checker;
 use sepia_ontology::{Compiled, compile_full, read_dir};
+use sepia_schema::changes::{Changes, Mark};
 use serde_json::{Value, json};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -35,12 +36,12 @@ fn problem(code: &str, message: String, fix: &str) -> Vec<Failure> {
     vec![Failure::new(code, "outbox", message, fix)]
 }
 
-/// Checks every flag. What was loaded or done stands either way, so a failure here is only reported, and the
-/// next round catches up.
-pub fn refresh_flags(client: &mut Client, compiled: &Compiled) -> Value {
+/// Checks every flag, or only those that `changes` could have moved. What was loaded or done stands either way, so a
+/// failure here is only reported, and the next round catches up.
+pub fn refresh_flags(client: &mut Client, compiled: &Compiled, changes: Option<&Changes>) -> Value {
     let checker = Checker::new(&compiled.ontology, compiled.bindings.as_ref(), &compiled.profiles);
     checker.run();
-    match flags::refresh(client, compiled, &checker, None) {
+    match flags::refresh_for(client, compiled, &checker, changes) {
         Ok(result) => result,
         Err(e) => json!({ "problem": format!("The flags weren't checked: {e}") }),
     }
@@ -62,6 +63,8 @@ const PASSAGES_AGAIN: Duration = Duration::from_secs(600);
 struct Rounds {
     /// The newest change an action made that the flags were checked after.
     seen: Option<i64>,
+    /// Where in the history they were last checked, and the model's version then.
+    checked: Option<(String, Mark)>,
     last_full: Instant,
     first: bool,
     inbox_read: Option<Instant>,
@@ -104,7 +107,7 @@ pub fn run(args: &Args) -> Result<Value, Vec<Failure>> {
         return Err(problem("already_running", "Another outbox worker is running on this store.".to_string(), "Stop it, or leave it to do the work."));
     }
     let connectors = Connectors::new(args.python.clone(), args.connectors.clone(), Some(args.model.join("connectors")));
-    let mut rounds = Rounds { seen: None, last_full: Instant::now(), first: true, inbox_read: None, passages_due: None, tried: None, said: None };
+    let mut rounds = Rounds { seen: None, checked: None, last_full: Instant::now(), first: true, inbox_read: None, passages_due: None, tried: None, said: None };
     loop {
         // Reading files and scans goes on beside the rounds, with the same model, and ends when they do.
         let over = AtomicBool::new(false);
@@ -190,12 +193,28 @@ fn serve(client: &mut Client, args: &Args, compiled: &Compiled, connectors: &Con
         }
         // An action can change what other records' flags depend on, and a flag can depend on the date.
         let newest: Option<i64> = client.query_one("SELECT max(id) FROM sepia.history WHERE run_id IS NOT NULL", &[]).map_err(|e| failed(&e))?.get(0);
-        let flags = if newest != rounds.seen || rounds.last_full.elapsed() > DAY || rounds.first {
+        let whole = rounds.first || rounds.last_full.elapsed() > DAY;
+        let flags = if newest != rounds.seen || whole {
             rounds.seen = newest;
-            rounds.last_full = Instant::now();
-            rounds.first = false;
-            match flags::refresh(client, compiled, &checker, None) {
-                Ok(result) => result,
+            let now = Mark::now(client).map_err(|e| failed(&e))?;
+            // Only what changed since the last check is checked again, by this or by a sync, and everything once a day.
+            let since = match rounds.checked.take().filter(|(version, _)| !whole && *version == compiled.version) {
+                Some((_, mark)) => Some(mark.later(Mark::kept(client, &compiled.version, None).map_err(|e| failed(&e))?)),
+                None => None,
+            };
+            if since.is_none() {
+                rounds.last_full = Instant::now();
+                rounds.first = false;
+            }
+            let result = match &since {
+                Some(mark) => flags::refresh_since(client, compiled, &checker, mark),
+                None => flags::refresh(client, compiled, &checker, None),
+            };
+            match result {
+                Ok(result) => {
+                    rounds.checked = Some((compiled.version.clone(), now));
+                    result
+                }
                 Err(e) => json!({ "problem": format!("The flags weren't checked: {e}") }),
             }
         } else {

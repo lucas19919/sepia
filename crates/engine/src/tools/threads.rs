@@ -203,7 +203,7 @@ impl Engine<'_> {
     }
 }
 
-pub fn show_images_definition() -> Value {
+fn show_images_definition() -> Value {
     json!({
         "name": "show_images",
         "description": "Always show the remote images in mail from one sender, for you alone. Tracking images are never shown. Only a person chooses this.",

@@ -14,10 +14,10 @@ use serde_json::Value;
 use serde_norway::Value as Yaml;
 
 /// What an `undo_windows` entry may have.
-pub const WINDOW_KEYS: [&str; 3] = ["type", "action", "delay_seconds"];
+const WINDOW_KEYS: [&str; 3] = ["type", "action", "delay_seconds"];
 /// The shortest and longest a run may wait: long enough to stop it, and no longer than a day, since what it does was
 /// worked out when it was asked for.
-pub const SHORTEST_WAIT: i64 = 10;
+const SHORTEST_WAIT: i64 = 10;
 pub const LONGEST_WAIT: i64 = 86_400;
 
 /// One action an installed app lets wait, as its types were named when it installed.

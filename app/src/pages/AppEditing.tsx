@@ -9,7 +9,7 @@ import { clearLoadCache, describe, useLoad } from "../load";
 import { navigate } from "../router";
 import { label } from "../format";
 import { t } from "../i18n";
-import { Button, Checkbox, Dialog, Field, Segmented, TextArea, TextInput } from "../ui";
+import { Button, Checkbox, Dialog, Field, Problem, Segmented, TextArea, TextInput } from "../ui";
 import { Loading } from "../components/Loading";
 
 /** One tab of an app's app.yaml as it's installed: its columns and actions are names, not what the reader may see. */
@@ -81,7 +81,7 @@ export function AppTabsEditor({ app, onSignedOut, onDone }: { app: string; onSig
   const [problems, setProblems] = useState<string[]>([]);
   const [done, setDone] = useState<string>();
 
-  if (read.problem) return <p className="problem" role="alert">{read.problem}</p>;
+  if (read.problem) return <Problem>{read.problem}</Problem>;
   if (!read.data) return <Loading as="plain" />;
   const loaded = read.data;
   const views = draft ?? loaded.views;

@@ -4,11 +4,12 @@
 
 import { Fragment, type ReactNode } from "react";
 import { bucketWords, type Span } from "../analysis";
-import { formatAmount, formatDate, formatWhen, label, lower, plural } from "../format";
+import { formatDate, formatWhen, label, lower, plural, measureText } from "../format";
 import { locale, t } from "../i18n";
 import { Withheld } from "./Value";
 import { WorldMap, parsePlace, type LatLon } from "./WorldMap";
 import { isWithheld, plainText, amountOf, keyOf } from "../values";
+import { None } from "../ui";
 
 /** One number: the measure over some records, how many records, and the condition that picks them out, if it can be
  * opened. A group that's withheld can't be. */
@@ -20,29 +21,17 @@ export type Line = { group: unknown; points: Point[] };
 /** What a cell was clicked for: the number, the words that say what it is, and where on the screen it is. */
 export type Picked = { cell: Cell; who: string; when: string; at: DOMRect };
 
-/** A measure's value as it reads: whole days and counts, an amount with its currency, a share as a decimal. */
-export function valueText(value: unknown, returns?: string): string {
-  if (value === null || value === undefined) return "–";
-  if (value && typeof value === "object" && "amount" in value) {
-    const m = value as { amount: number; currency: string };
-    return formatAmount(m.amount, m.currency);
-  }
-  if (typeof value !== "number") return String(value);
-  if (returns === "integer") return value.toLocaleString(locale());
-  return value.toLocaleString(locale(), { maximumFractionDigits: Math.abs(value) >= 10 ? 0 : 1 });
-}
-
 /** A change between two values, signed, in the measure's own terms. */
 export function changeText(now: unknown, then: unknown, returns?: string): string | undefined {
   const [a, b] = [amountOf(now), amountOf(then)];
   if (a === undefined || b === undefined) return undefined;
   const d = a - b;
-  const text = valueText(Math.abs(d), returns === "integer" ? "integer" : "decimal");
+  const text = measureText(Math.abs(d), returns === "integer" ? "integer" : "decimal");
   return d > 0 ? `+${text}` : d < 0 ? `−${text}` : "0";
 }
 
 /** What a group is called: a record's title, a choice's words, yes or no, none, or withheld. */
-export function groupWords(group: Pick<Group, "group" | "title">): ReactNode {
+function groupWords(group: Pick<Group, "group" | "title">): ReactNode {
   if (isWithheld(group.group)) return <Withheld />;
   return groupText(group);
 }
@@ -81,18 +70,16 @@ type Shared = {
   nowWords: string;
   thenWords?: string;
   noun: string;
-  picked?: Cell;
   onPick: (picked: Picked) => void;
-  onLine?: (key: string | undefined) => void;
 };
 
-export function BreakdownTable({ groups, total, returns, heading, nowWords, thenWords, noun, picked, onPick, onLine }: Shared) {
+export function BreakdownTable({ groups, total, returns, heading, nowWords, thenWords, noun, onPick }: Shared) {
   const compared = !!total.then;
   const most = Math.max(1, ...groups.flatMap((g) => [amountOf(g.now.value) ?? 0, amountOf(g.then?.value) ?? 0]), amountOf(total.now.value) ?? 0, amountOf(total.then?.value) ?? 0) * 1.1;
   const cell = (c: Cell, text: ReactNode, who: string, when: string, extra = "") =>
     c.set ? (
       <td
-        className={`end num cell${extra}${picked === c ? " on" : ""}`}
+        className={`end num cell${extra}`}
         tabIndex={0}
         onClick={(e) => onPick({ cell: c, who, when, at: e.currentTarget.getBoundingClientRect() })}
         onKeyDown={(e) => {
@@ -108,13 +95,13 @@ export function BreakdownTable({ groups, total, returns, heading, nowWords, then
     const who = g ? groupText(g) : t("Total");
     const key = g ? keyOf(g.group) : undefined;
     return (
-      <tr key={key ?? "total"} className={g ? undefined : "total"} onMouseEnter={() => onLine?.(key)} onMouseLeave={() => onLine?.(undefined)}>
+      <tr key={key ?? "total"} className={g ? undefined : "total"}>
         <td>{g ? groupWords(g) : t("Total")}</td>
         <td className="barcol">
           <RowBar now={total_.now.value} then={total_.then?.value} most={most} />
         </td>
-        {cell(total_.now, valueText(total_.now.value, returns), who, nowWords)}
-        {compared && total_.then ? cell(total_.then, valueText(total_.then.value, returns), who, thenWords ?? "") : null}
+        {cell(total_.now, measureText(total_.now.value, returns), who, nowWords)}
+        {compared && total_.then ? cell(total_.then, measureText(total_.then.value, returns), who, thenWords ?? "") : null}
         {compared ? <td className="end num">{changeText(total_.now.value, total_.then?.value, returns) ?? "–"}</td> : null}
         {cell(total_.now, total_.now.count.toLocaleString(locale()), who, nowWords)}
       </tr>
@@ -140,7 +127,7 @@ export function BreakdownTable({ groups, total, returns, heading, nowWords, then
   );
 }
 
-export function BreakdownBars({ groups, total, returns, nowWords, thenWords, onPick }: Shared) {
+export function BreakdownBars({ groups, total, returns, nowWords, thenWords, onPick }: Omit<Shared, "heading" | "noun">) {
   const all: Group[] = [...groups, { group: "__all__", title: t("Total"), now: total.now, then: total.then }];
   const compared = !!total.then;
   const [W, top, base] = [760, 28, 196];
@@ -163,10 +150,10 @@ export function BreakdownBars({ groups, total, returns, nowWords, thenWords, onP
           rx="3"
           onClick={c.set ? (e) => onPick({ cell: c, who, when, at: (e.currentTarget as Element).getBoundingClientRect() }) : undefined}
         >
-          <title>{`${who}, ${when}: ${valueText(c.value, returns)}`}</title>
+          <title>{`${who}, ${when}: ${measureText(c.value, returns)}`}</title>
         </rect>
         <text className="value" x={(x + col / 2).toFixed(1)} y={(y(v) - 6).toFixed(1)} textAnchor="middle">
-          {valueText(c.value, returns)}
+          {measureText(c.value, returns)}
         </text>
       </g>
     );
@@ -192,12 +179,12 @@ export function BreakdownBars({ groups, total, returns, nowWords, thenWords, onP
 
 /** A map chart: the measure broken down by a place, each place a circle whose area is its number. A group with no
  * place, or one withheld, has nowhere to go, so it's counted under the map instead of drawn. */
-export function BreakdownMap({ groups, total, returns, nowWords, noun, picked, onPick }: Omit<Shared, "heading" | "onLine"> & { heading?: string }) {
+export function BreakdownMap({ groups, total, returns, nowWords, noun, onPick }: Omit<Shared, "heading">) {
   const placed = groups.map((g) => ({ g, at: parsePlace(g.group) })).filter((p): p is { g: Group; at: LatLon } => !!p.at);
   const elsewhere = groups.filter((g) => !parsePlace(g.group));
   const most = Math.max(1, ...placed.map((p) => amountOf(p.g.now.value) ?? 0));
   const left = elsewhere.reduce((n, g) => n + g.now.count, 0);
-  if (!placed.length) return <p className="soft small">{t("No {things} with a place {period}.", { things: noun.toLowerCase(), period: lower(nowWords) })}</p>;
+  if (!placed.length) return <None>{t("No {things} with a place {period}.", { things: noun.toLowerCase(), period: lower(nowWords) })}</None>;
   return (
     <div className="map-chart">
       <WorldMap places={placed.map((p) => p.at)} label={t("The breakdown as a map")}>
@@ -212,21 +199,21 @@ export function BreakdownMap({ groups, total, returns, nowWords, noun, picked, o
               return (
                 <circle
                   key={keyOf(g.group)}
-                  className={`dot${picked && picked === c ? " on" : ""}`}
+                  className="dot"
                   cx={cx.toFixed(1)}
                   cy={cy.toFixed(1)}
                   r={(2.5 + 10 * Math.sqrt(Math.max(0, v) / most)).toFixed(1)}
                   data-group={String(g.group)}
                   onClick={c.set ? (e) => onPick({ cell: c, who, when: nowWords, at: (e.currentTarget as Element).getBoundingClientRect() }) : undefined}
                 >
-                  <title>{`${who}, ${nowWords}: ${valueText(c.value, returns)}`}</title>
+                  <title>{`${who}, ${nowWords}: ${measureText(c.value, returns)}`}</title>
                 </circle>
               );
             })
         }
       </WorldMap>
       <p className="meta">
-        {t("{places}, {value} in all. A circle's area is its number.", { places: plural(placed.length, t("place"), t("places")), value: valueText(total.now.value, returns) })}
+        {t("{places}, {value} in all. A circle's area is its number.", { places: plural(placed.length, t("place"), t("places")), value: measureText(total.now.value, returns) })}
         {left ? ` ${t("{n} {things} with no place, or one you can't read, aren't drawn.", { n: left, things: noun.toLowerCase() })}` : ""}
       </p>
     </div>
@@ -239,31 +226,30 @@ type PivotColumn = { group: unknown; title?: unknown; total: Cell };
 type PivotRow = { group: unknown; title?: unknown; total: Cell; cells: Cell[] };
 export type Pivot = { across: string; columns: PivotColumn[]; columns_total: number; rows: PivotRow[]; rows_total: number };
 
-export function PivotTable({ pivot, total, returns, heading, nowWords, picked, onPick }: {
+export function PivotTable({ pivot, total, returns, heading, nowWords, onPick }: {
   pivot: Pivot;
   total: Cell;
   returns?: string;
   heading: string;
   nowWords: string;
-  picked?: Cell;
   onPick: (picked: Picked) => void;
 }) {
   const cell = (c: Cell, who: string, extra = "") =>
     c.set ? (
       <td
-        className={`end num cell${extra}${picked === c ? " on" : ""}`}
+        className={`end num cell${extra}`}
         tabIndex={0}
         onClick={(e) => onPick({ cell: c, who, when: nowWords, at: e.currentTarget.getBoundingClientRect() })}
         onKeyDown={(e) => {
           if (e.key === "Enter") onPick({ cell: c, who, when: nowWords, at: e.currentTarget.getBoundingClientRect() });
         }}
       >
-        {valueText(c.value, returns)}
+        {measureText(c.value, returns)}
       </td>
     ) : (
-      <td className={`end num${extra}`}>{valueText(c.value, returns)}</td>
+      <td className={`end num${extra}`}>{measureText(c.value, returns)}</td>
     );
-  if (!pivot.rows.length) return <p className="soft small">{t("Nothing in this period.")}</p>;
+  if (!pivot.rows.length) return <None>{t("Nothing in this period.")}</None>;
   return (
     <table className="table" aria-label={t("The pivot")}>
       <thead>
@@ -304,17 +290,14 @@ function niceStep(range: number): number {
   return [1, 2, 5, 10].map((m) => m * power).find((s) => s >= rough) ?? 10 * power;
 }
 
-export function OverTime({ step, buckets, total, lines, now, then, picked, highlight, onPick, onLine, returns, groupLabel }: {
+export function OverTime({ step, buckets, total, lines, now, then, onPick, returns, groupLabel }: {
   step: "month" | "week";
   buckets: string[];
   total: Point[];
   lines: (Line & { name: string; key: string })[];
   now?: Span;
   then?: Span;
-  picked?: string;
-  highlight?: string;
   onPick: (picked: Picked) => void;
-  onLine: (key: string | undefined) => void;
   returns?: string;
   groupLabel: (key: string) => string;
 }) {
@@ -353,8 +336,7 @@ export function OverTime({ step, buckets, total, lines, now, then, picked, highl
     const drawn = points.map((p) => [index(p.at), amountOf(p.value)] as const).filter(([i, v]) => i >= 0 && v !== undefined) as [number, number][];
     return drawn.map(([i, v], k) => `${k ? "L" : "M"}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(" ");
   };
-  const hl = highlight ?? picked;
-  const dots = (points: Point[], who: string, on: boolean) =>
+  const dots = (points: Point[], who: string) =>
     points.map((p) => {
       const i = index(p.at);
       const v = amountOf(p.value);
@@ -363,17 +345,16 @@ export function OverTime({ step, buckets, total, lines, now, then, picked, highl
       return (
         <circle
           key={`${who}${p.at}`}
-          className={`pt${on ? " on" : ""}`}
+          className={lines.length ? "pt" : "pt on"}
           cx={x(i).toFixed(1)}
           cy={y(v).toFixed(1)}
           r="4"
           onClick={p.set ? (e) => onPick({ cell: p, who, when: words, at: (e.currentTarget as Element).getBoundingClientRect() }) : undefined}
         >
-          <title>{`${who}, ${words}: ${valueText(p.value, returns)}`}</title>
+          <title>{`${who}, ${words}: ${measureText(p.value, returns)}`}</title>
         </circle>
       );
     });
-  const ordered = [...lines].sort((a, b) => (a.key === hl ? 1 : b.key === hl ? -1 : 0));
   // Each line's name at its end, nudged apart where two would overlap.
   const labels = [...lines, { key: "__all__", name: t("Total"), group: null, points: total }]
     .map((l) => {
@@ -393,7 +374,7 @@ export function OverTime({ step, buckets, total, lines, now, then, picked, highl
         <g key={v}>
           <line className="grid" x1={L} y1={y(v)} x2={x(n) + 10} y2={y(v)} />
           <text x={L - 8} y={y(v) + 4} textAnchor="end">
-            {valueText(v, returns === "integer" ? "integer" : "decimal")}
+            {measureText(v, returns === "integer" ? "integer" : "decimal")}
           </text>
         </g>
       ))}
@@ -404,20 +385,19 @@ export function OverTime({ step, buckets, total, lines, now, then, picked, highl
           </text>
         ) : null,
       )}
-      {ordered.map((l) => (
+      {lines.map((l) => (
         <g key={l.key}>
-          <path className={`line${l.key === hl ? " on" : ""}`} d={path(l.points)} />
-          <path className="line-hit" d={path(l.points)} onMouseEnter={() => onLine(l.key)} onMouseLeave={() => onLine(undefined)}>
+          <path className="line" d={path(l.points)} />
+          <path className="line-hit" d={path(l.points)}>
             <title>{l.name}</title>
           </path>
         </g>
       ))}
       <path className={`line ${lines.length ? "all" : "on"}`} d={path(total)} />
-      {ordered.filter((l) => l.key === hl).map((l) => dots(l.points, l.name, true))}
-      {dots(total, t("All of them"), !lines.length)}
+      {dots(total, t("All of them"))}
       {lines.length
         ? labels.map(({ l, y: ly }) => (
-            <text key={l.key} className={`end-label${l.key === hl ? " on" : l.key === "__all__" ? " all" : ""}`} x={x(n) + 18} y={ly.toFixed(1)}>
+            <text key={l.key} className={l.key === "__all__" ? "end-label all" : "end-label"} x={x(n) + 18} y={ly.toFixed(1)}>
               {l.key === "__all__" ? t("All of them") : groupLabel(l.key).slice(0, 18)}
             </text>
           ))

@@ -16,7 +16,7 @@ describe("in English", () => {
     expect(formatWhen(new Date("2026-11-02T12:00:00Z"), { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" })).toBe("Monday 2 November");
   });
 
-  it("says how long ago and counts", () => {
+  it("says how long ago and counts", async () => {
     const now = Date.parse("2026-11-02T12:00:00Z");
     expect(ago("2026-11-02T11:59:40Z", now)).toBe("just now");
     expect(ago("2026-11-02T11:56:00Z", now)).toBe("4 minutes ago");
@@ -63,7 +63,7 @@ describe("in the reader's own time zone", () => {
     const berlin = await readIn("Europe/Berlin");
     expect(berlin.formatStamp("2026-12-31 23:30:00+00")).toBe("1 Jan 2027, 00:30");
     expect(berlin.formatDay("2026-12-31 23:30:00+00")).toBe("1 Jan 2027");
-    berlin.setLanguage("de");
+    await berlin.setLanguage("de");
     expect(berlin.formatStamp("2026-12-31 23:30:00+00")).toBe("1. Jan. 2027, 00:30");
     const newYork = await readIn("America/New_York");
     expect(newYork.formatStamp("2026-11-03 03:15:00+00")).toBe("2 Nov 2026, 22:15");
@@ -105,8 +105,8 @@ describe("names from a file in another script", () => {
 });
 
 describe("in German", () => {
-  it("formats numbers, money and dates as de-DE", () => {
-    setLanguage("de");
+  it("formats numbers, money and dates as de-DE", async () => {
+    await setLanguage("de");
     expect(formatNumber(1234.567)).toBe("1.234,57");
     expect(formatAmount(1234.5, "EUR")).toBe("1.234,50 EUR");
     expect(formatAmount("75000", "USD")).toBe("75.000,00 USD");
@@ -114,8 +114,8 @@ describe("in German", () => {
     expect(formatWhen(new Date("2026-11-02T12:00:00Z"), { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" })).toBe("Montag, 2. November");
   });
 
-  it("says how long ago and counts", () => {
-    setLanguage("de");
+  it("says how long ago and counts", async () => {
+    await setLanguage("de");
     const now = Date.parse("2026-11-02T12:00:00Z");
     expect(ago("2026-11-02T11:59:40Z", now)).toBe("gerade eben");
     expect(ago("2026-11-02T11:56:00Z", now)).toBe("vor 4 Minuten");
@@ -124,14 +124,14 @@ describe("in German", () => {
     expect(plural(1234, t("record"), t("records"))).toBe("1.234 Datensätze");
   });
 
-  it("leaves the model's own names as the model wrote them", () => {
-    setLanguage("de");
+  it("leaves the model's own names as the model wrote them", async () => {
+    await setLanguage("de");
     expect(typeLabel("SalesOrder")).toBe("Sales order");
     expect(label("payment_terms_days", "days")).toBe("Payment terms");
   });
 
-  it("fills blanks where German puts them", () => {
-    setLanguage("de");
+  it("fills blanks where German puts them", async () => {
+    await setLanguage("de");
     expect(t("{n} late", { n: formatNumber(1200) })).toBe("1.200 überfällig");
   });
 });

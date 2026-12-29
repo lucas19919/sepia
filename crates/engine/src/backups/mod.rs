@@ -32,8 +32,8 @@ use tools::{Counts, tools};
 pub const CONNECTOR: &str = "restic";
 
 /// Where Sepia's data folder is, to back up with the store, and the managed services' volumes, mounted read-only.
-pub const DATA_ENV: &str = "SEPIA_BACKUP_DATA";
-pub const MANAGED_DATA_ENV: &str = "SEPIA_BACKUP_MANAGED_DATA";
+const DATA_ENV: &str = "SEPIA_BACKUP_DATA";
+const MANAGED_DATA_ENV: &str = "SEPIA_BACKUP_MANAGED_DATA";
 
 fn no(code: &str, message: impl Into<String>, fix: impl Into<String>) -> Value {
     json!({ "error": code, "message": message.into(), "fix": fix.into() })
@@ -554,7 +554,7 @@ fn contents() -> Vec<String> {
 
 /// Makes a backup now and sends it to every active destination, then thins out each. `started_by` is the person who
 /// asked, or none for the schedule. Gives the backup's id; what went wrong is kept on its row in Sepia's own words.
-pub fn back_up(client: &mut postgres::Client, store: &str, started_by: Option<&str>) -> Result<i64, Problem> {
+fn back_up(client: &mut postgres::Client, store: &str, started_by: Option<&str>) -> Result<i64, Problem> {
     let s = settings(client);
     let recipient = s.recipient.clone().ok_or_else(|| Problem::new("no_key", "There's no recovery key yet.", "Make it in Backups."))?;
     let dests = active(client);

@@ -579,7 +579,7 @@ fn publish_alone(client: &mut Client, job: &mut Onboarding, by: &str, out: &Path
     if replaced_owned || !sepia_schema::owned_types(&compiled.ontology, compiled.bindings.as_ref()).is_empty() {
         published["applied"] = match crate::store::apply_model(client, &compiled) {
             Ok(stats) => {
-                let flags = crate::outbox::refresh_flags(client, &compiled);
+                let flags = crate::outbox::refresh_flags(client, &compiled, None);
                 let search = sepia_search::index::update(client, &compiled).map(|_| json!(true)).unwrap_or_else(|e| json!({ "problem": format!("The search index wasn't updated: {e}") }));
                 json!({ "sync": stats["sync"], "owned_types": stats["owned_types"], "flags": flags, "search": search })
             }

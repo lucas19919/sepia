@@ -8,6 +8,7 @@
 
 use super::*;
 use super::duplicates::PAGE;
+use sepia_schema::changes::Mark;
 use sepia_schema::merges::{self, SUGGEST_AT};
 
 fn people_only(call: &Call<'_>) -> Result<(), Refusal> {
@@ -273,6 +274,8 @@ impl<'a> Engine<'a> {
                 let Some(note) = note else {
                     return Err(Refusal::new("missing_argument", "Say why they're the same, with `note`: it's kept with the link.", "Write what convinced you, such as the same birth date."));
                 };
+                let not_done = || Refusal::new("not_done", "Confirming didn't work, so nothing changed.", "Try again. If it keeps failing, tell whoever runs Sepia.");
+                let mark = self.history_mark().map_err(|_| not_done())?;
                 self.rows(
                     "INSERT INTO sepia.links (from_type, link, from_id, to_type, to_id) VALUES ($1, $2, $3, $4, $5) ON CONFLICT DO NOTHING",
                     &[&stored.from_type, &stored.link, &stored.from_id, &stored.to_type, &stored.to_id],
@@ -283,14 +286,12 @@ impl<'a> Engine<'a> {
                     &[&stored.from_type, &stored.from_id, &property, &stored.to_id, &by],
                 )?;
                 self.rows("UPDATE sepia.matches SET state = 'confirmed', decided_by = $2, decided_at = now(), note = $3 WHERE id = $1", &[&id, &by, &note])?;
-                // Screening follows the new link like any other: levels and signals are worked out again now.
+                // Screening follows the new link like any other: the levels and signals it moves are worked out now.
                 let compiled = self.compiled;
-                let not_done = || Refusal::new("not_done", "Confirming didn't work, so nothing changed.", "Try again. If it keeps failing, tell whoever runs Sepia.");
-                let mark = self.history_mark().map_err(|_| not_done())?;
-                sepia_schema::apply_levels(&mut self.client, &compiled.ontology, None).map_err(|_| not_done())?;
+                let ends = [(stored.from_type.clone(), stored.from_id.clone()), (stored.to_type.clone(), stored.to_id.clone())];
+                sepia_schema::apply_levels_to(&mut self.client, &compiled.ontology, &ends.into()).map_err(|_| not_done())?;
                 self.search_follows(mark).map_err(|_| not_done())?;
-                let signals = sepia_actions::flags::refresh(&mut self.client, compiled, &self.checker, None)
-                    .map_err(|_| Refusal::new("not_done", "Confirming didn't work, so nothing changed.", "Try again. If it keeps failing, tell whoever runs Sepia."))?;
+                let signals = sepia_actions::flags::refresh_since(&mut self.client, compiled, &self.checker, &Mark::after(mark)).map_err(|_| not_done())?;
                 Ok(json!({
                     "id": id,
                     "state": "confirmed",

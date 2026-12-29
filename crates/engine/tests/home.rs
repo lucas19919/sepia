@@ -445,27 +445,3 @@ fn data_problems_are_only_for_people_whose_job_is_data() {
     f.execute("UPDATE sepia.actors SET role = 'data' WHERE id = 'dana'");
     assert!(changed(&mut e, &p.dana, json!({})).get("data").is_none());
 }
-
-/// How a person arranged Home is theirs alone, holds only tiles' ids and sizes, and goes back to Sepia's own when it's
-/// emptied.
-#[test]
-fn a_person_arranges_their_own_home() {
-    let f = Fixture::new();
-    let mut e = f.engine();
-    let p = people(&f, &mut e);
-    assert_eq!(e.call(&p.rosa, "home_layout", &json!({})), json!({ "tiles": null }));
-    let tiles = json!([{ "id": "needs", "size": "l" }, { "id": "chart:12", "size": "s" }, { "id": "data", "size": "off" }]);
-    assert_eq!(e.call(&p.rosa, "home_layout", &json!({ "tiles": tiles }))["tiles"], tiles);
-    assert_eq!(e.call(&p.rosa, "home_layout", &json!({}))["tiles"], tiles);
-    assert_eq!(e.call(&p.dana, "home_layout", &json!({}))["tiles"], Value::Null, "Dana's is her own");
-    for bad in [
-        json!("needs"),
-        json!([{ "id": "needs", "size": "huge" }]),
-        json!([{ "id": "Invoice/I3", "size": "s" }]),
-        json!([{ "id": "needs", "size": "s" }, { "id": "needs", "size": "m" }]),
-    ] {
-        assert_eq!(e.call(&p.rosa, "home_layout", &json!({ "tiles": bad }))["error"], "bad_layout", "{bad}");
-    }
-    assert_eq!(e.call(&p.rosa, "home_layout", &json!({}))["tiles"], tiles, "a refused one changes nothing");
-    assert_eq!(e.call(&p.rosa, "home_layout", &json!({ "tiles": [] }))["tiles"], Value::Null);
-}

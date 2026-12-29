@@ -231,3 +231,18 @@ const PLURAL_RULES = new Map<string, Intl.PluralRules>();
 export function plural(n: number, one: string, many = `${one}s`): string {
   return `${formatNumber(n)} ${pluralForm(n, one, many)}`;
 }
+
+/** A measure's value as it reads: whole days and counts, an amount with its currency, a share as a decimal. */
+export function measureText(value: unknown, returns?: string): string {
+  if (value === null || value === undefined) return "–";
+  if (value && typeof value === "object" && "amount" in value) {
+    const m = value as { amount: number; currency: string };
+    return formatAmount(m.amount, m.currency);
+  }
+  if (typeof value !== "number") return String(value);
+  if (returns === "integer") return value.toLocaleString(locale());
+  return value.toLocaleString(locale(), { maximumFractionDigits: Math.abs(value) >= 10 ? 0 : 1 });
+}
+
+/** A model's name without the folder some providers list it in. */
+export const shortModel = (model: string) => model.replace(/^(accounts\/fireworks\/)?models\//, "");

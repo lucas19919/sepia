@@ -10,11 +10,13 @@ import { describe, useTry } from "../load";
 import { navigate } from "../router";
 import { t } from "../i18n";
 import { ChoiceRows } from "./SideSheet";
-import { Button, Checkbox, Combobox, Field, Section, Select, TextInput, useToast } from "../ui";
+import { Badge, Button, Checkbox, Combobox, Field, LinkButton, Problem, Section, Select, TextInput, useToast } from "../ui";
 import { HelpPanel, Frame, SetupSheet } from "./SetupSheet";
-import { HERE, JOBS, LOCAL_JOBS, Mark, PROVIDER_TILES, SPECS, isSetup, nameOf, pathFor, shortModel, type Connection, type LocalModel, type ModelRow, type SetupsRead, type Spec } from "./SetupSpecs";
+import { HERE, JOBS, LOCAL_JOBS, Mark, PROVIDER_TILES, SPECS, isSetup, nameOf, type Connection, type LocalModel, type ModelRow, type SetupsRead, type Spec } from "./SetupSpecs";
 import { Tile } from "./Setups";
 import { CopyField } from "./Copy";
+import { pathFor } from "../spaces";
+import { shortModel } from "../format";
 
 /** What a job is called on screen. */
 const jobName = (job: string) => t(JOBS.find(([id]) => id === job)?.[1] ?? job);
@@ -42,7 +44,7 @@ export function ProvidersBoard({ open, read: r, agents, onChanged, onSignedOut }
           {r.connections.map((c) => (
             <button key={c.id} type="button" className="bento-tile" data-provider={c.id} data-on="" aria-label={t(c.name)} onClick={() => navigate(pathFor("ai", `provider:${c.id}`))}>
               <Mark spec={specOf(c)} />
-              {!c.keyless && !c.key ? <span className="setup-flag"><span className="tag decide">{t("Key missing")}</span></span> : <span className="bento-on">{t("Connected")}</span>}
+              {!c.keyless && !c.key ? <span className="setup-flag"><Badge tone="decide">{t("Key missing")}</Badge></span> : <span className="bento-on">{t("Connected")}</span>}
               <span className="setup-tile-text">
                 <span className="bento-name">{t(c.name)}</span>
                 <span className="meta truncate">{c.models.map((m) => shortModel(r.models.find((x) => x.name === m)?.model ?? m)).join(" · ")}</span>
@@ -182,7 +184,7 @@ function JobSheet({ job, label, now, choices, agents, models, reads, onChanged }
           </div>
         </div>
       ) : null}
-      {problem ? <p className="problem mt-4" role="alert">{problem}</p> : null}
+      <Problem className="mt-4">{problem}</Problem>
     </Frame>
   );
 }
@@ -204,7 +206,7 @@ function MachineSheet({ read }: { read: SetupsRead }) {
                 <div className="row-sub">{jobName(m.job)}{m.there ? "" : ` · ${t("Not installed")}`}</div>
                 {m.there ? null : <CopyField label={t("Run in Sepia's folder")} value={`python3 deploy/get_model.py ${m.name}`} />}
               </div>
-              {m.there && inUse(m) ? <span className="tag">{t("In use")}</span> : null}
+              {m.there && inUse(m) ? <Badge>{t("In use")}</Badge> : null}
             </div>
           ))}
         </div>
@@ -313,7 +315,7 @@ function ProviderSheet({ c, read, onChanged }: { c: Connection; read: SetupsRead
             <Button type="submit" disabled={busy || !typed.trim()}>{t("Add")}</Button>
           </form>
         )}
-        {unlisted ? <p className="problem small" role="alert">{unlisted}</p> : null}
+        <Problem className="small">{unlisted}</Problem>
       </div>
       {c.keyless ? null : (
         <div className="connect-part">
@@ -328,12 +330,12 @@ function ProviderSheet({ c, read, onChanged }: { c: Connection; read: SetupsRead
               <Button type="submit" variant="primary" disabled={busy || !key.trim()}>{t("Replace")}</Button>
             </form>
           ) : (
-            <p className="setup-line">{t("Sealed")} · <button type="button" className="link" onClick={() => setReplacing(true)}>{t("Replace")}</button></p>
+            <p className="setup-line">{t("Sealed")} · <LinkButton onClick={() => setReplacing(true)}>{t("Replace")}</LinkButton></p>
           )}
         </div>
       )}
-      {problem ? <p className="problem mt-4" role="alert">{problem}</p> : null}
-      <div className="connect-foot">
+      <Problem className="mt-4">{problem}</Problem>
+      <div className="sheet-foot">
         {leaving ? (
           <Button variant="danger" className="wide" disabled={busy} onClick={() => void act(() => setups.change({ do: "disconnect", name: c.id }), t("{name} is disconnected", { name: t(c.name) }), () => navigate(pathFor("ai")))}>{t("Disconnect, and delete its key")}</Button>
         ) : (

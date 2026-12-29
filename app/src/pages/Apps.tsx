@@ -9,12 +9,12 @@ import { clearLoadCache, useLoad, useTry } from "../load";
 import { Link, navigate, useSearch } from "../router";
 import { label, typeLabel, andList } from "../format";
 import { openCopilot } from "../copilot";
-import { Button, Checkbox, EmptyState, SearchField, Select, SheetHead, TextInput, useSheetKeys } from "../ui";
+import { Badge, Button, Checkbox, EmptyState, Problem, SearchField, Select, TextInput } from "../ui";
 import { nextInPack, packApps, PACKS, type Pack } from "../packs";
 import { BuildShell, Restricted, viewPath } from "../components/BuildTabs";
 import { CustomAppDialog } from "./AppEditing";
 import { t } from "../i18n";
-import { DockedSheet } from "../components/Dock";
+import { SideSheet } from "../components/SideSheet";
 
 type Store = { apps: StoreApp[]; problem?: string };
 
@@ -101,8 +101,8 @@ export function AppsPage({ me, onSignedOut, onMeChanged, tile }: { me: Me; onSig
         ) : null
       }
     >
-      {read.problem ? <p className="problem mb-4" role="alert">{read.problem}</p> : null}
-      {found?.problem ? <p className="problem mb-4" role="alert">{found.problem}</p> : null}
+      <Problem className="mb-4">{read.problem}</Problem>
+      {found?.problem ? <Problem className="mb-4">{found.problem}</Problem> : null}
       {found || read.problem ? null : <Loading as="tiles" n={8} />}
       {which === "packs" ? (
         <div className="bento" aria-label={t("Packs")}>
@@ -142,7 +142,7 @@ export function AppsPage({ me, onSignedOut, onMeChanged, tile }: { me: Me; onSig
               <button
                 key={app.app}
                 type="button"
-                className={`bento-tile app-tile ${size}`}
+                className={`bento-tile ${size}`}
                 data-app={app.app}
                 data-installed={app.installed ? "" : undefined}
                 aria-label={nameOf(app)}
@@ -150,11 +150,11 @@ export function AppsPage({ me, onSignedOut, onMeChanged, tile }: { me: Me; onSig
               >
                 <Glyph app={app} big={size === "big"} />
                 {app.installed && app.update && !app.in_review ? (
-                  <span className="app-state"><span className="tag" data-update="">{t("New version")}</span></span>
+                  <span className="app-state"><Badge data-update="">{t("New version")}</Badge></span>
                 ) : app.installed ? (
                   <span className="bento-on">{t("Installed")}</span>
                 ) : app.in_review ? (
-                  <span className="app-state"><span className="tag decide">{t("In review")}</span></span>
+                  <span className="app-state"><Badge tone="decide">{t("In review")}</Badge></span>
                 ) : needs.length ? (
                   <span className="app-state">{t("Needs {name}", { name: andList(needs.map((n) => nameOf(apps.find((a) => a.app === n) ?? { app: n }))) })}</span>
                 ) : app.custom ? (
@@ -224,7 +224,7 @@ function PackSheet({ pack, all, onClose }: { pack: Pack; all: StoreApp[]; onClos
             {a.installed ? (
               <span className="kind ok"><IconCheck size={14} aria-hidden="true" />{t("Installed")}</span>
             ) : a.in_review ? (
-              <span className="tag decide">{t("In review")}</span>
+              <Badge tone="decide">{t("In review")}</Badge>
             ) : a === next ? (
               <span className="kind">{t("Up next")}</span>
             ) : null}
@@ -253,18 +253,20 @@ function Frame({
   onEdit?: () => void;
   children: ReactNode;
 }) {
-  const panel = useSheetKeys(onClose, "button.primary, button:not([aria-label])");
   return (
-    <DockedSheet ref={panel} className="sheet connect-sheet app-sheet side-panel" aria-label={nameOf(app)} data-sheet={app.app}>
-      <SheetHead mark={<Glyph app={app} />} title={heading} onClose={onClose}>
-        {onEdit ? <Button variant="ghost" icon={<IconCode size={16} aria-hidden="true" />} label={t("Edit app")} onClick={onEdit} /> : null}
-      </SheetHead>
-      <div className="panel-body">
-        {description ? <p className="soft small app-lead">{description}</p> : null}
-        {children}
-      </div>
-      {footer ? <div className="panel-foot app-foot">{footer}</div> : null}
-    </DockedSheet>
+    <SideSheet
+      mark={<Glyph app={app} />}
+      title={heading}
+      label={nameOf(app)}
+      first="button.primary, button:not([aria-label])"
+      actions={onEdit ? <Button variant="ghost" icon={<IconCode size={16} aria-hidden="true" />} label={t("Edit app")} onClick={onEdit} /> : null}
+      foot={footer}
+      onClose={onClose}
+      data-sheet={app.app}
+    >
+      {description ? <p className="soft small">{description}</p> : null}
+      {children}
+    </SideSheet>
   );
 }
 
@@ -418,7 +420,7 @@ function AppSheet({ app, all, onChanged, onMeChanged, onClose, onEdit }: { app: 
           <dt>{t("Types")}</dt><dd>{andList(Object.values(app.installed.types ?? {}).map(typeLabel))}</dd>
           <dt>{t("Version")}</dt><dd>{app.installed.by ? t("{version} · installed by {who}", { version: String(app.installed.version ?? 1), who: app.installed.by }) : String(app.installed.version ?? 1)}</dd>
         </dl>
-        {problem ? <p className="problem mt-3" role="alert">{problem}</p> : null}
+        <Problem className="mt-3">{problem}</Problem>
       </Frame>
     );
   }
@@ -443,7 +445,7 @@ function AppSheet({ app, all, onChanged, onMeChanged, onClose, onEdit }: { app: 
   if (app.problems?.length) {
     return (
       <Frame app={app} heading={t("Install {name}", { name })} onClose={onClose} onEdit={onEdit}>
-        {app.problems.map((p, i) => <p key={i} className="problem" role="alert">{p}</p>)}
+        {app.problems.map((p, i) => <Problem key={i}>{p}</Problem>)}
       </Frame>
     );
   }
@@ -675,7 +677,7 @@ function InstallForm({ app, busy, problem, onInstall, onClose, onEdit }: { app: 
             ) : null}
           </div>
         ) : null}
-        {problem ? <p className="problem" role="alert">{problem}</p> : null}
+        <Problem>{problem}</Problem>
       </div>
     </Frame>
   );

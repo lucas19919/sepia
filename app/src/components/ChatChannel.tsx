@@ -11,7 +11,7 @@ import { useToast } from "../ui";
 import { k, t } from "../i18n";
 
 export type Chat = "slack" | "discord" | "teams";
-export type Ceiling = { level: string; compartments: string[] };
+type Ceiling = { level: string; compartments: string[] };
 type Link = { person: string; digest: boolean; linked_by: string; linked_at: string; chat_open?: boolean } & Record<string, unknown>;
 type SharedChannel = { id: string; name: string; ceiling: Ceiling; team?: string | null; decisions: boolean };
 

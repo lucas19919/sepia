@@ -2,7 +2,7 @@
 
 import type { ReactNode } from "react";
 import { plural, typePlural, andList } from "../format";
-import { Button } from "../ui";
+import { Button, LinkButton } from "../ui";
 import { t } from "../i18n";
 import { type Change, type Part, Capital } from "./ChangeShared";
 import { WritesToReview } from "./ChangeParts";
@@ -37,7 +37,7 @@ export function ToCheck({ c, can, busy, onApprove, onWrites, onOpen }: { c: Chan
     <div className="card rows" aria-label={t("To check")}>
       {lookAgain(c).map((p) => {
         const sees = p.lines.find((l) => l.mark === "~" && /needs? |Who may/.test(l.text))?.text;
-        const title = p.type ? <button type="button" className="link-button" onClick={() => onOpen(p.type!)}>{p.name}</button> : p.name;
+        const title = p.type ? <LinkButton onClick={() => onOpen(p.type!)}>{p.name}</LinkButton> : p.name;
         return row(
           p.part,
           title,

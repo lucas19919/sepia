@@ -3,7 +3,6 @@
 const decisions: Record<string, string> = {
   // The queue.
   // The workbench.
-  Signals: "Signale",
   "{name}, an agent": "{name}, ein Agent",
   "from {name}": "von {name}",
   "asked by {name}": "angefragt von {name}",
@@ -210,7 +209,6 @@ const decisions: Record<string, string> = {
   "Due in {n} days": "Fällig in {n} Tagen",
   "Assign to": "Zuweisen an",
   Team: "Team",
-  Username: "Benutzername",
   "Note added.": "Notiz hinzugefügt.",
   Work: "Aufgaben",
   "over {n} records": "über {n} Datensätze",

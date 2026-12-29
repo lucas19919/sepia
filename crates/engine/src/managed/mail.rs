@@ -27,16 +27,16 @@ use std::net::IpAddr;
 use std::time::Duration;
 
 /// The resource the firm's mail is, in `sepia.managed_resources`.
-pub const RESOURCE: &str = "mail";
+const RESOURCE: &str = "mail";
 /// Where the relay's key is sealed, and the one use it opens for.
-pub const RELAY_SLOT: &str = "SEPIA_KEY_MAIL_RELAY";
-pub const RELAY_USE: &str = "mail_relay";
+const RELAY_SLOT: &str = "SEPIA_KEY_MAIL_RELAY";
+const RELAY_USE: &str = "mail_relay";
 /// The server's address on the internet, when it isn't the A record of Sepia's own public address.
-pub const PUBLIC_IP_ENV: &str = "SEPIA_MAIL_PUBLIC_IP";
+const PUBLIC_IP_ENV: &str = "SEPIA_MAIL_PUBLIC_IP";
 /// Where port 25 is tried, to see whether the server may send mail directly: `host:port`.
-pub const PORT25_ENV: &str = "SEPIA_PORT25_PROBE";
+const PORT25_ENV: &str = "SEPIA_PORT25_PROBE";
 /// A relay's host for tests, in place of every relay's own. Whoever runs Sepia sets it, never a screen.
-pub const RELAY_HOST_ENV: &str = "SEPIA_MAIL_RELAY_HOST";
+const RELAY_HOST_ENV: &str = "SEPIA_MAIL_RELAY_HOST";
 
 fn no(code: &str, message: impl Into<String>, fix: impl Into<String>) -> Value {
     json!({ "error": code, "message": message.into(), "fix": fix.into() })
@@ -83,7 +83,7 @@ impl Checked {
 
 /// The server's address on the internet: `SEPIA_MAIL_PUBLIC_IP`, what the person gave, or where Sepia's own public
 /// address points.
-pub fn public_ip(resource: &Resource) -> Option<IpAddr> {
+fn public_ip(resource: &Resource) -> Option<IpAddr> {
     if let Some(ip) = std::env::var(PUBLIC_IP_ENV).ok().and_then(|v| v.trim().parse().ok()) {
         return Some(ip);
     }
@@ -145,7 +145,7 @@ pub fn checked_records(api: &Api, resource: &Resource) -> Vec<Checked> {
 }
 
 /// One record, looked up now, and what to do if it isn't right. What's found is never quoted but an address or a name.
-pub fn check_one(kind: &str, name: &str, value: &str, why: Option<&'static str>) -> Checked {
+fn check_one(kind: &str, name: &str, value: &str, why: Option<&'static str>) -> Checked {
     let (state, fix) = state_of(kind, name, value);
     Checked { kind: kind.to_string(), name: name.to_string(), value: value.to_string(), why, state, fix }
 }
@@ -241,7 +241,7 @@ fn value_ip(text: &str) -> Option<IpAddr> {
 }
 
 /// Whether the server may send mail out on port 25: a connection to an outside mail server opens.
-pub fn port25_open() -> bool {
+fn port25_open() -> bool {
     let target = std::env::var(PORT25_ENV).ok().filter(|t| !t.trim().is_empty()).unwrap_or_else(|| "aspmx.l.google.com:25".to_string());
     use std::net::ToSocketAddrs;
     let Some(address) = target.to_socket_addrs().ok().and_then(|mut a| a.next()) else { return false };
@@ -489,7 +489,7 @@ fn address_for(person: &str, known: Option<&str>, domain: &str) -> String {
 
 /// Makes the mailboxes that are due and suspends the ones whose person is gone, and keeps each shared mailbox's members
 /// as who may read it. Says what it did. Nothing happens while the mail server is off.
-pub fn reconcile(engine: &mut Engine<'_>, by: &Actor) -> Value {
+fn reconcile(engine: &mut Engine<'_>, by: &Actor) -> Value {
     let Some(resource) = running(&mut engine.client) else { return json!({ "off": true }) };
     let domain = resource.details["domain"].as_str().unwrap_or_default().to_string();
     let api = match api(engine) {

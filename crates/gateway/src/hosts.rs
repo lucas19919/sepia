@@ -174,7 +174,7 @@ pub fn outside_refused(address: &Address) -> Option<String> {
 }
 
 /// The variable that says Sepia runs in production, where a source's private address needs pinning.
-pub const PROD: &str = "SEPIA_PROD";
+const PROD: &str = "SEPIA_PROD";
 /// The variable a connector is started with when its source has a private host pinned: that `host:port`, and nothing
 /// else. The worker sets it from `sepia.private_peers`.
 pub const PRIVATE_PEER: &str = "SEPIA_PRIVATE_PEER";
@@ -253,7 +253,7 @@ fn addresses(host: &str, port: u16) -> Vec<IpAddr> {
 
 /// Whether an address is on a private network a firm runs: RFC 1918, the shared range Tailscale uses (`100.64.0.0/10`),
 /// or IPv6's unique local addresses. Not this machine, which only `SEPIA_ALLOW_LOCAL_SERVICES` opens.
-pub fn private_ip(ip: IpAddr) -> bool {
+fn private_ip(ip: IpAddr) -> bool {
     inside_ip(ip) && !ip.is_loopback() && !ip.to_canonical().is_loopback()
 }
 

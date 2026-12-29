@@ -8,7 +8,7 @@ import { levelName, formatBytes } from "../format";
 import { describe, useLoad, useTry } from "../load";
 import { k, t } from "../i18n";
 import { Link } from "../router";
-import { Button, Checkbox, Field, PageHead, Section, Select, TextInput } from "../ui";
+import { Button, Checkbox, Field, LinkButton, PageHead, Problem, Section, Select, TextInput } from "../ui";
 import { CopyButton } from "../components/Copy";
 import { Loading } from "../components/Loading";
 
@@ -54,13 +54,13 @@ function DomainStep({ status, next, reload }: StepProps) {
       <Field label={t("Domain")}>
         <TextInput value={domain} onChange={(e) => setDomain(e.target.value)} placeholder="firm.example" disabled={status.on} data-mail-domain="" />
       </Field>
-      {problem ? <p className="problem" role="alert">{problem}</p> : null}
+      <Problem>{problem}</Problem>
       <Button variant="primary" className="wide" disabled={busy || !domain.trim()} onClick={() => void turnOn()}>{t("Next")}</Button>
     </>
   );
 }
 
-function DnsStep({ next, dns, recheck, checking }: StepProps & { dns?: MailDns; recheck: () => void; checking: boolean }) {
+function DnsStep({ next, dns, recheck, checking }: Pick<StepProps, "next"> & { dns?: MailDns; recheck: () => void; checking: boolean }) {
   const all = !!dns && dns.found === dns.of;
   return (
     <>
@@ -72,7 +72,7 @@ function DnsStep({ next, dns, recheck, checking }: StepProps & { dns?: MailDns; 
         {dns ? <span className="meta" data-dns-found="">{t("{found} of {of} found", { found: dns.found, of: dns.of })}</span> : null}
       </div>
       <Button variant="primary" className="wide" disabled={!all} onClick={next}>{t("Next")}</Button>
-      {all ? null : <p className="setup-line"><button type="button" className="link" onClick={next}>{t("Check later")}</button></p>}
+      {all ? null : <p className="setup-line"><LinkButton onClick={next}>{t("Check later")}</LinkButton></p>}
     </>
   );
 }
@@ -118,7 +118,7 @@ function SendingStep({ status, next, reload, dns }: StepProps & { dns?: MailDns 
           </span>
         </label>
       </div>
-      {problem ? <p className="problem" role="alert">{problem}</p> : null}
+      <Problem>{problem}</Problem>
       <Button variant="primary" className="wide" disabled={busy || (way === "relay" && !key && !sealed)} onClick={() => void save()}>
         {way === "relay" && key ? t("Check and seal") : t("Next")}
       </Button>
@@ -194,9 +194,9 @@ function MailboxesStep({ status, next, reload }: StepProps) {
           </div>
         </div>
       ) : (
-        <p className="setup-line"><button type="button" className="link" onClick={() => setAdding(true)}>{t("Add shared mailbox")}</button></p>
+        <p className="setup-line"><LinkButton onClick={() => setAdding(true)}>{t("Add shared mailbox")}</LinkButton></p>
       )}
-      {problem ? <p className="problem" role="alert">{problem}</p> : null}
+      <Problem>{problem}</Problem>
       <Button variant="primary" className="wide" onClick={next}>{t("Next")}</Button>
     </>
   );
@@ -253,7 +253,7 @@ function Setup({ status, reload, done }: { status: MailStatus; reload: () => voi
   };
   const props = { status, next, reload };
   const body = (i: number) =>
-    i === 0 ? <DomainStep {...props} /> : i === 1 ? <DnsStep {...props} dns={dns} recheck={recheck} checking={checking} /> : i === 2 ? <SendingStep {...props} dns={dns} /> : i === 3 ? <MailboxesStep {...props} /> : <TestStep test={test} run={run} busy={testing} />;
+    i === 0 ? <DomainStep {...props} /> : i === 1 ? <DnsStep next={props.next} dns={dns} recheck={recheck} checking={checking} /> : i === 2 ? <SendingStep {...props} dns={dns} /> : i === 3 ? <MailboxesStep {...props} /> : <TestStep test={test} run={run} busy={testing} />;
   return (
     <section className="card mail-setup" aria-label={t("Sepia hosts your mail")} data-loaded="">
       <div className="stack-5">
@@ -265,7 +265,7 @@ function Setup({ status, reload, done }: { status: MailStatus; reload: () => voi
               <div className="setup-step-body">
                 <p className="setup-step-title">{t(title)}</p>
                 {at === "done" ? (
-                  <p className="setup-step-result">{result(i)} · <button type="button" className="link" onClick={() => setStep(i)}>{t("Change")}</button></p>
+                  <p className="setup-step-result">{result(i)} · <LinkButton onClick={() => setStep(i)}>{t("Change")}</LinkButton></p>
                 ) : at === "now" ? (
                   body(i)
                 ) : null}
@@ -274,7 +274,7 @@ function Setup({ status, reload, done }: { status: MailStatus; reload: () => voi
           );
         })}
       </div>
-      {problem ? <p className="problem" role="alert">{problem}</p> : null}
+      <Problem>{problem}</Problem>
       <div className="stack-2">
         {test?.ok ? (
           <Link className="btn primary wide" href="/build/apps/email">{t("Install Email")}</Link>
@@ -321,7 +321,7 @@ function Health({ status, reload, openSetup }: { status: MailStatus; reload: () 
       />
       <div className="stack-8" data-loaded="">
         {wrong.length ? (
-          <section className="card ui-card-pad stack-3" aria-label={t("Needs a fix")}>
+          <section className="card stack-3" aria-label={t("Needs a fix")}>
             <div className="signal">{t("A record isn't right.")}</div>
             <Records records={wrong} />
             <div className="btn-row">
@@ -342,7 +342,7 @@ function Health({ status, reload, openSetup }: { status: MailStatus; reload: () 
             <Button icon={<IconRefresh size={14} aria-hidden="true" />} disabled={busy} onClick={check}>{t("Check now")}</Button>
             <Link className="btn" href="/build/systems/mail?setup=1" onClick={openSetup}>{t("Setup")}</Link>
           </div>
-          {problem ? <p className="problem" role="alert">{problem}</p> : null}
+          <Problem>{problem}</Problem>
         </Section>
         <Section title={t("Mailboxes")} actions={<span className="count">{mailboxes.length}</span>}>
           <div className="card">
@@ -383,7 +383,7 @@ export function MailServerPage({ onSignedOut }: { onSignedOut?: () => void }) {
     return (
       <>
         {head}
-        <p className="problem" role="alert">{read.problem}</p>
+        <Problem>{read.problem}</Problem>
       </>
     );
   }

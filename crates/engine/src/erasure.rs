@@ -29,7 +29,7 @@ const DEEPEST: usize = 6;
 const MOST_RECORDS: usize = 5000;
 
 /// How a person may ask to be forgotten.
-pub const ASKED_HOW: [&str; 4] = ["email", "letter", "in_person", "form"];
+const ASKED_HOW: [&str; 4] = ["email", "letter", "in_person", "form"];
 
 /// How many of a type's records the preview names by title. The rest are counted.
 const NAMED: usize = 5;

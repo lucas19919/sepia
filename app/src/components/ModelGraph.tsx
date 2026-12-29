@@ -8,7 +8,7 @@ import { navigate } from "../router";
 import { GraphCanvas, type GEdge, type GNode } from "./GraphCanvas";
 import { useTypeColours } from "../pages/Graph";
 import { t } from "../i18n";
-import { Button } from "../ui";
+import { Button, LinkButton } from "../ui";
 
 type Pair = { from: string; to: string; one: string[]; many: string[]; arrow: boolean };
 
@@ -104,7 +104,7 @@ export function ModelGraph({ me, counts, height = 460, focus, actions }: {
                 <ul className="stack-1 mb-3">
                   {linksOf(chosen, all).map((l) => (
                     <li key={l.name} title={l.meaning}>
-                      <button type="button" className="link-button" onClick={() => setSelected(l.to)}>{label(l.name)}</button>
+                      <LinkButton onClick={() => setSelected(l.to)}>{label(l.name)}</LinkButton>
                       <span className="quiet"> · {l.many ? t("many {types}", { types: typePlural(l.to).toLowerCase() }) : t("one {type}", { type: typeLabel(l.to).toLowerCase() })}</span>
                     </li>
                   ))}

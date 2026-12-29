@@ -76,7 +76,7 @@ pub fn url(app_url: &str, parts: &[&str]) -> String {
 }
 
 /// The address of a record's page, from `Type/id`.
-pub fn record_parts(object: &str) -> Vec<&str> {
+fn record_parts(object: &str) -> Vec<&str> {
     match object.split_once('/') {
         Some((ty, id)) => vec!["explore", ty, id],
         None => vec!["decisions"],

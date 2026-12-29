@@ -6,7 +6,7 @@ import { manager, Refused, SignedOut, tool, type Me } from "../api";
 import { describe } from "../load";
 import { Link, navigate } from "../router";
 import { ago, plural, typeLabel } from "../format";
-import { Button, Dialog, Field, TextArea } from "../ui";
+import { Button, Dialog, Field, Problem, TextArea } from "../ui";
 import { isConnectorRequest } from "./BuildTabs";
 import { k, t } from "../i18n";
 
@@ -132,8 +132,8 @@ export function GapsList({ me, onSignedOut, quiet }: { me: Me; onSignedOut: () =
         <h2 className="section-title">{t("Gaps")}</h2>
         <span className="count">{groups.length}</span>
       </div>
-      {state.problem ? <p className="problem" role="alert">{state.problem}</p> : null}
-      {problem && !open ? <p className="problem" role="alert">{problem}</p> : null}
+      <Problem>{state.problem}</Problem>
+      {problem && !open ? <Problem>{problem}</Problem> : null}
       <div className="card rows" role="list" aria-label={t("Gaps")}>
         {g && groups.length === 0 ? <div className="row soft" role="listitem">{t("No open gaps.")}</div> : null}
         {groups.map((group) => {
@@ -219,7 +219,7 @@ export function GapsList({ me, onSignedOut, quiet }: { me: Me; onSignedOut: () =
         <Field label={t("Additional notes (optional)")}>
           <TextArea rows={3} value={more} onChange={(e) => setMore(e.target.value)} />
         </Field>
-        {problem ? <p className="problem" role="alert">{problem}</p> : null}
+        <Problem>{problem}</Problem>
       </Dialog>
     </div>
   );

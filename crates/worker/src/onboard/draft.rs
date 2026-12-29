@@ -209,7 +209,7 @@ fn trial_report(trial: &mut Client, compiled: &Compiled, bindings: &Bindings, ta
     let mut quarantine: Vec<((String, String), i64)> = reasons.into_iter().collect();
     quarantine.sort_by_key(|(_, count)| -count);
     let shown: Vec<Value> = quarantine.iter().take(30).map(|((ty, reason), count)| json!({ "type": ty, "reason": reason, "rows": count })).collect();
-    let flags_result = crate::outbox::refresh_flags(trial, compiled);
+    let flags_result = crate::outbox::refresh_flags(trial, compiled, None);
     let flagged: Vec<Value> = trial
         .query("SELECT object_type, rule, count(*) FROM sepia.flags WHERE closed_at IS NULL GROUP BY 1, 2 ORDER BY 1, 2", &[])
         .map_err(store_problem)?
@@ -372,7 +372,7 @@ fn withheld_properties(bindings: &Bindings, profile: &Value, ty: &str) -> BTreeS
 /// model is cleared for, a database's words become the kind of error it was, a value becomes its shape, and a record's
 /// key isn't named. A value from a column that looks sensitive keeps no shape either. The profile's tools give a model
 /// what it may see.
-pub fn task_for_a_model(job: &Onboarding) -> Option<String> {
+fn task_for_a_model(job: &Onboarding) -> Option<String> {
     if !job.starts_from_live() {
         return None;
     }

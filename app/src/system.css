@@ -131,7 +131,8 @@ button, input, select, textarea { font: inherit; color: inherit; }
 
 /* The mark, at the strip's start, on the rail's line. Opened, the rail names the workspace beside it. */
 .frame-mark { grid-area: 1 / 1; display: flex; align-items: center; gap: var(--s3); width: var(--rail-w); padding-left: 22px; overflow: hidden; color: var(--ink); font-weight: 600; white-space: nowrap; transition: width var(--slide); }
-.frame-mark svg { flex: none; }
+.sepia-mark { flex: none; color: var(--brand-ink); }
+.sepia-word { color: var(--brand); }
 
 /* The tabs. The first starts where the rail ends, and the open one is as light as the space that's open. */
 .tabstrip { display: flex; align-items: center; flex: 1; min-width: 0; height: 100%; user-select: none; }
@@ -248,8 +249,6 @@ button, input, select, textarea { font: inherit; color: inherit; }
 /* Full screen: it fills the card, over the page, and goes back to the side. */
 .main > .docked.full { position: absolute; inset: 0; z-index: 31; width: auto; height: auto; margin: 0; box-shadow: none; }
 
-/* A sheet drawn as the copilot is: its head, a body that scrolls, and a foot. */
-.sheet.side-panel { display: flex; flex-direction: column; padding: 0; overflow: hidden; }
 
 @media print {
   .app { display: block; background: none; }
@@ -351,8 +350,6 @@ a.row:hover, button.row:hover { background: var(--paper-2); text-decoration: non
 .amount { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .amount b { font-weight: 600; }
 
-/* A box of rows on hairlines, lighter than a card: a picker's choices, a list of checks. */
-
 /* One choice of several. The radio is drawn here because the browser's own keeps a corner that isn't a token. */
 .choice { display: flex; align-items: flex-start; gap: var(--s3); padding: var(--s3); border-top: 1px solid var(--rule); font-size: var(--t-text); cursor: pointer; }
 .choice:first-child { border-top: 0; }
@@ -392,7 +389,8 @@ a.row:hover, button.row:hover { background: var(--paper-2); text-decoration: non
 /* A small heading over a group, and a button that reads as a link. */
 .caption { margin: 0; color: var(--ink-3); font-size: var(--t-meta); font-weight: 600; }
 .link { padding: 0; border: 0; background: none; color: var(--brand-ink); font: inherit; cursor: pointer; }
-.link:hover { text-decoration: underline; }
+.link > svg { margin-right: var(--s1); vertical-align: -2px; }
+.nothing { margin: 0; color: var(--ink-3); font-size: var(--t-text); }
 
 /* Figures: a label above a number, side by side with hairlines between. */
 .figures { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
@@ -514,10 +512,17 @@ a.row:hover, button.row:hover { background: var(--paper-2); text-decoration: non
 .sheet-head .meta { margin: calc(-1 * var(--s1)) 0 0; line-height: 18px; overflow-wrap: anywhere; }
 .sheet-head > .logo { flex: none; height: 28px; max-width: 96px; margin: calc((var(--control) - 28px) / 2) var(--s1) 0 0; }
 .sheet-head > .glyph { flex: none; width: var(--control); height: var(--control); margin-right: var(--s1); }
-:is(.panel, .side-panel, .ui-dialog) > .sheet-head { margin: var(--page-pad) var(--page-pad) 0; }
+:is(.panel, .ui-dialog) > .sheet-head { margin: var(--page-pad) var(--page-pad) 0; }
 
 /* It stays while a sheet's own content scrolls under it. */
-.sheet:not(.side-panel) > .sheet-head { position: sticky; top: calc(-1 * var(--page-pad)); z-index: 3; margin: calc(-1 * var(--page-pad)) calc(-1 * var(--page-pad)) 0; padding: var(--page-pad) var(--page-pad) var(--s4); background: var(--paper); }
+.sheet > .sheet-head { position: sticky; top: calc(-1 * var(--page-pad)); z-index: 3; margin: calc(-1 * var(--page-pad)) calc(-1 * var(--page-pad)) 0; padding: var(--page-pad) var(--page-pad) var(--s4); background: var(--paper); }
+
+/* What a page's own sheet holds, evenly spaced under its head, and its last step, in sight at the bottom. */
+.side-sheet, .sheet-body { display: flex; flex-direction: column; }
+.sheet-body { flex: 1; gap: var(--s5); padding-top: var(--s2); }
+.sheet-body > :not(.sheet-foot, .connect-done) { margin-top: 0; margin-bottom: 0; }
+.sheet-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--s2); margin-top: auto; padding-top: var(--s4); }
+.side-sheet .sheet-foot { position: sticky; bottom: calc(-1 * var(--page-pad)); z-index: 2; margin: auto calc(-1 * var(--page-pad)) calc(-1 * var(--page-pad)); padding: var(--s4) var(--page-pad) var(--page-pad); background: var(--paper); }
 
 /* The values: a name column of 132, rows of 38. */
 .sheet-pairs { grid-template-columns: 132px minmax(0, 1fr); font-size: var(--t-text); }
@@ -535,19 +540,8 @@ details.sources summary { cursor: pointer; font-size: var(--t-text); color: var(
 details.sources summary::-webkit-details-marker { display: none; }
 details.sources ol { margin: var(--s2) 0 0; padding-left: var(--s5); font-size: var(--t-text); color: var(--ink-3); display: grid; gap: 2px; }
 
-/* A list's filters: each value's share is a soft bar behind it. */
-.spread { display: grid; gap: 2px; padding: var(--s2) 0 var(--s4); }
-.spread .bar { position: relative; display: flex; align-items: center; gap: var(--s2); height: 28px; padding: 0 var(--s2); border: 0; border-radius: var(--r-inset); background: none; font: inherit; font-size: var(--t-text); color: var(--ink); text-align: left; cursor: pointer; }
-.spread .bar:hover, .table td.cell:hover { background: var(--paper-2); }
+.table td.cell:hover { background: var(--paper-2); }
 
-/* The value and its count sit over its bar. */
-.spread .bar > :not(.fill) { position: relative; z-index: 1; }
-.spread .bar.on { color: var(--brand-ink); font-weight: 500; }
-.spread .bar.on .fill { background: var(--brand-wash); }
-.spread .bar:disabled { cursor: default; background: none; }
-.spread .bar .fill { position: absolute; top: 2px; bottom: 2px; left: 0; border-radius: var(--r-inset); background: var(--paper-3); }
-.spread .bar .n { margin-left: auto; font-variant-numeric: tabular-nums; color: var(--ink-3); }
-.spread-foot { padding-top: var(--s2); }
 .path { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); font-size: var(--t-text); color: var(--ink-3); }
 .path .icon { width: 14px; height: 14px; }
 
@@ -555,10 +549,8 @@ details.sources ol { margin: var(--s2) 0 0; padding-left: var(--s5); font-size: 
 .btn.pick { width: 100%; justify-content: space-between; }
 .btn.pick > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .btn.pick .icon { color: var(--ink-3); }
-.spread-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s2); }
-.spread-head .link-button { font-weight: 400; }
 .table td.cell { border-radius: var(--r-inset); cursor: pointer; }
-.table td.cell.on, .figure-cell.on { background: var(--brand-wash); }
+.figure-cell.on { background: var(--brand-wash); }
 .table td.end.cell { padding-left: var(--s2); padding-right: var(--s2); }
 .table th.end { padding-right: var(--s2); }
 .table tr.total td { font-weight: 600; border-top-color: var(--rule-2); }
@@ -588,7 +580,6 @@ details.sources ol { margin: var(--s2) 0 0; padding-left: var(--s5); font-size: 
 .chart .line.on { stroke: var(--brand); stroke-width: 2.5; }
 .chart .line-hit { fill: none; stroke: transparent; stroke-width: 12; cursor: pointer; }
 .chart .end-label.all { fill: var(--ink-2); font-weight: 600; }
-.chart .end-label.on { fill: var(--brand-ink); font-weight: 600; }
 .chart .pt { fill: var(--paper); stroke: var(--ink-2); stroke-width: 1.5; cursor: pointer; }
 .chart .pt.on { stroke: var(--brand); }
 .chart .pt:hover { fill: var(--brand-wash); }
@@ -602,7 +593,7 @@ details.sources ol { margin: var(--s2) 0 0; padding-left: var(--s5); font-size: 
 /* A map chart: each place a circle, sized by its number. */
 .map-chart { display: grid; gap: var(--s2); max-width: 760px; }
 .map .dot { fill: var(--brand); fill-opacity: 0.55; stroke: var(--brand-ink); stroke-width: 1; cursor: pointer; }
-.map .dot.on, .map .dot:hover { fill-opacity: 0.85; }
+.map .dot:hover { fill-opacity: 0.85; }
 .chart .track { fill: var(--paper-3); }
 .chart .now { fill: var(--brand); }
 .chart .mark, .chart .group-label { fill: var(--ink-2); }
@@ -659,7 +650,6 @@ button.row { width: 100%; border-width: 0; background: none; color: inherit; fon
 .glyph .icon { width: 16px; height: 16px; }
 .glyph.big { width: var(--s12); height: var(--s12); }
 .glyph.big .icon { width: var(--s6); height: var(--s6); }
-.connect-sheet { width: 420px; display: flex; flex-direction: column; }
 .connect-part { margin-top: var(--s6); }
 .connect-part-title { margin: 0 0 var(--s2); font-size: var(--t-meta); font-weight: 600; color: var(--ink-3); }
 .connect-env { margin: 0 0 var(--s3); }
@@ -667,7 +657,6 @@ button.row { width: 100%; border-width: 0; background: none; color: inherit; fon
 .connect-check { padding: var(--s2) var(--card-pad); border-top: 1px solid var(--rule); font-size: var(--t-text); }
 .connect-check:first-child { border-top: 0; }
 .connect-signed { display: flex; align-items: center; gap: var(--s2); min-height: 36px; margin: 0; padding: var(--s1) var(--s2) var(--s1) var(--s3); border-radius: var(--r-control); background: var(--paper-2); font-size: var(--t-text); }
-.connect-foot { margin-top: auto; padding-top: var(--s6); }
 .btn.wide { width: 100%; justify-content: center; }
 .connect-done { display: grid; justify-items: center; gap: var(--s3); margin: auto 0; text-align: center; }
 .connect-done .h2 { margin: 0; }
@@ -682,7 +671,6 @@ button.row { width: 100%; border-width: 0; background: none; color: inherit; fon
   .connect-filter .ui-search { flex: 1; width: auto; }
   .connect-find { width: 100%; margin-left: 0; }
   .connect-find .ui-select { flex: none; width: auto; }
-  .connect-sheet { left: var(--s2); width: auto; }
 }
 
 /* The page grows past the card with what it holds. Spilling over it instead, what's scrolled to can't be clicked in
@@ -711,17 +699,17 @@ main.scroll { display: flex; flex-direction: column; }
 .card-body { padding: var(--s3) var(--card-pad) var(--card-pad); }
 
 /* Columns, for values in order, such as dates and amounts, each rounded at its top. */
-.spread-cols { display: flex; align-items: flex-end; gap: 6px; height: 150px; }
-.card:not(.wide) .spread-cols { height: 128px; }
+.spread-cols { display: flex; align-items: flex-end; gap: 3px; height: 56px; padding: 0 var(--s2); }
 .spread-cols button { flex: 1; min-height: 2px; padding: 0; border: 0; border-radius: var(--r-inset) var(--r-inset) 0 0; background: var(--brand); opacity: 0.72; cursor: pointer; transition: opacity 120ms; }
 .spread-cols button:hover, .spread-cols button.on { opacity: 1; }
-.spread-axis { display: flex; justify-content: space-between; margin-top: var(--s2); color: var(--ink-3); font-size: var(--t-meta); }
+.spread-axis { display: flex; justify-content: space-between; margin-top: var(--s2); padding: 0 var(--s2); color: var(--ink-3); font-size: var(--t-meta); }
 
 /* Bars, for values by name, each the share of the most. */
-.spread-bars { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; }
-.spread-bars button { position: relative; display: flex; justify-content: space-between; align-items: center; gap: var(--s2); height: 30px; padding: 0 var(--s3); border: 0; border-radius: var(--r-inset); background: none; color: var(--ink); font: inherit; font-size: var(--t-text); text-align: left; cursor: pointer; }
-.spread-bars button i { position: absolute; inset: 0 auto 0 0; border-radius: var(--r-inset); background: var(--paper-3); }
+.spread-bars { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; }
+.spread-bars button { position: relative; display: flex; justify-content: space-between; align-items: center; gap: var(--s2); height: 28px; padding: 0 var(--s2); border: 0; border-radius: var(--r-inset); background: none; color: var(--ink); font: inherit; font-size: var(--t-text); text-align: left; cursor: pointer; }
+.spread-bars button i { position: absolute; inset: 3px auto 3px 0; border-radius: var(--r-inset); background: var(--paper-3); }
 .spread-bars button:hover i, .spread-bars button.on i { background: var(--brand-wash); }
+.spread-bars button.on { color: var(--brand-ink); font-weight: 500; }
 .spread-bars button span { position: relative; }
 .spread-bars button span:first-of-type { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .spread-bars .spread-count { color: var(--ink-3); font-variant-numeric: tabular-nums; }
@@ -730,9 +718,6 @@ main.scroll { display: flex; flex-direction: column; }
 @media (max-width: 760px) {
   .card:has(> .table) { overflow-x: auto; }
 }
-
-/* Under a front page's cards, the person's own (what needs them, their lists, what they opened) in two columns of the
-   same cards. */
 
 /* Tile grids fold as the page narrows, beside a sheet or in a small window, rather than squeeze. */
 @container page (max-width: 980px) {

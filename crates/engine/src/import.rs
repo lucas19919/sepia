@@ -23,7 +23,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::time::{Duration, Instant};
 
 /// The most records of a type an import compares its rows with, or looks a named record up among.
-pub const MOST_COMPARED: i64 = 100_000;
+const MOST_COMPARED: i64 = 100_000;
 
 /// How many rows a dry run shows in full. Every problem is listed, up to [`MOST_LISTED`].
 const SHOWN_ROWS: usize = 50;

@@ -1,4 +1,4 @@
-//! Saved work: what a person keeps, shares, pins and exports, one way for lists, boards, investigations and records.
+//! Saved work: what a person keeps, shares, pins and exports, one way for lists, boards and records.
 //!
 //! - A saved thing is its question, never what it gave, so whoever opens it reads it again at their own clearance.
 //! - Its title shows as written only to someone cleared for whoever wrote it. Anyone else is told who it's from.
@@ -211,7 +211,7 @@ impl<'a> Engine<'a> {
                 q.remove("descending");
             }
             counting["fields"] = json!([]);
-            counting["limit"] = json!(1);
+            counting["limit"] = json!(0);
             match self.query(call, &counting) {
                 Ok(read) => out["total"] = read["total"].clone(),
                 // A list that doesn't run for them, such as one on records since removed, says so rather than counting.
@@ -464,7 +464,7 @@ impl<'a> Engine<'a> {
             }
             (shown["title"].as_str().map(str::to_string), shown["query"].clone())
         } else {
-            let query = args.get("query").filter(|q| q.is_object()).ok_or_else(|| Refusal::new("missing_argument", "Say what to export: `list`, `query`, `widget`, `board`, `object` or `investigation`.", "Give one of them."))?;
+            let query = args.get("query").filter(|q| q.is_object()).ok_or_else(|| Refusal::new("missing_argument", "Say what to export: `list`, `query`, `widget`, `board` or `object`.", "Give one of them."))?;
             (None, query.clone())
         };
         let definition = set_definition(&query)?;

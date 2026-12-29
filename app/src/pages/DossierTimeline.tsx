@@ -7,14 +7,14 @@ import { tool, type TypeInfo } from "../api";
 import { useTry } from "../load";
 import { formatStamp, label, memberOf, typeLabel, typeOf } from "../format";
 import { t, fill } from "../i18n";
-import { Value } from "../components/Value";
+import { Value, Said } from "../components/Value";
 import { AnswerHead, AnswerText, type Answer } from "../components/Answers";
 import { Compose, ThreadLines, threads, useAnswers, type Thread } from "../components/Notes";
 import { Block, More } from "../components/RecordParts";
 import { signalText } from "../components/Sheet";
 import type { ShownFlag } from "./Record";
 import type { HistoryEvent, SemanticObject } from "./DossierTypes";
-import { plainText } from "../values";
+import { LinkButton, None, Problem } from "../ui";
 
 /** One event on the timeline, as a sentence. */
 export function eventText(e: HistoryEvent, type?: TypeInfo, onChanged?: () => void): ReactNode {
@@ -122,16 +122,6 @@ export function eventText(e: HistoryEvent, type?: TypeInfo, onChanged?: () => vo
   }
 }
 
-/** A comment's words, with the colleagues it mentions picked out. Comments are text people wrote, shown as text. */
-export function Said({ text }: { text: unknown }) {
-  const parts = plainText(text).split(/(?<![\w.@-])(@[A-Za-z0-9_.-]*[A-Za-z0-9_])/);
-  return (
-    <span className="break pre-wrap">
-      {parts.map((part, n) => (n % 2 === 1 ? <b key={n} className="dossier-strong" data-mention>{part}</b> : part))}
-    </span>
-  );
-}
-
 export function dotOf(e: HistoryEvent): string {
   if (e.kind === "value") return "data";
   if (e.kind === "signal_opened") return "alert";
@@ -147,7 +137,7 @@ const MOST_ENTRIES = 12;
 type Entry = { at: string; key: string; thread?: Thread; events: HistoryEvent[] };
 
 /** Everything that happened to a record, newest first. What one read of a source brought in at once is one entry. */
-export function entries(events: HistoryEvent[]): Entry[] {
+function entries(events: HistoryEvent[]): Entry[] {
   const out: Entry[] = threads(events).map((thread) => ({ at: thread.at, key: thread.key, thread, events: [] }));
   let open: Entry | undefined;
   for (const e of events) {
@@ -206,7 +196,7 @@ export function Activity({ r, type, object, canWrite, onChanged, refresh }: { r:
             ];
           })}
         </ul>
-      ) : <p className="meta block-foot">{t("No activity yet.")}</p>}
+      ) : <None className="block-foot">{t("No activity yet.")}</None>}
       {found.length > shown.length ? <More onClick={() => setAll(true)}>{t("{n} more", { n: found.length - shown.length })}</More> : r.history?.more ? <p className="meta block-foot">{t("Showing latest events.")}</p> : null}
     </Block>
   );
@@ -228,20 +218,20 @@ export function UndoMerge({ object, merged, onDone }: { object: string; merged: 
       {asking ? (
         <>
           <span className="soft">{t("Split them? They won't be joined again.")} </span>
-          <button type="button" className="link-button" disabled={busy} onClick={undo}>
+          <LinkButton disabled={busy} onClick={undo}>
             {t("Undo merge")}
-          </button>
+          </LinkButton>
           {" · "}
-          <button type="button" className="link-button" onClick={() => setAsking(false)}>
+          <LinkButton onClick={() => setAsking(false)}>
             {t("Cancel")}
-          </button>
+          </LinkButton>
         </>
       ) : (
-        <button type="button" className="link-button" onClick={() => setAsking(true)}>
+        <LinkButton onClick={() => setAsking(true)}>
           {t("Undo merge")}
-        </button>
+        </LinkButton>
       )}
-      {problem ? <span className="problem"> {problem}</span> : null}
+      <Problem inline>{problem}</Problem>
     </span>
   );
 }
