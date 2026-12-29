@@ -288,18 +288,18 @@ def listed(program):
     return [line[: -len(": test")] for line in out(program, "--list").splitlines() if line.endswith(": test")]
 
 
-def execute(crate, program, tests):
+def execute(crate, program, tests, threads):
     """Runs a program's tests in random order, and returns how long each took, and whether all passed. The seed is
     printed, and `SEPIA_TEST_SEED` runs the same order again."""
     # `cargo test` would set what .cargo/config.toml says, and the times are only shown when they're asked for this way.
     small = crate == "worker" and changed() is not None
     env = {"SEPIA_MODELS": str(SMALL if small else REPO / "data/models"), **os.environ, "RUSTC_BOOTSTRAP": "1"}
     seed = os.environ.get("SEPIA_TEST_SEED") or str(random.randrange(1_000_000))
-    command = [program, "-Z", "unstable-options", "--report-time", "--shuffle-seed", seed, "--exact", *tests]
+    command = [program, "-Z", "unstable-options", "--report-time", "--shuffle-seed", seed, "--test-threads", str(threads), "--exact", *tests]
     process = subprocess.Popen(command, cwd=REPO / "crates" / crate, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace")
     took, counted = {}, None
     for line in process.stdout:
-        print(line, end="", flush=True)
+        print(f"{crate}: {line}", end="", flush=True)
         if m := re.match(r"test (\S+)(?: - should panic)? \.\.\. .*<([\d.]+)s>", line):
             took[m[1]] = float(m[2])
         if m := re.match(r"test result: \w+\. (\d+) passed; (\d+) failed; (\d+) ignored", line):
@@ -309,6 +309,13 @@ def execute(crate, program, tests):
         print(f"{crate}: {len(tests)} tests were asked for, and {counted} answered.")
         ok = False
     return took, ok
+
+
+def known_as(piece, crate, name, test):
+    """The suite a test is in, and what it's called there."""
+    if piece == UNITS:
+        return UNITS, f"{crate}/{name}/{test}"
+    return f"{crate}/{test.partition('::')[0] if '::' in test else ''}", test
 
 
 def rust(which, of, report=None):
@@ -344,10 +351,18 @@ def rust(which, of, report=None):
                         answer["wanted"][name] = whole
                         picked += part_of(whole, times.get(name, {}), part, parts)
                 jobs += [(None, crate, "all", program, picked)] if picked else []
-        for piece, crate, name, program, tests in jobs:
-            took, ok = execute(crate, program, tests) if tests else ({}, True)
+
+        def seconds(job):
+            known = [known_as(*job[:3], test) for test in job[4]]
+            return sum(times.get(suite, {}).get(test, 0) for suite, test in known)
+
+        # Two programs at a time, the longest first, so a slow test at the end of one doesn't leave the machine idle.
+        jobs = sorted((job for job in jobs if job[4]), key=seconds, reverse=True)
+        with concurrent.futures.ThreadPoolExecutor(2) as pool:
+            ended = list(pool.map(lambda job: execute(job[1], job[3], job[4], 3 if len(jobs) > 1 else 4), jobs))
+        for (piece, crate, name, _, tests), (took, ok) in zip(jobs, ended):
             for test in tests:
-                key, test_name = (UNITS, f"{crate}/{name}/{test}") if piece else (f"{crate}/{test.partition('::')[0] if '::' in test else ''}", test)
+                key, test_name = known_as(piece, crate, name, test)
                 if piece:
                     answer["wanted"].setdefault(key, []).append(test_name)
                 answer["ran"].setdefault(key, []).append(test_name)
