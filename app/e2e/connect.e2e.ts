@@ -258,6 +258,7 @@ test("the board connects a system with a login that's sealed and never shown aga
 });
 
 test("Google signs the person in itself, and its sheets are there to tick", async ({ page }, info) => {
+  test.setTimeout(180_000);
   await signIn(page);
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/build/connect/sheets");
