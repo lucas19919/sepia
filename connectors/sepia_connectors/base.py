@@ -14,6 +14,7 @@ Every connector speaks the same verbs, as `VERBS` lists them and the engine's co
 - `provision`: sets the system up for Sepia, such as a managed store's bucket. Optional, and not run by anything yet.
 """
 
+import contextlib
 import ipaddress
 import json
 import os
@@ -260,6 +261,7 @@ class Connector(ABC):
         for entity in self.discover():
             if only is not None and f"{entity.schema}.{entity.name}" not in only:
                 continue
+            still_going()
             item = asdict(entity)
             if entity.columns:
                 out = out_dir / file_name(entity.schema, entity.name)
@@ -375,6 +377,44 @@ def reach(host: str, port: int, what: str = "the system") -> list:
     return found
 
 
+# Telling the worker an operation is still going. It ends a process it has heard nothing from for too long
+# (`crates/worker/src/source.rs`), so what takes long says so between its parts.
+
+# How often it's said, in seconds, at most.
+SAY_EVERY = 5.0
+# What passes a word on while `serve` answers, and when one last went. An operation that's a process of its own has
+# nobody listening.
+_TELL = None
+_TOLD = 0.0
+
+
+def telling(tell):
+    """Sets what passes a word to the worker, from now on."""
+    global _TELL, _TOLD
+    _TELL, _TOLD = tell, time.monotonic()
+
+
+def still_going():
+    """Says the operation has got somewhere since the last time, such as another page or another part of a table."""
+    global _TOLD
+    if _TELL is not None and time.monotonic() - _TOLD >= SAY_EVERY:
+        _TOLD = time.monotonic()
+        _TELL({})
+
+
+@contextlib.contextmanager
+def reading(message: str):
+    """Says which of a mailbox's messages is being read, and that it's done. When the read stops in between, the worker
+    knows which message it stopped on, and can pass it over."""
+    global _TOLD
+    if _TELL is not None:
+        _TOLD = time.monotonic()
+        _TELL({"at": message})
+    yield
+    if _TELL is not None:
+        _TELL({"at": None})
+
+
 # Asking a web API: one way for every connector, with backoff.
 
 # How many times a request is tried, and the longest it waits between tries.
@@ -439,6 +479,10 @@ class Reply:
             raise OwnError(f"{what} answered with something that isn't JSON") from None
 
 
+class TooLong(OwnError):
+    """A service answered with more than Sepia reads."""
+
+
 class Unreachable(OwnError):
     """A request couldn't reach its service, or the service stayed busy. It says neither the address nor the login."""
 
@@ -450,12 +494,13 @@ def call(url: str, method: str = "GET", headers: dict | None = None, data: bytes
     never in what this raises, because they can hold a token."""
     last = ""
     for attempt in range(ATTEMPTS):
+        still_going()
         request = urllib.request.Request(url, data=data, headers=headers or {}, method=method)
         try:
             with OPENER.open(request, timeout=timeout) as response:
                 body = response.read(limit + 1)
                 if len(body) > limit:
-                    raise OwnError(f"{what} answered with more than Sepia reads")
+                    raise TooLong(f"{what} answered with more than Sepia reads")
                 return Reply(response.status, dict(response.headers.items()), body)
         except urllib.error.HTTPError as e:
             try:
@@ -496,7 +541,8 @@ def own_link(link: str, base: str, what: str = "the service") -> str:
 # so a sync's operations share one exchange rather than making one each.
 _ACCESS: dict[tuple[str, str, str], tuple[str, float]] = {}
 # A refresh token the system rotated during this operation, for the worker to keep sealed. Never printed but in the
-# operation's own answer, as `rotated`, which the worker takes out before anything reads it.
+# operation's own answer, as `rotated`, which the worker takes out before anything reads it. The worker is told it at
+# once too, since the old one may have stopped working by the time an operation that hangs is ended.
 _ROTATED: list[str] = []
 
 
@@ -549,6 +595,8 @@ class OAuth:
         if isinstance(new, str) and new and new != self.refresh_token:
             self.refresh_token = new
             _ROTATED.append(new)
+            if _TELL is not None:
+                _TELL({"rotated": {"refresh_token": new}})
         try:
             lasts = float(given.get("expires_in") or 3600)
         except (TypeError, ValueError):

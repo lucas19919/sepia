@@ -1,6 +1,8 @@
 """A fake SFTP server's session, in memory, standing in for paramiko's `SFTPClient` in the lake's SFTP tests: a folder
 tree of files and folders, with a symbolic link that points out of it, and every call it was asked kept in `asked`.
 
+A link among a path's folders is followed, as a server does, so `asked` says where a call ended up.
+
 It answers as paramiko does: `FileNotFoundError` for a path that isn't there, `PermissionError` for one it may not
 touch, and `OSError` for a file it won't replace.
 """
@@ -49,13 +51,18 @@ class FakeSFTP:
             self.folders.add(parent)
             parent = parent.rsplit("/", 1)[0]
 
-    def _check(self, path: str):
+    def _at(self, call: str, path: str) -> str:
+        """Where a path is once any link among its folders is followed."""
+        for link, target in self.links.items():
+            if path.startswith(f"{link}/"):
+                path = target + path[len(link):]
+        self.asked.append((call, path))
         if path in self.forbidden:
             raise PermissionError(13, "Permission denied")
+        return path
 
     def lstat(self, path: str) -> Attributes:
-        self.asked.append(("lstat", path))
-        self._check(path)
+        path = self._at("lstat", path)
         name = path.rsplit("/", 1)[-1]
         if path in self.links:
             return Attributes(name, stat.S_IFLNK | 0o777, 0, 0)
@@ -68,16 +75,14 @@ class FakeSFTP:
     stat = lstat
 
     def listdir_attr(self, path: str) -> list[Attributes]:
-        self.asked.append(("listdir_attr", path))
-        self._check(path)
+        path = self._at("listdir_attr", path)
         if path not in self.folders:
             raise FileNotFoundError(2, "No such file")
         names = {p.rsplit("/", 1)[-1] for p in [*self.files, *self.folders, *self.links] if p.rsplit("/", 1)[0] == path and p != path}
         return [self.lstat(f"{path}/{n}") for n in sorted(names)]
 
     def open(self, path: str, mode: str = "r"):
-        self.asked.append(("open", path))
-        self._check(path)
+        path = self._at("open", path)
         writing = "x" in mode or "w" in mode
         if writing:
             if path in self.files:
@@ -90,13 +95,11 @@ class FakeSFTP:
         return _Handle(self, path, False)
 
     def mkdir(self, path: str):
-        self.asked.append(("mkdir", path))
-        self._check(path)
+        path = self._at("mkdir", path)
         self.folders.add(path)
 
     def rename(self, old: str, new: str):
-        self.asked.append(("rename", old))
-        self._check(old)
+        old, new = self._at("rename", old), self._at("rename", new)
         if new in self.files:
             raise OSError("Failure")
         if old not in self.files:
@@ -105,8 +108,7 @@ class FakeSFTP:
         self.times[new] = self.times.pop(old)
 
     def remove(self, path: str):
-        self.asked.append(("remove", path))
-        self._check(path)
+        path = self._at("remove", path)
         if path not in self.files:
             raise FileNotFoundError(2, "No such file")
         del self.files[path]

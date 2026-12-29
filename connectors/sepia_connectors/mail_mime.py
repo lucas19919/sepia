@@ -14,11 +14,13 @@ from email.parser import BytesParser
 from email.utils import getaddresses, parseaddr, parsedate_to_datetime
 
 from .base import OwnError
+from .markup import without_elements, without_tags
 
 ADDRESS = re.compile(r"[^@\s<>,;:\"()\[\]\\]+@[^@\s<>,;:\"()\[\]\\]+\.[^@\s<>,;:\"()\[\]\\]+")
 # The longest reply text kept, in characters. A longer one is cut, and says so.
 LONGEST_TEXT = 20000
-# The longest HTML part kept, in characters, and the most files and copies listed or sent.
+# The longest HTML part kept, in characters, and the most of any body its words are looked for in. And the most files
+# and copies listed or sent.
 LONGEST_HTML = 300000
 MOST_FILES = 20
 MOST_COPIES = 50
@@ -35,6 +37,10 @@ LONGEST_ANSWER = 16 * 1024 * 1024
 
 class MailError(OwnError):
     """Something about a message or its login. It holds Sepia's own words, never the login or an address."""
+
+
+class Unreadable(MailError):
+    """One message that's more than Sepia reads, while its server gives the others."""
 
 
 # What may go with a message: a finalized record's document, which the outbox adds from Sepia's own store.
@@ -91,11 +97,12 @@ def _clean(text: str) -> str:
     return "".join(c for c in text if c in "\n\t" or (ord(c) >= 32 and ord(c) != 127))
 
 
-def _text_of(message) -> str:
-    """A message's words: its plain text, or its HTML's text when it has nothing plainer."""
+def _text_of(message) -> tuple[str, bool]:
+    """A message's words: its plain text, or its HTML's text when it has nothing plainer. Only the first
+    `LONGEST_HTML` characters are looked at, and it says whether there were more."""
     body = message.get_body(("plain", "html"))
     if body is None:
-        return ""
+        return "", False
     try:
         content = body.get_content()
     except (LookupError, ValueError):
@@ -103,12 +110,16 @@ def _text_of(message) -> str:
         content = content.decode("utf-8", "replace") if isinstance(content, bytes) else str(content)
     if not isinstance(content, str):
         content = str(content)
+    more, content = len(content) > LONGEST_HTML, content[:LONGEST_HTML]
     if body.get_content_subtype() == "html":
-        content = re.sub(r"(?is)<(script|style|head)\b.*?</\1>", " ", content)
+        if more and content.rfind("<") > content.rfind(">"):
+            # The tag the cut went through isn't words.
+            content = content[:content.rfind("<")]
+        content = without_elements(content, ("script", "style", "head"), " ")
         content = re.sub(r"(?i)<br\s*/?>|</p>|</div>|</li>|</tr>", "\n", content)
-        content = re.sub(r"(?i)<blockquote\b.*?</blockquote>", "\n> \n", content, flags=re.S)
-        content = html.unescape(re.sub(r"<[^>]*>", "", content))
-    return content.replace("\r\n", "\n").replace("\r", "\n")
+        content = without_elements(content, ("blockquote",), "\n> \n")
+        content = html.unescape(without_tags(content, ""))
+    return content.replace("\r\n", "\n").replace("\r", "\n"), more
 
 
 def _html_of(message) -> str | None:
@@ -133,13 +144,19 @@ def _file_of(part) -> dict:
     return {"name": name, "type": part.get_content_type()[:100], "size": len(payload) if isinstance(payload, bytes) else 0}
 
 
-def _without_quotes(text: str) -> tuple[str, bool]:
+def _without_quotes(text: str) -> tuple[str, bool, bool]:
     """The reply's own words, without what it quotes of the message it answers. Lines quoted with `>` are left out
     wherever they are, so words written between them stay. A line such as "On ... wrote:" heads a quote: followed by
     `>` lines it's left out with them, and otherwise everything after it is the earlier message, unmarked, and goes.
-    Says whether anything was left out."""
+    Says whether anything was left out, and whether the text was read to its end."""
     lines = text.split("\n")
-    kept, cut = [], False
+    # The next line with anything on it, for each line.
+    following, after = [], ""
+    for line in reversed(lines):
+        following.append(after)
+        after = line.strip() or after
+    following.reverse()
+    kept, cut, ended = [], False, True
     for n, line in enumerate(lines):
         stripped = line.strip()
         if stripped.startswith(">"):
@@ -147,12 +164,12 @@ def _without_quotes(text: str) -> tuple[str, bool]:
             continue
         if QUOTE_STARTS.match(stripped):
             cut = True
-            following = next((x.strip() for x in lines[n + 1:] if x.strip()), "")
-            if following.startswith(">"):
+            if following[n].startswith(">"):
                 continue
+            ended = False
             break
         kept.append(line.rstrip())
-    return re.sub(r"\n{3,}", "\n\n", "\n".join(kept).strip()), cut
+    return re.sub(r"\n{3,}", "\n\n", "\n".join(kept).strip()), cut, ended
 
 
 def read_message(raw: bytes, own_address: str) -> dict:
@@ -181,8 +198,10 @@ def read_message(raw: bytes, own_address: str) -> dict:
                     copied.append(address.lower())
         sender = parseaddr(str(message.get("From") or ""))[1]
         subject = " ".join(str(message.get("Subject") or "").split())[:300]
-        text, quoted = _without_quotes(_text_of(message))
-        truncated = len(text) > LONGEST_TEXT
+        words, more = _text_of(message)
+        text, quoted, ended = _without_quotes(words)
+        # What lies past the most that's looked at only matters when it could still be the reply's own words.
+        truncated = len(text) > LONGEST_TEXT or (more and ended)
         sent_at = None
         if message.get("Date"):
             try:
@@ -232,7 +251,14 @@ def read_message(raw: bytes, own_address: str) -> dict:
             "files": files,
         }
     except Exception as e:  # A message that can't be read is still held for a person, as unreadable.
-        return {"message_id": None, "answers": [], "refers_to": [], "to": [], "from": None, "subject": "", "text": "", "unreadable": type(e).__name__, "cc": [], "html": None, "files": []}
+        return unreadable(type(e).__name__)
+
+
+def unreadable(why: str) -> dict:
+    """What's given in place of a message that can't be read, for a person to open in the mailbox. `why` is a kind of
+    error, and never what the message or its server says."""
+    text = "Sepia couldn't read this message. Open it in its mailbox."
+    return {"message_id": None, "answers": [], "refers_to": [], "to": [], "from": None, "subject": "", "text": text, "unreadable": why, "cc": [], "html": None, "files": []}
 
 
 def thread_id(value) -> str | None:

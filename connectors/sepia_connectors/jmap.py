@@ -57,8 +57,8 @@ from datetime import date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 from .base import pinned, web_opener
-from .mail import LOCAL, MOST_READ, TIMEOUT, Mail, off_limits
-from .mail_mime import ADDRESS, LONGEST_ANSWER, LONGEST_MESSAGE, MailError, _address, _clean, body_text, files_of, thread_id
+from .mail import LOCAL, MOST_READ, TIMEOUT, Mail, may_reach, off_limits
+from .mail_mime import ADDRESS, LONGEST_ANSWER, LONGEST_MESSAGE, MailError, Unreadable, _address, _clean, body_text, files_of, thread_id
 
 CORE = "urn:ietf:params:jmap:core"
 MAIL = "urn:ietf:params:jmap:mail"
@@ -167,9 +167,13 @@ def _times(event: dict) -> tuple[datetime | None, datetime | None]:
 
 
 def _event(event: dict, account: str) -> dict | None:
-    """One event as the worker keeps a meeting, or None for one that can't be placed or was cancelled."""
+    """One event as the worker keeps a meeting, or None for one that can't be placed, that was cancelled or that its
+    owner marked private or secret."""
     uid = _text(event.get("uid") or event.get("id"), 300)
     if not uid or str(event.get("status") or "").lower() == "cancelled":
+        return None
+    # A server leaves `privacy` out when it's public.
+    if str(event.get("privacy") or "public").lower() != "public":
         return None
     starts, ends = _times(event)
     if starts is None:
@@ -262,6 +266,7 @@ class Jmap(Mail):
         # Plain HTTP only on this machine, or to the mail server Sepia runs beside itself, pinned for the source.
         if self.scheme == "http" and self.host not in LOCAL and pinned() != (self.host, self.port):
             raise MailError("only a mail server on this machine may be used without TLS, so the login starts jmaps://")
+        may_reach(self.host, self.port, "the mail server")
         user = urllib.parse.unquote(parts.username) if parts.username else ""
         secret = urllib.parse.unquote(parts.password) if parts.password else ""
         if not secret:
@@ -354,7 +359,7 @@ class Jmap(Mail):
         finally:
             response.close()
         if len(data) > limit:
-            raise MailError("the mail server's answer was too long to read")
+            raise Unreadable("the mail server's answer was too long to read")
         return response.status, data, None
 
     def _refused(self, status: int, what: str):
@@ -552,7 +557,7 @@ class Jmap(Mail):
         now = datetime.now(timezone.utc)
         window = {"after": _iso(now - timedelta(days=EVENTS_BACK)), "before": _iso(now + timedelta(days=EVENTS_AHEAD))}
         arguments = {"filter": window, "sort": [{"property": "start", "isAscending": True}], "expandRecurrences": True}
-        wanted = ["id", "uid", "recurrenceId", "status", "title", "start", "timeZone", "duration", "locations", "virtualLocations", "participants", "replyTo"]
+        wanted = ["id", "uid", "recurrenceId", "status", "privacy", "title", "start", "timeZone", "duration", "locations", "virtualLocations", "participants", "replyTo"]
         try:
             found = self._all("CalendarEvent", account, arguments, MOST_EVENTS, wanted + ["utcStart", "utcEnd"], what)
         except MailError as e:
@@ -779,15 +784,18 @@ class Jmap(Mail):
                 .replace("{name}", "message.eml")
                 .replace("{type}", urllib.parse.quote("message/rfc822", safe=""))
             )
-            status, raw, _ = self._http("GET", url, limit=LONGEST_MESSAGE)
-            if status != 200:
-                raise MailError(f"the mail server didn't give a message it listed ({status}), so nothing from this read was kept")
-            message = self.reply(raw)
+            message = self.one(f"{self.sender}/{email['id']}", lambda: self._downloaded(url))
             message["key"] = f"jmap-{email['id']}"
             message["thread"] = thread_id(email.get("threadId"))
             message["own"] = email["own"]
             messages.append(message)
         return messages
+
+    def _downloaded(self, url: str) -> dict:
+        status, raw, _ = self._http("GET", url, limit=LONGEST_MESSAGE)
+        if status != 200:
+            raise MailError(f"the mail server didn't give a message it listed ({status}), so nothing from this read was kept")
+        return self.reply(raw)
 
     def write(self, operation: str, params: dict, key: str) -> dict:
         nothing = "so nothing was sent"

@@ -12,7 +12,7 @@ import pyarrow as pa
 import pyarrow.csv as pc
 import pyarrow.parquet as pq
 
-from .base import TIME, Column, Connector, Entity, OwnError, reach
+from .base import TIME, Column, Connector, Entity, OwnError, reach, still_going
 
 BATCH_ROWS = 50_000
 # How much of a table is turned into columns at a time.
@@ -241,6 +241,7 @@ class Postgres(Connector):
             cursor.execute(query, params or None)
             with pq.ParquetWriter(out, arrow_schema, compression="zstd") as writer:
                 while batch := cursor.fetchmany(BATCH_ROWS):
+                    still_going()
                     columns = list(zip(*batch))
                     arrays = [self._array(col, field) for col, field in zip(columns, fields)]
                     writer.write_table(pa.Table.from_arrays(arrays, schema=arrow_schema))
@@ -256,6 +257,7 @@ class Postgres(Connector):
         rows = 0
 
         def write(writer, lines: list) -> int:
+            still_going()
             data = pa.py_buffer(b"".join(lines))
             table = pc.read_csv(pa.BufferReader(data), pc.ReadOptions(column_names=schema.names, block_size=max(data.size, 1)), parse, convert)
             writer.write_table(table)

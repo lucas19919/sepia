@@ -41,10 +41,10 @@ import re
 import urllib.parse
 from datetime import date, datetime, timedelta, timezone
 
-from .base import OAuth, OwnError, call, own_link
+from .base import OAuth, OwnError, TooLong, call, own_link
 from .jmap import EVENTS_AHEAD, EVENTS_BACK, MOST_EVENTS, whole_calendar
 from .mail import LOCAL, MOST_READ, TIMEOUT, Mail, off_limits
-from .mail_mime import ADDRESS, LONGEST_ANSWER, LONGEST_MESSAGE, MailError, _address, thread_id
+from .mail_mime import ADDRESS, LONGEST_ANSWER, LONGEST_MESSAGE, MailError, Unreadable, _address, thread_id
 
 ALLOW_LOCAL = "SEPIA_ALLOW_LOCAL_SERVICES"
 # What a delta query reads of each message.
@@ -170,6 +170,8 @@ class M365(Mail):
                 headers["Prefer"] = prefer
             try:
                 reply = call(f"{self._base()}{path}", method, headers, body, what="Microsoft 365", limit=limit, timeout=TIMEOUT)
+            except TooLong as e:
+                raise Unreadable(str(e)) from None
             except OwnError:
                 raise MailError("Microsoft 365 couldn't be reached from Sepia's server, or stayed busy") from None
             # An access token that ran out is renewed once, when there's a refresh token to renew it with.
@@ -298,15 +300,21 @@ class M365(Mail):
         """One message, read from its MIME as the worker needs it, or None if it's gone. `own` is whether it's from Sent
         Items, where one Sepia sent is given the id Sepia knows it by."""
         mid = str(item["id"])
+        message = self.one(mid, lambda: self._read(mid, own))
+        if message is None:
+            return None
+        message["key"] = f"m365-{mid}"
+        message["thread"] = thread_id(item.get("conversationId"))
+        message["own"] = own or (message.get("from") or "").lower() == self.sender.lower()
+        return message
+
+    def _read(self, mid: str, own: bool) -> dict | None:
         status, raw = self._http("GET", f"/v1.0/me/messages/{urllib.parse.quote(mid, safe='')}/$value", accept="text/plain", limit=LONGEST_MESSAGE)
         if status == 404:
             return None
         if status != 200:
             raise MailError(f"Microsoft 365 answered {status} while reading a message")
         message = self.reply(raw)
-        message["key"] = f"m365-{mid}"
-        message["thread"] = thread_id(item.get("conversationId"))
-        message["own"] = own or (message.get("from") or "").lower() == self.sender.lower()
         if own:
             known = OWN_ID_LINE.search(re.split(rb"\r?\n\r?\n", raw, maxsplit=1)[0])
             if known:

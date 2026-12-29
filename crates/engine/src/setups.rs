@@ -506,7 +506,7 @@ mod tests {
     #[test]
     fn a_mailboxs_password_never_goes_to_a_clouds_metadata_service() {
         for given in ["169.254.169.254", "169.254.169.254:443", "metadata.google.internal"] {
-            let refused = jmap_server(given, "hello@acme.example", "hunter2").err().unwrap_or_else(|| panic!("{given} was tried"));
+            let refused = jmap_server(given, "hello@acme.example", "hunter2", |_, _| Ok(())).err().unwrap_or_else(|| panic!("{given} was tried"));
             assert_eq!(refused["error"], "not_a_mail_server", "{given}: {refused}");
             assert!(!refused.to_string().contains("hunter2"));
         }

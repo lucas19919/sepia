@@ -5,13 +5,20 @@ from __future__ import annotations
 
 import base64
 import json
+import os
 import subprocess
 import sys
+import tempfile
+import time
 import unittest
 import urllib.request
 from email.message import EmailMessage
 from pathlib import Path
+from unittest import mock
 
+from sepia_connectors import base, mail as mail_module
+from sepia_connectors.documents import extract_bytes
+from sepia_connectors.jmap import Jmap
 from sepia_connectors.mail import Mail, MailError
 from sepia_connectors.mail_mime import LONGEST_HTML, body_text, files_of
 
@@ -139,6 +146,40 @@ class WhatAMessageGives(unittest.TestCase):
         broken = self.mail.reply(b"\xff\xfe not a message")
         self.assertIn("files", broken)
 
+    def html(self, body: str) -> dict:
+        return self.mail.reply(b"From: a@vogt.example\r\nTo: hello@agency.example\r\nContent-Type: text/html; charset=utf-8\r\n\r\n" + body.encode())
+
+    def test_html_gives_its_words_without_what_it_quotes_or_runs(self):
+        read = self.html(
+            "<HEAD><title>T</title><style>p > b { color: red }</style></HEAD><p>Yes, <b>that</b> works&mdash;thanks.</p>"
+            "<script>if (1 < 2) alert('no')</Script>Monday<br>or Tuesday, 3 &lt; 4<blockquote type=cite><p>Would it work?</p></blockquote><p>Ann</p>"
+        )
+        self.assertEqual(read["text"], "Yes, that works\u2014thanks.\n Monday\nor Tuesday, 3 < 4\nAnn")
+        self.assertTrue(read["quoted"])
+        self.assertFalse(read["truncated"])
+        # An element that's never closed takes nothing with it.
+        self.assertEqual(self.html("<style>One<blockquote>Two<script>Three")["text"], "OneTwoThree")
+
+    def test_tags_that_are_never_closed_dont_hold_up_the_mailbox(self):
+        """A megabyte of them took minutes, while everything else Sepia sends waited."""
+        for unit in ("<style>", "<blockquote ", "<", "<script><head><p ", "On a wrote:<br>&gt; b<br>"):
+            began = time.perf_counter()
+            read = self.html(unit * (1_000_000 // len(unit)))
+            self.assertLess(time.perf_counter() - began, 5, unit)
+            self.assertNotIn("unreadable", read, unit)
+        # A page sent as a file is read by the same rules.
+        for unit in ("<script>", "<"):
+            began = time.perf_counter()
+            extract_bytes((unit * (300_000 // len(unit))).encode(), "page.html")
+            self.assertLess(time.perf_counter() - began, 5, unit)
+
+    def test_a_body_too_long_to_look_through_says_it_was_cut(self):
+        long = "<p>Yes.</p>" + "<i></i>" * LONGEST_HTML + "<p>But no.</p>"
+        read = self.html(long)
+        self.assertEqual((read["text"], read["truncated"]), ("Yes.", True))
+        # Not when what's past the cut is the message it answers.
+        self.assertFalse(self.html("<p>Yes.</p><p>On Monday Ann wrote:</p>" + "<i>Earlier.</i>" * LONGEST_HTML)["truncated"])
+
     def test_at_most_twenty_files_are_listed(self):
         message = EmailMessage()
         message["From"], message["To"], message["Subject"] = "a@vogt.example", "hello@agency.example", "Many"
@@ -184,13 +225,166 @@ class Copies(unittest.TestCase):
         self.assertEqual(self.mail.write("send", {"to": "ann@vogt.example", "subject": "x", "text": "x", "cc": "b@vogt.example"}, "sepia-12-b")["outcome"], "rejected")
 
 
+class OnAPrivateNetwork(unittest.TestCase):
+    """In production a mail server on a private network is reached only at the host and port pinned for the source, as a
+    database is. Nothing here reaches a server: what would be connected to is kept instead."""
+
+    def setUp(self):
+        self.reached = []
+
+        def refuses(host, port, **_):
+            self.reached.append((host, port))
+            raise ConnectionRefusedError
+
+        # The names of a firm's own network, as its own name server gives them.
+        def looked_up(host, port, **_):
+            address = {"mail.firm.example": "10.0.0.5", "stalwart": "172.18.0.5", "mail.example.com": "93.184.216.34", "here.example": "127.0.0.1"}[host]
+            return [(2, 1, 6, "", (address, port))]
+
+        kept = {k: v for k, v in os.environ.items() if k not in ("SEPIA_PROD", "SEPIA_PRIVATE_PEER", "SEPIA_ALLOW_LOCAL_SERVICES")}
+        for patched in (
+            mock.patch.dict(os.environ, kept, clear=True),
+            mock.patch.object(mail_module.smtplib, "SMTP", refuses),
+            mock.patch.object(mail_module.imaplib, "IMAP4_SSL", refuses),
+            mock.patch.object(mail_module, "ATTEMPTS", 1),
+            mock.patch("socket.getaddrinfo", looked_up),
+        ):
+            patched.start()
+            self.addCleanup(patched.stop)
+
+    def login(self, host: str, extra: str = "") -> str:
+        return f"smtp://sepia:secret-password@{host}?from=hello%40agency.example{extra}"
+
+    def send(self, host: str) -> str:
+        sent = Mail(self.login(host), PROFILE).write("reply", {"to": "ann@vogt.example", "subject": "Hi", "text": "Hi."}, "sepia-15-a")
+        self.assertEqual(sent["outcome"], "rejected")
+        self.assertNotIn("secret-password", sent["message"])
+        return sent["message"]
+
+    def test_sending_needs_the_pin_in_production(self):
+        os.environ["SEPIA_PROD"] = "1"
+        for host in ("mail.firm.example:587", "10.0.0.5:587", "mail.firm.example:465"):
+            self.assertIn("only once an admin pins exactly that host and port", self.send(host))
+        os.environ["SEPIA_PRIVATE_PEER"] = "mail.firm.example:587"
+        self.assertIn("only once an admin pins", self.send("mail.firm.example:25"))
+        self.assertEqual(self.reached, [])
+        self.send("mail.firm.example:587")
+        self.send("mail.example.com:587")
+        self.assertEqual(self.reached, [("mail.firm.example", 587), ("mail.example.com", 587)], "the pinned one, and one on the internet")
+
+    def test_reading_needs_the_pin_in_production(self):
+        os.environ["SEPIA_PROD"] = "1"
+        mailbox = Mail(self.login("mail.example.com:587", "&imap=993&imap_host=mail.firm.example"), PROFILE)
+        with self.assertRaisesRegex(MailError, "the IMAP server's address is on a private network"):
+            mailbox.inbox()
+        self.assertEqual(self.reached, [])
+        os.environ["SEPIA_PRIVATE_PEER"] = "mail.firm.example:993"
+        with self.assertRaisesRegex(MailError, "couldn't be reached"):
+            mailbox.inbox()
+        self.assertEqual(self.reached, [("mail.firm.example", 993)])
+
+    def test_a_server_pinned_for_sending_is_read_too(self):
+        os.environ["SEPIA_PROD"] = "1"
+        os.environ["SEPIA_PRIVATE_PEER"] = "mail.firm.example:587"
+        with self.assertRaisesRegex(MailError, "couldn't be reached"):
+            Mail(self.login("mail.firm.example:587", "&imap=993"), PROFILE).inbox()
+        self.assertEqual(self.reached, [("mail.firm.example", 993)])
+        for extra in ("&imap=8443", "&imap=993&imap_host=10.0.0.5"):
+            with self.assertRaisesRegex(MailError, "the IMAP server's address is on a private network"):
+                Mail(self.login("mail.firm.example:587", extra), PROFILE).inbox()
+        self.assertEqual(len(self.reached), 1, "another port, and another name, aren't pinned")
+
+    def test_jmap_needs_the_pin_in_production_and_the_managed_servers_own_works(self):
+        os.environ["SEPIA_PROD"] = "1"
+        firms, managed = "jmaps://u:secret-password@mail.firm.example?from=a%40b.example", "jmap://sepia-master:s@stalwart:8080?master=1&from=a%40b.example"
+        for login in (firms, managed):
+            with self.assertRaises(MailError) as caught:
+                Jmap(login, PROFILE)
+            self.assertNotIn("secret-password", str(caught.exception))
+        for login, pin in ((firms, "mail.firm.example:443"), (managed, "stalwart:8080")):
+            os.environ["SEPIA_PRIVATE_PEER"] = pin
+            self.assertEqual(f"{Jmap(login, PROFILE).host}:{Jmap(login, PROFILE).port}", pin)
+        self.assertEqual(Jmap("jmaps://u:p@mail.example.com?from=a%40b.example", PROFILE).port, 443)
+
+    def test_this_machines_own_is_only_for_development(self):
+        here = "smtp://sepia:secret-password@127.0.0.1:2525?security=none&from=hello%40agency.example"
+        sent = lambda login: Mail(login, PROFILE).write("reply", {"to": "ann@vogt.example", "subject": "Hi", "text": "Hi."}, "sepia-15-b")  # noqa: E731
+        sent(here)
+        self.send("mail.firm.example:587")
+        self.assertEqual(self.reached, [("127.0.0.1", 2525), ("mail.firm.example", 587)])
+        # A name that only points here says so, and works where local services are allowed.
+        self.assertIn("SEPIA_ALLOW_LOCAL_SERVICES", self.send("here.example:587"))
+        os.environ["SEPIA_ALLOW_LOCAL_SERVICES"] = "1"
+        self.send("here.example:587")
+        self.assertEqual(self.reached[2:], [("here.example", 587)])
+        # Production never sets that, so there nothing on this machine is reached.
+        os.environ.pop("SEPIA_ALLOW_LOCAL_SERVICES")
+        os.environ["SEPIA_PROD"] = "1"
+        self.assertIn("on this machine", sent(here)["message"])
+        with self.assertRaises(MailError):
+            Jmap("jmap://u:p@127.0.0.1:8080?from=a%40b.example", PROFILE)
+        self.assertEqual(len(self.reached), 3)
+
+
+class OneBadMessage(unittest.TestCase):
+    """A message that can't be read never stops the ones after it, and the worker hears which one a read stopped on."""
+
+    class Folder:
+        """An IMAP folder of three messages, whose second the server won't give."""
+
+        def select(self, *_, **__):
+            return "OK", []
+
+        def response(self, name):
+            return name, [b"7" if name == "UIDVALIDITY" else b"4"]
+
+        def uid(self, command, *asked):
+            if command == "SEARCH":
+                return "OK", [b"1 2 3"]
+            if asked[0] == "2":
+                return "NO", [b"secret-password can't read it"]
+            return "OK", [(b"", f"From: ann@vogt.example\r\nSubject: Number {asked[0]}\r\n\r\nHi.\r\n".encode())]
+
+        def logout(self):
+            pass
+
+        close = logout
+
+    def setUp(self):
+        self.heard = []
+        base.telling(self.heard.append)
+        self.addCleanup(base.telling, None)
+        patched = mock.patch.object(Mail, "_imap", lambda _: self.Folder())
+        patched.start()
+        self.addCleanup(patched.stop)
+
+    def test_the_worker_hears_which_message_a_read_stopped_on_and_can_have_it_passed_over(self):
+        mailbox = Mail(LOGIN, PROFILE)
+        with self.assertRaisesRegex(MailError, "didn't give a message it listed") as caught:
+            mailbox.inbox("7:0")
+        self.assertNotIn("secret-password", str(caught.exception))
+        self.assertEqual(self.heard, [{"at": "7:1"}, {"at": None}, {"at": "7:2"}], "the second was never done")
+        mailbox.pass_over = {"7:2"}
+        read = mailbox.inbox("7:0")
+        self.assertEqual([m["subject"] for m in read["messages"]], ["Number 1", "", "Number 3"])
+        self.assertEqual((read["last"], read["messages"][1]["uid"]), (3, 2))
+        self.assertEqual(read["messages"][1]["text"], "Sepia couldn't read this message. Open it in its mailbox.")
+        self.assertIn("unreadable", read["messages"][1])
+
+    def test_an_error_nobody_foresaw_in_one_message_is_only_its_own(self):
+        mailbox = Mail(LOGIN, PROFILE)
+        self.assertEqual(mailbox.one("a", lambda: json.loads("{"))["unreadable"], "JSONDecodeError")
+        with self.assertRaises(ConnectionResetError):
+            mailbox.one("a", mock.Mock(side_effect=ConnectionResetError))
+
+
 class OverSmtp(unittest.TestCase):
     """The same message through the fake SMTP server: CC in the header and the envelope, BCC in the envelope alone."""
 
     def setUp(self):
         self.fake = subprocess.Popen([sys.executable, str(FAKE)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
         ports = json.loads(self.fake.stdout.readline())
-        self.http = ports["http"]
+        self.http, self.imap = ports["http"], ports["imap"]
         self.login = f"smtp://sepia:mail-test-password@127.0.0.1:{ports['smtp']}?security=none&from=hello%40agency.example"
 
     def tearDown(self):
@@ -214,6 +408,35 @@ class OverSmtp(unittest.TestCase):
         self.assertEqual(sent[0]["bcc"], ["boss@agency.example", "files@agency.example"])
         self.assertEqual(sent[0]["header_bcc"], "")
         self.assertEqual(sent[0]["header_to"], "ann@vogt.example")
+
+    def test_the_worker_can_have_a_message_passed_over(self):
+        for n in (1, 2):
+            self.control("POST", "/_receive", {"from": "ann@vogt.example", "to": "hello@agency.example", "subject": f"Number {n}", "text": "Hi."})
+        with tempfile.TemporaryDirectory() as folder:
+            profile = Path(folder) / "mail.yaml"
+            profile.write_text(json.dumps(PROFILE), encoding="utf-8")
+            args = ["read_changes", "--connector", "mail", "--dsn-env", "POST_DSN", "--profile", str(profile)]
+            env = {**os.environ, "PYTHONPATH": str(Path(__file__).resolve().parents[1]), "POST_DSN": f"{self.login}&imap={self.imap}&imap_security=none"}
+            served = subprocess.Popen([sys.executable, "-m", "sepia_connectors", "serve"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, env=env)
+
+            def ask(*more: str) -> list:
+                served.stdin.write(json.dumps({"args": [*args, *more]}) + "\n")
+                served.stdin.flush()
+                said = [json.loads(served.stdout.readline())]
+                while "code" not in said[-1]:
+                    said.append(json.loads(served.stdout.readline()))
+                return said
+
+            *told, answer = ask()
+            self.assertEqual([m["subject"] for m in json.loads(answer["out"])["messages"]], ["Number 1", "Number 2"])
+            first, second = [t["at"] for t in told if t.get("at")]
+            self.assertEqual(told, [{"at": first}, {"at": None}, {"at": second}, {"at": None}])
+            *told, answer = ask("--pass-over", json.dumps([first]))
+            self.assertEqual([m["subject"] for m in json.loads(answer["out"])["messages"]], ["", "Number 2"])
+            self.assertEqual(told, [{"at": second}, {"at": None}])
+            served.stdin.close()
+            served.wait(30)
+            served.stdout.close()
 
     def test_a_refused_copy_sends_nothing_and_the_error_quotes_nothing(self):
         self.control("POST", "/_fail", {"mode": "refuse_recipient", "times": 1})

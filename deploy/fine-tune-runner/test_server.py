@@ -1,4 +1,7 @@
+import contextlib
+import io
 import json
+import os
 import tempfile
 import threading
 import time
@@ -7,6 +10,7 @@ import urllib.error
 import urllib.request
 from http.server import ThreadingHTTPServer
 from pathlib import Path
+from unittest import mock
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -81,6 +85,41 @@ class ReferenceRunnerTests(unittest.TestCase):
         _, served = self._request("POST", "/serve", {"artifact": artifact["artifact"]})
         self.assertEqual(served["url"], "http://127.0.0.1:8000/v1")
         self.assertEqual(served["model"], artifact["artifact"])
+
+
+class StartingTests(unittest.TestCase):
+    """Without a token the runner starts only where nobody but this machine reaches it."""
+
+    def start(self, **env: str) -> tuple[int, str, list]:
+        listening: list = []
+
+        class Server:
+            def __init__(self, address, handler) -> None:
+                listening.append(address)
+
+            def serve_forever(self) -> None:
+                pass
+
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(runner_server, "ThreadingHTTPServer", Server):
+            kept = {k: v for k, v in os.environ.items() if not k.startswith("SEPIA_RUNNER_")}
+            with mock.patch.dict(os.environ, {**kept, "SEPIA_RUNNER_WORK_DIR": tmp, **env}, clear=True):
+                said = io.StringIO()
+                with contextlib.redirect_stderr(said):
+                    code = runner_server.main()
+        return code, said.getvalue(), listening
+
+    def test_it_wont_start_without_a_token_where_others_reach_it(self) -> None:
+        for env in ({"SEPIA_RUNNER_HOST": "0.0.0.0"}, {"SEPIA_RUNNER_HOST": "192.0.2.7", "SEPIA_RUNNER_TOKEN": "  "}):
+            code, said, listening = self.start(**env)
+            self.assertEqual((code, listening), (2, []), env)
+            self.assertIn("Set SEPIA_RUNNER_TOKEN", said)
+
+    def test_it_starts_with_a_token_or_on_this_machine_alone(self) -> None:
+        self.assertEqual(self.start()[2], [("127.0.0.1", 8090)])
+        self.assertEqual(self.start(SEPIA_RUNNER_HOST="127.0.0.1")[0], 0)
+        code, said, listening = self.start(SEPIA_RUNNER_HOST="0.0.0.0", SEPIA_RUNNER_TOKEN="runner-test-secret")
+        self.assertEqual((code, listening), (0, [("0.0.0.0", 8090)]))
+        self.assertNotIn("runner-test-secret", said)
 
 
 if __name__ == "__main__":

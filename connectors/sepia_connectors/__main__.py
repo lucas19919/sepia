@@ -225,9 +225,18 @@ def serve() -> int:
     out is {"code": its exit code, "out": what it printed, "err": what it wrote to stderr}, which is what its own process
     would have given. Each operation opens its connector afresh, as its own process would.
 
+    While an operation goes on, a line may come before its answer: {} once it has got somewhere, {"at": a message} as it
+    starts on one of a mailbox's, or {"at": null} once that's read (`base.still_going` and `base.reading`), and
+    {"rotated": ...} with a new refresh token, as in the answer, in case it's ended before that.
+
     The login is only ever the environment variable the worker set for this process, which serves one source alone. A
     line that isn't a request ends the process, saying nothing, and the worker starts another."""
     answers = sys.stdout.buffer
+
+    def say(what: dict):
+        answers.write((json.dumps(what) + "\n").encode("utf-8"))
+        answers.flush()
+
     for line in sys.stdin.buffer:
         try:
             request = json.loads(line.decode("utf-8")) if line.strip() else None
@@ -241,6 +250,7 @@ def serve() -> int:
         printed, said = io.StringIO(), io.StringIO()
         stdin = sys.stdin
         sys.stdin = io.StringIO(given)
+        base.telling(say)
         try:
             with contextlib.redirect_stdout(printed), contextlib.redirect_stderr(said):
                 try:
@@ -253,8 +263,7 @@ def serve() -> int:
                     code = 1
         finally:
             sys.stdin = stdin
-        answers.write((json.dumps({"code": code, "out": printed.getvalue(), "err": said.getvalue()}) + "\n").encode("utf-8"))
-        answers.flush()
+        say({"code": code, "out": printed.getvalue(), "err": said.getvalue()})
     return 0
 
 
@@ -282,6 +291,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--profile", help="the system's profile, for a connector that reads what it can do from it")
     parser.add_argument("--only", help="for `sample`: only these entities, schema.name, as a JSON list, or separated by commas")
     parser.add_argument("--accounts", help="for a mailbox that reads several of a server's mailboxes: their addresses, separated by commas")
+    parser.add_argument("--pass-over", help="for a mailbox: the messages earlier reads stopped on, as a JSON list of what `reading` said, each given as unreadable")
     args = parser.parse_args(argv)
     if args.operation == "render":
         if not args.out:
@@ -337,6 +347,8 @@ def main(argv: list[str] | None = None) -> int:
         connector = open_connector(args.connector, dsn, args.timezone, args.profile)
         if args.accounts is not None and hasattr(connector, "accounts"):
             connector.accounts = [a.strip() for a in args.accounts.split(",") if a.strip()]
+        if args.pass_over and hasattr(connector, "pass_over"):
+            connector.pass_over = set(json.loads(args.pass_over))
         if args.operation == "probe":
             result = connector.probe(say=lambda e: _without_login(e, dsn))
             if not result.get("ok"):
@@ -365,6 +377,7 @@ def main(argv: list[str] | None = None) -> int:
             # On stdin, because these are values from a source, and a command line can be read by others.
             found = []
             for ask in json.load(sys.stdin):
+                base.still_going()
                 try:
                     found.append(connector.holds(ask["schema"], ask["name"], ask["column"], [str(v) for v in ask["values"]]))
                 except Exception:  # A column that can't be looked up says nothing, and the others still do.

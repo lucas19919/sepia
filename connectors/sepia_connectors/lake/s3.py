@@ -117,7 +117,8 @@ class S3(Backend):
                 if not key.startswith(self.prefix):
                     continue
                 path = key[len(self.prefix):]
-                if not path:
+                # A name that starts with a dot is a program's own, as in the other file stores.
+                if not path or any(part.startswith(".") for part in path.split("/")):
                     continue
                 if path.endswith("/"):
                     if path.rstrip("/"):

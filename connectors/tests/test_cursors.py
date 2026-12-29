@@ -252,10 +252,13 @@ class ThroughTheCommandLine(Fresh):
         served = subprocess.Popen([sys.executable, "-m", "sepia_connectors", "serve"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                   text=True, env=self.env)
 
+        told = []
+
         def ask(operation: str) -> tuple[dict, str]:
             served.stdin.write(json.dumps({"args": [operation, *args]}) + "\n")
             served.stdin.flush()
-            answer = json.loads(served.stdout.readline())
+            while "code" not in (answer := json.loads(served.stdout.readline())):
+                told.append(answer)
             return json.loads(answer["out"].splitlines()[-1]), answer["err"]
 
         try:
@@ -274,6 +277,8 @@ class ThroughTheCommandLine(Fresh):
         self.assertEqual(first["rotated"]["refresh_token"], seen[1])
         self.assertEqual(second["rotated"]["refresh_token"], seen[2])
         self.assertNotIn("rotated", third)
+        # Each was handed on as it came too, in case the operation is ended before it answers.
+        self.assertEqual([t["rotated"]["refresh_token"] for t in told if "rotated" in t], seen[1:3])
         for secret in self.secrets():
             for said in (err1, err2, err3, stderr, json.dumps(third)):
                 self.assertNotIn(secret, said)

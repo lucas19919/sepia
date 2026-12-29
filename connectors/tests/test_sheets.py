@@ -3,10 +3,12 @@ somebody makes is read at the next read and a row they take out goes, and an err
 """
 
 import importlib.util
+import io
 import os
 import tempfile
 import threading
 import unittest
+import zipfile
 from datetime import date, datetime
 from http.server import ThreadingHTTPServer
 from pathlib import Path
@@ -14,7 +16,7 @@ from unittest import mock
 
 import pyarrow.parquet as pq
 
-from sepia_connectors import base
+from sepia_connectors import base, office
 from sepia_connectors.files import FileError, Files
 from sepia_connectors.lake import LakeError
 
@@ -116,6 +118,64 @@ class Sheets(Folder):
         self.assertIn("holds no table", found["empty"]["error"])
         self.assertEqual(found["prices"]["rows"], 2)
         self.assertNotIn(SECRET, str(found))
+
+    def test_a_workbook_that_reaches_too_far_is_refused_and_a_wide_one_isnt(self):
+        """A cell far to the right costs a few bytes in the file and hundreds of empty cells here."""
+        far = [["sku", "price"], *([f"P-{n}", n, *[None] * 480, "x"] for n in range(20))]
+        self.put("far.xlsx", {"Prices": far})
+        # A sheet whose rows are short, but whose columns are many once they're a table.
+        self.put("steps.xlsx", {"Prices": [[None] * n + [f"v{n}"] for n in range(100)]})
+        self.put("merged.xlsx", {"Prices": [["sku", "price"], ["P-1", 1]]}, merged={"Prices": ["A2:A9000"]})
+        self.put("prices.xlsx", {"Prices": [["sku", "price"], ["P-1", 1]]})
+        with mock.patch.object(office, "MOST_CELLS", 8000):
+            found = {i["name"]: i for i in Files(str(self.root)).sample(self.root.parent / f"{self.root.name}-sample", 10)}
+            for name in ("far", "steps", "merged"):
+                self.assertIn("reach over more than 8,000 cells", found[name].get("error", ""), name)
+            self.assertEqual(found["prices"]["rows"], 1)
+        self.assertEqual(len(self.rows("files.far")), 20)
+
+    def test_a_number_int_doesnt_take_is_no_number(self):
+        """`"²".isdigit()` is true, and a workbook can say so where a row, a style or a string's number goes."""
+        def told(book: bytes) -> bytes:
+            out = io.BytesIO()
+            with zipfile.ZipFile(io.BytesIO(book)) as old, zipfile.ZipFile(out, "w") as new:
+                for name in old.namelist():
+                    text = old.read(name).decode("utf-8")
+                    text = text.replace('<row r="2">', '<row r="\u00b2">').replace('<c r="B2">', '<c r="B2" s="\u00b2">').replace('numFmtId="22"', 'numFmtId="\u00b2"')
+                    new.writestr(name, text.replace('<c r="C2" t="s"><v>3</v>', '<c r="C2" t="s"><v>\u00b2</v>'))
+            return out.getvalue()
+
+        (self.root / "prices.xlsx").write_bytes(told(workbook({"Prices": [["sku", "price", "note"], [1, 5, "x"], [2, 6, "y"]]})))
+        self.assertEqual(self.rows("files.prices"), [{"sku": 1, "price": 5, "note": None}, {"sku": 2, "price": 6, "note": "y"}])
+
+    def test_an_error_nobody_foresaw_is_its_own_files_and_the_rest_is_still_read(self):
+        self.put("prices.xlsx", {"Prices": [["sku", "price"], ["P-1", 1]]})
+        self.put("odd.xlsx", {"Prices": [["sku", "price"], ["P-9", 9]]})
+        (self.root / "orders.csv").write_text("id,state\n1,new\n", encoding="utf-8")
+        (self.root / "strange.csv").write_text("id,strange\n1,new\n", encoding="utf-8")
+        sheets_of, unique_names = office.sheets_of, office.unique_names
+        odd = (self.root / "odd.xlsx").read_bytes()
+
+        def fails_on_one(data, *args):
+            if data == odd:
+                raise IndexError(SECRET)
+            return sheets_of(data, *args)
+
+        def fails_on_a_heading(names, *args):
+            if "strange" in names:
+                raise KeyError(SECRET)
+            return unique_names(names, *args)
+
+        with mock.patch.object(office, "sheets_of", fails_on_one), mock.patch.object(office, "unique_names", fails_on_a_heading):
+            tables = self.tables()
+            self.assertEqual({name for name, columns in tables.items() if columns}, {"files.prices", "files.orders"})
+            found = {i["name"]: i for i in Files(str(self.root)).sample(self.root.parent / f"{self.root.name}-sample", 10)}
+            self.assertIn("FileError: `odd.xlsx` couldn't be read (IndexError)", found["odd"]["error"])
+            self.assertIn("FileError: `strange.csv` couldn't be read (KeyError)", found["strange"]["error"])
+            self.assertEqual((found["prices"]["rows"], found["orders"]["rows"]), (1, 1))
+            self.assertNotIn(SECRET, str(found))
+            with self.assertRaisesRegex(FileError, "odd.xlsx"):
+                self.rows("files.odd")
 
     def test_a_long_table_is_sampled_from_all_over_and_looked_up_whole(self):
         (self.root / "orders.csv").write_text("id,state\n" + "".join(f"{i},{'new' if i > 990 else 'old'}\n" for i in range(1, 1001)), encoding="utf-8")

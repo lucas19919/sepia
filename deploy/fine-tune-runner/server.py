@@ -11,7 +11,7 @@ Implements the pluggable runner HTTP API expected by `crates/engine/src/studio.r
                               vLLM server (or returns the configured `SEPIA_VLLM_URL` + adapter name).
 
 Security:
-- Optional bearer token auth via `SEPIA_RUNNER_TOKEN`.
+- Every request needs the bearer token in `SEPIA_RUNNER_TOKEN`. Without one it starts only on 127.0.0.1.
 - Never reaches back into Sepia; datasets arrive inline in `POST /jobs`.
 - Never logs raw dataset rows or API keys.
 """
@@ -33,9 +33,13 @@ from pathlib import Path
 from typing import Any
 
 
+# This machine alone, which is where the runner listens unless `SEPIA_RUNNER_HOST` says otherwise.
+HERE = "127.0.0.1"
+
+
 @dataclass
 class RunnerConfig:
-    host: str = "0.0.0.0"
+    host: str = HERE
     port: int = 8090
     work_dir: Path = Path("/var/lib/sepia-runner")
     vllm_url: str = "http://127.0.0.1:8000/v1"
@@ -269,15 +273,29 @@ def make_handler(engine: RunnerEngine) -> type[BaseHTTPRequestHandler]:
     return Handler
 
 
+def refusal(cfg: RunnerConfig) -> str | None:
+    """Why the runner won't start as it's set up, or None. Without a token, whoever reaches it can train on the GPU and
+    read what was trained, so then it has to be reachable from this machine only."""
+    if cfg.token or cfg.host == HERE:
+        return None
+    return (
+        f"SEPIA_RUNNER_TOKEN isn't set, and the runner would listen on {cfg.host}, where others can reach it. "
+        f"Set SEPIA_RUNNER_TOKEN to a long random secret, or SEPIA_RUNNER_HOST to {HERE}"
+    )
+
+
 def main() -> int:
     cfg = RunnerConfig(
-        host=os.environ.get("SEPIA_RUNNER_HOST", "0.0.0.0"),
+        host=os.environ.get("SEPIA_RUNNER_HOST", "").strip() or HERE,
         port=int(os.environ.get("SEPIA_RUNNER_PORT", "8090")),
         work_dir=Path(os.environ.get("SEPIA_RUNNER_WORK_DIR", "/var/lib/sepia-runner")),
         vllm_url=os.environ.get("SEPIA_VLLM_URL", "http://127.0.0.1:8000/v1"),
         token=os.environ.get("SEPIA_RUNNER_TOKEN", "").strip(),
         dry_run=os.environ.get("SEPIA_RUNNER_DRY_RUN", "").lower() in ("1", "true", "yes"),
     )
+    if why := refusal(cfg):
+        sys.stderr.write(f"sepia-runner: won't start: {why}\n")
+        return 2
     engine = RunnerEngine(cfg)
     server = ThreadingHTTPServer((cfg.host, cfg.port), make_handler(engine))
     sys.stderr.write(f"sepia-runner: listening on http://{cfg.host}:{cfg.port} (dry_run={cfg.dry_run})\n")
