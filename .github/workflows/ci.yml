@@ -1,5 +1,5 @@
-# What every pull request must pass: the app's checks, the connectors' tests, and the Rust workspace's checks with the
-# tests that need no database. The tests that need the databases, and the browser tests, run with scripts/test.sh.
+# What every pull request must pass: the app's checks, the connectors' tests, and every Rust test, the guard's among
+# them, which check that what's hidden stays hidden. Only the browser tests are left to scripts/test.sh.
 name: CI
 
 on:
@@ -49,7 +49,8 @@ jobs:
       - run: pip install -r requirements.txt
       - run: python -m unittest discover -s tests
 
-  rust:
+  # What needs no database.
+  language:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -63,5 +64,63 @@ jobs:
             ~/.cargo/git
             target
           key: rust-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
-      - run: cargo test --locked -p sepia-ontology -p sepia-query -p sepia-gateway
+      - run: cargo test --locked -p sepia-ontology -p sepia-query -p sepia-gateway -p sepia-schema -p sepia-actions -p tiny_http
       - run: cargo check --locked --workspace --tests
+
+  # What needs the databases, the connectors and the small models Sepia runs itself.
+  tests:
+    name: tests (${{ matrix.crate }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        crate: [engine, http, worker]
+    env:
+      CARGO_INCREMENTAL: "0"
+      SEPIA_PYTHON: python3
+    steps:
+      - uses: actions/checkout@v4.2.2
+      - uses: actions/setup-python@v5.3.0
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: connectors/requirements.txt
+      - run: pip install -r connectors/requirements.txt
+      # The TypeScript client is compiled with the app's own compiler.
+      - uses: actions/setup-node@v4.1.0
+        if: matrix.crate == 'http'
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - run: npm ci --no-audit --no-fund
+        if: matrix.crate == 'http'
+        working-directory: app
+      - uses: actions/cache@v4.2.0
+        with:
+          path: data/models
+          key: models-${{ hashFiles('deploy/get_model.py') }}
+      - run: python deploy/get_model.py
+      - run: docker compose -f deploy/docker-compose.yml up -d --wait test-store sample-erp
+      - run: sh samples/adventureworks/seed.sh
+        if: matrix.crate == 'worker'
+      - run: rustup toolchain install 1.98.1 --profile minimal && rustup default 1.98.1
+      - uses: actions/cache@v4.2.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: tests-${{ matrix.crate }}-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
+      # Search's own tests load the models too, so they go with the engine's.
+      - run: cargo test --locked -p sepia-${{ matrix.crate }} ${{ matrix.crate == 'engine' && '-p sepia-search' || '' }}
+
+  # The one Rust check GitHub asks for before a merge. A job skipped because another failed would count as passed, so
+  # it always runs, and looks at both.
+  rust:
+    needs: [language, tests]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - run: test "${{ needs.language.result }}" = success && test "${{ needs.tests.result }}" = success
