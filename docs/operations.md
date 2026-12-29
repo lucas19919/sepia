@@ -77,6 +77,13 @@ approved in the last 7 days when it first starts, unless it no longer applies, s
 since been paid. Anything approved before that isn't sent: its record says so, and you ask for it again if it's still
 needed.
 
+`scripts/update_test.py` does this to a whole install of the last release and checks that nothing in it is lost. GitHub
+runs it before a release is pushed, and when a change touches the setup or the store. To run it here on an image you built:
+
+```bash
+py -3 scripts/update_test.py --to sepia:local
+```
+
 ### Building the image
 
 `docker compose up --build` builds it from the checkout, after changing the code. On a machine with 16 cores and 16 GB for Docker, the first build took 37 minutes, most of it DuckDB's C++, and a later

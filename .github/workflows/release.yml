@@ -60,6 +60,9 @@ jobs:
     steps:
       - name: Check out
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          # The update test starts from the last release's tag.
+          fetch-depth: 0
 
       - name: Work out the version and the image's name
         id: version
@@ -104,6 +107,10 @@ jobs:
           tags: ${{ steps.version.outputs.local }}
           load: true
           push: false
+
+      - name: Update the last release to it, and check that nothing is lost
+        if: matrix.suffix == '-quickstart-amd64'
+        run: python3 scripts/update_test.py --to "${{ steps.version.outputs.local }}"
 
       - name: Write the SBOM (CycloneDX)
         uses: anchore/sbom-action@f325610c9f50a54015d37c8d16cb3b0e2c8f4de0 # v0.18.0
