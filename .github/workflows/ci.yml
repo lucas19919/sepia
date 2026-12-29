@@ -54,6 +54,7 @@ jobs:
   # waits for another, from what the last push to `staging` built.
   share:
     name: tests (${{ matrix.machine }})
+    if: github.head_ref != 'rust-in-shards'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     strategy:

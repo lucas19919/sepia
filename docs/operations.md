@@ -1014,7 +1014,7 @@ Rust tests its change can reach:
 
 | What changed | What runs |
 |---|---|
-| `app/`, `docs/` and the notes beside the README | None: no Rust test reads them, and they're deleted before the tests run, so one that did would fail |
+| `app/`, `docs/`, `.githooks/` and the notes beside the README | None: no Rust test reads them, and they're deleted before the tests run, so one that did would fail |
 | `app/src/logos` and `app/src/i18n/de` | The crates' unit tests, since the connectors' read them |
 | One suite in `crates/engine`, `http` or `worker` | That suite, and those that use its code |
 | Anything else in a crate | That crate's tests, and those of every crate built on it |
