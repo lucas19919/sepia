@@ -29,6 +29,11 @@ use std::time::{Duration, Instant};
 const MOST_ATTEMPTS: i32 = 5;
 const TICK: Duration = Duration::from_secs(2);
 const DAY: Duration = Duration::from_secs(24 * 60 * 60);
+
+/// How many days after it was approved something that was never tried is still sent. What it says may no longer be
+/// true, and nobody expects it any more, such as when an install that sent nothing is updated to one that does.
+const TOO_LONG_AGO: i32 = 7;
+
 /// How often each mail system's inbox is read for replies.
 const READ_INBOX_EVERY: Duration = Duration::from_secs(30);
 
@@ -296,13 +301,16 @@ fn send(client: &mut Client, acting: &Acting<'_>, connectors: &Connectors, id: i
         txn.commit()?;
         return Ok(state);
     }
-    let waiting = txn.query_one("SELECT system, operation, params, idempotency_key, attempts FROM sepia.outbox WHERE run_id = $1", &[&id])?;
+    // Until it's first tried, the next attempt is due from when it was approved.
+    let waiting = txn.query_one("SELECT system, operation, params, idempotency_key, attempts, attempts = 0 AND next_attempt < now() - make_interval(days => $2) FROM sepia.outbox WHERE run_id = $1", &[&id, &TOO_LONG_AGO])?;
     let (system, operation, params, key, attempts): (String, String, Value, String, i32) = (waiting.get(0), waiting.get(1), waiting.get(2), waiting.get(3), waiting.get(4));
+    let too_old: bool = waiting.get(5);
     let idempotent = compiled.profiles.get(&system).and_then(|p| p.operations.get(&operation)).is_some_and(|o| o.idempotent);
 
     // If this can't go ahead, it stops here, rather than holding the action up forever.
     txn.batch_execute("SAVEPOINT checking")?;
     let stop = match reason_to_stop(&mut txn, acting, &run) {
+        Ok(None) if too_old => Some(format!("It was approved more than {TOO_LONG_AGO} days ago and never sent, which is too long ago to send it now. Ask for it again if it's still needed.")),
         Ok(stop) => stop,
         Err(Problem::Refused { message, .. }) => {
             txn.batch_execute("ROLLBACK TO SAVEPOINT checking")?;

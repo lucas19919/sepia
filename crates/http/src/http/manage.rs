@@ -2,11 +2,21 @@
 
 use super::App;
 use super::request::*;
+use super::routes::signed_in_only;
 use sepia_engine::{Actor, Engine, manager};
 use serde_json::json;
 use tiny_http::{Method, Request};
 
+/// The changes that are a tool's call, which holds back what's a person's own itself, so a token may ask for them here.
+const BY_TOOL: [&str; 8] = ["sources/peer", "apps/save", "apps/review", "apps/edit-views", "mail/dns", "mail/test", "mail/turn-on", "mail/shared"];
+
 pub(super) fn route(engine: &mut Engine<'_>, app: &App, mut request: Request, method: &Method, rest: &str, actor: &Actor, through: Option<&str>) {
+    if through.is_some() && *method == Method::Post && !BY_TOOL.contains(&rest) {
+        engine.set_through(through);
+        let refused = signed_in_only(engine, actor, &format!("manager/{rest}"), "Build is changed in Sepia, signed in, or with its tools, never here with a token.", "Do it in Build, or use a tool: `/tools/NAME`.");
+        engine.set_through(None);
+        return reply(request, 403, &refused);
+    }
     let Some(worker) = &app.worker else {
         return reply(request, 404, &json!({ "error": "not_found", "message": "The manager isn't running here." }));
     };

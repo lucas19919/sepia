@@ -406,6 +406,31 @@ fn the_clients_own_sql_cant_reach_the_store_or_another_sandbox() {
 }
 
 #[test]
+fn connections_that_never_sign_in_dont_keep_one_that_does_out() {
+    use std::io::Read;
+    let f = Fixture::new();
+    let connect = || std::net::TcpStream::connect(("127.0.0.1", f.port)).unwrap();
+    // One address may have so many that haven't signed in, and is told so for one more.
+    let held: Vec<_> = (0..32).map(|_| connect()).collect();
+    let mut more = connect();
+    more.set_read_timeout(Some(std::time::Duration::from_secs(10))).unwrap();
+    let mut said = Vec::new();
+    let _ = more.read_to_end(&mut said);
+    assert!(String::from_utf8_lossy(&said).contains("Too many SQL connections are open."), "{}", String::from_utf8_lossy(&said));
+    // Once they're gone there's room, and those signed in don't count among them.
+    drop(held);
+    let started = std::time::Instant::now();
+    loop {
+        let mut one = connect();
+        one.set_read_timeout(Some(std::time::Duration::from_millis(300))).unwrap();
+        if matches!(one.read(&mut [0u8; 1]), Err(e) if matches!(e.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut)) {
+            break;
+        }
+        assert!(started.elapsed().as_secs() < 10, "there's still no room");
+    }
+}
+
+#[test]
 fn a_client_sets_only_harmless_start_up_parameters() {
     let f = Fixture::new();
     // `options` is the usual way to set anything at start-up, and statement_timeout and standard_conforming_strings
@@ -646,11 +671,21 @@ mod external_tools {
         (head[0], body)
     }
 
-    /// Signs in as `user` and runs `sql`, giving back the first column of each row, or the server's error.
-    fn sign_in_and_ask(stream: &mut (impl Read + Write), user: &str, password: &str, sql: &str) -> Result<Vec<String>, String> {
+    /// What a client says first, once any TLS is agreed.
+    fn startup(user: &str) -> Vec<u8> {
         let mut startup = 196608i32.to_be_bytes().to_vec();
         startup.extend_from_slice(format!("user\0{user}\0database\0sepia\0\0").as_bytes());
-        stream.write_all(&packet(None, &startup)).unwrap();
+        packet(None, &startup)
+    }
+
+    /// Signs in as `user` and runs `sql`, giving back the first column of each row, or the server's error.
+    fn sign_in_and_ask(stream: &mut (impl Read + Write), user: &str, password: &str, sql: &str) -> Result<Vec<String>, String> {
+        stream.write_all(&startup(user)).unwrap();
+        ask(stream, password, sql)
+    }
+
+    /// The same, once it has said who it is.
+    fn ask(stream: &mut (impl Read + Write), password: &str, sql: &str) -> Result<Vec<String>, String> {
         let mut asked_password = false;
         loop {
             match read_one(stream) {
@@ -723,11 +758,14 @@ mod external_tools {
         assert!(refused.contains("only over TLS"), "{refused}");
 
         // With it: asked for, agreed to, and then the same sign-in and the same guarded rows.
-        let mut tcp = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
-        tcp.write_all(&packet(None, &80877103i32.to_be_bytes())).unwrap();
-        let mut answer = [0u8; 1];
-        tcp.read_exact(&mut answer).unwrap();
-        assert_eq!(&answer, b"S", "the server agrees to TLS");
+        let agreed = || {
+            let mut tcp = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
+            tcp.write_all(&packet(None, &80877103i32.to_be_bytes())).unwrap();
+            let mut answer = [0u8; 1];
+            tcp.read_exact(&mut answer).unwrap();
+            assert_eq!(&answer, b"S", "the server agrees to TLS");
+            tcp
+        };
         let provider = Arc::new(rustls::crypto::ring::default_provider());
         let config = rustls::ClientConfig::builder_with_provider(provider.clone())
             .with_safe_default_protocol_versions()
@@ -735,10 +773,17 @@ mod external_tools {
             .dangerous()
             .with_custom_certificate_verifier(Arc::new(AnyCertificate(provider)))
             .with_no_client_auth();
-        let connection = rustls::ClientConnection::new(Arc::new(config), "localhost".try_into().unwrap()).unwrap();
-        let mut secure = rustls::StreamOwned::new(connection, tcp);
+        let config = Arc::new(config);
+        let connection = || rustls::ClientConnection::new(config.clone(), "localhost".try_into().unwrap()).unwrap();
+        let mut secure = rustls::StreamOwned::new(connection(), agreed());
         let rows = sign_in_and_ask(&mut secure, "bi", BI_SECRET, r#"SELECT id FROM "Supplier" ORDER BY id"#).unwrap();
         assert_eq!(rows, ["S1", "S3"], "over TLS it reads at its clearance, as without");
+
+        // A client that says who it is in the same breath as the end of the handshake is heard too.
+        let mut eager = connection();
+        eager.writer().write_all(&startup("bi")).unwrap();
+        let rows = ask(&mut rustls::StreamOwned::new(eager, agreed()), BI_SECRET, r#"SELECT id FROM "Supplier" ORDER BY id"#).unwrap();
+        assert_eq!(rows, ["S1", "S3"]);
     }
 
     #[test]

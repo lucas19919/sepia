@@ -479,6 +479,7 @@ pub fn batch(engine: &mut Engine<'_>, setup: &Setup<'_>, reader: &Actor, key: &s
         parts.push(Part::Small(vec![vec![text(small.join("  ·  "))]]));
     }
     parts.push(Part::Lines(vec![vec![strong("Check these first")]]));
+    let newest = batch["members"].as_array().into_iter().flatten().filter_map(|m| m["run"].as_i64()).max().unwrap_or(0);
     let samples: Vec<i64> = batch["samples"].as_array().into_iter().flatten().filter_map(Value::as_i64).collect();
     for member in batch["members"].as_array().into_iter().flatten() {
         let Some(run) = member["run"].as_i64() else { continue };
@@ -497,8 +498,8 @@ pub fn batch(engine: &mut Engine<'_>, setup: &Setup<'_>, reader: &Actor, key: &s
         parts.push(Part::Small(vec![vec![text("Each is decided on its own, as if you'd decided it alone. One that can't go ahead doesn't hold up the rest.")]]));
         parts.push(Part::Note("Note for all of them (optional)".to_string()));
         parts.push(Part::Buttons(vec![
-            button(&format!("Approve all {count}"), Press::ApproveBatch(key.to_string()), Style::Primary),
-            button("Decline all", Press::DeclineBatch(key.to_string()), Style::Danger),
+            button(&format!("Approve all {count}"), Press::ApproveBatch(key.to_string(), newest), Style::Primary),
+            button("Decline all", Press::DeclineBatch(key.to_string(), newest), Style::Danger),
             open_button("Open in Sepia", open),
         ]));
     } else {

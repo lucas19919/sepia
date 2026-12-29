@@ -33,6 +33,9 @@ MOST_PART = 50 * 1024 * 1024
 MOST_ALL = 150 * 1024 * 1024
 # The most characters read of one file. A spreadsheet can hold far more than anyone would search as text.
 MOST_CHARS = 4_000_000
+# The most cells held of one workbook, with the empty ones a value far from the others leaves between, which the file
+# itself doesn't hold and no cap on what it unpacks to limits.
+MOST_CELLS = 10_000_000
 # What a list or a section starts with, before its words.
 _LISTED = re.compile(r"\W+|(?:§+ ?|[^\W\d_]+\.? )?\d+(?:\.\d+)*[a-z]?[.:)]?|[a-zA-Z][.)]")
 # The most columns a sheet is read across, the most rows a merged cell is written on, and how far down a sheet its
@@ -67,6 +70,11 @@ class OfficeError(OwnError):
     """Why an Office file couldn't be read. Holds Sepia's own words, never the file's."""
 
 
+def _whole(text: str | None) -> bool:
+    """Whether `int` takes an attribute: `isdigit` alone also says yes to a `²`, and `int` refuses thousands of digits."""
+    return text is not None and text.isascii() and text.isdigit() and len(text) < 10
+
+
 class _Parts:
     """A file's parts, each parsed once it's asked for, within the caps."""
 
@@ -77,6 +85,16 @@ class _Parts:
             raise OfficeError("the Office file is damaged and can't be opened") from exc
         self.names = set(self.zip.namelist())
         self.left = MOST_ALL
+        self.cells = MOST_CELLS
+
+    def hold(self, cells: int) -> None:
+        """Counts cells about to be held, and stops at the most one workbook may have."""
+        self.cells -= cells
+        if self.cells < 0:
+            raise OfficeError(
+                f"the workbook's sheets reach over more than {MOST_CELLS:,} cells, counting the empty ones, which is more than Sepia reads. "
+                "Clear any cell far to the right of the table, or split the workbook"
+            )
 
     def xml(self, name: str):
         """A part's root element, or None if the file has no such part."""
@@ -165,7 +183,7 @@ def _headings(parts: _Parts) -> dict[str, int]:
     for style in root.iter(f"{_W}style"):
         name = style.get(f"{_W}styleId", "")
         outline = style.find(f"{_W}pPr/{_W}outlineLvl")
-        if outline is not None and (outline.get(f"{_W}val") or "").isdigit():
+        if outline is not None and _whole(outline.get(f"{_W}val")):
             level[name] = int(outline.get(f"{_W}val"))
         parent = style.find(f"{_W}basedOn")
         if parent is not None:
@@ -237,7 +255,7 @@ class _Word:
             style = p.find(f"{_W}pPr/{_W}pStyle")
             own = p.find(f"{_W}pPr/{_W}outlineLvl")
             level = self.headings.get(style.get(f"{_W}val", "")) if style is not None else None
-            if own is not None and (own.get(f"{_W}val") or "").isdigit():
+            if own is not None and _whole(own.get(f"{_W}val")):
                 level = int(own.get(f"{_W}val")) if int(own.get(f"{_W}val")) < 6 else None
             heading = level is not None and "\n" not in text and len(text) <= 90
             self.pages[-1].append(f"{'#' * (level + 1)} {' '.join(text.split())}" if heading else "\n".join(map(_tabbed, text.split("\n"))))
@@ -346,10 +364,10 @@ def _date_styles(parts: _Parts) -> set[int]:
     root = parts.xml("xl/styles.xml")
     if root is None:
         return set()
-    own = {int(f.get("numFmtId", "0")): f.get("formatCode", "") for f in root.iter(f"{_S}numFmt") if f.get("numFmtId", "").isdigit()}
+    own = {int(f.get("numFmtId", "0")): f.get("formatCode", "") for f in root.iter(f"{_S}numFmt") if _whole(f.get("numFmtId"))}
     dated = _DATES | {i for i, code in own.items() if _shows_a_date(code)}
     cells = root.find(f"{_S}cellXfs")
-    return {n for n, xf in enumerate(cells if cells is not None else ()) if xf.get("numFmtId", "0").isdigit() and int(xf.get("numFmtId", "0")) in dated}
+    return {n for n, xf in enumerate(cells if cells is not None else ()) if _whole(xf.get("numFmtId", "0")) and int(xf.get("numFmtId", "0")) in dated}
 
 
 def _number(raw: str, dated: bool, since: datetime) -> str:
@@ -393,7 +411,7 @@ def _workbook(parts: _Parts):
     def rows_of(found):
         number = 0
         for row in found.iter(f"{_S}row"):
-            number = int(row.get("r")) if row.get("r", "").isdigit() else number + 1
+            number = int(row.get("r")) if _whole(row.get("r")) else number + 1
             cells: list[str] = []
             for cell in row.iter(f"{_S}c"):
                 kind, value = cell.get("t", "n"), cell.find(f"{_S}v")
@@ -401,20 +419,21 @@ def _workbook(parts: _Parts):
                 if kind == "inlineStr":
                     text = words(cell)
                 elif kind == "s":
-                    text = shared[int(raw)] if raw.isdigit() and int(raw) < len(shared) else ""
+                    text = shared[int(raw)] if _whole(raw) and int(raw) < len(shared) else ""
                 elif kind == "b":
                     text = {"1": "true", "0": "false"}.get(raw, "")
                 elif kind == "e" or not raw:
                     text = ""
                 elif kind == "n":
                     style = cell.get("s", "0")
-                    text = _number(raw, style.isdigit() and int(style) in dated, since)
+                    text = _number(raw, _whole(style) and int(style) in dated, since)
                 else:
                     text = raw
                 at = _column(cell.get("r", ""))
                 # Cells with nothing in them aren't in the file. A gap is kept, so a value stays under its heading.
-                if len(cells) < at < MOST_COLUMNS:
-                    cells += [""] * (at - len(cells))
+                gap = at - len(cells) if len(cells) < at < MOST_COLUMNS else 0
+                parts.hold(gap + 1)
+                cells += [""] * gap
                 cells.append(text)
             yield number, cells
 
@@ -473,7 +492,7 @@ def _table_on(parts: _Parts, path: str) -> tuple[int, int, int, int] | None:
         if span:
             totals = root.get("totalsRowCount", "0")
             left, top, right, bottom = span
-            spans.append((left, top, right, bottom - (int(totals) if totals.isdigit() else 0)))
+            spans.append((left, top, right, bottom - (int(totals) if _whole(totals) else 0)))
     return min(spans, key=lambda s: (s[1], s[0])) if spans else None
 
 
@@ -508,10 +527,16 @@ def sheets_of(data: bytes, only: str | None = None, heading: int | None = None) 
                 continue
             left, top, _, bottom = span
             value = by_number.get(top, [])[left:left + 1]
-            for n in range(top + 1, min(bottom, top + MOST_MERGED) + 1) if value and value[0] else ():
+            if not value or not value[0]:
+                continue
+            last = min(bottom, top + MOST_MERGED)
+            parts.hold(max(0, last - top))
+            for n in range(top + 1, last + 1):
                 if n in by_number:
                     cells = by_number[n]
-                    cells += [""] * (left + 1 - len(cells))
+                    gap = max(0, left + 1 - len(cells))
+                    parts.hold(gap)
+                    cells += [""] * gap
                     cells[left] = cells[left] or value[0]
         table = _table_on(parts, path) if heading is None else None
         if table:
@@ -525,9 +550,9 @@ def sheets_of(data: bytes, only: str | None = None, heading: int | None = None) 
         if at >= len(rows):
             continue
         headings, body = rows[at][1], [r for r in rows[at + 1:] if any(c.strip() for c in r[1])]
-        width = max(len(headings), max((len(cells) for _, cells in body), default=0))
         # A column nobody named and nobody filled isn't one.
-        used = [i for i in range(width) if (i < len(headings) and headings[i].strip()) or any(i < len(cells) and cells[i].strip() for _, cells in body)]
+        used = sorted({i for cells in (headings, *(cells for _, cells in body)) for i, cell in enumerate(cells) if cell.strip()})
+        parts.hold(len(used) * len(body))
         columns = unique_names([headings[i] if i < len(headings) else "" for i in used], used)
         filled = [[cells[i] if i < len(cells) else "" for i in used] for _, cells in body]
         if columns:

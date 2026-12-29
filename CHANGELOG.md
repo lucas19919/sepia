@@ -1,0 +1,41 @@
+# What's new
+
+## 0.2.0
+
+**Update if you run 0.1.0.** This version fixes security problems in it, listed below. Your data stays as it is: see
+[Upgrading it](docs/operations.md#upgrading-it).
+
+### New
+
+- **Documents you can ask about.** Contracts, email and files are searched passage by passage, by words and by meaning,
+  and a second model puts the best passages first.
+- **Scans are read,** on your own server.
+- **When a document disagrees with a record,** Sepia asks you which is right, with the page beside it.
+- **Decisions are things to do.** "Ask supplier for date, 247 order lines" is one line. Open it, tick the ones you mean
+  and act on them together.
+- **All your AI models in one place,** with a model for each job. Fireworks, Together, Groq, Cerebras, OpenRouter,
+  Hugging Face, Nebius and DeepInfra are new.
+- **Spreadsheets in Google Drive and OneDrive** as sources.
+- **Apps can be updated,** and what you changed in them stays.
+- **Erasing a person** also covers email, conversations and what others wrote about them.
+- **A new look,** light and dark, with a layout for phones.
+- **Pages open faster,** and every time shows in your own time zone.
+
+### Changed
+
+- The trial setup now sends what you approve and runs agents. What was approved in 0.1.0 more than 7 days before the
+  update isn't sent.
+- AI models moved from Settings to Build, Agents, Models.
+- A token for your AI reads and uses Sepia's tools, and nothing else. Whatever changes Sepia itself needs you signed in.
+- A mailbox on a private network needs its server pinned in production, as databases there do:
+  [how](docs/operations.md#which-addresses-sepia-may-reach).
+- Publishing a change no longer hides types it didn't touch from the people who read them.
+- Google Drive reads My Drive, or the folder you give it. What others only shared with the account isn't read any more.
+
+### Security
+
+- A token could change settings outside the tools it was made for, and outlived a new password.
+- Requests that say two things about where they end are refused, and slow or very large ones can't keep others waiting.
+- A record's words could reach a model or a reader not cleared for them, in reading documents and in drafting a change.
+- An approval counts only for what the approver was shown.
+- Connections to file stores and backup servers are checked more strictly.

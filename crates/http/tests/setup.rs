@@ -155,6 +155,70 @@ fn guard_setup_never_shows_on_an_install_that_already_has_types() {
 }
 
 #[test]
+fn guard_a_token_changes_nothing_but_through_the_tools_and_ends_with_the_password() {
+    let w = Served::start(Some(WITH_TYPES));
+    let admin = w.first_admin("rosa");
+    // Another admin, with a token for their AI, and an account's own.
+    let top = w.compiled.ontology.levels.last().unwrap().clone();
+    let ivo = w.person("ivo", &top, &[]);
+    let (status, made) = w.post("/api/me/ai-tokens", &ivo, json!({ "name": "Claude Code" }));
+    assert_eq!(status, 200, "{made}");
+    let ai = format!("Authorization: Bearer {}\r\n", made["token"].as_str().unwrap());
+    let service = actors::add(&mut w.client(), &w.compiled.ontology, "bot", "service", &top, &[], None).unwrap();
+    let service = format!("Authorization: Bearer {service}\r\n");
+
+    // It reads as them, but can't become them: not with a password, for them or anyone, nor by any other change.
+    assert_eq!(w.get("/api/settings", &ai).0, 200);
+    let new = "a-password-an-ai-made-up";
+    for (path, body) in [
+        ("settings", json!({ "do": "change_account", "id": "ivo", "password": new })),
+        ("settings", json!({ "do": "change_account", "id": "rosa", "password": new })),
+        ("settings", json!({ "do": "add_person", "id": "mallory", "level": top, "password": new })),
+        ("access", json!({ "do": "rotate_scim_token" })),
+        ("setups", json!({ "setup": "ai", "do": "turn_on" })),
+        ("mail", json!({ "do": "save" })),
+        ("slack", json!({ "do": "save" })),
+        ("discord", json!({ "do": "save" })),
+        ("teams", json!({ "do": "save" })),
+        ("agents", json!({ "id": "helper" })),
+        ("studio/runners", json!({ "do": "add" })),
+        ("me/ai-tokens", json!({ "name": "Another" })),
+        ("manager/onboardings", json!({ "roll_back": "x" })),
+        ("manager/onboardings/change", json!({ "do": "approve" })),
+        ("manager/sources/login", json!({ "name": "erp" })),
+        ("manager/managed/mail", json!({})),
+        ("manager/mail/sending", json!({})),
+    ] {
+        for who in [&ai, &service] {
+            let (status, refused) = w.post(&format!("/api/{path}"), who, body.clone());
+            assert_eq!((status, refused["error"].as_str()), (403, Some("signed_in_person_only")), "{path}: {refused}");
+        }
+    }
+    for name in ["ivo", "rosa"] {
+        assert_eq!(w.post("/api/sign-in", "", json!({ "name": name, "password": new })).0, 401, "{name}'s password was changed");
+    }
+    assert_eq!(w.client().query_one("SELECT count(*) FROM sepia.actors", &[]).unwrap().get::<_, i64>(0), 3);
+    // Each try is on the record as theirs, through the API.
+    let refused = "SELECT count(*) FROM sepia.audit WHERE actor_id = 'ivo' AND through = 'api' AND outcome = 'signed_in_person_only'";
+    assert_eq!(w.client().query_one(refused, &[]).unwrap().get::<_, i64>(0), 17);
+
+    // A new password ends the tokens made with the old one, and so does disabling the account, for good.
+    assert_eq!(w.post("/api/settings", &admin, json!({ "do": "change_account", "id": "ivo", "password": PASSWORD })).0, 200);
+    assert_eq!((w.get("/api/me", &ai).0, w.get("/api/me", &ivo).0), (401, 401));
+    let ai = format!("Authorization: Bearer {}\r\n", actors::make_ai_token(&mut w.client(), "ivo", "Claude Code").unwrap().1);
+    assert_eq!(w.get("/api/me", &ai).0, 200);
+    for disabled in [true, false] {
+        assert_eq!(w.post("/api/settings", &admin, json!({ "do": "change_account", "id": "ivo", "disabled": disabled })).0, 200);
+        assert_eq!(w.get("/api/me", &ai).0, 401, "disabled: {disabled}");
+    }
+    // A service that's switched off and on again keeps its own.
+    for (disabled, status) in [(true, 401), (false, 200)] {
+        assert_eq!(w.post("/api/settings", &admin, json!({ "do": "change_account", "id": "bot", "disabled": disabled })).0, 200);
+        assert_eq!(w.get("/api/me", &service).0, status);
+    }
+}
+
+#[test]
 fn guard_setup_refuses_anyone_but_the_first_admin() {
     let w = Served::start(None);
     assert_eq!(w.get("/api/first-run", ""), (200, json!({ "first_admin": true, "setup": true })));
@@ -177,7 +241,11 @@ fn guard_setup_refuses_anyone_but_the_first_admin() {
     // Nor a service with a token, cleared for everything.
     let token = actors::add(&mut w.client(), &w.compiled.ontology, "bot", "service", &top, &[], None).unwrap();
     let bearer = format!("Authorization: Bearer {token}\r\n");
-    for who in [&ivo, &ida, &bearer] {
+    // A token changes nothing here, whoever's it is.
+    let (status, refused) = w.post("/api/setup", &bearer, json!({ "do": "skip" }));
+    assert_eq!((status, refused["error"].as_str()), (403, Some("signed_in_person_only")), "{refused}");
+    assert_eq!(w.get("/api/setup", &bearer).0, 404);
+    for who in [&ivo, &ida] {
         assert_eq!(w.get("/api/setup", who).0, 404, "{who}");
         for what in ["workspace", "model", "data", "apps", "skip", "dismiss", "invite"] {
             let (status, refused) = w.post("/api/setup", who, json!({ "do": what, "language": "de", "firm": "Someone else's", "people": [{ "email": "x@firm.example", "level": "admin" }] }));
@@ -190,7 +258,7 @@ fn guard_setup_refuses_anyone_but_the_first_admin() {
     assert_eq!(w.client().query_one("SELECT count(*) FROM sepia.settings WHERE key IN ('language', 'firm')", &[]).unwrap().get::<_, i64>(0), 0);
     assert_eq!(w.client().query_one("SELECT count(*) FROM sepia.invites", &[]).unwrap().get::<_, i64>(0), 0);
     // And each try is on the record as refused.
-    assert!(w.audit().lines().filter(|l| l.starts_with("setup.") && l.ends_with("refused")).count() >= 3 * 8);
+    assert!(w.audit().lines().filter(|l| l.starts_with("setup.") && l.ends_with("refused")).count() >= 2 * 8);
 
     // Once the first admin may no longer manage, as when they're lowered, setup is gone for them too.
     w.client().execute("UPDATE sepia.actors SET level = 'internal' WHERE id = 'rosa'", &[]).unwrap();

@@ -61,9 +61,9 @@ Sepia's own agents, the copilot and an outside MCP client meet the model the sam
 with seven tools, the core: `orient`, `search_model`, `search`, `read`, `work`, `open_work`, which is how it asks a
 person for something, and `report_gap`, which says what it needed and the model doesn't have (see [Gaps](#gaps)). The
 copilot can't ask anyone, so it has the other six. A person over MCP also has their own
-tools, such as `decisions`, from the start, apart from `decide`, `decide_batch`, `settle` and `close_flag`: a client
-over MCP works for them, often a model, and that isn't their eyes. Called anyway, through MCP, they're refused as
-`not_over_mcp`, and the audit log says `through: mcp`.
+tools, such as `decisions`, from the start, apart from those in `EYES_ONLY`, such as `decide`, `settle`, `undo_merge` and
+`send_for_signing`: a client over MCP works for them, often a model, and that isn't their eyes. Called anyway, they're
+refused as `not_over_mcp`, or `not_over_api` with a token, and the audit log says `through: mcp`.
 
 `orient` is the first read. It says what the actor is for (an agent's task, or the copilot's job), its limits (each
 action it may run, in words: alone, or when a person approves, with the condition when its eyes depend on the values;
@@ -691,7 +691,8 @@ says.
 `manager.source.unpin`, into `sepia.private_peers`. A pin is refused unless it's a private address, or a name that
 resolves only to private ones (`sepia_gateway::hosts::pin_refused`). With `SEPIA_PROD=1`, `hosts::source_refused` lets a
 source reach a private address only at exactly its own pin, and never a metadata service; a login typed in Connect is
-checked against it before anything is sealed (`private_not_pinned`), and each source's line shows its `peer`.
+checked against it before anything is sealed (`private_not_pinned`), and each source's line shows its `peer`. A mail
+server pinned at the port mail is sent to is read over IMAP on 993 or 143 too.
 
 `src/logins.rs` is a login given in Build's Connect. `POST /api/manager/sources/login` takes a login
 typed for a source, writes it as its connector reads it, checks it with the worker, and only if the source answers seals
@@ -1184,7 +1185,8 @@ a hash of what was sent. `sepia.session_steps` holds what was said. An audit lin
 
 **The API.** `sepia-engine http` serves `POST /api/copilot`, `GET /api/copilot/ID` and `POST /tools/NAME` on this machine,
 and `GET /api/copilot` lists a person's conversations, each question with its own answer. A
-program gives a token as a bearer token. A person signs in from a browser with `POST /api/sign-in`, gets a cookie that
+program gives a token as a bearer token, which reads and calls tools: any other `POST` with one is refused as
+`signed_in_person_only` and logged. A person signs in from a browser with `POST /api/sign-in`, gets a cookie that
 scripts can't read and other sites can't send, and `GET /api/me` says who they are and what they can read, through a
 `catalog` tool that agents aren't offered, which also lists the actions they may run on each type, and what each type's dossier shows first (`shows_first`, naming
 only measures they may read). That's for screens: `read` gives an agent the parts it asks for, whatever a type says. It also gives their
@@ -1424,7 +1426,7 @@ includes what it replaced. A hidden record's old ID looks like nothing, the same
   when a signal opened isn't kept. A held-out item's work goes to nobody, even where a second agent handles its rule.
   Still to come are maritime's screening coverage and time from a list change to
   a flag.
-- **More of channels:** Discord. Teams is tested only against a fake of the Bot Framework, not the real
+- **More of channels:** Teams is tested only against a fake of the Bot Framework, not the real
   service. A post that may have gone out isn't checked against Slack's or Teams' history yet. An agent asks one person at a time about a piece of work, and can't withdraw a question.
 - **Fast lists of values that look through many records:** a `one` link is a join wherever a whole set is read, but a
   list's fields are worked out record by record. On AdventureWorks, the shortage before each of 50 order lines arrives
@@ -1435,7 +1437,7 @@ includes what it replaced. A hidden record's old ID looks like nothing, the same
   follows at once. A record an action made isn't found by `search` until then, though `query` and `open` find it.
 - **Documents:** the old `.doc`, `.xls` and `.ppt` files are kept but not read, so nothing in them is found, and nor is
   handwriting on a scan. A record is looked for by its number, or by a name of two words or more, and `Müller` isn't found as `Mueller`.
-  A path between two records doesn't go through a document. What a document says of a record isn't compared with it yet.
+  A path between two records doesn't go through a document.
 - **Roles in Postgres:** the engine connects as a role that can write. Each read runs in a read-only
   transaction, but a separate read-only role isn't built.
 - **Check order:** the guard is the first and cheapest condition in each query, and Postgres runs conditions

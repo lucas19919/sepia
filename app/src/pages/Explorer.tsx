@@ -14,7 +14,7 @@ import { RecordTitle, SheetLink, Withheld } from "../components/Value";
 import { fromWords, setWords } from "../components/SetPath";
 import { useCounts } from "../components/ExploreFrame";
 import { TypeIcon, useTypeGlyphs } from "../components/TypeIcon";
-import { DocumentReader, type DocToRead } from "../components/Documents";
+import { DocumentReader, docName, type DocToRead } from "../components/Documents";
 import { RETIRED_TYPES } from "../spaces";
 import { Badge, PageHead, Problem, SearchField } from "../ui";
 import { plainText } from "../values";
@@ -24,7 +24,7 @@ import { type Lately, exploreLately, exploreLists } from "../reads";
 type Found = { object: string; title: unknown };
 
 /** What a document or an email says that a search found: a document's has its citation, and an email's its thread. */
-type Said = { title: unknown; text: { untrusted_text: string }; citation?: string; document_id?: string; filename?: string; source?: string; page?: number; page_count?: number; object?: string; at?: string };
+type Said = { title: unknown; text: { untrusted_text: string }; citation?: string; document_id?: string; filename?: unknown; source?: string; page?: number; page_count?: number; object?: string; at?: string };
 
 /** What a search found, by type, in the order each type first came up. */
 function groups(results: Found[]): [string, Found[]][] {
@@ -199,7 +199,7 @@ export function Explorer({ me, onSignedOut }: { me: Me; onSignedOut: () => void 
                     {found.data.passages.map((p, i) => {
                       const said = (
                         <span className="grow min-w-0">
-                          <span className="row-title">{plainText(p.title) || p.filename || t("Email")}</span>
+                          <span className="row-title">{docName(p) || t("Email")}</span>
                           <span className="row-sub found-said" data-said>{p.text.untrusted_text}</span>
                         </span>
                       );
@@ -208,7 +208,7 @@ export function Explorer({ me, onSignedOut }: { me: Me; onSignedOut: () => void 
                           key={p.citation}
                           type="button"
                           className="row"
-                          onClick={() => setReading({ id: p.document_id!, filename: p.filename ?? "", title: plainText(p.title), source: p.source ?? "", page_count: p.page_count ?? 1 })}
+                          onClick={() => setReading({ id: p.document_id!, filename: p.filename, title: p.title, source: p.source ?? "", page_count: p.page_count ?? 1 })}
                         >
                           {said}
                           <span className="soft nowrap">{t("Page {n}", { n: p.page ?? 1 })}</span>

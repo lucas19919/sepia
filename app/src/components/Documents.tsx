@@ -11,12 +11,14 @@ import { t } from "../i18n";
 import { Button, Dialog, None, Problem, TextInput } from "../ui";
 import { Block } from "./RecordParts";
 import { asBase64 } from "../files";
+import { plainText } from "../values";
 import { Loading } from "./Loading";
 
 export type DocSummary = {
   id: string;
-  filename: string;
-  title: string;
+  /** Its name and title are whoever's wrote them, so they come marked as an outsider's words (`docName`). */
+  filename: unknown;
+  title: unknown;
   source: string;
   mime_type: string;
   page_count: number;
@@ -34,18 +36,12 @@ type DocChunk = {
 };
 
 type DocDetail = {
-  id: string;
-  filename: string;
-  title: string;
-  source: string;
-  page_count: number;
   chunks: DocChunk[];
 };
 
 type SearchHit = {
   part: string;
   document_id: string;
-  filename: string;
   page: number;
   text: { untrusted_text?: string } | string;
 };
@@ -54,6 +50,9 @@ function chunkText(raw: DocChunk["text"]): string {
   if (typeof raw === "string") return raw;
   return raw?.untrusted_text ?? "";
 }
+
+/** What a document is called: its title, or its file's name. */
+export const docName = (doc: { title?: unknown; filename?: unknown }): string => plainText(doc.title) || plainText(doc.filename);
 
 /** What the reader opens a document from. */
 export type DocToRead = Pick<DocSummary, "id" | "filename" | "title" | "source" | "page_count">;
@@ -90,9 +89,9 @@ export function DocumentReader({ doc, asked = "", onClose }: { doc: DocToRead; a
   }, [doc.id]);
 
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()} title={doc.title || doc.filename} wide footer={<Button onClick={onClose}>{t("Close")}</Button>}>
+    <Dialog open onOpenChange={(open) => !open && onClose()} title={docName(doc)} wide footer={<Button onClick={onClose}>{t("Close")}</Button>}>
       <p className="meta mb-3">
-        {doc.filename} · {doc.source} · {plural(doc.page_count, t("page"), t("pages"))}
+        {plainText(doc.filename)} · {doc.source} · {plural(doc.page_count, t("page"), t("pages"))}
       </p>
       <form
         className="btn-row mb-3"

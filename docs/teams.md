@@ -13,7 +13,7 @@ Bot Framework). Sepia in Teams does five things:
 - **The queue.** Sending `queue` to Sepia shows what waits on the person's choice, the most pressing first, with alike
   decisions as one batch. Each has an Open button that brings it up in Teams.
 - **Approve and act.** The cards have buttons: Take it, Mark waiting, Approve or Decline with an optional note, and for
-  a batch, Approve all or Decline all, each decided on its own.
+  a batch, Approve all or Decline all, each decided on its own. What came in after the message isn't decided with it.
 - **Ask.** A message to Sepia in its chat, or a mention of it in a channel, asks the copilot.
 - **Answer an agent.** An agent that needs to know something asks the person in their chat with Sepia, about one piece
   of its work. They answer in the card's box and press Send answer, or reply to the card. The answer goes on that work

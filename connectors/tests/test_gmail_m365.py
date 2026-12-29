@@ -12,7 +12,7 @@ from http.server import ThreadingHTTPServer
 from pathlib import Path
 from unittest import mock
 
-from sepia_connectors import base
+from sepia_connectors import base, gmail, m365
 from sepia_connectors.gmail import Gmail
 from sepia_connectors.m365 import M365
 from sepia_connectors.mail import MailError
@@ -119,6 +119,20 @@ class GmailAndM365Test(unittest.TestCase):
         with self.assertRaises(MailError) as ctx:
             bad.check()
         self.assertNotIn("wrong-ms-99", str(ctx.exception))
+
+    def test_a_message_too_big_to_read_is_left_for_a_person_and_the_rest_are_read(self):
+        for name, connector, extra in (("gmail", gmail, {"thread_id": "th"}), ("m365", m365, {"conv_id": "th"})):
+            mod = self.mods[name]
+            mod.reset()
+            for subject, text in (("Photos", "x" * 20000), ("Hours", "When?")):
+                mod.add_message("client@acme.example", mod.ADDRESS, subject, text, **extra)
+            mail = {"gmail": Gmail, "m365": M365}[name](f"{name}://127.0.0.1:{self.ports[name]}?access_token={mod.TOKEN}&from={mod.ADDRESS}", PROFILE)
+            with mock.patch.object(connector, "LONGEST_MESSAGE", 5000):
+                read = mail.inbox(after="2026-06-01")
+            self.assertEqual(sorted(m["subject"] for m in read["messages"]), ["", "Hours"], name)
+            left = next(m for m in read["messages"] if not m["subject"])
+            self.assertEqual((left["unreadable"], left["own"]), ("Unreadable", False))
+            self.assertTrue(left["key"].startswith(f"{name}-"))
 
     def test_gmail_and_m365_send_cc_and_bcc_by_their_own_fields(self):
         params = {"to": "lead@beta.example", "subject": "Proposal", "text": "Attached.", "cc": "cto@beta.example", "bcc": "boss@agency.example"}

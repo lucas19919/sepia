@@ -614,6 +614,21 @@ pub fn onboarding(engine: &mut Engine<'_>, actor: &Actor, worker: &Worker, name:
     shown
 }
 
+/// Why a change can't be published by this person yet, if something above them that it would break holds it: it waits
+/// for someone cleared for that, who sees what breaks. The person is told only that there is something, never what or
+/// how much.
+fn held_for_whats_above(engine: &mut Engine<'_>, actor: &Actor, name: &str) -> Option<Value> {
+    match engine.change_breaks_above(actor, name) {
+        Ok(false) => None,
+        Ok(true) => Some(refused_with_fix(
+            "breaks_above_you",
+            "Something you aren't cleared for would break if this change were published, so it waits for someone cleared for it to review and publish it.",
+            "Ask someone cleared for more of the model to review and publish it.",
+        )),
+        Err(_) => Some(refused("failed", "What the change would break couldn't be read.")),
+    }
+}
+
 /// A step of an onboarding: profile, draft, approve, request changes, publish or abandon. The person signed in is the
 /// one it's on the record as, so `--by` is no longer only someone's word.
 pub fn onboarding_step(engine: &mut Engine<'_>, actor: &Actor, worker: &Worker, name: &str, body: &Value) -> Value {
@@ -680,6 +695,12 @@ pub fn onboarding_step(engine: &mut Engine<'_>, actor: &Actor, worker: &Worker, 
             let wanted: Vec<String> = body["parts"].as_array().into_iter().flatten().filter_map(Value::as_str).map(str::to_string).collect();
             // A part the change takes out isn't in the draft, so there's nothing of it to approve.
             let mine: Vec<String> = parts.iter().filter(|p| !p.is_removed() && actor.clearance.covers(&p.need)).map(|p| p.part.clone()).collect();
+            // The app gives the hash of each part as it showed it, so nobody approves what they haven't seen. The
+            // command line and a change Sepia worked out whole show nothing first, so they give none.
+            let as_shown = |part: &String| body["hashes"].is_null() || parts.iter().any(|p| p.part == *part && body["hashes"][part.as_str()] == p.short_hash());
+            if !wanted.iter().chain(mine.iter().filter(|_| wanted.is_empty())).all(as_shown) {
+                return refused("changed_since_opened", "This changed since you opened it. Look at it again.");
+            }
             if wanted.iter().any(|w| !mine.contains(w)) {
                 return refused_with_fix("not_a_part_you_may_review", "That isn't a part of this change you may review.", "Approve the parts the change shows you. Someone cleared for the others reviews them.");
             }
@@ -689,8 +710,9 @@ pub fn onboarding_step(engine: &mut Engine<'_>, actor: &Actor, worker: &Worker, 
             }
             let mut args = onboard("approve", name);
             args.extend(by());
-            for part in approving {
-                args.extend(["--part".to_string(), part]);
+            // Each is given with its hash as it was checked here, in case it's drafted again meanwhile.
+            for p in parts.iter().filter(|p| approving.contains(&p.part)) {
+                args.extend(["--part".to_string(), p.part.clone(), "--saw".to_string(), format!("{}={}", p.part, p.short_hash())]);
             }
             answer(worker.run(&args), "onboard")
         }
@@ -705,22 +727,22 @@ pub fn onboarding_step(engine: &mut Engine<'_>, actor: &Actor, worker: &Worker, 
             answer(worker.run(&args), "onboard")
         }
         "publish" => {
-            // Something above the person that this change would break waits for someone cleared for it, who sees what
-            // breaks. The person is told only that there is something, never what or how much.
-            match engine.change_breaks_above(actor, name) {
-                Ok(false) => {}
-                Ok(true) => {
-                    return refused_with_fix(
-                        "breaks_above_you",
-                        "Something you aren't cleared for would break if this change were published, so it waits for someone cleared for it to review and publish it.",
-                        "Ask someone cleared for more of the model to review and publish it.",
-                    );
-                }
-                Err(_) => return refused("failed", "What the change would break couldn't be read."),
+            if let Some(held) = held_for_whats_above(engine, actor, name) {
+                return held;
+            }
+            // What it would break is read again once it's on top of what's live now, as it will be published.
+            let out = ["--out".to_string(), worker.model_dir.display().to_string()];
+            let mut ready = onboard("up-to-date", name);
+            ready.extend(out.clone());
+            let ready = answer(worker.run(&ready), "onboard");
+            let Some(over) = ready["over"].as_str() else { return ready };
+            if let Some(held) = held_for_whats_above(engine, actor, name) {
+                return held;
             }
             let mut args = onboard("publish", name);
             args.extend(by());
-            args.extend(["--out".to_string(), worker.model_dir.display().to_string()]);
+            args.extend(out);
+            args.extend(["--over".to_string(), over.to_string()]);
             let reads: bool = engine
                 .client
                 .query_opt("SELECT COALESCE(seed->>'kind', 'new') IN ('new', 'grow', 'fix') OR COALESCE(jsonb_array_length(seed->'added_sources'), 0) > 0 FROM sepia.onboardings WHERE name = $1", &[&name])

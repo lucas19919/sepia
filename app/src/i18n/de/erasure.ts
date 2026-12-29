@@ -46,6 +46,9 @@ const erasure: Record<string, string> = {
   Conversations: "Unterhaltungen",
   "conversation": "Unterhaltung",
   "conversations": "Unterhaltungen",
+  "Training data": "Trainingsdaten",
+  "dataset": "Dataset",
+  "datasets": "Datasets",
   // The decision.
   Erasure: "Löschung",
   "Erase what was kept by law": "Gesetzlich Aufbewahrtes löschen",

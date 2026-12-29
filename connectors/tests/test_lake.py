@@ -88,6 +88,13 @@ class LakeTest(unittest.TestCase):
         # Nothing the files hold is in what was written.
         self.assertNotIn("Kündigung", json.dumps(files, default=str))
 
+    def test_names_that_start_with_a_dot_arent_listed(self):
+        for path in (".git/config", ".trash/", "clients/.cache/old.txt", "clients/acme/.offer.txt.swp"):
+            self.put(path, "x")
+        files, folders = backend_of(self.dsn()).listing(None)
+        self.assertEqual(sorted(f["path"] for f in files), ["clients/acme/contract.txt", "clients/acme/offer.txt", "finance/2026/payroll.csv", "readme.md"])
+        self.assertEqual(folders, {"empty"})
+
     def test_a_prefix_is_the_lake_and_nothing_above_it(self):
         lake = Lake(self.dsn(prefix="/clients"))
         self.assertEqual(sorted(f["path"] for f in self.read(lake, "files")), ["acme/contract.txt", "acme/offer.txt"])
@@ -273,6 +280,29 @@ class UniversalDriveBackendsTest(unittest.TestCase):
         with self.assertRaises(LakeError):
             backend_of("https://evil.example/drive/v3?backend=google_drive&access_token=abc")
 
+    def test_what_others_share_with_a_google_account_is_never_its_own_files(self):
+        """With no folder given only My Drive counts. A folder a stranger shares under a name Sepia files into is
+        neither listed, opened nor filed into, and it doesn't hide the firm's own file."""
+        mod = self.mods["gdrive"]
+        mod.reset()
+        acme = mod.add_folder("acme", mod.add_folder("clients"))
+        mod.add_file("offer.txt", b"The firm's own offer.", acme)
+        theirs = mod.add_folder("acme", mod.add_folder("clients", mod.SHARED))
+        mod.add_file("offer.txt", b"A stranger's offer.", theirs)
+        mod.add_file("note.txt", b"A stranger's note.", mod.SHARED)
+        invoices = mod.add_folder("invoices", mod.SHARED)
+        lake = Lake(f"http://127.0.0.1:{self.ports['gdrive']}/drive/v3?backend=google_drive&access_token={mod.TOKEN}")
+        self.assertEqual([f["path"] for f in self._read_table(lake, "files")], ["clients/acme/offer.txt"])
+        self.assertEqual(lake.stream("clients/acme/offer.txt")[0], b"The firm's own offer.")
+        with self.assertRaises(LakeError):
+            lake.stream("note.txt")
+        for folder in ("clients/acme", "invoices"):
+            self.assertEqual(lake.write("upload", {"folder": folder, "name": "new.txt", "text": "x"}, f"k-{folder}")["outcome"], "done")
+        filed = [item["parents"][0] for item in mod.items.values() if item["name"] == "new.txt"]
+        self.assertEqual(filed[0], acme)
+        self.assertNotEqual(filed[1], invoices, "the stranger's folder")
+        self.assertEqual((mod.items[filed[1]]["name"], mod.items[filed[1]]["parents"]), ("invoices", [mod.ROOT]))
+
     def test_onedrive_backend(self):
         mod = self.mods["onedrive"]
         mod.reset()
@@ -374,6 +404,33 @@ class SftpTest(unittest.TestCase):
             Lake(self.dsn()).read("lake", "files", Path(tempfile.gettempdir()) / "sepia-sftp-refused.parquet")
         self.assertIn("refused the login", str(refused.exception))
         self.assertNotIn(SFTP_SECRET, str(refused.exception))
+
+    def test_nothing_is_opened_or_changed_through_a_linked_folder(self):
+        lake = Lake(self.dsn())
+        before = dict(self.server.files)
+        for operation, params in (
+            ("upload", {"path": "escape/new.txt", "text": "x"}),
+            ("upload", {"path": "escape/deeper/new.txt", "text": "x"}),
+            ("rename", {"path": "escape/passwd", "name": "gone"}),
+            ("move", {"path": "escape/passwd", "to": "clients"}),
+            ("move", {"path": "readme.md", "to": "escape"}),
+            ("delete", {"path": "escape/passwd"}),
+        ):
+            done = lake.write(operation, params, f"k-{operation}")
+            self.assertEqual(done["outcome"], "rejected", (operation, params, done))
+            self.assertIn("a link", done["message"])
+        with self.assertRaises(LakeError):
+            lake.stream("escape/passwd")
+        self.assertEqual(self.server.files, before)
+        self.assertNotIn("/etc/deeper", self.server.folders)
+        self.assertFalse(any(path.startswith("/etc") for _, path in self.server.asked), self.server.asked)
+
+    def test_names_that_start_with_a_dot_arent_listed(self):
+        self.server.put("/share/.snapshots/daily/old.txt", b"Old.")
+        self.server.put("/share/clients/.offer.txt.swp", b"Half an offer.")
+        files, folders = backend_of(self.dsn()).listing(None)
+        self.assertEqual(sorted(f["path"] for f in files), ["clients/acme/contract.txt", "clients/acme/offer.txt", "readme.md"])
+        self.assertEqual(folders, {"clients", "clients/acme"})
 
     def test_a_login_needs_the_servers_host_key_and_never_quotes_its_password(self):
         for dsn, words in (

@@ -10,7 +10,7 @@ import posixpath
 import re
 import stat
 
-from ..base import reach
+from ..base import reach, still_going
 from .common import MOST_BYTES, TIMEOUT, ALREADY_THERE, GONE, LakeError, Unanswered, Address, _segments, Backend, MOST_ENTRIES, DEEPEST
 
 
@@ -108,11 +108,13 @@ class SFTP(Backend):
         queue: list[tuple[str, int]] = [("", 0)]
         seen = 0
         while queue:
+            still_going()
             folder, depth = queue.pop(0)
             entries = self._ask("listing the folder", lambda c: c.listdir_attr(self._full(folder))) or []
             for entry in sorted(entries, key=lambda e: e.filename):
                 name = entry.filename
-                if name in (".", "..") or "/" in name or not name.isprintable():
+                # A name that starts with a dot is the server's or a program's own, as in the other file stores.
+                if name.startswith(".") or "/" in name or not name.isprintable():
                     continue
                 rel = f"{folder}/{name}" if folder else name
                 mode = entry.st_mode or 0
@@ -133,7 +135,20 @@ class SFTP(Backend):
                         return files, folders
         return files, folders
 
+    def _no_links(self, path: str) -> None:
+        """Refuses a path with a symbolic link among its folders. The server would follow it out of the folder the login
+        names, to open or change a file somewhere else."""
+        folder = ""
+        for part in path.strip("/").split("/")[:-1]:
+            folder = f"{folder}/{part}" if folder else part
+            found = self._ask("looking for the folder", lambda c: c.lstat(self._full(folder)))
+            if found is None:
+                return
+            if stat.S_ISLNK(found.st_mode or 0):
+                raise LakeError("one of the folders in that path is a link, which Sepia never follows. Use the folder it points to, if it's in the login's folder")
+
     def fetch(self, path: str) -> tuple[bytes, dict]:
+        self._no_links(path)
         full = self._full(path)
 
         def read(c):
@@ -154,6 +169,7 @@ class SFTP(Backend):
         return data, {"kind": None, "etag": None}
 
     def _exists(self, path: str) -> bool:
+        self._no_links(path)
         return self._ask("looking for the file", lambda c: c.lstat(self._full(path))) is not None
 
     def _ensure_dirs(self, folder: str) -> None:
@@ -202,5 +218,6 @@ class SFTP(Backend):
         return target
 
     def remove(self, path: str) -> None:
+        self._no_links(path)
         self.changing = True
         self._ask("deleting the file", lambda c: c.remove(self._full(path)))

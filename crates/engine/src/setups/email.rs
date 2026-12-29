@@ -206,6 +206,7 @@ pub(super) fn check_email(engine: &mut Engine<'_>, fields: &Value) -> Result<(Va
         Some(given) => given_server(given)?,
         None => find_server(&domain).ok_or_else(|| no("no_server", format!("Sepia couldn't find the mail server for {domain}."), "Give the mail server's name below, such as mail.acme.example."))?,
     };
+    crate::logins::mail_server_refused(engine, &system, &server.host, server.port)?;
     smtp_check(&server, &address, password).map_err(|why| no("refused", why, "Check the address and password, or give the mail server below."))?;
     let login = format!("smtp://{}:{}@{}:{}?security={}&from={}", encoded(&address), encoded(password), server.host, server.port, server.security, encoded(&address));
     Ok((json!({ "line": server.found, "system": system, "level": level, "address": address }), login))
@@ -282,8 +283,8 @@ pub(super) struct JmapServer {
 
 /// Whether the server speaks JMAP for this mailbox: its session, read with the mailbox's login, offers mail and
 /// sending, and names only its own host to call. `None` if it doesn't answer as a JMAP server would, and a refusal if
-/// it does and won't take the login. Only the server's own host is ever sent the login.
-pub(super) fn jmap_server(given: &str, user: &str, password: &str) -> Result<Option<JmapServer>, Value> {
+/// it does and won't take the login. Only the server's own host is ever sent the login, once `may_reach` allows it.
+pub(super) fn jmap_server(given: &str, user: &str, password: &str, may_reach: impl FnOnce(&str, u16) -> Result<(), Value>) -> Result<Option<JmapServer>, Value> {
     let (host, port) = match given.rsplit_once(':') {
         Some((h, p)) => (h.to_lowercase(), p.parse::<u16>().ok()),
         None => (given.to_lowercase(), None),
@@ -294,6 +295,7 @@ pub(super) fn jmap_server(given: &str, user: &str, password: &str) -> Result<Opt
     if let Some(no) = mail_host_refused(&host, port) {
         return Err(no);
     }
+    may_reach(&host, port)?;
     let origin = format!("{}://{host}:{port}", if https { "https" } else { "http" });
     let headers = [("Authorization", format!("Basic {}", base64(format!("{user}:{password}").as_bytes())))];
     for path in ["/.well-known/jmap", "/jmap/session"] {
@@ -348,7 +350,7 @@ pub(crate) fn api_mailbox(kind: &str, fields: &Value, token: &str) -> Result<(St
 /// A server that speaks JMAP, such as Stalwart, is read and sent through over JMAP; any other sends over SMTP and is
 /// read over IMAP, on the provider's IMAP server unless one is given. `kind` may say `jmap` or `smtp` to skip trying
 /// the other. Nothing in a refusal quotes what was typed.
-pub(crate) fn check_mailbox_fields(preset: Option<&str>, fields: &Value) -> Result<(Value, String), Value> {
+pub(crate) fn check_mailbox_fields(engine: &mut Engine<'_>, source: &str, preset: Option<&str>, fields: &Value) -> Result<(Value, String), Value> {
     if preset == Some("gmail") {
         let (address, _) = email_parts(fields)?;
         let token = typed(fields, "token", "Access token")?.ok_or_else(|| no("missing_field", "Give the Gmail access token.", "Paste an OAuth access token with Gmail read/send scope."))?;
@@ -382,7 +384,12 @@ pub(crate) fn check_mailbox_fields(preset: Option<&str>, fields: &Value) -> Resu
             return Err(no("local", "A mail server on this machine isn't allowed here.", "Give the firm's mail server."));
         }
         let user = typed(fields, "user", "User")?.unwrap_or(&address).to_string();
-        match jmap_server(&given, &user, password)? {
+        let asked = match jmap_server(&given, &user, password, |host, port| crate::logins::mail_server_refused(engine, source, host, port)) {
+            // One pinned for sending isn't asked on another port whether it speaks JMAP too.
+            Err(no) if kind != "jmap" && no["error"] == "private_not_pinned" => None,
+            answered => answered?,
+        };
+        match asked {
             Some(server) => {
                 let login = format!(
                     "{}://{}:{}@{}:{}?from={}",
@@ -419,6 +426,8 @@ pub(crate) fn check_mailbox_fields(preset: Option<&str>, fields: &Value) -> Resu
     let imap_security = if hosts::is_local(&imap_host) && hosts::local_allowed() { "none" } else { "tls" };
     // Most mailboxes sign in with their address; some with a name of their own.
     let user = typed(fields, "user", "User")?.unwrap_or(&address).to_string();
+    crate::logins::mail_server_refused(engine, source, &server.host, server.port)?;
+    crate::logins::mail_server_refused(engine, source, &imap_host, imap_port)?;
     smtp_check(&server, &user, password).map_err(|why| no("refused", why, "Check the address and password, or give the mail server below."))?;
     let login = format!(
         "smtp://{}:{}@{}:{}?security={}&from={}&imap={imap_port}&imap_host={imap_host}&imap_security={imap_security}",
@@ -436,7 +445,7 @@ pub(super) fn check_mailbox(engine: &mut Engine<'_>, fields: &Value) -> Result<(
     let Some((system, level)) = thread_mailbox(engine) else {
         return Err(no("no_mailbox", "No app keeps a mailbox as threads in this model.", "Install Email in Build's Apps first, then come back."));
     };
-    let (mut found, login) = check_mailbox_fields(None, fields)?;
+    let (mut found, login) = check_mailbox_fields(engine, &system, None, fields)?;
     found["system"] = json!(system);
     found["level"] = json!(level);
     Ok((found, login))

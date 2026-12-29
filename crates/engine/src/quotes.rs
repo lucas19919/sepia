@@ -258,8 +258,8 @@ impl Engine<'_> {
     }
 
     /// One kept quote as this reader sees it: who read it and how sure a model was, and the passage, or only that its
-    /// source is withheld.
-    fn quote_shown(&mut self, call: &mut Call<'_>, run: i64, q: Kept) -> Result<Value, Refusal> {
+    /// source is withheld. `of` is the type and the action its run is of.
+    fn quote_shown(&mut self, call: &mut Call<'_>, run: i64, of: (&str, &str), q: Kept) -> Result<Value, Refusal> {
         let mut out = json!({ "read_by": { "kind": q.by_kind, "name": q.by } });
         if let Some(model) = q.model {
             out["read_by"]["model"] = json!(model);
@@ -270,8 +270,13 @@ impl Engine<'_> {
         if let Some(corrects) = q.corrects {
             out["corrects"] = json!(corrects);
         }
-        if let Some(was) = q.read_value {
-            out["read_value"] = was;
+        // What was read there before a person corrected it, shown as the run's own inputs are. A record can be one the
+        // reader can't see even if the one it was corrected to isn't.
+        if let Some(was) = q.read_value.filter(|v| !v.is_null()) {
+            out["read_value"] = self.input_shown(call, of.0, of.1, &q.param, was).unwrap_or_else(|| {
+                call.withheld.push(format!("run/{run}.quotes.{}.read_value", q.param));
+                withheld()
+            });
         }
         match self.passage_for(call, &q.document, q.chunk, Some((q.start, q.end)), q.passage)? {
             Some(passage) => out["passage"] = passage,
@@ -284,7 +289,7 @@ impl Engine<'_> {
     }
 
     /// A run's quotes, for each input the reader may see in `params` as the run's view shows them.
-    pub(crate) fn quotes_of(&mut self, call: &mut Call<'_>, run: i64, params: &Map<String, Value>) -> Result<Map<String, Value>, Refusal> {
+    pub(crate) fn quotes_of(&mut self, call: &mut Call<'_>, run: i64, of: (&str, &str), params: &Map<String, Value>) -> Result<Map<String, Value>, Refusal> {
         let rows = self.rows(&format!("SELECT {KEPT} FROM sepia.run_quotes WHERE run_id = $1 ORDER BY param"), &[&run])?;
         let mut out = Map::new();
         for row in &rows {
@@ -294,7 +299,7 @@ impl Engine<'_> {
                 continue;
             }
             let param = kept.param.clone();
-            let shown = self.quote_shown(call, run, kept)?;
+            let shown = self.quote_shown(call, run, of, kept)?;
             out.insert(param, shown);
         }
         Ok(out)
@@ -345,7 +350,7 @@ impl Engine<'_> {
                 _ if same(&given, now) => json!({ "state": "confirmed", "run": run, "action": action, "param": kept.param }),
                 _ => continue,
             };
-            shown["quote"] = self.quote_shown(call, run, kept)?;
+            shown["quote"] = self.quote_shown(call, run, (ty, &action), kept)?;
             out.insert(property, shown);
         }
         Ok(out)

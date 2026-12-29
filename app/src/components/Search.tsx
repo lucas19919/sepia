@@ -11,7 +11,7 @@ import { k, t } from "../i18n";
 import { closePhoneSheet, isPhone, togglePhoneSheet, usePhone, usePhoneFrame } from "../phone";
 import { navigate, openSheet } from "../router";
 import { Popover, Problem } from "../ui";
-import { DocumentReader, type DocToRead } from "./Documents";
+import { DocumentReader, docName, type DocToRead } from "./Documents";
 import { PhoneDrawer } from "./PhoneFrame";
 import { plainText } from "../values";
 
@@ -38,8 +38,8 @@ const KINDS: Record<string, Kind> = {
   },
   document: {
     group: k("Documents"),
-    shows: (d) => ({ icon: <IconFileText className="icon" aria-hidden="true" />, name: String(d.title || d.filename), what: t("Page {n}", { n: Number(d.page) }) }),
-    go: (d, read) => read({ id: String(d.document_id), filename: String(d.filename), title: String(d.title), source: String(d.source), page_count: Number(d.page_count) }),
+    shows: (d) => ({ icon: <IconFileText className="icon" aria-hidden="true" />, name: docName(d), what: t("Page {n}", { n: Number(d.page) }) }),
+    go: (d, read) => read({ id: String(d.document_id), filename: d.filename, title: d.title, source: String(d.source), page_count: Number(d.page_count) }),
   },
   email: {
     group: k("Email"),

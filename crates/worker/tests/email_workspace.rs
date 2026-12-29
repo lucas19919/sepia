@@ -156,6 +156,11 @@ fn the_email_workspace(model: &str, data: &str, crm_joins: Value, domain: &str, 
     assert!(triaged.get("error").is_none(), "sorting it changes nothing outside: {triaged}");
     let cc_out = run(&mut e, &bot, json!({ "object": jana }), "send_reply", json!({ "text": "Monday it is.", "cc": "x@evil.example" }), "jana-cc");
     assert_eq!(cc_out["error"], "address_not_on_thread", "{cc_out}");
+    // However it's written: the connector would still send to it.
+    for (n, cc) in [" x@evil.example", "x@evil.example ", "x@evil.example\n", "jana@becker-design.example; x@evil.example", "jana@becker-design.example , x@evil.example.", "\u{1c}x@evil.example"].iter().enumerate() {
+        let refused = run(&mut e, &bot, json!({ "object": jana }), "send_reply", json!({ "text": "Monday it is.", "cc": cc }), &format!("jana-cc-{n}"));
+        assert_eq!(refused["error"], "address_not_on_thread", "{cc:?}: {refused}");
+    }
 
     // An agent's model reads the injected mail as text and is refused everything it asks; it never reads Rosa's own.
     w.client().execute("INSERT INTO sepia.agent_work (agent, object, reason, why) VALUES ('replier', $1, 'changed', 'Someone wrote.')", &[&injected]).unwrap();

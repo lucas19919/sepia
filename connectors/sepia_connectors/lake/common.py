@@ -18,7 +18,7 @@ from dataclasses import dataclass
 from urllib.parse import parse_qs, unquote, urlsplit
 from xml.etree import ElementTree
 
-from ..base import METADATA_NAMES, TIME_NAME, OwnError, off_limits_ip, reach
+from ..base import METADATA_NAMES, TIME_NAME, OwnError, off_limits_ip, reach, still_going
 
 
 # What a file opened through Sepia may weigh, the same as the document engine reads.
@@ -192,6 +192,7 @@ def _moment(text: str | None):
 
 
 def _connection(scheme: str, host: str, port: int | None) -> http.client.HTTPConnection:
+    still_going()
     host = host.strip("[]")
     if scheme == "https":
         return http.client.HTTPSConnection(host, port, timeout=TIMEOUT, context=ssl.create_default_context())

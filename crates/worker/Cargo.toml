@@ -32,7 +32,7 @@ libc = "0.2"
 # MCP and the HTTP server, which some suites call the engine through.
 sepia-http = { path = "../http" }
 # For the fake model, which runs inside the tests.
-tiny_http = "0.12"
+tiny_http = { path = "../tiny_http" }
 
 [[test]]
 name = "all"

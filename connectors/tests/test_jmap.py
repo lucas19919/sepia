@@ -10,7 +10,9 @@ import sys
 import unittest
 import urllib.request
 from pathlib import Path
+from unittest import mock
 
+from sepia_connectors import jmap as jmap_module
 from sepia_connectors.__main__ import open_connector
 from sepia_connectors.jmap import Jmap
 from sepia_connectors.mail import Mail, MailError
@@ -98,6 +100,16 @@ class Stalwart(FakeServer, unittest.TestCase):
         self.control("POST", "/_fail", {"mode": "changes"})
         restarted = self.jmap().inbox(rest["cursor"])
         self.assertTrue(restarted["cursor"].startswith("jmap:"), restarted)
+
+    def test_a_message_too_big_to_read_is_left_for_a_person_and_the_rest_are_read(self):
+        big = self.receive(**{"from": "ann@vogt.example", "subject": "Photos", "text": "x" * 9000, "message_id": "<a1@vogt.example>"})
+        self.receive(**{"from": "ann@vogt.example", "subject": "Hours", "text": "When?", "message_id": "<a2@vogt.example>"})
+        with mock.patch.object(jmap_module, "LONGEST_MESSAGE", 5000):
+            read = self.jmap().inbox(None, "2020-01-01")
+        self.assertEqual(sorted(m["subject"] for m in read["messages"]), ["", "Hours"])
+        left = next(m for m in read["messages"] if not m["subject"])
+        self.assertEqual((left["unreadable"], left["thread"], left["own"]), ("Unreadable", big["threadId"], False))
+        self.assertTrue(left["key"].startswith("jmap-"))
 
     def test_an_approved_reply_is_submitted_in_its_thread_and_moved_to_sent(self):
         first = self.receive(**{"from": "ann@vogt.example", "subject": "Opening hours", "text": "When?", "message_id": "<a1@vogt.example>"})
@@ -378,6 +390,17 @@ class MeetingsAndContacts(FakeServer, unittest.TestCase):
         # A read that goes on from the last gives them again, since they're kept by uid.
         again = self.many("info@agency.example", "anna@agency.example").inbox(read["cursor"])
         self.assertEqual(len(again["events"]), 2)
+
+    def test_an_event_that_isnt_public_is_never_read(self):
+        start, _ = _in_days(2, 11, "Europe/Berlin")
+        for uid, privacy in (("open-1", {}), ("open-2", {"privacy": "public"}), ("doctor-3", {"privacy": "private"}), ("offer-4", {"privacy": "secret"})):
+            self.event(uid=uid, title=f"About {uid}", start=start, timeZone="Europe/Berlin", duration="PT1H", **privacy)
+        # Whether or not the server works out UTC times, which are asked for on their own.
+        for utc in (True, False):
+            self.control("POST", "/_session", {"utc": utc})
+            read = self.jmap().inbox(None, "2020-01-01")
+            self.assertEqual(sorted(e["uid"] for e in read["events"]), ["open-1", "open-2"])
+            self.assertNotIn("doctor", json.dumps(read))
 
     def test_a_single_mailbox_gets_them_too_and_the_server_working_out_utc_is_optional(self):
         berlin, berlin_utc = _in_days(1, 15, "Europe/Berlin")

@@ -58,6 +58,7 @@ each file it carries, whether or not its text could be read.
 
 import imaplib
 import ipaddress
+import os
 import re
 import smtplib
 import socket
@@ -69,11 +70,13 @@ from email.utils import format_datetime, getaddresses, parseaddr
 from datetime import date, datetime, timezone
 from pathlib import Path
 
-from .base import METADATA_NAMES, Connector, Entity, off_limits_ip
+from .base import METADATA_NAMES, PROD, Connector, Entity, OwnError, off_limits_ip, pinned, reach, reading
 # What every mail connector shares for reading and making a message. MailError is the mail connectors' own error.
-from .mail_mime import ADDRESS, MOST_COPIES, MailError, _address, attachments_of, read_message
+from .mail_mime import ADDRESS, MOST_COPIES, MailError, Unreadable, _address, attachments_of, read_message, unreadable
 
 TIMEOUT = 30
+# The ports mail is read on over IMAP.
+IMAP_PORTS = (993, 143)
 # Tries at reaching the server before giving up. Until the message is handed over, nothing has gone anywhere.
 ATTEMPTS = 3
 LOCAL = ("localhost", "127.0.0.1", "::1")
@@ -176,6 +179,22 @@ def off_limits(host: str, port: int | None = None) -> bool:
     return any(off_limits_ip(ip) for ip in found)
 
 
+def may_reach(host: str, port: int, what: str) -> None:
+    """Refuses a mail server a source mustn't reach, by the rule every connector keeps (`base.reach`): in production,
+    one on a private network only when it's the host and port pinned for this source. A host pinned at the port it's sent
+    to is read over IMAP too, since that's the same server and a source has one pin. One on this machine needs no setting
+    outside production, since a sample's own mailbox is there."""
+    if host in LOCAL and os.environ.get(PROD, "").strip() != "1":
+        return
+    sent_to = pinned()
+    if port in IMAP_PORTS and sent_to is not None and sent_to[0] == host:
+        port = sent_to[1]
+    try:
+        reach(host, port, what)
+    except OwnError as e:
+        raise MailError(f"{e}, so nothing was sent to it") from None
+
+
 class Mail(Connector):
     def __init__(self, dsn: str, profile: dict | None = None):
         parts = urllib.parse.urlsplit(dsn)
@@ -222,6 +241,7 @@ class Mail(Connector):
             raise MailError("the login's `mailbox` holds characters a folder's name can't")
 
     def _open(self) -> smtplib.SMTP:
+        may_reach(self.host, self.port, "the mail server")
         if self.security == "tls":
             server = smtplib.SMTP_SSL(self.host, self.port, timeout=TIMEOUT, context=ssl.create_default_context())
         else:
@@ -270,6 +290,7 @@ class Mail(Connector):
 
     def _imap(self) -> imaplib.IMAP4:
         """A signed-in IMAP connection. What the server says is never passed on, because it can quote the login."""
+        may_reach(self.imap_host, self.imap_port, "the IMAP server")
         try:
             if self.imap_security == "tls":
                 conn = imaplib.IMAP4_SSL(self.imap_host, self.imap_port, ssl_context=ssl.create_default_context(), timeout=TIMEOUT)
@@ -333,11 +354,7 @@ class Mail(Connector):
         taken, more = uids[:MOST_READ], len(uids) > MOST_READ
         messages = []
         for uid in taken:
-            kind, data = conn.uid("FETCH", str(uid), "(BODY.PEEK[])")
-            raw = next((part[1] for part in data or [] if isinstance(part, tuple) and len(part) > 1), None)
-            if kind != "OK" or raw is None:
-                raise MailError("the mail server didn't give a message it listed, so nothing from this read was kept")
-            messages.append({"uid": uid, **self.reply(raw)})
+            messages.append({"uid": uid, **self.one(f"{validity}:{uid}", lambda: self._fetched(conn, uid))})
         if taken:
             next_last = taken[-1]
         elif last is not None:
@@ -346,6 +363,29 @@ class Mail(Connector):
             # Nothing since the day asked: from here on, only what arrives.
             next_last = (following - 1) if following else (uids[-1] if uids else 0)
         return {"validity": validity, "last": next_last, "more": more, "messages": messages}
+
+    def _fetched(self, conn: imaplib.IMAP4, uid: int) -> dict:
+        kind, data = conn.uid("FETCH", str(uid), "(BODY.PEEK[])")
+        raw = next((part[1] for part in data or [] if isinstance(part, tuple) and len(part) > 1), None)
+        if kind != "OK" or raw is None:
+            raise MailError("the mail server didn't give a message it listed, so nothing from this read was kept")
+        return self.reply(raw)
+
+    # The messages earlier reads stopped on, by the names `one` gave them, as the worker says.
+    pass_over = frozenset()
+
+    def one(self, name: str, read) -> dict | None:
+        """One message as `read` downloads and reads it, or `unreadable` when it can't be read, so it never stops the
+        ones after it. One the server fails to give fails the whole read, since that may pass: the worker, which hears
+        `name`, asks for it to be passed over once it has stopped the mailbox for a while, or at once if reading it
+        hung."""
+        if name in self.pass_over:
+            return unreadable("Stopped")
+        with reading(name):
+            try:
+                return read()
+            except (Unreadable, ValueError, KeyError, TypeError, AttributeError) as e:
+                return unreadable(type(e).__name__)
 
     def reply(self, raw: bytes) -> dict:
         """One message as the worker needs it. Only ids that end in this sender's own domain can be Sepia's."""

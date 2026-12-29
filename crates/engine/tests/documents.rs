@@ -120,6 +120,14 @@ fn documents_inherit_linked_clearance_and_hide_above_reader() {
     assert_eq!(hit["page"], 2);
     assert!(hit["text"]["untrusted_text"].as_str().unwrap().contains("ALPHA-7721"));
 
+    // What a file is called comes from outside as much as what it says.
+    let name = json!({ "untrusted_text": "PO-4001-confirmation.pdf" });
+    let listed = e.call(&buyer, "documents", &json!({ "object": "Supplier/erp:1492" }));
+    let read = e.call(&buyer, "read_document", &json!({ "id": "po-4001-confirm" }));
+    for given in [hit, &listed["documents"][0], &read] {
+        assert_eq!((&given["filename"], &given["title"]), (&name, &name), "{given}");
+    }
+
     // Outsider without the `procurement` compartment sees zero hits (compartment isolation inherited from Supplier).
     let outsider_hits = e.call(&outsider, "search_documents", &json!({ "query": "ALPHA-7721" }));
     assert_eq!(outsider_hits["total"], 0, "outsider lacking procurement must see 0 hits: {outsider_hits}");

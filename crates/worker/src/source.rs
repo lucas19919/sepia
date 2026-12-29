@@ -7,7 +7,8 @@
 //! only for the mail server Sepia runs (`watch_accounts`), and nothing here runs `provision`.
 //!
 //! Each source's operations are answered by one Python process of its own (`sepia_connectors serve`), kept between
-//! calls, so Python and its libraries start once a source rather than once a call. See `Served`.
+//! calls, so Python and its libraries start once a source rather than once a call. See `Served`. One that goes too long
+//! without a word is ended (`longest_silence`), so a system that hangs never holds up the others.
 
 use crate::{Problem, Stamp};
 use indexmap::{IndexMap, IndexSet};
@@ -15,10 +16,12 @@ use sepia_ontology::model::{Binding, Bindings};
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead, BufReader, Read as _, Write};
 use std::path::{Path, PathBuf};
-use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
+use std::process::{Child, Command, Stdio};
 use std::sync::Mutex;
+use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
+use std::time::{Duration, Instant};
 
 pub struct Connectors {
     pub python: Vec<String>,
@@ -28,6 +31,38 @@ pub struct Connectors {
     pub profiles: Option<PathBuf>,
     /// The process serving each source, by its name, while it's waiting for its next call.
     served: Mutex<HashMap<String, Served>>,
+    /// Where each mailbox's reads have stopped, by its system's name.
+    stops: Mutex<HashMap<String, Stops>>,
+    /// How long an operation may go without a word: `longest_silence`, and less in a test.
+    longest: fn(&str) -> Duration,
+}
+
+/// How long an operation may go without a word before its process is ended. A connector says when it has got somewhere,
+/// such as another page of a table or the next message of a mailbox, so this is for one such part, not for all of it.
+///
+/// The outbox reads replies and sends between everything else it does, so those get less. A table's part gets longer
+/// than the 15 minutes the databases' own drivers give a query, whose error says more.
+fn longest_silence(operation: &str) -> Duration {
+    Duration::from_secs(60 * match operation {
+        "read_changes" => 3,
+        "write" | "probe" => 5,
+        // It waits up to five minutes itself.
+        "watch" => 10,
+        _ => 20,
+    })
+}
+
+/// How long the same message may go on failing a mailbox's read before it's passed over. A server's trouble mostly ends
+/// sooner, and its messages are all read then.
+const PASS_OVER_AFTER: Duration = Duration::from_secs(15 * 60);
+
+/// Where a mailbox's reads have stopped, so one message that can't be read never holds up those after it.
+#[derive(Default)]
+struct Stops {
+    /// The message the last read stopped on, and when a read first did.
+    at: Option<(String, Instant)>,
+    /// The messages to pass over, until a read works. The connector gives each as one a person has to open.
+    over: Vec<String>,
 }
 
 /// What became of one write. `Unsure` means it may have happened, which only a person can settle.
@@ -68,7 +103,7 @@ pub fn read_key(source: &str, entity: &str) -> (String, String) {
 
 impl Connectors {
     pub fn new(python: Vec<String>, path: PathBuf, profiles: Option<PathBuf>) -> Connectors {
-        Connectors { python, path, profiles, served: Mutex::new(HashMap::new()) }
+        Connectors { python, path, profiles, served: Mutex::new(HashMap::new()), stops: Mutex::new(HashMap::new()), longest: longest_silence }
     }
 
     /// The profile of a system or source, as `--profile` for the connector, if the model has one.
@@ -94,6 +129,9 @@ impl Connectors {
             Err(Failed::NotStarted(e)) => return Written::Rejected(format!("The connector couldn't start, so this wasn't sent: {e}")),
             Err(Failed::NotAsked) => return Written::Unsure("The connector stopped while it was being asked.".to_string()),
             Err(Failed::NoAnswer) => return Written::Unsure("The connector stopped without saying what happened.".to_string()),
+            Err(Failed::TooLong(limit)) => {
+                return Written::Unsure(format!("The connector said nothing for {}, so Sepia ended it. It may have been done: look in the system itself.", minutes(limit)));
+            }
         };
         let mut reply: Value = serde_json::from_str(stdout.lines().last().unwrap_or_default()).unwrap_or(Value::Null);
         keep_rotated(system, &mut reply);
@@ -122,6 +160,7 @@ impl Connectors {
             Failed::NotStarted(e) => format!("couldn't start the connector: {e}"),
             Failed::NotAsked => "the connector stopped before it was asked".to_string(),
             Failed::NoAnswer => "the connector stopped without an answer".to_string(),
+            Failed::TooLong(_) => failed.said(),
         })?;
         answer(source, &stdout)
     }
@@ -133,8 +172,20 @@ impl Connectors {
         let mut command = Command::new(program);
         without_secrets(&mut command, None);
         command.args(prefix).args(["-m", "sepia_connectors"]).args(args).env("PYTHONPATH", &self.path);
-        let output = command.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).output().ok()?;
-        String::from_utf8_lossy(&output.stdout).lines().last().and_then(|l| serde_json::from_str(l).ok())
+        let mut child = command.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().ok()?;
+        let mut stdout = child.stdout.take()?;
+        let (tell, heard) = channel();
+        std::thread::spawn(move || {
+            let mut said = Vec::new();
+            let _ = stdout.read_to_end(&mut said);
+            let _ = tell.send(said);
+        });
+        let said = heard.recv_timeout((self.longest)("extract")).ok();
+        if said.is_none() {
+            let _ = child.kill();
+        }
+        let _ = child.wait();
+        String::from_utf8_lossy(&said?).lines().last().and_then(|l| serde_json::from_str(l).ok())
     }
 
     /// What a file on this machine says, as the document engine reads it, with what was read on its scanned pages where
@@ -157,6 +208,9 @@ impl Connectors {
     /// the day `after` when there's no place to start from. It only reads: nothing in the mailbox changes.
     /// From each of `accounts` when a system reads several of a server's mailboxes, as the mail server Sepia runs does,
     /// each message saying which.
+    ///
+    /// A message whose reading hangs, or ends the connector, is passed over by the next read, and so is one that has
+    /// failed every read for `PASS_OVER_AFTER`. This is kept only while this runs, so a restart tries each again.
     pub fn read_mail(&self, system: &str, connector: &str, since: Option<&str>, after: Option<&str>, accounts: Option<&str>) -> Result<Value, String> {
         let mut args = vec!["read_changes"];
         if let Some(accounts) = accounts {
@@ -168,7 +222,40 @@ impl Connectors {
         if let Some(after) = after {
             args.extend(["--after", after]);
         }
-        self.run(system, connector, &args)
+        let over = self.stops.lock().unwrap_or_else(|p| p.into_inner()).get(system).map(|s| s.over.clone()).unwrap_or_default();
+        let over = json!(over).to_string();
+        if over != "[]" {
+            args.extend(["--pass-over", &over]);
+        }
+        let mut on = None;
+        let asked = self.ask_saying(system, connector, &self.operation(system, connector, &args), "", &mut on);
+        let ended = matches!(asked, Err(Failed::NoAnswer | Failed::TooLong(_)));
+        let read = asked.map_err(|failed| failed.said()).and_then(|(stdout, _)| answer(system, &stdout));
+        let passing = self.stopped(system, on, read.is_ok(), ended);
+        read.map_err(|said| if passing { format!("{said}. It was reading one message, which the next read passes over and leaves for a person") } else { said })
+    }
+
+    /// Notes where a mailbox's read stopped, and says whether that message is passed over from now on. A read that
+    /// failed between messages, such as at the login, is no message's doing. One that worked may still have stopped on
+    /// a message, in a part of the mailbox that's read apart, such as what was sent.
+    fn stopped(&self, system: &str, on: Option<String>, worked: bool, ended: bool) -> bool {
+        let mut stops = self.stops.lock().unwrap_or_else(|p| p.into_inner());
+        if worked && on.is_none() {
+            stops.remove(system);
+            return false;
+        }
+        let stop = stops.entry(system.to_string()).or_default();
+        let Some(on) = on else {
+            stop.at = None;
+            return false;
+        };
+        let since = stop.at.take().filter(|(before, _)| *before == on).map_or_else(Instant::now, |(_, since)| since);
+        if ended || since.elapsed() >= PASS_OVER_AFTER {
+            stop.over.push(on);
+            return true;
+        }
+        stop.at = Some((on, since));
+        false
     }
 
     /// Asks whether a source can be reached, over TLS, signed in to, read and written, and with what permissions.
@@ -238,8 +325,15 @@ impl Connectors {
     /// A process only ever answers the source it was started for, with the login and pinned host it was started with:
     /// when either has changed since, such as a refresh token that was kept, or the source's connector has, it's closed
     /// and another started. A process that has stopped, gives anything but an answer, or fails the operation is closed
-    /// too, so the next call starts afresh.
+    /// too, so the next call starts afresh. So is one that says nothing for too long, which is ended.
     fn ask(&self, source: &str, connector: &str, args: &[String], input: &str) -> Result<(String, String), Failed> {
+        self.ask_saying(source, connector, args, input, &mut None)
+    }
+
+    /// As `ask`, with the message a mailbox's read was on kept in `on`: none before the first, between two and at the
+    /// end.
+    fn ask_saying(&self, source: &str, connector: &str, args: &[String], input: &str, on: &mut Option<String>) -> Result<(String, String), Failed> {
+        let limit = (self.longest)(args.first().map(String::as_str).unwrap_or_default());
         let env = crate::logins::env_for(source);
         let started_as = {
             let mut hasher = DefaultHasher::new();
@@ -260,23 +354,23 @@ impl Connectors {
         // since it reads a whole line before it does anything.
         for _ in 0..2 {
             let reused = kept.is_some();
-            let mut served = match kept.take() {
+            let served = match kept.take() {
                 Some(served) => served,
                 None => self.start(source, started_as, env.clone()).map_err(Failed::NotStarted)?,
             };
-            if writeln!(served.stdin, "{request}").and_then(|_| served.stdin.flush()).is_err() {
-                served.stop();
-                if reused {
-                    continue;
+            let mut early = Value::Null;
+            let reply = match served.answers(&request, limit, on, &mut early) {
+                Ok(reply) => reply,
+                Err(failed) => {
+                    served.stop();
+                    keep_rotated(source, &mut early);
+                    if reused && matches!(failed, Failed::NotAsked) {
+                        continue;
+                    }
+                    return Err(failed);
                 }
-                return Err(Failed::NotAsked);
-            }
-            let mut line = String::new();
-            let reply: Option<Value> = match served.stdout.read_line(&mut line) {
-                Ok(n) if n > 0 => serde_json::from_str(&line).ok(),
-                _ => None,
             };
-            let Some((code, out, err)) = reply.as_ref().and_then(|r| Some((r["code"].as_i64()?, r["out"].as_str()?, r["err"].as_str()?))) else {
+            let Some((code, out, err)) = Some(&reply).and_then(|r| Some((r["code"].as_i64()?, r["out"].as_str()?, r["err"].as_str()?))) else {
                 served.stop();
                 return Err(Failed::NoAnswer);
             };
@@ -310,12 +404,33 @@ impl Connectors {
             .stderr(Stdio::null())
             .spawn()
             .map_err(|e| e.to_string())?;
-        let (Some(stdin), Some(stdout)) = (child.stdin.take(), child.stdout.take()) else {
+        let (Some(mut stdin), Some(stdout)) = (child.stdin.take(), child.stdout.take()) else {
             let _ = child.kill();
             let _ = child.wait();
             return Err("it has no input or output".to_string());
         };
-        Ok(Served { started_as, child, stdin, stdout: BufReader::new(stdout) })
+        // Its input and output each have a thread, since either can wait on it for ever, and only the process ending
+        // frees them.
+        let (asks, asked) = channel::<String>();
+        let (tell, heard) = channel();
+        let told = tell.clone();
+        std::thread::spawn(move || {
+            for request in asked {
+                let went = writeln!(stdin, "{request}").and_then(|_| stdin.flush()).is_ok();
+                if told.send(Heard::Asked(went)).is_err() || !went {
+                    break;
+                }
+            }
+        });
+        std::thread::spawn(move || {
+            for line in BufReader::new(stdout).lines().map_while(Result::ok) {
+                if tell.send(Heard::Line(line)).is_err() {
+                    return;
+                }
+            }
+            let _ = tell.send(Heard::Ended);
+        });
+        Ok(Served { started_as, child, asks, heard })
     }
 
     /// Keeps a process that answered, for the source's next call. If another call kept one meanwhile, that one closes.
@@ -344,6 +459,8 @@ enum Failed {
     NotAsked,
     /// It was asked, and stopped or gave something that isn't an answer.
     NoAnswer,
+    /// It said nothing for this long, and was ended.
+    TooLong(Duration),
 }
 
 impl Failed {
@@ -352,31 +469,82 @@ impl Failed {
             Failed::NotStarted(e) => format!("couldn't start the connector: {e}"),
             Failed::NotAsked => "the connector gave no result: it stopped before it was asked".to_string(),
             Failed::NoAnswer => "the connector gave no result: it stopped while it was answering".to_string(),
+            Failed::TooLong(limit) => format!("the connector said nothing for {}, so Sepia ended it. Check the system is up and answers", minutes(*limit)),
         }
+    }
+}
+
+fn minutes(limit: Duration) -> String {
+    match limit.as_secs().div_ceil(60) {
+        1 => "a minute".to_string(),
+        n => format!("{n} minutes"),
     }
 }
 
 /// One source's Python process (`sepia_connectors serve`), waiting for its next call. It holds that source's login
 /// alone, in the environment it was started with, and is never asked for another source. Each line in is one
-/// operation, `{"args": [...], "input": "..."}`, and each line out its answer, `{"code", "out", "err"}`.
+/// operation, `{"args": [...], "input": "..."}`, and each line out its answer, `{"code", "out", "err"}`. While it's
+/// still going, it may first say `{}`, `{"at": ...}` with the message of a mailbox it's on, and `{"rotated": ...}`
+/// with a refresh token its system replaced, which its answer holds too.
 struct Served {
     /// A hash of what it was started with: its connector, its login and pinned host, and the Python that runs it.
     started_as: u64,
     child: Child,
-    stdin: ChildStdin,
-    stdout: BufReader<ChildStdout>,
+    /// What it's asked. Its input closes once this is dropped.
+    asks: Sender<String>,
+    heard: Receiver<Heard>,
+}
+
+/// What a process's input and output say.
+enum Heard {
+    /// A request was written to it, or couldn't be.
+    Asked(bool),
+    Line(String),
+    /// It closed its output.
+    Ended,
 }
 
 impl Served {
+    /// Asks it one operation, and waits for its answer for as long as it's never silent for `limit`. The message it's
+    /// on goes in `on`, and a refresh token replaced on the way in `early`, for when no answer comes to bring it.
+    fn answers(&self, request: &str, limit: Duration, on: &mut Option<String>, early: &mut Value) -> Result<Value, Failed> {
+        self.asks.send(request.to_string()).map_err(|_| Failed::NotAsked)?;
+        let (mut asked, mut ended, mut answer) = (false, false, None);
+        loop {
+            // Its two threads aren't in step, and one that stopped while it waited may say so before it's found that it
+            // can't be asked, so whether it was asked is always waited for.
+            if asked && (ended || answer.is_some()) {
+                return answer.ok_or(Failed::NoAnswer);
+            }
+            match self.heard.recv_timeout(limit) {
+                Ok(Heard::Asked(true)) => asked = true,
+                Ok(Heard::Asked(false)) => return Err(Failed::NotAsked),
+                Ok(Heard::Ended) => ended = true,
+                Ok(Heard::Line(line)) => {
+                    let said: Value = serde_json::from_str(&line).map_err(|_| Failed::NoAnswer)?;
+                    if let Some(at) = said.get("at") {
+                        *on = at.as_str().map(str::to_string);
+                    } else if said.get("rotated").is_some() {
+                        *early = said;
+                    } else if said != json!({}) {
+                        answer = Some(said);
+                    }
+                }
+                Err(RecvTimeoutError::Timeout) => return Err(Failed::TooLong(limit)),
+                Err(RecvTimeoutError::Disconnected) => return Err(Failed::NoAnswer),
+            }
+        }
+    }
+
     /// Closes a process that's waiting: with its input closed, it ends once it's done.
     fn close(mut self) {
-        drop(self.stdin);
+        drop(self.asks);
         let _ = self.child.wait();
     }
 
     /// Stops a process that may be anywhere.
     fn stop(mut self) {
-        drop(self.stdin);
+        drop(self.asks);
         let _ = self.child.kill();
         let _ = self.child.wait();
     }
@@ -765,19 +933,116 @@ for line in sys.stdin:
         }
     }
 
-    #[test]
-    fn each_source_keeps_one_process_of_its_own_and_a_bad_one_is_replaced() {
+    /// Connectors whose `serve` is `script`, and the folder it's in.
+    fn faked(script: &str) -> (super::Connectors, std::path::PathBuf) {
         let dir = std::env::temp_dir().join(format!("sepia-served-{}-{}", std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
         std::fs::create_dir_all(dir.join("sepia_connectors")).unwrap();
         std::fs::write(dir.join("sepia_connectors").join("__init__.py"), "").unwrap();
-        std::fs::write(dir.join("sepia_connectors").join("__main__.py"), FAKE_SERVE).unwrap();
+        std::fs::write(dir.join("sepia_connectors").join("__main__.py"), script).unwrap();
+        let python = std::env::var("SEPIA_PYTHON").unwrap_or_else(|_| "python".to_string());
+        (super::Connectors::new(python.split_whitespace().map(str::to_string).collect(), dir.clone(), None), dir)
+    }
+
+    /// A stand-in for a `serve` that hangs: on a `write`, on a `discover`, and on the second message of a mailbox
+    /// unless it's told to pass it over. A `read` takes longer than the test's limit, saying it's still going.
+    const FAKE_HANG: &str = r#"
+import json, os, sys, time
+
+def say(what):
+    print(json.dumps(what), flush=True)
+
+for line in sys.stdin:
+    args = json.loads(line)["args"]
+    over = json.loads(args[args.index("--pass-over") + 1]) if "--pass-over" in args else []
+    if args[0] == "sign in":
+        say({"rotated": {"refresh_token": "new-token"}})
+    if args[0] in ("write", "discover", "sign in"):
+        time.sleep(600)
+    if args[0] == "read":
+        for _ in range(8):
+            time.sleep(1)
+            say({})
+    if args[0] == "read_changes":
+        for message in ("first", "second", "third"):
+            if message not in over:
+                say({"at": message})
+                time.sleep(600 if message == "second" else 0)
+                say({"at": None})
+    say({"code": 0, "out": json.dumps({"ok": True, "pid": os.getpid(), "over": over}), "err": ""})
+"#;
+
+    #[test]
+    fn a_connector_that_goes_silent_is_ended_and_one_that_says_its_still_going_isnt() {
+        let (mut connectors, dir) = faked(FAKE_HANG);
+        connectors.longest = |_| std::time::Duration::from_secs(5);
+        let started = std::time::Instant::now();
+        let first = connectors.run("slow", "fake", &["probe"]).unwrap()["pid"].as_i64().unwrap();
+        let said = connectors.run("slow", "fake", &["discover"]).unwrap_err();
+        assert!(said.contains("said nothing for a minute, so Sepia ended it. Check the system is up"), "{said}");
+        let read = connectors.run("slow", "fake", &["read"]).unwrap();
+        assert_ne!(read["pid"].as_i64().unwrap(), first, "the next call starts another process");
+        // A send that hangs may have gone, so it's a person's to settle, and never sent again.
+        match connectors.write("slow", "fake", "send", &serde_json::json!({}), "key") {
+            super::Written::Unsure(said) => assert!(said.contains("may have been done"), "{said}"),
+            _ => panic!("a send that got no answer isn't known to have gone or not"),
+        }
+        // A refresh token its system replaced before it hung isn't lost with it.
+        let served = connectors.start("slow", 0, Vec::new()).ok().unwrap();
+        let mut early = serde_json::Value::Null;
+        let answer = served.answers(r#"{"args": ["sign in"]}"#, std::time::Duration::from_secs(5), &mut None, &mut early);
+        assert!(matches!(answer, Err(super::Failed::TooLong(_))));
+        assert_eq!(early["rotated"]["refresh_token"], "new-token");
+        served.stop();
+        assert!(started.elapsed().as_secs() < 120);
+        drop(connectors);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_message_whose_reading_hangs_is_passed_over_by_the_next_read() {
+        let (mut connectors, dir) = faked(FAKE_HANG);
+        connectors.longest = |_| std::time::Duration::from_secs(5);
+        let said = connectors.read_mail("post", "mail", None, None, None).unwrap_err();
+        assert!(said.contains("said nothing for a minute") && said.contains("the next read passes over"), "{said}");
+        assert!(!said.contains("second"), "{said}");
+        let read = connectors.read_mail("post", "mail", None, None, None).unwrap();
+        assert_eq!(read["over"], serde_json::json!(["second"]));
+        assert!(connectors.stops.lock().unwrap().is_empty(), "once a read works, nothing is passed over");
+        drop(connectors);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_message_its_server_keeps_failing_to_give_is_passed_over_after_a_while() {
+        let connectors = super::Connectors::new(Vec::new(), std::path::PathBuf::new(), None);
+        let failed = |on: Option<&str>| connectors.stopped("post", on.map(str::to_string), false, false);
+        let later = || {
+            let mut stops = connectors.stops.lock().unwrap();
+            let at = &mut stops.get_mut("post").unwrap().at.as_mut().unwrap().1;
+            // A PC that has only just started has no time that long ago.
+            at.checked_sub(super::PASS_OVER_AFTER).map(|before| *at = before).is_some()
+        };
+        assert!(!failed(Some("a")) && !failed(Some("a")), "a server's trouble may pass");
+        if !later() {
+            return;
+        }
+        assert!(!failed(Some("b")), "it's another message, and it has only just failed");
+        assert!(later() && !failed(None) && !failed(Some("b")), "the server was down in between");
+        assert!(later() && failed(Some("b")));
+        assert_eq!(connectors.stops.lock().unwrap()["post"].over, ["b"]);
+        assert!(!connectors.stopped("post", Some("c".to_string()), true, false) && !connectors.stops.lock().unwrap().is_empty(), "what was sent wasn't all read");
+        assert!(!connectors.stopped("post", None, true, false));
+        assert!(connectors.stops.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn each_source_keeps_one_process_of_its_own_and_a_bad_one_is_replaced() {
+        let (connectors, dir) = faked(FAKE_SERVE);
         // SAFETY: only this test reads or writes these two variables.
         unsafe {
             std::env::set_var("SEPIA_SOURCE_SERVEDALPHA_DSN", "alpha-login");
             std::env::set_var("SEPIA_SOURCE_SERVEDBETA_DSN", "beta-login");
         }
-        let python = std::env::var("SEPIA_PYTHON").unwrap_or_else(|_| "python".to_string());
-        let connectors = super::Connectors::new(python.split_whitespace().map(str::to_string).collect(), dir.clone(), None);
         let pid = |source: &str, args: &[&str]| connectors.run(source, "fake", args).map(|v| v["pid"].as_i64().unwrap());
 
         let first = pid("servedalpha", &["discover"]).unwrap();

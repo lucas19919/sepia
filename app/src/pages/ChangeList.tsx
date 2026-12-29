@@ -93,6 +93,8 @@ function ChangeCard({ me, waiting: w, onSignedOut, onDone }: { me: Me; waiting: 
     } catch (error) {
       setProblem(describe(error));
       setBusy(false);
+      // It may have changed since it was shown.
+      full.reload();
     }
   };
   const readers = [...new Set(adds.types.map((p) => p.needs))].join(", ");

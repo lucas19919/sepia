@@ -543,6 +543,10 @@ pub fn start_job(engine: &mut Engine<'_>, actor: &Actor, body: &Value) -> Value 
     let ds_comps: Vec<String> = ds_row.get(3);
     let ds_hash: String = ds_row.get(4);
     let ds_jsonl: String = ds_row.get(5);
+    // Erasing a person empties the datasets that held them (`erased_words.rs`).
+    if ds_jsonl.trim().is_empty() {
+        return refused("erased", "This dataset held something about a person who has been erased, so what was in it is gone. Freeze a new one, and train on that.");
+    }
 
     let Ok(Some(r_row)) = engine.client.query_opt(
         "SELECT url, runs, highest_level, compartments, key_env FROM sepia.ft_runners WHERE name = $1",

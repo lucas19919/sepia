@@ -156,25 +156,103 @@ fn floors(ont: &sepia_ontology::model::Ontology, bindings: &sepia_ontology::mode
     out
 }
 
-/// The steps a binding's SQL reads, as `transforms.<step>`.
-fn steps_read(binding: &sepia_ontology::model::Binding) -> Vec<String> {
-    let mut sql = binding.query.clone().unwrap_or_default();
-    sql.push(' ');
-    sql.push_str(binding.from.as_deref().unwrap_or_default());
-    let lower = sql.to_ascii_lowercase();
-    let prefix = format!("{CATALOG}.");
-    let mut out = Vec::new();
-    let mut at = 0;
-    while let Some(found) = lower[at..].find(&prefix) {
-        let start = at + found + prefix.len();
-        let before_ok = at + found == 0 || !lower.as_bytes()[at + found - 1].is_ascii_alphanumeric() && lower.as_bytes()[at + found - 1] != b'_';
-        let name: String = lower[start..].chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '_').collect();
-        if before_ok && !name.is_empty() && !out.contains(&name) {
-            out.push(name);
+/// The steps some of a binding's SQL reads, as `transforms.<step>`, or with DuckDB's own schema,
+/// `transforms.main.<step>`. After a step's name can come one of its columns, which is given too, and is no step's.
+fn steps_read(sql: &str) -> BTreeSet<String> {
+    dotted_names(sql).into_iter().filter(|parts| parts[0] == CATALOG).flat_map(|parts| parts.into_iter().skip(1)).collect()
+}
+
+/// The dotted names in SQL, each as its parts in lower case, read as DuckDB reads them: `"Transforms" . main."x"` is
+/// `transforms`, `main` and `x`, with or without a comment between them. Nothing in a string or a comment is a name.
+fn dotted_names(sql: &str) -> Vec<Vec<String>> {
+    let text: Vec<char> = sql.chars().collect();
+    let at = |i: usize| text.get(i).copied().unwrap_or('\0');
+    let starts = |c: char| c.is_alphabetic() || c == '_' || !c.is_ascii();
+    let goes_on = |c: char| starts(c) || c.is_ascii_digit() || c == '$';
+    let mut names: Vec<Vec<String>> = Vec::new();
+    // Whether the last thing read was a part of a name, and whether a dot has come after it.
+    let (mut open, mut dotted) = (false, false);
+    let mut i = 0;
+    while i < text.len() {
+        let c = at(i);
+        if c.is_whitespace() {
+            i += 1;
+        } else if c == '-' && at(i + 1) == '-' {
+            while i < text.len() && !matches!(at(i), '\n' | '\r') {
+                i += 1;
+            }
+        } else if c == '/' && at(i + 1) == '*' {
+            // One comment can hold another.
+            let mut deep = 0;
+            while i < text.len() {
+                match (at(i), at(i + 1)) {
+                    ('/', '*') => (deep, i) = (deep + 1, i + 2),
+                    ('*', '/') => (deep, i) = (deep - 1, i + 2),
+                    _ => i += 1,
+                }
+                if deep == 0 {
+                    break;
+                }
+            }
+        } else if c == '"' || starts(c) {
+            let mut part = String::new();
+            if c == '"' {
+                i += 1;
+                while i < text.len() && !(at(i) == '"' && at(i + 1) != '"') {
+                    i += if at(i) == '"' { 2 } else { 1 };
+                    part.push(at(i - 1));
+                }
+                i += 1;
+            } else {
+                while goes_on(at(i)) {
+                    part.push(at(i));
+                    i += 1;
+                }
+                // `E'...'` is a string where a backslash keeps the quote after it from ending it.
+                if part.eq_ignore_ascii_case("e") && at(i) == '\'' {
+                    i += 1;
+                    while i < text.len() && at(i) != '\'' {
+                        i += if at(i) == '\\' { 2 } else { 1 };
+                    }
+                    i += 1;
+                    (open, dotted) = (false, false);
+                    continue;
+                }
+            }
+            match names.last_mut().filter(|_| dotted) {
+                Some(name) => name.push(part.to_lowercase()),
+                None => names.push(vec![part.to_lowercase()]),
+            }
+            (open, dotted) = (true, false);
+        } else if c == '.' {
+            (open, dotted) = (false, open);
+            i += 1;
+        } else {
+            (open, dotted) = (false, false);
+            i += 1;
+            if c == '\'' {
+                while i < text.len() && at(i) != '\'' {
+                    i += 1;
+                }
+                i += 1;
+            } else if c.is_ascii_digit() {
+                while goes_on(at(i)) {
+                    i += 1;
+                }
+            } else if c == '$' && !at(i).is_ascii_digit() {
+                // `$tag$...$tag$` is a string as well.
+                let mut end = i;
+                while goes_on(at(end)) && at(end) != '$' {
+                    end += 1;
+                }
+                if at(end) == '$' {
+                    let tag = &text[i - 1..=end];
+                    i = (end + 1..text.len()).find(|n| text[*n..].starts_with(tag)).map_or(text.len(), |n| n + tag.len());
+                }
+            }
         }
-        at = start;
     }
-    out
+    names
 }
 
 /// What a binding fills from a staged step that's less protected than the sources the step reads, each with its fix.
@@ -188,11 +266,16 @@ pub fn below_floor(ont: &sepia_ontology::model::Ontology, bindings: &sepia_ontol
         let ty = &binding.object_type;
         let Some(t) = ont.object_types.get(ty) else { continue };
         let read = ont.levels.iter().position(|l| *l == t.security.read.level).unwrap_or(0);
-        for step in steps_read(binding) {
-            let Some((floor, why)) = floors.get(&step) else { continue };
-            let members = binding.columns.keys().map(|m| (m, t.security.properties.get(m))).chain(binding.links.keys().map(|m| (m, t.security.links.get(m))));
-            for (member, own) in members {
-                let need = own.and_then(|r| ont.levels.iter().position(|l| *l == r.level)).unwrap_or(0).max(read);
+        // Every member comes from the rows the binding reads, and a member's own SQL can read more.
+        let rows: BTreeSet<String> = [&binding.query, &binding.from, &binding.where_clause].into_iter().flatten().flat_map(|sql| steps_read(sql)).collect();
+        let columns = binding.columns.iter().map(|(m, c)| (m, t.security.properties.get(m), &c.sql));
+        let links = binding.links.iter().map(|(m, l)| (m, t.security.links.get(m), &l.sql));
+        for (member, own, sql) in columns.chain(links) {
+            let need = own.and_then(|r| ont.levels.iter().position(|l| *l == r.level)).unwrap_or(0).max(read);
+            let mut steps = rows.clone();
+            steps.extend(sql.iter().flat_map(|sql| steps_read(sql)));
+            for step in steps {
+                let Some((floor, why)) = floors.get(&step) else { continue };
                 if need < *floor {
                     let (kept, below) = (&ont.levels[*floor], &ont.levels[need]);
                     problems.push(format!(
@@ -780,5 +863,36 @@ bindings:
         assert_eq!(below_floor(ont, bound, &steps(", release: internal")), Vec::<String>::new(), "a total released to internal may fill it");
         let still = below_floor(ont, bound, &steps(", release: public"));
         assert_eq!(still, Vec::<String>::new());
+        // However a query writes the step, it's found, and so is one only a column's own SQL reads.
+        for query in ["transforms.\\\"teams\\\"", "\\\"Transforms\\\".main . TEAMS t"] {
+            let bindings = bindings.replace("transforms.teams", query);
+            let compiled = sepia_ontology::compile_full(&sepia_ontology::Inputs { ontology: ontology.into(), bindings: Some(bindings), connectors: Vec::new() }).unwrap_or_else(|o| panic!("{:#?}", o.errors));
+            assert_eq!(below_floor(&compiled.ontology, compiled.bindings.as_ref().unwrap(), &steps("")).len(), 1, "{query}");
+        }
+    }
+
+    #[test]
+    fn the_steps_a_query_reads_are_found_however_its_written() {
+        let read = |sql: &str| steps_read(sql).into_iter().collect::<Vec<_>>().join(" ");
+        for sql in [
+            "SELECT * FROM transforms.pay",
+            "SELECT * FROM transforms.\"pay\"",
+            "SELECT * FROM \"TRANSFORMS\".\"Pay\"",
+            "SELECT * FROM transforms . pay",
+            "SELECT * FROM transforms/* a /* deeper */ note */./**/pay",
+            "SELECT * FROM transforms -- a note\r.pay",
+            "SELECT '--', (SELECT max(id) FROM transforms.pay)",
+            "SELECT '/*', 'it''s', (SELECT max(id) FROM transforms.pay), '*/'",
+            "SELECT E'\\'', (SELECT max(id) FROM transforms.pay), ''",
+            "SELECT $$'$$, $a$'$$$a$, (SELECT max(id) FROM transforms.pay), ''",
+        ] {
+            assert_eq!(read(sql), "pay", "{sql}");
+        }
+        assert_eq!(read("SELECT * FROM transforms.main.pay"), "main pay");
+        assert_eq!(read("SELECT transforms.pay.id FROM transforms.pay, \"transforms\".teams"), "id pay teams");
+        // Another source's schema, a table or a column called that, a string and a comment.
+        for sql in ["SELECT * FROM erp.transforms.pay", "SELECT my_transforms.pay", "SELECT 'transforms.pay' -- transforms.pay", "SELECT transforms, pay", "SELECT \"transforms.pay\"", "SELECT 1.5"] {
+            assert_eq!(read(sql), "", "{sql}");
+        }
     }
 }

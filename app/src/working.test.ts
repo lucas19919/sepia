@@ -23,11 +23,12 @@ describe("the frame's label", () => {
     expect(frameLabel([importing, drafting, change])).toBe("3 things in progress");
   });
 
+  // Loading all the German takes a busy machine longer than the usual five seconds.
   it("is German in German", async () => {
     await setLanguage("de");
     expect(frameLabel([drafting])).toBe("Entwurf aus leads.csv");
     expect(frameLabel([importing, change])).toBe("2 Vorgänge laufen");
-  });
+  }, 30_000);
 });
 
 describe("each job", () => {
