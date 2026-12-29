@@ -7,7 +7,7 @@
     python scripts/ci.py rust all         every Rust test, here
     python scripts/ci.py prove FOLDER 12  that the machines' reports together hold every test
     python scripts/ci.py times FOLDER     writes test-times.json from a full run's reports
-    python scripts/ci.py built            notes what `target` was built from, before it's cached
+    python scripts/ci.py build            builds what every machine starts from, and leaves in `target` what they need
     python scripts/ci.py image TAG        builds the quickstart image around the programs the tests build
 
 On a pull request into `staging` only the tests the change can reach run (`reach`). Everything runs on every push to
@@ -20,6 +20,7 @@ import os
 import random
 import re
 import shutil
+import site
 import subprocess
 import sys
 import time
@@ -41,14 +42,14 @@ READ = ("app/src/logos/", "app/src/i18n/de/")
 SHARE = 160
 UNKNOWN = 0.5
 LOGS = Path(os.environ.get("RUNNER_TEMP", REPO / "target")) / "setup"
-# What the tests need beside the build. Each starts before the build's cache is fetched and runs in the background. The
-# last waits for the two before it, and saves the first test that reads `unseen` from seeding it.
+# What the tests need beside the build. These start before the build's cache is fetched, and run in the background.
 SETUP = {
     "toolchain": "rustup toolchain install 1.98.1 --profile minimal && rustup default 1.98.1",
-    "packages": "python3 -m pip install -q -r connectors/requirements.txt",
-    "stores": "docker compose -f deploy/docker-compose.yml up -d --wait test-store sample-erp && sh samples/adventureworks/seed.sh",
-    "samples": f"until [ -e {LOGS}/packages.done ] && [ -e {LOGS}/stores.done ]; do sleep 0.2; done; python3 samples/unseen/seed.py",
+    "stores": "SEPIA_ERP_IMAGE=pgvector/pgvector:pg17 docker compose -f deploy/docker-compose.yml up -d --wait test-store sample-erp && sh samples/adventureworks/seed.sh",
 }
+# This one needs the Python packages, which come with the cache. It saves the first test that reads `unseen` from
+# seeding it.
+SAMPLES = {"samples": f"until [ -e {LOGS}/stores.done ]; do sleep 0.2; done; python3 samples/unseen/seed.py"}
 BUILT = REPO / "target/built-from.txt"
 # The worker's suites start it hundreds of times, and it loads the search model each time, which takes longer than all
 # they check. On a pull request into `staging` they get a tiny one (tests/fakes/small_model.py). A full run doesn't.
@@ -217,13 +218,31 @@ def models():
     run("python3", "tests/fakes/small_model.py", SMALL, kept, check=True)
 
 
+def packages(afresh=False):
+    """The connectors' Python packages, kept in `target` too, since unpacking them takes a second and installing them
+    ten. They're installed again when the requirements change, and by every `build`, so they stay current."""
+    asked, kept = REPO / "connectors/requirements.txt", REPO / "target/packages"
+    was = kept / asked.name
+    if afresh or not was.exists() or was.read_bytes() != asked.read_bytes():
+        shutil.rmtree(kept, ignore_errors=True)
+        run("python3", "-m", "pip", "install", "-q", "--target", kept, "-r", asked, check=True)
+        shutil.copy(asked, was)
+    # Every Python started from here on finds them, whatever its environment.
+    (Path(site.getsitepackages()[0]) / "sepia.pth").write_text(f"{kept}\n", encoding="utf-8")
+
+
 def tree():
     return set(out("git", "ls-tree", "-r", "HEAD").splitlines())
 
 
-def built():
-    """Leaves in `target` what the next build starts from, and says what it was made from. Cargo unpacks its sources
-    again in a second, the objects are in the libraries made of them, and only a full run builds the examples."""
+def everything_built():
+    """Builds all there is, and leaves in `target` what the next build starts from, with what it was made from. Cargo
+    unpacks its sources again in a second, the objects are in the libraries made of them, and only a full run builds the
+    examples."""
+    run("cargo", "test", "--locked", "--workspace", "--no-run", check=True)
+    run("cargo", "build", "--locked", "--workspace", "--bins", check=True)
+    models()
+    packages(afresh=True)
     BUILT.write_text("\n".join(sorted(tree())), encoding="utf-8")
     for left in (REPO / "target").rglob("*.o"):
         left.unlink()
@@ -297,13 +316,15 @@ def rust(which, of, report=None):
             unchanged()
         if LOGS.exists():
             models()
+            packages()
+            start(SAMPLES)
         ready("toolchain")
         times = timed()
         units = any(name == UNITS for name, *_ in mine)
         suites_too = any(name != UNITS for name, *_ in mine)
         examples = ["--examples"] if changed() is None else []
         programs = build(*(["--lib", "--bins", "--tests", *examples] if units else ["--test", "all"]))
-        ready(*SETUP)
+        ready(*SETUP, *SAMPLES)
         jobs = []
         if units:
             for crate, built in programs.items():
@@ -446,10 +467,8 @@ def main(args):
             prove(folder, int(of))
         case ["times", folder]:
             write_times(folder)
-        case ["models"]:
-            models()
-        case ["built"]:
-            built()
+        case ["build"]:
+            everything_built()
         case _:
             sys.exit(__doc__)
 
