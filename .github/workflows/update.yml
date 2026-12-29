@@ -1,16 +1,20 @@
 # Updates a whole install of the last release to this branch's image, and checks that nothing in it was lost
-# (scripts/update_test.py). Building the image takes about 25 minutes, so it runs only when what an update depends on
-# changes. The release workflow runs the same test on the image it's about to push.
+# (scripts/update_test.py). It runs when what an update depends on changes. A pull request puts the programs the Rust
+# tests build into the image, which takes a minute or two. A push to `staging` builds the image from nothing, which
+# takes about 20, and the release workflow runs the same test on the image it's about to push.
 name: Update
 
 on:
   pull_request:
-    paths:
+    paths: &what
       - compose.yaml
       - "deploy/**"
       - "crates/schema/**"
       - scripts/update_test.py
       - .github/workflows/update.yml
+  push:
+    branches: [staging]
+    paths: *what
 
 permissions:
   contents: read
@@ -23,9 +27,28 @@ jobs:
   update:
     runs-on: ubuntu-24.04
     timeout-minutes: 90
+    env:
+      CARGO_INCREMENTAL: "0"
+      CARGO_PROFILE_DEV_DEBUG: "0"
     steps:
       - uses: actions/checkout@v4.2.2
         with:
           fetch-depth: 0
       - run: docker build -f deploy/Dockerfile -t sepia:update .
+        if: github.event_name == 'push'
+      - run: python3 scripts/ci.py prepare-image
+        if: github.event_name == 'pull_request'
+      - uses: actions/cache/restore@v4.2.0
+        if: github.event_name == 'pull_request'
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: rust-24.04-${{ hashFiles('Cargo.lock') }}-${{ github.sha }}
+          restore-keys: |
+            rust-24.04-${{ hashFiles('Cargo.lock') }}-
+            rust-24.04-
+      - run: python3 scripts/ci.py image sepia:update
+        if: github.event_name == 'pull_request'
       - run: python3 scripts/update_test.py --to sepia:update
