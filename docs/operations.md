@@ -511,8 +511,9 @@ published, and deletes its samples.
   the highest level and every compartment the draft and the firm's people have (`--compartments A,B`), or if a person
   passes `--allow-samples --by NAME` for that run, which goes on the record. Columns that look sensitive never do.
 - **What's approved.** A person approves what the types share, each type, and each action on it. If the agent changes a
-  part, it needs approving again. Whatever nobody approved is published at the highest level: its records can only be
-  read there, and its actions need that level and two people's approval.
+  part, it needs approving again. What's new or changed and nobody approved is published at the highest level: its
+  records can only be read there, and its actions need that level and two people's approval. The rest stays as it's
+  live.
 - **Publishing** a first model once something else is live puts the two together. `--replace` writes it over the live
   model instead.
 
@@ -1014,9 +1015,9 @@ the list there, and a test fails until it does. The fakes in `tests/fakes` stand
 `app/src/i18n.test.ts` fails on any word without its German in `app/src/i18n/de`.
 
 **The browser tests** run on four samples that share nothing, so a screen that only works for one business fails. They
-use the installed Edge. Where it isn't installed, `E2E_BROWSER_PATH` names a Chrome or Chromium. Without either, every
-test fails with Playwright's "msedge is not found". `E2E_PORT` moves the samples off 8791 and the ports after it, and
-`E2E_AT_ONCE` sets how many run at once.
+use Playwright's headless shell if it's installed, which opens no windows, and otherwise Edge. Where neither is,
+`E2E_BROWSER_PATH` names a Chrome or Chromium, or every test fails with Playwright's "msedge is not found". `E2E_PORT`
+moves the samples off 8791 and the ports after it, and `E2E_AT_ONCE` sets how many run at once.
 
 ## Known limits
 

@@ -115,13 +115,16 @@ fn removed_from_live<'l>(live_parts: &'l Map<String, Value>, drafted: &[(String,
 }
 
 /// What a draft publishes as reviewed, with who approved each part, and the parts that go out at the top because nobody
-/// approved them as they are now. An approval holds only for the hash a person saw.
-fn sort_by_review(drafted: Vec<(String, String)>, reviews: &HashMap<String, Review>) -> (Vec<Value>, Vec<String>) {
+/// approved them as they are now. An approval holds only for the hash a person saw. A part nobody approved that `stays`
+/// as it's live is in neither, since raising it would hide what the change never touched.
+fn sort_by_review(drafted: Vec<(String, String)>, reviews: &HashMap<String, Review>, stays: impl Fn(&str, &str) -> bool) -> (Vec<Value>, Vec<String>) {
     let mut reviewed = Vec::new();
     let mut unreviewed = Vec::new();
+    let mut staying = Vec::new();
     for (part, hash) in drafted {
         match reviews.get(&part) {
             Some(r) if r.hash == hash => reviewed.push(json!({ "part": part, "by": r.by, "hash": hash, "carried_from": r.carried_from })),
+            _ if stays(&part, &hash) => staying.push(part),
             _ => unreviewed.push(part),
         }
     }
@@ -129,6 +132,7 @@ fn sort_by_review(drafted: Vec<(String, String)>, reviews: &HashMap<String, Revi
     let with_their_type: Vec<String> = reviewed
         .iter()
         .filter_map(|r| r["part"].as_str())
+        .chain(staying.iter().map(String::as_str))
         .filter(|part| part.split_once('.').is_some_and(|(ty, _)| unreviewed.iter().any(|u| u == ty)))
         .map(str::to_string)
         .collect();
@@ -511,8 +515,7 @@ fn publish_alone(client: &mut Client, job: &mut Onboarding, by: &str, out: &Path
     // A change of an app's tabs keeps the model's version, and an update may, so it checks the change it started from is
     // still the live one's: publishing it after another would undo that one.
     if job.seed["app"]["edit_views"].is_string() || job.seed["app"]["update"].is_string() {
-        let live_review: Value = std::fs::read_to_string(out.join("review.json")).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or(Value::Null);
-        if live_review["onboarding"] != job.seed["apps_from"] {
+        if live_review(out)["onboarding"] != job.seed["apps_from"] {
             return Err("The live model changed since this change of the app started, so publishing it would undo that change. Make it again from the app in Build's Apps, or from its settings.".to_string());
         }
     }
@@ -530,7 +533,13 @@ fn publish_alone(client: &mut Client, job: &mut Onboarding, by: &str, out: &Path
     }
     // The parts nobody approved as they are now. An action that goes out at the top with its type may have been.
     let unseen: Vec<String> = drafted.iter().filter(|(part, hash)| !reviews.get(part).is_some_and(|r| r.hash == *hash)).map(|(part, _)| part.clone()).collect();
-    let (reviewed, unreviewed) = sort_by_review(drafted, &reviews);
+    // What's live already stays as it is, unless it was raised itself: a part this change leaves alone, and one a
+    // rollback brings back, since what that would let anyone see has been reviewed above.
+    let rollback = job.seed["kind"] == "rollback";
+    let live_parts = job.seed["parts"].as_object().cloned().unwrap_or_default();
+    let raised = if rollback { job.seed["raised"].clone() } else { live_review(out)["not_reviewed_so_raised_to_the_top"].clone() };
+    let raised: Vec<&str> = raised.as_array().into_iter().flatten().filter_map(Value::as_str).collect();
+    let (reviewed, unreviewed) = sort_by_review(drafted, &reviews, |part, hash| (rollback || from_live(&live_parts, part, hash) == "unchanged") && !raised.contains(&part));
     let top = job.levels.last().ok_or("This onboarding has no levels.")?.clone();
     // A change of an app's tabs holds the live model exactly as it is, checked above to still be the live one, so it
     // publishes that as it is: nothing in it widens, and a part the live model left unreviewed stays as it was.
@@ -641,6 +650,11 @@ fn publish_alone(client: &mut Client, job: &mut Onboarding, by: &str, out: &Path
     Ok(published)
 }
 
+/// What the last publish into a folder recorded, or nothing if nobody published there.
+fn live_review(dir: &Path) -> Value {
+    std::fs::read_to_string(dir.join("review.json")).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or(Value::Null)
+}
+
 /// The version of the model in a folder, if it compiles.
 fn live_version(dir: &Path) -> Option<String> {
     let inputs = read_dir(dir).ok()?;
@@ -656,8 +670,7 @@ fn apps_after(job: &Onboarding, out: &Path) -> Value {
     if !job.starts_from_live() {
         return json!([]);
     }
-    let review: Value = std::fs::read_to_string(out.join("review.json")).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or(Value::Null);
-    json!(sepia_schema::apps::installed(&review))
+    json!(sepia_schema::apps::installed(&live_review(out)))
 }
 
 #[cfg(test)]
@@ -747,11 +760,15 @@ bindings:
             ("Order.chase".to_string(), approved(hash("Order.chase"))),
             (SHARED.to_string(), approved("an older hash".to_string())),
         ]);
-        let (reviewed, unreviewed) = sort_by_review(drafted, &reviews);
+        let (reviewed, unreviewed) = sort_by_review(drafted.clone(), &reviews, |_, _| false);
         assert_eq!(reviewed.iter().map(|r| r["part"].as_str().unwrap()).collect::<Vec<_>>(), ["Customer"]);
         assert_eq!(reviewed[0]["by"], "rosa");
         // The chase was approved, but nobody approved its type, so it goes out at the top with it.
         assert_eq!(unreviewed, [SHARED, "Order", "Order.chase"]);
+        // What stays as it's live isn't raised, except an action whose type is.
+        let unchanged = |part: &str, hash: &str| from_live(&live_parts, part, hash) == "unchanged";
+        assert_eq!(sort_by_review(drafted.clone(), &reviews, unchanged).1, Vec::<String>::new());
+        assert_eq!(sort_by_review(drafted, &HashMap::new(), |part, _| part == "Order.chase").1, [SHARED, "Customer", "Order", "Order.chase"]);
 
         let hardened = harden(ONTOLOGY, &unreviewed, "restricted").unwrap();
         let compiled = compile_full(&Inputs { ontology: hardened, bindings: Some(BINDINGS.to_string()), connectors: Vec::new() }).unwrap_or_else(|o| panic!("{:?}", o.errors));

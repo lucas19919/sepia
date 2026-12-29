@@ -3,6 +3,20 @@
 // `e2e/samples.sh` serves them.
 
 import { defineConfig } from "@playwright/test";
+import { existsSync, readdirSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
+
+/** Playwright's own headless shell, if any version of it is installed. It opens no windows, while Edge and Chrome show
+ * every page of the tests in Alt-Tab. */
+function headlessShell(): string | undefined {
+  const root = join(process.env.LOCALAPPDATA ?? join(homedir(), ".cache"), "ms-playwright");
+  if (!existsSync(root)) return undefined;
+  const versions = readdirSync(root).filter((d) => d.startsWith("chromium_headless_shell-")).sort().reverse();
+  return versions.flatMap((v) => [join(root, v, "chrome-headless-shell-win64", "chrome-headless-shell.exe"), join(root, v, "chrome-headless-shell-linux64", "chrome-headless-shell")]).find(existsSync);
+}
+
+const browser = process.env.E2E_BROWSER_PATH ?? (process.env.E2E_BROWSER ? undefined : headlessShell());
 
 export default defineConfig({
   testDir: "e2e",
@@ -11,8 +25,8 @@ export default defineConfig({
   expect: { timeout: 15_000 },
   workers: 2,
   reporter: [["list"], ["html", { open: "never" }]],
-  use: process.env.E2E_BROWSER_PATH
-    ? { launchOptions: { executablePath: process.env.E2E_BROWSER_PATH }, headless: true }
+  use: browser
+    ? { launchOptions: { executablePath: browser }, headless: true }
     : { channel: process.env.E2E_BROWSER ?? "msedge", headless: true },
   projects: [
     // Full suite on unseen; apps, proposal and providers run after, because the first two publish new model versions and a provider changes the workspace's model.

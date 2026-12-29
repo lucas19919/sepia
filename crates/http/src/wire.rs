@@ -783,6 +783,16 @@ fn tls_config(tls: &Tls) -> Result<Arc<rustls::ServerConfig>, Box<dyn Error>> {
     Ok(Arc::new(config))
 }
 
+/// What a client has sent over TLS that nobody has read yet.
+fn sent_over_tls(tls: &mut rustls::ServerConnection) -> Vec<u8> {
+    let mut plain = Vec::new();
+    let mut piece = [0u8; 16 * 1024];
+    while let Ok(got @ 1..) = tls.reader().read(&mut piece) {
+        plain.extend_from_slice(&piece[..got]);
+    }
+    plain
+}
+
 /// Ends TLS for a client that asked for it, and gives back a plain connection on this machine that carries the same
 /// bytes, so the rest of the session runs as it does without TLS. Two threads pass bytes each way; neither holds the
 /// TLS state while it waits for the network.
@@ -795,13 +805,15 @@ fn bridge(outside: TcpStream, config: Arc<rustls::ServerConfig>, until: Instant)
     outside.set_write_timeout(None)?;
     let pair = TcpListener::bind("127.0.0.1:0")?;
     let inside = TcpStream::connect(pair.local_addr()?)?;
-    let (relay, from) = pair.accept()?;
+    let (mut relay, from) = pair.accept()?;
     // Only the connection made here, never another process that found the port first.
     if from != inside.local_addr()? {
         return Err("another process connected to the TLS bridge".into());
     }
     inside.set_nodelay(true)?;
     relay.set_nodelay(true)?;
+    // What came with the end of the handshake is read already, and the client may send nothing more until it's answered.
+    relay.write_all(&sent_over_tls(&mut connection))?;
     let connection = Arc::new(Mutex::new(connection));
     // From the client: TLS in, plain on.
     {
@@ -813,7 +825,7 @@ fn bridge(outside: TcpStream, config: Arc<rustls::ServerConfig>, until: Instant)
                     Ok(0) | Err(_) => break,
                     Ok(n) => n,
                 };
-                let mut plain = Vec::new();
+                let plain;
                 {
                     let Ok(mut tls) = connection.lock() else { break };
                     let mut bytes = &buffer[..n];
@@ -823,14 +835,7 @@ fn bridge(outside: TcpStream, config: Arc<rustls::ServerConfig>, until: Instant)
                             break 'reading;
                         }
                     }
-                    let mut piece = [0u8; 16 * 1024];
-                    loop {
-                        match tls.reader().read(&mut piece) {
-                            Ok(0) => break,
-                            Ok(got) => plain.extend_from_slice(&piece[..got]),
-                            Err(_) => break,
-                        }
-                    }
+                    plain = sent_over_tls(&mut tls);
                     while tls.wants_write() {
                         if tls.write_tls(&mut answer).is_err() {
                             break 'reading;

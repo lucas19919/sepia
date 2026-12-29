@@ -1530,6 +1530,54 @@ fn a_change_is_reviewed_at_each_reviewers_clearance_and_a_rollback_that_widens_w
     assert_eq!(first["rolled_back"]["number"], 3, "{first}");
 }
 
+/// A model somebody wrote by hand has no approvals. A change to it raises only what it changes and nobody approved, and
+/// a rollback raises nothing that was live: raising the rest would hide it from everyone who reads it now.
+#[test]
+fn a_change_leaves_what_it_doesnt_touch_as_its_live_even_if_nobody_approved_it() {
+    let w = World::new("byhand");
+    w.ready("restricted");
+    let live = w.live_model(&[]);
+    let from = live.to_string_lossy().to_string();
+    std::fs::remove_file(live.join("review.json")).unwrap();
+    let kept = |ty: &str| format!("{ty}:\n  meaning: \"Something kept by hand.\"\n  title: said\n  properties:\n    said: {{ type: string, required: true, meaning: \"What it says.\" }}\n  security:\n    read: {{ level: internal }}\n");
+    let model = || sepia_ontology::compile_full(&sepia_ontology::read_dir(&live).unwrap()).unwrap().ontology;
+    let level = |ty: &str| model().object_types[ty].security.read.level.clone();
+    let chase = || format!("{:?}", model().object_types["Order"].security.actions["chase"]);
+    let chased = chase();
+
+    // Nobody looked at the note, so only that goes out at the top.
+    w.ok(&["start", "notes", "--from", &from, "--add-types", &kept("Note"), "--by", "rosa"]);
+    let published = w.ok(&["publish", "notes", "--by", "rosa", "--out", &from]);
+    assert_eq!(published["not_reviewed"], json!(["Note"]), "{published}");
+    assert_eq!((level("Note"), level("Customer"), level("Order"), chase()), ("restricted".into(), "internal".into(), "internal".into(), chased.clone()));
+
+    // It stays there, and is still said to, when a change leaves it alone.
+    w.ok(&["start", "tags", "--from", &from, "--add-types", &kept("Tag"), "--by", "rosa"]);
+    w.ok(&["approve", "tags", "--by", "rosa", "--part", "Tag"]);
+    let published = w.ok(&["publish", "tags", "--by", "rosa", "--out", &from]);
+    assert_eq!(published["not_reviewed"], json!(["Note"]), "{published}");
+    assert_eq!((level("Note"), level("Tag"), level("Customer")), ("restricted".into(), "internal".into(), "internal".into()));
+
+    // A customer's country says more, which someone approved, and rolling that back brings it back as it was.
+    w.ok(&["start", "abroad", "--from", &from, "--goal", "Say what a customer's country is for."]);
+    w.ok(&["profile", "abroad"]);
+    w.script(json!([
+        { "calls": [call("replace_in_draft", json!({ "file": "ontology", "find": "Its country.", "replace": "The country it's billed in." }))] },
+        { "calls": [call("try_draft", json!({}))] },
+        { "calls": [call("finish", json!({ "summary": "Countries say what they're for.", "guesses": [] }))] },
+    ]));
+    w.ok(&["draft", "abroad"]);
+    w.ok(&["approve", "abroad", "--by", "rosa", "--part", "Customer"]);
+    let published = w.ok(&["publish", "abroad", "--by", "rosa", "--out", &from]);
+    let before = (published["release"].as_i64().unwrap() - 1).to_string();
+    let back = w.ok(&["start", "back", "--from", &from, "--roll-back", &before, "--by", "rosa"]);
+    assert_eq!(back["widens"], 0, "{back}");
+    let published = w.ok(&["publish", "back", "--by", "rosa", "--out", &from]);
+    assert_eq!(published["not_reviewed"], json!(["Note"]), "{published}");
+    assert_eq!(model().object_types["Customer"].properties["country"].meaning, "Its country.");
+    assert_eq!((level("Note"), level("Customer"), level("Order"), chase()), ("restricted".into(), "internal".into(), "internal".into(), chased));
+}
+
 /// Bank accounts are in finance. A change takes that off, and lowers nothing else. Raised to the top because nobody
 /// reviewed it, it would still show them to everyone at restricted outside finance, so it waits for a review.
 #[test]

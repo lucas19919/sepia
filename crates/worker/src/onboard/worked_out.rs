@@ -47,6 +47,8 @@ pub(super) fn start_rollback(client: &mut Client, name: &str, flags: &Flags, liv
         "release": number,
         "reason": reason,
         "widens": widens,
+        // What that version had raised because nobody had approved it, which stays raised.
+        "raised": earlier["not_reviewed_so_raised_to_the_top"],
         // The apps installed in the version it brings back, which may be fewer or more than are installed now.
         "apps": earlier.get("apps").filter(|a| a.is_array()).cloned().unwrap_or_else(|| json!([])),
         "parts": live_parts,
