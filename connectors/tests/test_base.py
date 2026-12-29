@@ -259,6 +259,7 @@ class Served(unittest.TestCase):
                 base.still_going()
                 self.assertEqual(len(said), told, clock.return_value)
         # Each try at a web API is one, so a service that asks Sepia to wait isn't taken for one that hangs.
+        base.telling(said.append)
         with mock.patch.object(base, "SAY_EVERY", 0), mock.patch.object(base, "sleep"), mock.patch.object(base.OPENER, "open", side_effect=ConnectionRefusedError):
             said.clear()
             with self.assertRaises(base.Unreachable):
