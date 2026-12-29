@@ -36,11 +36,10 @@ const MOST_STREAMS: usize = 500;
 /// have the screen read its views again anyway.
 const WAITING: usize = 64;
 
-/// What a stream is told: a notice, that it's over, or that a newer one of the same person's took its place.
+/// What a stream is told: a notice, or that it's over.
 enum Frame {
     Notice(String),
     End,
-    Replaced,
 }
 
 /// How a subscriber signed in, so the listener can check it again.
@@ -55,6 +54,9 @@ struct Stream {
     actor: Actor,
     credential: Credential,
     sender: SyncSender<Frame>,
+    /// Set once a newer stream of the same person's has taken this one's place. It isn't sent as a frame, which a
+    /// stream with too many waiting would never get.
+    replaced: Arc<AtomicBool>,
 }
 
 /// Why a stream couldn't be opened.
@@ -82,7 +84,7 @@ impl Hub {
     }
 
     /// Opens a stream for someone signed in, unless they already have as many as they may, or the server is stopping.
-    fn open(&self, actor: &Actor, credential: Credential) -> Result<(u64, Receiver<Frame>), Refused> {
+    fn open(&self, actor: &Actor, credential: Credential) -> Result<(u64, Receiver<Frame>, Arc<AtomicBool>), Refused> {
         if self.stopping.load(Ordering::SeqCst) {
             return Err(Refused::Stopping);
         }
@@ -91,15 +93,17 @@ impl Hub {
         // heartbeat, doesn't keep this one out.
         while streams.iter().filter(|s| s.actor.id == actor.id).count() >= MOST_PER_PERSON {
             let Some(at) = streams.iter().position(|s| s.actor.id == actor.id) else { break };
-            let _ = streams.remove(at).sender.try_send(Frame::Replaced);
+            // Its sender goes with it, so it ends once it has sent what's waiting.
+            streams.remove(at).replaced.store(true, Ordering::SeqCst);
         }
         if streams.len() >= MOST_STREAMS {
             return Err(Refused::TooMany);
         }
         let (sender, receiver) = sync_channel(WAITING);
         let id = self.next.fetch_add(1, Ordering::SeqCst);
-        streams.push(Stream { id, actor: actor.clone(), credential, sender });
-        Ok((id, receiver))
+        let replaced = Arc::new(AtomicBool::new(false));
+        streams.push(Stream { id, actor: actor.clone(), credential, sender, replaced: replaced.clone() });
+        Ok((id, receiver, replaced))
     }
 
     fn forget(&self, id: u64) {
@@ -308,7 +312,7 @@ pub fn open(engine: &mut Engine<'_>, hub: &Arc<Hub>, actor: &Actor, credential: 
         Err(Refused::Stopping) => "stopping",
     };
     let logged = engine.log_helper(actor, "events", &json!({}), outcome);
-    let (id, receiver) = match opened {
+    let (id, receiver, replaced) = match opened {
         Ok(opened) => opened,
         Err(Refused::TooMany) => {
             let refusal = json!({ "error": "too_many_streams", "message": "Sepia has as many live updates open as it keeps.", "fix": "The page tries again on its own, and catches up when it's next read." });
@@ -331,7 +335,7 @@ pub fn open(engine: &mut Engine<'_>, hub: &Arc<Hub>, actor: &Actor, credential: 
     let hub = hub.clone();
     LIVE_STREAMS.fetch_add(1, Ordering::SeqCst);
     std::thread::spawn(move || {
-        write_stream(request.into_writer(), &receiver, over_https);
+        write_stream(request.into_writer(), &receiver, &replaced, over_https);
         hub.forget(id);
         LIVE_STREAMS.fetch_sub(1, Ordering::SeqCst);
     });
@@ -346,7 +350,7 @@ fn chunk(writer: &mut dyn Write, text: &str) -> std::io::Result<()> {
 
 /// Writes a stream until it's ended, the browser goes, or it can't be written. Notices that arrive together are sent
 /// once each, together.
-fn write_stream(mut writer: Box<dyn Write + Send>, receiver: &Receiver<Frame>, over_https: bool) {
+fn write_stream(mut writer: Box<dyn Write + Send>, receiver: &Receiver<Frame>, replaced: &AtomicBool, over_https: bool) {
     let hsts = if over_https { "Strict-Transport-Security: max-age=31536000\r\n" } else { "" };
     let head = format!(
         "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream; charset=utf-8\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nX-Accel-Buffering: no\r\n{hsts}Connection: close\r\nTransfer-Encoding: chunked\r\n\r\n"
@@ -364,7 +368,7 @@ fn write_stream(mut writer: Box<dyn Write + Send>, receiver: &Receiver<Frame>, o
                         Ok(Frame::Notice(more)) => {
                             notices.insert(more);
                         }
-                        Ok(Frame::End | Frame::Replaced) | Err(TryRecvError::Disconnected) => {
+                        Ok(Frame::End) | Err(TryRecvError::Disconnected) => {
                             ended = true;
                             break;
                         }
@@ -378,16 +382,15 @@ fn write_stream(mut writer: Box<dyn Write + Send>, receiver: &Receiver<Frame>, o
                 continue;
             }
             Err(RecvTimeoutError::Timeout) => ": heartbeat\n\n".to_string(),
-            // A newer stream of the same person's took this one's place, and the page waits to be looked at again.
-            Ok(Frame::Replaced) => {
-                let _ = chunk(&mut *writer, "event: replaced\ndata: {}\n\n");
-                break;
-            }
             Ok(Frame::End) | Err(RecvTimeoutError::Disconnected) => break,
         };
         if chunk(&mut *writer, &text).is_err() {
             return;
         }
+    }
+    // A page that's told waits to be looked at again. One that isn't would connect again, and take another's place.
+    if replaced.load(Ordering::SeqCst) {
+        let _ = chunk(&mut *writer, "event: replaced\ndata: {}\n\n");
     }
     // The end of a chunked answer, so the browser knows the stream is over rather than broken.
     let _ = writer.write_all(b"0\r\n\r\n").and_then(|()| writer.flush());
@@ -466,6 +469,47 @@ pub fn listen(hub: &Hub, live: &Live, store: &str, stop: &AtomicBool) {
                     break;
                 }
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// What was written, for the test to read once the stream has ended.
+    #[derive(Clone, Default)]
+    struct Written(Arc<Mutex<Vec<u8>>>);
+
+    impl Write for Written {
+        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+            self.0.lock().unwrap().write(bytes)
+        }
+
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    /// A page that isn't told connects again, and takes the place of another of the same person's.
+    #[test]
+    fn a_stream_whose_place_is_taken_is_told_so_however_many_notices_wait() {
+        let lena = Actor { id: "lena".into(), kind: "person".into(), works_for: None, via: None, clearance: Default::default() };
+        for waiting in [0, 1, WAITING, WAITING + 1] {
+            let hub = Hub::new();
+            let mut open: Vec<_> = (0..MOST_PER_PERSON).map(|_| hub.open(&lena, Credential::Login(String::new())).ok().unwrap()).collect();
+            for _ in 0..waiting {
+                hub.publish_to("lena", "imports");
+            }
+            let newest = hub.open(&lena, Credential::Login(String::new()));
+            assert!(newest.is_ok());
+            let (_, receiver, replaced) = open.remove(0);
+            let written = Written::default();
+            write_stream(Box::new(written.clone()), &receiver, &replaced, false);
+            let text = String::from_utf8(written.0.lock().unwrap().clone()).unwrap();
+            assert_eq!(text.matches("event: replaced").count(), 1, "with {waiting} waiting: {text}");
+            assert_eq!(text.contains("imports"), waiting > 0, "with {waiting} waiting: {text}");
+            assert!(text.ends_with("0\r\n\r\n"), "with {waiting} waiting: {text}");
         }
     }
 }
