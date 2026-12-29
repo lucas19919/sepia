@@ -401,5 +401,13 @@ def main(argv: list[str] | None = None) -> int:
     return 0
 
 
+def _end(code: int):
+    """Ends the process at once, now its answer is out. On Python's own way out, Arrow waits for its threads, and one that
+    lets go of a CSV just then waits for Python, which no longer answers it, so the process would never end."""
+    sys.stdout.flush()
+    sys.stderr.flush()
+    os._exit(code)
+
+
 if __name__ == "__main__":
-    sys.exit(serve() if sys.argv[1:] == ["serve"] else main())
+    _end(serve() if sys.argv[1:] == ["serve"] else main())
