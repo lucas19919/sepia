@@ -64,7 +64,7 @@ jobs:
             ~/.cargo/git
             target
           key: rust-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
-      - run: cargo test --locked -p sepia-ontology -p sepia-query -p sepia-gateway
+      - run: cargo test --locked -p sepia-ontology -p sepia-query -p sepia-gateway -p sepia-schema -p sepia-actions -p tiny_http
       - run: cargo check --locked --workspace --tests
 
   # What needs the databases, the connectors and the small models Sepia runs itself.
@@ -113,7 +113,8 @@ jobs:
             ~/.cargo/git
             target
           key: tests-${{ matrix.crate }}-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
-      - run: cargo test --locked -p sepia-${{ matrix.crate }}
+      # Search's own tests load the models too, so they go with the engine's.
+      - run: cargo test --locked -p sepia-${{ matrix.crate }} ${{ matrix.crate == 'engine' && '-p sepia-search' || '' }}
 
   # The one Rust check GitHub asks for before a merge. A job skipped because another failed would count as passed, so
   # it always runs, and looks at both.
