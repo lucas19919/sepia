@@ -18,6 +18,9 @@ use std::io::{BufRead, BufReader};
 use std::process::{Child, Command, Stdio};
 
 const PASSWORD: &str = "showcase-test-password";
+/// The reconciler meets twenty firms and draws which to leave alone. At the script's one in five, one run in 87 left
+/// none, and the sales rep, who sees fewer of them, had none to compare more often than that. At one in two, some are always left.
+const RECONCILER_LEAVES_ALONE: f64 = 0.5;
 
 /// The stand-in model, which prints its port and runs until its stdin closes.
 struct Model(Child, u64);
@@ -246,7 +249,7 @@ fn the_master_data_showcase_reviews_near_matches_settles_conflicts_and_keeps_its
         json!({
             "id": "reconciler", "task": "Where sales and billing write to different addresses, propose the one that wins.", "level": "confidential",
             "compartments": sales, "handles": ["GoldenCustomer.emails_disagree"], "endpoint": "stand-in", "most_steps": 4,
-            "most_runs_per_day": 50, "most_spend_per_month": 20, "holdout": { "share": 0.2, "measure": "GoldenCustomer.agreeing_share" },
+            "most_runs_per_day": 50, "most_spend_per_month": 20, "holdout": { "share": RECONCILER_LEAVES_ALONE, "measure": "GoldenCustomer.agreeing_share" },
         }),
         json!({
             "id": "joiner", "task": "Where a firm is one record in both systems with no golden record, give billing sales' account number.",

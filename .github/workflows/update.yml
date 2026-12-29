@@ -26,7 +26,7 @@ concurrency:
 jobs:
   update:
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    timeout-minutes: 45
     env:
       CARGO_INCREMENTAL: "0"
       CARGO_PROFILE_DEV_DEBUG: "0"
@@ -39,6 +39,7 @@ jobs:
       - run: python3 scripts/ci.py prepare-image
         if: github.event_name == 'pull_request'
       - uses: actions/cache/restore@v6.1.0
+        id: built
         if: github.event_name == 'pull_request'
         with:
           path: |
@@ -51,4 +52,6 @@ jobs:
             rust-24.04-
       - run: python3 scripts/ci.py image sepia:update
         if: github.event_name == 'pull_request'
+        timeout-minutes: ${{ steps.built.outputs.cache-matched-key && 5 || 35 }}
       - run: python3 scripts/update_test.py --to sepia:update
+        timeout-minutes: 3

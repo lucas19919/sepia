@@ -7,7 +7,7 @@
     python scripts/ci.py rust all         every Rust test, here
     python scripts/ci.py prove FOLDER 12  that the machines' reports together hold every test
     python scripts/ci.py times FOLDER     writes test-times.json from a full run's reports
-    python scripts/ci.py built            notes what `target` was built from, before it's cached
+    python scripts/ci.py build            builds what every machine starts from, and leaves in `target` what they need
     python scripts/ci.py image TAG        builds the quickstart image around the programs the tests build
 
 On a pull request into `staging` only the tests the change can reach run (`reach`). Everything runs on every push to
@@ -20,6 +20,7 @@ import os
 import random
 import re
 import shutil
+import site
 import subprocess
 import sys
 import time
@@ -34,21 +35,24 @@ PYTHON = os.environ.get("SEPIA_PYTHON", sys.executable).split()
 SUITES = ("engine", "http", "worker")
 UNITS = "units"
 # What no Rust test reads. Before the tests run on GitHub it's deleted, so a test that does read it fails.
-UNREAD = ("app/", "docs/", ".githooks/", "README.md", "CHANGELOG.md", "CONTRIBUTING.md", "SECURITY.md", "CODE_OF_CONDUCT.md")
+UNREAD = (
+    *("app/", "docs/", ".githooks/", "README.md", "CHANGELOG.md", "CONTRIBUTING.md", "SECURITY.md", "CODE_OF_CONDUCT.md"),
+    *("connectors/tests/", "scripts/test.sh", "scripts/hygiene.mjs", "scripts/update_test.py", ".github/workflows/update.yml"),
+)
 # What is read in there after all, by the engine's tests of its connectors: each has a logo, and German for its labels.
 READ = ("app/src/logos/", "app/src/i18n/de/")
 # The seconds of tests a machine is given, four of them running at once, and what a test takes until it has been timed.
 SHARE = 160
 UNKNOWN = 0.5
 LOGS = Path(os.environ.get("RUNNER_TEMP", REPO / "target")) / "setup"
-# What the tests need beside the build. Each starts before the build's cache is fetched and runs in the background. The
-# last waits for the two before it, and saves the first test that reads `unseen` from seeding it.
+# What the tests need beside the build. These start before the build's cache is fetched, and run in the background.
 SETUP = {
     "toolchain": "rustup toolchain install 1.98.1 --profile minimal && rustup default 1.98.1",
-    "packages": "python3 -m pip install -q -r connectors/requirements.txt",
-    "stores": "docker compose -f deploy/docker-compose.yml up -d --wait test-store sample-erp && sh samples/adventureworks/seed.sh",
-    "samples": f"until [ -e {LOGS}/packages.done ] && [ -e {LOGS}/stores.done ]; do sleep 0.2; done; python3 samples/unseen/seed.py",
+    "stores": "SEPIA_ERP_IMAGE=pgvector/pgvector:pg17 docker compose -f deploy/docker-compose.yml up -d --wait test-store sample-erp && sh samples/adventureworks/seed.sh",
 }
+# This one needs the Python packages, which come with the cache. It saves the first test that reads `unseen` from
+# seeding it.
+SAMPLES = {"samples": f"until [ -e {LOGS}/stores.done ]; do sleep 0.2; done; python3 samples/unseen/seed.py"}
 BUILT = REPO / "target/built-from.txt"
 # The worker's suites start it hundreds of times, and it loads the search model each time, which takes longer than all
 # they check. On a pull request into `staging` they get a tiny one (tests/fakes/small_model.py). A full run doesn't.
@@ -217,13 +221,31 @@ def models():
     run("python3", "tests/fakes/small_model.py", SMALL, kept, check=True)
 
 
+def packages(afresh=False):
+    """The connectors' Python packages, kept in `target` too, since unpacking them takes a second and installing them
+    ten. They're installed again when the requirements change, and by every `build`, so they stay current."""
+    asked, kept = REPO / "connectors/requirements.txt", REPO / "target/packages"
+    was = kept / asked.name
+    if afresh or not was.exists() or was.read_bytes() != asked.read_bytes():
+        shutil.rmtree(kept, ignore_errors=True)
+        run("python3", "-m", "pip", "install", "-q", "--target", kept, "-r", asked, check=True)
+        shutil.copy(asked, was)
+    # Every Python started from here on finds them, whatever its environment.
+    (Path(site.getsitepackages()[0]) / "sepia.pth").write_text(f"{kept}\n", encoding="utf-8")
+
+
 def tree():
     return set(out("git", "ls-tree", "-r", "HEAD").splitlines())
 
 
-def built():
-    """Leaves in `target` what the next build starts from, and says what it was made from. Cargo unpacks its sources
-    again in a second, the objects are in the libraries made of them, and only a full run builds the examples."""
+def everything_built():
+    """Builds all there is, and leaves in `target` what the next build starts from, with what it was made from. Cargo
+    unpacks its sources again in a second, the objects are in the libraries made of them, and only a full run builds the
+    examples."""
+    run("cargo", "test", "--locked", "--workspace", "--no-run", check=True)
+    run("cargo", "build", "--locked", "--workspace", "--bins", check=True)
+    models()
+    packages(afresh=True)
     BUILT.write_text("\n".join(sorted(tree())), encoding="utf-8")
     for left in (REPO / "target").rglob("*.o"):
         left.unlink()
@@ -265,18 +287,18 @@ def listed(program):
     return [line[: -len(": test")] for line in out(program, "--list").splitlines() if line.endswith(": test")]
 
 
-def execute(crate, program, tests):
+def execute(crate, program, tests, threads):
     """Runs a program's tests in random order, and returns how long each took, and whether all passed. The seed is
     printed, and `SEPIA_TEST_SEED` runs the same order again."""
     # `cargo test` would set what .cargo/config.toml says, and the times are only shown when they're asked for this way.
     small = crate == "worker" and changed() is not None
     env = {"SEPIA_MODELS": str(SMALL if small else REPO / "data/models"), **os.environ, "RUSTC_BOOTSTRAP": "1"}
     seed = os.environ.get("SEPIA_TEST_SEED") or str(random.randrange(1_000_000))
-    command = [program, "-Z", "unstable-options", "--report-time", "--shuffle-seed", seed, "--exact", *tests]
+    command = [program, "-Z", "unstable-options", "--report-time", "--shuffle-seed", seed, "--test-threads", str(threads), "--exact", *tests]
     process = subprocess.Popen(command, cwd=REPO / "crates" / crate, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace")
     took, counted = {}, None
     for line in process.stdout:
-        print(line, end="", flush=True)
+        print(f"{crate}: {line}", end="", flush=True)
         if m := re.match(r"test (\S+)(?: - should panic)? \.\.\. .*<([\d.]+)s>", line):
             took[m[1]] = float(m[2])
         if m := re.match(r"test result: \w+\. (\d+) passed; (\d+) failed; (\d+) ignored", line):
@@ -288,6 +310,13 @@ def execute(crate, program, tests):
     return took, ok
 
 
+def known_as(piece, crate, name, test):
+    """The suite a test is in, and what it's called there."""
+    if piece == UNITS:
+        return UNITS, f"{crate}/{name}/{test}"
+    return f"{crate}/{test.partition('::')[0] if '::' in test else ''}", test
+
+
 def rust(which, of, report=None):
     mine = share(which, of, reach(changed()))
     answer = {"machine": which, "wanted": {}, "ran": {}, "times": {}}
@@ -297,13 +326,15 @@ def rust(which, of, report=None):
             unchanged()
         if LOGS.exists():
             models()
+            packages()
+            start(SAMPLES)
         ready("toolchain")
         times = timed()
         units = any(name == UNITS for name, *_ in mine)
         suites_too = any(name != UNITS for name, *_ in mine)
         examples = ["--examples"] if changed() is None else []
         programs = build(*(["--lib", "--bins", "--tests", *examples] if units else ["--test", "all"]))
-        ready(*SETUP)
+        ready(*SETUP, *SAMPLES)
         jobs = []
         if units:
             for crate, built in programs.items():
@@ -319,10 +350,18 @@ def rust(which, of, report=None):
                         answer["wanted"][name] = whole
                         picked += part_of(whole, times.get(name, {}), part, parts)
                 jobs += [(None, crate, "all", program, picked)] if picked else []
-        for piece, crate, name, program, tests in jobs:
-            took, ok = execute(crate, program, tests) if tests else ({}, True)
+
+        def seconds(job):
+            known = [known_as(*job[:3], test) for test in job[4]]
+            return sum(times.get(suite, {}).get(test, 0) for suite, test in known)
+
+        # Two programs at a time, the longest first, so a slow test at the end of one doesn't leave the machine idle.
+        jobs = sorted((job for job in jobs if job[4]), key=seconds, reverse=True)
+        with concurrent.futures.ThreadPoolExecutor(2) as pool:
+            ended = list(pool.map(lambda job: execute(job[1], job[3], job[4], 3 if len(jobs) > 1 else 4), jobs))
+        for (piece, crate, name, _, tests), (took, ok) in zip(jobs, ended):
             for test in tests:
-                key, test_name = (UNITS, f"{crate}/{name}/{test}") if piece else (f"{crate}/{test.partition('::')[0] if '::' in test else ''}", test)
+                key, test_name = known_as(piece, crate, name, test)
                 if piece:
                     answer["wanted"].setdefault(key, []).append(test_name)
                 answer["ran"].setdefault(key, []).append(test_name)
@@ -446,10 +485,8 @@ def main(args):
             prove(folder, int(of))
         case ["times", folder]:
             write_times(folder)
-        case ["models"]:
-            models()
-        case ["built"]:
-            built()
+        case ["build"]:
+            everything_built()
         case _:
             sys.exit(__doc__)
 
