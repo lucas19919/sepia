@@ -22,11 +22,11 @@ jobs:
       run:
         working-directory: app
     steps:
-      - uses: actions/checkout@v4.2.2
+      - uses: actions/checkout@v7.0.1
       - uses: oven-sh/setup-bun@v2.2.0
         with:
           bun-version-file: app/package.json
-      - uses: actions/cache@v4.2.0
+      - uses: actions/cache@v6.1.0
         with:
           path: app/node_modules
           key: app-${{ runner.os }}-${{ hashFiles('app/bun.lock') }}
@@ -41,8 +41,8 @@ jobs:
       run:
         working-directory: connectors
     steps:
-      - uses: actions/checkout@v4.2.2
-      - uses: actions/setup-python@v5.3.0
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-python@v7.1.0
         with:
           python-version: "3.13"
           cache: pip
@@ -67,10 +67,10 @@ jobs:
       SEPIA_PYTHON: python3
     steps:
       # With its parents, so what a pull request changes can be read.
-      - uses: actions/checkout@v4.2.2
+      - uses: actions/checkout@v7.0.1
         with:
           fetch-depth: 2
-      - uses: actions/setup-python@v5.3.0
+      - uses: actions/setup-python@v7.1.0
         with:
           python-version: "3.13"
       - id: share
@@ -80,7 +80,7 @@ jobs:
         if: steps.share.outputs.needed == 'true'
         with:
           bun-version: 1.5.0
-      - uses: actions/cache/restore@v4.2.0
+      - uses: actions/cache/restore@v6.1.0
         id: built
         if: steps.share.outputs.needed == 'true'
         with:
@@ -97,7 +97,7 @@ jobs:
         if: steps.share.outputs.needed == 'true'
         # What it may take: a test that hangs fails here. Without a build to start from, DuckDB alone takes 20 minutes.
         timeout-minutes: ${{ steps.built.outputs.cache-matched-key && 6 || 55 }}
-      - uses: actions/upload-artifact@v4.4.3
+      - uses: actions/upload-artifact@v7.0.2
         if: always() && steps.share.outputs.needed == 'true'
         with:
           name: report-${{ matrix.machine }}
@@ -112,10 +112,10 @@ jobs:
     timeout-minutes: 5
     steps:
       - run: test "${{ needs.share.result }}" = success
-      - uses: actions/checkout@v4.2.2
+      - uses: actions/checkout@v7.0.1
         with:
           fetch-depth: 2
-      - uses: actions/download-artifact@v4.1.8
+      - uses: actions/download-artifact@v8.0.2
         with:
           path: reports
       - run: python3 scripts/ci.py prove reports 12
@@ -129,9 +129,9 @@ jobs:
       CARGO_INCREMENTAL: "0"
       CARGO_PROFILE_DEV_DEBUG: "0"
     steps:
-      - uses: actions/checkout@v4.2.2
+      - uses: actions/checkout@v7.0.1
       - run: rustup toolchain install 1.98.1 --profile minimal && rustup default 1.98.1
-      - uses: actions/cache@v4.2.0
+      - uses: actions/cache@v6.1.0
         with:
           path: |
             ~/.cargo/registry
