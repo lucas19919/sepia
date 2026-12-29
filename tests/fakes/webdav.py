@@ -50,6 +50,8 @@ class Handler(BaseHTTPRequestHandler):
         pass
 
     def _auth(self) -> bool:
+        # Read whether it's wanted or not: a connection closed with some of it unread can lose the answer.
+        self.sent = self.rfile.read(int(self.headers.get("Content-Length") or 0))
         expected = "Basic " + base64.b64encode(f"{USER}:{PASSWORD}".encode()).decode()
         if self.headers.get("Authorization") != expected:
             self.send_response(401)
@@ -174,8 +176,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_response(404)
             self.end_headers()
             return
-        length = int(self.headers.get("Content-Length") or 0)
-        data = self.rfile.read(length)
+        data = self.sent
         if self.headers.get("If-None-Match") == "*" and rel in files:
             self.send_response(412)
             self.end_headers()
