@@ -1,0 +1,5 @@
+#!/bin/sh
+# Runs what GitHub's `app` check runs, but for the bundle, if the push changes the app.
+base="$(git merge-base HEAD origin/staging 2>/dev/null)" || exit 0
+git diff --quiet "$base" HEAD -- app && exit 0
+cd app && bun check && bun run --parallel --no-exit-on-error rules hygiene units
