@@ -52,10 +52,10 @@ jobs:
 
   # The Rust tests, shared between machines by scripts/ci.py, which says what each runs. Each builds for itself, so none
   # waits for another, from what the last push to `staging` built.
+  # On Ubuntu 24.04, whose C library is older than the one in Sepia's image, so what's built here runs there (update.yml).
   share:
     name: tests (${{ matrix.machine }})
-    if: github.head_ref != 'rust-in-shards'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
     strategy:
       fail-fast: false
@@ -88,11 +88,10 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             target
-          key: built-${{ hashFiles('Cargo.lock') }}-${{ github.sha }}
+          key: rust-24.04-${{ hashFiles('Cargo.lock') }}-${{ github.sha }}
           restore-keys: |
-            built-${{ hashFiles('Cargo.lock') }}-
-            built-
-            tests-worker-Linux-
+            rust-24.04-${{ hashFiles('Cargo.lock') }}-
+            rust-24.04-
       - run: python3 scripts/ci.py rust ${{ matrix.machine }}/12 report-${{ matrix.machine }}.json
         if: steps.share.outputs.needed == 'true'
         # What it may take: a test that hangs fails here. Without a build to start from, DuckDB alone takes 20 minutes.
@@ -122,8 +121,8 @@ jobs:
 
   # Builds everything afresh on `staging`, for the pull requests after it to start from.
   build:
-    if: github.event_name == 'push' || github.head_ref == 'rust-in-shards'
-    runs-on: ubuntu-latest
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
       CARGO_INCREMENTAL: "0"
@@ -137,10 +136,9 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             target
-          key: built-${{ hashFiles('Cargo.lock') }}-${{ github.sha }}
+          key: rust-24.04-${{ hashFiles('Cargo.lock') }}-${{ github.sha }}
           restore-keys: |
-            built-${{ hashFiles('Cargo.lock') }}-
-            built-
-            tests-worker-Linux-
+            rust-24.04-${{ hashFiles('Cargo.lock') }}-
+            rust-24.04-
       - run: cargo test --locked --workspace --no-run && cargo build --locked --workspace --bins
       - run: python3 scripts/ci.py built && python3 scripts/ci.py models

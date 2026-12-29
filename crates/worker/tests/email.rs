@@ -574,7 +574,9 @@ fn over_microsoft_365_threads_hold_what_the_firm_sent_from_outlook_and_meetings_
 
     // The firm answers from Outlook: their turn. One meeting is called off and one moves, and ten minutes on the
     // calendar is read again.
-    post("/_receive", json!({ "from": "hello@agency.example", "to": "crew@kestrel.example", "subject": "Re: Berth for Kestrel", "text": "See you.", "in_reply_to": "<a2@kestrel.example>", "thread": "c1" }));
+    // The firm's answer has the same second as the message before it, and is still the latest.
+    let second = one(&w, r#"UPDATE objects."Email" SET last_message_at = date_trunc('second', last_message_at) + interval '0.5 seconds' RETURNING to_char(last_message_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')"#).unwrap();
+    post("/_receive", json!({ "from": "hello@agency.example", "to": "crew@kestrel.example", "subject": "Re: Berth for Kestrel", "text": "See you.", "in_reply_to": "<a2@kestrel.example>", "thread": "c1", "received": second }));
     post("/_event", json!({ "id": "dock", "gone": true }));
     post("/_event", event("berth", "Berth visit, moved", 6, json!({})));
     let earlier = r#"UPDATE sepia.mail_inbox SET cursor = regexp_replace(cursor, '"calendar":"[^"]*"', '"calendar":"2026-01-01T00:00:00Z"')"#;

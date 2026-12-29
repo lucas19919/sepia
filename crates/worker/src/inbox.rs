@@ -653,8 +653,9 @@ fn file(txn: &mut postgres::Transaction<'_>, system: &str, ty: &str, key: &str, 
     let (id, new) = match joins {
         Some(id) if own => {
             // The firm answered, outside Sepia: if it's the latest, it's their turn now.
+            // To the second, which is all an email's date says, so one written right after another is still the latest.
             let row = txn.query_one(
-                &format!("SELECT state, message_count, COALESCE($2::text::timestamptz, now()) >= COALESCE(last_message_at, '-infinity'), to_jsonb(last_message_at) FROM {t} WHERE _id = $1 FOR UPDATE"),
+                &format!("SELECT state, message_count, COALESCE($2::text::timestamptz, now()) >= date_trunc('second', COALESCE(last_message_at, '-infinity')), to_jsonb(last_message_at) FROM {t} WHERE _id = $1 FOR UPDATE"),
                 &[&id, &sent_at],
             )?;
             let (was_state, was_count, latest, was_at): (Option<String>, Option<i64>, bool, Option<Value>) = (row.get(0), row.get(1), row.get(2), row.get(3));
