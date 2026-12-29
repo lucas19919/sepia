@@ -35,6 +35,8 @@ SUITES = ("engine", "http", "worker")
 UNITS = "units"
 # What no Rust test reads. Before the tests run on GitHub it's deleted, so a test that does read it fails.
 UNREAD = ("app/", "docs/", "README.md", "CHANGELOG.md", "CONTRIBUTING.md", "SECURITY.md", "CODE_OF_CONDUCT.md")
+# What is read in there after all, by the engine's tests of its connectors: each has a logo, and German for its labels.
+READ = ("app/src/logos/", "app/src/i18n/de/")
 # The seconds of tests a machine is given, four of them running at once, and what a test takes until it has been timed.
 SHARE = 160
 UNKNOWN = 0.5
@@ -108,6 +110,7 @@ def reach(files):
     found, built_from = set(), crates()
     for file in files:
         if file.startswith(UNREAD):
+            found |= {UNITS} if file.startswith(READ) else set()
             continue
         parts = file.split("/")
         if parts[0] != "crates" or len(parts) < 3 or parts[1] not in built_from:
@@ -175,8 +178,9 @@ def prepare(which, of):
     mine = share(which, of, reach(changed()))
     print("\n".join(f"{seconds:6.1f} s  {name}" for name, _, _, seconds in mine) or "Nothing for this machine: the change reaches too few tests to need it.")
     if mine:
-        for path in UNREAD:
-            shutil.rmtree(REPO / path) if path.endswith("/") else (REPO / path).unlink(missing_ok=True)
+        for file in out("git", "ls-files", *UNREAD).splitlines():
+            if not file.startswith(READ):
+                (REPO / file).unlink(missing_ok=True)
         start(SETUP)
     with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as answers:
         print(f"needed={str(bool(mine)).lower()}", file=answers)
