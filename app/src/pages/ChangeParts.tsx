@@ -3,7 +3,7 @@
 import { useMemo } from "react";
 import { IconCheck } from "@tabler/icons-react";
 import type { Me } from "../api";
-import { formatNumber, formatStamp, label, plural, typePlural } from "../format";
+import { formatNumber, formatStamp, label, lower, plural, typePlural } from "../format";
 import { Button } from "../ui";
 import { GraphCanvas, type GEdge, type GNode } from "../components/GraphCanvas";
 import { t } from "../i18n";
@@ -267,6 +267,6 @@ export function ChangeMap({ me, c, selected, onSelect, height = 480 }: { me: Me;
     quiet: ty.change === "unchanged" || ty.change === "removed",
     faded: ty.change === "removed",
   }));
-  const edges: GEdge[] = c.map.links.map((l) => ({ from: l.from, to: l.to, label: label(l.name).toLowerCase(), arrow: true }));
+  const edges: GEdge[] = c.map.links.map((l) => ({ from: l.from, to: l.to, label: lower(label(l.name)), arrow: true }));
   return <GraphCanvas nodes={nodes} edges={edges} selected={selected} colourOf={colourOf} onSelect={(id) => onSelect(id)} onOpen={onSelect} height={height} labelEdges={edges.length <= 16} rows label={t("The model with this change")} />;
 }

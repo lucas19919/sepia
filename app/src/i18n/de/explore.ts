@@ -87,6 +87,8 @@ const explore: Record<string, string> = {
   values: "Werte",
   "Hide sources": "Quellen ausblenden",
   Sources: "Quellen",
+  Sync: "Synchronisierung",
+  Syncs: "Synchronisierungen",
   "What each system holds for {name}": "Was jedes System für {name} hat",
   used: "verwendet",
   Linked: "Verknüpft",

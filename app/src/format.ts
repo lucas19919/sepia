@@ -3,7 +3,7 @@
 // language. Anything machine-read, such as a CSV export, keeps a fixed format and never comes through here.
 
 import type { Member, TypeInfo } from "./api";
-import { language, locale, t } from "./i18n";
+import { k, language, locale, t } from "./i18n";
 
 function sentence(words: string): string {
   return words.charAt(0).toUpperCase() + words.slice(1);
@@ -14,12 +14,26 @@ function sentence(words: string): string {
 const saidNames = new Map<string, string>();
 const saidTypes = new Map<string, string>();
 
+// Sepia's own types, one and many. Their names are the app's words, not the firm's, so they're read in its language.
+const OWN_TYPES: Record<string, [one: string, many: string]> = {
+  Agent: [k("Agent"), k("Agents")],
+  Decision: [k("Decision"), k("Decisions")],
+  Document: [k("Document"), k("Documents")],
+  ModelChange: [k("Model change"), k("Model changes")],
+  Signal: [k("Signal"), k("Signals")],
+  Source: [k("Source"), k("Sources")],
+  Sync: [k("Sync"), k("Syncs")],
+};
+const ownTypes = new Set<string>();
+
 /** Takes what the catalog says its names are read as. The last catalog is the one that counts. */
-export function learnNames(types: Pick<TypeInfo, "name" | "label" | "members">[]) {
+export function learnNames(types: Pick<TypeInfo, "name" | "label" | "members" | "builtin">[]) {
   saidNames.clear();
   saidTypes.clear();
+  ownTypes.clear();
   for (const type of types) {
     if (type.label) saidTypes.set(type.name, type.label);
+    if (type.builtin && OWN_TYPES[type.name]) ownTypes.add(type.name);
     for (const member of type.members) {
       for (const [value, words] of Object.entries(member.value_labels ?? {})) if (!saidNames.has(value)) saidNames.set(value, words);
     }
@@ -50,12 +64,14 @@ export const knownId = (id: string): string => (id.startsWith("sepia:") ? "" : i
 
 /** `SalesOrder` reads as "Sales order". */
 export function typeLabel(name: string): string {
+  if (ownTypes.has(name)) return t(OWN_TYPES[name][0]);
   const said = saidTypes.get(name);
   if (said) return sentence(said);
   return sentence(name.replace(/([a-z0-9])([A-Z])/g, "$1 $2").toLowerCase());
 }
 
 export function typePlural(name: string): string {
+  if (ownTypes.has(name)) return t(OWN_TYPES[name][1]);
   const one = typeLabel(name);
   // English endings are for words in Latin letters: a name in another script, or with its accents, stays as it is.
   if (/[^\x00-\x7F]/.test(one)) return one;

@@ -19,7 +19,7 @@ import { Spreads } from "../components/Spreads";
 import { BottomSheet, Button, Checkbox, Chip, Dialog, EmptyState, Menu, type MenuItem, NoPage, PageHead, Popover, Problem, SearchField } from "../ui";
 import { describe, useLoad } from "../load";
 import { Link, navigate, openSheet, replace, useSearch, useSheet } from "../router";
-import { formatNumber, label, plural, recordPath, typeLabel, typePlural, idOf } from "../format";
+import { formatNumber, idOf, label, lower, plural, recordPath, typeLabel, typePlural } from "../format";
 import { t } from "../i18n";
 import { columnLabel, isNumericKind, kindOf, linkChoices, listHref, readState, resolve, stateQuery, type ListState } from "../listquery";
 import { Value, Withheld } from "../components/Value";
@@ -503,7 +503,7 @@ export function RecordList({ me, typeName, onSignedOut }: { me: Me; typeName: st
           ) : null}
           {state.flagged ? (
             <Chip onRemove={() => go({ ...state, flagged: undefined })} removeLabel={t("Remove signal filter")}>
-              <IconFlag size={13} aria-hidden="true" />{t("Signal: {name}", { name: label(state.flagged).toLowerCase() })}
+              <IconFlag size={13} aria-hidden="true" />{t("Signal: {name}", { name: lower(label(state.flagged)) })}
             </Chip>
           ) : null}
           {filters.chips}
@@ -556,7 +556,7 @@ export function RecordList({ me, typeName, onSignedOut }: { me: Me; typeName: st
                       <IconArrowRight size={14} aria-hidden="true" />{t("{name} of these", { name: label(l.name) })}
                     </Link>
                   ))}
-                  <Link className="btn" href={`/explore/${encodeURIComponent(picked.name)}`} onClick={() => setGraph(false)}>{t("All {name}", { name: typePlural(picked.name).toLowerCase() })}</Link>
+                  <Link className="btn" href={`/explore/${encodeURIComponent(picked.name)}`} onClick={() => setGraph(false)}>{t("All {name}", { name: lower(typePlural(picked.name)) })}</Link>
                 </>
               )
             }
@@ -583,5 +583,5 @@ export function ListSearch({ type, value, onSearch }: { type: TypeInfo; value: s
     // Only when the typing changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [typed]);
-  return <SearchField value={typed} onChange={setTyped} placeholder={t("Search {name}", { name: typePlural(type.name).toLowerCase() })} />;
+  return <SearchField value={typed} onChange={setTyped} placeholder={t("Search {name}", { name: lower(typePlural(type.name)) })} />;
 }

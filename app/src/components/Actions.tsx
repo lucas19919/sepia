@@ -4,7 +4,7 @@
 import { Fragment, useId, useState, type FormEvent } from "react";
 import { tool, type TypeAction } from "../api";
 import { describe, useLoad, useTry } from "../load";
-import { label } from "../format";
+import { label, lower } from "../format";
 import { columnLabel } from "../listquery";
 import { t } from "../i18n";
 import { Button, Combobox, Field, type Option, Problem, Segmented, Select, TextArea, TextInput } from "../ui";
@@ -282,7 +282,7 @@ export function ActionForm({ object, type, action, onDone, onCancel, runFor, ini
     for (const param of params) {
       const value = givenValue(param, values[param.name] ?? "", currencies[param.name] ?? "");
       if (value === undefined && param.required !== false) {
-        setProblem(t("Fill in {name}.", { name: label(param.name).toLowerCase() }));
+        setProblem(t("Fill in {name}.", { name: lower(label(param.name)) }));
         return;
       }
       if (param.type === "money" && value !== undefined && !/^[A-Z]{3}$/.test((value as { currency: string }).currency)) {
@@ -381,7 +381,7 @@ export function BulkActionForm({ objects, action, onDone, onCancel, onBusy, plai
     for (const param of action.params) {
       const value = givenValue(param, values[param.name] ?? "", currencies[param.name] ?? "");
       if (value === undefined && param.required !== false) {
-        setProblem(t("Fill in {name}.", { name: label(param.name).toLowerCase() }));
+        setProblem(t("Fill in {name}.", { name: lower(label(param.name)) }));
         return;
       }
       if (value !== undefined) collected[param.name] = value;

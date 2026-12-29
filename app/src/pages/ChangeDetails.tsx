@@ -1,7 +1,7 @@
 // Everything else about a change: what was asked for, the draft's own words, its trial, what it touches and its history.
 
 import type { Me } from "../api";
-import { formatNumber, formatStamp, plural, typePlural } from "../format";
+import { formatNumber, formatStamp, lower, plural, typePlural } from "../format";
 import { Link } from "../router";
 import { Button } from "../ui";
 import { t } from "../i18n";
@@ -42,7 +42,7 @@ export function ChangeDetails({ me, c, busy, onAbandon }: { me: Me; c: Change; b
             {c.problem.sync_stopped
               ? t("Last sync failed.")
               : c.problem.type
-                ? t("{rows} of {types} quarantined.", { rows: rows(c.problem.rows), types: typePlural(c.problem.type).toLowerCase() })
+                ? t("{rows} of {types} quarantined.", { rows: rows(c.problem.rows), types: lower(typePlural(c.problem.type)) })
                 : t("{rows} quarantined.", { rows: rows(c.problem.rows) })}
           </p>
         ) : null}

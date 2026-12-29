@@ -6,7 +6,7 @@
 import { useState } from "react";
 import { tool } from "../api";
 import { describe, useLoad } from "../load";
-import { ago, formatNumber, label, plural, typePlural, formatShare } from "../format";
+import { ago, formatNumber, formatShare, label, lower, plural, typePlural } from "../format";
 import { t } from "../i18n";
 import { Badge, Button, None, Problem } from "../ui";
 import { Loading } from "./Loading";
@@ -42,7 +42,7 @@ function roomWords(room: Room): string {
 /** An action as people say it, with the records it's on. */
 function actionWords(action: string): string {
   const [type, name] = action.split(".");
-  return `${label(name ?? action)} · ${typePlural(type).toLowerCase()}`;
+  return `${label(name ?? action)} · ${lower(typePlural(type))}`;
 }
 
 /** What Sepia suggests, in words, with amounts as the app writes money. */

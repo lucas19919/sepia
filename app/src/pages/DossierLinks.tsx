@@ -6,7 +6,7 @@ import { IconAffiliate } from "@tabler/icons-react";
 import type { Me } from "../api";
 import { useLoad } from "../load";
 import { Link, openSheet, useSheet } from "../router";
-import { formatDate, formatNumber, idOf, label, plural, typeLabel, typeOf, typePlural } from "../format";
+import { formatDate, formatNumber, idOf, label, lower, plural, typeLabel, typeOf, typePlural } from "../format";
 import { t } from "../i18n";
 import { columnLabel, isNumericKind, kindOf, resolve } from "../listquery";
 import { Value } from "../components/Value";
@@ -86,7 +86,7 @@ function LinkedRows({ r, me, object, link, onSignedOut }: { r: SemanticObject; m
       ...(link.first.some((f) => f.from?.since) ? [{ key: "since", label: t("Since"), cell: (row: Listed) => (since.get(row.object) ? formatDate(since.get(row.object)!) : null) }] : []),
     ]),
   ];
-  const all = link.to ? plural(link.count, typeLabel(link.to).toLowerCase(), typePlural(link.to).toLowerCase()) : plural(link.count, t("record"), t("records"));
+  const all = link.to ? plural(link.count, lower(typeLabel(link.to)), lower(typePlural(link.to))) : plural(link.count, t("record"), t("records"));
   return (
     <>
       <div className="record-linked">

@@ -3,7 +3,7 @@
 // Explore, and says on hover the read it came from, so it's cited like any other number.
 
 import { Link } from "../router";
-import { formatDate, formatDay, label, plural, typeLabel, typePlural, measureText } from "../format";
+import { formatDate, formatDay, label, lower, measureText, plural, typeLabel, typePlural } from "../format";
 import { t } from "../i18n";
 import { setHref } from "../listquery";
 import { None } from "../ui";
@@ -27,7 +27,7 @@ type MeasureValue = {
 export type ValueRead = { counts_only_what_you_may_read: boolean; measures: MeasureValue[]; agents_without_a_measure?: string[] };
 
 /** How many records, as "12 invoices". */
-const records = (n: number, type: string) => plural(n, typeLabel(type).toLowerCase(), typePlural(type).toLowerCase());
+const records = (n: number, type: string) => plural(n, lower(typeLabel(type)), lower(typePlural(type)));
 
 /** The read a figure came from, in words, for its hover. */
 function cited(f: ValueFigure, type: string): string {
@@ -106,7 +106,7 @@ function Baseline({ m, from }: { m: MeasureValue; from: "home" }) {
       <div className="figure">
         <div className="figure-label">{t("Before Sepia")}</div>
         <div className="figure-value"><Cited f={b.before} m={m} from={from} /></div>
-        <div className="meta">{b.before.from && b.before.to ? t("{from} to {to}", { from: formatDate(b.before.from), to: formatDate(b.since.from ?? b.before.to) }) : ""}{m.dated_by ? `, ${t("by {by}", { by: label(m.dated_by).toLowerCase() })}` : ""}</div>
+        <div className="meta">{b.before.from && b.before.to ? t("{from} to {to}", { from: formatDate(b.before.from), to: formatDate(b.since.from ?? b.before.to) }) : ""}{m.dated_by ? `, ${t("by {by}", { by: lower(label(m.dated_by)) })}` : ""}</div>
       </div>
       <div className="figure">
         <div className="figure-label">{t("Since")}</div>

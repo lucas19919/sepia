@@ -5,7 +5,7 @@
 import { tool, type Me, type Member, type QueryArgs, type TypeInfo, type Via } from "../api";
 import { useLoad } from "../load";
 import { Link } from "../router";
-import { formatNumber, label, typePlural } from "../format";
+import { formatNumber, label, lower, typePlural } from "../format";
 import { t } from "../i18n";
 import { linkChoices, listHref, typeNamed } from "../listquery";
 
@@ -55,7 +55,7 @@ export function FollowPicker({ me, type, query, onSignedOut, onFollow }: { me: M
         <Link key={f.steps.map((s) => s.name).join(".")} className="ui-option" role="listitem" href={followHref(type, query, f)} onClick={onFollow} title={f.steps.map((s) => s.meaning).filter(Boolean).join(` ${t("Then:")} `)}>
           <span className="ui-option-text">
             <span data-said>{f.steps.map((s) => label(s.name)).join(`, ${t("then")} `)}</span>
-            <span className="ui-option-hint" data-said> · {typePlural(f.to).toLowerCase()}</span>
+            <span className="ui-option-hint" data-said> · {lower(typePlural(f.to))}</span>
           </span>
           <span className="num ui-option-hint">{counts.data && counts.data[i] >= 0 ? formatNumber(counts.data[i]) : ""}</span>
         </Link>

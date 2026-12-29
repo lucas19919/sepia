@@ -3,7 +3,7 @@
 // catalog, so it reads the same for any business.
 
 import type { Me, Member, QueryArgs, TypeInfo, Via } from "./api";
-import { label, typePlural } from "./format";
+import { label, lower, typePlural } from "./format";
 import { k, t } from "./i18n";
 
 export type Op = "==" | "!=" | ">" | ">=" | "<" | "<=" | "contains" | "in" | "between" | "last_days" | "this_month" | "empty" | "not_empty" | "range" | "is";
@@ -69,7 +69,7 @@ export function resolve(me: Me, type: TypeInfo, path: string): Member | undefine
   const counted = path.match(COUNT);
   if (counted) {
     const link = type.members.find((m) => m.name === counted[1] && m.kind === "link");
-    return link ? { name: path, kind: "function", returns: "integer", meaning: t("Count of {name}.", { name: label(link.name).toLowerCase() }) } : undefined;
+    return link ? { name: path, kind: "function", returns: "integer", meaning: t("Count of {name}.", { name: lower(label(link.name)) }) } : undefined;
   }
   const steps = path.split(".");
   let at: TypeInfo | undefined = type;
@@ -279,6 +279,6 @@ export function hops(via?: Via): Via[] {
 
 /** How a step in the trail reads: "Invoices (overdue)" or "Port calls (filtered)". */
 export function hopLabel(hop: Via): string {
-  const how = hop.flagged ? ` (${label(hop.flagged).toLowerCase()})` : hop.filter || hop.text ? ` (${t("filtered")})` : "";
+  const how = hop.flagged ? ` (${lower(label(hop.flagged))})` : hop.filter || hop.text ? ` (${t("filtered")})` : "";
   return `${typePlural(hop.type)}${how}`;
 }

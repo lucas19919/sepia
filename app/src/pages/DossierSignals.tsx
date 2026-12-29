@@ -6,7 +6,7 @@ import { IconHistory } from "@tabler/icons-react";
 import { tool } from "../api";
 import { describe, useLoad } from "../load";
 import { navigate } from "../router";
-import { formatStamp, typeLabel, typeOf } from "../format";
+import { formatStamp, lower, typeLabel, typeOf } from "../format";
 import { t } from "../i18n";
 import { RecordTitle, SheetLink, Value } from "../components/Value";
 import { signalText } from "../components/Sheet";
@@ -144,7 +144,7 @@ function SignalPath({ path }: { path: PathStep[] }) {
         <Fragment key={step.object}>
           {i > 0 ? " → " : ""}
           <SheetLink object={step.object} data-step={step.object}>
-            {typeLabel(typeOf(step.object)).toLowerCase()} <RecordTitle object={step.object} />
+            {lower(typeLabel(typeOf(step.object)))} <RecordTitle object={step.object} />
           </SheetLink>
         </Fragment>
       ))}

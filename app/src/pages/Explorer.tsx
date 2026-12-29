@@ -6,7 +6,7 @@ import { IconChevronDown, IconChevronRight, IconList, IconPin } from "@tabler/ic
 import { tool, type KeptList, type Me, type SharedDossier, type TypeInfo } from "../api";
 import { useLoad } from "../load";
 import { Link, replace, useSearch } from "../router";
-import { ago, formatNumber, label, plural, typeLabel, typePlural, typeOf } from "../format";
+import { ago, formatNumber, label, lower, plural, typeLabel, typeOf, typePlural } from "../format";
 import { t } from "../i18n";
 import { setHref } from "../listquery";
 import { Moves } from "../components/Moves";
@@ -64,7 +64,7 @@ function SetItem({ me, entry }: { me: Me; entry: Lately["sets"][number] }) {
   const title: ReactNode =
     from?.space === "dossier" && from.object && from.link ? (
       <>
-        {plural(entry.total, typeLabel(entry.set.type).toLowerCase(), typePlural(entry.set.type).toLowerCase())} {t("of")} <RecordTitle object={from.object} />
+        {plural(entry.total, lower(typeLabel(entry.set.type)), lower(typePlural(entry.set.type)))} {t("of")} <RecordTitle object={from.object} />
       </>
     ) : (
       setWords(entry.set)
@@ -241,7 +241,7 @@ export function Explorer({ me, onSignedOut }: { me: Me; onSignedOut: () => void 
                     </span>
                     {top ? (
                       <Badge tone="decide" title={type.rules?.find((r) => r.name === top.rule)?.meaning}>
-                        <span className="num">{formatNumber(top.total)}</span> <span data-said>{label(top.rule).toLowerCase()}</span>
+                        <span className="num">{formatNumber(top.total)}</span> <span data-said>{lower(label(top.rule))}</span>
                       </Badge>
                     ) : (
                       <span />

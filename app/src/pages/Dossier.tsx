@@ -9,7 +9,7 @@ import { tool, type Me } from "../api";
 import { useLoad } from "../load";
 import { Link, navigate, useSearch } from "../router";
 import { useTabTitle } from "../tabs";
-import { asOfPath, formatDate, formatStamp, knownId, label, plural, typeLabel } from "../format";
+import { asOfPath, formatDate, formatStamp, knownId, label, lower, plural, typeLabel } from "../format";
 import { t } from "../i18n";
 import { Value } from "../components/Value";
 import { RunBanner, type Run } from "../components/Runs";
@@ -95,7 +95,7 @@ export function Dossier({ me, typeName, id, onSignedOut }: { me: Me; typeName: s
   const r = read.data;
   if (!r) return <LoadingRecord />;
   const past = Boolean(r.as_of);
-  const todayLinks = (r.links?.links ?? []).filter((l) => l.shows === "today").map((l) => label(l.link).toLowerCase());
+  const todayLinks = (r.links?.links ?? []).filter((l) => l.shows === "today").map((l) => lower(label(l.link)));
   const reload = () => {
     read.reload();
     runs.reload();

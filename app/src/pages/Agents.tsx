@@ -6,7 +6,7 @@ import { IconFlask, IconPlayerPause, IconPlayerPlay, IconRobot } from "@tabler/i
 import { agents, ai, type Me } from "../api";
 import { describe, useEvery, useLoad, useTry } from "../load";
 import { navigate, useSearch } from "../router";
-import { formatStamp, label, levelName, plural, shortModel } from "../format";
+import { formatStamp, label, levelName, lower, plural, shortModel } from "../format";
 import { t } from "../i18n";
 import { WorkPanel, WorkRow } from "../components/Work";
 import { SideSheet } from "../components/SideSheet";
@@ -21,7 +21,7 @@ import { LoadingPage } from "../components/Loading";
 function holdoutWords(agent: Agent): string {
   const held = agent.holdout;
   if (!held) return t("None");
-  return `${t("{pct}% left alone", { pct: Math.round(held.share * 100) })}${held.measure ? ` · ${t("judged by {measure}", { measure: label(held.measure.split(".")[1] ?? "").toLowerCase() })}` : ""}`;
+  return `${t("{pct}% left alone", { pct: Math.round(held.share * 100) })}${held.measure ? ` · ${t("judged by {measure}", { measure: lower(label(held.measure.split(".")[1] ?? "")) })}` : ""}`;
 }
 
 function Clearance({ agent }: { agent: Agent }) {

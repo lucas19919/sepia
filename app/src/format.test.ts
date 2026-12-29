@@ -2,7 +2,7 @@
 // names read the same in both.
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ago, formatAmount, formatDate, formatNumber, formatWhen, label, learnNames, plural, typeLabel, typePlural } from "./format";
+import { ago, formatAmount, formatDate, formatNumber, formatWhen, label, learnNames, lower, plural, typeLabel, typePlural } from "./format";
 import { setLanguage, t } from "./i18n";
 
 afterEach(() => setLanguage("en"));
@@ -128,6 +128,15 @@ describe("in German", () => {
     await setLanguage("de");
     expect(typeLabel("SalesOrder")).toBe("Sales order");
     expect(label("payment_terms_days", "days")).toBe("Payment terms");
+    expect(lower(typePlural("SalesOrder"))).toBe("Sales orders");
+  });
+
+  it("reads Sepia's own types in the reader's language, and a firm's of the same name as the firm wrote it", async () => {
+    learnNames([{ name: "Decision", members: [], builtin: true }, { name: "Agent", members: [] }]);
+    expect([typeLabel("Decision"), typePlural("Decision"), typePlural("Agent")]).toEqual(["Decision", "Decisions", "Agents"]);
+    await setLanguage("de");
+    expect([typeLabel("Decision"), typePlural("Decision"), typePlural("Agent")]).toEqual(["Entscheidung", "Entscheidungen", "Agents"]);
+    learnNames([]);
   });
 
   it("fills blanks where German puts them", async () => {

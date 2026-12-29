@@ -3,7 +3,7 @@
 
 import { useState, type FormEvent } from "react";
 import { manager, type Me, type QueryArgs } from "../api";
-import { label, typeLabel, typePlural, idOf, typeOf } from "../format";
+import { idOf, label, lower, typeLabel, typeOf, typePlural } from "../format";
 import { t } from "../i18n";
 import { useTry } from "../load";
 import { Button, Checkbox, Dialog, Field, Problem, Segmented, Select, TextInput } from "../ui";
@@ -99,12 +99,12 @@ export function WatchDialog({ me, watched, onClose }: { me: Me; watched: Watched
 
   const what =
     watched.kind === "record"
-      ? t("This {name}", { name: typeLabel(type).toLowerCase() })
+      ? t("This {name}", { name: lower(typeLabel(type)) })
       : watched.kind === "set"
         ? watched.objects?.length
-          ? t("These {n} {name}", { n: watched.objects.length, name: typePlural(type).toLowerCase() })
-          : t("This list of {name}", { name: typePlural(type).toLowerCase() })
-        : `${label(watched.measure.split(".")[1])}${watched.groupWords ? `, ${watched.groupWords}` : watched.by ? `, ${t("by {name}", { name: label(watched.by.split(".").pop() ?? watched.by).toLowerCase() })}` : ""}`;
+          ? t("These {n} {name}", { n: watched.objects.length, name: lower(typePlural(type)) })
+          : t("This list of {name}", { name: lower(typePlural(type)) })
+        : `${label(watched.measure.split(".")[1])}${watched.groupWords ? `, ${watched.groupWords}` : watched.by ? `, ${t("by {name}", { name: lower(label(watched.by.split(".").pop() ?? watched.by)) })}` : ""}`;
 
   if (drafted) {
     return (
@@ -150,7 +150,7 @@ export function WatchDialog({ me, watched, onClose }: { me: Me; watched: Watched
             <Select
               value={over}
               onChange={setOver}
-              options={[{ value: "each", label: t("Each record") }, ...metrics.map((m) => ({ value: m.name, label: t("Its {name}", { name: label(m.name).toLowerCase() }), hint: m.unit }))]}
+              options={[{ value: "each", label: t("Each record") }, ...metrics.map((m) => ({ value: m.name, label: t("Its {name}", { name: lower(label(m.name)) }), hint: m.unit }))]}
             />
           </Field>
         ) : null}
@@ -165,7 +165,7 @@ export function WatchDialog({ me, watched, onClose }: { me: Me; watched: Watched
           </Field>
         ) : null}
         {watched.kind === "number" && watched.datedBy && watched.days ? (
-          <Checkbox checked={recent} onChange={setRecent} label={t("Only the last {n} days", { n: watched.days })} hint={t("By {name}", { name: label(watched.datedBy).toLowerCase() })} />
+          <Checkbox checked={recent} onChange={setRecent} label={t("Only the last {n} days", { n: watched.days })} hint={t("By {name}", { name: lower(label(watched.datedBy)) })} />
         ) : null}
         <div className="btn-row push-end">
           <Button onClick={onClose}>{t("Cancel")}</Button>

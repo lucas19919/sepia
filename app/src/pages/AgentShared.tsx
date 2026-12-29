@@ -128,7 +128,7 @@ function everyWords(minutes: number): string {
 
 function handleText(handled: string): string {
   const [type, rule] = handled.split(".");
-  return t("{rule} on {types}", { rule: label(rule ?? handled).toLowerCase(), types: typePlural(type).toLowerCase() });
+  return t("{rule} on {types}", { rule: lower(label(rule ?? handled)), types: lower(typePlural(type)) });
 }
 
 /** When an agent works, in words. */
@@ -136,8 +136,8 @@ export function triggerWords(agent: Agent): string {
   const ty = agent.trigger ?? { flags: agent.handles };
   const filtered = "filter" in ty && ty.filter ? ` ${t("(filtered)")}` : "";
   if ("goal" in ty) return t("Scans {every} (max {n}/day)", { every: everyWords(ty.every_minutes), n: ty.most_per_day });
-  if ("changed" in ty) return `${t("When {types} change", { types: typePlural(ty.changed).toLowerCase() })}${filtered}`;
-  if ("every_minutes" in ty) return `${everyWords(ty.every_minutes).replace(/^./, (c) => c.toUpperCase())} · ${typePlural(ty.type).toLowerCase()}${filtered}`;
+  if ("changed" in ty) return `${t("When {types} change", { types: lower(typePlural(ty.changed)) })}${filtered}`;
+  if ("every_minutes" in ty) return `${everyWords(ty.every_minutes).replace(/^./, (c) => c.toUpperCase())} · ${lower(typePlural(ty.type))}${filtered}`;
   if (!ty.flags.length) return t("No trigger");
   const list = ty.flags.map(handleText).join(", ");
   return ty.flags.length === 1 ? t("On signal: {list}", { list }) : t("On signals: {list}", { list });

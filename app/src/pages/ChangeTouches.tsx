@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { ai, type Me } from "../api";
 import { Link } from "../router";
-import { formatNumber, label, levelName, plural, andList, shortModel } from "../format";
+import { andList, formatNumber, label, levelName, lower, plural, shortModel } from "../format";
 import { Button, Checkbox, Field, None, Select } from "../ui";
 import { k, t } from "../i18n";
 import { type Used, type Touches, type Change, Capital } from "./ChangeShared";
@@ -50,7 +50,7 @@ export function WhatItTouches({ me, c }: { me: Me; c: Change }) {
       {items.map((u) => (
         <li key={`${u.type}.${u.name}`}>
           <b>{u.said}</b>
-          <span className="meta"> {t("reads {what}", { what: andList(u.reads.map((r) => r.toLowerCase())) })}</span>
+          <span className="meta"> {t("reads {what}", { what: andList(u.reads.map(lower)) })}</span>
         </li>
       ))}
     </ul>
@@ -115,7 +115,7 @@ export function WhatItTouches({ me, c }: { me: Me; c: Change }) {
                   {tc.lists.map((l) => (
                     <li key={`list ${l.id}`}>
                       <b>{l.title}</b>
-                      <span className="meta"> · {t("list")} · {owner(l.owner)} · {t("reads {what}", { what: andList(l.reads.map((r) => r.toLowerCase())) })}</span>
+                      <span className="meta"> · {t("list")} · {owner(l.owner)} · {t("reads {what}", { what: andList(l.reads.map(lower)) })}</span>
                       {l.breaks ? <span className="kind alert">{t("Breaks")}</span> : null}
                     </li>
                   ))}
