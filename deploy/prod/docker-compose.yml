@@ -112,6 +112,8 @@ services:
       SEPIA_SECRETS_KEY: ${SEPIA_SECRETS_KEY:?Set SEPIA_SECRETS_KEY in deploy/prod/.env to 64 hex digits, such as from `openssl rand -hex 32`.}
       # The sign-in provider's client secret, if it isn't pasted in Settings instead. Empty means unset.
       SEPIA_KEY_SIGN_IN_SECRET: ${SEPIA_KEY_SIGN_IN_SECRET:-}
+      # The identity provider's SCIM token, if it isn't made in Settings instead. Empty means unset.
+      SEPIA_KEY_SCIM_TOKEN: ${SEPIA_KEY_SCIM_TOKEN:-}
       # Sepia's own app at Salesforce, Google or Microsoft, to sign in with them in Connect. Empty means unset.
       SEPIA_KEY_SALESFORCE_CLIENT_ID: ${SEPIA_KEY_SALESFORCE_CLIENT_ID:-}
       SEPIA_KEY_SALESFORCE_CLIENT_SECRET: ${SEPIA_KEY_SALESFORCE_CLIENT_SECRET:-}
