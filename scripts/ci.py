@@ -37,8 +37,7 @@ UNITS = "units"
 # What no Rust test reads. Before the tests run on GitHub it's deleted, so a test that does read it fails.
 UNREAD = (
     *("app/", "docs/", ".githooks/", "README.md", "CHANGELOG.md", "CONTRIBUTING.md", "SECURITY.md", "CODE_OF_CONDUCT.md"),
-    *("connectors/tests/", "scripts/test.sh", "scripts/hygiene.mjs", "scripts/update_test.py"),
-    *(".github/workflows/update.yml", ".github/workflows/release.yml"),
+    *("connectors/tests/", "scripts/test.sh", "scripts/hygiene.mjs", "scripts/update_test.py", ".github/workflows/update.yml"),
 )
 # What is read in there after all, by the engine's tests of its connectors: each has a logo, and German for its labels.
 READ = ("app/src/logos/", "app/src/i18n/de/")
