@@ -266,6 +266,15 @@ class Served(unittest.TestCase):
                 base.call("http://127.0.0.1:9/")
         self.assertEqual(said, [{}] * base.ATTEMPTS)
 
+    def test_a_process_ends_once_it_answered_whatever_a_library_left_going(self):
+        # What Python runs as it ends stands for Arrow's threads, which it could wait on forever.
+        left = "import atexit, runpy, sys, time; atexit.register(time.sleep, 600); sys.argv[0] = 'sepia_connectors'; runpy.run_module('sepia_connectors', run_name='__main__')"
+        env = {**os.environ, "PYTHONPATH": str(Path(__file__).resolve().parents[1])}
+        done = subprocess.run([sys.executable, "-c", left, "verbs", "--connector", "lake"], capture_output=True, text=True, env=env, timeout=60)
+        self.assertEqual((done.returncode, json.loads(done.stdout)["ok"]), (0, True), done.stderr)
+        served = subprocess.run([sys.executable, "-c", left, "serve"], input="not a request\n", capture_output=True, text=True, env=env, timeout=60)
+        self.assertEqual((served.returncode, served.stdout), (2, ""), served.stderr)
+
     def test_a_line_that_isnt_a_request_ends_the_process(self):
         self.served.stdin.write("not a request\n")
         self.served.stdin.flush()
