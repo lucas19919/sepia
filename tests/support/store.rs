@@ -15,9 +15,9 @@
 
 use postgres::{Client, NoTls};
 use sha2::{Digest, Sha256};
-use std::collections::HashSet;
+use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Mutex, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
 /// Where the test store is, as host:port.
@@ -166,15 +166,15 @@ fn connect_to(admin_dsn: &str) -> Client {
 /// as a copy of `from` when it's given, and empty otherwise. Templates there are dropped when stale the same way, by
 /// `clean`.
 pub fn template_at(admin_dsn: &str, suite: &str, key: &str, from: Option<&str>, build: impl FnOnce(&str)) -> String {
-    // Only one test builds a template at a time, so two never build the same one. Another run in this checkout waits
-    // for this one, so it never builds one at the same time either.
-    static BUILT: Mutex<Option<HashSet<String>>> = Mutex::new(None);
+    // Each template has a lock of its own, which says whether it's there, so two tests never build the same one and
+    // nobody waits for another. Another run in this checkout waits for this one, so it never builds one at the same time
+    // either.
+    static BUILT: Mutex<BTreeMap<String, Arc<Mutex<bool>>>> = Mutex::new(BTreeMap::new());
     start();
     let template = format!("{}_{}", generation(suite), &hash(key)[..8]);
-    let mut built = BUILT.lock().unwrap_or_else(|e| e.into_inner());
-    let built = built.get_or_insert_with(HashSet::new);
-    let known = format!("{admin_dsn} {template}");
-    if built.contains(&known) {
+    let own = BUILT.lock().unwrap_or_else(|e| e.into_inner()).entry(format!("{admin_dsn} {template}")).or_default().clone();
+    let mut built = own.lock().unwrap_or_else(|e| e.into_inner());
+    if *built {
         return template;
     }
     let mut admin = connect_to(admin_dsn);
@@ -193,7 +193,7 @@ pub fn template_at(admin_dsn: &str, suite: &str, key: &str, from: Option<&str>, 
         // Nothing connects to a template, not even autovacuum, so copying it never waits.
         admin.batch_execute(&format!("ALTER DATABASE {template} ALLOW_CONNECTIONS false")).unwrap();
     }
-    built.insert(known);
+    *built = true;
     template
 }
 
