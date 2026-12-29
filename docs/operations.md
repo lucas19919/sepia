@@ -181,8 +181,7 @@ A version with a pre-release part doesn't move `latest`.
 
 To make a release:
 
-1. On `staging`, run `sh scripts/test.sh full --all`. GitHub's own checks leave out the tests that need the databases, and
-   the browser tests.
+1. On `staging`, run `sh scripts/test.sh full --all`. GitHub's own checks run everything but the browser tests.
 2. To try the images first, run the workflow by hand on `staging` with a version such as `v0.4.0-rc.1`.
 3. Open a pull request from `staging` into `main`, and merge it with a merge commit, never squashed, so the two branches
    keep the same history.

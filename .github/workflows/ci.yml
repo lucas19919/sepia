@@ -103,6 +103,8 @@ jobs:
           key: models-${{ hashFiles('deploy/get_model.py') }}
       - run: python deploy/get_model.py
       - run: docker compose -f deploy/docker-compose.yml up -d --wait test-store sample-erp
+      - run: sh samples/adventureworks/seed.sh
+        if: matrix.crate == 'worker'
       - run: rustup toolchain install 1.98.1 --profile minimal && rustup default 1.98.1
       - uses: actions/cache@v4.2.0
         with:

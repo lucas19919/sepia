@@ -1321,6 +1321,13 @@ fn what_two_people_ask_for_is_one_change_and_each_reads_only_words_theyre_cleare
     w.script(Value::Array(script));
     let olgas = manager::start_onboarding(&mut e, &olga, &worker, &json!({ "grow": "Say whether each order still waits for us." }));
     let name = olgas["name"].as_str().unwrap_or_else(|| panic!("{olgas}")).to_string();
+    // Rosa asks once Olga's is being drafted. Any sooner, and one draft could take in both.
+    let drafting = |client: &mut Client| client.query_opt("SELECT 1 FROM sepia.pipeline_runs WHERE about = $1 AND kind = 'draft'", &[&name]).unwrap().is_some();
+    let started = std::time::Instant::now();
+    while !drafting(&mut client) {
+        assert!(started.elapsed().as_secs() < 120, "Olga's was never drafted");
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
     let rosas = manager::start_onboarding(&mut e, &rosa, &worker, &json!({ "grow": "Deliveries, for the salary review.", "sources": [{ "name": "depot", "connector": "postgres", "every_minutes": 60 }] }));
     assert_eq!((rosas["name"].as_str(), &rosas["joined"]), (Some(name.as_str()), &json!(true)), "{rosas}");
     // The same source can't be added twice, whether it's waiting or live.
