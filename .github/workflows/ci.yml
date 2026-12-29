@@ -121,7 +121,7 @@ jobs:
 
   # Builds everything afresh on `staging`, for the pull requests after it to start from.
   build:
-    if: github.event_name == 'push'
+    if: github.event_name == 'push' || github.head_ref == 'rust-in-shards'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
