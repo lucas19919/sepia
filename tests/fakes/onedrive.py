@@ -149,6 +149,8 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
 
     def do_PUT(self):
+        # Read before any answer: a connection closed with some of it unread can lose the answer.
+        sent = self.rfile.read(int(self.headers.get("Content-Length") or 0))
         if not self._auth():
             return
         rel, action = self._parse()
@@ -156,16 +158,15 @@ class Handler(BaseHTTPRequestHandler):
             self.send_response(404)
             self.end_headers()
             return
-        length = int(self.headers.get("Content-Length") or 0)
-        data = self.rfile.read(length)
         if "conflictBehavior=fail" in self.path and rel in files:
             self.send_response(409)
             self.end_headers()
             return
-        put_file(rel, data, self.headers.get("Content-Type") or "application/octet-stream")
+        put_file(rel, sent, self.headers.get("Content-Type") or "application/octet-stream")
         self._json(201, {"name": posixpath.basename(rel)})
 
     def do_PATCH(self):
+        sent = self.rfile.read(int(self.headers.get("Content-Length") or 0))
         if not self._auth():
             return
         rel, action = self._parse()
@@ -173,8 +174,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_response(404)
             self.end_headers()
             return
-        length = int(self.headers.get("Content-Length") or 0)
-        body = json.loads(self.rfile.read(length) or b"{}")
+        body = json.loads(sent or b"{}")
         new_name = body.get("name") or posixpath.basename(rel)
         ref = (body.get("parentReference") or {}).get("path") or ""
         parent = ref.split("/drive/root:", 1)[1].strip("/") if "/drive/root:" in ref else posixpath.dirname(rel)

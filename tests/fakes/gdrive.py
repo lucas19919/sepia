@@ -186,12 +186,13 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
 
     def do_PATCH(self):
+        # Read before any answer: a connection closed with some of it unread can lose the answer.
+        sent = self.rfile.read(int(self.headers.get("Content-Length") or 0))
         if not self._auth():
             return
         parsed = urlsplit(self.path)
         qs = parse_qs(parsed.query)
-        length = int(self.headers.get("Content-Length") or 0)
-        patch = json.loads(self.rfile.read(length) or b"{}")
+        patch = json.loads(sent or b"{}")
         if parsed.path.startswith("/drive/v3/files/"):
             fid = parsed.path[len("/drive/v3/files/"):]
             it = items.get(fid)
