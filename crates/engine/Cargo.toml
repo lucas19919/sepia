@@ -30,7 +30,7 @@ sepia-schema = { path = "../schema" }
 sepia-search = { path = "../search" }
 serde_norway = "0.9"
 sha2 = "0.10"
-tiny_http = "0.12"
+tiny_http = { path = "../tiny_http" }
 # Joins accents to their letters, so a name written two ways is the same. Already built for ureq.
 unicode-normalization = "0.1"
 ureq = "3"

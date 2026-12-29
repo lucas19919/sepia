@@ -23,12 +23,12 @@ use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::error::Error;
 use std::io::{self, BufReader, Read, Write};
-use std::net::{Shutdown, TcpListener, TcpStream};
+use std::net::{IpAddr, Shutdown, TcpListener, TcpStream};
 use std::str::FromStr;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::path::PathBuf;
 use std::sync::{Arc, Condvar, Mutex, OnceLock};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// How long Sepia waits for the sandbox to answer something it sent itself.
 const SANDBOX_WAIT: Duration = Duration::from_secs(600);
@@ -47,6 +47,79 @@ fn passed_on(key: &str) -> bool {
 
 /// The longest password message a client may send before it has signed in. A service token is far shorter.
 const LONGEST_PASSWORD: i32 = 1024;
+
+/// How long a client has to sign in, and how many connections there may be: altogether, and from one address before
+/// they've signed in. So nobody without an account can keep everyone with one out.
+const SIGN_IN_WITHIN: Duration = Duration::from_secs(30);
+const MOST_OPEN: usize = 256;
+const MOST_SIGNING_IN: usize = 32;
+
+/// The connections open now, and how many from each address haven't signed in yet.
+#[derive(Default)]
+struct Doors {
+    open: usize,
+    signing_in: HashMap<IpAddr, usize>,
+}
+
+/// One connection's place among those. Its place among those signing in is given up once it has.
+struct Place {
+    doors: Arc<Mutex<Doors>>,
+    signing_in: Option<IpAddr>,
+}
+
+impl Place {
+    fn take(doors: &Arc<Mutex<Doors>>, from: IpAddr) -> Option<Place> {
+        let mut held = doors.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        if held.open >= MOST_OPEN || held.signing_in.get(&from).is_some_and(|n| *n >= MOST_SIGNING_IN) {
+            return None;
+        }
+        held.open += 1;
+        *held.signing_in.entry(from).or_default() += 1;
+        Some(Place { doors: doors.clone(), signing_in: Some(from) })
+    }
+
+    fn signed_in(&mut self) {
+        let Some(from) = self.signing_in.take() else { return };
+        let mut held = self.doors.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        if let Some(n) = held.signing_in.get_mut(&from) {
+            *n -= 1;
+            if *n == 0 {
+                held.signing_in.remove(&from);
+            }
+        }
+    }
+}
+
+impl Drop for Place {
+    fn drop(&mut self) {
+        self.signed_in();
+        self.doors.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).open -= 1;
+    }
+}
+
+/// A connection that has until then to say what it has to, however slowly it says it.
+struct Until<'a>(&'a TcpStream, Instant);
+
+impl Read for Until<'_> {
+    fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+        let left = self.1.saturating_duration_since(Instant::now());
+        if left.is_zero() {
+            return Err(io::ErrorKind::TimedOut.into());
+        }
+        self.0.set_read_timeout(Some(left.max(Duration::from_millis(1))))?;
+        self.0.read(buffer)
+    }
+}
+
+impl Write for Until<'_> {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        self.0.write(bytes)
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        self.0.flush()
+    }
+}
 
 /// What the sandbox's own error says when a query uses a view nobody read for it. The view's name is put in for `%`.
 const NOT_READ: &str = "The governed view \"%\" wasn''t read for this query, so it gives nothing.";
@@ -503,11 +576,21 @@ pub fn serve_with(listener: TcpListener, live: Arc<Live>, store: String, options
     }
     let sandboxes = Arc::new(Sandboxes::new(&store)?);
     let options = Arc::new(options);
+    let doors = Arc::new(Mutex::new(Doors::default()));
     for stream in listener.incoming() {
-        let Ok(stream) = stream else { continue };
+        let Ok(mut stream) = stream else {
+            // Such as too many open files, which passes once some are closed.
+            std::thread::sleep(Duration::from_millis(100));
+            continue;
+        };
+        let Some(place) = stream.peer_addr().ok().and_then(|from| Place::take(&doors, from.ip())) else {
+            let _ = stream.set_write_timeout(Some(Duration::from_millis(100)));
+            let _ = stream.write_all(&error_response("53300", "Too many SQL connections are open.", "Close some, or try again in a minute."));
+            continue;
+        };
         let (live, store, sandboxes, options) = (live.clone(), store.clone(), sandboxes.clone(), options.clone());
         std::thread::spawn(move || {
-            if let Err(e) = session(stream, &live, &store, &sandboxes, &options) {
+            if let Err(e) = session(stream, place, &live, &store, &sandboxes, &options) {
                 // These are Sepia's own messages, which quote nothing stored.
                 eprintln!("sepia: a SQL connection ended: {e}");
             }
@@ -528,7 +611,7 @@ enum Started {
 
 /// Reads what a client sends before it signs in. Asking for TLS gets a yes when `tls` is, and a no otherwise. A cancel
 /// request is passed on.
-fn startup(client: &mut TcpStream, sandboxes: &Sandboxes, tls: bool) -> Result<Started, Box<dyn Error>> {
+fn startup(client: &mut Until<'_>, sandboxes: &Sandboxes, tls: bool) -> Result<Started, Box<dyn Error>> {
     loop {
         let mut length = [0u8; 4];
         client.read_exact(&mut length)?;
@@ -576,12 +659,14 @@ fn startup(client: &mut TcpStream, sandboxes: &Sandboxes, tls: bool) -> Result<S
     }
 }
 
-fn session(mut client: TcpStream, live: &Live, store: &str, sandboxes: &Sandboxes, options: &Options) -> Result<(), Box<dyn Error>> {
+fn session(mut client: TcpStream, mut place: Place, live: &Live, store: &str, sandboxes: &Sandboxes, options: &Options) -> Result<(), Box<dyn Error>> {
     client.set_nodelay(true)?;
+    client.set_write_timeout(Some(SIGN_IN_WITHIN))?;
+    let until = Instant::now() + SIGN_IN_WITHIN;
     let from_loopback = client.peer_addr().map(|a| a.ip().is_loopback()).unwrap_or(false);
     // Read for each connection, so a renewed certificate counts at once. One that can't be read yet means no TLS.
     let tls = options.tls.as_ref().and_then(|files| tls_config(files).ok());
-    let (mut client, parameters) = match startup(&mut client, sandboxes, tls.is_some())? {
+    let (mut client, parameters) = match startup(&mut Until(&client, until), sandboxes, tls.is_some())? {
         Started::Cancel => return Ok(()),
         Started::Plain(parameters) => {
             if !options.plain.allows(from_loopback) {
@@ -592,8 +677,8 @@ fn session(mut client: TcpStream, live: &Live, store: &str, sandboxes: &Sandboxe
         }
         Started::Tls => {
             let Some(tls) = tls else { return Ok(()) };
-            let mut bridged = bridge(client, tls)?;
-            match startup(&mut bridged, sandboxes, false)? {
+            let bridged = bridge(client, tls, until)?;
+            match startup(&mut Until(&bridged, until), sandboxes, false)? {
                 Started::Plain(parameters) => (bridged, parameters),
                 _ => return Ok(()),
             }
@@ -602,7 +687,7 @@ fn session(mut client: TcpStream, live: &Live, store: &str, sandboxes: &Sandboxe
     let user = parameters.get("user").cloned().unwrap_or_default();
     // The service account's secret, in the password message: over TLS from another machine, or on this machine.
     client.write_all(&message(b'R', &3i32.to_be_bytes()))?;
-    let (tag, body) = read_message_up_to(&mut client, LONGEST_PASSWORD)?;
+    let (tag, body) = read_message_up_to(&mut Until(&client, until), LONGEST_PASSWORD)?;
     if tag != b'p' {
         return Err("a client didn't send a password".into());
     }
@@ -621,6 +706,9 @@ fn session(mut client: TcpStream, live: &Live, store: &str, sandboxes: &Sandboxe
         client.write_all(&error_response(code, words, fix))?;
         return Ok(());
     }
+    place.signed_in();
+    client.set_read_timeout(None)?;
+    client.set_write_timeout(None)?;
     let views: Vec<SandboxView> = catalog["views"]
         .as_array()
         .map(|views| {
@@ -698,13 +786,13 @@ fn tls_config(tls: &Tls) -> Result<Arc<rustls::ServerConfig>, Box<dyn Error>> {
 /// Ends TLS for a client that asked for it, and gives back a plain connection on this machine that carries the same
 /// bytes, so the rest of the session runs as it does without TLS. Two threads pass bytes each way; neither holds the
 /// TLS state while it waits for the network.
-fn bridge(mut outside: TcpStream, config: Arc<rustls::ServerConfig>) -> Result<TcpStream, Box<dyn Error>> {
+fn bridge(outside: TcpStream, config: Arc<rustls::ServerConfig>, until: Instant) -> Result<TcpStream, Box<dyn Error>> {
     let mut connection = rustls::ServerConnection::new(config)?;
-    outside.set_read_timeout(Some(Duration::from_secs(30)))?;
     while connection.is_handshaking() {
-        connection.complete_io(&mut outside)?;
+        connection.complete_io(&mut Until(&outside, until))?;
     }
     outside.set_read_timeout(None)?;
+    outside.set_write_timeout(None)?;
     let pair = TcpListener::bind("127.0.0.1:0")?;
     let inside = TcpStream::connect(pair.local_addr()?)?;
     let (relay, from) = pair.accept()?;
