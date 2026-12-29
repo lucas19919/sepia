@@ -45,11 +45,10 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             target
-          key: built-${{ hashFiles('Cargo.lock') }}-${{ github.sha }}
+          key: rust-24.04-${{ hashFiles('Cargo.lock') }}-${{ github.sha }}
           restore-keys: |
-            built-${{ hashFiles('Cargo.lock') }}-
-            built-
-            tests-worker-Linux-
+            rust-24.04-${{ hashFiles('Cargo.lock') }}-
+            rust-24.04-
       - run: python3 scripts/ci.py image sepia:update
         if: github.event_name == 'pull_request'
       - run: python3 scripts/update_test.py --to sepia:update
