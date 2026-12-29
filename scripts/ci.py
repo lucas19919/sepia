@@ -223,10 +223,11 @@ def tree():
 
 def built():
     """Leaves in `target` what the next build starts from, and says what it was made from. Cargo unpacks its sources
-    again in a second, and the objects are in the libraries made of them."""
+    again in a second, the objects are in the libraries made of them, and only a full run builds the examples."""
     BUILT.write_text("\n".join(sorted(tree())), encoding="utf-8")
     for left in (REPO / "target").rglob("*.o"):
         left.unlink()
+    shutil.rmtree(REPO / "target/debug/examples", ignore_errors=True)
     shutil.rmtree(Path.home() / ".cargo/registry/src", ignore_errors=True)
 
 
@@ -300,7 +301,8 @@ def rust(which, of, report=None):
         times = timed()
         units = any(name == UNITS for name, *_ in mine)
         suites_too = any(name != UNITS for name, *_ in mine)
-        programs = build(*(["--lib", "--bins", "--tests"] if units else ["--test", "all"]))
+        examples = ["--examples"] if changed() is None else []
+        programs = build(*(["--lib", "--bins", "--tests", *examples] if units else ["--test", "all"]))
         ready(*SETUP)
         jobs = []
         if units:
