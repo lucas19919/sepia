@@ -423,6 +423,8 @@ def connectors():
 
 
 def main(args):
+    # GitHub's Python sets this, and Cargo builds DuckDB again, for 20 minutes, when it isn't what it was.
+    os.environ.pop("PKG_CONFIG_PATH", None)
     match args:
         case ["connectors"]:
             connectors()
