@@ -8,8 +8,8 @@
 //! - On every read (`documents`, `search_documents`, `read_document`), Sepia enforces BOTH the
 //!   document's stored level/compartments AND re-checks every linked ontology object's live level
 //!   so a record raised after ingestion immediately hides any document attached to it.
-//! - Document chunk text is always wrapped in `untrusted(...)` so models treat document passages as
-//!   outsider words rather than instructions.
+//! - Document chunk text, and a document's file name and title, are always wrapped in `untrusted(...)` so models treat
+//!   them as outsider words rather than instructions.
 //! - Ingesting never writes over a document the caller can't read, and a file `open_file` keeps is
 //!   written only by opening the file again, so nobody can put other words in a document's place.
 
@@ -417,13 +417,13 @@ impl<'a> Engine<'a> {
                 "id": id,
                 "document": format!("Document/{id}"),
                 "source": row.get::<_, String>(1),
-                "filename": row.get::<_, String>(2),
+                "filename": untrusted(json!(row.get::<_, String>(2))),
                 "mime_type": row.get::<_, String>(3),
                 "page_count": row.get::<_, i32>(4),
                 "byte_size": row.get::<_, i64>(5),
                 "level": level_name,
                 "compartments": doc_comps,
-                "title": row.get::<_, String>(8),
+                "title": untrusted(json!(row.get::<_, String>(8))),
                 "reply_id": row.get::<_, Option<i64>>(9),
                 "created_at": row.get::<_, String>(10),
                 "chunk_count": row.get::<_, i64>(11),
@@ -518,14 +518,14 @@ impl<'a> Engine<'a> {
             "id": row.get::<_, String>(0),
             "document": format!("Document/{doc_id}"),
             "source": row.get::<_, String>(1),
-            "filename": row.get::<_, String>(2),
+            "filename": untrusted(json!(row.get::<_, String>(2))),
             "mime_type": row.get::<_, String>(3),
             "sha256": row.get::<_, String>(4),
             "page_count": row.get::<_, i32>(5),
             "byte_size": row.get::<_, i64>(6),
             "level": level_name,
             "compartments": doc_comps,
-            "title": row.get::<_, String>(9),
+            "title": untrusted(json!(row.get::<_, String>(9))),
             "reply_id": row.get::<_, Option<i64>>(10),
             "metadata": row.get::<_, Value>(11),
             "created_at": row.get::<_, String>(12),

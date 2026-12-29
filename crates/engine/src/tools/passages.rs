@@ -3,7 +3,7 @@
 //! - What the reader may read is part of every query. What's hidden is never ranked, never takes a place, and doesn't
 //!   count towards how rare a word is. Each passage found is checked again by the check that opens it.
 //! - A thread held for its mailbox's readers is found by nobody here.
-//! - What a passage says comes back untrusted.
+//! - What a passage says comes back untrusted, and so do its document's file name and title.
 //!
 //! A rare word counts more than a common one, and one that's only in the document's title a little less. That list and
 //! the nearest by meaning are mixed evenly, by place, because words miss a question in another language and meaning
@@ -269,8 +269,8 @@ impl Engine<'_> {
             "citation": part,
             "document_id": document,
             "document": format!("Document/{document}"),
-            "filename": row.get::<_, String>(1),
-            "title": row.get::<_, String>(2),
+            "filename": untrusted(json!(row.get::<_, String>(1))),
+            "title": untrusted(json!(row.get::<_, String>(2))),
             "source": row.get::<_, String>(3),
             "chunk_index": index,
             "page": row.get::<_, i32>(7),

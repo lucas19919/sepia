@@ -122,6 +122,11 @@ impl Seen {
         self.change != "unchanged"
     }
 
+    /// Enough of its hash to tell whether it's still what a reviewer was shown.
+    pub fn short_hash(&self) -> &str {
+        self.hash.get(..16).unwrap_or(&self.hash)
+    }
+
     /// Whether the change takes this part out of the live model, so there's nothing in the draft to approve.
     pub fn is_removed(&self) -> bool {
         self.change == "removed"
@@ -840,6 +845,7 @@ impl<'a> Engine<'a> {
             };
             parts.push(json!({
                 "part": p.part,
+                "hash": p.short_hash(),
                 "name": part_words(&p.part),
                 "kind": if p.part == SHARED { "shared" } else if action.is_some() { "action" } else { "type" },
                 "type": ty,

@@ -5,7 +5,7 @@
 # serves Sepia on port 8787 with the outbox worker beside it (deploy/serve.sh), and while nobody may manage it, its log
 # prints the one-time code that makes the first admin. SEPIA_BACKGROUND=off leaves out the outbox worker and the agents,
 # for a showcase that runs each of their rounds itself.
-# No model endpoint is needed: one can be added in Settings.
+# It starts without an AI model: one is added in Build's Agents.
 set -e
 cd /sepia
 : "${SEPIA_STORE:?Set SEPIA_STORE to the store, as compose.yaml does.}"

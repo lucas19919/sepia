@@ -890,10 +890,26 @@ fn a_decision_opens_in_slack_with_its_before_and_after_and_its_cited_why() {
     f.send("interactivity", press_in("UERIN", "open_batch", "batch:Order.note_it", "D1", "1000.000100"), json!({}));
     let batch = text_of(f.wait_for_posts(before + 2).last().unwrap());
     assert!(batch.contains("5 alike decisions") && batch.contains("Approve all 5") && batch.contains("Check these first"), "{batch}");
-    f.send("interactivity", press_in("UERIN", "approve_batch", "batch:Order.note_it", "D1", "1000.000200"), json!({}));
-    let done = f.wait_for_posts(before + 3).last().cloned().unwrap();
+    // The button says which it covers, by the newest of them. One that comes in before she presses it isn't approved
+    // with them, and she's told. A button from before they said that covers none.
+    let covers = format!("{}:batch:Order.note_it", others.iter().max().unwrap());
+    assert!(batch.contains(&format!("\"value\":\"{covers}\"")), "{batch}");
+    f.client()
+        .batch_execute(
+            "INSERT INTO objects.\"Order\" (_id, _level, _first_sync, _last_change, number, status, value__amount, value__currency) VALUES ('O8', 1, 1, 1, 'PO-888', 'open', 80, 'USD');
+             INSERT INTO sepia.links (from_type, link, from_id, to_type, to_id) VALUES ('Order', 'supplier', 'O8', 'Supplier', 'S1');",
+        )
+        .unwrap();
+    let later = propose(&mut e, "Order/O8", "Checked it.", json!([]), "Order/O8", "b4");
+    f.send("interactivity", press_in("UERIN", "approve_batch", "batch:Order.note_it", "D1", "1000.000100"), json!({}));
+    let none = f.wait_for_posts(before + 3).last().cloned().unwrap();
+    assert!(text_of(&none).contains("Nothing was decided"), "{none}");
+    assert_eq!(f.count("SELECT count(*) FROM sepia.approvals WHERE person_id = 'erin'"), 0);
+    f.send("interactivity", press_in("UERIN", "approve_batch", &covers, "D1", "1000.000200"), json!({}));
+    let done = f.wait_for_posts(before + 4).last().cloned().unwrap();
     assert_eq!(done["method"], "chat.update");
-    assert!(text_of(&done).contains("You approved 5, each on its own."), "{done}");
+    assert!(text_of(&done).contains("You approved 5, each on its own. 1 more came in after this message"), "{done}");
+    assert_eq!(f.count(&format!("SELECT count(*) FROM sepia.approvals WHERE run_id = {later}")), 0);
     assert_eq!(f.count("SELECT count(*) FROM sepia.audit WHERE actor_id = 'erin' AND tool = 'decide' AND through = 'slack' AND outcome = 'ok' AND args ? 'batch'"), 5);
     assert_eq!(f.count("SELECT count(*) FROM sepia.audit WHERE actor_id = 'erin' AND tool = 'decide_batch' AND through = 'slack'"), 1);
     for run in [cited, hidden].into_iter().chain(others) {

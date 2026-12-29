@@ -386,7 +386,8 @@ fn the_other_prompts_investigate_a_record_and_explain_a_number() {
 
 /// A person's own token over MCP is a client working for them, often a model, and a model working for a person isn't
 /// their eyes (security review, 16). So deciding, settling and closing a flag aren't among their MCP tools, a call to one
-/// is refused and on the record as made through MCP, and the run waits for them as it did.
+/// is refused and on the record as made through MCP, and the run waits for them as it did. The same goes for every
+/// other decision that's theirs, and for a call with their token.
 #[test]
 fn guard_a_persons_client_over_mcp_cant_decide_settle_or_close_a_flag() {
     let f = Fixture::new();
@@ -439,6 +440,17 @@ fn guard_a_persons_client_over_mcp_cant_decide_settle_or_close_a_flag() {
         .unwrap()
         .get(0);
     assert_eq!(refused, 4);
+    // What else is theirs to decide or to undo: facts, mentions, matches and duplicates, stopping a run, and what
+    // leaves the firm or lets others in.
+    let theirs = ["decide_facts", "decide_mention", "decide_match", "decide_duplicate", "undo_merge", "stop_run", "send_for_signing", "revoke_public_link", "set_public_form"];
+    let calls: Vec<Value> = theirs.iter().enumerate().map(|(n, tool)| request(n as i64 + 1, "tools/call", json!({ "name": tool, "arguments": { "id": run, "run": run } }))).collect();
+    let lines = converse(&mut e, &pat_token, &calls);
+    for (n, tool) in theirs.iter().enumerate() {
+        assert!(!listed.contains(&tool.to_string()), "{tool} is among a person's MCP tools: {listed:?}");
+        assert_eq!(tool_result(&lines, n as i64 + 1)["error"], "not_over_mcp", "{tool}: {lines:?}");
+        assert_eq!(e.call_through(&pat, "api", tool, &json!({ "id": run, "run": run }))["error"], "not_over_api", "{tool}");
+    }
+    assert_eq!(e.call(&pat, "proposal", &json!({ "id": run }))["state"], "waiting");
     // In Sepia, as themselves, they decide.
     let decided = e.call(&pat, "decide", &json!({ "id": run, "decision": "decline", "note": "Not yet." }));
     assert!(decided.get("error").is_none(), "{decided}");

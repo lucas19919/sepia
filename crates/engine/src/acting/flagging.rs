@@ -43,20 +43,24 @@ fn raised_flag(row: &postgres::Row) -> Value {
 }
 
 /// Every address a model put in an action's values, such as `to`, `cc` or `bcc`, each in lower case. A value may hold
-/// several, separated by commas or semicolons.
+/// several, separated by commas or semicolons, with spaces around each, which a connector takes off as it sends. This
+/// counts more than `mail::is_address` does, such as one with a dot at its end, since a connector may still send to it.
+/// An address inside a sentence isn't one a connector sends to.
 pub(super) fn given_addresses(params: &Value) -> Vec<String> {
     let mut out = Vec::new();
+    let around = |c: char| c.is_whitespace() || c.is_control();
     let mut take = |text: &str| {
         for part in text.split([',', ';']) {
-            let part = part.trim().trim_start_matches('<').trim_end_matches('>').to_lowercase();
-            if crate::mail::is_address(&part) && !out.contains(&part) {
+            let part = part.trim_matches(around).trim_start_matches('<').trim_end_matches('>').trim_matches(around).to_lowercase();
+            let address = part.split_once('@').is_some_and(|(local, domain)| !local.is_empty() && domain.contains('.')) && !part.contains(around);
+            if address && !out.contains(&part) {
                 out.push(part);
             }
         }
     };
     for value in params.as_object().into_iter().flat_map(|m| m.values()) {
         match value {
-            Value::String(text) if !text.contains(char::is_whitespace) || text.contains(',') => take(text),
+            Value::String(text) => take(text),
             Value::Array(items) => items.iter().filter_map(Value::as_str).for_each(&mut take),
             _ => {}
         }

@@ -20,6 +20,18 @@ impl Engine<'_> {
         need
     }
 
+    /// A value given to an action's input, as the reader may see it, or `None` if it's withheld from them.
+    pub(crate) fn input_shown(&mut self, call: &Call<'_>, ty: &str, action: &str, param: &str, value: Value) -> Option<Value> {
+        let kind = self.object_type(ty).and_then(|t| t.actions.get(action)).and_then(|a| a.params.get(param)).map(|p| p.ty.as_str()).unwrap_or("text");
+        // A record they can't read looks like nothing, the same as anywhere else.
+        let hidden_record = self.compiled.ontology.object_types.contains_key(kind) && value.as_str().is_none_or(|object| self.visible(call, object).is_err());
+        if hidden_record || !call.actor.clearance.covers(&self.param_need(ty, action, param)) {
+            return None;
+        }
+        // Whoever wrote words may have read something untrusted, so they aren't an instruction either.
+        Some(if kind == "string" || kind == "text" { untrusted(value) } else { value })
+    }
+
     /// Whether the actor may see this run: it has to be able to run the action, and read the record.
     pub(crate) fn run_visible(&mut self, call: &Call<'_>, ty: &str, id: Option<&str>, action: &str) -> Result<bool, Refusal> {
         let Some(t) = self.object_type(ty) else { return Ok(false) };
@@ -83,20 +95,12 @@ impl Engine<'_> {
         };
         let mut params = Map::new();
         if let Value::Object(given) = row.get::<_, Value>(7) {
-            let declared = self.object_type(&ty).and_then(|t| t.actions.get(&action)).map(|a| &a.params);
             for (name, value) in given {
-                let kind = declared.and_then(|d| d.get(&name)).map(|p| p.ty.as_str()).unwrap_or("text");
-                // A record it can't read looks like nothing, the same as anywhere else.
-                let hidden_record = self.compiled.ontology.object_types.contains_key(kind) && value.as_str().is_none_or(|object| self.visible(call, object).is_err());
-                if hidden_record || !call.actor.clearance.covers(&self.param_need(&ty, &action, &name)) {
+                let shown = self.input_shown(call, &ty, &action, &name, value).unwrap_or_else(|| {
                     call.withheld.push(format!("run/{run}.params.{name}"));
-                    params.insert(name, withheld());
-                } else if kind == "string" || kind == "text" {
-                    // Whoever wrote this may have read something untrusted, so it isn't an instruction either.
-                    params.insert(name, untrusted(value));
-                } else {
-                    params.insert(name, value);
-                }
+                    withheld()
+                });
+                params.insert(name, shown);
             }
         }
         // A note can hold anything its writer could read, the same as a reason.
@@ -117,7 +121,7 @@ impl Engine<'_> {
         let approved = decisions.iter().filter(|d| d["decision"] == "approved").count() as i32;
         let needed: i32 = row.get(11);
         // Where each input it may see was read in a document, as far as the reader may read that document.
-        let quotes = self.quotes_of(call, run, &params)?;
+        let quotes = self.quotes_of(call, run, (&ty, &action), &params)?;
         let mut out = json!({
             "run": run,
             "action": action,

@@ -397,8 +397,13 @@ pub(crate) fn drive_login(connector: &str, drive: &str, login: &Value, access: &
     Ok(dsn)
 }
 
-/// The host and port a login composed here goes to, for an address-shaped one: a database's, a store's, a service's or
-/// an SFTP server's. None for a folder.
+/// One of a login's settings, after its `?`, as it's written there.
+fn setting<'a>(login: &'a str, name: &str) -> Option<&'a str> {
+    login.split_once('?')?.1.split('&').find_map(|pair| pair.split_once('=').filter(|(key, _)| *key == name).map(|(_, value)| value))
+}
+
+/// The host and port a login composed here goes to, for an address-shaped one: a database's, a store's, a service's, a
+/// mail server's or an SFTP server's. None for a folder.
 pub fn host_of(login: &str) -> Option<(String, u16)> {
     let (scheme, rest) = login.split_once("://")?;
     let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
@@ -410,10 +415,63 @@ pub fn host_of(login: &str) -> Option<(String, u16)> {
         "postgresql" | "postgres" => 5432,
         "mysql" => 3306,
         "mssql" => 1433,
+        "jmaps" => 443,
+        "jmap" => 80,
+        "smtp" => match setting(login, "security") {
+            Some("tls") => 465,
+            Some("none") => 25,
+            _ => 587,
+        },
         _ => return None,
     };
     let address = sepia_gateway::hosts::parse(&format!("https://{authority}"))?;
     Some((address.host.trim_start_matches('[').trim_end_matches(']').to_string(), address.port.unwrap_or(default)))
+}
+
+/// The mail servers a mailbox's login goes to: the one it sends through, or speaks JMAP to, and the one it's read from
+/// over IMAP, if it is.
+fn mail_hosts(login: &str) -> Vec<(String, u16)> {
+    let Some((host, port)) = host_of(login) else { return Vec::new() };
+    let imap = login.starts_with("smtp://").then(|| setting(login, "imap")?.parse().ok()).flatten();
+    let read_at = imap.map(|port| (setting(login, "imap_host").unwrap_or(&host).to_string(), port));
+    std::iter::once((host, port)).chain(read_at).collect()
+}
+
+/// The ports mail is read on over IMAP.
+const IMAP_PORTS: [u16; 2] = [993, 143];
+
+/// Why a mailbox's password can't go to one mail server, in production or not as `production` says: it's on a private
+/// network and isn't the host and port pinned for this source. A host pinned at the port it's sent to is read over IMAP
+/// too, since that's the same server and a source has one pin.
+pub fn mail_server_refused_in(client: &mut postgres::Client, source: &str, host: &str, port: u16, production: bool) -> Option<Value> {
+    // A mail server on this machine has a rule of its own, where its address is read.
+    if sepia_gateway::hosts::is_local(host) {
+        return None;
+    }
+    let why = crate::peers::refused_in(client, source, host, port, production)?;
+    let sent_to = crate::peers::pinned(client, source).filter(|_| IMAP_PORTS.contains(&port));
+    if sent_to.is_some_and(|pin| crate::peers::refused_in(client, source, host, pin.port, production).is_none()) {
+        return None;
+    }
+    Some(no(
+        "private_not_pinned",
+        format!("The mailbox can't be used: {why}."),
+        format!("Pin the server for {source} with POST /api/manager/sources/peer, at the port mail is sent to. It's then read on 993 or 143 too, under the same name. Or give a mail server on the internet."),
+    ))
+}
+
+/// Refuses a mail server a mailbox's password mustn't go to, before anything is sent there.
+pub(crate) fn mail_server_refused(engine: &mut Engine<'_>, source: &str, host: &str, port: u16) -> Result<(), Value> {
+    mail_server_refused_in(&mut engine.client, source, host, port, sepia_gateway::hosts::in_production()).map_or(Ok(()), Err)
+}
+
+/// Why a mailbox's login can't be used: one of its servers may not be reached.
+pub fn mail_refused_in(client: &mut postgres::Client, source: &str, login: &str, production: bool) -> Option<Value> {
+    mail_hosts(login).iter().find_map(|(host, port)| mail_server_refused_in(client, source, host, *port, production))
+}
+
+fn mail_refused(engine: &mut Engine<'_>, source: &str, login: &str) -> Result<(), Value> {
+    mail_refused_in(&mut engine.client, source, login, sepia_gateway::hosts::in_production()).map_or(Ok(()), Err)
 }
 
 /// Seals a login for a source and keeps it, replacing any it had.
@@ -432,14 +490,19 @@ fn keep(engine: &mut Engine<'_>, actor: &Actor, name: &str, connector: &str, how
         .map_err(|_| no("not_kept", "The login couldn't be kept, so nothing changed.", "Try again in a minute."))
 }
 
-/// Seals a login for a system that isn't read as a source, such as the mailbox Settings' Email sends from.
+/// Seals a login for a system that isn't read as a source, such as the mailbox Settings' Email sends from. A mailbox
+/// somebody typed is checked against the source's pin. The mail server Sepia runs is pinned as it's turned on.
 pub(crate) fn seal_login(engine: &mut Engine<'_>, actor: &Actor, name: &str, connector: &str, how: &str, login: &str) -> Result<(), Value> {
+    if connector == "mail" && how == "typed" {
+        mail_refused(engine, name, login)?;
+    }
     keep(engine, actor, name, connector, how, login)
 }
 
 /// Seals the firm's mailbox's login, and keeps what was found of it, so its sheet shows it: the server, and the address.
 /// Never the login.
 pub(crate) fn keep_mailbox(engine: &mut Engine<'_>, actor: &Actor, name: &str, how: &str, found: &Value, login: &str) -> Result<(), Value> {
+    mail_refused(engine, name, login)?;
     keep(engine, actor, name, "mail", how, login)?;
     let shown = json!({ "system": name, "line": found["line"], "address": found["address"], "kind": found["kind"] });
     engine.client.execute("INSERT INTO sepia.settings (key, value) VALUES ('mailbox', $1) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value", &[&shown]).ok();
@@ -473,7 +536,7 @@ pub fn give(engine: &mut Engine<'_>, actor: &Actor, worker: &Worker, body: &Valu
             return no("no_secrets_key", why.message(), format!("{} Or set {} to its login.", sealed::HOW_TO_SET, crate::sources::dsn_env(name)));
         }
         let preset = body["preset"].as_str().map(str::trim).filter(|s| !s.is_empty());
-        let (found, login) = match crate::setups::check_mailbox_fields(preset, &body["login"]) {
+        let (found, login) = match crate::setups::check_mailbox_fields(engine, name, preset, &body["login"]) {
             Ok(res) => res,
             Err(no) => return no,
         };
@@ -588,6 +651,20 @@ mod tests {
         assert_eq!(host_of("postgresql://rosa:x@db.internal/erp?sslmode=require"), Some(("db.internal".to_string(), 5432)));
         assert_eq!(host_of("https://dav.example.com/remote.php?backend=webdav"), Some(("dav.example.com".to_string(), 443)));
         assert_eq!(host_of("/srv/files"), None);
+        // A mail server's port, when the login leaves it out, is the one its connector uses.
+        for (login, port) in [
+            ("smtp://rosa:p%40ss@mail.internal:2525?security=starttls&from=a%40b.example", 2525),
+            ("smtp://rosa:x@mail.internal?from=a%40b.example&imap_security=tls", 587),
+            ("smtp://rosa:x@mail.internal?security=tls&from=a%40b.example", 465),
+            ("smtp://mail.internal?security=none&from=a%40b.example", 25),
+            ("jmaps://rosa:x@mail.internal?from=a%40b.example", 443),
+            ("jmap://sepia-master:x@mail.internal:8080?master=1", 8080),
+        ] {
+            assert_eq!(host_of(login), Some(("mail.internal".to_string(), port)), "{login}");
+        }
+        let read = "smtp://rosa:x@10.0.0.5:587?security=starttls&from=a%40b.example&imap=993&imap_host=10.0.0.6&imap_security=tls";
+        assert_eq!(mail_hosts(read), [("10.0.0.5".to_string(), 587), ("10.0.0.6".to_string(), 993)]);
+        assert_eq!(mail_hosts("jmaps://rosa:x@10.0.0.5?from=a%40b.example&imap=993"), [("10.0.0.5".to_string(), 443)]);
         for wrong in [
             json!({ "host": "169.254.169.254", "user": "rosa", "password": "hunter2", "host_key": key }),
             json!({ "host": "nas", "user": "rosa", "password": "hunter2", "host_key": "MD5:aa" }),

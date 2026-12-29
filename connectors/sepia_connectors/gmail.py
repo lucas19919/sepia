@@ -23,9 +23,9 @@ import re
 import urllib.parse
 from datetime import date, timedelta
 
-from .base import OAuth, OwnError, call
+from .base import OAuth, OwnError, TooLong, call
 from .mail import LOCAL, MOST_READ, TIMEOUT, Mail, off_limits
-from .mail_mime import LONGEST_ANSWER, LONGEST_MESSAGE, MailError, _address, thread_id
+from .mail_mime import LONGEST_ANSWER, LONGEST_MESSAGE, MailError, Unreadable, _address, thread_id
 
 ALLOW_LOCAL = "SEPIA_ALLOW_LOCAL_SERVICES"
 
@@ -86,6 +86,8 @@ class Gmail(Mail):
                 headers["Content-Type"] = "application/json"
             try:
                 reply = call(f"{self._base()}{path}", method, headers, body, what="Gmail", limit=limit, timeout=TIMEOUT)
+            except TooLong as e:
+                raise Unreadable(str(e)) from None
             except OwnError:
                 raise MailError("Gmail couldn't be reached from Sepia's server, or stayed busy") from None
             # An access token that ran out is renewed once, when there's a refresh token to renew it with.
@@ -167,26 +169,28 @@ class Gmail(Mail):
 
         messages = []
         for mid in ids[:MOST_READ]:
-            m_status, m_raw = self._http("GET", f"/gmail/v1/users/me/messages/{urllib.parse.quote(mid, safe='')}?format=raw", limit=LONGEST_MESSAGE)
-            if m_status == 404:
-                continue
-            if m_status != 200:
-                raise MailError(f"Gmail answered {m_status} while reading a message")
-            payload = json.loads(m_raw)
-            b64 = payload.get("raw") or ""
-            pad = "=" * (-len(b64) % 4)
-            raw_bytes = base64.urlsafe_b64decode(b64 + pad)
-            msg = self.reply(raw_bytes)
-            labels = set(payload.get("labelIds") or [])
-            sender = (msg.get("from") or "").lower()
-            msg["key"] = f"gmail-{mid}"
-            msg["thread"] = thread_id(payload.get("threadId"))
-            msg["own"] = "SENT" in labels and sender == self.sender.lower()
-            messages.append(msg)
+            msg = self.one(mid, lambda: self._message(mid))
+            if msg is not None:
+                messages.append({"thread": None, "own": False, **msg, "key": f"gmail-{mid}"})
 
         messages.sort(key=lambda m: (str(m.get("at") or ""), str(m.get("key") or "")))
         cursor = f"gmail:h:{current_history}" if current_history else (since or "")
         return {"cursor": cursor, "more": len(ids) > MOST_READ, "messages": messages, "expired": expired}
+
+    def _message(self, mid: str) -> dict | None:
+        """One message, or None if it's gone."""
+        # It comes as base64, a third longer than the message.
+        status, raw = self._http("GET", f"/gmail/v1/users/me/messages/{urllib.parse.quote(mid, safe='')}?format=raw", limit=LONGEST_MESSAGE * 3 // 2)
+        if status == 404:
+            return None
+        if status != 200:
+            raise MailError(f"Gmail answered {status} while reading a message")
+        payload = json.loads(raw)
+        b64 = payload.get("raw") or ""
+        msg = self.reply(base64.urlsafe_b64decode(b64 + "=" * (-len(b64) % 4)))
+        msg["thread"] = thread_id(payload.get("threadId"))
+        msg["own"] = "SENT" in set(payload.get("labelIds") or []) and (msg.get("from") or "").lower() == self.sender.lower()
+        return msg
 
     def write(self, operation: str, params: dict, key: str) -> dict:
         try:

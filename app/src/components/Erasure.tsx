@@ -14,7 +14,7 @@ import { Loading } from "./Loading";
 
 /** What else Sepia keeps about somebody: their email, conversations that read their records, what's about their
  * records, and what somebody else wrote that names them. */
-type Words = { emails: number; conversations: number; about: number; named: number; runs?: number };
+type Words = { emails: number; conversations: number; about: number; named: number; datasets?: number; runs?: number };
 
 type ErasurePreview = {
   object?: string;
@@ -101,6 +101,7 @@ function PreviewGroups({ p }: { p: ErasurePreview }) {
   if (w.conversations) words.push([t("Conversations"), t("{n} with AI", { n: w.conversations })]);
   if (about) words.push([t("Words about them"), t("in {places}", { places: plural(about, t("signal, task or request"), t("signals, tasks and requests")) })]);
   if (w.named) words.push([t("Their name"), t("taken out of {places}", { places: plural(w.named, t("other text"), t("other texts")) })]);
+  if (w.datasets) words.push([t("Training data"), plural(w.datasets, t("dataset"), t("datasets"))]);
   return (
     <div data-erasure-preview>
       {p.blank.length ? (
@@ -353,6 +354,7 @@ export function ErasureCertificate({ request }: { request: ErasureRequest }) {
           {plural(c.deleted.notes, t("note"), t("notes"))}, {plural(c.deleted.attachments, t("attachment"), t("attachments"))}, {plural(c.deleted.search_entries, t("search entry"), t("search entries"))}
           {c.deleted.words?.emails ? `, ${plural(c.deleted.words.emails, t("message"), t("messages"))}` : null}
           {c.deleted.words?.conversations ? `, ${plural(c.deleted.words.conversations, t("conversation"), t("conversations"))}` : null}
+          {c.deleted.words?.datasets ? `, ${plural(c.deleted.words.datasets, t("dataset"), t("datasets"))}` : null}
         </dd>
         <dt>{t("Kept by law")}</dt>
         <dd>

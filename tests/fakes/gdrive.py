@@ -14,6 +14,10 @@ REFRESH = "gd-refresh-secret"
 CONSENT = "/o/oauth2/v2/auth"
 FOLDER_MIME = "application/vnd.google-apps.folder"
 SHEET_MIME = "application/vnd.google-apps.spreadsheet"
+# My Drive's own folder, which `files/root` answers with and which a listing never has.
+ROOT = "gd_root"
+# The parent to give for what somebody else shared with the account: a listing has it, and it names no folder it's in.
+SHARED = ""
 
 items: dict[str, dict] = {}
 blobs: dict[str, bytes] = {}
@@ -50,13 +54,17 @@ def reset():
     _seq = 0
 
 
+def _parents(parent: str | None) -> list[str]:
+    return [] if parent == SHARED else [parent or ROOT]
+
+
 def add_folder(name: str, parent: str | None = None) -> str:
     fid = _next_id()
     items[fid] = {
         "id": fid,
         "name": name,
         "mimeType": FOLDER_MIME,
-        "parents": [parent] if parent else [],
+        "parents": _parents(parent),
         "trashed": False,
         "modifiedTime": "2026-06-01T10:00:00Z",
     }
@@ -70,7 +78,7 @@ def add_file(name: str, data: bytes, parent: str | None = None, mime: str = "tex
         "name": name,
         "mimeType": mime,
         "size": str(len(data)),
-        "parents": [parent] if parent else [],
+        "parents": _parents(parent),
         "trashed": False,
         "modifiedTime": "2026-06-01T10:00:00Z",
         "owners": [{"displayName": owner}],
@@ -121,6 +129,9 @@ class Handler(BaseHTTPRequestHandler):
         if parsed.path == "/drive/v3/files":
             live = [it for it in items.values() if not it.get("trashed")]
             self._json(200, {"files": live})
+            return
+        if parsed.path == "/drive/v3/files/root":
+            self._json(200, {"id": ROOT})
             return
         if parsed.path.startswith("/drive/v3/files/"):
             rest = parsed.path[len("/drive/v3/files/"):]

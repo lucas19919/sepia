@@ -22,6 +22,8 @@ type Line = {
 
 export type Part = {
   part: string;
+  /** What it says now. Approving it sends this back, so what's approved is what was shown. */
+  hash: string;
   name: string;
   kind: "type" | "action" | "shared";
   type?: string | null;

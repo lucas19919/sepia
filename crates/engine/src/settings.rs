@@ -390,13 +390,16 @@ fn tried(engine: &mut Engine<'_>, what: &str, body: &Value, actor: &Actor) -> Va
             if let Some(disabled) = body["disabled"].as_bool() {
                 txn.execute("UPDATE sepia.actors SET disabled_at = CASE WHEN $2 THEN now() ELSE NULL END WHERE id = $1", &[&id, &disabled])
                     .map_err(store_failed)?;
-                // A disabled person is signed out everywhere at once.
-                if disabled {
-                    txn.execute("DELETE FROM sepia.logins WHERE actor_id = $1", &[&id]).map_err(store_failed)?;
+                // A disabled person is signed out everywhere at once, and their AI's tokens end, so none works again if
+                // the account is used again. An agent or a service keeps its token for when it's switched back on.
+                if disabled && kind == "person" {
+                    actors::revoke_in(&mut txn, &id).map_err(|e| e.to_string())?;
                 }
             }
             if let Some(hashed) = &hashed {
                 actors::keep_password_in(&mut txn, &id, hashed).map_err(store_failed)?;
+                // Whoever knew the old one may have made a token with it, so those end too.
+                actors::revoke_in(&mut txn, &id).map_err(|e| e.to_string())?;
             }
             if let Some(full_name) = &full_name {
                 crate::people::keep_in(&mut txn, &id, full_name.as_deref()).map_err(store_failed)?;

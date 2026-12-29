@@ -1445,6 +1445,22 @@ fn a_change_is_reviewed_at_each_reviewers_clearance_and_a_rollback_that_widens_w
     // Olga can't approve what she can't read, and approving everything approves only what she can.
     let refused = manager::onboarding_step(&mut e, &olga, &worker, &name, &json!({ "do": "approve", "parts": ["Customer"] }));
     assert_eq!(refused["error"], "not_a_part_you_may_review", "{refused}");
+    // Nor what she hasn't seen: the orders are drafted again once she's opened the change, so her approval of what she
+    // was shown isn't one of what's there now. Someone who opens it again approves that.
+    let as_shown = json!({ "do": "approve", "parts": ["Order"], "hashes": { "Order": order["hash"] } });
+    let redrafted = |from: &str, to: &str| w.client().execute("UPDATE sepia.onboardings SET ontology = replace(ontology, $2, $3) WHERE name = $1", &[&name, &from, &to]).unwrap();
+    redrafted("Whether it still waits for us.", "Whether it's late.");
+    let unseen = manager::onboarding_step(&mut e, &olga, &worker, &name, &as_shown);
+    assert_eq!((unseen["error"].as_str(), unseen["message"].as_str()), (Some("changed_since_opened"), Some("This changed since you opened it. Look at it again.")), "{unseen}");
+    let none_given = manager::onboarding_step(&mut e, &olga, &worker, &name, &json!({ "do": "approve", "parts": ["Order"], "hashes": {} }));
+    assert_eq!(none_given["error"], "changed_since_opened", "{none_given}");
+    // The worker checks it too, since it can be drafted again after the engine has looked.
+    let raced = w.onboard(&["approve", &name, "--by", "olga", "--part", "Order", "--saw", &format!("Order={}", order["hash"].as_str().unwrap())]);
+    assert!(raced["errors"][0]["message"].as_str().is_some_and(|m| m.starts_with("This changed since you opened it.")), "{raced}");
+    assert_eq!(w.client().query_one("SELECT count(*) FROM sepia.onboarding_reviews WHERE name = $1 AND reviewed_by = 'olga'", &[&name]).unwrap().get::<_, i64>(0), 0);
+    redrafted("Whether it's late.", "Whether it still waits for us.");
+    let seen = manager::onboarding_step(&mut e, &olga, &worker, &name, &as_shown);
+    assert_eq!(seen["approved"], json!(["Order"]), "{seen}");
     let approved = manager::onboarding_step(&mut e, &olga, &worker, &name, &json!({ "do": "approve" }));
     assert!(!approved["approved"].to_string().contains("Customer"), "{approved}");
     assert!(approved["approved"].to_string().contains("\"Order\""), "{approved}");
@@ -1512,6 +1528,145 @@ fn a_change_is_reviewed_at_each_reviewers_clearance_and_a_rollback_that_widens_w
     assert_eq!((row.get::<_, String>(0), row.get::<_, Option<i32>>(1)), (compiled.version.clone(), Some(1)));
     let first = e.call(&olga, "change", &json!({ "name": name }));
     assert_eq!(first["rolled_back"]["number"], 3, "{first}");
+}
+
+/// Bank accounts are in finance. A change takes that off, and lowers nothing else. Raised to the top because nobody
+/// reviewed it, it would still show them to everyone at restricted outside finance, so it waits for a review.
+#[test]
+fn a_change_that_takes_a_compartment_off_waits_for_a_review() {
+    let w = World::new("compartment");
+    w.ready("restricted");
+    let asks = "      properties:\n        bank_account: { level: internal, compartments: [finance] }\n";
+    w.script(draft_script(&ONTOLOGY.replace("      read: { level: internal }\n  Order:\n", &format!("      read: {{ level: internal }}\n{asks}  Order:\n")), BINDINGS));
+    w.ok(&["draft", "firm"]);
+    w.ok(&["approve", "firm", "--by", "rosa"]);
+    let live = w.live();
+    let from = live.to_string_lossy().to_string();
+    w.ok(&["publish", "firm", "--by", "rosa", "--out", &from]);
+    let was = version_of(&live);
+
+    w.ok(&["start", "abroad", "--from", &from, "--goal", "Say what a customer's country is for."]);
+    w.ok(&["profile", "abroad"]);
+    w.script(json!([
+        { "calls": [
+            call("replace_in_draft", json!({ "file": "ontology", "find": asks, "replace": "" })),
+            call("replace_in_draft", json!({ "file": "ontology", "find": "Its country.", "replace": "The country it's billed in." })),
+        ] },
+        { "calls": [call("try_draft", json!({}))] },
+        { "calls": [call("finish", json!({ "summary": "Countries say what they're for.", "guesses": [] }))] },
+    ]));
+    w.ok(&["draft", "abroad"]);
+    let refused = w.onboard(&["publish", "abroad", "--by", "olga", "--out", &from]);
+    let message = refused["errors"][0]["message"].as_str().unwrap_or_else(|| panic!("it published: {refused}"));
+    assert!(message.contains("takes a compartment off"), "{refused}");
+    // Whoever publishes it may not be cleared for what that is, so it isn't said.
+    for hidden in ["Customer", "bank_account", "finance"] {
+        assert!(!message.contains(hidden), "{hidden} is in {message}");
+    }
+    assert_eq!(version_of(&live), was, "the live model changed");
+    // Once someone has reviewed it, it publishes as they approved it.
+    w.ok(&["approve", "abroad", "--by", "rosa", "--part", "Customer"]);
+    let published = w.ok(&["publish", "abroad", "--by", "olga", "--out", &from]);
+    assert_eq!(published["not_reviewed"], json!([]), "{published}");
+}
+
+/// Olga's change takes out a measure that a list uses, which she's told. Then Rosa puts customers, whom orders link to,
+/// above Olga. On top of that, what Olga's change breaks is above her, so it no longer publishes for her.
+#[test]
+fn what_a_change_breaks_is_read_on_top_of_whats_live_when_its_published() {
+    let w = World::new("breaks");
+    std::env::set_current_dir(repo()).unwrap();
+    w.ready("restricted");
+    let live = w.live_model(&[]);
+    let from = live.to_string_lossy().to_string();
+    let compiled = sepia_ontology::compile_full(&sepia_ontology::read_dir(&live).unwrap()).unwrap_or_else(|o| panic!("{:?}", o.errors));
+    let mut e = Engine::open(&compiled, &w.store).unwrap();
+    let mut client = w.client();
+    let rosa = actors::add(&mut client, &compiled.ontology, "rosa", "person", "restricted", &["finance".to_string()], None).unwrap();
+    let olga = actors::add(&mut client, &compiled.ontology, "olga", "person", "internal", &[], None).unwrap();
+    with_role(&mut client, "olga", "data", &["home", "build"]);
+    let (rosa, olga) = (e.authenticate(&rosa).unwrap(), e.authenticate(&olga).unwrap());
+    let worker = manager::Worker { program: PathBuf::from(env!("CARGO_BIN_EXE_sepia-worker")), python: Some(python()), store: w.store.clone(), model_dir: live.clone() };
+    client.execute("INSERT INTO sepia.views (owner, title, type, spec) VALUES ('rosa', 'Still open', 'Order', $1)", &[&json!({ "type": "Order", "filter": "is_open" })]).unwrap();
+
+    let drafts = |name: &str, find: &str, replace: &str| {
+        w.ok(&["start", name, "--from", &from, "--goal", "A change."]);
+        w.ok(&["profile", name]);
+        w.script(json!([
+            { "calls": [call("replace_in_draft", json!({ "file": "ontology", "find": find, "replace": replace }))] },
+            { "calls": [call("try_draft", json!({}))] },
+            { "calls": [call("finish", json!({ "summary": "Done.", "guesses": [] }))] },
+        ]));
+        w.ok(&["draft", name]);
+    };
+    drafts("simpler", "    functions:\n      is_open:\n        returns: boolean\n        expression: \"status == 'open'\"\n        meaning: \"Whether it's still open.\"\n", "");
+    drafts("closer", "      read: { level: internal }\n  Order:\n", "      read: { level: confidential }\n  Order:\n");
+    let hers = e.call(&olga, "change", &json!({ "name": "simpler" }));
+    assert_eq!((hers["touches"]["breaks"][0]["kind"].as_str(), hers["touches"]["above"].as_bool()), (Some("list"), Some(false)), "{hers}");
+
+    w.ok(&["approve", "closer", "--by", "rosa"]);
+    w.ok(&["publish", "closer", "--by", "rosa", "--out", &from]);
+    let closer = version_of(&live);
+    let refused = manager::onboarding_step(&mut e, &olga, &worker, "simpler", &json!({ "do": "publish" }));
+    assert_eq!(refused["error"], "breaks_above_you", "{refused}");
+    assert_eq!(version_of(&live), closer, "it was published all the same");
+    // If the live model moves on between the check and the publish, the publish says so.
+    let late = w.onboard(&["publish", "simpler", "--by", "olga", "--out", &from, "--over", &compiled.version]);
+    assert!(late["errors"][0]["message"].as_str().is_some_and(|m| m.starts_with("Someone else published")), "{late}");
+    // Rosa is told what breaks, and publishes it.
+    let published = manager::onboarding_step(&mut e, &rosa, &worker, "simpler", &json!({ "do": "publish" }));
+    assert!(published.get("error").is_none(), "{published}");
+}
+
+/// Nothing the CRM holds may be kept below restricted. A change that reads the customers from a staged step made from
+/// it, through a binding that names the ERP, compiles only once they're kept that high, however its query writes the
+/// step. One that was fine when it was drafted isn't published if the step has come to read the CRM since.
+#[test]
+fn a_change_fills_nothing_from_a_staged_step_below_what_the_step_reads() {
+    let w = World::new("staged");
+    w.ok(&["start", "firm", "--goal", GOAL, "--source", "erp=postgres", "--source", "crm=postgres"]);
+    w.ok(&["profile", "firm"]);
+    let url = format!("http://127.0.0.1:{}/v1", w.port);
+    w.ok(&["endpoint", "firm", "--endpoint", "fake", "--url", &url, "--model", "fake", "--runs", "external", "--highest-level", "restricted", "--compartments", "finance"]);
+    let bindings = BINDINGS.replace("\"0.1\"", "\"0.2\"").replace("timezone: UTC }\n", "timezone: UTC }\n  crm: { connector: postgres, security: { level: restricted } }\n");
+    w.script(draft_script(&ONTOLOGY.replace("\"0.1\"", "\"0.2\""), &bindings));
+    w.ok(&["draft", "firm"]);
+    w.ok(&["approve", "firm", "--by", "rosa"]);
+    let live = w.live();
+    let from = live.to_string_lossy().to_string();
+    w.ok(&["publish", "firm", "--by", "rosa", "--out", &from]);
+    let was = version_of(&live);
+
+    let step_reads = |source: &str| std::fs::write(live.join("transforms.yaml"), format!("transforms:\n  - name: accounts\n    inputs: [{source}.public.kd_st]\n    sql: SELECT * FROM {source}.public.kd_st\n")).unwrap();
+    let from_the_step = call("replace_in_draft", json!({ "file": "bindings", "find": "    from: erp.public.kd_st\n", "replace": "    source: erp\n    query: 'SELECT * FROM transforms.\"accounts\"'\n" }));
+    let finish = call("finish", json!({ "summary": "Customers come from the accounts.", "guesses": [] }));
+    let draft = |name: &str, steps: Value| {
+        w.ok(&["start", name, "--from", &from, "--goal", "Read the customers from their accounts."]);
+        w.ok(&["profile", name]);
+        w.script(steps);
+        // As the engine starts it, which says where the live model is.
+        let output = w.worker().env("SEPIA_MODEL_DIR", &live).args(["onboard", "draft", name, "--store", &w.store, "--work"]).arg(&w.work).output().unwrap();
+        assert!(String::from_utf8_lossy(&output.stdout).contains("\"ok\":true"), "{output:?}");
+        w.tool_results_of(name)
+    };
+
+    step_reads("crm");
+    let raised = call("replace_in_draft", json!({ "file": "ontology", "find": "      read: { level: internal }\n  Order:\n", "replace": "      read: { level: restricted }\n  Order:\n" }));
+    let results = draft("kept_high", json!([{ "calls": [from_the_step.clone()] }, { "calls": [raised] }, { "calls": [call("try_draft", json!({}))] }, { "calls": [finish.clone()] }]));
+    assert_eq!(results[0]["errors"][0]["code"], "below_source_floor", "{}", results[0]);
+    assert!(results[0]["errors"][0]["message"].as_str().is_some_and(|m| m.contains("the transform `accounts`, which reads the source `crm`")), "{}", results[0]);
+    assert_eq!(results[1]["compiles"], true, "{}", results[1]);
+
+    step_reads("erp");
+    let results = draft("kept_low", json!([{ "calls": [from_the_step] }, { "calls": [call("try_draft", json!({}))] }, { "calls": [finish] }]));
+    assert_eq!(results[0]["compiles"], true, "{}", results[0]);
+    w.ok(&["approve", "kept_low", "--by", "rosa"]);
+    step_reads("crm");
+    let refused = w.onboard(&["publish", "kept_low", "--by", "rosa", "--out", &from]);
+    assert!(refused["errors"][0]["message"].as_str().is_some_and(|m| m.starts_with("This fills something from a staged transform")), "{refused}");
+    assert_eq!(version_of(&live), was, "the live model changed");
+    step_reads("erp");
+    w.ok(&["publish", "kept_low", "--by", "rosa", "--out", &from]);
 }
 
 /// Gaps: two agents say the customers lack their usual delay in paying, one at internal and one cleared for more,

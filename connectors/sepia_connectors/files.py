@@ -71,7 +71,8 @@ import pyarrow.csv as pcsv
 import pyarrow.parquet as pq
 
 from . import office
-from .base import TIME, Changes, Column, Connector, Entity, OwnError
+from .base import TIME, Changes, Column, Connector, Entity, OwnError, still_going
+from .lake.common import Unanswered
 
 FORMATS = {
     ".csv": "csv", ".tsv": "csv", ".json": "json", ".jsonl": "jsonl", ".ndjson": "jsonl", ".parquet": "parquet",
@@ -408,7 +409,7 @@ class Files(Connector):
         table = Table(schema, name, [item], item.format, delimiter="\t" if item.suffix == ".tsv" else None)
         if table.format == "csv":
             try:
-                header = set(self._header(table, item))
+                header = set(self._own(item.path, lambda: self._header(table, item)))
             except FileError:
                 # A file that won't read says why when it's read, and doesn't stop the rest of the folder.
                 header = set()
@@ -425,7 +426,7 @@ class Files(Connector):
         if item.format != "excel":
             return [self._found_table(schema, name, item)]
         try:
-            sheets = self._sheets(item)
+            sheets = self._own(item.path, lambda: self._sheets(item))
         except FileError:
             sheets = []
         if not sheets:
@@ -624,7 +625,24 @@ class Files(Connector):
         columns = zip(*sheet.rows) if sheet.rows else [()] * len(sheet.columns)
         return pa.table({n: pa.array([v if v.strip() else None for v in c], pa.string()) for n, c in zip(sheet.columns, columns)}), sheet.places
 
+    def _own(self, what: str, work):
+        """Runs one file's reading, so that whatever goes wrong with it is that file's own error, and the rest of the
+        folder is still read. What a library says can quote the file, so only its error's kind is kept. A file store
+        that doesn't answer isn't the file's doing, and is said as it is."""
+        still_going()
+        try:
+            return work()
+        except (FileError, Unanswered):
+            raise
+        except OwnError as e:
+            raise FileError(f"`{what}` can't be read: {e}") from None
+        except Exception as e:
+            raise FileError(f"`{what}` couldn't be read ({type(e).__name__}). Check Sepia may open it, and that it opens in the program that made it, then save it there again") from None
+
     def _load(self, table: Table, item) -> tuple[pa.Table, list[int] | None]:
+        return self._own(item.path, lambda: self._read_as(table, item))
+
+    def _read_as(self, table: Table, item) -> tuple[pa.Table, list[int] | None]:
         if table.format == "csv":
             return self._csv(table, item)
         if table.format in ("json", "jsonl"):
@@ -687,7 +705,7 @@ class Files(Connector):
             if not table.files:
                 continue
             try:
-                types = self._columns(table)
+                types = self._own(f"{table.schema}.{table.name}", lambda: self._columns(table))
             except FileError as e:
                 # Listed without columns: reading it says what's wrong, and the rest of the folder still reads.
                 self._broken[(table.schema, table.name)] = f"FileError: {e}"
@@ -795,7 +813,7 @@ class Files(Connector):
                 chosen = items
             for item in chosen:
                 read, places = self._load(table, item)
-                fitted = self._fit(table, item, read, types, places)
+                fitted = self._own(item.path, lambda: self._fit(table, item, read, types, places))
                 total += fitted.num_rows
                 if self.limit is not None:
                     fitted = _spread(fitted, max(1, self.limit // len(chosen)))

@@ -5,22 +5,26 @@
 //! - **On this machine first.** Labels and plain sentences need no model, and that's all that happens until someone
 //!   sets one for documents in Build's Agents.
 //! - **Then the model set for documents,** one document at a time, newest first, and only one of a kind the model names
-//!   or one filed on a record. It's asked only if it's cleared for the document and what it's asked about, and told no
-//!   record's name or value. Each document is sent once, until its text changes.
+//!   or one filed on a record. It's asked only if it's cleared for the document, for every record the document is filed
+//!   on as they are now, and for what it's asked about, and told no record's name or value. Each document is sent once,
+//!   until its text changes.
 //! - **Never a change to a record.** What's found is kept beside it, for a person to decide.
+//! - **Nothing says there's a document above the reader.** A later document makes what an earlier one says past only if
+//!   whoever may read the earlier one may read the later one too.
 //!
 //! What many documents of one kind say that the model has no place for goes to Build's gaps, where whoever looks after
-//! the model can have a change drafted from it, or set it aside.
+//! the model can have a change drafted from it, or set it aside. It needs what reading those documents needs now.
 //!
 //! Documents Sepia made itself, such as a finalized invoice, aren't read: they say what the record said.
 
-use postgres::{Client, Transaction};
+use postgres::{Client, GenericClient, IsolationLevel, Transaction};
 use sepia_engine::facts::{self, Fact, Says, Subject, stands};
 use sepia_engine::paper::{Passage, passage_at};
 use sepia_gateway::{Endpoint, Purpose};
 use sepia_ontology::Compiled;
 use sepia_ontology::check::{Checker, Need};
 use sepia_schema::{ident, table};
+use sepia_search::passages::documents_for;
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -42,7 +46,10 @@ pub fn look(client: &mut Client, compiled: &Compiled, over: &dyn Fn() -> bool) -
         let row = client.query_one("SELECT COALESCE((SELECT max(id) FROM sepia.syncs), 0)::bigint, COALESCE((SELECT max(id) FROM sepia.history), 0)::bigint", &[])?;
         (row.get(0), row.get(1))
     };
-    let mark = json!({ "version": compiled.version, "sync": sync, "through": through, "day": client.query_one("SELECT current_date::text", &[])?.get::<_, String>(0) });
+    // A document given another kind, or deleted, changes who may read what the rest say.
+    let documents: String = client.query_one("SELECT concat_ws(' ', count(*), sum(level), sum(cardinality(compartments))) FROM sepia.documents", &[])?.get(0);
+    let day: String = client.query_one("SELECT current_date::text", &[])?.get(0);
+    let mark = json!({ "version": compiled.version, "sync": sync, "through": through, "day": day, "documents": documents });
     let kept: Option<Value> = client.query_opt("SELECT value FROM sepia.settings WHERE key = $1", &[&COMPARED])?.map(|r| r.get(0));
     if kept.as_ref().is_none_or(|k| k["version"] != mark["version"]) {
         // Another model calls its properties something else, so what was read here is read again. A model's reading of a
@@ -78,12 +85,13 @@ pub fn look(client: &mut Client, compiled: &Compiled, over: &dyn Fn() -> bool) -
             read += 1;
         }
     }
-    if read > 0 {
-        missing(client, compiled)?;
+    let changed = kept.as_ref() != Some(&mark) || read > 0;
+    if changed {
+        missing(client, compiled, &checker)?;
     }
     let more = if over() { false } else { ask_model(client, compiled, &checker, &not_about, over)? };
-    if kept.as_ref() != Some(&mark) || read > 0 {
-        compare(client, compiled)?;
+    if changed {
+        compare(client, compiled, &checker)?;
         client.execute("INSERT INTO sepia.settings (key, value) VALUES ($1, $2) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value", &[&COMPARED, &mark])?;
     }
     Ok((read, more))
@@ -178,25 +186,29 @@ fn cleared(endpoint: &Endpoint, need: &Need) -> bool {
 fn ask_model(client: &mut Client, compiled: &Compiled, checker: &Checker<'_>, not_about: &[String], over: &dyn Fn() -> bool) -> Result<bool, postgres::Error> {
     let Ok(Some(endpoint)) = sepia_gateway::for_job(client, &compiled.ontology.levels, "documents") else { return Ok(false) };
     let kinds: Vec<&str> = compiled.ontology.documents.keys().map(String::as_str).collect();
+    let may_go = documents_for(client, compiled, checker, endpoint.highest_level, Some(&endpoint.compartments))?;
     let rows = client.query(
         &format!(
-            "SELECT d.id, d.level, d.compartments FROM sepia.documents d
-             WHERE d.facts_model IS NULL AND d.facts_at IS NOT NULL AND d.level <= $1 AND d.compartments <@ $2 AND d.id NOT LIKE 'dropped:%'
-               AND (d.kind = ANY($3) OR EXISTS (SELECT 1 FROM sepia.document_links l WHERE l.document_id = d.id AND l.object_type <> ALL($4)))
+            "SELECT d.id FROM sepia.documents d
+             WHERE d.facts_model IS NULL AND d.facts_at IS NOT NULL AND {may_go} AND d.id NOT LIKE 'dropped:%'
+               AND (d.kind = ANY($1) OR EXISTS (SELECT 1 FROM sepia.document_links l WHERE l.document_id = d.id AND l.object_type <> ALL($2)))
                AND NOT EXISTS (SELECT 1 FROM sepia.frozen_records f WHERE f.document_id = d.id)
                AND EXISTS (SELECT 1 FROM sepia.document_chunks c WHERE c.document_id = d.id)
              ORDER BY d.created_at DESC, d.id LIMIT {}",
             MOST_ASKED + 1
         ),
-        &[&(endpoint.highest_level as i32), &endpoint.compartments, &kinds, &not_about],
+        &[&kinds, &not_about],
     )?;
     for row in rows.iter().take(MOST_ASKED) {
         if over() {
             return Ok(false);
         }
-        let (document, level, compartments): (String, i32, Vec<String>) = (row.get(0), row.get(1), row.get(2));
-        let need = Need { level: level.max(0) as usize, compartments: compartments.into_iter().collect() };
-        let mut txn = client.transaction()?;
+        let document: String = row.get(0);
+        // It, or a record it's filed on, may have been raised while the ones before it were read, so whether it may go
+        // is looked at again in the same moment as its text.
+        let mut txn = client.build_transaction().isolation_level(IsolationLevel::RepeatableRead).start()?;
+        let Some(now) = txn.query_opt(&format!("SELECT d.level, d.compartments FROM sepia.documents d WHERE d.id = $1 AND {may_go}"), &[&document])? else { continue };
+        let need = need_of(now.get(0), now.get(1));
         let on = subjects(&mut txn, compiled, not_about, &document)?;
         let pieces = passages(&mut txn, &document)?;
         let known = known(&mut txn, &document)?;
@@ -226,59 +238,139 @@ fn ask_model(client: &mut Client, compiled: &Compiled, checker: &Checker<'_>, no
             txn.execute("UPDATE sepia.documents SET facts_model = $2 WHERE id = $1", &[&document, &endpoint.model])?;
         }
         txn.commit()?;
-        compare(client, compiled)?;
+        compare(client, compiled, checker)?;
     }
     Ok(rows.len() > MOST_ASKED)
 }
 
-/// Tells whoever looks after the model what at least half of the documents of a kind say that it has no place for, such
-/// as the notice period in a firm's contracts. It's a gap like one an agent reports, at the clearance of the documents.
-fn missing(client: &mut Client, compiled: &Compiled) -> Result<(), postgres::Error> {
+/// A level and compartments as the store keeps them.
+fn need_of(level: i32, compartments: Vec<String>) -> Need {
+    Need { level: level.max(0) as usize, compartments: compartments.into_iter().collect() }
+}
+
+/// What it takes to read each of these records now: its type, and its own level. One that's gone isn't given.
+fn record_needs<C: GenericClient>(client: &mut C, compiled: &Compiled, checker: &Checker<'_>, records: BTreeSet<Record>) -> Result<BTreeMap<Record, Need>, postgres::Error> {
+    let mut by_type: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    for (ty, id) in records {
+        by_type.entry(ty).or_default().push(id);
+    }
+    let mut out = BTreeMap::new();
+    for (ty, ids) in by_type.iter().filter(|(ty, _)| compiled.ontology.object_types.contains_key(*ty)) {
+        for r in client.query(&format!("SELECT _id, _level FROM {} WHERE _id = ANY($1)", table(ty)), &[ids])? {
+            let mut need = checker.read_need(ty);
+            need.level = need.level.max(r.get::<_, i32>(1).max(0) as usize);
+            out.insert((ty.clone(), r.get(0)), need);
+        }
+    }
+    Ok(out)
+}
+
+/// A record, as its type and the id it has now.
+type Record = (String, String);
+
+/// What it takes to read a document now, and the records it's filed on.
+struct Behind {
+    need: Need,
+    on: BTreeSet<Record>,
+}
+
+/// What it takes to read each of these documents now: its own level and compartments, and those of every record it's
+/// filed on, as `documents_within` has it. One that nobody can read isn't given.
+fn behind<C: GenericClient>(client: &mut C, compiled: &Compiled, checker: &Checker<'_>, documents: &[String]) -> Result<BTreeMap<String, Behind>, postgres::Error> {
     let rows = client.query(
-        "SELECT f.object_type, d.kind, f.label, f.said, f.document_id, d.level, d.compartments, (SELECT count(*) FROM sepia.documents k WHERE k.kind = d.kind)
-         FROM sepia.facts f JOIN sepia.documents d ON d.id = f.document_id WHERE f.property IS NULL AND f.state = 'found' AND d.kind IS NOT NULL ORDER BY f.id",
+        "SELECT d.id, d.level, d.compartments, l.object_type, COALESCE(g.into_id, l.object_id) FROM sepia.documents d
+         LEFT JOIN sepia.document_links l ON l.document_id = d.id LEFT JOIN sepia.merges g ON g.object_type = l.object_type AND g.from_id = l.object_id
+         WHERE d.id = ANY($1)",
+        &[&documents],
+    )?;
+    let mut out: BTreeMap<String, Behind> = BTreeMap::new();
+    for r in &rows {
+        let one = out.entry(r.get(0)).or_insert_with(|| Behind { need: need_of(r.get(1), r.get(2)), on: BTreeSet::new() });
+        if let (Some(ty), Some(id)) = (r.get(3), r.get(4)) {
+            one.on.insert((ty, id));
+        }
+    }
+    let needs = record_needs(client, compiled, checker, out.values().flat_map(|b| b.on.iter().cloned()).collect())?;
+    out.retain(|_, Behind { need, on }| {
+        let there = on.iter().all(|record| needs.get(record).map(|n| need.join(n)).is_some());
+        there && need.level < compiled.ontology.levels.len()
+    });
+    Ok(out)
+}
+
+/// Tells whoever looks after the model what at least half of the documents of a kind say that it has no place for, such
+/// as the notice period in a firm's contracts. It's a gap like one an agent reports, for those who may read every
+/// document that says it, and it counts none they may not. A dropped file is its dropper's own, so it's left out.
+fn missing(client: &mut Client, compiled: &Compiled, checker: &Checker<'_>) -> Result<(), postgres::Error> {
+    let rows = client.query(
+        "SELECT f.object_type, d.kind, f.label, f.said, f.document_id FROM sepia.facts f JOIN sepia.documents d ON d.id = f.document_id
+         WHERE f.property IS NULL AND f.state = 'found' AND d.kind IS NOT NULL AND d.id NOT LIKE 'dropped:%' ORDER BY f.id",
         &[],
     )?;
-    struct Said {
-        documents: BTreeSet<String>,
-        of: i64,
-        such_as: String,
-        level: i32,
-        compartments: BTreeSet<String>,
+    let kinds: BTreeSet<String> = rows.iter().map(|r| r.get(1)).collect();
+    let kinds: Vec<String> = kinds.into_iter().collect();
+    let mut of_kind: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    for r in &client.query("SELECT kind, id FROM sepia.documents WHERE kind = ANY($1) AND id NOT LIKE 'dropped:%'", &[&kinds])? {
+        of_kind.entry(r.get(0)).or_default().push(r.get(1));
     }
-    let mut said: BTreeMap<(String, String, String), Said> = BTreeMap::new();
-    for r in &rows {
+    let behind = behind(client, compiled, checker, &of_kind.values().flatten().cloned().collect::<Vec<_>>())?;
+    // By type, kind and name: the documents that say it, and what the first of them says.
+    let mut said: BTreeMap<(String, String, String), (BTreeSet<String>, String)> = BTreeMap::new();
+    for r in rows.iter().filter(|r| behind.contains_key(r.get::<_, &str>(4))) {
         let (ty, kind, name): (String, String, String) = (r.get(0), r.get(1), sepia_engine::drop::snake(r.get(2)));
         let named = name.len() <= 64 && name.starts_with(|c: char| c.is_ascii_lowercase()) && name.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_');
         if !named || !compiled.ontology.object_types.contains_key(&ty) {
             continue;
         }
-        let one = said.entry((ty, kind, name)).or_insert_with(|| Said { documents: BTreeSet::new(), of: r.get(7), such_as: r.get(3), level: 0, compartments: BTreeSet::new() });
-        one.documents.insert(r.get(4));
-        one.level = one.level.max(r.get(5));
-        one.compartments.extend(r.get::<_, Vec<String>>(6));
+        said.entry((ty, kind, name)).or_insert_with(|| (BTreeSet::new(), r.get(3))).0.insert(r.get(4));
     }
-    for ((ty, kind, name), one) in said {
-        let n = one.documents.len() as i64;
-        if n < MOST_SAY || n * 2 < one.of {
+    struct Gap {
+        ty: String,
+        name: String,
+        what: String,
+        times: i32,
+        need: Need,
+    }
+    let mut gaps: BTreeMap<String, Gap> = BTreeMap::new();
+    for ((ty, kind, name), (documents, such_as)) in said {
+        let n = documents.len() as i64;
+        if n < MOST_SAY {
             continue;
         }
+        let mut need = Need::default();
+        documents.iter().for_each(|d| need.join(&behind[d].need));
+        let of = of_kind[&kind].iter().filter(|d| behind.get(*d).is_some_and(|b| need.covers(&b.need))).count() as i64;
         let key = format!("value:{ty}:{name}");
-        let what = format!("{n} of {} documents of the kind {} say it, such as: {}", one.of, kind.replace('_', " "), one.such_as);
-        let compartments: Vec<String> = one.compartments.into_iter().collect();
-        // One that's set aside, or being changed already, is settled.
+        // Where two kinds say it, the one with the most documents that do.
+        if n * 2 < of || gaps.get(&key).is_some_and(|g| i64::from(g.times) >= n) {
+            continue;
+        }
+        let what = format!("{n} of {of} documents of the kind {} say it, such as: {such_as}", kind.replace('_', " "));
+        gaps.insert(key, Gap { ty, name, what, times: n as i32, need });
+    }
+    for (key, g) in &gaps {
+        let (level, compartments): (i32, Vec<String>) = (g.need.level as i32, g.need.compartments.iter().cloned().collect());
+        // One that's set aside, or being changed already, is settled, and only ever needs more to read.
         client.execute(
             "INSERT INTO sepia.gaps (key, kind, object_type, name, what, why, reported_by, reporter_kind, level, compartments, times)
              SELECT $1, 'value', $2, $3, $4, 'What a document says can then be compared with the record, and used.', 'documents', 'documents', $5, $6, $7
              WHERE NOT EXISTS (SELECT 1 FROM sepia.gaps WHERE key = $1 AND reported_by = 'documents')",
-            &[&key, &ty, &name, &what, &one.level, &compartments, &(n as i32)],
+            &[key, &g.ty, &g.name, &g.what, &level, &compartments, &g.times],
         )?;
         client.execute(
-            "UPDATE sepia.gaps SET what = $2, times = $3, level = $4, compartments = $5, last_reported_at = now()
-             WHERE key = $1 AND reported_by = 'documents' AND change IS NULL AND set_aside_at IS NULL AND times <> $3",
-            &[&key, &what, &(n as i32), &one.level, &compartments],
+            "UPDATE sepia.gaps SET what = $2, times = $3, level = $4, compartments = $5, last_reported_at = CASE WHEN times = $3 THEN last_reported_at ELSE now() END
+             WHERE key = $1 AND reported_by = 'documents' AND change IS NULL AND set_aside_at IS NULL AND (what, times, level, compartments) IS DISTINCT FROM ($2, $3, $4, $5)",
+            &[key, &g.what, &g.times, &level, &compartments],
+        )?;
+        client.execute(
+            "UPDATE sepia.gaps SET level = GREATEST(level, $2), compartments = ARRAY(SELECT DISTINCT unnest(compartments || $3::text[]) ORDER BY 1)
+             WHERE key = $1 AND reported_by = 'documents' AND (change IS NOT NULL OR set_aside_at IS NOT NULL) AND NOT (level >= $2 AND compartments @> $3::text[])",
+            &[key, &level, &compartments],
         )?;
     }
+    // One that no longer holds goes, with what it quotes.
+    let still: Vec<&String> = gaps.keys().collect();
+    client.execute("DELETE FROM sepia.gaps WHERE reported_by = 'documents' AND change IS NULL AND set_aside_at IS NULL AND key <> ALL($1)", &[&still])?;
     Ok(())
 }
 
@@ -292,8 +384,8 @@ fn known(txn: &mut Transaction<'_>, document: &str) -> Result<Says, postgres::Er
 
 /// Compares what documents say with what the records hold now. What someone used in a run that then didn't go ahead is to
 /// decide again. Of several that say the same thing of a record, the latest one that holds today is compared, and the
-/// others are past.
-pub fn compare(client: &mut Client, compiled: &Compiled) -> Result<(), postgres::Error> {
+/// others are past, as far as whoever may read them may read the latest.
+fn compare(client: &mut Client, compiled: &Compiled, checker: &Checker<'_>) -> Result<(), postgres::Error> {
     let mut txn = client.transaction()?;
     txn.execute(
         "UPDATE sepia.facts f SET state = 'found', decided_by = NULL, decided_at = NULL, run_id = NULL FROM sepia.runs r
@@ -301,27 +393,27 @@ pub fn compare(client: &mut Client, compiled: &Compiled) -> Result<(), postgres:
         &[],
     )?;
     let rows = txn.query(
-        "SELECT id, object_type, now_id, property, value, state, over, ahead, row_number() OVER (PARTITION BY object_type, now_id, property ORDER BY (over OR ahead), day DESC, id DESC) = 1, stands FROM (
-             SELECT f.id, f.object_type, COALESCE(g.into_id, f.object_id) AS now_id, f.property, f.value, f.state, f.stands,
-                    COALESCE(f.valid_to < current_date, false) AS over, COALESCE(f.valid_from > current_date, false) AS ahead, COALESCE(f.valid_from, f.said_on, d.created_at::date) AS day
-             FROM sepia.facts f JOIN sepia.documents d ON d.id = f.document_id LEFT JOIN sepia.merges g ON g.object_type = f.object_type AND g.from_id = f.object_id
-             WHERE f.property IS NOT NULL AND f.state <> 'rejected') s",
+        "SELECT f.id, f.object_type, COALESCE(g.into_id, f.object_id), f.property, f.value, f.state,
+                COALESCE(f.valid_to < current_date, false), COALESCE(f.valid_from > current_date, false), f.stands, f.document_id
+         FROM sepia.facts f JOIN sepia.documents d ON d.id = f.document_id LEFT JOIN sepia.merges g ON g.object_type = f.object_type AND g.from_id = f.object_id
+         WHERE f.property IS NOT NULL AND f.state <> 'rejected' ORDER BY COALESCE(f.valid_from, f.said_on, d.created_at::date) DESC, f.id DESC",
         &[],
     )?;
+    let passed = passed(&mut txn, compiled, checker, &rows)?;
     let mut to: BTreeMap<&'static str, Vec<i64>> = BTreeMap::new();
     let mut gone: Vec<i64> = Vec::new();
     // By type and property: the facts to compare with what each record holds.
     let mut live: BTreeMap<(String, String), Vec<(i64, String, Value, String)>> = BTreeMap::new();
     for r in &rows {
         let (id, ty, record, property, value, state): (i64, String, String, String, Value, String) = (r.get(0), r.get(1), r.get(2), r.get(3), r.get(4), r.get(5));
-        let (over, ahead, latest, stood): (bool, bool, bool, String) = (r.get(6), r.get(7), r.get(8), r.get(9));
+        let (over, ahead, stood): (bool, bool, String) = (r.get(6), r.get(7), r.get(8));
         if !compiled.ontology.object_types.get(&ty).is_some_and(|t| facts::is_read(t, &property)) {
             if state == "found" {
                 gone.push(id);
             }
             continue;
         }
-        let how = if over || (!latest && !ahead) { Some("past") } else if ahead { Some("later") } else { None };
+        let how = if over || passed.contains(&id) { Some("past") } else if ahead { Some("later") } else { None };
         match how {
             Some(how) if stood != how => to.entry(how).or_default().push(id),
             Some(_) => {}
@@ -356,4 +448,39 @@ pub fn compare(client: &mut Client, compiled: &Compiled) -> Result<(), postgres:
         txn.execute("DELETE FROM sepia.facts WHERE id = ANY($1)", &[&gone])?;
     }
     txn.commit()
+}
+
+/// The facts that hold today, of `compare`'s rows, that a later one takes the place of. It does only if whoever may
+/// read the earlier one may read the later one too, now and as records are raised: it needs no more to read, and it's
+/// filed on nothing but this record and what the earlier one is filed on. Otherwise a reader would learn there's a
+/// document above them, and what it's about. Where that isn't sure, both are compared.
+fn passed(txn: &mut Transaction<'_>, compiled: &Compiled, checker: &Checker<'_>, rows: &[postgres::Row]) -> Result<BTreeSet<i64>, postgres::Error> {
+    // By record and property, latest first: each fact with its document.
+    let mut groups: BTreeMap<(Record, &str), Vec<(i64, String)>> = BTreeMap::new();
+    for r in rows.iter().filter(|r| !r.get::<_, bool>(6) && !r.get::<_, bool>(7)) {
+        groups.entry(((r.get(1), r.get(2)), r.get(3))).or_default().push((r.get(0), r.get(9)));
+    }
+    groups.retain(|_, list| list.len() > 1);
+    let documents: BTreeSet<&String> = groups.values().flatten().map(|(_, document)| document).collect();
+    let behind = behind(txn, compiled, checker, &documents.into_iter().cloned().collect::<Vec<_>>())?;
+    let needs = record_needs(txn, compiled, checker, groups.keys().map(|(record, _)| record.clone()).collect())?;
+    let mut out = BTreeSet::new();
+    for ((record, _), list) in &groups {
+        let takes_over = |later: &str, earlier: &str| {
+            if later == earlier {
+                return true;
+            }
+            let (Some(l), Some(e), Some(to_read)) = (behind.get(later), behind.get(earlier), needs.get(record)) else { return false };
+            let mut need = e.need.clone();
+            need.join(to_read);
+            // A dropped file is its dropper's own.
+            !later.starts_with("dropped:") && need.covers(&l.need) && l.on.iter().all(|on| on == record || e.on.contains(on))
+        };
+        for (n, (id, earlier)) in list.iter().enumerate() {
+            if list[..n].iter().any(|(_, later)| takes_over(later, earlier)) {
+                out.insert(*id);
+            }
+        }
+    }
+    Ok(out)
 }

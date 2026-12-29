@@ -10,7 +10,8 @@ import { formatDate, formatNumber, label as words, levelName, lower, plural, typ
 import { listHref } from "../listquery";
 import { k, t } from "../i18n";
 import { Badge, Button, Dialog, Field, LinkButton, None, Problem, Segmented, Select, TextInput } from "../ui";
-import { modelChanged } from "../pages/Change";
+import { approveAndPublish, modelChanged } from "../pages/Change";
+import type { Change as ChangeRead } from "../pages/ChangeShared";
 import { asBase64 } from "../files";
 
 /** A column's days that could be months: one of its cells, read each way. */
@@ -101,8 +102,7 @@ const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** Approves each part of a change the person may review, publishes it, and waits until Sepia answers with the new model. */
 export async function publishAndWait(change: string, ready: (types: Importable[]) => boolean) {
-  await manager.step(change, { do: "approve" });
-  await manager.step(change, { do: "publish" });
+  await approveAndPublish((await tool("change", { name: change })) as ChangeRead);
   modelChanged();
   for (let i = 0; i < 60; i++) {
     const listed = (await tool("import", {}).catch(() => ({ types: [] }))) as { types: Importable[] };

@@ -250,6 +250,21 @@ class Served(unittest.TestCase):
         self.assertEqual(verbs["code"], 0)
         self.assertIn("stream", json.loads(verbs["out"])["verbs"])
 
+    def test_an_operation_says_its_still_going_at_most_every_few_seconds(self):
+        said = []
+        self.addCleanup(base.telling, None)
+        with mock.patch.object(base.time, "monotonic", return_value=100.0) as clock:
+            base.telling(said.append)
+            for clock.return_value, told in ((101.0, 0), (104.0, 0), (105.0, 1), (109.0, 1), (110.5, 2)):
+                base.still_going()
+                self.assertEqual(len(said), told, clock.return_value)
+        # Each try at a web API is one, so a service that asks Sepia to wait isn't taken for one that hangs.
+        with mock.patch.object(base, "SAY_EVERY", 0), mock.patch.object(base, "sleep"), mock.patch.object(base.OPENER, "open", side_effect=ConnectionRefusedError):
+            said.clear()
+            with self.assertRaises(base.Unreachable):
+                base.call("http://127.0.0.1:9/")
+        self.assertEqual(said, [{}] * base.ATTEMPTS)
+
     def test_a_line_that_isnt_a_request_ends_the_process(self):
         self.served.stdin.write("not a request\n")
         self.served.stdin.flush()

@@ -116,6 +116,7 @@ impl World {
             std::env::set_var("SEPIA_SOURCE_CX_SUPPLIER_DSN", format!("http://127.0.0.1:{port}?key={KEY}"));
             std::env::set_var("SEPIA_SOURCE_CX_WRONGKEY_DSN", format!("http://127.0.0.1:{port}?key={WRONG_KEY}"));
             std::env::set_var("SEPIA_SOURCE_CX_REFUSED_DSN", &refused);
+            std::env::set_var("SEPIA_ALLOW_LOCAL_SERVICES", "1");
         }
         std::env::set_current_dir(repo()).unwrap();
         let world = Self { work: std::env::temp_dir().join(format!("{name}-work")), name, store, live, supplier, _open: open };
@@ -654,6 +655,45 @@ fn signing_in_with_google_or_microsoft_seals_a_login_that_renews_itself_and_show
     }
     let refusals: i64 = w.client().query_one("SELECT count(*) FROM sepia.audit WHERE tool = 'manager.source.signed_in' AND outcome = 'refused'", &[]).unwrap().get(0);
     assert_eq!(refusals, 7, "each sign-in that wasn't finished is on the record");
+}
+
+/// A mailbox's login is sealed only for a server that may be reached: in production, one on a private network at
+/// exactly the host and port pinned for it. The connector checks the same as it connects
+/// (`connectors/tests/test_mail.py`).
+#[test]
+fn a_mail_server_on_a_private_network_needs_its_pin_in_production() {
+    let (name, dsn) = store::empty("connect_mailpin");
+    let mut client = Client::connect(&dsn, NoTls).unwrap();
+    sepia_schema::ensure_system_tables(&mut client).unwrap();
+    let sends = "smtp://rosa:hunter2pass@10.0.0.5:587?security=starttls&from=a%40b.example";
+    let reads_too = format!("{sends}&imap=993&imap_security=tls");
+    let jmap = "jmaps://rosa:hunter2pass@10.0.0.5?from=a%40b.example";
+    let mut refused = |login: &str, production: bool| sepia_engine::logins::mail_refused_in(&mut client, "mailbox", login, production);
+    for login in [sends, &reads_too, jmap] {
+        let said = refused(login, true).unwrap_or_else(|| panic!("a private server was let through"));
+        assert_eq!(said["error"], "private_not_pinned", "{said}");
+        assert!(!said.to_string().contains("hunter2pass"), "{said}");
+        assert_eq!(refused(login, false), None, "outside production a private network needs no pin");
+    }
+    assert!(refused("smtp://rosa:x@169.254.169.254:587?from=a%40b.example", false).is_some(), "a metadata service is never one");
+    for public in ["smtp://rosa:x@93.184.216.34:587?from=a%40b.example&imap=993", "gmail://gmail.googleapis.com?access_token=x&from=a%40b.example"] {
+        assert_eq!(refused(public, true), None, "{public}");
+    }
+    let pin = |port: i32| {
+        let set = "INSERT INTO sepia.private_peers (source, host, port, pinned_by) VALUES ('mailbox', '10.0.0.5', $1, 'rosa') ON CONFLICT (source) DO UPDATE SET port = EXCLUDED.port";
+        Client::connect(&dsn, NoTls).unwrap().execute(set, &[&port]).unwrap();
+    };
+    pin(587);
+    assert_eq!(refused(sends, true), None);
+    assert!(refused(jmap, true).is_some(), "the pin is for the one port");
+    assert_eq!(refused(&reads_too, true), None, "the server it's sent to is read over IMAP too");
+    for other in ["&imap=8443", "&imap=993&imap_host=10.0.0.6"] {
+        assert!(refused(&format!("{sends}{other}"), true).is_some(), "{other} isn't pinned");
+    }
+    pin(443);
+    assert_eq!(refused(jmap, true), None);
+    drop(client);
+    store::drop(&name);
 }
 
 /// Every connector speaks the verbs its manifest in the registry declares: `sepia_connectors verbs` says the same

@@ -44,10 +44,12 @@ pub(super) fn route(engine: &mut Engine<'_>, app: &App, mut request: Request, me
                 Err(why) => return reply(request, 400, &why),
             };
             let get = *method == Method::Get;
+            engine.set_through(through);
             let (status, answered) = in_person(engine, actor, who.token.is_some(), get, path, &body).unwrap_or_else(|| {
                 let answered = answer(engine, actor, places, get, path, request.url(), &body);
                 (status_of(path, &answered), answered)
             });
+            engine.set_through(None);
             reply(request, status, &answered);
         }
         _ => reply(request, 404, &no_route()),
@@ -149,7 +151,9 @@ fn answer(engine: &mut Engine<'_>, actor: &Actor, places: &Places, get: bool, pa
 }
 
 /// What only a person does, signed in to Sepia, and never a program with a token: the tokens and app passwords a person
-/// makes for their own AI and phone, and Build's connections for BI tools.
+/// makes for their own AI and phone, Build's connections for BI tools, and everything here that changes something. A
+/// program changes things with the tools, which hold back what's a person's own, so a token can't be turned into a
+/// sign-in by giving its person a new password.
 fn in_person(engine: &mut Engine<'_>, actor: &Actor, token: bool, get: bool, path: &[&str], body: &Value) -> Option<(u16, Value)> {
     use crate::external;
     use sepia_engine::{ai_tokens, managed::mail};
@@ -157,10 +161,12 @@ fn in_person(engine: &mut Engine<'_>, actor: &Actor, token: bool, get: bool, pat
         ["me", "ai-tokens", ..] => ("Tokens for an AI are made and revoked in Sepia, signed in, never with a token.", "Open Settings, Me, in Sepia."),
         ["me", "mail", ..] => ("App passwords are made and taken away in Sepia, signed in, never with a token.", "Open Settings, Me, in Sepia."),
         ["external", ..] => ("BI connections are made and revoked in Sepia, signed in, never with a token.", "Open Build, External tools, in Sepia."),
+        ["copilot"] => return None,
+        _ if token && !get => ("This is changed in Sepia, signed in, never with a token.", "Do it in Sepia, or use a tool: `/tools/NAME`."),
         _ => return None,
     };
     if token {
-        return Some((403, json!({ "error": "signed_in_person_only", "message": message, "fix": fix })));
+        return Some((403, signed_in_only(engine, actor, &path.join("/"), message, fix)));
     }
     let number = |id: &str| id.parse::<i64>().unwrap_or_default();
     Some(match (get, path) {
@@ -177,6 +183,12 @@ fn in_person(engine: &mut Engine<'_>, actor: &Actor, token: bool, get: bool, pat
         (false, ["external", "tokens", id, "revoke"]) => external::revoke_token(engine, actor, number(id)),
         _ => (404, no_route()),
     })
+}
+
+/// The refusal for a token that asks for what's a person's own, on the record.
+pub(super) fn signed_in_only(engine: &mut Engine<'_>, actor: &Actor, what: &str, message: &str, fix: &str) -> Value {
+    engine.log_helper(actor, "api", &json!({ "path": what.chars().take(200).collect::<String>() }), "signed_in_person_only");
+    json!({ "error": "signed_in_person_only", "message": message, "fix": fix })
 }
 
 /// What `ask` answers, if there's a place left for what waits on a model.

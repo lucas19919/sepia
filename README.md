@@ -7,7 +7,7 @@ one model, on a server you run yourself.
 
 https://github.com/user-attachments/assets/408699ee-b441-4d4f-880f-8c1de679e896
 
-[Documentation](https://getsepia.dev/docs) · [Quickstart](#quickstart) · [Use cases](#use-cases) · [Contributing](CONTRIBUTING.md)
+[Documentation](https://getsepia.dev/docs) · [Quickstart](#quickstart) · [Use cases](#use-cases) · [What's new](CHANGELOG.md) · [Contributing](CONTRIBUTING.md)
 
 ## Features
 
@@ -85,8 +85,7 @@ Sepia is a Rust engine and sync worker, a React app and Python connectors, on on
 
 ## Status
 
-Sepia is young, and v0.1.0 is its first release. The production setup hasn't run on a real server,
-and Stripe, Salesforce, HubSpot, Google, Microsoft 365 and Teams have only been tested against local stand-ins. See
+Sepia is young. The production setup hasn't run on a real server, and Stripe, Salesforce, HubSpot, Google, Microsoft 365 and Teams have only been tested against local stand-ins. See
 [Known limits](docs/operations.md#known-limits) before you rely on it.
 
 ## Contributing and security

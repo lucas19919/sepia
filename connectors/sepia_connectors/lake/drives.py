@@ -43,6 +43,7 @@ class GoogleDrive(Backend):
         here = f"{address.scheme}://{address.host}" + (f":{address.port}" if address.port else "")
         token_url = f"{here}/token" if local else "https://oauth2.googleapis.com/token"
         self.oauth = None if self.access_token else OAuth(token_url, client_id, client_secret, refresh, "Google Drive")
+        # The folder everything is in. With none given it's My Drive's own, looked up once it's needed.
         self.root_id = address.one("folder") or None
         self.api_prefix = (address.path or "/drive/v3").rstrip("/")
         self._local = local
@@ -91,6 +92,19 @@ class GoogleDrive(Backend):
         if status != 200:
             raise self._refused(status, "checking Google Drive")
 
+    def _root(self) -> str:
+        """The id of the folder everything is in. A listing also has what others shared with the account, which no
+        folder of the account's holds, so an item only counts when this folder is above it."""
+        if not self.root_id:
+            status, _, data = self._request("GET", f"{self.api_prefix}/files/root?{urlencode({'fields': 'id'})}")
+            if status != 200:
+                raise self._refused(status, "looking for My Drive")
+            try:
+                self.root_id = str(json.loads(data)["id"])
+            except (ValueError, KeyError, TypeError):
+                raise LakeError("Google Drive didn't say which folder My Drive is. Try again, or give the login a folder's id") from None
+        return self.root_id
+
     def _all_items(self) -> list[dict]:
         items: list[dict] = []
         page_token: str | None = None
@@ -119,6 +133,7 @@ class GoogleDrive(Backend):
 
     def _tree(self) -> tuple[dict[str, dict], dict[str, str]]:
         """Returns (by_path -> item, folder_path -> id)."""
+        root = self._root()
         items = self._all_items()
         by_id = {str(it["id"]): it for it in items if isinstance(it, dict) and it.get("id")}
         memo: dict[str, str | None] = {}
@@ -136,25 +151,16 @@ class GoogleDrive(Backend):
                 memo[fid] = None
                 return None
             parents = it.get("parents") or []
-            if self.root_id:
-                if self.root_id in parents:
-                    memo[fid] = name
-                    return name
-                for p in parents:
-                    pp = path_of(str(p), depth + 1)
-                    if pp:
-                        memo[fid] = f"{pp}/{name}"
-                        return memo[fid]
-                memo[fid] = None
-                return None
+            if root in parents:
+                memo[fid] = name
+                return name
             for p in parents:
-                if str(p) in by_id:
-                    pp = path_of(str(p), depth + 1)
-                    if pp:
-                        memo[fid] = f"{pp}/{name}"
-                        return memo[fid]
-            memo[fid] = name
-            return name
+                pp = path_of(str(p), depth + 1)
+                if pp:
+                    memo[fid] = f"{pp}/{name}"
+                    return memo[fid]
+            memo[fid] = None
+            return None
 
         files_by_path: dict[str, dict] = {}
         folders_by_path: dict[str, str] = {}
@@ -209,16 +215,14 @@ class GoogleDrive(Backend):
             raise self._refused(status, "opening the file")
         return data, {"kind": export_mime or headers.get("content-type") or mime, "etag": it.get("md5Checksum") or it.get("modifiedTime")}
 
-    def _ensure_folder(self, folder_path: str, folders_by_path: dict[str, str]) -> str | None:
+    def _ensure_folder(self, folder_path: str, folders_by_path: dict[str, str]) -> str:
         if not folder_path:
-            return self.root_id
+            return self._root()
         if folder_path in folders_by_path:
             return folders_by_path[folder_path]
         parent_path = posixpath.dirname(folder_path)
         parent_id = self._ensure_folder(parent_path, folders_by_path)
-        meta: dict = {"name": posixpath.basename(folder_path), "mimeType": GOOGLE_FOLDER_MIME}
-        if parent_id:
-            meta["parents"] = [parent_id]
+        meta: dict = {"name": posixpath.basename(folder_path), "mimeType": GOOGLE_FOLDER_MIME, "parents": [parent_id]}
         status, _, data = self._request("POST", f"{self.api_prefix}/files", headers={"content-type": "application/json"}, body=json.dumps(meta).encode("utf-8"))
         if status not in (200, 201):
             raise self._refused(status, "creating folder")
@@ -233,9 +237,7 @@ class GoogleDrive(Backend):
         parent_id = self._ensure_folder(posixpath.dirname(path), folders_by_path)
         payload = data.encode("utf-8") if isinstance(data, str) else bytes(data)
         mime = content_type or kind_of(path)
-        meta: dict = {"name": posixpath.basename(path)}
-        if parent_id:
-            meta["parents"] = [parent_id]
+        meta: dict = {"name": posixpath.basename(path), "parents": [parent_id]}
         boundary = f"sepia-{uuid.uuid4().hex}"
         body = (
             f"--{boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n{json.dumps(meta)}\r\n"
@@ -267,9 +269,7 @@ class GoogleDrive(Backend):
         new_name = posixpath.basename(target)
         params: dict[str, str] = {}
         if new_folder != old_folder:
-            new_parent = self._ensure_folder(new_folder, folders_by_path)
-            if new_parent:
-                params["addParents"] = new_parent
+            params["addParents"] = self._ensure_folder(new_folder, folders_by_path)
             old_parents = it.get("parents") or []
             if old_parents:
                 params["removeParents"] = ",".join(str(p) for p in old_parents)

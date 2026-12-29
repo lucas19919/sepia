@@ -23,7 +23,7 @@ use serde_json::{Map, Value, json};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-use apply::{approve, packet, publish, remove_samples};
+use apply::{approve, packet, publish, remove_samples, up_to_date};
 use draft::{draft, run_profile, seed_without_values};
 pub use draft::{compile_draft, try_draft};
 use worked_out::{custom_pack, start_adding, start_adding_fields, start_editing_views, start_installing, start_rollback, start_uninstalling, start_updating, start_watch};
@@ -45,9 +45,10 @@ pub const USAGE: &str = "  sepia-worker onboard start NAME --goal TEXT --source 
   sepia-worker onboard join NAME --goal TEXT [--source NAME=CONNECTOR ...] [--from LIVE_DIR] [--by PERSON]
   sepia-worker onboard leave-out NAME
   sepia-worker onboard show NAME
-  sepia-worker onboard approve NAME --by PERSON [--part PART ...]
+  sepia-worker onboard approve NAME --by PERSON [--part PART ...] [--saw PART=HASH ...]
   sepia-worker onboard request-changes NAME --by PERSON --notes TEXT
-  sepia-worker onboard publish NAME --by PERSON --out DIR [--replace]
+  sepia-worker onboard up-to-date NAME --out DIR
+  sepia-worker onboard publish NAME --by PERSON --out DIR [--replace] [--over VERSION]
   sepia-worker onboard abandon NAME
   each also takes --store CONNECTION [--work DIR] [--connectors DIR] [--python COMMAND]";
 
@@ -532,8 +533,8 @@ fn run(client: &mut Client, command: &str, name: &str, flags: &Flags, place: Pla
         "leave-out" => together::leave_out(client, &mut job),
         "show" => packet(client, &job),
         "approve" => {
-            let wanted = flags.values.get("part").cloned().unwrap_or_default();
-            approve(client, &job, &flags.needed("by")?, &wanted)
+            let given = |flag: &str| flags.values.get(flag).cloned().unwrap_or_default();
+            approve(client, &job, &flags.needed("by")?, &given("part"), &given("saw"))
         }
         "request-changes" => {
             if job.state != "drafted" {
@@ -544,7 +545,8 @@ fn run(client: &mut Client, command: &str, name: &str, flags: &Flags, place: Pla
             job.save(client)?;
             Ok(json!({ "state": job.state, "next": "Run `onboard draft`, and the agent picks these up." }))
         }
-        "publish" => publish(client, &mut job, &flags.needed("by")?, Path::new(&flags.needed("out")?), flags.replace),
+        "up-to-date" => up_to_date(client, &mut job, Path::new(&flags.needed("out")?)),
+        "publish" => publish(client, &mut job, &flags.needed("by")?, Path::new(&flags.needed("out")?), flags.replace, flags.one("over").as_deref()),
         "abandon" => {
             let removed = remove_samples(&job);
             job.profile = profile::without_values(&job.profile);

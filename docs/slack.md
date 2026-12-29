@@ -11,7 +11,7 @@ Sepia in Slack does five things:
 - **The queue.** `/sepia queue`, or a direct message saying `queue`, shows what waits on the person's choice, the most
   pressing first, with alike decisions as one batch. Each has an Open button that brings it up in Slack.
 - **Approve and act.** The messages have buttons: Take it, Mark waiting, Approve or Decline with an optional note, and
-  for a batch, Approve all or Decline all, each decided on its own.
+  for a batch, Approve all or Decline all, each decided on its own. What came in after the message isn't decided with it.
 - **Ask.** `/sepia QUESTION`, a direct message to the app, or a mention of it asks the copilot.
 - **Answer an agent.** An agent that needs to know something asks the person by direct message, about one piece of
   its work. They answer in the message's box and press Send answer, or reply in its thread. The answer goes on that

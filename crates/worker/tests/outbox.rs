@@ -672,6 +672,33 @@ fn a_worker_that_stopped_part_way_doesnt_send_again_unless_its_safe() {
     assert!(world.applied().is_empty());
 }
 
+/// An install that started no outbox worker sent nothing it approved, and one that starts now doesn't send what nobody
+/// expects any more: what waited more than 7 days ends, saying so, and what waited less is sent.
+#[test]
+fn what_was_approved_long_ago_and_never_tried_isnt_sent() {
+    let world = disputed_world("long_ago");
+    world.sync();
+    let compiled = world.compiled();
+    let mut e = Engine::open(&compiled, &world.store).unwrap();
+    let cast = cast(&world, &compiled, &mut e);
+    let invoice = world.invoice_of("ana@acme.example");
+    let waited = |days: i64| world.client().batch_execute(&format!("UPDATE sepia.outbox SET next_attempt = now() - interval '{days} days' WHERE finished_at IS NULL")).unwrap();
+    let old = approved_write_off(&mut e, &cast, &invoice, "old");
+    waited(8);
+    let round = world.outbox();
+    assert_eq!(round["sent"][0]["state"], "rejected", "{round}");
+    assert!(world.applied().is_empty(), "it was sent");
+    let ended = e.call(&cast.agent, "proposal", &json!({ "id": old }));
+    assert!(ended["message"]["untrusted_text"].as_str().unwrap().contains("Ask for it again if it's still needed."), "{ended}");
+    assert_eq!(world.outbox()["sent"], json!([]), "it's over");
+    // Asked for again, it's sent, and so it would be after some days.
+    approved_write_off(&mut e, &cast, &invoice, "again");
+    waited(6);
+    let round = world.outbox();
+    assert_eq!(round["sent"][0]["state"], "done", "{round}");
+    assert_eq!(world.applied().len(), 1);
+}
+
 #[test]
 fn its_limits_are_checked_again_just_before_its_sent() {
     let world = disputed_world("limits");

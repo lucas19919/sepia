@@ -29,7 +29,7 @@ from abc import abstractmethod
 from dataclasses import dataclass
 from pathlib import Path
 
-from .base import METADATA_NAMES, Column, Connector, Entity, OwnError, off_limits_ip, reach
+from .base import METADATA_NAMES, Column, Connector, Entity, OwnError, off_limits_ip, reach, still_going
 
 ALLOW_LOCAL = "SEPIA_ALLOW_LOCAL_SERVICES"
 LOCAL = ("localhost", "127.0.0.1", "::1")
@@ -295,6 +295,7 @@ class SqlDatabase(Connector):
                     self._run(cursor, query, params)
                 with pq.ParquetWriter(out, arrow_schema, compression="zstd") as writer:
                     while batch := cursor.fetchmany(BATCH_ROWS):
+                        still_going()
                         columns = list(zip(*batch))
                         arrays = [pa.array(list(col), type=field.type) for col, field in zip(columns, fields)]
                         writer.write_table(pa.Table.from_arrays(arrays, schema=arrow_schema))

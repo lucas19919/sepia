@@ -1,0 +1,12 @@
+[package]
+name = "tiny_http"
+version = "0.12.0"
+edition = "2021"
+publish.workspace = true
+license = "MIT OR Apache-2.0"
+description = "tiny_http 0.12.0, cut down to what Sepia uses, with its own way of reading connections"
+
+[dependencies]
+ascii = "1.0"
+chunked_transfer = "1"
+httpdate = "1.0.2"

@@ -7,24 +7,55 @@ The login is the JSON Backups seals for the destination: its backend (`s3`, `sft
 to sign in. Its restic password is the recovery key's public half, given as SEPIA_BACKUP_RECIPIENT, which isn't secret:
 what's in a backup opens only with the key file's private half, which never reaches Sepia.
 
+An SFTP server's login holds its host key's fingerprint, and its password only goes to a server that shows that key, as
+the engine does when it sends a backup.
+
 Nothing it says quotes the login or what restic said.
 """
 
+import base64
 import json
 import os
+import re
 import subprocess
 import tempfile
 from pathlib import Path
 
 from .base import Column, Connector, Entity, OwnError
+from .lake.sftp import fingerprint_of
 
 
 class ResticError(OwnError):
     pass
 
 
-def _env(login: dict, password: str) -> tuple[dict, str]:
-    """rclone's and restic's own variables for a destination, so nothing goes on a command line."""
+def _known_hosts(login: dict, folder: Path) -> Path:
+    """The host key an SFTP server shows, written as a known_hosts line once its fingerprint is the one in the login."""
+    given = str(login.get("host_key") or "").strip().rstrip("=")
+    if not re.fullmatch(r"SHA256:[A-Za-z0-9+/]{43}", given):
+        raise ResticError("the SFTP destination's login has no host key, so nothing was sent to it: add the destination again in Backups with the server's SHA256 fingerprint")
+    try:
+        shown = subprocess.run(["ssh-keyscan", "-p", str(login["port"]), login["host"]], capture_output=True, check=False, timeout=60)
+    except FileNotFoundError:
+        raise ResticError("ssh-keyscan isn't installed where Sepia runs, so the SFTP server's host key can't be checked") from None
+    except subprocess.TimeoutExpired:
+        raise ResticError("the SFTP server didn't show its host key in time. Check its address and port in Backups, and that SFTP is on") from None
+    for line in shown.stdout.decode("utf-8", "replace").splitlines():
+        parts = line.split()
+        try:
+            matches = len(parts) >= 3 and fingerprint_of(base64.b64decode(parts[2], validate=True)) == given
+        except ValueError:
+            continue
+        if matches:
+            file = folder / "known_hosts"
+            file.write_text(line + "\n", encoding="utf-8", newline="\n")
+            return file
+    raise ResticError("the SFTP server didn't show the host key in the login, so nothing was sent to it. Check its address, and the fingerprint with whoever runs the server, then add the destination again in Backups")
+
+
+def _env(login: dict, password: str, folder: Path) -> tuple[dict, str]:
+    """rclone's and restic's own variables for a destination, so nothing goes on a command line. `folder` is where a
+    server's host key is written for rclone to check."""
     env = {"RCLONE_CONFIG_SEPIA_TYPE": login.get("backend", "")}
     backend = login.get("backend")
     if backend == "s3":
@@ -38,6 +69,8 @@ def _env(login: dict, password: str) -> tuple[dict, str]:
         )
         path = login["bucket"] + (f"/{login['prefix']}" if login.get("prefix") else "")
     elif backend in ("sftp", "webdav"):
+        if backend == "sftp":
+            env["RCLONE_CONFIG_SEPIA_KNOWN_HOSTS_FILE"] = str(_known_hosts(login, folder))
         obscured = subprocess.run(["rclone", "obscure", "-"], input=login["password"].encode(), capture_output=True, check=False)
         if obscured.returncode != 0:
             raise ResticError("rclone isn't installed where Sepia runs, so the destination can't be read")
@@ -65,8 +98,9 @@ class Restic(Connector):
         self.password = os.environ.get("SEPIA_BACKUP_RECIPIENT", "")
 
     def _restic(self, *args: str) -> bytes:
-        env, _ = _env(self.login, self.password)
-        with tempfile.TemporaryDirectory() as cache:
+        with tempfile.TemporaryDirectory() as folder:
+            env, _ = _env(self.login, self.password, Path(folder))
+            cache = str(Path(folder) / "cache")
             try:
                 done = subprocess.run(["restic", *args, "--cache-dir", cache], env={**os.environ, **env}, capture_output=True, check=False, timeout=600)
             except FileNotFoundError:

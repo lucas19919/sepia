@@ -528,9 +528,9 @@ impl<'a> Engine<'a> {
             let refusal = Refusal::new(
                 if over_mcp { "not_over_mcp" } else { "not_over_api" },
                 if over_mcp {
-                    "Deciding, settling, closing flags and giving an agent room are for a person's own eyes, and a client over MCP works for them, so it can't."
+                    "This is for a person's own eyes, as deciding, merging records and sending links outside are, and a client over MCP works for them, so it can't."
                 } else {
-                    "Deciding, settling, closing flags and giving an agent room are for a person's own eyes, and a bearer token call works for them, so it can't."
+                    "This is for a person's own eyes, as deciding, merging records and sending links outside are, and a call with a token works for them, so it can't."
                 },
                 "Do it in Sepia, or from a chat's buttons, as yourself.",
             );

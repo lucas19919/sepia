@@ -14,18 +14,18 @@ import html
 import io
 import mimetypes
 import re
+from bisect import bisect_right
 from pathlib import Path
 
 from . import office, scans
 from .base import OwnError
+from .markup import without_elements, without_tags
 
 # Cap on raw extracted bytes so a huge binary file can never stall a worker.
 MAX_DOCUMENT_BYTES = 25 * 1024 * 1024
 DEFAULT_CHUNK_CHARS = 900
 DEFAULT_OVERLAP_CHARS = 120
 
-_HTML_TAG = re.compile(r"<[^>]+>")
-_HTML_SKIP = re.compile(r"<(script|style)\b[^>]*>.*?</\1>", re.IGNORECASE | re.DOTALL)
 _WS_LINE = re.compile(r"[ \t]+")
 _MULTI_NL = re.compile(r"\n{3,}")
 # The room between two cells of a table, on a page as it looks.
@@ -58,9 +58,7 @@ def clean_text(raw: str) -> str:
 
 
 def _strip_html(raw: str) -> str:
-    no_scripts = _HTML_SKIP.sub(" ", raw)
-    no_tags = _HTML_TAG.sub("\n", no_scripts)
-    return clean_text(html.unescape(no_tags))
+    return clean_text(html.unescape(without_tags(without_elements(raw, ("script", "style"), " "), "\n")))
 
 
 def _with_rows(text: str, laid_out: str) -> str:
@@ -173,9 +171,11 @@ def _split_page(text: str, max_chars: int, overlap: int) -> list[tuple[int, int,
             if ws != -1:
                 next_start = ws + 1
         # A table's row is never begun half way.
-        row = text.rfind("\n", 0, next_start) + 1
-        if start < row < next_start and _CELL in text[row:].split("\n", 1)[0]:
-            next_start = row
+        row = text.rfind("\n", start, next_start) + 1
+        if start < row < next_start:
+            row_end = text.find("\n", row)
+            if _CELL in text[row : row_end if row_end != -1 else total]:
+                next_start = row
         start = next_start
     return spans
 
@@ -206,17 +206,21 @@ def _sections(text: str, last: int) -> tuple[list[tuple[int, int, str]], int]:
     return found, last
 
 
-def _columns_above(text: str, at: int) -> str:
-    """The first row of the table that a passage starting at `at` is further down, or nothing if it isn't in one."""
-    above = text[: text.rfind("\n", 0, at) + 1]
-    if _CELL not in text[len(above) :].split("\n", 1)[0]:
-        return ""
-    first = ""
-    for line in reversed(above.split("\n")[:-1]):
-        if _CELL not in line:
-            break
-        first = line
-    return first[:MOST_COLUMNS_NAMED]
+def _columns_above(text: str) -> tuple[list[int], list[str]]:
+    """Where each line of a page starts, and the first row of the table it's further down, or nothing if it isn't in
+    one."""
+    starts, columns = [], []
+    at, first = 0, ""
+    for line in text.split("\n"):
+        starts.append(at)
+        at += len(line) + 1
+        if _CELL in line:
+            columns.append(first)
+            first = first or line[:MOST_COLUMNS_NAMED]
+        else:
+            columns.append("")
+            first = ""
+    return starts, columns
 
 
 def chunk_pages(
@@ -234,6 +238,7 @@ def chunk_pages(
     section, number = "", 0
     for page_num, page_text in enumerate(pages, start=1):
         sections, number = _sections(page_text, number)
+        lines, columns = _columns_above(page_text)
         for start, end, heading in sections:
             section = heading or section
             for char_start, char_end, piece in _split_page(page_text[start:end], max_chars=max_chars, overlap=overlap):
@@ -244,7 +249,7 @@ def chunk_pages(
                     "char_end": start + char_end,
                     "text": piece,
                 }
-                named = [part for part in (section, _columns_above(page_text, start + char_start)) if part]
+                named = [part for part in (section, columns[bisect_right(lines, start + char_start) - 1]) if part]
                 if named:
                     chunk["section"] = ": ".join(named)
                 chunks.append(chunk)

@@ -207,6 +207,20 @@ fn studio_enforces_runner_ceiling_gates_promotion_and_routes_tiered_adapters() {
     assert_eq!(blocked_runner["error"], "runner_ceiling_exceeded", "expected runner ceiling refusal: {blocked_runner}");
     assert_eq!(low_runner.job_count(), 0, "low-clearance runner must never receive confidential dataset!");
 
+    // A dataset an erasure emptied is refused before anything is sent.
+    let emptied: i64 = e
+        .client
+        .query_one(
+            "INSERT INTO sepia.ft_datasets (name, job, format, model_version, exported_by, examples, sha256, jsonl)
+             SELECT name, job, format, model_version, exported_by, 0, sha256, '' FROM sepia.ft_datasets WHERE id = $1 RETURNING id",
+            &[&ds_int_id],
+        )
+        .unwrap()
+        .get(0);
+    let blocked = studio::start_job(&mut e, &lead, &json!({ "dataset_id": emptied, "runner": "eu-gpu", "base_model": "qwen2.5-7b", "method": "lora" }));
+    assert_eq!(blocked["error"], "erased", "{blocked}");
+    assert_eq!(runner.job_count(), 0);
+
     // 5. Train & sync BOTH models on `eu-gpu`.
     let job_int = studio::start_job(
         &mut e,

@@ -268,21 +268,28 @@ fn told_to_stop_it_finishes_what_its_answering_then_stops() {
     let (port, serving) = serve(&dsn, true, 1, stop);
     assert_eq!(request(port, "/api/health").0, 200);
 
-    // A sign-in whose body has only partly arrived, which the thread has taken and waits on. tiny_http reads a body
-    // under 1 KB before it hands the request over, so this one is longer.
-    let body = format!(r#"{{"name":"nobody","password":"{}"}}"#, "x".repeat(4000));
-    let (first, rest) = body.split_at(100);
-    let mut stream = TcpStream::connect(("127.0.0.1", port)).unwrap();
-    stream.set_read_timeout(Some(Duration::from_secs(60))).unwrap();
-    write!(stream, "POST /api/sign-in HTTP/1.0\r\nContent-Type: application/json\r\nX-Sepia: 1\r\nContent-Length: {}\r\n\r\n{first}", body.len()).unwrap();
-    stream.flush().unwrap();
+    // A sign-in that waits on the accounts, which something else holds.
+    let body = r#"{"name":"nobody","password":"wrong"}"#;
+    let send = |body: &str| {
+        let mut stream = TcpStream::connect(("127.0.0.1", port)).unwrap();
+        stream.set_read_timeout(Some(Duration::from_secs(60))).unwrap();
+        write!(stream, "POST /api/sign-in HTTP/1.0\r\nContent-Type: application/json\r\nX-Sepia: 1\r\nContent-Length: 36\r\n\r\n{body}").unwrap();
+        stream
+    };
+    assert_eq!(body.len(), 36);
+    let mut holder = Client::connect(&dsn, NoTls).unwrap();
+    let mut held = holder.transaction().unwrap();
+    held.batch_execute("LOCK TABLE sepia.actors IN ACCESS EXCLUSIVE MODE").unwrap();
+    let mut stream = send(body);
+    // And one that has only partly arrived, which nothing waits for.
+    let _half = send(&body[..10]);
     std::thread::sleep(Duration::from_millis(500));
 
     // Told to stop while it's answering: it doesn't stop until that answer is sent.
     stop.store(true, Ordering::SeqCst);
     std::thread::sleep(Duration::from_millis(1500));
     assert!(!serving.is_finished(), "it stopped before finishing the request it had");
-    stream.write_all(rest.as_bytes()).unwrap();
+    held.rollback().unwrap();
     let mut reply = String::new();
     stream.read_to_string(&mut reply).unwrap();
     assert!(reply.starts_with("HTTP/1.1 401") || reply.starts_with("HTTP/1.0 401"), "the request in hand wasn't answered: {reply}");
