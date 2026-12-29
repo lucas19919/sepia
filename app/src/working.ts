@@ -2,7 +2,7 @@
 // says it: a short label for the sign by the account menu, and for each job what it is, how far it has got when that's
 // known, which AI is on it, and where its result will be. Only the reader's own jobs, and those they may see, come back.
 
-import { ago, formatNumber, typePlural } from "./format";
+import { ago, formatNumber, lower, typePlural } from "./format";
 import { t } from "./i18n";
 
 type JobKind = "file_read" | "pdf_read" | "file_draft" | "import" | "draft" | "read" | "sync";
@@ -51,7 +51,7 @@ export function what(job: Job): string {
       return t("Drafting from {file}", { file: job.file ?? "" });
     case "import":
       return job.type && job.progress?.of
-        ? t("Importing {n} {types}", { n: formatNumber(job.progress.of), types: typePlural(job.type).toLowerCase() })
+        ? t("Importing {n} {types}", { n: formatNumber(job.progress.of), types: lower(typePlural(job.type)) })
         : t("Importing {file}", { file: job.file ?? "" });
     case "draft":
       return t("Drafting a change");
@@ -71,7 +71,7 @@ function whatWasDone(job: Job): string {
       return t("Drafted from {file}", { file: job.file ?? "" });
     case "import":
       return job.type && job.progress?.of
-        ? t("Imported {n} {types}", { n: formatNumber(job.progress.of), types: typePlural(job.type).toLowerCase() })
+        ? t("Imported {n} {types}", { n: formatNumber(job.progress.of), types: lower(typePlural(job.type)) })
         : t("Imported {file}", { file: job.file ?? "" });
     case "draft":
       return t("Drafted a change");
@@ -98,7 +98,7 @@ export function where(job: Job): { href: string; label: string } | undefined {
   switch (job.kind) {
     case "import":
       if (job.outcome?.waiting && !job.outcome.made) return { href: "/decisions", label: t("Open Decisions") };
-      return job.type ? { href: `/explore/${encodeURIComponent(job.type)}`, label: t("Open {types}", { types: typePlural(job.type).toLowerCase() }) } : undefined;
+      return job.type ? { href: `/explore/${encodeURIComponent(job.type)}`, label: t("Open {types}", { types: lower(typePlural(job.type)) }) } : undefined;
     case "draft":
     case "read":
       return job.change ? { href: `/build/changes/${encodeURIComponent(job.change)}`, label: t("Open the change") } : undefined;

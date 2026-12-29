@@ -8,7 +8,7 @@ import { IconChevronRight } from "@tabler/icons-react";
 import { tool, type Via } from "../api";
 import { useLoad } from "../load";
 import { Link } from "../router";
-import { formatNumber, label, plural, typeLabel, typePlural } from "../format";
+import { formatNumber, label, lower, plural, typeLabel, typePlural } from "../format";
 import { t } from "../i18n";
 import { hopLabel, hops, setHref, type SetDef, type SetFrom } from "../listquery";
 import { RecordTitle } from "./Value";
@@ -17,11 +17,11 @@ import { RecordTitle } from "./Value";
 export function setWords(set: SetDef): string {
   const many = typePlural(set.type);
   if (set.via) {
-    const from = set.via.ids?.length ? plural(set.via.ids.length, t("selected {name}", { name: typeLabel(set.via.type).toLowerCase() }), t("selected {name}", { name: typePlural(set.via.type).toLowerCase() })) : hopLabel(set.via);
-    return `${from} → ${label(set.via.link).toLowerCase()}`;
+    const from = set.via.ids?.length ? plural(set.via.ids.length, t("selected {name}", { name: lower(typeLabel(set.via.type)) }), t("selected {name}", { name: lower(typePlural(set.via.type)) })) : hopLabel(set.via);
+    return `${from} → ${lower(label(set.via.link))}`;
   }
-  if (set.flagged) return `${many} (${label(set.flagged).toLowerCase()})`;
-  if (set.ids) return plural(set.ids.length, t("selected {name}", { name: typeLabel(set.type).toLowerCase() }), t("selected {name}", { name: many.toLowerCase() }));
+  if (set.flagged) return `${many} (${lower(label(set.flagged))})`;
+  if (set.ids) return plural(set.ids.length, t("selected {name}", { name: lower(typeLabel(set.type)) }), t("selected {name}", { name: lower(many) }));
   if (set.text) return t("{name} matching “{text}”", { name: many, text: set.text });
   if (set.filter) return t("{name} (filtered)", { name: many });
   return many;
@@ -49,7 +49,7 @@ export function fromWords(from: SetFrom | null | undefined): string {
 const hopSet = (hop: Via): SetDef => ({ type: hop.type, filter: hop.filter, flagged: hop.flagged, ids: hop.ids, text: hop.text, via: hop.via });
 
 function Step({ hop, count }: { hop: Via; count?: number }) {
-  const named = hop.ids?.length === 1 ? <RecordTitle object={`${hop.type}/${hop.ids[0]}`} /> : hop.ids?.length ? plural(hop.ids.length, t("selected {name}", { name: typeLabel(hop.type).toLowerCase() }), t("selected {name}", { name: typePlural(hop.type).toLowerCase() })) : hopLabel(hop);
+  const named = hop.ids?.length === 1 ? <RecordTitle object={`${hop.type}/${hop.ids[0]}`} /> : hop.ids?.length ? plural(hop.ids.length, t("selected {name}", { name: lower(typeLabel(hop.type)) }), t("selected {name}", { name: lower(typePlural(hop.type)) })) : hopLabel(hop);
   return (
     <Link href={setHref(hopSet(hop))}>
       {named} {count !== undefined ? <span className="num">{formatNumber(count)}</span> : null}

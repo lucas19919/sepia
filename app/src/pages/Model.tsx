@@ -6,7 +6,7 @@ import { IconCheck, IconChevronRight, IconDatabase, IconListSearch, IconLock, Ic
 import { Refused, SignedOut, tool, type Me } from "../api";
 import { describe } from "../load";
 import { Link, navigate, replace, useSearch } from "../router";
-import { formatNumber, label, plural, typeLabel, typePlural, andList } from "../format";
+import { andList, formatNumber, label, lower, plural, typeLabel, typePlural } from "../format";
 import { BuildShell, Restricted } from "../components/BuildTabs";
 import { GraphCanvas, type GEdge, type GNode } from "../components/GraphCanvas";
 import { TypeIcon } from "../components/TypeIcon";
@@ -285,7 +285,7 @@ function Properties({ me, info, withheld }: { me: Me; info: TypeMap; withheld: R
                 <tr key={l.name} className="clickable" data-link={l.name} onClick={() => navigate(typePath(l.to))}>
                   <td data-said><Link className="no-underline" href={typePath(l.to)}>{label(l.name)}</Link></td>
                   <td>
-                    <span className="ontology-to"><TypeIcon me={me} type={l.to} size={20} />{l.many ? t("Many {types}", { types: typePlural(l.to).toLowerCase() }) : t("One {type}", { type: typeLabel(l.to).toLowerCase() })}</span>
+                    <span className="ontology-to"><TypeIcon me={me} type={l.to} size={20} />{l.many ? t("Many {types}", { types: lower(typePlural(l.to)) }) : t("One {type}", { type: lower(typeLabel(l.to)) })}</span>
                   </td>
                   <td className="go"><IconChevronRight size={16} aria-hidden="true" /></td>
                 </tr>
@@ -303,14 +303,14 @@ function approvalWords(approval: Approval): string {
   const one = (n: number) => (n === 0 ? t("None") : n <= 2 ? t("1 approver") : t("2 approvers"));
   if (approval.cases) {
     return approval.cases
-      .map((c, i) => (c.when ? t("{who} when {when}", { who: one(c.eyes), when: conditionWords(c.when) }) : i > 0 ? t("otherwise {who}", { who: one(c.eyes).toLowerCase() }) : one(c.eyes)))
+      .map((c, i) => (c.when ? t("{who} when {when}", { who: one(c.eyes), when: conditionWords(c.when) }) : i > 0 ? t("otherwise {who}", { who: lower(one(c.eyes)) }) : one(c.eyes)))
       .join(", ");
   }
-  if (approval.by_level) return Object.entries(approval.by_level).map(([level, n]) => `${capital(level)}: ${one(n).toLowerCase()}`).join(", ");
+  if (approval.by_level) return Object.entries(approval.by_level).map(([level, n]) => `${capital(level)}: ${lower(one(n))}`).join(", ");
   return one(approval.eyes ?? 0);
 }
 
-const overWords = (name: string, over: "set" | "record") => (over === "set" ? t("Across {types}", { types: typePlural(name).toLowerCase() }) : t("Per {type}", { type: typeLabel(name).toLowerCase() }));
+const overWords = (name: string, over: "set" | "record") => (over === "set" ? t("Across {types}", { types: lower(typePlural(name)) }) : t("Per {type}", { type: lower(typeLabel(name)) }));
 const kindWords = (r: { kind: string; severity?: string | null }) => (r.kind === "flag" ? (r.severity ? t("Signal · {severity}", { severity: r.severity }) : t("Signal")) : t("Check"));
 
 type PartKind = "value" | "measure" | "rule" | "action";
@@ -331,7 +331,7 @@ function useOpenPart(): (part?: string) => void {
 function PartSheet({ name, info }: { name: string; info: TypeMap }) {
   const open = useOpenPart();
   const [kind, part] = (useSearch().get("sheet") ?? "").split(":");
-  const fields = (paths: string[]) => capital(andList(paths.map((p) => label(p.replace(/^params\./, "").replace(/\./g, " ")).toLowerCase())));
+  const fields = (paths: string[]) => capital(andList(paths.map((p) => lower(label(p.replace(/^params\./, "").replace(/\./g, " "))))));
   const facts: [string, ReactNode][] = [];
   let title = "";
   let meaning = "";
@@ -367,7 +367,7 @@ function PartSheet({ name, info }: { name: string; info: TypeMap }) {
     if (action.use_when) facts.push([t("When"), action.use_when]);
     facts.push([t("Approval"), approvalWords(action.approval)], [t("Clearance"), needWords(action.runs_at)]);
     for (const s of action.sends) facts.push([t("Sends to {system}", { system: label(s.system) }), <>{s.fields.length ? fields(s.fields) : "—"}{s.fields_withheld ? <span className="quiet"> {t("+{n} withheld", { n: s.fields_withheld })}</span> : null}</>]);
-    if (action.afterwards.length) facts.push([t("Afterwards"), t("Sets {values}", { values: andList(action.afterwards.map((p) => label(p).toLowerCase())) })]);
+    if (action.afterwards.length) facts.push([t("Afterwards"), t("Sets {values}", { values: andList(action.afterwards.map((p) => lower(label(p)))) })]);
     facts.push([t("Undo"), action.undo ? label(action.undo) : t("Not reversible")]);
   } else {
     return null;
@@ -462,7 +462,7 @@ function Access({ me, info }: { me: Me; info: TypeMap }) {
                   {matrix.columns.map((c, i) => (
                     <th key={i}>
                       <b data-said>
-                        {c.parts.length ? capital(andList(shortList(c.parts.map((p) => label(p.name).toLowerCase())))) : null}
+                        {c.parts.length ? capital(andList(shortList(c.parts.map((p) => lower(label(p.name)))))) : null}
                         {c.withheld ? `${c.parts.length ? ", " : ""}${t("+{n} withheld", { n: c.withheld })}` : null}
                       </b>
                       <em>{needWords(c.needs)}</em>
@@ -504,7 +504,7 @@ function Access({ me, info }: { me: Me; info: TypeMap }) {
                     <td className="wrap fill">
                       {r.to
                         ? <>{capital(r.to)}{r.when ? <span className="quiet"> {t("when {when}", { when: conditionWords(r.when) })}</span> : null}</>
-                        : t("As secret as its {link}", { link: r.from_link ? label(r.from_link).toLowerCase() : t("linked record") })}
+                        : t("As secret as its {link}", { link: r.from_link ? lower(label(r.from_link)) : t("linked record") })}
                     </td>
                   </tr>
                 ))}
@@ -529,8 +529,8 @@ function Relations({ me, name, info, withheld }: { me: Me; name: string; info: T
     for (const l of links) {
       if (!nodes.some((n) => n.id === l.to)) nodes.push({ id: l.to, label: typePlural(l.to), type: l.to, card: true });
       const same = edges.find((e) => e.from === name && e.to === l.to);
-      if (same) same.label = `${same.label}, ${label(l.name).toLowerCase()}`;
-      else edges.push({ from: name, to: l.to, label: label(l.name).toLowerCase(), arrow: !l.many });
+      if (same) same.label = `${same.label}, ${lower(label(l.name))}`;
+      else edges.push({ from: name, to: l.to, label: lower(label(l.name)), arrow: !l.many });
     }
     return { nodes, edges };
   }, [name, info.records, links]);

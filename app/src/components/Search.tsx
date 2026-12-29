@@ -6,7 +6,7 @@ import { IconBolt, IconFileText, IconListSearch, IconMail, IconSearch } from "@t
 import { tool } from "../api";
 import { describe } from "../load";
 import { closePalette, openPalette, usePalette } from "../copilot";
-import { formatStamp, label, typeLabel, typePlural, idOf, typeOf } from "../format";
+import { formatStamp, idOf, label, lower, typeLabel, typeOf, typePlural } from "../format";
 import { k, t } from "../i18n";
 import { closePhoneSheet, isPhone, togglePhoneSheet, usePhone, usePhoneFrame } from "../phone";
 import { navigate, openSheet } from "../router";
@@ -48,7 +48,7 @@ const KINDS: Record<string, Kind> = {
   },
   action: {
     group: k("Actions"),
-    shows: (a) => ({ icon: <IconBolt className="icon" aria-hidden="true" />, name: label(String(a.action)), what: t("Action on {name}", { name: typePlural(String(a.type)).toLowerCase() }) }),
+    shows: (a) => ({ icon: <IconBolt className="icon" aria-hidden="true" />, name: label(String(a.action)), what: t("Action on {name}", { name: lower(typePlural(String(a.type))) }) }),
     // An action runs on records, which are picked in their list.
     go: (a) => navigate(`/explore/${encodeURIComponent(String(a.type))}`),
   },

@@ -6,7 +6,7 @@ import { IconCheck, IconCircleDot, IconDownload, IconHistory, IconLock, IconPlus
 import { backupsApi, SignedOut, type CheckStep } from "../api";
 import { describe, useEvery, useLoad, useTry } from "../load";
 import { Link } from "../router";
-import { formatStamp, formatBytes } from "../format";
+import { formatBytes, formatStamp, lower } from "../format";
 import { t } from "../i18n";
 import { Decision, Unread } from "../components/Decision";
 import { Button, Checkbox, Dialog, Field, LinkButton, None, Problem, Segmented, Select, TextInput, useToast } from "../ui";
@@ -44,7 +44,7 @@ type Overview = {
 };
 
 const CONTENTS: Record<string, string> = { store: "Store", files: "files", storage: "storage", mail: "mail" };
-const contentsWords = (c: string[]) => c.map((part, i) => (i === 0 ? t(CONTENTS[part] ?? part) : t(CONTENTS[part] ?? part).toLowerCase())).join(", ");
+const contentsWords = (c: string[]) => c.map((part, i) => (i === 0 ? t(CONTENTS[part] ?? part) : lower(t(CONTENTS[part] ?? part)))).join(", ");
 
 export function BackupsView({ onSignedOut }: { onSignedOut: () => void }) {
   const read = useLoad<Overview>(() => backupsApi.read(), [], onSignedOut, { live: { kinds: ["decisions"] } });

@@ -7,7 +7,7 @@ import { IconCopy, IconLock, IconPrinter } from "@tabler/icons-react";
 import { saved, tool, type ExportView, type Me, type Source } from "../api";
 import { describe, useLoad } from "../load";
 import { Link } from "../router";
-import { formatUtc, label, levelName, plural, recordPath, typeLabel, typePlural } from "../format";
+import { formatUtc, label, levelName, lower, plural, recordPath, typeLabel, typePlural } from "../format";
 import { t } from "../i18n";
 import { Chart, type ChartResult } from "../components/Chart";
 import { InUtc, Value, Withheld } from "../components/Value";
@@ -212,7 +212,7 @@ function Report({ me, onSignedOut, typeName, id }: ReportProps) {
                   <div key={l.link} className="contents" data-link={l.link}>
                     <dt>{label(l.link)}</dt>
                     <dd>
-                      <span data-count>{l.to ? plural(l.count, typeLabel(l.to).toLowerCase(), typePlural(l.to).toLowerCase()) : plural(l.count, t("record"), t("records"))}</span>
+                      <span data-count>{l.to ? plural(l.count, lower(typeLabel(l.to)), lower(typePlural(l.to))) : plural(l.count, t("record"), t("records"))}</span>
                       {l.first.length ? <span className="meta"> · {l.first.map((x, i) => <span key={x.object}>{i ? ", " : ""}<Value value={x.title} /></span>)}{l.count > l.first.length ? ", …" : ""}</span> : null}
                     </dd>
                   </div>

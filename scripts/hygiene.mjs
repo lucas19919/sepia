@@ -1,8 +1,8 @@
 // Automated anti-swamp hygiene check for Sepia's frontend.
 // Run with `npm run hygiene` (in app/) or `node scripts/hygiene.mjs`.
 // Checks: (1) max 3 CSS files, (2) zero raw `<button className="...btn...">`, (3) zero unreachable TS/TSX files,
-// (4) zero orphaned German i18n keys, (5) zero static inline styles, (6) reports oversized monolith files (>800 lines)
-// for ongoing cleanup.
+// (4) zero orphaned German i18n keys, (5) zero static inline styles, (6) zero names put in small letters without
+// `lower()`, (7) reports oversized monolith files (>800 lines) for ongoing cleanup.
 
 import fs from "node:fs";
 import path from "node:path";
@@ -112,7 +112,18 @@ for (const f of walk(src, [".tsx"])) {
 }
 if (staticStyles.length) fail(`Static inline styles (put them in a class in ui/ui.css): ${staticStyles.join(", ")}`);
 
-// 6. Advisory report: remaining monolith TS/TSX files (>800 lines).
+// 6. A name put in small letters goes through `lower()`, which leaves German's nouns their capital. An agent's goal is
+// written in English whatever the reader's language.
+const lowered = [];
+for (const f of allCode.filter((p) => !/\.test\.|format\.ts$|AgentNew\.tsx$/.test(p))) {
+  const raw = fs.readFileSync(f, "utf8");
+  for (const m of raw.matchAll(/\b(?:label|typeLabel|typePlural|groupTitle)\([^()]*(?:\([^()]*\)[^()]*)*\)\.toLowerCase\(\)/g)) {
+    lowered.push(`${path.relative(src, f)}:${raw.slice(0, m.index).split("\n").length}`);
+  }
+}
+if (lowered.length) fail(`Names put in small letters by hand (use lower() from format.ts): ${lowered.join(", ")}`);
+
+// 7. Advisory report: remaining monolith TS/TSX files (>800 lines).
 const monoliths = allCode
   .map((f) => ({ file: path.relative(src, f).replace(/\\/g, "/"), lines: fs.readFileSync(f, "utf8").split(/\r?\n/).length }))
   .filter((x) => x.lines > 800)

@@ -7,7 +7,7 @@ import { IconAlertTriangle, IconArrowUpRight, IconRefresh } from "@tabler/icons-
 import { tool } from "../api";
 import { useLoad } from "../load";
 import { navigate, openSheet } from "../router";
-import { ago, label, plural, typeLabel, typePlural, measureText } from "../format";
+import { ago, label, lower, measureText, plural, typeLabel, typePlural } from "../format";
 import { barFilter, barRows, filterArgs, isPicked, months, pickedOn, setLink, toggled, type OverviewFilter } from "../overview";
 import { language, t } from "../i18n";
 import { Button, Chip, Dialog, LinkButton, None, Problem, Select } from "../ui";
@@ -74,7 +74,7 @@ function failed(result: unknown): Problem | undefined {
 export function QuickActions({ actions, onMade }: { actions: QuickAction[]; onMade: () => void }) {
   const [acting, setActing] = useState<QuickAction>();
   const [outcome, setOutcome] = useState<string>();
-  const named = (a: QuickAction) => (a.name === "new" ? t("New {type}", { type: language() === "de" ? typeLabel(a.type) : typeLabel(a.type).toLowerCase() }) : label(a.name));
+  const named = (a: QuickAction) => (a.name === "new" ? t("New {type}", { type: lower(typeLabel(a.type)) }) : label(a.name));
   return (
     <>
       {outcome ? <span className="meta" role="status">{outcome}</span> : null}

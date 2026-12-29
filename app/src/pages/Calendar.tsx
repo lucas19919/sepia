@@ -6,9 +6,9 @@ import { tool, type Me, type TypeInfo } from "../api";
 import type { AppEntry } from "../apps";
 import { useLoad } from "../load";
 import { openSheet, useSheet } from "../router";
-import { formatWhen, label, typeLabel } from "../format";
+import { formatWhen, label, lower, typeLabel } from "../format";
 import { stateQuery, type ListState } from "../listquery";
-import { language, t } from "../i18n";
+import { t } from "../i18n";
 import { Button, Dialog, Problem, Segmented } from "../ui";
 import { FilterBar } from "../components/Filters";
 import { ActionForm, outcomeText } from "../components/Actions";
@@ -206,7 +206,7 @@ export function CalendarView({ me, type, entry, made, state, setState, onSignedO
     );
   }
 
-  const named = make ? (make.name === "new" ? t("New {type}", { type: language() === "de" ? typeLabel(type.name) : typeLabel(type.name).toLowerCase() }) : label(make.name)) : "";
+  const named = make ? (make.name === "new" ? t("New {type}", { type: lower(typeLabel(type.name)) }) : label(make.name)) : "";
   return (
     <section aria-label={t(entry.label)} data-view="calendar" data-mode={mode}>
       <div className="list-filters mb-4">

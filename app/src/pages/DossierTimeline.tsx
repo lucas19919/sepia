@@ -5,7 +5,7 @@ import { useState, type ReactNode } from "react";
 import { IconChevronDown } from "@tabler/icons-react";
 import { tool, type TypeInfo } from "../api";
 import { useTry } from "../load";
-import { formatStamp, label, memberOf, typeLabel, typeOf } from "../format";
+import { formatStamp, label, lower, memberOf, typeLabel, typeOf } from "../format";
 import { t, fill } from "../i18n";
 import { Value, Said } from "../components/Value";
 import { AnswerHead, AnswerText, type Answer } from "../components/Answers";
@@ -21,7 +21,7 @@ export function eventText(e: HistoryEvent, type?: TypeInfo, onChanged?: () => vo
   const on = e.about ? (
     <>
       {" "}
-      {fill(t("on {type} {record}"), { type: typeLabel(typeOf(e.about)).toLowerCase(), record: <Value value={e.about} /> })}
+      {fill(t("on {type} {record}"), { type: lower(typeLabel(typeOf(e.about))), record: <Value value={e.about} /> })}
     </>
   ) : null;
   const action = e.action ? label(e.action) : "";
@@ -63,14 +63,14 @@ export function eventText(e: HistoryEvent, type?: TypeInfo, onChanged?: () => vo
     case "proposed":
       return (
         <>
-          {fill(t("{who} proposed {action}{on}."), { who: <b className="dossier-strong">{e.by}</b>, action: action.toLowerCase(), on })}
+          {fill(t("{who} proposed {action}{on}."), { who: <b className="dossier-strong">{e.by}</b>, action: lower(action), on })}
           {e.state === "waiting" ? t(" Waiting for a decision.") : ""}
         </>
       );
     case "decided":
       return (
         <>
-          {fill(e.decision === "approved" ? t("{who} approved {action}{on}.") : t("{who} declined {action}{on}."), { who: e.by, action: action.toLowerCase(), on })}
+          {fill(e.decision === "approved" ? t("{who} approved {action}{on}.") : t("{who} declined {action}{on}."), { who: e.by, action: lower(action), on })}
         </>
       );
     case "finished":
@@ -102,7 +102,7 @@ export function eventText(e: HistoryEvent, type?: TypeInfo, onChanged?: () => vo
     case "discovered":
       return (
         <>
-          {t("Discovered {name}{tools}.", { name: e.type ? typeLabel(e.type).toLowerCase() : t("a type"), tools: e.tools?.length ? ` (${e.tools.join(", ")})` : "" })}
+          {t("Discovered {name}{tools}.", { name: e.type ? lower(typeLabel(e.type)) : t("a type"), tools: e.tools?.length ? ` (${e.tools.join(", ")})` : "" })}
           {e.dropped ? t(" Inactive (dropped).") : ""}
         </>
       );
@@ -110,14 +110,14 @@ export function eventText(e: HistoryEvent, type?: TypeInfo, onChanged?: () => vo
       const a = e as unknown as Answer;
       return (
         <>
-          {fill(t("{reply} to {action}{on}: {text}"), { reply: <AnswerHead a={a} />, action: action.toLowerCase(), on, text: <AnswerText a={a} /> })}
+          {fill(t("{reply} to {action}{on}: {text}"), { reply: <AnswerHead a={a} />, action: lower(action), on, text: <AnswerText a={a} /> })}
         </>
       );
     }
     // What happened to one of Sepia's own things, such as a sync starting, read from its kind.
     default: {
       const other = e as HistoryEvent;
-      return <>{label(other.kind)}{other.state ? `: ${label(other.state).toLowerCase()}` : ""}.</>;
+      return <>{label(other.kind)}{other.state ? `: ${lower(label(other.state))}` : ""}.</>;
     }
   }
 }

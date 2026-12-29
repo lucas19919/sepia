@@ -7,9 +7,9 @@ import { manager, tool, type Me, type QueryArgs, type TypeInfo } from "../api";
 import { appHref, appIcon, appsChanged, connectKind, useApps, type AppEntry, type InstalledApp, type StoreApp } from "../apps";
 import { clearLoadCache, useLoad, useTry } from "../load";
 import { Link, navigate, replace, useSearch } from "../router";
-import { formatStamp, label, plural, typeLabel, typePlural } from "../format";
+import { formatStamp, label, lower, plural, typeLabel, typePlural } from "../format";
 import { readState, stateQuery, type ListState } from "../listquery";
-import { language, t } from "../i18n";
+import { t } from "../i18n";
 import { Button, Dialog, None, NoPage, PageHead, Problem, Segmented } from "../ui";
 import { RequestForms } from "../components/Outside";
 import { FilterBar } from "../components/Filters";
@@ -253,7 +253,7 @@ function MakeButtons({ type, entry, onMade }: { type: TypeInfo; entry: AppEntry;
   const [acting, setActing] = useState<string>();
   const [outcome, setOutcome] = useState<string>();
   const makes = (entry.actions ?? []).filter((a) => a.makes_a_record && type.actions.some((x) => x.name === a.name));
-  const named = (action: string) => (action === "new" ? t("New {type}", { type: language() === "de" ? typeLabel(type.name) : typeLabel(type.name).toLowerCase() }) : label(action));
+  const named = (action: string) => (action === "new" ? t("New {type}", { type: lower(typeLabel(type.name)) }) : label(action));
   return (
     <>
       {outcome ? <span className="meta" role="status">{outcome}</span> : null}
@@ -336,8 +336,8 @@ function TableView({ me, type, entry, made, onSignedOut }: { me: Me; type: TypeI
   const quick = new Map((entry.quick_edit ?? []).map((f) => [f.path, f]));
   // The title is the table's first column already.
   const columns = (entry.columns ?? []).map((c) => c.path).filter((p) => p !== type.title);
-  const one = typeLabel(type.name).toLowerCase();
-  const many = typePlural(type.name).toLowerCase();
+  const one = lower(typeLabel(type.name));
+  const many = lower(typePlural(type.name));
   useOnScreen(aboutTarget({ kind: "set", type: type.name, query }));
   return (
     <section aria-label={t(entry.label)} data-view="table">

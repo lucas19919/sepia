@@ -9,7 +9,7 @@ import { copilot, dashboards, tool, type Me } from "../api";
 import { aboutArg, closeCopilot, onScreen, usePanel, type About } from "../copilot";
 import { Link, navigate, usePath, useSearch } from "../router";
 import { describe, useLoad, useTry } from "../load";
-import { formatAmount, formatNumber, label, typeLabel, typePlural } from "../format";
+import { formatAmount, formatNumber, label, lower, typeLabel, typePlural } from "../format";
 import { t } from "../i18n";
 import { usePhone } from "../phone";
 import { RecordLink } from "./Value";
@@ -34,8 +34,8 @@ function sourceText(fact: Fact): string {
   const metric = typeof args.name === "string" ? args.name : "";
   if (name === "metric" && metric.includes(".")) {
     const [type, fn] = metric.split(".");
-    const by = typeof args.group_by === "string" ? `, ${t("by {name}", { name: label(args.group_by.split(".").pop() ?? args.group_by).toLowerCase() })}` : "";
-    return t("{name} of {things}{by}", { name: label(fn), things: typePlural(type).toLowerCase(), by });
+    const by = typeof args.group_by === "string" ? `, ${t("by {name}", { name: lower(label(args.group_by.split(".").pop() ?? args.group_by)) })}` : "";
+    return t("{name} of {things}{by}", { name: label(fn), things: lower(typePlural(type)), by });
   }
   if (name === "query" && typeof args.type === "string") return t("{name} that match", { name: typePlural(args.type) });
   if (name === "compute" && typeof args.function === "string") return t("{name} of one record", { name: label(args.function) });
@@ -414,9 +414,9 @@ function AboutName({ about }: { about: About }) {
     case "record":
       return <RecordLink object={about.object} />;
     case "set": {
-      if (!about.ids) return <>{t("the {name} in this list", { name: typePlural(about.type).toLowerCase() })}</>;
+      if (!about.ids) return <>{t("the {name} in this list", { name: lower(typePlural(about.type)) })}</>;
       const n = about.ids.length;
-      return <>{n === 1 ? t("this {name}", { name: typeLabel(about.type).toLowerCase() }) : t("these {n} {name}", { n, name: typePlural(about.type).toLowerCase() })}</>;
+      return <>{n === 1 ? t("this {name}", { name: lower(typeLabel(about.type)) }) : t("these {n} {name}", { n, name: lower(typePlural(about.type)) })}</>;
     }
     case "board":
       return <>{about.title ?? t("this board")}</>;
@@ -442,7 +442,7 @@ function starters(me: Me, about: About | null): string[] {
       return [t("What's left to set up?"), t("What isn't used yet?")];
     default: {
       const type = me.catalog.types.find((x) => x.rules?.length) ?? me.catalog.types[0];
-      return [t("What needs a decision today?"), ...(type ? [t("How many {things} are there?", { things: typePlural(type.name).toLowerCase() })] : [])];
+      return [t("What needs a decision today?"), ...(type ? [t("How many {things} are there?", { things: lower(typePlural(type.name)) })] : [])];
     }
   }
 }

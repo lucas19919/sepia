@@ -3,7 +3,7 @@
 
 import { useState, type ReactNode } from "react";
 import type { Me, TypeInfo } from "../api";
-import { formatNumber, label, plural, typeLabel, typePlural } from "../format";
+import { formatNumber, label, lower, plural, typeLabel, typePlural } from "../format";
 import { navigate } from "../router";
 import { GraphCanvas, type GEdge, type GNode } from "./GraphCanvas";
 import { useTypeColours } from "../pages/Graph";
@@ -70,7 +70,7 @@ export function ModelGraph({ me, counts, height = 460, focus, actions }: {
   const edges: GEdge[] = pairs.map((p) => ({
     from: p.from,
     to: p.to,
-    label: (p.one.length ? p.one : p.many).map((n) => label(n).toLowerCase()).join(", "),
+    label: (p.one.length ? p.one : p.many).map((n) => lower(label(n))).join(", "),
     arrow: p.arrow,
   }));
   const chosen = all.find((ty) => ty.name === selected);
@@ -105,7 +105,7 @@ export function ModelGraph({ me, counts, height = 460, focus, actions }: {
                   {linksOf(chosen, all).map((l) => (
                     <li key={l.name} title={l.meaning}>
                       <LinkButton onClick={() => setSelected(l.to)}>{label(l.name)}</LinkButton>
-                      <span className="quiet"> · {l.many ? t("many {types}", { types: typePlural(l.to).toLowerCase() }) : t("one {type}", { type: typeLabel(l.to).toLowerCase() })}</span>
+                      <span className="quiet"> · {l.many ? t("many {types}", { types: lower(typePlural(l.to)) }) : t("one {type}", { type: lower(typeLabel(l.to)) })}</span>
                     </li>
                   ))}
                 </ul>
@@ -120,7 +120,7 @@ export function ModelGraph({ me, counts, height = 460, focus, actions }: {
               </>
             ) : null}
             <div className="btn-row">
-              {actions ? actions(chosen) : <Button onClick={() => navigate(`/explore/${encodeURIComponent(chosen.name)}`)}>{t("Open {types}", { types: typePlural(chosen.name).toLowerCase() })}</Button>}
+              {actions ? actions(chosen) : <Button onClick={() => navigate(`/explore/${encodeURIComponent(chosen.name)}`)}>{t("Open {types}", { types: lower(typePlural(chosen.name)) })}</Button>}
             </div>
           </>
         ) : (

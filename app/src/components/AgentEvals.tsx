@@ -5,7 +5,7 @@ import { useState } from "react";
 import { IconPlayerPlay, IconPlus } from "@tabler/icons-react";
 import { ai, tool } from "../api";
 import { describe, useLoad, useTry } from "../load";
-import { formatNumber, formatStamp, label, formatShare } from "../format";
+import { formatNumber, formatShare, formatStamp, label, lower } from "../format";
 import { k, t } from "../i18n";
 import { RecordLink, Value } from "./Value";
 import { Button, Dialog, Field, None, Problem, Section, Segmented, Select, TextInput } from "../ui";
@@ -58,13 +58,13 @@ function tokens(n: number | null): string {
 
 /** What a person decided, in words. */
 function decidedWords(c: Case): string {
-  return c.decided.outcome === "declined" ? t("declined {action}", { action: label(c.decided.action).toLowerCase() }) : t("{action} · approved", { action: label(c.decided.action).toLowerCase() });
+  return c.decided.outcome === "declined" ? t("declined {action}", { action: lower(label(c.decided.action)) }) : t("{action} · approved", { action: lower(label(c.decided.action)) });
 }
 
 /** What the agent proposes now, in words. */
 function nowWords(c: Case): string {
   if (c.proposed.length === 0) return t("nothing");
-  return c.proposed.map((p) => label(p.action).toLowerCase()).join(", ");
+  return c.proposed.map((p) => lower(label(p.action))).join(", ");
 }
 
 const SINCE = [

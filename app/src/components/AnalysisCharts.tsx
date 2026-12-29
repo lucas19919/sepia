@@ -184,7 +184,7 @@ export function BreakdownMap({ groups, total, returns, nowWords, noun, onPick }:
   const elsewhere = groups.filter((g) => !parsePlace(g.group));
   const most = Math.max(1, ...placed.map((p) => amountOf(p.g.now.value) ?? 0));
   const left = elsewhere.reduce((n, g) => n + g.now.count, 0);
-  if (!placed.length) return <None>{t("No {things} with a place {period}.", { things: noun.toLowerCase(), period: lower(nowWords) })}</None>;
+  if (!placed.length) return <None>{t("No {things} with a place {period}.", { things: lower(noun), period: lower(nowWords) })}</None>;
   return (
     <div className="map-chart">
       <WorldMap places={placed.map((p) => p.at)} label={t("The breakdown as a map")}>
@@ -214,7 +214,7 @@ export function BreakdownMap({ groups, total, returns, nowWords, noun, onPick }:
       </WorldMap>
       <p className="meta">
         {t("{places}, {value} in all. A circle's area is its number.", { places: plural(placed.length, t("place"), t("places")), value: measureText(total.now.value, returns) })}
-        {left ? ` ${t("{n} {things} with no place, or one you can't read, aren't drawn.", { n: left, things: noun.toLowerCase() })}` : ""}
+        {left ? ` ${t("{n} {things} with no place, or one you can't read, aren't drawn.", { n: left, things: lower(noun) })}` : ""}
       </p>
     </div>
   );

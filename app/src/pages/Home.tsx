@@ -100,7 +100,7 @@ function HowMany({ type, ids, count }: { type: string; ids: string[]; count: num
 }
 
 function SignalLine({ group }: { group: SignalGroup }) {
-  const what = group.rule ? t("became {rule}", { rule: lower(label(group.rule)) }) : t("was signalled");
+  const what = group.rule ? t("became {rule}", { rule: lower(label(group.rule)) }) : t("signalled");
   return (
     <li>
       <span className="dot alert" />
