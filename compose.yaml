@@ -8,7 +8,7 @@
 #
 # Then open http://localhost:8080 and make the first admin with the one-time code in the log, which
 # `docker compose logs sepia` shows again. It starts as an empty workspace, with no types: add an AI model
-# in Settings, then connect a source in Build, and it drafts the first model of your business.
+# in Build's Agents, then connect a source in Build's Data, and it drafts the first model of your business.
 #
 # SEPIA_SAMPLE starts with a sample to try it on instead, unseen (an order system with overdue invoices) or maritime
 # (vessels and sanctions lists), seeded and synced the first time. An install keeps what it started with. SEPIA_PORT is
