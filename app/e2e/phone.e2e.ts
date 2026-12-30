@@ -162,7 +162,7 @@ test("a phone has its spaces along the bottom, a space's sections behind the car
   await tab("Explore").click();
   await expect(page.locator(".copilot-panel")).toHaveCount(0);
 
-  await page.locator("main [data-type] .phone-row-open").first().click();
+  await page.locator("main [data-type] a").first().click();
   await page.locator(".phone-row-open").first().click();
   await expect(page.locator(".sheet")).toBeVisible();
   await expect.poll(() => stands(".sheet")).toEqual({ shown: true, gap: 0 });

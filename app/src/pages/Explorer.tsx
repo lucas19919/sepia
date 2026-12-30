@@ -1,27 +1,27 @@
-// Explore's front page: the types the reader may read, what they opened lately and the lists they keep, each a table. The
-// search narrows the types as it's typed, and on Enter finds records and documents.
+// Explore's front page: the types the reader may read, each with what waits in it, beside what they opened lately and the
+// lists they keep. The search narrows the types as it's typed, and on Enter finds records and documents.
 
-import { useEffect, useState, type ReactNode } from "react";
-import { IconFileText, IconList, IconMail, IconPin } from "@tabler/icons-react";
+import { Fragment, useEffect, useState, type ReactNode } from "react";
+import { IconFileText, IconMail } from "@tabler/icons-react";
 import { searchIsComing, tool, type KeptList, type Me, type SharedDossier, type TypeInfo } from "../api";
 import { useLoad } from "../load";
 import { Link, navigate, openSheet, replace, useSearch } from "../router";
-import { ago, formatNumber, label, lower, plural, typeLabel, typeOf, typePlural } from "../format";
+import { formatNumber, label, lower, typeLabel, typeOf, typePlural } from "../format";
 import { t } from "../i18n";
-import { setHref } from "../listquery";
+import { listHref } from "../listquery";
+import { usePhone } from "../phone";
 import { Moves } from "../components/Moves";
-import { RecordTitle, SheetLink, Withheld } from "../components/Value";
-import { fromWords, setWords } from "../components/SetPath";
-import { byRecords, useCounts } from "../components/ExploreFrame";
+import { SheetLink } from "../components/Value";
+import { byRecords, useCounts, type Counts } from "../components/ExploreFrame";
 import { FoldButton } from "../components/Fold";
 import { useTypeGlyphs } from "../components/TypeIcon";
 import { DocumentReader, docName, type DocToRead } from "../components/Documents";
-import { Loading } from "../components/Loading";
+import { Loading, LoadingCard } from "../components/Loading";
 import { RowsTable, type Col } from "../components/RowsTable";
 import { RETIRED_TYPES } from "../spaces";
-import { Badge, EmptyState, PageHead, Problem, SearchField, Segmented } from "../ui";
+import { EmptyState, PageHead, Problem, SearchField } from "../ui";
 import { plainText } from "../values";
-import { listPath } from "../components/Lately";
+import { Item, ListRow, OpenedCard } from "../components/Lately";
 import { type Lately, exploreLately, exploreLists } from "../reads";
 
 type Found = { object: string; title: unknown };
@@ -41,137 +41,114 @@ interface Answer {
 /** The first sentence of what a type means, which its row shows. */
 const firstSentence = (meaning: string) => meaning.trim().split(/(?<=[.!?])\s/)[0] ?? "";
 
-const VIEWS = ["types", "recent", "lists"] as const;
-type View = (typeof VIEWS)[number];
+const SEVERITIES = ["high", "medium", "low"];
+const TONES: Record<string, string> = { high: " alert", medium: " decide" };
+/** How many of a type's signals its line names. */
+const MOST_SIGNALS = 4;
 
-/** The types, the firm's before Sepia's own, with the signal open on the most of each one's records, and last those
- * without a record, folded away. */
-function Types({ me, types, all }: { me: Me; types: TypeInfo[]; /** Shown whatever they hold, as when they were searched for. */ all?: boolean }) {
-  const counts = useCounts();
-  const [unfolded, setUnfolded] = useState(false);
-  const { filled, empty } = all ? { filled: types, empty: [] } : byRecords(types, counts);
-  const isEmpty = new Set(empty);
-  const fold = { open: unfolded, count: empty.length, onToggle: () => setUnfolded(!unfolded) };
-  const glyphOf = useTypeGlyphs(me);
-  const pathOf = (type: TypeInfo) => `/explore/${encodeURIComponent(type.name)}`;
-  const top = (type: TypeInfo) => counts?.signals.find((s) => s.type === type.name);
-  const cols: Col<TypeInfo>[] = [
-    {
-      key: "name",
-      label: t("Name"),
-      by: (x) => typePlural(x.name),
-      cell: (x) => {
-        const Glyph = glyphOf(x.name);
-        return <><Glyph size={14} aria-hidden="true" /><Link href={pathOf(x)}>{typePlural(x.name)}</Link></>;
-      },
-    },
-    { key: "meaning", label: t("Meaning"), cell: (x) => <span className="same" data-said title={x.meaning ?? undefined}>{firstSentence(x.meaning ?? "")}</span> },
-    {
-      key: "signal",
-      label: t("Signal"),
-      by: (x) => top(x)?.total,
-      cell: (x) => {
-        const most = top(x);
-        return most ? <Badge tone="decide" title={x.rules?.find((r) => r.name === most.rule)?.meaning}><span className="num">{formatNumber(most.total)}</span> <span data-said>{lower(label(most.rule))}</span></Badge> : null;
-      },
-    },
-    { key: "records", label: t("Records"), number: true, by: (x) => counts?.types[x.name], cell: (x) => (counts?.types[x.name] === undefined ? null : formatNumber(counts.types[x.name])) },
-  ];
+type Waiting = { rule: string; total: number; severity: string; meaning?: string };
+const graver = (a?: Waiting, b?: Waiting) =>
+  (a ? SEVERITIES.indexOf(a.severity) : SEVERITIES.length) - (b ? SEVERITIES.indexOf(b.severity) : SEVERITIES.length) || (b?.total ?? 0) - (a?.total ?? 0);
+
+/** A type: its name, which opens it, the signals open on its records, each of which opens those, and how many it holds. */
+function TypeLine({ icon, type, waiting, count }: { icon: ReactNode; type: TypeInfo; waiting: Waiting[]; count?: number }) {
+  const path = `/explore/${encodeURIComponent(type.name)}`;
   return (
-    <RowsTable
-      label={t("Types")}
-      fill
-      rows={unfolded ? [...filled, ...empty] : filled}
-      cols={cols}
-      rowKey={(x) => x.name}
-      rowName={(x) => typePlural(x.name)}
-      group={(x) => (isEmpty.has(x) ? t("Empty") : x.builtin ? t("System") : t("Types"))}
-      renderHeading={(name, held) => (isEmpty.has(held[0]) ? <FoldButton name={name} fold={fold} /> : <>{name}<small>{formatNumber(held.length)}</small></>)}
-      foot={empty.length && !unfolded ? <FoldButton name={t("Empty")} fold={fold} /> : undefined}
-      attr="data-type"
-      onOpen={(x) => navigate(pathOf(x))}
-      empty={t("No type matches.")}
-    />
+    <div className="type-line" data-type={type.name}>
+      {icon}
+      <Link className="type-line-name" href={path} title={type.meaning ? firstSentence(type.meaning) : undefined}>{typePlural(type.name)}</Link>
+      {waiting.length ? (
+        <span className="type-line-signals">
+          {waiting.slice(0, MOST_SIGNALS).map((s) => (
+            <Link key={s.rule} className={`tag${TONES[s.severity] ?? ""}`} href={listHref(type.name, { flagged: s.rule })} title={s.meaning}>
+              <b className="num">{formatNumber(s.total)}</b> <span data-said>{lower(label(s.rule))}</span>
+            </Link>
+          ))}
+          {waiting.length > MOST_SIGNALS ? <Link className="tag" href={path}>+{waiting.length - MOST_SIGNALS}</Link> : null}
+        </span>
+      ) : null}
+      <span className="type-line-count num">{count === undefined ? null : formatNumber(count)}</span>
+    </div>
   );
 }
 
-type Opened = { key: string; type: string; title: ReactNode; name: string; from?: string; at: string; records?: number; href?: string; object?: string };
-
-/** The records and lists opened lately, the newest first, with where a list was carried in from. */
-function Recent({ me, lately }: { me: Me; lately: Lately }) {
+/** The firm's types, those with something waiting first, then Sepia's own and those without a record, each folded away. */
+function Types({ me, types, counts, all }: { me: Me; types: TypeInfo[]; counts: Counts; /** Shown whatever they hold, as when they're searched for. */ all?: boolean }) {
   const glyphOf = useTypeGlyphs(me);
-  const rows: Opened[] = [
-    ...lately.records.map((r): Opened => ({ key: r.object, type: typeOf(r.object), title: plainText(r.title) || r.object, name: plainText(r.title) || r.object, at: r.at, object: r.object })),
-    ...lately.sets.map((s, i): Opened => {
-      const from = s.from ?? undefined;
-      const many = plural(s.total, lower(typeLabel(s.set.type)), lower(typePlural(s.set.type)));
-      return {
-        key: `set ${i}`,
-        type: s.set.type,
-        title: from?.space === "dossier" && from.object && from.link ? <>{many} {t("of")} <RecordTitle object={from.object} /></> : setWords(s.set),
-        name: setWords(s.set),
-        from: from?.space && from.space !== "explore" ? fromWords(from) : undefined,
-        at: s.at,
-        records: s.total,
-        href: setHref(s.set, from ? { space: from.space, object: from.object, link: from.link } : undefined),
-      };
-    }),
-  ].sort((a, b) => b.at.localeCompare(a.at));
-  const cols: Col<Opened>[] = [
-    {
-      key: "name",
-      label: t("Name"),
-      by: (x) => x.name,
-      cell: (x) => {
-        const Glyph = glyphOf(x.type);
-        return <><Glyph size={14} aria-hidden="true" />{x.object ? <SheetLink object={x.object} data-said>{x.title}</SheetLink> : <Link href={x.href!} data-said>{x.title}</Link>}</>;
-      },
-    },
-    { key: "type", label: t("Type"), by: (x) => typeLabel(x.type), cell: (x) => typeLabel(x.type) },
-    { key: "from", label: t("From"), by: (x) => x.from, cell: (x) => x.from },
-    { key: "at", label: t("Opened"), by: (x) => x.at, cell: (x) => ago(x.at) },
-    { key: "records", label: t("Records"), number: true, by: (x) => x.records, cell: (x) => (x.records === undefined ? null : formatNumber(x.records)) },
-  ];
-  return <RowsTable label={t("Recent")} fill rows={rows} cols={cols} rowKey={(x) => x.key} rowName={(x) => x.name} attr="data-opened" onOpen={(x) => (x.object ? openSheet(x.object) : navigate(x.href!))} empty={t("Nothing opened yet.")} />;
+  const [folds, setFolds] = useState<Record<string, boolean>>({});
+  const waiting = new Map(
+    types.map((type) => [
+      type.name,
+      counts.signals
+        .filter((s) => s.type === type.name)
+        .map((s): Waiting => {
+          const rule = type.rules?.find((r) => r.name === s.rule);
+          return { rule: s.rule, total: s.total, severity: rule?.severity ?? "low", meaning: rule?.meaning };
+        })
+        .sort(graver),
+    ]),
+  );
+  const line = (type: TypeInfo) => {
+    const Glyph = glyphOf(type.name);
+    return <TypeLine key={type.name} icon={<Glyph size={16} aria-hidden="true" />} type={type} waiting={waiting.get(type.name) ?? []} count={counts.types[type.name]} />;
+  };
+  const { filled, empty } = all ? { filled: types, empty: [] } : byRecords(types, counts);
+  const shown = all ? filled : filled.filter((type) => !type.builtin);
+  const folded = [
+    { name: t("System"), types: all ? [] : filled.filter((type) => type.builtin) },
+    { name: t("Empty"), types: empty },
+  ].filter((part) => part.types.length);
+  return (
+    <section className="card explore-side" aria-label={t("Types")}>
+      <div className="explore-part">
+        <h2>{t("Types")}</h2>
+        <div className="rows">
+          {[...shown].sort((a, b) => graver(waiting.get(a.name)?.[0], waiting.get(b.name)?.[0])).map(line)}
+          {folded.map((part) => {
+            // With none of the firm's own to show, nothing is hidden.
+            const open = folds[part.name] ?? !shown.length;
+            return (
+              <Fragment key={part.name}>
+                <FoldButton name={part.name} fold={{ open, count: part.types.length, onToggle: () => setFolds({ ...folds, [part.name]: !open }) }} />
+                {open ? part.types.map(line) : null}
+              </Fragment>
+            );
+          })}
+        </div>
+        {shown.length || folded.length ? null : <p className="explore-none">{t("No type matches.")}</p>}
+      </div>
+    </section>
+  );
 }
 
-type Kept = { key: string; mine: boolean; title?: string; type?: string; pinned?: boolean; owner?: string; records?: number; problem?: boolean; href?: string; object?: string };
+/** How many lists show before the rest are asked for. */
+const FIRST_LISTS = 6;
 
 /** The reader's lists, then the lists and records shared with them, each read again now at their clearance. What they
  * can't read isn't here, or says only that it's withheld. */
 function Lists({ me, lists, dossiers }: { me: Me; lists: KeptList[]; dossiers: SharedDossier[] }) {
   const glyphOf = useTypeGlyphs(me);
-  const rows: Kept[] = [
-    ...lists.map((l): Kept => ({ key: String(l.id), mine: l.mine, title: l.withheld ? undefined : l.title, type: l.type, pinned: l.pinned, owner: l.mine ? undefined : l.owner, records: l.total, problem: Boolean(l.problem), href: l.withheld ? undefined : listPath(l) })),
-    ...dossiers.map((d): Kept => ({ key: d.object, mine: false, title: plainText(d.title) || d.object, type: d.type, owner: d.shared_by, object: d.object })),
-  ].sort((a, b) => Number(b.mine) - Number(a.mine));
-  const cols: Col<Kept>[] = [
-    {
-      key: "name",
-      label: t("Name"),
-      by: (x) => x.title,
-      cell: (x) => {
-        const Glyph = x.pinned ? IconPin : x.object && x.type ? glyphOf(x.type) : IconList;
-        return <><Glyph size={14} aria-hidden="true" />{x.object ? <SheetLink object={x.object} data-said>{x.title}</SheetLink> : x.href ? <Link href={x.href} data-said>{x.title}</Link> : <Withheld />}</>;
-      },
-    },
-    { key: "type", label: t("Type"), by: (x) => x.type && typePlural(x.type), cell: (x) => (x.type ? typePlural(x.type) : null) },
-    { key: "owner", label: t("Shared by"), by: (x) => x.owner, cell: (x) => x.owner },
-    { key: "records", label: t("Records"), number: true, by: (x) => x.records, cell: (x) => (x.records === undefined ? (x.problem ? t("Error") : null) : formatNumber(x.records)) },
+  const [every, setEvery] = useState(false);
+  const rows = [
+    ...[...lists].sort((a, b) => Number(b.mine) - Number(a.mine)).map((l) => <ListRow key={l.id} list={l} />),
+    ...dossiers.map((d) => {
+      const Glyph = glyphOf(d.type);
+      return (
+        <SheetLink key={d.object} object={d.object} className="explore-item">
+          <Item icon={<Glyph size={16} aria-hidden="true" />} title={plainText(d.title) || d.object} sub={t("Shared by {name}", { name: d.shared_by })} />
+        </SheetLink>
+      );
+    }),
   ];
+  if (!rows.length) return null;
   return (
-    <RowsTable
-      label={t("Lists")}
-      fill
-      rows={rows}
-      cols={cols}
-      rowKey={(x) => x.key}
-      rowName={(x) => x.title ?? t("Withheld")}
-      group={(x) => (x.mine ? t("Your lists") : t("Shared with you"))}
-      attr="data-kept"
-      onOpen={(x) => { if (x.object) openSheet(x.object); else if (x.href) navigate(x.href); }}
-      empty={t("No lists yet.")}
-    />
+    <section className="card explore-side" aria-label={t("Your lists")}>
+      <div className="explore-part">
+        <h2>{t("Your lists")}</h2>
+        {every ? rows : rows.slice(0, FIRST_LISTS)}
+        {rows.length > FIRST_LISTS && !every ? <button type="button" className="home-all" onClick={() => setEvery(true)}>{t("All {n}", { n: formatNumber(rows.length) })}</button> : null}
+      </div>
+    </section>
   );
 }
 
@@ -243,7 +220,6 @@ export function Explorer({ me, onSignedOut }: { me: Me; onSignedOut: () => void 
   // types at once; Enter searches the records.
   const address = useSearch();
   const asked = (address.get("search") ?? "").trim();
-  const view = VIEWS.find((v) => v === address.get("view")) ?? "types";
   const [typed, setTyped] = useState(asked);
   useEffect(() => setTyped(asked), [asked]);
   const search = (words: string) => replace(words ? `/explore?search=${encodeURIComponent(words)}` : "/explore");
@@ -259,19 +235,27 @@ export function Explorer({ me, onSignedOut }: { me: Me; onSignedOut: () => void 
   const types = me.catalog.types.filter((type) => !type.builtin || !RETIRED_TYPES.includes(type.name)).sort((a, b) => Number(Boolean(a.builtin)) - Number(Boolean(b.builtin)));
   const firms = types.filter((type) => !type.builtin);
   const words = typed.trim().toLowerCase();
-  const matches = (type: TypeInfo) => !words || [type.name, typePlural(type.name), typeLabel(type.name), type.meaning].some((s) => s?.toLowerCase().includes(words));
+  // By name, or where none has such a name, by what the types mean.
+  const says = (...texts: (string | null | undefined)[]) => texts.some((s) => s?.toLowerCase().includes(words));
+  const named = types.filter((type) => says(type.name, typePlural(type.name), typeLabel(type.name)));
+  const matching = named.length ? named : types.filter((type) => says(type.meaning));
 
   const person = me.kind === "person";
   const lists = useLoad<{ lists: KeptList[]; dossiers?: SharedDossier[] }>(() => (person ? exploreLists() : Promise.resolve({ lists: [] })), [person], onSignedOut);
   const lately = useLoad<Lately>(() => (person ? exploreLately() : Promise.resolve({ records: [], sets: [] })), [person], onSignedOut);
-  const kept = lists.data?.lists ?? [];
-  const dossiers = lists.data?.dossiers ?? [];
+  const counts = useCounts();
+  const phone = usePhone();
+  // Each part shows once what's above it is known, so nothing shown is ever pushed down.
+  const openedKnown = Boolean(lately.data || lately.problem);
+  const opened = !openedKnown ? <LoadingCard name={t("Recently opened")} /> : lately.data ? <OpenedCard me={me} lately={lately.data} most={phone ? 3 : 6} sets /> : null;
+  const typesCard = counts && (openedKnown || !phone) ? <Types me={me} types={matching} counts={counts} all={Boolean(words)} /> : <LoadingCard name={t("Types")} />;
+  const kept = openedKnown && lists.data ? <Lists me={me} lists={lists.data.lists} dossiers={lists.data.dossiers ?? []} /> : null;
+  const beside = person && Boolean(!openedKnown || lately.data?.records.length || lately.data?.sets.length || lists.data?.lists.length || lists.data?.dossiers?.length);
 
   return (
-    <div className="page list-page">
+    <div className={`page${asked ? " list-page" : ""}`} data-loaded={asked || (counts && openedKnown) ? "" : undefined}>
       <PageHead
         title={t("Explore")}
-        count={firms.length ? plural(firms.length, t("type"), t("types")) : undefined}
         mark={
           <SearchField
             className="list-find"
@@ -295,30 +279,18 @@ export function Explorer({ me, onSignedOut }: { me: Me; onSignedOut: () => void 
           </SearchField>
         }
       />
-      {person && !asked ? (
-        <div className="connect-filter">
-          <Segmented
-            views
-            aria-label={t("Show")}
-            value={view}
-            onChange={(v: View) => navigate(v === "types" ? "/explore" : `/explore?view=${v}`)}
-            options={[
-              { value: "types", label: t("Types") },
-              { value: "recent", label: t("Recent") },
-              { value: "lists", label: t("Lists") },
-            ]}
-          />
-        </div>
-      ) : null}
-      <Problem>{asked ? byWords.problem ?? whole.problem : view === "lists" ? lists.problem : view === "recent" ? lately.problem : undefined}</Problem>
+      <Problem>{asked ? byWords.problem ?? whole.problem : lately.problem ?? lists.problem}</Problem>
       {asked ? (
-        found && (!searching || found.results.length || found.passages?.length) ? <Hits me={me} answer={found} types={types.filter(matches)} onRead={setReading} onActed={byWords.reload} /> : searching ? <Loading as="table" /> : null
-      ) : view === "recent" ? (
-        lately.data ? <Recent me={me} lately={lately.data} /> : <Loading as="table" />
-      ) : view === "lists" ? (
-        lists.data ? <Lists me={me} lists={kept} dossiers={dossiers} /> : <Loading as="table" />
+        found && (!searching || found.results.length || found.passages?.length) ? <Hits me={me} answer={found} types={matching} onRead={setReading} onActed={byWords.reload} /> : searching ? <Loading as="table" /> : null
       ) : firms.length ? (
-        <Types me={me} types={types.filter(matches)} all={Boolean(words)} />
+        phone ? (
+          <div className="cards">{words ? null : opened}{typesCard}{kept}</div>
+        ) : (
+          <div className={`page-columns${beside ? "" : " alone"}`}>
+            <div className="cards">{typesCard}</div>
+            {beside ? <aside className="cards">{opened}{kept}</aside> : null}
+          </div>
+        )
       ) : (
         // An empty workspace: the firm's first types come from a source connected in Build.
         <EmptyState action={me.may_manage && me.spaces?.includes("build") ? <Link className="btn" href="/build/connect">{t("Connect a source")}</Link> : undefined}>{t("No types yet.")}</EmptyState>

@@ -31,7 +31,9 @@
   own password on. A forgotten password is a new link too.
 - **Who handles what is one list.** Each signal has one line in Settings, where you pick a person, a team or an agent.
 - **Settings you can find.** They're forms in three groups, yours first, with a search over all of them.
-- **Decisions opens on the most urgent thing,** and Explore folds away types that have no records yet.
+- **Decisions opens on the most urgent thing.**
+- **Explore's front shows where to look.** Each type names what's waiting in it, such as "247 delivery late", and one press
+  opens those records. What you opened lately and your lists stand beside it, and types without records are folded away.
 - **Connect without leaving.** When an app needs a mailbox or another system, its setup opens beside the app.
 - **Pages open faster,** and every time shows in your own time zone.
 - **Importing a file is about thirty times as fast,** with every row still checked and on the audit log by itself.
