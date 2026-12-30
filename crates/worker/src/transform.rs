@@ -490,8 +490,9 @@ fn target_exists(stages: &[Stage], held: &HashSet<String>, column: &str, other: 
     if found.is_empty() { "FALSE".to_string() } else { format!("({})", found.join(" OR ")) }
 }
 
-/// How a type held by a staged transform is marked among the held types, so a link to it isn't checked.
-fn kept(ty: &str) -> String {
+/// How a type held by a staged transform is marked among the held types, so a link to it isn't checked. A test run of
+/// an app marks the types it copied from the store the same way, among what isn't read.
+pub fn kept(ty: &str) -> String {
     format!("{}.{ty}", sepia_schema::transforms::CATALOG)
 }
 
@@ -668,6 +669,7 @@ pub fn run(db: &Connection, ont: &Ontology, bindings: &Bindings, known: &identit
     identity::load_known(db, &stages, known).map_err(&failed)?;
     let mut held = load_held(db, ont, known).map_err(&failed)?;
     held.extend(held_by_steps);
+    held.extend(ont.object_types.keys().map(|ty| kept(ty)).filter(|ty| skipped.contains(ty)));
     let matching = stages.iter().any(|s| s.links.iter().any(|l| l.on.is_some()));
     // Links matched on a property count rows that are one record once, so those are grouped first.
     if matching {

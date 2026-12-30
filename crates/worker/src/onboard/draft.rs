@@ -264,7 +264,7 @@ fn trial_report(trial: &mut Client, compiled: &Compiled, bindings: &Bindings, ta
 
 /// A trial that crashed leaves its database behind, with rows in it, so any from more than an hour ago go. No trial
 /// takes that long.
-fn sweep_trials(client: &mut Client, now: u128) {
+pub(super) fn sweep_trials(client: &mut Client, now: u128) {
     let Ok(rows) = client.query("SELECT datname::text FROM pg_database WHERE datname LIKE 'sepia\\_trial\\_%'", &[]) else { return };
     for row in rows {
         let name: String = row.get(0);
@@ -459,7 +459,7 @@ pub(super) fn seed_without_values(job: &Onboarding) -> Value {
 
 /// One quarantine reason, for a model. Merging names the records it isn't sure about, and those are a source's keys. A
 /// value of a property in `withheld`, or of any property if that's `None`, keeps no shape either.
-fn reason_for_a_model(reason: &str, withheld: Option<&BTreeSet<String>>) -> String {
+pub(super) fn reason_for_a_model(reason: &str, withheld: Option<&BTreeSet<String>>) -> String {
     let reason = match reason.find(" They are: ") {
         Some(at) => format!("{} They are several source records.", &reason[..at]),
         None => reason.to_string(),

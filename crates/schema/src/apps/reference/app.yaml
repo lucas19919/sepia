@@ -1,0 +1,41 @@
+# The app's screens. Each entry is a tab.
+name: Visits
+icon: calendar
+version: 1
+summary: "Visits planned and done."
+entries:
+  - name: overview
+    label: Overview
+    view: overview
+    period: 12m
+    quick_actions: [Visit.new]
+    widgets:
+      - { kind: number, label: "Visits", measure: Visit.visits, width: 3 }
+      - { kind: number, label: "Late", measure: Visit.late_visits, width: 3 }
+      - { kind: bars, label: "Visits by state", measure: Visit.visits, by: state, width: 6 }
+      - { kind: records, label: "Next up", type: Visit, columns: [name, due_on], sort: due_on, limit: 10, width: 6 }
+      - { kind: flags, label: "Needs attention", type: Visit, width: 6 }
+  - name: visits
+    label: Visits
+    view: table
+    type: Visit
+    columns: [name, state, due_on, days_left, hours]
+    filters: [state, is_late]
+    sort: { by: due_on, descending: false }
+    actions: [new, set_state]
+  - name: board
+    label: Board
+    view: board
+    type: Visit
+    group_by: state
+    move_action: set_state
+    columns: [name, due_on]
+    actions: [new]
+  - name: calendar
+    label: Calendar
+    view: calendar
+    type: Visit
+    date: due_on
+    late: is_late
+    columns: [name, state]
+    actions: [new]

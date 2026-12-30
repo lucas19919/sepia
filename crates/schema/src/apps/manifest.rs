@@ -2,6 +2,7 @@
 //! goes into. A pack a workspace or an AI wrote is also held to the three gates of [`custom_problems`].
 
 use super::{get, is_a_plain_name, is_a_type_name, strings, yaml_string};
+use serde_json::{Value, json};
 use serde_norway::{Mapping, Value as Yaml};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -521,11 +522,51 @@ fn sort_shape(entry: &Yaml, called: &str) -> Option<String> {
     if by.is_some() && keys && get(sort, "descending").is_none_or(|d| d.as_bool().is_some()) {
         return None;
     }
-    // What was meant, where it can be told: `score descending`, `-score` or `by: score, order: desc`.
-    let words = sort.as_str().or(by).unwrap_or("name");
-    let name = words.trim_start_matches('-').split([' ', ',', ':']).find(|w| !w.is_empty()).unwrap_or("name");
-    let down = words.starts_with('-') || serde_norway::to_string(sort).unwrap_or_default().to_lowercase().contains("desc");
+    let (name, down) = meant_sort(sort).unwrap_or(("name".to_string(), false));
     Some(format!("In app.yaml, {called}'s `sort` isn't written the way Sepia reads one. Write `sort: {{ by: {name}, descending: {down} }}`."))
+}
+
+/// Every word an app.yaml or the top of a pack's ontology.yaml may use, which the reference has to name.
+#[cfg(test)]
+pub(super) fn pack_words() -> Vec<&'static str> {
+    [&VIEWS[..], &PACK_TOP_KEYS, &APP_KEYS, &ENTRY_KEYS, &QUEUE_KEYS, &WIDGET_KINDS, &WIDGET_KEYS, &AGENT_KEYS, &PERIODS].concat()
+}
+
+/// What a sort written another way meant, where it can be told: `score descending`, `-score` or `by: score, order: desc`.
+fn meant_sort(sort: &Yaml) -> Option<(String, bool)> {
+    let words = sort.as_str().or_else(|| get(sort, "by").and_then(Yaml::as_str))?;
+    let name = words.trim_start_matches('-').split([' ', ',', ':']).find(|w| !w.is_empty())?;
+    let down = words.starts_with('-') || serde_norway::to_string(sort).unwrap_or_default().to_lowercase().contains("desc");
+    is_a_path(name).then(|| (name.to_string(), down))
+}
+
+/// The views of an app installed before Sepia refused a sort or a list written in a way it doesn't read, as they were
+/// meant, so the app still works, updates and has its tabs changed.
+pub(super) fn mend_views(entries: &mut Value) {
+    let yaml = |v: &Value| serde_norway::to_value(v).unwrap_or(Yaml::Null);
+    let lists = |of: &mut Value, keys: &[&str]| {
+        let wrong: Vec<&str> = keys.iter().copied().filter(|key| names_shape(&yaml(of), key, "").is_some()).collect();
+        if let Some(of) = of.as_object_mut() {
+            wrong.iter().for_each(|key| drop(of.remove(*key)));
+        }
+    };
+    for entry in entries.as_array_mut().into_iter().flatten() {
+        lists(entry, &["of", "columns", "filters", "actions", "quick_actions"]);
+        if sort_shape(&yaml(entry), "").is_some() {
+            entry["sort"] = meant_sort(&yaml(&entry["sort"])).map_or(Value::Null, |(by, descending)| json!({ "by": by, "descending": descending }));
+        }
+        for widget in entry.get_mut("widgets").and_then(Value::as_array_mut).into_iter().flatten() {
+            lists(widget, &["columns"]);
+            if widget.get("sort").is_some_and(|s| s.as_str().is_none_or(|s| !is_a_path(s.trim()))) {
+                let meant = meant_sort(&yaml(&widget["sort"]));
+                widget["descending"] = json!(meant.as_ref().is_some_and(|(_, down)| *down));
+                widget["sort"] = json!(meant.map(|(by, _)| by));
+            }
+            if widget.get("descending").is_some_and(|d| !d.is_boolean()) {
+                widget["descending"] = json!(false);
+            }
+        }
+    }
 }
 
 /// What's wrong with the keys that say how a view's records are worked: a calendar's `late`, `open` and `hours`, and a

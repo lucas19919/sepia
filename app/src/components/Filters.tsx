@@ -123,11 +123,11 @@ function PickValues({ me, type, path, state, go, form }: { me: Me; type: TypeInf
   if (asking || held.none) return form;
   return (
     <>
-      {typed || held.many ? <TextInput className="head-find" value={typed} placeholder={t("Find a value")} aria-label={t("Find a value")} autoFocus onChange={(e) => setTyped(e.target.value)} /> : null}
+      {typed || held.many ? <TextInput className="head-find" value={typed} placeholder={t("Find a value")} aria-label={t("Find a value")} onChange={(e) => setTyped(e.target.value)} /> : null}
       {held.lines ? (
         <div className="head-values" data-scrolls="">
           {held.lines.map((l) => (
-            <button key={l.key} type="button" role="checkbox" aria-checked={l.on} data-state={l.on ? "checked" : "unchecked"} className="head-value" disabled={!l.pick} onClick={l.pick}>
+            <button key={l.key} type="button" aria-pressed={l.on} data-state={l.on ? "checked" : "unchecked"} className="head-value" disabled={!l.pick} onClick={l.pick}>
               <HeldWords line={l} most={held.most} />
             </button>
           ))}

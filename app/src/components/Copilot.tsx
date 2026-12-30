@@ -279,6 +279,8 @@ function callLine(call: Call): string {
     case "edit_pack":
     case "save_pack":
       return t("Change drafted");
+    case "test_pack":
+      return r.ok === false ? t("Something to look at") : t("Works");
     case "build_status":
       return t("Where Build stands");
     default:

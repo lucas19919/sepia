@@ -7,6 +7,7 @@ use serde_norway::Value as Yaml;
 mod catalog;
 mod install;
 mod manifest;
+pub mod reference;
 pub(crate) mod update;
 mod views;
 
