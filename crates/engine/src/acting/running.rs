@@ -311,9 +311,12 @@ impl<'a> Engine<'a> {
                 together.apart = true;
                 return Err(Refusal::new("goes_alone", "This row can't be made together with others.", "Make it alone."));
             };
-            together.runs.push(Kept { run, key: key.to_string(), params: params.clone(), reason: reason.to_string(), evidence });
             let acting = Acting::new(self.compiled, &self.checker).leaving(self.chunk.as_ref().map(|chunk| &chunk.later));
             let changes = acting.make(&target, &params, run).map_err(|p| self.refusal(call, p))?;
+            // Kept only once its record is, so there's never one without the other.
+            if let Some(together) = self.chunk.as_mut().and_then(|chunk| chunk.together.as_mut()) {
+                together.runs.push(Kept { run, key: key.to_string(), params: params.clone(), reason: reason.to_string(), evidence });
+            }
             let mut out = self.imported(call, run, (ty, name), &params);
             self.tell_what_changed(call, changes, &mut out);
             return Ok(out);

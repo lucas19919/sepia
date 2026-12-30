@@ -1146,9 +1146,8 @@ impl Engine<'_> {
     }
 
     /// Makes the next rows of an import, `most` at the most, in one transaction, each a savepoint in it, or all of them
-    /// written `together` at its end. What came of
-    /// them is given only once they've committed: a chunk that couldn't be is rolled back, and gives how many rows it
-    /// had taken, or none if it couldn't begin.
+    /// written `together` at its end. What came of them is given only once they've committed: a chunk that couldn't be
+    /// is rolled back, and gives how many rows it had taken, or none if it couldn't begin.
     #[allow(clippy::too_many_arguments)]
     fn import_chunk(&mut self, actor: &Actor, file: &str, ty: &str, action: &str, key: &str, rows: &[(usize, Map<String, Value>)], most: usize, together: bool) -> Result<Chunk, (usize, Refusal)> {
         let rows = &rows[..most.min(rows.len())];
