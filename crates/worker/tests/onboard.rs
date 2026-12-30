@@ -1001,7 +1001,7 @@ fn sepia_drafts_a_fix_on_its_own_and_its_model_gets_nothing_above_it() {
     let rosa = actors::add(&mut client, &compiled.ontology, "rosa", "person", "restricted", &["finance".to_string()], None).unwrap();
     let ida = actors::add(&mut client, &compiled.ontology, "ida", "person", "internal", &[], None).unwrap();
     let (rosa, ida) = (e.authenticate(&rosa).unwrap(), e.authenticate(&ida).unwrap());
-    let worker = manager::Worker { program: PathBuf::from(env!("CARGO_BIN_EXE_sepia-worker")), python: Some(python()), store: w.store.clone(), model_dir: live.clone() };
+    let worker = manager::Worker { program: PathBuf::from(env!("CARGO_BIN_EXE_sepia-worker")), python: Some(python()), store: w.store.clone(), model_dir: live.clone(), drafts_dir: Some(w.work.clone()) };
     let problem = |e: &mut Engine<'_>| {
         let queue = e.call(&rosa, "decisions", &json!({ "kind": "data" }));
         queue["choices"].as_array().unwrap().iter().find(|c| c["key"] == "data:quarantine:Order").cloned().unwrap_or_else(|| panic!("no problem for the order: {queue}"))
@@ -1312,7 +1312,7 @@ fn what_two_people_ask_for_is_one_change_and_each_reads_only_words_theyre_cleare
     let olga = actors::add(&mut client, &compiled.ontology, "olga", "person", "internal", &[], None).unwrap();
     with_role(&mut client, "olga", "data", &["home", "build"]);
     let (rosa, olga) = (e.authenticate(&rosa).unwrap(), e.authenticate(&olga).unwrap());
-    let worker = manager::Worker { program: PathBuf::from(env!("CARGO_BIN_EXE_sepia-worker")), python: Some(python()), store: w.store.clone(), model_dir: live.clone() };
+    let worker = manager::Worker { program: PathBuf::from(env!("CARGO_BIN_EXE_sepia-worker")), python: Some(python()), store: w.store.clone(), model_dir: live.clone(), drafts_dir: Some(w.work.clone()) };
 
     let nothing_more = json!([{ "calls": [call("try_draft", json!({}))] }, { "calls": [call("finish", json!({ "summary": "Nothing to change.", "guesses": [] }))] }]);
     let mut script = nothing_more.as_array().unwrap().clone();
@@ -1393,7 +1393,7 @@ fn a_change_is_reviewed_at_each_reviewers_clearance_and_a_rollback_that_widens_w
     with_role(&mut client, "olga", "data", &["home", "build"]);
     with_role(&mut client, "ida", "clerk", &["home", "decisions"]);
     let (rosa, olga, ida) = (e.authenticate(&rosa).unwrap(), e.authenticate(&olga).unwrap(), e.authenticate(&ida).unwrap());
-    let worker = manager::Worker { program: PathBuf::from(env!("CARGO_BIN_EXE_sepia-worker")), python: Some(python()), store: w.store.clone(), model_dir: live.clone() };
+    let worker = manager::Worker { program: PathBuf::from(env!("CARGO_BIN_EXE_sepia-worker")), python: Some(python()), store: w.store.clone(), model_dir: live.clone(), drafts_dir: Some(w.work.clone()) };
 
     // Olga describes it, and Sepia reads the sources again and drafts it in one go, with the model set for modelling.
     let protected = "      read: { level: internal }\n      properties:\n        bank_account: { level: internal, compartments: [finance] }\n  Order:\n";
@@ -1634,7 +1634,7 @@ fn what_a_change_breaks_is_read_on_top_of_whats_live_when_its_published() {
     let olga = actors::add(&mut client, &compiled.ontology, "olga", "person", "internal", &[], None).unwrap();
     with_role(&mut client, "olga", "data", &["home", "build"]);
     let (rosa, olga) = (e.authenticate(&rosa).unwrap(), e.authenticate(&olga).unwrap());
-    let worker = manager::Worker { program: PathBuf::from(env!("CARGO_BIN_EXE_sepia-worker")), python: Some(python()), store: w.store.clone(), model_dir: live.clone() };
+    let worker = manager::Worker { program: PathBuf::from(env!("CARGO_BIN_EXE_sepia-worker")), python: Some(python()), store: w.store.clone(), model_dir: live.clone(), drafts_dir: Some(w.work.clone()) };
     client.execute("INSERT INTO sepia.views (owner, title, type, spec) VALUES ('rosa', 'Still open', 'Order', $1)", &[&json!({ "type": "Order", "filter": "is_open" })]).unwrap();
 
     let drafts = |name: &str, find: &str, replace: &str| {
@@ -1747,7 +1747,7 @@ fn a_change_drafted_from_gaps_tells_the_model_nothing_above_it() {
     let auditor = actors::add(&mut client, &compiled.ontology, "auditor", "agent", "restricted", &["finance".to_string()], None).unwrap();
     with_role(&mut client, "rosa", "data", &["home", "build"]);
     let (rosa, chaser, auditor) = (e.authenticate(&rosa).unwrap(), e.authenticate(&chaser).unwrap(), e.authenticate(&auditor).unwrap());
-    let worker = manager::Worker { program: PathBuf::from(env!("CARGO_BIN_EXE_sepia-worker")), python: Some(python()), store: w.store.clone(), model_dir: live.clone() };
+    let worker = manager::Worker { program: PathBuf::from(env!("CARGO_BIN_EXE_sepia-worker")), python: Some(python()), store: w.store.clone(), model_dir: live.clone(), drafts_dir: Some(w.work.clone()) };
 
     let gap = |why: &str| json!({ "kind": "measure", "type": "Customer", "name": "usual_days_to_pay", "what": "Each customer's usual delay in paying.", "why": why });
     assert!(e.call(&chaser, "report_gap", &gap("To know whom to chase first."))["gap"].is_i64());

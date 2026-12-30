@@ -3074,7 +3074,7 @@ fn only_someone_cleared_for_everything_manages_and_each_look_is_on_the_record() 
     assert!(!manager::may_manage(&e, &bot), "an agent never manages");
 
     let dir = std::env::temp_dir().join(format!("{}-model", f.name));
-    let worker = manager::Worker { program: dir.join("no-worker-here"), python: None, store: f.dsn.clone(), model_dir: dir };
+    let worker = manager::Worker { program: dir.join("no-worker-here"), python: None, store: f.dsn.clone(), model_dir: dir, drafts_dir: None };
 
     // A failed row is raw, whatever its level, so only Rosa sees it.
     f.client()

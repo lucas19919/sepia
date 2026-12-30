@@ -240,7 +240,7 @@ fn a_change_lists_what_uses_what_it_touches_what_breaks_and_who_sees_more_or_les
     // Finance's board, list and agent would break too. Olga is told there's something, with no name and no count, and
     // her publish is held. Rosa, who sees all of it, may publish: hers goes on to the worker, which isn't here.
     assert_eq!(hers["above"], true, "{hers}");
-    let worker = manager::Worker { program: "no-worker-here".into(), python: None, store: f.dsn.clone(), model_dir: std::env::temp_dir() };
+    let worker = manager::Worker { program: "no-worker-here".into(), python: None, store: f.dsn.clone(), model_dir: std::env::temp_dir(), drafts_dir: None };
     let held = manager::onboarding_step(&mut e, &olga, &worker, "tidy", &json!({ "do": "publish" }));
     assert_eq!(held["error"], "breaks_above_you", "{held}");
     let said = held.to_string();

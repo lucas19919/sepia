@@ -36,6 +36,9 @@ pub struct Worker {
     pub store: String,
     /// The live model's folder, which publishing writes and a sync reads.
     pub model_dir: PathBuf,
+    /// Where drafts keep the samples they read, if not in `data/onboarding`. Two stores can each have a draft of the same
+    /// name, so those that run from one folder need a place each.
+    pub drafts_dir: Option<PathBuf>,
 }
 
 impl Worker {
@@ -94,6 +97,9 @@ impl Worker {
         }
         if let Some(python) = &self.python {
             command.env("SEPIA_PYTHON", python);
+        }
+        if let Some(dir) = &self.drafts_dir {
+            command.env("SEPIA_DRAFTS_DIR", dir);
         }
         let started = command.spawn().and_then(|mut child| {
             if let (Some(input), Some(mut stdin)) = (input, child.stdin.take()) {

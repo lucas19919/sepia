@@ -159,7 +159,7 @@ impl Fixture {
 
     /// A worker that isn't there, so anything that needs one fails the way a missing worker does.
     fn no_worker(&self) -> manager::Worker {
-        manager::Worker { program: "no-worker-here".into(), python: None, store: self.dsn.clone(), model_dir: std::env::temp_dir() }
+        manager::Worker { program: "no-worker-here".into(), python: None, store: self.dsn.clone(), model_dir: std::env::temp_dir(), drafts_dir: None }
     }
 
     /// Seals a login for a source as Connect keeps it, written straight to the store.

@@ -86,7 +86,7 @@ impl World {
     }
 
     pub(crate) fn worker(&self) -> manager::Worker {
-        manager::Worker { program: PathBuf::from(env!("CARGO_BIN_EXE_sepia-worker")), python: Some(python()), store: self.store.clone(), model_dir: self.live.clone() }
+        manager::Worker { program: PathBuf::from(env!("CARGO_BIN_EXE_sepia-worker")), python: Some(python()), store: self.store.clone(), model_dir: self.live.clone(), drafts_dir: Some(self.live.with_extension("drafts")) }
     }
 
     pub(crate) fn live_model(&self) -> Compiled {
@@ -134,6 +134,7 @@ impl Drop for World {
     fn drop(&mut self) {
         store::drop(&self.name);
         let _ = std::fs::remove_dir_all(&self.live);
+        let _ = std::fs::remove_dir_all(self.live.with_extension("drafts"));
     }
 }
 

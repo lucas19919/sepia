@@ -65,7 +65,7 @@ fn serve(args: &[String]) -> Result<(), Box<dyn Error>> {
     // Build's tools run the worker beside this program, as the server's manager does, unless told where it is.
     let program = flag(args, "--worker").map(PathBuf::from).or_else(|| std::env::current_exe().ok().map(|me| me.with_file_name(format!("sepia-worker{}", std::env::consts::EXE_SUFFIX))));
     let store = store(args)?;
-    engine.worker = program.filter(|p| p.is_file()).map(|program| manager::Worker { program, python: flag(args, "--python"), store, model_dir: PathBuf::from(dir) });
+    engine.worker = program.filter(|p| p.is_file()).map(|program| manager::Worker { program, python: flag(args, "--python"), store, model_dir: PathBuf::from(dir), drafts_dir: None });
     engine.client_name = actors::ai_token_name(&mut engine.client, &token);
     // Requests are read on a thread of their own, so the server can tell the client about changes in between.
     mcp::serve(&mut engine, &token, std::io::BufReader::new(std::io::stdin()), std::io::stdout().lock())?;
@@ -287,7 +287,7 @@ fn serve_http(args: &[String]) -> Result<(), Box<dyn Error>> {
     let dir = flag(args, "--app").map(PathBuf::from).or_else(|| Some(PathBuf::from("app/dist")).filter(|d| d.join("index.html").is_file()));
     // The manager runs the worker that sits beside this program, unless told where it is.
     let program = flag(args, "--worker").map(PathBuf::from).or_else(|| std::env::current_exe().ok().map(|me| me.with_file_name(format!("sepia-worker{}", std::env::consts::EXE_SUFFIX))));
-    let worker = program.filter(|p| p.is_file()).map(|program| manager::Worker { program, python: flag(args, "--python"), store: store.clone(), model_dir: model_dir.clone() });
+    let worker = program.filter(|p| p.is_file()).map(|program| manager::Worker { program, python: flag(args, "--python"), store: store.clone(), model_dir: model_dir.clone(), drafts_dir: None });
     if worker.is_none() {
         eprintln!("sepia: there's no sepia-worker beside this, so the manager can't run syncs or onboarding");
     }
