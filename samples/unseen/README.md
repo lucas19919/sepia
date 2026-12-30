@@ -1,11 +1,11 @@
 # An unseen source
 
 A made-up order system, for testing onboarding on a schema no model was written for. Its names are cryptic and partly
-German, it declares no keys or links, and most of its 160 tables don't matter: logs, import leftovers, config, a stale copy
-of the customers and an archive of old orders. Dates are sometimes text, amounts are in cents, status codes mean nothing on
-their own, orders get soft-deleted, invoices get cancelled and part-paid, and a few orders point at customers who are gone.
-It also holds what shouldn't come along: bank accounts and staff salaries. Its customers' contact addresses
-come along only for payment reminders, and only finance, at confidential, reads them.
+German, it declares no keys or links, and most of its 160 tables don't matter: logs, import leftovers, config, a stale
+copy of the customers and an archive of old orders. Dates are sometimes text, amounts are in cents, status codes mean
+nothing on their own, orders get soft-deleted, invoices get cancelled and part-paid, and a few orders point at customers
+who are gone. It also holds what shouldn't come along: bank accounts and staff salaries. Its customers' contact
+addresses come along only for payment reminders, and only finance, at confidential, reads them.
 
 ```bash
 py -3 samples/unseen/seed.py
@@ -17,11 +17,10 @@ The goal to onboard it with:
 
 Each customer has a segment (`kd_grp`: industry, wholesale, trades, public sector or key accounts) and
 each invoice paid in full the day it was paid (`rg_k.bez_dat`), for Analyse's days to get paid. Key accounts are
-confidential, and so are their invoices and orders, so a finance clerk at internal neither sees nor counts them. Both
-are drawn from a random sequence of their own, so every other value is as it was, and `answers.sql` still holds.
+confidential, and so are their invoices and orders, so a finance clerk at internal neither sees nor counts them.
 
-[answers.sql](answers.sql) holds what a good model has to get right, worked out by hand. `tests/agent/onboarding.py` runs the
-whole thing with a real model, and the model never sees that file.
+[answers.sql](answers.sql) holds what a good model has to get right, worked out by hand. `tests/agent/onboarding.py`
+runs the whole thing with a real model, and the model never sees that file.
 
 ## Reminders
 

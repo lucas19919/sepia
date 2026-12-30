@@ -1,8 +1,9 @@
 # Showcase: supply chain
 
 Parts below their reorder point ordered within a budget, late suppliers chased by email and their answers read back, and
-production at risk on a board, on AdventureWorks, from a fresh install to the measured result. What it found is written
-up in [docs/use-cases/supply-chain.md](../../docs/use-cases/supply-chain.md).
+production at risk on a board, on AdventureWorks, from a fresh install to the measured result. The stock and the
+suppliers' answers are made up, and a script stands in for the agents' model. What it found is written up in
+[docs/use-cases/supply-chain.md](../../docs/use-cases/supply-chain.md).
 
 ## Run it
 
@@ -12,11 +13,11 @@ You need Docker, and this repository. From its root, with nothing running yet:
 docker compose -f compose.yaml -f samples/adventureworks/showcase/compose.yaml run --rm showcase
 ```
 
-That's the one command. It downloads Sepia's image if there isn't one, restores AdventureWorks into the stack's own sample
-ERP, with its stock ([showcase/seed.sh](showcase/seed.sh)), starts Sepia with it and the suppliers' messaging system,
-waits for the first sync, and runs [showcase/run.py](showcase/run.py) once, which prints each step and ends with every
-measure and the read it came from, checked against [answers.sql](answers.sql). On this PC it took 7 minutes from
-nothing, with the image already there.
+That's the one command. It downloads Sepia's image if there isn't one, restores AdventureWorks into the stack's own
+sample ERP, with its stock ([showcase/seed.sh](showcase/seed.sh)), starts Sepia with it and the suppliers' messaging
+system, waits for the first sync, and runs [showcase/run.py](showcase/run.py) once, which prints each step and ends with
+every measure and the read it came from, checked against [answers.sql](answers.sql). It takes about 7 minutes, once the
+image is there.
 
 It's a stack of its own, `sepia-supply-chain`, with its own store, sample ERP and data, so it doesn't touch another
 install's. Sepia keeps running afterwards on http://localhost:8080 (`SEPIA_PORT` moves it), for the browser. The
@@ -71,26 +72,18 @@ Each step is done through Sepia's own API as the person who'd do it, or with Sep
 11. **A board,** Supply chain, made by Marta and shared with Ben: lines that put production at risk, by supplier, the
     share of late lines with a date, parts to order, open signals and decisions waiting.
 
-## What stands in for what
+## The stand-ins
 
-Nothing leaves the machine, and the run says plainly where it isn't real:
+Nothing leaves the machine:
 
-- **The agents' model** is [showcase/model.py](showcase/model.py), an OpenAI-compatible endpoint that does the same with
-  every piece of work it's given: the buyer drafts and sends, the chaser asks, and reads the date in the reply. It isn't
-  a model and judges nothing, so the showcase measures Sepia's loop, not a model's judgement. It reports the tokens a
-  model would have been sent, so spend and its cap work. Any OpenAI-compatible endpoint can take its place in Settings.
-- **The mail server** is the fake in `tests/fakes/mail.py`, which keeps what it's sent and serves an IMAP inbox. It runs
-  inside the showcase's container, and stops when it ends.
-- **The suppliers' messaging system** is the fake in `tests/fakes/supplier.py`, which takes the orders and confirms
-  them.
-- **The suppliers** are [showcase/suppliers.py](showcase/suppliers.py)'s: three in four answer, chosen by their account
-  number, and nine in ten of their replies give a date, 3 to 30 days from today. So whether a supplier answers is made
-  up. What the run shows is that Sepia asks, reads the answer back onto the right line, records it, and measures it
-  against a holdout, at each reader's clearance.
-- **Each supplier's order desk** is its account number at `suppliers.example`, from `bindings.yaml`, since the ERP has
-  no email addresses.
-- **Time** is moved, not waited for: every reply goes in at once, as if each supplier had answered within the week.
-- **The data** is AdventureWorks', with the stock `stock.sql` adds, since the dump has none.
+- **The agents' model:** [showcase/model.py](showcase/model.py). The buyer drafts and sends, and the chaser asks, and
+  reads the date in the reply. It reports the tokens a model would have been sent. Any OpenAI-compatible endpoint can
+  take its place in Settings.
+- **The mail server and the suppliers' messaging system:** `tests/fakes/mail.py`, which also serves an IMAP inbox, and
+  `tests/fakes/supplier.py`, which takes the orders and confirms them.
+- **The suppliers:** [showcase/suppliers.py](showcase/suppliers.py). Three in four answer, chosen by their account
+  number, at once, and nine in ten of their replies give a date, 3 to 30 days from today. Each one's order desk is its
+  account number at `suppliers.example`, from `bindings.yaml`.
 
 ## What to click
 
@@ -109,5 +102,4 @@ Sign in at http://localhost:8080 as each person, in a private window for the sec
 
 `sh scripts/test.sh quick supply::` takes the same steps through the engine, with the same stand-in model, suppliers and
 fake mail server, on a copy of AdventureWorks cut to fewer late lines, and checks the result against `answers.sql` at
-both clearances (`crates/worker/tests/supply.rs`). It needs the containers from `deploy/docker-compose.yml`, and takes
-under three minutes on this PC.
+both clearances (`crates/worker/tests/supply.rs`). It needs the containers from `deploy/docker-compose.yml`.

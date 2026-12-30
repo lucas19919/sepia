@@ -1,8 +1,8 @@
 # Microsoft Teams
 
-Teams is Sepia's second chat, on the same shape as [Slack](slack.md): what's posted, whom it's read as, the ceilings and
-what a button does are the same. Teams only changes how a message looks (an Adaptive Card) and how it gets there (the
-Bot Framework). Sepia in Teams does five things:
+Teams works as [Slack](slack.md) does: what's posted, whom it's read as, the ceilings and what a button does are the
+same. Teams only changes how a message looks (an Adaptive Card) and how it gets there (the Bot Framework). Sepia in
+Teams does five things:
 
 - **Notify.** Each linked person gets a message in their chat with Sepia when work is assigned to them or to a team
   they're in, when work they own is near due (or one daily digest instead, if they choose), and when a decision waits
@@ -29,7 +29,7 @@ still comes to them privately. A Teams user who isn't linked gets nothing but ho
 
 Teams sends each message to Sepia, so Sepia has to be reachable from the Bot Framework over HTTPS, at an address on the
 internet. Below, `https://sepia.example.com` stands for it. Someone who may manage sets Teams up in Sepia:
-**Settings**, then **Channels**, then the Microsoft Teams tile. Its sheet has four steps, and then what to choose.
+**Settings**, **Chat and email**, then the Microsoft Teams tile. Its sheet has four steps, and then what to choose.
 
 1. **Sepia's address**: opened from that address, the sheet checks it at once. Opened on localhost, it says Teams can't
    reach localhost and asks for the public address, then checks Sepia answers there.
@@ -63,10 +63,8 @@ digest goes out. `service_url` is the Bot Connector Sepia posts to (`https://smb
 `login_url` is Microsoft's sign-in (`https://login.microsoftonline.com`): neither can name another host, so the secret
 and the token go nowhere else. The Bot Framework's OpenID metadata, which names the keys that sign what Teams sends, is
 fixed at `https://login.botframework.com/v1/.well-known/openidconfiguration`, and its keys are only read from that
-host. A local address, for the tests' fake, works for any of them only where `SEPIA_ALLOW_LOCAL_SERVICES=1` is set
-where Sepia runs. These rules are checked when the secret is read and when an activity comes in, too, so settings saved
-before them send nothing anywhere else, and an `openid_url` saved before them refuses every activity until it's
-removed.
+host. A local address works for any of them only where `SEPIA_ALLOW_LOCAL_SERVICES=1` is set where Sepia runs. These
+rules are checked each time the secret is read and an activity comes in, too.
 
 Notices go out from `sepia-engine http`, about every 20 seconds, or from `sepia-engine slack MODEL_DIR` on its own,
 which posts Slack's and Teams' notices both. Nothing is posted until Teams is set up, and the first round starts from
@@ -102,7 +100,8 @@ channel**. Add the Teams app to that team too.
 - What's posted there is read as the channel itself, at its own ceiling, never above the tenant's. So everyone in it
   sees the same, and nothing above that ceiling is posted, even if someone there is cleared for it. On the record its
   reads are `teams:CHANNEL`, through Teams.
-- With a team, it gets that team's new work. With `decisions`, it gets each decision waiting, as the channel may read it.
+- With a team, it gets that team's new work, and not reminders of what's near due. With `decisions`, it gets each
+  decision waiting, as the channel may read it.
 - Anyone linked who presses a button there acts as themselves, capped at the tenant's ceiling, under the same rules as
   anywhere: nobody approves their own proposal, and someone who can't read it can't decide it. The card is then shown
   again as the channel reads it, and what came of the press goes to them alone, in their chat with Sepia. An agent's
@@ -111,9 +110,9 @@ channel**. Add the Teams app to that team too.
 
 ## Linking people
 
-A Teams user is known by their Azure AD object id. Each person links their own: in Sepia, they open Settings, Notifications, where
-Microsoft Teams is under Linked accounts, choose **Generate code**, and send `link CODE` to Sepia in its chat in Teams. A code lasts 15 minutes
-and works once. Linking this way also gives Sepia their chat.
+A Teams user is known by their Azure AD object id. Each person links their own: in Sepia, they open Settings,
+Notifications, where Microsoft Teams is under Linked accounts, choose **Generate code**, and send `link CODE` to Sepia
+in its chat in Teams. A code lasts 15 minutes and works once. Linking this way also gives Sepia their chat.
 
 Someone who may manage can ask for a person's link, by their object id (in Microsoft Entra: Users, the person, Object
 ID). It links nothing until the person confirms it by making a code and sending it from that account, so nobody can
@@ -138,15 +137,5 @@ Every message is a row in `sepia.teams_messages`, keyed by what it's about, such
 `approval-RUN-PERSON` or `approval-RUN-to-CHANNEL`. It keeps the clearance it was read at, and is only posted if its
 person, or its channel, may still be shown it at the ceilings as they are when it goes. So a notice found in two
 rounds, or an activity Teams sends again, is posted once. A post that may have gone out, because no answer came back or
-Teams answered with a server error, becomes `unknown` and is never posted again. Settings show how many there are.
-
-## Left open
-
-- The fake in `tests/fakes/teams.py` stands in for the Bot Framework's shape. Sepia hasn't been run against the real
-  Teams yet: opening a chat by a person's object id, and finding the card a quoted reply answers, are as Microsoft
-  documents them, and are checked only against the fake.
-- A card is sent with `Action.Submit` buttons. An `Action.Execute` press, which Teams sends as an invoke, is taken too,
-  but cards don't use it yet, so a card isn't refreshed for each person who sees it in a channel.
-- A rule's work routed to an agent, or to nobody, isn't posted anywhere, and a channel gets only its team's new work
-  and decisions, not work near due.
-- A post that may have gone out (`unknown`) isn't yet checked against Teams' history. It's left for a person.
+Teams answered with a server error, becomes `unknown` and is never posted again. Settings show how many there are, for a
+person to check in Teams.

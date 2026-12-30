@@ -16,10 +16,11 @@ sh samples/adventureworks/seed.sh                      # restores the ERP into s
 py -3 tests/fakes/supplier.py --port 8794 --forever    # the suppliers' messaging system
 ```
 
-Then sync with `SEPIA_SOURCE_ERP_DSN` for the ERP and `SEPIA_SOURCE_SUPPLIER_COMMS_DSN=http://127.0.0.1:8794?key=supplier-test-key`
-for the suppliers, and run the outbox beside the server so orders go out. Requests for a date go to the mail server
-`SEPIA_SOURCE_MAIL_DSN` names, an `smtp://` login with an IMAP port for the replies, such as the fake in
-`tests/fakes/mail.py`. `app/e2e/samples.sh` does all of it and serves the sample on port 8793.
+Then sync with `SEPIA_SOURCE_ERP_DSN` for the ERP and
+`SEPIA_SOURCE_SUPPLIER_COMMS_DSN=http://127.0.0.1:8794?key=supplier-test-key` for the suppliers, and run the outbox
+beside the server so orders go out. Requests for a date go to the mail server `SEPIA_SOURCE_MAIL_DSN` names, an
+`smtp://` login with an IMAP port for the replies, such as the fake in `tests/fakes/mail.py`. `app/e2e/samples.sh` does
+all of it and serves the sample on port 8793.
 
 The dump has no inventory table, so `seed.sh` adds `production.productinventory` from `stock.sql`, shaped like
 AdventureWorks' own, with quantities worked out from each part's number. Every restore gives the same stock. The ERP
@@ -43,9 +44,9 @@ has no email addresses either, so each supplier's order desk is its account numb
   production when work orders need more of its part than stock and sooner deliveries cover before it arrives.
   **ask_supplier_for_date** emails the supplier's order desk through `mail.delivery_date_request`, with every value from
   the line. The reply comes back onto the line's history, and **record_supplier_date** puts the date it gives on the
-  line: alone for whoever is cleared for confidential, with one person's approval for whoever is cleared only for internal. `dated_share` is the share of lines with a
-  date from their supplier, the chaser's measure in the showcase.
-- Asking to expedite stays as it was, to the suppliers' messaging system.
+  line: alone for whoever is cleared for confidential, with one person's approval for whoever is cleared only for
+  internal. `dated_share` is the share of lines with a date from their supplier, the chaser's measure in the showcase.
+- Asking to expedite goes to the suppliers' messaging system.
 
 ## An agent for it
 

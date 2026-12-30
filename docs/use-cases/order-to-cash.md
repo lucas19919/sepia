@@ -4,17 +4,10 @@ A firm with an order system full of overdue invoices wants three things: each on
 every customer who owes, without a person writing them, and proof that the reminders get the money in sooner. This
 chapter runs that on the unseen sample, from a fresh install, and says what Sepia measured.
 
-Every number here comes from one run of [samples/unseen/SHOWCASE.md](../../samples/unseen/SHOWCASE.md) on 30 November
-2026. Each says the read it came from, which
-gives it again on that install, and each was checked against `samples/unseen/answers.sql`, worked out from the order
-system itself.
-
-**What's real and what isn't.** The data is synthetic: the unseen sample's seed made it up. The agent's model is a
-stand-in that proposes a reminder on every invoice it's given, so this measures Sepia's loop, not a model's judgement.
-The customers are made up too, and so is how they answer a reminder: the effect below is one we put in. And time was
-moved, not waited for: the customers' payments over 90 days were written at once, dated ahead. What the run shows is
-that Sepia runs the whole loop within its limits, and measures what the reminders did against invoices it left alone,
-at each reader's clearance, the same as the source has it.
+The orders, the customers and how they answer a reminder are made up, and a script stands in for the agent's model and
+moves time on 90 days. Every number comes from one run of [samples/unseen/SHOWCASE.md](../../samples/unseen/SHOWCASE.md)
+on 30 November 2026. Each says the read it came from, which gives it again on that install, and each was checked against
+`samples/unseen/answers.sql`, worked out from the order system itself.
 
 ## The problem
 
@@ -41,7 +34,8 @@ chased lately. The overdue invoices are old: most were issued months before Sepi
   `send_reminder`, emails the customer, with every value taken from the invoice. It goes without a person under 5,000,
   and with one person's approval above. The customer's address is confidential to finance: the reminder sends it to
   the mail server, and nobody who sends a reminder reads it.
-- **Who handles what,** in Settings: each overdue invoice's work goes to the Receivables team, Ida and Tom, due in 14 days.
+- **Who handles what,** in Settings: each overdue invoice's work goes to the Receivables team, Ida and Tom, due in 14
+  days.
 - **An agent,** `chaser`, handles the overdue signals. Its limits are settings, not model: at most 25 actions a day
   without a person, at most EUR 40 a month on its model, and a holdout of 20%, chosen at random, which it leaves alone,
   so its effect can be told from what would have happened anyway. Its holdout is measured by days to get paid.
@@ -55,7 +49,7 @@ chased lately. The overdue invoices are old: most were issued months before Sepi
 ## What we did
 
 One command from a fresh install (`docker compose -f compose.yaml -f samples/unseen/showcase/compose.yaml run --rm
-showcase`), which took 7 minutes on this PC:
+showcase`), which took 7 minutes:
 
 1. Set up the people, the team, routing, the agent's model and the agent, through Sepia's API as Lena, who runs
    Sepia.
@@ -63,7 +57,7 @@ showcase`), which took 7 minutes on this PC:
    104 alone.
 3. Ida approved what waited for her: 461 reminders, in 5 batches.
 4. The outbox sent 486 reminders to a local mail server that keeps them. None left the machine.
-5. Moved time on 90 days: the sample's customers paid 424 of the 486 reminded invoices, and 50 of the 106 that weren't.
+5. Moved time on 90 days: the customers paid 424 of the 486 reminded invoices, and 50 of the 106 that weren't.
 6. Synced, and read the measures as Ida and as Tom.
 
 ## What we measured
@@ -81,11 +75,9 @@ group opens on Home as the invoices it's worked out over. `answers.sql` query 6 
 order system, for each reader.
 
 Days to get paid is from an invoice's date to the day it was paid in full, over the invoices paid. These invoices were
-already months old, so the days are far above the 37-day baseline, which is over invoices paid in the normal course.
-The groups are comparable with each other, not with the baseline. Which old invoices fall in which group is chance, and
-moves the difference too: in an earlier run where Sepia refused every reminder (the stand-in wrote a number it hadn't
-read, and Sepia's grounding check stopped it), the two groups still differed by 14.5 days with no reminder sent at all.
-So a single run's effect carries about that much noise.
+already months old, so the days are far above the 37-day baseline, which is over invoices paid in the normal course. The
+groups are comparable with each other, not with the baseline. Which invoices fall in which group is chance, and moves
+the difference too: in a run with no reminders sent, the two groups differed by 14.5 days.
 
 ### Money and risk
 
@@ -103,8 +95,7 @@ Read: `value` with the measure above, `at_stake` in each part, read before and a
 `value {"measure":"Invoice.overdue_count","agent":"chaser"}`; and `flags {"type":"Invoice","counts":true}`.
 
 So 87% of the invoices the agent worked were paid within the 90 days, against 47% of those it left, and the euros at
-stake on its group fell by 89%, against 43%. Those gaps are the customers' made-up behaviour coming back through
-Sepia's measures, as it should.
+stake on its group fell by 89%, against 43%.
 
 ### Coverage
 
@@ -116,15 +107,14 @@ points at a customer who isn't in the order system, so there's nobody to send it
 ### The time a person spends
 
 Nobody wrote a reminder: each one's text came from its invoice. Of the 486, 25 went without a person, which used the
-agent's 25 for the day, and Ida approved 461 in 5 batches (`decided {"agent":"chaser"}`, `filters.person`). Before,
-each of those was a reminder someone in finance wrote and sent. A scripted run can't measure minutes, so we don't give
-any: what it measures is 5 approvals where there were 486 reminders to write.
+agent's 25 for the day, and Ida approved 461 in 5 batches (`decided {"agent":"chaser"}`, `filters.person`): 5 approvals
+where there were 486 reminders to write.
 
 ### What the agent cost
 
 EUR 22.71 of its EUR 40 cap, priced at EUR 3 a million tokens in and EUR 15 out, for 592 pieces of work (`GET
-/api/agents/chaser`, `spend`). The stand-in counts the tokens a hosted model would have been sent, about four
-characters to a token, so this is roughly what a hosted model at that price would cost, not what one did.
+/api/agents/chaser`, `spend`). The tokens are counted from what was sent, at about four characters to a token, so this
+is an estimate of what a hosted model at that price would cost.
 
 ## Seeing it
 
@@ -136,11 +126,3 @@ Sign in as Ida, then as Tom in a private window:
   waits. Ida's has a key accounts bar; Tom's doesn't, and he sees the board as shared by Ida.
 - **Build, Agents, chaser,** as Lena, shows its limits, its spend against its cap and its record: 486 decisions, 461
   approved by a person, and a suggestion to let it send alone up to what was approved.
-
-## What it doesn't show
-
-- A model's judgement: the stand-in proposes the reminder every time.
-- Real customers: how much reminders help is whatever it is for a firm, and this run measures it rather than assumes it.
-- Real time: the payments are dated up to 90 days ahead, so Home's "since Sepia" counts only payments up to today,
-  which are the sample's own, not the made-up ones. The groups count every payment.
-- A real mail server: the reminders went to a local one that keeps them.

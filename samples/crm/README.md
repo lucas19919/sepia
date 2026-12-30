@@ -1,9 +1,9 @@
 # Customers across sales and billing
 
 The master data showcase runs on this sample, from a fresh install to its measured result, with one command:
-[SHOWCASE.md](SHOWCASE.md). Its story is a step of its own, `story`, with its answer key in [answers.py](answers.py), and
-it's written up in [docs/use-cases/master-data.md](../../docs/use-cases/master-data.md). What follows is the smaller story
-the worker's tests tell.
+[SHOWCASE.md](SHOWCASE.md). Its story is a step of its own, `story`, with its answer key in [answers.py](answers.py),
+and it's written up in [docs/use-cases/master-data.md](../../docs/use-cases/master-data.md). What follows is the smaller
+story the worker's tests tell.
 
 One customer in Salesforce and Stripe becomes one record, and unsure matches go to quarantine. `seed.py` tells
 a story in three steps, with a sync after each:
@@ -44,8 +44,8 @@ number, and it leads to the `Customer` merged from the same rows:
 | Evergreen | A golden record after the second step, once billing's Dune takes its number |
 | Acme | Moves to the channel segment in the `segment` step. While billing can't be read, the join doesn't run, so it keeps its last values until both are read again |
 
-It has no `identity`, so it never folds into a customer or shows as a possible duplicate. `crates/worker/tests/joined.rs`
-checks this.
+It has no `identity`, so it never folds into a customer or shows as a possible duplicate.
+`crates/worker/tests/joined.rs` checks this.
 
 ## A flag, a proposal, an approval and a write
 
@@ -76,12 +76,13 @@ internal, and never a public-sector firm's, which it raises to confidential.
 ## Running it for real
 
 You need a Stripe account in test mode and a free Salesforce Developer Edition org. Start from an empty Stripe
-test account, because Stripe won't delete a finalised invoice.
+test account, since Stripe won't delete a finalised invoice.
 
 **Stripe:** copy the test secret key from the [API keys page](https://dashboard.stripe.com/test/apikeys). It starts
 `sk_test_`, and the connector refuses anything else.
 
-**Salesforce:** the quickest login is an access token from the [Salesforce CLI](https://developer.salesforce.com/tools/salesforcecli):
+**Salesforce:** the quickest login is an access token from the [Salesforce
+CLI](https://developer.salesforce.com/tools/salesforcecli):
 
 ```bash
 sf org login web

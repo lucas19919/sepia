@@ -2,8 +2,9 @@
 
 Every shipment of the last 12 months screened against a sanctions list, through ownership chains and ship-to-ship
 transfers, with near matches across types confirmed by a person as links, each hit seen at its path's clearance, and a
-goal agent that finds what no rule caught, on maritime, from a fresh install to the measured result. What it found is
-written up in [docs/use-cases/sanctions-screening.md](../../docs/use-cases/sanctions-screening.md).
+goal agent that finds what no rule caught, on maritime, from a fresh install to the measured result. The shipments and
+the list are made up, and scripts stand in for the agent's model and for the analyst. What it found is written up in
+[docs/use-cases/sanctions-screening.md](../../docs/use-cases/sanctions-screening.md).
 
 ## Run it
 
@@ -13,8 +14,8 @@ You need Docker, and this repository. From its root, with nothing running yet:
 docker compose -f compose.yaml -f samples/maritime/showcase/compose.yaml run --rm showcase
 ```
 
-That's the one command. It downloads Sepia's image if there isn't one, seeds maritime into the stack's own sample ERP and
-its sanctions list into a folder, starts Sepia with them, waits for the first sync, and runs
+That's the one command. It downloads Sepia's image if there isn't one, seeds maritime into the stack's own sample ERP
+and its sanctions list into a folder, starts Sepia with them, waits for the first sync, and runs
 [showcase/run.py](showcase/run.py) once, which prints each step and ends with every measure and the read it came from,
 checked against [answers.sql](answers.sql). `SEPIA_IMAGE` names another image of Sepia to run, such as one built from a
 branch.
@@ -67,19 +68,16 @@ Each step is done through Sepia's own API as the person who'd do it, or with Sep
    sees it at his clearance. Possible matches stay in Decisions, which a board doesn't show.
 7. **The measured result:** coverage, risk and a person's part, before and after.
 
-## What stands in for what
+## The stand-ins
 
-Nothing leaves the machine, and the run says plainly where it isn't real:
+Nothing leaves the machine:
 
-- **The agent's model** is [showcase/model.py](showcase/model.py), an OpenAI-compatible endpoint that makes the same
-  reads on every run: the stakes, the shipments, the path, and the work. The sum of the stakes is the one thing it
-  works out itself, and it writes no number. It isn't a model and judges nothing, so the showcase measures Sepia's loop,
-  not a model's judgement. Any OpenAI-compatible endpoint can take its place in Settings.
-- **Nadia's decisions** are the run's: it confirms the three the answer key says are the same, and rejects the namesake,
-  with a note each. In the browser, she'd read the same view.
-- **The list** is the sample's, shaped like an OpenSanctions export, as is everything else in maritime: made up.
-- **Time** is moved for the agent's second run, by setting when it last looked to a day ago.
-- **Slack approvals** aren't used.
+- **The agent's model:** [showcase/model.py](showcase/model.py), which makes the same reads on every run: the stakes,
+  the shipments, the path, and the work. The sum of the stakes is the one thing it works out itself. Any
+  OpenAI-compatible endpoint can take its place in Settings.
+- **Nadia's decisions:** the run confirms the three the answer key says are the same, and rejects the namesake, with a
+  note each.
+- **The day between the agent's two runs** is made by setting when it last looked to a day ago.
 
 ## What to click
 

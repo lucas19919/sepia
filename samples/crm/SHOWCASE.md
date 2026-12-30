@@ -2,8 +2,9 @@
 
 One customer across sales and billing, the conflicts between the two systems fixed through approvals and the outbox,
 near duplicates reviewed by a person, a golden record that says where each value came from, and a board whose numbers
-stay right as the two systems change, on crm, from a fresh install to the measured result. What it found is written up
-in [docs/use-cases/master-data.md](../../docs/use-cases/master-data.md).
+stay right as the two systems change, on crm, from a fresh install to the measured result. The firms are made up, sales
+and billing are local servers, and scripts stand in for the agents' model and for the reviewer. What it found is written
+up in [docs/use-cases/master-data.md](../../docs/use-cases/master-data.md).
 
 ## Run it
 
@@ -13,11 +14,10 @@ You need Docker, and this repository. From its root, with nothing running yet:
 docker compose -f compose.yaml -f samples/crm/showcase/compose.yaml run --rm showcase
 ```
 
-That's the one command. It downloads Sepia's image if there isn't one, starts the sales and billing systems inside Sepia's
-container and seeds the story into them ([showcase/serve.sh](showcase/serve.sh)), starts Sepia with them, waits for the
-first sync, and runs [showcase/run.py](showcase/run.py) once, which prints each step and ends with every measure and the
-read it came from, checked against [answers.py](answers.py). On this PC it took under a minute from nothing, with the
-image already there.
+That's the one command. It downloads Sepia's image if there isn't one, starts the sales and billing systems inside
+Sepia's container and seeds the story into them ([showcase/serve.sh](showcase/serve.sh)), starts Sepia with them, waits
+for the first sync, and runs [showcase/run.py](showcase/run.py) once, which prints each step and ends with every measure
+and the read it came from, checked against [answers.py](answers.py). It takes under a minute, once the image is there.
 
 `SEPIA_IMAGE` names another image of Sepia to run, such as one built from a branch.
 
@@ -66,8 +66,8 @@ Each step is done through Sepia's own API as the person who'd do it, or with Sep
    - `reconciler` handles `GoldenCustomer.emails_disagree`. It proposes the address that wins: sales', unless mail to it
      bounced, and then billing's. It leaves 20% of conflicts alone, chosen at random, measured by
      `GoldenCustomer.agreeing_share`: the share of golden records whose two addresses agree.
-   - `joiner` handles `Customer.not_joined`: a firm that's one record in both systems, but whose billing row doesn't hold
-     sales' account number, so nothing joins them into a golden record. It proposes giving billing that number.
+   - `joiner` handles `Customer.not_joined`: a firm that's one record in both systems, but whose billing row doesn't
+     hold sales' account number, so nothing joins them into a golden record. It proposes giving billing that number.
    - Every write either proposes waits for one person's approval: the model asks for it on each.
 3. **Before:** golden records, customers, coverage, conflicts and possible duplicates, at Nora's clearance and at Sam's,
    each checked against `answers.py`.
@@ -85,18 +85,15 @@ Each step is done through Sepia's own API as the person who'd do it, or with Sep
 10. **The systems change** with `seed.py later`, Sepia syncs, and the board is checked again, at both clearances.
 11. **A person's part,** from Decided, and what the agents spent, against their caps.
 
-## What stands in for what
+## The stand-ins
 
-Nothing leaves the machine, and the run says plainly where it isn't real:
+Nothing leaves the machine:
 
-- **Sales and billing** are the local servers in `tests/fakes/apis.py`, shaped like Salesforce's and Stripe's APIs and
-  read through the same connectors. They run inside Sepia's container and keep their rows in its data volume, so they
-  last through a restart. No real account is needed, and none is used.
-- **The agents' model** is [showcase/model.py](showcase/model.py), an OpenAI-compatible endpoint that does the same with
-  every piece of work it's given. It isn't a model and judges nothing, so the showcase measures Sepia's loop, not a
-  model's judgement. It reports the tokens a model would have been sent, so spend and its cap work.
-- **Nora's review** is a rule: a pair whose records hold the same country is one firm. A person would read more.
-- **The firms** are made up, and so is the week `later` stands for.
+- **Sales and billing:** the local servers in `tests/fakes/apis.py`, shaped like Salesforce's and Stripe's APIs and read
+  through the same connectors. They run inside Sepia's container and keep their rows in its data volume.
+- **The agents' model:** [showcase/model.py](showcase/model.py), which does the same with every piece of work it's
+  given, and reports the tokens a model would have been sent.
+- **Nora's review:** a pair whose records hold the same country is one firm.
 
 ## What to click
 
@@ -114,5 +111,4 @@ Sign in at http://localhost:8080 as each person, in a private window for the sec
 
 `cargo test -p sepia-worker --test all -- master::` takes the same steps through the engine, with the same stand-in
 model and local servers, and checks the result against `answers.py` at both clearances
-(`crates/worker/tests/master.rs`). It needs the containers from `deploy/docker-compose.yml`, and takes about three
-minutes on this PC.
+(`crates/worker/tests/master.rs`). It needs the containers from `deploy/docker-compose.yml`.

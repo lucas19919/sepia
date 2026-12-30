@@ -6,13 +6,21 @@ specification](../crates/ontology/SPEC.md).
 
 **Contents**
 
-- **Run it:** [On your own machine, with Docker](#on-your-own-machine-with-docker), [Running it for a firm](#running-it-for-a-firm), [Backups and restore](#backups-and-restore), [Storage and mail on this server](#storage-and-mail-on-this-server)
-- **Set it up:** [Settings, logins and keys](#settings-logins-and-keys), [Sign-in and the directory](#sign-in-and-the-directory), [From the command line](#from-the-command-line), [Onboarding: from a source to a model](#onboarding-from-a-source-to-a-model)
-- **Data in:** [How a sync works](#how-a-sync-works), [Connectors](#connectors), [Imports and dropped files](#imports-and-dropped-files), [How rows become one record](#how-rows-become-one-record), [Apps](#apps)
-- **Work out:** [How an action reaches another system](#how-an-action-reaches-another-system), [Mail](#mail), [Chat](#chat)
-- **Other programs:** [BI tools over SQL](#bi-tools-over-sql), [The typed SDK](#the-typed-sdk), [Outside agents over MCP](#outside-agents-over-mcp)
-- **Look after it:** [Checking the audit log](#checking-the-audit-log), [Erasing a person](#erasing-a-person), [Search](#search), [The store](#the-store)
-- **Build it:** [Tests](#tests), [Known limits](#known-limits)
+- **Run it:** [On your own machine, with Docker](#on-your-own-machine-with-docker), [Running it for a
+  firm](#running-it-for-a-firm), [Backups and restore](#backups-and-restore), [Storage and mail on this
+  server](#storage-and-mail-on-this-server)
+- **Set it up:** [Settings, logins and keys](#settings-logins-and-keys), [Sign-in and the
+  directory](#sign-in-and-the-directory), [From the command line](#from-the-command-line), [Onboarding: from a source to
+  a model](#onboarding-from-a-source-to-a-model)
+- **Data in:** [How a sync works](#how-a-sync-works), [Connectors](#connectors), [Imports and dropped
+  files](#imports-and-dropped-files), [How rows become one record](#how-rows-become-one-record), [Apps](#apps)
+- **Work out:** [How an action reaches another system](#how-an-action-reaches-another-system), [Mail](#mail),
+  [Chat](#chat)
+- **Other programs:** [BI tools over SQL](#bi-tools-over-sql), [The typed SDK](#the-typed-sdk), [Outside agents over
+  MCP](#outside-agents-over-mcp)
+- **Look after it:** [Checking the audit log](#checking-the-audit-log), [Erasing a person](#erasing-a-person),
+  [Search](#search), [The store](#the-store)
+- **Build it:** [Tests](#tests), [Limits](#limits)
 
 `py -3` in the commands below is Python's launcher on Windows. Elsewhere, write `python3`.
 
@@ -24,9 +32,9 @@ On a machine with only Docker, from the repository's root:
 docker compose up
 ```
 
-`compose.yaml` downloads the latest release's image, which has the engine, the worker, the app, the connectors, the app
-packs and the models for search and scans (`deploy/Dockerfile`), for Intel, AMD and ARM machines. If there's none to download, it's built from the
-checkout. It starts beside a store on http://localhost:8080, as an empty workspace. Sepia's log prints a one-time code, such as
+`compose.yaml` downloads the latest release's image, for Intel, AMD and ARM machines, with Sepia and the models for
+search and scans in it (`deploy/Dockerfile`). If there's none to download, it's built from the checkout. It starts
+beside a store on http://localhost:8080, as an empty workspace. Sepia's log prints a one-time code, such as
 `ABCD-EFGH-JKLM-NPQR`, and `docker compose logs sepia` shows it again.
 
 The first-run setup in the browser asks for that code and makes the first admin, cleared for everything. The code works
@@ -52,8 +60,8 @@ Set these before `docker compose up`:
 | `SEPIA_BACKGROUND` | `off` runs only the server: nothing approved is sent to another system, and no agent starts by itself. The showcases set it, since their data is made up as they start |
 | `SEPIA_BUILD_JOBS` | How many jobs the image's build runs at once. Unset means one per core, and each takes about 1.5 GB |
 
-`unseen` sends its reminders to a mailbox of its own inside the container, so nothing leaves the machine. To send them for
-real, set `SEPIA_SOURCE_MAIL_DSN` to a mail server's address.
+`unseen` sends its reminders to a mailbox of its own inside the container, so nothing leaves the machine. To send them
+for real, set `SEPIA_SOURCE_MAIL_DSN` to a mail server's address.
 
 An install keeps what it started with. `docker compose down -v` forgets everything, to start again.
 
@@ -72,13 +80,11 @@ The image has none of the programs the Backups app runs, such as `pg_dump`, `age
 `docker compose pull`, then `docker compose up`, moves to the latest release and keeps your data. Update the checkout to
 match with `git pull`.
 
-Version 0.1.0 never sent what was approved here, because it started no outbox worker. A newer version sends what was
-approved in the last 7 days when it first starts, unless it no longer applies, such as a reminder for an invoice that has
-since been paid. Anything approved before that isn't sent: its record says so, and you ask for it again if it's still
-needed.
+**From 0.1.0:** when the new version first starts, it sends what was approved in the last 7 days and still applies.
+Anything approved before that isn't sent: its record says so, and you ask for it again if it's still needed.
 
-`scripts/update_test.py` does this to a whole install of the last release and checks that nothing in it is lost. GitHub
-runs it before a release is pushed, and when a change touches the setup or the store. To run it here on an image you built:
+`scripts/update_test.py` updates a whole install of the last release and checks that nothing in it is lost. GitHub runs
+it before a release, and when a change touches the setup or the store. To run it here on an image you built:
 
 ```bash
 py -3 scripts/update_test.py --to sepia:local
@@ -86,15 +92,16 @@ py -3 scripts/update_test.py --to sepia:local
 
 ### Building the image
 
-`docker compose up --build` builds it from the checkout, after changing the code. On a machine with 16 cores and 16 GB for Docker, the first build took 37 minutes, most of it DuckDB's C++, and a later
-one 8. It fetches crates from crates.io, the app's npm packages, the connectors' Python packages and ONNX Runtime. To
-build without fetching crates, run `sh deploy/crates/vendor.sh` first, where cargo is installed. It copies them from the
-machine's cargo cache and downloads nothing, so it fails if the cache lacks one, which a `cargo build` then fetches.
+`docker compose up --build` builds it from the checkout, after changing the code. On 16 cores and 16 GB the first build
+takes about 37 minutes, and a later one 8. It fetches crates from crates.io, the app's npm packages, the connectors'
+Python packages and ONNX Runtime. To build without fetching crates, run `sh deploy/crates/vendor.sh` first, where cargo
+is installed. It copies them from the machine's cargo cache, and fails if one is missing: `cargo build` fetches it.
 
 ### The models in the images
 
-Both images have three small models, about 300 MB, and download nothing while they run. One finds passages by meaning, one
-puts the best of them first, and one reads [scans](#scans). [deploy/MODELS.md](../deploy/MODELS.md) says where each is from.
+Both images have three small models, about 300 MB, and download nothing while they run. One finds passages by meaning,
+one puts the best of them first, and one reads [scans](#scans). [deploy/MODELS.md](../deploy/MODELS.md) says where each
+is from.
 
 Another model goes in the `data` volume, which comes before the image's own. This fetches one Sepia knows, and checks it
 against its known hash:
@@ -257,19 +264,18 @@ store as it was is kept as `sepia_before_<time>`, until you drop it by hand.
 
 ## Storage and mail on this server
 
-**Files.** Garage runs beside Sepia, idle, on a network only Sepia shares. Turning on Cloud storage in Build's Apps, under Systems
-(`/build/systems/storage`) makes a file store for Drive and a destination for Backups there. Sepia makes and seals its
-secrets. Nobody types them.
+**Files.** Garage runs beside Sepia, idle, on a network only Sepia shares. Turning on Cloud storage in Build's Apps,
+under Systems (`/build/systems/storage`), makes a file store for Drive and a destination for Backups there. Sepia makes
+and seals its secrets, and nobody types them.
 
-**Mail.** A firm with no mail provider can run Stalwart, as the Compose profile `mail`. It hasn't been run on a real
-server yet.
+**Mail.** A firm with no mail provider can run Stalwart, as the Compose profile `mail`.
 
 1. Set `SEPIA_MAIL_HOST` in `.env` to the mail server's name, such as `mail.firm.example`, with ports 25, 465 and 993
    open.
 2. Copy `deploy/prod/sites/mail.caddy.example` to `mail.caddy` beside it, so Caddy gets a certificate for that name.
 3. Run `docker compose --profile mail up -d`.
-4. Turn it on in Build's Apps, under Systems, at `/build/systems/mail`, whose steps cover the domain, the DNS records and the
-   mailboxes.
+4. Turn it on in Build's Apps, under Systems, at `/build/systems/mail`, whose steps cover the domain, the DNS records
+   and the mailboxes.
 
 Mail goes out directly, or through Postmark, Amazon SES, Resend or SMTP2GO, which is suggested when port 25 is blocked
 or the address has no reverse DNS. The relay's key is sealed, or comes from `SEPIA_KEY_MAIL_RELAY`.
@@ -289,10 +295,10 @@ set the variable instead, with `?sslmode=disable`.
 
 ### Keys and secrets
 
-Chat tokens and sign-in secrets are pasted once in Settings, and model keys in Build's Agents, checked with their own system, and sealed in
-`sepia.sealed_keys` under `SEPIA_SECRETS_KEY` (ChaCha20-Poly1305, bound to what each key is for). A sealed key is never
-shown again, logged, put in an error or the audit log, or given to a model, and goes only to its own system's hosts. If
-`SEPIA_SECRETS_KEY` changes, what was sealed with the old one has to be given again.
+Chat tokens and sign-in secrets are pasted once in Settings, and model keys in Build's Agents, checked with their own
+system, and sealed in `sepia.sealed_keys` under `SEPIA_SECRETS_KEY` (ChaCha20-Poly1305, bound to what each key is for).
+A sealed key is never shown again, logged, put in an error or the audit log, or given to a model, and goes only to its
+own system's hosts. If `SEPIA_SECRETS_KEY` changes, what was sealed with the old one has to be given again.
 
 A key can come from an environment variable instead, which wins over a sealed one. Its name must start with
 `SEPIA_KEY_`: Sepia reads no other variable as a key, so nobody in the app can name `SEPIA_STORE` or a source's login
@@ -319,19 +325,19 @@ this address to come back to, exactly:
 
 `https://<your Sepia>/api/manager/sources/<google|microsoft|salesforce>/callback`
 
-On your own machine that's `http://localhost:8080/...`, with Sepia opened at `localhost` too. Then set the app's client id and
-secret where Sepia runs and start it again. The tiles then say "Sign in with Google" or "Sign in with Microsoft".
+On your own machine that's `http://localhost:8080/...`, with Sepia opened at `localhost` too. Then set the app's client
+id and secret where Sepia runs and start it again. The tiles then say "Sign in with Google" or "Sign in with Microsoft".
 
 **Google**, in the Google Cloud console:
 
 1. Turn on the Google Drive API and the Gmail API, whichever you connect.
-2. Set up the consent screen, and add the scopes you need: `drive.readonly` for Google Sheets, `drive` for the Drive app,
-   `gmail.readonly` and `gmail.send` for Email.
+2. Set up the consent screen, and add the scopes you need: `drive.readonly` for Google Sheets, `drive` for the Drive
+   app, `gmail.readonly` and `gmail.send` for Email.
 3. Make an OAuth client of the type "Web application" with the address above.
 
-Choose "Internal" if the firm has Google Workspace. While an "External" app is in "Testing", Google ends each sign-in after
-seven days. Published, it shows a warning until Google has reviewed it, since it reads Drive or Gmail. A sign-in also ends when
-somebody takes it back, after six months unused and, for Gmail, when the password changes.
+Choose "Internal" if the firm has Google Workspace. While an "External" app is in "Testing", Google ends each sign-in
+after seven days. Published, it shows a warning until Google has reviewed it, since it reads Drive or Gmail. A sign-in
+also ends when somebody takes it back, after six months unused and, for Gmail, when the password changes.
 
 **Microsoft**, in the Entra admin centre, under App registrations:
 
@@ -339,13 +345,13 @@ somebody takes it back, after six months unused and, for Gmail, when the passwor
    `SEPIA_KEY_MICROSOFT_TENANT_ID` to its directory (tenant) ID.
 2. Add these delegated permissions of Microsoft Graph, with `offline_access`: `Files.Read.All` for Excel in OneDrive,
    `Files.ReadWrite.All` for the Drive app, and `User.Read`, `Mail.Read`, `Mail.Send` and `Calendars.Read` for Email.
-3. Make a client secret. It runs out on the date you choose, and connections stop until a new one is set and they're signed in
-   to again.
+3. Make a client secret. It runs out on the date you choose, and connections stop until a new one is set and they're
+   signed in to again.
 
 **Salesforce:** a connected app with the address above and the scopes `api` and `refresh_token`.
 
-Whoever signs in decides what Sepia can read, so use an account that sees only what it should. Nothing of a login is shown
-again, and only the person who started a sign-in, still signed in to Sepia, can finish it.
+Whoever signs in decides what Sepia can read, so use an account that sees only what it should. Nothing of a login is
+shown again, and only the person who started a sign-in, still signed in to Sepia, can finish it.
 
 ### Where Sepia runs
 
@@ -357,7 +363,7 @@ again, and only the person who started a sign-in, still signed in to Sepia, can 
 | `SEPIA_MODELS` | The folder that holds the models Sepia runs itself |
 | `SEPIA_APPS` | The folder that holds the app packs, such as `samples/apps`. Unset, it's looked for above the program |
 | `SEPIA_FILES_ROOT` | The folder a Files or OpenSanctions source chosen in Connect has to be inside |
-| `SEPIA_FACTURX_XSD` | Factur-X's official schema, to check e-invoices against, if you have it |
+| `SEPIA_FACTURX_XSD` | A Factur-X schema to check e-invoices against, instead of the one Sepia comes with |
 | `SEPIA_ALLOW_LOCAL_SERVICES` | `1` lets connectors, channels and sign-in reach this machine and plain HTTP. For tests only: production mode refuses it |
 
 ### Which addresses Sepia may reach
@@ -365,7 +371,7 @@ again, and only the person who started a sign-in, still signed in to Sepia, can 
 - **A cloud's metadata service** is never reached, by name, by address or by what a name resolves to.
 - **A source on a private network.** In production, a source's connector reaches a private address (RFC 1918,
   Tailscale's `100.64.0.0/10`, IPv6's unique local addresses) only when an admin has pinned exactly that `host:port` for
-  that source. There's no screen for it yet: send `POST /api/manager/sources/peer` with
+  that source. To pin one, send `POST /api/manager/sources/peer` with
   `{"name": "lake", "host": "100.64.0.7", "port": 22}`, or `"host": null` to take it away. Outside production, the
   network is reached without a pin.
 - **An AI model** may be any OpenAI-compatible server, on this machine or the firm's private network too.
@@ -373,14 +379,14 @@ again, and only the person who started a sign-in, still signed in to Sepia, can 
 
 ### AI models
 
-Every model is managed in Build's Agents, under Models, or from the command line: the ones that answer, draft and read PDFs, the ones
-for search, reranking and scans, and those Sepia runs itself, under This machine. A provider's model says the highest level it may receive, and the
-compartments, none until they're named. Nothing above that is ever sent to it.
+Every model is managed in Build's Agents, under Models, or from the command line: the ones that answer, draft and read
+PDFs, the ones for search, reranking and scans, and those Sepia runs itself, under This machine. A provider's model says
+the highest level it may receive, and the compartments, none until they're named. Nothing above that is ever sent to it.
 
-Models has a tile for Anthropic, OpenAI, Google Gemini, Mistral, Azure OpenAI, Fireworks AI, Together AI, Groq, Cerebras,
-OpenRouter, Hugging Face, Nebius, DeepInfra and Ollama. Paste a key, and Sepia lists the models it may use. Anything else
-that speaks OpenAI's API goes under Any other API. OpenRouter, Hugging Face and DeepInfra show their list to anyone, so
-a wrong key only shows once the model is asked to answer, before it's added.
+Models has a tile for Anthropic, OpenAI, Google Gemini, Mistral, Azure OpenAI, Fireworks AI, Together AI, Groq,
+Cerebras, OpenRouter, Hugging Face, Nebius, DeepInfra and Ollama. Paste a key, and Sepia lists the models it may use.
+Anything else that speaks OpenAI's API goes under Any other API. OpenRouter, Hugging Face and DeepInfra show their list
+to anyone, so a wrong key only shows once the model is asked to answer, before it's added.
 
 Under **Used for**, each job has a line that says which model does it. Whoever asks the copilot may pick another of the
 models that answer, in the box they ask in. Only models their question may go to are offered.
@@ -393,7 +399,8 @@ sepia-engine ai test MODEL_DIR ours
 sepia-engine ai list
 ```
 
-`documents` reads PDFs, and `agents` is for every agent without its own. When an agent's model changes, any room it earned to act alone ends. Fine-tuning a model of your own needs a GPU server, which
+`documents` reads PDFs, and `agents` is for every agent without its own. When an agent's model changes, any room it
+earned to act alone ends. Fine-tuning a model of your own needs a GPU server, which
 [deploy/fine-tune-runner](../deploy/fine-tune-runner/README.md) describes.
 
 ## Sign-in and the directory
@@ -406,8 +413,8 @@ Settings, with `https://SEPIA_DOMAIN` as Sepia's address and `https://SEPIA_DOMA
 callback. `deploy/prod/.env.example` lists each provider's issuer. Only a person who has an account here, linked to who
 they are at the provider, gets in.
 
-**Provisioning over SCIM 2.0.** Make the token in Settings, Sign-in, under Directory, where it's shown once, and give the
-provider it and `https://SEPIA_DOMAIN/scim/v2`.
+**Provisioning over SCIM 2.0.** Make the token in Settings, Sign-in, under Directory, where it's shown once, and give
+the provider it and `https://SEPIA_DOMAIN/scim/v2`.
 
 - **People** made over SCIM start at the lowest level, with no password. SCIM only sees people linked to the provider,
   so the first admin is out of its reach. Deleting a person disables their account, which stays for the audit log.
@@ -557,8 +564,8 @@ them with no model drafting. `--install-app PACK_DIR [--joins JSON]`, `--install
 
 A sync first checks that the model compiles, then that every source has the tables it needs, so one run reports
 everything missing. The connectors write each needed table to Parquet in `data/raw/<sync>/`, which is deleted when the
-sync ends. One left by a sync that was killed goes with the first sync a day later. Embedded DuckDB runs each binding, and
-rows that fail a check, or whose required link has no good target, go to quarantine with their reasons. One Postgres
+sync ends. One left by a sync that was killed goes with the first sync a day later. Embedded DuckDB runs each binding,
+and rows that fail a check, or whose required link has no good target, go to quarantine with their reasons. One Postgres
 transaction then loads what differs: if anything fails, nothing changes. The search index and the signals catch up last,
 or in the next sync.
 
@@ -669,24 +676,24 @@ A sync lists the store. The outbox worker then reads what each new or changed fi
 25 MB each, and keeps its text at the file's own level, so search finds it for whoever may read the file. The file
 itself isn't kept.
 
-- **What's read:** PDF, Word, PowerPoint, Excel, text, CSV, HTML and JSON, and Google Docs, Sheets and Slides. Hidden sheets are
-  left out. `.doc`, `.xls`, `.ppt` and LibreOffice's files have no text Sepia finds. [Scans](#scans) are read on this
-  machine, once their model is there.
+- **What's read:** PDF, Word, PowerPoint, Excel, text, CSV, HTML and JSON, and Google Docs, Sheets and Slides. Hidden
+  sheets are left out. `.doc`, `.xls`, `.ppt` and LibreOffice's files have no text Sepia finds. [Scans](#scans) are read
+  on this machine, once their model is there.
 - **When a file goes** from the store, its text goes from Sepia after the next sync. A value read from it keeps the
   passage it was read from, for whoever could read the file.
 - **When a file can't be read,** it's tried again after 1, 5, 15 and 60 minutes, then once a day.
-- **To turn it off,** use **Search inside files** under Filing in Build's Apps, under Systems. Then a file is read only when somebody
-  opens it. What has been read stays until its file goes.
+- **To turn it off,** use **Search inside files** under Filing in Build's Apps, under Systems. Then a file is read only
+  when somebody opens it. What has been read stays until its file goes.
 - **On the audit log,** each file read is `read_file` by `outbox`, with its path and never what it says.
 
-Upload, move, rename and delete are actions, through approvals and the outbox. When a folder
-is set under Filing in Build's Apps, under Systems, such as `{type}/{title}`, files put on records and finalized documents are also
-filed there, tried again after 1, 5, 15 and 60 minutes.
+Upload, move, rename and delete are actions, through approvals and the outbox. When a folder is set under Filing in
+Build's Apps, under Systems, such as `{type}/{title}`, files put on records and finalized documents are also filed
+there, tried again after 1, 5, 15 and 60 minutes.
 
 ### Writing a connector
 
 A connector is a class in `connectors/sepia_connectors`, on the base in `base.py`, and an entry in the registry.
-`python -m sepia_connectors verbs` lists its verbs. Nothing runs `watch` and `provision` yet. For reading by what
+`python -m sepia_connectors verbs` lists its verbs. Sepia doesn't call `watch` or `provision`. For reading by what
 changed it implements `changes(schema, name, out, track, cursor)`, and raises `CursorExpired` when its system has
 forgotten a cursor. An error says what went wrong in Sepia's own words, never the system's, which could quote a value or
 the login.
@@ -703,8 +710,8 @@ is settled before any model is asked:** the higher of the list's type and the ty
 of its own such as `Confidential` or `Vertraulich`. A file with an unclear mark, or a scan, where a stamp may not have
 been read, is kept at all its dropper is cleared for. A model not cleared for that is sent nothing, not even the name.
 
-Once it's read, it waits in the Decisions of whoever dropped it, each value beside where it stands on the page. Nobody else is
-told of it until it's a record.
+Once it's read, it waits in the Decisions of whoever dropped it, each value beside where it stands on the page. Nobody
+else is told of it until it's a record.
 
 ## How rows become one record
 
@@ -725,14 +732,15 @@ packs in `samples/apps` are `crm`, `projects`, `email`, `billing`, `subscription
 `backups`. The second to the sixth need CRM installed first. Email also needs a mailbox, Subscriptions a billing system,
 Drive a file store and Backups a destination.
 
-Installing, updating or uninstalling one is a change to the live model, reviewed and published like any other. A type an app takes
-over is no longer written by a sync, so sync first for the latest. Uninstalling drops no rows, so installing it again
-finds them.
+Installing, updating or uninstalling one is a change to the live model, reviewed and published like any other. A type an
+app takes over is no longer written by a sync, so sync first for the latest. Uninstalling drops no rows, so installing
+it again finds them.
 
 When a new version of Sepia brings a newer version of an app, or you save a new version of your own, Build's Apps offers
 to update it. An update brings in what the app changed and keeps what you changed: fields and rules added to its types,
 its tabs, and who may see what. Where both changed the same thing, yours stays. One that lets anyone see more of what's
-there already waits for review, and so does one of your own that sends something nobody has reviewed. An update can't turn a field into another kind of value, so give the new one its own name.
+there already waits for review, and so does one of your own that sends something nobody has reviewed. An update can't
+turn a field into another kind of value, so give the new one its own name.
 
 Save a pack of your own from Build, or with `POST /api/manager/apps/save`, and it's checked as an install would check
 it. Three rules hold for every pack: a system's profile never says where the system is or how to sign in; each new
@@ -785,8 +793,8 @@ says how:
 - **A message that can't be read** never holds up the others. In its place Sepia keeps a line that says to open it in
   the mailbox: at once if it's too big or reading it hangs, and after 15 minutes if the server won't give it.
 - **On a private network,** a mail server in production needs its `host:port`
-  [pinned](#which-addresses-sepia-may-reach): the port mail is sent to, or JMAP's. It's then read over IMAP on 993 or 143
-  too, under the same name.
+  [pinned](#which-addresses-sepia-may-reach): the port mail is sent to, or JMAP's. It's then read over IMAP on 993 or
+  143 too, under the same name.
 - **A message that may have been sent** but was never confirmed is settled by a person, because mail can't be safely
   repeated.
 - **With your own Stalwart 0.11,** turn off `session.auth.must-match-sender`: while it's on, every JMAP submission is
@@ -795,8 +803,8 @@ says how:
 ## Chat
 
 [Slack](slack.md), [Discord](discord.md) and [Microsoft Teams](teams.md) carry each person's queue, decisions and an
-agent's questions. Each is set up in Settings, Chat and email, with a ceiling: nothing above it is posted, even to someone
-cleared for it. Only Teams needs Sepia at a public `https` address.
+agent's questions. Each is set up in Settings, Chat and email, with a ceiling: nothing above it is posted, even to
+someone cleared for it. Only Teams needs Sepia at a public `https` address.
 
 ## BI tools over SQL
 
@@ -804,8 +812,8 @@ A BI tool, such as Power BI, Excel, Tableau, Metabase or psql, reads governed vi
 service account, at its clearance. Each type and metric the account may read is a view, with only the columns it may
 read, and each read is in the audit log.
 
-Make the account in Build's Data, under External tools, which shows its password once, or from the command line, with a secret of 32
-characters or more:
+Make the account in Build's Data, under External tools, which shows its password once, or from the command line, with a
+secret of 32 characters or more:
 
 ```bash
 SEPIA_SERVICE_BI_SECRET=... cargo run -p sepia-http -- actor add samples/adventureworks bi --kind service --level internal --secret-env SEPIA_SERVICE_BI_SECRET
@@ -819,22 +827,22 @@ anywhere else. `deploy/prod` publishes 5433 with Caddy's certificate, so a tool 
 Power BI's "Encrypt connection" ticked.
 
 **Import rather than query live.** Each query reads its views again whole: under half a second over 10,000 records, 1 to
-3 s over 100,000, and 4 to 8 s over 300,000. [Governed views](../crates/engine/README.md#governed-views) says what's in a
-view.
+3 s over 100,000, and 4 to 8 s over 300,000. [Governed views](../crates/engine/README.md#governed-views) says what's in
+a view.
 
 ## The typed SDK
 
 `sepia-engine sdk generate MODEL_DIR --lang ts --out DIR`, or `--lang py`, writes a typed client made from the model.
-External tools' Code, in Build's Data (`GET /api/sdk?lang=ts|py`) gives the same, naming only what whoever downloads it may read
-or run. It needs nothing but the language, holds no rules, and makes each call through Sepia's guarded tools, with an
-actor's token, which `sepia-engine actor add ... --kind agent` prints. [The engine's
+External tools' Code, in Build's Data (`GET /api/sdk?lang=ts|py`) gives the same, naming only what whoever downloads it
+may read or run. It needs nothing but the language, holds no rules, and makes each call through Sepia's guarded tools,
+with an actor's token, which `sepia-engine actor add ... --kind agent` prints. [The engine's
 README](../crates/engine/README.md#the-typed-sdk) says what each method calls.
 
 ## Outside agents over MCP
 
-Over HTTP, an agent connects to `/api/mcp` with a person's own token, made in Settings, Profile, under "Your AI", and shown once
-with the `claude mcp add` line to use. It acts as that person, at their clearance, until the token is revoked or they're
-deactivated. Over stdio, `sepia-engine serve MODEL_DIR` serves the actor whose token is in `SEPIA_TOKEN`.
+Over HTTP, an agent connects to `/api/mcp` with a person's own token, made in Settings, Profile, under "Your AI", and
+shown once with the `claude mcp add` line to use. It acts as that person, at their clearance, until the token is revoked
+or they're deactivated. Over stdio, `sepia-engine serve MODEL_DIR` serves the actor whose token is in `SEPIA_TOKEN`.
 
 The token reads and uses the tools, over MCP or HTTP, and nothing else: whatever changes Sepia itself, such as a setting
 or an account, needs that person signed in. A new password ends their tokens too.
@@ -868,14 +876,14 @@ the copy that proves the log is the one that left:
 The model says what's personal: a property with `personal: true`. Only a person who may manage, cleared for the highest
 level and every compartment, can erase it. **It takes two of them,** since the one who asked can never approve it.
 
-Erase personal data, under More on the record's page, first shows everything it touches, up to six steps away, with what's kept
-by law and records a source still fills, whose values Sepia leaves as they are **for the firm to erase in that system**.
-Once the source has dropped one, erase it here too. Once approved:
+Erase personal data, under More on the record's page, first shows everything it touches, up to six steps away, with
+what's kept by law and records a source still fills, whose values Sepia leaves as they are **for the firm to erase in
+that system**. Once the source has dropped one, erase it here too. Once approved:
 
 - **Their values** are blanked on each record, in its history, and in what was kept of a record merged into it.
-- **What's about them goes too:** their email, notes, unfrozen attachments and search entries, conversations with Ask and
-  agents that read their records, and the words in runs, signals, tasks, questions, links sent to them and quarantine. A
-  run that still waits for approval is withdrawn.
+- **What's about them goes too:** their email, notes, unfrozen attachments and search entries, conversations with Ask
+  and agents that read their records, and the words in runs, signals, tasks, questions, links sent to them and
+  quarantine. A run that still waits for approval is withdrawn.
 - **Their name, address and the other names you gave them** are replaced with "Erased" in what else was written in
   Sepia, and the rest of the text stays: notes, email, messages Sepia sent, the reasons and messages of runs and
   approvals, signals, tasks, questions, conversations, what agents noted, evaluations, gaps, investigations, cases,
@@ -905,14 +913,12 @@ together with the name of its document and section. So a question about one of t
 The worker also looks through each document for the records it names, by number, email address or name, and shows it
 beside them in Explore. After an update it goes through the documents already there, 200 at a time.
 
-It then compares what a document says with what the record holds. If a contract says 21 days and billing says 30, that's in
-Decisions, with the page beside it, for someone who may read both. Labels and plain sentences are read on this machine. For
-the rest, set a model for documents in Build → Agents → Models. It's sent a document only if it's cleared for the
-document and for every record the document is filed on, as they are then. Where a later document says something else
-than an earlier one, the earlier one counts as past only if whoever may read it may read the later one too. Otherwise
-both are compared.
-
-A document kept by an earlier version is searched the same way, but stays cut as it was until its file is read again.
+It then compares what a document says with what the record holds. If a contract says 21 days and billing says 30, that's
+in Decisions, with the page beside it, for someone who may read both. Labels and plain sentences are read on this
+machine. For the rest, set a model for documents in Build → Agents → Models. It's sent a document only if it's cleared
+for the document and for every record the document is filed on, as they are then. Where a later document says something
+else than an earlier one, the earlier one counts as past only if whoever may read it may read the later one too.
+Otherwise both are compared.
 
 When Ask, an agent or a tool searches, a second model then reads the first 10 passages against the question and puts the
 best first. What a person types in the search box keeps search's own order, so it stays quick.
@@ -926,32 +932,31 @@ Two jobs under Models in Build's Agents, each with a model of its own:
 | Search | `paraphrase-multilingual-MiniLM-L12-v2`, on this machine | One of your own, or a provider's embedding model |
 | Reranking | `mmarco-mMiniLMv2-L12-H384-v1`, on this machine, a third of a second on a laptop | `bge-reranker-v2-m3`, one of your own, a provider's, or off |
 
-The usual search model is small. It misses some short German nouns, such as `Reifen` for tires, and some questions asked
-in another language than the document's. `bge-reranker-v2-m3` puts more right answers first, but took over two seconds a
-search on a laptop's processor, so it's for a fast machine: `py -3 deploy/get_model.py bge-reranker-v2-m3`.
+The usual search model is small, and can miss a short noun, or a question in another language than the document's.
+`bge-reranker-v2-m3` puts more right answers first, and takes over two seconds a search on a laptop's processor, so it's
+for a fast machine: `py -3 deploy/get_model.py bge-reranker-v2-m3`.
 
 **After another search model is chosen,** the outbox worker reads every record, document and email again with it. Until
 that's done, what isn't read yet is found by its words.
 
 **A model of your own** goes in a folder in `SEPIA_MODELS`, named as you want to see it, with `model.onnx`,
-`tokenizer.json`, `config.json`, `special_tokens_map.json` and `tokenizer_config.json`, and a `sepia.json` that says what
-it does: `{"does": "search", "question": "query: ", "passage": "passage: "}`, where `question` and `passage` are what the
-model expects before each, or `{"does": "rerank"}`.
+`tokenizer.json`, `config.json`, `special_tokens_map.json` and `tokenizer_config.json`, and a `sepia.json` that says
+what it does: `{"does": "search", "question": "query: ", "passage": "passage: "}`, where `question` and `passage` are
+what the model expects before each, or `{"does": "rerank"}`.
 
 **A provider's model** is tried as it's added. For reranking, Cohere (`https://api.cohere.com/v1`), Voyage
 (`https://api.voyageai.com/v1`), Jina (`https://api.jina.ai/v1`), or a server of your own with vLLM or llama.cpp goes
-under Any other API. **Record text, passages of documents and email, and search queries then go to a search model, and the
-question and the passages it reads to a reranker,** up to the level and compartments each may receive. Anything above goes
-by exact values and words only, and keeps search's order. Neither is sent a question from someone cleared for more than it. A
-reranker that fails or takes over 10 seconds is left out of that search.
+under Any other API. **Record text, passages of documents and email, and search queries then go to a search model, and
+the question and the passages it reads to a reranker,** up to the level and compartments each may receive. Anything
+above goes by exact values and words only, and keeps search's order. Neither is sent a question from someone cleared for
+more than it. A reranker that fails or takes over 10 seconds is left out of that search.
 
 How close a match by meaning has to be differs from model to model, so Sepia measures it as a model is added, with
 questions of its own. `--closest` sets it by hand, and `--dimensions` is for one whose vectors are longer than the index
 takes, 2,000.
 
-`crates/engine/tests/retrieval.rs` asks 76 questions of 41 made-up documents and 8 emails, and fails if clearly fewer than
-now find their answer among the first five passages, or first. Run it after changing a model, the cutting or the ranking:
-`sh scripts/test.sh quick retrieval::`. `SEPIA_TRY_SEARCH` and `SEPIA_TRY_RERANK` put the same questions to another model
+After changing a model, the cutting or the ranking, run `sh scripts/test.sh quick retrieval::`, which asks 76 questions
+of 41 made-up documents and 8 emails. `SEPIA_TRY_SEARCH` and `SEPIA_TRY_RERANK` put the same questions to another model
 on this machine.
 
 ### Scans
@@ -969,10 +974,10 @@ never leaves the machine. What it says is then searched like any file's text, at
 Choose one, or turn it off, under Scans in Build's Agents, or with `sepia-engine ai assign MODEL_DIR scans off`. A file
 already read isn't read again by the new one.
 
-- **What counts:** a PDF's page with hardly any text of its own that's mostly a picture, and a picture of at least 500 by
-  700 dots, so not a logo. The first 300 pages of a file are read.
-- **How well:** clean scans and phone photos came out almost without a mistake. On poor, coarse ones almost a quarter of
-  the values were wrong or missing. Sideways and upside-down pages are read.
+- **What counts:** a PDF's page with hardly any text of its own that's mostly a picture, and a picture of at least 500
+  by 700 dots, so not a logo. The first 300 pages of a file are read.
+- **How well:** clean scans and phone photos read almost without a mistake, and on poor, coarse ones almost a quarter of
+  the values are wrong or missing. Sideways and upside-down pages are read.
 - **When a scan can't be read,** it's tried again after 1, 5, 15 and 60 minutes.
 - **On the audit log,** each is `read_scan` by `outbox`, with the document and the model, never what it says.
 
@@ -1022,23 +1027,18 @@ Rust tests its change can reach:
 | Anything else in a crate | That crate's tests, and those of every crate built on it |
 | Everything else, such as `samples/`, `connectors/`, `deploy/`, `Cargo.lock` or `tests/` | All of them |
 
-Every push to `staging` and every pull request into `main` runs all of them. One into `main` takes about 25 minutes,
-because GitHub keeps what `staging` built from it, so it compiles everything first. The `rust` check passes only if the
+Every push to `staging` and every pull request into `main` runs all of them. The `rust` check passes only if the
 machines' reports together hold every test. `python scripts/ci.py share 1/12` shows what a machine would run, and after
 the tests change a lot, `python scripts/ci.py times FOLDER` takes new times from the reports of a pull request that ran
-all of them.
-
-The worker's suites start it hundreds of times, and loading the search model each time took longer than everything they
-check. On a pull request into `staging` they get a tiny one (`tests/fakes/small_model.py`), which is loaded and run the
-same way but finds nothing by meaning. The engine's suites, which check how well search finds things, always get the
-real one, and so does every full run.
+all of them. On a pull request into `staging` the worker's suites get a tiny search model
+(`tests/fakes/small_model.py`), which finds nothing by meaning. The engine's suites and every full run get the real one.
 
 **Where tests go.** Each crate's suites are modules of one test binary, `tests/all.rs`. A new file in `tests/` goes in
 the list there, and a test fails until it does. The fakes in `tests/fakes` stand in for outside services and models.
 
 **The app.** `bun run dev` in `app/` serves it on port 5173 and sends the API to the engine on 8787.
 `bun run checks` runs the type check, the linter, the hygiene check, the unit tests and the build at once.
-`app/oxlint-suppressions.json` holds what the linter found when it was turned on, so only new findings fail.
+Only findings that aren't in `app/oxlint-suppressions.json` fail the linter.
 `app/src/i18n.test.ts` fails on any word without its German in `app/src/i18n/de`.
 
 **The browser tests** run on four samples that share nothing, so a screen that only works for one business fails. They
@@ -1046,34 +1046,33 @@ use Playwright's headless shell if it's installed, which opens no windows, and o
 `E2E_BROWSER_PATH` names a Chrome or Chromium, or every test fails with Playwright's "msedge is not found". `E2E_PORT`
 moves the samples off 8791 and the ports after it, and `E2E_AT_ONCE` sets how many run at once.
 
-## Known limits
+## Limits
 
-- **Tried only against stand-ins:** Stripe, Salesforce, HubSpot, Google Drive, Gmail, OneDrive, Microsoft 365, and signing in
-  with any of them, Teams, and Entra's and Okta's SCIM. [samples/crm](../samples/crm/README.md) says how to run Stripe and Salesforce for real.
-- **Production:** `deploy/prod` hasn't run on a real server with a real certificate, and its backups were tested with a
-  stand-in for age that doesn't encrypt. The image with SQL Server's driver hasn't been built.
-- **E-invoices:** Factur-X XML is checked in Sepia's own code, not with the official XSD and Schematron, and the
-  PDF/A-3b isn't checked by veraPDF. A DATEV export hasn't been imported into DATEV.
-- **Profiles** read about 20,000 rows of each table, from all over a larger one, and have been tried on 600 tables. An ERP
-  with thousands needs a narrower profile.
+- **Tested against local stand-ins of their APIs:** Stripe, Salesforce, HubSpot, Google Drive, Gmail, OneDrive,
+  Microsoft 365, signing in with Google, Microsoft or Salesforce, Slack, Discord, Teams, file stores over S3, WebDAV and
+  SFTP, and SCIM from Entra and Okta. Try yours with a test account first.
+  [samples/crm](../samples/crm/README.md#running-it-for-real) says how for Stripe and Salesforce.
+- **Encrypted backups** are tested with a stand-in for `age`, so restore one yourself before you rely on it.
+- **E-invoices:** Factur-X and PDF/A files are checked by Sepia's own code, not by the official validators (Factur-X's
+  Schematron and veraPDF). Put yours through those, and a DATEV export through DATEV, before you send real ones.
+- **Stripe** is read with test keys only.
+- **Profiles** read about 20,000 rows of each table. An ERP with thousands of tables needs a narrower profile.
 - **Changing a column's type** in the model stops the sync with an error.
 - **Invariants** that follow links or use money aren't checked on source rows. Each sync lists them under
   `invariants_not_checked`.
-- **The first source** can't be a JSON API or OpenSanctions, which can only join a live model. Connect takes a database
-  host by name or IPv4 address, not IPv6.
-- **Files:** the `files` connector reads no XML, `.xls` or hidden sheets, and reads each file whole into memory. SMB shares aren't read.
-  SFTP signs in with a password, not a key.
-- **Mail:** what a rule moves out of the inbox isn't read. With Gmail and IMAP, neither is what was sent, nor a calendar.
-- **PDFs:** a PDF makes one record, without its line items.
-- **Scans:** handwriting isn't read. Scans that came by email before scans were read aren't either, since their files
-  weren't kept. An unclear scan can be read wrongly, so check what matters against the scan itself.
+- **The first source** can't be a JSON API or OpenSanctions, which join a live model. Connect takes a database host by
+  name or IPv4 address.
+- **Files:** the `files` connector reads no XML, `.xls` or hidden sheets, and reads each file whole into memory. SFTP
+  signs in with a password, not a key, and SMB shares aren't read.
+- **Mail** that a rule moves out of the inbox isn't read. With Gmail and IMAP, neither is what was sent, nor a calendar.
+- **PDFs:** one dropped on a list makes one record, without its line items.
+- **Scans:** handwriting isn't read, and an unclear scan can be read wrongly, so check what matters against the scan.
 - **Signatures** are a typed name and an emailed code: a simple electronic signature, with no qualified certificate.
-- **Public pages** have no captcha, and their rate limits are kept in memory, so two servers keep theirs apart. An
-  embedded board can be framed by any site.
+- **Public pages** have no captcha, and each server keeps its own rate limits. Any site can frame an embedded board.
 - **SCIM** has no bulk operations, sorting, ETags, `/Schemas` or `/ResourceTypes`, and a filter is one attribute with
-  `eq`. Accounts aren't made on a first sign-in with a provider.
+  `eq`. An account isn't made on a first sign-in with a provider.
+- **BI tools** sign in with a password inside TLS, without SCRAM or client certificates.
 - **An erasure** finds a person's name in other people's text only as it's written on their records or among their other
   names, not a first name alone or a misspelling. [What it leaves](#erasing-a-person) is for you to delete.
-- **Rolling back:** only the latest version of the model rolls back, to the one before it.
-
-[The engine's README](../crates/engine/README.md#whats-not-built-yet) lists what the engine itself doesn't do yet.
+- **A confirmed match** between records of two types can't be undone in the app.
+- **Rolling back** goes from the latest version of the model to the one before it.

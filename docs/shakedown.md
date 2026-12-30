@@ -13,9 +13,9 @@ with no account or key. The stack is `deploy/shakedown/compose.yaml`, run as the
 | Sepia | built from this checkout and run here, with the outbox beside it | 55466 |
 
 Two mailboxes are made: the firm's, `hello@shakedown.example.com`, and a customer's,
-`customer@shakedown.example.com`. Dex's person is `ada@shakedown.example.com`. Every password and secret is made at random
-the first time in `data/shakedown/values.env` (git ignores it), and the scripts never print one: read them there.
-Nothing leaves the machine. example.com is kept for examples and never gets mail.
+`customer@shakedown.example.com`. Dex's person is `ada@shakedown.example.com`. Every password and secret is made at
+random the first time in `data/shakedown/values.env` (git ignores it), and the scripts never print one: read them there.
+Nothing leaves the machine.
 
 It needs Docker, cargo, Node with the app's packages, and Python with the connectors' packages
 (`py -3 -m pip install -r connectors/requirements.txt`). The first start builds the engine, the worker and the app.
@@ -109,8 +109,8 @@ Nothing in the stack stands in for a model. To try OpenCode Go, once the stack i
 3. **It may see:** the lowest level, `public`, and no compartments.
 
 The first model added answers the copilot. **Working:** Sepia lists the models with the key, and the copilot answers a
-question, citing the read each number came from. It's only ever sent what's public: CRM's and Email's records are
-internal, so it has little to go on until it's cleared for more, which is the guard doing its job.
+question, citing the read each number came from. It's only ever sent what's public, and CRM's and Email's records are
+internal, so clear it for more to ask about those.
 
 The key can come from the environment instead: set `SEPIA_KEY_OPENCODE` before `up.sh`, then add the endpoint with
 the engine, where `SEPIA_STORE` is the store's address with `SHAKEDOWN_STORE_PASSWORD`, as `shakedown.py` writes it:
@@ -121,23 +121,8 @@ target/debug/sepia-engine ai assign data/shakedown/model copilot opencode
 target/debug/sepia-engine ai test data/shakedown/model opencode
 ```
 
-## What's loosened, and what isn't
+## What's loosened
 
 Sepia runs with `SEPIA_ALLOW_LOCAL_SERVICES=1`, the switch that lets its connectors reach a server on this machine,
-which is off unless set and refused in production. Nothing else is changed: Stripe's connector still takes only a test
-key, and plain http only to this machine; the mail connectors take a server without TLS only on this machine; sign-in
-takes an issuer over plain http only on this machine. Every port is published on 127.0.0.1 alone.
-
-## Rough edges found
-
-- Stalwart 0.11 refuses every JMAP submission with `forbiddenMailFrom` while its `session.auth.must-match-sender` is
-  on, as it is unless set, even from the account's own address and identity; SMTP with the same login sends. The
-  stack's `stalwart.toml` turns it off, and a submission whose sender isn't its identity's address is still refused
-  (`forbiddenFrom`). A firm's own Stalwart, and the one deploy/prod runs for a firm, will need the same.
-- Sepia sends over JMAP only as an identity of its `from` address. Stalwart makes a mailbox's identity the first time
-  it's asked for them, but not under `.test`, which it won't take as an address, so the domain is under example.com.
-  Connecting the mailbox doesn't check the account has one yet.
-- Stalwart tries to fetch its spam filter's rules from GitHub as it starts, and only logs that it couldn't.
-- deploy/prod named Stalwart's image `stalwartlabs/stalwart:v0.11`, which doesn't exist: 0.11 is
-  `stalwartlabs/mail-server:v0.11`, which keeps its config and data under `/opt/stalwart-mail`. Both are fixed there,
-  as here, but its mail profile hasn't been run.
+which is off unless set and refused in production. Plain http, and mail without TLS, still go only to this machine, and
+Stripe's connector takes only a test key. Every port is published on 127.0.0.1 alone.

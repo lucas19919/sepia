@@ -11,8 +11,10 @@ Sepia in Slack does five things:
 - **The queue.** `/sepia queue`, or a direct message saying `queue`, shows what waits on the person's choice, the most
   pressing first, with alike decisions as one batch. Each has an Open button that brings it up in Slack.
 - **Approve and act.** The messages have buttons: Take it, Mark waiting, Approve or Decline with an optional note, and
-  for a batch, Approve all or Decline all, each decided on its own. What came in after the message isn't decided with it.
-- **Ask.** `/sepia QUESTION`, a direct message to the app, or a mention of it asks the copilot.
+  for a batch, Approve all or Decline all, each decided on its own. What came in after the message isn't decided with
+  it.
+- **Ask.** `/sepia QUESTION`, a direct message to the app, or a mention of it asks the copilot. Each question starts a
+  new conversation, linked from the answer.
 - **Answer an agent.** An agent that needs to know something asks the person by direct message, about one piece of
   its work. They answer in the message's box and press Send answer, or reply in its thread. The answer goes on that
   work as theirs, matched by the message it answers, never by who seems to have sent it, and the agent carries on.
@@ -27,7 +29,7 @@ with a zero-width space where Slack would otherwise make it a link.
 
 ## Setting up the Slack app
 
-Someone who may manage sets Slack up in Sepia: **Settings**, then **Channels**, then the Slack tile. Its sheet has two
+Someone who may manage sets Slack up in Sepia: **Settings**, **Chat and email**, then the Slack tile. Its sheet has two
 steps, and then what to choose.
 
 1. **Create it in Slack** opens Slack with Sepia's app already described (a manifest): the `/sepia` command, the bot
@@ -51,8 +53,8 @@ confirm, as below, so nobody is linked to an account by someone else. Turning Sl
 sealed tokens. Each person's link stays, so turning it on again finds them.
 
 A token can still come from an environment variable instead, such as `SEPIA_KEY_SLACK_BOT_TOKEN`. Sepia only reads
-variables whose names start with `SEPIA_KEY_`, and a variable that's set wins over a token pasted in the sheet. An
-older setup that names a signing secret's variable and gets requests at Sepia's address keeps working:
+variables whose names start with `SEPIA_KEY_`, and a variable that's set wins over a token pasted in the sheet. Slack
+can also send its requests to Sepia's own address, signed with a signing secret:
 
 ```json
 POST /api/slack
@@ -66,23 +68,24 @@ and `/sepia` at `/api/slack/commands`. `near_due_hours` (default 24) says when w
 (default 7, in UTC) says when the day's digest goes out.
 
 The tokens only go to Slack's own API, `https://slack.com/api`, and `api_url` can't name anywhere else. A local
-address, such as the tests' fake of Slack, works only where `SEPIA_ALLOW_LOCAL_SERVICES=1` is set where Sepia runs.
-Both rules are checked when a token is read, too, so settings saved before them send nothing anywhere else.
+address works only where `SEPIA_ALLOW_LOCAL_SERVICES=1` is set where Sepia runs. Both rules are checked each time a
+token is read, too.
 
 Notices go out from `sepia-engine http`, about every 20 seconds, or from `sepia-engine slack MODEL_DIR` on its own.
 Nothing is posted until Slack is set up, and the first round starts from then, so setting it up doesn't post the past.
 
 ## Shared channels
 
-Sepia can also post to a channel that several people read, such as a team's. Someone who may manage adds it in
-Slack's sheet in Settings, Chat and email, which posts each one ticked under the workspace's ceiling with its decisions, or with `{ "do": "set_channel", "channel": { "id": "C012AB3CD", "name": "#buyers",
-"ceiling": { "level": "internal", "compartments": ["procurement"] }, "team": "buyers", "decisions": true } }`. Invite the
-app to the channel too.
+Sepia can also post to a channel that several people read, such as a team's. Someone who may manage adds it in Slack's
+sheet in Settings, Chat and email, which posts each one ticked under the workspace's ceiling with its decisions, or with
+`{ "do": "set_channel", "channel": { "id": "C012AB3CD", "name": "#buyers", "ceiling": { "level": "internal",
+"compartments": ["procurement"] }, "team": "buyers", "decisions": true } }`. Invite the app to the channel too.
 
 - What's posted there is read as the channel itself, at its own ceiling, never above the workspace's. So everyone in it
   sees the same, and nothing above that ceiling is posted, even if someone there is cleared for it. On the record its
   reads are `slack:CHANNEL`, through Slack.
-- With a team, it gets that team's new work. With `decisions`, it gets each decision waiting, as the channel may read it.
+- With a team, it gets that team's new work, and not reminders of what's near due. With `decisions`, it gets each
+  decision waiting, as the channel may read it.
 - Anyone linked who presses a button there acts as themselves, capped at the workspace's ceiling, under the same rules
   as anywhere: nobody approves their own proposal, and someone who can't read it can't decide it. The message is then
   shown again as the channel reads it, and what came of the press goes to them alone, by direct message.
@@ -90,8 +93,9 @@ app to the channel too.
 
 ## Linking people
 
-Each person links their own Slack account. In Sepia, they open Settings, Notifications, where Slack is under Linked accounts, choose **Generate code**, and send
-`/sepia link CODE` in Slack, or message the app `link CODE`. A code lasts 15 minutes and works once.
+Each person links their own Slack account. In Sepia, they open Settings, Notifications, where Slack is under Linked
+accounts, choose **Generate code**, and send `/sepia link CODE` in Slack, or message the app `link CODE`. A code lasts
+15 minutes and works once.
 
 Someone who may manage can ask for a person's link, by their Slack member id (in Slack: the person's profile, then
 More, then Copy member ID). It links nothing: the person sees who asked and for which account, and confirms it by
@@ -115,13 +119,7 @@ press is an ordinary call, audited like any other, with `through = 'slack'` on i
 
 Every message is a row in `sepia.slack_messages`, keyed by what it's about, such as `assigned-EVENT-PERSON`,
 `approval-RUN-PERSON` or `approval-RUN-to-CHANNEL`. It keeps the clearance it was read at, and is only posted if its
-person, or its channel, may still be shown it at the ceilings as they are when it goes. So a notice found in two rounds, or a request Slack sends again, is posted once. A post that may
-have gone out, because no answer came back or Sepia stopped part way, becomes `unknown` and is never posted again.
-Settings show how many there are. Each post also carries its key in Slack's message metadata.
-
-## Left open
-
-- A rule's work routed to an agent, or to nobody, isn't posted anywhere, and a channel gets only its team's new work
-  and decisions, not work near due or late.
-- A thread reply doesn't continue a copilot conversation: each question starts a new one, linked from the answer.
-- A post that may have gone out (`unknown`) isn't yet checked against Slack's history. It's left for a person.
+person, or its channel, may still be shown it at the ceilings as they are when it goes. So a notice found in two rounds,
+or a request Slack sends again, is posted once. A post that may have gone out, because no answer came back or Sepia
+stopped part way, becomes `unknown` and is never posted again. Settings show how many there are, for a person to check
+in Slack. Each post also carries its key in Slack's message metadata.
