@@ -122,7 +122,7 @@ pub(super) fn templates(engine: &mut Engine<'_>, token: &str) -> Value {
 }
 
 /// The parts of records a connection has read, as `read` gave them, oldest first.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub(super) struct Reads {
     records: Vec<(String, Vec<String>, Option<String>)>,
     /// For each of Sepia's own records read, such as a signal or a decision, the records its links name: what it's about.
@@ -161,6 +161,25 @@ impl Reads {
                 self.about.remove(0);
             }
         }
+    }
+
+    /// Adds what another call on the same connection read, each record at the time it was read last.
+    pub(super) fn add(&mut self, other: Reads) {
+        for (object, mut parts, mut at) in other.records {
+            if let Some(i) = self.records.iter().position(|(o, _, _)| *o == object) {
+                let (_, ours, our_at) = self.records.remove(i);
+                parts.extend(ours.into_iter().filter(|p| !parts.contains(p)).collect::<Vec<_>>());
+                at = at.max(our_at);
+            }
+            self.records.push((object, parts, at));
+        }
+        self.records.sort_by(|(_, _, a), (_, _, b)| a.cmp(b));
+        self.records.drain(..self.records.len().saturating_sub(RECORDS_CITED));
+        for (object, named) in other.about {
+            self.about.retain(|(o, _)| *o != object);
+            self.about.push((object, named));
+        }
+        self.about.drain(..self.about.len().saturating_sub(RECORDS_CITED));
     }
 
     /// What an action on `object` names as its evidence: the parts of that record read, and of Sepia's own records about

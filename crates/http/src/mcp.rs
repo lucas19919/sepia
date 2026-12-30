@@ -52,7 +52,7 @@ const MOST_SUBSCRIPTIONS: usize = 100;
 type Watched = BTreeMap<String, Value>;
 
 /// What one connection holds between requests.
-#[derive(Default)]
+#[derive(Clone, Default)]
 struct Connection {
     watched: Watched,
     /// The types it discovered, in the order it did.
@@ -66,6 +66,21 @@ struct Connection {
     /// It's served over Streamable HTTP at `/api/mcp`, where Sepia only answers requests, so it can't be told later that
     /// a record changed.
     over_http: bool,
+}
+
+impl Connection {
+    /// Adds what another call on the same session learned while this one's calls ran.
+    fn add(&mut self, other: Connection) {
+        for ty in other.known {
+            if !self.known.contains(&ty) {
+                self.known.push(ty);
+            }
+        }
+        if other.listed.is_some() {
+            self.listed = other.listed;
+        }
+        self.read.add(other.read);
+    }
 }
 
 fn object_of(uri: &str) -> Result<&str, (i64, String)> {
@@ -369,13 +384,23 @@ pub mod http {
         Answer { status, session: None, content_type: Some("application/json"), body: body.to_string() }
     }
 
-    /// Takes a session's connection out to use, if it's this token's and hasn't ended, or makes a new one.
-    fn take(id: &str, token_hash: &str) -> Option<Connection> {
+    /// What a session holds now, for one call to work with, if it's this token's and hasn't ended. The session stays
+    /// where it is, so calls that overlap each find it.
+    fn of_session(id: &str, token_hash: &str) -> Option<Connection> {
         let mut all = sessions().lock().unwrap_or_else(|p| p.into_inner());
         all.retain(|_, s| s.seen.elapsed() < IDLE);
-        match all.get(id) {
-            Some(s) if s.token_hash == token_hash => all.remove(id).map(|s| s.connection),
-            _ => None,
+        let session = all.get_mut(id).filter(|s| s.token_hash == token_hash)?;
+        session.seen = Instant::now();
+        Some(session.connection.clone())
+    }
+
+    /// Adds what a call learned to its session, beside what others learned while it ran. One that ended meanwhile stays
+    /// ended.
+    fn learned(id: &str, token_hash: &str, connection: Connection) {
+        let mut all = sessions().lock().unwrap_or_else(|p| p.into_inner());
+        if let Some(session) = all.get_mut(id).filter(|s| s.token_hash == token_hash) {
+            session.connection.add(connection);
+            session.seen = Instant::now();
         }
     }
 
@@ -391,7 +416,10 @@ pub mod http {
 
     /// Ends a session, as `DELETE /api/mcp` asks. Only its own token can.
     pub fn end(id: &str, token: &str) -> bool {
-        take(id, &sepia_engine::actors::token_hash(token)).is_some()
+        let token_hash = sepia_engine::actors::token_hash(token);
+        let mut all = sessions().lock().unwrap_or_else(|p| p.into_inner());
+        let ours = all.get(id).is_some_and(|s| s.token_hash == token_hash && s.seen.elapsed() < IDLE);
+        ours && all.remove(id).is_some()
     }
 
     /// Answers one POST to `/api/mcp`. The token has been checked as an account's already.
@@ -412,7 +440,7 @@ pub mod http {
         let starting = method == "initialize";
         let mut connection = match (session, starting) {
             (_, true) | (None, _) => Connection { over_http: true, ..Connection::default() },
-            (Some(sid), false) => match take(sid, &token_hash) {
+            (Some(sid), false) => match of_session(sid, &token_hash) {
                 Some(connection) => connection,
                 // An ended or unknown session is started again with `initialize`, as the protocol says.
                 None => return plain(404, json!({ "jsonrpc": "2.0", "id": id, "error": { "code": -32001, "message": "This session has ended, or isn't yours. Start a new one with initialize." } })),
@@ -434,7 +462,7 @@ pub mod http {
         };
         match (new_session.clone(), session) {
             (Some(sid), _) => keep(sid, token_hash, connection),
-            (None, Some(sid)) => keep(sid.to_string(), token_hash, connection),
+            (None, Some(sid)) => learned(sid, &token_hash, connection),
             (None, None) => {}
         }
         if accepts_stream {
@@ -446,5 +474,32 @@ pub mod http {
             return Answer { status: 200, session: new_session, content_type: Some("text/event-stream"), body };
         }
         Answer { status: 200, session: new_session, content_type: Some("application/json"), body: reply.to_string() }
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::{Connection, end, keep, learned, of_session};
+
+        /// An AI sends calls side by side. Each finds the session, and what each learned is kept.
+        #[test]
+        fn calls_that_overlap_share_a_session() {
+            let (id, hash) = ("overlap".to_string(), sepia_engine::actors::token_hash("overlap-token"));
+            keep(id.clone(), hash.clone(), Connection { known: vec!["Order".to_string()], ..Connection::default() });
+            let mut first = of_session(&id, &hash).expect("the first call finds it");
+            let mut second = of_session(&id, &hash).expect("one beside it does too");
+            assert!(of_session(&id, "someone else's").is_none());
+            first.known.push("Supplier".to_string());
+            second.known.push("Part".to_string());
+            learned(&id, &hash, second);
+            learned(&id, &hash, first);
+            assert_eq!(of_session(&id, &hash).unwrap().known, ["Order", "Part", "Supplier"]);
+
+            // One that ends while a call runs stays ended when the call is done.
+            let late = of_session(&id, &hash).unwrap();
+            assert!(!end(&id, "another-token"));
+            assert!(end(&id, "overlap-token"));
+            learned(&id, &hash, late);
+            assert!(of_session(&id, &hash).is_none());
+        }
     }
 }
