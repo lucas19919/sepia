@@ -576,6 +576,8 @@ fn on_crm_six_hundred_and_sixty_five_rows_import_as_one_import_and_decisions_and
     // Each row is still its own run of the create action, on the audit log with the file and its row, and its key.
     assert_eq!(w.count("SELECT count(*) FROM sepia.audit WHERE actor_id = 'fiona' AND tool = 'run_action' AND outcome = 'ok' AND args->>'reason' LIKE 'Imported from prospects.csv, row %'"), 665);
     assert_eq!(w.count("SELECT count(*) FROM sepia.runs WHERE run_key LIKE 'import:prospects-1:%'"), 665);
+    let chain = sepia_engine::audit::verify(&mut w.client()).unwrap();
+    assert!(chain.holds() && chain.chained >= 665, "{chain:?}");
     // But the import isn't 665 decisions.
     assert_eq!(decisions["total"].as_u64(), Some(decisions_before), "{decisions}");
     assert!(decision_ms < 2_000 && agent_ms < 2_000, "Decision {decision_ms} ms, Agent {agent_ms} ms");
@@ -623,8 +625,8 @@ fn on_maritime_a_row_that_cant_be_saved_or_logged_costs_only_itself_and_only_wha
     assert_eq!(w.count("SELECT count(*) FROM sepia.audit WHERE tool = 'run_action' AND outcome = 'ok' AND args->>'reason' LIKE 'Imported from leads.csv, row %'"), 88);
 }
 
-/// A change to the model published while a file goes in stops it where it is, rather than refusing every row after it.
-/// Asked again with the same key, the new model brings in the rest, and no row twice.
+/// A change to the model published while a file goes in stops it after the rows saved so far, rather than refusing every
+/// row after it. Asked again with the same key, the new model brings in the rest, and no row twice.
 #[test]
 fn on_maritime_a_change_published_during_an_import_stops_it_and_the_same_key_brings_in_the_rest() {
     let w = World::new("samples/maritime/model", "");
@@ -632,16 +634,16 @@ fn on_maritime_a_change_published_during_an_import_stops_it_and_the_same_key_bri
     let live = w.live_model();
     let mut e = Engine::open(&live, &w.store).unwrap();
     let fiona = w.person(&mut e, "fiona");
-    // The store moves to another model as one row is written.
+    // The store moves to another model as a row past the first chunk is written.
     w.client()
         .batch_execute(
             "INSERT INTO sepia.model_versions (version, language, model) VALUES ('another', '0.1', '{}');
-             CREATE FUNCTION moves() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.name = 'Person 40' THEN INSERT INTO sepia.syncs (version) VALUES ('another'); END IF; RETURN NULL; END $$;
+             CREATE FUNCTION moves() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.name = 'Person 210' THEN INSERT INTO sepia.syncs (version) VALUES ('another'); END IF; RETURN NULL; END $$;
              CREATE TRIGGER moves AFTER INSERT ON objects.\"Lead\" FOR EACH ROW EXECUTE FUNCTION moves();",
         )
         .unwrap();
     let mut csv = String::from("Name,Email\n");
-    for i in 0..90 {
+    for i in 0..250 {
         csv.push_str(&format!("Person {i},p{i}@x.example\n"));
     }
     let mut go = dropped("leads.csv", &csv);
@@ -649,12 +651,14 @@ fn on_maritime_a_change_published_during_an_import_stops_it_and_the_same_key_bri
     go["dry_run"] = json!(false);
     go["key"] = json!("moved");
     let stopped = ok(import(&mut e, &fiona, go.clone()));
-    assert_eq!((stopped["done"].as_i64(), stopped["refused"].as_i64(), stopped["stopped"]["row"].as_i64()), (Some(41), Some(0), Some(43)), "{stopped}");
-    assert_eq!(count(&w, "Lead"), 41);
+    // The rows of the chunk it came in went with it, so nothing is saved by the model before.
+    let done = count(&w, "Lead");
+    assert!((1..210).contains(&done), "{done}");
+    assert_eq!((stopped["done"].as_i64(), stopped["refused"].as_i64(), stopped["stopped"]["row"].as_i64()), (Some(done), Some(0), Some(done + 2)), "{stopped}");
 
     // The server has taken up the store's model.
-    w.client().execute("DELETE FROM sepia.syncs WHERE version = 'another'", &[]).unwrap();
+    w.client().batch_execute("DROP TRIGGER moves ON objects.\"Lead\"").unwrap();
     let rest = ok(import(&mut e, &fiona, go));
-    assert_eq!((rest["done"].as_i64(), rest["counts"]["duplicate"].as_i64(), rest.get("stopped")), (Some(49), Some(41), None), "{rest}");
-    assert_eq!(count(&w, "Lead"), 90);
+    assert_eq!((rest["done"].as_i64(), rest["counts"]["duplicate"].as_i64(), rest.get("stopped")), (Some(250 - done), Some(done), None), "{rest}");
+    assert_eq!(count(&w, "Lead"), 250);
 }

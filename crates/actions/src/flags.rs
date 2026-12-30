@@ -24,7 +24,22 @@ pub const QUARANTINED_MEANING: &str = "A problem: this record's newest source ro
 /// Opens and closes rule flags, across every record, or just one. A rule that can't be worked out is named
 /// in the result, and the others still run.
 pub fn refresh<C: GenericClient>(client: &mut C, compiled: &Compiled, checker: &Checker<'_>, only: Option<(&str, &str)>) -> Result<Value, Problem> {
-    check(client, compiled, checker, only, None)
+    let id = only.map(|(_, id)| [id.to_string()]);
+    check(client, compiled, checker, only.map(|(ty, _)| ty).zip(id.as_ref().map(|id| id.as_slice())), None)
+}
+
+/// The same for some records, a type at a time.
+pub fn refresh_records<C: GenericClient>(client: &mut C, compiled: &Compiled, checker: &Checker<'_>, records: impl IntoIterator<Item = (String, String)>) -> Result<(), Problem> {
+    let mut by_type: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    for (ty, id) in records {
+        by_type.entry(ty).or_default().push(id);
+    }
+    for (ty, ids) in &by_type {
+        for ids in ids.chunks(MOST_EXPLAINED as usize) {
+            check(client, compiled, checker, Some((ty.as_str(), ids)), None)?;
+        }
+    }
+    Ok(())
 }
 
 /// Opens and closes the rule flags that the changes since `mark` could have moved, for a store whose flags were right
@@ -135,7 +150,7 @@ fn threshold_due(compiled: &Compiled, checker: &Checker<'_>, ty: &str, rule: &se
     [rule.filter.as_deref(), rule.by.as_deref(), measure].into_iter().flatten().chain(functions).any(|e| e.contains("now"))
 }
 
-fn check<C: GenericClient>(client: &mut C, compiled: &Compiled, checker: &Checker<'_>, only: Option<(&str, &str)>, changes: Option<&Changes>) -> Result<Value, Problem> {
+fn check<C: GenericClient>(client: &mut C, compiled: &Compiled, checker: &Checker<'_>, only: Option<(&str, &[String])>, changes: Option<&Changes>) -> Result<Value, Problem> {
     let next = Cell::new(0);
     let (mut opened, mut closed) = (0i64, 0i64);
     let mut problems = Vec::new();
@@ -172,7 +187,7 @@ fn check<C: GenericClient>(client: &mut C, compiled: &Compiled, checker: &Checke
             let when = t.rules.get(*name).and_then(|r| r.when.as_deref());
             // A row that fails its checks leaves no line in the history, and telling which have is quick.
             let due = match (only, changes, when) {
-                (Some((_, id)), _, _) => Due::These(vec![id.to_string()]),
+                (Some((_, ids)), _, _) => Due::These(ids.to_vec()),
                 (None, Some(changes), Some(when)) if *name != QUARANTINED => due(client, compiled, checker, ty, when, condition, changes)?,
                 _ => Due::Every,
             };
@@ -255,18 +270,18 @@ const MOST_EXPLAINED: i64 = 200;
 
 /// Gives each open signal of a rule that has no path yet the path that explains it, and that path's clearance, or says
 /// it has none, keeping the rule's (`crate::evidence`). The signal's work follows its clearance.
-fn explain_open<C: GenericClient>(client: &mut C, compiled: &Compiled, checker: &Checker<'_>, ty: &str, rule: &str, only: Option<(&str, &str)>) -> Result<(), String> {
+fn explain_open<C: GenericClient>(client: &mut C, compiled: &Compiled, checker: &Checker<'_>, ty: &str, rule: &str, only: Option<(&str, &[String])>) -> Result<(), String> {
     let Some(when) = compiled.ontology.object_types.get(ty).and_then(|t| t.rules.get(rule)).and_then(|r| r.when.as_deref()) else { return Ok(()) };
     let reads = crate::evidence::rule_reads(compiled, checker, ty, when);
     if !crate::evidence::worth_explaining(checker, ty, rule, &reads) {
         return Ok(());
     }
-    let id = only.map(|(_, id)| id.to_string());
+    let ids = only.map(|(_, ids)| ids);
     let due = client
         .query(
             "SELECT id, object_id FROM sepia.flags WHERE kind = 'rule' AND closed_at IS NULL AND object_type = $1 AND rule = $2 AND evidence IS NULL
-               AND ($3::text IS NULL OR object_id = $3) ORDER BY id LIMIT $4",
-            &[&ty, &rule, &id, &MOST_EXPLAINED],
+               AND ($3::text[] IS NULL OR object_id = ANY($3)) ORDER BY id LIMIT $4",
+            &[&ty, &rule, &ids, &MOST_EXPLAINED],
         )
         .map_err(|e| e.to_string())?;
     for row in due {
@@ -401,9 +416,9 @@ fn threshold<C: GenericClient>(client: &mut C, compiled: &Compiled, checker: &Ch
 /// work comes from the routing in settings; failing that, whoever watched, for a rule drafted from a watch; failing
 /// that, an agent that handles the rule; and otherwise nobody yet, so it shows as unowned. A record's quarantine is a
 /// data problem for whoever manages the pipeline, not work.
-fn work_from_flags<C: GenericClient>(client: &mut C, only: Option<(&str, &str)>) -> Result<Value, Problem> {
-    let (ty, id) = match only {
-        Some((ty, id)) => (Some(ty), Some(id)),
+fn work_from_flags<C: GenericClient>(client: &mut C, only: Option<(&str, &[String])>) -> Result<Value, Problem> {
+    let (ty, ids) = match only {
+        Some((ty, ids)) => (Some(ty), Some(ids)),
         None => (None, None),
     };
     let made = client.query_typed_one(
@@ -411,7 +426,7 @@ fn work_from_flags<C: GenericClient>(client: &mut C, only: Option<(&str, &str)>)
              SELECT f.id, f.object_type, f.object_id, f.rule, f.level, f.compartments, f.object_type || '.' || f.rule AS key
              FROM sepia.flags f
              WHERE f.kind = 'rule' AND f.closed_at IS NULL AND f.rule <> $3
-               AND ($1::text IS NULL OR f.object_type = $1) AND ($2::text IS NULL OR f.object_id = $2)
+               AND ($1::text IS NULL OR f.object_type = $1) AND ($2::text[] IS NULL OR f.object_id = ANY($2))
                AND NOT EXISTS (SELECT 1 FROM sepia.work_items w WHERE w.flag_id = f.id)
          ),
          made AS (
@@ -438,12 +453,12 @@ fn work_from_flags<C: GenericClient>(client: &mut C, only: Option<(&str, &str)>)
              UPDATE sepia.work_items w SET state = 'resolved', closed_at = now(), outcome = 'Resolved by the data.', outcome_level = 0, outcome_compartments = '{}'
              FROM sepia.flags f
              WHERE f.id = w.flag_id AND f.closed_at IS NOT NULL AND w.state IN ('open', 'in_progress', 'waiting')
-               AND ($1::text IS NULL OR f.object_type = $1) AND ($2::text IS NULL OR f.object_id = $2)
+               AND ($1::text IS NULL OR f.object_type = $1) AND ($2::text[] IS NULL OR f.object_id = ANY($2))
              RETURNING w.id
          ),
          said AS (INSERT INTO sepia.work_events (item_id, actor, kind, text) SELECT id, 'rule', 'state', 'resolved' FROM resolved RETURNING 1)
          SELECT (SELECT count(*) FROM made), (SELECT count(*) FROM resolved), (SELECT count(*) FROM noted) + (SELECT count(*) FROM said)",
-        &[(&ty, Type::TEXT), (&id, Type::TEXT), (&QUARANTINED, Type::TEXT)],
+        &[(&ty, Type::TEXT), (&ids, Type::TEXT_ARRAY), (&QUARANTINED, Type::TEXT)],
     )?;
     Ok(json!({ "opened": made.get::<_, i64>(0), "resolved": made.get::<_, i64>(1) }))
 }

@@ -4,7 +4,7 @@
 
 use crate::actors::Actor;
 use crate::sql::{Joins, Mode, Translator, V, first_sql, json_sql, reach_sql, touched_sql};
-use postgres::types::ToSql;
+use postgres::types::{ToSql, Type};
 use postgres::{Client, Row};
 use sepia_gateway::{Exchange, Purpose};
 use sepia_ontology::Compiled;
@@ -211,10 +211,8 @@ pub struct Engine<'a> {
     /// Whether `client` is inside a transaction this engine began itself with `BEGIN`, so a line on the audit log is
     /// chained inside it, and commits with it, rather than in a transaction of its own (`crate::audit`).
     in_txn: bool,
-    /// Whether an import's chunk of rows holds the transaction (`begin_chunk`), so each call in it is a savepoint.
-    chunk: bool,
-    /// Whether a call inside that chunk holds its savepoint, which undoes whatever fails in it.
-    held: bool,
+    /// The chunk of an import's rows that holds the transaction (`begin_chunk`), so each call in it is a savepoint.
+    pub(crate) chunk: Option<Box<Rows>>,
     /// The file an import is making runs from, while it makes them, so each run names it (`sepia.runs.imported`).
     pub(crate) importing: Option<String>,
     /// Where each input of the run a person is accepting from a dropped PDF was read, set by the engine itself and never
@@ -225,6 +223,23 @@ pub struct Engine<'a> {
     /// Statements prepared for as long as the connection lives, by their SQL, and a hash of each asked once so far.
     kept: HashMap<String, postgres::Statement>,
     asked: std::collections::HashSet<u64>,
+}
+
+/// What the rows of an import's chunk have in common (`Engine::begin_chunk`): what's asked once for them all, and what
+/// they leave for its end.
+#[derive(Default)]
+pub(crate) struct Rows {
+    /// The types with records above whoever imports. Set once the first row found the model to be the store's own.
+    hidden: Option<BTreeSet<String>>,
+    /// The rows' keys that no run has yet.
+    pub(crate) unused: HashSet<String>,
+    /// The apps in the model.
+    pub(crate) apps: Option<Vec<Value>>,
+    /// Whether the next row's savepoint is there already.
+    marked: bool,
+    pub(crate) later: std::cell::RefCell<sepia_actions::Later>,
+    /// The rows' lines for the audit log, as they'll be written.
+    lines: Vec<String>,
 }
 
 impl<'a> Engine<'a> {
@@ -266,7 +281,7 @@ impl<'a> Engine<'a> {
         checker.run();
         *checker.diags.borrow_mut() = Default::default();
         let owned = sepia_schema::owned_types(&compiled.ontology, compiled.bindings.as_ref());
-        Ok(Self { compiled, checker, client, next: Cell::new(0), through: None, evidence_seen: None, owned, worker: None, events: None, client_name: None, in_txn: false, chunk: false, held: false, importing: None, accepted: None, prepared: HashMap::new(), kept: HashMap::new(), asked: std::collections::HashSet::new() })
+        Ok(Self { compiled, checker, client, next: Cell::new(0), through: None, evidence_seen: None, owned, worker: None, events: None, client_name: None, in_txn: false, chunk: None, importing: None, accepted: None, prepared: HashMap::new(), kept: HashMap::new(), asked: std::collections::HashSet::new() })
     }
 
     /// What an actor needs for an action to exist for it: what the model's `run` says, and, where the action writes a
@@ -366,13 +381,10 @@ impl<'a> Engine<'a> {
     /// Chains a line onto the audit log: inside the transaction this engine began, if it's in one, and otherwise in one
     /// of its own.
     pub fn audit(&mut self, entry: &crate::audit::Entry<'_>) -> Result<i64, postgres::Error> {
-        if self.chunk && !self.held {
-            // A line written after its call was undone, such as a refused row's, has a savepoint of its own: one that
-            // can't be written costs only itself, and not every row of the import's chunk.
-            self.client.batch_execute("SAVEPOINT one_line")?;
-            let line = crate::audit::append(&mut self.client, entry);
-            self.client.batch_execute(if line.is_ok() { "RELEASE SAVEPOINT one_line" } else { "ROLLBACK TO SAVEPOINT one_line; RELEASE SAVEPOINT one_line" })?;
-            return line;
+        if let Some(chunk) = &mut self.chunk {
+            // An import's chunk keeps its rows' lines, writes them together as it ends, and saves nothing without them.
+            chunk.lines.push(crate::audit::line(entry));
+            return Ok(0);
         }
         if self.in_txn { crate::audit::append(&mut self.client, entry) } else { crate::audit::write(&mut self.client, entry) }
     }
@@ -380,18 +392,22 @@ impl<'a> Engine<'a> {
     /// Begins a transaction of this engine's own on `client`, which `end` ends. Inside an import's chunk (see
     /// [`Self::begin_chunk`]) it's a savepoint in the chunk's transaction instead, so each call is still undone alone.
     fn begin(&mut self, how: &str) -> Result<(), postgres::Error> {
-        self.client.batch_execute(if self.chunk { "SAVEPOINT one_call" } else { how })?;
+        // The row before left the next one's savepoint.
+        if self.chunk.as_mut().is_some_and(|chunk| std::mem::take(&mut chunk.marked)) {
+            return Ok(());
+        }
+        self.client.batch_execute(if self.chunk.is_some() { "SAVEPOINT one_call" } else { how })?;
         self.in_txn = true;
-        self.held = self.chunk;
         Ok(())
     }
 
     /// Ends the transaction `begin` began, with `COMMIT` or `ROLLBACK`. Inside an import's chunk, it keeps the call's
     /// savepoint or goes back to it, and the chunk's transaction stays open.
     fn end(&mut self, ending: &str) -> Result<(), postgres::Error> {
-        if self.chunk {
-            self.held = false;
-            return self.client.batch_execute(if ending == "COMMIT" { "RELEASE SAVEPOINT one_call" } else { "ROLLBACK TO SAVEPOINT one_call; RELEASE SAVEPOINT one_call" });
+        if let Some(chunk) = &mut self.chunk {
+            self.client.batch_execute(if ending == "COMMIT" { "RELEASE SAVEPOINT one_call; SAVEPOINT one_call" } else { "ROLLBACK TO SAVEPOINT one_call" })?;
+            chunk.marked = true;
+            return Ok(());
         }
         self.in_txn = false;
         self.client.batch_execute(if ending == "COMMIT" { COMMIT } else { ending })
@@ -400,24 +416,50 @@ impl<'a> Engine<'a> {
     /// Opens one transaction for a chunk of an import's rows (`crate::import`). Each row is still its own call, with
     /// its own checks and its own line on the audit log, each a savepoint inside this transaction, so a refused row is
     /// undone alone. The chunk commits once, with every row's line, or not at all. A run made inside it names the file
-    /// it was imported from.
-    pub(crate) fn begin_chunk(&mut self, file: &str) -> Result<(), postgres::Error> {
+    /// it was imported from. `keys` are the rows' own, which are looked for among the actor's runs here.
+    pub(crate) fn begin_chunk(&mut self, actor: &Actor, file: &str, keys: Vec<String>) -> Result<(), postgres::Error> {
         // The rows of one file are alike, so here one plan does for them all.
         self.client.batch_execute("BEGIN; SET LOCAL plan_cache_mode = auto;")?;
         self.in_txn = true;
-        self.chunk = true;
         self.importing = Some(file.to_string());
+        let used = self.client.query_typed("SELECT run_key FROM sepia.runs WHERE actor_id = $1 AND run_key = ANY($2)", &[(&actor.id, Type::TEXT), (&keys, Type::TEXT_ARRAY)])?;
+        let mut unused: HashSet<String> = keys.into_iter().collect();
+        for row in used {
+            unused.remove(row.get::<_, &str>(0));
+        }
+        self.chunk = Some(Box::new(Rows { unused, ..Default::default() }));
         Ok(())
     }
 
-    /// Commits a chunk `begin_chunk` opened, or rolls it back. It fails unless the chunk was really committed.
-    pub(crate) fn end_chunk(&mut self, ending: &str) -> Result<(), postgres::Error> {
-        self.chunk = false;
-        self.held = false;
+    /// Does what the chunk's rows left for its end, writes their lines on the audit log, and commits it, or fails.
+    /// It gives `false`, with nothing kept, if a change to the model was published since the chunk began.
+    pub(crate) fn save_chunk(&mut self) -> Result<bool, Refusal> {
+        if self.model_moved()? {
+            return Ok(false);
+        }
+        let Some(chunk) = self.chunk.take() else { return Ok(false) };
+        let chunk = *chunk;
+        chunk.later.into_inner().finish(&mut self.client, self.compiled, &self.checker).map_err(|p| self.refusal_of(p))?;
+        // Nobody else's line is written from here until it commits.
+        if !chunk.lines.is_empty() {
+            crate::audit::append_line(&mut self.client, &chunk.lines.join(";"))?;
+        }
+        self.client.batch_execute(COMMIT)?;
+        self.close_chunk();
+        Ok(true)
+    }
+
+    /// Rolls back a chunk that wasn't saved.
+    pub(crate) fn undo_chunk(&mut self) {
+        let _ = self.client.batch_execute("ROLLBACK");
+        self.close_chunk();
+    }
+
+    fn close_chunk(&mut self) {
+        self.chunk = None;
         self.prepared.clear();
         self.importing = None;
         self.in_txn = false;
-        self.client.batch_execute(if ending == "COMMIT" { COMMIT } else { ending })
     }
 
     /// The channel the calls being made now came through, if any. An embed's route sets `embed:N` once it has checked
@@ -641,7 +683,7 @@ impl<'a> Engine<'a> {
             Ok(()) => {
                 // What committed is told to the screens open on it, as a notice with no data. An import's chunk
                 // hasn't committed yet: the import tells them once it has.
-                if !failed && !self.chunk {
+                if !failed && self.chunk.is_none() {
                     self.announce(tool, args);
                 }
                 value
@@ -712,7 +754,7 @@ impl<'a> Engine<'a> {
 
     fn in_snapshot(&mut self, call: &mut Call<'_>, tool: &str, args: &Value) -> Result<Value, Refusal> {
         // Inside an import's chunk, a read sees the chunk's rows so far, and whatever it might change is undone.
-        let (opening, ending) = if self.chunk { ("SAVEPOINT one_read", "ROLLBACK TO SAVEPOINT one_read; RELEASE SAVEPOINT one_read") } else { ("BEGIN READ ONLY ISOLATION LEVEL REPEATABLE READ", "ROLLBACK") };
+        let (opening, ending) = if self.chunk.is_some() { ("SAVEPOINT one_read", "ROLLBACK TO SAVEPOINT one_read; RELEASE SAVEPOINT one_read") } else { ("BEGIN READ ONLY ISOLATION LEVEL REPEATABLE READ", "ROLLBACK") };
         self.client.batch_execute(opening)?;
         let result = self.checked_tool(call, tool, args);
         // Reading changes nothing, so this ending can't lose anything. It only matters if it fails.
@@ -738,6 +780,11 @@ impl<'a> Engine<'a> {
     }
 
     fn checked_tool(&mut self, call: &mut Call<'_>, tool: &str, args: &Value) -> Result<Value, Refusal> {
+        // A chunk's first row asks what's the same for them all, and the chunk asks about the model again before it's saved.
+        if let Some(hidden) = self.chunk.as_ref().and_then(|chunk| chunk.hidden.clone()) {
+            call.hidden = hidden;
+            return self.run_tool(call, tool, args);
+        }
         // A model that isn't the one the store was loaded with could have stale levels, so nothing runs.
         if self.model_moved()? {
             if self.never_loaded() {
@@ -759,6 +806,9 @@ impl<'a> Engine<'a> {
             ));
         }
         call.hidden = self.hidden_types(call.actor.clearance.level)?;
+        if let Some(chunk) = &mut self.chunk {
+            chunk.hidden = Some(call.hidden.clone());
+        }
         self.run_tool(call, tool, args)
     }
 
@@ -965,7 +1015,7 @@ impl<'a> Engine<'a> {
             // With nothing to bind, a statement goes in one round trip rather than two.
             return Ok(self.client.query_typed(sql, &[])?);
         }
-        if !self.chunk {
+        if self.chunk.is_none() {
             return self.kept_rows(sql, params);
         }
         // Inside an import's chunk the same statements come for every row, so each is prepared once for the chunk.
