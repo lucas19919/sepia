@@ -31,6 +31,12 @@ export function Composer({ type, object, mode, action, correspondent, cc: startC
   const [bcc, setBcc] = useState("");
   const [copied, setCopied] = useState(Boolean(startCc));
   const focused = useRef(false);
+  // Once, when it opens: whoever is writing isn't taken back to it.
+  const first = (at: HTMLElement | null) => {
+    if (!at || focused.current) return;
+    focused.current = true;
+    at.focus({ preventScroll: true });
+  };
   const [text, setText] = useState(startText);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string>();
@@ -70,7 +76,7 @@ export function Composer({ type, object, mode, action, correspondent, cc: startC
     >
       <div className="thread-to">
         <span>{t("To")}</span>
-        {forward ? <TextInput ref={(at) => { if (at && !to) at.focus(); }} value={to} onChange={(e) => setTo(e.target.value)} aria-label={t("To")} /> : <span className="grow truncate">{correspondent}</span>}
+        {forward ? <TextInput ref={first} value={to} onChange={(e) => setTo(e.target.value)} aria-label={t("To")} /> : <span className="grow truncate">{correspondent}</span>}
         {takes.has("cc") && !copied ? <LinkButton onClick={() => setCopied(true)}>{t("Copy to")}</LinkButton> : null}
       </div>
       {copied ? (
@@ -80,7 +86,7 @@ export function Composer({ type, object, mode, action, correspondent, cc: startC
           {takes.has("bcc") ? <><span>{t("BCC")}</span><TextInput value={bcc} onChange={(e) => setBcc(e.target.value)} aria-label={t("BCC")} /></> : null}
         </div>
       ) : null}
-      <TextArea ref={(at) => { if (at && !forward && !focused.current) { focused.current = true; at.focus({ preventScroll: true }); } }} rows={6} value={text} onChange={(e) => setText(e.target.value)} aria-label={t("Message")} />
+      <TextArea ref={forward ? undefined : first} rows={6} value={text} onChange={(e) => setText(e.target.value)} aria-label={t("Message")} />
       <div className="btn-row">
         <span className="meta grow">{t("You can stop it for 2 minutes.")}</span>
         <Button variant="ghost" disabled={busy} onClick={onClose}>{t("Discard")}</Button>

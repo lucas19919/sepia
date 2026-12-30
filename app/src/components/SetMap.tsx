@@ -1,7 +1,7 @@
 // A list as a map: its records as one card, and a card for each set of records they lead to, one link away and two. It
 // stands where the list's table does, and a click on a card opens that set as a list.
 
-import { useMemo, useRef } from "react";
+import { useMemo } from "react";
 import { tool, type Me, type QueryArgs, type TypeInfo } from "../api";
 import { formatNumber, label, lower, typePlural } from "../format";
 import type { Pos } from "../graphlayout";
@@ -33,7 +33,6 @@ export function SetMap({ me, type, query, onTotal, onSignedOut }: { me: Me; type
     [JSON.stringify(query)],
     onSignedOut,
   );
-  const places = useRef(new Map<string, Pos>());
   const nameOf = (steps: { name: string }[]) => steps.map((s) => s.name).join(".");
   const said = (count: number | undefined, to: string) => [count === undefined ? "" : formatNumber(count), lower(typePlural(to))].filter(Boolean).join(" ");
   const drawn = useMemo(() => {
@@ -50,23 +49,22 @@ export function SetMap({ me, type, query, onTotal, onSignedOut }: { me: Me; type
     let row = 0;
     for (const f of follows.filter((x) => x.steps.length === 1)) {
       const onward = follows.filter((x) => x.steps.length === 2 && x.steps[0].name === f.steps[0].name);
-      onward.forEach((next, i) => node(next, 2, (row + i) * DOWN));
+      for (const [i, next] of onward.entries()) node(next, 2, (row + i) * DOWN);
       node(f, 1, (row + (Math.max(onward.length, 1) - 1) / 2) * DOWN);
       row += Math.max(onward.length, 1);
     }
     at.set("", pinned(0, ((row - 1) / 2) * DOWN));
-    return { nodes, edges, at };
+    return { nodes, edges, places: { current: at } };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [type.name, own.data, JSON.stringify(follows.map((f) => [nameOf(f.steps), f.count])), glyphOf]);
   if (!follows.length) return <None>{t("No links to follow.")}</None>;
-  places.current = drawn.at;
   const open = (id?: string) => {
     const follow = id ? follows.find((f) => nameOf(f.steps) === id) : undefined;
     if (follow) navigate(followHref(type, query, follow));
   };
   return (
     <section className="set-map" aria-label={t("Map")} data-said>
-      <GraphCanvas nodes={drawn.nodes} edges={drawn.edges} places={places} columns onSelect={open} onOpen={open} height="fill" label={t("{types} relationships", { types: typePlural(type.name) })} />
+      <GraphCanvas nodes={drawn.nodes} edges={drawn.edges} places={drawn.places} columns onSelect={open} onOpen={open} height="fill" label={t("{types} relationships", { types: typePlural(type.name) })} />
     </section>
   );
 }

@@ -1,7 +1,7 @@
 // The model as a map: a card for each type, with the types it belongs to on its left, and a line for each two that are
 // linked. It stands where the table of types does, and a click on a card opens the type.
 
-import { useMemo, useRef } from "react";
+import { useMemo } from "react";
 import type { Me } from "../api";
 import { plural, typePlural } from "../format";
 import { layered, type Pos } from "../graphlayout";
@@ -21,7 +21,6 @@ const LONGEST = 18;
 
 export function ModelMap({ me, map }: { me: Me; map: Model }) {
   const glyphOf = useTypeGlyphs(me);
-  const places = useRef(new Map<string, Pos>());
   const drawn = useMemo(() => {
     const nodes: GNode[] = map.types.map((x) => ({
       id: x.name,
@@ -45,15 +44,14 @@ export function ModelMap({ me, map }: { me: Me; map: Model }) {
     for (const [id, p] of [...placed].sort((a, b) => a[1].x - b[1].x)) columns.set(p.y, [...(columns.get(p.y) ?? []), id]);
     columns.get(0)!.push(...nodes.map((n) => n.id).filter((id) => !linked.has(id)));
     const at = new Map<string, Pos>([...columns].flatMap(([column, down]) => down.map((id, i): [string, Pos] => [id, { x: column * (WIDE + ACROSS), y: i * (TALL + UNDER), vx: 0, vy: 0, pinned: true }])));
-    return { nodes, edges, at };
+    return { nodes, edges, places: { current: at } };
   }, [map, glyphOf]);
-  places.current = drawn.at;
   const open = (id?: string) => {
     if (id && !drawn.nodes.find((n) => n.id === id)?.faded) navigate(typePath(id));
   };
   return (
     <section className="set-map" aria-label={t("Map")} data-said>
-      <GraphCanvas nodes={drawn.nodes} edges={drawn.edges} places={places} columns onSelect={open} onOpen={open} height="fill" label={t("The model's types")} />
+      <GraphCanvas nodes={drawn.nodes} edges={drawn.edges} places={drawn.places} columns onSelect={open} onOpen={open} height="fill" label={t("The model's types")} />
     </section>
   );
 }

@@ -43,11 +43,11 @@ function EntryForm({ submit, ready, onSubmit, onDone, children }: { submit: stri
   );
 }
 
-function Picks({ label, all, picked, disabled, onPick }: { label: string; all: { id: string; name: string; fixed?: boolean }[]; picked: string[]; disabled?: boolean; onPick: (id: string) => void }) {
+function Picks({ label: said, all, picked, disabled, onPick }: { label: string; all: { id: string; name: string; fixed?: boolean }[]; picked: string[]; disabled?: boolean; onPick: (id: string) => void }) {
   return (
     <div className="ui-field">
-      <span className="ui-label">{label}</span>
-      <div className="card connect-checks" role="group" aria-label={label}>
+      <span className="ui-label">{said}</span>
+      <div className="card connect-checks" role="group" aria-label={said}>
         {all.map((one) => (
           <div key={one.id} className="connect-check">
             <Checkbox label={one.name} disabled={disabled || one.fixed} checked={picked.includes(one.id)} onChange={() => onPick(one.id)} />

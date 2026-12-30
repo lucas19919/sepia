@@ -153,7 +153,9 @@ function sideways(a: Pos | undefined, b: Pos | undefined, from: { w: number }, t
   return { d: `M ${start} ${a.y} C ${mid} ${a.y} ${mid} ${b.y} ${end} ${b.y}` };
 }
 
-export function GraphCanvas({ nodes, edges, selected, colourOf = () => "var(--rule-2)", onSelect, onOpen, height: given = 560, labelEdges = false, rows = false, columns = false, label = t("Graph of records and their links"), places }: {
+const plain = () => "var(--rule-2)";
+
+export function GraphCanvas({ nodes, edges, selected, colourOf = plain, onSelect, onOpen, height: given = 560, labelEdges = false, rows = false, columns = false, label = t("Graph of records and their links"), places }: {
   nodes: GNode[];
   edges: GEdge[];
   selected?: string;

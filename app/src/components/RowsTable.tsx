@@ -92,7 +92,7 @@ export function RowsTable<T>({ label, rows, cols, rowKey, rowName, group, uncoun
         rowKey={rowKey}
         rowName={rowName}
         group={group}
-        title={(row) => cols[0]!.cell(row)}
+        title={(row) => cols[0].cell(row)}
         values={(row) => cols.slice(1).map((c) => ({ key: c.key, label: c.label, number: c.number, shown: c.cell(row) }))}
         picks={picks}
         held={held}
@@ -135,7 +135,7 @@ export function RowsTable<T>({ label, rows, cols, rowKey, rowName, group, uncoun
             const key = rowKey(row);
             const picked = picks?.picked.includes(key);
             const heading = group?.(row);
-            const heads = heading !== undefined && (at === 0 || group!(shown[at - 1]!) !== heading);
+            const heads = heading !== undefined && (at === 0 || group!(shown[at - 1]) !== heading);
             const line = (
               <tr
                 className={[onOpen ? "clickable" : "", picked ? "picked" : "", open === key ? "in-sheet" : ""].filter(Boolean).join(" ") || undefined}

@@ -41,10 +41,10 @@ export type Setting = {
 /** Runs a change, says it's done, and gives why where it couldn't be. */
 export function useSaving() {
   const toast = useToast();
-  return async (change: () => Promise<unknown>, said?: string): Promise<string | undefined> => {
+  return async (change: () => Promise<unknown>, done?: string): Promise<string | undefined> => {
     try {
       await change();
-      if (said) toast({ text: said });
+      if (done) toast({ text: done });
       return undefined;
     } catch (error) {
       return describe(error);
@@ -96,7 +96,7 @@ function SettingSheet({ setting: s, onClose }: { setting: Setting; onClose: () =
   const save = async () => {
     setBusy(true);
     for (const [i, x] of (s.typed ?? []).entries()) {
-      const why = drafts[i]!.trim() === x.value ? undefined : await x.save(drafts[i]!.trim());
+      const why = drafts[i].trim() === x.value ? undefined : await x.save(drafts[i].trim());
       if (why) {
         setBusy(false);
         return setProblem(why);

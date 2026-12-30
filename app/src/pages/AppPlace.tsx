@@ -169,9 +169,9 @@ export function AppPlace({ me, onSignedOut, onMeChanged, app: id, entry: picked 
   );
 }
 
-function AppMark({ app }: { app: InstalledApp }) {
+function AppMark({ app, className }: { app: InstalledApp; className?: string }) {
   const Icon = appIcon(app.icon);
-  return <Icon size={24} />;
+  return <Icon className={className} size={24} aria-hidden="true" />;
 }
 
 /** Centered settings modal opened straight from an installed app page: change its tabs, edit its types, manage
@@ -187,7 +187,6 @@ function AppSettingsDialog({
   onUninstalled: () => void;
   onSignedOut: () => void;
 }) {
-  const Icon = appIcon(app.icon);
   const store = useLoad<{ apps: StoreApp[] }>(() => manager.apps() as Promise<{ apps: StoreApp[] }>, [app.app], onSignedOut, { live: { kinds: ["apps"] } });
   const info = store.data?.apps.find((a) => a.app === app.app);
   const [confirmUninstall, setConfirmUninstall] = useState(false);
@@ -219,7 +218,7 @@ function AppSettingsDialog({
       onOpenChange={(o) => {
         if (!o) onClose();
       }}
-      mark={<span className="glyph brand"><Icon className="icon" aria-hidden="true" /></span>}
+      mark={<span className="glyph brand"><AppMark app={app} className="icon" /></span>}
       title={t("{name} settings", { name: app.name })}
       footer={confirmUninstall ? (
         <>

@@ -152,7 +152,7 @@ export function useBeside(): string | undefined {
   return useSearch().get(BESIDE) || undefined;
 }
 
-const besideDepth = () => Number((window.history.state as { beside?: number } | null)?.beside ?? 0);
+const besideDepth = () => (window.history.state as { beside?: number } | null)?.beside ?? 0;
 
 export function openBeside(what: string, more?: string) {
   window.history.pushState({ beside: besideDepth() + 1 }, "", besideHref(what, more));

@@ -107,7 +107,7 @@ export function PhoneRows<T>({ label, rows, rowKey, rowName, group, title, value
         );
         return (
           <Fragment key={key}>
-            {heading !== undefined && (at === 0 || group!(rows[at - 1]!) !== heading) ? <div className="phone-rows-part">{heading}</div> : null}
+            {heading !== undefined && (at === 0 || group!(rows[at - 1]) !== heading) ? <div className="phone-rows-part">{heading}</div> : null}
             {drawn}
           </Fragment>
         );

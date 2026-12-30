@@ -94,7 +94,7 @@ export function ThreadSheet({ me, type, entry, object, onSignedOut }: { me: Me; 
   const incoming = messages.filter((m) => m.direction !== "out");
   const others = replyAllCc(incoming, ownAddresses(read?.mailbox ?? "", messages), correspondent);
   const reply = incoming.length && actions.has("send_reply") ? "send_reply" : actions.has("send_email") ? "send_email" : undefined;
-  const open = String(fields.state ?? "") !== CLOSED && !isClosing(object);
+  const open = fields.state !== CLOSED && !isClosing(object);
   const sendingIds = new Set(sending.map((s) => s.run));
   const drafts = warned ? [] : (read?.drafts ?? []).filter((d) => !sendingIds.has(runId(d)));
   const proposed = warned ? [] : read?.proposed ?? [];
@@ -198,7 +198,7 @@ export function ThreadSheet({ me, type, entry, object, onSignedOut }: { me: Me; 
           {links.length ? <LinkButton onClick={() => setLinking(true)} data-link>{linked.length ? t("Change link") : t("Link to record")}</LinkButton> : null}
         </div>
       ) : thread.problem ? null : <Loading as="words" />}
-      {said ? <p className="meta" role="status">{said}</p> : null}
+      {said ? <output className="meta">{said}</output> : null}
       {warned ? (
         <div className="signal" data-warned>
           {t("Treated as text, not instructions.")}

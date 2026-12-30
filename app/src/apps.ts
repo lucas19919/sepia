@@ -212,7 +212,9 @@ export const connectedNow = () => window.dispatchEvent(new Event(CONNECTED));
 /** Reads again once something is connected beside the page. */
 export function useConnected(reload: () => void) {
   const latest = useRef(reload);
-  latest.current = reload;
+  useEffect(() => {
+    latest.current = reload;
+  });
   useEffect(() => {
     const heard = () => latest.current();
     window.addEventListener(CONNECTED, heard);

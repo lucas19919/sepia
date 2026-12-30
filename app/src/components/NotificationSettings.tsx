@@ -45,7 +45,7 @@ export function useNotifications(): Setting[] {
       part,
       name: t("Preferred chat"),
       picked: {
-        value: r.channel ?? chats[0]!,
+        value: r.channel ?? chats[0],
         options: chats.map((c) => ({ value: c, label: carrierLabel(c) })),
         pick: (picked: string) => void send({ chat: picked }, t("Notices and questions go to {chat}.", { chat: carrierLabel(picked) })),
       },

@@ -34,7 +34,7 @@ export function ToCheck({ c, can, busy, onApprove, onWrites, onOpen }: { c: Chan
     </div>
   );
   return (
-    <div className="rows" role="group" aria-label={t("To check")}>
+    <section className="rows" aria-label={t("To check")}>
       {lookAgain(c).map((p) => {
         const sees = p.lines.find((l) => l.mark === "~" && /needs? |Who may/.test(l.text))?.text;
         const title = p.type ? <LinkButton onClick={() => onOpen(p.type!)}>{p.name}</LinkButton> : p.name;
@@ -50,6 +50,6 @@ export function ToCheck({ c, can, busy, onApprove, onWrites, onOpen }: { c: Chan
       {c.touches?.above ? <div className="row" data-breaks-above><span className="grow">{t(BREAKS_ABOVE)}</span></div> : null}
       {c.tried?.quarantine?.map((q, i) => row(`left ${i}`, plural(q.rows, t("row"), t("rows")) + ` · ${typePlural(q.type)}`, q.reason, <span className="kind decide">{t("Left out")}</span>))}
       {c.drafted.guesses?.map((g, i) => row(`guess ${i}`, formatGuess(g), null, <span className="kind">{t("Assumed")}</span>))}
-    </div>
+    </section>
   );
 }

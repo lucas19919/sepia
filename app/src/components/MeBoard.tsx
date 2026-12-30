@@ -37,7 +37,7 @@ export function MePage({ me, title, actions, onMeChanged }: { me: Me; title: str
   const speak = async (next: string) => {
     const why = await saving(async () => {
       await tool("set_language", { language: next });
-      setLanguage(next as Language);
+      await setLanguage(next as Language);
     });
     toast({ text: why ?? t("Language saved.") });
   };
@@ -45,7 +45,7 @@ export function MePage({ me, title, actions, onMeChanged }: { me: Me; title: str
     { id: "name", part: you, name: t("Your name"), note: everywhere, typed: [{ value: me.name ?? "", placeholder: me.id, autoComplete: "name", maxLength: 80, save: rename }] },
     { id: "username", part: you, name: t("Username"), said: me.id, note: everywhere },
     { id: "clearance", part: you, name: t("Clearance"), said: [levelName(me.level), ...me.compartments].join(" · "), note: everywhere },
-    { id: "language", part: you, name: t("Language"), note: everywhere, picked: { value: language, options: LANGUAGES.map((l) => ({ value: l.value, label: String(l.label) })), pick: (next) => void speak(next) } },
+    { id: "language", part: you, name: t("Language"), note: everywhere, picked: { value: language, options: LANGUAGES.map((l) => ({ value: l.value, label: l.label })), pick: (next) => void speak(next) } },
     {
       id: "appearance",
       part: you,
