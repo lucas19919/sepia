@@ -81,11 +81,11 @@ test("Records with a signal are searched, narrowed by signal, picked and acted o
   await expect.poll(() => listTotal(page)).toBe(group!.rules[0].count);
   await page.goBack();
   await line.locator(".way-what a").click();
-  await expect(table.locator("tbody tr").first()).toBeVisible();
-  // The table starts where Explore's does, whatever is open.
+  await expect(table.locator("tbody tr td.title").first()).toBeVisible();
+  // The table starts where Explore's does, whatever is open. Measured once its records are in, not their placeholder.
   const top = (await table.locator(".list-grid").boundingBox())!.y;
   await page.goto(`/explore/${group!.type}`);
-  await expect(page.locator("tbody tr").first()).toBeVisible();
+  await expect(page.locator("tbody tr td.title").first()).toBeVisible();
   expect((await page.locator(".list-grid").boundingBox())!.y).toBe(top);
 
   await page.goto(`/decisions/${group!.key}`);
