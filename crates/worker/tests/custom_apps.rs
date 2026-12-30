@@ -334,6 +334,61 @@ fn on_maritime_a_workspace_profile_holds_no_host_or_secret_and_its_new_writes_wa
     a_workspace_profile_holds_no_host_or_secret_and_its_new_writes_wait_for_a_person("samples/maritime/model", "");
 }
 
+/// Changes of apps made from the same version all go in, whichever is published first: each is worked out again over
+/// what's live by then, and what was approved of it stays approved. Two changes of one app's tabs don't, since each says
+/// what all of them become.
+fn apps_asked_for_at_once_all_go_in(model: &str, data: &str) {
+    let w = World::new(model, data);
+    let live = w.live_model();
+    let mut e = Engine::open(&live, &w.store).unwrap();
+    let rosa = w.person(&mut e, "rosa");
+    let tickets = json!({ "id": "tickets", "files": { "ontology.yaml": TICKETS_ONTOLOGY, "app.yaml": TICKETS_APP, "connectors/helpdesk.yaml": HELPDESK } });
+    for pack in [&visits(VISITS_APP), &tickets] {
+        assert!(manager::save_custom_app(&mut e, &rosa, &w.worker(), pack).get("error").is_none());
+    }
+    let step = |e: &mut Engine<'_>, change: &Value, what: &str| manager::onboarding_step(e, &rosa, &w.worker(), change["name"].as_str().unwrap_or_else(|| panic!("{change}")), &json!({ "do": what }));
+    let made: Vec<Value> = ["visits", "tickets"].map(|app| manager::start_onboarding(&mut e, &rosa, &w.worker(), &json!({ "install_app": app }))).into();
+    for change in &made {
+        assert!(step(&mut e, change, "approve").get("error").is_none());
+    }
+    for change in &made {
+        let published = step(&mut e, change, "publish");
+        assert!(published.get("error").is_none(), "{published}");
+    }
+    let live = w.live_model();
+    assert!(["Visit", "Ticket"].iter().all(|t| live.ontology.object_types.contains_key(*t)));
+    // Ticket was approved before Visit was there, and still is: nothing of it is raised to the top.
+    let review: Value = serde_json::from_str(&std::fs::read_to_string(w.live.join("review.json")).unwrap()).unwrap();
+    assert_eq!(review["not_reviewed_so_raised_to_the_top"].as_array().unwrap().iter().filter(|p| ["Visit", "Ticket"].iter().any(|t| *p == t)).count(), 0, "{review}");
+
+    // The same for its tabs and taking the other out, and a second change of the same tabs says so.
+    let mut e = Engine::open(&live, &w.store).unwrap();
+    let renamed = |e: &mut Engine<'_>, label: &str| manager::edit_app_views(e, &rosa, &w.worker(), &json!({ "app": "visits", "app_yaml": VISITS_APP.replace("label: Visits", &format!("label: {label}")) }));
+    let (ours, theirs) = (renamed(&mut e, "Trips"), renamed(&mut e, "Calls"));
+    let gone = manager::start_onboarding(&mut e, &rosa, &w.worker(), &json!({ "uninstall_app": "tickets" }));
+    for change in [&gone, &ours] {
+        let published = step(&mut e, change, "publish");
+        assert!(published.get("error").is_none(), "{published}");
+    }
+    let refused = step(&mut e, &theirs, "publish");
+    assert!(refused["message"].as_str().unwrap_or_default().contains("Someone else changed this app"), "{refused}");
+    let live = w.live_model();
+    assert!(!live.ontology.object_types.contains_key("Ticket"));
+    let mut e = Engine::open(&live, &w.store).unwrap();
+    let shown = apps(&mut e, &rosa);
+    assert_eq!(shown["apps"].as_array().unwrap().iter().find(|a| a["app"] == "visits").unwrap()["entries"][0]["label"], "Trips", "{shown}");
+}
+
+#[test]
+fn on_crm_apps_asked_for_at_once_all_go_in() {
+    apps_asked_for_at_once_all_go_in("samples/crm", CRM_CUSTOMERS);
+}
+
+#[test]
+fn on_maritime_apps_asked_for_at_once_all_go_in() {
+    apps_asked_for_at_once_all_go_in("samples/maritime/model", "");
+}
+
 /// An installed app is updated to its pack's newer version, as a change like any other: what the firm changed itself
 /// stays, and so do its records. Nobody who may not manage apps sees that there's one or makes it, an update that lets
 /// anyone see more waits for someone to look at it whoever asks, and so does one that sends something nobody reviewed.

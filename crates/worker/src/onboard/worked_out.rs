@@ -4,13 +4,14 @@
 
 use postgres::Client;
 use sepia_ontology::check::Checker;
-use sepia_ontology::{Compiled, Inputs, compile_full};
-use sepia_schema::review::parts_of;
+use sepia_ontology::{Compiled, Inputs, compile_full, read_dir};
+use sepia_schema::review::{SHARED, parts_of};
 use serde_json::{Map, Value, json};
 use serde_norway::Value as Yaml;
 use std::path::Path;
 
-use super::{Flags, is_a_plain_name, may_quote_values, store_problem};
+use super::together::said_parts;
+use super::{Flags, Onboarding, is_a_plain_name, may_quote_values, store_problem};
 
 /// Starts a rollback: an earlier version's model, as a change to the live one, with nothing to draft and nothing to
 /// try, since it was loaded when it was live. Each part keeps the approval it had in that version, unless bringing it
@@ -255,6 +256,9 @@ pub(super) fn start_adding(client: &mut Client, name: &str, flags: &Flags, live:
 fn save_worked_out(client: &mut Client, name: &str, flags: &Flags, live: &Compiled, review: &Value, ontology: &str, bindings: &str, version: &str, goal: &str, summary: &str, seed: Value, trial: Value) -> Result<i32, String> {
     let sources: Vec<Value> = live.bindings.iter().flat_map(|b| &b.sources).map(|(n, s)| json!({ "name": n, "connector": s.connector })).collect();
     let saw_values = may_quote_values(client, review);
+    if flags.again {
+        return save_again(client, name, live, review, ontology, bindings, version, summary, &seed, &trial, &Value::Array(sources), saw_values);
+    }
     let mut txn = client.transaction().map_err(store_problem)?;
     let inserted = txn
         .execute(
@@ -278,6 +282,127 @@ fn save_worked_out(client: &mut Client, name: &str, flags: &Flags, live: &Compil
     }
     txn.commit().map_err(store_problem)?;
     Ok(carried)
+}
+
+/// Saves a change worked out again over the model that's live now, in place of what it was. What people approved, here
+/// or for the live model, stays approved where it's still exactly that.
+#[allow(clippy::too_many_arguments)]
+fn save_again(
+    client: &mut Client,
+    name: &str,
+    live: &Compiled,
+    review: &Value,
+    ontology: &str,
+    bindings: &str,
+    version: &str,
+    summary: &str,
+    seed: &Value,
+    trial: &Value,
+    sources: &Value,
+    saw_values: bool,
+) -> Result<i32, String> {
+    let now = parts_of(ontology, bindings)?;
+    let mut txn = client.transaction().map_err(store_problem)?;
+    let was: Option<(String, String)> = txn
+        .query_opt("SELECT ontology, bindings FROM sepia.onboardings WHERE name = $1 AND state = 'drafted' FOR UPDATE", &[&name])
+        .map_err(store_problem)?
+        .map(|r| (r.get(0), r.get(1)));
+    let was = parts_of(&was.as_ref().ok_or("This change isn't waiting to be published any more.")?.0, &was.as_ref().map(|w| w.1.clone()).unwrap_or_default())?;
+    txn.execute(
+        "UPDATE sepia.onboardings SET sources = $2, ontology = $3, bindings = $4, version = $5, trial = $6, summary = $7, seed = $8,
+                draft_saw_values = draft_saw_values OR $9, changed_at = now() WHERE name = $1",
+        &[&name, sources, &ontology, &bindings, &version, trial, &summary, seed, &saw_values],
+    )
+    .map_err(store_problem)?;
+    let approved: std::collections::HashMap<&str, (&str, &str)> =
+        review["reviewed"].as_array().into_iter().flatten().filter_map(|e| Some((e["part"].as_str()?, (e["hash"].as_str()?, e["by"].as_str()?)))).collect();
+    let mut carried = 0;
+    for (part, hash) in &now {
+        let Some((live_hash, by)) = approved.get(part.as_str()) else { continue };
+        // What the types share holds what both added, each of which somebody approved, so together they're approved too.
+        let both = part == SHARED && was.iter().find(|(p, _)| p == SHARED).is_some_and(|(_, was)| {
+            txn.query_opt("SELECT 1 FROM sepia.onboarding_reviews WHERE name = $1 AND part = $2 AND hash = $3", &[&name, &SHARED, was]).ok().flatten().is_some()
+        });
+        if live_hash == hash || both {
+            txn.execute(
+                "INSERT INTO sepia.onboarding_reviews (name, part, hash, reviewed_by, carried_from) VALUES ($1, $2, $3, $4, $5)
+                 ON CONFLICT (name, part) DO UPDATE SET hash = EXCLUDED.hash, reviewed_by = EXCLUDED.reviewed_by, carried_from = EXCLUDED.carried_from, reviewed_at = now()
+                 WHERE onboarding_reviews.hash <> EXCLUDED.hash",
+                &[&name, part, hash, by, &live.version],
+            )
+            .map_err(store_problem)?;
+            carried += 1;
+        }
+    }
+    txn.commit().map_err(store_problem)?;
+    Ok(carried)
+}
+
+/// Puts an app's change on top of the model that's live now, if someone published since it was made: the change is
+/// worked out again from the same files and choices. So two apps asked for at once both go in, in either order. Refuses,
+/// with the change kept as it was, where the two don't fit together, and asks for another look where a part someone
+/// approved came out different.
+pub(super) fn work_out_again(client: &mut Client, job: &mut Onboarding, dir: &Path) -> Result<(), String> {
+    let Ok(inputs) = read_dir(dir) else { return Ok(()) };
+    let live = compile_full(&inputs).map_err(|_| format!("The live model in {} doesn't compile, so a change can't be put on top of it.", dir.display()))?;
+    let review: Value = std::fs::read_to_string(dir.join("review.json")).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or(Value::Null);
+    // A change of an app's tabs keeps the model's version, so which change was published last is looked at too.
+    let moved = job.seed["version"] != live.version.as_str() || job.seed.get("apps_from").is_some_and(|from| *from != review["onboarding"]);
+    // One made before Sepia kept what it was asked for can't be made again, and publishing says so.
+    let asked = job.seed["asked"].clone();
+    if !moved || asked.is_null() {
+        return Ok(());
+    }
+    let (name, app) = (job.name.clone(), job.seed["app"].clone());
+    let of = |key: &str| app[key].as_str().map(str::to_string);
+    let approved = |client: &mut Client, ontology: &str, bindings: &str| -> Result<Vec<String>, String> {
+        let reviews = client.query("SELECT part, hash FROM sepia.onboarding_reviews WHERE name = $1", &[&name]).map_err(store_problem)?;
+        let reviews: std::collections::HashMap<String, String> = reviews.iter().map(|r| (r.get(0), r.get(1))).collect();
+        Ok(parts_of(ontology, bindings)?.into_iter().filter(|(part, hash)| reviews.get(part) == Some(hash)).map(|(part, _)| part).collect())
+    };
+    let before = approved(client, &job.ontology, &job.bindings)?;
+    let by: Option<String> = client.query_one("SELECT started_by FROM sepia.onboardings WHERE name = $1", &[&name]).map_err(store_problem)?.get(0);
+    let mut values = std::collections::HashMap::from([("from".to_string(), vec![dir.display().to_string()])]);
+    values.extend(by.map(|by| ("by".to_string(), vec![by])));
+    for key in ["joins", "views"] {
+        values.extend(asked[key].as_str().map(|given| (key.to_string(), vec![given.to_string()])));
+    }
+    let flags = Flags { positional: Vec::new(), values, allow_samples: false, replace: false, again: true };
+    let live_bindings = inputs.bindings.clone().filter(|b| !b.trim().is_empty()).unwrap_or_else(|| "language: \"0.1\"\nsources: {}\nbindings: []\n".to_string());
+    let written_in_sepia = asked["written_in_sepia"] == true;
+    let made = if let Some(id) = of("install").or_else(|| of("update")) {
+        let files: Value = client
+            .query_opt("SELECT files FROM sepia.app_files WHERE change = $1 AND app = $2", &[&name, &id])
+            .map_err(store_problem)?
+            .map(|r| r.get(0))
+            .ok_or("Sepia didn't keep the files this app came from, so it can't be put on top of the live model. Install it again.")?;
+        let files = files.as_object().into_iter().flatten().filter_map(|(path, text)| Some((path.clone(), text.as_str()?.to_string()))).collect();
+        let pack = sepia_schema::apps::pack_from_files(&id, &files)?;
+        if of("install").is_some() {
+            start_installing(client, &name, &flags, &live, &inputs, &live_bindings, &review, pack, None, written_in_sepia)
+        } else {
+            start_updating(client, &name, &flags, &live, &inputs, &live_bindings, &review, pack, written_in_sepia)
+        }
+    } else if let Some(id) = of("edit_views") {
+        // Its tabs are given whole, so putting them in would undo what someone else changed of the same app.
+        if sepia_schema::apps::installed(&review).into_iter().find(|a| a["app"] == id.as_str()) != Some(asked["was"].clone()) {
+            return Err("Someone else changed this app since this change of its tabs started, so publishing it would undo that. Make it again from the app's settings.".to_string());
+        }
+        start_editing_views(client, &name, &flags, &live, &inputs, &live_bindings, &review, &id)
+    } else if let Some(id) = of("uninstall") {
+        start_uninstalling(client, &name, &flags, &live, &inputs, &live_bindings, &review, &id)
+    } else {
+        return Ok(());
+    };
+    made.map_err(|why| format!("The live model changed since this change was made, and the two don't fit together. {why}"))?;
+    job.read_again(client)?;
+    let after = approved(client, &job.ontology, &job.bindings)?;
+    let there: Vec<String> = parts_of(&job.ontology, &job.bindings)?.into_iter().map(|(part, _)| part).collect();
+    let look: Vec<String> = before.into_iter().filter(|part| there.contains(part) && !after.contains(part)).collect();
+    if !look.is_empty() {
+        return Err(format!("Someone else published changes to {} since this was made. Both are in this change now, so look at those again, then publish.", said_parts(&look)));
+    }
+    Ok(())
 }
 
 /// Starts a change that adds fields to a type Sepia keeps, from a dropped file's columns: each a property of
@@ -474,7 +599,10 @@ pub(super) fn start_installing(client: &mut Client, name: &str, flags: &Flags, l
         "live_goal": review["goal"],
         "wanted": goal,
         "app": { "install": pack.id, "name": app_name },
+        "asked": { "joins": flags.one("joins"), "written_in_sepia": written_in_sepia },
         "apps": apps,
+        // The change that published the live model, so publishing this can tell another change published since.
+        "apps_from": review["onboarding"],
         "parts": live_parts,
         "ontology": inputs.ontology,
         "bindings": live_bindings,
@@ -590,6 +718,7 @@ pub(super) fn start_updating(client: &mut Client, name: &str, flags: &Flags, liv
         "live_goal": review["goal"],
         "wanted": goal,
         "app": { "update": pack.id, "name": app_name },
+        "asked": { "joins": flags.one("joins"), "written_in_sepia": written_in_sepia },
         "apps": apps,
         // The change that published the live model, so publishing this can tell another change published since.
         "apps_from": review["onboarding"],
@@ -655,6 +784,7 @@ pub(super) fn start_editing_views(client: &mut Client, name: &str, flags: &Flags
         "live_goal": review["goal"],
         "wanted": goal,
         "app": { "edit_views": app, "name": app_name },
+        "asked": { "views": flags.one("views"), "was": before },
         "apps": apps,
         // The change that published the live model, so publishing this can tell another change published since.
         "apps_from": review["onboarding"],
@@ -707,7 +837,10 @@ pub(super) fn start_uninstalling(client: &mut Client, name: &str, flags: &Flags,
         "live_goal": review["goal"],
         "wanted": goal,
         "app": { "uninstall": app, "name": app_name },
+        "asked": {},
         "apps": apps,
+        // The change that published the live model, so publishing this can tell another change published since.
+        "apps_from": review["onboarding"],
         "parts": live_parts,
         "ontology": inputs.ontology,
         "bindings": live_bindings,

@@ -168,6 +168,22 @@ impl Onboarding {
         Ok(())
     }
 
+    /// Takes in what working it out again over a later model wrote.
+    fn read_again(&mut self, client: &mut Client) -> Result<(), String> {
+        let row = client
+            .query_one("SELECT ontology, bindings, version, trial, summary, seed, draft_saw_values, sources FROM sepia.onboardings WHERE name = $1", &[&self.name])
+            .map_err(store_problem)?;
+        self.ontology = row.get(0);
+        self.bindings = row.get(1);
+        self.version = row.get(2);
+        self.trial = row.get::<_, Option<Value>>(3).unwrap_or(Value::Null);
+        self.summary = row.get(4);
+        self.seed = row.get::<_, Option<Value>>(5).unwrap_or(Value::Null);
+        self.draft_saw_values = row.get(6);
+        self.set_sources(&row.get(7));
+        Ok(())
+    }
+
     pub fn compiled_ok(&self) -> bool {
         self.version.is_some()
     }
@@ -210,11 +226,13 @@ struct Flags {
     values: HashMap<String, Vec<String>>,
     allow_samples: bool,
     replace: bool,
+    /// Whether a change that's there already is worked out again, over a later model than it started from.
+    again: bool,
 }
 
 impl Flags {
     fn parse(args: Vec<String>) -> Option<Self> {
-        let mut flags = Flags { positional: Vec::new(), values: HashMap::new(), allow_samples: false, replace: false };
+        let mut flags = Flags { positional: Vec::new(), values: HashMap::new(), allow_samples: false, replace: false, again: false };
         let mut args = args.into_iter();
         while let Some(arg) = args.next() {
             if arg == "--allow-samples" {
