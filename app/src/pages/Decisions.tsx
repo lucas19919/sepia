@@ -109,7 +109,9 @@ export function Decisions({ me, all, onSignedOut }: { me: Me; all?: boolean; onS
   useOnScreen(run !== undefined ? { kind: "record", object: `Decision/${run}` } : undefined);
 
   const groups = waiting.data?.groups ?? [];
-  const goesOn = !usePhone() && !all && !useSearch().toString();
+  const phone = usePhone();
+  const asked = useSearch().toString();
+  const goesOn = !phone && !all && !asked;
   const first = goesOn && !waiting.data?.going_ahead_soon?.length ? mostUrgent(groups) : undefined;
   // Before anything is drawn, so this list doesn't show for a moment first.
   useLayoutEffect(() => {

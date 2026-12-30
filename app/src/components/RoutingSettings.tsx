@@ -66,7 +66,7 @@ export function RoutingPage({ routing, accounts, teams, agents, attempt }: { rou
     <Select aria-label={`${nameOf(route.rule)}, ${t("Time to deal with it")}`} value={route.due_days ? String(route.due_days) : ""} options={days(route)} onChange={(n) => void save(route, ownerOf(route), Number(n))} />
   );
   const cols: Col<Route>[] = [
-    { key: "signal", label: t("Signal"), cell: (x) => <span className={`sig ${x.severity ?? "low"} same`} title={x.meaning}><i />{nameOf(x.rule)}</span> },
+    { key: "signal", label: t("Signal"), cell: (x) => <span title={x.meaning}><span className={`sig ${x.severity ?? "low"}`}><i /></span>{nameOf(x.rule)}</span> },
     {
       key: "owner",
       label: t("Handled by"),

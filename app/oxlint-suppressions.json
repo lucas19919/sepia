@@ -553,14 +553,6 @@
       "count": 1
     }
   },
-  "src/components/RoutingSettings.tsx": {
-    "typescript/no-deprecated": {
-      "count": 1
-    },
-    "typescript/no-misused-promises": {
-      "count": 1
-    }
-  },
   "src/components/RowsTable.tsx": {
     "jsx-a11y/no-interactive-element-to-noninteractive-role": {
       "count": 1
