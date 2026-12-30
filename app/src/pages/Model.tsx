@@ -246,7 +246,7 @@ function PartTable({ label: named, info, groups }: { label: string; info: TypeMa
     { key: "type", label: t("Type"), cell: (p) => p.type },
     { key: "meaning", label: t("Meaning"), cell: (p) => (p.meaning ? <span className="same" title={p.meaning}>{p.meaning}</span> : null) },
     ...(rows.some((p) => p.from !== undefined) ? [{ key: "from", label: t("From"), cell: (p: Part) => <span className="same">{p.from}</span> }] : []),
-    ...(rows.some(needs) ? [{ key: "needs", label: t("Clearance"), cell: (p: Part) => (needs(p) ? <span className="ontology-lock"><IconLock size={12} aria-hidden="true" />{needs(p)}</span> : null) }] : []),
+    ...(rows.some(needs) ? [{ key: "needs", label: t("Clearance"), cell: (p: Part) => (needs(p) ? <span className="ontology-lock" title={needs(p)}><IconLock size={12} aria-hidden="true" />{needs(p)}</span> : null) }] : []),
   ];
   return (
     <>

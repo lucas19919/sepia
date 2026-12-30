@@ -1024,6 +1024,9 @@ a.explore-item:hover { background: var(--paper-2); text-decoration: none; }
 .ontology-lock, .ontology-held-line { display: inline-flex; align-items: center; gap: var(--s2); }
 :is(.ontology-lock, .ontology-held-line) svg { color: var(--ink-4); }
 .ontology-lock, .ontology-held-line { color: var(--ink-3); }
+/* In a cell it's text, so what doesn't fit ends in dots. */
+td > .ontology-lock { display: inline; }
+td > .ontology-lock svg { margin-right: var(--s2); vertical-align: -1px; }
 .ontology-held-line { display: flex; padding: var(--s3) var(--card-pad); font-size: var(--t-text); }
 .ontology-held-line + .ontology-held-line { border-top: 1px solid var(--rule); }
 
