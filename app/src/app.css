@@ -525,8 +525,8 @@ p:last-child { margin-bottom: 0; }
   .record-main:has(> :is(.record-related, .record-activity):first-child:nth-last-child(-n + 2)) { display: grid; height: 100%; grid-template-rows: minmax(0, 1fr); align-items: start; }
   .record-main:has(> :is(.record-related, .record-activity):first-child:nth-last-child(2)) { grid-template-rows: fit-content(calc(100% - 228px)) minmax(0, 1fr); }
   .record-main:has(> :is(.record-related, .record-activity):first-child:nth-last-child(-n + 2)) > * { max-height: 100%; }
-  /* Who to mention lies over the page, past the end of a short card. */
-  .record-main > .record-activity:has(.note-suggest) { overflow: visible; }
+  /* Who to mention lies over the page, past the ends of a short card. */
+  .record-main > .record-activity:has(.note-suggest), .record-main:has(> :is(.record-related, .record-activity):first-child:nth-last-child(-n + 2)):has(.note-suggest) { overflow: visible; }
 }
 @container (max-width: 700px) {
   .record-page .record-grid { flex: none; min-height: 0; }
@@ -661,6 +661,7 @@ mark.quote { padding: 1px 2px; border-radius: var(--r-inset); background: var(--
 .note-compose-row input, .note-compose-row input:focus-visible { flex: 1; min-width: 0; height: var(--control); padding: 0; border: 0; outline: 0; background: none; box-shadow: none; }
 .note-compose:focus-within { box-shadow: inset 0 -2px 0 var(--brand); }
 .note-suggest { position: absolute; left: var(--card-pad); top: calc(100% - 4px); min-width: 260px; padding: var(--nest); border-radius: var(--r-surface); background: var(--float); box-shadow: var(--shadow-2); display: grid; z-index: 5; }
+.note-suggest[data-above] { top: auto; bottom: calc(100% - 4px); }
 .note-suggest button { display: flex; gap: var(--s2); align-items: center; border: 0; background: none; text-align: left; min-height: var(--control); padding: 0 var(--s3); border-radius: var(--r-control); font: inherit; font-size: var(--t-text); color: var(--ink); cursor: pointer; }
 .note-suggest button:hover, .note-suggest button.on { background: var(--paper-2); }
 
