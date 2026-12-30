@@ -209,8 +209,9 @@ test("Dropped PDFs: one becomes a type, the rest wait in their dropper's Decisio
     const nothing = async (of: Page) => expect(await of.locator("body").innerText()).not.toMatch(/Zephyr|ZM-7781|Scan_0091/);
     const theirs = await (await clerk.request.post("/tools/decisions", { headers: SEPIA, data: { kind: "files" } })).json();
     expect(theirs.choices).toEqual([]);
-    await clerk.goto("/decisions/waiting");
-    await expect(clerk.getByRole("heading", { name: "Waiting" })).toBeVisible();
+    await clerk.goto("/decisions");
+    await expect(clerk.getByRole("heading", { level: 1, name: "Decisions" })).toBeVisible();
+    await expect(clerk.locator(".page[data-loaded]")).toBeVisible();
     await nothing(clerk);
     await expect(clerk.locator('[data-group="check/files"]')).toHaveCount(0);
 

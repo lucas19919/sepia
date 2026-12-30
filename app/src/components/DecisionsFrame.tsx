@@ -1,4 +1,4 @@
-// Decisions' frame: its column lists what waits, what's the person's own and what's decided, then each group of
+// Decisions' frame: its column lists the overview, what's the person's own and what's decided, then each group of
 // decisions by what to do with how many it holds, and the page beside it. What waits is read once for the frame and
 // handed to the page, so the column and the page always say the same.
 
@@ -15,6 +15,7 @@ import {
   IconGitPullRequest,
   IconHelpCircle,
   IconHistory,
+  IconLayoutGrid,
   IconListCheck,
   IconLockOpen,
   IconUser,
@@ -22,12 +23,12 @@ import {
   type Icon,
 } from "@tabler/icons-react";
 import type { Me } from "../api";
-import { tool } from "../api";
-import { LIVE_WAITING, SECTION_WORDS, WAITING, groupPath, groupTitle, waitingRead, type Group, type Section, type Waiting } from "../decisions";
+import { LIVE_WAITING, SECTION_WORDS, WAITING, decidedRead, groupPath, groupTitle, waitingRead, type Group, type Section, type Waiting } from "../decisions";
 import { formatNumber } from "../format";
 import { t } from "../i18n";
-import { useLoad, type Loaded, type Read } from "../load";
+import { useLoad, type Loaded } from "../load";
 import type { Kind } from "./ChoiceRow";
+import type { Decided } from "./DecidedWords";
 import { SpaceFrame, SpaceNav, type SpaceSection } from "./SpaceFrame";
 import { useTypeGlyphs } from "./TypeIcon";
 
@@ -53,12 +54,15 @@ const Waits = createContext<Held>({ loading: true, reload: () => undefined });
 /** What waits, as the frame read it. */
 export const useWaiting = (): Held => useContext(Waits);
 
-/** How many decisions are no longer waiting. */
-const decidedCount: Read<{ total: number; more?: boolean }> = { key: "decided count", load: () => tool("decided", { limit: 1 }) };
+type Settled = Loaded<{ total: number; more?: boolean; decisions: Decided[] }>;
+const Settles = createContext<Settled>({ loading: true });
+
+/** What was decided lately, as the frame read it. */
+export const useDecided = (): Settled => useContext(Settles);
 
 export function DecisionsFrame({ me, at, routeKey, onSignedOut, children }: { me: Me; at: string; routeKey: string; onSignedOut: () => void; children: ReactNode }) {
   const waiting = useLoad<Waiting>(waitingRead, [], onSignedOut, { live: LIVE_WAITING });
-  const decided = useLoad(decidedCount, [], onSignedOut, { live: LIVE_WAITING });
+  const decided = useLoad(decidedRead, [], onSignedOut, { live: LIVE_WAITING });
   const glyphOf = useTypeGlyphs(me);
   const groups = waiting.data?.groups ?? [];
   const plus = (n: number, more?: boolean) => `${formatNumber(n)}${more ? "+" : ""}`;
@@ -72,7 +76,7 @@ export function DecisionsFrame({ me, at, routeKey, onSignedOut, children }: { me
       groups={[
         {
           sections: [
-            { href: WAITING, label: t("Waiting"), lead: <IconCheckbox size={16} aria-hidden="true" />, count: groups.length || undefined, on: at === "waiting", id: "waiting" },
+            { href: WAITING, label: t("Overview"), lead: <IconLayoutGrid size={16} aria-hidden="true" />, on: at === "overview", id: "overview" },
             { href: "/decisions/work", label: t("Assigned to me"), lead: <IconUser size={16} aria-hidden="true" />, on: at === "work", id: "work" },
             { href: "/decisions/decided", label: t("Decided"), lead: <IconHistory size={16} aria-hidden="true" />, count: decided.data?.total ? plus(decided.data.total, decided.data.more) : undefined, on: at === "decided", id: "decided" },
           ],
@@ -85,9 +89,11 @@ export function DecisionsFrame({ me, at, routeKey, onSignedOut, children }: { me
   );
   return (
     <Waits.Provider value={waiting}>
-      <SpaceFrame nav={nav} routeKey={routeKey}>
-        {children}
-      </SpaceFrame>
+      <Settles.Provider value={decided}>
+        <SpaceFrame nav={nav} routeKey={routeKey}>
+          {children}
+        </SpaceFrame>
+      </Settles.Provider>
     </Waits.Provider>
   );
 }

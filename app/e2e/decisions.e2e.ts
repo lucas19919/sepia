@@ -1,7 +1,7 @@
 // Decisions: what waits, by what to do, with clearance, records acted on together, Decision view + keyboard flow, Decided view, CRM duplicates, maritime matches.
 
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { makeClerk, me, openHead, recordPath, signIn } from "./helpers";
+import { listTotal, makeClerk, me, openHead, recordPath, signIn } from "./helpers";
 
 const SEPIA = { "X-Sepia": "1" };
 const shot = async (page: Page, name: string) => { if (process.env.E2E_SHOTS) await page.screenshot({ path: `${process.env.E2E_SHOTS}/decisions-${name}.png` }); };
@@ -55,7 +55,7 @@ test("Queue ordering, kind filter, and clerk clearance hold", async ({ page, bro
     expect(grouped.kinds).toEqual(clerks.kinds);
     expect(JSON.stringify(grouped)).not.toContain(secretTitle);
 
-    await page.goto("/decisions/waiting");
+    await page.goto("/decisions");
     await expect(page.locator("[data-group]").first()).toBeVisible();
     await page.goto("/decisions/decided");
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
@@ -72,12 +72,15 @@ test("Records with a signal are searched, narrowed by signal, picked and acted o
   const groups: { key: string; type: string; count: number; rules: { rule: string; count: number }[]; records: boolean; action?: string }[] = (await call(page.request, "decisions", { groups: true })).groups;
   const group = groups.find((g) => g.records && g.action && g.count > 1);
   test.skip(!group, "nothing to do on more than one record");
-  // Decisions opens on the most urgent group, and everything that waits is a page of its own.
+  // Decisions opens on everything that waits. A group's line opens it, and a signal in it the records with that one.
   await page.goto("/decisions");
-  await expect(page.locator("[data-group-page]")).toBeVisible();
-  await page.goto("/decisions/waiting");
-  await page.locator(`[data-group="${group!.key}"]`).click();
+  const line = page.locator(`[data-group="${group!.key}"]`);
   const table = page.locator(`[data-group-page="${group!.key}"]`);
+  await line.locator(".way-signals a").first().click();
+  await expect(table).toBeVisible();
+  await expect.poll(() => listTotal(page)).toBe(group!.rules[0].count);
+  await page.goBack();
+  await line.locator(".way-what a").click();
   await expect(table.locator("tbody tr").first()).toBeVisible();
   // The table starts where Explore's does, whatever is open.
   const top = (await table.locator(".list-grid").boundingBox())!.y;

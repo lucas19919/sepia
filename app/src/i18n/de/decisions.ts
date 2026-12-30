@@ -126,6 +126,7 @@ const decisions: Record<string, string> = {
   Urgent: "Dringend",
   "At stake": "Auf dem Spiel",
   "Recently opened": "Zuletzt geöffnet",
+  "Recently decided": "Zuletzt entschieden",
   "What changed": "Was sich geändert hat",
   "Showing latest changes.": "Die neuesten Änderungen werden angezeigt.",
   "Mentioned you": "Erwähnungen",

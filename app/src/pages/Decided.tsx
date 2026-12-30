@@ -9,56 +9,18 @@ import { formatAmount, formatDate, formatNumber, label, lower, recordPath, typeL
 import { k, t } from "../i18n";
 import { Badge, Button, PageHead, Problem } from "../ui";
 import { Decision } from "../components/Decision";
+import { OUTCOME_WORDS, OutcomeBadge, decidedWords, lastMoved, type Decided, type Namer, type Outcome } from "../components/DecidedWords";
 import { SidePanel } from "../components/DecisionPanel";
 import { ListBar } from "../components/ListBar";
 import { RowsTable, type Col } from "../components/RowsTable";
 import { SheetLink, Value } from "../components/Value";
-import { Answers, type Answer } from "../components/Answers";
+import { Answers } from "../components/Answers";
 import { useNames } from "../people";
 import { LoadingList } from "../components/Loading";
-
-type Outcome = "done" | "rejected" | "unknown" | "not_done" | "pending" | "declined" | "withdrawn" | "stopped";
-
-type Decided = {
-  decision: string;
-  run: number;
-  type: string;
-  action: string;
-  meaning?: string;
-  object?: string;
-  outcome: "approved" | "declined" | "withdrawn" | "not_needed";
-  proposed_by: { id: string; kind?: "person" | "agent" | null };
-  proposed_at: string;
-  reason: unknown;
-  decided: { by: string; decision: "approved" | "declined"; note: unknown; at: string }[];
-  approvals_needed: number;
-  hours_to_decide?: number | null;
-  write: { state: Outcome; finished_at?: string | null; message?: unknown; settled_by?: string };
-  effect?: { known: boolean; signals: { signal: string; rule?: string | null; meaning?: string; severity?: string; closed_at?: string | null; days_after?: number }[] };
-  /** The largest money it was run with, as the reader may see it. */
-  amount?: { amount: number | string; currency: string } | null;
-  /** Emailed replies to what it sent, oldest first. */
-  answers?: Answer[];
-};
 
 type FilterValue = { value: string; count: number; meaning?: string };
 type Filter = "person" | "agent" | "action" | "outcome";
 type Reply = { total: number; matching: number; more?: boolean; decisions: Decided[]; filters: Record<Filter, FilterValue[]> };
-
-/** What happened to a decision's write, said plainly. */
-const OUTCOME_WORDS: Record<Outcome, string> = {
-  done: k("Done"),
-  rejected: k("Refused"),
-  unknown: k("Unknown"),
-  not_done: k("Not done"),
-  pending: k("Being sent"),
-  declined: k("Declined"),
-  withdrawn: k("Withdrawn"),
-  stopped: k("Stopped"),
-};
-
-// Red where something went wrong, amber where a person must still settle it, and no colour otherwise.
-const OUTCOME_TONE: Partial<Record<Outcome, "alert" | "decide">> = { rejected: "alert", declined: "alert", unknown: "decide" };
 
 const FILTERS: { name: Filter; label: string }[] = [
   { name: "person", label: k("Person") },
@@ -77,27 +39,8 @@ function valueWords(filter: Filter, value: string): string {
   return value;
 }
 
-/** Names a person by their name, else their sign-in name. */
-type Namer = (id?: string | null) => string;
-
 function who(name: Namer, id: string, kind?: string | null): string {
   return kind === "agent" ? t("{name}, an agent", { name: id }) : name(id);
-}
-
-/** Who decided it, in a few words, for the list. */
-function decidedWords(d: Decided, name: Namer): string {
-  if (d.outcome === "not_needed") return t("{name} (auto)", { name: d.proposed_by.id });
-  if (d.outcome === "withdrawn") return t("withdrawn by {name}", { name: name(d.proposed_by.id) });
-  const people = [...new Set(d.decided.map((x) => x.by))];
-  return people.length ? people.map(name).join(", ") : name(d.proposed_by.id);
-}
-
-function lastMoved(d: Decided): string {
-  return d.write.finished_at ?? d.decided[d.decided.length - 1]?.at ?? d.proposed_at;
-}
-
-function Kind({ outcome }: { outcome: Outcome }) {
-  return <Badge tone={OUTCOME_TONE[outcome]}>{outcome in OUTCOME_WORDS ? t(OUTCOME_WORDS[outcome]) : label(outcome)}</Badge>;
 }
 
 /** What someone wrote, as words of theirs, or that it's withheld. */
@@ -212,7 +155,7 @@ function Detail({ d }: { d: Decided }) {
     <Decision
       data-decided={d.decision}
       title={d.object ? <SheetLink object={d.object}><Value value={d.object} /></SheetLink> : t("A new {type}", { type: lower(typeLabel(d.type)) })}
-      from={<><Kind outcome={d.write.state} /> {label(d.action)} · {decidedWords(d, name)}, {formatDate(lastMoved(d))}</>}
+      from={<><OutcomeBadge outcome={d.write.state} /> {label(d.action)} · {decidedWords(d, name)}, {formatDate(lastMoved(d))}</>}
       others={<Button onClick={() => navigate(recordPath(d.decision))}>{t("Open as a page")}</Button>}
     >
       <dl className="pairs">
@@ -288,7 +231,7 @@ const COLS = (name: Namer): Col<Decided>[] => [
   { key: "action", label: t("Decision"), cell: (d) => <>{label(d.action)}{d.answers?.length ? <> <Badge>{d.answers.length === 1 ? t("Answered") : t("{n} answers", { n: d.answers.length })}</Badge></> : null}</>, by: (d) => label(d.action) },
   { key: "about", label: t("About"), cell: (d) => (d.object ? <Value value={d.object} /> : t("A new {type}", { type: lower(typeLabel(d.type)) })) },
   { key: "by", label: t("Decided by"), cell: (d) => decidedWords(d, name), by: (d) => decidedWords(d, name) },
-  { key: "outcome", label: t("Outcome"), cell: (d) => <Kind outcome={d.write.state} />, by: (d) => d.write.state },
+  { key: "outcome", label: t("Outcome"), cell: (d) => <OutcomeBadge outcome={d.write.state} />, by: (d) => d.write.state },
   { key: "value", label: t("Value"), number: true, cell: (d) => (d.amount ? formatAmount(d.amount.amount, d.amount.currency) : null), by: (d) => (d.amount ? Number(d.amount.amount) : undefined) },
   { key: "when", label: t("When"), number: true, cell: (d) => whenWords(lastMoved(d)), by: lastMoved },
 ];
