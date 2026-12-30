@@ -129,6 +129,7 @@ export function TabStrip({ me }: { me: Me }) {
     d.moved = true;
     const els = elements();
     const w = d.widths[d.from]!;
+    const gap = d.lefts.length > 1 ? d.lefts[1]! - d.lefts[0]! - d.widths[0]! : 0;
     const first = d.lefts[0]!;
     const last = d.lefts.at(-1)! + d.widths.at(-1)!;
     d.dx = Math.max(first - d.lefts[d.from]!, Math.min(last - w - d.lefts[d.from]!, event.clientX - d.x0));
@@ -144,7 +145,7 @@ export function TabStrip({ me }: { me: Me }) {
         el.style.transform = `translateX(${d.dx}px)`;
         return;
       }
-      const shift = d.from < d.to && i > d.from && i <= d.to ? -w : d.to < d.from && i >= d.to && i < d.from ? w : 0;
+      const shift = d.from < d.to && i > d.from && i <= d.to ? -w - gap : d.to < d.from && i >= d.to && i < d.from ? w + gap : 0;
       el.style.transform = shift ? `translateX(${shift}px)` : "";
     });
   };

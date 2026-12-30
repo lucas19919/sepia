@@ -132,15 +132,9 @@ function said(s: Setting): ReactNode {
   return typed || (s.typed ? <span className="same">{t("Add")}</span> : null);
 }
 
-export function SettingTable({ title, actions, settings, note, children }: {
-  title: string;
-  actions?: ReactNode;
-  settings: Setting[];
-  /** What the last column says. */
-  note?: string;
-  /** What's opened beside it. */
-  children?: ReactNode;
-}) {
+/** The settings as rows, for a page of them or a part of one. `heads` says what the first two columns are, where they
+ * aren't settings and values, and `note` what the last says. */
+export function SettingRows({ label, settings, heads, note }: { label: string; settings: Setting[]; heads?: [string, string]; note?: string }) {
   const phone = usePhone();
   const [at, setAt] = useState<string>();
   const now = settings.find((s) => s.id === at);
@@ -152,8 +146,8 @@ export function SettingTable({ title, actions, settings, note, children }: {
     return said(s);
   };
   const cols: Col<Setting>[] = [
-    { key: "name", label: t("Setting"), cell: (s) => <>{s.icon}{s.name}</> },
-    { key: "value", label: t("Value"), said: true, cell: (s) => (s.end && !phone ? <span className="setting-value"><span className="truncate">{value(s)}</span>{s.end}</span> : value(s)) },
+    { key: "name", label: heads?.[0] ?? t("Setting"), cell: (s) => <>{s.icon}{s.name}</> },
+    { key: "value", label: heads?.[1] ?? t("Value"), said: true, cell: (s) => (s.end && !phone ? <span className="setting-value"><span className="truncate">{value(s)}</span>{s.end}</span> : value(s)) },
     ...(note && !phone ? [{ key: "note", label: note, cell: (s: Setting) => <span className="same">{s.note}</span> }] : []),
   ];
   const open = (s: Setting) => {
@@ -162,10 +156,25 @@ export function SettingTable({ title, actions, settings, note, children }: {
     else s.onOpen?.();
   };
   return (
-    <div className="page list-page setting-page" data-loaded>
-      <PageHead title={title} actions={actions} />
-      <RowsTable label={title} fill rows={settings} cols={cols} rowKey={(s) => s.id} rowName={(s) => s.name} group={(s) => s.part} uncounted attr="data-setting" onOpen={open} empty={t("Nothing here")} />
+    <>
+      <RowsTable label={label} fill rows={settings} cols={cols} rowKey={(s) => s.id} rowName={(s) => s.name} group={(s) => s.part} uncounted attr="data-setting" onOpen={open} empty={t("Nothing here")} />
       {phone && now ? <SettingSheet key={now.id} setting={now} onClose={() => setAt(undefined)} /> : null}
+    </>
+  );
+}
+
+export function SettingTable({ title, actions, settings, note, children }: {
+  title: string;
+  actions?: ReactNode;
+  settings: Setting[];
+  note?: string;
+  /** What's opened beside it. */
+  children?: ReactNode;
+}) {
+  return (
+    <div className="page list-page" data-loaded>
+      <PageHead title={title} actions={actions} />
+      <SettingRows label={title} settings={settings} note={note} />
       {children}
     </div>
   );

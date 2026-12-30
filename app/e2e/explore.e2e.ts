@@ -19,7 +19,8 @@ test("Explore front page, type search, spreads filter, follow link, and side she
   const types = await catalog(page);
   await page.goto("/explore");
   await expect(page.getByRole("heading", { level: 1, name: "Explore" })).toBeVisible();
-  const rows = page.getByRole("main").locator(".explore-types .explore-type");
+  // The firm's own, which the page lists before Sepia's.
+  const rows = page.getByRole("main").locator(types.map((ty) => `tr[data-type="${ty.name}"]`).join(", "));
   await expect(rows).toHaveCount(types.length);
 
   // Instant type filter works.

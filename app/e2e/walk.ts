@@ -134,8 +134,8 @@ async function screens(page: Page, made: Made): Promise<View[]> {
     { path: "/build/changes", landmark: tabs },
     { path: "/build/data", landmark: "[data-sources]" },
     { path: "/build/data?view=uploads", landmark: "[data-uploads]" },
-    { path: "/build/agents", landmark: ".setup-board, .card.rows" },
-    { path: "/build/agents?view=models", landmark: '[data-job="reranking"]' },
+    { path: "/build/agents", landmark: ".list-grid, .ui-empty" },
+    { path: "/build/agents?view=models", landmark: '[data-setting="reranking"]' },
     { path: "/build/agents?view=models&setup=machine", landmark: 'aside[data-setup-sheet]' },
     // Prompting a change is a dialog over Ontology's Changes, and its old address opens it there.
     { path: "/build/grow", landmark: '[data-sheet="describe-change"]' },
@@ -148,7 +148,7 @@ async function screens(page: Page, made: Made): Promise<View[]> {
     { path: "/settings?tab=access", landmark: '[aria-label="People and accounts"]' },
     { path: "/settings?tab=routing", landmark: '[aria-label="Signal routing"]' },
     { path: "/settings?tab=spend", landmark: '[data-setting="cap"]' },
-    { path: "/settings?tab=channels", landmark: ".setup-board" },
+    { path: "/settings?tab=channels", landmark: ".bento" },
     { path: "/settings?tab=channels&setup=slack", landmark: 'aside[data-setup-sheet="slack"]' },
   );
   views.push({ path: "/build/agents/new", landmark: 'aside.side-sheet [data-step="1"][data-state="now"]' });

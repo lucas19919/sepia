@@ -133,7 +133,7 @@ test("Dropped PDFs: one becomes a type, the rest wait in their dropper's Decisio
     await expect(draft).toHaveCount(0, { timeout: 180_000 });
     // Read into its type, it's in the list below, waiting in Decisions, where it's taken off again.
     await expect(queue).toHaveCount(0, { timeout: 30_000 });
-    const waits = page.locator('[data-uploads] [data-file="Scan_0412.pdf"]');
+    const waits = page.locator("[data-uploads] tr", { hasText: "Scan_0412.pdf" });
     await expect(waits).toContainText("In Decisions");
     await waits.click();
     const file = (name: string) => page.locator(`[data-file-decision="${name}"]`);
@@ -230,7 +230,7 @@ test("Dropped PDFs: one becomes a type, the rest wait in their dropper's Decisio
 
     // Uploads keeps every file its person brought in, with what it became.
     await page.goto("/build/data?view=uploads");
-    await expect(page.locator(`[data-uploads] [data-file="${secret}"]`)).toHaveAttribute("href", new RegExp(`^/explore/${type}/`));
+    await expect(page.locator("[data-uploads] tr", { hasText: secret }).locator("a")).toHaveAttribute("href", new RegExp(`^/explore/${type}/`));
     await shoot(page, "uploads");
   } finally {
     await page.request.post("/api/settings", { headers: SEPIA, data: { do: "unassign", job: "documents" } });

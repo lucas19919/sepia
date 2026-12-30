@@ -220,6 +220,7 @@ function PersonPage({ account, all, me, attempt }: EntryProps & { account: Accou
   return (
     <RecordFrame
       data-loaded
+      inside={accessHref()}
       title={name}
       tags={account.disabled ? <Badge>{t("Disabled")}</Badge> : null}
       sub={`${account.kind === "person" ? t("Person") : label(account.kind)} · ${account.id}`}
@@ -254,6 +255,7 @@ function RolePage({ role, all, attempt }: EntryProps & { role: Role }) {
   return (
     <RecordFrame
       data-loaded
+      inside={accessHref("roles")}
       title={role.name}
       sub={`${t("Role")} · ${role.id}`}
       moves={<Button onClick={() => void remove()}>{t("Remove")}</Button>}
@@ -283,6 +285,7 @@ function TeamPage({ team, all, attempt }: EntryProps & { team: Team }) {
   return (
     <RecordFrame
       data-loaded
+      inside={accessHref("teams")}
       title={team.name}
       sub={`${t("Team")} · ${team.id}`}
       moves={<Button onClick={() => void remove()}>{t("Remove")}</Button>}
@@ -310,8 +313,8 @@ export function AccessEntry({ entry, ...given }: EntryProps & { entry: Entry }) 
   return (
     <RecordFrame
       data-loaded
+      inside={accessHref(entry.kind === "person" ? undefined : `${entry.kind}s`)}
       title={title}
-      moves={<Button onClick={back}>{t("Cancel")}</Button>}
       main={
         <Block title={t("Access")}>
           <div className="block-form" data-editing="">

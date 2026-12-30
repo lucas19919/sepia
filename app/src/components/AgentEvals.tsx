@@ -4,13 +4,15 @@
 import { useState } from "react";
 import { IconPlayerPlay, IconPlus } from "@tabler/icons-react";
 import { ai, tool } from "../api";
-import { describe, useLoad, useTry } from "../load";
-import { formatNumber, formatShare, formatStamp, label, lower } from "../format";
+import { useLoad, useTry } from "../load";
+import { formatNumber, formatShare, formatStamp, label, lower, plural } from "../format";
 import { k, t } from "../i18n";
 import { RecordLink, Value } from "./Value";
-import { Button, Dialog, Field, None, Problem, Section, Segmented, Select, TextInput } from "../ui";
+import { Button, Dialog, EmptyState, Field, Problem, Select, TextInput, useToast } from "../ui";
 import { plainText } from "../values";
 import { Loading } from "./Loading";
+import { RowsTable, type Col } from "./RowsTable";
+import { SideSheet } from "./SideSheet";
 
 type Rate = number | null;
 type Run = {
@@ -28,8 +30,6 @@ type Run = {
   unbacked: number;
   violations: number;
   tokens: number;
-  tokens_per_case: number | null;
-  millis_per_case: number | null;
   up_to?: string;
   only_what_you_may_read?: boolean;
 };
@@ -126,163 +126,121 @@ function NewSet({ agent, actions, open, onClose, onMade }: { agent: string; acti
   );
 }
 
-export function AgentEvals({ agent, actions, onSignedOut }: { agent: string; actions: string[]; onSignedOut: () => void }) {
-  const [picked, setPicked] = useState<number>();
-  const found = useLoad<Reply>(() => tool("agent_evals", picked ? { agent, run: picked } : { agent }), [agent, picked], onSignedOut);
-  const [filter, setFilter] = useState<"all" | "missed">("all");
+/** What a run is asked: which cases, and which model answers them. */
+function EvaluateSheet({ data, endpoints, running, onRun, onMake, onClose }: {
+  data: Reply;
+  endpoints: Endpoints["endpoints"];
+  running: boolean;
+  onRun: (set: EvalSet, endpoint: string) => void;
+  onMake: () => void;
+  onClose: () => void;
+}) {
+  const [picked, setPicked] = useState<string>();
+  const [endpoint, setEndpoint] = useState(data.endpoint ?? endpoints[0]?.name ?? "");
+  const set = data.sets.find((x) => String(x.set) === picked) ?? data.sets[0];
+  const about = set && [plural(set.cases, t("case"), t("cases")), set.up_to ? label(set.up_to) : "", set.only_what_you_may_read ? t("those you may read") : "", `${set.made_by}, ${formatStamp(set.made_at)}`].filter(Boolean).join(" · ");
+  return (
+    <SideSheet
+      title={t("Evaluate")}
+      sub={t("Dry run, nothing written")}
+      onClose={onClose}
+      foot={<Button variant="primary" className="wide" icon={<IconPlayerPlay size={16} aria-hidden="true" />} onClick={() => set && onRun(set, endpoint)} disabled={running || !set || !endpoint}>{running ? t("Running…") : t("Run")}</Button>}
+    >
+      <div className="stack-4">
+        {set ? (
+          <Field label={t("Cases")} hint={about}>
+            <Select value={String(set.set)} onChange={setPicked} options={data.sets.map((x) => ({ value: String(x.set), label: plainText(x.name) }))} />
+          </Field>
+        ) : null}
+        <Button icon={<IconPlus size={16} aria-hidden="true" />} onClick={onMake}>{t("New eval set")}</Button>
+        <Field label={t("Model")}>
+          <Select value={endpoint} onChange={setEndpoint} options={endpoints.map((e) => ({ value: e.name, label: e.model === e.name ? e.name : `${e.name} · ${e.model}` }))} />
+        </Field>
+      </div>
+    </SideSheet>
+  );
+}
+
+/** One run's cases, those it missed first, each with what the agent does now where a person did something else. */
+function RunSheet({ agent, run, onClose, onSignedOut }: { agent: string; run: Run; onClose: () => void; onSignedOut: () => void }) {
+  const found = useLoad<Reply>(() => tool("agent_evals", { agent, run: run.run }), [agent, run.run], onSignedOut);
+  const cases = [...(found.data?.cases ?? [])].sort((a, b) => Number(a.matched) - Number(b.matched));
+  return (
+    <SideSheet
+      title={`${plainText(run.set_name)} · ${run.model}`}
+      sub={[formatStamp(run.started_at), t("{n} of {of} match", { n: run.matched, of: run.total }), found.data?.run?.only_what_you_may_read ? t("those you may read") : ""].filter(Boolean).join(" · ")}
+      onClose={onClose}
+    >
+      <Problem>{found.problem}</Problem>
+      {found.data ? null : found.problem ? null : <Loading as="lines" card />}
+      {found.data && cases.length === 0 ? <EmptyState>{t("No cases you may read.")}</EmptyState> : null}
+      {cases.length ? (
+        <div className="card rows">
+          {cases.map((c) => (
+            <div key={c.case} className="row top" data-case={c.case}>
+              <span className="grow">
+                <span className="row-title block"><RecordLink object={c.object} /></span>
+                <span className="row-sub block">{[decidedWords(c), c.decided.by].filter(Boolean).join(" · ")}</span>
+                {c.matched ? null : (
+                  <>
+                    <span className="row-sub block">{t("Agent now")}: {nowWords(c)}</span>
+                    {c.said ? <span className="row-sub block pre-wrap"><Value value={c.said} /></span> : null}
+                    {c.problem ? <span className="row-sub block"><Value value={c.problem} /></span> : null}
+                    {c.unbacked ? <span className="row-sub block">{t("{n} numbers it couldn't back with a read", { n: c.unbacked })}</span> : null}
+                  </>
+                )}
+              </span>
+              <span className={c.matched ? "kind ok" : "kind decide"}>{c.matched ? t("Matched") : t("Missed")}</span>
+            </div>
+          ))}
+        </div>
+      ) : null}
+    </SideSheet>
+  );
+}
+
+/** Its runs, newest first. `asking` is whether a new one is being set up beside them. */
+export function AgentEvals({ agent, actions, asking, onAsk, onSignedOut }: { agent: string; actions: string[]; asking: boolean; onAsk: (asking: boolean) => void; onSignedOut: () => void }) {
+  const found = useLoad<Reply>(() => tool("agent_evals", { agent }), [agent], onSignedOut);
   const [open, setOpen] = useState<number>();
-  const [set, setSet] = useState<string>();
-  const [endpoint, setEndpoint] = useState<string>();
   const [running, setRunning] = useState<number>();
   const [making, setMaking] = useState(false);
-  const [said, setSaid] = useState<string>();
-  const [problem, setProblem] = useState<string>();
+  const { problem, attempt } = useTry();
+  const toast = useToast();
   const data = found.data;
   const endpoints = useLoad<Endpoints>(() => (data?.may_run ? ai.endpoints() : Promise.resolve({ endpoints: [] })), [data?.may_run], onSignedOut);
   if (found.problem) return <Problem>{found.problem}</Problem>;
-  if (!data) return <Loading as="plain" card />;
+  if (!data) return <Loading as="plain" />;
 
-  const chosenSet = set ?? (data.sets[0] ? String(data.sets[0].set) : "");
-  const chosenEndpoint = endpoint ?? data.endpoint ?? endpoints.data?.endpoints[0]?.name ?? "";
-  const run = async () => {
-    const s = data.sets.find((x) => String(x.set) === chosenSet);
-    setRunning(s?.cases ?? 0);
-    setProblem(undefined);
-    setSaid(undefined);
-    try {
-      const done = await tool("run_agent_eval", { agent, set: Number(chosenSet), endpoint: chosenEndpoint || undefined });
-      setSaid(done.dry ? t("Run done. Nothing was written.") : t("Run done, but something it did was kept. Tell whoever runs Sepia."));
-      setPicked(undefined);
+  const run = async (set: EvalSet, endpoint: string) => {
+    setRunning(set.cases);
+    onAsk(false);
+    await attempt(async () => {
+      const done = await tool("run_agent_eval", { agent, set: set.set, endpoint });
+      toast({ text: done.dry ? t("Run done. Nothing was written.") : t("Run done, but something it did was kept. Tell whoever runs Sepia.") });
       found.reload();
-    } catch (error) {
-      setProblem(describe(error));
-    } finally {
-      setRunning(undefined);
-    }
+    });
+    setRunning(undefined);
   };
-
-  const shown = data.run;
-  const cases = data.cases.filter((c) => filter === "all" || !c.matched);
-  const detail = data.cases.find((c) => c.case === open && !c.matched);
-  const fewer = shown?.only_what_you_may_read;
-
+  const shown = data.runs.find((r) => r.run === open);
+  const cols: Col<Run>[] = [
+    { key: "when", label: t("When"), by: (r) => r.started_at, cell: (r) => formatStamp(r.started_at) },
+    { key: "model", label: t("Model"), by: (r) => r.model, cell: (r) => r.model },
+    { key: "set", label: t("Cases"), cell: (r) => <Value value={r.set_name} /> },
+    { key: "match", label: t("Action match"), number: true, by: (r) => r.match_rate ?? undefined, cell: (r) => <><span className="same">{r.matched}/{r.total}</span> {formatShare(r.match_rate)}</> },
+    { key: "cited", label: t("Citations"), number: true, by: (r) => r.citation_rate ?? undefined, cell: (r) => formatShare(r.citation_rate) },
+    { key: "violations", label: t("Violations"), number: true, by: (r) => r.violations, cell: (r) => <span className={r.violations ? "bad" : "same"}>{r.violations}</span> },
+    { key: "tokens", label: t("Tokens"), number: true, by: (r) => r.tokens, cell: (r) => tokens(r.tokens) },
+  ];
   return (
-    <div>
+    <>
       <Problem>{problem}</Problem>
-      {said ? <p className="soft" role="status">{said}</p> : null}
-
-      <div className="figures plain mb-5" aria-label={t("Latest run")}>
-        <div className="figure"><div className="figure-label">{t("Action match")}</div><div className="figure-value" data-figure="match">{formatShare(shown?.match_rate ?? null)}</div></div>
-        <div className="figure"><div className="figure-label">{t("Citations")}</div><div className="figure-value" data-figure="citations">{formatShare(shown?.citation_rate ?? null)}</div></div>
-        <div className="figure"><div className="figure-label">{t("Guard and spend")}</div><div className="figure-value">{shown ? shown.violations : "–"} <span className="meta">{t("violations")}</span></div></div>
-        <div className="figure"><div className="figure-label">{t("Per case")}</div><div className="figure-value">{shown?.millis_per_case != null ? formatNumber(Math.round(shown.millis_per_case / 100) / 10) : "–"} <span className="meta">{t("s · {tokens} tokens", { tokens: tokens(shown?.tokens_per_case ?? null) })}</span></div></div>
-      </div>
-
-      <Section
-        title={t("Runs")}
-        className="mb-5"
-        actions={data.may_run && data.sets.length ? (
-          <div className="eval-run">
-            {running !== undefined ? <span className="meta" role="status">{t("Replaying {n} cases · dry run, nothing written", { n: running })}</span> : null}
-            <Select aria-label={t("Eval set")} size="s" value={chosenSet} onChange={setSet} options={data.sets.map((s) => ({ value: String(s.set), label: `${plainText(s.name)} · ${s.cases}` }))} />
-            <Select aria-label={t("Model")} size="s" value={chosenEndpoint} onChange={setEndpoint} options={(endpoints.data?.endpoints ?? []).map((e) => ({ value: e.name, label: e.model === e.name ? e.name : `${e.name} · ${e.model}` }))} />
-            <Button variant="primary" icon={<IconPlayerPlay size={14} aria-hidden="true" />} onClick={run} disabled={running !== undefined || !chosenSet || !chosenEndpoint}>{running !== undefined ? t("Running…") : t("Run")}</Button>
-          </div>
-        ) : undefined}
-      >
-        {data.runs.length === 0 ? (
-          <p className="quiet small">{data.sets.length ? t("No runs yet.") : t("No runs yet. Make an eval set from Decided first.")}</p>
-        ) : (
-          <div className="table-wrap">
-            <table className="table data" aria-label={t("Runs")}>
-              <thead>
-                <tr><th>{t("When")}</th><th>{t("Set")}</th><th>{t("Model")}</th><th className="number">{t("Action match")}</th><th className="number">{t("Citations")}</th><th className="number">{t("Violations")}</th><th className="number">{t("Tokens")}</th></tr>
-              </thead>
-              <tbody>
-                {data.runs.map((r) => (
-                  <tr key={r.run} className={`clickable${shown?.run === r.run ? " picked" : ""}`} onClick={() => { setPicked(r.run); setOpen(undefined); }} data-run={r.run}>
-                    <td>{formatStamp(r.started_at)}</td>
-                    <td><Value value={r.set_name} /></td>
-                    <td>{r.model}</td>
-                    <td className="number">{formatShare(r.match_rate)} <span className="quiet">{r.matched}/{r.total}</span></td>
-                    <td className="number">{formatShare(r.citation_rate)}</td>
-                    <td className="number">{r.violations}</td>
-                    <td className="number">{tokens(r.tokens)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </Section>
-
-      {shown ? (
-        <Section
-          title={`${t("Cases")} · ${formatStamp(shown.started_at)} · ${shown.model}${fewer ? ` · ${t("those you may read")}` : ""}`}
-          className="mb-5"
-          actions={<Segmented size="s" aria-label={t("Which cases")} value={filter} onChange={setFilter} options={[{ value: "all", label: t("All") }, { value: "missed", label: t("Missed") }]} />}
-        >
-          {cases.length === 0 ? <p className="quiet small">{filter === "missed" ? t("Nothing missed.") : t("No cases you may read.")}</p> : (
-            <div className="table-wrap">
-              <table className="table data" aria-label={t("Cases")}>
-                <thead>
-                  <tr><th>{t("Case")}</th><th>{t("Decided")}</th><th>{t("Agent now")}</th><th className="number">{t("Citations")}</th><th /></tr>
-                </thead>
-                <tbody>
-                  {cases.map((c) => (
-                    <tr key={c.case} className={`clickable${open === c.case ? " picked" : ""}`} onClick={() => setOpen(open === c.case ? undefined : c.case)} data-case={c.object}>
-                      <td><RecordLink object={c.object} /></td>
-                      <td>{decidedWords(c)}</td>
-                      <td className={c.matched ? "" : "attention"}>{nowWords(c)}</td>
-                      <td className="number">{c.cited}/{c.cited + c.unbacked}</td>
-                      <td>{c.matched ? <span className="eval-ok">✓</span> : <span className="eval-missed">{t("Missed")}</span>}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-          {detail ? (
-            <div className="eval-diff" aria-label={t("What differs")}>
-              <div className="card eval-side">
-                <div className="meta">{t("Decided by a person")}</div>
-                <div className="small strong">{decidedWords(detail)}</div>
-                {detail.decided.by ? <div className="meta">{detail.decided.by}{detail.decided.at ? ` · ${formatStamp(detail.decided.at)}` : ""}</div> : null}
-                {detail.decided.note ? <div className="meta"><Value value={detail.decided.note} /></div> : null}
-              </div>
-              <div className="card eval-side">
-                <div className="meta">{t("Proposed now")}</div>
-                <div className="small strong eval-missed">{nowWords(detail)}</div>
-                {detail.said ? <div className="meta pre-wrap"><Value value={detail.said} /></div> : null}
-                {detail.problem ? <div className="meta problem"><Value value={detail.problem} /></div> : null}
-                {detail.unbacked ? <div className="meta">{t("{n} numbers it couldn't back with a read", { n: detail.unbacked })}</div> : null}
-              </div>
-            </div>
-          ) : null}
-        </Section>
+      {running === undefined ? null : <p className="meta block-foot" role="status">{t("Replaying {n} cases · dry run, nothing written", { n: running })}</p>}
+      <RowsTable label={t("Runs")} rows={data.runs} cols={cols} rowKey={(r) => String(r.run)} rowName={(r) => formatStamp(r.started_at)} attr="data-run" open={open === undefined ? undefined : String(open)} onOpen={(r) => setOpen(r.run)} empty={t("No runs yet.")} />
+      {shown ? <RunSheet key={shown.run} agent={agent} run={shown} onClose={() => setOpen(undefined)} onSignedOut={onSignedOut} /> : null}
+      {asking && data.may_run && endpoints.data && !making ? (
+        <EvaluateSheet data={data} endpoints={endpoints.data.endpoints} running={running !== undefined} onRun={(set, endpoint) => void run(set, endpoint)} onMake={() => setMaking(true)} onClose={() => onAsk(false)} />
       ) : null}
-
-      <Section title={t("Eval sets")} actions={data.may_run ? <Button icon={<IconPlus size={14} aria-hidden="true" />} onClick={() => setMaking(true)}>{t("Create from Decided")}</Button> : undefined}>
-        {data.sets.length === 0 ? <None>{t("No eval sets yet.")}</None> : (
-          <div className="table-wrap">
-            <table className="table data" aria-label={t("Eval sets")}>
-              <thead>
-                <tr><th>{t("Set")}</th><th className="number">{t("Cases")}</th><th>{t("Up to")}</th><th>{t("Made")}</th></tr>
-              </thead>
-              <tbody>
-                {data.sets.map((s) => (
-                  <tr key={s.set} data-set={s.set}>
-                    <td><Value value={s.name} /></td>
-                    <td className="number">{s.cases}{s.only_what_you_may_read ? <span className="quiet"> · {t("those you may read")}</span> : null}</td>
-                    <td>{s.up_to ? label(s.up_to) : "–"}</td>
-                    <td>{s.made_by} · {formatStamp(s.made_at)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </Section>
       {making ? (
         <NewSet
           agent={agent}
@@ -291,11 +249,11 @@ export function AgentEvals({ agent, actions, onSignedOut }: { agent: string; act
           onClose={() => setMaking(false)}
           onMade={(why) => {
             setMaking(false);
-            setSaid(why);
+            toast({ text: why });
             found.reload();
           }}
         />
       ) : null}
-    </div>
+    </>
   );
 }

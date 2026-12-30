@@ -12,10 +12,10 @@ import { k, t } from "../i18n";
 import { setHref } from "../listquery";
 import { RETIRED_TYPES } from "../spaces";
 import { SheetLink, Value, Said } from "../components/Value";
+import { WaitingTable } from "../components/WaitingTable";
 import { useTypeGlyphs } from "../components/TypeIcon";
 import { Chart, type ChartResult } from "../components/Chart";
 import { DataList, useSources } from "../components/DataNow";
-import { GroupRow } from "../components/GroupRow";
 import { ValueFigures, valueShown, type ValueRead } from "../components/Holdout";
 import { Button, EmptyState, None, PageHead, Problem } from "../ui";
 import { SetupPopup } from "./SetupPopup";
@@ -337,8 +337,8 @@ export function Home({ me, onSignedOut }: { me: Me; onSignedOut: () => void }) {
           {groups.length ? <Glance groups={groups} changed={changed.data} counted={known(changed)} /> : null}
           <div className={`page-columns${beside ? "" : " alone"}`}>
             <div className="cards">
-              <section className="card explore-types" aria-label={t("Waiting for you")}>
-                {groups.slice(0, SHOWN).map((g) => <GroupRow key={g.key} me={me} group={g} />)}
+              <section className="card" aria-label={t("Waiting for you")}>
+                {groups.length ? <WaitingTable me={me} groups={groups.slice(0, SHOWN)} /> : null}
                 {groups.length > SHOWN ? <Link className="home-all" href="/decisions">{t("All {n}", { n: formatNumber(groups.length) })}</Link> : null}
                 {groups.length === 0 ? (
                   hasTypes ? (

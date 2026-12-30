@@ -2,6 +2,7 @@
 // sent, so what's on this server alone can't read a backup.
 
 import { useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { IconCheck, IconCircleDot, IconDownload, IconHistory, IconLock, IconPlus, IconRefresh, IconServer, IconX } from "@tabler/icons-react";
 import { backupsApi, SignedOut, type CheckStep } from "../api";
 import { describe, useEvery, useLoad, useTry } from "../load";
@@ -9,8 +10,9 @@ import { Link } from "../router";
 import { formatBytes, formatStamp, lower } from "../format";
 import { t } from "../i18n";
 import { Decision, Unread } from "../components/Decision";
-import { Button, Checkbox, Dialog, Field, LinkButton, None, Problem, Segmented, Select, TextInput, useToast } from "../ui";
+import { Button, Checkbox, Dialog, Field, LinkButton, Problem, Section, Segmented, Select, TextInput, useToast } from "../ui";
 import { Loading } from "../components/Loading";
+import { RowsTable, type Col } from "../components/RowsTable";
 
 type Check = { id: number; ok: boolean | null; at?: string | null; dismissed?: boolean } | null;
 type Backup = {
@@ -46,7 +48,33 @@ type Overview = {
 const CONTENTS: Record<string, string> = { store: "Store", files: "files", storage: "storage", mail: "mail" };
 const contentsWords = (c: string[]) => c.map((part, i) => (i === 0 ? t(CONTENTS[part] ?? part) : lower(t(CONTENTS[part] ?? part)))).join(", ");
 
-export function BackupsView({ onSignedOut }: { onSignedOut: () => void }) {
+/** Where a backup went: how many of its destinations have it, and what kept it from the others. */
+function SentCell({ b }: { b: Backup }) {
+  if (b.state === "running") return <span className="meta">{t("Running…")}</span>;
+  const all = t("{n} of {of}", { n: b.sent_to, of: b.sent_of });
+  const failed = b.state === "failed" && b.sent_of === 0;
+  if (!failed && b.sent_to >= b.sent_of) return <>{all}</>;
+  const why = failed ? b.problem : b.not_sent.map((n) => n.said).filter(Boolean).join(" · ");
+  return <span title={why ?? undefined}><span className="bad">{failed ? t("Failed") : all}</span>{why ? <span className="same" data-said> · {why}</span> : null}</span>;
+}
+
+const backupCols = (): Col<Backup>[] => [
+  { key: "when", label: t("When"), by: (b) => b.started_at, cell: (b) => formatStamp(b.started_at) },
+  { key: "contents", label: t("Contents"), cell: (b) => contentsWords(b.contents) },
+  { key: "sent", label: t("Sent to"), cell: (b) => <SentCell b={b} /> },
+  { key: "check", label: t("Restore check"), cell: (b) => <CheckCell check={b.check} /> },
+  { key: "size", label: t("Size"), number: true, by: (b) => b.size ?? undefined, cell: (b) => formatBytes(b.size) },
+];
+
+const destinationCols = (): Col<Destination>[] => [
+  { key: "name", label: t("Name"), by: (d) => d.label, cell: (d) => <><IconServer size={14} aria-hidden="true" />{d.label}</> },
+  { key: "where", label: t("Where"), cell: (d) => (d.kind === "here" ? `${t("Run by Sepia")} · ${t("Lost with this server")}` : `${d.line ?? ""}${d.pinned ? ` · ${t("pinned")}` : ""}`) },
+  { key: "last", label: t("Last"), cell: (d) => (d.last_error ? <span className="bad" data-said title={d.last_error}>{d.last_error}</span> : d.last_ok_at ? formatStamp(d.last_ok_at) : <span className="same">{d.active ? t("Not used yet") : t("Checked, not added")}</span>) },
+  { key: "used", label: t("Used"), number: true, by: (d) => d.used ?? undefined, cell: (d) => (d.used ? formatBytes(d.used) : null) },
+];
+
+/** `at` is the end of the app's tabs, where its buttons go. */
+export function BackupsView({ at, onSignedOut }: { at: HTMLElement | null; onSignedOut: () => void }) {
   const read = useLoad<Overview>(() => backupsApi.read(), [], onSignedOut, { live: { kinds: ["decisions"] } });
   // Systems' Backups tile links straight to a sheet.
   const [sheet, setSheet] = useState<"destination" | "key" | undefined>(() => {
@@ -84,21 +112,24 @@ export function BackupsView({ onSignedOut }: { onSignedOut: () => void }) {
 
   return (
     <div className="backups" data-backups data-set-up={setUp ? "" : undefined}>
-      <div className="backups-actions">
-        {setUp ? (
-          <Button icon={<IconHistory size={16} aria-hidden="true" />} onClick={() => now("backup")} disabled={data.running} data-back-up-now>
-            {data.running ? t("Running…") : t("Back up now")}
+      {at ? createPortal(
+        <div className="btn-row">
+          {setUp ? (
+            <Button icon={<IconHistory size={16} aria-hidden="true" />} onClick={() => now("backup")} disabled={data.running} data-back-up-now>
+              {data.running ? t("Running…") : t("Back up now")}
+            </Button>
+          ) : null}
+          <Button variant={setUp ? "primary" : "secondary"} icon={<IconPlus size={16} aria-hidden="true" />} onClick={() => setSheet("destination")} data-add-destination>
+            {t("Add destination")}
           </Button>
-        ) : null}
-        <Button variant={setUp ? "primary" : "secondary"} icon={<IconPlus size={16} aria-hidden="true" />} onClick={() => setSheet("destination")} data-add-destination>
-          {t("Add destination")}
-        </Button>
-        {!setUp ? (
-          <Button variant="primary" icon={<IconLock size={16} aria-hidden="true" />} onClick={() => setSheet("key")} data-set-up-backups>
-            {t("Set up backups")}
-          </Button>
-        ) : null}
-      </div>
+          {!setUp ? (
+            <Button variant="primary" icon={<IconLock size={16} aria-hidden="true" />} onClick={() => setSheet("key")} data-set-up-backups>
+              {t("Set up backups")}
+            </Button>
+          ) : null}
+        </div>,
+        at,
+      ) : null}
 
       <div className="backups-sum">
         <section className="card backups-tile" aria-label={t("Last backup")}>
@@ -131,85 +162,12 @@ export function BackupsView({ onSignedOut }: { onSignedOut: () => void }) {
         </section>
       </div>
 
-      <section className="section">
-        <div className="section-head">
-          <h2 className="h2">{t("Backups")}</h2>
-          <span className="grow" />
-          <span className="meta">{t("{daily} daily · {weekly} weekly · {monthly} monthly", data.keep)}</span>
-        </div>
-        <div className="card backups-card">
-          {data.backups.length === 0 ? (
-            <None>{t("No backups yet.")}</None>
-          ) : (
-            <table className="table small">
-              <thead>
-                <tr>
-                  <th>{t("When")}</th>
-                  <th className="hide-narrow">{t("Contents")}</th>
-                  <th className="end num">{t("Size")}</th>
-                  <th>{t("Sent to")}</th>
-                  <th>{t("Restore check")}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {data.backups.map((b) => (
-                  <tr key={b.id} data-backup={b.id} data-state={b.state}>
-                    <td>{formatStamp(b.started_at)}</td>
-                    <td className="hide-narrow">{contentsWords(b.contents)}</td>
-                    <td className="end num">{formatBytes(b.size)}</td>
-                    <td>
-                      {b.state === "running" ? (
-                        <span className="meta">{t("Running…")}</span>
-                      ) : b.state === "failed" && b.sent_of === 0 ? (
-                        <>
-                          <span className="bad">{t("Failed")}</span>
-                          {b.problem ? <div className="meta" data-said>{b.problem}</div> : null}
-                        </>
-                      ) : b.sent_to < b.sent_of ? (
-                        <>
-                          <span className="bad">{t("{n} of {of}", { n: b.sent_to, of: b.sent_of })}</span>
-                          {b.not_sent.map((n) => (
-                            <div key={n.source} className="meta" data-said>{n.said}</div>
-                          ))}
-                        </>
-                      ) : (
-                        t("{n} of {of}", { n: b.sent_to, of: b.sent_of })
-                      )}
-                    </td>
-                    <td><CheckCell check={b.check} /></td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-        </div>
-      </section>
-
-      <section className="section">
-        <div className="section-head">
-          <h2 className="h2">{t("Destinations")}</h2>
-        </div>
-        {data.destinations.length === 0 ? (
-          <None>{t("No destinations yet.")}</None>
-        ) : (
-          <div className="backups-sum">
-            {data.destinations.map((d) => (
-              <section key={d.source} className="card backups-tile" data-destination={d.source} aria-label={d.label}>
-                <div className="head-row">
-                  <IconServer size={16} aria-hidden="true" />
-                  <h3 className="h3">{d.label}</h3>
-                </div>
-                <div className="meta">{d.kind === "here" ? t("Run by Sepia") : d.line}{d.pinned ? ` · ${t("pinned")}` : ""}</div>
-                <div className="small">
-                  {d.last_error ? <span className="bad" data-said>{d.last_error}</span> : d.last_ok_at ? <>{t("Last")} <span className="ok">{formatStamp(d.last_ok_at)}</span></> : <span className="soft">{d.active ? t("Not used yet") : t("Checked, not added")}</span>}
-                </div>
-                {d.used ? <div className="meta">{t("{size} used", { size: formatBytes(d.used) })}</div> : null}
-                {d.kind === "here" ? <div className="meta">{t("Lost with this server")}</div> : null}
-              </section>
-            ))}
-          </div>
-        )}
-      </section>
+      <Section title={t("Backups")} actions={<span className="meta">{t("{daily} daily · {weekly} weekly · {monthly} monthly", data.keep)}</span>}>
+        <RowsTable label={t("Backups")} fill rows={data.backups} cols={backupCols()} rowKey={(b) => String(b.id)} rowName={(b) => formatStamp(b.started_at)} attr="data-backup" empty={t("No backups yet.")} />
+      </Section>
+      <Section title={t("Destinations")}>
+        <RowsTable label={t("Destinations")} fill rows={data.destinations} cols={destinationCols()} rowKey={(d) => d.source} rowName={(d) => d.label} attr="data-destination" empty={t("No destinations yet.")} />
+      </Section>
 
       {sheet === "destination" ? (
         <DestinationSheet
@@ -228,7 +186,7 @@ export function BackupsView({ onSignedOut }: { onSignedOut: () => void }) {
 }
 
 function CheckCell({ check }: { check: Check }) {
-  if (!check) return <span className="meta">—</span>;
+  if (!check) return null;
   if (check.ok === null) return <span className="meta">{t("Checking…")}</span>;
   if (check.ok) return <span className="ok">{t("Rows match")}</span>;
   return (

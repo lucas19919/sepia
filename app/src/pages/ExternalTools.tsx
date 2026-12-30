@@ -2,7 +2,7 @@
 // clearance someone gives them. BI & SQL over Postgres's protocol, with a service account made here; AI clients over
 // MCP, with the person's own token; and the typed SDK. Only for whoever looks after the data.
 
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { IconCode, IconDatabase, IconDownload, IconEyeOff, IconRobot } from "@tabler/icons-react";
 import { aiTokens, external, type AiClient, type AiToken, type BiAccount, type GovernedPreview, type Me, type SqlAddress } from "../api";
 import { describe, useLoad, useTry } from "../load";
@@ -10,11 +10,13 @@ import { Link, navigate } from "../router";
 import { ago, clearanceName, formatDate, levelName, typePlural } from "../format";
 import { BuildShell, isRestricted, Restricted, viewPath } from "../components/BuildTabs";
 import { useNames } from "../people";
-import { Button, Checkbox, EmptyState, Field, Problem, SearchField, Segmented, Select, TextInput } from "../ui";
+import { Button, Checkbox, Field, Problem, SearchField, Segmented, Select, TextInput } from "../ui";
 import { k, t } from "../i18n";
 import { CopyButton } from "../components/Copy";
 import { SideSheet } from "../components/SideSheet";
 import { Loading } from "../components/Loading";
+import { RowsTable, type Col } from "../components/RowsTable";
+import { Tile } from "../components/Tile";
 
 type Read = Awaited<ReturnType<typeof external.read>>;
 type Made = Awaited<ReturnType<typeof external.make>>;
@@ -86,11 +88,11 @@ export function ExternalToolsPage({ me, onSignedOut, sheet, id }: { me: Me; onSi
   return (
     <BuildShell at="data" view="tools" loaded={Boolean(data || read.problem)}>
       <Problem className="mb-4">{read.problem}</Problem>
-      <div className="tools-tiles" aria-label={t("External tools")}>
-        <ToolTile go="sql" icon={<IconDatabase size={18} aria-hidden="true" />} name={t("BI & SQL")} what={t("Power BI, Metabase, Tableau, Excel, Looker and psql, over PostgreSQL")} state={accounts.length ? t("{n} connected", { n: accounts.length }) : undefined} />
-        <ToolTile go="mcp" icon={<IconRobot size={18} aria-hidden="true" />} name={t("AI clients")} what={t("Claude Desktop, Cursor, ChatGPT or your own agents, over MCP")} state={clients.length ? t("{n} connected", { n: clients.length }) : undefined} />
-        <ToolTile go="sdk" icon={<IconCode size={18} aria-hidden="true" />} name={t("Code")} what={t("Typed clients for TypeScript and Python, made from your ontology")} quiet={t("Download")} />
-      </div>
+      <section className="bento" aria-label={t("External tools")}>
+        <Tile mark={<span className="glyph"><IconDatabase size={16} aria-hidden="true" /></span>} name={t("BI & SQL")} sub={t("Power BI, Metabase, Tableau, Excel")} state={accounts.length ? { text: t("{n} connected", { n: accounts.length }) } : undefined} size="wide" data-tool="sql" onOpen={() => navigate(`${HOME}/sql`)} />
+        <Tile mark={<span className="glyph"><IconRobot size={16} aria-hidden="true" /></span>} name={t("AI clients")} sub={t("Claude Desktop, Cursor, ChatGPT")} state={clients.length ? { text: t("{n} connected", { n: clients.length }) } : undefined} size="wide" data-tool="mcp" onOpen={() => navigate(`${HOME}/mcp`)} />
+        <Tile mark={<span className="glyph"><IconCode size={16} aria-hidden="true" /></span>} name={t("Code")} sub={t("TypeScript and Python")} size="wide" data-tool="sdk" onOpen={() => navigate(`${HOME}/sdk`)} />
+      </section>
       {all.length ? <Connected all={all} open={sheet === "mcp" ? `token-${id}` : id} /> : null}
       {data && sheet === "sql" && !id ? <NewConnection read={data} me={me} onMade={read.reload} /> : null}
       {data && account ? <Connection key={account.id} account={account} people={data.people} onChanged={read.reload} /> : null}
@@ -126,67 +128,29 @@ function Connected({ all, open }: { all: Row[]; open?: string }) {
     if (tool && !all.some((r) => r.tool === tool)) setTool("");
     if (person && !all.some((r) => r.person === person)) setPerson("");
   }, [all, tool, person]);
+  const cols: Col<Row>[] = [
+    { key: "name", label: t("Name"), by: (r) => r.name, cell: (r) => <>{r.kind === "sql" ? <IconDatabase size={14} aria-hidden="true" /> : <IconRobot size={14} aria-hidden="true" />}<Link href={r.href}>{r.name}</Link></> },
+    { key: "tool", label: t("Tool"), by: (r) => r.tool, cell: (r) => r.tool },
+    { key: "person", label: t("Person"), cell: (r) => (r.person ? nameOf(r.person) : null) },
+    { key: "reads", label: t("Reads at"), cell: (r) => r.clearance },
+    { key: "used", label: t("Last used"), by: (r) => r.used ?? undefined, cell: (r) => (r.used ? ago(r.used) : t("Not yet")) },
+  ];
   return (
-    <section className="tools-accounts" aria-label={t("Connected")}>
-      <h2 className="h2">{t("Connected")}</h2>
-      {chips || pick || find ? (
-        <div className="connect-filter tools-filter">
-          <div className="connect-find">
+    <section className="ui-section" aria-label={t("Connected")}>
+      <div className="ui-section-head">
+        <h2 className="section-title">{t("Connected")}</h2>
+        {chips || pick || find ? (
+          <div className="btn-row">
               {chips ? <Select aria-label={t("Tool")} size="s" value={tool} onChange={setTool} options={[{ value: "", label: t("Any tool") }, ...tools.map((name) => ({ value: name, label: name }))]} /> : null}
               {pick ? <Select aria-label={t("Person")} size="s" value={person} onChange={setPerson} options={[{ value: "", label: t("Anyone") }, ...people.map((id) => ({ value: id, label: nameOf(id) })).sort((a, b) => a.label.localeCompare(b.label))]} /> : null}
               {find ? (
                 <SearchField value={query} onChange={setQuery} placeholder={t("Search")} label={t("Search connections")} />
               ) : null}
           </div>
-        </div>
-      ) : null}
-      {shown.length ? (
-        <div className="table-wrap">
-          <table className="table data">
-            <thead>
-              <tr>
-                <th>{t("Name")}</th>
-                <th>{t("Tool")}</th>
-                <th>{t("Person")}</th>
-                <th>{t("Reads at")}</th>
-                <th className="num">{t("Last used")}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {shown.map((r) => (
-                <tr key={r.key} className={`clickable${r.key === open ? " on" : ""}`} aria-current={r.key === open ? "true" : undefined} data-connection={r.key} onClick={() => navigate(r.href)}>
-                  <td className="title"><Link href={r.href}>{r.name}</Link></td>
-                  <td>
-                    <span className="tools-tool">
-                      {r.kind === "sql" ? <IconDatabase size={16} aria-hidden="true" /> : <IconRobot size={16} aria-hidden="true" />}
-                      {r.tool}
-                    </span>
-                  </td>
-                  <td>{r.person ? nameOf(r.person) : "—"}</td>
-                  <td>{r.clearance}</td>
-                  <td className="num">{r.used ? ago(r.used) : t("Not yet")}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      ) : (
-        <EmptyState>{t("No matches.")}</EmptyState>
-      )}
+        ) : null}
+      </div>
+      <RowsTable label={t("Connected")} fill rows={shown} cols={cols} rowKey={(r) => r.key} rowName={(r) => r.name} attr="data-connection" open={open} onOpen={(r) => navigate(r.href)} empty={t("No matches.")} />
     </section>
-  );
-}
-
-function ToolTile({ go, icon, name, what, state, quiet }: { go: string; icon: ReactNode; name: string; what: string; state?: string; quiet?: string }) {
-  return (
-    <button type="button" className="bento-tile tools-tile" data-tool={go} onClick={() => navigate(`${HOME}/${go}`)}>
-      <span className="glyph">{icon}</span>
-      <span className="stack-1 tools-tile-text">
-        <span className="bento-name">{name}</span>
-        <span className="small quiet">{what}</span>
-      </span>
-      {state ? <span className="bento-on">{state}</span> : quiet ? <span className="tools-tile-quiet">{quiet}</span> : null}
-    </button>
   );
 }
 

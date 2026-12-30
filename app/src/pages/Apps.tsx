@@ -15,6 +15,7 @@ import { BuildShell, Restricted, viewPath } from "../components/BuildTabs";
 import { CustomAppDialog } from "./AppEditing";
 import { t } from "../i18n";
 import { SideSheet } from "../components/SideSheet";
+import { Tile, type TileState } from "../components/Tile";
 
 type Store = { apps: StoreApp[]; problem?: string };
 
@@ -35,6 +36,14 @@ function Glyph({ app }: { app: StoreApp }) {
 
 function count(n: number, one: string, many: string): string {
   return `${n} ${n === 1 ? one : many}`;
+}
+
+/** How an app is, on its tile. `needs` names the apps it can't do without that aren't here yet. */
+function stateOf(app: StoreApp, needs: string[]): TileState | undefined {
+  if (app.in_review) return { text: t("In review"), as: "decide" };
+  if (app.installed) return app.update ? { text: t("New version"), as: "decide" } : { text: t("Installed") };
+  if (needs.length) return { text: t("Needs {name}", { name: andList(needs) }), as: "quiet" };
+  return app.custom ? { text: t("Made here"), as: "quiet" } : undefined;
 }
 
 export function AppsPage({ me, onSignedOut, onMeChanged, tile }: { me: Me; onSignedOut: () => void; onMeChanged?: () => void; tile?: string }) {
@@ -113,20 +122,16 @@ export function AppsPage({ me, onSignedOut, onMeChanged, tile }: { me: Me; onSig
               const inPack = packApps(pack, apps);
               const done = inPack.filter((a) => a.installed).length;
               return (
-                <button key={pack.id} type="button" className="bento-tile wide" data-pack={pack.id} aria-label={t(pack.name)} onClick={() => navigate(`/build/apps/pack:${pack.id}?view=packs`)}>
-                  <span className="pack-glyphs" aria-hidden="true">
-                    {inPack.map((a) => <Glyph key={a.app} app={a} />)}
-                  </span>
-                  {done === inPack.length && inPack.length ? (
-                    <span className="bento-on">{t("Installed")}</span>
-                  ) : done ? (
-                    <span className="app-state">{t("{n} of {total} installed", { n: done, total: inPack.length })}</span>
-                  ) : null}
-                  <span className="app-text">
-                    <span className="bento-name">{t(pack.name)}</span>
-                    <span className="app-sub">{inPack.map(nameOf).join(" · ")}</span>
-                  </span>
-                </button>
+                <Tile
+                  key={pack.id}
+                  mark={<span className="pack-glyphs" aria-hidden="true">{inPack.map((a) => <Glyph key={a.app} app={a} />)}</span>}
+                  name={t(pack.name)}
+                  sub={inPack.map(nameOf).join(" · ")}
+                  state={done === inPack.length && inPack.length ? { text: t("Installed") } : done ? { text: t("{n} of {total} installed", { n: done, total: inPack.length }), as: "quiet" } : undefined}
+                  size="wide"
+                  data-pack={pack.id}
+                  onOpen={() => navigate(`/build/apps/pack:${pack.id}?view=packs`)}
+                />
               );
             })
           ) : (
@@ -139,32 +144,18 @@ export function AppsPage({ me, onSignedOut, onMeChanged, tile }: { me: Me; onSig
           shown.map((app) => {
             const needs = (app.needs ?? []).filter((n) => !installed(n));
             return (
-              <button
+              <Tile
                 key={app.app}
-                type="button"
-                className="bento-tile wide"
+                mark={<Glyph app={app} />}
+                name={nameOf(app)}
+                sub={app.summary}
+                state={stateOf(app, needs.map((n) => nameOf(apps.find((a) => a.app === n) ?? { app: n })))}
+                size="wide"
                 data-app={app.app}
                 data-installed={app.installed ? "" : undefined}
-                aria-label={nameOf(app)}
-                onClick={() => navigate(`/build/apps/${app.app}`)}
-              >
-                <Glyph app={app} />
-                {app.installed && app.update && !app.in_review ? (
-                  <span className="app-state"><Badge data-update="">{t("New version")}</Badge></span>
-                ) : app.installed ? (
-                  <span className="bento-on">{t("Installed")}</span>
-                ) : app.in_review ? (
-                  <span className="app-state"><Badge tone="decide">{t("In review")}</Badge></span>
-                ) : needs.length ? (
-                  <span className="app-state">{t("Needs {name}", { name: andList(needs.map((n) => nameOf(apps.find((a) => a.app === n) ?? { app: n }))) })}</span>
-                ) : app.custom ? (
-                  <span className="app-state" data-custom="">{t("Made here")}</span>
-                ) : null}
-                <span className="app-text">
-                  <span className="bento-name">{nameOf(app)}</span>
-                  {app.summary ? <span className="app-sub">{app.summary}</span> : null}
-                </span>
-              </button>
+                data-update={app.installed && app.update && !app.in_review ? "" : undefined}
+                onOpen={() => navigate(`/build/apps/${app.app}`)}
+              />
             );
           })
         ) : (

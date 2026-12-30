@@ -13,7 +13,7 @@ type PhoneValue = { key: string; label: string; number?: boolean; named?: boolea
 
 type PhoneSort = { by?: string; descending?: boolean; options: { key: string; label: string }[]; onSort: (key: string) => void };
 
-export function PhoneRows<T>({ label, rows, rowKey, rowName, group, title, values, picks, held, open, onOpen, sort, attr }: {
+export function PhoneRows<T>({ label, rows, rowKey, rowName, group, heading: headed, title, values, picks, held, open, onOpen, sort, attr }: {
   /** What the rows are, for a screen reader. */
   label?: string;
   rows: T[];
@@ -21,6 +21,8 @@ export function PhoneRows<T>({ label, rows, rowKey, rowName, group, title, value
   rowName: (row: T) => string;
   /** The heading a row stands under, for rows in parts that already come in order. */
   group?: (row: T) => string;
+  /** What a heading's line holds in place of its name. */
+  heading?: (name: string, rows: T[]) => ReactNode;
   title: (row: T) => ReactNode;
   values: (row: T) => PhoneValue[];
   picks?: { picked: string[]; onPick: (keys: string[]) => void };
@@ -35,7 +37,8 @@ export function PhoneRows<T>({ label, rows, rowKey, rowName, group, title, value
   const picked = picks?.picked ?? [];
   const sorted = sort?.options.find((o) => o.key === sort.by);
   // The number at the end is the one the rows are sorted by, or the last there is. It's the same one down the card.
-  const numbers = (rows[0] !== undefined ? values(rows[0]) : []).filter((v) => v.number);
+  const shown = rows.map((row) => values(row).filter((v) => v.shown !== null && v.shown !== undefined));
+  const numbers = (rows[0] === undefined ? [] : values(rows[0])).filter((v) => v.number && shown.some((all) => all.some((x) => x.key === v.key)));
   const last = numbers.find((v) => v.key === sort?.by) ?? numbers.at(-1);
   const heads = sorted?.label ?? last?.label;
   // Sorted by something else, the number at the end says what it is itself.
@@ -67,7 +70,7 @@ export function PhoneRows<T>({ label, rows, rowKey, rowName, group, title, value
       ) : null}
       {rows.map((row, at) => {
         const key = rowKey(row);
-        const all = values(row).filter((v) => v.shown !== null && v.shown !== undefined);
+        const all = shown[at] ?? [];
         const end = all.find((v) => v.key === last?.key);
         const under = all.filter((v) => v !== end).sort((a, b) => Number(Boolean(a.number)) - Number(Boolean(b.number)));
         // One that carries its name fills the line, and two short ones share it.
@@ -107,7 +110,7 @@ export function PhoneRows<T>({ label, rows, rowKey, rowName, group, title, value
         );
         return (
           <Fragment key={key}>
-            {heading !== undefined && (at === 0 || group!(rows[at - 1]) !== heading) ? <div className="phone-rows-part">{heading}</div> : null}
+            {heading !== undefined && (at === 0 || group!(rows[at - 1]) !== heading) ? <div className="phone-rows-part">{headed ? headed(heading, rows.filter((other) => group!(other) === heading)) : heading}</div> : null}
             {drawn}
           </Fragment>
         );

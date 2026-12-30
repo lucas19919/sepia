@@ -17,6 +17,7 @@ import { BuildShell, Restricted, viewPath } from "../components/BuildTabs";
 import { useData } from "../components/DataNow";
 import { SHEETS, SheetDrop, useSheetDrop } from "../components/SheetDrop";
 import { PDFS, PdfQueue, sorted, usePdfs } from "../components/PdfDrop";
+import { RowsTable, type Col } from "../components/RowsTable";
 
 /** Files chosen on another page, on their way here. */
 let handed: File[] = [];
@@ -116,28 +117,26 @@ export function UploadsPage({ me, onSignedOut }: { me: Me; onSignedOut: () => vo
   const loaded = Boolean(data.found && gone.data) || Boolean(data.problem ?? gone.problem);
   const none = loaded && !uploads.length && !pdfs.files.length && !pdfs.sending.length;
 
+  const cols: Col<Upload>[] = [
+    {
+      key: "name",
+      label: t("File"),
+      by: (u) => u.name,
+      cell: (u) => {
+        const Icon = u.pdf ? IconFileText : IconFileSpreadsheet;
+        return <><Icon size={14} aria-hidden="true" />{u.href ? <Link href={u.href} data-said>{u.name}</Link> : <span data-said>{u.name}</span>}</>;
+      },
+    },
+    { key: "became", label: t("Became"), cell: (u) => u.became },
+    { key: "at", label: t("Added"), by: (u) => u.at, cell: (u) => ago(u.at) },
+  ];
   return (
     <BuildShell at="data" view="uploads" actions={<ImportMenu onFiles={add} />} loaded={loaded}>
       {data.problem ?? gone.problem ? <Problem className="mt-4">{data.problem ?? gone.problem}</Problem> : null}
       <div className={`uploads${drop.over ? " import-over" : ""}`} {...drop.props} data-uploads={uploads.length}>
         <PdfQueue pdfs={pdfs} me={me} lists onChanged={reload} />
-        {loaded ? null : <Loading as="lines" n={4} card />}
-        {uploads.length ? (
-          <section className="card rows" aria-label={t("Uploads")}>
-            {uploads.map((u) => {
-              const Icon = u.pdf ? IconFileText : IconFileSpreadsheet;
-              const inside = (
-                <>
-                  <Icon size={16} className="icon" aria-hidden="true" />
-                  <span className="grow row-title truncate" data-said>{u.name}</span>
-                  <span className="meta truncate">{u.became}</span>
-                  <span className="meta upload-when">{ago(u.at)}</span>
-                </>
-              );
-              return u.href ? <Link key={u.key} className="row data-row" href={u.href} data-file={u.name}>{inside}</Link> : <div key={u.key} className="row data-row" data-file={u.name}>{inside}</div>;
-            })}
-          </section>
-        ) : null}
+        {loaded ? null : <Loading as="table" n={4} />}
+        {uploads.length ? <RowsTable label={t("Uploads")} fill rows={uploads} cols={cols} rowKey={(u) => u.key} rowName={(u) => u.name} attr="data-file" onOpen={(u) => { if (u.href) navigate(u.href); }} empty={null} /> : null}
         {none ? <p className="dropzone uploads-none">{t("Drop spreadsheets or PDFs here.")}</p> : null}
       </div>
       {sheets ? <SheetDrop files={sheets} onClose={() => { setSheets(undefined); reload(); }} /> : null}

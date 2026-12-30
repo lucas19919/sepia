@@ -2,13 +2,12 @@
 // makes, are filed in the firm's connected file store, and the ones that couldn't be filed, each with why and a way to
 // try again. And whether the store's own files are read, so search finds what they say. Only whoever may manage sees it, since `filings` refuses anyone else, and then this shows nothing.
 
-import { useEffect, useState } from "react";
-import { IconFolder } from "@tabler/icons-react";
 import { tool } from "../api";
-import { useLoad, useTry } from "../load";
+import { useLoad } from "../load";
 import { formatStamp, plural } from "../format";
 import { t } from "../i18n";
-import { Button, Problem, Switch, TextInput } from "../ui";
+import { Button } from "../ui";
+import { SettingRows, useSaving, type Setting } from "./SettingTable";
 
 type Filing = { id: number; object: string; folder: string; name: string; state: string; attempts: number; problem?: string | null; next_attempt: string; path?: string | null };
 type Reading = { on: boolean; read: number; waiting: number; failed: number; no_text: number };
@@ -25,74 +24,48 @@ function readingWords(r: Reading): string {
 
 export function FilingSection({ onSignedOut }: { onSignedOut: () => void }) {
   const found = useLoad<Filings | null>(() => (tool("filings", {}) as Promise<Filings>).catch(() => null), [], onSignedOut);
-  const [folder, setFolder] = useState("");
-  const { busy, problem, attempt } = useTry();
+  const saving = useSaving();
   const data = found.data;
-  useEffect(() => setFolder(data?.folder ?? ""), [data?.folder]);
 
   // Nobody who may manage, or no file store and nothing ever filed: nothing to say.
   if (!data || (!data.store && !data.filings.length)) return null;
-  const failed = data.filings.filter((f) => f.state === "failed");
-  const waiting = data.filings.filter((f) => f.state === "waiting" || f.state === "sending");
-
-  const act = (fn: () => Promise<unknown>) =>
-    attempt(async () => {
-      await fn();
-      found.reload();
-    });
-
+  const waiting = data.filings.filter((f) => f.state === "waiting" || f.state === "sending").length;
+  const act = async (change: () => Promise<unknown>) => {
+    const why = await saving(change);
+    found.reload();
+    return why;
+  };
+  const rows: Setting[] = [
+    ...(data.reading ? [{
+      id: "reading",
+      part: t("Filing"),
+      name: t("Search inside files"),
+      note: readingWords(data.reading),
+      picked: {
+        value: data.reading.on ? "on" : "off",
+        options: [{ value: "on", label: t("On") }, { value: "off", label: t("Off") }],
+        pick: (on: string) => void act(() => tool("set_reading", { on: on === "on" })),
+      },
+    }] : []),
+    {
+      id: "folder",
+      part: t("Filing"),
+      name: t("Folder for each record's files"),
+      note: waiting ? t("Waiting to be filed: {n}", { n: waiting }) : t("Empty keeps them in Sepia only"),
+      typed: [{ value: data.folder ?? "", placeholder: "{type}/{title}", save: (folder) => act(() => tool("set_filing", { folder, types: data.types })) }],
+    },
+    ...data.filings.filter((f) => f.state === "failed").map((f): Setting => ({
+      id: `filing:${f.id}`,
+      part: t("Not filed"),
+      name: f.name,
+      said: <span title={f.problem ?? undefined}>{f.problem ?? t("Couldn't be filed in {folder}", { folder: f.folder })}</span>,
+      note: `${plural(f.attempts, t("try"), t("tries"))} · ${formatStamp(f.next_attempt)}`,
+      end: <Button size="s" variant="ghost" onClick={() => void act(() => tool("retry_filing", { id: f.id }))}>{t("Try again")}</Button>,
+    })),
+  ];
   return (
-    <section className="section" aria-label={t("Filing")} data-section="filing">
-      <div className="section-head">
-        <h2 className="section-title">{t("Filing")}</h2>
-        {failed.length ? <span className="count">{failed.length}</span> : null}
-      </div>
-      <div className="card rows">
-        {data.reading ? (
-          <div className="row" data-reading={data.reading.on ? "on" : "off"}>
-            <span className="grow">
-              <Switch checked={data.reading.on} disabled={busy} onChange={(on) => void act(() => tool("set_reading", { on }))} label={t("Search inside files")} />
-              <span className="row-sub block">{readingWords(data.reading)}</span>
-            </span>
-          </div>
-        ) : null}
-        <form
-          className="row"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void act(() => tool("set_filing", { folder, types: data.types }));
-          }}
-        >
-          <IconFolder size={16} className="meta" aria-hidden="true" />
-          <span className="grow">
-            <span className="row-title">{t("Folder for each record's files")}</span>
-            <span className="row-sub block">
-              {t("Placeholders:")} <code>{"{title}"}</code> <code>{"{type}"}</code> <code>{"{id}"}</code>. {t("Leave empty to keep files in Sepia only.")}
-            </span>
-          </span>
-          <TextInput className="settings-compact-select" value={folder} onChange={(e) => setFolder(e.target.value)} placeholder={"{type}/{title}"} aria-label={t("Folder for each record's files")} />
-          <Button type="submit" size="s" disabled={busy || folder === (data.folder ?? "")}>{t("Save")}</Button>
-        </form>
-        {waiting.length ? (
-          <div className="row">
-            <span className="grow meta">{t("Waiting to be filed: {n}", { n: waiting.length })}</span>
-          </div>
-        ) : null}
-        {failed.map((f) => (
-          <div key={f.id} className="row align-start" data-filing={f.id}>
-            <span className="grow">
-              <span className="row-title" data-said>{f.name}</span>
-              <span className="row-sub block">
-                {t("Couldn't be filed in {folder}", { folder: f.folder })} · {plural(f.attempts, t("try"), t("tries"))}
-              </span>
-              {f.problem ? <span className="row-sub block problem">{f.problem}</span> : null}
-            </span>
-            <span className="meta">{formatStamp(f.next_attempt)}</span>
-            <Button size="s" disabled={busy} onClick={() => act(() => tool("retry_filing", { id: f.id }))}>{t("Try again")}</Button>
-          </div>
-        ))}
-      </div>
-      <Problem className="mt-2">{problem}</Problem>
+    <section className="ui-section" aria-label={t("Filing")} data-section="filing">
+      <SettingRows label={t("Filing")} settings={rows} note={t("State")} />
     </section>
   );
 }

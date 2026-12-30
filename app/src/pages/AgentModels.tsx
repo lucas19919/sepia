@@ -41,7 +41,6 @@ export function AgentModels({ me, onSignedOut, view }: { me: Me; onSignedOut: ()
   const endpoints = (setupsRead.data?.models ?? []).filter((m) => m.chat).map((m) => ({
     name: m.name,
     model: m.model,
-    sees: m.sees,
   }));
   const s = studioRead.data;
   const actions =
@@ -54,7 +53,7 @@ export function AgentModels({ me, onSignedOut, view }: { me: Me; onSignedOut: ()
     ) : null;
 
   return (
-    <BuildShell at="agents" view={view} loaded={Boolean(setupsRead.data)} actions={actions}>
+    <BuildShell at="agents" view={view} list={view === "evals"} loaded={Boolean(setupsRead.data)} actions={actions}>
       <Problem className="mb-4">{setupsRead.problem}</Problem>
       {view === "models" ? (
         <>
@@ -66,11 +65,11 @@ export function AgentModels({ me, onSignedOut, view }: { me: Me; onSignedOut: ()
           ) : null}
         </>
       ) : view === "evals" ? (
-        <EvalsPanel bare endpoints={endpoints} data={evalsRead.data} reload={evalsRead.reload} onSignedOut={onSignedOut} />
+        <EvalsPanel endpoints={endpoints} data={evalsRead.data} reload={evalsRead.reload} />
       ) : s ? (
         <TrainingPanel data={s} onChanged={studioRead.reload} starting={training} onStarting={setTraining} />
       ) : studioRead.loading ? (
-        <Loading as="rows" n={3} card />
+        <Loading as="table" n={3} />
       ) : null}
     </BuildShell>
   );

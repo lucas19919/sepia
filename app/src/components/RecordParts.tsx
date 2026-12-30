@@ -7,13 +7,15 @@ import { IconLock } from "@tabler/icons-react";
 import { formatNumber } from "../format";
 import { t } from "../i18n";
 import { Link } from "../router";
-import { Button } from "../ui";
+import { BackButton, Button } from "../ui";
 
 type Data = { [data: `data-${string}`]: string | number | boolean | undefined };
 
 /** The page of one thing: its name and what can be done with it, what needs someone, then its main cards beside what's
  * known about it. On a wide window it ends where the window does, and its cards scroll. */
-export function RecordFrame({ title, tags, sub, moves, above, main, side, children, ...rest }: {
+export function RecordFrame({ inside, title, tags, sub, moves, above, main, side, children, ...rest }: {
+  /** The list it's in, when its address doesn't say. */
+  inside?: string;
   /** Its name, or the heading that says it. */
   title: ReactNode;
   tags?: ReactNode;
@@ -30,6 +32,7 @@ export function RecordFrame({ title, tags, sub, moves, above, main, side, childr
   return (
     <div className="page record-page" {...rest}>
       <header className="record-head">
+        <BackButton inside={inside} />
         <div className="record-who">
           <div className="record-line">
             {typeof title === "string" ? <h1 className="h1">{title}</h1> : title}

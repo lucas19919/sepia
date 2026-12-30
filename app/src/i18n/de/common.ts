@@ -103,7 +103,6 @@ const common: Record<string, string> = {
   "Open in Explore": "In Erkunden öffnen",
   "Graph of records and their links": "Graph der Datensätze und ihrer Verknüpfungen",
   Fit: "Einpassen",
-  Case: "Fall",
   Notes: "Notizen",
   Group: "Gruppe",
   Set: "Auswahl",

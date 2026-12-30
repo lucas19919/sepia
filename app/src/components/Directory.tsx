@@ -181,9 +181,9 @@ export function DirectoryView({ roles, onChanged, onSignedOut, frame }: { roles:
     return (
       <RecordFrame
         data-loaded
+        inside={accessHref("directory")}
         title={group?.name ?? t("Map group")}
         sub={group ? t("Group") : undefined}
-        moves={<Button onClick={() => navigate(accessHref("directory"))}>{t("Cancel")}</Button>}
         main={<Block title={t("Access")}><div className="block-form" data-editing=""><GroupForm key={group?.name} r={r} group={group?.name} roles={roles} onChanged={changed} /></div></Block>}
       />
     );

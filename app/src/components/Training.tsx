@@ -14,10 +14,11 @@ import {
   IconTrash,
 } from "@tabler/icons-react";
 import { studio, type StudioModel, type StudioOverview } from "../api";
-import { ago, levelName } from "../format";
+import { ago, formatNumber, label, levelName } from "../format";
 import { useTry } from "../load";
 import { t } from "../i18n";
-import { Badge, Button, Checkbox, Dialog, Field, Problem, Section, Select, TextInput, useToast } from "../ui";
+import { RowsTable, type Col } from "./RowsTable";
+import { Button, Checkbox, Dialog, Field, Problem, Section, Select, TextInput, useToast } from "../ui";
 import { toggled } from "../values";
 
 const levelLabel = (l?: string | null): string => levelName(l) || t("Public");
@@ -122,92 +123,63 @@ export function TrainingPanel({ data: s, onChanged, starting: trainOpen, onStart
     );
   };
 
+  const datasets: Col<StudioOverview["datasets"][number]>[] = [
+    { key: "name", label: t("Name"), by: (d) => d.name, cell: (d) => <><IconDatabaseExport size={14} aria-hidden="true" />{d.name}</> },
+    { key: "format", label: t("Format"), cell: (d) => d.format.toUpperCase() },
+    { key: "level", label: t("Clearance"), cell: (d) => levelLabel(d.trained_level) },
+    { key: "at", label: t("Frozen"), by: (d) => d.created_at, cell: (d) => ago(d.created_at) },
+    { key: "redacted", label: t("Redacted"), number: true, by: (d) => d.redacted_values, cell: (d) => (d.redacted_values ? formatNumber(d.redacted_values) : null) },
+    { key: "examples", label: t("Examples"), number: true, by: (d) => d.examples, cell: (d) => formatNumber(d.examples) },
+  ];
+  const servers: Col<StudioOverview["runners"][number]>[] = [
+    { key: "name", label: t("Name"), by: (r) => r.name, cell: (r) => <><IconServer size={14} aria-hidden="true" />{r.name}</> },
+    { key: "url", label: t("Address"), cell: (r) => r.url },
+    { key: "level", label: t("Clearance"), cell: (r) => t("Up to {level}", { level: levelLabel(r.highest_level) }) },
+    { key: "runs", label: t("Runs"), cell: (r) => (r.runs === "inside" ? t("Inside network") : t("External")) },
+    {
+      key: "remove",
+      label: "",
+      cell: (r) => (
+        <Button
+          variant="ghost"
+          size="s"
+          disabled={busy}
+          icon={<IconTrash size={14} />}
+          label={t("Remove {name}", { name: r.name })}
+          onClick={() => void perform(() => studio.manageRunner({ do: "remove", name: r.name }), t("Removed training server {name}.", { name: r.name }))}
+        />
+      ),
+    },
+  ];
+  const jobs: Col<StudioOverview["jobs"][number]>[] = [
+    { key: "model", label: t("Model"), by: (j) => j.base_model, cell: (j) => <><IconCpu size={14} aria-hidden="true" />{j.base_model}</> },
+    { key: "method", label: t("Method"), cell: (j) => j.method.toUpperCase() },
+    { key: "dataset", label: t("Dataset"), cell: (j) => j.dataset_name },
+    { key: "server", label: t("Server"), cell: (j) => j.runner_name },
+    { key: "state", label: t("State"), cell: (j) => <span className={j.state === "failed" ? "kind decide" : "kind"}>{label(j.state)} · {Math.round(j.progress * 100)}%</span> },
+    {
+      key: "refresh",
+      label: "",
+      cell: (j) => (
+        <Button variant="ghost" size="s" disabled={busy} aria-label={t("Refresh job {id}", { id: j.id })} onClick={() => void perform(() => studio.syncJob(j.id), t("Synced training job #{id}.", { id: j.id }))}>
+          <IconRefresh size={14} aria-hidden="true" /> {t("Refresh")}
+        </Button>
+      ),
+    },
+  ];
+
   return (
     <>
       <Problem className="mb-3">{problem}</Problem>
       <Section title={t("Datasets")} actions={<Button size="s" icon={<IconDatabaseExport size={14} aria-hidden="true" />} disabled={busy} onClick={() => setFreezeOpen(true)}>{t("Freeze dataset")}</Button>}>
-          {s.datasets.length === 0 ? (
-            <div className="card rows"><div className="row soft small">{t("No frozen datasets yet.")}</div></div>
-          ) : (
-            <div className="card rows setup-rows">
-              {s.datasets.map((d) => (
-                <div key={d.id} className="row" data-studio-dataset={d.id}>
-                  <IconDatabaseExport size={16} aria-hidden="true" />
-                  <span className="grow row-title">
-                    {d.name}{" "}
-                    <span className="meta">
-                      · {d.format.toUpperCase()} · {t("{n} examples", { n: d.examples })}
-                      {d.redacted_values ? ` · ${t("{n} redacted", { n: d.redacted_values })}` : ""}
-                    </span>
-                  </span>
-                  <Badge>{levelLabel(d.trained_level)}</Badge>
-                  <span className="meta">{d.sha256.slice(0, 10)}</span>
-                  <span className="meta">{ago(d.created_at)}</span>
-                </div>
-              ))}
-            </div>
-          )}
+        <RowsTable label={t("Datasets")} fill rows={s.datasets} cols={datasets} rowKey={(d) => String(d.id)} rowName={(d) => d.name} attr="data-studio-dataset" empty={t("No frozen datasets yet.")} />
       </Section>
       <Section title={t("Training servers")} actions={<Button size="s" icon={<IconPlus size={14} aria-hidden="true" />} disabled={busy} onClick={() => setServerOpen(true)}>{t("Add server")}</Button>}>
-          {s.runners.length > 0 ? (
-            <div className="card rows setup-rows">
-              {s.runners.map((r) => (
-                <div key={r.name} className="row" data-studio-server={r.name}>
-                  <IconServer size={16} aria-hidden="true" />
-                  <span className="grow row-title">
-                    {r.name} <span className="meta">· {r.url}</span>
-                  </span>
-                  <Badge>{t("Up to {level}", { level: levelLabel(r.highest_level) })}</Badge>
-                  <span className="meta">{r.runs === "inside" ? t("Inside network") : t("External")}</span>
-                  <Button
-                    variant="ghost"
-                    size="s"
-                    disabled={busy}
-                    icon={<IconTrash size={14} />}
-                    label={t("Remove {name}", { name: r.name })}
-                    onClick={() =>
-                      void perform(
-                        () => studio.manageRunner({ do: "remove", name: r.name }),
-                        t("Removed training server {name}.", { name: r.name }),
-                      )
-                    }
-                  />
-                </div>
-              ))}
-            </div>
-          ) : (
-            <div className="card rows"><div className="row soft small">{t("No training servers connected yet.")}</div></div>
-          )}
+        <RowsTable label={t("Training servers")} fill rows={s.runners} cols={servers} rowKey={(r) => r.name} rowName={(r) => r.name} attr="data-studio-server" empty={t("No training servers connected yet.")} />
       </Section>
       {s.jobs.length ? (
         <Section title={t("Jobs")}>
-            <div className="card rows setup-rows">
-              {s.jobs.map((j) => (
-                <div key={j.id} className="row" data-studio-job={j.id}>
-                  <IconCpu size={16} aria-hidden="true" />
-                  <span className="grow row-title">
-                    {j.base_model}{" "}
-                    <span className="meta">
-                      · {j.method.toUpperCase()} · {t("{dataset} on {runner}", { dataset: j.dataset_name, runner: j.runner_name })}
-                    </span>
-                  </span>
-                  <Badge tone={j.state === "failed" ? "decide" : "neutral"}>
-                    {j.state} · {Math.round(j.progress * 100)}%
-                  </Badge>
-                  <Button
-                    variant="ghost"
-                    size="s"
-                    disabled={busy}
-                    aria-label={t("Refresh job {id}", { id: j.id })}
-                    onClick={() =>
-                      void perform(() => studio.syncJob(j.id), t("Synced training job #{id}.", { id: j.id }))
-                    }
-                  >
-                    <IconRefresh size={14} aria-hidden="true" /> {t("Refresh")}
-                  </Button>
-                </div>
-              ))}
-            </div>
+          <RowsTable label={t("Jobs")} fill rows={s.jobs} cols={jobs} rowKey={(j) => String(j.id)} rowName={(j) => j.base_model} attr="data-studio-job" empty={null} />
         </Section>
       ) : null}
 
@@ -408,65 +380,38 @@ export function FineTuned({ models, onChanged }: { models: StudioModel[]; onChan
     );
   };
 
+  const cols: Col<StudioModel>[] = [
+    { key: "name", label: t("Name"), by: (m) => m.name, cell: (m) => <><IconSparkles size={14} aria-hidden="true" />{m.name}</> },
+    { key: "base", label: t("Made from"), cell: (m) => m.base_model },
+    { key: "job", label: t("Used for"), cell: (m) => m.promoted_job },
+    { key: "level", label: t("Clearance"), cell: (m) => levelLabel(m.trained_level) },
+    {
+      key: "eval",
+      label: t("Result"),
+      by: (m) => m.eval?.pass_rate,
+      cell: (m) => (m.eval ? <span className={m.eval.ok ? "kind ok" : "kind decide"}>{Math.round(m.eval.pass_rate * 100)}% ({m.eval.passed}/{m.eval.total})</span> : <span className="same">{t("Not checked")}</span>),
+    },
+    { key: "state", label: t("State"), cell: (m) => label(m.state) },
+    {
+      key: "act",
+      label: "",
+      cell: (m) =>
+        m.state === "live" ? (
+          <Button variant="ghost" size="s" disabled={busy} aria-label={t("Roll back {name}", { name: m.name })} onClick={() => void perform(() => studio.rollbackModel(m.id, { job: m.promoted_job || "copilot" }), t("Rolled back {name}.", { name: m.name }))}>
+            <IconArrowBackUp size={14} aria-hidden="true" /> {t("Roll back")}
+          </Button>
+        ) : (
+          <Button variant="ghost" size="s" disabled={busy} aria-label={t("Promote {name}", { name: m.name })} onClick={() => { setPromoteTarget(m); setPromoteJob(m.promoted_job || "copilot"); }}>
+            <IconRocket size={14} aria-hidden="true" /> {t("Promote")}
+          </Button>
+        ),
+    },
+  ];
+
   return (
     <>
       <Problem className="mb-3">{problem}</Problem>
-      <div className="card rows setup-rows">
-              {models.map((m) => {
-                const ev = m.eval;
-                const pct = ev ? Math.round(ev.pass_rate * 100) : null;
-                return (
-                  <div key={m.id} className="row" data-studio-model={m.id}>
-                    <IconSparkles size={16} aria-hidden="true" />
-                    <span className="grow row-title">
-                      {m.name}{" "}
-                      <span className="meta">
-                        · {m.base_model}
-                        {m.promoted_job ? ` · ${m.promoted_job}` : ""}
-                      </span>
-                    </span>
-                    <Badge>{levelLabel(m.trained_level)}</Badge>
-                    {ev ? (
-                      <Badge tone={ev.ok ? "neutral" : "decide"}>
-                        {t("Eval {pct}% ({passed}/{total})", { pct: String(pct), passed: ev.passed, total: ev.total })}
-                      </Badge>
-                    ) : (
-                      <span className="meta">{t("Not checked")}</span>
-                    )}
-                    <span className="meta">{m.state}</span>
-                    {m.state !== "live" ? (
-                      <Button
-                        variant="ghost"
-                        size="s"
-                        disabled={busy}
-                        aria-label={t("Promote {name}", { name: m.name })}
-                        onClick={() => {
-                          setPromoteTarget(m);
-                          setPromoteJob(m.promoted_job || "copilot");
-                        }}
-                      >
-                        <IconRocket size={14} aria-hidden="true" /> {t("Promote")}
-                      </Button>
-                    ) : (
-                      <Button
-                        variant="ghost"
-                        size="s"
-                        disabled={busy}
-                        aria-label={t("Roll back {name}", { name: m.name })}
-                        onClick={() =>
-                          void perform(
-                            () => studio.rollbackModel(m.id, { job: m.promoted_job || "copilot" }),
-                            t("Rolled back {name}.", { name: m.name }),
-                          )
-                        }
-                      >
-                        <IconArrowBackUp size={14} aria-hidden="true" /> {t("Roll back")}
-                      </Button>
-                    )}
-                  </div>
-                );
-              })}
-      </div>
+      <RowsTable label={t("Fine-tuned")} fill rows={models} cols={cols} rowKey={(m) => String(m.id)} rowName={(m) => m.name} attr="data-studio-model" empty={null} />
 
       <Dialog
         open={Boolean(promoteTarget)}

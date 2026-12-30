@@ -58,43 +58,39 @@ test("A connected provider adds more of its models with the key it has, and each
     await expect(sheet).not.toContainText("sk-e2e-provider");
     await sheet.getByRole("button", { name: "Close" }).click();
 
-    // What each job uses is a tile, and its sheet picks from the models of the right kind.
-    const job = (id: string) => page.locator(`button[data-job="${id}"]`);
-    const pick = (name: string | RegExp) => sheet.getByRole("radio", { name });
+    // Each job's model is picked in its row, from the models of the right kind.
+    const job = (id: string) => page.locator(`[data-setting="${id}"]`);
+    const option = (name: string | RegExp) => page.getByRole("option", { name });
+    const pick = async (id: string, name: string | RegExp, never: string[] = []) => {
+      await job(id).getByRole("combobox").click();
+      await expect(option(name)).toBeVisible();
+      for (const other of never) await expect(option(other)).toHaveCount(0);
+      await option(name).click();
+    };
     await expect(job("agents")).toContainText("large");
-    await job("agents").click();
-    await expect(pick("embed-one")).toHaveCount(0);
-    await pick("small").click();
-    await expect(pick("small")).toBeChecked();
-    await sheet.getByRole("button", { name: "Close" }).click();
+    await pick("agents", "small", ["embed-one"]);
     await expect(job("agents")).toContainText("small");
     await page.reload();
     await expect(job("agents")).toContainText("small");
     await expect(job("copilot")).toContainText("large");
 
     // Reranking picks from its own kind, and says how much it reads, or is off.
-    await job("reranking").click();
-    await expect(pick("large")).toHaveCount(0);
-    await pick("rerank-one").click();
-    await expect(pick("rerank-one")).toBeChecked();
-    await sheet.getByLabel("Passages it reads").click();
-    await page.getByRole("option", { name: "Top 20" }).click();
+    await pick("reranking", "rerank-one", ["large"]);
+    await expect(job("reranking")).toContainText("rerank-one");
+    await pick("reads", "Top 20");
+    await expect(job("reads")).toContainText("Top 20");
     await page.reload();
-    await expect(pick("rerank-one")).toBeChecked();
-    await expect(sheet.getByLabel("Passages it reads")).toContainText("Top 20");
-    await pick("Off").click();
-    await expect(sheet.getByLabel("Passages it reads")).toHaveCount(0);
-    await sheet.getByRole("button", { name: "Close" }).click();
+    await expect(job("reranking")).toContainText("rerank-one");
+    await expect(job("reads")).toContainText("Top 20");
+    await pick("reranking", "Off");
+    await expect(job("reads")).toHaveCount(0);
     await expect(job("reranking")).toContainText("Off");
 
     // Scans are only read on this machine: no provider's model is offered, and it can be off.
     await expect(page.locator("[data-machine]")).toContainText("Scans");
-    await job("scans").click();
-    await expect(pick("large")).toHaveCount(0);
-    await expect(pick("rerank-one")).toHaveCount(0);
-    await pick("Off").click();
-    await expect(pick("Off")).toBeChecked();
-    await page.goto("/build/agents?view=models");
+    await pick("scans", "Off", ["large", "rerank-one"]);
+    await expect(job("scans")).toContainText("Off");
+    await page.reload();
     await expect(job("scans")).toContainText("Off");
 
     // The copilot's box offers the models that answer, and keeps the one picked.

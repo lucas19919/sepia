@@ -37,7 +37,7 @@ test("What a document says is found from anywhere and in Explore, and never by s
 
   // From anywhere: under Documents, with its page, and it opens on what was asked for.
   await page.goto("/explore");
-  await expect(page.getByRole("group", { name: "Types" }).or(page.locator(".explore-types")).first()).toBeVisible();
+  await expect(page.locator("[data-type]").first()).toBeVisible();
   await page.keyboard.press("Control+k");
   await page.getByRole("combobox", { name: "Search" }).fill("quokka");
   const found = page.getByRole("listbox", { name: "Found" }).getByRole("option");
@@ -54,11 +54,11 @@ test("What a document says is found from anywhere and in Explore, and never by s
 
   // In Explore, what the documents say is listed under the records.
   await page.goto("/explore?search=quokka%20keys");
-  const said = page.getByRole("group", { name: "In documents and email" });
+  const said = page.locator("[data-found]", { hasText: "quokka" });
   // The first search loads the models that search by meaning.
-  await expect(said.getByRole("button").first()).toContainText("hand the quokka keys back", { timeout: 60_000 });
+  await expect(said.first()).toContainText("hand the quokka keys back", { timeout: 60_000 });
   await shoot(page, "explore");
-  await said.getByRole("button").first().click();
+  await said.first().click();
   await expect(reader).toContainText("hand the quokka keys back");
 
   // The clerk finds the one at their level, and nothing says there's another.
@@ -67,7 +67,7 @@ test("What a document says is found from anywhere and in Explore, and never by s
   try {
     await signIn(clerk, "e2e_clerk");
     await clerk.goto("/explore?search=quokka");
-    await expect(clerk.getByRole("group", { name: "In documents and email" }).getByRole("button")).toHaveCount(1);
+    await expect(clerk.locator("[data-found]", { hasText: "quokka" })).toHaveCount(1);
     await expect(clerk.locator("main")).not.toContainText("board paper");
     await shoot(clerk, "explore-clerk");
     await clerk.keyboard.press("Control+k");

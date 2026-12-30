@@ -39,7 +39,7 @@ function offEdge(page: Page): Promise<string[]> {
     const out: string[] = [];
     const width = document.documentElement.clientWidth;
     const named = (el: Element) => `.${Array.from(el.classList).join(".")} "${(el.textContent ?? "").trim().slice(0, 30)}"`;
-    const outer = ".card, .bento, .setup-board, .explore-find, .list-find";
+    const outer = ".card, .bento, .list-find";
     for (const el of Array.from(document.querySelectorAll(outer))) {
       const box = el.getBoundingClientRect();
       if (box.width < 2 || el.parentElement!.closest(`${outer}, .sheet, .ui-dialog, .copilot-panel`) || el.matches(".sheet *")) continue;
@@ -162,7 +162,7 @@ test("a phone has its spaces along the bottom, a space's sections behind the car
   await tab("Explore").click();
   await expect(page.locator(".copilot-panel")).toHaveCount(0);
 
-  await page.locator("main .explore-type").first().click();
+  await page.locator("main [data-type] .phone-row-open").first().click();
   await page.locator(".phone-row-open").first().click();
   await expect(page.locator(".sheet")).toBeVisible();
   await expect.poll(() => stands(".sheet")).toEqual({ shown: true, gap: 0 });

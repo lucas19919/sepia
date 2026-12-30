@@ -33,7 +33,6 @@ const backups: Record<string, string> = {
   Last: "Zuletzt",
   "Not used yet": "Noch nicht genutzt",
   "Checked, not added": "Geprüft, nicht hinzugefügt",
-  "{size} used": "{size} belegt",
   "Lost with this server": "Geht mit diesem Server verloren",
   "Rows match": "Zeilen stimmen",
   Store: "Speicher",

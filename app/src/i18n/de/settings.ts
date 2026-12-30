@@ -357,7 +357,6 @@ const settings: Record<string, string> = {
   "Your name": "Ihr Name",
   "Signs in as {name}": "Meldet sich als {name} an",
   "Key missing": "Schlüssel fehlt",
-  "Model for {job}": "Modell für {job}",
   "Same as drafting": "Wie beim Entwerfen",
   "Used for": "Wofür",
   "Each agent": "Jeder Agent",

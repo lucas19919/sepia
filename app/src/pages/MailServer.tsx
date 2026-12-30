@@ -12,6 +12,7 @@ import { closeBeside, Link } from "../router";
 import { Button, Checkbox, Field, LinkButton, PageHead, Problem, Section, Select, TextInput } from "../ui";
 import { CopyButton } from "../components/Copy";
 import { Loading } from "../components/Loading";
+import { RowsTable, type Col } from "../components/RowsTable";
 import { SideSheet } from "../components/SideSheet";
 
 const STATE_WORD: Record<MailRecord["state"], string> = { found: k("Found"), notyet: k("Not yet"), wrong: k("Wrong"), unknown: k("Checking") };
@@ -315,6 +316,11 @@ function Health({ status, reload, openSetup }: { status: MailStatus; reload: () 
     [t("Server"), status.reachable ? t("It answers") : t("Doesn't answer"), status.reachable],
   ];
   const mailboxes = status.mailboxes ?? [];
+  const cols: Col<(typeof mailboxes)[number]>[] = [
+    { key: "address", label: t("Address"), by: (m) => m.address, cell: (m) => m.address },
+    { key: "whose", label: t("Whose"), cell: (m) => (m.kind === "personal" ? `${m.owner ?? ""}${m.state === "suspended" ? ` · ${t("Suspended")}` : ""}` : t("Shared · {level}", { level: m.level })) },
+    { key: "size", label: t("Size"), number: true, by: (m) => m.bytes ?? undefined, cell: (m) => formatBytes(m.bytes) },
+  ];
   return (
     <>
       <PageHead
@@ -348,20 +354,7 @@ function Health({ status, reload, openSetup }: { status: MailStatus; reload: () 
           <Problem>{problem}</Problem>
         </Section>
         <Section title={t("Mailboxes")} actions={<span className="count">{mailboxes.length}</span>}>
-          <div className="card">
-            <table className="table data">
-              <thead><tr><th>{t("Address")}</th><th className="hide-narrow">{t("Whose")}</th><th className="num">{t("Size")}</th></tr></thead>
-              <tbody>
-                {mailboxes.map((m) => (
-                  <tr key={m.address} data-mailbox={m.address} data-state={m.state}>
-                    <td>{m.address}</td>
-                    <td className="hide-narrow soft">{m.kind === "personal" ? `${m.owner ?? ""}${m.state === "suspended" ? ` · ${t("Suspended")}` : ""}` : t("Shared · {level}", { level: m.level })}</td>
-                    <td className="num">{formatBytes(m.bytes)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <RowsTable label={t("Mailboxes")} fill rows={mailboxes} cols={cols} rowKey={(m) => m.address} rowName={(m) => m.address} attr="data-mailbox" empty={t("No mailboxes yet.")} />
         </Section>
       </div>
     </>

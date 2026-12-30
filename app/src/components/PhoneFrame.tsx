@@ -10,36 +10,16 @@ import { closeCopilot, toggleCopilot, usePanel } from "../copilot";
 import { t } from "../i18n";
 import { personInitials } from "../people";
 import { closePhoneSheet, togglePhoneSheet, usePhoneColumn, usePhoneFrame } from "../phone";
-import { Link, navigate, usePath, useSearch } from "../router";
-import { tabBack, useTabs } from "../tabs";
-import { BottomSheet } from "../ui";
-
-/** The page a page is inside of, for the way back when the tab came straight to it: a type's list from one of its
- * records, a space from anything deeper in it. A space's own sections are a tap on its name away, so they have none. */
-function parentOf(path: string): string | undefined {
-  const parts = path.split("/").filter(Boolean);
-  const [space, section] = parts;
-  if (parts.length < 2) return undefined;
-  if (space === "explore") return `/${parts.slice(0, parts.length > 3 ? 3 : parts.length === 3 ? 2 : 1).join("/")}`;
-  if (space === "decisions") return section === "work" || section === "decided" ? undefined : "/decisions";
-  if (space === "build" && parts.length > 2) return `/build/${section}`;
-  return undefined;
-}
+import { Link, usePath, useSearch } from "../router";
+import { BottomSheet, useBack } from "../ui";
 
 export function PhoneTop({ me, title, mark, working, search }: { me: Me; title: string; mark: ReactNode; working: ReactNode; search: ReactNode }) {
-  const path = usePath();
   const { column, open } = usePhoneFrame();
-  const { tabs, active } = useTabs();
   const panel = usePanel();
-  const parent = parentOf(path);
-  const back = () => {
-    // Back to where the person was, or, straight from a link, to the page this one is inside of.
-    if (tabs.find((tab) => tab.id === active)?.back.length) tabBack();
-    else if (parent) navigate(parent);
-  };
+  const back = useBack();
   return (
     <header className="phone-top">
-      {parent ? (
+      {back ? (
         <button type="button" className="phone-btn bare" aria-label={t("Back")} onClick={back}>
           <IconChevronLeft className="icon" aria-hidden="true" />
         </button>

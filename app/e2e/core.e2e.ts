@@ -112,11 +112,13 @@ test("German language switch translates the frame and restores cleanly", async (
   try {
     await signIn(user, "e2e_de");
     await user.goto("/settings?sheet=language");
-    const lang = user.getByRole("radiogroup", { name: /Language|Sprache/i });
-    await expect(lang).toBeVisible();
-    await lang.getByRole("radio", { name: "Deutsch" }).click();
+    const pick = async (name: string) => {
+      await user.getByRole("combobox", { name: /^(Language|Sprache)$/ }).click();
+      await user.getByRole("option", { name }).click();
+    };
+    await pick("Deutsch");
     await expect(user.getByRole("navigation", { name: "Bereiche" })).toBeVisible();
-    await lang.getByRole("radio", { name: "English" }).click();
+    await pick("English");
     await expect(user.getByRole("navigation", { name: "Spaces" })).toBeVisible();
   } finally {
     await ctx.close();

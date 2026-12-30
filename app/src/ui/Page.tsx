@@ -1,11 +1,13 @@
 // The top of a page, a section, and an empty state, so every page starts and spaces the same way.
 
 import type { ReactNode } from "react";
+import { BackButton } from "./Back";
 
 export function PageHead({ title, count, mark, meaning, actions }: { title: ReactNode; count?: ReactNode; mark?: ReactNode; meaning?: ReactNode; actions?: ReactNode }) {
   return (
     <>
       <header className="page-head">
+        <BackButton />
         <h1>{title}</h1>
         {count === undefined ? null : <span className="page-count">{count}</span>}
         {mark}

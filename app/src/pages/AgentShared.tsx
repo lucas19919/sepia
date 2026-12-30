@@ -1,6 +1,6 @@
 // What the agent screens share: the shapes of an agent and its runs, the words for its states and tools, and its schedule.
 
-import { Fragment, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { label, lower, plural, typePlural } from "../format";
 import { k, locale, t } from "../i18n";
 import { RecordLink, Value } from "../components/Value";
@@ -157,19 +157,12 @@ function eyesWords(eyes: number, cases?: EyesCase[]): string {
   return cases.map((c) => (c.otherwise ? t("otherwise {eyes}", { eyes: lower(eyesText(c.eyes)) }) : t("{eyes} when {when}", { eyes: eyesText(c.eyes), when: String(c.when) }))).join("; ");
 }
 
-/** What an agent may do: a line for each type with its actions, each saying only what needs approval, and when. */
-export function MayDo({ actions }: { actions: { type: string; name: string; eyes: number; cases?: EyesCase[] }[] }) {
-  const types = [...new Set(actions.map((a) => a.type))];
-  return (
-    <>
-      {types.map((type) => (
-        <Fragment key={type}>
-          <dt>{typePlural(type)}</dt>
-          <dd>{actions.filter((a) => a.type === type).map((a) => (a.eyes || a.cases?.length ? `${label(a.name)} (${eyesWords(a.eyes, a.cases)})` : label(a.name))).join(", ")}</dd>
-        </Fragment>
-      ))}
-    </>
-  );
+/** What an agent may do: each type with its actions, each saying only what needs approval, and when. */
+export function maySay(actions: { type: string; name: string; eyes: number; cases?: EyesCase[] }[]): [string, string][] {
+  return [...new Set(actions.map((a) => a.type))].map((type) => [
+    typePlural(type),
+    actions.filter((a) => a.type === type).map((a) => (a.eyes || a.cases?.length ? `${label(a.name)} (${eyesWords(a.eyes, a.cases)})` : label(a.name))).join(", "),
+  ]);
 }
 
 /** What an agent would have done with each case it was tried on. */

@@ -27,13 +27,9 @@ p:last-child { margin-bottom: 0; }
 .decision-title { font-size: var(--t-text); font-weight: 500; color: var(--decide); }
 .decision-title.is-error { color: var(--alert); }
 .decision-title.is-plain { color: var(--ink); }
-.grid-2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--s6); align-items: start; }
 .severity { width: 8px; height: 8px; border-radius: var(--r-dot); background: var(--ink-3); flex: none; }
 .severity.high { background: var(--alert); }
 .severity.none { background: var(--rule-2); }
-@media (max-width: 760px) {
-  .grid-2 { grid-template-columns: minmax(0, 1fr); }
-}
 
 /* A link's words on a button, with an icon before them. */
 .action-form { padding: var(--s3); border-top: 1px solid var(--rule); }
@@ -244,6 +240,9 @@ p:last-child { margin-bottom: 0; }
 /* Folded, names show on hover, so it doesn't scroll on its own, which would cut them off. */
 .subnav-shell.folded { grid-template-columns: calc(2 * (var(--inset) + 20px)) minmax(0, 1fr); }
 .subnav-shell.folded .subnav-rail { overflow: visible; -webkit-mask-image: none; mask-image: none; z-index: 2; }
+
+/* The names lie over the page, whatever on it sticks. */
+.subnav-shell.folded > .subnav-main { isolation: isolate; }
 .subnav-shell.folded .subnav-heading, .subnav-shell.folded .subnav-group-label, .subnav-shell.folded .subnav-label, .part-grid .part-grid-x { opacity: 0; }
 .subnav-item { display: flex; align-items: center; gap: var(--s3); flex: none; height: 36px; margin: 0 var(--inset) 2px; padding: 0 var(--s3); border-radius: var(--r-control); color: var(--ink-2); font-size: var(--t-text); text-decoration: none; white-space: nowrap; }
 .subnav-item > svg { flex: none; color: var(--ink-3); stroke-width: 2; }
@@ -347,10 +346,6 @@ p:last-child { margin-bottom: 0; }
 .sheet-lines:empty { display: none; }
 .sheet-withheld { display: flex; align-items: center; gap: var(--s1); margin-top: var(--s3); }
 
-/* What a search found, by type: each type a set with its moves, then its records. */
-.found-head { display: flex; align-items: center; gap: var(--s2); margin-bottom: var(--s2); }
-.found-type { margin: 0; font-size: var(--t-text); font-weight: 600; color: var(--ink-2); }
-
 /* Margins on the scale, last so they win over a component's own. */
 .mt-0 { margin-top: 0; }
 .mt-1 { margin-top: var(--s1); }
@@ -364,12 +359,6 @@ p:last-child { margin-bottom: 0; }
 .mb-5 { margin-bottom: var(--s6); }
 
 /* Decisions: a table of what waits, as Explore lists records, and the one that's open docked at the card's right. */
-.explore-type.decision-row { grid-template-columns: 32px minmax(0, 1fr) auto 120px 16px; }
-.decision-row .explore-go { grid-column: -2 / -1; }
-.decision-worth { text-align: right; color: var(--ink-2); font-size: var(--t-text); white-space: nowrap; }
-@container page (max-width: 560px) {
-  .explore-type.decision-row { grid-template-columns: 32px minmax(0, 1fr) auto; }
-}
 .late { color: var(--alert); }
 
 /* Filter, over a table that isn't of records: each column with the values it holds. */
@@ -455,24 +444,21 @@ p:last-child { margin-bottom: 0; }
 .row.top > .severity { margin-top: 6px; }
 
 /* Agents. */
-.agent-badges { display: inline-flex; gap: var(--s2); align-items: center; }
 .step-call > summary { cursor: pointer; list-style: none; display: flex; gap: var(--s2); align-items: baseline; padding: 2px 0; }
 .step-call > summary::-webkit-details-marker { display: none; }
 .step-call > summary::before { content: "▸"; color: var(--ink-3); font-size: var(--t-meta); }
 .step-call[open] > summary::before { content: "▾"; }
 .step-call > summary .quiet { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 /* Flags. */
-.flag-dot-cell { width: 24px; }
-.flag-dot-cell .severity { display: inline-block; }
 
 /* Agents: cards, the four steps, what one did. */
-.agent-facts { grid-template-columns: 132px minmax(0, 1fr); margin: 0; padding: 0 var(--s4); font-size: var(--t-text); }
-.agent-task { margin: 0 0 var(--s4); max-width: 80ch; }
+.agent-activity { padding: var(--s3) var(--card-pad) 0; }
 .timeline-head { display: flex; align-items: center; gap: var(--s2); width: 100%; border: 0; background: none; font: inherit; color: var(--ink); padding: var(--s1) 0; text-align: left; cursor: pointer; }
 .timeline-said { padding-left: var(--s6); }
 
 /* A record's page: its name and moves, then cards on one grid, every gap the same. */
 .record-head { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--s2); margin-bottom: var(--s4); }
+.record-head > .page-back, .page-head > .page-back { margin-right: var(--s1); }
 .record-who { flex: 1 1 160px; min-width: 0; }
 .record-line { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--s3); min-height: var(--control); }
 .record-line .h1 { min-width: 0; line-height: var(--control); overflow-wrap: anywhere; }
@@ -591,21 +577,21 @@ a.fact .fact-value { color: var(--brand-ink); }
 .fact-from { display: block; color: var(--ink-3); font-size: var(--t-meta); }
 
 /* A setting changed in its row: the field or the choice stands where its value did, on a line as tall as before. */
-.setting-page .list-grid :is(.ui-input, .ui-select) { height: calc(var(--line-list) - 4px); margin-left: calc(-1 * var(--s2) - 1px); padding: 0 var(--s2); border-radius: var(--r-inset); }
-.setting-page .list-grid .ui-select { width: auto; max-width: 100%; gap: var(--s1); }
-.setting-page .list-grid .ui-select:not(:hover, [data-state="open"]) { background: none; }
-.setting-page .list-grid .ui-input { max-width: 320px; }
-.setting-page tr:has(.setting-typed) > td { overflow: visible; }
+.list-grid tr[data-setting] :is(.ui-input, .ui-select) { height: calc(var(--line-list) - 4px); margin-left: calc(-1 * var(--s2) - 1px); padding: 0 var(--s2); border-radius: var(--r-inset); }
+.list-grid tr[data-setting] .ui-select { width: auto; max-width: 100%; gap: var(--s1); }
+.list-grid tr[data-setting] .ui-select:not(:hover, [data-state="open"]) { background: none; }
+.list-grid tr[data-setting] .ui-input { max-width: 320px; }
+.list-grid tr:has(.setting-typed) > td { overflow: visible; }
 /* The same three columns on every page of settings, so a value starts at the same place on each. */
-.setting-page .fits { table-layout: fixed; }
-.setting-page .fits :is(th.title, th:nth-child(3)) { width: 30%; }
-.setting-page .fits td { max-width: none; }
+.fits:has(tr[data-setting]) { table-layout: fixed; }
+.fits:has(tr[data-setting]) :is(th.title, th:nth-child(3)) { width: 30%; }
+.fits:has(tr[data-setting]) td { max-width: none; }
 .setting-value button { flex: none; }
 .setting-typed { display: inline-flex; align-items: center; gap: var(--s2); width: 100%; }
 .setting-typed + .setting-typed { margin-left: var(--s4); }
 td:has(> .setting-typed + .setting-typed) > .setting-typed { width: 140px; }
 .setting-value { display: flex; align-items: center; gap: var(--s2); }
-.setting-page .list-grid .firm-logo-image { display: block; width: auto; height: calc(var(--line-list) - 6px); }
+.list-grid tr[data-setting] .firm-logo-image { display: block; width: auto; height: calc(var(--line-list) - 6px); }
 .fact-marks { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s2); padding: 0 var(--card-pad) var(--s2); }
 
 /* What happened, newest first, on one thread: a dot for an event, a face for what someone wrote. */
@@ -704,12 +690,6 @@ mark.quote { padding: 1px 2px; border-radius: var(--r-inset); background: var(--
 .outside-hash { font-family: var(--mono); font-size: var(--t-meta); word-break: break-all; }
 
 /* An agent's Evaluations, its replays on decided cases scored and compared by model. */
-.eval-run { display: flex; align-items: center; justify-content: flex-end; gap: var(--s2); flex-wrap: wrap; }
-.eval-run .ui-select { width: auto; max-width: 280px; }
-.eval-ok { color: var(--brand-ink); }
-.eval-missed { color: var(--alert); }
-.eval-diff { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s4); margin-top: var(--s4); }
-.eval-side { display: grid; gap: var(--s1); align-content: start; padding: var(--s3) var(--s4); }
 
 /* Erasing a person: the preview sheet, the decision, the certificate and
    Erased where a value was. Only the system's tokens. */
@@ -751,7 +731,6 @@ mark.quote { padding: 1px 2px; border-radius: var(--r-inset); background: var(--
 .row.align-start { align-items: flex-start; }
 
 /* Lets the rows without an open button line up with those that have one. */
-.quarantine-head { display: flex; gap: var(--s2); align-items: baseline; }
 
 .money-input { display: flex; gap: var(--s2); }
 .money-input .money-currency { width: 72px; flex: none; }
@@ -772,29 +751,10 @@ mark.quote { padding: 1px 2px; border-radius: var(--r-inset); background: var(--
 /* Settings and sign-in: page layout only. Every value is a token from system.css. */
 .settings-end { display: flex; justify-content: flex-end; }
 
-/* Over the kit's full-width field, which loads after this file. */
-.settings-compact-select, .ui-select.settings-compact-select, .ui-input.settings-compact-select { width: 152px; flex: none; }
 .settings-compartments { display: flex; flex-wrap: wrap; gap: var(--s2) var(--s4); }
 .settings-row-actions { display: flex; align-items: center; justify-content: flex-end; gap: var(--s1); white-space: nowrap; }
 
-/* Setups (components/Setups.tsx): a board of tiles, each with its state, and one sheet of
-   numbered steps. */
-.setup-board { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--gap); }
-.setup-board.five { grid-template-columns: repeat(5, minmax(0, 1fr)); }
-.setup-board .bento-tile { position: relative; min-height: 116px; gap: var(--s1); }
-
-/* A tile's state sits inside its padding and on its logo's centre line, and something waiting takes its place. */
-.setup-board .bento-on, .setup-flag { top: var(--card-pad); right: var(--card-pad); height: 28px; }
-.setup-flag { position: absolute; display: flex; align-items: center; }
-.tile-add { display: inline-flex; align-items: center; gap: var(--s1); color: var(--brand-ink); font-size: var(--t-text); font-weight: 500; }
-.setup-tile-text { display: grid; gap: 2px; max-width: 100%; text-align: left; }
-.setup-static { cursor: default; }
-.setup-static:hover { background: var(--paper); }
-
-/* On a narrow screen a row's label takes its own line and its controls wrap under it. */
-.setup-rows .row { flex-wrap: wrap; gap: var(--s2) var(--s3); }
-.setup-rows .row > .grow { flex: 1 1 10rem; min-width: 0; }
-.setup-rows .row .logo { height: 20px; max-width: 24px; }
+/* Setups (components/Setups.tsx): one sheet of numbered steps. */
 
 .setup-copy { display: flex; gap: var(--s2); }
 .setup-step-body > .setup-copy { margin-top: var(--s1); }
@@ -813,14 +773,6 @@ mark.quote { padding: 1px 2px; border-radius: var(--r-inset); background: var(--
 .sheet-body .pairs { grid-template-columns: 116px minmax(0, 1fr); font-size: var(--t-text); }
 .sheet-body .pairs > * { min-height: 40px; }
 
-/* Access' audit log: the export's two days and its button, on one line. */
-@media (max-width: 1100px) {
-  .setup-board, .setup-board.five { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-}
-@media (max-width: 760px) {
-  .setup-board, .setup-board.five { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
-
 /* Firm: the firm's profile, in sections of two columns. */
 .app-done-line { margin: 0; }
 .field-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s3); }
@@ -831,9 +783,6 @@ mark.quote { padding: 1px 2px; border-radius: var(--r-inset); background: var(--
 .pack-glyphs { display: flex; }
 .pack-glyphs .glyph + .glyph { margin-left: calc(-1 * var(--s2)); box-shadow: 0 0 0 2px var(--paper); }
 .pack-apps .row { gap: var(--s3); }
-.app-text { display: grid; gap: 2px; max-width: 100%; }
-.app-sub { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--t-meta); color: var(--ink-3); }
-.app-state { position: absolute; top: var(--s3); right: var(--s3); display: flex; align-items: center; font-size: var(--t-meta); color: var(--ink-3); }
 .app-done { display: flex; flex-direction: column; align-items: center; text-align: center; gap: var(--s3); padding: var(--s4) 0; }
 .app-details-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); min-height: var(--card-head); padding: 0 var(--card-pad); font-size: var(--t-text); font-weight: 500; cursor: pointer; list-style: none; }
 .app-details-head::-webkit-details-marker { display: none; }
@@ -857,10 +806,10 @@ mark.quote { padding: 1px 2px; border-radius: var(--r-inset); background: var(--
 .app-tabs { display: flex; align-items: center; gap: var(--s2); min-height: var(--control); margin-bottom: var(--s4); }
 .app-tabs > .ui-segmented { min-width: 0; overflow-x: auto; }
 .app-tabs-end { flex: none; margin-left: auto; }
+.app.phone .app-tabs { flex-wrap: wrap; }
 
 /* A queue in the side sheet: where the record is in it, the number to call, and the outcomes of a call. */
 .app-tab, .sheet-stepper { display: inline-flex; align-items: center; gap: var(--s1); white-space: nowrap; }
-.app-doc { display: inline-flex; align-items: center; gap: var(--s2); }
 .app-source-banner { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3) var(--s2); padding: var(--card-pad); }
 .app-source-banner p { flex: 1 1 100%; margin: 0; color: var(--ink-2); line-height: 1.45; }
 
@@ -992,7 +941,6 @@ mark.quote { padding: 1px 2px; border-radius: var(--r-inset); background: var(--
 
 /* Explore: its front page, and a type's list. */
 /* The front page's search: it narrows the types as it's typed, and Enter finds records. */
-.ui-search.explore-find { margin-bottom: var(--s4); }
 
 /* The types, and beside them the card of the person's own. With nothing of their own yet, the types take the width. */
 .page-columns { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: var(--gap); align-items: start; }
@@ -1001,38 +949,7 @@ mark.quote { padding: 1px 2px; border-radius: var(--r-inset); background: var(--
   .page-columns { grid-template-columns: minmax(0, 1fr); }
 }
 
-/* A type: its mark, its name and the first sentence of what it means, its biggest open signal, and its count. */
-.explore-type { display: grid; grid-template-columns: 32px minmax(0, 1fr) auto 72px 16px; align-items: center; column-gap: var(--s4); height: var(--line-2); padding: 0 var(--card-pad); border-bottom: 1px solid var(--rule); color: var(--ink); }
-.explore-type:last-child { border-bottom: 0; }
-.explore-type:hover { background: var(--paper-2); text-decoration: none; }
-.explore-type-name { display: grid; min-width: 0; }
-.explore-type-name b { overflow: hidden; font-weight: 500; line-height: 20px; text-overflow: ellipsis; white-space: nowrap; }
-.explore-type-name span { overflow: hidden; color: var(--ink-3); font-size: var(--t-text); line-height: 18px; text-overflow: ellipsis; white-space: nowrap; }
-.explore-go { color: var(--ink-4); }
-.explore-type:hover .explore-go { color: var(--ink-3); }
-@container page (max-width: 560px) {
-  .explore-type { grid-template-columns: 32px minmax(0, 1fr) auto; column-gap: var(--s3); }
-  .explore-type .tag, .explore-type > span:empty, .explore-type .explore-go { display: none; }
-}
 .explore-none { margin: 0; padding: var(--s2) 0; color: var(--ink-3); font-size: var(--t-text); }
-
-/* What a record search found, a card for each type, above the types. */
-.explore-found { display: grid; gap: var(--gap); margin-bottom: var(--s4); }
-.explore-found .found-group .found-head { height: var(--card-head); margin: 0; padding: 0 var(--nest) 0 var(--card-pad); border-bottom: 1px solid var(--rule); }
-.explore-found .found-type .num { margin-left: var(--s2); color: var(--ink-3); font-weight: 400; }
-.explore-found .rows button.row:not(:first-child) { border-top: 1px solid var(--rule); }
-.found-said { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
-
-/* Sepia's own types: quiet, and folded until opened. */
-.explore-fold { display: inline-flex; align-items: center; gap: var(--s2); height: var(--control); padding: 0 var(--s3) 0 var(--s2); border: 0; border-radius: var(--r-control); background: none; color: var(--ink-3); font: inherit; font-size: var(--t-text); cursor: pointer; }
-.explore-fold:hover { background: var(--paper-3); color: var(--ink); }
-.explore-fold svg { transform: rotate(-90deg); transition: transform var(--slide); }
-.explore-fold[aria-expanded="true"] svg { transform: none; }
-.explore-own { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 2px var(--s4); margin-top: var(--s2); }
-.explore-own a { display: flex; align-items: center; gap: var(--s3); height: 36px; padding: 0 var(--s3); border-radius: var(--r-inset); color: var(--ink-2); font-size: var(--t-text); }
-.explore-own a:hover { background: var(--paper-3); color: var(--ink); text-decoration: none; }
-.explore-own a svg { color: var(--ink-3); }
-.explore-own a .num { margin-left: auto; color: var(--ink-3); }
 
 /* The person's own: one card, each part under a small heading, a part with nothing in it left out. */
 .explore-part + .explore-part { border-top: 1px solid var(--rule); }
@@ -1138,7 +1055,7 @@ a.explore-item:hover { background: var(--paper-2); text-decoration: none; }
 .diff .mark.del { color: var(--alert); font-weight: 600; }
 .diff .mark.chg { color: var(--decide); font-weight: 600; }
 .language { margin: var(--s3) 0 0; padding: var(--s4); border-radius: var(--r-control); background: var(--paper-2); font-family: var(--mono); font-size: var(--t-meta); line-height: 1.7; color: var(--ink-3); overflow-x: auto; white-space: pre; }
-.language .ctx, .tools-tile-quiet { color: var(--ink-3); }
+.language .ctx { color: var(--ink-3); }
 .language .add { color: var(--ok); font-weight: 500; }
 .language .del { color: var(--alert); text-decoration: line-through; }
 /* A type's sheet: what it holds as lines, and what it links to and does as chips. */
@@ -1324,22 +1241,8 @@ a.explore-item:hover { background: var(--paper-2); text-decoration: none; }
   .front *, .front *::before, .front *::after { animation-duration: 1ms !important; animation-delay: 0ms !important; animation-iteration-count: 1 !important; transition-duration: 1ms !important; }
 }
 
-/* Build -> External tools (pages/ExternalTools.tsx): three tiles, the connected tools under
-   them, and one sheet for each. */
-.tools-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--gap); margin-bottom: var(--s6); }
-@media (max-width: 760px) {
-  .tools-tiles { grid-template-columns: minmax(0, 1fr); }
-}
-.bento-tile.tools-tile { justify-content: flex-start; gap: var(--s1); min-height: 168px; }
-.tools-tile .glyph { width: 32px; height: 32px; margin-bottom: var(--s3); background: var(--brand-wash); color: var(--brand); }
-.tools-tile .bento-name { font-size: var(--t-heading); font-weight: 600; white-space: normal; }
+/* Build -> External tools (pages/ExternalTools.tsx): a sheet for each of its tiles. */
 
-/* Its state sits at the foot, under what it is. */
-.tools-tile .bento-on, .tools-tile-quiet { position: static; margin-top: auto; padding-top: var(--s3); font-size: var(--t-text); }
-.tools-accounts .h2 { margin: 0 0 var(--s3); }
-.tools-filter { margin: 0 0 var(--s3); }
-.tools-tool { display: inline-flex; vertical-align: middle; align-items: center; gap: var(--s2); white-space: nowrap; }
-.tools-tool svg { flex: none; color: var(--ink-3); }
 .tools-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s4); }
 
 .tools-h3 { margin: var(--s2) 0 0; font-size: var(--t-text); font-weight: 600; }
@@ -1362,30 +1265,6 @@ a.explore-item:hover { background: var(--paper-2); text-decoration: none; }
 .tools-line { display: flex; align-items: center; gap: var(--s2); height: 36px; padding-left: var(--s3); border-radius: var(--r-control); background: var(--paper-2); font-family: var(--mono); font-size: var(--t-meta); }
 .tools-pairs .mono { font-family: var(--mono); font-size: var(--t-meta); }
 .tools-link { display: inline-flex; align-items: center; gap: var(--s2); justify-self: start; color: var(--brand-ink); font-size: var(--t-text); }
-
-@container page (max-width: 720px) {
-  .tools-tiles { gap: var(--s2); }
-  .bento-tile.tools-tile { min-height: 0; }
-  .tools-tiles .tools-tile { padding: var(--s3) var(--s4); }
-  .tools-tiles .glyph, .tools-tiles .tools-tile-text .small { display: none; }
-  .tools-tiles .bento-name { font-size: var(--t-name); }
-}
-
-/* Build's Systems, on External tools' tiles. Systems still to come are quiet and don't open. */
-.system-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s4); }
-.system-foot { display: flex; align-items: center; gap: var(--s2); width: 100%; margin-top: auto; padding-top: var(--s3); font-size: var(--t-text); }
-.system-action { margin-left: auto; color: var(--brand-ink); font-weight: 500; }
-.bento-tile.system-tile.quiet { cursor: default; box-shadow: none; }
-.bento-tile.system-tile.quiet:hover { border-color: var(--rule); }
-.system-tile.quiet .glyph { background: var(--paper-2); color: var(--ink-3); }
-/* A sheet here has no line under its title, so its body starts a step down. */
-@container page (max-width: 980px) {
-  .system-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
-@container page (max-width: 620px) {
-  .system-tiles { grid-template-columns: minmax(0, 1fr); }
-  .bento-tile.system-tile { min-height: 0; }
-}
 
 /* A thread of mail, open beside its list (ThreadSheet.tsx): what it's about, its messages, and the answer at the foot. */
 .thread-about { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s4); font-size: var(--t-text); outline: 0; }
@@ -1448,17 +1327,14 @@ a.explore-item:hover { background: var(--paper-2); text-decoration: none; }
 
 /* Backups: its own view in the Backups app, its sheets, and the storage sheet in Build's Connect. Only the
    system's tokens. */
-.backups { display: grid; gap: var(--s8); margin-top: var(--s6); }
+.backups { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s6); }
 .backups > *, .backups .section-head .h2, .backups-tile .h3 { margin: 0; }
-.backups-actions { display: flex; gap: var(--s3); justify-content: flex-end; flex-wrap: wrap; margin-bottom: calc(-1 * var(--s4)); }
 .backups .section-head { display: flex; align-items: baseline; gap: var(--s3); margin-bottom: var(--s4); }
 .backups-sum { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: var(--s4); }
 .backups-tile { padding: var(--s4) var(--card-pad); display: grid; gap: var(--s1); min-width: 0; align-content: start; }
 .backups-tile .figure-value { font-size: var(--t-heading); }
 .backups .ok, .backups-sheet .ok, .detail-inner .ok { color: var(--ok); }
 .backups .bad, .backups-sheet .bad, .detail-inner .bad { color: var(--alert); }
-.backups-card { padding: var(--card-pad); overflow-x: auto; }
-.backups .head-row { display: flex; align-items: center; gap: var(--s3); flex-wrap: wrap; }
 .backups .not-yours, .not-yours[data-backups-nothing] { margin-top: var(--s8); }
 .backups-sheet .backups-kinds { margin-top: var(--s4); }
 .backups-two { display: grid; grid-template-columns: minmax(0, 1fr) 96px; gap: var(--s3); }
@@ -1633,16 +1509,9 @@ a.explore-item:hover { background: var(--paper-2); text-decoration: none; }
 .data-row .dot { margin: 0 5px 0 4px; }
 .data-row .icon { flex: none; color: var(--ink-3); }
 
-/* Build's Uploads: the PDFs to look over, then every file that's in, its age in a column of its own. */
+/* Build's Uploads: the PDFs to look over, then every file that's in. */
 .uploads { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s4); margin-top: var(--s4); min-height: 240px; align-content: start; }
 .uploads .pdf-drop { margin: 0; }
-.upload-when { min-width: 88px; text-align: right; }
-@media (max-width: 760px) {
-  /* A file's name has a line of its own, over what it became and when. */
-  .uploads .data-row { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; gap: 0 var(--s3); }
-  .uploads .data-row .row-title { grid-column: 2 / -1; }
-  .uploads .data-row .row-title + .meta { grid-column: 2; }
-}
 .uploads-none { margin: 0; display: grid; place-items: center; min-height: 240px; border: 1px dashed var(--rule-2); border-radius: var(--r-surface); color: var(--ink-3); }
 .turning { animation: wizard-turn 1s linear infinite; }
 
@@ -1665,7 +1534,6 @@ button.row:hover { background: var(--paper-2); }
 .open-row > .chevron { flex: none; color: var(--ink-3); }
 .sheet-form { display: flex; flex: 1; flex-direction: column; gap: var(--s3); }
 .sheet-steps { display: grid; gap: var(--s5); }
-.job-agent .ui-select { flex: none; width: 200px; max-width: 55%; }
 .provider-models .btn-row { margin-top: var(--s2); }
 .provider-models .row { padding-right: var(--s2); }
 .setup-copy .ui-field { flex: 1; min-width: 0; }

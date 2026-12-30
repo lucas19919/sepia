@@ -30,7 +30,7 @@ test("a manager sets Slack up from its sheet, one step at a time, and the tokens
 
   await page.goto("/settings?tab=channels");
   const tile = page.locator('[data-setup="slack"]');
-  await expect(tile).toContainText("Not set up");
+  await expect(tile).not.toHaveAttribute("data-on");
   await tile.click();
   await expect(page).toHaveURL(/\?tab=channels&setup=slack$/);
   const s = sheet(page);
