@@ -1,10 +1,10 @@
-// What waits, as Decisions and Home list it: a row for each thing to do, with how many records it's for or which one,
-// its most serious signal or who proposed it, and what it's worth.
+// What waits, as Decisions and Home list it: a line for each thing to do, with how many records it's for or which one, its
+// signals or who proposed it, and what it's worth.
 
 import type { ReactNode } from "react";
 import { IconCheckbox } from "@tabler/icons-react";
 import type { Me } from "../api";
-import { SECTION_WORDS, choicePath, groupPath, groupTitle, type Group } from "../decisions";
+import { SECTION_WORDS, choicePath, groupPath, groupTitle, type Group, type Section } from "../decisions";
 import { formatAmount, formatNumber, formatShort, label, lower, plural, typeLabel, typePlural } from "../format";
 import { t } from "../i18n";
 import { usePerson } from "../people";
@@ -14,6 +14,7 @@ import { KIND_ICON } from "./DecisionsFrame";
 import { RowsTable, type Col } from "./RowsTable";
 import { useTypeGlyphs } from "./TypeIcon";
 import { Value } from "./Value";
+import { WayLine } from "./WayLine";
 import { Badge } from "../ui";
 
 /** The one thing a group of one is about, in a few words. */
@@ -55,46 +56,87 @@ const namedOf = (group: Group) =>
 
 const pathOf = (group: Group) => (group.one ? choicePath(group.key, group.one.key) : groupPath(group.key));
 
-/** `parts` puts them under what's to be done with them: approve, do or check. */
-export function WaitingTable({ me, groups, parts, empty }: { me: Me; groups: Group[]; parts?: boolean; empty?: ReactNode }) {
+/** A group's icon: its type's, or its kind's. */
+function useGroupIcon(me: Me) {
   const glyphOf = useTypeGlyphs(me);
+  return (group: Group, size: number) => {
+    const Glyph = group.type ? glyphOf(group.type) : KIND_ICON[group.kind] ?? IconCheckbox;
+    return <Glyph size={size} aria-hidden="true" />;
+  };
+}
+
+/** What a group is worth, in its biggest currency, with the rest on hover. */
+function Worth({ group }: { group: Group }) {
+  const all = amountsOf(group);
+  if (!all.length) return null;
+  return <span title={all.map(([currency, amount]) => formatAmount(amount, currency)).join("\n")}>{formatShort(all[0][1], all[0][0])}{all.length > 1 ? " +" : null}</span>;
+}
+
+/** Home's table of what waits. */
+export function WaitingTable({ me, groups }: { me: Me; groups: Group[] }) {
+  const iconOf = useGroupIcon(me);
   const cols: Col<Group>[] = [
     {
       key: "what",
       label: t("What to do"),
       by: groupTitle,
       cell: (g) => {
-        const Glyph = g.type ? glyphOf(g.type) : KIND_ICON[g.kind] ?? IconCheckbox;
         const named = namedOf(g);
-        return <><Glyph size={14} aria-hidden="true" /><Link href={pathOf(g)} data-said={named ? true : undefined}>{named ?? groupTitle(g)}</Link></>;
+        return <>{iconOf(g, 14)}<Link href={pathOf(g)} data-said={named ? true : undefined}>{named ?? groupTitle(g)}</Link></>;
       },
     },
     { key: "on", label: t("About"), cell: (g) => <On group={g} /> },
     { key: "why", label: t("Signal"), cell: (g) => (g.kind === "approve" || g.late || (g.action && g.rules.length) ? <Tag group={g} /> : null) },
-    {
-      key: "worth",
-      label: t("At stake"),
-      number: true,
-      by: (g) => amountsOf(g)[0]?.[1],
-      cell: (g) => {
-        const all = amountsOf(g);
-        if (!all.length) return null;
-        return <span title={all.map(([currency, amount]) => formatAmount(amount, currency)).join("\n")}>{formatShort(all[0][1], all[0][0])}{all.length > 1 ? " +" : null}</span>;
-      },
-    },
+    { key: "worth", label: t("At stake"), number: true, by: (g) => amountsOf(g)[0]?.[1], cell: (g) => <Worth group={g} /> },
   ];
   return (
     <RowsTable
       label={t("Waiting for you")}
-      fill={parts}
       rows={groups}
       cols={cols}
       rowKey={(g) => g.key}
       rowName={(g) => namedOf(g) ?? groupTitle(g)}
-      group={parts ? (g) => t(SECTION_WORDS[g.section]) : undefined}
       attr="data-group"
       onOpen={(g) => navigate(pathOf(g))}
-      empty={empty}
+      empty={null}
     />
   );
+}
+
+/** What waits, in a card for each thing done with it: approve, do or check. Each line opens its group, and each signal in
+ * it the group's records with that one. */
+export function WaitingCards({ me, groups }: { me: Me; groups: Group[] }) {
+  const iconOf = useGroupIcon(me);
+  const line = (g: Group) => {
+    const named = namedOf(g);
+    const rules = me.catalog.types.find((type) => type.name === g.type)?.rules;
+    // A group of one record says its gravest signal, and one of many each of them.
+    const each = g.records && !g.one && g.action ? g.rules : [];
+    return (
+      <WayLine
+        key={g.key}
+        icon={iconOf(g, 16)}
+        href={pathOf(g)}
+        name={named ?? groupTitle(g)}
+        said={Boolean(named)}
+        sub={<On group={g} />}
+        signals={each.map((r) => ({ ...r, meaning: rules?.find((x) => x.name === r.rule)?.meaning, href: `${groupPath(g.key)}?q=${encodeURIComponent(JSON.stringify({ flagged: r.rule }))}` }))}
+        tag={each.length ? (g.late ? <Badge tone="alert">{t("Late")}</Badge> : null) : <Tag group={g} />}
+        end={<Worth group={g} />}
+        data-group={g.key}
+      />
+    );
+  };
+  return (Object.keys(SECTION_WORDS) as Section[]).map((section) => {
+    const held = groups.filter((g) => g.section === section);
+    if (!held.length) return null;
+    return (
+      <section key={section} className="card explore-side" aria-label={t(SECTION_WORDS[section])}>
+        <div className="explore-part">
+          <h2>{t(SECTION_WORDS[section])}</h2>
+          <div className="rows">{held.map(line)}</div>
+        </div>
+      </section>
+    );
+  });
 }

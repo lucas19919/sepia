@@ -1,12 +1,12 @@
 // Explore's front page: the types the reader may read, each with what waits in it, beside what they opened lately and the
 // lists they keep. The search narrows the types as it's typed, and on Enter finds records and documents.
 
-import { Fragment, useEffect, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { IconFileText, IconMail } from "@tabler/icons-react";
 import { searchIsComing, tool, type KeptList, type Me, type SharedDossier, type TypeInfo } from "../api";
 import { useLoad } from "../load";
 import { Link, navigate, openSheet, replace, useSearch } from "../router";
-import { formatNumber, label, lower, typeLabel, typeOf, typePlural } from "../format";
+import { formatNumber, typeLabel, typeOf, typePlural } from "../format";
 import { t } from "../i18n";
 import { listHref } from "../listquery";
 import { usePhone } from "../phone";
@@ -22,6 +22,7 @@ import { RETIRED_TYPES } from "../spaces";
 import { EmptyState, PageHead, Problem, SearchField } from "../ui";
 import { plainText } from "../values";
 import { Item, ListRow, OpenedCard } from "../components/Lately";
+import { SEVERITIES, WayLine, type WaySignal } from "../components/WayLine";
 import { type Lately, exploreLately, exploreLists } from "../reads";
 
 type Found = { object: string; title: unknown };
@@ -41,36 +42,9 @@ interface Answer {
 /** The first sentence of what a type means, which its row shows. */
 const firstSentence = (meaning: string) => meaning.trim().split(/(?<=[.!?])\s/)[0] ?? "";
 
-const SEVERITIES = ["high", "medium", "low"];
-const TONES: Record<string, string> = { high: " alert", medium: " decide" };
-/** How many of a type's signals its line names. */
-const MOST_SIGNALS = 4;
-
-type Waiting = { rule: string; total: number; severity: string; meaning?: string };
-const graver = (a?: Waiting, b?: Waiting) =>
-  (a ? SEVERITIES.indexOf(a.severity) : SEVERITIES.length) - (b ? SEVERITIES.indexOf(b.severity) : SEVERITIES.length) || (b?.total ?? 0) - (a?.total ?? 0);
-
-/** A type: its name, which opens it, the signals open on its records, each of which opens those, and how many it holds. */
-function TypeLine({ icon, type, waiting, count }: { icon: ReactNode; type: TypeInfo; waiting: Waiting[]; count?: number }) {
-  const path = `/explore/${encodeURIComponent(type.name)}`;
-  return (
-    <div className="type-line" data-type={type.name}>
-      {icon}
-      <Link className="type-line-name" href={path} title={type.meaning ? firstSentence(type.meaning) : undefined}>{typePlural(type.name)}</Link>
-      {waiting.length ? (
-        <span className="type-line-signals">
-          {waiting.slice(0, MOST_SIGNALS).map((s) => (
-            <Link key={s.rule} className={`tag${TONES[s.severity] ?? ""}`} href={listHref(type.name, { flagged: s.rule })} title={s.meaning}>
-              <b className="num">{formatNumber(s.total)}</b> <span data-said>{lower(label(s.rule))}</span>
-            </Link>
-          ))}
-          {waiting.length > MOST_SIGNALS ? <Link className="tag" href={path}>+{waiting.length - MOST_SIGNALS}</Link> : null}
-        </span>
-      ) : null}
-      <span className="type-line-count num">{count === undefined ? null : formatNumber(count)}</span>
-    </div>
-  );
-}
+/** How a signal stands to another: the graver first, then the one on more records. A type without one comes last. */
+const graver = (a?: WaySignal, b?: WaySignal) =>
+  (a ? SEVERITIES.indexOf(a.severity ?? "low") : SEVERITIES.length) - (b ? SEVERITIES.indexOf(b.severity ?? "low") : SEVERITIES.length) || (b?.count ?? 0) - (a?.count ?? 0);
 
 /** The firm's types, those with something waiting first, then Sepia's own and those without a record, each folded away. */
 function Types({ me, types, counts, all }: { me: Me; types: TypeInfo[]; counts: Counts; /** Shown whatever they hold, as when they're searched for. */ all?: boolean }) {
@@ -81,16 +55,28 @@ function Types({ me, types, counts, all }: { me: Me; types: TypeInfo[]; counts: 
       type.name,
       counts.signals
         .filter((s) => s.type === type.name)
-        .map((s): Waiting => {
+        .map((s): WaySignal => {
           const rule = type.rules?.find((r) => r.name === s.rule);
-          return { rule: s.rule, total: s.total, severity: rule?.severity ?? "low", meaning: rule?.meaning };
+          return { rule: s.rule, count: s.total, severity: rule?.severity, meaning: rule?.meaning, href: listHref(type.name, { flagged: s.rule }) };
         })
         .sort(graver),
     ]),
   );
   const line = (type: TypeInfo) => {
     const Glyph = glyphOf(type.name);
-    return <TypeLine key={type.name} icon={<Glyph size={16} aria-hidden="true" />} type={type} waiting={waiting.get(type.name) ?? []} count={counts.types[type.name]} />;
+    const count = counts.types[type.name];
+    return (
+      <WayLine
+        key={type.name}
+        icon={<Glyph size={16} aria-hidden="true" />}
+        href={`/explore/${encodeURIComponent(type.name)}`}
+        name={typePlural(type.name)}
+        title={type.meaning ? firstSentence(type.meaning) : undefined}
+        signals={waiting.get(type.name)}
+        end={count === undefined ? null : formatNumber(count)}
+        data-type={type.name}
+      />
+    );
   };
   const { filled, empty } = all ? { filled: types, empty: [] } : byRecords(types, counts);
   const shown = all ? filled : filled.filter((type) => !type.builtin);

@@ -162,18 +162,18 @@ export function LoadingCard({ name }: { name: string }) {
   );
 }
 
-/** Explore's front: its types beside what was opened lately, which a phone shows first. */
-function LoadingExplore() {
-  const types = <LoadingCard name={t("Types")} />;
-  const opened = <LoadingCard name={t("Recently opened")} />;
-  return <div className="page-columns">{isPhone() ? <>{opened}{types}</> : <>{types}{opened}</>}</div>;
+/** A space's front: its main card beside another, which a phone shows first in Explore. */
+function LoadingFront({ explore }: { explore: boolean }) {
+  const main = <LoadingCard name={explore ? t("Types") : t("To do")} />;
+  const beside = <LoadingCard name={explore ? t("Recently opened") : t("Assigned to me")} />;
+  return <div className="page-columns">{explore && isPhone() ? <>{beside}{main}</> : <>{main}{beside}</>}</div>;
 }
 
 /** The layout a page has, from its address, while the page itself is on its way. `find` is a search beside its views. */
-function shapeOf(path: string, view: string | null): { as: Shape | "tiles" | "charts" | "table" | "list" | "home" | "explore"; views?: number; find?: boolean; card?: boolean } | "record" {
+function shapeOf(path: string, view: string | null): { as: Shape | "tiles" | "charts" | "table" | "list" | "home" | "front"; views?: number; find?: boolean; card?: boolean } | "record" {
   const [space, section, one, more] = path.split("/").filter(Boolean);
-  if (space === "explore") return one && !more ? "record" : { as: section ? "list" : "explore" };
-  if (space === "decisions") return { as: "list" };
+  if (space === "explore") return one && !more ? "record" : { as: section ? "list" : "front" };
+  if (space === "decisions") return { as: section && section !== "waiting" ? "list" : "front" };
   if (space === "apps") return { as: "charts", views: 4 };
   if (!space) return { as: "home" };
   if (space === "settings") {
@@ -215,7 +215,7 @@ export function LoadingPage({ path }: { path: string }) {
           {shape.find ? <div className="connect-find"><Bone of="find" /></div> : null}
         </div>
       ) : null}
-      {shape.as === "home" ? <LoadingHome /> : shape.as === "explore" ? <LoadingExplore /> : <Loading as={shape.as === "list" ? "table" : shape.as} card={shape.card} />}
+      {shape.as === "home" ? <LoadingHome /> : shape.as === "front" ? <LoadingFront explore={path.startsWith("/explore")} /> : <Loading as={shape.as === "list" ? "table" : shape.as} card={shape.card} />}
     </div>
   );
 }

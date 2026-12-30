@@ -4,7 +4,9 @@
 
 import { tool } from "./api";
 import type { Choice, Kind } from "./components/ChoiceRow";
+import type { Decided } from "./components/DecidedWords";
 import type { Run } from "./components/Runs";
+import type { WorkItem } from "./components/Work";
 import type { Live } from "./events";
 import { label, idOf } from "./format";
 import { k, t } from "./i18n";
@@ -80,12 +82,17 @@ export function groupTitle(group: Pick<Group, "action" | "rule" | "kind">): stri
   return t(MANY[group.kind] ?? "Decisions");
 }
 
-/** Every group in one list, at an address of its own, since Decisions opens on the most urgent one. */
-export const WAITING = "/decisions/waiting";
+/** Decisions' front, where everything that waits is. */
+export const WAITING = "/decisions";
 
-/** The group to look at first: one with a severe signal, then a late one, then the first there is. */
-export const mostUrgent = (groups: Group[]): Group | undefined =>
-  groups.find((g) => g.rules.some((r) => r.severity === "high")) ?? groups.find((g) => g.late) ?? groups[0];
+/** How many of what's assigned to the person, and of what's decided, the front shows. */
+export const FIRST = 5;
+
+/** The open work that's the person's own, what's late first. */
+export const assignedRead: Read<{ total: number; work: WorkItem[] }> = { key: "assigned to me, the first", load: () => tool("work", { owner: "me", state: "open", limit: FIRST }) };
+
+/** The latest decisions that no longer wait, and how many there are. */
+export const decidedRead: Read<{ total: number; more?: boolean; decisions: Decided[] }> = { key: "decided, the latest", load: () => tool("decided", { limit: FIRST }) };
 
 /** What a group is, from its address alone, for a tab and for a page nothing waits in any more. */
 export function namedBy(key: string): Pick<Group, "action" | "rule" | "kind" | "type"> {

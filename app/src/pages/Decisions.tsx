@@ -1,26 +1,36 @@
-// Decisions' front page: what waits on this person, a row for each thing to do rather than one for each record, with
-// how many it's for and what it's worth. A row opens its group, where they're decided or acted on together, or its one
-// decision. The engine gathers it all, from what this person may see.
+// Decisions' front page: what waits on this person, a line for each thing to do rather than one for each record, with its
+// signals and what it's worth, beside what's assigned to them and what was decided lately. A line opens its group, where
+// they're decided or acted on together, or its one decision. The engine gathers it all, from what this person may see.
 
-import { useEffect, useLayoutEffect, useState } from "react";
+import { useEffect, useState } from "react";
+import { IconChecks, IconHelpCircle } from "@tabler/icons-react";
 import { SignedOut, tool, type Me } from "../api";
-import { SECTION_WORDS, WAITING, choicePath, groupPath, groupTitle, mostUrgent, type Group, type Section } from "../decisions";
-import { formatNumber, label, recordPath, typePlural } from "../format";
+import { FIRST, LIVE_WAITING, SECTION_WORDS, WAITING, assignedRead, choicePath, groupPath, groupTitle, type Group, type Section } from "../decisions";
+import { formatDate, formatNumber, label, recordPath, typeLabel, typeOf, typePlural, whenWords } from "../format";
 import { t } from "../i18n";
+import { useLoad, type Loaded, type Read } from "../load";
 import { useNames } from "../people";
 import { Link, replace, useSearch } from "../router";
-import { PageHead, Problem } from "../ui";
+import { EmptyState, PageHead, Problem } from "../ui";
+import { plainText } from "../values";
 import { DecisionView } from "../components/DecisionView";
 import { SidePanel } from "../components/DecisionPanel";
-import { useWaiting } from "../components/DecisionsFrame";
+import { OutcomeBadge, decidedWords, lastMoved, type Decided } from "../components/DecidedWords";
+import { useDecided, useWaiting } from "../components/DecisionsFrame";
+import { Item } from "../components/Lately";
 import { ListBar, optionsOf, type Picks } from "../components/ListBar";
+import { LoadingCard } from "../components/Loading";
+import { useQuestions, type Question } from "../components/Questions";
 import { Countdown, type Run } from "../components/Runs";
-import { Value } from "../components/Value";
-import { WaitingTable } from "../components/WaitingTable";
+import { useTypeGlyphs } from "../components/TypeIcon";
+import { RecordTitle, Value, Withheld } from "../components/Value";
+import { WaitingCards } from "../components/WaitingTable";
+import { workTitle, type WorkItem } from "../components/Work";
 import { useOnScreen } from "../copilot";
 import type { Kind } from "../components/ChoiceRow";
-import { Loading, LoadingPage } from "../components/Loading";
-import { usePhone } from "../phone";
+
+/** An agent's own account is assigned nothing here. */
+const NOTHING: Read<{ total: number; work: WorkItem[] }> = { key: "nothing assigned", load: () => Promise.resolve({ total: 0, work: [] }) };
 
 /** Kinds that are a group of their own wherever they come from, and the section each is in. */
 const OWN_GROUP: Partial<Record<Kind, Section>> = {
@@ -98,10 +108,78 @@ function useLinked(onSignedOut: () => void): number | undefined {
   return run;
 }
 
-/** What waits, all of it. `/decisions` itself, on a computer, goes on to the most urgent group, unless something is about
- * to go ahead by itself, which is more urgent still. A phone has no column beside it, so there it's always this list. */
-export function Decisions({ me, all, onSignedOut }: { me: Me; all?: boolean; onSignedOut: () => void }) {
+/** What's the person's own: the questions agents asked them, then their open work, what's late first. */
+function Assigned({ me, work, questions }: { me: Me; work: { total: number; work: WorkItem[] }; questions: Question[] }) {
+  const glyphOf = useTypeGlyphs(me);
+  const all = work.total + questions.length;
+  if (!all) return null;
+  const path = (key: string) => `/decisions/work?task=${encodeURIComponent(key)}`;
+  const shown = [
+    ...questions.map((q) => (
+      <Link key={`question:${q.question}`} className="explore-item" href={path(`question:${q.question}`)}>
+        <Item icon={<IconHelpCircle size={16} aria-hidden="true" />} title={t("{name} asks", { name: q.agent })} sub={plainText(q.record) || <Withheld />} />
+      </Link>
+    )),
+    ...work.work.map((w) => {
+      const Glyph = glyphOf(typeOf(w.object));
+      return (
+        <Link key={`work:${w.id}`} className="explore-item" href={path(`work:${w.id}`)}>
+          <Item
+            icon={<Glyph size={16} aria-hidden="true" />}
+            title={workTitle(w)}
+            said={!w.rule}
+            sub={plainText(w.record) || <Withheld />}
+            count={w.due_at ? <span className={w.overdue ? "late" : undefined} title={formatDate(w.due_at)}>{whenWords(w.due_at)}</span> : null}
+          />
+        </Link>
+      );
+    }),
+  ].slice(0, FIRST);
+  return (
+    <section className="card explore-side" aria-label={t("Assigned to me")}>
+      <div className="explore-part">
+        <h2>{t("Assigned to me")}</h2>
+        {shown}
+        {all > shown.length ? <Link className="home-all" href="/decisions/work">{t("All {n}", { n: formatNumber(all) })}</Link> : null}
+      </div>
+    </section>
+  );
+}
+
+/** The latest that no longer wait: what was decided, by whom, and when, or what came of it where that isn't done. */
+function Lately({ me, decisions }: { me: Me; decisions: Decided[] }) {
+  const glyphOf = useTypeGlyphs(me);
+  const nameOf = useNames();
+  if (!decisions.length) return null;
+  return (
+    <section className="card explore-side" aria-label={t("Recently decided")}>
+      <div className="explore-part">
+        <h2>{t("Recently decided")}</h2>
+        {decisions.map((d) => {
+          const Glyph = glyphOf(d.type);
+          return (
+            <Link key={d.decision} className="explore-item" href={`/decisions/decided?pick=${encodeURIComponent(d.decision)}`}>
+              <Item
+                icon={<Glyph size={16} aria-hidden="true" />}
+                title={label(d.action)}
+                said={false}
+                sub={<>{d.object ? <RecordTitle object={d.object} /> : typeLabel(d.type)} · {decidedWords(d, nameOf)}</>}
+                count={d.write.state === "done" ? whenWords(lastMoved(d)) : <OutcomeBadge outcome={d.write.state} />}
+              />
+            </Link>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
+export function Decisions({ me, onSignedOut }: { me: Me; onSignedOut: () => void }) {
   const waiting = useWaiting();
+  const decided = useDecided();
+  const person = me.kind === "person";
+  const assigned = useLoad<{ total: number; work: WorkItem[] }>(person ? assignedRead : NOTHING, [person], onSignedOut, { live: LIVE_WAITING });
+  const asked = useQuestions();
   const run = useLinked(onSignedOut);
   const nameOf = useNames();
   const [text, setText] = useState("");
@@ -109,26 +187,21 @@ export function Decisions({ me, all, onSignedOut }: { me: Me; all?: boolean; onS
   useOnScreen(run !== undefined ? { kind: "record", object: `Decision/${run}` } : undefined);
 
   const groups = waiting.data?.groups ?? [];
-  const phone = usePhone();
-  const asked = useSearch().toString();
-  const goesOn = !phone && !all && !asked;
-  const first = goesOn && !waiting.data?.going_ahead_soon?.length ? mostUrgent(groups) : undefined;
-  // Before anything is drawn, so this list doesn't show for a moment first.
-  useLayoutEffect(() => {
-    if (first) replace(groupPath(first.key));
-  }, [first]);
   const from = (g: Group) => g.from?.name ?? undefined;
   const has = (id: string, value?: string | null) => !picks[id]?.length || (value ? picks[id].includes(value) : false);
   const words = (g: Group) => [groupTitle(g), g.type ? typePlural(g.type) : "", from(g), ...g.rules.map((r) => label(r.rule)), typeof g.one?.record === "string" ? g.one.record : ""].join(" ").toLowerCase();
   const shown = groups.filter((g) => has("section", g.section) && has("type", g.type) && has("from", from(g)) && text.toLowerCase().split(/\s+/).every((w) => words(g).includes(w)));
-  const narrowed = shown.length !== groups.length;
-  if (first || (goesOn && !waiting.data && !waiting.problem)) return <LoadingPage path="/decisions/do/first" />;
+
+  // Each part shows once what's above it is known, so nothing shown is ever pushed down.
+  const known = (...reads: Loaded<unknown>[]) => reads.every((r) => r.data !== undefined || r.problem);
+  const questions = asked.data?.questions ?? [];
+  const mine = known(assigned, asked);
+  const beside = !mine || !known(decided) || questions.length > 0 || Boolean(assigned.data?.total) || Boolean(decided.data?.decisions.length);
 
   return (
-    <div className="page list-page">
+    <div className="page" data-loaded={waiting.data && mine && known(decided) ? "" : undefined}>
       <PageHead
-        title={t("Waiting")}
-        count={waiting.data && groups.length ? narrowed ? t("{n} of {all}", { n: formatNumber(shown.length), all: formatNumber(groups.length) }) : formatNumber(groups.length) : undefined}
+        title={t("Decisions")}
         mark={
           <ListBar
             text={text}
@@ -144,13 +217,25 @@ export function Decisions({ me, all, onSignedOut }: { me: Me; all?: boolean; onS
           />
         }
       />
-      <Problem>{waiting.problem}</Problem>
-      <GoingAheadSoon runs={waiting.data?.going_ahead_soon ?? []} onChanged={waiting.reload} />
-      {!waiting.data ? (
-        waiting.problem ? null : <Loading as="table" />
-      ) : (
-        <WaitingTable me={me} groups={shown} parts empty={groups.length ? t("Nothing matches.") : t("Nothing is waiting for you.")} />
-      )}
+      <Problem>{waiting.problem ?? assigned.problem}</Problem>
+      <div className={`page-columns${beside ? "" : " alone"}`}>
+        <div className="cards">
+          <GoingAheadSoon runs={waiting.data?.going_ahead_soon ?? []} onChanged={waiting.reload} />
+          {!waiting.data ? (
+            waiting.problem ? null : <LoadingCard name={t("To do")} />
+          ) : shown.length ? (
+            <WaitingCards me={me} groups={shown} />
+          ) : (
+            <section className="card"><EmptyState icon={groups.length ? undefined : <IconChecks size={28} />}>{groups.length ? t("Nothing matches.") : t("Nothing is waiting for you.")}</EmptyState></section>
+          )}
+        </div>
+        {beside ? (
+          <aside className="cards">
+            {!mine ? <LoadingCard name={t("Assigned to me")} /> : assigned.data ? <Assigned me={me} work={assigned.data} questions={questions} /> : null}
+            {mine && decided.data ? <Lately me={me} decisions={decided.data.decisions} /> : null}
+          </aside>
+        ) : null}
+      </div>
       {run !== undefined ? (
         <SidePanel name={t("The decision")} onClose={() => replace(WAITING)}>
           <DecisionView key={run} id={run} me={me} eyebrow={null} onDecided={waiting.reload} onSignedOut={onSignedOut} />

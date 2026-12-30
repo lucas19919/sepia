@@ -1,0 +1,51 @@
+// One line of a space's front, as Explore's types and Decisions' groups are: what it leads to, the signals open in it,
+// each of which leads to just those, and a figure. The whole line opens it.
+
+import type { ReactNode } from "react";
+import { formatNumber, label, lower } from "../format";
+import { Link } from "../router";
+
+/** From the gravest. */
+export const SEVERITIES = ["high", "medium", "low"];
+const TONES: Record<string, string> = { high: " alert", medium: " decide" };
+/** How many signals a line names. */
+const MOST_SIGNALS = 4;
+const NONE: WaySignal[] = [];
+
+export type WaySignal = { rule: string; count: number; severity?: string | null; meaning?: string; href: string };
+
+export function WayLine({ icon, href, name, said, title, sub, signals = NONE, tag, end, ...data }: {
+  icon: ReactNode;
+  href: string;
+  name: string;
+  /** Whether its name is somebody's own words. */
+  said?: boolean;
+  title?: string;
+  sub?: ReactNode;
+  signals?: WaySignal[];
+  /** What else is worth knowing before it's opened. */
+  tag?: ReactNode;
+  end?: ReactNode;
+} & Record<`data-${string}`, string>) {
+  return (
+    <div className="way-line" {...data}>
+      {icon}
+      <span className="way-what">
+        <Link href={href} title={title} data-said={said ? true : undefined}>{name}</Link>
+        {sub ? <span>{sub}</span> : null}
+      </span>
+      {signals.length || tag ? (
+        <span className="way-signals">
+          {signals.slice(0, MOST_SIGNALS).map((s) => (
+            <Link key={s.rule} className={`tag${TONES[s.severity ?? "low"] ?? ""}`} href={s.href} title={s.meaning}>
+              <b className="num">{formatNumber(s.count)}</b> <span data-said>{lower(label(s.rule))}</span>
+            </Link>
+          ))}
+          {signals.length > MOST_SIGNALS ? <Link className="tag" href={href}>+{signals.length - MOST_SIGNALS}</Link> : null}
+          {tag}
+        </span>
+      ) : null}
+      <span className="way-end num">{end}</span>
+    </div>
+  );
+}

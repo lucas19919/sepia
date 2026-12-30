@@ -6,7 +6,7 @@ import { prefetch, recall } from "./load";
 import { SPACES } from "./spaces";
 import { readState, stateQuery } from "./listquery";
 import { sourcesRead } from "./components/DataNow";
-import { groupRead, waitingRead, type Waiting } from "./decisions";
+import { assignedRead, decidedRead, groupRead, waitingRead, type Waiting } from "./decisions";
 import { exploreCounts } from "./components/ExploreFrame";
 import { dossierRead, exploreLately, exploreLists, firstRows, homeBoard, homeLately, homeMentions, homePinned, homeValue, listPage } from "./reads";
 import { screenAt } from "./screens";
@@ -68,7 +68,7 @@ export function fetchAhead(href: string, me: Me) {
       if (person) prefetch(waitingRead, homeBoard, homeMentions, homePinned, homeValue, homeLately);
       return;
     case "decisions":
-      prefetch(waitingRead);
+      prefetch(waitingRead, decidedRead, ...(!parts[1] && person ? [assignedRead] : []));
       if (parts[2] && parts[1] !== "signals") prefetch(groupRead(`${parts[1]}/${parts[2]}`));
       return;
     case "explore": {
