@@ -15,6 +15,9 @@ async function railNames(page: Page) {
   return rail.getByRole("link").evaluateAll((links) => links.map((l) => l.getAttribute("aria-label")?.split(",")[0]));
 }
 
+/** Who Settings says is signed in. */
+const username = (page: Page) => page.locator('[data-setting="username"] .setting-said');
+
 test("a store that doesn't answer asks a signed-in person to try again, not to sign in", async ({ page }) => {
   await signIn(page);
   await page.route("**/api/me", unavailable);
@@ -35,7 +38,7 @@ test("after one person signs out, the next never sees them, even when reading wh
   await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible();
 
   // The clerk signs in on Settings, the one screen that names who's signed in, and the first read of who they are
-  // fails. Shown the last answer instead, it would say "Signed in as e2e".
+  // fails. Shown the last answer instead, it would say `e2e`.
   await page.evaluate(() => {
     window.history.pushState(null, "", "/settings?tab=me");
     window.dispatchEvent(new PopStateEvent("popstate"));
@@ -46,14 +49,14 @@ test("after one person signs out, the next never sees them, even when reading wh
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page.getByRole("heading", { name: "Sepia can't be reached" })).toBeVisible();
   await expect(page.getByRole("navigation", { name: "Spaces" })).toHaveCount(0);
-  await expect(page.getByText("Signed in as e2e", { exact: true })).toHaveCount(0);
+  await expect(username(page)).toHaveCount(0);
   await expect(page).toHaveURL(/\/settings\?tab=me$/);
 
   // Once it answers, it's the clerk's own rail.
   await page.unroute("**/api/me");
   await page.getByRole("button", { name: "Try again" }).click();
   expect(await railNames(page)).toEqual(["Home", "Decisions", "Explore"]);
-  await expect(page.getByText("Signed in as e2e_clerk", { exact: true })).toBeVisible();
+  await expect(username(page)).toHaveText("e2e_clerk");
 });
 
 test("when another tab signs in as someone else, this one follows as soon as it's looked at again", async ({ page }) => {
@@ -61,13 +64,13 @@ test("when another tab signs in as someone else, this one follows as soon as it'
   await makeClerk(page.request);
   await page.goto("/settings?tab=me");
   expect(await railNames(page)).toContain("Build");
-  await expect(page.getByText("Signed in as e2e", { exact: true })).toBeVisible();
+  await expect(username(page)).toHaveText("e2e");
   // Another tab shares this one's cookies, so signing in there signs this tab in as the clerk too.
   const other = await page.context().newPage();
   await signIn(other, "e2e_clerk");
   await other.close();
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-  await expect(page.getByText("Signed in as e2e_clerk", { exact: true })).toBeVisible();
+  await expect(username(page)).toHaveText("e2e_clerk");
   expect(await railNames(page)).toEqual(["Home", "Decisions", "Explore"]);
 });
 
@@ -149,7 +152,7 @@ test("after sign-out, nothing read for the last person shows for the next, not e
   await readMarked(page, record);
 
   await go(page, "/settings?tab=me");
-  await expect(page.getByText("Signed in as e2e", { exact: true })).toBeVisible();
+  await expect(username(page)).toHaveText("e2e");
   await watch(page);
   expect(await markerSeen(page)).toBe(false);
   await page.getByRole("button", { name: "Sign out" }).click();
@@ -172,13 +175,13 @@ test("after another tab signs in as someone else, nothing read for the first per
   await readMarked(page, record);
 
   await go(page, "/settings?tab=me");
-  await expect(page.getByText("Signed in as e2e", { exact: true })).toBeVisible();
+  await expect(username(page)).toHaveText("e2e");
   await watch(page);
   const other = await page.context().newPage();
   await signIn(other, "e2e_clerk");
   await other.close();
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-  await expect(page.getByText("Signed in as e2e_clerk", { exact: true })).toBeVisible();
+  await expect(username(page)).toHaveText("e2e_clerk");
   await readAgain(page, record);
   expect(await markerSeen(page)).toBe(false);
 });

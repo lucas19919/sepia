@@ -105,20 +105,14 @@ function ManagerShell({ tab, me, open, onSignedOut, onSignOut, onMeChanged }: {
   if (tab === "spend") return r.spend ? <SpendPage title={title} spend={r.spend} endpoints={r.endpoints} agents={listed} attempt={attempt} /> : null;
   if (tab === "signin") {
     // The directory is where people come from, so it stands under the ways they sign in.
-    return (
-      <DirectoryView
-        roles={(r.roles ?? []).map((x) => ({ id: x.id, name: x.name }))}
-        onChanged={settingsRead.reload}
-        onSignedOut={onSignedOut}
-        frame={(body) => (
-          <Plain title={title}>
-            <SignInBoard open={open} read={s} onChanged={() => { setupsRead.reload(); settingsRead.reload(); }} onSignedOut={onSignedOut} />
-            <h2 className="section-title">{t("Directory")}</h2>
-            {body}
-          </Plain>
-        )}
-      />
+    const frame = (body: ReactNode) => (
+      <Plain title={title}>
+        <SignInBoard open={open} read={s} onChanged={() => { setupsRead.reload(); settingsRead.reload(); }} onSignedOut={onSignedOut} />
+        <h2 className="section-title">{t("Directory")}</h2>
+        {body}
+      </Plain>
     );
+    return <DirectoryView roles={(r.roles ?? []).map((x) => ({ id: x.id, name: x.name }))} onChanged={settingsRead.reload} onSignedOut={onSignedOut} frame={frame} />;
   }
 
   const entry = entryOf(sheet, r);

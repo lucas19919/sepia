@@ -138,7 +138,7 @@ export function SetupSheet({ spec, read, onChanged, onSignedOut }: { spec: Spec;
     if (!result) return;
     // What was pasted is sealed in Sepia now, so the page lets go of it.
     setValues({});
-    setFinished(spec.where === "ai" ? t("{model} is added", { model: result.model ?? model }) : spec.id === "siem" ? t("The audit log goes to your SIEM") : spec.where === "access" ? t("Sign in with {name} is on", { name: shortOf(spec) }) : t("{name} is on", { name: nameOf(spec) }));
+    setFinished(spec.where === "ai" ? t("{model} is added", { model: result.model ?? model }) : spec.id === "siem" ? t("The audit log goes to your SIEM") : spec.where === "signin" ? t("Sign in with {name} is on", { name: shortOf(spec) }) : t("{name} is on", { name: nameOf(spec) }));
     onChanged();
   };
   const turnOff = async () => {
