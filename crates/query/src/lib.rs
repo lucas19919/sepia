@@ -19,7 +19,7 @@ use sepia_ontology::cel::{self, BinaryOp, Expr, UnaryOp};
 use sepia_ontology::model::{Link, Ontology, Property};
 use sepia_schema::{ident, table, text};
 use std::cell::{Cell, RefCell};
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::rc::Rc;
 
 /// The longest expression an actor may send, in bytes.
@@ -143,6 +143,65 @@ impl ListV {
 struct JoinScope {
     joins: Vec<String>,
     joined: HashMap<String, V>,
+    /// Whether every item's value is wanted, as `map` wants them, so what's worked out once for an item can be joined
+    /// too. A condition is better off working out only what it gets to.
+    every_item: bool,
+}
+
+/// What one expression works out once and reads wherever it's mentioned: each is a row beside the ones before it. A
+/// function's expression has its own, so a function mentioned three times in another is worked out once.
+#[derive(Default)]
+struct Once {
+    /// The parts mentioned more than once, as they're written.
+    repeated: HashSet<String>,
+    worked_out: HashMap<String, V>,
+    rows: Vec<String>,
+}
+
+impl Once {
+    /// The rows, as what the value is read from.
+    fn from_sql(&self) -> String {
+        self.rows.join(" CROSS JOIN LATERAL ")
+    }
+}
+
+/// Counts the parts of an expression that say the same, leaving out what's inside a lambda, which is about its items.
+/// A part of something that's repeated isn't counted again.
+fn repeated(e: &Expr, seen: &mut HashSet<String>, twice: &mut HashSet<String>) {
+    if matches!(e, Expr::Null | Expr::Bool(_) | Expr::Int(_) | Expr::Dec(_) | Expr::Str(_)) {
+        return;
+    }
+    let key = format!("{e:?}");
+    if !seen.insert(key.clone()) {
+        twice.insert(key);
+        return;
+    }
+    match e {
+        Expr::List(items) | Expr::Call(_, items) => items.iter().for_each(|x| repeated(x, seen, twice)),
+        Expr::Member(base, _) => repeated(base, seen, twice),
+        Expr::Method(base, name, args) => {
+            repeated(base, seen, twice);
+            if !matches!(name.as_str(), "map" | "filter" | "exists" | "all") {
+                args.iter().for_each(|x| repeated(x, seen, twice));
+            }
+        }
+        Expr::Unary(_, x) => repeated(x, seen, twice),
+        Expr::Binary(_, a, b) => {
+            repeated(a, seen, twice);
+            repeated(b, seen, twice);
+        }
+        Expr::Ternary(a, b, c) => {
+            repeated(a, seen, twice);
+            repeated(b, seen, twice);
+            repeated(c, seen, twice);
+        }
+        _ => {}
+    }
+}
+
+/// Whether working this out reads the store, rather than a value that's at hand.
+fn reads_the_store(sql: &str) -> bool {
+    sql.contains("SELECT ")
 }
 
 /// The joins that expressions over the same record share, for a question that reads a whole set of them: a count, a
@@ -161,6 +220,27 @@ impl Joins {
     /// records.
     pub fn sql(&self) -> String {
         self.0.borrow()[0].joins.concat()
+    }
+}
+
+/// The most functions worked out beside a page's records. The rest are worked out where they're read.
+const MOST_SHARED: usize = 32;
+
+/// What the columns of one page of records share: each function of the record that one of them always reads is worked out
+/// once beside it, however many columns read it, and whichever functions they read it through.
+#[derive(Default)]
+pub struct Shared(Rc<RefCell<SharedRows>>);
+
+#[derive(Default)]
+struct SharedRows {
+    worked_out: HashMap<String, V>,
+    rows: Vec<String>,
+}
+
+impl Shared {
+    /// What goes after the page's records, each a row for every one of them.
+    pub fn sql(&self) -> String {
+        self.0.borrow().rows.iter().map(|row| format!(" CROSS JOIN LATERAL {row}")).collect()
     }
 }
 
@@ -230,6 +310,22 @@ pub struct Translator<'a> {
     /// One scope for each lambda being translated, innermost last, after the one [`Joins`] gives. With neither, a `one`
     /// link is looked up where it's read instead.
     scopes: Rc<RefCell<Vec<JoinScope>>>,
+    once: RefCell<Once>,
+    /// How many lambdas of this expression are being translated, each inside the one before.
+    lambdas: Cell<usize>,
+    /// Whether what's being translated is only worked out sometimes: a branch of a choice, or what `&&` and `||` get to.
+    /// Nothing of it is worked out ahead, because that can be slow, or fail on what the condition is there to rule out.
+    sometimes: Cell<bool>,
+    shared: Option<Beside>,
+}
+
+/// What's worked out beside a page's record, for a translator to read, and to add to while its own expression is always
+/// worked out for that record.
+#[derive(Clone)]
+struct Beside {
+    record: String,
+    rows: Rc<RefCell<SharedRows>>,
+    adds: bool,
 }
 
 fn scalar(sql: String, kind: Kind) -> V {
@@ -287,7 +383,7 @@ pub fn touched_sql(ont: &Ontology, level: usize, root: V, source: &str, next: &C
 
 impl<'a> Translator<'a> {
     pub fn new(ont: &'a Ontology, mode: Mode<'a>, root: Option<V>, next: &'a Cell<usize>) -> Self {
-        Self { ont, mode, records: None, root, locals: RefCell::new(Vec::new()), values: Values::new(), next, depth: 0, scopes: Rc::default() }
+        Self { ont, mode, records: None, root, locals: RefCell::new(Vec::new()), values: Values::new(), next, depth: 0, scopes: Rc::default(), once: RefCell::default(), lambdas: Cell::new(0), sometimes: Cell::new(false), shared: None }
     }
 
     pub fn with_values(mut self, values: Values) -> Self {
@@ -301,14 +397,113 @@ impl<'a> Translator<'a> {
         self
     }
 
+    /// Works the record's functions out in `shared`, for all the page's columns to read.
+    pub fn sharing(mut self, shared: &Shared) -> Self {
+        if let Some(V::Rec { id, .. }) = &self.root {
+            self.shared = Some(Beside { record: id.clone(), rows: Rc::clone(&shared.0), adds: true });
+        }
+        self
+    }
+
+    /// Translates something that's only worked out sometimes.
+    fn sometimes<R>(&self, f: impl FnOnce() -> R) -> R {
+        let was = self.sometimes.replace(true);
+        let result = f();
+        self.sometimes.set(was);
+        result
+    }
+
     pub fn over_records(mut self, records: ListV) -> Self {
         self.records = Some(records);
         self
     }
 
     pub fn translate(&self, source: &str) -> Result<V, String> {
+        let (value, rows) = self.worked_out(source)?;
+        Ok(match value {
+            value if rows.is_empty() => value,
+            V::Money { amount, currency } => V::Money { amount: format!("(SELECT {amount} FROM {rows})"), currency: format!("(SELECT {currency} FROM {rows})") },
+            V::Scalar { sql, kind } => scalar(format!("(SELECT {sql} FROM {rows})"), kind),
+            other => other,
+        })
+    }
+
+    /// What an expression works out to, and the rows it reads what it mentions more than once from. Only a value has
+    /// them: a list or a record is written out whole.
+    fn worked_out(&self, source: &str) -> Result<(V, String), String> {
         let expr = cel::parse(source).map_err(|e| format!("{}, at character {}", e.message, e.position + 1))?;
-        self.expr(&expr)
+        if self.walk().is_none() {
+            let mut twice = HashSet::new();
+            repeated(&expr, &mut HashSet::new(), &mut twice);
+            *self.once.borrow_mut() = Once { repeated: twice, ..Once::default() };
+        }
+        let value = self.expr(&expr)?;
+        let once = self.once.take();
+        if once.rows.is_empty() || matches!(value, V::Null) {
+            return Ok((value, String::new()));
+        }
+        if matches!(value, V::Money { .. } | V::Scalar { .. }) {
+            return Ok((value, once.from_sql()));
+        }
+        self.lambdas.set(1);
+        let value = self.expr(&expr);
+        self.lambdas.set(0);
+        Ok((value?, String::new()))
+    }
+
+    /// Keeps a value that's read from `row`, a SELECT that gives it as `value`, and money's currency beside it. Outside
+    /// a lambda it's a row of the expression's own, and in one whose every item is wanted it's joined to each item.
+    /// Anywhere else there's nowhere to keep it, so it gives nothing.
+    fn keep(&self, row: &str) -> Option<String> {
+        if self.walk().is_some() || self.sometimes.get() {
+            return None;
+        }
+        if self.lambdas.get() == 0 {
+            let alias = self.alias("o");
+            self.once.borrow_mut().rows.push(format!("({row}) {alias}"));
+            return Some(alias);
+        }
+        let mut scopes = self.scopes.borrow_mut();
+        let scope = scopes.last_mut().filter(|s| s.every_item && s.joins.len() < MOST_JOINED)?;
+        let alias = self.alias("o");
+        scope.joins.push(format!(" CROSS JOIN LATERAL ({row}) {alias}"));
+        Some(alias)
+    }
+
+    /// A value mentioned more than once, kept so it's worked out once. One that's at hand is as quick to read again.
+    /// `OFFSET 0` stops Postgres from writing it out at each mention.
+    fn kept(&self, value: V) -> V {
+        match &value {
+            V::Scalar { sql, kind } if reads_the_store(sql) => self.keep(&format!("SELECT {sql} AS value OFFSET 0")).map(|o| scalar(format!("{o}.value"), *kind)),
+            V::Money { amount, currency } if reads_the_store(amount) || reads_the_store(currency) => self.kept_money(&format!("SELECT {amount} AS value, {currency} AS currency OFFSET 0")),
+            _ => None,
+        }
+        .unwrap_or(value)
+    }
+
+    /// Keeps what a function of the page's record works out to, read from `from`, for every column to read. One that's at
+    /// hand, or that gives records, is written out where it's read.
+    fn share(&self, shared: &mut SharedRows, name: &str, value: &V, from: &str) -> Option<V> {
+        let columns = match value {
+            V::Scalar { sql, .. } => format!("{sql} AS value"),
+            V::Money { amount, currency } => format!("{amount} AS value, {currency} AS currency"),
+            _ => return None,
+        };
+        if (from.is_empty() && !reads_the_store(&columns)) || shared.rows.len() >= MOST_SHARED {
+            return None;
+        }
+        let alias = self.alias("f");
+        shared.rows.push(format!("(SELECT {columns}{from} OFFSET 0) {alias}"));
+        let kept = match value {
+            V::Scalar { kind, .. } => scalar(format!("{alias}.value"), *kind),
+            _ => V::Money { amount: format!("{alias}.value"), currency: format!("{alias}.currency") },
+        };
+        shared.worked_out.insert(name.to_string(), kept.clone());
+        Some(kept)
+    }
+
+    fn kept_money(&self, row: &str) -> Option<V> {
+        self.keep(row).map(|o| V::Money { amount: format!("{o}.value"), currency: format!("{o}.currency") })
     }
 
     fn alias(&self, prefix: &str) -> String {
@@ -389,6 +584,25 @@ impl<'a> Translator<'a> {
     }
 
     fn expr(&self, e: &Expr) -> Result<V, String> {
+        if self.lambdas.get() > 0 || self.once.borrow().repeated.is_empty() {
+            return self.write_out(e);
+        }
+        let key = format!("{e:?}");
+        if !self.once.borrow().repeated.contains(&key) {
+            return self.write_out(e);
+        }
+        if let Some(value) = self.once.borrow().worked_out.get(&key) {
+            return Ok(value.clone());
+        }
+        if self.sometimes.get() {
+            return self.write_out(e);
+        }
+        let value = self.kept(self.write_out(e)?);
+        self.once.borrow_mut().worked_out.insert(key, value.clone());
+        Ok(value)
+    }
+
+    fn write_out(&self, e: &Expr) -> Result<V, String> {
         match e {
             Expr::Null => Ok(V::Null),
             Expr::Bool(b) => Ok(scalar(if *b { "TRUE" } else { "FALSE" }.to_string(), Kind::Bool)),
@@ -428,7 +642,7 @@ impl<'a> Translator<'a> {
             },
             Expr::Ternary(c, a, b) => {
                 let cond = self.boolean(c)?;
-                let (ta, tb) = (self.expr(a)?, self.expr(b)?);
+                let (ta, tb) = self.sometimes(|| Ok::<_, String>((self.expr(a)?, self.expr(b)?)))?;
                 self.choose(&cond, ta, tb)
             }
             Expr::Binary(op, l, r) => self.binary(*op, l, r),
@@ -610,6 +824,10 @@ impl<'a> Translator<'a> {
             {
                 return Ok(value);
             }
+            let shared = self.shared.as_ref().filter(|s| s.record == id).map(|s| Beside { adds: s.adds && self.lambdas.get() == 0 && !self.sometimes.get(), ..s.clone() });
+            if let Some(value) = shared.as_ref().and_then(|s| s.rows.borrow().worked_out.get(name).cloned()) {
+                return Ok(value);
+            }
             let inner = Translator {
                 ont: self.ont,
                 mode: self.mode,
@@ -620,8 +838,30 @@ impl<'a> Translator<'a> {
                 next: self.next,
                 depth: self.depth + 1,
                 scopes: Rc::clone(&self.scopes),
+                once: RefCell::default(),
+                lambdas: Cell::new(0),
+                sometimes: Cell::new(false),
+                shared: shared.clone(),
             };
-            let value = inner.translate(&f.expression)?;
+            let (value, rows) = inner.worked_out(&f.expression)?;
+            let from = if rows.is_empty() { String::new() } else { format!(" FROM {rows}") };
+            if let Some(shared) = shared.filter(|s| s.adds)
+                && let Some(value) = self.share(&mut shared.rows.borrow_mut(), name, &value, &from)
+            {
+                return Ok(value);
+            }
+            let value = match value {
+                // Money is two columns, so it's kept here for both to be read from the one row.
+                V::Money { amount, currency } if !rows.is_empty() || reads_the_store(&amount) => {
+                    let (last, row) = (if rows.is_empty() { " OFFSET 0" } else { "" }, format!("SELECT {amount} AS value, {currency} AS currency{from}"));
+                    self.kept_money(&format!("{row}{last}")).unwrap_or_else(|| {
+                        let one = |column: String| if rows.is_empty() { column } else { format!("(SELECT {column}{from})") };
+                        V::Money { amount: one(amount), currency: one(currency) }
+                    })
+                }
+                V::Scalar { sql, kind } if !rows.is_empty() => scalar(format!("(SELECT {sql}{from})"), kind),
+                other => other,
+            };
             if let Some(walk) = self.walk() {
                 walk.remember(key, value.clone());
             }
@@ -779,7 +1019,7 @@ impl<'a> Translator<'a> {
             out.item = V::Rec { ty: link.to.clone(), id: format!("{node}._id"), alias: Some(node) };
             return Ok(V::List(Box::new(out)));
         }
-        let (value, joins) = self.in_lambda(list, || self.member(ty, id, alias.as_deref(), name));
+        let (value, joins) = self.in_lambda(list, true, || self.member(ty, id, alias.as_deref(), name));
         let list = &list.joined(&joins);
         match value? {
             V::List(inner) => Ok(V::List(Box::new(self.flatten(list, &inner)?))),
@@ -800,10 +1040,14 @@ impl<'a> Translator<'a> {
 
     /// Runs `f` as a lambda over `list`, and gives the joins it added, which go after the list's `from`. When
     /// looking for hidden records, anything it finds refers to the list's items, so it's checked across all of them.
-    fn in_lambda<R>(&self, list: &ListV, f: impl FnOnce() -> R) -> (R, String) {
+    fn in_lambda<R>(&self, list: &ListV, every_item: bool, f: impl FnOnce() -> R) -> (R, String) {
         let Some(walk) = self.walk() else {
-            self.scopes.borrow_mut().push(JoinScope::default());
+            self.scopes.borrow_mut().push(JoinScope { every_item, ..JoinScope::default() });
+            self.lambdas.set(self.lambdas.get() + 1);
+            let sometimes = self.sometimes.replace(false);
             let result = f();
+            self.sometimes.set(sometimes);
+            self.lambdas.set(self.lambdas.get() - 1);
             let scope = self.scopes.borrow_mut().pop().expect("pushed above");
             return (result, scope.joins.concat());
         };
@@ -829,7 +1073,7 @@ impl<'a> Translator<'a> {
                 };
                 let [Expr::Ident(var), body] = args else { return Err(format!("`{name}` takes a name and an expression")) };
                 let item = list.item.clone();
-                let (result, joins) = self.in_lambda(&list, || self.with_local(var, item, || self.expr(body)));
+                let (result, joins) = self.in_lambda(&list, name == "map", || self.with_local(var, item, || self.expr(body)));
                 let (result, list) = (result?, list.joined(&joins));
                 match name {
                     "map" => match result {
@@ -1017,6 +1261,10 @@ impl<'a> Translator<'a> {
             next: self.next,
             depth: self.depth + 1,
             scopes: Rc::default(),
+            once: RefCell::default(),
+            lambdas: Cell::new(0),
+            sometimes: Cell::new(false),
+            shared: None,
         };
         let walk = self.walk();
         let outer = walk.map(|w| {
@@ -1058,9 +1306,11 @@ impl<'a> Translator<'a> {
         // The chain starts at this record, at depth 0, so the step is written once. Each id comes once at each
         // depth, so a chain that goes round stops growing. Every id a step gives passes the guard before it
         // joins the chain, whatever the step is, so a hidden record never carries the chain on.
+        // `OFFSET 0` has Postgres take the step from each record reached. It can't tell how few those are, and would
+        // otherwise work the step out for every record there is, to match them afterwards.
         let chain = format!(
             "WITH RECURSIVE {w}(id, depth) AS (SELECT ({id})::text, 0
-               UNION SELECT s.id, {w}.depth + 1 FROM {w} CROSS JOIN LATERAL ({next}) s
+               UNION SELECT s.id, {w}.depth + 1 FROM {w} CROSS JOIN LATERAL ({next} OFFSET 0) s
                  JOIN {table} {g} ON {g}._id = s.id AND {guard}
                WHERE {w}.depth < {n} AND s.id IS NOT NULL)",
             table = table(&ty),
@@ -1083,16 +1333,23 @@ impl<'a> Translator<'a> {
         })))
     }
 
+    /// A list's money, added up or its least or most, with its amount and currency from one read where there's somewhere
+    /// to keep it. Mixing currencies gives null, because conversion isn't in this version.
+    fn money_over(&self, list: &ListV, aggregate: &str, amount: &str, currency: &str) -> V {
+        let (from, wheres) = (&list.from, list.where_sql());
+        let of = |what: &str| format!("CASE WHEN count(DISTINCT {currency}) = 1 THEN {what} END");
+        let (amount, currency) = (of(&format!("{aggregate}({amount})")), of(&format!("MIN({currency})")));
+        self.kept_money(&format!("SELECT {amount} AS value, {currency} AS currency FROM {from} WHERE {wheres}")).unwrap_or_else(|| V::Money {
+            amount: format!("(SELECT {amount} FROM {from} WHERE {wheres})"),
+            currency: format!("(SELECT {currency} FROM {from} WHERE {wheres})"),
+        })
+    }
+
     fn sum(&self, args: &[Expr]) -> Result<V, String> {
         let Some(list) = self.list_arg("sum", args)? else { return Ok(V::Null) };
         match &list.item {
             V::Money { amount, currency } => {
-                let (from, wheres) = (&list.from, list.where_sql());
-                // Mixing currencies gives null, because conversion isn't in this version.
-                Ok(V::Money {
-                    amount: format!("(SELECT CASE WHEN count(DISTINCT {currency}) = 1 THEN SUM({amount}) END FROM {from} WHERE {wheres})"),
-                    currency: format!("(SELECT CASE WHEN count(DISTINCT {currency}) = 1 THEN MIN({currency}) END FROM {from} WHERE {wheres})"),
-                })
+                Ok(self.money_over(&list, "SUM", amount, currency))
             }
             V::Null => Ok(scalar("0".to_string(), Kind::Number)),
             item => Ok(scalar(
@@ -1110,11 +1367,7 @@ impl<'a> Translator<'a> {
                 let (from, wheres) = (&list.from, list.where_sql());
                 match &list.item {
                     V::Scalar { sql, kind } => Ok(scalar(format!("(SELECT {aggregate}({sql}) FROM {from} WHERE {wheres})"), *kind)),
-                    // Mixing currencies gives null, because conversion isn't in this version.
-                    V::Money { amount, currency } => Ok(V::Money {
-                        amount: format!("(SELECT CASE WHEN count(DISTINCT {currency}) = 1 THEN {aggregate}({amount}) END FROM {from} WHERE {wheres})"),
-                        currency: format!("(SELECT CASE WHEN count(DISTINCT {currency}) = 1 THEN MIN({currency}) END FROM {from} WHERE {wheres})"),
-                    }),
+                    V::Money { amount, currency } => Ok(self.money_over(&list, aggregate, amount, currency)),
                     V::Null => Ok(V::Null),
                     _ => Err(format!("`{name}` can't compare these")),
                 }
@@ -1150,7 +1403,8 @@ impl<'a> Translator<'a> {
                 Kind::Bool,
             ));
         }
-        let (a, b) = (self.expr(l)?, self.expr(r)?);
+        let a = self.expr(l)?;
+        let b = if matches!(op, BinaryOp::And | BinaryOp::Or) { self.sometimes(|| self.expr(r))? } else { self.expr(r)? };
         match op {
             BinaryOp::And => Ok(scalar(format!("({} AND {})", bool_sql(&a)?, bool_sql(&b)?), Kind::Bool)),
             BinaryOp::Or => Ok(scalar(format!("({} OR {})", bool_sql(&a)?, bool_sql(&b)?), Kind::Bool)),
@@ -1302,4 +1556,78 @@ pub fn first_sql(list: &ListV, first: usize) -> Result<String, String> {
 /// How many records a list holds, and the first few.
 pub fn preview_sql(list: &ListV, first: usize) -> Result<(String, String), String> {
     Ok((count_sql(list), first_sql(list, first)?))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A supplier whose score is made of a count, and is read by two more functions.
+    fn model() -> Ontology {
+        let yaml = r#"
+language: "0.1"
+security: { levels: [internal] }
+object_types:
+  Supplier:
+    meaning: "Who we buy from."
+    title: name
+    properties:
+      name: { type: string, required: true, meaning: "Their name." }
+    links:
+      orders: { to: Order, cardinality: many, inverse: supplier, meaning: "What we ordered." }
+    functions:
+      late: { returns: integer, expression: "size(orders.filter(o, o.is_late))", meaning: "How many orders are late." }
+      score: { returns: decimal, expression: "late * 2 + 1", meaning: "How they do." }
+      tier: { returns: string, expression: "score >= 25 ? (score >= 45 ? 'Critical' : 'Important') : 'Minor'", meaning: "How much they matter." }
+      careful: { returns: integer, expression: "name == 'x' ? late + late : 0", meaning: "Counted for one name only." }
+    security: { read: { level: internal } }
+  Order:
+    meaning: "Something we ordered."
+    title: name
+    properties:
+      name: { type: string, required: true, meaning: "Its name." }
+      is_late: { type: boolean, meaning: "Whether it's late." }
+    links:
+      supplier: { to: Supplier, cardinality: one, inverse: orders, meaning: "Who it's from." }
+    security: { read: { level: internal } }
+"#;
+        let mut said = Default::default();
+        let value = sepia_ontology::load::parse_yaml(yaml, "ontology", &mut said).expect("the model is YAML");
+        sepia_ontology::load::ontology(&value, &mut said)
+    }
+
+    fn root() -> V {
+        V::Rec { ty: "Supplier".into(), id: "r._id".into(), alias: Some("r".into()) }
+    }
+
+    fn sql(value: &V) -> String {
+        single_column(value).unwrap()
+    }
+
+    #[test]
+    fn what_an_expression_mentions_twice_is_worked_out_once() {
+        let (ont, next) = (model(), Cell::new(0));
+        let translated = |source: &str| sql(&Translator::new(&ont, Mode::Guarded(0), Some(root()), &next).translate(source).unwrap());
+        assert_eq!(translated("tier").matches("count(*)").count(), 1);
+        assert_eq!(translated("score > 1 ? score : 0").matches("count(*)").count(), 1);
+        // What only one branch reads isn't worked out ahead of the condition.
+        let careful = translated("careful");
+        assert!(careful.starts_with("(CASE"), "{careful}");
+    }
+
+    #[test]
+    fn a_pages_columns_share_what_they_are_made_of() {
+        let (ont, next, shared) = (model(), Cell::new(0), Shared::default());
+        let column = |source: &str| sql(&Translator::new(&ont, Mode::Guarded(0), Some(root()), &next).sharing(&shared).translate(source).unwrap());
+        let columns = [column("score"), column("tier"), column("late")].concat();
+        assert_eq!(columns.matches("count(*)").count(), 0, "{columns}");
+        assert_eq!(shared.sql().matches("count(*)").count(), 1, "{}", shared.sql());
+        // What's worked out already is read from there in a branch too.
+        column("careful");
+        assert_eq!(shared.sql().matches("count(*)").count(), 1, "{}", shared.sql());
+        // What only a branch reads isn't worked out for every record.
+        let alone = Shared::default();
+        Translator::new(&ont, Mode::Guarded(0), Some(root()), &next).sharing(&alone).translate("careful").unwrap();
+        assert!(alone.sql().contains("(SELECT (CASE"), "{}", alone.sql());
+    }
 }

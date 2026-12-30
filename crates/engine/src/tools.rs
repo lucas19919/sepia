@@ -10,7 +10,7 @@ use record::*;
 use search::*;
 
 use crate::engine::{Call, Column, Engine, LONGEST_LIST, Refusal, cant_translate, holds_text, untrusted, withheld};
-use crate::sql::{Joins, Kind, ListV, Mode, Translator, V, bool_sql, json_sql, preview_sql, reach_sql, single_column};
+use crate::sql::{Joins, Kind, ListV, Mode, Shared, Translator, V, bool_sql, json_sql, preview_sql, reach_sql, single_column};
 use sepia_ontology::check::Mem;
 use sepia_ontology::infer::{Read, Scope, Ty};
 use sepia_ontology::model::{Eyes, Function, ObjectType};

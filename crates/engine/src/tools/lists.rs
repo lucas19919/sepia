@@ -354,9 +354,13 @@ impl Engine<'_> {
             key = single_column(&value).map_err(cant_translate)?;
         }
         let mut columns = vec![self.column(call, ty, "r", "title", &t.title, true)?];
+        // What several columns are made of is worked out once for each record of the page.
+        let shared = Shared::default();
         for field in &listing.fields {
-            columns.push(self.field(call, ty, field)?);
+            let bare_link = self.is_many_link(ty, field);
+            columns.push(self.column_beside(call, ty, field, field, !bare_link, &shared)?);
         }
+        let shared = shared.sql();
         let select: String = Self::select_list(&columns).into_iter().map(|c| format!(", {c}")).collect();
         let target = table(ty);
         let wheres = wheres.join(" AND ");
@@ -375,13 +379,21 @@ impl Engine<'_> {
                     "WITH picked AS MATERIALIZED (SELECT r._id, {key} AS k FROM {from} WHERE {wheres}),
                           page AS MATERIALIZED (SELECT _id, row_number() OVER (ORDER BY k IS NULL, {lead} {direction} NULLS {unled}, k {direction}, length(_id), _id) AS at
                                                 FROM picked ORDER BY at LIMIT {limit} OFFSET {offset})
-                     SELECT r._id, (SELECT count(*) FROM picked){select} FROM page JOIN {target} r ON r._id = page._id AND {guard}
+                     SELECT r._id, (SELECT count(*) FROM picked){select} FROM page JOIN {target} r ON r._id = page._id AND {guard}{shared}
                      ORDER BY page.at"
                 ),
                 &[],
             )?
-        } else {
+        } else if shared.is_empty() {
             self.rows(&format!("SELECT r._id, NULL::bigint{select} FROM {from} WHERE {wheres} ORDER BY r._id LIMIT {limit} OFFSET {offset}"), &[])?
+        } else {
+            self.rows(
+                &format!(
+                    "SELECT r._id, NULL::bigint{select} FROM (SELECT r.* FROM {from} WHERE {wheres} ORDER BY r._id LIMIT {limit} OFFSET {offset}) r{shared}
+                     ORDER BY r._id"
+                ),
+                &[],
+            )?
         };
         let mut records = Vec::new();
         for row in &rows {
