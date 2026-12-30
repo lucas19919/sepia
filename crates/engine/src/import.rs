@@ -19,7 +19,7 @@ use crate::sheets::{self, Cell, How, Table};
 use crate::tools::optional_string;
 use sepia_ontology::model::{Action, Effect};
 use serde_json::{Map, Value, json};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::time::{Duration, Instant};
 
 /// The most records of a type an import compares its rows with, or looks a named record up among.
@@ -37,8 +37,14 @@ const PAGE: i64 = 200;
 /// The most rows an import makes in one transaction, which commits once with each row's line on the audit log.
 const CHUNK_ROWS: usize = 200;
 
-/// How long a chunk stays open before it commits, whatever its size: the audit log takes no other line while it's
-/// open, so every other call waits on it.
+/// The most rows whose runs are written together (`Acting::only_makes`). A chunk of them starts at `CHUNK_ROWS` and
+/// doubles each time it's saved.
+const MOST_TOGETHER: usize = 1600;
+
+/// A chunk this small that can't be written together goes row by row, which finds the one that can't be made.
+const FEW: usize = 16;
+
+/// How long a chunk takes rows before it commits, whatever its size, so what's made shows soon.
 const CHUNK_TIME: Duration = Duration::from_millis(500);
 
 /// The largest file an import takes: as large as a file put on a record.
@@ -615,6 +621,8 @@ struct Chunk {
     refusals: Vec<Value>,
     /// A change to the model was published, so none of these were made, and they need the new one.
     moved: bool,
+    /// One of these has to go alone, so none of them were made.
+    apart: bool,
 }
 
 impl Engine<'_> {
@@ -915,6 +923,7 @@ impl Engine<'_> {
 
         // Each row: its values, then whether it's new.
         let acting = sepia_actions::Acting::new(compiled, &self.checker);
+        let together = actor.kind == "person" && actor.via.is_none() && acting.only_makes(&ty, action);
         let mut seen: HashMap<String, usize> = HashMap::new();
         let mut rows: Vec<(usize, Row)> = Vec::with_capacity(table.rows.len());
         // Where a cell stands for nothing, such as `N/A`, it's left empty, and said.
@@ -1055,10 +1064,33 @@ impl Engine<'_> {
         let new: Vec<(usize, Map<String, Value>)> = rows.into_iter().filter_map(|(line, row)| if let Row::New(params) = row { Some((line, params)) } else { None }).collect();
         let (mut next, mut singly, mut failing) = (0usize, 0usize, 0usize);
         let mut stopped = None;
+        // Where a row does no more than make a record, a chunk's rows are checked one by one and written together. If any
+        // of them can't be made, none is, and half as many go next. The last few go row by row, up to `alone`, so the one
+        // that can't be made is refused by itself.
+        let (mut size, mut alone) = (CHUNK_ROWS, 0usize);
         while next < new.len() {
-            let most = if next < singly { 1 } else { CHUNK_ROWS };
-            let chunk = match self.import_chunk(actor, &name, &ty, &action_name, &key, &new[next..], most) {
+            let going = together && next >= alone;
+            let most = if going {
+                size
+            } else if next < singly {
+                1
+            } else {
+                CHUNK_ROWS.min(if together { alone - next } else { CHUNK_ROWS })
+            };
+            let chunk = match self.import_chunk(actor, &name, &ty, &action_name, &key, &new[next..], most, going) {
+                Ok(chunk) if chunk.apart => {
+                    alone = next + CHUNK_ROWS;
+                    continue;
+                }
                 Ok(chunk) => chunk,
+                Err((took, _)) if going && took > 0 && !self.client.is_closed() => {
+                    if took > FEW {
+                        size = took / 2;
+                    } else {
+                        alone = next + took;
+                    }
+                    continue;
+                }
                 Err((took, refusal)) => {
                     if self.client.is_closed() || took == 0 || failing >= CHUNK_ROWS {
                         return Err(refused(
@@ -1082,6 +1114,9 @@ impl Engine<'_> {
             };
             failing = 0;
             next += chunk.took;
+            if going {
+                size = (size * 2).min(MOST_TOGETHER);
+            }
             // What committed is told to the screens open on the type, once for the chunk.
             self.announce("run_action", &json!({ "type": ty, "action": action_name }));
             done += chunk.done;
@@ -1110,16 +1145,30 @@ impl Engine<'_> {
         Ok(answer)
     }
 
-    /// Makes the next rows of an import, `most` at the most, in one transaction, each a savepoint in it. What came of
+    /// Makes the next rows of an import, `most` at the most, in one transaction, each a savepoint in it, or all of them
+    /// written `together` at its end. What came of
     /// them is given only once they've committed: a chunk that couldn't be is rolled back, and gives how many rows it
     /// had taken, or none if it couldn't begin.
     #[allow(clippy::too_many_arguments)]
-    fn import_chunk(&mut self, actor: &Actor, file: &str, ty: &str, action: &str, key: &str, rows: &[(usize, Map<String, Value>)], most: usize) -> Result<Chunk, (usize, Refusal)> {
+    fn import_chunk(&mut self, actor: &Actor, file: &str, ty: &str, action: &str, key: &str, rows: &[(usize, Map<String, Value>)], most: usize, together: bool) -> Result<Chunk, (usize, Refusal)> {
         let rows = &rows[..most.min(rows.len())];
         let key_of = |line: usize| format!("import:{key}:{line}");
         if let Err(error) = self.begin_chunk(actor, file, rows.iter().map(|(line, _)| key_of(*line)).collect()) {
             self.undo_chunk();
             return Err((0, error.into()));
+        }
+        if together {
+            let mut named: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
+            let records = self.compiled.ontology.object_types[ty].actions[action].params.iter().filter(|(_, p)| self.compiled.ontology.object_types.contains_key(&p.ty));
+            for (param, _) in records {
+                for (ty, id) in rows.iter().filter_map(|(_, params)| params.get(param)?.as_str()?.split_once('/')) {
+                    named.entry(ty).or_default().insert(id);
+                }
+            }
+            if let Err(refusal) = self.go_together(actor, rows.len(), &named) {
+                self.undo_chunk();
+                return Err((rows.len(), refusal));
+            }
         }
         let opened = Instant::now();
         let mut chunk = Chunk::default();
@@ -1134,6 +1183,11 @@ impl Engine<'_> {
             if ran["error"] == "model_mismatch" {
                 self.undo_chunk();
                 return Ok(Chunk { moved: true, ..Default::default() });
+            }
+            // Nor here: it only can't go with the others.
+            if self.chunk.as_ref().and_then(|chunk| chunk.together.as_ref()).is_some_and(|together| together.apart) {
+                self.undo_chunk();
+                return Ok(Chunk { apart: true, ..Default::default() });
             }
             if let Some(code) = ran.get("error") {
                 chunk.refusals.push(json!({ "row": line, "error": code, "message": ran["message"], "fix": ran["fix"] }));
@@ -1150,7 +1204,7 @@ impl Engine<'_> {
                 _ => chunk.waiting += 1,
             }
         }
-        match self.save_chunk() {
+        match self.save_chunk(ty, action) {
             Ok(true) => Ok(chunk),
             // The rows since the change was published were made by the model before it, so they go again with the new one.
             Ok(false) => {

@@ -206,7 +206,17 @@ fn on_crm_leads_move_in_from_an_xlsx_contacts_find_only_the_customers_a_reader_m
     assert_eq!(hers["counts"], json!({ "new": 2, "duplicate": 0, "repeated": 0, "problem": 1 }), "{hers}");
     assert_eq!(hers["rows"][1]["params"][&param], "Customer/crm:001B", "a name is found whatever its case");
     assert!(!hers.to_string().contains("crm:001G"), "{hers}");
-    assert_eq!(ok(import(&mut e, &fiona, contacts))["counts"]["new"], 3);
+    assert_eq!(ok(import(&mut e, &fiona, contacts.clone()))["counts"]["new"], 3);
+    // Made, they're written together with their links, and the state's office stays at the level its industry gives it.
+    let mut go = contacts;
+    go["dry_run"] = json!(false);
+    go["key"] = json!("people-1");
+    let imported = ok(import(&mut e, &fiona, go));
+    assert_eq!((imported["done"].as_i64(), count(&w, "Contact")), (Some(3), 3), "{imported}");
+    let linked = "FROM sepia.links l JOIN sepia.history h ON h.object_type = 'Contact' AND h.object_id = l.from_id AND h.property = 'link:' || l.link AND h.new_value = to_jsonb(l.to_id) AND h.run_id IS NOT NULL
+                  WHERE l.from_type = 'Contact' AND l.to_type = 'Customer'";
+    assert_eq!((w.count(&format!("SELECT count(*) {linked}")), w.count(&format!("SELECT count(DISTINCT l.xmin::text) {linked}"))), (3, 1));
+    assert_eq!(w.count("SELECT _level::bigint FROM objects.\"Customer\" WHERE _id = 'crm:001G'"), 2);
 }
 
 // One drop for spreadsheets: a file read without a type says which types it fits; a column a type lacks is
@@ -576,6 +586,8 @@ fn on_crm_six_hundred_and_sixty_five_rows_import_as_one_import_and_decisions_and
     // Each row is still its own run of the create action, on the audit log with the file and its row, and its key.
     assert_eq!(w.count("SELECT count(*) FROM sepia.audit WHERE actor_id = 'fiona' AND tool = 'run_action' AND outcome = 'ok' AND args->>'reason' LIKE 'Imported from prospects.csv, row %'"), 665);
     assert_eq!(w.count("SELECT count(*) FROM sepia.runs WHERE run_key LIKE 'import:prospects-1:%'"), 665);
+    // They were written together, in as few transactions as their chunks. A row that goes alone has one of its own.
+    assert_eq!(w.count("SELECT count(DISTINCT xmin::text) FROM objects.\"Prospect\""), 3);
     let chain = sepia_engine::audit::verify(&mut w.client()).unwrap();
     assert!(chain.holds() && chain.chained >= 665, "{chain:?}");
     // But the import isn't 665 decisions.
@@ -661,4 +673,37 @@ fn on_maritime_a_change_published_during_an_import_stops_it_and_the_same_key_bri
     let rest = ok(import(&mut e, &fiona, go));
     assert_eq!((rest["done"].as_i64(), rest["counts"]["duplicate"].as_i64(), rest.get("stopped")), (Some(250 - done), Some(done), None), "{rest}");
     assert_eq!(count(&w, "Lead"), 250);
+}
+
+/// Rows written together keep every rule that must hold, whether it reads the new record alone or others with it. The
+/// row that would break one is refused by itself, with the rule's refusal, and the rest are made.
+#[test]
+fn on_maritime_a_row_that_would_break_a_rule_is_refused_by_itself() {
+    let w = World::new("samples/maritime/model", "");
+    w.change(json!({ "install_app": "crm", "joins": {} }));
+    let mut inputs = sepia_ontology::read_dir(&w.live).unwrap();
+    for (ty, must) in [("Lead", "name != 'Person 30'"), ("Client", "size(contacts) <= 2")] {
+        let at = inputs.ontology.find(&format!("\n  {ty}:\n")).unwrap();
+        let actions = at + inputs.ontology[at..].find("\n    actions:\n").unwrap();
+        inputs.ontology.insert_str(actions, &format!("\n    rules:\n      held_to:\n        kind: invariant\n        must: \"{must}\"\n        meaning: \"For this test.\""));
+    }
+    let live = sepia_ontology::compile_full(&inputs).unwrap_or_else(|o| panic!("{:#?}", o.errors));
+    w.client().batch_execute(&format!("INSERT INTO sepia.model_versions (version, language, model) VALUES ('{0}', '0.1', '{{}}'); INSERT INTO sepia.syncs (version) VALUES ('{0}')", live.version)).unwrap();
+    let mut e = Engine::open(&live, &w.store).unwrap();
+    let fiona = w.person(&mut e, "fiona");
+    let mut go = |ty: &str, csv: String| {
+        let mut file = dropped(&format!("{ty}.csv"), &csv);
+        file["type"] = json!(ty);
+        file["dry_run"] = json!(false);
+        file["key"] = json!(ty);
+        let imported = ok(import(&mut e, &fiona, file));
+        let refused: Vec<Value> = imported["refusals"].as_array().unwrap().iter().map(|r| json!([r["row"], r["error"]])).collect();
+        (imported["done"].as_i64().unwrap(), json!(refused))
+    };
+    let leads: String = (0..60).map(|i| format!("Person {i},p{i}@x.example\n")).collect();
+    assert_eq!(go("Lead", format!("Name,Email\n{leads}")), (59, json!([[32, "breaks_a_rule"]])));
+    assert_eq!(go("Client", "Name\nAcme\nBolt\n".to_string()), (2, json!([])));
+    let contacts = "Name,Client\nAda,Acme\nBo,Acme\nCy,Acme\nDi,Bolt\n";
+    assert_eq!(go("Contact", contacts.to_string()), (3, json!([[4, "breaks_a_rule"]])));
+    assert_eq!((count(&w, "Lead"), count(&w, "Contact"), w.count("SELECT count(*) FROM sepia.links WHERE from_type = 'Contact'")), (59, 3, 3));
 }
