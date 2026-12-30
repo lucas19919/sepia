@@ -145,8 +145,8 @@ export function layout(page: Page): Promise<string[]> {
       if (words.left - edge.left < 4) out.add(`"${node.textContent!.trim().slice(0, 40)}" touches the edge of ${name(box)}`);
     }
     // Corners nest: what's drawn in the corner of something round follows its curve, that corner less the gap between
-    // them. From 12px in, the two no longer read as one, and no corner is under 6px.
-    const SMALLEST = 6;
+    // them. From 12px in, the two no longer read as one, and no corner need be under 3px.
+    const SMALLEST = 3;
     const CORNERS = [["TopLeft", "Top", "Left"], ["TopRight", "Top", "Right"], ["BottomLeft", "Bottom", "Left"], ["BottomRight", "Bottom", "Right"]] as const;
     const painted = (s: CSSStyleDeclaration) => !clear(s.backgroundColor) || (drawn(s, "Left") && drawn(s, "Right"));
     const radius = (s: CSSStyleDeclaration, corner: string) => parseFloat(s.getPropertyValue(`border-${corner.replace(/(?!^)([A-Z])/, "-$1").toLowerCase()}-radius`)) || 0;

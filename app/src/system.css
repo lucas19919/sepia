@@ -8,8 +8,6 @@
 /* Text and icons on --brand, and on a tip. */
 /* What dims the page behind a dialog. */
 /* More types, for graphs that show many at once. None is amber or red, which mean deciding and wrong. */
-/* Radius: one per role. Tags and badges, then anything you press or type into, then surfaces. */
-/* A control inside a control, such as a segment, keeps the same curve as the one around it. */
 /* Space: every margin, padding and gap is a step of 4. */
 /* Type: one face in four sizes for running UI, two for headings, and a mono face for names from a source. */
 /* A figure's number, a citation's mark, and what's typed into on a phone. */
@@ -32,10 +30,10 @@
   --badge: #f0913a; --on-badge: #111111; --tip: #072a33; --tip-2: #2b5865; --on-tip: #ffffff; --scrim: rgba(0, 0, 0, 0.32);
   --decide: #8a4100; --decide-wash: #ffe6c7; --alert: #ad1f17; --alert-wash: #ffdedb; --ok: #383838; --ok-wash: var(--tone-2); --agent: #1c1c1c; --agent-wash: var(--tone-2);
   --type-1: #17809a; --type-2: #6d4fc2; --type-3: #2c7a4b; --type-4: #9443a6; --type-5: #3b6fd1; --type-6: #7b6a1c; --type-7: #0f7f81; --type-8: #7a5c4f;
-  /* Corners come from one rule. A control is round at its ends, and what holds it has that curve and the gap between
-     them, --nest, so both turn about one centre. What stands in a corner is --nest from both its edges, which puts its
-     words on --card-pad with the rest. --r-inset is what lies --nest inside a control's curve. */
-  --nest: var(--s2); --r-control: calc(var(--control) / 2); --r-surface: calc(var(--r-control) + var(--nest)); --r-inset: calc(var(--r-control) - var(--nest)); --r-check: 6px; --r-round: 999px;
+  /* Corners are small, by what a thing is: --r-control what's pressed or typed into, --r-surface what holds it, --r-inset
+     what lies inside either, and --r-dot a mark. Only a person, a choice of one and what turns are --r-round. What stands
+     in a corner is --nest from both its edges, which puts its words on --card-pad with the rest. */
+  --nest: var(--s2); --r-control: 4px; --r-surface: 6px; --r-inset: 3px; --r-dot: 2px; --r-round: 999px;
   --r-box: var(--r-surface);
   --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 20px; --s6: 24px; --s8: 32px; --s10: 40px; --s12: 48px;
   --font: "Figtree", ui-sans-serif, system-ui, sans-serif; --mono: ui-monospace, "Cascadia Mono", "SF Mono", Consolas, monospace;
@@ -44,7 +42,7 @@
   --t-meta: 12px; --t-text: 13px; --t-name: 15px; --t-field: 16px; --t-heading: 18px; --t-title: 24px; --t-display: 36px;
   --shadow-2: 0 20px 48px rgba(0, 0, 0, 0.2), 0 2px 8px rgba(0, 0, 0, 0.1);
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1); --ease-slide: cubic-bezier(0.32, 0.72, 0, 1); --slow: 320ms;
-  --control: 34px; --control-lg: 46px; --strip: 52px; --gap: 12px; --frame-top: var(--strip); --row: 38px; --head: 42px; --line: 46px; --line-2: 58px; --card-pad: calc(var(--nest) + var(--s3)); --card-head: calc(var(--control) + 2 * var(--nest)); --page-pad: var(--s6);
+  --control: 34px; --control-lg: 46px; --strip: 52px; --col: 224px; --gap: 12px; --frame-top: var(--strip); --row: 38px; --head: 42px; --line: 46px; --line-2: 58px; --card-pad: calc(var(--nest) + var(--s3)); --card-head: calc(var(--control) + 2 * var(--nest)); --page-pad: var(--s6);
   color-scheme: light;
 }
 /* Held in a hand, words are a step larger. */
@@ -52,19 +50,19 @@
   :root { --t-meta: 13px; --t-text: 15px; --t-name: 16px; --t-heading: 20px; --t-title: 26px; }
 }
 
-/* Dark: the same steps, on black. The frame is dark in light too, so all on it is drawn as it is here. */
+/* Dark: the same steps, on black, in greys a touch warm. The frame is dark in light too, so all on it is drawn as it is here. */
 :root[data-theme="dark"], .frame-mark, .topbar, .rail, .phone-top, .phone-drawer {
-  --tone-0: #141414; --tone-1: #202020; --tone-2: #2c2c2c; --tone-3: #3a3a3a; --float: #262626; --bar: var(--tone-1);
-  --ink: #f2f2f2; --ink-2: #cacaca; --ink-3: #a3a3a3; --ink-4: #6e6e6e;
-  --rule: #2c2c2c; --rule-2: #3a3a3a; --edge: #858585;
-  --brand: #ededed; --brand-hover: #ffffff; --brand-ink: #ffffff; --on-brand: #141414;
-  --tip: #3a3a3a; --tip-2: #565656; --scrim: rgba(0, 0, 0, 0.55);
-  --decide: #f0b65f; --decide-wash: #3d3019; --alert: #f59a8d; --alert-wash: #462724; --ok: #cacaca; --ok-wash: var(--tone-3); --agent: #ededed; --agent-wash: var(--tone-3);
+  --tone-0: #151213; --tone-1: #221e1f; --tone-2: #2d292a; --tone-3: #3b3738; --float: #272324; --bar: var(--tone-1);
+  --ink: #f5f2f3; --ink-2: #cdc8c9; --ink-3: #a8a1a3; --ink-4: #736d6f;
+  --rule: #2d292a; --rule-2: #3b3738; --edge: #8a8486;
+  --brand: #efebec; --brand-hover: #ffffff; --brand-ink: #ffffff; --on-brand: #151213;
+  --tip: #3b3738; --tip-2: #575253; --scrim: rgba(0, 0, 0, 0.55);
+  --decide: #f0b65f; --decide-wash: #3d3019; --alert: #f59a8d; --alert-wash: #462724; --ok: #cdc8c9; --ok-wash: var(--tone-3); --agent: #efebec; --agent-wash: var(--tone-3);
   --type-1: #83d0e0; --type-2: #bba8f3; --type-3: #86cfa3; --type-4: #dc9deb; --type-5: #93b8f7; --type-6: #d8c56b; --type-7: #6fd3c4; --type-8: #cfae9f;
   --shadow-2: 0 20px 48px rgba(0, 0, 0, 0.5), 0 2px 8px rgba(0, 0, 0, 0.3);
   color-scheme: dark;
 }
-:root[data-theme="dark"] { --frame: #0a0a0a; --frame-on: var(--tone-2); }
+:root[data-theme="dark"] { --frame: #0c0a0b; --frame-on: var(--tone-2); }
 /* On the blue, its steps and inks lean blue. */
 :root:not([data-theme="dark"]) :is(.frame-mark, .topbar, .rail, .phone-top, .phone-drawer) {
   --tone-0: #0c3f4c; --tone-1: #1b4c59; --tone-2: #2b5865; --tone-3: #3a6572; --tip: #072a33; --tip-2: #2b5865;
@@ -78,7 +76,7 @@
 
 /* Until the theme is set, a device in the dark starts dark rather than flash white. */
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme]) { --paper: #0a0a0a; }
+  :root:not([data-theme]) { --paper: #0c0a0b; }
 }
 
 /* Nothing draws a scrollbar: what scrolls fades out at each edge it has more past, which scrolling.ts keeps in `data-
@@ -134,18 +132,20 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .sepia-mark { flex: none; color: var(--brand-ink); }
 .sepia-word { color: var(--brand); }
 
-/* The tabs. The first starts where the rail ends, and the open one is as light as the space that's open. */
+/* The tabs. The first stands over a space's own column, as wide as it, with its icon and name over the column's. Before a
+   name gets too short to read, the space before its icon goes. The open one is as light as the space that's open. */
 .tabstrip { display: flex; align-items: center; flex: 1; min-width: 0; height: 100%; user-select: none; }
-.frame-tab { position: relative; display: flex; align-items: center; gap: var(--s2); flex: 0 1 200px; min-width: 36px; height: 34px; padding: 0 var(--s1) 0 var(--s4); border-radius: var(--r-round); color: var(--ink-3); font-size: var(--t-text); cursor: default; transition: background-color 120ms, color 120ms, transform 160ms cubic-bezier(0.2, 0, 0, 1); }
+.frame-tab { position: relative; display: flex; align-items: center; gap: var(--s3); flex: 0 1 var(--col); min-width: 36px; height: 34px; padding: 0 var(--s1) 0 10px; border-radius: var(--r-control); color: var(--ink-3); font-size: var(--t-text); cursor: default; transition: background-color 120ms, color 120ms, transform 160ms cubic-bezier(0.2, 0, 0, 1); }
 .frame-tab::before { content: ""; position: absolute; left: 0; top: 11px; width: 1px; height: 12px; background: var(--frame-press); }
+.frame-tab::after { content: ""; order: -1; flex: 0 1000 14px; margin-right: calc(-1 * var(--s3)); }
 .frame-tab:first-child:not(.on)::before, .frame-tab.on + .frame-tab::before, .frame-tab:hover:not(.on)::before, .frame-tab:hover + .frame-tab:not(.on)::before, .frame-tab.dragging + .frame-tab:not(.on)::before, .frame-tab.on::before { opacity: 0; }
 .frame-tab:hover { background: var(--frame-hover); color: var(--ink); }
 .frame-tab.on { z-index: 1; background: var(--frame-on); color: var(--ink); }
 .frame-tab.on > .icon, .subnav-item.active > svg { color: var(--brand-ink); }
 .frame-tab.dragging { z-index: 2; transition: none; }
-.frame-tab-name { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 16px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 16px), transparent); }
-.frame-tab-close, .frame-tab-new, .frame-btn { display: inline-flex; align-items: center; justify-content: center; flex: none; padding: 0; border: 0; border-radius: var(--r-round); background: none; color: inherit; font: inherit; cursor: pointer; }
-.frame-tab-close { width: 24px; height: 24px; opacity: 0; }
+.frame-tab-name { flex: 1 1 56px; min-width: 0; overflow: hidden; white-space: nowrap; -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 16px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 16px), transparent); }
+.frame-tab-close, .frame-tab-new, .frame-btn { display: inline-flex; align-items: center; justify-content: center; flex: none; padding: 0; border: 0; border-radius: var(--r-control); background: none; color: inherit; font: inherit; cursor: pointer; }
+.frame-tab-close { width: 24px; height: 24px; border-radius: var(--r-inset); opacity: 0; }
 /* Many tabs shrink to their icons before they'd run under what's at the strip's end; the open one keeps its close. */
 .tabstrip { overflow-x: clip; }
 .frame-tab { overflow: hidden; }
@@ -197,7 +197,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .work-job-alert { flex: none; color: var(--alert); }
 .work-job-problem { margin: 0; color: var(--alert); font-size: var(--t-text); }
 .work-job-link { justify-self: start; color: var(--brand-ink); font-size: var(--t-text); }
-.work-bar { height: 4px; overflow: hidden; border-radius: var(--r-round); background: var(--paper-3); }
+.work-bar { height: 4px; overflow: hidden; border-radius: var(--r-dot); background: var(--paper-3); }
 .work-bar > span { display: block; height: 100%; background: var(--brand); transition: width 300ms ease; }
 
 /* Who's signed in, round, at the bar's end: their account, and signing out. */
@@ -210,7 +210,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 /* It starts level with a space's own column and keeps its lines, so the two read across. */
 .rail { grid-area: 2 / 1; display: flex; flex-direction: column; gap: 2px; width: var(--rail-w); min-height: 0; padding: calc(var(--page-pad) - 1px) 0 0; color: var(--ink-3); transition: width var(--slide); }
 .app.rail-open .rail, .app.rail-open .frame-mark { width: var(--rail-open); }
-.rail-item { position: relative; display: flex; align-items: center; gap: var(--s3); flex: none; height: 36px; margin: 0 var(--inset); padding: 0 var(--s3) 0 10px; border: 0; border-radius: var(--r-round); background: none; color: var(--ink-3); font: inherit; font-size: var(--t-text); text-align: left; white-space: nowrap; cursor: pointer; }
+.rail-item { position: relative; display: flex; align-items: center; gap: var(--s3); flex: none; height: 36px; margin: 0 var(--inset); padding: 0 var(--s3) 0 10px; border: 0; border-radius: var(--r-control); background: none; color: var(--ink-3); font: inherit; font-size: var(--t-text); text-align: left; white-space: nowrap; cursor: pointer; }
 .rail-item:hover { background: var(--frame-hover); color: var(--ink); text-decoration: none; }
 .rail-item.active { background: var(--frame-on); color: var(--brand-ink); font-weight: 500; }
 .rail-label { flex: 1; min-width: 0; overflow: hidden; opacity: 0; transition: opacity 140ms; }
@@ -218,8 +218,8 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .rail-end { display: flex; flex-direction: column; gap: var(--s1); margin-top: auto; }
 
 /* What waits on the person: a count beside Decisions with the rail open, a dot on its icon with it shut. */
-.rail-count { display: none; margin-left: auto; min-width: 22px; padding: 0 6px; border-radius: var(--r-round); background: var(--badge); color: var(--on-badge); font-size: var(--t-meta); font-weight: 600; line-height: 18px; text-align: center; }
-.rail-badge { position: absolute; top: 7px; left: 23px; width: 6px; height: 6px; border-radius: var(--r-round); background: var(--badge); }
+.rail-count { display: none; margin-left: auto; min-width: 22px; padding: 0 6px; border-radius: var(--r-inset); background: var(--badge); color: var(--on-badge); font-size: var(--t-meta); font-weight: 600; line-height: 18px; text-align: center; }
+.rail-badge { position: absolute; top: 7px; left: 23px; width: 6px; height: 6px; border-radius: var(--r-dot); background: var(--badge); }
 .app.rail-open .rail-count { display: block; }
 .app.rail-open .rail-badge { display: none; }
 .app.rail-open .rail-item::after { display: none; }
@@ -260,7 +260,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 [data-tip] { position: relative; }
 
 /* The label is only there while it shows: hidden, it would still make its page scroll sideways. */
-[data-tip]::after { position: absolute; left: calc(100% + 10px); top: 50%; transform: translate(0, -50%); white-space: nowrap; background: var(--tip); color: var(--on-tip); font-size: var(--t-meta); font-weight: 500; padding: 5px 10px; border-radius: var(--r-round); pointer-events: none; z-index: 60; }
+[data-tip]::after { position: absolute; left: calc(100% + 10px); top: 50%; transform: translate(0, -50%); white-space: nowrap; background: var(--tip); color: var(--on-tip); font-size: var(--t-meta); font-weight: 500; padding: 5px 10px; border-radius: var(--r-control); pointer-events: none; z-index: 60; }
 [data-tip]:hover::after, [data-tip]:focus-visible::after { content: attr(data-tip); animation: tip-in 0.12s ease-out; }
 [data-tip-below]::after { left: 50%; top: calc(100% + 8px); transform: translate(-50%, 0); }
 @keyframes tip-in {
@@ -295,7 +295,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .section-head .end { margin-left: auto; font-size: var(--t-text); }
 
 /* Buttons: one height, three kinds. */
-.btn { display: inline-flex; align-items: center; gap: 6px; height: var(--control); padding: 0 var(--s3); border: 0; border-radius: var(--r-round); background: var(--fill); font-size: var(--t-text); font-weight: 500; color: var(--ink); cursor: pointer; white-space: nowrap; }
+.btn { display: inline-flex; align-items: center; gap: 6px; height: var(--control); padding: 0 var(--s3); border: 0; border-radius: var(--r-control); background: var(--fill); font-size: var(--t-text); font-weight: 500; color: var(--ink); cursor: pointer; white-space: nowrap; }
 .btn:hover { background: var(--paper-4); text-decoration: none; }
 /* The larger control, where a whole screen is one question, as in the first-run setup: its fields and buttons sit in a
    `.lg` box, --control-lg tall. */
@@ -311,7 +311,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 
 /* Kinds and states: a dot and a word. Colour means something, so it's never decoration. */
 .kind { display: inline-flex; align-items: center; gap: 6px; font-size: var(--t-meta); font-weight: 600; color: var(--ink-2); }
-.kind::before { content: ""; width: 6px; height: 6px; border-radius: var(--r-round); background: var(--ink-4); }
+.kind::before { content: ""; width: 6px; height: 6px; border-radius: var(--r-dot); background: var(--ink-4); }
 .kind.decide { color: var(--decide); }
 .kind.decide::before { background: var(--decide); }
 .kind.alert { color: var(--alert); }
@@ -321,7 +321,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .kind.bare::before { display: none; }
 .type { display: inline-flex; align-items: center; gap: 6px; }
 /* A screen that colours types by the model's order sets --type-colour to one of the type tokens. */
-.type::before { content: ""; width: 8px; height: 8px; border-radius: 2px; background: var(--type-colour, var(--type-1)); }
+.type::before { content: ""; width: 8px; height: 8px; border-radius: var(--r-dot); background: var(--type-colour, var(--type-1)); }
 
 /* Surfaces and lists. */
 /* A card: one tone up from what it lies on, with no line and no shadow, what's in it cut at its curve. Corners nest: a box
@@ -375,7 +375,7 @@ a.row:hover, button.row:hover { background: var(--paper-2); text-decoration: non
 
 /* Numbered steps, one after another: done, the one now, and those later (Settings' setups, the mail server, Backups). */
 .setup-step { display: grid; grid-template-columns: 24px minmax(0, 1fr); column-gap: var(--s3); align-items: start; }
-.setup-step-n { display: grid; place-items: center; width: 24px; height: 24px; border: 1px solid var(--rule-2); border-radius: var(--r-round); color: var(--ink-3); font-size: var(--t-meta); font-weight: 600; }
+.setup-step-n { display: grid; place-items: center; width: 24px; height: 24px; border: 1px solid var(--rule-2); border-radius: var(--r-inset); color: var(--ink-3); font-size: var(--t-meta); font-weight: 600; }
 .setup-step.now .setup-step-n { border-color: var(--brand); color: var(--brand-ink); }
 .setup-step.done .setup-step-n { border-color: transparent; background: var(--paper-2); color: var(--ok); }
 .setup-step-title { display: flex; align-items: center; min-height: 24px; margin: 0; color: var(--ink); font-size: var(--t-text); font-weight: 500; }
@@ -472,7 +472,7 @@ a.row:hover, button.row:hover { background: var(--paper-2); text-decoration: non
 .withheld::before { content: ""; width: 28px; height: 8px; border-radius: var(--r-inset); background: repeating-linear-gradient(135deg, var(--rule-2) 0 3px, transparent 3px 6px); }
 
 /* A reference to an object: its type, its name, and what of it was read. */
-.ref { display: inline-flex; align-items: center; gap: var(--s2); height: 30px; padding: 0 var(--s3); border-radius: var(--r-round); background: var(--paper-3); font-size: var(--t-text); color: var(--ink); }
+.ref { display: inline-flex; align-items: center; gap: var(--s2); height: 30px; padding: 0 var(--s3); border-radius: var(--r-control); background: var(--paper-3); font-size: var(--t-text); color: var(--ink); }
 .ref:hover { background: var(--paper-4); text-decoration: none; }
 .ref .quiet { font-size: var(--t-meta); }
 
@@ -482,7 +482,7 @@ a.row:hover, button.row:hover { background: var(--paper-2); text-decoration: non
 
 /* A signal on the page: something needs looking at. */
 .signal { display: flex; align-items: center; gap: var(--s3); padding: 10px var(--s4); border-radius: var(--r-control); background: var(--alert-wash); font-size: var(--t-text); }
-.signal::before { content: ""; width: 8px; height: 8px; border-radius: var(--r-round); background: var(--alert); flex: none; }
+.signal::before { content: ""; width: 8px; height: 8px; border-radius: var(--r-dot); background: var(--alert); flex: none; }
 .signal.info { background: var(--paper-2); }
 .signal.info::before { background: var(--ink-3); }
 
@@ -490,7 +490,7 @@ a.row:hover, button.row:hover { background: var(--paper-2); text-decoration: non
 .timeline { position: relative; }
 .timeline::before { content: ""; position: absolute; left: 3px; top: 8px; bottom: 8px; width: 1px; background: var(--rule); }
 .timeline li { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; gap: 0 var(--s3); padding: var(--s2) 0; }
-.dot { width: 7px; height: 7px; border-radius: var(--r-round); margin-top: 7px; background: var(--ink-4); box-shadow: 0 0 0 3px var(--paper); position: relative; }
+.dot { width: 7px; height: 7px; border-radius: var(--r-dot); margin-top: 7px; background: var(--ink-4); box-shadow: 0 0 0 3px var(--paper); position: relative; }
 .dot.decide { background: var(--decide); }
 .dot.alert { background: var(--alert); }
 .dot.agent { background: var(--agent); }
@@ -629,7 +629,7 @@ button.row { width: 100%; border-width: 0; background: none; color: inherit; fon
 .bento-tile.wide .bento-name { font-size: var(--t-name); }
 .bento-tile.big .bento-name { font-size: var(--t-heading); font-weight: 600; }
 .bento-on { position: absolute; top: var(--card-pad); right: var(--card-pad); display: inline-flex; align-items: center; gap: 6px; font-size: var(--t-meta); color: var(--ok); }
-.bento-on::before { content: ""; width: 6px; height: 6px; border-radius: var(--r-round); background: var(--ok); }
+.bento-on::before { content: ""; width: 6px; height: 6px; border-radius: var(--r-dot); background: var(--ok); }
 
 /* Where files are dropped onto a record: a dashed surface, washed in the brand's colour while a file is over it. */
 .dropzone { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); padding: var(--s3) var(--s4); border: 1px dashed var(--rule-2); border-radius: var(--r-surface); background: var(--paper-2); color: var(--ink-2); }
@@ -660,7 +660,7 @@ button.row { width: 100%; border-width: 0; background: none; color: inherit; fon
 .btn.wide { width: 100%; justify-content: center; }
 .connect-done { display: grid; justify-items: center; gap: var(--s3); margin: auto 0; text-align: center; }
 .connect-done .h2 { margin: 0; }
-.connect-tick { display: grid; place-items: center; width: 44px; height: 44px; border-radius: var(--r-round); background: var(--paper-2); color: var(--ok); }
+.connect-tick { display: grid; place-items: center; width: 44px; height: 44px; border-radius: var(--r-control); background: var(--paper-2); color: var(--ok); }
 @media (max-width: 1100px) {
   .bento { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
