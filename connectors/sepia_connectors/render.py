@@ -1,23 +1,6 @@
-"""Renders a pack's document templates: a finalized record into a PDF/A-3 with its e-invoice inside,
-or an export into a text file such as an accountant's CSV.
-
-Nothing here knows a business. A pack's template says what a document shows and, for an e-invoice, what its XML
-holds; this fills the template with what the engine gives it and lays the result out. The template is a pack's file,
-which a workspace may have written, so it's filled in Jinja's sandbox, it can't read files or reach the network, and a
-picture comes only from the firm's logo in Settings.
-
-A template is HTML of a small kind, laid out with ReportLab: `h1` to `h3`, `p`, `div`, `table` with `tr`, `th` and `td`,
-`ul` with `li`, `hr`, `br`, `b`, `strong`, `i`, `em`, `span` and `img src="firm:logo"`. Classes set the look:
-`right`, `center`, `muted`, `small`, `big`, `bold`, `num` (a number, set right), `lines` (a table with rules and a
-header), `plain` (a table without), `total` (a row set apart with a rule), `spacer` and `page-break`. A `footer`
-element is put at the foot of every page. Its fonts are DejaVu's ancestor Bitstream Vera, which ReportLab ships, so
-every glyph is embedded, as PDF/A asks.
-
-The PDF is PDF/A-3b: its fonts are embedded, it has an sRGB output intent and XMP metadata saying what it is, and an
-e-invoice's XML is attached as `factur-x.xml`, its relation said, with Factur-X's own XMP. The XML is checked before
-it's attached: against the EN 16931 schema of Factur-X when it's installed beside Sepia (`SEPIA_FACTURX_XSD`, or
-`schemas/facturx/` in this package), and always against the rules of EN 16931 that sum and name things, which
-`check_en16931` lists.
+"""Renders a pack's document template into a PDF/A-3b, with its e-invoice attached as `factur-x.xml`, or a text file.
+A workspace may have written the template, so it runs in Jinja's sandbox, reads no file and reaches no network. The XML
+is checked first against `check_en16931`, and Factur-X's schema where `SEPIA_FACTURX_XSD` or `schemas/facturx/` has it.
 """
 
 from __future__ import annotations
@@ -582,11 +565,8 @@ def xmp(title: str, author: str, creation: datetime, facturx: bool) -> bytes:
 
 
 def _srgb_profile() -> bytes:
-    """An sRGB ICC profile, which Pillow's colour management makes, for the PDF/A output intent.
-
-    Its header (bytes 24 to 36) holds the time it was made, to the second. That is set to a fixed date, so the same
-    record renders the same bytes whenever it's rendered.
-    """
+    """An sRGB ICC profile for the PDF/A output intent. Its header (bytes 24 to 36) holds the time it was made, which is
+    set to a fixed date, so the same record renders the same bytes."""
     from PIL import ImageCms
 
     made = ImageCms.ImageCmsProfile(ImageCms.createProfile("sRGB")).tobytes()

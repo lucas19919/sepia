@@ -1,7 +1,6 @@
-# Updates a whole install of the last release to this branch's image, and checks that nothing in it was lost
-# (scripts/update_test.py). It runs when what an update depends on changes. A pull request puts the programs the Rust
-# tests build into the image, which takes a minute or two. A push to `staging` builds the image from nothing, which
-# takes about 20, and the release workflow runs the same test on the image it's about to push.
+# Updates a whole install of the last release to this branch's image (scripts/update_test.py), when what an update
+# depends on changes. A pull request puts the programs the Rust tests build into the image, a minute or two. A push to
+# `staging` builds the image from nothing, about 20.
 name: Update
 
 on:

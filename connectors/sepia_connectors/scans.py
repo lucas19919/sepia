@@ -1,9 +1,5 @@
-"""Finds the pages of a file that are only a picture of text, and draws them for a model to read.
-
-A scan is a photograph of paper, so there's nothing in the file to take the words from. This says which pages those are
-(`in_pdf`, `in_picture`), and draws them one after another as plain grey pictures (`draw`), which `sepia-worker` has read
-by the model set for scans. Nothing here reads a word, and nothing leaves this machine.
-"""
+"""Finds the pages of a file that are only a picture of text, and draws them as grey pictures for the model set for
+scans. Nothing here reads a word, and nothing leaves this machine."""
 
 from __future__ import annotations
 

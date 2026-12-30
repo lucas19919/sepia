@@ -1,35 +1,10 @@
-"""Email over Microsoft Graph Mail API (https://graph.microsoft.com): the mail connector for Microsoft 365 / Outlook.
-
-Login DSN:
+"""Email and meetings over Microsoft Graph. The login only goes to Microsoft's own hosts, and no error quotes a token
+or a message:
     m365s://graph.microsoft.com?access_token=TOKEN&from=hello@firm.example
     m365s://graph.microsoft.com?refresh_token=R&client_id=ID&client_secret=SEC&tenant=TENANT&from=hello@firm.example
-    m365://127.0.0.1:PORT?access_token=TOKEN&from=hello@firm.example   # local fake only with SEPIA_ALLOW_LOCAL_SERVICES=1
-
-Host-pinned to graph.microsoft.com, and login.microsoftonline.com for token refresh (or localhost when
-SEPIA_ALLOW_LOCAL_SERVICES=1). Redirects are never followed, and neither is a next page or delta link to another host.
-Errors never quote tokens or message content.
-
-The refresh token is traded through `base.OAuth`, and again when Graph refuses the access token. Microsoft rotates
-refresh tokens, and the worker keeps the new one sealed. Graph is asked with backoff while it answers 429 or 5xx.
-
-New mail is read with Graph's delta query on the inbox, and once that's read to its end, on Sent Items, so what the firm
-sent from Outlook joins its thread. The cursor, `m365:b:<json>`, keeps where each folder got to: the delta link Graph
-gave, `d:<path>`, or the next page of a read that took more than one go, `n:<path>`, each as a path on Graph's own host.
-Graph forgets a delta link after a while and answers 410: that folder is then read again from the day before, and the
-answer says `expired`. A cursor from before Sent Items was read, `m365:d:`, `m365:n:` or `m365:t:<time>`, is the inbox's.
-
-The worker keeps the firm's own message only in a thread somebody outside wrote in. So a message that answers one the
-firm sent, perhaps weeks before, comes with that one (`_earlier`).
-
-Meetings: about every `CALENDAR_MINUTES`, a read also gives the mailbox's `events` from `EVENTS_BACK` days back to
-`EVENTS_AHEAD` ahead, each time a repeating one happens on its own, as `jmap.py` gives them. One marked private, personal
-or confidential in Outlook is never read. It needs the permission Calendars.Read: without it, only the meetings are
-missing, and the answer says why in `calendar_problem`. A failure in Sent Items is said the same way, in `sent_problem`,
-so neither holds up what came in.
-
-Sending: a message goes as MIME, whole. Graph refuses a message given as JSON that names what it answers, since it takes
-only headers starting `x-` there. The message's own id goes in `X-Sepia-Message-ID` too, so the copy in Sent Items is
-known for the one Sepia already keeps, and an answer to it for an answer to Sepia's, even where Exchange gave it another.
+    m365://127.0.0.1:PORT?access_token=TOKEN&from=hello@firm.example   # with SEPIA_ALLOW_LOCAL_SERVICES=1
+The cursor, `m365:b:<json>`, keeps each folder's delta link, `d:<path>`, or next page, `n:<path>`. `m365:d:`, `m365:n:`
+and `m365:t:<time>` are the inbox's alone. Graph answers 410 once it forgets a link, and the folder is read a day back.
 """
 
 from __future__ import annotations
@@ -322,12 +297,9 @@ class M365(Mail):
         return message
 
     def _earlier(self, item: dict, message: dict, sent_in: dict) -> list[dict]:
-        """What the firm sent that a message answers, from Sent Items, at most `MOST_ANSWERED`, newest first. Graph finds
-        them by their conversation, kept in `sent_in` for the next message of the same one. If it can't, the message is
-        read without them.
-
-        Where Exchange gave a message Sepia sent an id of its own, the answer names that one: it's put right here, so the
-        answer finds its thread and its decision."""
+        """What the firm sent that a message answers, from Sent Items, at most `MOST_ANSWERED`, newest first. `sent_in`
+        keeps them by conversation. Where Exchange gave a message Sepia sent an id of its own, the answer names that
+        one, so it's put right here and the answer finds its thread and its decision."""
         conversation, wanted = str(item.get("conversationId") or ""), message.get("refers_to") or []
         if not conversation or not wanted:
             return []

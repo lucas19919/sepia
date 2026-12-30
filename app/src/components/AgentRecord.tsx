@@ -1,7 +1,6 @@
-// An agent's record on each action it proposed, beside its spend and limits on its page: how often a
-// person approved it, what happened to the writes, and how many in a row went well. After a clean run, Sepia suggests
-// room to act alone up to a limit, and someone who may manage decides it here. Every room it had stays listed.
-// The engine's `agent_record` counts only the decisions the reader may read, so this screen never says more.
+// An agent's record on each action it proposed: how often a person approved it, what happened to the writes, and the
+// room to act alone it has had. After a clean run Sepia suggests room, and someone who may manage decides it.
+// `agent_record` counts only the decisions the reader may read, so this screen never says more.
 
 import { useState } from "react";
 import { tool } from "../api";

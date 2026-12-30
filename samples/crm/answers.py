@@ -1,18 +1,10 @@
-"""The answer key for crm's master data showcase (SHOWCASE.md): what Sepia should show, worked out straight from the two
-systems' own rows, never from Sepia. It reads sales and billing as seed.py does, with the same logins, and knows which
-rows are one firm from the mark seed.py leaves on each, in a field the model doesn't read.
+"""What Sepia should show in crm's master data showcase, worked out from the two systems' own rows (SHOWCASE.md).
 
     export SEPIA_SOURCE_BILLING_DSN=... SEPIA_SOURCE_CRM_DSN=...
-    python samples/crm/answers.py                                  # everything, as someone cleared for confidential reads it
-    python samples/crm/answers.py --reader internal                # as someone cleared for internal: no public sector
-    python samples/crm/answers.py --reviewed                       # once a person has merged every near match that's one firm
-    python samples/crm/answers.py --agreeing SEPIA-2061,SEPIA-2062 # and the share of these firms whose addresses agree
-
-It prints one JSON object. How Sepia treats two rows of one firm, which this follows:
-- Rows that share an account number or an address are one customer, unless another key both hold disagrees, and then
-  both wait in quarantine, so the firm has no customer record.
-- Rows of one firm that share neither are two customers, until a person confirms they're one.
-- A firm has a golden record where sales and billing hold the same account number, whatever else they say.
+    python samples/crm/answers.py                                  # as someone cleared for confidential reads it
+    python samples/crm/answers.py --reader internal                # without the public sector
+    python samples/crm/answers.py --reviewed                       # once a person has merged the near matches
+    python samples/crm/answers.py --agreeing SEPIA-2061,SEPIA-2062 # and the share of these whose addresses agree
 """
 
 import argparse

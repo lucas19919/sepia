@@ -1,18 +1,10 @@
 #!/bin/sh
-# Restores a backup made by backup.sh, checking it before anything is replaced:
-#
+# Restores a backup made by backup.sh, with the age identity in SEPIA_BACKUP_AGE_IDENTITY or `-i FILE`:
 #     sh deploy/prod/restore.sh --check sepia-20261214T031500Z.tar.age   # checks it restores, and changes nothing
 #     sh deploy/prod/restore.sh sepia-20261214T031500Z.tar.age           # restores it
-#
-# The archive is opened with the age identity in SEPIA_BACKUP_AGE_IDENTITY, or given with `-i FILE`: the key file made
-# with the public key backups are encrypted to, which belongs off this server and is only brought here to restore.
-#
-# Every checksum must match, and the store must restore into a scratch database with every table's rows the same as
-# when the backup was taken. Only then is anything replaced: a backup of how things are now is taken first, unless
-# --no-backup-first is given, Sepia is stopped, the scratch database and the store swap names in one transaction,
-# /sepia/data is replaced with the backup's, and so is each managed service's volume the backup holds, such as Garage's,
-# with that service stopped, and Sepia and the services are started again. The store as it was is kept as
-# `sepia_before_<time>`, to drop once the restore is known to be right.
+# Nothing is replaced until every checksum matches and the store has restored into a scratch database with the same
+# rows, and a backup of how things are now is taken first, unless --no-backup-first is given. The old store is kept as
+# `sepia_before_<time>`.
 set -eu
 . "$(dirname "$0")/common.sh"
 

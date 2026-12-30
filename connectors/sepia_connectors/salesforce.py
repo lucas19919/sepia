@@ -1,16 +1,8 @@
-"""Salesforce, through its REST API. The org describes itself, so columns come from there.
-
-The login is the org's address with one of these, as a query string:
-
-    https://acme.my.salesforce.com?refresh_token=...&client_id=...&client_secret=...   (signed in from Build's Connect)
-    https://acme.my.salesforce.com?client_id=...&client_secret=...                     (the client credentials flow)
-    https://acme.my.salesforce.com?access_token=...                                    (for example from `sf org display`)
-
-A refresh token is traded for an access token at the org's own address only (`base.OAuth`), and again when Salesforce
-refuses the access token as expired. A refresh token the org rotates is kept sealed by the worker.
-
-Read by what changed, a binding tracks `SystemModstamp`, or another time column the object has, such
-as `LastModifiedDate`. The cursor is the newest value read, and the next read asks only for records changed since.
+"""Salesforce, through its REST API. The login is the org's own address, the only place it goes, with one of:
+    https://acme.my.salesforce.com?refresh_token=...&client_id=...&client_secret=...
+    https://acme.my.salesforce.com?client_id=...&client_secret=...       # the client credentials flow
+    https://acme.my.salesforce.com?access_token=...                      # such as from `sf org display`
+A binding tracks `SystemModstamp`, or another time column the object has, such as `LastModifiedDate`.
 """
 
 import json

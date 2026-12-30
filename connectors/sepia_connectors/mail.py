@@ -1,59 +1,10 @@
-"""Email out, over SMTP. It only writes: each operation in the system's profile is one message.
-
-The login is the mail server's address, as `smtp://user:password@host:port?from=sender@firm.example`, with the user
-and password URL-encoded. `security` is `starttls` (the default, port 587), `tls` (port 465) or `none`, which only a
-server on this machine may use, so a password never crosses a network in the clear.
-
-An operation's message is declared in the profile, in a `mail` section the language leaves alone:
-
-    operations:
-      payment_reminder:
-        params: { to: { type: string }, invoice_number: { type: string }, outstanding: { type: money } }
-        idempotent: false
-        mail:
-          subject: "Payment reminder: invoice {invoice_number}"
-          text: |
-            {outstanding} is still open on invoice {invoice_number}.
-
-A name in braces is filled from the parameters, so every value in the message comes from the record, as the action
-read it. `to` is always the one address it goes to. An operation with no `mail` section takes `subject` and `text` as
-parameters, which is how Sepia sends its own messages, such as digests.
-
-What comes back: `done` once the server has taken the message, with its `message_id`; `rejected` when it certainly
-wasn't taken, such as a recipient the server refuses or a server that can't be reached; and `unsure` when the message
-was handed over and no answer came, so it may have gone. Mail can't be safely repeated, so its profile says
-`idempotent: false`, and the outbox leaves an unsure message for a person.
-
-Nothing a server says is passed on, only its reply code, because a refusal can quote the address it refused. Nor is any
-part of the login.
-
-Email in, over IMAP: replies to what was sent, read back from the same server's inbox. The login turns it on with
-`imap`, the IMAP port, such as `smtp://user:password@mail.firm.example:587?from=billing@firm.example&imap=993`, using
-the same user and password. `imap_security` is `tls` (the default), `starttls` or `none`, which again only a server on
-this machine may use, and `mailbox` names the folder to read, `INBOX` unless it's set. `imap_host` names the IMAP
-server when it isn't the SMTP one, such as `imap.gmail.com` beside `smtp.gmail.com`. Without `imap`, nothing is read.
-
-`inbox` only ever reads: it opens the folder with EXAMINE and fetches with BODY.PEEK, so no message is marked read,
-moved or deleted. It reads in order of the server's UIDs, from where it got to last time, at most `MOST_READ` at once.
-For each message it gives the ids it answers that are this sender's own, its sender, subject and plain text, without
-what it quotes of earlier messages. The worker matches a reply by those ids, never by who sent it. It also gives every
-id the message refers to, whoever's they are, and who it went to, so an app that keeps the mailbox as threads (Email)
- can put the message in its thread.
-
-A server that speaks JMAP, such as Stalwart, is read and written over JMAP instead, by `jmap.py`, which makes each
-message with the code here and reads it with `mail_mime.py`, as this does: see there.
-
-A reply in a thread: an operation that declares `in_reply_to` sends its message with In-Reply-To and References naming
-that id, and its subject as "Re: ...", so the other side's mail program keeps it in the thread.
-
-Copies: an operation that declares `cc` or `bcc` takes addresses there, separated by commas, or as a list, each checked
-as `to` is. CC goes in the message's Cc header, which everyone it goes to sees. BCC goes only in the envelope (RCPT TO
-here, and the envelope or the mail service's own field over JMAP, Gmail and Microsoft 365), never in a header, so no one
-it goes to learns of the others.
-
-Each message read also gives `cc`, the addresses in its Cc header alone (`to` still holds To and Cc), `html`, its HTML
-part as it came (at most `LONGEST_HTML` characters), or null when it has none, and `files`, the name, type and size of
-each file it carries, whether or not its text could be read.
+"""Email over SMTP, and replies over IMAP. The login, user and password URL-encoded:
+    smtp://user:password@host:port?from=sender@firm.example
+    &security=starttls (the default, 587), tls (465) or none (only to a server on this machine)
+    &imap=993 turns reading on, with &imap_host (the SMTP host), &imap_security (tls) and &mailbox (INBOX)
+An operation's message is its profile's `mail: { subject, text }`, with `{names}` filled from its parameters, or its own
+`subject` and `text` parameters. `cc`, `bcc` and `in_reply_to` are optional, and Bcc goes only in the envelope.
+Nothing a server says is passed on but its reply code, since it can quote an address. Reading never marks a message.
 """
 
 import imaplib
@@ -180,9 +131,8 @@ def off_limits(host: str, port: int | None = None) -> bool:
 
 
 def may_reach(host: str, port: int, what: str) -> None:
-    """Refuses a mail server a source mustn't reach, by the rule every connector keeps (`base.reach`): in production,
-    one on a private network only when it's the host and port pinned for this source. A host pinned at the port it's sent
-    to is read over IMAP too, since that's the same server and a source has one pin. One on this machine needs no setting
+    """Refuses a mail server a source mustn't reach, by the rule every connector keeps (`base.reach`). A host pinned at
+    the port it's sent to is read over IMAP too, since a source has one pin. One on this machine needs no setting
     outside production, since a sample's own mailbox is there."""
     if host in LOCAL and os.environ.get(PROD, "").strip() != "1":
         return
@@ -376,9 +326,8 @@ class Mail(Connector):
 
     def one(self, name: str, read) -> dict | None:
         """One message as `read` downloads and reads it, or `unreadable` when it can't be read, so it never stops the
-        ones after it. One the server fails to give fails the whole read, since that may pass: the worker, which hears
-        `name`, asks for it to be passed over once it has stopped the mailbox for a while, or at once if reading it
-        hung."""
+        ones after it. One the server fails to give fails the whole read, since that may pass. The worker hears `name`,
+        and asks for it to be passed over if it goes on, or at once if reading it hung."""
         if name in self.pass_over:
             return unreadable("Stopped")
         with reading(name):

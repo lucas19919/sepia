@@ -1,5 +1,4 @@
-# The suppliers' messaging system. It's a proposed system, not a known one: in this sample it's the fake supplier in
-# tests/fakes/supplier.py, which answers later, as messages the next sync reads.
+# The suppliers' messaging system, in this sample tests/fakes/supplier.py. It answers later, as messages a sync reads.
 connector: supplier_comms
 type: rest
 security: { level: public }

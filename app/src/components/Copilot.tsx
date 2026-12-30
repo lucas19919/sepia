@@ -1,7 +1,6 @@
-// The copilot, as a panel over any screen. A person asks in their own words, and every number in the answer is one
-// Sepia read itself, underlined, with where it came from underneath. It knows what's on screen, which goes to Sepia
-// apart from the question, never inside it, and Sepia reads it again at what the copilot's model may receive. What it
-// suggests doing is only ever a suggestion: running it is the person's call.
+// The copilot, as a panel over any screen. Every number in an answer is one Sepia read itself, with where it came from
+// underneath. What's on screen goes to Sepia apart from the question, never inside it, and Sepia reads it again at what
+// the copilot's model may receive. Running what it suggests is the person's call.
 
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type MouseEvent } from "react";
 import { IconChevronDown, IconExternalLink, IconHistory, IconLock, IconPin, IconPlus, IconThumbDown, IconThumbUp } from "@tabler/icons-react";

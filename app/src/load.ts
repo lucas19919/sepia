@@ -135,11 +135,9 @@ export function turns() {
   };
 }
 
-/** Runs `load` whenever `keys` change, and keeps only the newest answer. A sign-in that's ended goes to `onSignedOut`.
- * Its last answer, kept in the cache, shows before anything is painted while it reads again (see the top). With
- * `live`, it runs again when a live update it follows arrives, quietly: what's on screen stays while it reads,
- * and stays if that read fails. `refresh` does the same by hand; `reload` is for what a person just changed, and
- * drops an answer from before it. */
+/** Runs `load` whenever `keys` change, and keeps only the newest answer. With `live`, it also runs again when an update
+ * it follows arrives, quietly: what's on screen stays while it reads, and if it fails. `refresh` does the same by hand.
+ * `reload` is for what a person just changed, and drops an answer from before it. */
 export function useLoad<T>(
   load: (() => Promise<T>) | Read<T>,
   keys: unknown[],

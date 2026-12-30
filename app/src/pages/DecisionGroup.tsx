@@ -1,7 +1,5 @@
-// One thing to do in Decisions, and everything it's to be done for, as a table. Records with a signal are a list as in
-// Explore: found by typing, narrowed by how their values spread, picked, and acted on together. Everything else is a
-// table of what waits, each opening beside it, and proposals are approved or declined together, each on its own through
-// the guard.
+// One thing to do in Decisions, and everything it's to be done for. Records with a signal are a list as in Explore, and
+// everything else is a table of what waits. Proposals are decided together, each on its own through the guard.
 
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { IconCheck, IconDots, IconFlag, IconLayoutList } from "@tabler/icons-react";

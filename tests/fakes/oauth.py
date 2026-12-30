@@ -1,10 +1,6 @@
-"""What the fakes of systems that sign in with OAuth share: a consent page that sends the browser back with a code, as
-Google's and Microsoft's do, once a person clicks Allow in a browser and at once for a program; a token endpoint that trades that code, or a refresh token, for an access
-token, and can rotate the refresh token each time as Microsoft does, refusing the old one from then
-on; and a way to make the system busy, answering 429 or 5xx a number of times, so a connector's backoff is seen.
-
-A fake loads it from beside itself, since tests load fakes from their files rather than as a package, and keeps one
-`Desk(client, refresh, access)`.
+"""What the fakes of systems that sign in with OAuth share: a consent page, which a program passes at once, a token
+endpoint that can rotate the refresh token, and a way to be busy. A fake loads it from beside itself, since tests load
+fakes from their files rather than as a package, and keeps one `Desk(client, refresh, access)`.
 """
 
 from __future__ import annotations

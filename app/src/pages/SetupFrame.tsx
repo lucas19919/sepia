@@ -1,7 +1,5 @@
-// What every step of the first-run setup sits in: Sepia's front, one question at a time, with the language top right on
-// the first questions, or "Later" on a step that can wait. The question is the title, and the card under it holds the
-// answer, with the step's own buttons at its foot, in view while a long step scrolls above them. Each question slides in
-// as the last one's answered. No list of steps: the question is the step.
+// What every step of the first-run setup sits in: one question at a time as the title, with the answer in the card
+// under it and the step's own buttons at its foot, in view while a long step scrolls above them.
 
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
@@ -72,7 +70,7 @@ export type Plan = {
 
 export const NO_PLAN: Plan = { picked: [], queue: [], connected: [], sheets: [], papers: [], apps: [], backups: false, storage: false };
 
-/** A model added in step 3, the jobs it was given, and what its check said. */
+/** A model added in setup, the jobs it was given, and what its check said. */
 export type Added = { name: string; model: string; jobs?: string[]; works?: string; problem?: string };
 
 export const appName = (a: StoreApp) => a.name ?? a.app;

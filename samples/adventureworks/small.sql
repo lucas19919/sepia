@@ -1,15 +1,6 @@
--- A small AdventureWorks for the worker's sync tests, cut from a copy of the full sample so it keeps its tables, keys,
--- codes and links: a few hundred rows instead of about 160,000, so each sync takes seconds. It's run on a copy, never
--- on `adventureworks` itself, which the browser tests still sync whole.
---
--- What's kept: the first 16 suppliers and every one on the credit watch (rating 5), up to four orders of each, and
--- six rejected orders with their suppliers; every line of those orders, and the parts on them; a few assemblies those
--- parts go into, so bills of materials link an assembly to a component; up to two work orders of each part, and the
--- first ten of all, with their parts and routing; and each kept part's supply options and stock. Every link the model
--- reads still finds its target, so nothing goes to quarantine that wouldn't in the full sample.
---
--- Rows outside these tables, such as sales orders, still point at parts that are gone. Nothing reads them, and the
--- foreign keys aren't checked while this runs, because of `session_replication_role`.
+-- Cuts a copy of AdventureWorks, never `adventureworks` itself, down to a few hundred rows for the worker's sync tests.
+-- Every link the model reads still finds its target, so nothing extra goes to quarantine. Rows outside these tables may
+-- point at parts that are gone: `session_replication_role` leaves the foreign keys unchecked.
 
 SET session_replication_role = replica;
 

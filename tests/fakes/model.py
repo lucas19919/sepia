@@ -1,16 +1,7 @@
-"""A local server shaped like an OpenAI-compatible model endpoint, for tests.
+"""A local OpenAI-compatible model endpoint, for tests. It gives scripted replies, vectors made from a text's words, and
+keeps every request, so a test can check what would have left the firm. With `--relay` someone else answers each chat.
 
-For chat, it gives the replies a test scripted, in order, and for embeddings, vectors worked out from the words, so the
-same words give the same vector and shared words give close ones. For reranking, a passage scores by how many of the
-question's words it has, or a test names words that put a passage first. It keeps every request, so a test can check exactly
-what would have left the firm. It can't prove how a real model behaves. Only a real model can.
-
-    py -3 tests/fakes/model.py     # prints {"port": port}, and runs until stdin closes
-    py -3 tests/fakes/model.py --port PORT   # the same, on that port, as the browser tests run it
-
-With `--relay`, nothing is scripted: each chat request waits for someone else to answer it, which is how a real model
-is tried without an API key. It's driven from outside with `next` and `reply`:
-
+    py -3 tests/fakes/model.py [--port PORT]      # prints {"port": port}, and runs until stdin closes
     py -3 tests/fakes/model.py --relay --port PORT   # in the background
     py -3 tests/fakes/model.py next PORT          # waits for a request, and prints what the model needs to read
     py -3 tests/fakes/model.py reply PORT < FILE  # answers it, with `text`, and `calls` each with a `name` and `args`

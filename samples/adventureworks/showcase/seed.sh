@@ -1,7 +1,6 @@
 #!/bin/sh
-# Restores AdventureWorks into the showcase's own sample ERP, the first time its stack starts, with its stock from
-# stock.sql. It runs in the Postgres image the sample ERP runs, which has pg_restore, from compose.yaml beside it, and
-# never touches a sample ERP outside that stack. Once the database holds its stock, it changes nothing.
+# Restores AdventureWorks, with its stock from stock.sql, into the showcase's own sample ERP the first time its stack
+# starts. Once the database holds its stock, it changes nothing.
 set -e
 : "${PGHOST:?Set PGHOST to the sample ERP, as compose.yaml does.}"
 db="${SEPIA_SAMPLE_DB:-adventureworks}"

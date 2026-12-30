@@ -1,7 +1,4 @@
-"""HubSpot's connector, against the fake in tests/fakes/hubspot.py: its login only goes to
-api.hubapi.com, a metadata service is never reached, and no token is ever in an error; contacts, companies and deals are
-read with their types and links, and a firm's own fields, with the notes, calls, tasks and meetings about them; a second read searches only for what changed by `hs_lastmodifieddate`, past HubSpot's
-10,000-result limit too; and a token signed in with OAuth is renewed, with a rotated one handed back to be sealed.
+"""HubSpot's connector, against the fake in tests/fakes/hubspot.py.
 
     cd connectors && py -3 -m unittest tests.test_hubspot
 """

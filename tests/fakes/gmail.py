@@ -1,15 +1,7 @@
-"""Minimal in-memory Gmail REST API fake for connector tests.
-
-It signs in by refresh token at `/token` (tests/fakes/oauth.py), which can rotate it, can be made busy, lists history in
-pages of `HISTORY_PAGE`, and lets history older than `oldest_history` go, answering 404 as Gmail does.
-
-Run on its own, for the worker's tests, it takes the access token `gmail-test-token`:
+"""An in-memory Gmail REST API, for tests. Run on its own, it takes the token `gmail-test-token`, and a test posts
+{"from", "to", "subject", "text", "thread", "message_id"} to `/_receive` for a message to arrive.
 
     py -3 tests/fakes/gmail.py     # prints {"http": port}, and runs until stdin closes
-
-What only a test does, over plain HTTP with no token:
-
-    POST /_receive   {"from", "to", "subject", "text", "thread", "message_id"}: a message arrives in the inbox
 """
 
 from __future__ import annotations

@@ -23,9 +23,8 @@ const IDLE_READS = 4;
 
 const IS_MAC = typeof navigator !== "undefined" && /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent);
 
-/** The button that opens the dialog, and the dialog. `startOpen` is for `/build/grow`, the page it used to be, which
- * now opens Ontology's Changes with the dialog open, once they've been read so someone who may not change the model
- * never sees it, and goes back to them when it's closed. */
+/** The button that opens the dialog, and the dialog. `startOpen` is for `/build/grow`, which opens it over Ontology's
+ * Changes once they've been read, so someone who may not change the model never sees it. */
 export function DescribeChange({ me, type, startOpen, onStarted }: { me: Me; type?: string; startOpen?: boolean; onStarted?: () => void }) {
   const [open, setOpen] = useState(Boolean(startOpen));
   useEffect(() => {

@@ -1,10 +1,5 @@
-# Projects' screens, for its own place in Sepia. This isn't code: it lays out views over the types in ontology.yaml
-# beside it, and Sepia checks every view against the model as the app installs.
-#
-# Each entry is a tab. The first is an overview of the numbers and queues; each of the others lists a type's records
-# with its `columns`, narrowed by its `filters`, with its `actions` as buttons, those that make a record above the
-# table and the rest on each record. A project is started from an opportunity that was won, above the projects' table,
-# and its tasks, deliverables and invoices from its row.
+# Projects' screens: an overview, then a tab for each type's records, checked against the model as the app installs. A
+# project is started from an opportunity that was won, and its tasks, deliverables and invoices from its row.
 name: Projects
 icon: briefcase
 version: 2

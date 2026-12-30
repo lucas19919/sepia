@@ -1,21 +1,6 @@
-# CRM's screens, for its own place in Sepia. This isn't code: it lays out views over the types in ontology.yaml beside
-# it, where what the app means is said, in the language. Sepia checks every view against the model as the app
-# installs, so a view that names a type, property or action the model doesn't have stops the install.
-#
-# Each entry is a tab. A `table` lists a type's records with its `columns`, narrowed by its `filters`, with its
-# `actions` as buttons: those that make a record above the table, the rest on each record. A column's label and input
-# come from the model, so a person sees only the columns and buttons they're cleared for. The files linked to a record
-# are on its own page.
-#
-# An `overview` shows the app's numbers and queues on one tab: `widgets` from the dashboards' vocabulary (`number`,
-# `bars`, `line`, `table`, `records`, `flags`, `decisions`, `heading`), each 3, 4, 6 or 12 twelfths wide, read over
-# the `period` the person picks (6m, 12m or 24m), with `quick_actions` in its header. A widget over what a person
-# isn't cleared for isn't there for them, and the others in its row widen to fill it.
-#
-# A table or board may change some of its columns in place, with `quick_edit`: each is set by the type's own action for
-# it, through the guard, and one that needs more than the value or an approval opens that action's form instead. With
-# `queue_mode`, its records are worked one after another in the side sheet: `label` starts it, `call` is the number to
-# call, and `log` the action whose outcomes are buttons. Logging stays on the record until Next.
+# CRM's screens: each entry is a tab over the types in ontology.yaml beside it, checked against the model as the app
+# installs. Labels and inputs come from the model, so a person sees only the columns and buttons they're cleared for.
+# `quick_edit` changes a column in place through the type's own action, and `queue_mode` works records in turn.
 name: CRM
 icon: address_book
 version: 2
@@ -60,9 +45,8 @@ entries:
     quick_edit: [stage, owner, callback_on]
     queue_mode: { label: "Start calling", call: phone, log: log_call }
   # A board shows a type's records in columns by an enum, and a dropped card proposes `move_action` at once. Each
-  # column's head counts its records and works out `sum` for them, over all the reader may read. A card shows its
-  # `owner` and the days `since` it reached its column, red when `late`. Records that aren't `open` show for the last
-  # 30 days by `since`, until the reader takes that filter off.
+  # column's head counts its records and adds up `sum`. A card shows its `owner` and the days `since` it reached its
+  # column, red when `late`. Records that aren't `open` show for the last 30 days.
   - name: opportunities
     label: Opportunities
     view: board

@@ -1,14 +1,8 @@
-# The order-to-cash showcase (samples/unseen/SHOWCASE.md), beside the install compose.yaml starts. From the
-# repository's root, with nothing running yet:
+# The order-to-cash showcase (samples/unseen/SHOWCASE.md), beside the install compose.yaml starts. From the root:
 #
 #     docker compose -f compose.yaml -f samples/unseen/showcase/compose.yaml run --rm showcase
 #
-# That starts Sepia with the unseen sample if it isn't running, waits for its first sync, and runs the showcase once, to
-# its measured result. Sepia keeps running afterwards, for the browser. `docker compose down -v` forgets everything.
-#
-# The showcase runs in Sepia's own image, with the same store and sample logins as compose.yaml, and the install's
-# data, where its model is. It reads its scripts and the fake mail server from this checkout, so nothing new is built
-# or downloaded for it.
+# Sepia keeps running afterwards, for the browser. `docker compose down -v` forgets everything.
 services:
   # The install starts with the unseen sample, since compose.yaml alone starts an empty workspace.
   sepia:

@@ -3,9 +3,8 @@ resolver = "3"
 members = ["crates/actions", "crates/engine", "crates/gateway", "crates/http", "crates/ontology", "crates/query", "crates/schema", "crates/search", "crates/tiny_http", "crates/worker"]
 
 # Enough debug info for a backtrace's file and line, and none for dependencies, which makes the test binaries smaller
-# and quicker to link. Dependencies are optimised, since they're built once and cached, while Sepia's own crates stay
-# unoptimised, so they still build again quickly after a change. Unoptimised, DuckDB's C++, arrow and the embedding
-# runtime made each sync and search several times slower.
+# and quicker to link. Dependencies are optimised, since they're built once and cached and every sync and search runs in
+# them, while Sepia's own crates stay unoptimised, so they build again quickly after a change.
 [profile.dev]
 debug = "line-tables-only"
 

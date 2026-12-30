@@ -51,10 +51,8 @@ jobs:
       - run: pip install -r requirements.txt
       - run: python ../scripts/ci.py connectors
 
-  # The Rust tests, shared between machines by scripts/ci.py, which says what each runs. Each builds for itself, so none
-  # waits for another, from what the last push to `staging` built.
-  # On Ubuntu 24.04, whose C library is older than the one in Sepia's image, so what's built here runs there
-  # (update.yml).
+  # The Rust tests, shared between machines by scripts/ci.py. Each builds from what the last push to `staging` built,
+  # on Ubuntu 24.04, whose C library is older than the one in Sepia's image, so what's built runs there.
   share:
     name: tests (${{ matrix.machine }})
     runs-on: ubuntu-24.04

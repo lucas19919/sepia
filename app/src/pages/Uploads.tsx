@@ -1,7 +1,5 @@
-// Uploads, in Build's Data: every file brought in by hand. PDFs being read or that couldn't be come first, then each spreadsheet
-// and PDF that's in, newest first, with what it became. Files are chosen from Import or dropped anywhere on the page.
-// Sources has the same Import, and brings what's chosen there here. The spreadsheets are for whoever looks after the
-// data; the PDFs are the reader's own (`dropped_files`).
+// Uploads, in Build's Data: every file brought in by hand, those that need a look first, with what each became. The
+// spreadsheets are for whoever looks after the data, and the PDFs are the reader's own (`dropped_files`).
 
 import { useEffect, useRef, useState } from "react";
 import { IconChevronDown, IconFileSpreadsheet, IconFileText, IconFileTypePdf } from "@tabler/icons-react";

@@ -1,7 +1,6 @@
-// Agents' Models: where models come from, and which one does what, each a tile. A provider is connected once, with one
-// key; its sheet adds more of its models with the key it has, says what each may see, replaces the key and disconnects
-// it. This machine is among them, with the models Sepia runs itself. Under them each job has a row, where the model that
-// does it is picked, and so has each agent.
+// Agents' Models: a tile for each provider, connected once with one key, whose sheet adds models, says what each may
+// see, replaces the key and disconnects it. This machine is one, with the models Sepia runs itself. Under them, each
+// job and each agent has a row where its model is picked.
 
 import { useEffect, useState, type FormEvent } from "react";
 import { IconPlus, IconX } from "@tabler/icons-react";

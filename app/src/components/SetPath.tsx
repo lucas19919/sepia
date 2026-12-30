@@ -1,7 +1,6 @@
 // The path a set came by, in the chip that says a link narrows its list: each link followed, and how many records each
-// step holds for the reader now. Every step is read again as it's shown, so the path never
-// counts what the reader can't see, and a step that starts from one record names it by its title only if the reader
-// may read it.
+// step holds. Every step is read again as it's shown, so the path never counts what the reader can't see, and names the
+// record it starts from only if the reader may read it.
 
 import { Fragment } from "react";
 import { IconChevronRight } from "@tabler/icons-react";

@@ -1,16 +1,6 @@
-//! The test store, shared by every crate's tests: where each test gets a database of its own, and the templates
-//! those databases are copied from.
-//!
-//! Every database a test makes is on the test store, `SEPIA_TEST_STORE` (127.0.0.1:55442 unless it's set), never on
-//! the store with the dev data. A suite's schema and seed are built once into a template, named after the suite and a
-//! hash of what went into it, and each test gets a copy, which takes a fraction of the time. Templates are kept between
-//! runs, so a run only builds the ones whose suite, model, seed or schema changed.
-//!
-//! Names start with a short hash of the crate's folder, so they belong to one checkout: `sepia_t_<checkout>_…` for a
-//! test's database, and `sepia_tpl_<checkout>_…` for a template. A test drops its own database when it ends, and the
-//! first test of a run drops whatever that checkout's killed runs left, and its templates from older suites, so nothing
-//! piles up. A run holds a lock for its checkout while it runs, so a second run in the same checkout waits for it
-//! rather than dropping its databases.
+//! The test store, `SEPIA_TEST_STORE` (127.0.0.1:55442 unless it's set), never the one with the dev data. A suite's
+//! schema and seed are built once into a template, and each test gets a copy. Names hold a hash of the checkout, and a
+//! run holds a lock for it, so a second run in the same checkout waits rather than dropping the first one's databases.
 #![allow(dead_code)]
 
 use postgres::{Client, NoTls};

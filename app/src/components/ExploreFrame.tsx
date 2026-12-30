@@ -49,7 +49,7 @@ export function ExploreFrame({ me, at, routeKey, onSignedOut, children }: { me: 
     };
   };
   const types = me.catalog.types;
-  // Boards and cases are Sepia's own too, but their spaces were taken out, so Explore doesn't offer them.
+  // Boards are Sepia's own too, but Explore doesn't offer them.
   const { filled, empty } = byRecords(types.filter((type) => !type.builtin || !RETIRED_TYPES.includes(type.name)), counts);
   const known = counts || read.problem ? filled : [];
   const firms = known.filter((type) => !type.builtin);

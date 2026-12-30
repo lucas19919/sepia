@@ -1,8 +1,5 @@
-// Automated anti-swamp hygiene check for Sepia's frontend.
-// Run with `bun run hygiene` in app/.
-// Checks: (1) max 3 CSS files, (2) zero raw `<button className="...btn...">`, (3) zero unreachable TS/TSX files,
-// (4) zero orphaned German i18n keys, (5) zero static inline styles, (6) zero names put in small letters without
-// `lower()`, (7) reports oversized monolith files (>800 lines) for ongoing cleanup.
+// Checks the app's source: `bun run hygiene` in app/. It fails on a fourth CSS file, a raw `btn` button, a file nothing
+// imports, a German key nothing uses, a static inline style or a name put in small letters without `lower()`.
 
 import fs from "node:fs";
 import path from "node:path";
@@ -123,7 +120,7 @@ for (const f of allCode.filter((p) => !/\.test\.|format\.ts$|AgentNew\.tsx$/.tes
 }
 if (lowered.length) fail(`Names put in small letters by hand (use lower() from format.ts): ${lowered.join(", ")}`);
 
-// 7. Advisory report: remaining monolith TS/TSX files (>800 lines).
+// 7. Reported, and no failure: files over 800 lines.
 const monoliths = allCode
   .map((f) => ({ file: path.relative(src, f).replace(/\\/g, "/"), lines: fs.readFileSync(f, "utf8").split(/\r?\n/).length }))
   .filter((x) => x.lines > 800)

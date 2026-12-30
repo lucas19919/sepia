@@ -72,7 +72,7 @@ function Screen({ path, me, onSignedOut, onSignOut, onMeChanged }: { path: strin
       return <Home {...props} />;
     case "decisions": {
       // What waits, one group of it, the work given to the person, a type's signals, or what's decided. All of them sit
-      // in Decisions' frame, whose column lists the groups. `/decisions/waiting` is the front too, as links had it.
+      // in Decisions' frame, whose column lists the groups. `/decisions/waiting` is the front too.
       let at = "overview";
       let content: ReactNode = <Decisions {...props} />;
       if (parts[1] === "work") [at, content] = ["work", <Inbox {...props} />];
@@ -153,7 +153,7 @@ function Screen({ path, me, onSignedOut, onSignOut, onMeChanged }: { path: strin
         content = parts[2] ? <TypePage {...props} key={parts[2]} name={parts[2]} /> : <OntologyPage {...props} />;
       } else if (parts[1] === "grow") {
         at = "ontology";
-        // Describing a change was a page of its own here, so an old link opens Ontology's Changes with its dialog open.
+        // `/build/grow` opens Ontology's Changes with the dialog that describes one open.
         content = <OntologyPage {...props} view="changes" describing />;
       } else {
         // Sources, at /build/data, and Build itself, with its older address /build/sources.
@@ -174,7 +174,7 @@ function Screen({ path, me, onSignedOut, onSignOut, onMeChanged }: { path: strin
       // An installed app's own place, on one of its tabs.
       return parts[1] ? <AppPlace {...props} onMeChanged={onMeChanged} app={parts[1]} entry={parts[2]} /> : <NotBuilt area={t("Page not found")} />;
     case "copilot":
-      // The copilot is a panel now, and its old addresses open it (see `App`).
+      // The copilot is a panel, which this address opens (see `App`).
       return null;
     case "settings":
       return (
@@ -340,9 +340,8 @@ export function App() {
   useEffect(() => {
     if (moved) replace(moved);
   }, [moved]);
-  // The copilot was a page, and is a panel over any screen. An old link to it, or to one of its conversations, opens
-  // the panel over Home, with what it asked for: a conversation, or a question to finish. A link's question is only
-  // put in the box, never sent, so a link someone else made can't make the copilot ask as the person who opens it.
+  // A link to the copilot, or to one of its conversations, opens its panel over Home. A link's question is only put in
+  // the box, never sent, so a link someone else made can't make the copilot ask as the person who opens it.
   const signedIn = current !== undefined;
   useEffect(() => {
     if (!signedIn || (path !== "/copilot" && !path.startsWith("/copilot/"))) return;

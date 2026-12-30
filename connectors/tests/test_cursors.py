@@ -1,7 +1,4 @@
-"""Reading by what changed and OAuth refresh, against the fakes in tests/fakes: Stripe's events
-and `created[gte]`, Salesforce's `SystemModstamp`, Gmail's `historyId` and Microsoft 365's delta links. A second read
-gets only what changed, a cursor the system no longer knows falls back to a whole read, a rotated refresh token comes
-back for the worker to seal and never shows in an error or on stderr, and a busy system is asked again after a wait.
+"""Reading by what changed and OAuth refresh, against the fakes in tests/fakes.
 
     cd connectors && py -3 -m unittest tests.test_cursors
 """

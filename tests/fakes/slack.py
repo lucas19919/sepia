@@ -1,24 +1,8 @@
-"""A local server shaped like Slack, for tests: its Web API on one side, and Slack sending signed requests on the other.
+"""A local server shaped like Slack's Web API, for tests, which also sends signed requests as Slack does. The bot token
+is `xoxb-fake-token`. `GET /_posts` lists the calls it kept, `POST /_fail` takes a list of how the next ones go wrong,
+and `POST /_send` {"url", "secret", "kind", "body"} posts to Sepia, with `kind` events, commands or interactivity.
 
-    py -3 tests/fakes/slack.py     # prints {"port": port}, and runs until stdin closes
-    py -3 tests/fakes/slack.py --port PORT   # the same, on that port, as the browser tests run it
-
-Slack's Web API, as Sepia calls it, at /api/METHOD:
-- `chat.postMessage` and `chat.update` need the bot token `xoxb-fake-token`, keep what they were sent, and answer
-  `{"ok": true, "ts": ...}`.
-- Anything else answers `{"ok": false, "error": "unknown_method"}`.
-
-What a test drives it with:
-- `GET /_posts` lists every call it kept, in order, as `{"method": ..., "body": ...}`.
-- `POST /_fail` with a list says how the next calls go wrong, one entry each: `{"status": 429, "retry_after": 0}`
-  answers that status without keeping the post, `{"error": "channel_not_found"}` answers `ok: false`, and
-  `{"drop": true}` keeps the post, as Slack would have posted it, then closes the connection without answering.
-- `POST /_send` with `{"url", "secret", "kind", "body"}` posts to Sepia as Slack does, signed with `secret`. `kind` is
-  `events` (a JSON body), `commands` (a form) or `interactivity` (a form whose `payload` is the JSON `body`).
-  `"timestamp"` sets the request's time, and `"bad_signature": true` signs it wrongly. It answers
-  `{"status", "body"}` with what Sepia said.
-
-It stands in for Slack's shape, and can't prove how Slack itself behaves.
+    py -3 tests/fakes/slack.py [--port PORT]     # prints {"port": port}, and runs until stdin closes
 """
 
 import hashlib

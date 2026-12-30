@@ -1,13 +1,7 @@
-"""Minimal in-memory WebDAV fake for connector tests (PROPFIND, GET, HEAD, PUT, MKCOL, MOVE, DELETE), signed in to as
-`alice` with `dav-password`, under `/dav`, as a NAS such as a Synology serves its shares.
-
-Run on its own, for the worker's tests:
+"""An in-memory WebDAV server under `/dav`, for tests, signed in to as `alice` with `dav-password`. A test posts
+{"path": "a/b.txt", "text": "..."} to `/_put` to put a file on the share.
 
     py -3 tests/fakes/webdav.py     # prints {"http": port}, and runs until stdin closes
-
-What only a test does, over plain HTTP with no login:
-
-    POST /_put   {"path": "a/b.txt", "text": "..."}: a file is put on the share
 """
 
 from __future__ import annotations

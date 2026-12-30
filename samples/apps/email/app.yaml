@@ -1,9 +1,5 @@
-# Email's screens, for its own place in Sepia. This isn't code: it lays out views over the types in ontology.yaml beside
-# it, and Sepia checks every view against the model as the app installs.
-#
-# Its first entry is a `thread` view: the threads as a table, one queue at a time, each opening beside it to its
-# messages, oldest first, read through Sepia's `thread` read at the reader's clearance. A thread's type is the language's `Threadable`, which says what the
-# mailbox fills, and Sepia checks that too. The actions show as buttons on each thread, and a reply waits for a person's approval in Decisions.
+# Email's screens: a `thread` view lists the threads one queue at a time, and opens each to its messages, read at the
+# reader's clearance. Its type is the language's `Threadable`. A reply waits for a person's approval.
 name: Email
 icon: mail
 version: 3

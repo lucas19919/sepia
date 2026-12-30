@@ -20,12 +20,10 @@ services:
       interval: 2s
       retries: 30
 
-  # Only for tests: every test and the browser tests' samples make their throwaway databases here, never in `store`,
-  # which keeps the dev data and stays durable. It skips the waits that make writes safe from a crash, which makes
-  # making and dropping databases fast, so a crash may lose or corrupt what it holds. Nothing here is worth keeping:
-  # if it won't start or a test finds it broken, recreate it with
-  # `docker compose -p sepia-core rm -sf test-store && docker volume rm sepia-core_test-store` and then
-  # `docker compose -p sepia-core up -d test-store`, all from deploy/.
+  # Only for tests, which make their throwaway databases here, never in `store`. It skips the waits that make writes
+  # safe from a crash, so it's fast and may lose what it holds. If it breaks, from deploy/:
+  # `docker compose -p sepia-core rm -sf test-store && docker volume rm sepia-core_test-store`, then
+  # `docker compose -p sepia-core up -d test-store`.
   test-store:
     image: pgvector/pgvector:pg17
     command: ["postgres", "-c", "max_locks_per_transaction=512", "-c", "max_connections=300", "-c", "fsync=off", "-c", "synchronous_commit=off", "-c", "full_page_writes=off"]
@@ -60,10 +58,9 @@ services:
       interval: 2s
       retries: 30
 
-  # Only for the MySQL and SQL Server connectors' tests, and only when named:
-  # `docker compose -p sepia-core --profile connectors up -d test-mysql test-mssql`, from deploy/. Their passwords are
-  # made up for the tests. Each test makes a database of its own and drops it. Without them, those tests skip.
-  # Both take TLS only, with the certificate each makes for itself.
+  # Only for the MySQL and SQL Server connectors' tests, which skip without them, and only when named, from deploy/:
+  # `docker compose -p sepia-core --profile connectors up -d test-mysql test-mssql`. Their passwords are made up. Both
+  # take TLS only, with the certificate each makes for itself.
   test-mysql:
     image: mysql:8.4
     profiles: ["connectors"]

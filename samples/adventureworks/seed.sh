@@ -1,12 +1,8 @@
 #!/bin/sh
-# Restores the AdventureWorks sample into the sample ERP, as the database `adventureworks` or the one named, and adds
-# its stock. It needs the containers from deploy/ running.
+# Restores AdventureWorks into the sample ERP, as the database `adventureworks` or the one named, and adds its stock,
+# which the dump doesn't hold (stock.sql). It needs the containers from deploy/ running.
 #
-#     sh samples/adventureworks/seed.sh
-#     sh samples/adventureworks/seed.sh adventureworks_e2e
-#
-# The dump holds every table the model reads except the inventory, so this adds production.productinventory from
-# stock.sql, which says how.
+#     sh samples/adventureworks/seed.sh [adventureworks_e2e]
 set -e
 cd "$(dirname "$0")"
 db="${1:-adventureworks}"

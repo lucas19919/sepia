@@ -1,8 +1,5 @@
-"""Makes an Excel workbook as Excel itself writes one, part by part, for tests: nothing Sepia ships writes them.
-
-`workbook({"Prices": [["sku", "price"], ["P-1", 1.5]]})` gives its bytes. A cell is text, a number, `True` or `False`, a
-`date` or `datetime`, or `None` for an empty one. `hidden` names hidden sheets, `merged` gives a sheet's merged ranges,
-and `tables` the range of a sheet that was made a table, with whether its last row is a totals row.
+"""Makes an Excel workbook, part by part, for tests: `workbook({"Prices": [["sku", "price"], ["P-1", 1.5]]})` gives its
+bytes. `tables` gives the range of a sheet made a table, and whether its last row is a totals row.
 
     py -3 tests/fakes/workbook.py FILE     # writes the sheets given as JSON on stdin; "2026-12-01" is a date there
 """

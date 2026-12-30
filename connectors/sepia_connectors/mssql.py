@@ -1,13 +1,6 @@
-"""Microsoft SQL Server and Azure SQL, read through Microsoft's ODBC driver with pyodbc. What it
-shares with MySQL is in `databases.py`.
-
-The login is `mssql://USER:PASSWORD@HOST[:PORT]/DATABASE`, and every schema of that database is read but SQL Server's
-own. The connection is always encrypted (`Encrypt=yes`), with the server's certificate verified for its host's name
-(`TrustServerCertificate=no`), unless the database is on this machine. Sepia only ever reads, and asks for a read-only
-connection (`ApplicationIntent=ReadOnly`), which a server with replicas sends to one. A `datetimeoffset` is read as UTC,
-and a `datetime2` or `datetime`, which has no zone, as the UTC time it says.
-
-It needs Microsoft's ODBC Driver 18 or 17 for SQL Server where Sepia runs.
+"""Microsoft SQL Server and Azure SQL, over pyodbc and Microsoft's ODBC Driver 18 or 17, which has to be installed.
+The login is `mssql://USER:PASSWORD@HOST[:PORT]/DATABASE` (`databases.py`). A `datetimeoffset` is read as UTC, and a
+`datetime2` or `datetime`, which has no zone, as the UTC time it says.
 """
 
 import re

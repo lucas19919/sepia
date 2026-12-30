@@ -1,42 +1,11 @@
 #!/bin/sh
-# Serves the samples for the browser tests: each is seeded, synced into a store of its own, given a person called
-# `e2e` who is cleared for everything in its model and signs in with $E2E_PASSWORD, and served on a port of its own,
-# unseen on 8791, maritime on 8792, adventureworks on 8793 and crm on 8795, so a server already running on 8787 isn't
-# touched. It runs until stopped. E2E_PORT moves them all, keeping their order, so a second checkout can test at the same
-# time: E2E_PORT=8801 serves unseen on 8801 and crm on 8805, and the tests then need E2E_UNSEEN and the rest. With
-# E2E_PORT, each sample's store is named after it too, as sepia_e2e_8801_unseen, so starting one checkout's samples
-# never drops another's. Without it, the stores are sepia_e2e_unseen and the rest, as before. SAMPLES serves only the
-# samples it names, such as SAMPLES=unseen, for the tests of one: `bun run test:e2e --project=unseen`.
-#
-# The stores are on the test store (SEPIA_TEST_STORE, 127.0.0.1:55442 unless it's set), never the one with the dev data.
-# Each sample is seeded and synced once into a template there, named after a hash of the sample, the connectors, the
-# fakes and the worker, and each run copies it, so a run only seeds and syncs a sample when one of those has changed.
-# An older template of the same sample is dropped when its new one is made.
-#
-# crm reads from local servers shaped like Salesforce and Stripe, `tests/fakes/apis.py`, seeded with its story's first
-# two steps and its near matches, so it has customers merged from both systems and possible duplicates. Only the
-# dossier's and the possible duplicates' checks run on it.
-#
-# AdventureWorks also has its suppliers: the fake supplier on 8794 takes what the outbox sends it and answers two
-# minutes later, the outbox runs beside the server, and a sync every five minutes brings the answers in. Its agents run
-# in the server, once one has a model. Its requests for a delivery date go by email to the same fake mail server as
-# unseen's, from the purchasing desk's own address. It has the fake Slack on 8799 and, as unseen does, the
-# fake model on 8800, as an endpoint no job uses, for the test of an agent asking a person and the answer coming back.
-#
-# unseen signs in to a stand-in for Google, `tests/fakes/accounts.py`, whose drive holds one folder of prices.
-#
-# unseen sends its payment reminders and digests to the fake mail server, `tests/fakes/mail.py`, on 8796 for SMTP,
-# 8797 for what it took (GET /_sent) and for putting replies in its inbox (POST /_receive), and 8798 for IMAP, so no
-# mail leaves this machine. Its outbox runs beside its server, and reads the replies back every half minute.
+# Serves the samples for the browser tests, each with a person `e2e` cleared for everything: unseen on 8791, maritime on
+# 8792, adventureworks on 8793 and crm on 8795, with their fakes up to 8800. E2E_PORT moves them all and names their
+# stores after it, so two checkouts can test at once. SAMPLES=unseen serves only that one. The stores are copies of
+# templates on the test store, never the dev data. It needs the containers from deploy/ and the app built.
 #
 #     E2E_PASSWORD=... sh app/e2e/samples.sh        # in one terminal
 #     E2E_PASSWORD=... bun run test:e2e             # in app/, in another
-#
-# `sh scripts/test.sh e2e unseen` does both for the samples it names, and stops the samples afterwards.
-#
-# It stops at once if a port it would serve on is taken, and says which process holds it.
-#
-# It needs the containers from deploy/ running, and the app built.
 set -e
 cd "$(dirname "$0")/../.."
 : "${E2E_PASSWORD:?Set E2E_PASSWORD to the password the e2e person signs in with. It needs 12 characters or more.}"

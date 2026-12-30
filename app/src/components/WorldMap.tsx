@@ -1,7 +1,6 @@
-// A plain map of the world for anything with a place (I3's map and A3's map chart): land drawn from Natural Earth's
-// 1:110m outlines, which Sepia serves itself from /outlines, so nothing is fetched from anywhere else. It fits itself to
-// the places it's given, and draws them through `children`, which gets the projection. A place is a latitude and a
-// longitude, as the language writes one. Drawn from the system's tokens only.
+// A plain map of the world for anything with a place. The land is drawn from Natural Earth's 1:110m outlines, which
+// Sepia serves itself from /outlines, so nothing is fetched from anywhere else. It fits itself to the places it's
+// given, and draws them through `children`, which gets the projection.
 
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 

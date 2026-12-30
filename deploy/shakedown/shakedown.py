@@ -1,5 +1,4 @@
-"""The shakedown stack: Sepia on this machine against local stand-ins for the systems it talks to, needing no
-account or key. compose.yaml beside this says what runs where, and docs/shakedown.md how to try it by hand.
+"""Sepia on this machine against local stand-ins for the systems it talks to, needing no account or key.
 
     py -3 deploy/shakedown/shakedown.py up      # the stack, then Sepia, until Ctrl-C; the stack stays up
     py -3 deploy/shakedown/shakedown.py check   # from nothing, every path run end to end, then all of it taken down
@@ -7,25 +6,8 @@ account or key. compose.yaml beside this says what runs where, and docs/shakedow
     py -3 deploy/shakedown/shakedown.py mail "Where is my order?"   # the customer writes to the firm's mailbox
     py -3 deploy/shakedown/shakedown.py inbox   # the subjects in the customer's inbox, newest last
 
-`up.sh`, `check.sh` and `down.sh` run these. The values the stack needs (the store's and mailboxes' passwords, Stalwart's
-admin secret, Dex's person and client secret, and the key Sepia seals logins with) are made at random the first time
-in data/shakedown/values.env, which git ignores, and are never printed. Sepia runs from this checkout's debug build,
-on http://127.0.0.1:55466, with SEPIA_ALLOW_LOCAL_SERVICES=1, the switch that lets its connectors reach a server on this
-machine; nothing else is loosened. Its log and the outbox's are in data/shakedown/.
-
-`check` runs, against a new empty workspace:
-
-1. Stripe: CRM and Subscriptions installed, its `billing` source read from stripe-mock, and its customers, invoices and
-   subscriptions synced. A key that isn't a test key is refused by Connect and by the connector.
-2. Mail: Email installed, the firm's Stalwart mailbox given in Settings' Mailbox sheet and found to speak JMAP, a
-   message sent to it from the second mailbox kept as a thread, and a reply run as Email's `send_reply`, sent by the
-   outbox when its two minutes are up, and read in the second mailbox. Sepia's IMAP and SMTP connector signs in to the
-   same server too.
-3. Sign-in: Dex set up in Settings' sign-in, a person made with a role and linked to Dex's person, and signed in
-   through Dex in Edge, with Playwright.
-4. Nothing the stack was given shows in Sepia's logs or its audit log.
-
-SHAKEDOWN_STRIPE=real starts Sepia without the stand-in's login, so a Stripe test key given in Build's Connect is used.
+The stack's secrets are made at random in data/shakedown/values.env, which git ignores, and never printed.
+SHAKEDOWN_STRIPE=real leaves out the Stripe stand-in's login, so a test key given in Connect is used.
 """
 
 import base64

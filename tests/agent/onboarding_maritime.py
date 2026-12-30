@@ -1,16 +1,10 @@
-"""Tries onboarding with a real model, on the second sample: samples/maritime.
+"""Tries onboarding with a real model on samples/maritime. `model.py --relay` hands each request to whoever stands in
+for the model, so it needs no API key. They never see samples/maritime/answers.sql.
 
-The model reaches Sepia the way any endpoint would: Sepia calls `tests/fakes/model.py --relay`, and whoever is standing
-in for the model reads each request and answers it, so this needs no API key. They see only what's in the requests, and
-never samples/maritime/answers.sql.
-
-    py -3 tests/fakes/model.py --relay --port 18993           # in the background
+    py -3 tests/fakes/model.py --relay --port 18993      # in the background
     py -3 tests/agent/onboarding_maritime.py prepare
-    py -3 tests/agent/onboarding_maritime.py draft            # in the background, and answer it with `next` and `reply`
-    py -3 tests/agent/onboarding_maritime.py show             # what a reviewer reads
-    py -3 tests/agent/onboarding_maritime.py publish          # approves it all, publishes it and syncs it
-    py -3 tests/agent/onboarding_maritime.py ask "QUESTION"   # the copilot, on the model the agent wrote, answered the same way
-    py -3 tests/agent/onboarding_maritime.py answers          # the same questions, worked out by hand from the source
+    py -3 tests/agent/onboarding_maritime.py draft       # in the background, and answer it with `next` and `reply`
+    py -3 tests/agent/onboarding_maritime.py publish     # then `show`, `ask "QUESTION"` and `answers`
 """
 
 import json

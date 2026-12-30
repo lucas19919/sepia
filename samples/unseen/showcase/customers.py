@@ -1,18 +1,10 @@
-"""The unseen sample's customers, paying their overdue invoices over the next weeks, for the order-to-cash showcase
-(SHOWCASE.md). It's the sample's behaviour, not Sepia's: it reads the reminders that reached the mail server, as the
-customers would, and writes what they paid into the order system, which Sepia reads at its next sync.
+"""The unseen sample's made-up customers, paying their overdue invoices for the order-to-cash showcase (SHOWCASE.md).
 
     python samples/unseen/showcase/customers.py --erp DSN --mail http://127.0.0.1:PORT [--days 90]
 
-Time is moved, not waited for: each payment is written at once, dated on the day it would have been made, up to
-`--days` from today. The customers are made up, and so is how they answer a reminder:
-
-- A customer reminded about an invoice pays it in full, with a chance of 85%, 3 to 21 days later.
-- A customer who wasn't reminded pays it in full, with a chance of 50%, 20 to 90 days later.
-
-Each invoice's draw comes from its own number, so the same reminders always give the same payments. Only invoices that
-are overdue and still open today are paid. `--mail` is the fake mail server's own address (`tests/fakes/mail.py`),
-whose `GET /_sent` lists what it took.
+A customer whose reminder reached the mail server pays with a chance of 85%, 3 to 21 days later, and another of 50%, 20
+to 90 days later. Each payment is written at once, dated on that day. The draw comes from the invoice's number, so the
+same reminders always give the same payments.
 """
 
 import argparse

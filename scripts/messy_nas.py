@@ -1,9 +1,6 @@
-"""Makes a made-up firm's messy file server, for measuring how well Sepia sorts and reads one, with the answers beside it.
-
-`py -3 scripts/messy_nas.py OUT` writes some 480 files to `OUT/files`, in German and English: invoices, quotes, delivery
-notes, contracts and what else a metalworking firm keeps, as PDFs, scans, photos, Word, Excel and text, under names people
-give files, with copies, versions and things that are no document at all. `OUT/answers.json` says what each one is. It's
-the same every time. The firm, everybody it deals with and every number are invented.
+"""Makes a made-up firm's messy file server, for measuring how well Sepia sorts and reads one: `py -3
+scripts/messy_nas.py OUT` writes some 480 files to `OUT/files`, and what each one is to `OUT/answers.json`. It's the
+same every time, and everybody in it is invented.
 """
 
 import io

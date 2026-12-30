@@ -1,10 +1,7 @@
-"""A source nobody has modelled, for testing onboarding: an old order system with cryptic names, no declared keys or
-links, and most of its tables not worth bringing in. It's made up, and the same every time.
+"""A made-up source nobody has modelled, for testing onboarding: an old order system with cryptic names and no declared
+keys or links, the same every time. README.md has its goal, and answers.sql the answers, not for the agent to see.
 
 py -3 samples/unseen/seed.py [connection]
-
-The goal it's meant to be onboarded with is in README.md. answers.sql holds what a good model has to get right, and
-isn't for the agent to see.
 """
 
 import random

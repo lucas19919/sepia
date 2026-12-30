@@ -1,16 +1,8 @@
-"""Email over Gmail REST API (https://gmail.googleapis.com): the mail connector for Google Workspace / Gmail accounts.
-
-Login DSN:
+"""Email over the Gmail REST API. The login only goes to Google's own hosts, and no error quotes a token or a message:
     gmails://gmail.googleapis.com?access_token=TOKEN&from=hello@firm.example
     gmails://gmail.googleapis.com?refresh_token=R&client_id=ID&client_secret=SEC&from=hello@firm.example
-    gmail://127.0.0.1:PORT?access_token=TOKEN&from=hello@firm.example   # local fake only with SEPIA_ALLOW_LOCAL_SERVICES=1
-
-Host-pinned to gmail.googleapis.com (and oauth2.googleapis.com for token refresh), or localhost when
-SEPIA_ALLOW_LOCAL_SERVICES=1. Redirects are never followed. Errors never quote tokens or message content.
-
-The refresh token is traded through `base.OAuth`, and again when Gmail refuses the access token. Gmail is asked with
-backoff while it answers 429 or 5xx. New mail is read from the mailbox's `historyId`, the cursor
-`gmail:h:<id>`. Gmail lets old history go, and answers 404 for it: the inbox is then read again from the day before,
+    gmail://127.0.0.1:PORT?access_token=TOKEN&from=hello@firm.example   # with SEPIA_ALLOW_LOCAL_SERVICES=1
+The cursor is `gmail:h:<historyId>`. Once Gmail lets that history go (404), the inbox is read again from the day before,
 and the answer says `expired`.
 """
 

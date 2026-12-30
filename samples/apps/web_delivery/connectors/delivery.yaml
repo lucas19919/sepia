@@ -1,7 +1,6 @@
-# The service that hosts the firm's websites, which Web delivery calls to put a version live. Sepia knows nothing of it
-# but this: one address, pinned, and a token, sealed once in Build's Connect (the Webhook tile) or set where Sepia runs
-# as SEPIA_SOURCE_DELIVERY_DSN. Nothing in this file is a login. A call only leaves through the outbox, once a person has
-# approved the action, with its idempotency key, so a retry can't put a version live twice.
+# The service that hosts the firm's websites, which Web delivery calls to put a version live. Its address and token are
+# sealed in Build's Connect (the Webhook tile) or set as SEPIA_SOURCE_DELIVERY_DSN, never here. A call only leaves once
+# a person has approved the action, with its idempotency key, so a retry can't put a version live twice.
 connector: webhook
 type: webhook
 security: { level: internal }

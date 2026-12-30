@@ -25,10 +25,8 @@ SELECT count(*) FROM auf_k a WHERE NOT EXISTS (SELECT 1 FROM kd_st k WHERE k.kdn
 SELECT (SELECT count(*) FROM kd_st) AS customers, (SELECT count(*) FROM auf_k) AS orders, (SELECT count(*) FROM auf_p) AS lines, (SELECT count(*) FROM rg_k) AS invoices;
 
 -- 6. The order-to-cash showcase (SHOWCASE.md), for one of the agent's groups after the customers have paid. :'invoices'
--- is the group's invoice numbers, as an array such as '{500001,500002}'. It gives how many invoices are in it, how many
--- were paid in full, days to get paid over those (from the invoice's date to the day it was paid in full, cancelled ones
--- left out), and how many are still overdue. With :'key_accounts' false, key accounts' invoices are left out, as a
--- finance clerk at internal counts them.
+-- is the group's invoice numbers, as an array such as '{500001,500002}'. With :'key_accounts' false, key accounts'
+-- invoices are left out, as a finance clerk at internal counts them.
 SELECT count(*) AS invoices,
        count(*) FILTER (WHERE r.bez_dat IS NOT NULL AND r.sto_kz = '') AS paid,
        round(avg(r.bez_dat - r.rg_dat) FILTER (WHERE r.bez_dat IS NOT NULL AND r.sto_kz = ''), 2) AS days_to_get_paid,

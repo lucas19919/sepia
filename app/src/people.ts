@@ -1,7 +1,6 @@
-// People's names as people read them: "Ida Berg" where the screens showed `ida`, her sign-in name. The engine
-// gives a name only for people the reader may see by sign-in name already, through `people`, and only to a person
-// signed in as themselves. A screen asks about the people it shows; the asks of one moment go as one call, and each
-// answer is kept for the session. Anyone without a name, or whose name isn't known yet, shows by sign-in name.
+// People's names as people read them: "Ida Berg" for the sign-in name `ida`. The engine gives a name, through `people`,
+// only for someone the reader may see by sign-in name already. The asks of one moment go as one call, and each answer
+// is kept for the session. Until a name is known, the sign-in name shows.
 
 import { createElement, useSyncExternalStore } from "react";
 import { tool } from "./api";

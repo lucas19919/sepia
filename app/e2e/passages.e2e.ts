@@ -1,6 +1,6 @@
 // Search over what documents say: from anywhere with Ctrl+K, and on Explore's front page, each opening the document
 // where the words are. Someone below a document finds nothing of it, by its words, its name or its meaning.
-// With E2E_SHOTS set to a folder, it keeps a screenshot of each view there, for the PR.
+// With E2E_SHOTS set to a folder, it keeps a screenshot of each view there.
 
 import { expect, test, type Page } from "@playwright/test";
 import { makeClerk, me, signIn } from "./helpers";

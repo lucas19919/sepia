@@ -31,7 +31,7 @@ type BackupsState = {
   destinations: { source: string; label: string; last_error?: string | null }[];
 };
 
-/** How a system is: running, needing a look, turned off with what it holds kept, not there yet, or still to come. */
+/** How a system is: running, needing a look, turned off with what it holds kept, not installed, or coming soon. */
 type State = "running" | "attention" | "off" | "none" | "soon";
 const STATE_WORD: Record<State, string> = { running: k("Running"), attention: k("Needs attention"), off: k("Off"), none: k("Not installed"), soon: k("Coming soon") };
 // Running is well, and attention needs a person.

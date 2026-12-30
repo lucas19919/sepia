@@ -1,7 +1,6 @@
-// A sealing link's page. An AI working for someone asked to connect a system; it never handles the login, so
-// it gives a link, and a person who may manage sources opens it here, signed in to Sepia, and types the login. It's
-// checked as Connect checks one and sealed, and never shown again. The link works once, for 15 minutes. Anyone who
-// can't manage sources, and a link that isn't there, are told the same: there's nothing here.
+// A sealing link's page: an AI asked to connect a system never handles the login, so a person who may manage sources
+// types it here, signed in to Sepia. It's checked, sealed and never shown again. The link works once, for 15 minutes.
+// Whoever can't manage sources, and a link that isn't there, are told the same: there's nothing here.
 
 import { useState, type FormEvent } from "react";
 import { IconCheck, IconLock } from "@tabler/icons-react";

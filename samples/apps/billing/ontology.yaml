@@ -1,24 +1,6 @@
-# Billing, an app for Sepia: the quotes, contracts and invoices a firm sends its clients, with their lines and the
-# payments that come in. No source fills them, so Sepia keeps their records, and only their actions make and change
-# them.
-#
-# It needs CRM: every document is for one of CRM's clients, and is addressed to the client's address. Where CRM's types
-# were installed under other names, such as Client taking over the firm's Customer, the names here follow them.
-#
-# A document is drafted, given lines, and then finalized. Its `finalize` says what that does: it takes the next number
-# of its `sequence`, is frozen with its lines (`freeze`), and its PDF is rendered from the templates beside this file
-# (`render`), an invoice's with its e-invoice inside, and filed in the firm's file store if it has one (`archive_to`).
-# After that only the corrections its `freeze` names still run on it, such as recording a payment or cancelling it with
-# a credit note, and its lines can't be changed at all. A draft's line is taken off by deleting it, which its history
-# keeps.
-#
-# A finalized contract is sent for signing (`public` on `mark_signed`): its link opens that contract's page and nothing
-# else, showing what `shows` names as it was frozen, and its PDF. The client confirms with a code sent to their address
-# and signs by typing their full name, which runs `mark_signed` and adds the protocol page from templates/signature.html
-# to the signed PDF.
-#
-# A document is as secret as its client. What it's for is internal, but its prices and totals are confidential, so
-# only someone cleared for them reads them, drafts lines or finalizes it, since its PDF shows them all.
+# Billing, an app for Sepia: the quotes, contracts and invoices a firm sends CRM's clients. A document is drafted, then
+# finalized: it's numbered (`sequence`), frozen with its lines (`freeze`), rendered (`render`) and filed (`archive_to`).
+# It's as secret as its client, and its prices are confidential, so only someone cleared for them can finalize it.
 language: "0.2"
 # Each document is filed in the firm's file store when it's finalized, if one is connected.
 optional_capability: [blob_store]

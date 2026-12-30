@@ -1,7 +1,5 @@
-// Apps: what the app knows of them is only what Sepia reads out. The `apps` tool gives the
-// apps the live model has installed, each entry a tab of its own place, at the reader's clearance. Build's Apps reads
-// the store through the manager. Nothing here knows any app: each one's name, icon, tabs, columns and buttons come
-// from its app.yaml, as the install checked it against the model.
+// Apps, as Sepia reads them out: `apps` gives the installed ones at the reader's clearance, and Build's Apps reads the
+// store through the manager. Nothing here knows any app: its name, icon, tabs and columns come from its app.yaml.
 
 import { useEffect, useRef, useSyncExternalStore } from "react";
 import { IconApps, type Icon } from "@tabler/icons-react";

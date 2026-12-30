@@ -1,7 +1,6 @@
-# Backups' screens, for its own place in Sepia: an app on the rail of whoever may manage sources, and nobody else's.
-# `backups` is Backups' own view: the last backup and the last restore checked into a scratch database, every backup
-# with where it went and its check, and the destinations. What it shows is Sepia's own state, read through the engine
-# (crates/engine/src/backups), never a record of the model's. `holders` lists who keeps a copy of the recovery key.
+# Backups' screens, on the rail of whoever may manage sources, and nobody else's. `backups` shows Sepia's own state,
+# read through the engine (crates/engine/src/backups), never a record of the model's. `holders` lists who keeps a copy
+# of the recovery key.
 name: Backups
 icon: database
 version: 2

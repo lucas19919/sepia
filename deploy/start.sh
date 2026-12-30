@@ -1,11 +1,7 @@
 #!/bin/sh
-# Starts Sepia in its image, as compose.yaml runs it. Without SEPIA_SAMPLE it starts an empty workspace: the engine
-# makes data/model with no types, and a source connected in Build drafts the first model. With SEPIA_SAMPLE, the first
-# time, it copies the sample's model into data/, seeds the sample's source and syncs it into the store. Either way it
-# serves Sepia on port 8787 with the outbox worker beside it (deploy/serve.sh), and while nobody may manage it, its log
-# prints the one-time code that makes the first admin. SEPIA_BACKGROUND=off leaves out the outbox worker and the agents,
-# for a showcase that runs each of their rounds itself.
-# It starts without an AI model: one is added in Build's Agents.
+# Starts Sepia as compose.yaml runs it: an empty workspace, or with SEPIA_SAMPLE a sample, seeded and synced the first
+# time. While nobody may manage it, its log prints the one-time code that makes the first admin. SEPIA_BACKGROUND=off
+# leaves out the outbox worker and the agents, for a showcase that runs their rounds itself.
 set -e
 cd /sepia
 : "${SEPIA_STORE:?Set SEPIA_STORE to the store, as compose.yaml does.}"
@@ -17,11 +13,9 @@ serve() {
   exec bash deploy/serve.sh
 }
 mkdir -p data
-# Build's Connect and Settings seal the logins and keys pasted in them with SEPIA_SECRETS_KEY. Unless one is set where
-# this runs, a random one is made the first time and kept in the data volume, readable only here, so a source can be
-# connected in the browser with nothing run in a terminal. The image names that file in SEPIA_SECRETS_KEY_FILE, which
-# the engine and the worker read when they're run with `docker compose exec`. `docker compose down -v` forgets it with
-# the logins it sealed. deploy/prod never makes one: it needs SEPIA_SECRETS_KEY set.
+# The key that seals the logins pasted in the browser. Unless it's set, a random one is made the first time and kept in
+# the data volume, readable only here, in the file the image names in SEPIA_SECRETS_KEY_FILE. `docker compose down -v`
+# forgets it with the logins it sealed. deploy/prod never makes one: it needs SEPIA_SECRETS_KEY set.
 if [ -z "${SEPIA_SECRETS_KEY:-}" ]; then
   if [ ! -s data/secrets-key ]; then
     (umask 077 && python -c "import secrets; print(secrets.token_hex(32))" > data/secrets-key.new)

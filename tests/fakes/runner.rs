@@ -1,11 +1,5 @@
-//! Local HTTP fake fine-tuning runner for CI & guard tests.
-//!
-//! Implements the exact Fine-Tune Studio runner contract:
-//! - `POST /jobs` -> records the uploaded dataset & params, returns `{ id, state: "done", progress: 1.0 }`
-//! - `GET /jobs/{id}` -> returns `{ id, state: "done", progress: 1.0 }`
-//! - `GET /jobs/{id}/artifact` -> returns `{ artifact: "adapter-<id>" }`
-//! - `POST /serve` -> returns `{ url: serve_url, model: "<artifact>" }` pointing at a `FakeModel` endpoint
-//!   so the in-engine eval harness can evaluate the trained model end to end with zero GPU cost.
+//! A local fine-tuning runner, for tests: `POST /jobs`, `GET /jobs/{id}`, `GET /jobs/{id}/artifact` and `POST /serve`.
+//! Every job is done at once, and `/serve` points at a `FakeModel`.
 
 #![allow(dead_code)]
 

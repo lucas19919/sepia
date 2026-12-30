@@ -1,14 +1,8 @@
-"""A stand-in for the agent's model in the order-to-cash showcase (SHOWCASE.md). It isn't a model and decides nothing:
-it answers every piece of work Sepia gives the agent the same way, by proposing `send_reminder` on the invoice the work
-is about, and then saying what came of it. So the showcase measures Sepia's loop (signals, the agent's limits, approvals,
-the outbox, the holdout and value) and not a model's judgement. Any OpenAI-compatible endpoint can take its place in
-Settings.
+"""Stands in for the agent's model in the order-to-cash showcase (SHOWCASE.md), as an OpenAI-compatible endpoint that
+answers the same way every time: it proposes `send_reminder` on the invoice the work is about. Any other endpoint can
+take its place in Settings. It reports about four characters to a token, and keeps nothing.
 
-    python samples/unseen/showcase/model.py     # prints {"port": port}, and answers on 127.0.0.1 until stdin closes
-
-It's shaped like an OpenAI-compatible chat endpoint: `POST /v1/chat/completions`. It reports the tokens a model would
-have been sent, about four characters to a token, so the agent's spend and its cap work as they would with a hosted
-model. It keeps nothing it's sent.
+    python samples/unseen/showcase/model.py     # prints {"port": port}, and runs until stdin closes
 """
 
 import json

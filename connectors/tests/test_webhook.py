@@ -1,7 +1,4 @@
-"""The webhook connector against the fake service in tests/fakes/webhook.py: a call goes only to the
-login's one host, follows no redirect, never reaches this machine, a private network or a cloud's metadata service
-unless the operator allows local services, can't be moved by a name that answers differently a second time, carries
-its idempotency key so a retry is done once, and never says the token.
+"""The webhook connector, against the fake service in tests/fakes/webhook.py.
 
     cd connectors && py -3 -m unittest tests.test_webhook
 """
@@ -131,7 +128,7 @@ class Local(unittest.TestCase):
             said = self.hook().write("promote", {"preview_id": climbing, "rights_confirmed": True}, "k-climb")
             self.assertEqual(said["outcome"], "rejected", climbing)
         self.assertEqual(_get(self.port, "/_seen"), [], "nothing was sent")
-        # A value that only holds dots among other characters stays one part, as before.
+        # A value that only holds dots among other characters stays one part.
         self.assertEqual(self.hook().write("promote", {"preview_id": "v1..2", "rights_confirmed": True}, "k-dots")["outcome"], "done")
 
     def test_this_machine_needs_local_services_allowed(self):

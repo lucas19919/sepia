@@ -1,10 +1,9 @@
 """Gets a sample's source ready the first time Sepia starts in Docker, and says whether the store has been synced.
 
-    python deploy/sample.py source SAMPLE    # makes the sample's databases and seeds them, unless they're seeded already
+    python deploy/sample.py source SAMPLE    # makes the sample's databases and seeds them, unless that's done
     python deploy/sample.py synced           # exits 0 if the store has a sync, and 1 if not
 
-Each source's login comes from SEPIA_SOURCE_<SOURCE>_DSN, the same variable Sepia reads, and none is printed. What a
-database or seed says on failure isn't printed either, since it can quote the login.
+What a database or seed says on failure isn't printed, since it can quote the login.
 """
 
 import os

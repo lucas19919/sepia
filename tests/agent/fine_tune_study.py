@@ -1,17 +1,9 @@
 #!/usr/bin/env python3
-"""Fine-Tune Studio Phase 1 offline study harness.
+"""Compares model endpoints on the model's own test questions, through `POST /api/evals`, and writes a report as
+Markdown and JSON: how many each passes, whether it cites what it read, the tools it used and how long it took.
 
-Evaluates one or more Sepia model endpoints against the live ontology's declared test questions
-via `POST /api/evals`, compares untuned vs. fine-tuned pass rates, grounding, expected tool usage,
-and wall-clock latency, and writes a Markdown + JSON comparison report.
-
-Example:
-    python tests/agent/fine_tune_study.py \
-        --base-url http://127.0.0.1:8787 \
-        --token "$SEPIA_TOKEN" \
-        --endpoints frontier,local-8b,local-8b-lora \
-        --limit 20 \
-        --out study-results
+    python tests/agent/fine_tune_study.py --base-url http://127.0.0.1:8787 --token "$SEPIA_TOKEN" \
+        --endpoints frontier,local-8b,local-8b-lora --limit 20 --out study-results
 """
 
 from __future__ import annotations

@@ -1,7 +1,6 @@
 # The firm's mail server, which takes purchasing's requests to suppliers and Sepia's own digests, and whose inbox holds
-# the suppliers' replies, which the outbox worker reads back when the login names an IMAP port. Its login, an smtp://
-# address, comes only from SEPIA_SOURCE_MAIL_DSN. In the tests, the browser tests and the showcase it's the fake in
-# tests/fakes/mail.py, so no mail leaves the machine.
+# the suppliers' replies, read back when the login names an IMAP port. Its login comes only from SEPIA_SOURCE_MAIL_DSN.
+# In the tests and the showcase it's the fake in tests/fakes/mail.py, so no mail leaves the machine.
 connector: mail
 type: mail
 # A message leaves the firm, so only what an action releases to it goes in one.

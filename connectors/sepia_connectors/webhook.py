@@ -1,43 +1,10 @@
-"""An outside service an action calls: a deploy, a preview's upload or promotion, a CI workflow, or
-anything else that takes an HTTP request. It only ever writes, and only through the outbox, once a person has approved
-the action, with the action's idempotency key in `Idempotency-Key` so a retry can't do it twice.
-
-The login is the service's address, pinned to its one host, and a token, sealed in Build's Connect or set as
-SEPIA_SOURCE_<SYSTEM>_DSN:
-
-    https://hooks.example.com/base?auth=bearer&token=...     # sent as Authorization: Bearer ...
-    https://hooks.example.com/base?auth=hmac&token=...       # signs each request, and the token itself never leaves
-
-With `hmac`, each request carries `X-Sepia-Timestamp` and `X-Sepia-Signature: sha256=HEX`, an HMAC-SHA256 of
-`TIMESTAMP.BODY` under the token, so the service can check it came from Sepia and wasn't changed or replayed late.
-
-What each operation sends is in the system's profile, `connectors/<system>.yaml`, under `webhook`:
-
-    connector: webhook
-    type: webhook
-    security: { level: internal }
-    operations:
-      promote:
-        params: { preview_id: { type: string }, rights_confirmed: { type: boolean } }
-        returns: { url: { type: string } }
-        idempotent: true
-        webhook: { method: POST, path: /previews/{preview_id}/promote }
-
-A name in braces in the path comes from the parameters, and the rest go as a JSON body. What comes back is only what
-`returns` declares.
-
-Where a request may go, so the token can't be sent anywhere else and a request can't reach inside the firm:
-
-- Only to the login's host, over https. A path can't name another host: it's joined to the login's address, and one
-  holding `//`, `..`, `@`, `\\`, `?` or `#` is refused.
-- No redirect is followed. A service that answers with one has its answer treated as a no.
-- The host is looked up once a request, and every address it gives has to be a public one: never this machine, a
-  private network, a link-local address where clouds keep their metadata service, or an unspecified, multicast or
-  reserved one. The request then goes to the address that was checked, so a name that answers differently a second time
-  (DNS rebinding) can't move it. This machine and private networks are allowed only with
-  SEPIA_ALLOW_LOCAL_SERVICES=1, as for every other service, and plain http only to this machine then.
-
-Nothing it says quotes the token, the address's query, or what the service answered beyond its status.
+"""An outside service an action calls through the outbox. The login is its address and a token:
+    https://hooks.example.com/base?auth=bearer&token=...    # sent as Authorization: Bearer ...
+    https://hooks.example.com/base?auth=hmac&token=...      # X-Sepia-Signature: sha256=HEX, the HMAC-SHA256 of
+                                                            # `X-Sepia-Timestamp.BODY`; the token never leaves
+An operation's `webhook: { method, path }` fills `{names}` in the path from its parameters. The rest go as JSON.
+Only the login's host is called, with no redirect, at the public address that was checked, so DNS rebinding can't move
+it. Private ones need SEPIA_ALLOW_LOCAL_SERVICES=1. No error quotes the token, the query or the answer.
 """
 
 import hashlib

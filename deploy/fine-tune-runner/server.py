@@ -1,19 +1,7 @@
 #!/usr/bin/env python3
-"""Sepia's reference training server.
-
-Implements the pluggable runner HTTP API expected by `crates/engine/src/studio.rs`:
-- `POST /jobs`              — accepts `{ base_model, method: "lora" | "dpo", dataset, dataset_hash, params }`,
-                              runs LoRA / DPO fine-tuning (Unsloth/TRL when installed, or deterministic
-                              dry-run mode when `SEPIA_RUNNER_DRY_RUN=1`), and saves the adapter artifact.
-- `GET  /jobs/{id}`         — returns `{ id, state, progress, error }`
-- `GET  /jobs/{id}/artifact`— returns `{ artifact, path, sha256 }`
-- `POST /serve`             — registers/activates the LoRA adapter on a multi-LoRA OpenAI-compatible
-                              vLLM server (or returns the configured `SEPIA_VLLM_URL` + adapter name).
-
-Security:
-- Every request needs the bearer token in `SEPIA_RUNNER_TOKEN`. Without one it starts only on 127.0.0.1.
-- Never reaches back into Sepia; datasets arrive inline in `POST /jobs`.
-- Never logs raw dataset rows or API keys.
+"""Sepia's reference training server, for the runner API `crates/engine/src/studio.rs` calls: `POST /jobs`,
+`GET /jobs/{id}`, `GET /jobs/{id}/artifact` and `POST /serve`. SEPIA_RUNNER_DRY_RUN=1 trains nothing. Every request
+needs the bearer token in SEPIA_RUNNER_TOKEN, without which it starts only on 127.0.0.1. No row or key is logged.
 """
 
 from __future__ import annotations

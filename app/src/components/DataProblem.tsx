@@ -1,7 +1,6 @@
-// A problem with the data, as a choice in the data manager's Decisions: a sync that stopped, a source left out, or
-// a type's rows waiting in quarantine, each with its fix already drafted. A change to the model that fixes it opens in
-// Build to review, and a problem no change fixes, such as a source that can't be reached, says what to check and syncs
-// again. Only whoever may manage and has Build on their rail is ever given one, so what a source said shows as it is.
+// A problem with the data, as a choice in the data manager's Decisions, with its fix already drafted: a change to
+// review in Build, or what to check before syncing again. Only whoever may manage and has Build on their rail is ever
+// given one, so what a source said shows as it is.
 
 import type { ReactNode } from "react";
 import { IconArrowRight, IconRefresh, IconSparkles } from "@tabler/icons-react";

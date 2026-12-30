@@ -3,14 +3,8 @@
     py -3 scripts/update_test.py --to sepia:local               # from the latest release's image
     py -3 scripts/update_test.py --from v0.1.0 --to sepia:local
 
-It starts the older release as its own `compose.yaml` does, with the unseen sample, in a Docker project of its own on
-port 8095. It then uses it as people would: a first admin and a colleague, a note, a saved view, a document, an app and a
-record in it, a model's key, a reminder approved and one waiting. It then does what docs/operations.md says to update:
-the new `compose.yaml` and the new image, on the same data. Everything has to be there, and still work.
-
-It needs Docker, the older release's tag, whose image it downloads if it isn't here, and the new image. It makes up its
-passwords, and mail and the model are stand-ins in the container. It deletes its own Docker project at the end, unless
-it's given --keep. GitHub runs it before a release is pushed, and when a change touches the setup or the store.
+It needs Docker and both images, and downloads the older one. It runs in a Docker project of its own on port 8095, and
+deletes it at the end unless it's given --keep.
 """
 
 import argparse

@@ -32,9 +32,8 @@ const GROUPS: { label: string; tabs: SettingsTab[] }[] = [
   { label: k("Access"), tabs: ["access", "signin", "audit"] },
 ];
 
-/** Which page the address opens: the company's for someone who may manage, and their own for everyone else. Sign-in, the
- * directory and the audit log were parts of `access`, and `integrations` was the channels' name, so links to those still
- * open them. */
+/** Which page the address opens: the company's for someone who may manage, and their own for everyone else.
+ * `access` also opens sign-in and the audit log, by the sheet it names, and `integrations` the channels. */
 export function tabOf(search: URLSearchParams, manager: boolean): SettingsTab {
   const raw = search.get("tab");
   if (raw === "notices") return raw;

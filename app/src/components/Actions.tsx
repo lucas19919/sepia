@@ -218,10 +218,9 @@ function asField(value: unknown): { value: string; currency?: string } {
   return { value: String(value) };
 }
 
-/** The form for one action on one record, or, with `type` in place of `object`, for an action that makes a record of
- *  that type. A parameter named for one of the record's properties starts at its value now, as an edit does. A type
- *  with parts has their grids here too: the rows typed in are saved on the record once it's made, in order,
- *  each by its own action, and the first that's refused stops the rest, with the record kept with what was saved. */
+/** The form for one action on one record, or, with `type` in place of `object`, for an action that makes one. A
+ *  parameter named for one of the record's properties starts at its value now. A type with parts has their grids here
+ *  too: the rows are saved once the record is made, in order, and the first that's refused stops the rest. */
 export function ActionForm({ object, type, action, onDone, onCancel, runFor, initialParams, initialReason }: {
   object?: string;
   type?: string;

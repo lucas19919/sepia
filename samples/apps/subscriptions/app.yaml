@@ -1,9 +1,5 @@
-# Subscriptions' screens, for its own place in Sepia. This isn't code: it lays out views over the types in ontology.yaml
-# beside it, which says it needs a billing system, and Sepia checks every view against the model as the app installs.
-#
-# Its records come from the firm's billing system, so its tabs only list them: a change is made in the billing
-# system, and the next sync brings it. Its overview shows what the live subscriptions bring in a month, and those whose
-# payments are failing or that are set to end.
+# Subscriptions' screens, over the types in ontology.yaml beside it. Its tabs only list records: a change is made in the
+# billing system, and the next sync brings it.
 name: Subscriptions
 icon: report_money
 version: 2

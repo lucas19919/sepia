@@ -1,17 +1,8 @@
-# The supply chain showcase (samples/adventureworks/SHOWCASE.md), on the install compose.yaml starts, with AdventureWorks
-# as its sample. From the repository's root, with nothing running yet:
+# The supply chain showcase (samples/adventureworks/SHOWCASE.md), in a stack of its own. From the repository's root:
 #
 #     docker compose -f compose.yaml -f samples/adventureworks/showcase/compose.yaml run --rm showcase
 #
-# That restores AdventureWorks into the stack's own sample ERP, starts Sepia with it and the suppliers' messaging
-# system, waits for the first sync, and runs the showcase once, to its measured result. Sepia keeps running afterwards,
-# for the browser. `docker compose -f compose.yaml -f samples/adventureworks/showcase/compose.yaml down -v` forgets
-# everything.
-#
-# It's a stack of its own, `sepia-supply-chain`, with its own store, sample ERP and data, so it never touches another
-# install's. Everything runs in images the install already has: Sepia's own and the sample ERP's Postgres. The sample,
-# the scripts, the fakes and the two start-up files Sepia reads for a sample are read from this checkout, so an image
-# built before AdventureWorks could start in Docker runs it too, and nothing new is built or downloaded for it.
+# Sepia keeps running afterwards, for the browser. `down -v` with the same files forgets everything.
 name: sepia-supply-chain
 
 services:

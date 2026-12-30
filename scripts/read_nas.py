@@ -1,8 +1,6 @@
-"""Measures how well Sepia reads and sorts a messy file server, against `scripts/messy_nas.py`'s answers.
-
-`py -3 scripts/read_nas.py OUT` reads every file in `OUT/files` as a sync does, with the models on this machine and no
-other, and prints what it got. What it read is kept in `OUT/read.jsonl`, so measuring again takes a few seconds; `--again`
-reads from the start, and `--labels` opens the files again but keeps what was read on scans. Set SEPIA_MODELS, and build the reader first: `cargo build -p sepia-engine --example read_folder`.
+"""Measures how well Sepia reads and sorts what `scripts/messy_nas.py` made: `py -3 scripts/read_nas.py OUT`. Set
+SEPIA_MODELS, and build the reader first: `cargo build -p sepia-engine --example read_folder`. What it read is kept in
+`OUT/read.jsonl`: `--again` reads from the start, and `--labels` keeps only what was read on scans.
 """
 
 import collections

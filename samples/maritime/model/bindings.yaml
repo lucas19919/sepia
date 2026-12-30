@@ -121,10 +121,9 @@ bindings:
       first_listing: { column: imo_a, on: imo_number }
       second_listing: { column: imo_b, on: imo_number }
 
-  # Only today's list, the vendor's file. The ERP's os_tgt_smpl_bak_2024 is an old copy.
-  # Matching is by identifier: IMO, registration number or passport, each to the record holding it. A vessel entry with
-  # no IMO is matched by an exact current or former name. A misspelt or transliterated name, or an IMO with two digits
-  # the wrong way round, isn't matched here: Sepia suggests it as a possible match, and a person confirms it as a link.
+  # Only today's list: the ERP's os_tgt_smpl_bak_2024 is an old copy. Matching is by IMO, registration number or
+  # passport, and a vessel entry with no IMO by an exact current or former name. For a misspelt or transliterated name,
+  # or an IMO with two digits swapped, Sepia suggests a possible match, which a person confirms as a link.
   - object_type: SanctionsEntry
     from: lists.sanctions.targets_simple
     source_key: id

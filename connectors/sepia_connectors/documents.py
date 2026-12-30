@@ -1,10 +1,5 @@
-"""Extracts text and citation-indexed chunks from PDFs, Word, PowerPoint and Excel files, plain text, Markdown, HTML,
-CSV, and JSON.
-
-Used by both the connector CLI (`python -m sepia_connectors extract --path file.pdf`) and the mail
-connector when turning email attachments into searchable, citeable document records. Every chunk
-carries its 1-based page number and exact character offsets within that page so Sepia can cite
-`Document/<id>#chunk.<n>` with exact page and excerpt provenance.
+"""Extracts text and citation-indexed chunks from PDFs, Word, PowerPoint, Excel, plain text, Markdown, HTML, CSV and
+JSON. Each chunk has its 1-based page and its character offsets in that page, which `Document/<id>#chunk.<n>` cites.
 """
 
 from __future__ import annotations
@@ -62,12 +57,9 @@ def _strip_html(raw: str) -> str:
 
 
 def _with_rows(text: str, laid_out: str) -> str:
-    """A page's text with each table row on one line, its cells split by ` | `.
-
-    A PDF gives a table one cell a line, so a price loses what it's the price of. `laid_out` is the same page as it
-    looks, where a row's cells stand beside each other with room between them. Only cells that follow one another in
-    the text anyway are put on one line, so no word moves, and two columns of prose stay as they are.
-    """
+    """A page's text with each table row on one line, its cells split by ` | `, since a PDF gives a table one cell a
+    line. `laid_out` is the same page as it looks. Only cells that follow one another in the text anyway are joined, so
+    no word moves and two columns of prose stay as they are."""
     lines = text.split("\n")
     out: list[str] = []
     at = 0
@@ -181,12 +173,9 @@ def _split_page(text: str, max_chars: int, overlap: int) -> list[tuple[int, int,
 
 
 def _sections(text: str, last: int) -> tuple[list[tuple[int, int, str]], int]:
-    """Where each section of a page starts and ends, and its heading. What comes before the first heading has none.
-
-    `last` is the number of the section before this page, and the last one here comes back. A line that only starts
-    with a number opens a section when it goes on from there, and the next line isn't numbered as well, as an invoice's
-    are. So `14 Harbour Road` in an address isn't one.
-    """
+    """Where each section of a page starts and ends, and its heading, with none before the first. `last` is the number
+    of the section before this page. A line that only starts with a number opens a section when it goes on from `last`
+    and the next line isn't numbered as well, so `14 Harbour Road` isn't one."""
     starts: list[tuple[int, str]] = [(0, "")]
     lines = text.split("\n")
     at = 0
@@ -229,11 +218,8 @@ def chunk_pages(
     max_chars: int = DEFAULT_CHUNK_CHARS,
     overlap: int = DEFAULT_OVERLAP_CHARS,
 ) -> list[dict]:
-    """Turns per-page text into a flat ordered list of citeable chunks with 1-based page numbers.
-
-    A chunk never runs over into the next section, and says which one it's in. A section that goes on over the page
-    keeps its heading there. One that starts further down a table says the table's first row too, which names its columns.
-    """
+    """Turns per-page text into a flat ordered list of citeable chunks with 1-based page numbers. A chunk stays within
+    its section and names it. One that starts further down a table repeats its first row, which names the columns."""
     chunks: list[dict] = []
     section, number = "", 0
     for page_num, page_text in enumerate(pages, start=1):
@@ -295,11 +281,8 @@ def extract_bytes(
     overlap: int = DEFAULT_OVERLAP_CHARS,
     read: dict[int, str] | None = None,
 ) -> dict:
-    """Extracts metadata and citation-indexed chunks from raw document bytes.
-
-    `scans` in what comes back is the pages that are only a picture of text, by number, so they have nothing here until
-    somebody reads them (`scans.pages_of`). `read` is what was read on such pages, and is their text.
-    """
+    """Extracts metadata and citation-indexed chunks from raw document bytes. `scans` in the answer numbers the pages
+    that are only a picture of text, and `read` is what was read on such pages (`scans.pages_of`)."""
     if len(data) > MAX_DOCUMENT_BYTES:
         raise DocumentError(f"document exceeds the {MAX_DOCUMENT_BYTES // (1024 * 1024)} MB limit")
 

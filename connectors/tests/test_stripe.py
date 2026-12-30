@@ -1,6 +1,4 @@
-"""The Stripe connector's billing against the fake Stripe in tests/fakes/apis.py: customers,
-subscriptions with what each brings in a month, its status and when it renews, canceled ones included, and invoices
-with their subscription. Only a test key is taken.
+"""The Stripe connector's billing, against the fake Stripe in tests/fakes/apis.py.
 
     cd connectors && py -3 -m unittest tests.test_stripe
 """

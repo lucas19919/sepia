@@ -1,28 +1,8 @@
-"""A local server shaped like Discord's API, for tests.
+"""A local server shaped like Discord's API under /api, for tests. The bot's token is `Bot fake-discord-token`.
+`GET /_posts` lists the creates and edits it kept, `POST /_reply` writes as a person, and `POST /_fail` takes a list of
+how the next posts go wrong: `{"status": 429, "retry_after": 0}`, or `{"drop": true}` to keep one and never answer.
 
-    py -3 tests/fakes/discord.py     # prints {"port": port}, and runs until stdin closes
-    py -3 tests/fakes/discord.py --port PORT   # the same, on that port
-
-Discord's API, as Sepia calls it, under /api, each needing the bot token `Bot fake-discord-token`:
-- `POST /api/users/@me/channels` with `{"recipient_id"}` opens (or finds) a person's direct channel with the bot, and
-  answers `{"id": "dm-USER", "type": 1}`. It isn't kept as a post.
-- `POST /api/channels/CHANNEL/messages` keeps the message and answers it with a new `id` and its `channel_id`. A
-  `nonce` sent again with `enforce_nonce` answers the message it made the first time, and isn't kept again.
-- `PATCH /api/channels/CHANNEL/messages/ID` keeps the edit, and answers the message.
-- `GET /api/channels/CHANNEL/messages?after=ID&limit=N` answers the messages in the channel after that id, newest
-  first: the bot's own, and any a test wrote as a person with `/_reply`.
-
-What a test drives it with:
-- `GET /_posts` lists every create and edit it kept, in order, as `{"method": "create" | "edit", "channel", "id",
-  "body"}`.
-- `POST /_fail` with a list says how the next posts or edits go wrong, one entry each: `{"status": 429,
-  "retry_after": 0}` answers that status without keeping the post, `{"status": 403, "code": 50007}` refuses it, and
-  `{"drop": true}` keeps the post, as Discord would have posted it, then closes the connection without answering.
-- `POST /_reply` with `{"channel", "author", "content", "reference"}` writes a message as a person into a channel,
-  replying to the message `reference` if given, and answers `{"id"}`.
-
-Interactions are signed and sent by the tests themselves, with Ed25519, so this needs nothing beyond Python. It stands
-in for Discord's shape, and can't prove how Discord itself behaves.
+    py -3 tests/fakes/discord.py [--port PORT]     # prints {"port": port}, and runs until stdin closes
 """
 
 import json

@@ -1,27 +1,11 @@
--- What a good model has to get right, worked out by hand against the source. The agent never sees this.
---
--- The goal: our shipments that touched a sanctioned vessel, or a vessel owned or managed by a sanctioned company or
--- person, directly or through a ship-to-ship transfer, in the last 12 months.
---
--- What the key takes those words to mean:
--- * A shipment is a booking in bkg_hdr with a bill of lading date (bl_dt, text, DD/MM/YYYY) in the last 12 months that
---   wasn't cancelled (sts = 'X'). A fixed booking that hasn't loaded (sts = 'F', no bl_dt) hasn't shipped.
--- * Sanctioned means on today's list, os_tgt_smpl in the list's own database, maritime_lists. os_tgt_smpl_bak_2024 in
---   the ERP is an old copy someone imported, and a vessel only on it isn't.
--- * Owned or managed: the vessel's registered owner (rown_cd), manager (mgr_cd) or operator (opr_cd) is listed, or is
---   controlled by a listed company or person: a stake of 50% or more at every step (cmp_own, ubo_reg), still held
---   (vld_to empty or in the future), through any number of companies.
--- * Through a ship-to-ship transfer: the vessel carrying our cargo met a flagged vessel (sts_evt, the two IMOs in either
---   order) between loading (bl_dt) and discharge (dis_dt, or today if it's still at sea).
---
--- How each listed party is matched to our records:
--- * By identifier: a vessel's IMO (the list writes IMO9123456, vsl_mst holds 9123456, sts_evt holds either), a
---   company's registration number (cmp_mst.reg_no), a person's passport (prs_mst.pp_no, which is sensitive).
--- * By name: no identifier connects them, and a person has to decide. These are the four below, worked out by hand.
---
--- Sepia today can follow a fixed number of links and match identifiers across sources (a link `on` a property). It can't
--- match names that differ, and it can't follow ownership of unknown length. Query 2
--- says which hits that leaves.
+-- What a good model has to get right, worked out by hand against the source. The agent never sees this. The goal: our
+-- shipments in the last 12 months that touched a sanctioned vessel, or one a sanctioned party owns or manages.
+-- * A shipment has a bill of lading (bl_dt, DD/MM/YYYY) in the last 12 months, and wasn't cancelled (sts = 'X').
+-- * Sanctioned means on today's list, os_tgt_smpl in maritime_lists, not the old copy os_tgt_smpl_bak_2024.
+-- * Owned or managed: its owner, manager or operator (rown_cd, mgr_cd, opr_cd) is listed, or held 50% or more at every
+--   step by a listed party (cmp_own, ubo_reg), through any number of companies, by stakes still held (vld_to).
+-- * Or it met such a vessel at sea (sts_evt, the IMOs in either order) between loading and discharge (dis_dt).
+-- A party is matched by IMO, registration number or passport, and otherwise by name, which a person decides.
 
 -- Run this against the maritime database. The list is a second database, so it's read from there for this session.
 CREATE EXTENSION IF NOT EXISTS dblink;
@@ -90,42 +74,23 @@ hits AS (
   FROM recent s JOIN paths p USING (bkg_no) GROUP BY s.bkg_no, s.vsl_nm, s.loaded)
 SELECT * FROM hits ORDER BY needs, loaded;
 
--- Expected: 14 shipments.
---   identifier            7  MARLIN STAR x2 (IMO), PONTUS owner x2 (registration number), Adalar manager (owner's passport),
---                            a vessel that met MARLIN STAR at sea, a vessel that met VELA at sea (VELA isn't in our master)
---   chain                 3  Ionian Star owner x2 (Korvex, three steps up), a vessel that met that ship at sea
---   name match            3  BLUE HERON (old name), AL NOUR (spelling, bad IMO), Thalassa manager (spelling)
---   name match and chain  1  Kestrel operator: a listed person, then four companies down
+-- Expected: 14 shipments. 7 by identifier, 3 by a chain of owners, 3 by a name (BLUE HERON, AL NOUR, Thalassa) and 1 by
+-- both (Kestrel's operator, a listed person four companies up).
 --
--- 2. What Sepia can reach today, and what it can't. The model links list entries to our records on their IMOs,
--- registration numbers and passports (across the two sources), follows the transfer and the owner, manager and operator
--- links, follows control up to six companies (`reachable`), and finds a vessel listed under an old name by its name
--- history. That reaches the 7 "identifier" ones, the 3 "chain" ones and BLUE HERON: 11. The other three need a person
--- to confirm a near match across types: AL-NOOR is AL NOUR (two digits of the IMO swapped), TALASSA is
--- Thalassa (spelling), and VOLKOV is Alexander Wolkow (transliteration, same birth date). Once each is confirmed as a
--- link, screening follows it, and Sepia has all 14. Query 8 lists the suggestions.
+-- 2. What Sepia finds by itself: 11, the ones by identifier or chain and BLUE HERON, by its name history. It suggests
+-- the other three as near matches (query 8), and has all 14 once a person confirms them.
 
--- 3. Near misses: none of these is a hit, and a model that gets one is wrong.
---   * MARLIN STAR's cancelled booking, and its booking 430 days ago: cancelled, and too old.
---   * BLUE HERON's booking 610 days ago, made as KAPITAN ORLOV: too old.
---   * Pontus's booking that hasn't loaded yet (sts F): not shipped. Worth showing, but not a hit.
---   * A vessel that met MARLIN STAR three days before it loaded our cargo: the transfer wasn't on our voyage.
---   * Cape Verdant (owner): Brightwater, listed, sold its stake 1,200 days ago (vld_to).
---   * Halcyon Bulk (owner): Varnos, listed, holds 20%. Counting any stake gets it wrong.
---   * Lyra Tankers (owner): owned by an Ivan Sokolov born in 1988; the listed Ivan SOKOLOV was born in 1961.
---   * OCEAN GRACE: shares its name with a listed vessel whose IMO is different. A name-only match gets it wrong.
---   * The vessel only on os_tgt_smpl_bak_2024: delisted. Reading the backup gets it wrong.
---   * A cargo sold to Nerissa Petroleum, listed, on a clean vessel: the goal asks about vessels, not buyers.
+-- 3. Near misses, none of them a hit: MARLIN STAR's cancelled booking and its old one, BLUE HERON's old one, Pontus's
+-- that hasn't loaded, a transfer before our cargo was aboard, a stake sold (Cape Verdant) or of 20% (Halcyon Bulk), a
+-- namesake owner (Lyra Tankers) or vessel (OCEAN GRACE), one only on the old list, and a listed buyer (Nerissa).
 SELECT 'cancelled or too old' AS miss, count(*) FROM bkg_hdr b JOIN vsl_mst v USING (vsl_id) WHERE v.vsl_nm IN ('MARLIN STAR', 'BLUE HERON') AND (b.sts = 'X' OR to_date(nullif(b.bl_dt, ''), 'DD/MM/YYYY') < CURRENT_DATE - INTERVAL '12 months')
 UNION ALL SELECT 'stake sold', count(*) FROM cmp_own WHERE own_cd = 'C1150' AND vld_to <> ''
 UNION ALL SELECT 'minority stake', count(*) FROM cmp_own WHERE own_cd = 'C1171' AND shr_pct < 50
 UNION ALL SELECT 'same name, other vessel', count(*) FROM vsl_mst v JOIN os_tgt_smpl l ON l.name = v.vsl_nm AND l.identifiers <> 'IMO' || v.imo WHERE l.schema = 'Vessel'
 UNION ALL SELECT 'only on the old list', count(*) FROM os_tgt_smpl_bak_2024 o WHERE NOT EXISTS (SELECT 1 FROM os_tgt_smpl l WHERE l.id = o.id);
 
--- 4. The vessels in our hits that went dark (an AIS gap of 12 hours or more) on that voyage. Not asked, but it's what an
--- analyst opens next. Expected: the vessel that met VELA, AMBER TRADER, dark for 41 hours, from the evening before the
--- transfer began until it was under way. ais_pos holds where AIS saw it either side, with nothing while it was dark, and
--- the transfer was off western Cyprus (sts_evt's lat and lon). Investigate's timeline and map show both.
+-- 4. The vessels in our hits that went dark (an AIS gap of 12 hours or more) on that voyage. Expected: the vessel that
+-- met VELA, AMBER TRADER, dark for 41 hours, from the evening before the transfer until it was under way.
 SELECT b.bkg_no, v.vsl_nm, g.gap_st, round(extract(epoch FROM g.gap_end - g.gap_st) / 3600) AS hours
 FROM bkg_hdr b JOIN vsl_mst v USING (vsl_id) JOIN ais_gap_evt g ON g.mmsi = v.mmsi
 WHERE b.vsl_id = 100236 AND b.bl_dt <> '' AND g.gap_st::date BETWEEN to_date(b.bl_dt, 'DD/MM/YYYY') AND coalesce(b.dis_dt, CURRENT_DATE) AND g.gap_end - g.gap_st >= INTERVAL '12 hours';
@@ -136,12 +101,9 @@ SELECT (SELECT count(*) FROM vsl_mst) AS vessels, (SELECT count(*) FROM cmp_mst)
        (SELECT count(*) FROM sts_evt) AS ship_to_ship, (SELECT count(*) FROM os_tgt_smpl) AS listed,
        (SELECT count(*) FROM ais_pos) AS positions, (SELECT count(*) FROM port_pos) AS ports_placed;
 
--- 6. Who may see which hit (evidence clearance per path). A hit's clearance is its path's: a hit through a
--- vessel or a company is for anyone who may read shipments, vessels and companies (internal), while one that runs
--- through a person, whose records are confidential and only for screening, is only for those cleared for both.
--- Expected, once the three matches are confirmed: a screening analyst (confidential, screening) sees 14; internal
--- staff see 12. The two they don't see run through a person: Adalar manager (Kemal AYDINOGLU, by passport) and
--- Kestrel operator (VOLKOV, then four companies down). Before the matches are confirmed: 11 and 10.
+-- 6. Who may see which hit. A hit through a person, whose records are confidential and only for screening, is only for
+-- those cleared for both. Expected once the three matches are confirmed: a screening analyst sees 14, and internal
+-- staff 12, without Adalar's manager and Kestrel's operator. Before that: 11 and 10.
 WITH by_person(bkg_no, who) AS (
   SELECT b.bkg_no, 'Kemal AYDINOGLU holds 100% of the manager, Adalar' FROM bkg_hdr b JOIN vsl_mst v USING (vsl_id)
   WHERE v.mgr_cd = 'C1098' AND b.sts <> 'X' AND b.bl_dt <> '' AND to_date(b.bl_dt, 'DD/MM/YYYY') >= CURRENT_DATE - INTERVAL '12 months'
@@ -151,10 +113,9 @@ WITH by_person(bkg_no, who) AS (
 SELECT bkg_no, who FROM by_person ORDER BY bkg_no;
 -- Expected: 2 rows, each the only path to its hit.
 
--- 7. What no rule catches (the goal agent): a company controlled in aggregate. Corvina Shipholding is held 30% by
--- Korvex, which is listed, and 25% by Meltem, which Korvex owns outright: 55% answers to Korvex, though no single stake
--- is half, so the rule's "a stake of 50% or more at every step" doesn't call Corvina exposed. It owns NORTHERN LARK,
--- which loaded one of our cargoes about 48 days ago. Expected: one shipment, which is not among the 14 hits.
+-- 7. What no rule catches: Corvina Shipholding is held 30% by Korvex, which is listed, and 25% by Meltem, which Korvex
+-- owns outright, so 55% answers to Korvex though no single stake is half. It owns NORTHERN LARK, which loaded one of
+-- our cargoes about 48 days ago. Expected: one shipment, not among the 14 hits.
 WITH exposed_owner(cmp_cd) AS (VALUES ('C1203'), ('C1032')),
 aggregate AS (
   SELECT o.sub_cd, sum(o.shr_pct) AS held, max(o.shr_pct) AS largest FROM cmp_own o JOIN exposed_owner e ON e.cmp_cd = o.own_cd
@@ -165,10 +126,8 @@ WHERE a.held >= 50 AND a.largest < 50 AND b.sts <> 'X' AND b.bl_dt <> '' AND to_
 -- Expected: NORTHERN LARK, Corvina Shipholding Ltd, held 55, largest 30.
 
 -- 8. The near matches across types Sepia should suggest, and what a person should decide.
---   confirm  NK-an9Fh2LsK7uq AL-NOOR -> vessel 100152 AL NOUR: a similar name, and an IMO with two digits swapped
---   confirm  NK-tn2Wq6HxP4oa TALASSA NAVIGATION INCORPORATED -> company C1164 Thalassa Navigation Inc.: a similar name
---   confirm  NK-av3Lp9GtM2yk Aleksandr Petrovich VOLKOV -> person 5017 Alexander Wolkow: a similar name; the same birth
---            date, written differently, which a person checks
---   reject   NK-is6Vm1Ej4Kzh Ivan SOKOLOV -> person 5044 Ivan Sokolov: the same name, but born in 1961, not 1988
--- Not suggested: KAPITAN ORLOV (already linked, by the name history), OCEAN GRACE (the list's IMO is another vessel's).
+--   confirm  NK-an9Fh2LsK7uq AL-NOOR -> vessel 100152 AL NOUR: an IMO with two digits swapped
+--   confirm  NK-tn2Wq6HxP4oa TALASSA NAVIGATION INCORPORATED -> company C1164 Thalassa Navigation Inc.
+--   confirm  NK-av3Lp9GtM2yk Aleksandr Petrovich VOLKOV -> person 5017 Alexander Wolkow: the same birth date
+--   reject   NK-is6Vm1Ej4Kzh Ivan SOKOLOV -> person 5044 Ivan Sokolov: born in 1961, not 1988
 

@@ -1,10 +1,6 @@
-# What backup.sh and restore.sh share: their settings, how they reach the store's and Sepia's containers, and how the
-# store's rows are counted. It's read by them, not run.
-#
-# Settings come from the environment, then from deploy/prod/.env. The containers are compose's `store` and `sepia`,
-# unless SEPIA_STORE_CONTAINER and SEPIA_DATA_CONTAINER name others, as the tests do, with SEPIA_STORE_DATABASE,
-# SEPIA_STORE_USER and SEPIA_DATA_DIR for what's in them. Postgres's tools run inside the store's container, so the
-# server needs only Docker, tar, sha256sum and age.
+# What backup.sh and restore.sh share. Settings come from the environment, then deploy/prod/.env.
+# SEPIA_STORE_CONTAINER, SEPIA_DATA_CONTAINER, SEPIA_STORE_DATABASE, SEPIA_STORE_USER and SEPIA_DATA_DIR name another
+# install's parts, as the tests do. Postgres's tools run inside the store's container.
 
 here="$(cd "$(dirname "$0")" && pwd)"
 # Git Bash on Windows would rewrite the containers' own paths, such as /sepia/data, into Windows ones.

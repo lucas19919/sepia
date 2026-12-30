@@ -1,19 +1,8 @@
-"""A stand-in for the agents' model in the master data showcase (SHOWCASE.md). It isn't a model and judges nothing: it
-answers each piece of work Sepia gives an agent the same way every time, by what the work is about, and then says what
-came of it. So the showcase measures Sepia's loop (signals, approvals, the outbox, the next sync, the holdout and value)
-and not a model's judgement. Any OpenAI-compatible endpoint can take its place in Settings.
+"""Stands in for the agents' model in the master data showcase (SHOWCASE.md), as an OpenAI-compatible endpoint that
+answers the same way every time: it proposes which address wins, by the actions' `use_when`, and an account number for a
+firm with no golden record. Any other endpoint can take its place in Settings. It keeps nothing.
 
-    python samples/crm/showcase/model.py     # prints {"port": port}, and answers on 127.0.0.1 until stdin closes
-
-What it does with each piece of work:
-- Two systems writing to different addresses at a firm (`GoldenCustomer.emails_disagree`): it reads the golden record,
-  and proposes the address the actions' `use_when` says wins: sales', unless mail to it bounced, and then billing's.
-- A firm that's one record in both systems with no golden record (`Customer.not_joined`): it proposes giving billing
-  sales' account number.
-
-It's shaped like an OpenAI-compatible chat endpoint: `POST /v1/chat/completions`. It reports the tokens a model would
-have been sent, about four characters to a token, so the agents' spend and its cap work as they would with a hosted
-model. It keeps nothing it's sent.
+    python samples/crm/showcase/model.py     # prints {"port": port}, and runs until stdin closes
 """
 
 import json

@@ -1,7 +1,6 @@
-// Setup's step 3: pick a provider, give its key, and get a model for each
-// job, each tried at once with a tiny request, and what they may read. A model is only added once it has answered: until
-// then nothing is kept, and the key stays on this page. Once added, its key is sealed. From the key on, each view is one
-// card headed by its provider, as signing in to a system is.
+// Setup's model step: pick a provider, give its key, and get a model for each job, and what they may read. A model is
+// only added once it has answered a tiny request. Until then nothing is kept, and the key stays on this page. Once
+// added, its key is sealed.
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { IconCheck, IconPlus, IconServer2, IconPlugConnected } from "@tabler/icons-react";

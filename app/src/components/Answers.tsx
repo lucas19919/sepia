@@ -1,7 +1,6 @@
-// Emailed replies to what a decision sent, such as a customer answering a reminder, read back by the outbox worker onto
-// the decision whose message they name. The engine gives them only to someone who may see the decision. Their words are
-// an outsider's, so they show as text and nothing more, and the sender's address is withheld from anyone not cleared for
-// what the message was sent to.
+// Emailed replies to what a decision sent, read back onto the decision whose message they name, for whoever may see it.
+// Their words are an outsider's, so they show as text and nothing more, and the sender's address is withheld from
+// anyone not cleared for what the message was sent to.
 
 import { formatStamp } from "../format";
 import { t, fill } from "../i18n";

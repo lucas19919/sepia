@@ -1,7 +1,6 @@
-"""Draws a page as a scanner would, for the tests: only a picture, with these lines on it.
+"""Draws a page as a scanner would, for the tests: only a picture, printed as base64.
 
-    py -3 tests/fakes/scan.py pdf "Invoice 4711" "Total 790,87 EUR"     # a PDF of one scanned page, as base64
-    py -3 tests/fakes/scan.py png "Invoice 4711"                        # the picture alone
+    py -3 tests/fakes/scan.py pdf "Invoice 4711" "Total 790,87 EUR"     # or png
 """
 
 import base64

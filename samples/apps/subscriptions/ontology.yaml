@@ -1,14 +1,6 @@
-# Subscriptions, an app for Sepia: what the firm's billing system holds about who pays it, every month or every year.
-# Its customers, their subscriptions with what each brings in a month, their state and when they renew, and their
-# invoices. A billing system fills them, so Sepia only reads them: they change in the billing system, and the next sync
-# brings the change.
-#
-# It needs CRM: a billing customer is one of CRM's clients, linked by the address both have, as the sync reads it. A
-# customer whose address no client has, or more than one has, stays unlinked. Where CRM's Client was installed under
-# another name, such as taking over the firm's Customer, the link follows it.
-#
-# A billing customer is as secret as its client, and its subscriptions and invoices as secret as it. What they bring in
-# is confidential, so only someone cleared for it sees or counts the amounts.
+# Subscriptions, an app for Sepia: the billing system's customers, subscriptions and invoices, which Sepia only reads. A
+# customer is linked to the CRM client with the same address, and is as secret as that client. What a subscription
+# brings in is confidential.
 language: "0.2"
 # Nothing works without the firm's billing system, which fills every record.
 needs_capability: [billing]

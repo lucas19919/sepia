@@ -1,19 +1,7 @@
-"""Stripe, in test mode. Its API has no catalog to ask, so the entities are listed here.
-
-The login is a secret key, or for a server on this machine, http://localhost:PORT?key=sk_test_...
-
-A firm's billing: its customers, its subscriptions with what each brings in a month, its status and
-when it renews, and its invoices. Stripe keeps a subscription's prices on its items, each billed every so many days,
-weeks, months or years, so the monthly amount is worked out here, in the currency's smallest unit as Stripe counts
-money, for a binding to divide. Canceled subscriptions are read too, so a churned customer is seen as one.
-
-Read by what changed, a binding tracks `created`. The first read is whole, and notes Stripe's newest
-event first. The next reads only what Stripe's events say changed since that event, each record as it is now. Stripe
-keeps events for thirty days, so an older cursor has expired and the table is read whole again. A restricted key that
-can't read events reads only records created since the last one it saw (`created[gte]`), and the binding's whole reads
-catch what changed. A customer's `email_domain` is the part of its address after the `@`, in lower case, so a binding
-can link it by domain where no client has the address itself.
-"""
+"""Stripe, in test mode. The login is a test key, or for a server on this machine http://localhost:PORT?key=sk_test_...
+Its API has no catalog, so the entities are listed here. Amounts are in the currency's smallest unit. A binding tracks
+`created`, and later reads follow Stripe's events, kept for thirty days. A key that can't read events gets only new
+records, and the binding's whole reads catch what changed."""
 
 import json
 import re
@@ -114,10 +102,9 @@ PER_MONTH = {"day": 365.25 / 12, "week": 52.1775 / 12, "month": 1.0, "year": 1 /
 
 
 def monthly(subscription: dict) -> dict:
-    """What a subscription brings in a month, in the smallest unit of its currency, from its items' prices and
-    quantities: a yearly price is a twelfth of itself a month, a weekly one about 4.35 times. A price billed by use,
-    which has no amount until it's used, counts as nothing. With it, when the subscription renews (Stripe has moved
-    this from the subscription to its items, so either is read), its plan's name and how often it's billed."""
+    """What a subscription brings in a month, in the smallest unit of its currency: a yearly price is a twelfth, a
+    weekly one about 4.35 times, and one billed by use counts as nothing. With it, when it renews (Stripe moved this
+    from the subscription to its items, so either is read), its plan's name and how often it's billed."""
     items = ((subscription.get("items") or {}).get("data")) or []
     total = 0.0
     plan = interval = None
