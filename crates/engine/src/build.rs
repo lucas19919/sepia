@@ -20,10 +20,12 @@ use sepia_gateway::sealed::{self, Key};
 use serde_json::{Value, json};
 
 /// Every Build tool, in the order they're listed.
-pub const TOOLS: [&str; 25] = [
+pub const TOOLS: [&str; 27] = [
     "build_status",
     "list_packs",
+    "pack_reference",
     "save_pack",
+    "test_pack",
     "install_pack",
     "edit_pack",
     "list_connectors",
@@ -94,8 +96,13 @@ fn all_definitions() -> Vec<Value> {
             schema(json!({}), &[]),
         ),
         tool(
+            "pack_reference",
+            "How to write a pack: a guide, a small example that works, and the names of the language's sections. Read it before you write one. With `section`, that part of the language, such as `Functions` or `The logic language`.",
+            schema(json!({ "section": { "type": "string", "description": "One of the language's sections, by its title." } }), &[]),
+        ),
+        tool(
             "save_pack",
-            "Saves a pack you wrote, checked as installing it would be, without installing it. A pack is its files by path: ontology.yaml and app.yaml, and if it has them bindings.yaml, transforms.yaml, connectors/<system>.yaml and templates/<file>. A connector profile may hold no host or secret, and each write to another system it brings waits for a person's review. Says what's wrong, file by file, if it doesn't pass.",
+            "Saves a pack you wrote, as pack_reference says to write one, checked as installing it would be, without installing it. A pack is its files by path: ontology.yaml and app.yaml, and if it has them bindings.yaml, transforms.yaml, connectors/<system>.yaml and templates/<file>. A connector profile may hold no host or secret, and each write to another system it brings waits for a person's review. Says what's wrong, file by file, if it doesn't pass. Call test_pack next.",
             schema(
                 json!({
                     "id": { "type": "string", "description": "The pack's id: lowercase letters, digits and underscores, starting with a letter." },
@@ -103,6 +110,17 @@ fn all_definitions() -> Vec<Value> {
                     "joins": { "type": "object", "description": "How each of its types joins the model, as install_pack takes it, to check against." },
                 }),
                 &["id", "files"],
+            ),
+        ),
+        tool(
+            "test_pack",
+            "Tries a saved pack on real records before anyone installs it, in a throwaway copy: reads its types from their sources, works out each formula, rule and screen and times it. Warns about what's slow, empty, the same for every record, or reads a column that isn't there. Answers with counts and times, never values, and changes nothing. Takes up to a minute.",
+            schema(
+                json!({
+                    "app": { "type": "string", "description": "The id of a pack saved with save_pack." },
+                    "joins": { "type": "object", "description": "How each of its types joins the model, as install_pack takes it." },
+                }),
+                &["app"],
             ),
         ),
         tool(
@@ -234,7 +252,19 @@ fn all_definitions() -> Vec<Value> {
 }
 
 /// What Ask is told when it's scoped to Build, after the copilot's own prompt.
-pub const ASK_PROMPT: &str = "You're working in Build, for the person asking, with Build's tools: build_status, list_packs, save_pack, install_pack, edit_pack, list_connectors, start_connect, probe_source, list_changes, managed_services, backup_status, add_backup_destination, mail_server_status, check_mail_dns, test_mail_server and set_shared_mailbox. They're the same tools any AI uses over MCP, and you act as the person. You draft; the person decides. You never publish a change, pin a private host, review a write to another system, turn on storage on this server, back up, check a restore or change what backups keep: say the person does that on Sepia's screens. You may read where the mail server stands, check its DNS and add a shared mailbox, but turning the mail server on, choosing how its mail goes out and changing who reads a mailbox are the person's, in Build's Apps, under Systems. You never see or ask for a login: when a system needs one, call start_connect and tell the person to open its link, then stop and wait for them to say it's done. When they have, check build_status and probe_source, draft the install with install_pack, and say it's ready for their review in Changes. Keep your answer short, and leave numbers and change names out of it: the calls you made are shown beside it.";
+pub const ASK_PROMPT: &str = "You're working in Build, for the person asking, with Build's tools: build_status, list_packs, pack_reference, save_pack, test_pack, install_pack, edit_pack, list_connectors, start_connect, probe_source, list_changes, managed_services, backup_status, add_backup_destination, mail_server_status, check_mail_dns, test_mail_server and set_shared_mailbox. They're the same tools any AI uses over MCP, and you act as the person. You draft; the person decides. You never publish a change, pin a private host, review a write to another system, turn on storage on this server, back up, check a restore or change what backups keep: say the person does that on Sepia's screens. You may read where the mail server stands, check its DNS and add a shared mailbox, but turning the mail server on, choosing how its mail goes out and changing who reads a mailbox are the person's, in Build's Apps, under Systems. You never see or ask for a login: when a system needs one, call start_connect and tell the person to open its link, then stop and wait for them to say it's done. When they have, check build_status and probe_source, draft the install with install_pack, and say it's ready for their review in Changes. Keep your answer short, and leave numbers and change names out of it: the calls you made are shown beside it.";
+
+/// The guide to writing a pack with its example, or one section of the language.
+fn pack_reference(args: &Value) -> Value {
+    use sepia_schema::apps::reference::{EXAMPLE, GUIDE, section, sections};
+    match args["section"].as_str().filter(|s| !s.trim().is_empty()) {
+        None => json!({ "guide": GUIDE, "example": EXAMPLE.iter().map(|(path, text)| (path.to_string(), json!(text))).collect::<serde_json::Map<_, _>>(), "sections": sections() }),
+        Some(title) => match section(title) {
+            Some(text) => json!({ "section": title, "text": text }),
+            None => no("no_such_section", format!("The language has no section called `{title}`."), format!("Use one of: {}.", sections().join(", "))),
+        },
+    }
+}
 
 /// Who a Build tool runs as. A person on Sepia's screens, over MCP or with a token is themselves. Ask is the person too,
 /// since the AI is their hands, but only if its model may receive everything they can read, because Build's state
@@ -278,7 +308,8 @@ fn on_record(tool: &str, args: &Value) -> Value {
     };
     let mut out = match tool {
         "save_pack" => pick(&["id"]),
-        "install_pack" => pick(&["app", "joins"]),
+        "install_pack" | "test_pack" => pick(&["app", "joins"]),
+        "pack_reference" => pick(&["section"]),
         "edit_pack" => pick(&["app"]),
         "list_connectors" => pick(&["capability", "kind"]),
         "start_connect" => pick(&["system", "source"]),
@@ -443,6 +474,8 @@ impl Engine<'_> {
             "build_status" => self.build_status(&person),
             "list_packs" => manager::app_store(self, &person),
             "save_pack" => manager::save_pack(self, &person, &worker, args, if by_ai { "ai" } else { "workspace" }),
+            "pack_reference" => pack_reference(args),
+            "test_pack" => manager::test_pack(self, &person, &worker, args),
             "install_pack" => {
                 let installed = self.installed_apps().unwrap_or_default().iter().any(|a| !args["app"].is_null() && a["app"] == args["app"]);
                 let what = if installed { "update_app" } else { "install_app" };

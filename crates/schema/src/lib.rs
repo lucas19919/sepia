@@ -479,6 +479,11 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "role_clearance",
         sql: include_str!("../migrations/0077_role_clearance.sql"),
     },
+    Migration {
+        number: 78,
+        name: "links_back",
+        sql: include_str!("../migrations/0078_links_back.sql"),
+    },
 ];
 
 /// Two processes starting at once take this lock before migrating, so only one of them runs each migration.

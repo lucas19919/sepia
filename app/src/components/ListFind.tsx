@@ -15,7 +15,7 @@ import { Spreads } from "./Spreads";
 
 /** The one row over an app's table, board or calendar: the field, whose narrowing is kept in the address, between what
  * else the view is set by. */
-export function PlaceBar({ me, type, state, go, start, children, onSignedOut }: { me: Me; type: TypeInfo; state: ListState; go: (next: ListState) => void; start?: ReactNode; children?: ReactNode; onSignedOut: () => void }) {
+export function PlaceBar({ me, type, state, go, first, start, children, onSignedOut }: { me: Me; type: TypeInfo; state: ListState; go: (next: ListState) => void; /** The fields the app offers to filter by. */ first?: { path: string }[]; start?: ReactNode; children?: ReactNode; onSignedOut: () => void }) {
   return (
     <div className="list-filters">
       {start}
@@ -26,6 +26,7 @@ export function PlaceBar({ me, type, state, go, start, children, onSignedOut }: 
         narrowed={(state.rows?.length ?? 0) + (state.cel?.trim() ? 1 : 0)}
         onSearch={(text) => go({ ...readState(new URLSearchParams(window.location.search)), text: text || undefined })}
         onRows={(rows, cel) => go({ ...state, rows, cel: cel ?? state.cel })}
+        first={first?.map((f) => f.path)}
         onSignedOut={onSignedOut}
       />
       {children}
@@ -33,7 +34,7 @@ export function PlaceBar({ me, type, state, go, start, children, onSignedOut }: 
   );
 }
 
-export function ListFind({ me, type, state, onSearch, onRows, lead, narrowed, onSignedOut }: {
+export function ListFind({ me, type, state, onSearch, onRows, lead, narrowed, first, onSignedOut }: {
   me: Me;
   type: TypeInfo;
   state: ListState;
@@ -43,6 +44,8 @@ export function ListFind({ me, type, state, onSearch, onRows, lead, narrowed, on
   lead?: ReactNode;
   /** How many things narrow the list, which a phone's button says. */
   narrowed: number;
+  /** The fields to filter by that come before all others. */
+  first?: string[];
   onSignedOut: () => void;
 }) {
   const phone = usePhone();
@@ -62,6 +65,8 @@ export function ListFind({ me, type, state, onSearch, onRows, lead, narrowed, on
     rows: state.rows ?? [],
     cel: state.cel ?? "",
     onChange: onRows,
+    first,
+    live: { state, go: (next) => onRows(next.rows ?? []) },
     add: phone ? <Button icon={<IconPlus size={16} />}>{t("Condition")}</Button> : <button type="button" className="list-find-add" aria-label={t("Add filter")} title={t("Add filter")}><IconFilter size={16} aria-hidden="true" /></button>,
   });
   return (
@@ -86,7 +91,7 @@ export function ListFind({ me, type, state, onSearch, onRows, lead, narrowed, on
         <BottomSheet open={open} onOpenChange={setOpen} label={t("Filter")}>
           <div className="list-find-sheet">
             <div className="list-find-chips">{lead}{filters.chips}{filters.adder}</div>
-            <Spreads me={me} type={type} state={state} onRows={(rows) => onRows(rows)} onSignedOut={onSignedOut} />
+            <Spreads me={me} type={type} state={state} by={first} onRows={(rows) => onRows(rows)} onSignedOut={onSignedOut} />
           </div>
         </BottomSheet>
       ) : null}

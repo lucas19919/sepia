@@ -15,6 +15,7 @@ use std::path::{Path, PathBuf};
 
 use super::draft::{binding_tables, sensitive_reads, seed_without_values};
 use super::together::bring_up_to_date;
+use super::worked_out::work_out_again;
 use super::{Onboarding, store_problem};
 
 fn set_level(requirement: &mut Yaml, top: &str) {
@@ -486,12 +487,14 @@ fn ready_to_publish(client: &mut Client, job: &mut Onboarding, out: &Path, repla
     }
     // A draft holds the model it started from and its own changes, so publishing it over a later model would undo that
     // one. It's put on top of what's live now first, and a draft from nothing joins it, unless --replace says it takes
-    // its place. An app's change and a rollback say what the whole model becomes, so they're made again instead.
-    let whole = matches!(job.seed["kind"].as_str(), Some("app" | "rollback"));
-    if !whole && !(replace && !job.starts_from_live()) {
-        bring_up_to_date(client, job, out)?;
+    // its place. An app's change is worked out again over it. A rollback says what the whole model becomes, so it's made
+    // again by whoever wants it.
+    match job.seed["kind"].as_str() {
+        Some("app") => work_out_again(client, job, out),
+        Some("rollback") => Ok(()),
+        _ if replace && !job.starts_from_live() => Ok(()),
+        _ => bring_up_to_date(client, job, out),
     }
-    Ok(())
 }
 
 fn publish_alone(client: &mut Client, job: &mut Onboarding, by: &str, out: &Path, replace: bool, over: Option<&str>) -> Result<Value, String> {

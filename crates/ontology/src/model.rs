@@ -367,13 +367,13 @@ pub struct Test {
     pub uses: Vec<String>,
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Clone)]
 pub struct Bindings {
     pub sources: IndexMap<String, Source>,
     pub bindings: Vec<Binding>,
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Clone)]
 pub struct Source {
     pub connector: String,
     pub timezone: Option<String>,
@@ -381,7 +381,7 @@ pub struct Source {
     pub level: Option<String>,
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Clone)]
 pub struct Binding {
     pub object_type: String,
     pub from: Option<String>,
@@ -441,7 +441,7 @@ pub struct Incremental {
     pub full_every: i64,
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Clone)]
 pub struct Column {
     pub from: Option<String>,
     pub sql: Option<String>,

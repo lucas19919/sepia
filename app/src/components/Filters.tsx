@@ -2,14 +2,22 @@
 // a few values, yes or no, a range of dates or amounts, or some text. Each chip opens to change it, and × drops it.
 // What a row can't say can still be written in CEL, under "Write a condition".
 
-import { useState, type ReactNode } from "react";
+import { useDeferredValue, useState, type ReactNode } from "react";
 import * as RadixPopover from "@radix-ui/react-popover";
 import { IconArrowLeft, IconCode, IconFilter, IconPlus } from "@tabler/icons-react";
 import type { Me, TypeInfo } from "../api";
-import { OWN_GROUPS, columnChoices, columnLabel, kindOf, needsValue, newRow, opsFor, opWords, resolve, rowReady, rowWords, type Op, type Row } from "../listquery";
+import { formatNumber } from "../format";
+import { useHeld } from "../held";
+import { OWN_GROUPS, columnChoices, columnLabel, kindOf, needsValue, newRow, opsFor, opWords, resolve, rowReady, rowWords, type ListState, type Op, type Row } from "../listquery";
 import { Button, Checkbox, Chip, Field, Segmented, Select, TextArea, TextInput } from "../ui";
+import { HeldWaiting, HeldWords } from "./HeadMenu";
+import { columnOf } from "./TableCells";
 import { RecordTitle } from "./Value";
 import { k, t } from "../i18n";
+
+/** The kinds of field whose values are offered to pick from. A date is asked for by how long ago, and money by its
+ * currency too. */
+const COUNTED = new Set(["string", "text", "enum", "boolean", "integer", "decimal"]);
 
 /** The controls for one condition, fitted to what the field holds. */
 function RowEditor({ me, type, row, onChange }: { me: Me; type: TypeInfo; row: Row; onChange: (row: Row) => void }) {
@@ -103,8 +111,41 @@ function RowEditor({ me, type, row, onChange }: { me: Me; type: TypeInfo; row: R
   );
 }
 
-/** A popover that first finds a field, then edits its condition. */
-function ConditionPopover({ me, type, start, trigger, open, onOpenChange, onDone, onWrite }: {
+/** A field's values, each with how many records have it. Clicking one narrows the list and leaves them open, so several
+ * can be picked. What else can be asked of the field is a press away, in `form`, which also stands in where its values
+ * can't be counted. */
+function PickValues({ me, type, path, state, go, form }: { me: Me; type: TypeInfo; path: string; state: ListState; go: (next: ListState) => void; form: ReactNode }) {
+  const [typed, setTyped] = useState("");
+  const [asking, setAsking] = useState(false);
+  const col = columnOf(me, type, path);
+  const find = useDeferredValue(typed.trim());
+  const held = useHeld(me, type, col, state, go, { find });
+  if (asking || held.none) return form;
+  return (
+    <>
+      {typed || held.many ? <TextInput className="head-find" value={typed} placeholder={t("Find a value")} aria-label={t("Find a value")} onChange={(e) => setTyped(e.target.value)} /> : null}
+      {held.lines ? (
+        <div className="head-values" data-scrolls="">
+          {held.lines.map((l) => (
+            <button key={l.key} type="button" aria-pressed={l.on} data-state={l.on ? "checked" : "unchecked"} className="head-value" disabled={!l.pick} onClick={l.pick}>
+              <HeldWords line={l} most={held.most} />
+            </button>
+          ))}
+          {held.lines.length ? null : <div className="ui-empty-line">{t("Nothing matches.")}</div>}
+          {held.more ? <div className="head-value more">{t("{n} more", { n: formatNumber(held.more) })}</div> : null}
+        </div>
+      ) : (
+        <HeldWaiting />
+      )}
+      <div className="filter-fields-foot">
+        <Button size="s" variant="ghost" onClick={() => setAsking(true)}>{t("Other conditions")}</Button>
+      </div>
+    </>
+  );
+}
+
+/** A popover that first finds a field, then picks from its values or edits its condition. */
+function ConditionPopover({ me, type, start, trigger, open, onOpenChange, onDone, onWrite, first, live }: {
   me: Me;
   type: TypeInfo;
   /** The condition to change, or none to add one. */
@@ -114,11 +155,17 @@ function ConditionPopover({ me, type, start, trigger, open, onOpenChange, onDone
   onOpenChange: (open: boolean) => void;
   onDone: (row: Row) => void;
   onWrite?: () => void;
+  /** The fields offered before all others, as the ones an app names. */
+  first?: string[];
+  /** The list being narrowed, for a field's values to be counted over and picked from. */
+  live?: { state: ListState; go: (next: ListState) => void };
 }) {
   const [row, setRow] = useState<Row | undefined>(start);
   const [typed, setTyped] = useState("");
   // What someone wrote, such as a decision's note, can't be filtered by.
-  const choices = columnChoices(me, type).filter((c) => !resolve(me, type, c.path)?.written);
+  const all = columnChoices(me, type).filter((c) => !resolve(me, type, c.path)?.written);
+  const named = (first ?? []).flatMap((path) => all.filter((c) => c.path === path).map((c) => ({ ...c, label: columnLabel(c.path), group: k("In this app") })));
+  const choices = [...named, ...all.filter((c) => !first?.includes(c.path))];
   const words = typed.toLowerCase().split(/\s+/).filter(Boolean);
   const found = choices.filter((c) => words.every((w) => `${c.label} ${OWN_GROUPS.has(c.group) ? t(c.group) : c.group} ${c.path}`.toLowerCase().includes(w)));
   const groups = [...new Set(found.map((c) => c.group))];
@@ -129,30 +176,35 @@ function ConditionPopover({ me, type, start, trigger, open, onOpenChange, onDone
       setTyped("");
     }
   };
+  const form = row ? (
+    <form
+      className="filter-asked"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (rowReady(me, type, row)) onDone(row);
+      }}
+    >
+      <RowEditor me={me} type={type} row={row} onChange={setRow} />
+      <div className="filter-form-foot">
+        <Button type="submit" variant="primary" size="s" disabled={!rowReady(me, type, row)}>
+          {start ? t("Update") : t("Add filter")}
+        </Button>
+      </div>
+    </form>
+  ) : null;
   return (
     <RadixPopover.Root open={open} onOpenChange={change}>
       <RadixPopover.Trigger asChild>{trigger}</RadixPopover.Trigger>
       <RadixPopover.Portal>
         <RadixPopover.Content className="ui-popover filter-popover" align="start" sideOffset={6} collisionPadding={8}>
           {row ? (
-            <form
-              className="filter-form"
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (rowReady(me, type, row)) onDone(row);
-              }}
-            >
+            <div className="filter-form">
               <div className="filter-form-head">
                 {!start ? <Button size="s" variant="ghost" icon={<IconArrowLeft size={14} />} label={t("Choose another field")} onClick={() => setRow(undefined)} /> : null}
                 <span className="strong">{columnLabel(row.path, resolve(me, type, row.path)?.unit)}</span>
               </div>
-              <RowEditor me={me} type={type} row={row} onChange={setRow} />
-              <div className="filter-form-foot">
-                <Button type="submit" variant="primary" size="s" disabled={!rowReady(me, type, row)}>
-                  {start ? t("Update") : t("Add filter")}
-                </Button>
-              </div>
-            </form>
+              {!start && live && COUNTED.has(kindOf(resolve(me, type, row.path))) ? <PickValues key={row.path} me={me} type={type} path={row.path} state={live.state} go={live.go} form={form} /> : form}
+            </div>
           ) : (
             <div>
               <div className="ui-combobox-search">
@@ -210,7 +262,7 @@ export function FilterBar(props: FilterProps) {
  * The same as FilterBar's three parts, for a page that puts them in different places, as a list puts its chips and the
  * button that adds one in its field. `add` is that button, in place of Filter.
  */
-export function useFilters({ me, type, rows, cel, onChange, add }: FilterProps & { add?: ReactNode }): { chips: ReactNode; adder: ReactNode; clear: ReactNode } {
+export function useFilters({ me, type, rows, cel, onChange, add, first, live }: FilterProps & { add?: ReactNode; first?: string[]; live?: { state: ListState; go: (next: ListState) => void } }): { chips: ReactNode; adder: ReactNode; clear: ReactNode } {
   const [editing, setEditing] = useState<number | "new" | "cel">();
   const [draftCel, setDraftCel] = useState(cel);
   const chips = (
@@ -279,6 +331,8 @@ export function useFilters({ me, type, rows, cel, onChange, add }: FilterProps &
       <ConditionPopover
         me={me}
         type={type}
+        first={first}
+        live={live}
         open={editing === "new"}
         onOpenChange={(o) => setEditing(o ? "new" : undefined)}
         onDone={(row) => {

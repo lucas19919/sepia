@@ -232,6 +232,13 @@ pub fn update(live: &sepia_ontology::Inputs, live_bindings: &str, live_transform
     let bindings = uninstall_bindings(live_bindings, record)?;
     let connectors = uninstall_connectors(&live.connectors, record, &bindings);
     let transforms = uninstall_transforms(live_transforms, record)?;
+    let mut installed = was.clone();
+    let mut entries = serde_json::to_value(get(&was.app, "entries")).unwrap_or(Value::Null);
+    super::mend_views(&mut entries);
+    if let (Some(app), Ok(entries)) = (installed.app.as_mapping_mut(), serde_norway::to_value(&entries)) {
+        app.insert(yaml_string("entries"), entries);
+    }
+    let was = &installed;
     let base = install_with(&ontology, &bindings, &connectors, was, &joins_of(record, was, &Value::Null), needed)
         .map_err(|why| format!("Sepia can't tell what {app_name} put in the model from what was changed since, so it can't be updated: {why} Uninstall it and install it again. Its records stay."))?;
     // A system's profile another app uses too is updated for both, as long as it's still the one this app brought.

@@ -4,23 +4,17 @@
 import { useDeferredValue, useState, type ReactNode } from "react";
 import * as RadixMenu from "@radix-ui/react-dropdown-menu";
 import { IconCheck, IconEyeOff, IconLayoutList, IconSortAscending, IconSortDescending } from "@tabler/icons-react";
-import { tool, type Me, type TypeInfo } from "../api";
-import { formatFigure, formatNumber, label } from "../format";
+import type { Me, TypeInfo } from "../api";
+import { formatNumber } from "../format";
+import { useHeld, type HeldLine } from "../held";
 import { t } from "../i18n";
-import { pickedRow, rangeWords, stateQuery, togglePick, type ListState, type Pick } from "../listquery";
-import { useLoad } from "../load";
-import { amountOf, isWithheld, plainText } from "../values";
+import type { ListState } from "../listquery";
 import { Bone } from "./Loading";
-import type { Spread } from "./Spreads";
 import type { Column, Signal } from "./TableCells";
 
 /** The set a table shows and how to change it. `fixed` says the page picks the columns, so none can be hidden. */
 export type Narrow = { state: ListState; go: (next: ListState) => void; fixed?: boolean };
 export type Sort = { by: string; descending: boolean };
-
-/** The most values a menu lists. The rest are found by typing. */
-const MOST = 50;
-const FEW = 12;
 
 /** The two ways a column goes in order, in words that fit what it holds, the likelier one first. */
 function orders(col: Column): { words: string; descending: boolean }[] {
@@ -61,7 +55,7 @@ export function HeadMenu({ me, type, col, title, narrow, sort, onSort, onHide, s
             : null}
           {groups ? <Item icon={<IconLayoutList size={16} />} on={grouped} onSelect={() => go({ ...state, group: grouped ? undefined : col.path })}>{t("Group")}</Item> : null}
           {onHide ? <Item icon={<IconEyeOff size={16} />} onSelect={onHide}>{t("Hide")}</Item> : null}
-          {holds ? <Held me={me} type={type} col={col} narrow={narrow} signals={signals} weigh={col.kind === "link" ? weigh : undefined} /> : null}
+          {holds ? <HeldValues me={me} type={type} col={col} narrow={narrow} signals={signals} weigh={col.kind === "link" ? weigh : undefined} /> : null}
         </RadixMenu.Content>
       </RadixMenu.Portal>
     </RadixMenu.Root>
@@ -78,53 +72,16 @@ function Item({ icon, on, onSelect, children }: { icon: ReactNode; on?: boolean;
   );
 }
 
-type Line = { key: string; words: ReactNode; size: number; says: string; on: boolean; pick?: () => void };
-
-/** The values a column holds over the set, counted without what's picked of this column, so another can be added. */
-function Held({ me, type, col, narrow, signals, weigh }: { me: Me; type: TypeInfo; col: Column; narrow: Narrow; signals?: Signal[]; weigh?: string }) {
-  const { state, go } = narrow;
+/** The values a column holds, to narrow the list by. */
+function HeldValues({ me, type, col, narrow, signals, weigh }: { me: Me; type: TypeInfo; col: Column; narrow: Narrow; signals?: Signal[]; weigh?: string }) {
   const [typed, setTyped] = useState("");
-  const find = useDeferredValue(typed.trim());
-  const rows = state.rows ?? [];
-  const rule = col.kind === "signals";
-  const query = stateQuery(me, type, rule ? { ...state, flagged: undefined } : { ...state, rows: rows.filter((r) => r.path !== col.path) });
-  const asked = rule ? { ...query, columns: [], signals: true } : { ...query, by: [col.path], top: MOST, find: find || undefined, weigh };
-  const read = useLoad<{ spreads?: Spread[]; signals?: Signal[] }>(() => (rule && signals && !state.flagged ? Promise.resolve({ signals }) : tool(rule ? "totals" : "spread", asked)), [JSON.stringify(asked)]);
-  const spread = read.data?.spreads?.[0];
   const [searched, setSearched] = useState(false);
-  const many = searched || (spread?.values?.length ?? 0) > FEW || !!spread?.more;
-
-  if (read.problem || spread?.withheld || spread?.cant_spread) return null;
-  const toggle = (pick: Pick) => () => go({ ...state, rows: togglePick(me, type, rows, col.path, pick) });
-  const isOn = (pick: Pick) => !!pickedRow(me, type, rows, col.path, pick);
-  const lines: Line[] = [
-    ...(read.data?.signals ?? []).map((s) => ({ key: s.rule, words: label(s.rule), size: s.count ?? 0, says: formatNumber(s.count ?? 0), on: state.flagged === s.rule, pick: () => go({ ...state, flagged: state.flagged === s.rule ? undefined : s.rule }) })),
-    ...(spread?.values ?? []).map((v, i) => {
-      const hidden = isWithheld(v.value);
-      const pick = v.value === null ? { empty: true } : { value: v.value };
-      const amount = amountOf(v.sum);
-      const currency = v.sum && typeof v.sum === "object" && "currency" in v.sum ? String(v.sum.currency) : undefined;
-      const words = hidden ? t("Withheld") : v.value === null ? t("Empty") : typeof v.value === "boolean" ? (v.value ? t("Yes") : t("No")) : col.kind === "enum" ? label(plainText(v.value)) : plainText(v.title ?? v.value);
-      return { key: `${i} ${words}`, words, size: amount ?? v.count, says: amount === undefined ? formatNumber(v.count) : formatFigure(amount, currency), on: !hidden && isOn(pick), pick: hidden ? undefined : toggle(pick) };
-    }),
-    ...(col.kind === "date" ? [...(spread?.ranges ?? [])].reverse() : (spread?.ranges ?? [])).filter((r) => r.count > 0).map((range) => ({
-      key: String(range.from),
-      words: rangeWords(spread?.date ? "date" : spread?.whole ? "integer" : "decimal", String(range.from), String(range.to)),
-      size: range.count,
-      says: formatNumber(range.count),
-      on: isOn({ range }),
-      pick: toggle({ range }),
-    })),
-    ...(spread?.empty ? [{ key: "empty", words: t("Empty"), size: spread.empty, says: formatNumber(spread.empty), on: isOn({ empty: true }), pick: toggle({ empty: true }) }] : []),
-  ];
-  // Names that are each on one record say nothing by being listed, so they're only there to be found.
-  const each = col.kind === "text" && !find && lines.length > FEW && lines.every((l) => l.size <= 1);
-  const most = Math.max(1, ...lines.map((l) => Math.abs(l.size)));
-  if (read.data && !lines.length && !searched) return null;
+  const held = useHeld(me, type, col, narrow.state, narrow.go, { find: useDeferredValue(typed.trim()), signals, weigh });
+  if (held.none || (held.lines && !held.lines.length && !searched)) return null;
   return (
     <>
       <RadixMenu.Separator className="ui-divider" />
-      {many ? (
+      {searched || held.many ? (
         <input
           className="ui-input head-find"
           value={typed}
@@ -140,9 +97,9 @@ function Held({ me, type, col, narrow, signals, weigh }: { me: Me; type: TypeInf
           }}
         />
       ) : null}
-      {!read.data ? <div className="head-values">{[0, 1, 2, 3].map((i) => <div key={i} className="head-value"><Bone of="value" /></div>)}</div> : each ? null : (
+      {!held.lines ? <HeldWaiting /> : held.each ? null : (
         <div className="head-values" data-scrolls="">
-          {lines.map((l) => (
+          {held.lines.map((l) => (
             <RadixMenu.CheckboxItem
               key={l.key}
               className="head-value"
@@ -153,14 +110,27 @@ function Held({ me, type, col, narrow, signals, weigh }: { me: Me; type: TypeInf
                 l.pick?.();
               }}
             >
-              <i style={{ width: `${Math.max(1, (Math.abs(l.size) / most) * 100)}%` }} aria-hidden="true" />
-              <span data-said>{l.words}</span>
-              <b>{l.says}</b>
+              <HeldWords line={l} most={held.most} />
             </RadixMenu.CheckboxItem>
           ))}
-          {spread?.more ? <div className="head-value more">{t("{n} more", { n: formatNumber(spread.more.values) })}</div> : null}
+          {held.more ? <div className="head-value more">{t("{n} more", { n: formatNumber(held.more) })}</div> : null}
         </div>
       )}
     </>
   );
+}
+
+/** One value with how many records have it, over a bar for how many that is. */
+export function HeldWords({ line, most }: { line: HeldLine; most: number }) {
+  return (
+    <>
+      <i style={{ width: `${Math.max(1, (Math.abs(line.size) / most) * 100)}%` }} aria-hidden="true" />
+      <span data-said>{line.words}</span>
+      <b>{line.says}</b>
+    </>
+  );
+}
+
+export function HeldWaiting() {
+  return <div className="head-values">{[0, 1, 2, 3].map((i) => <div key={i} className="head-value"><Bone of="value" /></div>)}</div>;
 }

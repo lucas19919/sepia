@@ -816,13 +816,17 @@ pub fn bindings(v: &Value, d: &mut Diags) -> Bindings {
             Source { connector: require_text(s, "connector", &at, d), timezone: optional_text(s, "timezone", &at, d), level },
         );
     }
-    if let Some(Value::Sequence(items)) = m.get("bindings") {
-        for (i, item) in items.iter().enumerate() {
-            let at = format!("{file}.bindings[{i}]");
-            if let Some(b) = mapping(item, &at, d) {
-                out.bindings.push(binding(b, &at, d));
+    match m.get("bindings") {
+        Some(Value::Sequence(items)) => {
+            for (i, item) in items.iter().enumerate() {
+                let at = format!("{file}.bindings[{i}]");
+                if let Some(b) = mapping(item, &at, d) {
+                    out.bindings.push(binding(b, &at, d));
+                }
             }
         }
+        None | Some(Value::Null) => {}
+        Some(_) => d.error("wrong_shape", &child(file, "bindings"), "This should be a list of bindings.", "Write each one as `- object_type: Type`, with its other keys under it."),
     }
     out
 }

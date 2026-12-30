@@ -3,7 +3,7 @@
 //! the line saying who did it, so nothing changes without being logged.
 
 use crate::actors::Actor;
-use crate::sql::{Joins, Mode, Translator, V, first_sql, json_sql, reach_sql, touched_sql};
+use crate::sql::{Joins, Mode, Shared, Translator, V, first_sql, json_sql, reach_sql, touched_sql};
 use postgres::types::{ToSql, Type};
 use postgres::{Client, Row};
 use sepia_gateway::{Exchange, Purpose};
@@ -991,6 +991,12 @@ impl<'a> Engine<'a> {
     pub fn column(&self, call: &Call<'_>, ty: &str, alias: &str, name: &str, expression: &str, reach: bool) -> Result<Column, Refusal> {
         let root = Self::root(ty, alias);
         self.column_by(call, ty, self.guarded(call, Some(root.clone())), root, name, expression, reach)
+    }
+
+    /// As [`Self::column`], for one of several that read the same page of the record `r`.
+    pub(crate) fn column_beside(&self, call: &Call<'_>, ty: &str, name: &str, expression: &str, reach: bool, shared: &Shared) -> Result<Column, Refusal> {
+        let root = Self::root(ty, "r");
+        self.column_by(call, ty, self.guarded(call, Some(root.clone())).sharing(shared), root, name, expression, reach)
     }
 
     /// The title a group is shown by, worked out for a whole set of the record `r`, and whether its text is untrusted.

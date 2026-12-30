@@ -143,7 +143,7 @@ export function ThreadPlace({ me, type, entry, made, state, setState, onSignedOu
           {boxMenu}
         </div>
       ) : (
-        <PlaceBar me={me} type={type} state={state} go={setState} start={queues} onSignedOut={onSignedOut}>{boxMenu}</PlaceBar>
+        <PlaceBar me={me} type={type} state={state} go={setState} first={entry.filters} start={queues} onSignedOut={onSignedOut}>{boxMenu}</PlaceBar>
       )}
       <RecordTable
         key={current?.address ?? ALL}

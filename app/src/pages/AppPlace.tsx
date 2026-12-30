@@ -370,7 +370,7 @@ function TableView({ me, type, entry, made, end, onSignedOut }: { me: Me; type: 
   useOnScreen(aboutTarget({ kind: "set", type: type.name, query }));
   return (
     <section aria-label={t(entry.label)} data-view="table">
-      <PlaceBar me={me} type={type} state={state} go={setState} onSignedOut={onSignedOut}>
+      <PlaceBar me={me} type={type} state={state} go={setState} first={entry.filters} onSignedOut={onSignedOut}>
         {/* The tab says how many there are, so this only says how many are left. */}
         {narrowed && total !== undefined ? <span className="page-count">{plural(total, one, many)}</span> : null}
         {end}

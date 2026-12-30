@@ -62,6 +62,18 @@ test("Explore front page, type search, spreads filter, follow link, and side she
     await page.locator(".list-find .ui-chip").getByRole("button", { name: /^Remove/ }).click();
     await expect.poll(() => listTotal(page)).toBe(all);
 
+    // The filter button offers the same values, to tick instead of type.
+    await page.getByRole("button", { name: "Add filter", exact: true }).click();
+    await page.getByRole("textbox", { name: "Find a field" }).fill(found.by.replaceAll("_", " "));
+    await page.getByRole("option").first().click();
+    const tick = page.locator(".filter-popover .head-value").first();
+    await tick.click();
+    await expect(tick).toHaveAttribute("aria-pressed", "true");
+    await expect.poll(() => listTotal(page)).toBe(expected);
+    await page.keyboard.press("Escape");
+    await page.locator(".list-find .ui-chip").getByRole("button", { name: /^Remove/ }).click();
+    await expect.poll(() => listTotal(page)).toBe(all);
+
     // In groups, each line opens its rows in place, and together they hold them all.
     await openHead(page, found.by.replaceAll("_", " ").replace(/^./, (c) => c.toUpperCase()));
     await page.getByRole("menuitem", { name: "Group" }).click();

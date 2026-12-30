@@ -1,0 +1,78 @@
+# The types the app adds. Each needs a meaning, a title and who may read it.
+language: "0.2"
+object_types:
+  Visit:
+    meaning: "A visit to a site, planned or done."
+    title: name
+    icon: calendar
+    key_properties: [state, due_on, hours]
+    security:
+      # The lowest level that reads it. Everything the app shows is read at the reader's own level.
+      read: { level: internal }
+      actions:
+        # `eyes: 0` runs at once. With 1 or 2, that many other people approve it first.
+        new: { run: { level: internal }, eyes: 0 }
+        set_state: { run: { level: internal }, eyes: 0 }
+    properties:
+      name: { type: string, required: true, meaning: "What the visit is for." }
+      due_on: { type: date, meaning: "When it should happen." }
+      hours: { type: decimal, unit: hours, meaning: "How long it takes." }
+      state:
+        type: enum
+        values: { planned: "It hasn't happened yet.", done: "It happened.", dropped: "It won't happen." }
+        meaning: "How far it is."
+    # Each function is worked out as it's read, from the record and whatever it links to.
+    functions:
+      is_late:
+        returns: boolean
+        meaning: "It should have happened by now."
+        expression: "state == 'planned' && due_on != null && due_on < today()"
+      days_left:
+        returns: integer
+        unit: days
+        meaning: "How many days until it's due. Below zero once it's late."
+        expression: "days_between(today(), due_on)"
+      # `over: set` makes a measure: one number over every record the reader may see, for an overview.
+      visits:
+        returns: integer
+        over: set
+        meaning: "How many visits there are."
+        expression: "count(records)"
+      late_visits:
+        returns: integer
+        over: set
+        meaning: "How many visits are late."
+        expression: "count(records.filter(v, v.is_late))"
+    rules:
+      # A flag shows in Decisions while `when` is true, and closes by itself once it isn't.
+      late:
+        kind: flag
+        severity: medium
+        meaning: "A task: the visit is late. It closes once it's done, dropped or moved."
+        when: "is_late"
+        suggests: [set_state]
+    # What people and agents may do. A type no source fills is kept by Sepia, and only its actions change it.
+    actions:
+      new:
+        meaning: "Plan a visit."
+        use_when: "Someone needs to go and see a site."
+        context: []
+        target: none
+        params:
+          name: { type: string, required: true, meaning: "What the visit is for." }
+          due_on: { type: date, required: false, meaning: "When it should happen." }
+          hours: { type: decimal, required: false, meaning: "How long it takes." }
+        effects:
+          - create: Visit
+            # Every value is an expression, so words of your own are quoted twice.
+            set: { name: params.name, due_on: params.due_on, hours: params.hours, state: "'planned'" }
+        undo: irreversible
+      set_state:
+        meaning: "Say how far the visit is."
+        use_when: "It happened, won't happen, or is planned again."
+        context: [name, state, due_on]
+        params:
+          state: { type: enum, values: [planned, done, dropped], required: true, meaning: "How far it is now." }
+        effects:
+          - set: { state: params.state }
+        undo: { action: set_state, with: { state: state } }

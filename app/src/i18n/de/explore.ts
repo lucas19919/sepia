@@ -214,6 +214,8 @@ const explore: Record<string, string> = {
   To: "Bis",
   Value: "Wert",
   "Choose another field": "Anderes Feld wählen",
+  "In this app": "In dieser App",
+  "Other conditions": "Andere Bedingungen",
   Update: "Aktualisieren",
   "Add filter": "Filter hinzufügen",
   "Find a field": "Feld suchen",

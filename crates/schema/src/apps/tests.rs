@@ -268,6 +268,41 @@ fn a_broken_app_yaml_says_what_to_fix() {
     assert!(problems.iter().any(|p| p.contains("`diary`") && p.contains("view: table")), "{problems:?}");
 }
 
+/// A sort, a list of names or bindings written in a way that would be read as nothing is refused, with what to write.
+#[test]
+fn what_would_be_ignored_is_refused_with_what_to_write() {
+    let wrong = |line: &str| {
+        let app: Yaml = serde_norway::from_str(&format!("{VISITS_APP}    {line}\n").replace("    filters: [state]\n", "")).unwrap();
+        check_shape(&app).join(" ")
+    };
+    assert_eq!(wrong("sort: { by: due_on, descending: true }"), "");
+    assert_eq!(wrong("sort: { by: due_on }"), "");
+    for (line, right) in [
+        ("sort: due_on", "`sort: { by: due_on, descending: false }`"),
+        ("sort: due_on descending", "`sort: { by: due_on, descending: true }`"),
+        ("sort: -due_on", "`sort: { by: due_on, descending: true }`"),
+        ("sort: { by: due_on, order: desc }", "`sort: { by: due_on, descending: true }`"),
+        ("sort: { by: due_on, descending: 'yes' }", "`sort: { by: due_on, descending: "),
+        ("filters: state", "`filters: [state]`"),
+        ("filters: state, name", "`filters: [state]`"),
+    ] {
+        let said = wrong(line);
+        assert!(said.contains(right), "{line} says {said}");
+    }
+    let widget = |line: &str| {
+        let app: Yaml = serde_norway::from_str(&format!("name: X\nicon: box\nentries:\n  - name: over\n    view: overview\n    widgets:\n      - {{ kind: records, label: Next, type: Visit, {line} }}\n")).unwrap();
+        check_shape(&app).join(" ")
+    };
+    assert_eq!(widget("columns: [name], sort: due_on, descending: true"), "");
+    assert!(widget("sort: { by: due_on }").contains("`sort: name` and `descending: true`"));
+    assert!(widget("sort: due_on, descending: 'yes'").contains("isn't yes or no"));
+    assert!(widget("columns: name").contains("`columns: [name]`"));
+
+    let bound = |text: &str| parse_pack("visits", VISITS_ONTOLOGY, VISITS_APP, Some(text));
+    let why = bound("bindings:\n  Visit: { from: rows }\n").err().unwrap();
+    assert!(why.contains("isn't a list") && why.contains("- object_type: Type"), "{why}");
+}
+
 /// A pack a workspace writes in Sepia: one type of its own, with a money property only confidential readers see.
 pub(crate) const VISITS_ONTOLOGY: &str = r#"
 language: "0.1"
@@ -773,5 +808,33 @@ fn an_app_others_need_is_updated_under_them() {
         assert!(compiled.ontology.object_types["Email"].properties.contains_key("nickname") && compiled.ontology.object_types[client].properties.contains_key("nickname"), "{model}");
         assert!(next.connectors.iter().any(|(system, text)| system == "mailbox" && text.contains("# Newer.")), "{model}");
         assert_eq!(next.record["connectors_added"], json!(["mailbox"]));
+    }
+}
+
+/// An app installed while a sort in words was still taken is read as it was meant, and can be updated.
+#[test]
+fn an_app_installed_with_a_sort_in_words_still_updates() {
+    let with_sort = |sort: &str| pack_from_files("visits", &BTreeMap::from([("ontology.yaml".to_string(), VISITS_ONTOLOGY.to_string()), ("app.yaml".to_string(), format!("{VISITS_APP}    sort: {sort}\n"))])).unwrap();
+    let (was, now) = (with_sort("due_on descending"), with_sort("{ by: name, descending: false }"));
+    let mut live = installed_in("crm", &with_sort("{ by: due_on, descending: true }"), json!({}));
+    let meant = live.record.clone();
+    live.record["entries"][0]["sort"] = json!("due_on descending");
+    live.record = installed(&json!({ "apps": [live.record] })).remove(0);
+    assert_eq!(live.record, meant);
+    let (_, after) = updated(&live, &was, &now);
+    assert_eq!(after.record["entries"][0]["sort"], json!({ "by": "name", "descending": false }));
+}
+
+/// The guide names everything a pack may say, and its example is written the way the checker wants.
+#[test]
+fn the_reference_says_everything_a_pack_may_hold() {
+    let known: Vec<&str> = super::manifest::pack_words().into_iter().filter(|w| !MEANING_KEYS.contains(w)).collect();
+    let missing: Vec<&&str> = known.iter().filter(|w| !reference::GUIDE.contains(&format!("`{w}`")) && !reference::GUIDE.contains(&format!("`{w}:"))).collect();
+    assert!(missing.is_empty(), "the guide doesn't name {missing:?}");
+    let files = reference::EXAMPLE.iter().map(|(path, text)| (path.to_string(), text.to_string())).collect();
+    assert_eq!(check_pack(&pack_from_files("visits", &files).unwrap()), Vec::<String>::new());
+    assert_eq!(reference::sections().len(), 16);
+    for named in ["Object types", "Links", "The logic language", "Functions", "Rules", "Actions", "Security", "Bindings"] {
+        assert!(reference::GUIDE.contains(&format!("`{named}`")) && reference::section(&named.to_lowercase()).is_some_and(|t| t.len() > 500), "{named}");
     }
 }

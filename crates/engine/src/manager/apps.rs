@@ -99,6 +99,25 @@ pub(super) fn start_app_change(engine: &mut Engine<'_>, actor: &Actor, worker: &
     started
 }
 
+/// Tries an app the workspace saved on real records, in a throwaway copy. It reads whole types, so it's for someone
+/// cleared for everything, and it answers with counts and times, never values.
+pub fn test_pack(engine: &mut Engine<'_>, actor: &Actor, worker: &Worker, body: &Value) -> Value {
+    if !may_manage(engine, actor) {
+        return refused_with_fix("not_cleared_for_everything", "A test run reads everything the app would, so it's for someone cleared for everything in the model.", "Ask someone who is, or call install_pack, and look at the app once it's published.");
+    }
+    let Some(app) = body["app"].as_str().filter(|a| is_a_plain_name(a) && is_custom_app(engine, a)) else {
+        return refused_with_fix("no_such_app", "There's no pack of that name saved here.", "Save it with save_pack, then test it by its id.");
+    };
+    let mut args = onboard("try-app", app);
+    args.extend(["--from".to_string(), worker.model_dir.display().to_string()]);
+    match body.get("joins").filter(|j| !j.is_null()) {
+        Some(joins) if joins.is_object() => args.extend(["--joins".to_string(), joins.to_string()]),
+        Some(_) => return refused_with_fix("bad_joins", "`joins` says how each of the app's types joins the model.", "Send a map such as { \"Client\": { \"link\": \"Customer\" } }, or leave it out."),
+        None => {}
+    }
+    answer(worker.run(&args), "onboard")
+}
+
 /// Whether the workspace, or an AI, saved an app of this name in Sepia.
 fn is_custom_app(engine: &mut Engine<'_>, app: &str) -> bool {
     engine.client.query_opt("SELECT 1 FROM sepia.packs WHERE id = $1 AND origin <> 'builtin'", &[&app]).ok().flatten().is_some()
@@ -179,6 +198,10 @@ pub(crate) fn save_pack(engine: &mut Engine<'_>, actor: &Actor, worker: &Worker,
     let id = body["id"].as_str().unwrap_or_default().trim().to_string();
     if let Err(no) = managing_apps(engine, actor, "apps.save", &json!({ "id": id, "origin": origin })) {
         return no;
+    }
+    // One sent as a map rather than as text would be left out of the pack.
+    if let Some((path, _)) = body["files"].as_object().into_iter().flatten().find(|(_, text)| !text.is_string()) {
+        return refused_with_fix("bad_app", format!("`{path}` isn't text."), "Send each file as text: the YAML as it would stand in the file, not a map of it.");
     }
     let mut files = files_of(&body["files"]);
     for (key, file) in [("ontology_yaml", "ontology.yaml"), ("app_yaml", "app.yaml"), ("bindings_yaml", "bindings.yaml")] {

@@ -317,7 +317,7 @@ pub fn bring_up_to_date(client: &mut Client, job: &mut Onboarding, dir: &Path) -
 }
 
 /// Parts by name, as a person reads them.
-fn said_parts(parts: &[String]) -> String {
+pub(super) fn said_parts(parts: &[String]) -> String {
     let names: Vec<String> = parts.iter().map(|p| if p == SHARED { "what the types share".to_string() } else { p.clone() }).collect();
     match names.split_last() {
         Some((last, rest)) if !rest.is_empty() => format!("{} and {last}", rest.join(", ")),

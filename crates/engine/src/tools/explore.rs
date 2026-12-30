@@ -13,7 +13,7 @@ const MOST_SPREADS: usize = 8;
 /// How many ranges a number or a date is cut into, at most.
 const RANGES: f64 = 4.0;
 /// A whole number with this many different values or fewer is shown value by value, not in ranges.
-const FEW_VALUES: i64 = 6;
+const FEW_VALUES: i64 = 12;
 /// How far back `lately` looks in a person's own calls, in days and in calls that opened something.
 const LATELY_DAYS: i64 = 30;
 const LATELY_CALLS: i64 = 200;
