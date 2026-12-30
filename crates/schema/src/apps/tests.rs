@@ -810,3 +810,31 @@ fn an_app_others_need_is_updated_under_them() {
         assert_eq!(next.record["connectors_added"], json!(["mailbox"]));
     }
 }
+
+/// An app installed while a sort in words was still taken is read as it was meant, and can be updated.
+#[test]
+fn an_app_installed_with_a_sort_in_words_still_updates() {
+    let with_sort = |sort: &str| pack_from_files("visits", &BTreeMap::from([("ontology.yaml".to_string(), VISITS_ONTOLOGY.to_string()), ("app.yaml".to_string(), format!("{VISITS_APP}    sort: {sort}\n"))])).unwrap();
+    let (was, now) = (with_sort("due_on descending"), with_sort("{ by: name, descending: false }"));
+    let mut live = installed_in("crm", &with_sort("{ by: due_on, descending: true }"), json!({}));
+    let meant = live.record.clone();
+    live.record["entries"][0]["sort"] = json!("due_on descending");
+    live.record = installed(&json!({ "apps": [live.record] })).remove(0);
+    assert_eq!(live.record, meant);
+    let (_, after) = updated(&live, &was, &now);
+    assert_eq!(after.record["entries"][0]["sort"], json!({ "by": "name", "descending": false }));
+}
+
+/// The guide names everything a pack may say, and its example is written the way the checker wants.
+#[test]
+fn the_reference_says_everything_a_pack_may_hold() {
+    let known: Vec<&str> = super::manifest::pack_words().into_iter().filter(|w| !MEANING_KEYS.contains(w)).collect();
+    let missing: Vec<&&str> = known.iter().filter(|w| !reference::GUIDE.contains(&format!("`{w}`")) && !reference::GUIDE.contains(&format!("`{w}:"))).collect();
+    assert!(missing.is_empty(), "the guide doesn't name {missing:?}");
+    let files = reference::EXAMPLE.iter().map(|(path, text)| (path.to_string(), text.to_string())).collect();
+    assert_eq!(check_pack(&pack_from_files("visits", &files).unwrap()), Vec::<String>::new());
+    assert_eq!(reference::sections().len(), 16);
+    for named in ["Object types", "Links", "The logic language", "Functions", "Rules", "Actions", "Security", "Bindings"] {
+        assert!(reference::GUIDE.contains(&format!("`{named}`")) && reference::section(&named.to_lowercase()).is_some_and(|t| t.len() > 500), "{named}");
+    }
+}

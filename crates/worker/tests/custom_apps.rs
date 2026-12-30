@@ -609,3 +609,99 @@ fn a_workspace_template_stays_in_the_sandbox() {
     assert_eq!(saved["saved"], "visits", "{saved}");
     assert_eq!(w.count("SELECT count(*) FROM sepia.packs WHERE id = 'visits' AND files ? 'templates/visit.html'"), 1);
 }
+
+/// An AI reads how to write a pack, saves the example and tries it before anyone installs it. Only someone cleared for
+/// everything may, and nothing is left behind.
+fn the_example_pack_is_saved_and_tried(model: &str, data: &str) {
+    let w = World::new(model, data);
+    let live = w.live_model();
+    let mut e = Engine::open(&live, &w.store).unwrap();
+    e.worker = Some(w.worker());
+    let (rosa, fiona, clara) = (w.person(&mut e, "rosa"), w.person(&mut e, "fiona"), w.person(&mut e, "clara"));
+    assert_eq!(e.call(&clara, "pack_reference", &json!({}))["error"], "not_a_model_manager");
+    let read = e.call(&rosa, "pack_reference", &json!({}));
+    assert!(read["guide"].as_str().is_some_and(|g| g.contains("test_pack")) && read["sections"].as_array().is_some_and(|s| s.len() > 10), "{read}");
+    assert!(e.call(&rosa, "pack_reference", &json!({ "section": "functions" }))["text"].as_str().is_some_and(|t| t.contains("over")));
+    assert_eq!(e.call(&rosa, "pack_reference", &json!({ "section": "Recipes" }))["error"], "no_such_section");
+
+    let saved = e.call(&rosa, "save_pack", &json!({ "id": "visits", "files": read["example"] }));
+    assert_eq!(saved["saved"], "visits", "{saved}");
+    assert_eq!(e.call(&clara, "test_pack", &json!({ "app": "visits" }))["error"], "not_a_model_manager");
+    assert_eq!(e.call(&fiona, "test_pack", &json!({ "app": "visits" }))["error"], "not_cleared_for_everything");
+    assert_eq!(e.call(&rosa, "test_pack", &json!({ "app": "nothing" }))["error"], "no_such_app");
+    let tried = e.call(&rosa, "test_pack", &json!({ "app": "visits" }));
+    assert_eq!((&tried["ok"], &tried["records"]["Visit"]["made_up"]), (&json!(true), &json!(true)), "{tried}");
+    assert_eq!((tried["formulas"].as_array().unwrap().len(), tried["rules"].as_array().unwrap().len(), tried["screens"].as_array().unwrap().len()), (4, 1, 4), "{tried}");
+    assert_eq!(w.count("SELECT count(*) FROM sepia.onboardings"), 0, "testing drafts nothing");
+    assert_eq!(w.count("SELECT count(*) FROM information_schema.tables WHERE table_name = 'Visit'"), 0, "and leaves no table");
+}
+
+#[test]
+fn on_crm_the_example_pack_is_saved_and_tried() {
+    the_example_pack_is_saved_and_tried("samples/crm", CRM_CUSTOMERS);
+}
+
+#[test]
+fn on_maritime_the_example_pack_is_saved_and_tried() {
+    the_example_pack_is_saved_and_tried("samples/maritime/model", "");
+}
+
+/// A pack that reads a source is tried on its rows: what's empty, the same everywhere or not there is said, and no
+/// value of the source is.
+#[test]
+fn a_pack_that_reads_a_source_is_tried_on_its_rows() {
+    let w = World::new("samples/unseen/model", "");
+    let (erp_name, erp) = crate::store::copy_at(crate::mail::ERP_ADMIN, "tryout_erp", &crate::mail::source());
+    let tried = |column: &str| -> Value {
+        let ontology = r#"
+language: "0.2"
+object_types:
+  Account:
+    meaning: "How much a customer matters."
+    title: name
+    security: { read: { level: restricted, compartments: [finance] } }
+    properties:
+      name: { type: string, required: true, meaning: "Who it is." }
+      town: { type: string, meaning: "Where they are." }
+    links:
+      customer: { to: Customer, cardinality: one, inverse: account, meaning: "The customer." }
+    functions:
+      orders: { returns: integer, meaning: "How many orders they placed.", expression: "size(customer.orders)" }
+      same: { returns: integer, meaning: "Nothing yet.", expression: "orders - orders" }
+      nothing: { returns: string, meaning: "Nothing yet.", expression: "town == 'nowhere' ? name : null" }
+"#;
+        let files = json!({
+            "ontology.yaml": ontology,
+            "app.yaml": "name: Accounts\nicon: users\nsummary: \"Customers that matter.\"\nentries:\n  - { name: accounts, label: Accounts, view: table, type: Account, columns: [name, orders], sort: { by: orders, descending: true } }\n",
+            "bindings.yaml": format!("bindings:\n  - object_type: Account\n    from: erp.public.kd_st\n    source_key: kdnr\n    columns: {{ name: nm1, town: {column} }}\n    links: {{ customer: {{ column: kdnr }} }}\n"),
+        });
+        w.client()
+            .execute("INSERT INTO sepia.packs (id, origin, name, language, files) VALUES ('accounts', 'ai', 'Accounts', '0.2', $1) ON CONFLICT (id) DO UPDATE SET files = EXCLUDED.files", &[&files])
+            .unwrap();
+        let worker = w.worker();
+        let out = std::process::Command::new(&worker.program)
+            .current_dir(crate::mail::repo())
+            .env("SEPIA_SOURCE_ERP_DSN", &erp)
+            .args(["onboard", "try-app", "accounts", "--store", &w.store, "--from", &w.live.to_string_lossy(), "--work", &w.live.with_extension("drafts").to_string_lossy()])
+            .args(["--python", worker.python.as_deref().unwrap()])
+            .output()
+            .unwrap();
+        let said: Value = serde_json::from_slice(&out.stdout).unwrap_or_else(|_| panic!("{}", String::from_utf8_lossy(&out.stderr)));
+        assert_eq!(said["ok"], true, "{said}");
+        said["onboard"].clone()
+    };
+    let customers = w.count("SELECT count(*) FROM objects.\"Customer\"");
+    let good = tried("ort");
+    assert_eq!((&good["read"], &good["records"]["Account"]["records"], &good["records"]["Account"]["links"]["customer"]), (&json!(true), &json!(customers), &json!(customers)), "{good}");
+    let warned = good["warnings"].to_string();
+    assert!(warned.contains("Account.nothing is empty on all 50") && warned.contains("Account.same comes out the same on all 50") && !warned.contains("Account.orders"), "{good}");
+    assert_eq!(good["screens"][0]["name"], "accounts", "{good}");
+    let names: Vec<String> = w.client().query("SELECT name FROM objects.\"Customer\"", &[]).unwrap().iter().map(|r| r.get(0)).collect();
+    assert!(names.iter().all(|n| !good.to_string().contains(n.as_str())), "no value is in the answer: {good}");
+
+    let bad = tried("orrt");
+    assert_eq!((&bad["read"], &bad["formulas"]), (&json!(false), &Value::Null), "{bad}");
+    assert!(bad["problems"].to_string().contains("orrt"), "{bad}");
+    crate::store::drop_at(crate::mail::ERP_ADMIN, &erp_name);
+    assert_eq!(w.count("SELECT count(*) FROM sepia.onboardings"), 0);
+}

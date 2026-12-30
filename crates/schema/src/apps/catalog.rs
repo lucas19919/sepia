@@ -65,5 +65,9 @@ pub fn read_packs(dir: &Path) -> Vec<Result<Pack, String>> {
 
 /// The apps a published model has installed, from what its review kept.
 pub fn installed(review: &Value) -> Vec<Value> {
-    review["apps"].as_array().cloned().unwrap_or_default()
+    let mut apps = review["apps"].as_array().cloned().unwrap_or_default();
+    for app in apps.iter_mut().filter(|a| a["entries"].is_array()) {
+        super::mend_views(&mut app["entries"]);
+    }
+    apps
 }

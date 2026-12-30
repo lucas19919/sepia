@@ -38,7 +38,12 @@
 - **Explore's front shows where to look.** Each type names what's waiting in it, such as "247 delivery late", and one press
   opens those records. What you opened lately and your lists stand beside it, and types without records are folded away.
 - **Connect without leaving.** When an app needs a mailbox or another system, its setup opens beside the app.
-- **Pages open faster,** and every time shows in your own time zone.
+- **Your AI can build an app.** Over MCP it gets a guide and a working example, and tries what it wrote on your records
+  before you publish it. It hears what's slow, comes back empty or reads a column that isn't there.
+- **An app's filters list what's in it.** Tick a tier or a status instead of typing it. The list stays put while the
+  answer comes.
+- **Pages open faster,** worked-out values and overviews most of all, and every time shows in
+  your own time zone.
 - **Importing a file is about thirty times as fast,** with every row still checked and on the audit log by itself.
 - **The first search doesn't wait.** What the words find shows at once, while the search models load.
 
@@ -53,6 +58,9 @@
 - A mailbox on a private network needs its server pinned in production, as databases there do:
   [how](docs/operations.md#which-addresses-sepia-may-reach).
 - Publishing a change no longer hides types it didn't touch from the people who read them.
+- Apps drafted side by side can all be published. A draft follows the model when another one goes live first.
+- An app's file that says something Sepia wouldn't read, such as a sort in words, is refused with what to write instead.
+- An AI's calls that overlap no longer fail with "session has ended".
 - Reading a CSV file no longer sometimes leaves a process that never ends.
 - Google Drive reads My Drive, or the folder you give it. What others only shared with the account isn't read any more.
 

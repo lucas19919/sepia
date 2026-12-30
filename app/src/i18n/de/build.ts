@@ -559,6 +559,7 @@ const build: Record<string, string> = {
   Works: "Funktioniert",
   "Change drafted": "Änderung entworfen",
   "Where Build stands": "Stand im Aufbau",
+  "Something to look at": "Etwas zu prüfen",
   "Sign in to {name}": "Bei {name} anmelden",
   "The AI never sees the login.": "Die KI sieht die Anmeldedaten nie.",
   "Open sign-in": "Anmeldung öffnen",

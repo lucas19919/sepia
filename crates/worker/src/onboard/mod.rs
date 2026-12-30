@@ -11,6 +11,7 @@
 mod apply;
 mod draft;
 pub mod together;
+mod tryout;
 mod worked_out;
 
 use crate::Problem;
@@ -39,6 +40,7 @@ pub const USAGE: &str = "  sepia-worker onboard start NAME --goal TEXT --source 
   sepia-worker onboard start NAME --from LIVE_DIR --update-app PACK_DIR | --update-custom-app APP [--joins JSON] [--by PERSON]
   sepia-worker onboard start NAME --from LIVE_DIR --uninstall-app APP [--by PERSON]
   sepia-worker onboard start NAME --from LIVE_DIR --edit-views APP --views JSON [--by PERSON]
+  sepia-worker onboard try-app APP --from LIVE_DIR [--joins JSON]
   sepia-worker onboard profile NAME
   sepia-worker onboard endpoint NAME --endpoint NAME --url URL --model MODEL --runs inside|external --highest-level LEVEL [--compartments A,B] [--key-env VARIABLE]
   sepia-worker onboard draft NAME [--allow-samples --by PERSON]
@@ -510,6 +512,9 @@ fn start_from_live(client: &mut Client, name: &str, flags: &Flags, dir: &Path) -
 fn run(client: &mut Client, command: &str, name: &str, flags: &Flags, place: Place) -> Result<Value, String> {
     if command == "start" {
         return start(client, name, flags);
+    }
+    if command == "try-app" {
+        return tryout::try_app(client, place, name, flags, Path::new(&flags.needed("from")?));
     }
     let mut job = Onboarding::load(client, name, place)?;
     let finished = job.state == "published" || job.state == "abandoned";
