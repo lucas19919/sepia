@@ -2,12 +2,12 @@
 // a fix as a change. Decisions links here for a type's data problems. Sources (Connect.tsx) is where the sources are.
 
 import { useState, type ReactNode } from "react";
-import { manager } from "../api";
+import { isRestricted, manager } from "../api";
 import { describe, useLoad } from "../load";
 import { Link, navigate } from "../router";
 import { plural, recordPath, typeLabel, typePlural } from "../format";
 import { Button, PageHead, Problem } from "../ui";
-import { isRestricted, Restricted } from "../components/BuildTabs";
+import { Restricted } from "../components/BuildTabs";
 import { t } from "../i18n";
 import { Loading } from "../components/Loading";
 import { FactLine } from "../components/RecordParts";

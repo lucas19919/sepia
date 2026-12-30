@@ -3,9 +3,9 @@
 
 import { useEffect, type HTMLAttributes, type ReactNode } from "react";
 import { IconApps, IconCube, IconDatabase, IconRobot, type Icon } from "@tabler/icons-react";
-import { Refused, tool } from "../api";
 import { useLoad } from "../load";
 import { navigate } from "../router";
+import { modelChanges, modelGaps } from "../reads";
 import { PageHead, Segmented } from "../ui";
 import { k, t } from "../i18n";
 import { SpaceFrame, SpaceNav, type SpaceSection } from "./SpaceFrame";
@@ -47,24 +47,19 @@ export function viewOf(at: keyof typeof VIEWS, asked: string | null): string {
 
 /** What waits on Ontology's Changes: changes in progress and open gaps in the model. */
 function useWaiting(): number {
-  const read = useLoad<number>(
-    () =>
-      Promise.all([tool("changes", {}), tool("gaps", {})]).then(([changes, gaps]) => {
-        const waiting = (changes as { waiting?: unknown[] }).waiting?.length ?? 0;
-        const open = ((gaps as { open?: { kind: string; name?: string | null }[] }).open ?? []).filter((g) => !isConnectorRequest(g)).length;
-        return waiting + open;
-      }),
-    [],
-  );
+  const [changes, gaps] = [useLoad(modelChanges, []), useLoad(modelGaps, [])];
   // A change published from Ontology's Changes takes one off the count.
   useEffect(() => {
-    const again = () => read.reload();
+    const again = () => {
+      changes.reload();
+      gaps.reload();
+    };
     window.addEventListener("sepia:model-changed", again);
     return () => window.removeEventListener("sepia:model-changed", again);
     // Listens once; `reload` reads again whatever it was given.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  return read.data ?? 0;
+  return (changes.data?.waiting.length ?? 0) + (gaps.data?.open ?? []).filter((g) => !isConnectorRequest(g)).length;
 }
 
 /** A gap that Connect's "Ask for it" reported: a system to read, which the model's drafter can't build. */
@@ -97,6 +92,7 @@ export function BuildShell({
   find,
   manages = true,
   title,
+  mark,
   actions,
   loaded,
   list,
@@ -109,6 +105,8 @@ export function BuildShell({
   find?: ReactNode;
   manages?: boolean;
   title?: ReactNode;
+  /** What stands beside the title, such as a front's search. */
+  mark?: ReactNode;
   actions?: ReactNode;
   loaded?: boolean;
   /** Its content is one table, which takes the page's height and scrolls inside it. */
@@ -121,7 +119,7 @@ export function BuildShell({
   const views = view && at !== "ontology" ? VIEWS[at].filter((v) => manages || !("manages" in v)) : [];
   return (
     <div className={["page", list ? "list-page" : "", over ? "import-over" : ""].filter(Boolean).join(" ")} data-loaded={loaded ? true : undefined} data-drop={drop ? "" : undefined} {...drop}>
-      <PageHead title={title ?? t(BUILD_TITLE[at])} actions={actions} />
+      <PageHead title={title ?? t(BUILD_TITLE[at])} mark={mark} actions={actions} />
       {views.length > 1 || find ? (
         <div className="connect-filter">
           {views.length > 1 ? <Segmented views aria-label={t("Show")} value={view!} onChange={(v) => navigate(viewPath(at as keyof typeof VIEWS, v))} options={views.map((v) => ({ value: v.id, label: t(v.name) }))} /> : null}
@@ -140,9 +138,4 @@ export function Restricted({ needs }: { needs: "model" | "data" }) {
       <PageHead title={t("Access restricted")} meaning={needs === "model" ? t("Requires model manager access.") : t("Requires data manager access.")} />
     </div>
   );
-}
-
-/** Whether an error is Build saying the page isn't this person's, rather than a failure. */
-export function isRestricted(error: unknown): boolean {
-  return error instanceof Refused && (error.code.startsWith("not_a_") || error.code === "people_only");
 }

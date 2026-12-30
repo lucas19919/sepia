@@ -8,7 +8,7 @@ import { readState, stateQuery } from "./listquery";
 import { sourcesRead } from "./components/DataNow";
 import { assignedRead, decidedRead, groupRead, waitingRead, type Waiting } from "./decisions";
 import { exploreCounts } from "./components/ExploreFrame";
-import { dossierRead, exploreLately, exploreLists, firstRows, homeBoard, homeLately, homeMentions, homePinned, homeValue, listPage } from "./reads";
+import { dossierRead, exploreLately, exploreLists, firstRows, homeBoard, homeLately, homeMentions, homePinned, homeValue, listPage, modelChanges, modelGaps, modelMap } from "./reads";
 import { screenAt } from "./screens";
 
 /** What decides what the person may read, as one string: who they are, their kind, level, compartments and role. */
@@ -93,9 +93,11 @@ export function fetchAhead(href: string, me: Me) {
     case "settings":
       if (me.may_manage) prefetch(settings.read, setups.read);
       return;
-    case "build":
-      if (!parts[1] || parts[1] === "data") prefetch(sourcesRead);
+    case "build": {
+      const ontology = parts[1] === "model" && !parts[2];
+      if (ontology || !parts[1] || parts[1] === "data") prefetch(...(ontology ? [modelMap, modelChanges, modelGaps] : [sourcesRead]));
       return;
+    }
     default:
       return;
   }

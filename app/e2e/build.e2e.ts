@@ -18,12 +18,19 @@ test("Build Ontology: Types, Changes and Versions, TypePage, Access Matrix, SDK,
   await page.goto("/build/model");
   await expect(page.getByRole("heading", { name: "Ontology", level: 1 })).toBeVisible();
   await expect(page.locator('[aria-label="Types"] [data-type]')).toHaveCount(types.length);
-  // Its views are Types, Changes and Versions, and the types can be drawn as a map. The SDK is External tools'.
-  await expect(page.getByRole("radiogroup", { name: "Show" }).getByRole("radio")).toHaveText(["Types", /^Changes/, "Versions"]);
+  // A type's rules and actions lead to its logic, and the types can be drawn as a map. The SDK is External tools'.
+  const logic = page.locator('[aria-label="Types"] .way-signals a').first();
+  if (await logic.count()) {
+    await logic.click();
+    await expect(page.getByRole("tab", { name: /^Logic/ })).toHaveAttribute("aria-selected", "true");
+    await page.goto("/build/model");
+  }
   await expect(page.locator("[data-sdk-menu]")).toHaveCount(0);
   await page.getByRole("button", { name: "Map", exact: true }).click();
   await expect(page.getByRole("region", { name: "Map" }).locator(".graph-node")).toHaveCount(types.length);
-  await page.getByRole("radio", { name: "Versions" }).click();
+  // Its versions are a list inside it, from the latest of them beside the types, with a way back.
+  await page.goto("/build/model");
+  await page.getByRole("region", { name: "Versions" }).getByRole("link", { name: /^All/ }).click();
   await expect(page).toHaveURL(/\/build\/model\?view=versions$/);
   await expect(page.getByRole("table", { name: "Versions" }).or(page.getByText("No published versions."))).toBeVisible();
 
@@ -68,13 +75,13 @@ test("Build Data, Mail server, Agents, and Changes load cleanly", async ({ page 
     ["/build/systems/mail", "Mail on this server"],
     ["/build/agents", "Agents"],
     // Changes were a tab of their own, and their address opens Ontology's.
-    ["/build/changes", "Ontology"],
+    ["/build/changes", "Changes"],
   ] as const) {
     await page.goto(path);
     await expect(page.getByRole("heading", { level: 1, name: heading })).toBeVisible();
   }
-  await page.goto("/build/changes");
-  await expect(page.getByRole("radio", { name: /^Changes/ })).toHaveAttribute("data-state", "on");
+  await page.getByRole("button", { name: "Back", exact: true }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Ontology" })).toBeVisible();
 });
 
 test("Build has four pages, each with its views as one row of pills, and the addresses from before lead to them", async ({ page }) => {
@@ -460,7 +467,7 @@ test("Ontology: a change that only adds a type is approved on its card, and Vers
   await expect.poll(async () => ((await me(page.request)).catalog.types as { name: string }[]).some((t) => t.name === type), { timeout: 60_000 }).toBe(true);
 
   // It's the newest version, and the one before it is a click away.
-  await page.getByRole("radio", { name: "Versions" }).click();
+  await page.goto("/build/model?view=versions");
   const versions = page.locator("[data-version]");
   await expect(versions.first()).toContainText("Live");
   if (shots) await page.screenshot({ path: `${shots}/ontology-versions-${info.project.name}.png` });

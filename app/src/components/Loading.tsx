@@ -152,20 +152,22 @@ export function LoadingHome() {
   );
 }
 
-/** A card on its way: its name, which is known, and a few lines. */
-export function LoadingCard({ name }: { name: string }) {
+/** A card on its way: its name, where that's known, and a few lines. */
+export function LoadingCard({ name }: { name?: string }) {
   return (
     <section className="card loading" role="status" aria-label={t("Loading")} data-loading="card">
-      <h2>{name}</h2>
+      <h2>{name ?? <Bone of="name" />}</h2>
       <div className="rows">{SHAPES.plain(5)}</div>
     </section>
   );
 }
 
 /** A space's front: its main card beside another, which a phone shows first in Explore. */
-function LoadingFront({ explore }: { explore: boolean }) {
-  const main = <LoadingCard name={explore ? t("Types") : t("To do")} />;
-  const beside = <LoadingCard name={explore ? t("Recently opened") : t("Assigned to me")} />;
+export function LoadingFront({ of }: { of: "explore" | "decisions" | "ontology" }) {
+  const explore = of === "explore";
+  // Ontology's cards are named by the systems its types come from, which aren't known yet.
+  const main = <LoadingCard name={explore ? t("Types") : of === "decisions" ? t("To do") : undefined} />;
+  const beside = <LoadingCard name={explore ? t("Recently opened") : of === "decisions" ? t("Assigned to me") : t("Versions")} />;
   return <div className="page-columns">{explore && isPhone() ? <>{beside}{main}</> : <>{main}{beside}</>}</div>;
 }
 
@@ -184,7 +186,8 @@ function shapeOf(path: string, view: string | null): { as: Shape | "tiles" | "ch
     if (section === "agents") return one && one !== "new" ? "record" : { as: view === "models" ? "tiles" : "table", views: 4 };
     if (section === "apps" || section === "systems") return { as: "tiles", views: 2, find: section === "apps" };
     if (section === "model" && one) return "record";
-    if (section === "changes" || section === "model" || section === "ontology" || section === "grow") return { as: "table", views: 3 };
+    if (section === "changes" || section === "grow" || view === "changes") return { as: "rows", card: true };
+    if (section === "model" || section === "ontology") return { as: view ? "table" : "front" };
     if (section === "data" && (one || view === "uploads")) return { as: "table", views: one ? undefined : 3 };
     return { as: "tiles", views: 3, find: true };
   }
@@ -215,7 +218,7 @@ export function LoadingPage({ path }: { path: string }) {
           {shape.find ? <div className="connect-find"><Bone of="find" /></div> : null}
         </div>
       ) : null}
-      {shape.as === "home" ? <LoadingHome /> : shape.as === "front" ? <LoadingFront explore={path.startsWith("/explore")} /> : <Loading as={shape.as === "list" ? "table" : shape.as} card={shape.card} />}
+      {shape.as === "home" ? <LoadingHome /> : shape.as === "front" ? <LoadingFront of={path.startsWith("/explore") ? "explore" : path.startsWith("/build") ? "ontology" : "decisions"} /> : <Loading as={shape.as === "list" ? "table" : shape.as} card={shape.card} />}
     </div>
   );
 }

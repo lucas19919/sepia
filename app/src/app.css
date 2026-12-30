@@ -989,14 +989,20 @@ mark.quote { padding: 1px 2px; border-radius: var(--r-inset); background: var(--
 .way-signals:empty { display: none; }
 .way-signals a.tag:hover { box-shadow: inset 0 0 0 1px currentColor; text-decoration: none; }
 .way-end { grid-column: 4; color: var(--ink-2); }
+.way-line:has(.way-note) { grid-template-columns: 16px 152px minmax(0, 1fr) auto minmax(52px, auto); }
+.way-note { overflow: hidden; color: var(--ink-3); text-overflow: ellipsis; white-space: nowrap; }
+.way-note ~ .way-end { grid-column: 5; text-align: right; }
 .rows > .fold { display: flex; width: 100%; border-top: 1px solid var(--rule); min-height: var(--line); padding: 0 var(--card-pad); color: var(--ink-3); }
 .rows > .fold:hover { background: var(--paper-2); color: var(--ink); }
 .rows > .fold > svg { margin-left: auto; }
 .explore-part > .explore-none { padding: 0 var(--card-pad) var(--s4); }
 @media (max-width: 760px) {
-  .way-line { grid-template-columns: 16px minmax(0, 1fr) auto; row-gap: var(--s1); }
+  .way-line, .way-line:has(.way-note) { grid-template-columns: 16px minmax(0, 1fr) auto; row-gap: var(--s1); }
   .way-signals { grid-row: 2; grid-column: 2 / -1; }
-  .way-end { grid-row: 1; grid-column: 3; }
+  .way-end, .way-note ~ .way-end { grid-row: 1; grid-column: 3; }
+  .way-note { grid-row: 2; grid-column: 2 / -1; font-size: var(--t-text); }
+  .way-line:has(.way-note) { row-gap: 0; }
+  .way-note ~ .way-signals { grid-row: 3; margin-top: var(--s1); }
 }
 .explore-side > .problem { margin: 0; padding: var(--s3) var(--card-pad); }
 .explore-item { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; align-items: center; column-gap: var(--s3); min-height: var(--line); padding: var(--s2) var(--card-pad); color: var(--ink); }
@@ -1451,7 +1457,6 @@ td > .ontology-lock svg { margin-right: var(--s2); vertical-align: -1px; }
 .subnav-wait { margin-left: auto; min-width: 20px; padding: 0 6px; border-radius: var(--r-inset); background: var(--decide-wash); color: var(--decide); font-size: var(--t-meta); font-weight: 600; line-height: 18px; text-align: center; font-variant-numeric: tabular-nums; }
 .subnav-shell.folded .subnav-wait { display: none; }
 .connect-filter > .filter-end { margin-left: auto; }
-.build-seg-n { margin-left: var(--s2); padding: 0 6px; border-radius: var(--r-inset); background: var(--decide-wash); color: var(--decide); font-size: var(--t-meta); font-weight: 600; line-height: 18px; }
 
 /* Ontology's changes: one card each, a small one with its fields and Approve and publish. */
 .build-change { display: grid; gap: var(--card-pad); padding: var(--card-pad); }

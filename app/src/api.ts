@@ -119,6 +119,11 @@ export class Refused extends Error {
   }
 }
 
+/** Whether an error is Build saying the page isn't this person's, rather than a failure. */
+export function isRestricted(error: unknown): boolean {
+  return error instanceof Refused && (error.code.startsWith("not_a_") || error.code === "people_only");
+}
+
 /** The sign-in has ended, or never was. */
 export class SignedOut extends Error {}
 

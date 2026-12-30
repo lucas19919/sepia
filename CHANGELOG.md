@@ -33,6 +33,8 @@
 - **Settings you can find.** They're forms in three groups, yours first, with a search over all of them.
 - **Decisions has a front of its own.** It shows what to approve, do and check, with the signals behind each and what's at
   stake, beside what's assigned to you and what was decided lately. One press on a signal opens those records.
+- **Ontology opens on everything in it.** Every type, by the system it comes from, with its rules and actions, beside
+  what's changing and the latest versions.
 - **Explore's front shows where to look.** Each type names what's waiting in it, such as "247 delivery late", and one press
   opens those records. What you opened lately and your lists stand beside it, and types without records are folded away.
 - **Connect without leaving.** When an app needs a mailbox or another system, its setup opens beside the app.
