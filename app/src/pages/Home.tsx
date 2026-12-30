@@ -7,22 +7,20 @@ import { dashboards, tool, type Board, type ChartData, type KeptList, type Me } 
 import { WAITING, groupPath, LIVE_WAITING, waitingRead, type Group, type Waiting } from "../decisions";
 import { describe, useLoad, type Loaded } from "../load";
 import { Link } from "../router";
-import { ago, formatNumber, formatShort, formatWhen, label, lower, plural, recordPath, typeLabel, typePlural, whenWords } from "../format";
+import { formatNumber, formatShort, formatWhen, label, lower, plural, recordPath, typeLabel, typePlural, whenWords } from "../format";
 import { k, t } from "../i18n";
 import { setHref } from "../listquery";
 import { RETIRED_TYPES } from "../spaces";
 import { SheetLink, Value, Said } from "../components/Value";
 import { WaitingTable } from "../components/WaitingTable";
-import { useTypeGlyphs } from "../components/TypeIcon";
 import { Chart, type ChartResult } from "../components/Chart";
 import { DataList, useSources } from "../components/DataNow";
 import { ValueFigures, valueShown, type ValueRead } from "../components/Holdout";
 import { Button, EmptyState, None, PageHead, Problem } from "../ui";
 import { SetupPopup } from "./SetupPopup";
 import { Person } from "../people";
-import { plainText } from "../values";
 import { Bone, Loading, LoadingCard, LoadingHome } from "../components/Loading";
-import { Item, ListRow } from "../components/Lately";
+import { ListRow, OpenedCard } from "../components/Lately";
 import { type Lately, homeBoard, homeLately, homeMentions, homePinned, homeValue } from "../reads";
 
 type Named = { object: string; title: unknown };
@@ -289,7 +287,6 @@ const NARROW = ["number", "bars", "line"];
 
 export function Home({ me, onSignedOut }: { me: Me; onSignedOut: () => void }) {
   const person = me.kind === "person";
-  const glyphOf = useTypeGlyphs(me);
   const none = () => Promise.resolve(undefined);
   const waiting = useLoad<Waiting | undefined>(person ? waitingRead : none, [person], onSignedOut, { live: LIVE_WAITING });
   // Opening Home is a visit, so the next one counts from here.
@@ -312,7 +309,7 @@ export function Home({ me, onSignedOut }: { me: Me; onSignedOut: () => void }) {
   }
 
   const groups = waiting.data?.groups ?? [];
-  const opened = (lately.data?.records ?? []).slice(0, 6);
+  const opened = lately.data?.records ?? [];
   const charts = (board.data?.charts ?? []).filter((c) => !c.withheld && !NOT_SHOWN.includes(c.kind) && !countsSignal(c));
   const narrow = charts.filter((c) => NARROW.includes(c.kind));
   const removed = board.data?.can_edit ? board.reload : undefined;
@@ -377,22 +374,7 @@ export function Home({ me, onSignedOut }: { me: Me; onSignedOut: () => void }) {
               <aside className="cards">
                 {narrow.map((c) => <Pinned key={c.id} chart={c} onRemoved={removed} />)}
                 {side.opened ? null : <LoadingCard name={t("Recently opened")} />}
-                {side.opened && opened.length ? (
-                  <section className="card explore-side" aria-label={t("Recently opened")}>
-                    <div className="explore-part">
-                      <h2>{t("Recently opened")}</h2>
-                      {opened.map((r) => {
-                        const type = r.object.slice(0, r.object.indexOf("/"));
-                        const Glyph = glyphOf(type);
-                        return (
-                          <SheetLink key={r.object} object={r.object} className="explore-item">
-                            <Item icon={<Glyph size={16} aria-hidden="true" />} title={plainText(r.title) || r.object} sub={`${typeLabel(type)} · ${ago(r.at)}`} />
-                          </SheetLink>
-                        );
-                      })}
-                    </div>
-                  </section>
-                ) : null}
+                {side.opened && lately.data ? <OpenedCard me={me} lately={lately.data} most={6} /> : null}
                 {side.lists && pinned.length ? (
                   <section className="card explore-side" aria-label={t("Lists pinned to Home")}>
                     <div className="explore-part">

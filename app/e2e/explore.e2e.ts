@@ -20,16 +20,26 @@ test("Explore front page, type search, spreads filter, follow link, and side she
   await page.goto("/explore");
   await expect(page.getByRole("heading", { level: 1, name: "Explore" })).toBeVisible();
   // The firm's own, which the page lists before Sepia's.
-  const rows = page.getByRole("main").locator(types.map((ty) => `tr[data-type="${ty.name}"]`).join(", "));
+  const rows = page.getByRole("main").locator(types.map((ty) => `[data-type="${ty.name}"]`).join(", "));
   await expect(rows.first()).toBeVisible();
   // Those without a record are folded away under a heading of their own.
   const { types: counts } = (await (await page.request.post("/tools/counts", { headers: SEPIA, data: {} })).json()) as { types: Record<string, number> };
-  const empty = page.locator(".list-page").getByRole("button", { name: /^Empty/ });
+  const empty = page.getByRole("main").getByRole("region", { name: "Types" }).getByRole("button", { name: /^Empty/ });
   if (Object.values(counts).includes(0)) {
     await expect(rows).toHaveCount(types.filter((ty) => counts[ty.name]).length);
     await empty.click();
   }
   await expect(rows).toHaveCount(types.length);
+
+  // Every signal open on a type's records leads to those records.
+  const signal = rows.locator(".tag").first();
+  if (await signal.count()) {
+    const said = Number((await signal.locator(".num").innerText()).replace(/\D/g, ""));
+    await signal.click();
+    await expect.poll(() => listTotal(page)).toBe(said);
+    await page.goBack();
+    if (Object.values(counts).includes(0)) await empty.click();
+  }
 
   // Instant type filter works.
   await page.getByRole("textbox", { name: "Find a type or a record" }).fill("zzqx-none");

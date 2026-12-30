@@ -14,14 +14,15 @@ import { RETIRED_TYPES } from "../spaces";
 
 /** How many records of each type the person may read, by the type's name, and on how many of them each rule's signal is
  * open, the most first in each type. */
-type Counts = { types: Record<string, number>; signals: { type: string; rule: string; total: number }[] };
+export type Counts = { types: Record<string, number>; signals: { type: string; rule: string; total: number }[] };
 
 /** The one read of every count in Explore, shared with `ahead.ts`. */
 export const exploreCounts = (): Promise<Counts> => tool("counts", {});
 
+const UNCOUNTED: Counts = { types: {}, signals: [] };
 const Counted = createContext<Counts | undefined>(undefined);
 
-/** The counts the frame read, for the page in it. */
+/** The counts the frame read, for the page in it: none while they're on their way, and empty where they can't be read. */
 export const useCounts = () => useContext(Counted);
 
 /** Types with records, and those without, which Explore folds away. Until the counts are in nothing is known to be empty,
@@ -68,7 +69,7 @@ export function ExploreFrame({ me, at, routeKey, onSignedOut, children }: { me: 
   );
   return (
     <SpaceFrame nav={nav} routeKey={routeKey}>
-      <Counted.Provider value={counts}>{children}</Counted.Provider>
+      <Counted.Provider value={counts ?? (read.problem ? UNCOUNTED : undefined)}>{children}</Counted.Provider>
     </SpaceFrame>
   );
 }

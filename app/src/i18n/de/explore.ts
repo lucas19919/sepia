@@ -8,12 +8,6 @@ const explore: Record<string, string> = {
   "Find a column": "Spalte finden",
   "No column matches.": "Keine Spalte passt.",
   "No links to follow.": "Keine Verknüpfungen.",
-  "From a record": "Aus einem Datensatz",
-  "From Decisions": "Aus Entscheidungen",
-  "From Home": "Aus Start",
-  "From a search": "Aus einer Suche",
-  "From an app": "Aus einer App",
-  "Unsaved filter": "Ungespeicherter Filter",
   "Shared by {name}": "Geteilt von {name}",
   "Pinned to Home": "An Start angeheftet",
   "Shared by {name} · Pinned to Home": "Geteilt von {name} · An Start angeheftet",
@@ -25,8 +19,6 @@ const explore: Record<string, string> = {
   type: "Typ",
   types: "Typen",
   System: "System",
-  Recent: "Zuletzt",
-  "Shared with you": "Mit Ihnen geteilt",
 
   // A type's list.
   "Select all shown": "Alle angezeigten auswählen",
@@ -443,10 +435,6 @@ const explore: Record<string, string> = {
   Normal: "Normal",
   Spacious: "Geräumig",
   "Remove the link followed": "Gefolgte Verknüpfung entfernen",
-  "Nothing opened yet.": "Noch nichts geöffnet.",
-  "Shared by": "Geteilt von",
-  Lists: "Listen",
-  "No lists yet.": "Noch keine Listen.",
   Says: "Inhalt",
   Results: "Ergebnisse",
 };

@@ -10,7 +10,7 @@ import { useLoad } from "../load";
 import { Link } from "../router";
 import { formatNumber, label, lower, plural, typeLabel, typePlural } from "../format";
 import { t } from "../i18n";
-import { hopLabel, hops, setHref, type SetDef, type SetFrom } from "../listquery";
+import { hopLabel, hops, setHref, type SetDef } from "../listquery";
 import { RecordTitle } from "./Value";
 
 /** A set in a few words, for a row that names it: "Order lines (delivery late) → order". */
@@ -25,24 +25,6 @@ export function setWords(set: SetDef): string {
   if (set.text) return t("{name} matching “{text}”", { name: many, text: set.text });
   if (set.filter) return t("{name} (filtered)", { name: many });
   return many;
-}
-
-/** Where a set was carried in from, in a few words. */
-export function fromWords(from: SetFrom | null | undefined): string {
-  switch (from?.space) {
-    case "dossier":
-      return t("From a record");
-    case "decisions":
-      return t("From Decisions");
-    case "home":
-      return t("From Home");
-    case "search":
-      return t("From a search");
-    case "apps":
-      return t("From an app");
-    default:
-      return t("Unsaved filter");
-  }
 }
 
 /** The set one step of a path holds: the records it was followed from. */
