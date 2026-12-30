@@ -56,6 +56,7 @@ function RoutePage({ route, owners, agentsOn, attempt }: { route: Route; owners:
   return (
     <RecordFrame
       data-loaded
+      inside={href()}
       title={nameOf(route.rule)}
       sub={`${t("Signal")} · ${typePlural(type)}`}
       main={

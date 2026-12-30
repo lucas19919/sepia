@@ -203,7 +203,10 @@ export function layout(page: Page): Promise<string[]> {
       words.selectNodeContents(title);
       const line = words.getClientRects()[0];
       const level = edge.top + parseFloat(s.paddingTop) + (parseFloat(getComputedStyle(title).lineHeight) || 0) / 2;
-      if (line && Math.abs(line.left - left) > 2) out.add(`the page's name starts ${Math.round(line.left - left)}px off its line`);
+      // The arrow back stands on the page's line, and the name 12px after it.
+      const back = parts[0].querySelector(".page-back");
+      const start = back && seen(back) ? back.getBoundingClientRect().right + 12 : left;
+      if (line && Math.abs(line.left - start) > 2) out.add(`the page's name starts ${Math.round(line.left - start)}px off its line`);
       if (line && Math.abs(line.top + line.height / 2 - level) > 2) out.add(`the page's name stands ${Math.round(line.top + line.height / 2 - level)}px off its line`);
     }
     for (const table of Array.from(document.querySelectorAll("main table.table"))) {

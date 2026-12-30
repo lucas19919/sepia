@@ -1,15 +1,18 @@
 // A type's rows held in quarantine, for data managers: each row as it was read, and why it was held, with a way to draft
 // a fix as a change. Decisions links here for a type's data problems. Sources (Connect.tsx) is where the sources are.
 
-import { Fragment, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { manager } from "../api";
 import { describe, useLoad } from "../load";
 import { Link, navigate } from "../router";
 import { plural, recordPath, typeLabel, typePlural } from "../format";
-import { Button, EmptyState, PageHead, Problem } from "../ui";
+import { Button, PageHead, Problem } from "../ui";
 import { isRestricted, Restricted } from "../components/BuildTabs";
 import { t } from "../i18n";
 import { Loading } from "../components/Loading";
+import { FactLine } from "../components/RecordParts";
+import { RowsTable, type Col } from "../components/RowsTable";
+import { SideSheet } from "../components/SideSheet";
 
 /** A read that failed: Build refusing this person is the same page as on every tab, and anything else is a problem. */
 function NotLoaded({ problem, restricted }: { problem: string; restricted?: boolean }) {
@@ -81,44 +84,42 @@ function rowValue(v: unknown): ReactNode {
   return String(v);
 }
 
+type Held = { id: string; reasons: string[]; row?: Record<string, unknown> | null; first_sync: number; last_sync: number };
+
 export function QuarantinePage({ typeName, onSignedOut }: { typeName: string; onSignedOut: () => void }) {
-  type Rows = { rows: { id: string; reasons: string[]; row?: Record<string, unknown> | null; first_sync: number; last_sync: number }[] };
+  type Rows = { rows: Held[] };
   const found = useLoad<Rows | { restricted: string }>(refusing(() => manager.quarantine(typeName) as Promise<Rows>), [typeName], onSignedOut);
   const fromLive = useFromLive();
+  const [at, setAt] = useState<string>();
   if (found.data && "restricted" in found.data) return <NotLoaded problem={found.data.restricted} restricted />;
   if (found.problem) return <NotLoaded problem={found.problem} />;
   const rows = found.data?.rows;
+  const open = rows?.find((r) => r.id === at);
+  const syncs = (r: Held) => (r.first_sync === r.last_sync ? t("Sync {n}", { n: r.first_sync }) : t("Syncs {from}–{to}", { from: r.first_sync, to: r.last_sync }));
+  const cols: Col<Held>[] = [
+    { key: "id", label: typeLabel(typeName), by: (r) => r.id, cell: (r) => <span data-said>{r.id}</span> },
+    { key: "why", label: t("Problem"), said: true, cell: (r) => <span title={r.reasons.join("\n")}><Ticked text={r.reasons[0] ?? ""} />{r.reasons.length > 1 ? ` · ${t("+{n} more", { n: r.reasons.length - 1 })}` : null}</span> },
+    { key: "sync", label: t("Held since"), by: (r) => r.first_sync, cell: syncs },
+  ];
   return (
-    <div className="page" data-loaded={rows ? true : undefined}>
+    <div className="page list-page" data-loaded={rows ? true : undefined}>
       <PageHead
         title={`${typePlural(typeName)} · ${t("Quarantine")}`}
         actions={rows && rows.length > 0 ? <Button disabled={fromLive.busy} onClick={() => fromLive.start({ fix: { type: typeName } })}>{t("Draft fix")}</Button> : undefined}
       />
       <Problem>{fromLive.problem}</Problem>
-      {!rows ? <Loading as="plain" card /> : null}
-      {rows && rows.length === 0 ? <EmptyState>{t("No quarantined rows.")}</EmptyState> : null}
-      <div className="stack-3">
-        {rows?.map((r) => (
-          <div key={r.id} className="card">
-            <div className="quarantine-head mb-2">
-              <span className="mono strong">{typeLabel(typeName)} {r.id}</span>
-              {r.id.startsWith("no key") ? null : <Link className="small" href={recordPath(`${typeName}/${r.id}`)}>{t("Current record")}</Link>}
-              <span className="meta push">{r.first_sync === r.last_sync ? t("Sync {n}", { n: r.first_sync }) : t("Syncs {from}–{to}", { from: r.first_sync, to: r.last_sync })}</span>
-            </div>
-            <ul className="bullets problems mb-2">{r.reasons.map((reason, i) => <li key={i}><Ticked text={reason} /></li>)}</ul>
-            {r.row ? (
-              <div className="pairs small">
-                {Object.entries(r.row).map(([k, v]) => (
-                  <Fragment key={k}>
-                    <div className="label mono">{k}</div>
-                    <div className="mono" data-said>{rowValue(v)}</div>
-                  </Fragment>
-                ))}
-              </div>
-            ) : null}
-          </div>
-        ))}
-      </div>
+      {rows ? <RowsTable label={t("Quarantine")} fill rows={rows} cols={cols} rowKey={(r) => r.id} rowName={(r) => r.id} attr="data-held" open={at} onOpen={(r) => setAt(r.id)} empty={t("No quarantined rows.")} /> : <Loading as="table" />}
+      {open ? (
+        <SideSheet
+          title={`${typeLabel(typeName)} ${open.id}`}
+          sub={syncs(open)}
+          onClose={() => setAt(undefined)}
+          foot={open.id.startsWith("no key") ? undefined : <Link className="btn" href={recordPath(`${typeName}/${open.id}`)}>{t("Current record")}</Link>}
+        >
+          <ul className="bullets problems mb-4">{open.reasons.map((reason) => <li key={reason}><Ticked text={reason} /></li>)}</ul>
+          {open.row ? <div className="card facts">{Object.entries(open.row).map(([name, v]) => <FactLine key={name} name={name}><span data-said>{rowValue(v)}</span></FactLine>)}</div> : null}
+        </SideSheet>
+      ) : null}
     </div>
   );
 }

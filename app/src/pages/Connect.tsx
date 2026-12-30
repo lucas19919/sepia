@@ -18,6 +18,7 @@ import { useSheetDrop } from "../components/SheetDrop";
 import { ImportMenu, toUploads } from "./Uploads";
 import { every as everyLabel, PRESET_TABLES, SCHEDULES, type SignsIn, type Sources, type System } from "../components/Sources";
 import { k, t, fill } from "../i18n";
+import { Tile as BoardTile } from "../components/Tile";
 import { SideSheet } from "../components/SideSheet";
 import { Loading } from "../components/Loading";
 
@@ -311,28 +312,23 @@ function Board({ me, found, tile: picked, kind, query, syncing, onSignedOut, onC
               const on = lines.length > 0 || sealedFor(tile, found);
               const badge = lines.length ? badgeOf(lines) : { text: t("Connected"), bad: false };
               return (
-                <button
+                <BoardTile
                   key={tile.id}
-                  type="button"
-                  className={`bento-tile${sized && tile.size ? ` ${tile.size}` : ""}`}
+                  mark={<Mark tile={tile} />}
+                  name={nameOf(tile)}
+                  label={on ? nameOf(tile) : t("Connect {name}", { name: nameOf(tile) })}
+                  state={on ? { text: badge.text, as: badge.bad ? "alert" : undefined } : undefined}
+                  size={sized && (tile.size === "wide" || tile.size === "big") ? tile.size : undefined}
                   data-tile={tile.id}
                   data-state={tile.connector ? "live" : "soon"}
                   data-connected={on ? "" : undefined}
                   data-problem={on && badge.bad ? "" : undefined}
-                  aria-label={on ? nameOf(tile) : t("Connect {name}", { name: nameOf(tile) })}
-                  onClick={() => navigate(`/build/connect/${tile.id}`)}
-                >
-                  <Mark tile={tile} />
-                  {on ? <span className={badge.bad ? "bento-on alert" : "bento-on"}>{badge.text}</span> : null}
-                  <span className="bento-name">{nameOf(tile)}</span>
-                </button>
+                  onOpen={() => navigate(`/build/connect/${tile.id}`)}
+                />
               );
             })}
             {sized ? (
-              <button type="button" className="bento-tile add" data-tile="other" aria-label={t("Something else")} onClick={() => navigate("/build/connect/other")}>
-                <span className="glyph"><IconPlus size={16} aria-hidden="true" /></span>
-                <span className="bento-name">{t("Something else")}</span>
-              </button>
+              <BoardTile mark={<span className="glyph"><IconPlus size={16} aria-hidden="true" /></span>} name={t("Something else")} add data-tile="other" onOpen={() => navigate("/build/connect/other")} />
             ) : null}
           </>
         ) : (

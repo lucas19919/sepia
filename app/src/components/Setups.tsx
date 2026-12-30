@@ -1,7 +1,7 @@
 // Settings' chats and sign-ins as tiles, each opening a sheet of numbered steps. What's pasted is checked, sealed and
 // never shown again, and a key set by its variable where Sepia runs wins.
 
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { IconDownload, IconLock } from "@tabler/icons-react";
 import { navigate } from "../router";
 import { Badge, Field, Problem, TextInput } from "../ui";
@@ -11,19 +11,24 @@ import { SetupSheet } from "./SetupSheet";
 import { Block, EditBlock, FactLine } from "./RecordParts";
 import { accessHref } from "./AccessSettings";
 import { Loading } from "./Loading";
+import { Tile } from "./Tile";
 import type { Where } from "../spaces";
 import { pathFor } from "../spaces";
 
-export function Tile({ spec, state, on, flag, where }: { spec: Spec; state?: string | null; on?: boolean; flag?: ReactNode; where: Where }) {
+/** One that can be set up. Once it's on, its tile says so and what it's set to. */
+export function SetupTile({ spec, state, on, flag, where }: { spec: Spec; state?: string | null; on?: boolean; flag?: string; where: Where }) {
   return (
-    <button type="button" className="bento-tile" data-setup={spec.id} data-on={on ? "" : undefined} aria-label={nameOf(spec)} onClick={() => navigate(pathFor(where, spec.id))}>
-      <Mark spec={spec} />
-      {flag ? <span className="setup-flag">{flag}</span> : on ? <span className="bento-on">{t("On")}</span> : null}
-      <span className="setup-tile-text">
-        <span className="bento-name">{nameOf(spec)}</span>
-        {state === undefined ? null : <span className="meta truncate">{state || t("Not set up")}</span>}
-      </span>
-    </button>
+    <Tile
+      mark={<Mark spec={spec} />}
+      name={nameOf(spec)}
+      // One with nothing more to say than that it's on says it once.
+      sub={on && state !== "On" ? state : undefined}
+      state={flag ? { text: flag, as: "decide" } : on ? { text: t("On") } : undefined}
+      size={on || flag ? "wide" : undefined}
+      data-setup={spec.id}
+      data-on={on ? "" : undefined}
+      onOpen={() => navigate(pathFor(where, spec.id))}
+    />
   );
 }
 
@@ -38,15 +43,12 @@ export function ChannelsBoard({ open, read: r, onChanged, onSignedOut }: { open?
   const spec = isSetup(open) && SPECS[open].where === "channels" ? SPECS[open] : undefined;
   return (
     <div data-loaded>
-      <section className="ui-section" aria-label={t("Channels")}>
-        <div className={`setup-board${r.mailbox ? " five" : ""}`} aria-label={t("Channels")}>
-          {CHAT_TILES.map((id) => {
-            const c = r.chats.find((x) => x.id === id);
-            const flag = c?.waiting ? <Badge tone="decide">{t("{n} to sort", { n: c.waiting })}</Badge> : null;
-            return <Tile key={id} spec={SPECS[id]} where="channels" on={c?.on} state={c?.on ? c.summary : ""} flag={flag} />;
-          })}
-          {r.mailbox ? <Tile spec={SPECS.mailbox} where="channels" on={r.mailbox.login.set} state={r.mailbox.login.set ? r.mailbox.pairs.find(([k]) => k === "Mailbox")?.[1] ?? t("Set where Sepia runs") : ""} /> : null}
-        </div>
+      <section className="bento" aria-label={t("Channels")}>
+        {CHAT_TILES.map((id) => {
+          const c = r.chats.find((x) => x.id === id);
+          return <SetupTile key={id} spec={SPECS[id]} where="channels" on={c?.on} state={c?.summary} flag={c?.waiting ? t("{n} to sort", { n: c.waiting }) : undefined} />;
+        })}
+        {r.mailbox ? <SetupTile spec={SPECS.mailbox} where="channels" on={r.mailbox.login.set} state={r.mailbox.pairs.find(([k]) => k === "Mailbox")?.[1] ?? t("Set where Sepia runs")} /> : null}
       </section>
       {spec ? <SetupSheet key={spec.id} spec={spec} read={r} onChanged={onChanged} onSignedOut={onSignedOut} /> : null}
     </div>
@@ -59,16 +61,17 @@ export function SignInBoard({ open, read: r, onChanged, onSignedOut }: { open?: 
   const on = r.sign_in?.provider;
   return (
     <div data-loaded>
-      <div className="setup-board five" aria-label={t("Sign-in")}>
-        <div className="bento-tile setup-static" data-setup="password" title={t("Passwords stay on for anyone single sign-on doesn't cover.")}>
-          <span className="glyph"><IconLock size={16} aria-hidden="true" /></span>
-          {on ? null : <span className="bento-on">{t("On")}</span>}
-          <span className="setup-tile-text">
-            <span className="bento-name">{t("Password")}</span>
-            <span className="meta truncate">{on ? t("For accounts outside sign-in") : t("Everyone")}</span>
-          </span>
-        </div>
-        {SIGN_IN_TILES.map((id) => <Tile key={id} spec={SPECS[id]} where="access" on={on === id} state={on === id ? t("On beside passwords") : ""} />)}
+      <div className="bento" aria-label={t("Sign-in")}>
+        <Tile
+          mark={<span className="glyph"><IconLock size={16} aria-hidden="true" /></span>}
+          name={t("Password")}
+          sub={on ? t("For accounts outside sign-in") : t("Everyone")}
+          state={{ text: t("On") }}
+          size="wide"
+          title={t("Passwords stay on for anyone single sign-on doesn't cover.")}
+          data-setup="password"
+        />
+        {SIGN_IN_TILES.map((id) => <SetupTile key={id} spec={SPECS[id]} where="access" on={on === id} state={t("On beside passwords")} />)}
       </div>
       {spec ? <SetupSheet key={spec.id} spec={spec} read={r} onChanged={onChanged} onSignedOut={onSignedOut} /> : null}
     </div>

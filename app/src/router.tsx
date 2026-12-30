@@ -25,12 +25,21 @@ export function onMove(by: typeof carry) {
   carry = by;
 }
 
-function moved(back = false) {
+/** Whether the address being told of took the old one's place, rather than being a step on from it. */
+let inPlace = false;
+export const movedInPlace = () => inPlace;
+
+function moved(back = false, same = false) {
   const from = shown;
   shown = address();
   if (from !== shown) leaving(from, shown, back);
-  if (carry && from !== shown) carry(from, shown, draw);
-  else draw();
+  const told = () => {
+    inPlace = same;
+    draw();
+    inPlace = false;
+  };
+  if (carry && from !== shown) carry(from, shown, told);
+  else told();
 }
 
 export function navigate(path: string) {
@@ -41,7 +50,7 @@ export function navigate(path: string) {
 /** Changes screen without leaving the old address in the history, for an address that's moved. */
 export function replace(path: string) {
   window.history.replaceState(null, "", path);
-  moved();
+  moved(false, true);
 }
 
 window.addEventListener("popstate", () => moved(true));
@@ -99,14 +108,15 @@ export function openSheet(object: string) {
   // The address keeps a record's slash and colon as they are, so it reads like the record's own.
   const named = encodeURIComponent(object).replace(/%2F/gi, "/").replace(/%3A/gi, ":");
   const to = `${over}${over.includes("?") ? "&" : "?"}${SHEET}=${named}`;
-  if (new URLSearchParams(window.location.search).has(SHEET) && !(before && before.over === over)) {
+  const fromLink = new URLSearchParams(window.location.search).has(SHEET) && !(before && before.over === over);
+  if (fromLink) {
     // A sheet that came with the address, from a link, has nothing under it to go back to, so the next one takes its
     // place, and closing leaves the screen it was over.
     window.history.replaceState(null, "", to);
   } else {
     window.history.pushState({ sheet: true, over, depth: before && before.over === over ? before.depth + 1 : 1 } satisfies SheetState, "", to);
   }
-  moved();
+  moved(false, fromLink);
 }
 
 /** Puts another record in the side sheet in place of the one there, as stepping through a queue does, so back and
@@ -116,7 +126,7 @@ export function swapSheet(object: string) {
   const over = withoutSheet();
   const named = encodeURIComponent(object).replace(/%2F/gi, "/").replace(/%3A/gi, ":");
   window.history.replaceState(window.history.state, "", `${over}${over.includes("?") ? "&" : "?"}${SHEET}=${named}`);
-  moved();
+  moved(false, true);
 }
 
 /** Closes the side sheet, back to exactly where it was opened from. Opened here, that's going back past every sheet

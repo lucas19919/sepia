@@ -14,6 +14,7 @@ import { Button, Field, Problem, TextInput, useToast } from "../ui";
 import { k, t } from "../i18n";
 import { Steps } from "./Backups";
 import { SideSheet } from "../components/SideSheet";
+import { Tile, type TileState } from "../components/Tile";
 import { Loading } from "../components/Loading";
 
 const HOME = "/build/systems";
@@ -34,19 +35,19 @@ type BackupsState = {
 /** How a system is: running, needing a look, turned off with what it holds kept, not there yet, or still to come. */
 type State = "running" | "attention" | "off" | "none" | "soon";
 const STATE_WORD: Record<State, string> = { running: k("Running"), attention: k("Needs attention"), off: k("Off"), none: k("Not installed"), soon: k("Coming soon") };
-// Each state as the system's dot and word: running is well, attention needs a person, and what's still to come has no dot.
-const STATE_KIND: Record<State, string> = { running: "kind ok", attention: "kind decide", off: "kind", none: "kind", soon: "kind bare" };
+// Running is well, and attention needs a person.
+const STATE_AS: Record<State, TileState["as"]> = { running: undefined, attention: "decide", off: "quiet", none: "quiet", soon: "quiet" };
 
 /** What each kind Sepia runs is called on its tile, what it gives, and where its tile leads. */
 const KNOWN: Record<string, { id: string; name: string; gives: string; icon: ReactNode }> = {
-  stalwart: { id: "mail", name: k("Mail & Calendar"), gives: k("Mailboxes and calendars"), icon: <IconMail size={18} aria-hidden="true" /> },
-  garage: { id: "storage", name: k("Cloud storage"), gives: k("Files for Drive and Backups"), icon: <IconCloud size={18} aria-hidden="true" /> },
+  stalwart: { id: "mail", name: k("Mail & Calendar"), gives: k("Mailboxes and calendars"), icon: <IconMail size={16} aria-hidden="true" /> },
+  garage: { id: "storage", name: k("Cloud storage"), gives: k("Files for Drive and Backups"), icon: <IconCloud size={16} aria-hidden="true" /> },
 };
 
 /** Systems Sepia will run later, until a provisioner for them is there. */
 const LATER = [
-  { id: "compute", name: k("Compute server"), gives: k("Scripts and jobs"), icon: <IconCpu size={18} aria-hidden="true" /> },
-  { id: "ai", name: k("Local AI server"), gives: k("Models on your own hardware"), icon: <IconBrain size={18} aria-hidden="true" /> },
+  { id: "compute", name: k("Compute server"), gives: k("Scripts and jobs"), icon: <IconCpu size={16} aria-hidden="true" /> },
+  { id: "ai", name: k("Local AI server"), gives: k("Models on your own hardware"), icon: <IconBrain size={16} aria-hidden="true" /> },
 ];
 
 function mailState(mail?: MailState): State | undefined {
@@ -120,17 +121,17 @@ export function SystemsPage({ me, onSignedOut, sheet }: { me: Me; onSignedOut: (
     <BuildShell at="apps" view="systems" loaded={open || Boolean(read.problem || mail.problem || backups.problem)}>
       <Problem className="mb-4">{read.problem}</Problem>
       {open ? (
-        <div className="system-tiles" aria-label={t("Systems")}>
+        <section className="bento" aria-label={t("Systems")}>
           {tile("stalwart", mail.problem ? "attention" : mailState(mailData))}
           {tile("garage", read.problem ? "attention" : storageState(service("garage")))}
-          <SystemTile id="backups" icon={<IconHistory size={18} aria-hidden="true" />} name={t("Backups")} gives={t("Nightly, encrypted and checked")} state={backups.problem ? "attention" : backupsState(backupsData)} />
+          <SystemTile id="backups" icon={<IconHistory size={16} aria-hidden="true" />} name={t("Backups")} gives={t("Nightly, encrypted and checked")} state={backups.problem ? "attention" : backupsState(backupsData)} />
           {others.map((s) => (
-            <SystemTile key={s.kind} id={s.kind} icon={<IconServer size={18} aria-hidden="true" />} name={s.name} gives={s.meets.join(", ")} state={serviceState(s)} />
+            <SystemTile key={s.kind} id={s.kind} icon={<IconServer size={16} aria-hidden="true" />} name={s.name} gives={s.meets.join(", ")} state={serviceState(s)} />
           ))}
           {LATER.filter((later) => !services?.services.some((s) => s.kind === later.id)).map((later) => (
             <SystemTile key={later.id} id={later.id} icon={later.icon} name={t(later.name)} gives={t(later.gives)} state="soon" />
           ))}
-        </div>
+        </section>
       ) : null}
       {/* Where files put on a record, and documents Sepia makes, are filed in the connected file store. */}
       <FilingSection onSignedOut={onSignedOut} />
@@ -143,30 +144,18 @@ export function SystemsPage({ me, onSignedOut, sheet }: { me: Me; onSignedOut: (
 function SystemTile({ id, icon, name, gives, state }: { id: string; icon: ReactNode; name: string; gives: string; state?: State }) {
   const opens = state !== "soon" && (id === "mail" || id === "storage" || id === "backups");
   const action = state === "none" ? t("Install") : state === "off" ? t("Turn on") : t("Manage");
-  const body = (
-    <>
-      <span className="glyph">{icon}</span>
-      <span className="stack-1 tools-tile-text">
-        <span className="bento-name">{name}</span>
-        <span className="small quiet">{gives}</span>
-      </span>
-      <span className="system-foot">
-        {state ? <span className={`${STATE_KIND[state]} system-state`} data-state={state}>{t(STATE_WORD[state])}</span> : <span className="kind system-state">{t("Checking…")}</span>}
-        {opens && state ? <span className="system-action">{action}</span> : null}
-      </span>
-    </>
-  );
-  if (!opens) {
-    return (
-      <div className="bento-tile tools-tile system-tile quiet" data-system={id} data-state={state}>
-        {body}
-      </div>
-    );
-  }
   return (
-    <button type="button" className="bento-tile tools-tile system-tile" data-system={id} data-state={state} aria-label={`${name}: ${action}`} onClick={() => navigate(`${HOME}/${id}`)}>
-      {body}
-    </button>
+    <Tile
+      mark={<span className="glyph">{icon}</span>}
+      name={name}
+      label={`${name}: ${action}`}
+      sub={gives}
+      state={{ text: state ? t(STATE_WORD[state]) : t("Checking…"), as: state ? STATE_AS[state] : "quiet" }}
+      size="wide"
+      data-system={id}
+      data-state={state}
+      onOpen={opens ? () => navigate(`${HOME}/${id}`) : undefined}
+    />
   );
 }
 

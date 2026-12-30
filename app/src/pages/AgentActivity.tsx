@@ -11,7 +11,8 @@ import { RecordLink, Value } from "../components/Value";
 import { Cited, Sources, type Answer } from "../components/Copilot";
 import { type Session, type AgentRun, type Note, type Full, STATES, ACTION_STATES, TOOL_LABELS, type Step } from "./AgentShared";
 import { Loading } from "../components/Loading";
-import { Badge, None, Problem } from "../ui";
+import { Blank } from "../components/RecordParts";
+import { Badge, Problem } from "../ui";
 
 /** The record a read gave the agent, so the person can open it as it stood then. */
 function readObject(step: Step): string | undefined {
@@ -98,9 +99,9 @@ export function Timeline({ agent }: { agent: Full }) {
     ...agent.runs.map((r) => ({ kind: "run" as const, at: r.created_at, run: r })),
     ...(agent.notes ?? []).map((n) => ({ kind: "note" as const, at: n.written_at, note: n })),
   ].sort((a, b) => (a.at < b.at ? 1 : -1));
-  if (moments.length === 0) return <None>{t("No activity.")}</None>;
+  if (moments.length === 0) return <Blank>{t("No activity.")}</Blank>;
   return (
-    <ol className="timeline">
+    <ol className="timeline agent-activity">
       {moments.slice(0, 60).map((m, i) => (
         <li key={i}>
           <span className={`dot ${DOTS[m.kind]}`} aria-hidden="true" />

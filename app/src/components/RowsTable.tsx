@@ -7,7 +7,7 @@ import { useAcross } from "../across";
 import { formatNumber } from "../format";
 import { t } from "../i18n";
 import { usePhone } from "../phone";
-import { Checkbox, EmptyState, None } from "../ui";
+import { Checkbox, EmptyState } from "../ui";
 import { PhoneRows } from "./PhoneRows";
 
 export type Col<T> = {
@@ -36,7 +36,7 @@ const opens = (go: () => void) => ({
   },
 });
 
-export function RowsTable<T>({ label, rows, cols, rowKey, rowName, group, uncounted, open, onOpen, picks, held, empty, fill, attr = "data-row" }: {
+export function RowsTable<T>({ label, rows, cols, rowKey, rowName, group, renderHeading: headed, uncounted, open, onOpen, picks, held, empty, fill, attr = "data-row" }: {
   /** What the table lists, for a screen reader. */
   label?: string;
   rows: T[];
@@ -46,6 +46,8 @@ export function RowsTable<T>({ label, rows, cols, rowKey, rowName, group, uncoun
   rowName: (row: T) => string;
   /** The heading a row stands under, for a table in parts. Sorting it sorts each part. */
   group?: (row: T) => string;
+  /** What a heading's row holds in place of its name and how many stand under it. */
+  renderHeading?: (name: string, rows: T[]) => ReactNode;
   /** A heading says only its name, where how many stand under it means nothing. */
   uncounted?: boolean;
   open?: string;
@@ -80,7 +82,7 @@ export function RowsTable<T>({ label, rows, cols, rowKey, rowName, group, uncoun
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rows, sort?.key, sort?.down]);
-  if (rows.length === 0) return fill ? <None>{empty}</None> : <EmptyState>{empty}</EmptyState>;
+  if (rows.length === 0) return <EmptyState>{empty}</EmptyState>;
   const keys = shown.map(rowKey);
   const every = picks ? keys.every((key) => picks.picked.includes(key)) : false;
   const some = picks ? keys.some((key) => picks.picked.includes(key)) : false;
@@ -92,6 +94,7 @@ export function RowsTable<T>({ label, rows, cols, rowKey, rowName, group, uncoun
         rowKey={rowKey}
         rowName={rowName}
         group={group}
+        renderHeading={headed}
         title={(row) => cols[0].cell(row)}
         values={(row) => cols.slice(1).map((c) => ({ key: c.key, label: c.label, number: c.number, shown: c.cell(row) }))}
         picks={picks}
@@ -157,7 +160,7 @@ export function RowsTable<T>({ label, rows, cols, rowKey, rowName, group, uncoun
             );
             return (
               <Fragment key={key}>
-                {heads ? <tr className="heading"><th colSpan={cols.length + (picks ? 1 : 0)} scope="rowgroup">{heading}{uncounted ? null : <small>{formatNumber(shown.filter((other) => group!(other) === heading).length)}</small>}</th></tr> : null}
+                {heads ? <tr className="heading"><th colSpan={cols.length + (picks ? 1 : 0)} scope="rowgroup">{headed ? headed(heading, shown.filter((other) => group!(other) === heading)) : heading}{uncounted || headed ? null : <small>{formatNumber(shown.filter((other) => group!(other) === heading).length)}</small>}</th></tr> : null}
                 {line}
               </Fragment>
             );

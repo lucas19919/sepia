@@ -25,7 +25,7 @@ test("Build Ontology: Types, Changes and Versions, TypePage, Access Matrix, SDK,
   await expect(page.getByRole("region", { name: "Map" }).locator(".graph-node")).toHaveCount(types.length);
   await page.getByRole("radio", { name: "Versions" }).click();
   await expect(page).toHaveURL(/\/build\/model\?view=versions$/);
-  await expect(page.locator('[aria-label="Versions"]')).toBeVisible();
+  await expect(page.getByRole("table", { name: "Versions" }).or(page.getByText("No published versions."))).toBeVisible();
 
   // Open first type's dedicated page & check Access tab.
   await page.goto(`/build/model/${types[0].name}`);
@@ -33,6 +33,9 @@ test("Build Ontology: Types, Changes and Versions, TypePage, Access Matrix, SDK,
   await expect(detail).toBeVisible();
   await detail.getByRole("tab", { name: "Access" }).click();
   await expect(detail.getByRole("table", { name: "Who sees what" })).toBeVisible();
+  // It's inside the ontology, and says how to get back there.
+  await page.getByRole("button", { name: "Back", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Ontology", level: 1 })).toBeVisible();
 
   // SDK downloads work and name readable types.
   const tsSdk = await page.request.get("/api/sdk?lang=ts");
@@ -272,7 +275,7 @@ test("Dropped spreadsheets: two files make one new type, a list takes a new fiel
   if (shots) await page.screenshot({ path: `${shots}/working-import-${info.project.name}.png` });
   await page.keyboard.press("Escape");
   const imported = await (await importing).json();
-  expect(imported.done, JSON.stringify(imported.refusals ?? imported).slice(0, 600)).toBe(600);
+  expect(imported.done, JSON.stringify(imported).slice(0, 600)).toBe(600);
   await expect(page.locator(".work-sign.done")).toHaveAttribute("href", `/explore/${type}`, { timeout: 10_000 });
 
   // The clerk, a level lower and without Build, brings rows in but adds no field: a column the type lacks is left out.

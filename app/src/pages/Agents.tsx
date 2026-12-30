@@ -2,18 +2,19 @@
 // everything an agent is sees it at all.
 
 import { useState, type FormEvent, type ReactNode } from "react";
-import { IconFlask, IconPlayerPause, IconPlayerPlay, IconRobot } from "@tabler/icons-react";
+import { IconFlask, IconListCheck, IconPlayerPause, IconPlayerPlay, IconRobot } from "@tabler/icons-react";
 import { agents, ai, type Me } from "../api";
 import { describe, useEvery, useLoad, useTry } from "../load";
-import { navigate, useSearch } from "../router";
+import { replace, useSearch } from "../router";
 import { formatStamp, label, levelName, lower, plural, shortModel } from "../format";
 import { t } from "../i18n";
 import { WorkPanel, WorkRow } from "../components/Work";
+import { Blank, Block, FactLine, RecordFrame, TabCard } from "../components/RecordParts";
 import { SideSheet } from "../components/SideSheet";
-import { Badge, Button, Field, None, PageHead, Problem, Section, Segmented, Select, TextArea, TextInput } from "../ui";
+import { Badge, Button, Field, PageHead, Problem, Select, TextArea, TextInput } from "../ui";
 import { AgentRecord } from "../components/AgentRecord";
 import { AgentEvals } from "../components/AgentEvals";
-import { type Agent, type Full, type Tried, money, triggerWords, typesOf, MayDo, PreviewResults, alonePerDayOptions, type Endpoints } from "./AgentShared";
+import { type Agent, type Full, type Tried, money, triggerWords, typesOf, maySay, PreviewResults, alonePerDayOptions, type Endpoints } from "./AgentShared";
 import { Timeline } from "./AgentActivity";
 import { LoadingPage } from "../components/Loading";
 
@@ -106,11 +107,12 @@ export function AgentPage({ me, id, onSignedOut }: { me: Me; id: string; onSigne
   const [tried, setTried] = useState<Tried[]>();
   const [item, setItem] = useState<number>();
   const [editing, setEditing] = useState(false);
+  const [asking, setAsking] = useState(false);
   const [said, setSaid] = useState<string>();
-  // Its activity and its evaluations are tabs of their own, which the address keeps.
+  // Which tab is open is kept in the address.
   const search = useSearch();
   const asked = search.get("tab");
-  const tab = asked === "evaluations" || asked === "activity" ? asked : "overview";
+  const tab = asked === "evaluations" || asked === "activity" || asked === "record" ? asked : "work";
   // While it's working, the page follows along.
   const working = found.data?.sessions.some((s) => s.state === "running") ?? false;
   useEvery(4000, working, found.refresh);
@@ -146,139 +148,114 @@ export function AgentPage({ me, id, onSignedOut }: { me: Me; id: string; onSigne
       setTrying(false);
     }
   };
-  const tiles: [string, ReactNode][] = [
+  const figures: [string, ReactNode, string?][] = [
     [t("Taken this week"), a.week?.taken ?? 0],
     [t("Resolved"), a.week?.dealt_with ?? 0],
     [t("Handed off"), a.week?.passed_to_a_person ?? 0],
-    [t("Actions taken"), a.week?.ran ?? 0],
     [t("Pending approval"), a.week?.waiting_for_approval ?? 0],
-    [
-      t("Spent this month"),
-      a.spend ? (
-        <>
-          {money(a.spend.this_month)}
-          <div className="meta">{a.spend.most_per_month ? t("of {amount}", { amount: money(a.spend.most_per_month) }) : t("No cap")}</div>
-        </>
-      ) : "–",
-    ],
+    [t("Spent this month"), a.spend ? money(a.spend.this_month) : "–", a.spend?.most_per_month ? t("of {amount}", { amount: money(a.spend.most_per_month) }) : undefined],
   ];
+  const work = a.items ?? [];
+  const onPick = (v: string) => replace(`/build/agents/${encodeURIComponent(a.id)}${v === "work" ? "" : `?tab=${v}`}`);
+  const does = a.may_do ?? [];
 
   return (
-    <div className="page">
-      <PageHead
-        title={a.id}
-        meaning={triggerWords(a)}
-        actions={
-          <>
-            <span className="agent-badges">
-              <Clearance agent={a} />
-              {!a.enabled ? <Badge>{t("Paused")}</Badge> : null}
-              {a.spend?.reached ? <Badge tone="decide">{t("Spend cap reached")}</Badge> : null}
-            </span>
-            {mine ? (
+    <RecordFrame
+      data-loaded
+      title={a.id}
+      tags={
+        <>
+          <Clearance agent={a} />
+          {a.enabled ? null : <Badge>{t("Paused")}</Badge>}
+          {a.spend?.reached ? <Badge tone="decide">{t("Spend cap reached")}</Badge> : null}
+        </>
+      }
+      sub={[t("Agent"), triggerWords(a)].join(" · ")}
+      moves={mine ? (
+        <>
+          <Button icon={<IconFlask size={16} aria-hidden="true" />} onClick={tryIt} disabled={trying || !a.endpoint}>
+            {trying ? t("Previewing…") : t("Preview")}
+          </Button>
+          <Button icon={<IconListCheck size={16} aria-hidden="true" />} onClick={() => { onPick("evaluations"); setAsking(true); }}>{t("Evaluate")}</Button>
+          <Button icon={a.enabled ? <IconPlayerPause size={16} aria-hidden="true" /> : <IconPlayerPlay size={16} aria-hidden="true" />} onClick={() => change({ enabled: !a.enabled })}>
+            {a.enabled ? t("Pause") : t("Resume")}
+          </Button>
+        </>
+      ) : null}
+      above={
+        <>
+          <Problem>{problem}</Problem>
+          {said ? <p className="soft" role="status">{said}</p> : null}
+          <section className="card record-figures" aria-label={t("At a glance")}>
+            {figures.map(([name, value, of]) => (
+              <div key={name} className="record-figure">
+                <span className="figure-label">{name}</span>
+                <span className="figure-value">{value}{of ? <span className="meta"> {of}</span> : null}</span>
+              </div>
+            ))}
+          </section>
+          {tried ? <Block title={t("Preview (no actions taken)")}><PreviewResults tried={tried} /></Block> : null}
+        </>
+      }
+      main={
+        <TabCard
+          label={t("Agent")}
+          at={tab}
+          onPick={onPick}
+          tabs={[
+            { id: "work", name: t("Work"), count: a.items_total ?? 0 },
+            { id: "record", name: t("Track record") },
+            { id: "activity", name: t("Activity") },
+            { id: "evaluations", name: t("Evaluations") },
+          ]}
+        >
+          <div className="tab-panel" key={tab}>
+            {tab === "work" ? (
               <>
-                <Button icon={<IconFlask size={14} aria-hidden="true" />} onClick={tryIt} disabled={trying || !a.endpoint}>
-                  {trying ? t("Previewing…") : t("Preview")}
-                </Button>
-                <Button icon={a.enabled ? <IconPlayerPause size={14} aria-hidden="true" /> : <IconPlayerPlay size={14} aria-hidden="true" />} onClick={() => change({ enabled: !a.enabled })}>
-                  {a.enabled ? t("Pause") : t("Resume")}
-                </Button>
+                {work.length ? <div className="rows">{work.slice(0, 8).map((w) => <WorkRow key={w.id} item={w} onOpen={() => setItem(w.id)} />)}</div> : <Blank>{t("Nothing open.")}</Blank>}
+                {a.follow_ups?.due ? (
+                  <Blank>
+                    {t("{followups} due", { followups: plural(a.follow_ups.due, t("follow-up"), t("follow-ups")) })}
+                    {a.follow_ups.next_at ? ` · ${t("next {when}", { when: formatStamp(a.follow_ups.next_at) })}` : ""}
+                  </Blank>
+                ) : null}
               </>
             ) : null}
-          </>
-        }
-      />
-      <Problem>{problem}</Problem>
-      {said ? <p className="soft" role="status">{said}</p> : null}
-      <p className="soft pre-wrap agent-task" data-said>{a.task}</p>
-
-      <div className="connect-filter">
-        <Segmented
-          views
-          aria-label={t("Agent")}
-          value={tab}
-          onChange={(v) => navigate(`/build/agents/${encodeURIComponent(a.id)}${v === "overview" ? "" : `?tab=${v}`}`)}
-          options={[{ value: "overview", label: t("Overview") }, { value: "activity", label: t("Activity") }, { value: "evaluations", label: t("Evaluations") }]}
-        />
-      </div>
-
-      {tab === "evaluations" ? (
-        <AgentEvals agent={a.id} actions={(a.may_do ?? []).map((d) => `${d.type}.${d.action}`)} onSignedOut={onSignedOut} />
-      ) : tab === "activity" ? (
-        <Timeline agent={a} />
-      ) : (
-      <>
-      {tried ? (
-        <Section title={t("Preview (no actions taken)")}>
-          <PreviewResults tried={tried} />
-        </Section>
-      ) : null}
-
-      <div className="figures plain mb-5">
-        {tiles.map(([name, value]) => (
-          <div key={name} className="figure">
-            <div className="figure-label">{name}</div>
-            <div className="figure-value">{value}</div>
+            {tab === "record" ? <AgentRecord agent={a.id} mine={mine} mayManage={!!me.may_manage} onSignedOut={onSignedOut} /> : null}
+            {tab === "activity" ? <Timeline agent={a} /> : null}
+            {tab === "evaluations" ? <AgentEvals agent={a.id} actions={does.map((d) => `${d.type}.${d.action}`)} asking={asking} onAsk={setAsking} onSignedOut={onSignedOut} /> : null}
           </div>
-        ))}
-      </div>
-
-      <Section title={t("Track record")} className="mb-5">
-        <AgentRecord agent={a.id} mine={mine} mayManage={!!me.may_manage} onSignedOut={onSignedOut} />
-      </Section>
-
-      <div className="grid-2 mb-5">
-        <Section title={`${t("Work")}${a.items_total ? ` · ${a.items_total}` : ""}`}>
-          {(a.items ?? []).length === 0 ? <None>{t("Nothing open.")}</None> : (
-            <div className="card rows">
-              {(a.items ?? []).slice(0, 8).map((w) => <WorkRow key={w.id} item={w} onOpen={() => setItem(w.id)} />)}
-            </div>
-          )}
-          {a.follow_ups?.due ? (
-            <p className="meta mt-2">
-              {t("{followups} due", { followups: plural(a.follow_ups.due, t("follow-up"), t("follow-ups")) })}
-              {a.follow_ups.next_at ? ` · ${t("next {when}", { when: formatStamp(a.follow_ups.next_at) })}` : ""}.
-            </p>
-          ) : null}
-        </Section>
-        <Section title={t("Permissions")} actions={mine ? <Button onClick={() => setEditing(true)}>{t("Edit")}</Button> : undefined}>
-          <dl className="card pairs agent-facts">
-            {(a.may_do ?? []).length === 0 ? <><dt>{t("What it may do")}</dt><dd>{t("Read and annotate only.")}</dd></> : null}
-            <MayDo actions={(a.may_do ?? []).map((d) => ({ type: d.type, name: d.action, eyes: d.eyes, cases: d.eyes_when }))} />
-            <dt>{t("Autonomous limit")}</dt>
-            <dd>
-              {a.most_runs_per_day == null
-                ? t("No daily limit · {n} today", { n: a.ran_alone_today ?? 0 })
-                : a.most_runs_per_day === 0
-                  ? t("Never (approval required)")
-                  : t("Max {max}/day · {n} today", { max: a.most_runs_per_day, n: a.ran_alone_today ?? 0 })}
-            </dd>
-            <dt>{t("Spend cap")}</dt>
-            <dd>
-              {money(a.spend?.most_per_month)}
-            </dd>
-            <dt>{t("Holdout")}</dt>
-            <dd>{holdoutWords(a)}</dd>
-            <dt>{t("Model")}</dt>
-            <dd>
-              {a.endpoint ?? t("None")}
-              {a.eval ? (
-                <>
-                  {" "}
-                  <Badge tone={a.eval.ok ? "neutral" : "decide"} title={t("Checked {when}", { when: a.eval.finished_at })}>
-                    {t("Eval {pct}% ({passed}/{total})", { pct: Math.round(a.eval.pass_rate * 100), passed: a.eval.passed, total: a.eval.total })}
-                  </Badge>
-                </>
-              ) : null}
-            </dd>
-            <dt>{t("Owner")}</dt>
-            <dd>{a.works_for ?? t("None")}</dd>
-          </dl>
-        </Section>
-      </div>
-
-      </>
-      )}
+        </TabCard>
+      }
+      side={
+        <Block title={t("Details")} className="record-details" end={mine ? <Button variant="ghost" onClick={() => setEditing(true)}>{t("Edit")}</Button> : undefined}>
+          <p className="block-text pre-wrap" data-said>{a.task}</p>
+          {does.length ? maySay(does.map((d) => ({ type: d.type, name: d.action, eyes: d.eyes, cases: d.eyes_when }))).map(([type, words]) => <FactLine key={type} name={type}>{words}</FactLine>)
+            : <FactLine name={t("What it may do")}>{t("Read and annotate only.")}</FactLine>}
+          <FactLine name={t("Autonomous limit")}>
+            {a.most_runs_per_day == null
+              ? t("No daily limit · {n} today", { n: a.ran_alone_today ?? 0 })
+              : a.most_runs_per_day === 0
+                ? t("Never (approval required)")
+                : t("Max {max}/day · {n} today", { max: a.most_runs_per_day, n: a.ran_alone_today ?? 0 })}
+          </FactLine>
+          <FactLine name={t("Spend cap")}>{money(a.spend?.most_per_month)}</FactLine>
+          <FactLine name={t("Holdout")}>{holdoutWords(a)}</FactLine>
+          <FactLine name={t("Model")}>
+            {a.endpoint ?? t("None")}
+            {a.eval ? (
+              <>
+                {" "}
+                <Badge tone={a.eval.ok ? "neutral" : "decide"} title={t("Checked {when}", { when: a.eval.finished_at })}>
+                  {t("Eval {pct}% ({passed}/{total})", { pct: Math.round(a.eval.pass_rate * 100), passed: a.eval.passed, total: a.eval.total })}
+                </Badge>
+              </>
+            ) : null}
+          </FactLine>
+          <FactLine name={t("Owner")}>{a.works_for ?? t("None")}</FactLine>
+        </Block>
+      }
+    >
       {item !== undefined ? <WorkPanel id={item} me={me.id} onClose={() => setItem(undefined)} onChanged={found.reload} /> : null}
       {mine && editing ? (
         <EditAgent
@@ -293,6 +270,6 @@ export function AgentPage({ me, id, onSignedOut }: { me: Me; id: string; onSigne
           onSignedOut={onSignedOut}
         />
       ) : null}
-    </div>
+    </RecordFrame>
   );
 }

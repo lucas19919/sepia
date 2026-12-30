@@ -10,7 +10,7 @@ import { Link, navigate, openBeside, replace, useSearch } from "../router";
 import { formatStamp, label, lower, plural, typeLabel, typePlural } from "../format";
 import { readState, stateQuery, type ListState } from "../listquery";
 import { t } from "../i18n";
-import { Button, Dialog, EmptyState, None, NoPage, PageHead, Problem, Segmented } from "../ui";
+import { Button, Dialog, EmptyState, NoPage, PageHead, Problem, Segmented } from "../ui";
 import { RequestForms } from "../components/Outside";
 import { PlaceBar } from "../components/ListFind";
 import { ActionForm, outcomeText } from "../components/Actions";
@@ -29,6 +29,7 @@ import { AppTabsEditor } from "./AppEditing";
 import { OverviewView, QuickActions, type OverviewEntry } from "./Overview";
 import { BackupsView } from "./Backups";
 import { Loading, LoadingPage } from "../components/Loading";
+import { RowsTable, type Col } from "../components/RowsTable";
 
 /** What a tab counts: the records of its type, or the documents it lists, as the reader may read them. */
 function useCounts(app: InstalledApp | undefined, made: number, onSignedOut: () => void) {
@@ -72,7 +73,7 @@ export function AppPlace({ me, onSignedOut, onMeChanged, app: id, entry: picked 
   const [made, setMade] = useState(0);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [writing, setWriting] = useState(false);
-  /** The end of the tabs' row, where a tab puts what it shows by. */
+  /** The end of the tabs' row, or of the title's in an app with one page, where a page puts what it shows by. */
   const [tabsEnd, setTabsEnd] = useState<HTMLElement | null>(null);
   const counts = useCounts(app, made, onSignedOut);
   // Whoever may connect things is offered what the app can't fill itself without.
@@ -98,6 +99,7 @@ export function AppPlace({ me, onSignedOut, onMeChanged, app: id, entry: picked 
   if (!app || !entry) {
     return <NoPage title={t("Nothing here")}>{t("No app called {name} that you can open.", { name: id })}</NoPage>;
   }
+  const alone = app.entries.length === 1;
   const unmet = store.data?.apps?.find((a) => a.app === app.app && !a.source_ready)?.needs_source;
   const type = entry.type ? me.catalog.types.find((ty) => ty.name === entry.type) : undefined;
   const makes = (entry.actions ?? []).filter((a) => a.makes_a_record);
@@ -109,6 +111,7 @@ export function AppPlace({ me, onSignedOut, onMeChanged, app: id, entry: picked 
         title={app.name}
         actions={
           <>
+            {alone ? <div className="btn-row" ref={setTabsEnd} /> : null}
             {type && entry.queue_mode ? (
               <Button icon={<IconPhone size={16} aria-hidden="true" />} data-queue-start onClick={() => openQueue(entry, stateQuery(me, type, readState(search)))}>
                 {t(entry.queue_mode.label || "Start")}
@@ -122,32 +125,34 @@ export function AppPlace({ me, onSignedOut, onMeChanged, app: id, entry: picked 
           </>
         }
       />
-      <div className="app-tabs">
-        <Segmented
-          views
-          aria-label={app.name}
-          value={entry.name}
-          onChange={(name) => navigate(appHref(app.app, name))}
-          options={app.entries.map((e) => ({
-            value: e.name,
-            label: (
-              <span className="app-tab" data-tab={e.name}>
-                {t(e.label)}
-                {counts.data?.[e.name] !== undefined ? <span className="count">{counts.data[e.name]}</span> : null}
-              </span>
-            ),
-          }))}
-        />
-        <div className="app-tabs-end" ref={setTabsEnd} />
-      </div>
+      {alone ? null : (
+        <div className="app-tabs">
+          <Segmented
+            views
+            aria-label={app.name}
+            value={entry.name}
+            onChange={(name) => navigate(appHref(app.app, name))}
+            options={app.entries.map((e) => ({
+              value: e.name,
+              label: (
+                <span className="app-tab" data-tab={e.name}>
+                  {t(e.label)}
+                  {counts.data?.[e.name] !== undefined ? <span className="count">{counts.data[e.name]}</span> : null}
+                </span>
+              ),
+            }))}
+          />
+          <div className="app-tabs-end" ref={setTabsEnd} />
+        </div>
+      )}
       {entry.view === "overview" ? (
         <OverviewView key={entry.name} app={app.app} entry={entry as OverviewEntry} made={made} at={tabsEnd} onSignedOut={onSignedOut} />
       ) : entry.view === "backups" ? (
-        <BackupsView key={entry.name} onSignedOut={onSignedOut} />
+        <BackupsView key={entry.name} at={tabsEnd} onSignedOut={onSignedOut} />
       ) : entry.view === "files" ? (
         <FilesView key={entry.name} entry={entry} onSignedOut={onSignedOut} />
       ) : !type ? (
-        missing ? <Loading as="table" card /> : <None>{t("Nothing here")}</None>
+        missing ? <Loading as="table" card /> : <EmptyState>{t("Nothing here")}</EmptyState>
       ) : unmet && counts.data?.[entry.name] === 0 ? (
         <EmptyState icon={<AppMark app={app} />} action={<Button variant="primary" onClick={() => openBeside(`sources/${connectKind(unmet)}`)}>{connectSourceLabel(unmet)}</Button>}>
           {t("Nothing is connected yet.")}
@@ -402,44 +407,19 @@ function FilesView({ entry, onSignedOut }: { entry: AppEntry; onSignedOut: () =>
   const files = useLoad<DocSummary[]>({ key: `app-files ${entry.name} ${(entry.of ?? []).join(",")}`, load: () => filesOf(entry) }, [], onSignedOut);
   const [open, setOpen] = useState<DocSummary>();
   const docs = files.data ?? [];
+  const cols: Col<DocSummary>[] = [
+    { key: "name", label: t("Document"), by: docName, cell: (d) => <><IconFileText size={14} aria-hidden="true" /><span data-said>{docName(d)}</span></> },
+    {
+      key: "for",
+      label: t("For"),
+      cell: (d) => (d.links ?? []).filter((l) => (entry.of ?? []).includes(l.type)).map((l, i) => <span key={l.object}>{i ? ", " : ""}<RecordLink object={l.object} /></span>),
+    },
+    { key: "at", label: t("Added"), by: (d) => d.created_at ?? undefined, cell: (d) => (d.created_at ? formatStamp(d.created_at) : null) },
+  ];
   return (
     <section aria-label={t(entry.label)} data-view="files">
       <Problem>{files.problem}</Problem>
-      {files.data && docs.length === 0 ? <None>{t("No documents yet.")}</None> : null}
-      {docs.length ? (
-        <div className="table-wrap">
-          <table className="table data">
-            <thead>
-              <tr>
-                <th>{t("Document")}</th>
-                <th>{t("For")}</th>
-                <th className="number">{t("Added")}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {docs.map((d) => (
-                <tr key={d.id} className="clickable" tabIndex={0} data-document={d.id} onClick={(e) => { if (!(e.target instanceof Element && e.target.closest("a"))) setOpen(d); }} onKeyDown={(e) => { if (e.key === "Enter") setOpen(d); }}>
-                  <td>
-                    <span className="app-doc">
-                      <IconFileText size={16} className="meta" aria-hidden="true" />
-                      {docName(d)}
-                    </span>
-                  </td>
-                  <td>
-                    {(d.links ?? []).filter((l) => (entry.of ?? []).includes(l.type)).map((l, i) => (
-                      <span key={l.object}>
-                        {i ? ", " : ""}
-                        <RecordLink object={l.object} />
-                      </span>
-                    ))}
-                  </td>
-                  <td className="number meta">{d.created_at ? formatStamp(d.created_at) : ""}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      ) : null}
+      {files.data ? <RowsTable label={t(entry.label)} fill rows={docs} cols={cols} rowKey={(d) => d.id} rowName={docName} attr="data-document" onOpen={setOpen} empty={t("No documents yet.")} /> : null}
       {open ? <DocumentReader doc={open} onClose={() => setOpen(undefined)} /> : null}
     </section>
   );

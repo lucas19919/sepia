@@ -1,6 +1,7 @@
 // Sepia's components. Every screen builds its controls and layouts from these, never from bare <select>,
 // ad-hoc sheets, or inline styles, so everything looks and behaves the same everywhere.
 
+export { BackButton, useBack } from "./Back";
 export { Button } from "./Button";
 export { Field, SearchField, TextArea, TextInput } from "./Field";
 export { Select, type Option } from "./Select";

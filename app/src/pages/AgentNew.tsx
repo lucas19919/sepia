@@ -1,7 +1,7 @@
 // Making an agent, in the sheet beside the agents, a step at a time: when it starts, what it does, what it may do, and
 // its name, tried on the real data before it's saved.
 
-import { useMemo, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 import { IconFlask, IconRobot } from "@tabler/icons-react";
 import { agents, ai, type Me } from "../api";
 import { describe, useLoad } from "../load";
@@ -12,7 +12,7 @@ import { FilterBar } from "../components/Filters";
 import { stateFilter, type Row } from "../listquery";
 import { ChoiceRows, SheetSteps, SideSheet, type SheetStep } from "../components/SideSheet";
 import { Button, Checkbox, Field, Problem, Select, TextArea, TextInput } from "../ui";
-import { type Trigger, type Tried, everyOptions, MayDo, PreviewResults, alonePerDayOptions, type Endpoints } from "./AgentShared";
+import { type Trigger, type Tried, everyOptions, maySay, PreviewResults, alonePerDayOptions, type Endpoints } from "./AgentShared";
 
 type When = "flags" | "every" | "changed" | "goal";
 
@@ -208,7 +208,7 @@ export function NewAgentSheet({
               ))}
             </div>
           ) : null}
-          {actions.length > 0 ? <dl className="pairs mb-0"><MayDo actions={actions} /></dl> : null}
+          {actions.length > 0 ? <dl className="pairs mb-0">{maySay(actions).map(([on, words]) => <Fragment key={on}><dt>{on}</dt><dd>{words}</dd></Fragment>)}</dl> : null}
           <Field label={t("Daily autonomous cap")}><Select value={alonePerDay} onChange={setAlonePerDay} options={alonePerDayOptions()} /></Field>
           <Field label={t("Monthly spend cap")}>
             <TextInput inputMode="decimal" placeholder={t("No cap")} value={spendCap} onChange={(e) => setSpendCap(e.target.value.replace(/[^\d.]/g, ""))} />

@@ -9,7 +9,10 @@ import { formatNumber, formatStamp, label, recordPath, typePlural } from "../for
 import { t } from "../i18n";
 import { listHref } from "../listquery";
 import { Value } from "../components/Value";
-import { Button, EmptyState, PageHead, Problem } from "../ui";
+import { Loading } from "../components/Loading";
+import { RowsTable, type Col } from "../components/RowsTable";
+import { Button, PageHead, Problem } from "../ui";
+import { plainText } from "../values";
 
 type Flag = { id: number; kind: string; severity: string; opened_at: string; rule?: string; meaning?: string; message?: unknown; object: string; title: unknown };
 
@@ -28,36 +31,21 @@ export function FlagList({ me, typeName, rule, onSignedOut }: { me: Me; typeName
     onSignedOut,
   );
   const known = me.catalog.types.some((x) => x.name === typeName);
+  const cols: Col<Flag>[] = [
+    { key: "record", label: t("Record"), cell: (f) => <><span className={`severity ${f.severity}`}><span className="sr-only">{label(f.severity)}</span></span><Value value={f.title} /></> },
+    ...(rule ? [] : [{ key: "signal", label: t("Signal"), cell: (f: Flag) => (f.rule ? label(f.rule) : <Value value={f.message} />) }]),
+    { key: "opened", label: t("Opened"), by: (f) => f.opened_at, cell: (f) => formatStamp(f.opened_at) },
+  ];
   return (
-    <div className="page">
+    <div className="page list-page">
       <PageHead
         title={rule ? label(rule) : known ? t("Signals: {type}", { type: typePlural(typeName) }) : t("Open signals")}
         count={listed.data?.total ? formatNumber(listed.data.total) : undefined}
       />
       <Problem>{listed.problem}</Problem>
-      {listed.data?.total === 0 ? <EmptyState>{t("No open signals.")}</EmptyState> : null}
-      {listed.data?.flags.length ? <div className="table-wrap">
-        <table className="table data">
-          <thead>
-            <tr>
-              <th className="flag-dot-cell" />
-              <th>{t("Record")}</th>
-              {rule ? null : <th>{t("Signal")}</th>}
-              <th>{t("Opened")}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {listed.data.flags.map((f) => (
-              <tr key={f.id} className="clickable" onClick={() => navigate(recordPath(f.object))}>
-                <td className="flag-dot-cell"><span className={`severity ${f.severity}`} aria-label={f.severity} /></td>
-                <td><Value value={f.title} /></td>
-                {rule ? null : <td>{f.rule ? label(f.rule) : <Value value={f.message} />}</td>}
-                <td className="quiet">{formatStamp(f.opened_at)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div> : null}
+      {listed.data ? (
+        <RowsTable label={t("Open signals")} fill rows={listed.data.flags} cols={cols} rowKey={(f) => String(f.id)} rowName={(f) => plainText(f.title) || f.object} attr="data-signal" onOpen={(f) => navigate(recordPath(f.object))} empty={t("No open signals.")} />
+      ) : listed.problem ? null : <Loading as="table" />}
       {listed.data?.more ? (
         <Button className="mt-3" onClick={() => setShown((n) => Math.min(n + PAGE, 200))} disabled={shown >= 200}>
           {shown >= 200 ? t("Showing the first 200") : t("Show more")}

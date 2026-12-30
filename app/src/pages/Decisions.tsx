@@ -3,21 +3,20 @@
 // decision. The engine gathers it all, from what this person may see.
 
 import { useEffect, useState } from "react";
-import { IconChecks } from "@tabler/icons-react";
 import { SignedOut, tool, type Me } from "../api";
 import { SECTION_WORDS, choicePath, groupPath, groupTitle, type Group, type Section } from "../decisions";
 import { formatNumber, label, recordPath, typePlural } from "../format";
 import { t } from "../i18n";
 import { useNames } from "../people";
 import { Link, replace, useSearch } from "../router";
-import { EmptyState, PageHead, Problem } from "../ui";
+import { PageHead, Problem } from "../ui";
 import { DecisionView } from "../components/DecisionView";
 import { SidePanel } from "../components/DecisionPanel";
 import { useWaiting } from "../components/DecisionsFrame";
-import { GroupRow } from "../components/GroupRow";
 import { ListBar, optionsOf, type Picks } from "../components/ListBar";
 import { Countdown, type Run } from "../components/Runs";
 import { Value } from "../components/Value";
+import { WaitingTable } from "../components/WaitingTable";
 import { useOnScreen } from "../copilot";
 import type { Kind } from "../components/ChoiceRow";
 import { Loading } from "../components/Loading";
@@ -114,7 +113,7 @@ export function Decisions({ me, onSignedOut }: { me: Me; onSignedOut: () => void
   const narrowed = shown.length !== groups.length;
 
   return (
-    <div className="page">
+    <div className="page list-page">
       <PageHead
         title={t("Waiting")}
         count={waiting.data && groups.length ? narrowed ? t("{n} of {all}", { n: formatNumber(shown.length), all: formatNumber(groups.length) }) : formatNumber(groups.length) : undefined}
@@ -136,12 +135,9 @@ export function Decisions({ me, onSignedOut }: { me: Me; onSignedOut: () => void
       <Problem>{waiting.problem}</Problem>
       <GoingAheadSoon runs={waiting.data?.going_ahead_soon ?? []} onChanged={waiting.reload} />
       {!waiting.data ? (
-        waiting.problem ? null : <Loading as="rows" card />
+        waiting.problem ? null : <Loading as="table" />
       ) : (
-        <section className="card explore-types" aria-label={t("Waiting for you")}>
-          {shown.map((g) => <GroupRow key={g.key} me={me} group={g} />)}
-          {shown.length === 0 ? <EmptyState icon={<IconChecks size={28} />}>{groups.length ? t("Nothing matches.") : t("Nothing is waiting for you.")}</EmptyState> : null}
-        </section>
+        <WaitingTable me={me} groups={shown} parts empty={groups.length ? t("Nothing matches.") : t("Nothing is waiting for you.")} />
       )}
       {run !== undefined ? (
         <SidePanel name={t("The decision")} onClose={() => replace("/decisions")}>

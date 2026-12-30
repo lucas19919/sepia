@@ -1,7 +1,7 @@
 // Agents' Models: where models come from, and which one does what, each a tile. A provider is connected once, with one
 // key; its sheet adds more of its models with the key it has, says what each may see, replaces the key and disconnects
-// it. This machine is among them, with the models Sepia runs itself. Under them is a tile for each job, with the model
-// that does it; its sheet picks another, and Agents' also picks one for a single agent.
+// it. This machine is among them, with the models Sepia runs itself. Under them each job has a row, where the model that
+// does it is picked, and so has each agent.
 
 import { useEffect, useState, type FormEvent } from "react";
 import { IconPlus, IconX } from "@tabler/icons-react";
@@ -9,11 +9,12 @@ import { settings as settingsApi, setups } from "../api";
 import { describe, useTry } from "../load";
 import { navigate } from "../router";
 import { t } from "../i18n";
-import { ChoiceRows } from "./SideSheet";
-import { Badge, Button, Checkbox, Combobox, Field, LinkButton, Problem, Section, Select, TextInput, useToast } from "../ui";
+import { Badge, Button, Checkbox, Combobox, Field, LinkButton, Problem, TextInput, useToast } from "../ui";
 import { HelpPanel, Frame, SetupSheet } from "./SetupSheet";
 import { HERE, JOBS, LOCAL_JOBS, Mark, PROVIDER_TILES, SPECS, isSetup, nameOf, type Connection, type LocalModel, type ModelRow, type SetupsRead, type Spec } from "./SetupSpecs";
-import { Tile } from "./Setups";
+import { SettingRows, type Setting } from "./SettingTable";
+import { SetupTile } from "./Setups";
+import { Tile } from "./Tile";
 import { CopyField } from "./Copy";
 import { pathFor } from "../spaces";
 import { shortModel } from "../format";
@@ -36,32 +37,26 @@ export function ProvidersBoard({ open, read: r, agents, onChanged, onSignedOut }
   // One that's connected is its own tile, first. Any other API, and Azure's deployments, can be connected again.
   const again = ["other", "azure"];
   const rest = PROVIDER_TILES.filter((id) => again.includes(id) || !r.connections.some((c) => c.provider === id));
-  const job = open?.match(/^job:(.+)$/)?.[1];
   return (
     <div data-loaded>
-      <section className="ui-section" aria-label={t("Providers")}>
-        <div className="setup-board" aria-label={t("Providers")}>
-          {r.connections.map((c) => (
-            <button key={c.id} type="button" className="bento-tile" data-provider={c.id} data-on="" aria-label={t(c.name)} onClick={() => navigate(pathFor("ai", `provider:${c.id}`))}>
-              <Mark spec={specOf(c)} />
-              {!c.keyless && !c.key ? <span className="setup-flag"><Badge tone="decide">{t("Key missing")}</Badge></span> : <span className="bento-on">{t("Connected")}</span>}
-              <span className="setup-tile-text">
-                <span className="bento-name">{t(c.name)}</span>
-                <span className="meta truncate">{c.models.map((m) => shortModel(r.models.find((x) => x.name === m)?.model ?? m)).join(" · ")}</span>
-              </span>
-            </button>
-          ))}
-          <button type="button" className="bento-tile" data-machine data-on={mine ? "" : undefined} aria-label={nameOf(HERE)} onClick={() => navigate(pathFor("ai", "machine"))}>
-            <Mark spec={HERE} />
-            <span className="setup-tile-text">
-              <span className="bento-name">{nameOf(HERE)}</span>
-              <span className="meta truncate">{mine || t("No models yet")}</span>
-            </span>
-          </button>
-          {rest.map((id) => <Tile key={id} spec={SPECS[id]} where="ai" />)}
-        </div>
+      <section className="bento" aria-label={t("Providers")}>
+        {r.connections.map((c) => (
+          <Tile
+            key={c.id}
+            mark={<Mark spec={specOf(c)} />}
+            name={t(c.name)}
+            sub={c.models.map((m) => shortModel(r.models.find((x) => x.name === m)?.model ?? m)).join(" · ")}
+            state={!c.keyless && !c.key ? { text: t("Key missing"), as: "decide" } : { text: t("Connected") }}
+            size="wide"
+            data-provider={c.id}
+            data-on=""
+            onOpen={() => navigate(pathFor("ai", `provider:${c.id}`))}
+          />
+        ))}
+        <Tile mark={<Mark spec={HERE} />} name={nameOf(HERE)} sub={mine || t("No models yet")} state={mine ? { text: t("On") } : undefined} size="wide" data-machine="" data-on={mine ? "" : undefined} onOpen={() => navigate(pathFor("ai", "machine"))} />
+        {rest.map((id) => <SetupTile key={id} spec={SPECS[id]} where="ai" />)}
       </section>
-      <Jobs read={r} agents={agents ?? []} open={job} onChanged={onChanged} />
+      <Jobs read={r} agents={agents ?? []} onChanged={onChanged} />
       {open === "machine" ? <MachineSheet read={r} /> : null}
       {spec ? <SetupSheet key={spec.id} spec={spec} read={r} onChanged={onChanged} onSignedOut={onSignedOut} /> : null}
       {managed ? <ProviderSheet key={managed.host + managed.provider} c={managed} read={r} onChanged={onChanged} /> : null}
@@ -72,8 +67,19 @@ export function ProvidersBoard({ open, read: r, agents, onChanged, onSignedOut }
 /** A model a job can be given: `value` as it's assigned, its name, whose it is and the mark it goes under. */
 type Pick = { value: string; name: string; from?: string; spec?: Spec };
 
-/** Which model does each job, a tile each, and the open one's sheet. */
-function Jobs({ read, agents, open, onChanged }: { read: SetupsRead; agents: Agent[]; open?: string; onChanged: () => void }) {
+/** Which model does each job, picked in its row: how much reranking reads is under it, and after them each agent, which
+ * uses the same as the rest until it's given its own. */
+function Jobs({ read, agents, onChanged }: { read: SetupsRead; agents: Agent[]; onChanged: () => void }) {
+  const { problem, attempt } = useTry();
+  const toast = useToast();
+  const act = (call: () => Promise<unknown>, said?: string) =>
+    void attempt(async () => {
+      await call();
+      if (said) toast({ text: said });
+      onChanged();
+    });
+  const assign = (to: string, id: string) =>
+    act(() => settingsApi.change(id ? { do: "assign", id, job: to } : { do: "unassign", job: to }), to === "embeddings" ? t("Search is being rebuilt. Until then, some is found by its words only.") : undefined);
   const local = read.local;
   const connection = (name: string) => read.connections.find((c) => c.models.includes(name));
   const ofModel = (m: ModelRow): Pick => {
@@ -114,78 +120,47 @@ function Jobs({ read, agents, open, onChanged }: { read: SetupsRead; agents: Age
   const shown = (job: string): Pick => choices(job).find((c) => c.value === chosen(job)) ?? fallback(job);
   // Until a provider's connected, only what this machine does has anything to choose.
   const jobs = JOBS.filter(([job]) => read.connections.length || LOCAL_JOBS.some((x) => x === job));
-  const at = jobs.find(([job]) => job === open);
+  const picks = (all: Pick[]) => all.map((c) => ({ value: c.value, label: c.name, hint: c.from }));
+  const reads = local.reads;
+  const rows: Setting[] = jobs.flatMap(([job, label]) => {
+    const now = shown(job);
+    const row: Setting = {
+      id: job,
+      part: t("Used for"),
+      name: t(label),
+      note: now.from,
+      picked: { value: now.value, options: picks(choices(job)), pick: (id) => assign(job, id) },
+    };
+    if (job !== "reranking" || now.value === "off" || !reads) return [row];
+    return [row, {
+      id: "reads",
+      part: t("Used for"),
+      name: t("Passages it reads"),
+      picked: {
+        value: String(reads),
+        options: [...new Set([5, 10, 20, 30, 50, reads])].sort((a, b) => a - b).map((n) => ({ value: String(n), label: t("Top {n}", { n }) })),
+        pick: (n) => act(() => settingsApi.change({ do: "set_reads", reads: Number(n) })),
+      },
+    }];
+  });
+  if (jobs.some(([job]) => job === "agents")) {
+    const chat = read.models.filter((m) => m.chat).map(ofModel);
+    for (const a of agents) {
+      const own = a.uses_default ? undefined : chat.find((m) => m.value === a.endpoint);
+      rows.push({
+        id: `agent:${a.id}`,
+        part: t("Each agent"),
+        name: a.id,
+        note: own?.from,
+        picked: { value: own?.value ?? "", options: [{ value: "", label: t("Same as the rest") }, ...picks(chat)], pick: (id) => assign(`agent:${a.id}`, id) },
+      });
+    }
+  }
   return (
-    <Section title={t("Used for")}>
-      <div className="setup-board" aria-label={t("Used for")}>
-        {jobs.map(([job, label]) => {
-          const now = shown(job);
-          return (
-            <button key={job} type="button" className="bento-tile" data-job={job} aria-label={t("Model for {job}", { job: t(label) })} onClick={() => navigate(pathFor("ai", `job:${job}`))}>
-              {now.spec ? <Mark spec={now.spec} /> : <span className="glyph none" aria-hidden="true" />}
-              <span className="setup-tile-text">
-                <span className="bento-name">{t(label)}</span>
-                <span className="meta truncate">{now.name}</span>
-              </span>
-            </button>
-          );
-        })}
-      </div>
-      {at ? <JobSheet key={at[0]} job={at[0]} label={t(at[1])} now={shown(at[0])} choices={choices(at[0])} agents={at[0] === "agents" ? agents : []} models={read.models.filter((m) => m.chat).map(ofModel)} reads={at[0] === "reranking" && shown("reranking").value !== "off" ? local.reads : undefined} onChanged={onChanged} /> : null}
-    </Section>
-  );
-}
-
-/** A job's sheet: the models that can do it, one of them chosen. Reranking's says how much it reads, and Agents' has
- * each agent under it, with the one it uses instead where it has one. */
-function JobSheet({ job, label, now, choices, agents, models, reads, onChanged }: { job: string; label: string; now: Pick; choices: Pick[]; agents: Agent[]; models: Pick[]; reads?: number; onChanged: () => void }) {
-  const { busy, problem, attempt } = useTry();
-  const toast = useToast();
-  const act = (call: () => Promise<unknown>, said?: string) =>
-    attempt(async () => {
-      await call();
-      if (said) toast({ text: said });
-      onChanged();
-    });
-  const assign = (to: string, id: string) =>
-    act(() => settingsApi.change(id ? { do: "assign", id, job: to } : { do: "unassign", job: to }), to === "embeddings" ? t("Search is being rebuilt. Until then, some is found by its words only.") : undefined);
-  return (
-    <Frame spec={now.spec} where="ai" label={label} title={label}>
-      <ChoiceRows
-        label={t("Model for {job}", { job: label })}
-        value={now.value}
-        disabled={busy}
-        choices={choices.map((c) => ({ value: c.value, name: c.name, from: c.from, mark: c.spec ? <Mark spec={c.spec} /> : <span className="glyph none" aria-hidden="true" /> }))}
-        onChange={(value) => void assign(job, value)}
-      />
-      {reads === undefined ? null : (
-        <div className="connect-part">
-          <Field label={t("Passages it reads")}>
-            <Select disabled={busy} value={String(reads)} onChange={(n) => void act(() => settingsApi.change({ do: "set_reads", reads: Number(n) }))} options={[...new Set([5, 10, 20, 30, 50, reads])].sort((a, b) => a - b).map((n) => ({ value: String(n), label: t("Top {n}", { n }) }))} />
-          </Field>
-        </div>
-      )}
-      {agents.length ? (
-        <div className="connect-part">
-          <p className="connect-part-title">{t("Each agent")}</p>
-          <div className="card rows">
-            {agents.map((a) => (
-              <div key={a.id} className="row job-agent" data-job={`agent:${a.id}`}>
-                <span className="grow row-title truncate">{a.id}</span>
-                <Select
-                  aria-label={t("Model for {job}", { job: a.id })}
-                  disabled={busy}
-                  value={a.uses_default ? "" : a.endpoint ?? ""}
-                  onChange={(id) => void assign(`agent:${a.id}`, id)}
-                  options={[{ value: "", label: t("Same as the rest") }, ...models.map((m) => ({ value: m.value, label: m.name }))]}
-                />
-              </div>
-            ))}
-          </div>
-        </div>
-      ) : null}
-      <Problem className="mt-4">{problem}</Problem>
-    </Frame>
+    <section className="ui-section" aria-label={t("Used for")}>
+      <Problem>{problem}</Problem>
+      <SettingRows label={t("Used for")} settings={rows} heads={[t("Job"), t("Model")]} note={t("From")} />
+    </section>
   );
 }
 

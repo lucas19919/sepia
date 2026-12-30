@@ -4,7 +4,7 @@
 import type { ReactNode } from "react";
 import { t } from "../i18n";
 import { isPhone, usePhone } from "../phone";
-import { PageHead } from "../ui";
+import { BackButton, PageHead } from "../ui";
 import { SETTINGS_TITLE, tabOf } from "./SettingsFrame";
 import { useTabName } from "./TabStrip";
 
@@ -30,7 +30,7 @@ export function LoadingCells({ rows = 12, picks, numbers }: { rows?: number; pic
     <tr key={i} className="loading" data-loading aria-hidden="true">
       {picks ? <td className="pick" /> : null}
       <td className="title"><Bone of="name" /></td>
-      {numbers.map((number, at) => <td key={at} className={number ? "number" : undefined}><Bone of="value" /></td>)}
+      {numbers.map((number, at) => <td key={at} className={number ? "n" : undefined}><Bone of="value" /></td>)}
     </tr>
   ));
 }
@@ -57,7 +57,7 @@ export function Loading({ as = "rows", n, card }: { as?: Shape | "tiles" | "char
   const said = { role: "status", "aria-label": t("Loading"), "data-loading": as } as const;
   if (as === "tiles") {
     return (
-      <div className="loading setup-board" {...said}>
+      <div className="loading bento" {...said}>
         {times(n ?? 8, (i) => <div key={i} className="bento-tile"><Bone of="mark" /><Bone of="name" /></div>)}
       </div>
     );
@@ -77,12 +77,12 @@ export function Loading({ as = "rows", n, card }: { as?: Shape | "tiles" | "char
   if (as === "table" && !phone) {
     const numbers = [false, false, true, true];
     const table = (
-      <table className="table data loading" {...said}>
-        <thead><tr><th><Bone of="sub" /></th>{numbers.map((number, i) => <th key={i} className={number ? "number" : undefined}><Bone of="value" /></th>)}</tr></thead>
+      <table className="fits loading" {...said}>
+        <thead><tr><th className="title"><span><Bone of="sub" /></span></th>{numbers.map((number, i) => <th key={i} className={number ? "n" : undefined}><span><Bone of="value" /></span></th>)}</tr></thead>
         <tbody><LoadingCells rows={n} numbers={numbers} /></tbody>
       </table>
     );
-    return card ? <div className="table-wrap">{table}</div> : table;
+    return <div className={card ? "list-grid table-wrap" : "list-grid"}>{table}</div>;
   }
   if (as === "table") {
     return (
@@ -120,6 +120,7 @@ export function LoadingRecord() {
     <div className="page">
       <div className="loading" role="status" aria-label={t("Loading")} data-loading="record">
         <div className="record-head">
+          <BackButton />
           <div className="record-who"><div className="record-line"><Bone of="title" /></div><Bone of="sub" /></div>
         </div>
         <div className="record">
@@ -164,19 +165,19 @@ export function LoadingCard({ name }: { name: string }) {
 /** The layout a page has, from its address, while the page itself is on its way. `find` is a search beside its views. */
 function shapeOf(path: string, view: string | null): { as: Shape | "tiles" | "charts" | "table" | "list" | "home"; views?: number; find?: boolean; card?: boolean } | "record" {
   const [space, section, one, more] = path.split("/").filter(Boolean);
-  if (space === "explore") return one && !more ? "record" : { as: "list", card: true };
-  if (space === "decisions") return { as: section ? "list" : "rows", card: true };
+  if (space === "explore") return one && !more ? "record" : { as: "list" };
+  if (space === "decisions") return { as: "list" };
   if (space === "apps") return { as: "charts", views: 4 };
   if (!space) return { as: "home" };
   if (space === "settings") {
     return view === "channels" ? { as: "tiles" } : { as: "table", views: view === "access" ? 6 : undefined };
   }
   if (space === "build") {
-    if (section === "agents") return one && one !== "new" ? "record" : { as: "tiles", views: 4 };
+    if (section === "agents") return one && one !== "new" ? "record" : { as: view === "models" ? "tiles" : "table", views: 4 };
     if (section === "apps" || section === "systems") return { as: "tiles", views: 2, find: section === "apps" };
-    if (section === "model" && one) return { as: "lines", card: true };
-    if (section === "changes" || section === "model" || section === "ontology" || section === "grow") return { as: "rows", views: 3, card: true };
-    if (section === "data" && (one || view === "uploads")) return { as: "table", views: one ? undefined : 3, card: true };
+    if (section === "model" && one) return "record";
+    if (section === "changes" || section === "model" || section === "ontology" || section === "grow") return { as: "table", views: 3 };
+    if (section === "data" && (one || view === "uploads")) return { as: "table", views: one ? undefined : 3 };
     return { as: "tiles", views: 3, find: true };
   }
   return { as: "words", card: false };

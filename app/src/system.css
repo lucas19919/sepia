@@ -143,8 +143,8 @@ button, input, select, textarea { font: inherit; color: inherit; }
 
 /* The tabs. The first stands over a space's own column, as wide as it, with its icon and name over the column's. Before a
    name gets too short to read, the space before its icon goes. The open one is as light as the space that's open. */
-.tabstrip { display: flex; align-items: center; flex: 1; min-width: 0; height: 100%; user-select: none; }
-.frame-tab { position: relative; display: flex; align-items: center; gap: var(--s3); flex: 0 1 var(--col); min-width: 36px; height: 34px; padding: 0 var(--s1) 0 10px; border-radius: var(--r-control); color: var(--ink-3); font-size: var(--t-text); cursor: default; transition: background-color 120ms, color 120ms, transform 160ms cubic-bezier(0.2, 0, 0, 1); }
+.tabstrip { display: flex; align-items: center; gap: 2px; flex: 1; min-width: 0; height: 100%; user-select: none; }
+.frame-tab { position: relative; display: flex; align-items: center; gap: var(--s3); flex: 0 1 var(--col); min-width: 36px; height: 34px; padding: 0 5px 0 10px; border-radius: var(--r-control); color: var(--ink-3); font-size: var(--t-text); cursor: default; transition: background-color 120ms, color 120ms, transform 160ms cubic-bezier(0.2, 0, 0, 1); }
 .frame-tab::before { content: ""; position: absolute; left: 0; top: 11px; width: 1px; height: 12px; background: var(--frame-press); }
 .frame-tab::after { content: ""; order: -1; flex: 0 1000 14px; margin-right: calc(-1 * var(--s3)); }
 .frame-tab:first-child:not(.on)::before, .frame-tab.on + .frame-tab::before, .frame-tab:hover:not(.on)::before, .frame-tab:hover + .frame-tab:not(.on)::before, .frame-tab.dragging + .frame-tab:not(.on)::before, .frame-tab.on::before { opacity: 0; }
@@ -283,6 +283,11 @@ button, input, select, textarea { font: inherit; color: inherit; }
 [data-tip]::after { position: absolute; left: calc(100% + 10px); top: 50%; transform: translate(0, -50%); white-space: nowrap; background: var(--tip); color: var(--on-tip); font-size: var(--t-meta); font-weight: 500; padding: 5px 10px; border-radius: var(--r-control); pointer-events: none; z-index: 60; }
 [data-tip]:not([data-state="open"]):is(:hover, :focus-visible)::after { content: attr(data-tip); animation: tip-in 0.12s ease-out; }
 [data-tip-below]::after { left: 50%; top: calc(100% + 8px); transform: translate(-50%, 0); }
+/* The ring round one row isn't cut by the next. */
+:is(.rail-item, .subnav-item):focus-visible { z-index: 1; }
+
+/* One name at a time: the row under the pointer says its own, not the one pressed last as well. */
+:is(.rail, .subnav-rail):has([data-tip]:hover) [data-tip]:not(:hover)::after { content: none; }
 @keyframes tip-in {
   from { opacity: 0; }
 }
@@ -365,7 +370,7 @@ a.row:hover, button.row:hover { background: var(--paper-2); text-decoration: non
 .row:has(> :is(.btn, .btn-row, .ui-select, .ui-segmented):last-child) { padding-right: calc((var(--line-2) - var(--control)) / 2); }
 .row.wrap { flex-wrap: wrap; }
 .row.wrap > .grow { min-width: 180px; }
-.row:focus-visible, .explore-type:focus-visible, .explore-item:focus-visible { outline-offset: -2px; }
+.row:focus-visible, .explore-item:focus-visible { outline-offset: -2px; }
 .card > h2 + .row { border-top: 0; }
 .row-title { font-weight: 500; line-height: 20px; }
 .row-sub { color: var(--ink-3); font-size: var(--t-text); line-height: 18px; }
@@ -458,11 +463,6 @@ a.row:hover, button.row:hover { background: var(--paper-2); text-decoration: non
 .table.data td.quiet, .table.data td[data-zero] { color: var(--ink-3); }
 .table th.sortable { cursor: pointer; user-select: none; }
 .table th.sorted, .table th.sortable:hover { color: var(--ink); }
-.table tr.clickable { cursor: pointer; }
-.table tr.clickable:hover:not(.on, .picked, .in-sheet) td { background: var(--paper-2); }
-.table tr.clickable.on td { background: var(--brand-wash); }
-.table tr.clickable:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
-.table tr.picked td { background: var(--brand-wash); }
 .table td.attention { color: var(--decide); font-weight: 500; }
 .table td.go { width: 40px; color: var(--ink-4); }
 .table td.go > svg { display: block; }
@@ -506,6 +506,7 @@ a.row:hover, button.row:hover { background: var(--paper-2); text-decoration: non
 .list-grid .tag { line-height: 18px; }
 .list-grid td.title { font-weight: 500; font-variant-numeric: tabular-nums; }
 .list-grid td.title > :is(svg, .severity) { margin-right: var(--s2); }
+.list-grid td.title > .severity { display: inline-block; }
 /* A button in a row leaves the row as tall as the others, and its words start where a value would. */
 .list-grid td .btn { height: calc(var(--line-list) - 4px); }
 .list-grid td > .btn.ghost { margin-left: calc(-1 * var(--s3)); }
@@ -534,7 +535,7 @@ a.row:hover, button.row:hover { background: var(--paper-2); text-decoration: non
 .list-grid tfoot td.pick { border-top-color: transparent; }
 .list-grid tfoot small { margin-left: 5px; color: var(--ink-3); font-size: var(--t-meta); font-weight: 400; }
 .list-grid tfoot small.lead { margin: 0 5px 0 0; }
-.list-grid tfoot .bad { color: var(--alert); }
+.list-grid .bad { color: var(--alert); }
 .list-grid tfoot .lit { background: var(--paper-4); }
 .list-grid tfoot td:has(> button) { padding: 0; }
 .list-grid tfoot button { display: block; width: 100%; height: calc(var(--head-list) - 1px); padding: 0 var(--edge-pad); overflow: hidden; border: 0; background: none; color: inherit; font: inherit; text-align: inherit; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
@@ -587,6 +588,8 @@ a.row:hover, button.row:hover { background: var(--paper-2); text-decoration: non
 /* A heading over the rows that belong together, in a table in parts. */
 .list-grid tr.heading > th { height: calc(var(--line-list) + var(--s5)); padding: var(--s5) 0 0 var(--list-end); color: var(--ink); font-size: var(--t-text); font-weight: 600; text-align: left; }
 .list-grid tbody > tr.heading:first-child > th { height: calc(var(--line-list) + var(--s2)); padding-top: var(--s2); }
+/* A heading that acts on the rows under it has its buttons at its end. */
+.heading-row { display: flex; align-items: center; gap: var(--s2); }
 .list-grid tr.heading small { margin-left: var(--s2); color: var(--ink-3); font-size: var(--t-meta); font-weight: 400; }
 
 /* A group: its name and what its rows come to, on a line that opens them in place. */
@@ -638,9 +641,6 @@ a.row:hover, button.row:hover { background: var(--paper-2); text-decoration: non
 /* A table's foot: how many of the rows are shown, and Show more. In a card it's the card's own foot, under a hairline. */
 .table-foot { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); padding-top: var(--s3); }
 .card .table-foot { min-height: var(--card-head); padding: var(--nest) var(--nest) var(--nest) var(--card-pad); border-top: 1px solid var(--rule); }
-@media (max-width: 760px) {
-  .hide-narrow { display: none; }
-}
 .source { font-family: var(--mono); font-size: var(--t-meta); color: var(--ink-3); }
 .withheld { display: inline-flex; align-items: center; gap: 6px; font-size: var(--t-text); color: var(--ink-3); }
 .withheld::before { content: ""; width: 28px; height: 8px; border-radius: var(--r-inset); background: repeating-linear-gradient(135deg, var(--rule-2) 0 3px, transparent 3px 6px); }
@@ -801,8 +801,20 @@ button.row { width: 100%; border-width: 0; background: none; color: inherit; fon
 .bento-name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--t-text); font-weight: 500; }
 .bento-tile.wide .bento-name { font-size: var(--t-name); }
 .bento-tile.big .bento-name { font-size: var(--t-heading); font-weight: 600; }
-.bento-on { position: absolute; top: var(--card-pad); right: var(--card-pad); display: inline-flex; align-items: center; gap: 6px; font-size: var(--t-meta); color: var(--ok); }
-.bento-on::before { content: ""; width: 6px; height: 6px; border-radius: var(--r-dot); background: var(--ok); }
+.bento-text { display: grid; gap: 2px; max-width: 100%; }
+.bento-sub { overflow: hidden; color: var(--ink-3); font-size: var(--t-meta); text-overflow: ellipsis; white-space: nowrap; }
+/* What's under a board starts as far below it as one part of a page does from the next. */
+.bento + .ui-section { margin-top: var(--s6); }
+/* A tile that opens nothing. */
+.bento-tile.still { cursor: default; }
+.bento-tile.still:hover { background: var(--paper); }
+/* How it is, on its mark's centre line. */
+.bento-on { position: absolute; top: var(--card-pad); right: var(--card-pad); display: inline-flex; align-items: center; gap: 6px; height: 28px; color: var(--ok); font-size: var(--t-meta); }
+.bento-on::before { content: ""; width: 6px; height: 6px; border-radius: var(--r-dot); background: currentColor; }
+.bento-on.alert { color: var(--alert); }
+.bento-on.decide { color: var(--decide); }
+.bento-on.quiet { color: var(--ink-3); }
+.bento-on.quiet::before { display: none; }
 
 /* Where files are dropped onto a record: a dashed surface, washed in the brand's colour while a file is over it. */
 .dropzone { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); padding: var(--s3) var(--s4); border: 1px dashed var(--rule-2); border-radius: var(--r-surface); background: var(--paper-2); color: var(--ink-2); }
@@ -895,10 +907,9 @@ main.scroll { display: flex; flex-direction: column; }
 /* Tile grids fold as the page narrows, beside a sheet or in a small window, rather than squeeze. */
 @container page (max-width: 980px) {
   .main .bento { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-  .main .setup-board.five { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 @container page (max-width: 720px) {
-  .main .bento, .main .setup-board, .main .setup-board.five { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .main .bento { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 
   /* Two columns across: a big tile is a wide one, a row tall. */
   .main .bento-tile.big { grid-row: span 1; }
@@ -906,11 +917,10 @@ main.scroll { display: flex; flex-direction: column; }
   .main .bento-tile.big .bento-name { font-size: var(--t-name); }
   /* Two to a row, a tile is too narrow for most names on one line. */
   .main .bento-tile .bento-name { white-space: normal; }
-  .main .bento-tile.big .app-sub { display: block; font-size: var(--t-meta); white-space: nowrap; }
   .main .bento-tile.big .glyph { width: 28px; height: 28px; }
   .main .bento-tile.big .glyph .icon { width: 16px; height: 16px; }
 }
 @container page (max-width: 340px) {
-  .main .bento, .main .setup-board, .main .setup-board.five { grid-template-columns: minmax(0, 1fr); }
+  .main .bento { grid-template-columns: minmax(0, 1fr); }
   .main .bento-tile.wide, .main .bento-tile.big { grid-column: span 1; }
 }

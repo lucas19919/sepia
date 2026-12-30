@@ -8,8 +8,9 @@ import { tool } from "../api";
 import { describe, useLoad } from "../load";
 import { ago, formatNumber, formatShare, label, lower, plural, typePlural } from "../format";
 import { t } from "../i18n";
-import { Badge, Button, None, Problem } from "../ui";
+import { Badge, Button, Problem } from "../ui";
 import { Loading } from "./Loading";
+import { Blank } from "./RecordParts";
 
 type Money = { amount: number; currency: string };
 type Room = { room: number; action: string; limits: Money[]; given_by: string; given_at: string; ended_by?: string | null; ended_at?: string | null; ran_alone_in_it: number };
@@ -89,7 +90,7 @@ export function AgentRecord({ agent, mine, mayManage, onSignedOut }: { agent: st
   return (
     <div>
       <Problem>{problem}</Problem>
-      {r.actions.length === 0 ? <None>{t("No decisions yet.")}</None> : null}
+      {r.actions.length === 0 ? <Blank>{t("No decisions yet.")}</Blank> : null}
       <div className="rows">
         {r.actions.map((a) => (
           <div key={a.action} className="row top" data-action={a.action}>
@@ -130,7 +131,7 @@ export function AgentRecord({ agent, mine, mayManage, onSignedOut }: { agent: st
         ))}
       </div>
       {past.length ? (
-        <details className="mt-3 meta">
+        <details className="block-text meta">
           <summary className="quiet">{t("Past auto-approvals · {n}", { n: past.length })}</summary>
           <div className="rows">
             {past.map((room) => (

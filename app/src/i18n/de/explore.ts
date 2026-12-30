@@ -5,7 +5,6 @@ const explore: Record<string, string> = {
   "Find a type or a record": "Typ oder Datensatz finden",
   "Enter searches records": "Eingabetaste sucht Datensätze",
   "No type matches.": "Kein Typ passt.",
-  "Lists and recent": "Listen und Zuletzt",
   "Find a column": "Spalte finden",
   "No column matches.": "Keine Spalte passt.",
   "No links to follow.": "Keine Verknüpfungen.",
@@ -20,7 +19,6 @@ const explore: Record<string, string> = {
   "Shared by {name} · Pinned to Home": "Geteilt von {name} · An Start angeheftet",
   Error: "Fehler",
   of: "von",
-  "Found for {name}": "Gefunden für {name}",
   "No matches.": "Keine Treffer.",
   "In documents and email": "In Dokumenten und E-Mails",
   Types: "Typen",
@@ -29,7 +27,6 @@ const explore: Record<string, string> = {
   System: "System",
   Recent: "Zuletzt",
   "Shared with you": "Mit Ihnen geteilt",
-  "Carried in": "Mitgebracht",
 
   // A type's list.
   "Select all shown": "Alle angezeigten auswählen",
@@ -446,6 +443,12 @@ const explore: Record<string, string> = {
   Normal: "Normal",
   Spacious: "Geräumig",
   "Remove the link followed": "Gefolgte Verknüpfung entfernen",
+  "Nothing opened yet.": "Noch nichts geöffnet.",
+  "Shared by": "Geteilt von",
+  Lists: "Listen",
+  "No lists yet.": "Noch keine Listen.",
+  Says: "Inhalt",
+  Results: "Ergebnisse",
 };
 
 export default explore;

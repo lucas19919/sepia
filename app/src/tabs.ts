@@ -1,7 +1,7 @@
 // The tabs across the frame's top, each with its own back and forward, kept on this browser for each person.
 
 import { useEffect, useSyncExternalStore } from "react";
-import { navigate, onAddress, onNewTab } from "./router";
+import { movedInPlace, navigate, onAddress, onNewTab } from "./router";
 import { movedTo } from "./spaces";
 import { watchers } from "./store";
 
@@ -99,18 +99,19 @@ export function stopTabs() {
 
 // The window's address changed: the open tab moved there. Back to the address before is back in its history, on to
 // the one after is forward, and anywhere else is a new step, which clears forward, as a browser's tab does. Closing a
-// sheet goes back in the window's history, which lands on the address before, so it's back here too.
+// sheet goes back in the window's history, which lands on the address before, so it's back here too. An address that took
+// the old one's place, as a page's own tabs do, is no step, so back leaves the page.
 onAddress(() => {
   const tab = open();
   const url = here();
   if (!tab || tab.url === url) return;
-  if (tab.back.at(-1) === url) {
+  if (tab.back.at(-1) === url && !movedInPlace()) {
     tab.back.pop();
     tab.forward.push(tab.url);
-  } else if (tab.forward.at(-1) === url) {
+  } else if (tab.forward.at(-1) === url && !movedInPlace()) {
     tab.forward.pop();
     tab.back.push(tab.url);
-  } else {
+  } else if (!movedInPlace()) {
     tab.back.push(tab.url);
     tab.back = tab.back.slice(-DEPTH);
     tab.forward = [];
