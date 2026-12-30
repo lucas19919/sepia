@@ -909,7 +909,7 @@
   },
   "src/pages/AgentNew.tsx": {
     "jsx-a11y/no-autofocus": {
-      "count": 2
+      "count": 1
     },
     "jsx-a11y/prefer-tag-over-role": {
       "count": 2

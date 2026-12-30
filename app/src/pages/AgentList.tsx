@@ -1,4 +1,4 @@
-// Build's Agents tab: every agent, what it did this week, and the agents a model suggests.
+// Build's Agents tab: every agent, and the work no agent does yet, the most waiting first. Pressing that makes an agent for it.
 
 import { useState } from "react";
 import { IconPlus, IconRobot } from "@tabler/icons-react";
@@ -11,6 +11,7 @@ import { Button, Problem } from "../ui";
 import { BuildShell } from "../components/BuildTabs";
 import { type Agent, triggerWords } from "./AgentShared";
 import { NewAgentSheet } from "./AgentNew";
+import { exploreCounts } from "../components/ExploreFrame";
 import { Loading } from "../components/Loading";
 import { RowsTable, type Col } from "../components/RowsTable";
 
@@ -29,7 +30,7 @@ function suggestions(me: Me, taken: string[]): { key: string; type: TypeInfo; ru
   return out;
 }
 
-type Row = { key: string; name: string; on: boolean; works: string; does: string; week?: number; agent?: Agent };
+type Row = { key: string; name: string; on: boolean; works: string; does: string; waiting?: number; week?: number; agent?: Agent };
 
 export function AgentList({
   me,
@@ -44,6 +45,8 @@ export function AgentList({
   const [creating, setCreating] = useState<{ open: boolean; suggest?: string; handles?: string[] }>(() =>
     initialCreate ? { open: true, ...initialCreate } : { open: false },
   );
+  const counts = useLoad(exploreCounts, [], onSignedOut).data;
+  const waiting = (handles: string[]) => counts?.signals.filter((x) => handles.includes(`${x.type}.${x.rule}`)).reduce((n, x) => n + x.total, 0);
   const all = listed.data?.agents ?? [];
   const suggested = listed.data ? suggestions(me, all.flatMap((a) => ("flags" in (a.trigger ?? { flags: a.handles }) ? a.handles : []))) : [];
   const closeSheet = () => {
@@ -56,8 +59,8 @@ export function AgentList({
     </Button>
   );
   const rows: Row[] = [
-    ...all.map((a): Row => ({ key: a.id, name: a.id, on: a.enabled, works: triggerWords(a), does: [...new Set((a.may_do ?? []).map((x) => label(x.action)))].join(", "), week: a.week?.dealt_with ?? 0, agent: a })),
-    ...suggested.map((s): Row => ({ key: s.key, name: label(s.rule), on: false, works: typePlural(s.type.name), does: s.actions.map((x) => label(x.name)).join(", ") })),
+    ...all.map((a): Row => ({ key: a.id, name: a.id, on: a.enabled, works: triggerWords(a), does: [...new Set((a.may_do ?? []).map((x) => label(x.action)))].join(", "), waiting: waiting(a.handles), week: a.week?.dealt_with ?? 0, agent: a })),
+    ...suggested.map((s): Row => ({ key: s.key, name: label(s.rule), on: false, works: typePlural(s.type.name), does: s.actions.map((x) => label(x.name)).join(", "), waiting: waiting([s.key]) })).sort((a, b) => (b.waiting ?? 0) - (a.waiting ?? 0)),
   ];
   const cols: Col<Row>[] = [
     {
@@ -68,15 +71,9 @@ export function AgentList({
     },
     { key: "works", label: t("Works on"), cell: (x) => <span title={x.works}>{x.works}</span> },
     { key: "does", label: t("Can do"), cell: (x) => <span title={x.does}>{x.does}</span> },
+    { key: "waiting", label: t("Waiting"), number: true, by: (x) => x.waiting, cell: (x) => (x.waiting ? formatNumber(x.waiting) : null) },
     ...(all.length ? [{ key: "week", label: t("Resolved this week"), number: true, by: (x: Row) => x.week, cell: (x: Row) => (x.week === undefined ? null : formatNumber(x.week)) }] : []),
-    {
-      key: "state",
-      label: t("State"),
-      cell: (x) =>
-        !x.agent ? (
-          <Button variant="ghost" size="s" icon={<IconPlus size={14} aria-hidden="true" />} onClick={(e) => { e.stopPropagation(); setCreating({ open: true, suggest: x.key }); }}>{t("Add")}</Button>
-        ) : x.on ? <span className="kind ok">{t("Active")}</span> : <span className="kind">{t("Paused")}</span>,
-    },
+    ...(all.length ? [{ key: "state", label: t("State"), cell: (x: Row) => (x.agent ? <span className={x.on ? "kind ok" : "kind"}>{x.on ? t("Active") : t("Paused")}</span> : null) }] : []),
   ];
   return (
     <BuildShell at="agents" view="agents" list manages={me.may_manage} loaded={Boolean(listed.data || listed.problem)} actions={make}>
@@ -89,7 +86,7 @@ export function AgentList({
           cols={cols}
           rowKey={(x) => x.key}
           rowName={(x) => x.name}
-          group={suggested.length ? (x) => (x.agent ? t("Agents") : t("Suggested")) : undefined}
+          group={suggested.length ? (x) => (x.agent ? t("Agents") : t("No agent yet")) : undefined}
           attr="data-agent"
           onOpen={(x) => { if (x.agent) navigate(agentPath(x.agent)); else setCreating({ open: true, suggest: x.key }); }}
           empty={t("No agents yet.")}
@@ -100,6 +97,7 @@ export function AgentList({
         me={me}
         suggest={creating.suggest}
         initialHandles={creating.handles}
+        taken={all.map((a) => a.id)}
         onClose={closeSheet}
         onCreated={(newId) => {
           setCreating({ open: false });

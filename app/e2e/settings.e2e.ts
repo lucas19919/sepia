@@ -58,23 +58,20 @@ test("Settings tabs and channel tiles open for managers; clerks see only Me", as
   }
 });
 
-test("making an agent goes a step at a time, each done one saying what was chosen", async ({ page }) => {
+test("an agent is one sentence, and every line of what it'll be can be changed", async ({ page }) => {
   await signIn(page);
   await page.goto("/build/agents/new");
   const sheet = page.locator("aside.side-sheet");
-  const step = (n: number) => sheet.locator(`[data-step="${n}"]`);
-  await expect(step(1)).toHaveAttribute("data-state", "now");
-  await expect(step(2)).toHaveAttribute("data-state", "later");
-  await step(1).getByRole("radio", { name: "Goal scan" }).click();
-  await step(1).getByRole("button", { name: "Next" }).click();
-  await expect(step(1)).toContainText("Goal scan · Every day");
-  await expect(step(2).getByRole("button", { name: "Next" })).toBeDisabled();
-  await step(2).getByLabel("Instructions").fill("Look for records nobody has touched in a month.");
-  await step(2).getByRole("button", { name: "Next" }).click();
-  await expect(step(2)).toContainText("Look for records");
-  await expect(sheet.getByRole("button", { name: "Create agent" })).toBeDisabled();
-  await step(1).getByRole("button", { name: "Change" }).click();
-  await expect(step(1)).toHaveAttribute("data-state", "now");
+  await expect(sheet.getByRole("button", { name: "Next" })).toBeDisabled();
+  await sheet.getByLabel("What should it do?").fill("Look for records nobody has touched in a month.");
+  await sheet.getByRole("button", { name: "Next" }).click();
+  const line = (name: string) => sheet.locator(".agent-line", { hasText: name });
+  await expect(line("When")).toContainText("Every day");
+  await expect(line("Does")).toContainText("Look for records nobody has touched");
+  await expect(line("Does")).toContainText("Asks you first");
+  await line("When").click();
+  await sheet.getByRole("radio", { name: "Record change" }).click();
+  await expect(line("When")).toContainText("change");
   await page.keyboard.press("Escape");
   await expect(sheet).toHaveCount(0);
   await expect(page).toHaveURL(/\/build\/agents$/);
