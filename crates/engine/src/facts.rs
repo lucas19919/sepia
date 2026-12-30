@@ -1,16 +1,6 @@
-//! What a document says about the records it's on, compared with what those records hold.
-//!
-//! Reading is done on this machine first, without a model: a value the page labels, such as `Payment terms: 21 days`, or
-//! one a sentence states, such as `Invoices are payable within 21 days` or `Das Zahlungsziel beträgt 21 Tage`. What a
-//! property is called comes from the model alone, by its name and its other names, and from the words any firm's paper
-//! uses (`crate::paper`). Nothing is taken when a sentence holds two values it could mean, says it isn't so, or says it
-//! twice with different values, since a wrong contradiction costs a person more than a missed one.
-//!
-//! What's left can be read by the model set for documents (`ask`, `answered`). Everything it gives must stand in the
-//! document in the words it quotes, or it's left out.
-//!
-//! What's found is never written to a record by itself. It's kept beside the record (`sepia.facts`), and a person decides
-//! what differs (`tools/facts.rs`).
+//! What a document says about the records it's on, compared with what they hold. It's read on this machine first, and
+//! nothing is taken from a sentence that could mean two values, since a wrong contradiction costs more than a missed
+//! one. A model's reading must quote words the document holds. Nothing found is written to a record by itself.
 
 use crate::drop;
 use crate::import::{Reading, parse_number, read_date};

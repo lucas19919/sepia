@@ -1,7 +1,6 @@
 // The copilot panel and search, which open over any screen. What's open is kept here rather than in the address, so
-// moving between screens keeps a conversation going. What's on screen is worked out from the address, unless the
-// screen says better (a decision open in Decisions, or a board's title), and goes to the engine apart from the
-// question, which reads it again at what the copilot's model may receive.
+// moving between screens keeps a conversation going. What's on screen goes to the engine apart from the question, and
+// it reads it again at what the copilot's model may receive.
 
 import { useEffect, useSyncExternalStore } from "react";
 import type { Me, QueryArgs } from "./api";

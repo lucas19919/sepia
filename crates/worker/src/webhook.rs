@@ -1,11 +1,6 @@
-//! An outside service an action calls, such as a deploy or a preview's promotion, through the
-//! `webhook` connector. It's only ever called by the outbox, once the action's approvals are in, with the run's
-//! idempotency key.
-//!
-//! Before its connector starts, the address in its login is checked here with `sepia_gateway::hosts`: https, never a
-//! cloud's metadata service, and never this machine or a private network unless the operator allows local services with
-//! `SEPIA_ALLOW_LOCAL_SERVICES=1`. The connector checks the same again as it sends, sends only to the address it
-//! checked then, and follows no redirect, so the token only ever reaches that one host. Nothing here says the login.
+//! An outside service an action calls, through the `webhook` connector, only ever from the outbox once the action's
+//! approvals are in. Its address is checked here with `sepia_gateway::hosts` and again by the connector, which follows
+//! no redirect, so the token only ever reaches that one host. Nothing here says the login.
 
 use sepia_gateway::hosts;
 

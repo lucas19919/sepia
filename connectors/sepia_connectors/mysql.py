@@ -1,9 +1,5 @@
-"""MySQL and MariaDB, read with PyMySQL. What it shares with SQL Server is in `databases.py`.
-
-The login is `mysql://USER:PASSWORD@HOST[:PORT]/DATABASE`, and only that database's tables are read. The session is
-read-only (`SET SESSION TRANSACTION READ ONLY`), and in UTC, so a `TIMESTAMP` is read as the moment it is. A `DATETIME`
-has no zone, so it's read as UTC, as Sepia reads every time. The connection always uses TLS, verified for the host's
-name unless the database is on this machine.
+"""MySQL and MariaDB, over PyMySQL. The login is `mysql://USER:PASSWORD@HOST[:PORT]/DATABASE` (`databases.py`), and only
+that database's tables are read, in a read-only session in UTC. A `DATETIME` has no zone, so it's read as UTC.
 """
 
 import ssl

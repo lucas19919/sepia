@@ -1,11 +1,6 @@
-//! Live updates: the notices that say something changed, so a screen reads its view again. A notice holds a
-//! kind and, at most, the name of a type: never a record's id, a value or a count. The engine and the worker each send
-//! one when a change commits, and the engine passes it to whoever is signed in and may read that type. A change to one
-//! record also says on the channel what level that record is, so whoever is cleared for less isn't told that something
-//! they can't see has changed. The level never goes to a browser.
-//!
-//! The worker sends them with `NOTIFY sepia_events` (see `notify`), and so does an engine without a hub, such as its
-//! background loops. The engine's request threads give theirs to the hub directly.
+//! Live updates: the notices that say something changed. A notice holds a kind and at most a type's name, never a
+//! record's id, a value or a count. A change to one record also carries its level on the channel, so nobody cleared
+//! for less is told. The level never goes to a browser.
 
 use postgres::GenericClient;
 use serde_json::{Value, json};

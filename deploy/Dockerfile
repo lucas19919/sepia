@@ -1,19 +1,6 @@
-# Sepia in one image: the engine and the worker, the app, the connectors and the samples. Each release
-# publishes it, and `docker compose up` in the repository's root downloads and starts it (see compose.yaml). Building it
-# from the root by hand:
-#
-#     docker build -f deploy/Dockerfile -t sepia:local .
-#
-# Crates come from `deploy/crates/vendor` when `sh deploy/crates/vendor.sh` has filled it from this machine's cargo
-# cache, so nothing is downloaded for them, and from crates.io otherwise.
-#
-# It's built on Debian trixie because the ONNX Runtime that fastembed downloads for Linux needs glibc 2.38 and GCC 13's
-# libstdc++, which bookworm doesn't have. The runtime is trixie too, to match the glibc the binaries were linked with.
-#
-# What the build downloads: the app's npm packages, the connectors' Python packages from PyPI, the models from Hugging
-# Face (deploy/MODELS.md), and ONNX Runtime for Linux from pyke's CDN, plus crates from crates.io when they aren't vendored.
-#
-# Nothing here holds a login. The store's and the sample's come from the environment where the image runs.
+# Sepia in one image, with the samples: `docker build -f deploy/Dockerfile -t sepia:local .` from the root. It's Debian
+# trixie because ONNX Runtime for Linux needs glibc 2.38 and GCC 13's libstdc++. Crates come from `deploy/crates/vendor`
+# when `sh deploy/crates/vendor.sh` has filled it, and from crates.io otherwise. Nothing here holds a login.
 
 FROM oven/bun:1.5.0-alpine AS app
 WORKDIR /src/app
@@ -25,11 +12,9 @@ RUN bun run build
 FROM rust:1.98.1-trixie AS build
 # How many jobs cargo runs at once. Empty means one per core. DuckDB's C++ takes about 1.5 GB a job.
 ARG JOBS=
-# Builds keep cargo's target and ONNX Runtime's download in caches of their own, together, since a build script's
-# output in the target names where ONNX Runtime was put. Every checkout on a machine shares the target's cache, and
-# cargo goes by file times, so another checkout's older sources could look built already: the workspace's own files
-# are touched before building, so its crates are always built from what was copied, and only the dependencies come
-# from the cache. This step only runs when something copied has changed, which needs those crates built anyway.
+# cargo's target and ONNX Runtime's download are cached together, since the target names where ONNX Runtime was put.
+# Every checkout on a machine shares that cache, and cargo goes by file times, so the workspace's own files are touched
+# before building: another checkout's older sources can't look built already.
 WORKDIR /src
 COPY Cargo.toml Cargo.lock ./
 COPY .cargo .cargo

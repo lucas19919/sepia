@@ -1,7 +1,6 @@
-# Staged transforms: the ERP's tables, joined and checked in steps before bindings.yaml reads them.
-# A step reads synced tables, named `source.schema.table`, and earlier steps by name. A binding's query reads a step as
-# `transforms.<step>`. A failed check holds the step and those after it, and the types they fill keep their last good
-# rows. Changed through Changes, like bindings.
+# Staged transforms: the ERP's tables, joined and checked in steps before bindings.yaml reads them, as
+# `transforms.<step>`. A step reads synced tables, named `source.schema.table`, and earlier steps by name. A failed
+# check holds the step and those after it, and the types they fill keep their last good rows.
 transforms:
   # Each order's value, from its lines, in cents.
   - name: order_values

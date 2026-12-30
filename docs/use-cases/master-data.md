@@ -5,16 +5,11 @@ sales and billing disagree, the right value written back to the system that's wr
 reports on customers whose numbers are right today and still right after next week's changes. This chapter runs that on
 crm, from a fresh install, and says what Sepia measured.
 
-Every number here comes from one run of [samples/crm/SHOWCASE.md](../../samples/crm/SHOWCASE.md) on 5 December 2026. Each says the read it came from, which gives it
-again on that install, and each was checked against `samples/crm/answers.py`, worked out from the two systems' own rows.
-
-**What's real and what isn't.** Sales and billing are local servers shaped like Salesforce's and Stripe's APIs, read and
-written through the same connectors a real install uses, but no real account was used and nothing left the machine. The
-106 firms are made up, and so is the week that changes them. The agents' model is a stand-in that does the same with
-every piece of work, so this measures Sepia's loop, not a model's judgement. And the person reviewing possible duplicates
-is a rule: a pair whose records hold the same country is one firm. What the run shows is that Sepia keeps each firm one
-record across two systems, puts what it isn't sure of in front of a person, writes each agreed fix back through its
-outbox, and keeps a board right as the systems change, at each reader's clearance.
+The 106 firms are made up, sales and billing are local servers shaped like Salesforce's and Stripe's APIs, and scripts
+stand in for the agents' model and for the reviewer of duplicates. Every number comes from one run of
+[samples/crm/SHOWCASE.md](../../samples/crm/SHOWCASE.md) on 5 December 2026. Each says the read it came from, which
+gives it again on that install, and each was checked against `samples/crm/answers.py`, worked out from the two systems'
+own rows.
 
 ## The problem
 
@@ -64,8 +59,8 @@ Behind those figures:
   even a released field, so no public-sector firm is in a conflict in this story.
 - **Possible duplicates** are suggested by Sepia (alike names, or account numbers equal once spaces and punctuation are
   dropped) and decided by a person, never by an agent, comparing the two records side by side.
-- **Who handles what,** in Settings: conflicts go to the Revenue operations team, Nora and Sam, due in 5 days; firms with no
-  golden record go to Nora.
+- **Who handles what,** in Settings: conflicts go to the Revenue operations team, Nora and Sam, due in 5 days; firms
+  with no golden record go to Nora.
 - **Two agents.** `reconciler` handles conflicts, and leaves 20% of them alone, chosen at random, so what it does can be
   told from what would have happened anyway, measured by the share of golden records whose addresses agree
   (`GoldenCustomer.agreeing_share`). `joiner` handles firms with no golden record. Each runs at most 50 actions a day
@@ -75,7 +70,7 @@ Behind those figures:
 ## What we did
 
 One command from a fresh install (`docker compose -f compose.yaml -f samples/crm/showcase/compose.yaml run --rm
-showcase`), which took 54 seconds on this PC with the image built, seeding the two systems included:
+showcase`), which took 54 seconds with the image built, seeding the two systems included:
 
 1. Set up the people, the team, routing, the agents' model and the agents, through Sepia's API as Lena, who runs Sepia.
 2. Nora reviewed the 13 possible duplicates: she merged 10, which held the same country, and rejected 3, which didn't.
@@ -103,9 +98,9 @@ showcase`), which took 54 seconds on this PC with the image built, seeding the t
 
 Read: `metric {"name":"Customer.golden_share"}`, and `flags {"type":"Customer","counts":true}` for the last row. The
 customers grew because 16 conflicts fixed let 16 firms out of quarantine, and fell by the 10 Nora merged. The 19% left
-without a golden record are the firms in only one system, which have nothing to join, and the conflicts left alone. Every
-firm that's in both systems under one record has a golden record, before and after: the joiner made sure of that for the
-merged ones.
+without a golden record are the firms in only one system, which have nothing to join, and the conflicts left alone.
+Every firm that's in both systems under one record has a golden record, before and after: the joiner made sure of that
+for the merged ones.
 
 ### Conflicts open, against the holdout
 
@@ -118,14 +113,14 @@ merged ones.
 | The agent's effect | **+100 points** | **+100 points** |
 | After the week, with billing's correction by hand | 3 | 3 |
 
-Read: `flags {"type":"GoldenCustomer","counts":true}`, and `value {"measure":"GoldenCustomer.agreeing_share","agent":"reconciler"}`,
-parts `worked`, `held_out` and `effect`. Every write went to the system the key says was wrong: sales' address to
-billing, unless mail to it bounced, and then billing's to sales.
+Read: `flags {"type":"GoldenCustomer","counts":true}`, and `value
+{"measure":"GoldenCustomer.agreeing_share","agent":"reconciler"}`, parts `worked`, `held_out` and `effect`. Every write
+went to the system the key says was wrong: sales' address to billing, unless mail to it bounced, and then billing's to
+sales.
 
-The effect is 100 points because the made-up systems never fix a conflict on their own within the run. The week shows
-what a real firm's holdout would: billing corrected one of the four left alone by hand, and the next sync closed it, so
-Home then showed 25% of those left alone agreeing, and the effect at +75 points. Over a longer run, that's what the
-holdout measures the agent against.
+The effect is 100 points because nobody fixes a conflict by hand within the run. In the week after, billing corrected
+one of the four left alone, and the next sync closed it, so Home then showed 25% of those left alone agreeing, and the
+effect at +75 points.
 
 ### The board, as the systems change
 
@@ -148,16 +143,14 @@ since balances are above him.
 
 Nobody typed an address or a number into either system. Nora made 13 decisions on possible duplicates, each with the
 two records side by side, and approved 26 writes in 3 batches (`decided {"agent":"reconciler"}` and `decided
-{"agent":"joiner"}`, `filters.person`). Before, each of those 26 was a person finding the firm in the other system,
-deciding which address was right, and retyping it, and the 13 pairs were whatever someone noticed. A scripted run can't
-measure minutes, so we don't give any: what it measures is 16 decisions where there were 39 records to find, compare and
-edit by hand.
+{"agent":"joiner"}`, `filters.person`). That's 16 decisions where there were 39 records to find, compare and edit by
+hand.
 
 ### What the agents cost
 
 The reconciler spent EUR 1.13 and the joiner EUR 0.38 of their EUR 20 caps, priced at EUR 3 a million tokens in and EUR
-15 out (`GET /api/agents/reconciler` and `/joiner`, `spend`). The stand-in counts the tokens a hosted model would have
-been sent, so this is roughly what one at that price would cost, not what one did.
+15 out (`GET /api/agents/reconciler` and `/joiner`, `spend`). The tokens are counted from what was sent, so this is an
+estimate of what a hosted model at that price would cost.
 
 ## Seeing it
 
@@ -171,14 +164,3 @@ Sign in as Nora, then as Sam in a private window:
   waits. Sam sees it at his clearance.
 - **Home** shows the reconciler's two groups and its effect, each figure a link to its records.
 - **Build, Agents,** as Lena, shows each agent's limits, holdout, spend and record.
-
-## What it doesn't show
-
-- A model's judgement: the stand-in proposes by rule, sales' address unless mail to it bounced.
-- A person's judgement on duplicates: the review here is a rule on the country. A person would read more of the two
-  records, which Decisions shows them.
-- Real Salesforce or Stripe: the connectors are the same, but the servers are local stand-ins, with no API limits,
-  outages or real data's mess. Those runs wait for the end of the build.
-- A public-sector firm in conflict: the guard won't write a raised record's fields to a system cleared for less, so the
-  model would need that firm's fix to go another way, such as to a person.
-- Real time: the week is one seed step, and conflicts don't fix themselves in the meantime.

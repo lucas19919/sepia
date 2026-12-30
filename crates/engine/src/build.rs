@@ -1,16 +1,7 @@
-//! Build as tools: every Build operation, called through `Engine::call`, whether from Build's screens, Ask, or an AI
-//! over MCP with a person's token.
-//!
-//! An AI may read Build's state, save and install packs, start connecting a system and probe a source. Publishing a
-//! change, pinning a private host, and reviewing a write a pack brings are only ever a person's own, signed in.
-//! Whoever's AI drafted a change may publish it. Sepia's own agents use none of these tools.
-//!
-//! No login passes through a tool. `start_connect` makes a sealing link, `/build/data/seal/<token>`, that works once,
-//! for 15 minutes, where a person who may manage sources types it. Only its hash is kept, and only the arguments a tool
-//! names go on the audit log.
-//!
-//! What the tools answer is the model's names and Sepia's state, never a source's values. Ask's model reads it only
-//! when it may receive everything the model has.
+//! Build as tools, for Build's screens, Ask and an AI over MCP with a person's token. An AI drafts; publishing, pinning
+//! a private host and reviewing a pack's writes are a person's own, signed in. No login passes through a tool:
+//! `start_connect` makes a link that works once, for 15 minutes, where a person types it. What the tools answer is the
+//! model's names and Sepia's state, never a source's values.
 
 use crate::actors::{self, Actor};
 use crate::connectors::{self, System};
@@ -50,11 +41,8 @@ pub const TOOLS: [&str; 27] = [
     "set_mail_sending",
 ];
 
-/// What only a person does, signed in to Sepia as themselves: never an agent, a client over MCP or a bearer token, or
-/// Ask. Each is left out of what an AI is shown, and refused if it calls it anyway.
-/// Turning on storage on this server, backing up, checking a restore and changing what's kept are a person's too:
-/// each opens a host or writes to another system. So are turning the mail server on and choosing how its
-/// mail goes out.
+/// What only a person does, signed in as themselves: each publishes, opens a host or writes to another system. An AI
+/// isn't shown them, and is refused if it calls one anyway.
 pub const PEOPLE_ONLY: [&str; 9] = ["publish_change", "pin_private_host", "review_pack_writes", "turn_on_storage", "back_up_now", "check_restore", "set_backup_retention", "turn_on_mail_server", "set_mail_sending"];
 
 /// How long a sealing link works, in minutes.

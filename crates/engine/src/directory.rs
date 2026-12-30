@@ -1,14 +1,6 @@
-//! The firm's directory: what its identity provider says about people, and what Sepia does with it.
-//!
-//! - **Groups decide clearance once any is mapped.** A person the provider keeps is cleared for exactly what their
-//!   mapped groups give together. A group that isn't mapped gives nothing. A person no provider keeps, such as the
-//!   first admin, stays as a manager set them.
-//! - **Access ends at once.** Deactivating or deleting a person, or their losing a group, ends their sign-ins, streams
-//!   and token. Someone who is only lowered keeps their sign-ins, which read at the new clearance from the next
-//!   request.
-//! - **Nobody is locked out:** the last person who may manage Sepia is never lowered, disabled or deleted.
-//! - **The SCIM token** is made by Sepia, shown once and sealed as `SEPIA_KEY_SCIM_TOKEN`. The variable wins when it's
-//!   set.
+//! The firm's directory. Once any group is mapped, a person the provider keeps is cleared for exactly what their groups
+//! give, and losing one ends their sign-ins, streams and token at once. The last person who may manage Sepia is never
+//! lowered, disabled or deleted.
 
 use crate::actors::{self, Actor};
 use crate::engine::Engine;

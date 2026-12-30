@@ -1,13 +1,6 @@
-//! Agent evals: an agent replayed on cases people already decided, in a dry run, and scored.
-//!
-//! A set freezes cases both its maker and the agent's model may read: the record's address, the signal, and what a
-//! person approved, or nothing where they declined. Never the record's values. A replay reads through the guard, capped
-//! at the model, and nothing it asks for is written or sent. A case above the cap isn't sent to the model, and isn't
-//! counted.
-//!
-//! A case is scored on whether the agent proposed the same action on the same record, or nothing where a person
-//! declined; on numbers it could and couldn't back; on what the guard refused; and on tokens and time. Amounts aren't
-//! compared yet. A reader sees and counts only cases they may read, now and as they were frozen.
+//! Agent evals: an agent replayed, in a dry run, on cases people already decided. A set keeps each record's address and
+//! what was approved, never its values. A case above the model's cap isn't sent to it or counted, and a reader sees and
+//! counts only cases they may read, now and as they were frozen.
 
 use crate::tools::Tool;
 use crate::actors::Actor;

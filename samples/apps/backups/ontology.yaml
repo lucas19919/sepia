@@ -1,12 +1,6 @@
-# Backups, an app for Sepia: the firm's backups of Sepia itself, encrypted with age to a recovery key
-# whose private half only the firm holds, sent with restic to each destination, and restored into a scratch database
-# and checked every week. A destination is a source that meets the language's `backup_store`: a bucket (S3, R2, B2),
-# an SFTP server such as a NAS or a Hetzner Storage Box, a WebDAV folder, or storage Sepia runs on this server.
-#
-# Backups themselves are Sepia's own state, shown by the app's `backups` view, not records. What the model keeps is who
-# holds a copy of the recovery key file and where, since without one no backup can be read. Sepia owns these records:
-# no source fills them, and only their actions make and change them. They're as secret as the highest level, because
-# they say where the key to everything is.
+# Backups, an app for Sepia: who holds a copy of the recovery key file, and where, since no backup can be read without
+# one. No source fills these records, and they're as secret as the highest level. The backups are Sepia's own state,
+# shown by the app's `backups` view. A destination is any source that meets the language's `backup_store`.
 language: "0.2"
 needs_capability: [backup_store]
 object_types:

@@ -1,12 +1,6 @@
-//! What documents and email say, kept ready to search passage by passage.
-//!
-//! Each passage of a document says which document it's from (`about`), because a clause alone rarely names its
-//! contract. An email message is cut into passages here, and each is about the message's subject. Both get their words
-//! as they're kept, and their vectors after each sync, or within the minute from the outbox worker.
-//!
-//! A passage is never above what it's from: `documents_within` and `messages_within` are the one place that says which
-//! may be read at a clearance, as the records they belong to are now. The engine asks them for a reader, and
-//! `documents_for` for a model that embeds a document or reads it, so what a model may not receive is never sent.
+//! What documents and email say, kept ready to search passage by passage. A passage is never above what it's from:
+//! `documents_within` and `messages_within` are the one place that says which may be read at a clearance.
+//! `documents_for` asks the same for a model, so what one may not receive is never sent.
 
 use crate::embed::Embedder;
 use crate::index::{embed_entries, embed_missing, fit_columns};

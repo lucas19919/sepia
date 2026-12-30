@@ -494,10 +494,9 @@ p:last-child { margin-bottom: 0; }
   .record-details { order: -1; }
 }
 
-/* On a wide window the page ends where the window does. What it leads to and what happened share the height that's left:
-   the first takes what it needs and leaves the second a few lines, and each scrolls inside its card, as does the column
-   beside them. With more above them, or in one column, the page's columns scroll and those two are no taller than half a
-   screen. */
+/* On a wide window the page ends where the window does. What it leads to and what happened share the height left:
+   the first leaves the second a few lines, and each scrolls inside its card, as does the column beside them. Without
+   that room the page's columns scroll, and those two are no taller than half a screen. */
 @media (min-width: 761px) {
   .record-page > .record-head { flex: none; }
   .record-page > .record { flex: 1; min-height: 0; padding-bottom: var(--page-pad); overflow: auto; }

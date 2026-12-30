@@ -1,10 +1,5 @@
-"""A fake SFTP server's session, in memory, standing in for paramiko's `SFTPClient` in the lake's SFTP tests: a folder
-tree of files and folders, with a symbolic link that points out of it, and every call it was asked kept in `asked`.
-
-A link among a path's folders is followed, as a server does, so `asked` says where a call ended up.
-
-It answers as paramiko does: `FileNotFoundError` for a path that isn't there, `PermissionError` for one it may not
-touch, and `OSError` for a file it won't replace.
+"""An in-memory stand-in for paramiko's `SFTPClient`, with the errors it raises: a tree with a symbolic link that points
+out of it. A link among a path's folders is followed, as a server does, so `asked` says where a call ended up.
 """
 
 from __future__ import annotations

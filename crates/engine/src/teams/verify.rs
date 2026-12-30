@@ -1,18 +1,6 @@
-//! Whether an activity is the Bot Framework's own, checked as the Bot Framework says a bot should check it, before
-//! anything in it is read or done:
-//!
-//! - It comes with a bearer token, a JWT signed with RS256 by a key the Bot Framework publishes: its OpenID metadata
-//!   names where its keys are, and the key must be one of them, by its `kid`. A key that lists the channels it signs
-//!   for (`endorsements`) must list the activity's.
-//! - The token was issued by the Bot Framework (`https://api.botframework.com`), for this bot (its audience is the
-//!   app id), and hasn't expired, allowing five minutes for clocks that differ.
-//! - Its `serviceurl` claim is the activity's own `serviceUrl`, so a token can't be moved onto another activity.
-//!
-//! The keys are fetched from the metadata and kept for a day, and fetched again sooner only for a key not seen yet, at
-//! most every five minutes, so a token naming a made-up key can't make Sepia fetch them over and over. The metadata's
-//! address is fixed (`super::OPENID_URL`), and it and the keys are only read from the Bot Framework's own host. Tests
-//! point the metadata at a local fake with keys of its own, which works only where `SEPIA_ALLOW_LOCAL_SERVICES=1` is
-//! set.
+//! Whether an activity is the Bot Framework's own, checked before anything in it is read: a JWT signed with RS256 by a
+//! key it publishes for the activity's channel, issued for this bot, not expired by over five minutes, and naming the
+//! activity's `serviceUrl`. An unknown key makes Sepia fetch the keys again at most every five minutes.
 
 use jsonwebtoken::errors::ErrorKind;
 use jsonwebtoken::{Algorithm, DecodingKey, Validation};

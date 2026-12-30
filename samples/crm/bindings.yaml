@@ -64,10 +64,9 @@ bindings:
     links:
       customer: { column: AccountId }
 
-  # The golden record: the firms both systems hold, joined on the account number they share. Each column says which
-  # system its value comes from, and `row_keys` which row of each, so every value can say where it came from. It
-  # only runs when both systems are read, and otherwise keeps its last values. Sales' address is its first contact's, as
-  # for the customer, with that contact's id and whether mail to it bounced.
+  # The golden record: the firms both systems hold, joined on their account number. Each column says which system its
+  # value comes from, and `row_keys` which row of each, so every value can say where it came from. It only runs when
+  # both systems are read, and otherwise keeps its last values.
   - object_type: GoldenCustomer
     sources: [crm, billing]
     query: |

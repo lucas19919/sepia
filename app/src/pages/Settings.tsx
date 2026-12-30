@@ -1,7 +1,6 @@
-// Settings. You are Me and Notifications, which everyone has. Someone who may manage also has the firm's company details,
-// chat and email, who handles each signal and what AI costs, and who gets in: people, sign-in and the audit log. Every
-// change is on the record. A role decides which spaces a person's rail shows, and nothing they may read: the guard
-// decides that from their clearance alone.
+// Settings: Me and Notifications, which everyone has, and the firm's own for someone who may manage. Every change is on
+// the record. A role decides which spaces a person's rail shows, and nothing they may read: the guard decides that from
+// their clearance alone.
 
 import { useEffect, useState, type ReactNode } from "react";
 import { IconPlus } from "@tabler/icons-react";

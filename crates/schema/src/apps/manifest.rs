@@ -353,19 +353,9 @@ fn template_problems(name: &str, text: &str) -> Vec<String> {
     problems
 }
 
-/// What a pack a workspace or an AI wrote may not do, each said with its fix. Empty when it may be saved and installed.
-/// It's the same pack a built-in one is, read and checked the same way, behind three gates:
-///
-/// - **Profiles.** A system's profile it brings says what the system offers, never where it is or how to sign in: its
-///   login comes from where Sepia runs or is sealed in Build's Connect, as any system's does. Each operation the model
-///   doesn't have yet runs only once a person has reviewed it ([`new_operations`]).
-/// - **Transforms and bindings.** Its `transforms.yaml` is checked as a model's is, and every piece of SQL its bindings
-///   hold is one statement that reads no file and reaches no other system, as a step's is. What a step fills is checked
-///   against the sources it reads once the pack is installed into the model (`transforms::below_floor`).
-/// - **Templates.** They're filled in the worker's sandbox, can't load another file, and an e-invoice's XML is checked
-///   against its schema, as a built-in pack's are.
-///
-/// Everything else it says goes through the model's compiler and the views' checks, as any change does.
+/// What a pack a workspace or an AI wrote may not do, each said with its fix. Empty when it may be saved and
+/// installed. Its profiles may name no host and no login, its SQL may read no file and reach no other system, and its
+/// templates may load no other file. A new operation still waits for a person's review ([`new_operations`]).
 pub fn custom_problems(pack: &Pack, live_bindings: &str) -> Vec<String> {
     let mut problems = Vec::new();
     for (system, text) in &pack.connectors {

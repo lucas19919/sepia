@@ -99,11 +99,9 @@ use sepia_ontology::check::{Checker, Need};
 use sepia_ontology::model::{ObjectType, Ontology, Raise, Requirement};
 use std::collections::BTreeSet;
 
-/// What reading every bit of a part needs in one model, or `None` if the model hasn't got it: for a type, its own read
-/// and that of each value, link, measure and rule it declares, which are what its part holds; for an action, running
-/// it; and for what the types share, every kind of document. A link another type declares to it is in that type's part.
-/// Someone sees a part of a change only if they're cleared for this in the live model and the draft both, so they
-/// never review what they couldn't read.
+/// What reading every bit of a part needs in one model, or `None` if the model hasn't got it. Someone sees a part of a
+/// change only if they're cleared for this in the live model and the draft both, so they never review what they
+/// couldn't read. A link another type declares to this one is in that type's part.
 pub fn part_need(checker: &Checker<'_>, part: &str) -> Option<Need> {
     let ont = checker.ont;
     if part == SHARED {
@@ -157,11 +155,9 @@ pub fn lowers(from: &Checker<'_>, to: &Checker<'_>, part: &str) -> bool {
     }
 }
 
-/// Whether a part, as `to` has it, no longer asks for a compartment that the live model `from` declares in it: on the
-/// type, on one of its members, on an action's run or a value it takes, on a kind of document, or through a link its
-/// records are raised from. Publishing raises what nobody reviewed to the highest level, which keeps out everyone below
-/// it, but not those at that level who aren't in the compartment. Only what the part itself declares counts: what it
-/// works out from another part is for whoever reviews that one.
+/// Whether a part, as `to` has it, no longer asks for a compartment that the live model `from` declares in it.
+/// Publishing raises what nobody reviewed to the highest level, which doesn't keep out those at that level who aren't
+/// in the compartment. Only what the part itself declares counts.
 pub fn drops_a_compartment(from: &Ontology, to: &Ontology, part: &str) -> bool {
     if part == SHARED {
         return to.documents.iter().any(|(name, kind)| from.documents.get(name).is_some_and(|was| !was.read.compartments.is_subset(&kind.read.compartments)));

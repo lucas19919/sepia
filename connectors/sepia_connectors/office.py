@@ -1,20 +1,6 @@
 """Reads the text of Word, PowerPoint and Excel files, for `documents`, and Excel's sheets as tables, for `files`.
-
-Each is a zip of XML parts, read here with `lxml` and nothing else. What comes back is the file's pages as text:
-
-- **Word:** its paragraphs and tables in order. Word marks where its pages last broke, so a page here is a page there,
-  or the whole file where it marks none.
-- **PowerPoint:** a page for each slide, in the order they're shown, with its speaker's notes.
-- **Excel:** a page for each sheet, with a line for each row.
-
-As a table (`sheets_of`), a sheet is its headings and the rows under them, each cell as text: a date as YYYY-MM-DD and a
-number with all its digits, whatever Excel shows.
-
-A heading comes out as Markdown's `#`, so a passage is cut at it and says which section it's in. A table's row is one
-line, its cells split by ` | `, so what stands beside a number stays beside it.
-
-A file can't make this fetch or expand anything: a part that declares a document type is refused, no entity is
-resolved, and what each part and the whole file may unpack to is capped. Macros are never read.
+A heading comes out as Markdown's `#`, and a table's row as one line, its cells split by ` | `. A file can't make this
+fetch or expand anything: no entity is resolved, what it unpacks to is capped, and macros are never read.
 """
 
 from __future__ import annotations

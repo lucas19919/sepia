@@ -1,16 +1,6 @@
-//! Reading scans: the pages of a PDF that are only a picture, and pictures of a page. Whatever keeps a document says which
-//! have some (`sepia_search::scan::note`), and this reads them after, one at a time and beside everything else, with the
-//! model chosen for scans in Build's Agents. Nothing leaves this machine to be read.
-//!
-//! - **Who may see it.** What's read becomes the document's passages. The document's level and links don't change, so every
-//!   read of it goes through the guard as before.
-//! - **What's on record.** Each scan read is on the audit log, by its document, and never what it says.
-//! - **Where the file comes from.** Its bytes, where Sepia keeps them: a file put on a record, or one that came by email,
-//!   which is kept until it's read. A file store's file is fetched again, and kept only while it's read.
-//! - **A picture with no words** isn't kept as a document, unless somebody put it on a record.
-//! - **One that can't be read** is tried again after 1, 5, 15 and 60 minutes, and then left.
-//!
-//! A dropped PDF is read at once instead, because someone is waiting for it (`sepia-worker extract-file FILE --scans N`).
+//! Reads scans, the pages of a document that are only a picture, with the model chosen for them. Nothing leaves this
+//! machine to be read. What's read becomes the document's passages, at the level and links it already has. Each scan
+//! read is on the audit log, by its document, and never what it says.
 
 use crate::Args;
 use crate::filing::wait_after;

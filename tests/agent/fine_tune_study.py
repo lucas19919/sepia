@@ -1,17 +1,9 @@
 #!/usr/bin/env python3
-"""Fine-Tune Studio Phase 1 offline study harness.
+"""Compares model endpoints on the model's own test questions, through `POST /api/evals`, and writes a report as
+Markdown and JSON: how many each passes, whether it cites what it read, the tools it used and how long it took.
 
-Evaluates one or more Sepia model endpoints against the live ontology's declared test questions
-via `POST /api/evals`, compares untuned vs. fine-tuned pass rates, grounding, expected tool usage,
-and wall-clock latency, and writes a Markdown + JSON comparison report.
-
-Example:
-    python tests/agent/fine_tune_study.py \
-        --base-url http://127.0.0.1:8787 \
-        --token "$SEPIA_TOKEN" \
-        --endpoints frontier,local-8b,local-8b-lora \
-        --limit 20 \
-        --out study-results
+    python tests/agent/fine_tune_study.py --base-url http://127.0.0.1:8787 --token "$SEPIA_TOKEN" \
+        --endpoints frontier,local-8b,local-8b-lora --limit 20 --out study-results
 """
 
 from __future__ import annotations
@@ -70,7 +62,7 @@ def summarize_endpoint(endpoint: str, result: dict[str, Any], elapsed_s: float) 
 def render_markdown(rows: list[dict[str, Any]], baseline_name: str | None) -> str:
     baseline = next((r for r in rows if r["endpoint"] == baseline_name), rows[0] if rows else None)
     lines = [
-        "# Fine-Tune Studio Phase 1 — Eval Study",
+        "# Fine-tuned models compared",
         "",
         "| Endpoint | Model | Pass rate | Grounded | Expected tools | Passed | Time (s) | Delta vs baseline |",
         "|---|---|---:|---:|---:|---:|---:|---:|",
@@ -92,7 +84,7 @@ def render_markdown(rows: list[dict[str, Any]], baseline_name: str | None) -> st
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Run Fine-Tune Studio Phase 1 eval comparison across endpoints.")
+    parser = argparse.ArgumentParser(description="Compare fine-tuned models on the agent evals, one endpoint each.")
     parser.add_argument("--base-url", default=os.environ.get("SEPIA_URL", "http://127.0.0.1:8787"))
     parser.add_argument("--token", default=os.environ.get("SEPIA_TOKEN", ""))
     parser.add_argument("--endpoints", required=True, help="Comma-separated Sepia endpoint names to evaluate")

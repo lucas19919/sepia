@@ -1,8 +1,6 @@
-//! Every number a model writes cites the read it came from. A model writes `[[1]]` where a number goes, and says under
-//! `facts` which tool result holds it; Sepia reads the value from that result itself, so what the model typed never
-//! reaches anyone as a number. This is the one place a model's words are checked: an answer, and the text of a note,
-//! a flag, a piece of work, a question or an action's parameters a person or another system will read, all go through
-//! `ground`, and text holding a number the model typed itself is sent back to be fixed.
+//! Every number a model writes cites the read it came from. It writes `[[1]]` and names the tool result under `facts`,
+//! and Sepia reads the value from that result, so what the model typed never reaches anyone as a number. All of a
+//! model's words go through `ground`.
 
 use crate::engine::Engine;
 use crate::tools;
@@ -38,7 +36,7 @@ pub(crate) struct Made {
     pub(crate) tool: String,
     pub(crate) args: Value,
     pub(crate) result: Value,
-    /// When it was made, as the store keeps it. A step saved before steps had times has none.
+    /// When it was made, as the store keeps it, if it has a time.
     pub(crate) at: Option<String>,
 }
 

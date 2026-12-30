@@ -1,18 +1,6 @@
-//! Reading what a file store's files say, before anyone opens them, so search finds a contract by what's in it and not
-//! only by its name. A sync lists the store. After it, this reads each file that's new or has changed, one at a time,
-//! on a connection of its own, so a large file or a slow store never holds up what the outbox has to send.
-//!
-//! - **Who may see it.** A file's text is kept as the document `open_file` keeps, linked to the file's record, at the
-//!   record's level and its type's compartments. Every read of it goes through the guard, which asks for the record as
-//!   it is then, so raising a folder hides what its files say at once.
-//! - **What's on record.** Each file read is on the audit log, by its record, and never what it says.
-//! - **A scan** has no text in it, so it's queued, and read after by the model for scans (`scans`).
-//! - **A file that goes.** Once a sync finds a file gone from the store, its text goes from Sepia. A value somebody read
-//!   from it keeps the passage it was read from (`sepia_search::passages::keep`).
-//! - **A file that can't be read** is tried again after 1, 5, 15 and 60 minutes, then daily, and again as soon as it
-//!   changes. When the store refuses the login, or stops answering, everything waits, and no file is blamed for it.
-//!
-//! Whoever manages Sepia can turn this off in Build's Systems (`set_reading`). Then a file is read only when it's opened.
+//! Reads each file a sync found new or changed in a file store, so search finds it by what's in it. It has a
+//! connection of its own, so a slow store never holds up the outbox. A file's text is kept at its record's level and
+//! compartments, so raising a folder hides what its files say at once. When the store itself fails, no file is blamed.
 
 use crate::Args;
 use crate::filing::wait_after;

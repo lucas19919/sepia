@@ -1,16 +1,6 @@
-# Email, an app for Sepia: the firm's own mailbox, read and answered through whatever system meets the language's
-# `mailbox`, such as IMAP and SMTP. Each thread is an `Email` record, which no source fills: the outbox worker files each
-# message it reads into its thread, by the ids the message answers, and links the thread to whoever wrote, by their
-# address. A reply is the `send_reply` action: an agent or a person writes it, a person approves it in Decisions, and
-# the outbox sends it through the mailbox in connectors/mailbox.yaml beside this.
-#
-# It needs CRM, whose Contact, Client and Lead a thread links to. Where CRM's types were installed under other names,
-# such as Client taking over the firm's Customer, the names here follow them as Email installs. A later app, such as
-# Projects, can give a thread a link of its own the way CRM's Client is given one to the firm's Customer.
-#
-# A thread is internal, and as secret as the most secret record it links to: linked to a client only some may read,
-# only they read it, list it or count it. What a message says is an outsider's words, so it's only ever shown marked
-# as untrusted, and only to someone, or a model, cleared for the thread.
+# Email, an app for Sepia: the firm's mailbox, read and answered through any system that meets the language's `mailbox`.
+# A thread is as secret as the most secret record it links to. What a message says is an outsider's words, so it's only
+# ever shown marked as untrusted. A reply is the `send_reply` action, approved by a person before it's sent.
 language: "0.2"
 # Nothing works without a mailbox: it fills the threads, and every reply goes through it. A mail system that keeps
 # calendars too, such as the mail server Sepia runs, fills the meetings.

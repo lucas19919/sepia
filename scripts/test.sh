@@ -1,29 +1,11 @@
 #!/bin/sh
-# Sepia's tests, in the tiers every PR uses. While building, run only what changed; before opening the PR, run
-# `full` once.
-#
-#     sh scripts/test.sh quick guard::              # one suite: the guard tests, which serve the engine (sepia-http)
-#     sh scripts/test.sh quick guard::a_viewer sync::  # a test, and a worker suite; each suite is its file's name
-#     sh scripts/test.sh quick confidential         # any test whose name has this in it, in every test binary
-#     sh scripts/test.sh e2e unseen                 # the browser tests on one sample
-#     sh scripts/test.sh full                       # what the branch's changes need, before the PR is opened
-#     sh scripts/test.sh full --all                 # everything, whatever changed
-#     sh scripts/test.sh full --dry-run             # says what `full` would run, and runs nothing
-#
-# `full` runs what the branch's changes since staging touch. Only docs or design: nothing. Only some test suites: those
-# suites. Anything else, such as `app/`, `crates/`, `connectors/`, `samples/`, `tests/fakes/` or a script: everything,
-# which is the whole workspace's tests, the app's unit tests and build, and then the browser tests on all four samples.
-# It says what it skipped and why. A suite that fails doesn't stop the rest: every test binary, the app's tests and the
-# browser tests all run, and every failure is listed at the end. It takes a lock for the whole PC, so only one full run
-# goes at a time, and a second one waits its turn.
-#
-# The browser tests run two samples at a time, each in a Playwright of its own, when the PC has more than 12 GB free as
-# they start, and one at a time otherwise. Samples share nothing, so the two can't get in each other's way. E2E_AT_ONCE
-# sets how many.
-#
-# The tests need the containers from deploy/: `docker compose -p sepia-core up -d store sample-erp test-store`.
-# E2E_PORT moves the browser tests' samples off 8791, and E2E_PASSWORD is the password their person signs in with,
-# made up for the run when it isn't set.
+# Sepia's tests. They need deploy/'s containers: `docker compose -p sepia-core up -d store sample-erp test-store`.
+#     sh scripts/test.sh quick guard::                 # one suite, named after its file
+#     sh scripts/test.sh quick guard::a_viewer sync::  # one test, and a worker suite
+#     sh scripts/test.sh quick confidential            # any test whose name has this in it
+#     sh scripts/test.sh e2e unseen                    # the browser tests on one sample
+#     sh scripts/test.sh full [--all] [--dry-run]      # what the changes since staging touch, or everything
+# `full` takes a lock for the whole PC. E2E_PORT moves the samples off 8791, and E2E_AT_ONCE says how many run together.
 set -e
 cd "$(dirname "$0")/.."
 here="$(pwd)"

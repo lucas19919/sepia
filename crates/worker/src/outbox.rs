@@ -1,17 +1,6 @@
-//! Sends what actions call out for. A run and its call were saved together, and every attempt is on record before
-//! anything leaves, so nothing is lost if this stops, and a call that may have gone out is never sent again by
-//! accident.
-//!
-//! A call comes back `done`, which applies its local changes; `rejected`, which changes nothing and raises a flag; or
-//! `unknown`, which changes nothing and waits for a person. One that's safe to repeat is retried with the same key, and
-//! is `unknown` only when this gives up. Any other that may have gone out is `unknown` at once.
-//!
-//! In the same rounds it files documents (`filing`), sends links for people outside (`public`), reads replies and
-//! mailboxes (`inbox`), and sends the audit log on (`sepia_engine::audit`). Files are read for search on a thread of
-//! their own (`reading`). Sepia's own mail goes only while its reader is still cleared for it and the address is still
-//! theirs.
-//!
-//! It works with the model the store was last loaded with, and moves to a new one without a restart.
+//! Sends what actions call out for. Every attempt is on record before anything leaves, so a call that may have gone
+//! out is never sent again by accident. One that's safe to repeat is retried with the same key. Any other that may
+//! have gone out is `unknown` at once, which changes nothing and waits for a person.
 
 use crate::Args;
 use crate::Problem as Failure;

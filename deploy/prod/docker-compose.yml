@@ -1,18 +1,9 @@
-# Sepia on a firm's own server: one VPS, behind Caddy, with TLS from Let's Encrypt. From deploy/prod/:
-#
+# Sepia on a firm's own server, behind Caddy. The domain's DNS has to point here, with ports 80 and 443 open:
 #     cp .env.example .env      # then fill it in: the domain, the store's password, the secrets key
 #     docker compose up -d --build
-#
-# then open https://SEPIA_DOMAIN and make the first admin with the one-time code that `docker compose logs sepia`
-# shows. The domain's DNS has to point at this server, and ports 80 and 443 be open, for Caddy to get its certificate.
-#
-# Only Caddy is reachable from outside, on 80 and 443, and Sepia's SQL server for BI tools on 5433, which speaks TLS
-# with Caddy's certificate for the domain and takes nothing else from another machine. Sepia's web server answers only
-# Caddy, and the store answers only Sepia and the backups, on a network with no way out: no port of it is published.
-# Nothing here has a default password: compose refuses to start without SEPIA_STORE_PASSWORD and SEPIA_SECRETS_KEY.
-# Garage, the file storage Sepia can turn on in Build, waits idle on a network of its own with Sepia until it's turned
-# on, with keys Sepia makes. Backups are
-# deploy/prod/backup.sh, and restoring one is deploy/prod/restore.sh (see docs/operations.md).
+# Then open https://SEPIA_DOMAIN with the one-time code `docker compose logs sepia` shows.
+# Only Caddy (80 and 443) and the SQL server for BI tools (5433, over TLS) are reachable from outside. Nothing has a
+# default password. docs/operations.md has the backups.
 name: sepia-prod
 
 services:
@@ -176,10 +167,9 @@ services:
       start_period: 60s
       retries: 4
 
-  # File storage on this server, for Drive and Backups, which Sepia turns on in Build's Apps, under Systems. It answers only Sepia,
-  # on the managed network, which has no way out. Its admin token and RPC secret are files Sepia makes and seals the
-  # first time it starts, in garage-keys; nobody types them. Its files and metadata, with the snapshots it takes of its
-  # metadata, are in the garage volume, which Backups and backup.sh take.
+  # File storage for Drive and Backups, which Sepia turns on in Build's Apps, under Systems. It answers only Sepia, on
+  # the managed network, which has no way out. Sepia makes its admin token and RPC secret and seals them the first time
+  # it starts. Its files and metadata are in the garage volume, which Backups and backup.sh take.
   garage:
     image: dxflrs/garage:v1.1.0
     restart: unless-stopped

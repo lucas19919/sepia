@@ -1,13 +1,6 @@
-//! Documents as records: a `Document` is one of Sepia's own types (`own.rs`), listed, filtered, counted and followed
-//! like any other.
-//!
-//! - `about` is what it's filed on. `mentions` is what its words name, which the worker found
-//!   (`sepia.document_mentions`).
-//! - A document shows only to whoever may read it by the one rule every read of one keeps (`documents_seen`), as part
-//!   of each query, so a count says only what the reader may see.
-//! - A mention shows only to someone who may read the record too. Confirming one never files the document on the
-//!   record, which would hide it from whoever can't read that.
-//! - Its title and file name are marked untrusted. Its kind can only raise what it needs.
+//! Documents as records of Sepia's own `Document` type. `documents_seen` is part of each query, so a count says only
+//! what the reader may see. `about` is what a document is filed on, and `mentions` what its words name. Confirming a
+//! mention never files the document on that record, which would hide it from whoever can't read the record.
 
 use super::own::{MOST_OWN, Own};
 use super::*;

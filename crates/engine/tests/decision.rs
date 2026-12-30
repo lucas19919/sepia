@@ -1,10 +1,5 @@
-//! The decision view, on the unseen sample's model, with rows written by hand: a reminder an agent
-//! proposed, decided from one read that holds its before and after, its cited why, the context the action declares,
-//! its impact and the record's history. And the guard: a decision on a record the reader can't read isn't there, and
-//! evidence above them stays hidden. Needs `docker compose up` in `deploy/`.
-//!
-//! The agent's evidence is written here as the reasoning loop writes it (`reasoning.rs` checks the loop itself), so
-//! each case can say exactly what the agent read.
+//! The decision view, on the unseen sample's model. Needs `docker compose up` in `deploy/`. The agent's evidence is
+//! written here as the reasoning loop writes it, so each case can say exactly what the agent read.
 
 use crate::store;
 use postgres::{Client, NoTls};

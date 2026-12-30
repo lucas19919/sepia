@@ -7,16 +7,18 @@ one model, on a server you run yourself.
 
 https://github.com/user-attachments/assets/408699ee-b441-4d4f-880f-8c1de679e896
 
-[Documentation](https://getsepia.dev/docs) · [Quickstart](#quickstart) · [Use cases](#use-cases) · [What's new](CHANGELOG.md) · [Contributing](CONTRIBUTING.md)
+[Documentation](https://getsepia.dev/docs) · [Quickstart](#quickstart) · [Use cases](#use-cases) · [What's new](CHANGELOG.md) ·
+[Contributing](CONTRIBUTING.md)
 
 ## Features
 
 - **Connectors:** PostgreSQL, MySQL, SQL Server, Stripe, Salesforce, HubSpot, REST APIs, S3, WebDAV, SFTP, Google Drive,
-  OneDrive, mail, and spreadsheets in a folder, Google Drive or OneDrive, plus CSV, Excel and PDF files you drop in, scans too.
+  OneDrive, mail, and spreadsheets in a folder, Google Drive or OneDrive, plus CSV, Excel and PDF files you drop in,
+  scans too.
 - **One record for each thing:** the same customer in two systems becomes one record, which keeps its history and where
   every value came from.
-- **Signals and decisions:** rules say what needs attention, and what to do about it is one list, with alike records acted
-  on together.
+- **Signals and decisions:** rules say what needs attention, and what to do about it is one list, with alike records
+  acted on together.
 - **Governed actions:** nothing changes in another system except through an action with its own limits and approvals.
 - **AI agents and a copilot:** on the models you choose, from Anthropic, OpenAI, Google, Mistral, Azure, Fireworks,
   Together, Groq, OpenRouter and others, or your own machine. Numbers in their answers link to the read they came from.
@@ -49,8 +51,8 @@ SEPIA_SAMPLE=unseen docker compose up      # an order system with overdue invoic
 In Windows PowerShell that is `$env:SEPIA_SAMPLE="unseen"; docker compose up`. The example data only goes into a fresh
 install. If you've already started an empty one, `docker compose down -v` deletes it so you can start again.
 
-Then add an AI model in Build, Agents, Models, hosted or on your own machine. Sepia needs one to turn your systems into a model of
-your business, and to run the copilot and the agents.
+Then add an AI model in Build, Agents, Models, hosted or on your own machine. Sepia needs one to turn your systems into
+a model of your business, and to run the copilot and the agents.
 
 The first start downloads Sepia, for Intel, AMD and ARM machines, Apple's Macs included. To run your own changes to the
 code, use `docker compose up --build`, which compiles everything and can take more than half an hour the first time.
@@ -85,8 +87,7 @@ Sepia is a Rust engine and sync worker, a React app and Python connectors, on on
 
 ## Status
 
-Sepia is young. The production setup hasn't run on a real server, and Stripe, Salesforce, HubSpot, Google, Microsoft 365 and Teams have only been tested against local stand-ins. See
-[Known limits](docs/operations.md#known-limits) before you rely on it.
+Sepia is in active development. [Limits](docs/operations.md#limits) lists what to know before you run it for a firm.
 
 ## Contributing and security
 

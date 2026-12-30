@@ -1,9 +1,5 @@
-//! A flag leads to an agent's proposal, a person's approval and a write to another system, and a write that's
-//! rejected or whose outcome is unknown ends up with a person. This runs the real engine, worker and connectors
-//! against a local server shaped like Stripe's API, which can be told to fail, following samples/crm.
-//! Needs the store from `docker compose up` in `deploy/`.
-//!
-//! `real_stripe_takes_the_write` runs the same story against Stripe's test mode, given a test key:
+//! An approved write to another system, following samples/crm, against a local server shaped like Stripe's API. One
+//! that's rejected or whose outcome is unknown ends up with a person. To run the story against Stripe's test mode:
 //! `SEPIA_SOURCE_BILLING_DSN=sk_test_... cargo test -p sepia-worker --test outbox -- --ignored --nocapture`
 
 use crate::store;

@@ -1,18 +1,7 @@
-# Sepia's release images: on a `v*` tag, or by hand with a version, it builds each image below, writes a CycloneDX SBOM
-# of each, scans each with Trivy, and only then pushes them to GitHub's container registry as ghcr.io/OWNER/sepia:
-#
-# - `:VERSION`, from deploy/prod/Dockerfile, for a firm's own server.
-# - `:VERSION-quickstart`, from deploy/Dockerfile, which `docker compose up` downloads. It's built for Intel and AMD and
-#   for ARM, such as Apple's Macs, on a machine of each kind, and joined under one name once both have passed.
-#
-# A version without a pre-release part also moves `latest` and `latest-quickstart`.
-#
-# - Trivy fails the release on a critical vulnerability that has a fix; everything it finds is in the run's summary.
-# - The SBOMs are kept as the run's artifacts, for 90 days.
-# - Actions are pinned to commits, since a tag can be moved. GITHUB_TOKEN may write packages and read the code, nothing
-#   more.
-# - No image with SQL Server's ODBC driver is pushed, because that driver is Microsoft's, under Microsoft's licence.
-#   docs/operations.md says how to build one.
+# On a `v*` tag, or by hand with a version: builds ghcr.io/OWNER/sepia:VERSION (deploy/prod/Dockerfile) and
+# :VERSION-quickstart (deploy/Dockerfile), and pushes them only once Trivy finds no critical vulnerability with a fix.
+# Without a pre-release part, `latest` and `latest-quickstart` move too. Actions are pinned to commits, since a tag can
+# move. No image with SQL Server's ODBC driver is pushed: it's under Microsoft's licence.
 name: Release
 
 on:

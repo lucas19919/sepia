@@ -1,8 +1,5 @@
-# Web delivery's screens, for its own place in Sepia. This isn't code: it lays out views over the types in
-# ontology.yaml beside it, and Sepia checks every view against the model as the app installs.
-#
-# A version goes live from its row with Promote live, which asks the person to confirm the rights to everything in it
-# and then waits in Decisions for another person to approve it, before the hosting service is called.
+# Web delivery's screens. A version goes live from its row with Promote live, which asks the person to confirm the
+# rights to everything in it, and then waits in Decisions for another person's approval.
 name: Web delivery
 icon: world
 version: 2

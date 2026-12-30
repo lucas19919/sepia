@@ -1,8 +1,5 @@
-"""Reading and making email messages, the same for every way mail comes and goes: IMAP and SMTP (`mail.py`), JMAP
-(`jmap.py`), Gmail and Microsoft 365. A message read is parsed from its RFC 5322 bytes into what the worker needs: the
-ids it answers and refers to, who it's from and to, its own words without what it quotes, its HTML as it came, its
-thread id, and the name, type and size of each file it carries. A message sent carries only files checked here.
-"""
+"""Reading and making email messages, for every way mail comes and goes. A message sent carries only files checked
+here."""
 
 import base64
 import email.policy
@@ -145,10 +142,9 @@ def _file_of(part) -> dict:
 
 
 def _without_quotes(text: str) -> tuple[str, bool, bool]:
-    """The reply's own words, without what it quotes of the message it answers. Lines quoted with `>` are left out
-    wherever they are, so words written between them stay. A line such as "On ... wrote:" heads a quote: followed by
-    `>` lines it's left out with them, and otherwise everything after it is the earlier message, unmarked, and goes.
-    Says whether anything was left out, and whether the text was read to its end."""
+    """The reply's own words, without what it quotes. Lines with `>` are left out wherever they are. After a line like
+    "On ... wrote:" with no `>` lines, everything is the earlier message, and goes. Says whether anything was left out,
+    and whether the text was read to its end."""
     lines = text.split("\n")
     # The next line with anything on it, for each line.
     following, after = [], ""

@@ -1,8 +1,5 @@
-//! The decisions queue, against real Postgres, with a small model and rows written by hand. Needs
-//! `docker compose up` in `deploy/`.
-//!
-//! Invoice I3 is secret, so it's raised to confidential, and payslips are only for finance at confidential. Dana is
-//! an internal clerk, Rosa is cleared for everything, so she may manage, and Sam is another internal clerk.
+//! The decisions queue. Needs `docker compose up` in `deploy/`. Invoice I3 is confidential, and payslips are only for
+//! finance at confidential. Dana and Sam are internal clerks, and Rosa is cleared for everything, so she may manage.
 
 use crate::store;
 use postgres::{Client, NoTls};

@@ -1,11 +1,5 @@
-//! Attachments on any record, on AdventureWorks, where a supplier is read at internal with the
-//! procurement compartment, and Shaky Frames is raised to confidential:
-//! - A file put on a record takes the record's level and its type's compartments, whoever puts it there.
-//! - Someone below the record, or without its compartment, gets nothing: its listing and its bytes are refused exactly
-//!   as a record or file that isn't there is, and the file's text isn't found by a search, nor counted.
-//! - Raising the record afterwards hides its files at once.
-//! - A file's bytes never go on the audit log, and a model working for a person can't put a file anywhere.
-//! - Filing is set only by whoever may manage, and nothing is queued where no file store is connected.
+//! Attachments on any record, on AdventureWorks: a file takes its record's level and compartments, and to anyone below
+//! it isn't there. A supplier is read at internal with procurement, and Shaky Frames is confidential.
 
 use crate::store;
 use postgres::{Client, NoTls};

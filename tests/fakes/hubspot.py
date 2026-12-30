@@ -1,18 +1,6 @@
-"""A local server shaped like the parts of HubSpot's CRM API that Sepia uses, for tests.
-
-Contacts, companies, deals, notes, calls, tasks and meetings, listed a page at a time and searched by when they last
-changed, as HubSpot's `/crm/v3/objects/{object}` and `/search` do, read by id in a batch, and with what they're
-associated with from `/crm/v4/associations`, which answers 207 when some have nothing. Which properties an object has, the
-owners and the deal pipelines are read as HubSpot gives them. It signs in
-with a private app's token, `pat-fake-hubspot`, or by refresh token at `/oauth/v1/token` (tests/fakes/oauth.py). Every
-write moves its clock on a second, from 2026-01-01, so each change is later than the last. Its search stops at
-`search_limit` results a query, 10,000 as HubSpot's does unless a test lowers it.
-
-What tests use besides: `/_put` adds records, `{"contacts": [{"properties": {...}}], "deals": [{..., "companies": [id]}]}`,
-`/_touch` changes one, `{"object": "contacts", "id": "1", "properties": {...}}`, `/_archive` archives one, `/_limit`
-sets the search limit, `/_busy` makes it busy, `/_reset` empties it, and `/_seen` says what it was asked. `/_property`
-adds a property a firm made, `{"object": "deals", "name": "roof_area", "type": "number"}`, and `/_deny` takes the scope for
-some paths away, `{"paths": ["notes"]}`.
+"""A local server shaped like the parts of HubSpot's CRM API that Sepia uses. The token is `pat-fake-hubspot`. Every
+write moves its clock on a second, from 2026-01-01, so each change is later than the last. A test posts `/_put`,
+`/_touch`, `/_archive`, `/_property`, `/_deny` (a scope), `/_limit` (a search's most results), `/_busy` or `/_reset`.
 
     py -3 tests/fakes/hubspot.py     # prints {"hubspot": port}, and runs until stdin closes
 """

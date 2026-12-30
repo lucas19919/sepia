@@ -1,22 +1,8 @@
-"""The screening showcase on maritime (SHOWCASE.md), from a fresh install to its measured result. It runs in Sepia's own
-image, on the stack its compose.yaml starts:
+"""The screening showcase on maritime (SHOWCASE.md), from a fresh install to its measured result, checked against
+`answers.sql`. The model (`model.py`) is a stand-in, and the sanctions list and everything else is made up. It runs once
+on an install.
 
     docker compose -f compose.yaml -f samples/maritime/showcase/compose.yaml run --rm showcase
-
-It sets up what a firm would in Settings and Agents, through Sepia's own API as the people who'd do it: a screening
-analyst cleared for confidential records and the screening compartment, a member of staff cleared for internal records,
-the screening team that owns sanctions hits, and a goal agent that looks for exposure no rule catches. Then the analyst
-reviews the near matches Sepia suggested across types, confirming three and rejecting a homonym; screening follows the
-new links at once. Each hit is shown at its path's clearance, so the member of staff sees the hits through vessels and
-companies and not the two through a person. The agent finds a shipment controlled in aggregate by listed parties, opens
-one piece of work with its path, and opens nothing new a day later. Every figure is printed with the read that gives
-it, at both people's clearances, checked against `answers.sql`.
-
-What stands in for what, so nothing leaves this machine:
-- The agent's model is `model.py`, which makes the same reads on every run. It isn't a model's judgement.
-- The sanctions list is the sample's, shaped like an OpenSanctions export, and made up, as is everything else.
-
-It runs once on an install. `docker compose down -v` with the same files forgets everything, to run it again.
 """
 
 import json

@@ -1,13 +1,6 @@
-//! Value, on the unseen sample's model: an agent that sends reminders for overdue
-//! invoices, with a 20% holdout, and days to get paid for the invoices it reminded against those it left alone, with a
-//! baseline from before Sepia, every figure with the read that gives it again. Time is moved by writing the store's
-//! dates back, as the other suites do. The guard's cases are here too: a clerk cleared for less counts nothing above
-//! them in any group, the baseline or what's at stake, and a rule's `value` they can't read isn't shown, summed or
-//! ranked by for them. Needs `docker compose up` in `deploy/`.
-//!
-//! Nord is in industry and Main is a key account, which is confidential, and so are its invoices. Each has invoices
-//! overdue for 90 days, and each paid invoices before Sepia first read the order system: Nord's in 90 days and Main's
-//! in 150.
+//! Value, on the unseen sample's model. Needs `docker compose up` in `deploy/`. Time is moved by writing the store's
+//! dates back. Main and its invoices are confidential. Nord and Main each have invoices overdue for 90 days, and paid
+//! others before Sepia first read them: Nord's in 90 days and Main's in 150.
 
 use crate::fake_model::FakeModel;
 use crate::store;
@@ -222,8 +215,8 @@ UPDATE objects."Invoice" i SET paid__amount = amount__amount, paid_on = invoiced
 UPDATE objects."Invoice" SET paid__amount = amount__amount, paid_on = invoiced_on + 110 WHERE _id LIKE 'erp:2%';
 "#;
 
-/// The done test: reminders sent by an agent to 80% of overdue invoices, against a 20% holdout, show days to get paid
-/// for each group, against a baseline from before Sepia, with every figure cited.
+/// Reminders sent by an agent to 80% of overdue invoices, against a 20% holdout, show days to get paid for each group,
+/// against a baseline from before Sepia, with every figure cited.
 #[test]
 fn days_to_get_paid_shows_for_reminded_invoices_against_a_holdout_every_figure_cited() {
     let f = Fixture::new();

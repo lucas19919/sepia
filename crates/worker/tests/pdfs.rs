@@ -1,18 +1,6 @@
-//! PDFs dropped where spreadsheets are, on two samples, maritime and unseen, with CRM
-//! installed. A PDF says which type it holds one of, its labelled values fill that type's create action with the passage
-//! each was read from, and a person accepts it. What a page doesn't label is asked of the model set for documents.
-//!
-//! The guard:
-//! - A model that isn't cleared for a file is sent nothing of it: not its name, its text or a passage.
-//! - Someone below a file's level sees no file, name, passage or count of it, on a list, in Decisions, in search, in what's
-//!   working in the background or from an error, before it's a record or after.
-//! - A record is only matched for someone who may read it, and one they can't read is said as one that isn't there.
-//! - A file is as confidential as the list it's dropped on. Its own mark, or a type that's more confidential, only raises
-//!   that, and one that can't be checked for a mark is kept at all its dropper is cleared for.
-//! - What a document tells a model to do changes nothing but the values proposed for the type's own inputs.
-//!
-//! The PDFs are made up here, a few lines of text each. Needs the containers from `docker compose up` in `deploy/`, and
-//! Python, which reads their text.
+//! PDFs dropped where spreadsheets are, on maritime and unseen with CRM installed. A model that isn't cleared for a
+//! file is sent nothing of it, not even its name, and someone below its level sees no trace of it anywhere. A file is
+//! as confidential as the list it's dropped on, or more. What it tells a model to do changes only the proposed values.
 
 use crate::apps::{World, done, made, run};
 use crate::fake_model::FakeModel;

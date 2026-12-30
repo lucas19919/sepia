@@ -97,10 +97,9 @@ export function stopTabs() {
   tell();
 }
 
-// The window's address changed: the open tab moved there. Back to the address before is back in its history, on to
-// the one after is forward, and anywhere else is a new step, which clears forward, as a browser's tab does. Closing a
-// sheet goes back in the window's history, which lands on the address before, so it's back here too. An address that took
-// the old one's place, as a page's own tabs do, is no step, so back leaves the page.
+// The window's address changed: the open tab moved there. The address before is a step back, the one after a step
+// forward, and anywhere else a new step, which clears forward. Closing a sheet goes back in the window's history, so
+// it's back here too. An address that took the old one's place, as a page's own tabs do, is no step.
 onAddress(() => {
   const tab = open();
   const url = here();

@@ -1,18 +1,6 @@
-//! Managed services: the few standard systems Sepia may run itself, for a firm that has none. Garage keeps files
-//! (`blob_store`), and Stalwart mail and calendars (`mailbox`, `calendar_store`). Each is a Compose service in
-//! `deploy/prod/docker-compose.yml` that whoever runs Sepia starts, on an internal network with no way out. Sepia
-//! drives it over its admin API and never has a Docker socket.
-//!
-//! Every kind goes through [`Provisioner`]: `provision`, `status`, `suspend`, `resume`, `remove` and `probe`. What one
-//! makes is a row in `sepia.managed_resources`, read as a source like any other, with its login sealed and its host
-//! pinned.
-//!
-//! Each service's secrets are made once by Sepia, sealed under `SEPIA_SECRETS_KEY`, and written to a key folder only
-//! Sepia and that service mount (`SEPIA_MANAGED_DIR/<kind>/<name>`). No answer, error, log line or audit row ever holds
-//! one.
-//!
-//! Changing a service is a person's own, on Sepia's screens, for whoever may manage sources, never an agent's or an
-//! AI's. Every step is on the audit log.
+//! Managed services: standard systems Sepia can run itself, each a Compose service on an internal network, driven over
+//! its admin API and never a Docker socket. Their secrets are made by Sepia, sealed, and written to a key folder only
+//! it and the service mount. No answer, error, log line or audit row holds one.
 
 pub mod dns;
 pub mod garage;

@@ -1,22 +1,8 @@
-"""A stand-in for the agents' model in the screening showcase (SHOWCASE.md). It isn't a model and judges nothing: it
-answers each run the same way every time, with the reads a careful analyst would make, and then says what came of it.
-So the showcase measures Sepia's loop (a standing goal, reads through the guard, a piece of work with its evidence, and
-nothing opened twice) and not a model's judgement. Any OpenAI-compatible endpoint can take its place in Settings.
+"""Stands in for the agents' model in the screening showcase (SHOWCASE.md), as an OpenAI-compatible endpoint that
+answers the same way every time: it adds up exposed owners' stakes by company, and opens one piece of work on each
+shipment where they come to half. A second run finds it by its title. Any other endpoint can take its place.
 
-    python samples/maritime/showcase/model.py     # prints {"port": port}, and answers on 127.0.0.1 until stdin closes
-
-What it does on a run toward its standing goal, "find shipments exposed to sanctions that no rule caught":
-1. It reads the stakes still held whose owner is exposed, in companies that aren't, with what each is in.
-2. It adds them up by company, and for each company held half or more that way, though by no single stake, it reads
-   our shipments of the last 12 months on a vessel that company owns, manages or operates, that aren't a hit already.
-3. For each such shipment, it reads the path from it to the owner with the largest of those stakes.
-4. It opens one piece of work on each shipment, with the stakes, the shipments and the path as its evidence. Its title
-   is the same every time, so a second run finds it open and adds a note instead of opening another.
-
-The sum is the one thing it works out itself, and it writes no number: the evidence holds the stakes it added.
-
-It's shaped like an OpenAI-compatible chat endpoint: `POST /v1/chat/completions`, and it reports the tokens a model
-would have been sent, about four characters to a token. It keeps nothing it's sent.
+    python samples/maritime/showcase/model.py     # prints {"port": port}, and runs until stdin closes
 """
 
 import json

@@ -1,14 +1,6 @@
-//! Signing in with the system itself, from Build's Connect: Salesforce, Google and Microsoft.
-//!
-//! Each is the OAuth web-server flow, with PKCE, when its app is set where Sepia runs: a client id and a client secret
-//! in `SEPIA_KEY_SALESFORCE_…`, `SEPIA_KEY_GOOGLE_…` or `SEPIA_KEY_MICROSOFT_…`. `start` sends the browser to the system,
-//! and `finish` takes it back, trades the code for a login that renews itself, checks the source answers with it, and
-//! seals it as a typed one is (`crate::logins`). Without the app, the sheet takes a pasted token instead.
-//!
-//! The code, the tokens and the app's secret only go to the system's own hosts, which are fixed here. A sign-in is
-//! finished once, within ten minutes, by whoever started it, and at the system it was started with. Nothing said, and
-//! nothing on the record, holds a code, a token or a secret. What's asked for is only what the source needs: Google
-//! Sheets and Excel are read only, a mailbox is read and sent from, and Drive's file store is read and changed.
+//! Signing in with Salesforce, Google or Microsoft from Build's Connect: OAuth's web-server flow with PKCE. Codes,
+//! tokens and the app's secret go only to the system's own hosts, which are fixed here, and nothing said or logged
+//! holds one. A sign-in is finished once, within ten minutes, by whoever started it.
 
 use crate::logins::{self, address, encoded, no};
 use crate::manager::{self, Worker};

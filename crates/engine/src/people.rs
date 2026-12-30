@@ -1,13 +1,6 @@
-//! People's names: "Ida Berg" beside the sign-in name `ida` Sepia knows her by. The first
-//! admin gives theirs in setup, each person invited gives theirs as they accept, and in Settings each person may change
-//! their own, and a manager anyone's. A person a directory provisions over SCIM shows the name it sent until they give
-//! their own.
-//!
-//! A name goes only where the person's sign-in name already goes: to the person, to other people signed in as
-//! themselves, who see colleagues' sign-in names on notes, decisions and work today, and to whoever may manage, whose
-//! Settings list every account. Never to an agent, a service, a program with a person's token, or a model: `people` is
-//! for Sepia's own screens, and only people may call it. It names only the accounts it's asked about, so nobody but a
-//! manager can list everyone through it, and only people have names.
+//! People's names, beside the sign-in names Sepia knows them by. A name goes only where its sign-in name already goes:
+//! to people signed in as themselves, never to an agent, a service, a token or a model. `people` names only the
+//! accounts it's asked about, so only a manager can list everyone.
 
 use crate::engine::{Call, Engine, Refusal};
 use crate::tools::{Tool, optional_string};

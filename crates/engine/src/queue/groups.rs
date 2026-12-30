@@ -1,14 +1,6 @@
-//! The queue by what to do: the choices that ask for the same thing, as one group, so a person sees "Ask the supplier
-//! for a date, 247 order lines" and not 247 lines, nor the same line three times because three rules raised it.
-//!
-//! A group is made only from choices the queue already gathered for the reader, so what it counts, adds up and names is
-//! what they may read. Its key says where it opens and what's in it:
-//! - `approve/Type.action`: proposals that would run the same action on the same type;
-//! - `do/Type.action`: records with a signal whose rule suggests that action, if the reader may run it. A record is
-//!   counted once, however many signals it has;
-//! - `signal/Type.rule`: records with a signal that suggests nothing the reader can do, under the signal's own name;
-//! - `do/tasks`: what people raised or opened by hand;
-//! - `approve/<kind>` and `check/<kind>`: every other kind of choice.
+//! The queue by what to do. Groups are made only from choices already gathered for the reader, so they count and name
+//! only what they may read. The key is what the page opens: `approve/Type.action`, `do/Type.action`,
+//! `signal/Type.rule`, `do/tasks`, `approve/<kind>` or `check/<kind>`.
 
 use super::{money, split};
 use crate::engine::{Call, Engine, Refusal};

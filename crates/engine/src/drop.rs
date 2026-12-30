@@ -1,15 +1,6 @@
-//! Spreadsheets dropped into Sepia: a CSV or XLSX is read on this machine, and becomes records of a type that fits it,
-//! or of a new type drafted from it.
-//!
-//! Reading a file works out each column's kind, and which types the person may import into fit it. Nothing is made, and
-//! the cells go only to whoever dropped it.
-//!
-//! Drafting a type is for someone with Build. A column whose values are the titles of another type's records is
-//! suggested as a link, found with `query` as the person, so only records they may read are matched. A model may word
-//! the draft from the columns' names and shapes, and is sent values only when it's cleared for all the person is.
-//!
-//! The draft becomes a change to the model that only adds (`manager`'s `from_file`), approved and published like any
-//! other. Who can read the type is written into it before it's approved.
+//! Spreadsheets dropped into Sepia, read on this machine: rows for a type that fits, or a draft of a new one. Cells go
+//! only to whoever dropped the file, and links are found with `query` as them. A model gets column names and shapes,
+//! and values only when it's cleared for all the person is.
 
 mod columns;
 mod drafting;

@@ -1,9 +1,6 @@
-//! The reasoning loop, the AI gateway and AI setup, against real Postgres and a local server shaped like a model's
-//! endpoint, which gives the replies each test scripts and keeps everything it was sent. So these check what Sepia
-//! does with what a model says, and exactly what would leave the firm. They can't say how well a real model reasons.
-//! Needs `docker compose up` in `deploy/`.
-//!
-//! Bolt is on the credit watch, so it and order O2 are confidential.
+//! The reasoning loop, the AI gateway and AI setup, against a local server shaped like a model's endpoint, which gives
+//! the replies each test scripts and keeps everything it was sent: exactly what would leave the firm. Bolt is on the
+//! credit watch, so it and order O2 are confidential.
 
 use crate::fake_model::FakeModel;
 use crate::store;
@@ -1069,8 +1066,8 @@ fn ai_setup_holds_a_limit_and_never_a_key() {
     assert_eq!(f.count("SELECT count(*) FROM sepia.ai_endpoints WHERE url LIKE '%fake-model-key%' OR key_env LIKE '%fake-model-key%'"), 0);
 }
 
-/// Security review 2026-12-05, blocker 1: an endpoint can't name the store's login, a source's, or any variable
-/// not named SEPIA_KEY_*, as its key, and one stored before the rule sends nothing.
+/// An endpoint can't name the store's login, a source's, or any variable not named SEPIA_KEY_*, as its key, and one
+/// stored that does sends nothing.
 #[test]
 fn an_endpoint_never_sends_a_variable_that_isnt_a_key() {
     let f = Fixture::new();
@@ -1922,8 +1919,7 @@ fn a_chart_saved_before_writers_were_stamped_counts_as_its_board_owners() {
     let board = made["id"].as_i64().unwrap_or_else(|| panic!("{made}")).to_string();
     let count = json!({ "tool": "metric", "args": { "name": "Order.order_count" } });
     let chart = dashboards::pin(&mut e, &ivan, &json!({ "dashboard": board, "title": "Old orders", "kind": "number", "source": count }))["pinned"].as_i64().unwrap();
-    // As a store from before 8 November holds them: the widget and the board at the default stamp, which nobody is
-    // cleared for.
+    // As an older store holds them: the widget and the board at the default stamp, which nobody is cleared for.
     f.client()
         .batch_execute(&format!(
             "UPDATE sepia.widgets SET writer_level = 1000, writer_compartments = '{{}}' WHERE id = {chart};

@@ -1,18 +1,6 @@
-//! Governed views: what a firm's own BI reads over SQL, as a service account, through the guard. Nothing is
-//! declared for them. Each type a service account may read is a view, and each metric it may read is a view of one row.
-//!
-//! - A type's view has a row for each record the account may read, and a column for each property, `one` link and
-//!   record function it may read. What it can't read isn't a column at all. A money value is two columns, its amount
-//!   and `NAME_currency`. A link gives the linked record's id, which is the `id` of that type's view.
-//! - A value withheld in one row, because it follows a link into a record the account can't read, is null there, and
-//!   that row's `withheld` column names it, so a null never stands for withheld without saying so.
-//! - A metric's view counts only what the account may read. Grouping is left to the BI tool, over the types' views.
-//! - Text isn't marked as untrusted here, because a BI tool isn't a model and doesn't take instructions.
-//!
-//! `governed_views` says which views there are and their columns. `view` reads one, and only the SQL server can ask
-//! for it, because its rows go straight to the client's session as COPY text rather than back in the answer. Its audit
-//! line names the view and its columns, and says how many rows it gave with a SHA-256 of their ids, in order. The ids
-//! themselves are listed only when there are `MOST_LISTED` or fewer.
+//! Governed views: what a firm's BI reads over SQL as a service account, one view for each type and metric it may read.
+//! What it can't read isn't a column, and a value withheld in one row is null and named in that row's `withheld`. A
+//! money value is two columns. Only the SQL server can ask for `view`, whose rows go out as COPY text.
 
 use super::*;
 use crate::actors::Actor;
@@ -62,7 +50,7 @@ impl Shape {
     }
 }
 
-/// How a value of this type is kept in a SQL column, or `None` if it isn't one: lists aren't columns yet.
+/// How a value of this type is kept in a SQL column, or `None` if it isn't one, as a list.
 fn sql_type(ty: &Ty) -> Option<&'static str> {
     match ty {
         Ty::Bool => Some("boolean"),

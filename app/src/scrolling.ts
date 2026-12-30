@@ -1,7 +1,6 @@
-// Sepia draws no scrollbars, so whatever scrolls says so another way: its content fades out at each edge it has more
-// beyond, and only there. This keeps `data-more` on every box that scrolls, listing the edges with more past them (up,
-// down, left, right), and system.css fades those edges. It watches the boxes the system knows scroll, and any other
-// box as soon as it's scrolled.
+// Sepia draws no scrollbars, so whatever scrolls fades out at each edge it has more beyond. This keeps `data-more` on
+// every box that scrolls, listing those edges (up, down, left, right), for system.css. It watches the boxes the system
+// knows scroll, and any other box as soon as it's scrolled.
 
 /** The boxes that scroll: the page's card, the sheet and the copilot, dialogs, menus, search's results and lists of
  * records wider than their room. */

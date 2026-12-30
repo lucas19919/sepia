@@ -1,15 +1,6 @@
-# Web delivery, an app for Sepia: the websites a firm builds and runs for its clients, each version shown to the client
-# as a preview before it goes live, and the retainers that pay for looking after them. No source fills them, so Sepia
-# keeps their records, and only their actions make and change them.
-#
-# Putting a version live happens on the service that hosts the sites, which Sepia calls through `delivery`, an outside
-# service set up in Build's Connect with its one address and a sealed token (connectors/delivery.yaml). The call only
-# leaves once a person has approved it in Decisions, and only for a version whose rights to every picture, font and
-# text the person running it has confirmed. That's the whole of going live: what a website is, the service never says
-# and Sepia doesn't know.
-#
-# It needs CRM: a website and a retainer are for one of CRM's clients. A website is as secret as its client, and its
-# versions as secret as it. What a retainer is worth is confidential.
+# Web delivery, an app for Sepia: the websites a firm builds for CRM's clients, each version previewed before it goes
+# live. Going live calls `delivery`, an outside service set up in Build's Connect, once the person has confirmed the
+# rights to every picture, font and text, and another has approved it. A website is as secret as its client.
 language: "0.2"
 object_types:
   Website:

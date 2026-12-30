@@ -1,11 +1,6 @@
-//! Setups in Settings: each chat, model and sign-in set up from a sheet, with what's pasted sealed under
-//! SEPIA_SECRETS_KEY, and Slack's Socket Mode and Discord's gateway as connections Sepia opens. Against real Postgres
-//! and local fakes, in this file, of Slack's and Discord's APIs and sockets, Microsoft's sign-in, a model provider and
-//! Sepia's own public address. So these check what Sepia sends, keeps and shows, not how the real services behave.
-//!
-//! The guard tests: a pasted key never reaches a read, the record, settings, an error or any host but its own; it
-//! opens only for the use it was given for; the variable wins over it; turning a setup off deletes it; and only
-//! someone who may manage reads or changes a setup.
+//! Setups in Settings, against local fakes of each service: a pasted key never reaches a read, the record, an error or
+//! any host but its own, opens only for the use it was given for, and is deleted with its setup. Needs the test store
+//! from `deploy/`.
 
 use crate::store;
 use postgres::{Client, NoTls};

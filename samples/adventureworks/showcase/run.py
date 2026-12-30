@@ -1,24 +1,8 @@
-"""The supply chain showcase on AdventureWorks (SHOWCASE.md), from a fresh install to its measured result. It runs in
-Sepia's own image, on the stack its compose.yaml starts:
+"""The supply chain showcase on AdventureWorks (SHOWCASE.md), from a fresh install to its measured result, checked
+against `answers.sql`. The model (`model.py`), the mail server, the suppliers' system and their answers are stand-ins on
+this machine. It runs once on an install.
 
     docker compose -f compose.yaml -f samples/adventureworks/showcase/compose.yaml run --rm showcase
-
-It sets up what a firm would in Settings and Agents, through Sepia's own API as the people who'd do it: a purchasing
-lead and a buyer, the purchasing team that owns parts to order and late deliveries, the lead who owns production risk,
-an agent that orders what runs low, alone up to 2,000 USD an order and with the lead's approval above, an agent that
-chases late suppliers by email within a daily limit and leaves a fifth of them alone, and a board. Then it runs the
-agents, has the lead approve what waits for a person, sends the orders to the suppliers' system and the requests for a
-date to a local mail server, lets the sample's suppliers answer (`suppliers.py`), reads their replies back, has the agent
-record the dates they gave, syncs, and prints every measure with the read that gives it again, at both people's
-clearances, checked against `answers.sql`.
-
-What stands in for what, so nothing leaves this machine:
-- The agents' model is `model.py`, which does the same with every piece of work. It isn't a model's judgement.
-- The mail server is the fake in `tests/fakes/mail.py`, which keeps what it's sent. No mail leaves it.
-- The suppliers' messaging system is the fake in `tests/fakes/supplier.py`, which takes the orders.
-- The suppliers and their answers are `suppliers.py`'s, and made up.
-
-It runs once on an install. `docker compose down -v` with the same files forgets everything, to run it again.
 """
 
 import json

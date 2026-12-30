@@ -1,13 +1,10 @@
-//! The connector registry: every connector the worker runs, and every system Connect shows, declared once. Adding a
-//! kind of system is a manifest here and its connector in `connectors/`, with no new screen.
-//!
-//! A manifest says what a connector reads, its login's fields, the capabilities it meets and which of the `VERBS` it
-//! speaks. `connectors/sepia_connectors/base.py` has the same verbs, and the worker's `connect` suite checks that the
-//! two agree. A system with no connector is coming soon. Nothing here is secret.
+//! The connector registry: each connector the worker runs and each system Connect shows, declared once.
+//! `connectors/sepia_connectors/base.py` has the same verbs, and the worker's `connect` suite checks that the two
+//! agree. Nothing here is secret.
 
 use serde_json::{Value, json};
 
-/// The verbs every connector speaks, in this order. `watch` and `provision` may be declared and do nothing yet.
+/// The verbs every connector speaks, in this order.
 pub const VERBS: [&str; 7] = ["discover", "read_changes", "stream", "watch", "write", "probe", "provision"];
 
 /// The kinds of system on Connect's board, each a filter.

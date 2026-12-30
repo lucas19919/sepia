@@ -1,15 +1,6 @@
-//! Channels: where people already talk, as one shape. A carrier (Slack, Teams, Discord) only says how a message looks
-//! there and how it gets there. What's in it, whom it's read as and what a button does are here.
-//!
-//! - **Ceilings.** What's posted leaves Sepia for another firm's servers, so a workspace has a ceiling: a level and
-//!   compartments. A message to a person is read as them, capped at it ([`Ceiling::cap`]). A shared channel is an
-//!   account of its own, never above the workspace's ceiling, that only reads ([`Ceiling::reader`]).
-//! - **A [`Post`]** has every value read already through the guard as its reader. A carrier escapes what it shows, so a
-//!   value never becomes a link or a mention.
-//! - **A [`Press`]** runs as the linked person, capped at the ceiling, through `Engine::call`, like anything done in
-//!   the app.
-//! - **Sending** goes through a table that sends once, and checks the clearance a message was read at again.
-//! - **An answer** to an agent's question is matched by the message it answers, never by who sent it ([`answer`]).
+//! What every chat carrier (Slack, Teams, Discord) shares. What's posted leaves Sepia, so it's read as its reader,
+//! capped at the workspace's ceiling, and checked again before it's sent. A [`Press`] runs as the linked person, under
+//! the same cap, through `Engine::call`. An answer is matched by the message it answers, never by its sender.
 
 pub mod common;
 pub mod posts;

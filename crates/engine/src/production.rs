@@ -1,16 +1,6 @@
-//! Running Sepia for real: the checks `sepia-engine http` makes before it starts in production,
-//! what `/api/health` says, and being told to stop.
-//!
-//! - **Production mode.** With `SEPIA_PROD=1`, the engine won't start on a setting that's only safe on a developer's
-//!   machine: no `SEPIA_SECRETS_KEY`, or one that isn't random; `SEPIA_ALLOW_LOCAL_SERVICES=1`, which lets channels,
-//!   connectors and sign-in reach addresses on the server's own network; or serving behind a proxy without
-//!   `SEPIA_PUBLIC_URL`, the `https://` address people reach it at. Each refusal says how to fix it, and never quotes
-//!   the key.
-//! - **Readiness.** `GET /api/health` needs no account, and says only whether Sepia can answer: whether its store
-//!   answers, and whether the worker it runs syncs and onboarding with is there. It never says which model, which
-//!   store, how many records, or why the store didn't answer.
-//! - **Stopping.** A `SIGTERM`, as `docker stop` sends, stops the server taking new requests, lets the ones it's
-//!   answering finish, and then ends it. The outbox worker does the same with what it's sending.
+//! Running Sepia for real: the settings production mode (`SEPIA_PROD=1`) refuses to start with, `GET /api/health`, and
+//! stopping on `SIGTERM`. A refusal never quotes the secrets key. Health needs no account, so it says only whether
+//! Sepia can answer, never which store or model, or why not.
 
 use serde_json::{Value, json};
 use std::collections::BTreeSet;

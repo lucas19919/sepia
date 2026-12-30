@@ -1,6 +1,4 @@
-"""A stand-in for the search model: a real ONNX file and tokenizer, but tiny, for tests that aren't about how well
-search finds things. Sepia loads it, cuts text into tokens and stores its vectors as it does the real one's, in a
-thousandth of the time. A text's vector is the average of one made-up vector for each of its letters.
+"""A tiny ONNX file and tokenizer in place of the search model, for tests that aren't about what search finds.
 
 python tests/fakes/small_model.py FOLDER REAL    # FOLDER then holds it by the real one's name, and links REAL's others
 """

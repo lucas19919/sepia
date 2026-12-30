@@ -1,19 +1,6 @@
-//! Slack: work, decisions and the copilot where people already are, on the shape every channel shares (`channels`).
-//! docs/slack.md says how a firm sets it up.
-//!
-//! - **Linking.** The token goes only to Slack's own API, or to a local fake where `SEPIA_ALLOW_LOCAL_SERVICES=1` is
-//!   set. A person links their Slack user with a one-time code. One a manager asks for waits until that person confirms
-//!   it. An unlinked user gets nothing but how to link.
-//! - **Ceilings.** What's posted leaves Sepia, so the workspace has a ceiling, and nothing above it is posted, even to
-//!   someone cleared for it. A shared channel has its own, never above the workspace's, and is read as itself.
-//! - **Acting.** A button arrives signed and runs as the linked person, capped at the ceiling, through the same tools,
-//!   approvals and audit as anything else. It counts as that person's eyes only if the firm turned that on. A shared
-//!   message is shown again as the channel reads it, and what came of a press goes to whoever pressed.
-//! - **Answers.** An agent's question can only be answered by the person it was sent to. What the copilot answers goes
-//!   to whoever asked, never into a channel.
-//!
-//! Every post has a key of its own in `sepia.slack_messages`, so a retry never posts twice, and one that may have gone
-//! out is never tried again (see `send`).
+//! Slack, on the shape every channel shares (`channels`). docs/slack.md says how to set it up. The token goes only to
+//! Slack's API. An unlinked user gets nothing but how to link, and a link a manager asks for waits until that person
+//! confirms it. What the copilot answers goes to whoever asked, never into a channel.
 
 pub(crate) mod render;
 mod send;
@@ -107,7 +94,7 @@ impl Config {
     }
 
     /// The bot token, read only from a variable named `SEPIA_KEY_*`, and only while the API is Slack's own, so it's
-    /// never sent anywhere else, whatever was saved before.
+    /// never sent anywhere else.
     fn token(&self) -> Option<String> {
         if !hosts::allowed(&self.api_url, HOSTS) {
             return None;
@@ -272,10 +259,9 @@ fn form(body: &str) -> serde_json::Map<String, Value> {
 
 // Linking
 
-/// The person a Slack user is linked to, as their account stands now. A disabled account, or one that isn't a
-/// person, is as good as unlinked.
-/// Only a link the person made themselves, with a code, counts: one someone else made before links waited for a code
-/// is as good as unlinked, everywhere Sepia acts as them or posts to them.
+/// The person a Slack user is linked to, as their account stands now. A disabled account, or one that isn't a person,
+/// is as good as unlinked. So is a link the person didn't make themselves with a code, everywhere Sepia acts as them or
+/// posts to them.
 pub fn linked_person(engine: &mut Engine<'_>, team: &str, user: &str) -> Option<Actor> {
     let row = engine
         .client

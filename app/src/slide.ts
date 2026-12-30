@@ -1,14 +1,6 @@
-// How the screen moves. A change is drawn once, and the browser slides the pictures of before and after
-// (`::view-transition` in ui/ui.css), so nothing is laid out again on the way. Where it can't, or the person asked for
-// less movement, the change is just there.
-// - On a phone a page slides in: from the side its tab lies on, or from the right when it's further into a space, while
-//   the last one leaves the other way. The frame stands still.
-// - On a wider window the next page takes the last one's place without moving, once it has what it reads. What opens
-//   beside it slides in from the right as the page makes room, and out again as it takes the room back. On a phone that
-//   comes up from the bottom.
-// - The tabs of one page never slide: what's under them changes and they stand still.
-// What's chosen from behind the card or from the sheet at the bottom only appears: the card or the sheet moves then, and
-// one thing moves at a time.
+// How the screen moves: the browser slides pictures of before and after (`::view-transition` in ui/ui.css), so nothing
+// is laid out again on the way. On a phone a page slides in, on a wider window it swaps in place, and the tabs of one
+// page never slide. Only one thing moves at a time.
 
 import { flushSync } from "react-dom";
 import { holdFor, isPhone } from "./phone";

@@ -1,16 +1,6 @@
-//! Apps: CRM, the first pack, in `samples/apps/crm`, installed into three samples' live
-//! models as changes, through the manager as Build's Apps does. On unseen its `Client` links to unseen's `Customer`; on
-//! crm it takes `Customer` over from its sources and installs its `Opportunity` as `Deal`, since crm has an
-//! `Opportunity` of its own; on maritime it's added as it is, and rolled back. Its views are read through the guard at
-//! each reader's clearance, and an app.yaml that names what the model doesn't have is refused with what to fix. Nothing
-//! here knows any of the samples' businesses beyond the type a join names.
-//!
-//! The unseen test syncs the real sample, copied from the sample ERP as the mail tests copy it. crm's and maritime's
-//! stores are seeded with only their models, and crm's with three customers, as a sync would have left them. Needs the
-//! containers from `docker compose up` in `deploy/`.
-//!
-//! Rosa manages Sepia and looks after the model, cleared for everything. Fiona is a senior, at confidential in every
-//! compartment. Clara is at internal, and Paul at public, with no compartment.
+//! CRM installed into three samples' live models as changes. On unseen its `Client` links to `Customer`; on crm it
+//! takes `Customer` over and its `Opportunity` goes in as `Deal`; on maritime it's added as it is. Rosa is cleared for
+//! everything, Fiona for confidential in every compartment, Clara for internal, and Paul for public.
 
 use crate::mail::{ERP_ADMIN, repo, run_worker, source};
 use crate::store;
@@ -528,11 +518,9 @@ fn an_overview_shows_no_widget_over_what_its_reader_cant_read_nor_counts_a_recor
     assert_eq!(w.count(&format!("SELECT count(*) FROM sepia.audit WHERE tool = 'overview' AND actor_id = 'clara' AND '{secret}' = ANY(records)")), 0);
 }
 
-/// The guard on cross-filtering an overview. A filter the reader may read narrows every widget over its type, or
-/// over a type with a `one` link to it, and not the breakdown it was picked on. A filter on what they can't read, or on
-/// a record they can't, is refused exactly as one on what isn't there, and a filter through a link never counts a
-/// record behind it that's above them. Fiona is at confidential, Clara at internal; a client and an opportunity are
-/// raised above Clara.
+/// A filter on what a reader can't read, or on a record they can't, is refused exactly as one on what isn't there, and
+/// one through a link never counts a record behind it that's above them. Fiona is at confidential, Clara at internal;
+/// a client and an opportunity are raised above Clara.
 #[test]
 fn cross_filtering_an_overview_narrows_its_widgets_and_says_nothing_of_what_its_reader_cant_read() {
     let w = World::new("samples/maritime/model", "");
@@ -633,11 +621,9 @@ fn cross_filtering_an_overview_narrows_its_widgets_and_says_nothing_of_what_its_
     }
 }
 
-/// The guard on CRM's board, read as the board reads it: each column through `query`, its sum through
-/// `metric` grouped by the column, and the moves waiting for approval through `proposals` with the type. A column's
-/// count and sum never take in a record above the reader, nor does a move waiting on one show; a move that waits keeps
-/// its card in its column; and records that aren't open show for the last 30 days unless the reader takes that off.
-/// Fiona is at confidential, Clara at internal, and Paul at public, who can't read CRM.
+/// CRM's board, read as the board reads it: a column's count and sum never take in a record above the reader, and a
+/// move waiting on one doesn't show. Records that aren't open show for the last 30 days unless the reader takes that
+/// off. Fiona is at confidential, Clara at internal, and Paul at public, who can't read CRM.
 #[test]
 fn a_boards_counts_sums_and_waiting_moves_never_take_in_a_record_above_its_reader() {
     let w = World::new("samples/maritime/model", "");

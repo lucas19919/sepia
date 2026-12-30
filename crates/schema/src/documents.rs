@@ -1,27 +1,6 @@
-//! Documents that are finalized: which types, actions and templates a pack names for them. Nothing here knows any kind
-//! of document or any business.
-//!
-//! Finalizing takes the next number, writes it, freezes the record and its parts with the SHA-256 of what they hold,
-//! and keeps the PDF its template makes. After that only its corrections run on it, and nothing runs on its parts.
-//!
-//! A pack says this on the action that finalizes (`freeze`, `sequence`, `render`, `archive_to`), which `crate::meaning`
-//! reads into these entries. A pack for language `0.1` lists them in `app.yaml`, which still installs:
-//!
-//! ```yaml
-//! documents:
-//!   - type: Invoice
-//!     template: invoice.html          # in the pack's templates/ folder
-//!     finalize: finalize              # the action whose run finalizes a record
-//!     number: number                  # the string property the number is written to
-//!     sequence: "RE-{YYYY}-{0000}"    # the run of numbers it takes the next of, without gaps
-//!     corrections: [record_payment]   # the actions that still run on a finalized record
-//!     parts: [lines]                  # the records that are frozen with it
-//!     include: [client]               # what else the template reads
-//!     einvoice: { profile: facturx-en16931, template: factur-x.xml }
-//!     file: true                      # file the PDF in the firm's file store
-//! exports:                            # a file made from finalized records, as they were frozen
-//!   - { name: datev, label: DATEV, type: Invoice, template: datev.csv, file_name: EXTF_Buchungsstapel.csv }
-//! ```
+//! Documents that are finalized: which types, actions and templates a pack names for them. Finalizing takes the next
+//! number without gaps, freezes the record and its parts with a SHA-256 of what they hold, and keeps the PDF. After
+//! that only its corrections run. A `0.1` pack lists these under `documents` and `exports` in `app.yaml`.
 
 use sepia_ontology::model::Ontology;
 use serde_json::Value;

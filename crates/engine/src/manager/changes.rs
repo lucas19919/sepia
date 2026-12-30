@@ -308,11 +308,9 @@ fn start_from_a_file(engine: &mut Engine<'_>, actor: &Actor, worker: &Worker, bo
     started
 }
 
-/// Approves every part of a change Sepia worked out whole and publishes it, as whoever asked, for a one-click install,
-/// uninstall or change of an app's tabs. It still keeps the full versioned record in Build's Changes, for rollback.
-/// A change of an app's tabs leaves the model as it is, so it approves nothing: its parts keep the approvals they
-/// carried, and a part the live model left unreviewed stays so. `None` if the approval didn't go through, so the change
-/// waits in Changes.
+/// Approves and publishes a change Sepia worked out whole, for a one-click install, uninstall or change of an app's
+/// tabs. A change of tabs leaves the model as it is, so its parts keep the approvals they had. `None` if approval
+/// didn't go through, and the change waits in Changes.
 pub(super) fn approve_and_publish(engine: &mut Engine<'_>, actor: &Actor, worker: &Worker, name: &str, approve_parts: bool) -> Option<Value> {
     if approve_parts {
         let mut approve = onboard("approve", name);
@@ -348,11 +346,9 @@ fn read_now(engine: &mut Engine<'_>, actor: &Actor, worker: &Worker, published: 
     }
 }
 
-/// Drafts fixes for the problems with the data, as Sepia: starts a fix from the live model for each problem a change to
-/// the model can fix that has none yet, and drafts each fix it started once its profile is done. It does nothing
-/// until a model is set for modelling. The draft never lets a model see values it isn't cleared for, since only a
-/// person can allow that, so a model not cleared for values drafts from what failed by its shape. The server calls
-/// this every minute, after the schedule. Each step is on the record in the pipeline's runs, as started by Sepia.
+/// Drafts a fix, as Sepia, for each problem with the data that a change to the model can fix. It does nothing until a
+/// model is set for modelling, and one not cleared for values drafts from what failed by its shape, since only a person
+/// can allow more. The server calls this every minute.
 pub fn draft_fixes(engine: &mut Engine<'_>, worker: &Worker) -> Vec<Value> {
     sweep(engine);
     let due = match crate::health::fixes_due(engine) {
@@ -555,11 +551,9 @@ pub fn start_onboarding(engine: &mut Engine<'_>, actor: &Actor, worker: &Worker,
     started
 }
 
-/// After the first model is published over an empty workspace, whoever may manage the workspace is cleared for the new
-/// model's compartments too, so the first admin stays cleared for everything, as they were made. Without it, a first
-/// model with compartments would leave nobody able to manage Sepia. Only when an admin publishes it, only an empty
-/// workspace's admins, at the top level, and only once, since there's no model to publish over an empty workspace after
-/// it. It's on the record, and says who it cleared.
+/// Clears an empty workspace's admins for the first model's compartments as an admin publishes it. Without it, a first
+/// model with compartments would leave nobody able to manage Sepia. It can only happen once, since no other model is
+/// published over an empty workspace.
 pub fn keep_admins_cleared(engine: &mut Engine<'_>, by: &Actor, model_dir: &std::path::Path) -> Vec<String> {
     if !crate::live::is_empty(engine.compiled) || !may_manage(engine, by) {
         return Vec::new();
@@ -630,7 +624,7 @@ fn held_for_whats_above(engine: &mut Engine<'_>, actor: &Actor, name: &str) -> O
 }
 
 /// A step of an onboarding: profile, draft, approve, request changes, publish or abandon. The person signed in is the
-/// one it's on the record as, so `--by` is no longer only someone's word.
+/// one it's on the record as.
 pub fn onboarding_step(engine: &mut Engine<'_>, actor: &Actor, worker: &Worker, name: &str, body: &Value) -> Value {
     let step = body["do"].as_str().unwrap_or_default();
     if let Err(no) = changing(engine, actor, &format!("onboarding.{step}"), &json!({ "name": name, "body": body })) {

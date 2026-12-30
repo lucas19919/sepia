@@ -1,14 +1,6 @@
-//! Live updates: `GET /api/events` keeps a stream open to a signed-in browser, and tells it when something it may care
-//! about changed. A notice holds a `kind` and, for one type's records, that type's name: never an id, a value or a
-//! count. The browser reads its views again through `Engine::call`.
-//!
-//! - A notice about a type goes only to those who may read it, decided as it's sent. For anyone else it's dropped
-//!   whole.
-//! - A change to a record whose type can't be worked out sends nothing.
-//! - The worker and the background loops send theirs with `NOTIFY sepia_events`, as their change commits.
-//! - Every 25 seconds a stream gets a heartbeat, and its sign-in is checked again.
-//! - A person may have `MOST_PER_PERSON` streams. One more replaces their oldest, because a closed tab is only noticed
-//!   at its next heartbeat and mustn't keep a new one out.
+//! Live updates, `GET /api/events`. A notice holds only a `kind` and, for one type's records, its name: never an id, a
+//! value or a count. It goes only to those who may read the type, checked as it's sent. A stream's sign-in is checked
+//! again at every heartbeat, and one past `MOST_PER_PERSON` replaces the oldest.
 
 use crate::Engine;
 use crate::actors::Actor;

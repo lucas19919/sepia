@@ -1,7 +1,5 @@
-// An analysis is four picks and some conditions: a measure from the model, what to break it down by, a period, and what
-// to compare it with. It lives in its address, like a list, so it can be linked to, shared and opened again, and its
-// title is made from the picks. Sepia reads it at whoever opens it. Everything here comes from the model's catalog and
-// the calendar, so it reads the same for any business.
+// An analysis is four picks and some conditions: a measure, what to break it down by, a period, and what to compare it
+// with. It lives in its address, so it can be linked to and opened again, and Sepia reads it at whoever opens it.
 
 import { formatDate, formatWhen, label } from "./format";
 import { k, t } from "./i18n";

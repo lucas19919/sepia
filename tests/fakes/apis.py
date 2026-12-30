@@ -1,26 +1,8 @@
-"""Local servers shaped like the parts of Stripe's and Salesforce's APIs that Sepia uses, for tests.
-
-Salesforce's also signs people in with its OAuth web-server flow, as a connected app would: its authorize page agrees at
-once and sends the browser back with a code, which its token endpoint trades, with the app's id and secret and the PKCE
-verifier, for an access token, a refresh token and the org's address, here its own.
-
-They hold what they're told to, list it the way the real APIs do, in pages, and take writes the way the
-real APIs do, so the seed script works against them too.
-
-For reading by what changed: Stripe's fake keeps an event for every change, lists them newest first
-with `ending_before`, retrieves one record by id, filters lists by `created[gte]`, and forgets its events on
-`/_forget_events`, as Stripe does after thirty days. A restricted key, `rk_test_fake`, can't read events. Salesforce's
-stamps every record's `SystemModstamp` as it's written, a second apart, and answers `WHERE ... >= ... ORDER BY ...`.
-Its token endpoint rotates the refresh token on `/_rotate` and refuses the old one from then on, and `/_expire_access`
-makes the access token stop working. `/_busy` makes either answer 429 a number of times. They only prove Sepia follows the documented
-shapes. They can't prove the real services behave that way, so the real run still has to happen.
+"""Local servers shaped like the parts of Stripe's and Salesforce's APIs that Sepia uses, for tests and the showcases.
+A test posts `/_forget_events` (Stripe), `/_rotate` or `/_expire_access` (Salesforce's tokens), or `/_busy` (429s).
 
     py -3 tests/fakes/apis.py     # prints {"stripe": port, "salesforce": port}, and runs until stdin closes
-
-A showcase runs them as its firm's two systems for as long as its stack runs, on ports it picks, keeping what they hold
-in a file so a restart doesn't lose it, and listing in pages of a hundred, as Stripe does:
-
-    python tests/fakes/apis.py --stripe-port 8795 --salesforce-port 8796 --state data/systems.json --page 100 --forever
+    py -3 tests/fakes/apis.py --stripe-port 8795 --salesforce-port 8796 --state data/systems.json --page 100 --forever
 """
 
 import argparse

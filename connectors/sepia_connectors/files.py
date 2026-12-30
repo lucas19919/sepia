@@ -1,55 +1,9 @@
-"""The file connector: Excel, CSV, JSON, JSON lines and Parquet files in a folder, read on the source's schedule like any
-other source, so a sheet somebody keeps up to date keeps the records up to date. The login, `SEPIA_SOURCE_<SOURCE>_DSN`,
-is the folder, as a path or a `file://` address. Nothing outside it is ever read: a profile's pattern can't hold `..` or
-an absolute path, and a file or folder that links outside is skipped.
-
-The folder can also be in a file store (`lake`): give the store's own login, such as Google Drive's or OneDrive's with
-its `folder`. Google Sheets there are read as Excel. Each file read is at most 25 MB, and there at most `MOST_FILES`.
-
-Without a profile, each file is a table: those at the top of the folder in the schema `files`, and those one folder down
-in a schema named after that folder. A table's name is the file's name without its extension, in lowercase letters,
-digits and underscores.
-
-In a workbook each visible sheet is a table, with more than one column if any sheet has. The only one, or the one still
-called Sheet1 (or Tabelle1, and so on), has the workbook's name, and the others that name and their own, such as
-`files.prices_spare_parts`. A sheet formatted as a table in Excel is that table, without its totals row. In any other the
-headings are found, so a title above them is left out. Formulas are read as the value Excel last worked out.
-
-A CSV shaped like a ready profile, such as an OpenSanctions `targets.simple` export, is read
-with it. A source's profile, `connectors/<source>.yaml`, can instead name its tables, each a file or a pattern of them:
-
-    connector: lists
-    type: files
-    security: { level: public }
-    files:
-      tables:
-        sanctions.targets_simple:             # schema.table
-          ready: opensanctions_targets_simple # a ready profile: its format, columns and key
-          files: targets.simple.csv           # a file, or a pattern such as exports/*.csv, inside the folder
-        prices.daily:
-          files: "prices/*.csv"
-          format: csv                         # excel, csv, json, jsonl or parquet; from the extension if left out
-          delimiter: ";"                      # found from the header if left out
-          encoding: latin-1                   # utf-8 if left out
-          key: [sku, day]
-          columns: { sku: string, day: date, price: decimal }   # any column not named has its type found
-        prices.weekly:
-          files: "weekly/*.xlsx"
-          sheet: Prices                       # which sheet; the only one, or Sheet1, if left out
-          header: 4                           # the row its headings are on; found if left out
-
-Each table also has `_file`, the file a row came from, and `_file_modified`, when that file last changed, in UTC. A
-binding that reads by what changed tracks `_file_modified`, and then only the files that changed since the last read
-are read again: a file is unchanged when its contents are, whatever its modified time says. When that's every file of the
-table, as it is for a table of one file, it's a whole read, so a row taken out of the file goes. Otherwise a row that's
-gone, or a deleted file's rows, stay until the next whole read, every `full_every` syncs.
-
-A column's type comes from the profile, or else from the values in its first rows: whole numbers, decimals, `true` and
-`false`, dates (YYYY-MM-DD) or times (ISO 8601, read as UTC without a zone) when every value there is one, and text
-otherwise. Text keeps an empty value as an empty string, as a CSV holds it. An empty cell in Excel is no value.
-
-A value in a file is data, so nothing here quotes one: a file that won't read says which file, and which line or
-record, and what to change, and never what's in it. Nor does anything here say where the folder is.
+"""Excel, CSV, JSON, JSON lines and Parquet files in a folder, each a table, or each sheet of a workbook.
+The login is the folder, as a path or `file://` address, or a file store's own login (`lake`). Nothing outside it is
+read, links included, and an error names the file and the line, never a value or the folder.
+A profile's `files: tables: <schema.table>:` may give `files` (a file or a pattern), `ready` (a ready profile),
+`format`, `delimiter`, `encoding`, `sheet`, `header` (its row), `key` and `columns` (name: type).
+Every table has `_file` and `_file_modified`. A binding that tracks the second reads only files whose contents changed.
 """
 
 import csv

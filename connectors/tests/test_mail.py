@@ -52,7 +52,7 @@ class Threading(unittest.TestCase):
         read = self.mail.reply(raw)
         self.assertEqual(read["message_id"], "three@vogt.example")
         self.assertEqual(read["refers_to"], ["two@agency.example", "one@vogt.example"])
-        # Only the firm's own ids can be Sepia's, as before.
+        # Only the firm's own ids can be Sepia's.
         self.assertEqual(read["answers"], ["two"])
         self.assertEqual(read["to"], ["hello@agency.example", "other@agency.example", "bob@vogt.example"])
         self.assertEqual(read["from"], "ann@vogt.example")

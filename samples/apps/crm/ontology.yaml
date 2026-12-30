@@ -1,15 +1,6 @@
-# CRM, an app for Sepia: the types it adds to a firm's model, written as any model's `object_types` are. No source
-# fills them, so Sepia keeps their records, and only their actions make and change them. Installing CRM is a change to
-# the live model, reviewed and published like any other, and its screens are laid out beside this in app.yaml.
-#
-# A firm's own CRM, such as Salesforce or HubSpot, can be connected as a `crm` source: CRM may use one, and starts with
-# records Sepia keeps when there's none. A lead may come from a request form anyone may fill in, such as from the
-# firm's website (`public` on `Lead.new`), and noting an interaction goes ahead after a countdown anyone who may run it
-# can stop (`delay_seconds`).
-#
-# It names nothing of any firm's model: the install links its Client to a type the firm has, or lets it take one over.
-# Its levels are the four every Sepia model has, and it uses no compartment. What holds a person's personal data says
-# `personal: true`, so erasing that person under the GDPR blanks it.
+# CRM, an app for Sepia: types that no source fills, so only their actions make and change records. The install links
+# its Client to a type the firm has, or lets it take one over. What holds personal data says `personal: true`, so
+# erasing that person under the GDPR blanks it.
 language: "0.2"
 # A firm's own CRM, if it has one: the system it keeps its clients and contacts in.
 optional_capability: [crm]

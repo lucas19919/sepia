@@ -1,24 +1,9 @@
-# The shakedown stack: the systems Sepia talks to, each a local stand-in that needs no account or key, beside
-# a store of its own. Sepia itself runs on this machine against it, built from this checkout, so its connectors reach
-# each one on 127.0.0.1. Don't start it by hand: shakedown.py makes its values file and starts it as the project
-# `sepia-shakedown`, so it never touches deploy/'s containers or another stack's.
-#
+# The shakedown stack: a local stand-in for each system Sepia talks to, needing no account or key, on 127.0.0.1 only.
+# shakedown.py starts it, never by hand, as the project `sepia-shakedown`, with random passwords from
+# data/shakedown/values.env. Sepia itself runs beside it on 55466.
 #     sh deploy/shakedown/up.sh       # the stack and Sepia, to try by hand (docs/shakedown.md)
 #     sh deploy/shakedown/check.sh    # the same, every path run end to end, then taken down
 #     sh deploy/shakedown/down.sh     # takes the stack and its volumes down
-#
-# Every port is published on 127.0.0.1 only, from 55460 up, clear of deploy/'s 55440-55444:
-#
-#   55460  the store (Postgres with pgvector)
-#   55461  Stalwart's SMTP submission, with a password
-#   55462  Stalwart's IMAP
-#   55463  Stalwart's JMAP and management API
-#   55464  stripe-mock, Stripe's own stand-in for its API, which takes any test key
-#   55465  Dex, the OpenID Connect provider, at /dex
-#   55466  Sepia, run by shakedown.py, not in this file
-#
-# The passwords, the admin's secret and Dex's client secret come from data/shakedown/values.env, made with random
-# values the first time and never printed. `down.sh` forgets every mailbox and record; the values file stays.
 name: sepia-shakedown
 
 services:

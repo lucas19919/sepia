@@ -1,25 +1,8 @@
-"""Minimal in-memory Microsoft Graph Mail API fake for connector tests.
-
-It signs in by refresh token at `/token` (tests/fakes/oauth.py), rotating it when told to as Microsoft does, can be made
-busy, and reads the inbox and Sent Items by delta query: pages of `odata.maxpagesize` with an `@odata.nextLink`, and an
-`@odata.deltaLink` once every page is read. A delta link from before `forget_deltas` is answered 410, as Graph does
-once it has forgotten one. With `links_elsewhere`, its links point at another host, which a connector mustn't follow.
-
-It sends a message given as MIME in base64, or as JSON, where it refuses a header that doesn't start `x-`, as Graph does,
-and puts it in Sent Items. With `renames`, it gives the sent message a Message-ID of its own, as Exchange may. Its
-calendar gives `events` by `/me/calendarView`, unless `no_calendar` takes the permission for it away.
-
-Run on its own, for the worker's tests, it takes the access token `m365-test-token`:
+"""An in-memory Microsoft Graph mail and calendar API, for tests. Run on its own, it takes the access token
+`m365-test-token`. A test posts `/_receive` (from the mailbox's own address, it's in Sent Items), `/_event` or `/_state`
+(such as {"renames": true}: a sent message gets another Message-ID, as Exchange may give it), and reads `/_sent`.
 
     py -3 tests/fakes/m365.py     # prints {"http": port}, and runs until stdin closes
-
-What only a test does, over plain HTTP with no token:
-
-    POST /_receive   {"from", "to", "subject", "text", "thread", "message_id", "in_reply_to", "received"}: a message
-                     arrives in the inbox, or in Sent Items when it's from the mailbox's own address
-    POST /_event     an event as Graph gives one, added or changed by its `id`; {"id", "gone": true} takes it out
-    POST /_state     {"renames": true}, or another of `state`
-    GET  /_sent      every message sent, with its headers and text
 """
 
 from __future__ import annotations

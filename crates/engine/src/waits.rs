@@ -1,10 +1,6 @@
-//! Undo windows: taking each run whose window is over ahead. A pack gives an action
-//! `delay_seconds` in app.yaml (`sepia_schema::waits`), and a run of it that needs nobody's approval waits that long
-//! as `scheduled`, which anyone who may run the action may stop (`stop_run`). Once its time is up, it goes ahead here,
-//! as whoever proposed it, through `Engine::call`, so their account is checked again and it's on the audit log.
-//!
-//! `sepia-engine http` does this every few seconds, and `sepia-engine agents` before each round. Two at once can't take
-//! one run ahead twice: `go_ahead` locks the run and checks it's still waiting before it does anything.
+//! Undo windows: each `scheduled` run goes ahead once its `delay_seconds` are over, as whoever proposed it, through
+//! `Engine::call`, so their account is checked again. Two rounds at once can't take one run ahead twice, since
+//! `go_ahead` locks it and checks it's still waiting.
 
 use crate::actors::{self, Actor};
 use crate::engine::Engine;

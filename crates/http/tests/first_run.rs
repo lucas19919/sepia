@@ -1,10 +1,6 @@
-//! The first admin: a new install's first admin is made with a one-time code from the server's log.
-//! The code works once, for an hour, and only while nobody may manage Sepia. A wrong code is refused in the same words
-//! every time, and tries wait after five. The code is never in a response, an error, the audit log or the store in
-//! plain. Against real Postgres. Needs `docker compose up` in `deploy/`.
-//!
-//! The model has two compartments, so someone at the top level without both of them isn't an admin, and doesn't stop
-//! the first one being made.
+//! A new install's first admin is made with a one-time code from the server's log, which is never in a response, an
+//! error, the audit log or the store in plain. The model has two compartments, so someone at the top level without
+//! both of them isn't an admin, and doesn't stop the first one being made.
 
 use crate::store;
 use postgres::{Client, NoTls};

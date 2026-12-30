@@ -1,13 +1,6 @@
-//! Managed storage and verified backups. Garage meets `blob_store` through the Provisioner, against a
-//! fake of its admin API. Backups go out encrypted to every destination and the newest is restored into a scratch
-//! database and checked; a check that fails waits in Decisions. Everything is for whoever may manage sources, set up and
-//! run by a person on Sepia's screens, never an agent or an AI, and no login, key or password reaches an answer, an
-//! error, the audit log or a destination unencrypted.
-//!
-//! The programs a backup runs (pg_dump, age, restic) are `backups::tools::Fake` here, which keeps destinations in
-//! memory and dumps every table's rows as the store counts them, so the restore into a scratch database and its count
-//! are Sepia's own. Each runs on crm and on maritime. Rosa manages Sepia and has Build; Clara has neither. Needs the
-//! containers from `docker compose up` in `deploy/`.
+//! Managed storage and verified backups, on crm and on maritime. Garage is a fake of its admin API, and the programs a
+//! backup runs (pg_dump, age, restic) are `backups::tools::Fake`, which dumps every table's rows as the store counts
+//! them, so the restore and its count are Sepia's own. Rosa manages Sepia and has Build; Clara has neither.
 
 use crate::apps::{CRM_CUSTOMERS, World};
 use crate::connect::TEST_KEY;

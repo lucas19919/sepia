@@ -1,48 +1,9 @@
-"""A local JMAP mail server (RFC 8620 and RFC 8621), shaped like Stalwart's, for tests. No mail leaves it.
-
-It speaks enough JMAP for the mail connector's JMAP side: the session at /.well-known/jmap (moved, as Stalwart moves it,
-to /jmap/session on the same host), Mailbox/get, Identity/get, Email/get, Email/query, Email/changes, Thread/get,
-Email/set (create and destroy) and EmailSubmission/set (create, with onSuccessUpdateEmail), and downloading a message
-whole. It has Inbox, Sent, Drafts and Trash, and one identity, hello@agency.example. Plain HTTP, so the connector only
-reaches it on this machine with `jmap://`. The login is `sepia` and `mail-test-password`, or the API key
-`jmap-test-api-key` as a bearer token.
+"""A local JMAP server shaped like Stalwart's, for tests: mail, calendars and contacts. No mail leaves it. The login is
+`jmap://sepia:mail-test-password@127.0.0.1:PORT?from=hello@agency.example`, or the API key `jmap-test-api-key`. The
+master user `sepia-master`, `master-test-secret`, signs in to any mailbox as `ADDRESS%sepia-master`.
+A test posts `/_receive`, `/_event`, `/_card`, `/_fail` {"mode"} and `/_session`, and reads `/_sent` and `/_requests`.
 
     py -3 tests/fakes/jmap.py          # prints {"http": port}, and runs until stdin closes
-
-The connector's login for it is `jmap://sepia:mail-test-password@127.0.0.1:PORT?from=hello@agency.example`.
-
-Messages join a thread when they name one of its messages in In-Reply-To or References, as a server threads them, or
-when `/_receive` says `thread_of` another message's id, as a server that also threads by subject would.
-
-What a test can do, on the same port:
-- POST /_receive puts a message in Inbox (or `mailbox: "sent"`), from `from`, to `to`, with `subject`, `text`, and
-  optionally `message_id`, `in_reply_to`, `references` and `thread_of`. It answers with the message's `id` and `threadId`.
-- GET /_sent lists each message submitted, with its `from`, `to`, `subject`, `text`, `message_id`, `in_reply_to` and
-  `references`.
-- GET /_requests lists every request: its `method`, `path`, whether its login was `ok`, and the JMAP `calls` it made.
-- POST /_fail {"mode": ...}: "submission" refuses the next submission; "drop" closes the next submitting request's
-  connection once it's done, without answering; "changes" makes the next Email/changes answer cannotCalculateChanges.
-- POST /_session {"api_host": "localhost"} names another host in the session's apiUrl.
-
-Several mailboxes, as the mail server Sepia runs has: the master user `sepia-master` with `master-test-secret`
-signs in to any address's own mailbox as `ADDRESS%sepia-master`, with that address as its account and identity.
-`/_receive` with `account: ADDRESS` puts a message in that mailbox, `cc` (addresses, separated by commas) adds a Cc
-header, `html` adds an HTML part beside its text, and `attachments: [{name, type, text}]` attaches files to it, or `base64` in place of `text`. `GET /jmap/eventsource/` streams `state` events as
-the signed-in mailbox's mail changes, for at most ten seconds.
-
-Sending: `/_sent` also gives each message's `cc`, the Cc it was made with, `bcc`, the envelope's recipients that are in
-neither its To nor its Cc, and `header_bcc`, any Bcc the message itself was made with, which should always be empty.
-
-Calendars and contacts (JMAP for Calendars, and JMAP for Contacts, RFC 9610): the session offers both, and answers
-CalendarEvent/query (by `after` and `before`) and CalendarEvent/get, and ContactCard/query and ContactCard/get, for the
-signed-in mailbox. `utcStart` and `utcEnd` are given only for an event that was put with them, as a server that works
-them out would.
-- POST /_event puts a CalendarEvent (JSCalendar: `uid`, `title`, `start`, `timeZone`, `duration`, `participants`, ...)
-  in `account`'s calendar, or the identity's. POST /_card puts a ContactCard (JSContact) in `account`'s address book.
-- POST /_session {"without": ["calendars", "contacts"]} takes those out of the session, and {"utc": false} makes a
-  CalendarEvent/get that asks for `utcStart` or `utcEnd` fail with invalidArguments.
-- POST /_fail {"mode": "calendars"} or {"mode": "contacts"} makes the next CalendarEvent/query or ContactCard/query
-  fail with serverFail.
 """
 
 import argparse

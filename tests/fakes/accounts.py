@@ -1,15 +1,8 @@
-"""Google and Microsoft as a person signs in to them, for the tests of "Sign in with Google" and "Sign in with Microsoft":
-Google Drive, Gmail, OneDrive and Microsoft 365, each on a port of its own on this machine, with a consent page
-(tests/fakes/oauth.py). Microsoft's rotate the refresh token at each use, as it does.
+"""Google Drive, Gmail, OneDrive and Microsoft 365 as a person signs in to them, each on its own port. Its first line is
+{"gdrive": port, "gmail": port, "onedrive": port, "m365": port, "folder": id, "clients": {...}}, and it runs until stdin
+closes. On the port `desk`, a test posts `/<fake>/expire`, `refuse`, `untick` (a scope as the body) or `reset`.
 
     py -3 tests/fakes/accounts.py
-
-prints {"gdrive": port, "gmail": port, "onedrive": port, "m365": port, "folder": id, "clients": {...}} and stops when its
-input closes. Each drive holds one workbook of prices in one folder, `folder` in Google Drive and `Lists` in OneDrive.
-
-What only a test does, over plain HTTP with no token: `POST /<fake>/expire` ends every access token, `/<fake>/refuse` has
-the person say no from then on, `/<fake>/untick` with a scope as its body leaves that box unticked, and `/<fake>/reset`
-goes back to how it began. All four are at the port `desk`.
 """
 
 from __future__ import annotations

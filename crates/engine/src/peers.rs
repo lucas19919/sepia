@@ -1,16 +1,6 @@
-//! Private hosts pinned per source: a firm's own hardware, such as a NAS on Tailscale
-//! (`100.64.0.0/10`), WireGuard or its LAN, reached in production by the one source it's pinned for.
-//!
-//! In production (`SEPIA_PROD=1`) a source's connector never reaches a private address unless an admin has pinned
-//! exactly that `host:port` for that source in `sepia.private_peers`. Another source can't use the pin, another port on
-//! the same host isn't pinned, a cloud's metadata service is never pinned or reached, and this machine isn't pinned
-//! either. The rule is `sepia_gateway::hosts::source_refused`: the engine checks a login against it before it's sealed,
-//! the worker hands the pin to the connector as `SEPIA_PRIVATE_PEER`, and the connector checks it again as it connects,
-//! following no redirect. Outside production a developer's machine reaches its own network as it always did.
-//!
-//! Pinning and unpinning are `POST /api/manager/sources/peer`, for whoever may manage sources (they may manage and have
-//! Build), and always need a person, never an agent. Each is on the audit log, with the source,
-//! host and port, which aren't secret.
+//! Private hosts pinned per source, such as a NAS on Tailscale. In production a connector reaches a private address
+//! only if that exact `host:port` is pinned for that source, and never a cloud's metadata service or this machine. The
+//! engine checks it before a login is sealed and the connector again as it connects, following no redirect.
 
 use crate::Engine;
 use crate::actors::Actor;

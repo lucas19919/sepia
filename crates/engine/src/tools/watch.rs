@@ -1,11 +1,6 @@
-//! Watch: "tell me when this changes or crosses a line", on a record, a set or one of the model's measures. Sepia
-//! writes a rule from it, with no model, as a change somebody reviews and publishes. Until then it does nothing. Its
-//! signals go to whoever watched, unless routing says otherwise.
-//!
-//! - Everything a watch names has to be something its maker may read, so nobody can name or count what's above them.
-//! - The rule is kept at their clearance (`security.rules`), and so are its signals and the change it's drafted in. A
-//!   threshold counts what they could count.
-//! - A condition can't use `record(...)`, since nothing here could check that record. Sepia names the ones it checked.
+//! Watch: "tell me when this changes or crosses a line". It becomes a rule somebody reviews and publishes, kept with
+//! its signals at its maker's clearance. Everything it names has to be something they may read, and it can't use
+//! `record(...)`, since nothing here could check that record.
 
 use super::*;
 use sepia_ontology::check::Need;

@@ -1,12 +1,6 @@
 //! Onboarding: a connection and a goal become a reviewed model. The profiler reads the sources on this machine, a model
 //! drafts types and bindings until they compile and a trial load works, and a person reviews them part by part. What's
-//! new or changed and nobody reviewed is published at the highest level, and the rest stays as it's live.
-//!
-//! - this one: an onboarding as it's saved, the command line, and starting a change;
-//! - `draft`: what a model drafts from, and only what it may see of it;
-//! - `together`: what joins a change after it started, and putting a change on top of what was published since;
-//! - `worked_out`: changes no model drafts: a rollback, a watch's rule, types added, and installing or removing an app;
-//! - `apply`: the review, and publishing.
+//! new or changed and nobody reviewed is published at the highest level.
 
 mod apply;
 mod draft;

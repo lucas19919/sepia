@@ -1,21 +1,8 @@
-"""The order-to-cash showcase on the unseen sample (SHOWCASE.md), from a fresh install to its measured result. It runs in
-Sepia's own image, beside the install compose.yaml starts:
+"""The order-to-cash showcase on the unseen sample (SHOWCASE.md), from a fresh install to its measured result, checked
+against `answers.sql`. The model (`model.py`), the mail server and the customers' payments (`customers.py`) are
+stand-ins on this machine. It runs once on an install.
 
     docker compose -f compose.yaml -f samples/unseen/showcase/compose.yaml run --rm showcase
-
-It sets up what a firm would in Settings and Agents, through Sepia's own API as the people who'd do it: a finance
-senior and a finance clerk, the receivables team that owns overdue invoices, an agent that sends reminders within a
-daily limit and a spend cap and leaves 20% of them alone, and a board. Then it runs the agent, has the senior approve
-what waits for a person, sends the reminders through the outbox to a local mail server that keeps them, lets the
-sample's customers pay (`customers.py`, which moves time on 90 days), syncs, and prints every measure with the read
-that gives it again, at both people's clearances, checked against `answers.sql`.
-
-What stands in for what, so nothing leaves this machine:
-- The agent's model is `model.py`, which proposes the reminder on every piece of work. It isn't a model's judgement.
-- The mail server is the fake in `tests/fakes/mail.py`, which keeps what it's sent. No mail leaves it.
-- The customers and their payments are `customers.py`'s, and made up.
-
-It runs once on an install. `docker compose down -v` forgets everything, to run it again from nothing.
 """
 
 import json

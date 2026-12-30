@@ -1,18 +1,6 @@
-//! Pings: an agent's question reaches the person asked where they are, and a mention, a watch firing
-//! and a decision waiting past its due time reach each person where and as often as they chose in Settings. The tools
-//! that ask, answer and choose are `tools::pings`; this is the round that sends.
-//!
-//! - **Questions.** Each new question goes to the person by direct message on the channel they're linked to, through
-//!   the channel shape, so any carrier posts it the same way. It's read as them, capped at the carrier's ceiling: one
-//!   they may not be shown there isn't posted, waits in Sepia's inbox, and nothing says it was held back. Someone
-//!   linked to no channel finds it in the inbox.
-//! - **Notices.** Each is found once, by its key, and read through the guard as its reader at the place it would go:
-//!   their channel, capped at its ceiling, or email, capped at what the mail system may receive. One they can't read
-//!   there is never written down, so nothing counts it. At once, it's posted straight away. In a digest, it waits for
-//!   the day's digest, where it's read again as they may read it then.
-//! - **Out once.** A channel's post goes through its carrier's send-once table, and an email through
-//!   `sepia.mail_messages` and the outbox worker, each checked again against its reader before it goes. Every read
-//!   is a call through `Engine::call`, in the audit log, as its reader.
+//! The round that sends pings: agents' questions, mentions, watches and late decisions. Each is read as its reader,
+//! capped at the ceiling of the channel or mail system it goes to. A question that can't be shown there waits in the
+//! inbox, and a notice that can't is never written down, so nothing counts it.
 
 use crate::actors::{self, Actor};
 use crate::channels::posts::{self, Notice};

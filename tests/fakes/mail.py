@@ -1,37 +1,10 @@
-"""A local mail server, shaped like any SMTP and IMAP server, for tests and for the unseen sample. No mail leaves it.
-
-It speaks enough SMTP for the mail connector: EHLO, AUTH PLAIN and LOGIN, MAIL, RCPT, DATA, RSET, NOOP and QUIT, with no
-TLS, so the connector only reaches it on this machine with `security=none`. The login is `sepia` and `mail-test-password`.
-Every message it takes is kept, and a small HTTP server beside it says what it took.
-
-It also has one IMAP folder, INBOX, holding the replies a test puts there, which the connector reads back: CAPABILITY,
-LOGIN, SELECT and EXAMINE, UID SEARCH (by UID range, SINCE a day, or ALL), UID FETCH, NOOP and LOGOUT. Every command it's
-sent is kept, so a test can check the connector only ever reads. A message fetched with BODY[] from a folder opened with
-SELECT is marked seen, as a real server would.
+"""A local SMTP and IMAP server for tests and the unseen sample. No mail leaves it. It has no TLS. The login is
+`smtp://sepia:mail-test-password@127.0.0.1:PORT?security=none&from=billing@unseen.example&imap=PORT&imap_security=none`.
+Over HTTP, a test posts `/_receive`, `/_renumber`, `/_clear` or `/_fail` {"mode": "refuse_recipient" | "busy" |
+"refuse_data" | "drop", "times"}, where "drop" takes it without an answer, and reads `/_sent`, `/_inbox` or `/_imap`.
 
     py -3 tests/fakes/mail.py          # prints {"smtp": port, "imap": port, "http": port}, and runs until stdin closes
     py -3 tests/fakes/mail.py --smtp 8796 --http 8797 --imap 8798 --forever
-
-The connector's login for it is
-`smtp://sepia:mail-test-password@127.0.0.1:PORT?security=none&from=billing@unseen.example&imap=IMAP_PORT&imap_security=none`.
-
-What a test can do: GET /_sent lists each message taken, with its `from`, `to` (every recipient in the envelope),
-`subject`, `text`, `message_id`, the `in_reply_to` and `references` a reply names, `cc`, the addresses in its Cc
-header, `bcc`, the envelope's recipients in neither its To nor its Cc, and `header_bcc`, any Bcc header it came with,
-which should always be empty.
-POST /_fail {"mode": ..., "times": n} makes the next messages fail:
-- "refuse_recipient": RCPT gets 550, so nothing is taken;
-- "busy": the connection gets 421 at once, so nothing is taken;
-- "refuse_data": the end of the message gets 554, so nothing is taken;
-- "drop": the message is taken, and the connection closes before its 250, so the sender can't know.
-POST /_clear forgets what it took.
-
-POST /_receive puts a message in INBOX, from `from`, `to`, `subject`, `text`, and optionally `in_reply_to`,
-`references` (message ids, with or without their angle brackets), `message_id`, `html` (sent as the HTML part, with
-`text` as the plain one unless it's left out) and `headers` (more headers, by name), or from `raw`, a whole message. It
-answers with the message's `uid`. GET /_inbox lists INBOX, each with its `uid` and whether it's `seen`. GET /_imap lists
-every IMAP command, as its name and arguments. POST /_renumber gives INBOX a new UIDVALIDITY and new UIDs, as a server
-does when a folder is rebuilt.
 """
 
 import argparse

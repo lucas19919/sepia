@@ -1,11 +1,6 @@
-//! Staged transforms, through the worker: a model's `transforms.yaml` runs its DuckDB steps
-//! in order before the bindings read them, keeps what each did in `sepia.transform_runs`, and holds a step whose check
-//! fails or whose input lost a column it reads, with the steps after it, so the types they fill keep their last good
-//! rows.
-//!
-//! On unseen, whose model reads its orders and invoices through three steps, synced from a copy of the sample ERP as
-//! the mail tests copy it. A held step's reason is counts and names, never a row's values. Needs the containers from
-//! `docker compose up` in `deploy/`, and Python with the connectors' packages.
+//! Staged transforms, on unseen, whose model reads its orders and invoices through three steps. A step whose check
+//! fails or whose input lost a column is held with the steps after it, so the types they fill keep their last good
+//! rows. A held step's reason is counts and names, never a row's values.
 
 use crate::mail::{ERP_ADMIN, repo, run_worker, source};
 use crate::store;

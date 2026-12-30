@@ -1,12 +1,6 @@
-# Where Subscriptions' records come from: the firm's billing system, read by the `stripe` connector, which works out
-# what each subscription brings in a month from its prices. Stripe counts money in cents, so amounts are divided by a
-# hundred, which only suits currencies with cents: a zero-decimal one like JPY would need its own `sql`.
-#
-# A billing customer is linked to CRM's client whose address is the same, in lower case. Where none or more than one
-# has it, the link stays empty. Where the model reads a source called `billing` already, with the stripe connector,
-# it's used as it is.
-#
-# The login is SEPIA_SOURCE_BILLING_DSN, or a test key sealed in Build's Connect.
+# Where Subscriptions' records come from: the firm's billing system, by the `stripe` connector. Stripe counts in cents,
+# so amounts are divided by a hundred: a currency without cents, such as JPY, needs its own `sql`. A customer is linked
+# to the one client with the same address. The login is SEPIA_SOURCE_BILLING_DSN, or a test key given in Connect.
 language: "0.1"
 sources:
   billing: { connector: stripe, timezone: UTC }

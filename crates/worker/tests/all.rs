@@ -1,7 +1,6 @@
-//! Every suite of the worker's tests, in one binary, so the crate's tests link once. Each suite is a module named after
-//! its file, so one runs as `cargo test -p sepia-worker --test all sync::`.
-//!
-//! A new file in tests/ goes in the list below, and `every_file_is_a_suite` fails until it does.
+//! Every suite of the worker's tests, in one binary, so the crate's tests link once. Each suite is a module named
+//! after its file, so one runs as `cargo test -p sepia-worker --test all sync::`. They need the containers from
+//! `docker compose up` in `deploy/`, and Python with the connectors' packages. A new file in tests/ goes in the list.
 
 /// Each suite is a module, and its source is kept beside its name, so a template made from an older version of the
 /// suite is known to be stale.

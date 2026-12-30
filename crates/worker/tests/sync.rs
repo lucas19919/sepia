@@ -1,10 +1,6 @@
-//! The whole data path against real Postgres, using throwaway copies of a small AdventureWorks, and the fake supplier
-//! for the suppliers' messages. Needs `docker compose up` in `deploy/`, and the sample restored with
-//! `samples/adventureworks/seed.sh`. Set SEPIA_PYTHON if `python` isn't right.
-//!
-//! The small AdventureWorks is `samples/adventureworks/small.sql` run on a copy of the sample: its tables, keys, codes
-//! and links in a few hundred rows, so each sync takes seconds. It's made once, as a template on the sample ERP. The
-//! browser tests sync the whole sample.
+//! The whole data path, on copies of a small AdventureWorks and the fake supplier. The small one is
+//! `samples/adventureworks/small.sql` run on a copy of the sample, made once as a template on the sample ERP. Needs
+//! the sample restored with `samples/adventureworks/seed.sh`. Set SEPIA_PYTHON if `python` isn't right.
 
 use crate::store;
 use postgres::{Client, NoTls};

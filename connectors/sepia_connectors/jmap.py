@@ -1,46 +1,10 @@
-"""Email over JMAP (RFC 8620 and RFC 8621), the protocol Stalwart speaks natively: the mail connector for a server that
-offers it, with IMAP and SMTP (`mail.py`) kept for any server that doesn't. Which one runs is the login's: a
-`jmaps://` address is JMAP, and an `smtp://` one is IMAP and SMTP. Everything else, the messages an operation sends and
-what the worker is given for each message read, is the mail connector's own, so the two never drift apart.
-
-The login is `jmaps://user:password@mail.firm.example?from=hello@firm.example`, with the user and password
-URL-encoded, or `jmaps://:API_KEY@mail.firm.example?from=...` for an API key, which is sent as a bearer token. A port
-may follow the host. `jmap://` is plain HTTP, which only a server on this machine may use, so a password never crosses
-a network in the clear. `from` is the address replies are sent as, which needs an identity of that address on the
-account.
-
-Only the login's host is ever sent the login. The session (`/.well-known/jmap`, or where it moves to on the same host)
-names the addresses to call, and one on any other host, scheme or port is refused before anything is sent to it.
-Redirects aren't followed except for the session's own move on the same host, and no proxy is used. Nothing a server
-says is passed on but its status code or a JMAP error's type, because a refusal can quote what it was sent.
-
-Reading: the first read takes the Inbox and Sent messages received since the day the worker gives, oldest first, at
-most `MOST_READ` at a time, with the earlier messages of each of their threads (`Thread/get`), and keeps the account's
-state from before it started. Each read after that asks what changed since that state (`Email/changes`), so nothing is
-read twice and nothing is missed. A state the server can no longer answer from starts again a week back, and the worker
-skips what it already has. Each message is downloaded whole and read exactly as over IMAP, and also gives its `thread`,
-the server's thread id, and `own`, whether the account sent it, as a message in Sent from one of its identities.
-Reading never marks, moves or deletes anything.
-
-Sending: an operation's message is made as the mail connector makes it, created in Drafts (`Email/set`), and sent with
-`EmailSubmission/set` as the identity of `from`, moving to Sent once it's gone. It comes back `done` with its
-`message_id` and `thread`, `rejected` when the server certainly didn't send it, and `unsure` when the request went and
-no answer came. The outbox only calls this once a run's approvals are in.
-
-The mail server Sepia runs: its login is `jmap://sepia-master:SECRET@stalwart:8080?master=1&from=...`, plain HTTP
-only because the host and port are the ones pinned for the source on Sepia's own network, and `master=1` signs in to
-each mailbox as Stalwart's master user does, as `ADDRESS%sepia-master`. The worker names the mailboxes to read with
-`--accounts`, the server's active ones; each message read says which `mailbox` it came from, and the cursor keeps where
-each mailbox got to. Sending goes from the `from` address's own mailbox. `watch` waits on each mailbox's event source
-(RFC 8620, 7.3) for its mail to change, at most `WATCH_SECONDS`, and says only whether it did.
-
-Meetings and contacts: when the session offers JMAP for Calendars (`urn:ietf:params:jmap:calendars`) or JMAP for
-Contacts (RFC 9610, `urn:ietf:params:jmap:contacts`), a read that isn't the next page of an earlier one also gives each
-mailbox's `events`, from `EVENTS_BACK` days back to `EVENTS_AHEAD` ahead, at most `MOST_EVENTS`, with their times in
-UTC, and its `cards`, at most `MOST_CARDS`. The worker keeps them by their `uid`, so reading them again changes nothing.
-`calendars` says which days of whose calendar were read whole, so a meeting that's gone from them is known to be gone.
-A server that fails at either only loses that part: the mail read stands, and the answer says why in
-`calendar_problem` or `contacts_problem`, in Sepia's own words.
+"""Email, meetings and contacts over JMAP (RFC 8620, 8621 and 9610). The login, user and password URL-encoded:
+    jmaps://user:password@mail.firm.example[:PORT]?from=hello@firm.example
+    jmaps://:API_KEY@mail.firm.example?from=...           # sent as a bearer token
+    jmap://...                                            # plain HTTP, only to this machine or Sepia's own mail server
+    ...&master=1                                          # signs in to each mailbox as Stalwart's master user
+Only the login's own host is ever sent it, and a refusal is told by its status or error type alone, since it can quote
+what it was sent. Reading never marks, moves or deletes. A server that fails at meetings or contacts loses only those.
 """
 
 import base64

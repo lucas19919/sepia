@@ -1,17 +1,6 @@
-//! Semantic document engine tools: ingesting extracted documents with page/span chunks, listing
-//! documents on an ontology object, searching chunks (see `passages.rs`) with citation IDs (`Document/<id>#chunk.<n>`),
-//! and reading document passages — all enforced by Sepia's clearance guard.
-//!
-//! Security guarantees:
-//! - A document inherits at least the clearance level and compartments of every ontology object it
-//!   links to when ingested, and an actor can never ingest a document above their own clearance.
-//! - On every read (`documents`, `search_documents`, `read_document`), Sepia enforces BOTH the
-//!   document's stored level/compartments AND re-checks every linked ontology object's live level
-//!   so a record raised after ingestion immediately hides any document attached to it.
-//! - Document chunk text, and a document's file name and title, are always wrapped in `untrusted(...)` so models treat
-//!   them as outsider words rather than instructions.
-//! - Ingesting never writes over a document the caller can't read, and a file `open_file` keeps is
-//!   written only by opening the file again, so nobody can put other words in a document's place.
+//! Ingesting, listing, searching and reading documents. A document takes at least the level and compartments of every
+//! record it's linked to, and each read checks those records' levels again, so raising one hides its documents. All its
+//! text is `untrusted`. Ingesting never writes over a document the caller can't read, or one Sepia keeps itself.
 
 use super::*;
 use sepia_search::passages::Piece;
@@ -106,9 +95,8 @@ pub(super) fn citation_id(doc_id: &str, chunk_index: i32) -> String {
 }
 
 impl<'a> Engine<'a> {
-    /// Checks whether a document is readable right now: its own clearance fits the actor AND every
-    /// linked ontology object is currently readable by the actor (catching records raised since
-    /// ingestion). Returns the visible linked objects when allowed, or `None` when hidden.
+    /// Whether the actor may read a document now: its own clearance and every record it's linked to, as they stand.
+    /// Gives the linked records, or `None` when it's hidden.
     pub(crate) fn document_visible_links(
         &mut self,
         call: &Call<'_>,

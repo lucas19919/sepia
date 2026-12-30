@@ -1,17 +1,10 @@
-"""Puts a known story into Stripe test mode and a Salesforce developer org, one step at a time.
-
-Each step is followed by a sync. The test runs the same steps against local servers shaped like the APIs,
-so this script has been run, and what a sync should make of each step is checked in crates/worker/tests/merge.rs.
+"""Puts a known story into Stripe test mode and a Salesforce developer org, one step at a time, with a sync after each.
+It only touches what it made. Stripe won't delete a finalised invoice, so start from an empty test account.
 
     export SEPIA_SOURCE_BILLING_DSN=sk_test_...
     export SEPIA_SOURCE_CRM_DSN="https://acme.my.salesforce.com?access_token=..."
     py -3 samples/crm/seed.py reset
     py -3 samples/crm/seed.py first
-
-It only touches what it made: Stripe customers marked sepia_seed, and Salesforce accounts whose website is
-seed.sepia.example. Stripe needs a test key, so real money and real customers can't be touched. Stripe won't
-delete an invoice once it's finalised, so start from an empty test account, or clear its test data in the
-Stripe dashboard before running this again. An invoice whose customer has gone waits in quarantine.
 """
 
 import json
@@ -288,10 +281,9 @@ SECOND_WORDS = ("Logistics", "Analytics", "Foods", "Engineering", "Health", "Rob
 COUNTRIES = (("Germany", "DE"), ("United Kingdom", "GB"), ("United States", "US"), ("France", "FR"), ("Netherlands", "NL"), ("Sweden", "SE"), ("Norway", "NO"))
 SEGMENTS = ("Customer - Direct", "Customer - Direct", "Customer - Channel", "Customer - Direct", "Customer - Channel", "Channel Partner / Reseller")
 INDUSTRIES = ("Manufacturing", "Retail", "Healthcare", "Technology", "Transportation", "Energy", "Media")
-# How many firms of each kind the story has, in this order. Of the firms whose emails disagree, these many have a sales
-# address whose mail bounced, and these many clean ones are in the public sector, which the model raises to confidential.
-# None of the public sector is in a conflict: a raised record stays above an internal reader even for the fields the
-# model releases to the system that fixes it, so an agent couldn't write its fix.
+# How many firms of each kind the story has. BOUNCED of the conflicts have a sales address whose mail bounced, and
+# some clean ones are in the public sector, which the model raises to confidential. None of those is in a conflict: an
+# agent couldn't write its fix, since a raised record stays above an internal reader.
 KINDS = (("clean", 60), ("conflict", 20), ("near_number", 6), ("near_name", 4), ("alike", 3), ("prospect", 8), ("web", 5))
 BOUNCED = 6
 GOVERNMENT = {"clean": 8}

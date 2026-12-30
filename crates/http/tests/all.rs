@@ -1,8 +1,6 @@
-//! Every suite of the server's tests, in one binary, so the crate's tests link once: those that serve the engine over
-//! HTTP, MCP or SQL, or run the `sepia-engine` program. Each suite is a module named after its file, so one runs as
-//! `cargo test -p sepia-http --test all guard::`.
-//!
-//! A new file in tests/ goes in the list below, and `every_file_is_a_suite` fails until it does.
+//! Every suite of the server's tests, in one binary, so the crate's tests link once. Each suite is a module named after
+//! its file, so one runs as `cargo test -p sepia-http --test all guard::`. They need `docker compose up` in `deploy/`,
+//! and `SEPIA_PYTHON="py -3"` on Windows. A new file in tests/ goes in the list below.
 
 /// Each suite is a module, and its source is kept beside its name, so a template made from an older version of the
 /// suite is known to be stale.

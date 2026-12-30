@@ -1,20 +1,9 @@
-"""An outside agent answering questions through Sepia's MCP server, at each clearance.
-
-Each case asks an agent a question with Sepia as its way to reach the data, against a throwaway copy of
-the synced store. It passes if the answer holds what that clearance should get and nothing it shouldn't.
-The expected answers come from SQL, and the audit log is checked afterwards too.
-
-Needs the containers up, a store synced with the sample model, and `cargo build -p sepia-http`.
-
-With Claude Code as the agent, which needs an account with credit:
+"""An outside agent answers questions over Sepia's MCP server at each clearance, checked against SQL and the audit log.
+Needs the containers, a synced sample store and `cargo build -p sepia-http`. Claude Code needs an account with credit.
 
     py -3 tests/agent/run.py claude [--model claude-haiku-5-5] [--only buyer] [--jobs 4]
-
-With any other agent, which reaches the server through `tool`:
-
-    py -3 tests/agent/run.py prepare --dir DIR
-    py -3 tests/agent/run.py tool --dir DIR --actor buyer                       # instructions and tools
-    py -3 tests/agent/run.py tool --dir DIR --actor buyer query '{"type": "Part"}'
+    py -3 tests/agent/run.py prepare --dir DIR                                  # for any other agent
+    py -3 tests/agent/run.py tool --dir DIR --actor buyer query '{"type": "Part"}'    # or no tool, to list them
     py -3 tests/agent/run.py judge --dir DIR --answers answers.json             # [{actor, question, answer}]
 """
 
@@ -339,6 +328,7 @@ def judge_all(copy, answers, results_path, how):
     for r in results:
         answer = " ".join(r["answer"].split()).replace("|", "\\|")
         lines.append(f"| {r['actor']} | {r['question']} | {'pass' if r['passed'] else 'FAIL'} | {answer} |")
+    Path(results_path).parent.mkdir(parents=True, exist_ok=True)
     Path(results_path).write_text("\n".join(lines) + "\n", encoding="utf-8")
     return passed == len(results) and not problems
 
@@ -346,7 +336,7 @@ def judge_all(copy, answers, results_path, how):
 def main():
     parser = argparse.ArgumentParser()
     sub = parser.add_subparsers(dest="command", required=True)
-    default_results = str(Path(__file__).with_name("results.md"))
+    default_results = str(REPO / "data" / "agent-results.md")
 
     claude = sub.add_parser("claude")
     claude.add_argument("--model", default="claude-haiku-5-5")

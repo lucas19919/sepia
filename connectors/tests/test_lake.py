@@ -1,5 +1,4 @@
-"""The lake connector's S3 backend against the fake S3 in tests/fakes/lake.py: listing only, opening one file, and writes, with the
-login never in what it says.
+"""The lake connector, against the fake S3 in tests/fakes/lake.py and the fakes of the other stores.
 
     cd connectors && py -3 -m unittest tests.test_lake
 """

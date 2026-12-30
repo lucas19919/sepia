@@ -1,12 +1,10 @@
-//! How fast a governed view is, end to end: a SQL client asks `sepia-engine sql`, which reads the view through the
-//! guard as a service account, loads it into the client's sandbox session, and runs the client's SQL there.
+//! How fast a governed view is, end to end, for a SQL client of `sepia-engine sql`.
 //!
 //!     cargo run --release -p sepia-http --example governed_benchmark -- million [lines]
 //!     cargo run --release -p sepia-http --example governed_benchmark -- store MODEL_DIR DSN
 //!
-//! `million` makes the raise benchmark's store, a million lines by default, in a throwaway database on the dev store,
-//! and drops it after. `store` times every view of a store that's already synced, such as a copy of maritime's, with
-//! a service account cleared for everything. Both drop the service accounts' sandboxes when they finish.
+//! `million` makes a store of a million lines in a throwaway database on the dev store, and drops it after. `store`
+//! times every view of a store that's already synced.
 
 use postgres::{Client, NoTls};
 use sepia_engine::live::Live;

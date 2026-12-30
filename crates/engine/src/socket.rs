@@ -1,13 +1,6 @@
-//! Connections Sepia opens to a chat, so the chat needs no public address for Sepia: Slack's
-//! Socket Mode, with the app-level token, and Discord's gateway, with the bot token. What comes over them goes to the
-//! same handlers as a request to Sepia's address (`slack::from_socket`, `discord::from_gateway`), with the same guard,
-//! ceilings and audit. Only the proof that it's the chat's own differs: here it's the connection Sepia opened, over TLS,
-//! to the chat's own hosts, with a token only the chat and Sepia hold, instead of a signature.
-//!
-//! Each runs on a thread of its own, from `serve`, and does nothing until its chat is set up with what it needs. It
-//! reads its settings again every round, so turning a chat off, or pasting a new token, closes the connection and opens
-//! a new one if it's still wanted. A connection that fails waits and tries again, longer each time, up to a minute.
-//! Nothing a token holds, or a chat says, is printed: only what went wrong, in Sepia's words.
+//! Connections Sepia opens to Slack's Socket Mode and Discord's gateway, so a chat needs no public address for Sepia.
+//! The proof that it's the chat's own is the TLS connection to its hosts, in place of a signature; the guard, ceilings
+//! and audit are the same. Nothing a token holds or a chat says is printed.
 
 use crate::engine::Engine;
 use crate::live::Live;

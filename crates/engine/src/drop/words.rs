@@ -6,13 +6,8 @@ use crate::import::squashed;
 use crate::lexicon::{self, Part};
 use std::collections::{BTreeMap, BTreeSet};
 
-// --- What a file says, in its words -----------------------------------------------------------------------
-//
-// A firm's spreadsheet heads its columns in its own words, often German: `Firma`, `Telefon`, `Angelegt`. The type it
-// goes into names its fields in the model's, English: `company`, `phone`, `got_on`. These lists say which words mean
-// the same, for the columns, the file names and the values firms keep most. They know no business: they're the words
-// any firm's export uses. Each entry is the English word Sepia names it by, its other English words, and its German
-// ones, every word as `squashed` writes it.
+// Words that mean the same as each other, in English and German: the English word Sepia names it by, its other English
+// words, and its German ones, each as `squashed` writes it. They're the words any firm's export uses.
 
 type Words = (&'static str, &'static [&'static str], &'static [&'static str]);
 

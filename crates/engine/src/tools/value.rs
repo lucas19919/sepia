@@ -1,15 +1,6 @@
-//! Value: what agents achieved, measured rather than claimed. `value` gives one of
-//! the model's measures three ways, each a number the reader can open:
-//!
-//! - **A baseline from before Sepia:** the measure over the records the source dates before Sepia first read it, by the
-//!   source's own date (the one the measure goes over time by, as in Analyse), against the same measure since.
-//! - **A holdout:** for each agent with one, the measure over the records it worked and over those it left alone,
-//!   chosen at random when it first met each one (`agents::held_out`). The difference is its effect.
-//! - **What's at stake:** a flag rule's `value:`, summed over each group, where the rule says one.
-//!
-//! Every figure is worked out at the reader's clearance, as Analyse works out a measure: a record they can't read isn't
-//! counted, in a group, the baseline or a sum, and nor is a holdout row whose signal they couldn't see. Each figure says
-//! the read that gives it again, and carries its records, so it opens as a set.
+//! What agents achieved: a measure before Sepia against since, over the records an agent worked against a random
+//! holdout it left alone, and what's at stake under a rule's `value:`. Each figure is at the reader's clearance, so a
+//! record or signal they can't see is in no group, baseline or sum.
 
 use super::analysis::{Cell, day_text};
 use super::*;
@@ -30,11 +21,9 @@ struct Held {
 }
 
 impl<'a> Engine<'a> {
-    /// What's at stake on each of these records under a flag rule's `value`, as the reader may read it. `ids` are only
-    /// records whose signal under this rule the reader sees, which may be through the path that explains it rather than
-    /// the whole rule, so each caller passes those and no others. A value is read only where the reader may read
-    /// everything it reads, and never through a link into a record they can't read. A record whose value they can't
-    /// read has none here, so it's never shown, summed or ranked by for them.
+    /// What's at stake on each of these records under a rule's `value`. `ids` must be records whose signal under this
+    /// rule the reader sees, which each caller makes sure of. A record whose value they can't read has none here, so
+    /// it's never shown, summed or ranked by.
     pub(crate) fn rule_values(&mut self, call: &mut Call<'_>, ty: &str, rule: &str, ids: &[String]) -> Result<HashMap<String, Value>, Refusal> {
         let Some(expression) = self.object_type(ty).and_then(|t| t.rules.get(rule)).filter(|r| r.kind == "flag").and_then(|r| r.value.clone()) else {
             return Ok(HashMap::new());

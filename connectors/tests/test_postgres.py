@@ -1,6 +1,4 @@
-"""The Postgres connector, with nothing running: a database that doesn't take TLS, when the login asks for it, is told
-apart in Sepia's own words, and nothing psycopg said reaches the probe's answer. A table copied whole keeps every value
-as it was, and one with a value that can't be copied is read row by row.
+"""The Postgres connector, with nothing running.
 
     cd connectors && py -3 -m unittest tests.test_postgres
 """

@@ -1,11 +1,6 @@
-//! The reasoning loop. A model is asked something, and works through the same tools an outside agent has, under
-//! the same guard, until it gives an answer. The model only ever sees what its clearance allows, capped at what its
-//! endpoint may receive, so nothing it's told can get it past that.
-//!
-//! Every number in an answer comes from a tool, not the model's own arithmetic. It writes `[[1]]` where a number goes,
-//! and says which result holds it. Sepia reads the value from that result itself, so what the model typed never
-//! reaches anyone as a number, and each one links back to the query and records behind it. Text holding a number the
-//! model typed itself is sent back to be fixed, and if it can't be, there's no answer rather than an unbacked one.
+//! The reasoning loop. A model works through the same guarded tools an outside agent has, capped at what its endpoint
+//! may receive, so nothing it's told gets it past that. Every number in an answer is read from a tool's result
+//! (`llm::cite`), and text that can't be backed gives no answer.
 
 use crate::actors::{self, Actor};
 use crate::engine::Engine;
@@ -126,14 +121,9 @@ const ON_SCREEN: &str = "On the person's screen as they ask:";
 /// The most records of a set the copilot is told about by name. It can read the rest with `query`.
 const MOST_ON_SCREEN: usize = 50;
 
-/// What the person has on screen as they ask, read at what the session may read, which is their clearance capped at
-/// what its model may receive. Each read goes through the guard and onto the record as the session's, so a session
-/// that read a record that's raised later can't be read again or carried on. If the session can't read it, `None`, and
-/// nothing of it reaches the model: not its address, its type or that it's there.
-///
-/// It's one of `{"kind": "record", "object"}`, `{"kind": "set", "type", "ids"}` for records picked or found,
-/// `{"kind": "set", "type", "query"}` for a list's definition, `{"kind": "board", "board", "object"}` and
-/// `{"kind": "decision", "work"}`.
+/// What the person has on screen as they ask, read at what the session may read. If the session can't read it, `None`,
+/// and nothing of it reaches the model, not even that it's there. `about` is `{kind: "record", object}`, `{kind: "set",
+/// type, ids}` or with `query`, `{kind: "board", board, object}` or `{kind: "decision", work}`.
 fn on_screen(engine: &mut Engine<'_>, actor: &Actor, about: &Value) -> Option<Value> {
     let failed = |read: &Value| read.get("error").is_some();
     match about["kind"].as_str()? {
@@ -640,9 +630,8 @@ fn still_readable(engine: &mut Engine<'_>, session: i64, cap: i32, held: &[Strin
     true
 }
 
-/// Whether every model a session read under let it read no more than the model now does. A property, link or type that
-/// was within what the session held then and needs more now was raised, and what the session read of it may be in
-/// its turns. A model Sepia can't load again, from before releases were kept, counts as having raised something.
+/// Whether every model a session read under let it read no more than the model now does. If something it could read
+/// needs more now, what it read may be in its turns. A model Sepia can't load again counts as having raised something.
 fn nothing_raised_since(engine: &mut Engine<'_>, via: &str, cap: i32, held: &[String]) -> bool {
     let Ok(rows) = engine.client.query("SELECT DISTINCT model_version FROM sepia.audit WHERE via = $1", &[&via]) else { return false };
     let now = &engine.compiled.version;

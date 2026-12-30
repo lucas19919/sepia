@@ -1,41 +1,10 @@
-"""A local server shaped like Microsoft Teams' Bot Framework, for tests: Microsoft's sign-in, the Bot Connector and the
-Bot Framework's signing keys on one side, and the Bot Framework sending signed activities on the other.
+"""A local server shaped like Microsoft Teams' Bot Framework, for tests: the sign-in, the Bot Connector and the signing
+keys. Sepia gets it as `service_url` and `login_url`, http://127.0.0.1:PORT, and `openid_url`, the same with /openid.
+`GET /_posts` and `/_chats` list what it kept, and `POST /_fail` takes a list of how the next calls go wrong.
+`POST /_send` {"url", "activity"} posts to Sepia, signed, unless "forge", "issuer", "audience", "service_url",
+"expires_in" or "no_token" gets it wrong.
 
-    py -3 tests/fakes/teams.py                 # prints {"port": port}, and runs until stdin closes
-    py -3 tests/fakes/teams.py --port PORT     # the same, on that port
-
-Its app is APP_ID in the tenant TENANT, with the client secret SECRET (below). Sepia is pointed at it with
-`service_url` http://127.0.0.1:PORT, `login_url` http://127.0.0.1:PORT and `openid_url`
-http://127.0.0.1:PORT/openid.
-
-Microsoft's sign-in, at /TENANT/oauth2/v2.0/token:
-- The client-credentials flow, for APP_ID with SECRET and the Bot Connector's scope, answers a token. Anything else
-  answers 401 with `invalid_client`.
-
-The Bot Connector, as Sepia calls it, with that token:
-- `POST /v3/conversations` opens a one-to-one chat with its one member, and answers its id, the same each time.
-- `POST /v3/conversations/ID/activities` keeps the message and answers the id it gives it.
-- `PUT /v3/conversations/ID/activities/ACTIVITY` keeps the change and answers the same id.
-- Without the token, it answers 401.
-
-The Bot Framework's keys:
-- `GET /openid` is its OpenID metadata, naming `GET /keys`, which lists the one key it signs with, endorsed for
-  msteams. The key is made when the fake starts.
-
-What a test drives it with:
-- `GET /_posts` lists every message it kept, in order, as `{"method": "send" | "update", "conversation", "id",
-  "body"}`. `GET /_chats` lists the chats opened, as `{"id", "member"}`.
-- `POST /_fail` with a list says how the next calls to the Bot Connector go wrong, one entry each:
-  `{"status": 429, "retry_after": 0}` or `{"status": 403, "code": "BotNotInConversationRoster"}` answers that status
-  without keeping the message, and `{"drop": true}` keeps it, as Teams would have posted it, then closes the
-  connection without answering.
-- `POST /_send` with `{"url", "activity"}` posts the activity to Sepia's `/api/teams/messages` as the Bot Framework
-  does, with a token signed by its key. The activity's `serviceUrl` (the fake's own), `channelId` (msteams) and `id`
-  are filled in if missing. To get it wrong: `"forge": true` signs with a key it never published, under the same
-  `kid`; `"issuer"`, `"audience"` and `"service_url"` change those claims; `"expires_in"` is seconds from now, so
-  a negative one has expired; `"no_token": true` sends none. It answers `{"status", "body"}` with what Sepia said.
-
-It stands in for the Bot Framework's shape, and can't prove how Teams itself behaves.
+    py -3 tests/fakes/teams.py [--port PORT]     # prints {"port": port}, and runs until stdin closes
 """
 
 import base64

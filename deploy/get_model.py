@@ -1,10 +1,7 @@
-"""Fetches the models Sepia runs itself into data/models, and checks each file against its known hash.
-
-Sepia never downloads anything while it runs. This runs once in a checkout, and as an image is built, so both images have
-the ones Sepia uses by itself (deploy/MODELS.md).
+"""Fetches the models Sepia runs itself into data/models, and checks each file's hash. Sepia downloads none as it runs.
 
     py -3 deploy/get_model.py                        # the ones Sepia uses by itself, about 300 MB
-    py -3 deploy/get_model.py bge-reranker-v2-m3     # only the ones named
+    py -3 deploy/get_model.py bge-reranker-v2-m3     # only the ones named (deploy/MODELS.md)
 """
 
 import hashlib

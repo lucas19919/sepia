@@ -1,9 +1,6 @@
-//! Spend: what the models cost. Each endpoint has a price per million tokens in and out, set in Settings, and what was
-//! spent is worked out from `model_calls`, so it's never kept twice. An agent may have a cap for the month, and so may
-//! the firm. A run doesn't start once either is reached. The daily budget on actions counts actions; this counts money.
-//!
-//! Prices are read as they are now, so a price changed in the middle of a month counts for the whole month. A call to
-//! an endpoint with no price costs nothing here, and is counted as unpriced, so nobody mistakes it for free.
+//! What the models cost, worked out from `model_calls` and each endpoint's price per million tokens. A run doesn't
+//! start once the agent's or the firm's cap for the month is reached. A price counts for the whole month it's changed
+//! in, and calls with no price are counted as unpriced.
 
 use serde_json::{Value, json};
 

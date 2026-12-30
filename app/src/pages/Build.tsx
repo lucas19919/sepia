@@ -40,7 +40,7 @@ export function OntologyPage({ me, onSignedOut, view: given, describing }: { me:
   const phone = usePhone();
   const asked = search.get("view");
   const view: View = given ?? (asked === "changes" || asked === "versions" || (asked === "map" && !phone) ? asked : "types");
-  // A type was once opened here, at ?type=, so an old link opens its page now.
+  // A link that names a type, as ?type=, opens the type's page.
   const old = search.get("type");
   useEffect(() => {
     if (old) replace(typePath(old));

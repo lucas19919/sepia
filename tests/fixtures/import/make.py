@@ -1,10 +1,7 @@
-"""Writes the files the import tests read: a firm's clients as an XLSX, written by openpyxl as a
-spreadsheet saves one, and its contacts as a CSV split by semicolons in Windows-1252, as German Excel saves one. They're
-kept in the repo, so the tests need neither openpyxl nor this script; run it again only to change them:
+"""Writes the files the import tests read, which are kept in the repo: an XLSX as openpyxl saves one, and a CSV split by
+semicolons in Windows-1252, as German Excel saves one. Run it again only to change them:
 
     python tests/fixtures/import/make.py
-
-Nothing in them is about any business but the made-up firms they name.
 """
 
 from pathlib import Path

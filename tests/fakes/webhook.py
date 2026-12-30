@@ -1,17 +1,8 @@
-"""A local outside service an action calls through the webhook connector, for tests: it takes any write,
-checks it's signed in, does it once per idempotency key, and keeps what it saw.
+"""A local outside service for the webhook connector's tests: it does each write once per idempotency key. `GET /_seen`
+lists the requests and `GET /_applied` what it did. `POST /_fail` {"mode": "drop_after" | "server_error" | "redirect",
+"times", "to"} says what goes wrong next, where `drop_after` does it and never answers. `POST /_reset` forgets it all.
 
-    py -3 tests/fakes/webhook.py              # prints {"port": port}, and runs until stdin closes
-    py -3 tests/fakes/webhook.py --auth hmac  # checks each request's HMAC signature instead of a bearer token
-
-What a test reads or sets, none of which the connector ever calls:
-
-- `GET /_seen`: every request that reached it, in order, each with its method, path, idempotency key, JSON body, and
-  whether it was signed in, never the token.
-- `GET /_applied`: what it really did, once per key.
-- `POST /_fail {"mode": "drop_after" | "server_error" | "redirect", "times": 1, "to": "http://..."}`: what goes wrong
-  next. `drop_after` does it and closes the connection without an answer, so the caller can't know it worked.
-- `POST /_reset`: forgets everything.
+    py -3 tests/fakes/webhook.py [--auth hmac]    # prints {"port": port}, and runs until stdin closes
 """
 
 import argparse

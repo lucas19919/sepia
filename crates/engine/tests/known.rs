@@ -1,11 +1,5 @@
-//! A known world that lasts, and agents reading their own record, on the unseen sample's model, with rows
-//! written by hand and a local server shaped like a model's endpoint. Chaser's second run starts with the types its
-//! first discovered, a type it hasn't used for ten runs drops out, and its dossier shows what it knows. It reads its own
-//! record and says how often its reminders were approved and how many invoices were paid after. The guard's cases are
-//! at the end: a type it can't read any more drops out at once, and its own record says only what it may read. Needs
-//! `docker compose up` in `deploy/`.
-//!
-//! Hansa owes three overdue invoices: 12,400 EUR, 800 EUR and 3,000 CHF. A fourth is paid. Chaser chases them.
+//! An agent's known world and its own record, on the unseen sample's model. Needs `docker compose up` in `deploy/`.
+//! Hansa owes three overdue invoices, 12,400 EUR, 800 EUR and 3,000 CHF, which Chaser chases. A fourth is paid.
 
 use crate::fake_model::FakeModel;
 use crate::store;

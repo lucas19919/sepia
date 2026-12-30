@@ -1,17 +1,6 @@
-//! The proof: an AI sets a business up end to end over MCP alone, with a token Rosa made in Me. Rosa only types each
-//! login on its sealing link, and approves what's a person's own: publishing a change, pinning a private host, turning
-//! on storage and mail on this server, the recovery key, and backups.
-//!
-//! On crm and maritime:
-//! 1. Email on Gmail: its login sealed through a link, and its threads read.
-//! 2. Email on Stalwart: its status and DNS checked, a shared mailbox added, and its threads read.
-//! 3. Drive and Backups on a Synology, over WebDAV and SFTP.
-//! 4. Drive and Backups on Garage.
-//! 5. A second business: the AI writes a pack for construction, installs it, and works in it.
-//!
-//! Throughout, every call is on the audit log as Rosa through `mcp`, no secret is in any answer, error or audit row,
-//! and someone without Build, or with a revoked token, is refused. Every system is a fake from `tests/fakes` or another
-//! suite.
+//! An AI sets a business up end to end over MCP alone, on crm and maritime, with a token Rosa made in Me. Rosa only
+//! types each login on its sealing link and approves what's a person's own. Every call is on the audit log as Rosa
+//! through `mcp`, and no secret is in any answer, error or audit row. Every system is a fake.
 
 use crate::apps::{CRM_CUSTOMERS, World, made};
 use crate::connect::TEST_KEY;

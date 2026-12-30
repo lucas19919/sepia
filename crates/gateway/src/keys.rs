@@ -1,17 +1,6 @@
-//! Which environment variables Sepia may read as a key or a secret, for a model endpoint, a channel or sign-in.
-//!
-//! Settings in the app only ever name a variable, never its value. A person who may manage chooses the name, but the
-//! operator, where Sepia runs, decides which variables there are to choose from: only names that start with
-//! `SEPIA_KEY_`, such as `SEPIA_KEY_SLACK_BOT_TOKEN`. So the store's login (`SEPIA_STORE`), a source's
-//! (`SEPIA_SOURCE_<SOURCE>_DSN`), Sepia's own settings and anything else set where it runs can't be named and sent
-//! somewhere. The rule is checked where a value is read, not only where a name is saved, so a name stored before the
-//! rule can't read one either.
-//!
-//! A key can also be pasted once in Settings and sealed, in `sepia.sealed_keys`,
-//! under the key in `SEPIA_SECRETS_KEY`. It's kept in a slot named like the variable that would hold it, such as
-//! `SEPIA_KEY_SLACK_BOT_TOKEN`, and the variable wins when it's set. A sealed key opens only for the one use it was
-//! given for (`sealed::setup_key`), so another setting naming its slot reads nothing, and nothing here ever returns one
-//! to be shown: it's only handed to the code that sends it to its own system.
+//! Which environment variables Sepia may read as a key or a secret: only names that start with `SEPIA_KEY_`, so no
+//! setting in the app can name the store's login or a source's and send it somewhere. It's checked where a value is
+//! read, not only where a name is saved. A key sealed in Settings opens only for its one use (`sealed::setup_key`).
 
 use crate::sealed::{self, Key, Sealed};
 

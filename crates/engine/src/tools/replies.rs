@@ -1,12 +1,6 @@
-//! Email in: replies to mail a decision sent, read back onto that decision. The outbox worker
-//! reads them from the mail system and matches each by the message it names, never by its sender (`worker/src/inbox.rs`).
-//!
-//! - A reply is read at the level of the work it answers. Whoever may see the decision, through `run_visible`, reads its
-//!   replies, and anyone else isn't told one exists, not even as a count. A caller checks that before asking here.
-//! - Its subject and text are what an outsider wrote, so they come back marked as untrusted text, and a model reads them
-//!   only as part of a decision or record it's cleared for.
-//! - Its sender's address may be a record's contact details, which some who may see the decision may not read. It's
-//!   shown only to readers cleared for what the message was sent to, the action's `to`, and withheld otherwise.
+//! Replies to mail a decision sent, matched by the message they name, never by their sender. Whoever may see the
+//! decision reads them, which the caller checks first. The text is an outsider's, so it's untrusted. The sender's
+//! address shows only to readers cleared for the action's `to`.
 
 use super::*;
 use sepia_ontology::check::Need;

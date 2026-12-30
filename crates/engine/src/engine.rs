@@ -376,13 +376,12 @@ impl<'a> Engine<'a> {
         value
     }
 
-    /// Marks every call from here on as made through a channel, or stops marking them with `None`. The copilot asked
-    /// from Slack makes its reads under this.
     /// Whether this call came from an AI over MCP, which acts as the person whose token it has.
     pub(crate) fn through_mcp(&self) -> bool {
         self.through.as_deref() == Some(MCP)
     }
 
+    /// Marks every call from here on as made through a channel, or stops marking them with `None`.
     pub fn set_through(&mut self, through: Option<&str>) {
         self.through = through.map(str::to_string);
     }

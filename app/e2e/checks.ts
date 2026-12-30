@@ -3,10 +3,9 @@
 
 import type { Page } from "@playwright/test";
 
-// The visual system (app/src/system.css) is the only source of how a screen looks. On every screen, the pages one
-// click in, and the menus and dialogs that open over them, each colour,
-// font size and corner radius is one of its tokens, every button and field is the one control height, no button
-// carries a keyboard hint, and every icon is Tabler's. A value that isn't a token is a screen that's drifted.
+// The visual system (app/src/system.css) is the only source of how a screen looks. On every screen, and the pages,
+// menus and dialogs a click away, each colour, font size and corner radius is one of its tokens, every button and field
+// is the one control height, no button carries a keyboard hint, and every icon is Tabler's.
 export function system(page: Page): Promise<string[]> {
   return page.evaluate(() => {
     // The tokens, read from the system's :root, each resolved the way the browser shows it.

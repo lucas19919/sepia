@@ -1,8 +1,5 @@
--- AdventureWorks' stock, which its dump doesn't hold: production.productinventory, shaped like AdventureWorks' own, with
--- one row for each part we buy and each stock location it's kept in. The quantities come from each part's number, so
--- every restore gives the same stock. One purchased part in twelve holds a third of its reorder point, and the rest hold
--- more than it. answers.sql says what that means. seed.sh runs it after restoring the dump, and so does the showcase's
--- own seed (showcase/seed.sh).
+-- AdventureWorks' stock, which its dump doesn't hold, one row for each part we buy and each location. The quantities
+-- come from each part's number, so every restore gives the same. One part in twelve holds a third of its reorder point.
 CREATE TABLE production.productinventory (
     productid integer NOT NULL REFERENCES production.product (productid),
     locationid smallint NOT NULL REFERENCES production.location (locationid),

@@ -1,13 +1,6 @@
-//! Setups in Settings: Slack, Teams, Discord, Email, the model providers, the sign-in providers and the audit log's
-//! sink. Each is one sheet that asks only for what Sepia can't find itself, checks it with the system, and says in
-//! plain words what's wrong.
-//!
-//! - **Sealed.** A key is pasted once and sealed with `SEPIA_SECRETS_KEY`, for the one use it was given for. A variable
-//!   that's set wins. Nothing returns, logs or records a key, and what a system says back is kept only as a plain code.
-//!   A key goes only to its own system's hosts, or to a local fake where `SEPIA_ALLOW_LOCAL_SERVICES=1` is set. Turning
-//!   a setup off deletes its keys.
-//! - **Found, not asked:** workspaces, people, tenants, mail servers, models, issuers, and Sepia's own address.
-//! - Every read and change is for whoever may manage, and on the audit log.
+//! Setups in Settings: the chats, email, model and sign-in providers, and the audit log's sink. A pasted key is sealed
+//! for the one use it was given for, goes only to its own system's hosts, and never comes back in a read, a log or an
+//! error. A variable that's set wins, and turning a setup off deletes its keys.
 
 mod chat;
 mod email;
@@ -417,11 +410,9 @@ pub fn read(engine: &mut Engine<'_>, actor: &Actor) -> Value {
     })
 }
 
-/// `POST /api/setups`. `do` says which: `check` a step (a setup's pasted keys, or Teams' `address`), `turn_on` a setup
-/// with its choices, `turn_off` one, `try_model` for a job before it's added, `add_model` (with its `jobs`, if named)
-/// or `remove_model`. A provider that's connected already is named by one of its models: `fields.from` checks, tries or
-/// adds with its key, `replace_key` gives it a new one, and `disconnect` removes it with its models. Each is checked
-/// with its system before anything is kept, and the record says which setup and fields, never what they held.
+/// `POST /api/setups`. `do` is `check`, `turn_on`, `turn_off`, `try_model`, `add_model`, `remove_model`, `replace_key`
+/// or `disconnect`. A provider that's already connected is named by one of its models, in `fields.from`. The record
+/// says which setup and fields, never what they held.
 pub fn change(engine: &mut Engine<'_>, actor: &Actor, body: &Value) -> Value {
     let what = body["do"].as_str().unwrap_or_default().to_string();
     let recorded = on_record(body);

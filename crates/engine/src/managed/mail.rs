@@ -1,19 +1,6 @@
-//! Mail on this server: what Sepia does around the Stalwart server it runs, beyond starting it (`stalwart.rs`).
-//!
-//! - **DNS.** The records the server says the domain needs are looked up as they're checked (`dns.rs`), and each is
-//!   found, not there yet, or wrong, with a one-line fix. Of what's found there, only an address or a host's name is
-//!   ever quoted.
-//! - **Sending** goes directly, or through a relay, which is suggested when port 25 is blocked or the address has no
-//!   reverse DNS. The relay's key is typed once, checked with the relay's own host, sealed for this use alone, and
-//!   never shown again.
-//! - **Mailboxes follow people.** Each person in Access has one, suspended with its app passwords as soon as they're
-//!   deactivated. A shared one is read by the roles it names, or by everyone cleared for its level. The threads of a
-//!   personal mailbox, or of a shared one that names roles, are above everyone to every other read, and only the
-//!   `mailboxes` read and a thread's own read give them.
-//! - **App passwords** are each person's own, shown once, and kept by the server only as a hash.
-//!
-//! Turning the server on, how mail goes out and who reads a mailbox are a person's own, on Sepia's screens. Each step
-//! is on the audit log, with no key or password in it.
+//! What Sepia does around the Stalwart server it runs (`stalwart.rs`): DNS checks, sending, mailboxes and app
+//! passwords. The threads of a personal mailbox, or a shared one that names roles, are above everyone to every read but
+//! `mailboxes` and the thread's own. A relay's key is sealed for this use alone and never shown again.
 
 use super::stalwart::{self, Api, Relay};
 use super::{Problem, Resource};

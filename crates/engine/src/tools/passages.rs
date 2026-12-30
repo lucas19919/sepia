@@ -1,14 +1,6 @@
-//! Passages: finds what documents and email say, by their words and by meaning, for `search` and `search_documents`.
-//!
-//! - What the reader may read is part of every query. What's hidden is never ranked, never takes a place, and doesn't
-//!   count towards how rare a word is. Each passage found is checked again by the check that opens it.
-//! - A thread held for its mailbox's readers is found by nobody here.
-//! - What a passage says comes back untrusted, and so do its document's file name and title.
-//!
-//! A rare word counts more than a common one, and one that's only in the document's title a little less. That list and
-//! the nearest by meaning are mixed evenly, by place, because words miss a question in another language and meaning
-//! misses a number. A model that reads each with the question sorts the first few, where there is one.
-//! `tests/retrieval.rs` holds it to that.
+//! Finds what documents and email say, by words and by meaning. What the reader may read is part of every query, so
+//! what's hidden is never ranked and doesn't count towards how rare a word is. The two lists are mixed by place: words
+//! miss a question in another language, and meaning misses a number.
 
 use super::*;
 use sepia_search::passages::{THREAD_TYPES, messages_within};

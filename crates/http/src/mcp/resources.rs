@@ -1,8 +1,6 @@
 //! What a client is offered as resources beyond one record's address: what's waiting for it, a template for each type
-//! it may read, and the parts of records it has read, which an action it runs names as its evidence.
-//!
-//! Everything here is read through `Engine::call` at the client's clearance, through `resources`, so a listing names
-//! nothing above it and is on the record like any other read.
+//! it may read, and the parts of records it has read. All of it is read through `Engine::call` at the client's
+//! clearance, so a listing names nothing above it.
 
 use super::SCHEME;
 use sepia_engine::engine::Engine;

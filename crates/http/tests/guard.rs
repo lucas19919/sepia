@@ -1,7 +1,5 @@
-//! The security guard and read tools against real Postgres, with a small model and rows written by hand,
-//! so each case can say exactly what each clearance must see. Needs `docker compose up` in `deploy/`.
-//!
-//! Bolt is on the credit watch, so it and order O3 are confidential. Everything else about the data is
+//! The security guard and read tools, with a small model and rows written by hand, so each case can say exactly what
+//! each clearance must see. Bolt is on the credit watch, so it and order O3 are confidential. The rest of the data is
 //! in `load`.
 
 use crate::store;
@@ -270,9 +268,8 @@ fn each_clearance_finds_only_the_records_it_may_read() {
     assert_eq!(objects(&seen), ["Supplier/erp:1", "Supplier/erp:2", "Supplier/erp:3"]);
 }
 
-/// A request's thread has the platform's usual 2 MB stack. A filter a few thousand brackets deep used to overflow it,
-/// which ends the whole process, not the request, and so did a chain of a few hundred `||` in a debug build. Now they're
-/// refused before they're parsed, and the engine keeps answering. What the limits allow still answers on that stack.
+/// A request's thread has the platform's usual 2 MB stack, and overflowing it ends the whole process, not the request.
+/// So a filter a few thousand brackets deep is refused before it's parsed, and what the limits allow still answers.
 #[test]
 fn a_filter_nested_too_deep_is_refused_and_the_engine_keeps_answering() {
     let f = Fixture::new();

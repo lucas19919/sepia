@@ -1,6 +1,6 @@
 // Erasing a customer their order system still holds: the preview says what goes from Sepia, what else names them, and
 // that their values are erased in that system first. Whoever asks can't approve it.
-// With E2E_SHOTS set to a folder, it keeps a screenshot of each view there, for the PR.
+// With E2E_SHOTS set to a folder, it keeps a screenshot of each view there.
 
 import { expect, test, type Page } from "@playwright/test";
 import { recordPath, signIn } from "./helpers";

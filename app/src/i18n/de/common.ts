@@ -1,12 +1,7 @@
-// German for the words every screen shares: the spaces, the five words, the four moves and common buttons. Other
-// files in this folder carry each area's own words, and every file's words are merged into one catalogue.
-//
-// How Sepia reads in German: formal "Sie", short plain labels (a word or two), sentence case as German writes it
-// (nouns keep their capital), and the same German word for the same English word everywhere:
-//   signal → Signal, decision → Entscheidung, list → Liste, board → Dashboard,
-//   record → Datensatz, piece of work → Aufgabe, agent → Agent, clearance → Freigabe, withheld → zurückgehalten,
-//   Open → Öffnen, Ask → Fragen, Act → Handeln, Watch → Beobachten, source → Quelle, rule → Regel, action → Aktion,
-//   model → Modell, change → Änderung, approve → Genehmigen, decline → Ablehnen, settle → Erledigen.
+// German for the words every screen shares: formal "Sie", short labels, and one German word for each of Sepia's own.
+// signal → Signal, decision → Entscheidung, list → Liste, board → Dashboard, record → Datensatz, work → Aufgabe,
+// clearance → Freigabe, withheld → zurückgehalten, source → Quelle, rule → Regel, action → Aktion, model → Modell,
+// change → Änderung, approve → Genehmigen, decline → Ablehnen, settle → Erledigen, open → Öffnen, watch → Beobachten.
 
 const common: Record<string, string> = {
   // The spaces and Settings.

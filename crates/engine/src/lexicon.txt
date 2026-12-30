@@ -1,11 +1,7 @@
-# The words firms head their files with, in the languages Sepia knows besides English and German (drop.rs has those):
-# Spanish, French, Italian, Portuguese, Dutch, Polish and Russian. They know no business: they're the words any firm's
-# export uses. A word that means two things in these languages, such as `estado` or `stato`, is left out, so Sepia asks
-# rather than guesses.
-#
-# Each line is what Sepia names it by, then the words for it, with their accents, split by commas. A word after `=`
-# counts only when it's the whole header, because beside others it says something else: `Nombre` is a name in Spanish, and
-# `Nombre de lots` is a count in French. No word may stand for two things in one part of the file; a test checks it.
+# The words firms head their files with, in Spanish, French, Italian, Portuguese, Dutch, Polish and Russian (drop.rs has
+# English and German). Each line is what Sepia names it by, then the words for it, split by commas. A word after `=`
+# counts only when it's the whole header: `Nombre` is a name in Spanish, and `Nombre de lots` a count in French. A word
+# that means two things is left out, so Sepia asks, and no word stands for two in one part, which a test checks.
 
 [fields]
 name: =nombre, nombre completo, nombre y apellidos, persona de contacto, nombre de contacto, nombre del contacto, nombre del cliente

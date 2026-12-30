@@ -1,16 +1,8 @@
-# The screening showcase (samples/maritime/SHOWCASE.md), on the install compose.yaml starts, with maritime as its
-# sample. From the repository's root, with nothing running yet:
+# The screening showcase (samples/maritime/SHOWCASE.md), in a stack of its own. From the repository's root:
 #
 #     docker compose -f compose.yaml -f samples/maritime/showcase/compose.yaml run --rm showcase
 #
-# That seeds maritime into the stack's own sample ERP, starts Sepia with it, waits for the first sync, and runs the
-# showcase once, to its measured result. Sepia keeps running afterwards, for the browser, on SEPIA_PORT (8080 unless
-# set). `docker compose -f compose.yaml -f samples/maritime/showcase/compose.yaml down -v` forgets everything.
-#
-# It's a stack of its own, `sepia-screening`, with its own store, sample ERP and data, so it never touches another
-# install's. Everything runs in images the install already has: Sepia's own (SEPIA_IMAGE names another) and the
-# sample ERP's Postgres. The sample, the scripts and the two start-up files Sepia reads for a sample are read from
-# this checkout, so nothing new is downloaded for it.
+# Sepia keeps running afterwards, for the browser. `down -v` with the same files forgets everything.
 name: sepia-screening
 
 services:

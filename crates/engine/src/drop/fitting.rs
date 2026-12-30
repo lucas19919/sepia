@@ -204,12 +204,9 @@ pub fn offered(column: &Column) -> Value {
 }
 
 impl Engine<'_> {
-    /// The types a file fits among those the person may import into: each with its create action and how many of the
-    /// file's columns fill its fields, as [`fills`] matches them, best first. A type fits when at least half of the
-    /// columns match, or its title's and two more do, and at least two do unless the file has only one: a name and one
-    /// other column in a file of many say nothing of what it holds, as a list of patients has a name and a price. A
-    /// file named for a type, such as `leads_2026-12-21.csv`, `Interessenten.xlsx` or one of its aliases, fits it
-    /// first, even when no column matches: the person says which column is which.
+    /// The types a file fits among those the person may import into, best first. A type fits when half the columns
+    /// match, or its title's and two more do, and at least two do unless the file has only one: two of many say little.
+    /// A file named for a type fits it first, even with no match.
     pub(crate) fn fits(&self, importable: &[(String, String)], columns: &[Column], file: &str) -> Vec<Value> {
         let mut out: Vec<(usize, Value)> = Vec::new();
         for (ty, action_name) in importable {
@@ -387,11 +384,9 @@ impl Engine<'_> {
         Matched { fills: found, values }
     }
 
-    /// Asks the model set for modelling, if one is set, which of the types the person may import into a file is for,
-    /// when neither its name nor its columns said, such as one in a language the lists don't know. It's sent
-    /// the columns' names and those types' names, and nothing else whatever it's cleared for: no cell, no meaning, and
-    /// not what the file is called. Only one of those types is ever taken from what it says, and the person sees the
-    /// check before anything is made. A model that fails, or says none, changes nothing.
+    /// Asks the model set for modelling which type a file is for, when neither its name nor its columns said. It's sent
+    /// the columns' names and the types the person may import into, whatever it's cleared for: no cell, and not the
+    /// file's name. Only one of those types is ever taken from its answer.
     pub(crate) fn type_with_a_model(&mut self, actor: &Actor, importable: &[(String, String)], columns: &[Column]) -> Option<Value> {
         let headers: Vec<&str> = columns.iter().filter(|c| c.filled > 0).map(|c| c.name.as_str()).collect();
         let types: BTreeSet<&str> = importable.iter().map(|(ty, _)| ty.as_str()).collect();

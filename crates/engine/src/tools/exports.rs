@@ -1,12 +1,6 @@
-//! Saved work for readers who never open Sepia: `export`, `digest` and `embed`.
-//!
-//! - **An export** of a board or a record is read again as whoever exports it, at their clearance. A widget withheld
-//!   from them on the board is withheld here, and isn't run.
-//! - **A digest** is the board as each person who gets it reads it, never as whoever set it up (`mail::run_once`). Its
-//!   owner may send it to anyone it's shared with, and anyone may stop their own.
-//! - **An embed** is a link with a secret, for a level no higher than its maker's. It opens as whoever is signed in to
-//!   Sepia in that browser, or else as an account of its own with that level and no compartments. The host page never
-//!   says who's looking, because it could say anyone.
+//! Saved work for readers who never open Sepia. An export and a digest are read again as whoever gets them. An embed is
+//! a link with a secret, for a level no higher than its maker's, opened as whoever is signed in to Sepia in that
+//! browser or else as an account of its own. The host page never says who's looking, because it could say anyone.
 
 use super::explore::people_only;
 use super::*;

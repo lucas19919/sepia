@@ -312,13 +312,9 @@ pub fn new_type(engine: &Engine<'_>, actor: &Actor, given: &Value) -> Result<(St
     Ok((ty, add, Value::Object(columns)))
 }
 
-/// New fields for a type a file is going into, as the worker's `--add-fields` takes them: each a property of the type
-/// and an optional parameter of its create action, which sets it, so importing can fill it. Only someone who may read
-/// the type and run that action is let add them, and only kinds that hold a value, not links.
-///
-/// A field the type has already, but its create action doesn't take, such as a lead's stage, is given as `field` (PR
-/// 132): the action takes it as an optional parameter, and sets it from it when it's given and as it did before when it
-/// isn't, so a file can fill it and nothing else changes.
+/// New fields for a type a file is going into, as the worker's `--add-fields` takes them. Only someone who may read the
+/// type and run its create action may add them. A field the type has, but its create action doesn't take, is given as
+/// `field` and becomes an optional parameter.
 pub fn new_fields(engine: &Engine<'_>, actor: &Actor, given: &Value) -> Result<(String, Value, Value), Refusal> {
     let list = given["fields"].as_array().cloned().unwrap_or_default();
     let (had, fresh): (Vec<Value>, Vec<Value>) = list.into_iter().partition(|f| f.get("field").is_some_and(|x| !x.is_null()));

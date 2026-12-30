@@ -1,26 +1,10 @@
-"""Runs one connector operation, and prints one line of JSON.
-
-Every connector speaks the same verbs (`base.VERBS`): `discover`, `read_changes`, `stream`, `watch`, `write`, `probe`
-and `provision`. `check` and `read` are what they were called before, and still work: `check` is `probe`, and `read` is
-a whole table's `read_changes`. `verbs` says which a connector speaks.
+"""Runs one connector operation (`base.VERBS`), and prints one line of JSON. `check` is also `probe`.
 
 python -m sepia_connectors probe --connector postgres --dsn-env ERP_DSN
-python -m sepia_connectors verbs --connector lake
-python -m sepia_connectors read_changes --connector mail --dsn-env MAIL_DSN --profile connectors/mail.yaml --cursor 1:41 --after 2026-11-01
-python -m sepia_connectors stream --connector lake --dsn-env LAKE_DSN --out file    # {"path": ...} on stdin
-python -m sepia_connectors check --connector postgres --dsn-env ERP_DSN
-python -m sepia_connectors discover --connector postgres --dsn-env ERP_DSN
 python -m sepia_connectors read --connector postgres --dsn-env ERP_DSN --entity schema.table --out file.parquet
-python -m sepia_connectors sample --connector postgres --dsn-env ERP_DSN --out-dir folder --limit 20000
-python -m sepia_connectors write --connector stripe --dsn-env BILLING_DSN    # the request comes on stdin
-python -m sepia_connectors read --connector rest --dsn-env SUPPLIER_DSN --profile connectors/supplier.yaml --entity api.messages --out f.parquet
-python -m sepia_connectors read --connector files --dsn-env LISTS_DSN --entity files.prices --out f.parquet --track _file_modified
-python -m sepia_connectors read --connector stripe --dsn-env BILLING_DSN --entity v1.customers --out f.parquet --track created --cursor '{...}'
-python -m sepia_connectors write --connector mail --dsn-env MAIL_DSN --profile connectors/mail.yaml    # the message comes on stdin
-python -m sepia_connectors write --connector webhook --dsn-env DELIVERY_DSN --profile connectors/delivery.yaml    # the call comes on stdin
-python -m sepia_connectors stream --connector lake --dsn-env LAKE_DSN    # {"path": ...} on stdin; its text, as the document engine reads it
-python -m sepia_connectors render --out file.pdf    # a document's template and what fills it on stdin (render.py)
-python -m sepia_connectors serve       # one source's operations, a line each as {"args": [...], "input": "..."}, until stdin closes
+python -m sepia_connectors write --connector mail --dsn-env MAIL_DSN --profile connectors/mail.yaml    # from stdin
+python -m sepia_connectors stream --connector lake --dsn-env LAKE_DSN --out file    # {"path": ...} on stdin
+python -m sepia_connectors serve    # one source's operations, a line each on stdin, until it closes
 """
 
 import argparse
@@ -39,10 +23,6 @@ from .base import Connector
 
 # Each connector's module and class. Only the one asked for is imported, so a write to Stripe or by mail doesn't wait
 # for pyarrow, numpy and psycopg, which only reads need.
-# `rest` is a system described by its own profile, so it needs `--profile`, and so does `mail`, whose messages are in it.
-# `hubspot`, `mysql` and `mssql` read HubSpot's CRM, a MySQL database and a SQL Server one. `files` reads a folder,
-# and takes a profile if the source has one. `lake` lists an S3-compatible bucket, and fetches one file only when
-# Sepia's guard has let someone open it. `webhook` only calls an outside service, as its profile says.
 CONNECTORS = {
     "postgres": ("postgres", "Postgres"),
     "stripe": ("stripe", "Stripe"),
@@ -195,10 +175,9 @@ SAYS_NO_VALUE = ("08", "25", "28", "3D", "3F", "42", "53", "54", "57", "58")
 
 
 def _without_login(error: Exception, dsn: str) -> str:
-    """What a failed read can say. Our own errors hold no login and no value. A library's error can quote either, such as
-    the text that wasn't a number, so only Postgres's are said, and only those that quote no value, without their detail.
-    They can still quote a part of the login, such as the user and host of a refused connection, or a password it couldn't
-    parse, so each part comes out, and if the login can't be taken apart, only the kind of error is said."""
+    """What a failed read can say. Our own errors hold no login and no value. A library's can quote either, so only
+    Postgres's are said, only those that quote no value, and without their detail. Each part of the login comes out of
+    them, and if it can't be taken apart, only the kind of error is said."""
     if _ours(error):
         return f"{type(error).__name__}: {error}"
     try:
@@ -219,18 +198,9 @@ def _without_login(error: Exception, dsn: str) -> str:
 
 
 def serve() -> int:
-    """Answers one source's operations one after another, so the worker starts Python and imports its libraries once a
-    source rather than once a call. Each line in is {"args": [...], "input": "..."}: the arguments the operation takes
-    on its own, and what it would read on stdin, such as a write's request or the path of a file to stream. Each line
-    out is {"code": its exit code, "out": what it printed, "err": what it wrote to stderr}, which is what its own process
-    would have given. Each operation opens its connector afresh, as its own process would.
-
-    While an operation goes on, a line may come before its answer: {} once it has got somewhere, {"at": a message} as it
-    starts on one of a mailbox's, or {"at": null} once that's read (`base.still_going` and `base.reading`), and
-    {"rotated": ...} with a new refresh token, as in the answer, in case it's ended before that.
-
-    The login is only ever the environment variable the worker set for this process, which serves one source alone. A
-    line that isn't a request ends the process, saying nothing, and the worker starts another."""
+    """Answers one source's operations in turn, so Python starts once a source. In: {"args": [...], "input": "..."}.
+    Out: {"code": exit code, "out": stdout, "err": stderr}, and before it perhaps {}, {"at": message or null} or
+    {"rotated": ...}. The login is only this process's own variable. A line that isn't a request ends the process."""
     answers = sys.stdout.buffer
 
     def say(what: dict):

@@ -1,11 +1,6 @@
-//! The programs a backup runs, behind one trait so a test can stand in for them: `pg_dump` and `pg_restore` for the
-//! store, `tar` and `age` for the archive, `age-keygen` for the key a restore check opens the newest backup with,
-//! `rclone` for a destination's own probe, and `restic`, through `rclone`, to send, read back and thin out backups.
-//! deploy/prod/Dockerfile installs each in Sepia's image. [`Commands`] runs them; [`Fake`] keeps everything in memory.
-//!
-//! A destination's login never goes on a command line, where another process could read it: it goes in the program's
-//! environment, as rclone's and restic's own variables, and a password rclone needs obscured is obscured through
-//! stdin. Nothing a program says is passed on: a failure is said in Sepia's own words, with how to fix it.
+//! The programs a backup runs, behind one trait so a test can stand in for them. A destination's login goes in a
+//! program's environment, never on its command line, where another process could read it. Nothing a program says is
+//! passed on: a failure is said in Sepia's own words.
 
 use super::dest::Dest;
 use crate::managed::{Problem, Secret};
@@ -336,11 +331,8 @@ impl Tools for Commands {
     }
 }
 
-/// Everything in memory, for tests: destinations are maps of files and snapshots, keyed by what reaches them; the
-/// archive is the files as JSON behind the recipients' names, which only an identity naming one of them opens; and a
-/// dump is every table's rows as the store counts them, which a restore makes again as tables of as many rows. A host
-/// with `down` in its name doesn't answer, and one with `readonly` can't be written to. `short` takes rows off one
-/// table in the next dump of a store's database, as a backup taken while the store was written could have.
+/// Everything in memory, for tests. A host with `down` in its name doesn't answer, one with `readonly` can't be written
+/// to, and `short` takes rows off one table in a store's next dump.
 #[derive(Default)]
 pub struct Fake {
     places: Mutex<BTreeMap<String, Place>>,

@@ -1,20 +1,6 @@
-//! Billing and outgoing webhooks, on two samples, maritime and crm.
-//!
-//! **Subscriptions** (`samples/apps/subscriptions`) is installed after CRM and synced from a local server shaped like
-//! Stripe's API: its customers, their subscriptions with what each brings in a month and when it renews, canceled ones
-//! too, and their invoices. A billing customer links to CRM's client whose address is the same, through a link matched
-//! `on` a property of a type Sepia owns. On crm, CRM's Client took the firm's Customer over, so the link follows it.
-//!
-//! The guard: a billing customer is as secret as its client, and its subscriptions and invoices as secret as it, so a
-//! reader below a confidential client's level never has them listed, counted or opened, and the monthly amounts are
-//! only read and counted by someone cleared for them.
-//!
-//! **Web delivery** (`samples/apps/web_delivery`) puts a website's version live through `delivery`, an outside service
-//! reached by the `webhook` connector, here a local fake. Nothing leaves before a person approves it and the rights are
-//! confirmed, a retry after a dropped connection sends the same idempotency key and the service does it once, the token
-//! is never on the record, and an address inside the firm is never called.
-//!
-//! Needs the containers from `docker compose up` in `deploy/`.
+//! Subscriptions, synced from a local server shaped like Stripe's API, and Web delivery, over a fake `webhook`
+//! service, on maritime and crm. A billing customer is as secret as its client, and its subscriptions and invoices as
+//! secret as it. Nothing is delivered before a person approves it, and a retry sends the same idempotency key.
 
 use crate::apps::{CRM_CUSTOMERS, World, done, made, run};
 use crate::mail::{http, repo, run_worker};

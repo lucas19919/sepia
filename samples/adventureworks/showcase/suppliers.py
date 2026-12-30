@@ -1,20 +1,10 @@
-"""AdventureWorks' suppliers, answering the requests for a delivery date that reached them by email, for the supply
-chain showcase (SHOWCASE.md). It's the sample's behaviour, not Sepia's: it reads what the mail server took, as each
-supplier's order desk would, and puts each supplier's reply in the purchasing inbox, as a reply to the message it
-answers, which Sepia's outbox worker reads back over IMAP.
+"""Answers the requests for a delivery date that reached AdventureWorks' made-up suppliers by email, in the supply chain
+showcase (SHOWCASE.md).
 
     python samples/adventureworks/showcase/suppliers.py --mail http://127.0.0.1:PORT
 
-The suppliers are made up, and so is how they answer. Each draw comes from a hash, so the same requests always get the
-same replies, and answers.sql (query 10) works out the same from the ERP:
-
-- Three suppliers in four answer, chosen by their account number. The rest never do.
-- Of the lines a supplier answers about, nine in ten get a delivery date, 3 to 30 days from today. The tenth gets an
-  answer without one, which leaves nothing to record.
-
-Time is moved, not waited for: every reply goes in at once, as if each supplier had answered within the week. `--mail`
-is the fake mail server's own address (`tests/fakes/mail.py`), whose `GET /_sent` lists what it took and `POST /_receive`
-puts a message in its inbox.
+Three suppliers in four answer, nine in ten of their lines with a date 3 to 30 days from today. Each draw comes from a
+hash, and answers.sql (query 10) works out the same. Every reply goes in at once, as if within the week.
 """
 
 import argparse

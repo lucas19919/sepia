@@ -1,16 +1,10 @@
-"""Tries the reasoning loop with a real model, on a throwaway copy of the synced AdventureWorks store.
-
-The model reaches Sepia the way any endpoint would: Sepia calls `tests/fakes/model.py --relay`, and whoever is standing
-in for the model reads each request and answers it, so this needs no API key. An API key would do just as well: point
-`relay` at a real endpoint in AI setup, and leave out the relay.
+"""Tries the reasoning loop with a real model, on a throwaway copy of the synced AdventureWorks store. `report` puts its
+answers beside ones worked out in SQL. `model.py --relay` needs no API key.
 
     py -3 tests/fakes/model.py --relay --port 18991      # in the background
     py -3 tests/agent/reasoning.py prepare
-    py -3 tests/agent/reasoning.py ask                   # then answer its requests with `next` and `reply`
-    py -3 tests/agent/reasoning.py agents                # the same
+    py -3 tests/agent/reasoning.py ask                   # or `agents`: answer its requests with `next` and `reply`
     py -3 tests/agent/reasoning.py report
-
-Each question has an answer worked out here in SQL written by hand, and `report` puts them side by side.
 """
 
 import json

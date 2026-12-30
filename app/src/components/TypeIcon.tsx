@@ -35,10 +35,8 @@ const OWN: Record<string, Icon> = {
   ModelChange: IconGitPullRequest,
 };
 
-/** The glyph for a firm's type, from its shape. `pointedAt` is how many other types have a link to one of it. In order:
- * one that carries money is a receipt; one that happens at a moment is a clock; one with a place is a pin; one that
- * mostly joins two others is a join; one that spans days is a calendar; one that only names another is a tag; a long
- * entry that points at more others than point at it is a document; and any other is a thing. */
+/** The glyph for a firm's type, from its shape, by the first of these that fits. `pointedAt` is how many other types
+ * have a link to one of it. */
 function shapeGlyph(type: TypeInfo, pointedAt: number): Icon {
   const props = type.members.filter((m) => m.kind === "property");
   const ones = type.members.filter((m) => m.kind === "link" && m.cardinality === "one");

@@ -1,13 +1,6 @@
-//! A local server shaped like an OpenAI-compatible model endpoint, for tests, running in the test's own process. It
-//! does what `model.py` does without `--relay`, so a test needs no Python to talk to a model.
-//!
-//! For chat, it gives the replies a test scripted, in order, and for embeddings, vectors worked out from the words, so
-//! the same words give the same vector and shared words give close ones. For reranking, a passage scores by how many of
-//! the question's words it has, or a test names words that put a passage first. It keeps every request, so a test can
-//! check exactly what would have left the firm. It can't prove how a real model behaves. Only a real model can.
-//!
-//! A test drives it over HTTP, as it would `model.py`: `POST /_script` with the turns, `POST /_settings` with
-//! `require_key`, `fail_with`, `delay_ms`, `fail_after` or `first`, and `GET /_requests` for what was sent.
+//! `model.py` without `--relay`, in the test's own process, so a test needs no Python to talk to a model. A test drives
+//! it over HTTP: `POST /_script` with the turns, `POST /_settings` with `require_key`, `fail_with`, `delay_ms`,
+//! `fail_after` or `first`, and `GET /_requests` for what was sent.
 #![allow(dead_code)]
 
 use serde_json::{Value, json};

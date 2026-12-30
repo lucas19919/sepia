@@ -1,21 +1,8 @@
-"""HubSpot's CRM, through its API at api.hubapi.com: contacts, companies and deals, with the fields a firm added to them
-itself, and what was written and done about them: notes, calls, tasks and meetings.
-
-The login is a private app's access token, alone or as `https://api.hubapi.com?token=...`, or a refresh token from
-HubSpot's OAuth with the app's client, `https://api.hubapi.com?refresh_token=...&client_id=...&client_secret=...`,
-traded at HubSpot's own token endpoint (`base.OAuth`). A login only ever goes to `api.hubapi.com`. A HubSpot on this
-machine, such as the fake in tests/fakes/hubspot.py, is read only with SEPIA_ALLOW_LOCAL_SERVICES=1.
-
-HubSpot keeps every property as text, so each is read as its column's type here. A contact's company is its primary
-company, and a deal's company and contact its first associated ones, so a binding can link them. A note, call, task or
-meeting is kept with the first contact, company and deal it's about, and its HTML is read as its words. A field HubSpot
-or the firm marks as sensitive isn't read. `owners` and `deal_stages` name the people and stages the records point to.
-What the token may not read isn't listed. Tickets, products, quotes, emails and custom objects aren't read yet.
-
-Read by what changed, a binding tracks `hs_lastmodifieddate`, the time HubSpot last changed a record. A whole read notes
-HubSpot's newest change first, so a change made while it reads comes again next time. The next read searches only for
-records changed since. HubSpot's search stops at 10,000 results a query, so a longer one starts again from the newest
-change it has read. A record that's archived goes from the table at the binding's next whole read.
+"""HubSpot's CRM. The login only goes to `api.hubapi.com`: a private app's access token, alone or as
+    https://api.hubapi.com?token=...
+    https://api.hubapi.com?refresh_token=...&client_id=...&client_secret=...
+A binding tracks `hs_lastmodifieddate`. A search stops at 10,000 results, so a longer one starts again from the newest
+change it has read. A field marked as sensitive isn't read, and what the token may not read isn't listed.
 """
 
 import html

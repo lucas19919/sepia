@@ -1,18 +1,6 @@
-"""The contract every connector follows, and what connectors that call a web API share: one way to ask with backoff,
-one OAuth refresh with rotated tokens, cursors for reading by what changed, and where a source's connector may reach.
-
-Every connector speaks the same verbs, as `VERBS` lists them and the engine's connector registry
-(`crates/engine/src/connectors.rs`) declares them for each:
-
-- `discover`: the entities, fields and keys a system has.
-- `read_changes`: an entity's rows that changed since a cursor, or all of them with none, into a Parquet file; for a
-  mailbox, its messages past a place, given back inline.
-- `stream`: one item's bytes, such as a file a person opens through Sepia's guard.
-- `watch`: tells Sepia when something changes, rather than being asked. Declared, and not run by anything yet.
-- `write`: one declared operation, from the outbox.
-- `probe`: whether the system can be reached, over TLS, signed in to, read and written, each step with a plain fix.
-- `provision`: sets the system up for Sepia, such as a managed store's bucket. Optional, and not run by anything yet.
-"""
+"""The contract every connector follows, and what those that call a web API share: backoff, OAuth refresh, cursors, and
+where a source's connector may reach. The engine's registry, `crates/engine/src/connectors.rs`, says which of `VERBS`
+each connector speaks."""
 
 import contextlib
 import ipaddress
@@ -203,14 +191,9 @@ class Connector(ABC):
         return self.read(entity.schema, entity.name, out)
 
     def changes(self, schema: str, name: str, out: Path, track: str, cursor: str | None) -> tuple[int, str | None]:
-        """Writes the rows of one entity that changed since `cursor` to a Parquet file, or every row when there's no
-        cursor, and gives how many and where the next read starts. The cursor is the connector's own, and Sepia keeps it
-        between syncs as it's given, in `sepia.sync_cursors`. `track` is the column the binding reads changes by, so a
-        connector refuses one it can't read by. When the system no longer knows the cursor, it raises `CursorExpired`,
-        and `read_changes` reads the entity whole instead.
-
-        A connector that reads by a column, as Postgres and files do, sets `track`, `since` and `high_water`, and this
-        does the rest. A connector with a cursor of its own, such as Stripe's events, overrides this."""
+        """Writes the rows that changed since `cursor` to a Parquet file, or every row without one, and gives how many
+        and the next cursor. `track` is the column the binding reads changes by. When the system no longer knows the
+        cursor it raises `CursorExpired`, and `read_changes` reads the entity whole."""
         if not hasattr(self, "track"):
             raise OwnError(f"this connector reads whole tables only, so {schema}.{name} can't be read by what changed. Remove `incremental` from its binding")
         self.track, self.since = track, cursor
@@ -252,10 +235,9 @@ class Connector(ABC):
         return None
 
     def sample(self, out_dir: Path, limit: int, only: set[str] | None = None) -> list[dict]:
-        """Writes up to `limit` rows of every entity to its own file, in one go, and says what it found. A table that
-        holds more is read here and there rather than from its start, where a connector can. With `only`,
-        just the entities named there, `schema.name` each. One entity that can't be read is reported and doesn't stop
-        the rest."""
+        """Writes up to `limit` rows of every entity, or of those `only` names as `schema.name`, to a file each, and
+        says what it found. A table that holds more is read here and there rather than from its start, where a connector
+        can. One entity that can't be read is reported and doesn't stop the rest."""
         self.limit = limit
         found = []
         for entity in self.discover():
@@ -276,11 +258,8 @@ class Connector(ABC):
         return found
 
     def write(self, operation: str, params: dict, key: str) -> dict:
-        """Runs one declared operation, with `key` so a retry can't do it twice.
-
-        It says what became of it: `done` with a `result`, `rejected` with a `message` if nothing happened,
-        or `unsure` with a `message` if it may have happened.
-        """
+        """Runs one declared operation, with `key` so a retry can't do it twice. The outcome is `done` with a `result`,
+        or with a `message` `rejected` if nothing happened, and `unsure` if it may have."""
         return {"outcome": "rejected", "message": "this connector can't write yet"}
 
     def stream(self, path: str) -> tuple[bytes, dict]:
@@ -288,12 +267,11 @@ class Connector(ABC):
         raise OwnError("this connector has no items to open")
 
     def watch(self, since: str | None = None) -> dict:
-        """What changed since `since`, as the system tells Sepia rather than being asked. Declared for the connectors
-        that will push, such as JMAP's, and not run by anything yet."""
+        """What changed since `since`, for a system that tells Sepia itself rather than being asked."""
         raise OwnError("this connector can't watch yet: Sepia reads it on its schedule")
 
     def provision(self, params: dict) -> dict:
-        """Sets the system up for Sepia, such as a managed store's bucket. Optional, and not run by anything yet."""
+        """Sets the system up for Sepia, such as a managed store's bucket. Optional."""
         raise OwnError("this connector can't set its system up: set it up where it runs")
 
 
@@ -350,10 +328,9 @@ def pinned() -> tuple[str, int] | None:
 
 
 def reach(host: str, port: int, what: str = "the system") -> list:
-    """Refuses an address a source's connector mustn't reach, and gives the addresses it checked. A cloud's metadata
-    service never, pinned or not. This machine only with SEPIA_ALLOW_LOCAL_SERVICES=1. In production (SEPIA_PROD=1), a
-    private address, by itself or by what its name resolves to now, only when it's exactly the host and port pinned for
-    this source. What it says never names the host."""
+    """Refuses an address a source's connector mustn't reach, and gives the addresses it checked: never a cloud's
+    metadata service, this machine only with SEPIA_ALLOW_LOCAL_SERVICES=1, and in production (SEPIA_PROD=1) a private
+    address only at the host and port pinned for this source. What it says never names the host."""
     name = host.strip("[]").lower()
     if name.endswith("."):
         name = name[:-1]
@@ -554,12 +531,9 @@ def rotated() -> str | None:
 
 
 class OAuth:
-    """Trades a refresh token for an access token at a system's own token endpoint, and keeps a rotated refresh token.
-
-    `token_url` is pinned by the connector to its system's own host. A refused refresh says only that, never what the
-    system said, which can quote what it was given. When the system answers with a new refresh token, the old one may
-    stop working, so the new one is used from then on and handed to the worker, which seals it in the source's login.
-    """
+    """Trades a refresh token for an access token at `token_url`, pinned to the system's own host, and hands a rotated
+    refresh token to the worker, which seals it in the source's login. A refused refresh never says what the system
+    said, which can quote what it was given."""
 
     def __init__(self, token_url: str, client_id: str, client_secret: str, refresh_token: str, what: str, scope: str | None = None):
         self.token_url, self.client_id, self.client_secret, self.refresh_token = token_url, client_id, client_secret, refresh_token

@@ -1,24 +1,8 @@
-"""A local server shaped like the part of S3's API that Sepia's lake connector uses, for tests: ListObjectsV2 in pages,
-HEAD, GET, PUT (with If-None-Match), copying with x-amz-copy-source, and DELETE, on one bucket.
-
-It checks every request's AWS Signature Version 4 with its own key and secret, so a request signed with anything else,
-or presigned in its address, is refused as S3 would. It keeps what was asked of it, so a test can see a sync only
-listed and never read a file, and that nothing ever asked with a presigned address.
+"""A local server shaped like the part of S3's API that Sepia's lake connector uses. It refuses a request that isn't
+signed with its own key, or is presigned. The login is `http://127.0.0.1:PORT/share?key=fake-key&secret=fake-secret`.
+A test posts `/_put`, `/_drop` and `/_fail` {"times", "reads"}, and reads `/_requests` and `/_objects`.
 
     py -3 tests/fakes/lake.py     # prints {"lake": port}, and runs until stdin closes
-
-Its login, for SEPIA_SOURCE_<SOURCE>_DSN, with SEPIA_ALLOW_LOCAL_SERVICES=1:
-
-    http://127.0.0.1:PORT/share?key=fake-key&secret=fake-secret
-
-What only a test does, over plain HTTP with no signature:
-
-    POST /_put       {"path": "a/b.txt", "text": "..." or "base64": "...", "owner": "dana", "kind": "text/plain"}
-    GET  /_requests  every request so far: method, path, query names, and whether it was signed and presigned
-    GET  /_objects   every object's path and size
-    POST /_drop      {"path": "a/b.txt"}: the file goes, as when somebody deletes it in the store itself
-    POST /_fail      {"times": 1}: the next requests that change something get no answer, as a lost connection would.
-                     With "reads": true, it's the next requests for a file's contents instead
 """
 
 import base64

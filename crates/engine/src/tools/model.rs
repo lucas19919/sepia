@@ -1,15 +1,6 @@
-//! The model map: what the live model says, for whoever looks after it. Each type in plain words,
-//! where each of its values comes from (which system, table and column), its links, rules and actions, and a matrix
-//! of what each level and compartment may see.
-//!
-//! It's for people with Build on their rail, and it's read at their own clearance, like everything else. A type they
-//! can't read shows only as withheld, with what reading it needs: not its meaning, its values, its sources or its
-//! count, and it isn't counted with the types they may read. A part of a type they can't read isn't named, and its
-//! source isn't shown: it's counted, with what it needs, except a rule, which is left out uncounted. A binding names its system, table and column, and never a
-//! login: a source's login is only ever in the environment.
-//!
-//! The plain reading is put together from the model's own meanings, which onboarding drafts and a person reviews, so
-//! it needs no model and reads the same every time.
+//! The model map, for people with Build, read at their own clearance. A type they can't read shows only as withheld,
+//! with what reading it needs. Part of a type they can't read is counted and not named, except a rule, which isn't
+//! counted either. A binding names its system, table and column, never a login.
 
 use super::*;
 use sepia_ontology::check::Need;
@@ -126,11 +117,9 @@ impl<'a> Engine<'a> {
         compiled.bindings.iter().flat_map(|b| b.bindings.iter()).filter(|b| b.object_type == ty).collect()
     }
 
-    /// Every part of a type: its values, measures and links, both ways, its rules and its actions, each with what
-    /// reading it needs. An action needs what running it needs.
-    ///
-    /// A rule above the reader isn't counted either, only left out: a rule can be kept at the clearance of whoever
-    /// drafted it by watching something, and a count of those would say someone above the reader is watching.
+    /// Every part of a type, with what reading or running it needs. A rule above the reader is left out uncounted: it
+    /// can be kept at the clearance of whoever made it by watching something, and a count would say someone above the
+    /// reader is watching.
     fn parts_of(&self, call: &Call<'_>, ty: &str) -> Vec<Part> {
         let Some(t) = self.object_type(ty) else { return Vec::new() };
         let mut parts = Vec::new();

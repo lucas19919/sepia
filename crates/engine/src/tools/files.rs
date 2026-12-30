@@ -1,9 +1,6 @@
-//! Opening a file a source lists, such as a data lake's. It's fetched as it is now, by the worker with the source's
-//! login, once the guard has let the person read its record. A record can be opened when a lake fills its type: its id
-//! holds the source's name and the file's key. There's no link to the lake, so the bytes come only through Sepia.
-//!
-//! What it says is kept as a document at the record's level and compartments, so raising the record hides it again.
-//! It's always untrusted, and a model gets it only through this call, capped at what its endpoint may receive.
+//! Opening a file a source lists, such as a data lake's. The worker fetches it with the source's login once the person
+//! may read its record, and there's no link to the lake, so the bytes come only through Sepia. What it says is kept as
+//! an untrusted document at the record's level and compartments.
 
 use super::*;
 use sha2::{Digest, Sha256};

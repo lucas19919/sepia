@@ -1,7 +1,6 @@
-// Click to quote, on AdventureWorks: a line's supplier date read from a confidential PDF carries "Page 1",
-// which opens the PDF beside the dossier at the quoted words. A buyer who may read the line but not the PDF sees only
-// "Source withheld", and nothing of the PDF reaches their page.
-// With E2E_SHOTS set to a folder, it keeps a screenshot of each reader's view there, for the PR.
+// Click to quote, on AdventureWorks: a line's supplier date read from a confidential PDF opens the PDF at the quoted
+// words. A buyer who may read the line but not the PDF sees only "Source withheld", and nothing of it reaches their
+// page. With E2E_SHOTS set to a folder, it keeps a screenshot of each reader's view there.
 
 import { expect, test } from "@playwright/test";
 import { me, recordPath, signIn } from "./helpers";

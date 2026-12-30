@@ -1,9 +1,6 @@
-//! Governed views: a SQL client reads them as a service account, at its clearance, and each read is on the
-//! record. The client here is the `postgres` crate, which uses both of Postgres's query protocols, against
-//! `sepia-engine sql` on a port of its own, over a store written by hand, on the test store.
-//!
-//! Bolt is on the watch, so it's confidential. Order O5 is confidential by itself. O2 is internal, but its supplier is
-//! Bolt, so a client cleared for internal sees O2 with its supplier withheld.
+//! Governed views read by a SQL client: the `postgres` crate, which uses both of Postgres's query protocols. Bolt is
+//! on the watch, so it's confidential, and so is order O5 by itself. O2 is internal, but its supplier is Bolt, so a
+//! client cleared for internal sees O2 with its supplier withheld.
 
 use crate::store;
 use postgres::{Client, NoTls};

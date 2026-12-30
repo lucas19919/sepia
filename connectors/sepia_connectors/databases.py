@@ -1,23 +1,6 @@
-"""What the MySQL and SQL Server connectors share: reading a login, the hosts a login may go to,
-reading a database's tables as they're listed, and reading only the rows that changed.
-
-A login is `mysql://USER:PASSWORD@HOST[:PORT]/DATABASE` or `mssql://USER:PASSWORD@HOST[:PORT]/DATABASE`, with every
-part percent-encoded, as Build's Connect writes it. It only goes to its own host:
-
-- A cloud's metadata service, by its name, its address or what its name resolves to, is refused, and so is an address
-  no database has, such as 0.0.0.0. A database inside the firm's own network is what these connectors are for, so a
-  private address is allowed.
-- A database on this machine is read only with SEPIA_ALLOW_LOCAL_SERVICES=1, as the tests' containers are.
-- The connection is always encrypted, and the server's certificate is verified for its host name with the system's
-  trusted authorities. Only a database on this machine, where nothing crosses a network, is read without verifying it.
-
-Only what was found by listing the database is ever read: a table or column is named in a query only after it has been
-found in the database's own catalog, and always quoted, so a name can't carry SQL. Values, such as a cursor, are always
-passed as parameters. Each connector only ever reads, and its session is read-only where the database has one.
-
-Read by what changed, a binding tracks a time column that's set on every change, such as `updated_at`, or a key that
-only grows, such as an `id` from `AUTO_INCREMENT` or `IDENTITY`, for a table rows are only added to. The highest value is
-noted first, and only rows up to it are read, so a row changed while it reads comes in the next read instead.
+"""What the MySQL and SQL Server connectors share. The login is `mysql://USER:PASSWORD@HOST[:PORT]/DATABASE` or
+`mssql://...`, each part percent-encoded. It only goes to its own host, over verified TLS, and never to a cloud's
+metadata service. A name goes into a query only once it's found in the catalog, and quoted. Values are parameters.
 """
 
 import ipaddress

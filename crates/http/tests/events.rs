@@ -1,8 +1,6 @@
-//! Live updates: `GET /api/events` streams notices with no data to whoever is signed in, and a
-//! notice about a type goes only to someone who may read it. Against real Postgres, over HTTP as the browser uses it.
-//! Needs `docker compose up` in `deploy/`.
-//!
-//! Tickets are internal, and payroll is confidential and in finance, so `lena` reads tickets only and `fred` both.
+//! Live updates: `GET /api/events` streams notices with no data to whoever is signed in, and a notice about a type
+//! goes only to someone who may read it. Tickets are internal, and payroll is confidential and in finance, so `lena`
+//! reads tickets only and `fred` both.
 
 use crate::store;
 use postgres::{Client, NoTls};

@@ -1,12 +1,6 @@
-# The shakedown's mail server: Stalwart, the same image deploy/prod runs, for the domain shakedown.example.com
-# alone, under example.com, which is kept for examples and never gets mail. (Stalwart won't give a mailbox under .test
-# an identity to send as.) shakedown.py makes the domain, its two mailboxes and their identities through the management
-# API and JMAP as it starts.
-#
-# Every listener is plain, because it's only published on this machine (127.0.0.1), where Sepia's mail connectors
-# take a server without TLS, and nowhere else. Each one listens inside on the same port it's published on, so the
-# addresses the JMAP session names are the ones Sepia was given. The admin's secret comes from the stack's values file,
-# which shakedown.py makes with random values; nothing here holds one.
+# The shakedown's mail server, for shakedown.example.com: Stalwart gives no mailbox under .test an identity to send as.
+# Every listener is plain, because it's only published on this machine, and listens inside on the port it's published
+# on, so the addresses the JMAP session names are the ones Sepia was given. The admin's secret is in the values file.
 
 # Stalwart reads only these keys from this file, and keeps the rest in its store. The plain-text sign-ins below are
 # this file's too, so they're added to its own.

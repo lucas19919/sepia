@@ -1,7 +1,6 @@
-// Ontology's Changes and Versions. Each change waiting on the
-// model is a card. A small one that only adds, a new type or new fields, lists its fields and who can read them, and is
-// approved and published right there through the change's own steps; any other opens to be reviewed on its own page
-// (Change.tsx). Versions are a table, one row each, with a way back to the one before the live one.
+// Ontology's Changes and Versions. Each change waiting on the model is a card. A small one that only adds is approved
+// and published right there, through the change's own steps, and any other opens on its own page (Change.tsx). Versions
+// are a table, with a way back to the one before the live one.
 
 import { useState } from "react";
 import { manager, type Me } from "../api";

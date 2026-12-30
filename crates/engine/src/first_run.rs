@@ -1,15 +1,6 @@
-//! The first admin. A new install has nobody who may manage it, so whoever started Sepia makes the
-//! first admin in the browser, with a one-time code the server prints to its log.
-//!
-//! - Only the code's SHA-256 is kept, in `sepia.first_admin_codes`. The code is in no response, error or audit row.
-//! - It works once, for `CODE_MINUTES`, and only while nobody may manage Sepia. Once someone may, making a first admin
-//!   is refused whatever code is given, and that's checked before the code is, so a refusal says nothing about it.
-//! - A newer code ends the ones before it. The server makes one as it starts, and another when the last one ends.
-//! - Every wrong code is refused in the same words. After every `MOST_WRONG` wrong ones, tries against that code wait
-//!   `WAIT_MINUTES`, and the right code waits too.
-//! - The admin is a person cleared for everything in the live model, so they may manage, and their password follows
-//!   the rules every password does.
-//! - Every try is on the record, with the name it gave and never the code or the password.
+//! The first admin, made in the browser with a one-time code the server prints to its log. Only the code's hash is
+//! kept, and it's in no response, error or audit row. It works once, for `CODE_MINUTES`, and only while nobody may
+//! manage Sepia, which is checked before the code, so a refusal says nothing about it.
 
 use crate::actors;
 use crate::engine::Engine;

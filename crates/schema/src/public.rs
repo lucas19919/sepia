@@ -1,29 +1,6 @@
-//! Pages for people outside, who have no account: which types and actions a pack opens to them. Nothing here knows a
-//! business.
-//!
-//! An action says its page with `public`, which `crate::meaning` reads into these entries. A pack for language `0.1`
-//! lists them in `app.yaml`, which still installs. A `sign` page shows one finalized record and runs an action that
-//! takes nothing once it's signed. A `request` page is a form that makes a record, where `set` gives what the form
-//! doesn't ask:
-//!
-//! ```yaml
-//! public:
-//!   - name: signing
-//!     kind: sign
-//!     type: Contract
-//!     label: "Send for signing"
-//!     action: mark_signed                               # what signing runs on the record
-//!     signer: { name: client.name, email: client.email }  # who it's sent to, read from the record
-//!     shows: [name, number, starts_on, ends_on, total]  # what the page shows, as it was frozen
-//!     template: signature.html                          # the protocol page added to the signed PDF
-//!   - name: quote
-//!     kind: request
-//!     type: Lead
-//!     action: new
-//!     label: "Ask for a quote"
-//!     fields: [{ param: name, label: "Your name" }, { param: email, label: "Email" }]
-//!     set: { source: website }
-//! ```
+//! Pages for people outside, who have no account: which types and actions a pack opens to them. A `sign` page shows
+//! one finalized record and runs an action that takes nothing once it's signed. A `request` page is a form that makes
+//! a record, where `set` gives what the form doesn't ask. A `0.1` pack lists them under `public` in `app.yaml`.
 
 use sepia_ontology::model::Ontology;
 use serde_json::{Map, Value};

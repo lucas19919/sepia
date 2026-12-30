@@ -213,7 +213,7 @@ export function Explorer({ me, onSignedOut }: { me: Me; onSignedOut: () => void 
   const found = more && whole.data ? whole.data : byWords.data;
   const searching = byWords.loading || (more && !whole.data && !whole.problem);
   const [reading, setReading] = useState<DocToRead | null>(null);
-  // Boards and cases are Sepia's own types too, but their spaces were taken out, so Explore doesn't offer them.
+  // Boards are Sepia's own too, but Explore doesn't offer them.
   const types = me.catalog.types.filter((type) => !type.builtin || !RETIRED_TYPES.includes(type.name)).sort((a, b) => Number(Boolean(a.builtin)) - Number(Boolean(b.builtin)));
   const firms = types.filter((type) => !type.builtin);
   const words = typed.trim().toLowerCase();

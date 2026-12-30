@@ -1,18 +1,6 @@
-//! Watch, the fourth move, and watching a number, on the unseen sample's model with rows written
-//! by hand. A watch drafts a rule with no model, which becomes a change in Build, kept at the clearance of whoever
-//! watched. Someone cleared for it reviews and publishes it, and its signals then go to whoever watched. The guard's
-//! cases are here too: a watch above a data manager isn't shown or counted to them in Build, a clerk's watch can't name
-//! or count anything above the clerk, and a threshold's signal reaches only readers cleared for it, worked out at its
-//! own clearance, so when it opens or closes says nothing about records above them. Needs `docker compose up` in
-//! `deploy/`.
-//!
-//! Nord is in industry, Elb in wholesale, and Main is a key account, which is confidential, and so are its invoices.
-//! Nord's paid invoices took 40, 30 and 30 days, and one was cancelled. Elb's took 60 and 40, and one isn't paid.
-//! Main's took 80 and 80. So by segment, days to get paid is 33.3 for industry, 50 for wholesale and, to someone
-//! cleared for confidential, 80 for key accounts.
-//!
-//! Clara is a receivables clerk in finance at internal, and Fiona a senior in finance at confidential. Neither has
-//! Build. Olga looks after the model, in finance at internal. Rosa is cleared for everything, and has Build too.
+//! Watches and thresholds, on the unseen sample's model with rows written by hand. Days to get paid is 33.3 for
+//! industry, 50 for wholesale and, for those cleared, 80 for key accounts. Clara is in finance at internal, and Fiona
+//! at confidential, neither with Build. Olga looks after the model, in finance at internal. Rosa has everything.
 
 use crate::store;
 use postgres::{Client, NoTls};

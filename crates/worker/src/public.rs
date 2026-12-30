@@ -1,11 +1,6 @@
-//! Sends what links for people outside send: a signing link, the codes that confirm it, and the
-//! signed document. The engine queued each in `sepia.public_messages` with a blank where the link or the code goes, so
-//! neither is ever in the store: this makes the secret or the code as it sends the message, keeps only its hash on the
-//! link, and fills it in. The audit log says what went where, never the secret or the code.
-//!
-//! A message goes through the mail system's `send` operation, as Sepia's own mail does, and isn't repeated: one that
-//! may have gone out is `unknown`. A link whose email couldn't go has its hash taken off again, so it opens nothing. A
-//! message for a link that was revoked, expired, locked or signed since it was queued isn't sent.
+//! Sends what links for people outside send. The engine queues each message with a blank where the link or the code
+//! goes. This makes the secret as it sends the message and keeps only its hash, so neither is ever in the store or the
+//! audit log. One that may have gone out is `unknown` and isn't repeated.
 
 use crate::outbox::connector_of;
 use crate::source::{Connectors, Written};

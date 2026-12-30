@@ -1,17 +1,6 @@
-//! What Sepia is working on in the background, for the small sign in the app's frame: a model drafting a
-//! change, a change's sources being read, a sync, a spreadsheet being read or drafted from, a dropped PDF being read,
-//! and an import going row by row. One read, `working`, lists what the reader may see of it, through `Engine::call` and the guard like any other.
-//!
-//! - A change's runs (`sepia.pipeline_runs` about it) are shown to whoever Changes lists that change for: they look
-//!   after the model, and some part of it is theirs to read. A sync is shown to whoever's job the data is, because a
-//!   source can hold anything at any level. Neither shows a word of what the worker said, since that can quote a row
-//!   or a login: a run that failed says so in Sepia's words, with where to fix it.
-//! - A spreadsheet being read, drafted from or imported, or a PDF being read, is the person's own, held here while their request runs, so
-//!   it's shown to them alone, and an import only while they may still read its type. An import's progress is real:
-//!   how far through the file's rows it has run the type's create action.
-//! - Nothing hidden is counted: a job the reader may not see is left out, not shown as withheld.
-//! - Each job that starts or ends sends a `work` notice, with no data. A change's and a sync's go to everyone, who
-//!   read `working` again; an import's, and its progress, only to its own person.
+//! What Sepia is working on in the background. A change's runs show to whoever may see that change, a sync to whoever's
+//! job the data is, and an import or a file being read only to its own person. A job the reader may not see isn't
+//! counted, and nothing the worker said is shown, since that can quote a row or a login.
 
 use crate::actors::Actor;
 use crate::engine::{Call, Engine, Refusal};

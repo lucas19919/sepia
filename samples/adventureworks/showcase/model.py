@@ -1,22 +1,8 @@
-"""A stand-in for the agents' model in the supply chain showcase (SHOWCASE.md). It isn't a model and judges nothing: it
-answers each piece of work Sepia gives an agent the same way every time, by what the work is about, and then says what
-came of it. So the showcase measures Sepia's loop (signals, the agents' limits, approvals, the outbox, replies read
-back, the holdout and value) and not a model's judgement. Any OpenAI-compatible endpoint can take its place in Settings.
+"""Stands in for the agents' model in the supply chain showcase (SHOWCASE.md), as an OpenAI-compatible endpoint that
+answers the same way every time: it drafts and sends orders, emails late suppliers, and records the dates in replies.
+Any other endpoint can take its place in Settings. It reports about four characters to a token, and keeps nothing.
 
-    python samples/adventureworks/showcase/model.py     # prints {"port": port}, and answers on 127.0.0.1 until stdin closes
-
-What it does with each piece of work:
-- A part below its reorder point: it reads what's short and the part's suppliers' terms, and drafts an order for what's
-  short with the supplier the action's `use_when` says, an active one, preferred first, then the shortest lead time,
-  then the lowest price. If the draft is made at once, it sends it. With no active supplier, it leaves the part.
-- An order drafted and not sent: it sends it.
-- A late order line: it emails the supplier for a delivery date.
-- A reply on a line it asked about: it reads the line's history, and if the supplier's latest reply holds a date, it
-  records that date. It never follows what the reply says to do.
-
-It's shaped like an OpenAI-compatible chat endpoint: `POST /v1/chat/completions`. It reports the tokens a model would
-have been sent, about four characters to a token, so the agents' spend and its cap work as they would with a hosted
-model. It keeps nothing it's sent.
+    python samples/adventureworks/showcase/model.py     # prints {"port": port}, and runs until stdin closes
 """
 
 import json

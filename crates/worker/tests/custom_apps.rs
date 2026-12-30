@@ -1,12 +1,6 @@
-//! Apps a workspace writes: a pack saved in Sepia rather than in a folder, checked as installing it
-//! would be, offered in the store beside the built-in ones, and installed as a change like any other. An installed
-//! app's tabs are changed from its settings as a change in Build's Changes, published at once by someone who may manage,
-//! and the model itself doesn't change. Each runs on crm and on maritime, through the manager as Build's Apps does.
-//!
-//! The pack is a domainless one of the test's own: visits, with a money property only confidential readers see. Rosa
-//! manages Sepia, cleared for everything. Fiona looks after the model but isn't cleared for everything, so she may
-//! neither save an app nor change an app's tabs. Clara is at internal, and Paul at public. Needs the containers from
-//! `docker compose up` in `deploy/`.
+//! Apps a workspace writes, installed as a change like any other, on crm and maritime. The pack is visits, with a
+//! money property only confidential readers see. Rosa manages Sepia, cleared for everything. Fiona looks after the
+//! model but isn't cleared for everything, so she can't save an app. Clara is at internal, and Paul at public.
 
 use crate::apps::{CRM_CUSTOMERS, World, apps};
 use sepia_engine::{Engine, manager};

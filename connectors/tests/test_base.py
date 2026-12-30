@@ -1,5 +1,4 @@
-"""The contract every connector follows: one set of verbs, a probe that says which step failed with a plain fix and
-never a secret, and where a source's connector may reach, with a private host pinned per source in production.
+"""The contract every connector follows, and where a source's connector may reach.
 
     cd connectors && py -3 -m pytest tests/test_base.py
 """
@@ -141,7 +140,7 @@ class Probe(unittest.TestCase):
             with contextlib.redirect_stdout(printed), mock.patch.object(base, "sleep"):
                 self.assertEqual(main(["probe", "--connector", "lake", "--dsn-env", "PROBE_DSN"]), 1)
             said = json.loads(printed.getvalue())
-            # `check`, the verb's old name, is the same probe.
+            # `check` is the same probe.
             printed = io.StringIO()
             with contextlib.redirect_stdout(printed):
                 main(["check", "--connector", "lake", "--dsn-env", "PROBE_DSN"])

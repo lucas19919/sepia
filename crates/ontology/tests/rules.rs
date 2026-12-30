@@ -955,8 +955,7 @@ fn rule_25_a_release_allows_it() {
     assert!(outcome.ok, "{:#?}", outcome.errors);
 }
 
-// Messages an AI fixes from. A fresh agent fixed a broken file from these alone, and the ones below
-// are what it found unclear. Security decisions must go to a person, not be made to clear an error.
+// Messages an AI fixes a file from. Security decisions must go to a person, not be made to clear an error.
 
 fn message_of(from: &str, to: &str, code: &str) -> (String, String) {
     let outcome = compile(&inputs(&changed(from, to)));

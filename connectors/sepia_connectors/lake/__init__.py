@@ -1,38 +1,10 @@
-"""The file-store (lake) connector: where a firm keeps its files: a sync lists it, and one file is read at a time.
-
-A file store sits behind one `Backend` interface: list what it holds, fetch one file,
-and create, move or rename, and remove a file. Currently supports S3-compatible object stores (AWS, MinIO, Wasabi,
-Cloudflare R2, and others); WebDAV, SFTP, Google Drive and OneDrive backends live beside it. A firm's own NAS, on
-Tailscale, WireGuard or its LAN, is reached over WebDAV or SFTP, and in production only once an admin has pinned its
-host and port for the source (`base.reach`).
-
-A sync lists the store and writes two tables, each a row per item, with no byte of any file in either:
-
-    lake.files     path, name, folder, top, size, kind, extension, modified, owner, etag
-    lake.folders   path, name, parent, top
-
-`path` is where a file or folder is, below the login's folder, written with `/`, and it's each table's key. `folder` is
-the folder a file is in, and `parent` the folder a folder is in, both empty at the top. `top` is the folder at the top
-that a file or folder is under, so a model can raise everything in one folder, such as `top == 'finance'`.
-
-A file's contents are fetched (`fetch`) when the outbox worker reads it for search, which can be turned off, and when
-someone opens it through Sepia's guard: one file at a time and never more than 25 MB. Nothing here makes a link that reaches the store without Sepia, and nothing passes one on. Writes are
-actions through the outbox: `upload`, `move`, `rename` and `delete`, each of one file.
-
-The login, `SEPIA_SOURCE_<SOURCE>_DSN` or sealed in Build's Data:
-
-    https://s3.eu-central-1.amazonaws.com/acme-share?key=AKIA...&secret=...
-    https://s3.eu-central-1.amazonaws.com/acme-share/clients?key=...&secret=...&region=eu-central-1
-    https://acme-share.s3.eu-central-1.amazonaws.com?key=...&secret=...&style=virtual
-    http://127.0.0.1:9000/share?key=...&secret=...        # this machine only, with SEPIA_ALLOW_LOCAL_SERVICES=1
-    sftp://nas.tailnet.ts.net:22/share?user=...&password=...&host_key=SHA256:...    # the server's key, checked first
-
-A login only goes to the host in it, over https. Requests don't follow redirects, so a reply can't send them anywhere
-else. Nothing here says the login, the store's address or what a file holds: an error says what went wrong in Sepia's
-own words, and what to fix, and never repeats what the store said, which can name a file.
-
-The connector and the choice of backend are here. What every backend shares is in `common`, and each kind of store in
-its own module: `s3`, `webdav`, `sftp`, and `drives` for Google Drive and OneDrive.
+"""A firm's file store: a sync lists it in `lake.files` and `lake.folders`, and one file of at most 25 MB is read at a
+time. The login only goes to its own host, with no redirect, and an error never repeats what the store said:
+    https://ENDPOINT/BUCKET[/FOLDER]?key=...&secret=...[&region=...], or https://BUCKET.ENDPOINT?...&style=virtual
+    https://HOST/FOLDER?backend=webdav&user=...&password=...
+    sftp://HOST[:22]/FOLDER?user=...&password=...&host_key=SHA256:...    # the server's key, checked first
+    https://www.googleapis.com?refresh_token=...&client_id=...&client_secret=...[&folder=ID], or graph.microsoft.com
+Plain http only goes to this machine, with SEPIA_ALLOW_LOCAL_SERVICES=1, or to the storage Sepia runs itself.
 """
 
 from __future__ import annotations
@@ -42,7 +14,7 @@ import posixpath
 from pathlib import Path
 
 from ..base import Column, Connector, Entity
-# What the rest of Sepia and the tests use from the lake, from wherever it now lives.
+# What the rest of Sepia and the tests use from the lake.
 from .common import (  # noqa: F401
     MOST_BYTES, TABLES, Backend, LakeError, Unanswered, _as_lake_error, _top, check_name, check_path, kind_of, read_address,
 )

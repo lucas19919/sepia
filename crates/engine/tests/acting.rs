@@ -1,8 +1,6 @@
-//! Actions through the security guard, against real Postgres, with a small model and rows written by hand, so
-//! each case can say exactly what must happen. Needs `docker compose up` in `deploy/`. The calls that go out to
-//! another system are followed to the end in `crates/worker/tests/outbox.rs`.
-//!
-//! Bolt is on the credit watch, so it and order O2 are confidential.
+//! Actions through the security guard. Needs `docker compose up` in `deploy/`. Calls that go out to another system are
+//! followed to the end in `crates/worker/tests/outbox.rs`. Bolt is on the credit watch, so it and order O2 are
+//! confidential.
 
 use crate::store;
 use postgres::{Client, NoTls};
@@ -856,9 +854,9 @@ fn proposals_only_counts_what_the_actor_can_see() {
     assert_eq!(listed.get("more"), None);
 }
 
-/// Settling a run that came back unknown says what happened, and `done` writes what the call returned into the record,
-/// so whoever is too close to a run to decide it can't settle it either (security review, 18): whoever proposed it,
-/// whoever it was done for, and the person the agent that proposed it works for. Having approved it is no bar.
+/// Settling a run that came back unknown says what happened, and `done` writes what the call returned into the record.
+/// Whoever is too close to a run to decide it can't settle it either: whoever proposed it, whoever it was done for, and
+/// the person its agent works for. Having approved it is no bar.
 #[test]
 fn guard_who_proposed_a_run_cant_settle_it() {
     let f = Fixture::new();

@@ -1,17 +1,6 @@
-# Projects, an app for Sepia: the work a firm won, kept as projects with their tasks, deliverables and invoices. No
-# source fills them, so Sepia keeps their records, and only their actions make and change them.
-#
-# It needs CRM: a project is for one of CRM's clients, and is usually started from an opportunity that was won. Where
-# CRM's types were installed under other names, such as Client taking over the firm's Customer or Opportunity installed
-# as Deal, the names here follow them as Projects installs.
-#
-# A firm may bill already, as unseen does from its ERP. Projects' Invoice is then installed under another name and
-# linked to the firm's own Invoice, the way CRM's Client is linked to a Customer: Projects drafts what to bill, and the
-# firm's own invoice, once it's issued there, is linked to it. A firm that has no invoices of its own keeps them here.
-#
-# A project is as secret as its client, and its tasks, deliverables and invoices as secret as their project. What an
-# invoice is for is confidential, so only someone cleared for it sees or counts the amounts, and only they draft an
-# invoice or change one's amount: an action that writes a part is offered only to someone who may read it.
+# Projects, an app for Sepia: the work a firm won for CRM's clients, with tasks, deliverables and invoices. A firm that
+# bills elsewhere installs this Invoice under another name, linked to its own. A project is as secret as its client, and
+# an invoice's amounts are confidential, so only those cleared for them see, count or draft them.
 language: "0.2"
 object_types:
   Project:

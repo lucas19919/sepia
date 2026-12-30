@@ -1,12 +1,6 @@
-//! The model's example questions, at every clearance. Each question names the parts of the model that should
-//! answer it, so this checks that an agent asking in plain words is led to them.
-//!
-//! A question passes when every part that clearance can reach is in the top results of `search_model`, or is
-//! named as related to one of them. Nothing out of its reach may appear anywhere in the reply. What it can
-//! reach comes from the model's catalog, so an action counts by whether it may run it. The rule was set before
-//! the first run, and the questions come from the model, so neither is fitted to the search.
-//!
-//! It needs a store synced with the sample model, and works on a throwaway copy of it:
+//! The model's example questions, at every clearance: each part a clearance can reach must be in the top results of
+//! `search_model`, or related to one, and nothing out of its reach may appear. Needs a store synced with the sample
+//! model, and works on a copy of it:
 //! `cargo test -p sepia-engine --test all questions:: -- --ignored --nocapture`.
 
 use postgres::{Client, NoTls};

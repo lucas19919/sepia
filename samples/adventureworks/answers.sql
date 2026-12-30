@@ -64,11 +64,9 @@ WHERE NOT EXISTS (
 -- The supply chain showcase (SHOWCASE.md) checks its figures against queries 8 to 10, which stand on their own, so a
 -- script can run each one. A value written :'name' is a psql variable: give it with -v name=... when running by hand.
 
--- 8. The parts below their reorder point that what's on its way won't cover, as `below_reorder_point` raises them, each
--- with what ordering what's short costs at the cheapest active supplier (the rule's value), and the order an agent
--- should draft: from the active supplier draft_purchase_order's use_when picks, for what's short rounded up, worth that
--- at the supplier's standard price, which goes without a person at most 2,000 USD. A part no active supplier holds
--- terms for has no supplier here: nobody can order it, so it's left for a person.
+-- 8. The parts below their reorder point that what's on its way won't cover, with what ordering what's short costs at
+-- the cheapest active supplier (the rule's value), and the order an agent should draft: from the supplier
+-- draft_purchase_order's use_when picks, alone up to 2,000 USD. A part no active supplier sells is left for a person.
 WITH stock AS (
     SELECT productid, sum(quantity) AS stock FROM production.productinventory GROUP BY productid
 ), owed AS (
@@ -98,11 +96,9 @@ LEFT JOIN LATERAL (
 ) c ON true
 ORDER BY l.productid;
 
--- 9. Every open order line as the model works it out, once the suppliers have answered the requests for a date sent
--- for the lines in :'chased' (an array of order line numbers, such as '{1,2}'), as query 10 says they do: when it's
--- expected, whether it's late (`delivery_late`), whether open work orders need more of its part before it comes than
--- stock and earlier deliveries give (`threatens_production`), its value, and whether it's raised, because its supplier
--- is on credit watch, so only a confidential reader sees it.
+-- 9. Every open order line as the model works it out, once the suppliers have answered (query 10) for the lines in
+-- :'chased', an array of order line numbers such as '{1,2}': when it's expected, `delivery_late`,
+-- `threatens_production`, its value, and whether it's raised, because its supplier is on credit watch.
 WITH chased AS (
     SELECT d.purchaseorderdetailid AS line,
            ('x' || substr(md5(lower(v.accountnumber)), 1, 7))::bit(28)::int % 100 < 75 AS answers,

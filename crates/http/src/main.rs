@@ -1,13 +1,6 @@
-//! `sepia-engine serve MODEL_DIR` serves the agent toolkit over MCP on stdio, as the actor whose token is in
-//! SEPIA_TOKEN. `sepia-engine actor add MODEL_DIR ID ...` registers an actor and prints its token once.
-//! `http` serves the same engine over HTTP, with the copilot and the app, and starts an empty workspace in a model
-//! folder that's missing or empty. `person password` sets the password a
-//! person signs in to the app with, read from stdin. `ask` asks the copilot once. `agents` runs internal
-//! agents. `ai` sets up which models Sepia may use, and `agent set` says what an agent does. `mail` queues the day's
-//! digests, `mail setup` names the mail system, and `person mail` gives a person's address.
-//! `sdk generate` writes a typed TypeScript or Python client for the model, and needs no store. `audit verify` walks the
-//! audit log's hash chain and names where it breaks.
-//! All the others find the store through --store or SEPIA_STORE.
+//! The `sepia-engine` program: `http` serves the engine with the app, `serve` serves MCP on stdio as the actor whose
+//! token is in SEPIA_TOKEN, and the rest set Sepia up. Each finds the store through --store or SEPIA_STORE, except
+//! `sdk generate`, which needs none.
 
 use postgres::Client;
 use sepia_engine::{Engine, actors, agents, audit, datasets, discord, first_run, live, mail, manager, pings, production, reason, sdk, slack, socket, teams, waits};

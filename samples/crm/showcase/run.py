@@ -1,22 +1,8 @@
-"""The master data showcase on crm (SHOWCASE.md), from a fresh install to its measured result. It runs in Sepia's own
-image, on the stack its compose.yaml starts:
+"""The master data showcase on crm (SHOWCASE.md), from a fresh install to its measured result, checked against
+`answers.py`. Sales and billing (`tests/fakes/apis.py`) and the model (`model.py`) are stand-ins on this machine. It
+runs once on an install.
 
     docker compose -f compose.yaml -f samples/crm/showcase/compose.yaml run --rm showcase
-
-It sets up what a firm would in Settings and Agents, through Sepia's own API as the people who'd do it: a revenue
-operations steward and a sales rep, the team that owns conflicts between sales and billing, an agent that proposes which
-address wins where the two disagree and leaves a fifth of them alone, and one that gives billing sales' account number
-where a firm has no golden record. Then the steward reviews the possible duplicates, Sepia syncs, the agents propose,
-the steward approves, the outbox writes each fix to sales or billing, and Sepia syncs again. A board of the golden records
-is made and shared, the two systems change again, and Sepia syncs once more. Every measure is printed with the read that
-gives it again, at both people's clearances, and checked against `answers.py`, worked out from the two systems' own rows.
-
-What stands in for what, so nothing leaves this machine:
-- Sales and billing are the local servers in `tests/fakes/apis.py`, shaped like Salesforce and Stripe.
-- The firms are `seed.py`'s story, and made up.
-- The agents' model is `model.py`, which does the same with every piece of work. It isn't a model's judgement.
-
-It runs once on an install. `docker compose down -v` with the same files forgets everything, to run it again.
 """
 
 import json

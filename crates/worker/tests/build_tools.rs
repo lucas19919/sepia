@@ -1,12 +1,6 @@
-//! Build as tools: every Build operation is a tool through `Engine::call` and the guard, on the audit
-//! log with its actor, and the same for Build's screens, Ask and any AI over MCP. An AI drafts; a person signed in to
-//! Sepia publishes, pins a private host and reviews a pack's new writes, and may be the person whose AI drafted the
-//! change. A login never passes through a tool: `start_connect` gives a sealing link, which a person who may manage
-//! sources opens and types the login into. It lasts 15 minutes and works once.
-//!
-//! Each runs on crm and on maritime, through the engine as the HTTP server and the MCP server call it. Rosa manages
-//! Sepia and has Build, cleared for everything. Clara is at internal, with no role, so no Build. Needs the containers
-//! from `docker compose up` in `deploy/`.
+//! Every Build operation is a tool through the guard, on crm and maritime. An AI drafts, and a person signed in to
+//! Sepia publishes. A login never passes through a tool: `start_connect` gives a sealing link that lasts 15 minutes
+//! and works once. Rosa has Build, cleared for everything. Clara is at internal, with no role, so no Build.
 
 use crate::apps::{CRM_CUSTOMERS, World};
 use crate::connect::TEST_KEY;

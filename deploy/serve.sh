@@ -1,11 +1,6 @@
 #!/bin/bash
-# Runs Sepia in its images: the engine with its agents, and once that answers, the outbox worker, which sends what
-# actions call out for and reads mail, files and scans. deploy/start.sh runs it for the quickstart and deploy/prod/run.sh
-# for a firm, each with the engine's flags that only it wants.
-#
-# A SIGTERM, as `docker compose stop` sends, goes to both: the engine finishes the requests it's answering, and the
-# outbox the call it's sending, and each then stops. If either stops by itself, the other is stopped too, so the
-# container ends and Docker starts it again.
+# Runs the engine in Sepia's images, and once that answers, the outbox worker. A SIGTERM goes to both, and each finishes
+# what it's doing. If either stops by itself the other is stopped too, so the container ends and Docker starts it again.
 set -u
 cd /sepia
 

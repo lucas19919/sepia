@@ -1,17 +1,9 @@
-# The master data showcase (samples/crm/SHOWCASE.md), on the install compose.yaml starts, with crm as its sample. From
-# the repository's root, with nothing running yet:
+# The master data showcase (samples/crm/SHOWCASE.md), in a stack of its own, where the local servers in
+# tests/fakes/apis.py stand in for Salesforce and Stripe. From the repository's root:
 #
 #     docker compose -f compose.yaml -f samples/crm/showcase/compose.yaml run --rm showcase
 #
-# That starts crm's sales and billing systems beside Sepia, seeds the showcase's story into them, starts Sepia with
-# them, waits for the first sync, and runs the showcase once, to its measured result. Sepia keeps running afterwards,
-# for the browser. `docker compose -f compose.yaml -f samples/crm/showcase/compose.yaml down -v` forgets everything.
-#
-# It's a stack of its own, `sepia-master-data`, with its own store and data, so it never touches another install's.
-# Sales and billing are the local servers in tests/fakes/apis.py, shaped like Salesforce and Stripe, so no real account
-# is needed and nothing leaves the machine. Everything runs in Sepia's own image. The sample, the scripts, the connectors,
-# the fakes and the two start-up files Sepia reads for a sample are read from this checkout, so nothing new is
-# downloaded for it. SEPIA_IMAGE names another image to run, such as a branch's own build.
+# Sepia keeps running afterwards, for the browser. `down -v` with the same files forgets everything.
 name: sepia-master-data
 
 services:

@@ -1,11 +1,5 @@
-//! Tokens a person makes for their own AI, in Settings' Me: Claude Code, Antigravity or any
-//! other client that speaks MCP. Each is named for the client it's given to, shown once, and acts as its person at
-//! their clearance as it stands, so every call it makes is on the audit log as them, through `mcp` or `api`. Only its
-//! hash and last four characters are kept (`sepia.ai_tokens`). Revoking one ends it at once, and so does the person
-//! being deactivated (`actors::revoke_in`).
-//!
-//! Making, listing and revoking are a person's own, signed in to Sepia, never done with a token, and each is on the
-//! audit log, without the token.
+//! Tokens a person makes for their own AI client. Each acts as its person, at their clearance as it stands, and is
+//! shown once: only its hash and last four characters are kept. A token can't make, list or revoke tokens.
 
 use crate::actors::{self, Actor};
 use crate::engine::Engine;

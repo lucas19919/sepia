@@ -1,14 +1,6 @@
-//! The firm's mailboxes on the mail server Sepia runs, and their threads, at the reader's clearance.
-//!
-//! A thread filed from a mailbox takes the mailbox's level. A personal mailbox's threads, and those of a shared
-//! mailbox that names the roles that read it, are held for those readers: every other read sees them one past the top
-//! level, so no list, count, search, flag or agent finds them (`sepia.level_floors`). Only this read and `thread` give
-//! them, after checking the reader may open the mailbox and is cleared for the thread as it stands without the hold.
-//!
-//! The guard:
-//! - A mailbox the reader may not open is not listed, and naming it is answered as if it weren't there, so nothing
-//!   says it exists or how many threads it holds.
-//! - A thread is listed only if the reader is cleared for it as its links raise it, as `thread` reads it.
+//! The mailboxes on the mail server Sepia runs. The threads of a personal mailbox, or a shared one that names roles,
+//! are held one past the top level for every other read (`sepia.level_floors`). Only this and `thread` give them, once
+//! the reader may open the mailbox. One they may not open isn't there.
 
 use super::*;
 

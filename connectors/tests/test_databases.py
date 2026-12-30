@@ -1,13 +1,6 @@
-"""The MySQL and SQL Server connectors, against real servers: the test-only containers in
-deploy/docker-compose.yml, `docker compose -p sepia-core --profile connectors up -d test-mysql test-mssql`. A test that
-needs one skips when it isn't running. The rest need nothing.
+"""The MySQL and SQL Server connectors, against real servers. A test that needs one skips when it isn't running.
 
-Each reads only what its database's catalog lists, quotes every name, and passes every value as a parameter, so a table
-named to carry SQL is read as a table and nothing else runs. A read by what changed takes `updated_at` or a growing key.
-A login never goes to a cloud's metadata service, and goes to this machine only when local services are allowed. Its
-connection is always encrypted, and verified for its host, which a container's own certificate fails. No error holds
-the password.
-
+    docker compose -p sepia-core -f deploy/docker-compose.yml --profile connectors up -d test-mysql test-mssql
     cd connectors && py -3 -m unittest tests.test_databases
 """
 

@@ -1,7 +1,6 @@
-// What opens on the card's right, beside the page: a record's sheet, the copilot, and a page's own sheets, such as an
-// app's, a system to connect or an external tool. Each is a column of the card, so the page narrows and reflows beside
-// it rather than lying under it. Its left edge drags to make it wider or narrower, which this browser remembers for each
-// kind, and it can fill the card and go back.
+// What opens on the card's right, beside the page: a record's sheet, the copilot, and a page's own sheets. Each is a
+// column of the card, so the page reflows beside it rather than lying under it. Its left edge drags, which this browser
+// remembers for each kind, and it can fill the card and go back.
 
 import { createContext, useContext, useLayoutEffect, useRef, useState, type HTMLAttributes, type KeyboardEvent, type PointerEvent, type ReactNode, type Ref } from "react";
 import { createPortal } from "react-dom";

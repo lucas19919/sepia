@@ -67,7 +67,7 @@ test("the board connects a system with a login that's sealed and never shown aga
   await page.getByRole("combobox", { name: "Kinds of system" }).click();
   await page.getByRole("option", { name: "All kinds" }).click();
 
-  // A system not built yet says so in a few words, and one that isn't on the board can be asked for.
+  // A system that's coming soon says so in a few words, and one that isn't on the board can be asked for.
   await board.locator('[data-tile="sap"]').click();
   await expect(page.locator('[data-sheet="sap"]')).toContainText("Coming soon.");
   await page.keyboard.press("Escape");

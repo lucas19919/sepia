@@ -1,18 +1,6 @@
-//! Posting to Discord, at most once, as Slack's posts are (`slack::send`). Every message is a row in
-//! `sepia.discord_messages` with a unique key, so a notice found twice, or a press handled twice, is queued once. A row
-//! is claimed before it's posted, and what comes back decides what happens next:
-//!
-//! - Discord posted it: `sent`, with where it is (`at_channel`) and its id.
-//! - It certainly didn't go out (no connection, rate limited, or Discord refused it): tried again later, or `failed`
-//!   once Discord has said no or it has been tried enough.
-//! - It may have gone out (no reply, a server error, or Sepia stopped part way): `unknown`, and never posted again.
-//!   Each new message also carries a nonce Discord enforces, so a post it already took isn't taken twice.
-//!
-//! A direct message goes to the person's own channel with Sepia, which Discord opens (or finds) first. Each message was
-//! rendered at its reader's clearance. A message to a person is only posted if they're still linked to the same Discord
-//! user, and still cleared for what it was rendered at, capped at the server's ceiling as it is now. A post to a shared
-//! channel is only posted if the channel is still set up, and its ceiling, under the server's as it is now, still covers
-//! what it was rendered at. So lowering a ceiling stops what's already queued.
+//! Posting to Discord, at most once, as Slack's posts are (`slack::send`). A post that may have gone out is `unknown`
+//! and never tried again, and carries a nonce Discord enforces. The person's link, or the channel, and the ceiling are
+//! checked again just before it's posted, so lowering a ceiling stops what's already queued.
 
 use super::{Config, config};
 use crate::actors::{self, Actor};

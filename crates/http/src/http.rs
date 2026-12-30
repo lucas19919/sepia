@@ -1,20 +1,6 @@
-//! The API screens and other programs use, over HTTP. It holds no rules of its own: every request says who it's from
-//! and goes through the same engine and guard as MCP. A program gives its token, and a browser its sign-in cookie.
-//!
-//! - `/tools/NAME` runs a tool, with its arguments as the body: at most 1 MB, or a whole file for `import`.
-//! - `/api/` is the rest: signing in, the first run, the copilot, agents, dashboards, the manager's views, Slack,
-//!   Discord and Teams. Each is described where it's handled.
-//! - `/scim/v2/` is for the firm's identity provider, and needs the SCIM token.
-//!
-//! These need no account, and each opens only its own thing: signing in, the first run until somebody may manage Sepia,
-//! an invite's, signing or embed link, a request form, a chat service's signed calls, and `/api/health`. A link that's
-//! expired, revoked or wrong opens the same `not_found`, which names nothing.
-//!
-//! A change from a browser has to be JSON with `X-Sepia: 1`, which another site's page can't send. A browser leaves
-//! Sepia's cookie out when it comes from another site, so signing in to Google, Microsoft or Salesforce first comes
-//! back to a page that only returns to it (see `come_back`).
-//!
-//! Any other `GET` is the app's own files, which need no account, since the sign-in screen is one of them.
+//! The HTTP API, for the app and other programs. It holds no rules of its own: every request goes through the same
+//! engine and guard as MCP. A change from a browser has to be JSON with `X-Sepia: 1`, which another site's page can't
+//! send. A link that's expired, revoked or wrong opens the same `not_found`, which names nothing.
 
 mod files;
 mod manage;
@@ -118,11 +104,9 @@ pub fn serve_until(server: &Server, live: &Live, store: &str, workers: usize, ap
                     // Opening a file a data lake lists needs the worker, which holds the lake's login.
                     engine.worker = app.worker.clone();
                     engine.events = Some(hub.clone());
-                    // A connection only finds out it has broken, such as when Postgres restarts, when it's next used.
-                    // So each request that needs the store starts by asking which model it was last loaded with, and if
-                    // that fails the connection is made again, rather than failing the request. One that's been quiet
-                    // for a while is tried first with a limit on the wait. Only a request carried over to a connection
-                    // just made for it goes ahead whatever comes back.
+                    // A connection only finds out it has broken when it's next used, so each request that needs the
+                    // store starts by asking which model it was loaded with, and the connection is made again if that
+                    // fails. A request carried over to one just made for it goes ahead whatever comes back.
                     let mut fresh = waiting.is_some();
                     let mut used = Instant::now();
                     loop {

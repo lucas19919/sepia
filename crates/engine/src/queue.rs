@@ -1,15 +1,6 @@
-//! The decisions queue: everything that waits on one person's choice, in one list. Each kind comes from a source in
-//! `SOURCES`, and this only gathers, orders and counts.
-//!
-//! Every source reads as the person asking, so a choice about a record they can't read is never there and never
-//! counted, and the order never depends on a value they can't see.
-//!
-//! What's at stake is the most severe signal open on the record, and an amount: the largest money parameter of the
-//! action, or else what the rule's `value` says, or else the first money value among the type's key properties. What's
-//! late comes first, then the more severe signal, the bigger amount within its currency, what's due sooner, and what's
-//! waited longest.
-//!
-//! `groups.rs` puts the choices that ask for the same thing together.
+//! The decisions queue: everything that waits on one person's choice, gathered from `SOURCES`, ordered and counted.
+//! Every source reads as the person asking, so a choice about a record they can't read is never there or counted, and
+//! the order never depends on a value they can't see.
 
 mod groups;
 

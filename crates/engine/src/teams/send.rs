@@ -1,15 +1,6 @@
-//! Posting to Teams, at most once, through the Bot Connector. Each message is a row in `sepia.teams_messages` with a
-//! key of its own, claimed before it's posted:
-//!
-//! - `sent`: Teams posted it.
-//! - Tried again later, or `failed` after enough tries: it certainly didn't go out.
-//! - `unknown`: it may have gone out, so it's never posted again. Settings show how many there are.
-//!
-//! Sepia signs in with the client-credentials flow. The token goes only to the Bot Connector settings name, never to an
-//! address an activity gives.
-//!
-//! Just before it goes, a message is checked again: the person is still linked, or the channel still set up, and still
-//! cleared for what it was read at, under the ceiling as it is now. So lowering a ceiling stops what's already queued.
+//! Posting to Teams, at most once, as Slack's posts are (`slack::send`). The token goes only to the Bot Connector that
+//! settings name, never to an address an activity gives. The person's link, or the channel, and the ceiling are checked
+//! again just before, so lowering a ceiling stops what's already queued.
 
 use super::{Config, config};
 use crate::actors::{self, Actor};
@@ -172,7 +163,7 @@ fn segment(id: &str) -> String {
 }
 
 fn call(cfg: &Config, token: &str, method: &str, path: &str, body: &Value) -> Posted {
-    // The token only goes to the Bot Connector, whatever settings were saved before that rule.
+    // The token only goes to the Bot Connector, whatever the settings say.
     if !sepia_gateway::hosts::allowed(&cfg.service_url, super::SERVICE_HOSTS) {
         return Posted::Refused("Teams' service_url isn't the Bot Connector, so nothing was posted. Remove it from Teams' settings.".to_string());
     }

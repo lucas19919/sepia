@@ -1,6 +1,5 @@
-//! Copilot answer feedback (Fine-Tune Studio Phase 0): lets a person mark an answer as `right`
-//! or `wrong` (with an optional note), stored at the writer's clearance and audited through
-//! `Engine::call`. Feedback never leaks across clearances or between users' private sessions.
+//! A person's ratings of the copilot's answers, `right` or `wrong` with an optional note, kept at the writer's
+//! clearance. They never cross clearances or show in another person's private session.
 
 use super::*;
 

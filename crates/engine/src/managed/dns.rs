@@ -1,12 +1,6 @@
-//! Looking up a firm's DNS live, for the mail server Sepia runs: the records the firm sets at its DNS
-//! host (A, MX, SPF, DKIM, DMARC, autoconfig), the server's reverse DNS (PTR), and whether the server's address is on
-//! a blocklist. Each check names the record and what to do about it, in Sepia's own words.
-//!
-//! It's a small resolver of its own over UDP, with TCP when an answer doesn't fit, because the records it reads (TXT,
-//! MX and PTR) aren't what the system's own lookup gives. It asks the resolver in `SEPIA_DNS_RESOLVER` (an address,
-//! with a port if it isn't 53), else the first in `/etc/resolv.conf`, else 1.1.1.1. What's asked is only a public name
-//! and a record type, and nothing a lookup finds is ever quoted back but an address or a host's name: a TXT record's
-//! text found where Sepia's should be is never repeated, so nothing a DNS host holds ends up in an answer or a log.
+//! Looks up a firm's DNS live, with a small resolver of its own, since the system's lookup doesn't give TXT, MX or PTR.
+//! It asks `SEPIA_DNS_RESOLVER`, else the first in `/etc/resolv.conf`, else 1.1.1.1. Only an address or a host's name
+//! is ever quoted back, never a TXT record's text.
 
 use std::io::{Read, Write};
 use std::net::{IpAddr, SocketAddr, TcpStream, UdpSocket};

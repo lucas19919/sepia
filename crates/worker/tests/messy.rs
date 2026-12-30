@@ -1,11 +1,5 @@
-//! Messy files and other languages. Every file in tests/fixtures/import/messy is dropped the
-//! way the app drops it, on two samples, maritime and crm, and what Sepia makes of it is held to a line of [`FILES`].
-//! Adding a file is adding it to that folder and a line here, and `every_messy_file_is_held_to_something` fails until
-//! it has one.
-//!
-//! Then what the table can't say: a file in a language no list knows, whose type a model chooses from names alone; a
-//! file that means two things, which nothing is made from until the person says which; a whole file in Russian, from
-//! its drop to its records found again; and how long a large file takes.
+//! Messy files and other languages: every file in tests/fixtures/import/messy is dropped the way the app drops it, on
+//! maritime and crm, and held to a line of [`FILES`]. A new file needs a line there.
 
 use crate::apps::{CRM_CUSTOMERS, World};
 use crate::fake_model::FakeModel;

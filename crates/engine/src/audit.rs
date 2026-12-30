@@ -1,27 +1,11 @@
-//! The audit log an auditor can check: every entry chained to the one before, a check that walks the chain, an export,
-//! and a sink that sends the log to the firm's SIEM.
+//! The audit log: every entry chained to the one before, `verify` that walks the chain, an export, and a sink to a
+//! SIEM. An entry never holds a secret.
 //!
-//! **The chain.** An entry is written while holding the one row of `sepia.audit_chain`, so entries are chained one at a
-//! time, in the order of their ids:
-//!
-//! ```text
-//! entry_hash = hex(SHA-256(canonical(entry) + prev_hash))
-//! ```
-//!
-//! `prev_hash` is the entry before's hash, or 64 zeros for the first. `canonical` writes `sepia.audit/1\n` and then, in
-//! this order: the id, the time in microseconds since 1970 (UTC), the actor, the level, the compartments, the model's
-//! version, the tool, the arguments, the outcome, the records, what was withheld, the milliseconds, `via`, `through`,
-//! what was disclosed, and `prev_hash`. A value is its length in bytes, `:`, its UTF-8 and a newline. One that's
-//! missing is `-` and a newline. A list is its length, `[`, its values and `]`. JSON has its keys sorted and no spaces.
-//! So nothing in one field can pass for another. A column added later is chained only once a new form, `sepia.audit/2`,
-//! says where it goes.
-//!
-//! Entries from before migration 51 aren't chained. `verify` walks the chain from there, and names the first entry that
-//! was changed, is missing, was written around it, or was cut off its end.
-//!
-//! **Out.** Whoever may manage can export the log, or set up a sink: an address pinned to its host, never inside the
-//! firm or a cloud's metadata service unless local services are allowed. The outbox sends it on in batches. An entry
-//! never holds a secret.
+//! `entry_hash = hex(SHA-256(canonical(entry) + prev_hash))`, and the first `prev_hash` is 64 zeros. `canonical` is
+//! `sepia.audit/1\n`, then id, microseconds since 1970 UTC, actor, level, compartments, model version, tool, arguments,
+//! outcome, records, withheld, milliseconds, `via`, `through`, disclosed and `prev_hash`. A value is its length in
+//! bytes, `:`, its UTF-8 and a newline, or `-` and a newline if missing. A list is its length, `[`, its values, `]` and
+//! a newline. JSON has sorted keys and no spaces. A new column needs a new form, `sepia.audit/2`.
 
 use crate::actors::Actor;
 use crate::engine::Engine;
@@ -221,11 +205,9 @@ pub fn write(client: &mut Client, entry: &Entry<'_>) -> Result<i64, postgres::Er
     Ok(id)
 }
 
-/// The statements that chain an entry, sent together so the head is only held for as long as the store takes to run
-/// them. The first takes the head. In read committed, which every transaction Sepia writes the log in is, a writer that
-/// waited for it then reads what the one before it left; in a stricter one it fails rather than fork the chain. The
-/// store hashes the same bytes as [`canonical`], since the id, the time and the hash before are only known there. What
-/// the entry says goes over as hexadecimal, so nothing in it can be read as SQL.
+/// The statements that chain an entry, sent together so the head is held only briefly. They need read committed, where
+/// a writer that waited reads what the one before it left. The store hashes the same bytes as [`canonical`], and what
+/// the entry says goes over as hexadecimal, so none of it can be read as SQL.
 pub(crate) fn line(entry: &Entry<'_>) -> String {
     let mut says = json!({
         "actor": entry.actor_id, "level": entry.level, "compartments": entry.compartments, "version": entry.model_version,

@@ -1,12 +1,6 @@
-//! Undo windows on a real pack: CRM gives logging an interaction on an opportunity five minutes, as
-//! `delay_seconds` in the language since P39, which Sepia reads as it read app.yaml's `undo_windows` before. Installed on two samples, maritime as it
-//! is and crm with its Opportunity installed as Deal, a run of it waits, shows its countdown to whoever may run it, goes
-//! ahead when its time is up, and can be stopped until then. Nothing here knows either sample's business. Needs the
-//! containers from `docker compose up` in `deploy/`.
-//!
-//! Fiona is a senior, and logs each interaction. On maritime Clara, at internal, may log one too, and stops it; on crm
-//! a deal is with a customer in the sales compartment, which Clara isn't in, so Rosa, who manages Sepia, stops it.
-//! Paul is at public, and sees none of it on either.
+//! Undo windows: CRM gives logging an interaction five minutes, on maritime as it is and on crm with its Opportunity
+//! as Deal. Fiona logs each one. On maritime Clara, at internal, stops it; on crm a deal is in the sales compartment,
+//! which Clara isn't in, so Rosa, who manages Sepia, does. Paul is at public, and sees none of it.
 
 use crate::apps::{CRM_CUSTOMERS, World, made, run};
 use sepia_engine::{Actor, Engine, waits};

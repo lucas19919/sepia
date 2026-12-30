@@ -1,13 +1,6 @@
-//! Analysis, on the unseen sample's model, with rows written by hand: days to get paid by the
-//! customer's segment, this quarter against last, over time, pivoted by city, and each number's records as a set. The
-//! guard's cases are here too: a clerk's analysis or pivot neither shows nor counts what's above them, a measure they
-//! can't read is withheld, an analysis whose question they can't read is withheld as a whole, on a board as anywhere,
-//! and moving boards' shares to `sepia.shares` keeps who may see each board. Needs `docker compose up` in `deploy/`.
-//!
-//! Nord is in industry, Elb in wholesale, and Main is a key account, which is confidential, and so are its invoices.
-//! Paid between 1 October and 1 December: Nord's in 40 and 30 days, Elb's in 60 and Main's in 80, and one of Nord's
-//! that was cancelled. Paid between 1 July and 1 September: Nord's in 30 days, Elb's in 40 and Main's in 80. One of
-//! Elb's isn't paid.
+//! Analysis on the unseen sample's model. Needs `docker compose up` in `deploy/`. Main is confidential, and so are its
+//! invoices. Days to get paid between 1 October and 1 December: Nord 40 and 30, Elb 60, Main 80, and one of Nord's
+//! cancelled. Between 1 July and 1 September: Nord 30, Elb 40, Main 80. One of Elb's isn't paid.
 
 use crate::store;
 use postgres::{Client, NoTls};
@@ -446,8 +439,8 @@ fn boards_shares_moved_to_sepia_shares_keep_who_may_see_and_change_each_board() 
     for title in ["Shared with Ben", "Shared with a team", "Not shared", "Ben may change it"] {
         boards.push(dashboards::create(&mut e, &ana, &json!({ "title": title }))["id"].as_i64().unwrap());
     }
-    // Shares as they were kept before: in `sepia.dashboard_shares`. Cara is in the team, and Eve is in it and shared
-    // with on her own too.
+    // Shares as `sepia.dashboard_shares` holds them. Cara is in the team, and Eve is in it and shared with on her own
+    // too.
     f.client()
         .batch_execute(&format!(
             "DELETE FROM sepia.shares WHERE kind = 'board';

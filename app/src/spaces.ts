@@ -4,7 +4,7 @@
 
 import { k } from "./i18n";
 
-/** Sepia's own types that belonged to a space taken out (2026-12-20): their records stay, with nowhere to list them. */
+/** Sepia's own types that no space lists. Their records stay. */
 export const RETIRED_TYPES = ["Board"];
 
 export type SpaceId = "home" | "decisions" | "explore" | "build";
@@ -31,7 +31,7 @@ export function frameOf(path: string): string {
   return first === "decisions" || first === "explore" || first === "build" || first === "settings" ? first : path;
 }
 
-/** Where an address from before the four spaces lives now, with its query kept, or nothing if it hasn't moved. */
+/** Where an address that has moved lives, with its query kept, or nothing if it hasn't moved. */
 export function movedTo(path: string, search = ""): string | undefined {
   const parts = path.split("/").filter(Boolean);
   // The path's parts are still as the address wrote them, so they're kept as they are, not encoded again.
@@ -46,8 +46,8 @@ export function movedTo(path: string, search = ""): string | undefined {
       return at("/decisions/signals", 1);
     case "record":
       return at("/explore", 1);
-    // Investigate and Dashboards were taken out (2026-12-20): a case's or a board's address goes to the space that
-    // holds what it was about, without its query, which named things only they read.
+    // A case's or a board's address goes to the space that holds what it was about, without its query, which named
+    // things only they read.
     case "graph":
     case "investigate":
       return "/explore";
@@ -56,8 +56,7 @@ export function movedTo(path: string, search = ""): string | undefined {
       return "/";
     case "agents":
       return at("/build/agents", 1);
-    // Build's column has four pages, and what else it had is a view of one of them (2026-12-27). A sheet or a page
-    // inside one keeps its own address. The systems Sepia runs were under Sources before that.
+    // Build's column has four pages, and the rest are views of them. What opens inside one keeps its own address.
     case "build":
       if (parts[1] === "sources" && parts[2] === "mail") return at("/build/systems/mail", 3);
       if (parts[1] === "connect" && parts[2] === "storage_here") return `/build/systems/storage${search}`;

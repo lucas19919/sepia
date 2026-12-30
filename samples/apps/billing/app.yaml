@@ -1,9 +1,5 @@
-# Billing's screens, for its own place in Sepia. This isn't code: it lays out views over the types in ontology.yaml
-# beside it, and Sepia checks all of it against the model as the app installs. What the app means, such as how a
-# document is numbered, frozen, rendered and signed, is in ontology.yaml, in the language.
-#
-# The templates in templates/ are German, as the firm's clients read them; the firm's own name, address, tax numbers,
-# bank and logo come from its profile in Settings.
+# Billing's screens: views over the types in ontology.yaml beside it, checked against the model as the app installs.
+# The templates in templates/ are German. The firm's name, address, tax numbers, bank and logo come from Settings.
 name: Billing
 icon: receipt
 version: 2

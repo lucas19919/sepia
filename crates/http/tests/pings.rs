@@ -1,9 +1,6 @@
 //! Pings: an agent's question to a person, their answer, and notices where and as often as each person chose, against
-//! real Postgres, the local fake of Slack and a fake model. Needs `docker compose up` in `deploy/`, and
-//! `SEPIA_PYTHON="py -3"` on Windows.
-//!
-//! Bolt is on the credit watch, so it and order O2 are confidential. Dana is cleared for them, Erin isn't, and both
-//! are in the buyers team and linked to Slack. The agent `chaser` is cleared as Dana is.
+//! a local fake of Slack. Bolt is on the credit watch, so it and order O2 are confidential. Dana is cleared for them,
+//! Erin isn't, and both are in the buyers team and linked to Slack. The agent `chaser` is cleared as Dana is.
 
 use crate::fake_model::FakeModel;
 use crate::store;

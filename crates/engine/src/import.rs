@@ -1,16 +1,6 @@
-//! Moving in: records from a CSV or an XLSX, into a type Sepia owns.
-//!
-//! An import runs the type's own create action once a row, as the person, with the same checks and its own line in the
-//! audit log. So it can only make what they could make one at a time, and an action that needs approval leaves each row
-//! waiting in Decisions. A refused row is refused alone.
-//!
-//! Rows go in chunks of up to `CHUNK_ROWS`, or `CHUNK_TIME`, in one transaction, each a savepoint in it. Each run names
-//! its file, and one nobody has to approve isn't a decision of its own. The import is logged too, never with the file's
-//! contents.
-//!
-//! A dry run comes first, and says for each row whether it would be made, is there already, is repeated further up, or
-//! isn't possible and why. Finding what's there already, and the records a row names, is `query` as the person, so an
-//! import never says whether a record they can't read exists.
+//! Moving in: records from a CSV or an XLSX, into a type Sepia owns. Each row runs the type's own create action as the
+//! person, so an import makes only what they could make one at a time. Matching is `query` as them, so it never says
+//! whether a record they can't read exists. The file's contents are never logged.
 
 use crate::tools::{Tool, Who};
 use crate::actors::Actor;
@@ -1053,12 +1043,9 @@ impl Engine<'_> {
             return Ok(answer);
         };
 
-        // The import: each new row is the action, run as the person, on its own: its own checks, its own line on the
-        // audit log and its own retry key. Rows go in chunks, each one transaction that commits once, with a savepoint
-        // for each row inside it, so a refused row is undone alone. A chunk is at most CHUNK_ROWS rows, and closes
-        // sooner once it has been open for CHUNK_TIME, since nothing else is logged while its lines are written.
-        // A row counts as made only once its chunk has committed. A chunk that couldn't be is gone whole, so its rows go
-        // again one at a time, and whichever can't be saved is refused alone.
+        // Rows go in chunks, each a transaction with a savepoint for each row, so a refused row is undone alone. A
+        // chunk closes after CHUNK_ROWS or CHUNK_TIME, since nothing else is logged while it's open. A chunk that can't
+        // commit goes again one row at a time.
         let (mut made, mut waiting, mut refusals, mut refused_rows) = (Vec::new(), 0usize, Vec::new(), 0usize);
         let mut done = 0usize;
         let new: Vec<(usize, Map<String, Value>)> = rows.into_iter().filter_map(|(line, row)| if let Row::New(params) = row { Some((line, params)) } else { None }).collect();

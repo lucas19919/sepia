@@ -1,11 +1,6 @@
-//! Analyse's own reads. `analysis` is one of the model's measures over a period, compared with an earlier one, broken
-//! down and seen over time, and every number carries the set of records it was worked out over. `measures` lists the
-//! measures.
-//!
-//! - Only records the reader may read are counted, in a total, a cell or a set.
-//! - A shared analysis is its question, read again as whoever opens it. One that asks about something they can't read
-//!   is withheld whole. A measure they can't read is withheld, never left out silently.
-//! - A period can be named, as `this_quarter`, so an analysis on a board is always about the quarter it's read in.
+//! Analyse's own reads: one of the model's measures over a period, compared, broken down and over time. Only records
+//! the reader may read are counted, in a total, a cell or a set. A shared analysis is its question, read again as
+//! whoever opens it, and withheld whole if it asks about something they can't read.
 
 use super::*;
 use crate::actors::Actor;
@@ -177,10 +172,9 @@ impl<'a> Engine<'a> {
         self.names_hidden_record(call, &spec)
     }
 
-    /// Whether an analysis on a board, written by someone cleared for more than `viewer`, may be read for them, as a
-    /// shared analysis is (decision 6). It may if it's only an analysis's own arguments, each a name, a condition or one
-    /// of the words the screen uses, on a type they may read, and nothing in its question asks about what they can't
-    /// read. Then its conditions show as written and it's read at their clearance. Otherwise it's withheld whole.
+    /// Whether an analysis on a board, written by someone cleared for more than `viewer`, may be read for them, at
+    /// their clearance and with its conditions as written. It may if it has only an analysis's own arguments, on a type
+    /// they may read, and asks about nothing they can't. Otherwise it's withheld whole.
     pub(crate) fn analysis_shown_to(&mut self, viewer: &Actor, args: &Value) -> bool {
         const ARGS: [&str; 9] = ["measure", "filter", "by", "across", "dated_by", "period", "against", "over_time", "ui"];
         const UI: [&str; 10] = ["measure", "by", "across", "rows", "cel", "period", "against", "dated_by", "view", "step"];
@@ -335,16 +329,9 @@ impl<'a> Engine<'a> {
         Ok(row.first().and_then(|r| r.get::<_, Option<Value>>(0)).unwrap_or(Value::Null))
     }
 
-    /// One of the model's measures over a period, compared with another, broken down and over time. Each number comes
-    /// with how many records it was worked out over and the condition that picks them out, so the screen opens them
-    /// as a set. Only records the reader may read are counted.
-    ///
-    /// `measure` is Type.function, or Type.count. `filter` narrows the records, `by` breaks them down, as `metric`'s
-    /// `group_by`, and `dated_by` is the date that places each record in a period, the measure's own when left out.
-    /// `period` and `against` are `{from, to}`, each up to but not including `to`, or named, as `this_quarter` and
-    /// `same_days`. `over_time` is `{step: "month" | "week", from, to}`, or only its step, to go over the year up to the
-    /// period's end. `across` pivots the breakdown: the measure for each group of `by` and each of `across` at once, in
-    /// this period, as rows and columns, with each row's and column's total.
+    /// One measure over a period, as `Type.function` or `Type.count`. `by` breaks it down and `across` pivots that;
+    /// `dated_by` is the date that places a record in a period. `period` and `against` are `{from, to}`, `to` not
+    /// included, or named, as `this_quarter`. `over_time` is `{step: "month" | "week", from, to}`, or only its step.
     pub(super) fn analysis(&mut self, call: &mut Call<'_>, args: &Value) -> Result<Value, Refusal> {
         let resolved = self.with_spans(args)?;
         let args = &resolved;

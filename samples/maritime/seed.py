@@ -1,17 +1,9 @@
-"""A second source nobody has modelled, in a business unrelated to samples/unseen: the system of a firm that charters
-ships and trades cargo. Vessels change names and flags, companies own companies, and people own the top of the chain.
-Cryptic names, no declared keys or links, dates partly as text, and most of its tables not worth bringing in. The
-sanctions list is a second source: a file shaped like an OpenSanctions `targets.simple` export, in a folder of its own,
-as a list vendor's daily download would be. The same list also goes into a database of its own, `maritime_lists`, which
-answers.sql reads. It's made up, and the same every time, apart from dates, which count back from today.
+"""A made-up source nobody has modelled: a firm that charters ships and trades cargo, with cryptic names, no declared
+keys or links, and a sanctions list shaped like an OpenSanctions export as its second source. It's the same every time,
+apart from dates, which count back from today. README.md has its goal, and answers.sql the answers.
 
 py -3 samples/maritime/seed.py [--lists-folder DIR] [erp_connection lists_connection]
 py -3 samples/maritime/seed.py --lists-only DIR      # only the list's file, and no database is touched
-
-The list's folder is data/maritime/lists unless --lists-folder says otherwise.
-
-The goal it's meant to be onboarded with is in README.md. answers.sql holds what a good model has to get right, and
-isn't for the agent to see.
 """
 
 import csv
@@ -383,10 +375,9 @@ def build(conn, lists, folder=None):
     went_dark = datetime.combine(j_bl + timedelta(days=11), datetime.min.time()) + timedelta(hours=14)
     gaps.append((AIS_GAPS + 1, vessels[J]["mmsi"], went_dark, went_dark + timedelta(hours=41), 33.1, 27.9))
 
-    # --- Where AIS saw J around its meeting with VELA, a listed tanker: heading
-    # east across the Mediterranean, it goes dark south of Crete, and is seen again 41 hours later where the transfer is
-    # under way, then carries on to Istanbul and waits at anchor there. Every row above stays as it was: the track is a
-    # table of its own, worked out from the rows above, and nothing here draws on `rng`.
+    # Where AIS saw J around its meeting with VELA, a listed tanker: it goes dark south of Crete, is seen again 41 hours
+    # later where the transfer is under way, and carries on to Istanbul. Nothing here draws on `rng`, so every row above
+    # stays the same.
     story = random.Random(3407)
     j_digits = str(vessels[J]["imo"])
     meeting = next(row for row in sts if j_digits in row[1] + row[2] and str(stranger_imo) in row[1] + row[2])
@@ -551,11 +542,9 @@ def build(conn, lists, folder=None):
             cur.execute(f"CREATE TABLE tmp_load_{i:03d} (ln integer, c1 text, c2 text, c3 text)")
             cur.executemany(f"INSERT INTO tmp_load_{i:03d} VALUES (%s, %s, %s, %s)", [(n, f"a{rng.randint(1, 99)}", f"b{rng.randint(1, 99)}", "") for n in range(rng.randint(0, 20))])
 
-        # --- What no rule catches (the goal agent): Corvina Shipholding is held 30% by Korvex, which is listed, and
-        # 25% by Meltem, which Korvex owns outright. No single stake is half, so no rule calls Corvina exposed, but those
-        # who answer to Korvex hold 55% of it. It owns NORTHERN LARK, which carried one of our cargoes in the last few
-        # weeks. Every row above stays as it was: these rows are added last, after every table built from the others,
-        # and nothing here draws on `rng`.
+        # What no rule catches: Corvina Shipholding is held 30% by Korvex, which is listed, and 25% by Meltem, which
+        # Korvex owns outright, so no single stake is half but 55% answers to Korvex. These rows come last and draw
+        # nothing from `rng`, so every row above stays the same.
         late = random.Random(3801)
         corvina, lark = "C1241", 100321
         lark_imo = imo(990001 + late.randint(0, 8999))

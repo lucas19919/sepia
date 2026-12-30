@@ -1,8 +1,5 @@
-"""Taking the tags out of HTML that anyone may have written, in time that grows with its length and no faster.
-
-A pattern such as `<[^>]*>` looks to the end of the text again from every `<` when none is ever closed, which takes
-minutes for a few megabytes. So each pattern here is only tried where what closes it is known to follow.
-"""
+"""Takes the tags out of HTML that anyone may have written. A pattern such as `<[^>]*>` looks to the end of the text
+again from every unclosed `<`, minutes for a few megabytes, so each is only tried where what closes it follows."""
 
 import re
 

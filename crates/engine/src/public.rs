@@ -1,12 +1,6 @@
-//! Who a person outside is to Sepia. A signing link or a request form opens one page and nothing else,
-//! so whoever opens it acts as the link or the form itself: an actor of kind `public`, cleared for exactly what that
-//! page needs, which `Engine::call` lets call only the public tools, each of which reads only its own record or form
-//! (`tools::public_links`). Every one of its calls goes through the guard and onto the audit log like anyone's, never
-//! with the link's secret: the secret is looked up here, by its hash, before the call, and the call names the link.
-//!
-//! A secret that's no link's is logged as `anonymous`, without the secret, and opens the same page as an expired or
-//! revoked one, which names nothing. A link or form also stops once whoever made it may no longer see what it shows, as
-//! an embed does. Every public page is rate-limited by where it's asked from, and by the page (`Limiter`).
+//! Who a person outside is to Sepia: the link or form they opened, as an actor of kind `public` cleared for exactly its
+//! one page, which may call only the public tools. The secret is looked up by its hash before the call and never
+//! reaches the audit log. A mistyped, expired or revoked link all open the same page.
 
 use crate::actors::Actor;
 use sepia_ontology::check::Need;

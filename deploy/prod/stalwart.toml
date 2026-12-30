@@ -1,10 +1,6 @@
-# The mail server Sepia runs for the firm, turned on with `docker compose --profile mail up -d`.
-# Sepia sets it up through its management API on the internal network: the firm's domain, its DKIM key, each person's
-# mailbox, shared mailboxes and app passwords, and how mail goes out. Nothing here holds a secret: the admin's and the
-# master user's are files Sepia writes to this service's own key folder, which only Sepia and this service mount.
-#
-# Phones and mail apps reach IMAP (993), SMTP submission (465) and, through Caddy at SEPIA_MAIL_HOST, JMAP and CalDAV.
-# Port 25 takes the firm's incoming mail. TLS uses the certificate Caddy keeps for SEPIA_MAIL_HOST, read-only.
+# The mail server Sepia runs for the firm: `docker compose --profile mail up -d`. Sepia sets it up over its management
+# API. Nothing here holds a secret: Sepia writes them to this service's own key folder, which only the two mount. TLS
+# uses the certificate Caddy keeps for SEPIA_MAIL_HOST.
 
 [server]
 hostname = "%{env:SEPIA_MAIL_HOST}%"

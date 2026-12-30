@@ -1,8 +1,6 @@
 #!/bin/sh
-# Starts crm's two systems beside Sepia, then Sepia itself, as the master data showcase's compose.yaml runs it. The
-# systems are the local servers in tests/fakes/apis.py, shaped like Salesforce and Stripe, on Sepia's own 127.0.0.1,
-# since the connectors only go without TLS to this machine. They keep what they hold in data/, so a restart doesn't lose
-# it. The first time, the showcase's story is seeded into them (seed.py's `story` step), before Sepia's first sync.
+# Starts the master data showcase's stand-ins for Salesforce and Stripe, then Sepia. They run on Sepia's own 127.0.0.1,
+# since the connectors only go without TLS to this machine, and keep what they hold in data/.
 set -e
 cd /sepia
 mkdir -p data

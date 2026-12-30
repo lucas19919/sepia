@@ -1,12 +1,6 @@
-//! How a message looks in Teams: a channel's [`Post`] as an Adaptive Card, in a Bot Framework message activity. What it
-//! says is decided in `channels::posts`, read through the guard as its reader, so this only lays it out.
-//!
-//! All text goes in `RichTextBlock`s, as `TextRun`s, which Teams shows as written and never reads as markdown or HTML.
-//! So nothing in the data can become a link, a mention or formatting in Teams. A link into Sepia is a run whose
-//! `selectAction` opens it.
-//!
-//! A button is an `Action.Submit`, whose data is the press's name and value (`{"sepia": "approve", "value": "12"}`).
-//! Teams sends it back with whatever was typed in the card's note, as the activity's `value`.
+//! Lays out a channel's [`Post`] as an Adaptive Card. All text goes in `RichTextBlock`s as `TextRun`s, which Teams
+//! never reads as markdown or HTML, so nothing in the data can become a link, a mention or formatting. A button is an
+//! `Action.Submit` with data such as `{"sepia": "approve", "value": "12"}`.
 
 use crate::channels::{Button, Does, Line, Part, Post, Span, Style};
 use serde_json::{Value, json};

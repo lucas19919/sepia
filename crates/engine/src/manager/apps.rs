@@ -37,11 +37,8 @@ pub(super) fn managing_apps(engine: &mut Engine<'_>, actor: &Actor, what: &str, 
     Ok(())
 }
 
-/// Starts a change that installs an app (`install_app`, the pack's name, with `joins` saying how each of its types
-/// joins the model), updates one to its pack's newer version (`update_app`, with `joins` for the types that adds) or
-/// uninstalls one (`uninstall_app`). Each is a change to the live model, reviewed part by part and published like any
-/// other, and the person reviews and publishes it in Build's Changes. The worker works it out, and checks the app's
-/// views against the model it makes.
+/// Starts a change that installs (`install_app`), updates (`update_app`) or uninstalls (`uninstall_app`) an app, with
+/// `joins` saying how its types join the model. It's reviewed and published like any other change.
 pub(super) fn start_app_change(engine: &mut Engine<'_>, actor: &Actor, worker: &Worker, body: &Value) -> Value {
     let name = next_name(engine, "app");
     let mut args = onboard("start", &name);
@@ -180,16 +177,9 @@ fn live_transforms(worker: &Worker) -> Option<String> {
     std::fs::read_to_string(worker.model_dir.join(sepia_schema::transforms::FILE)).ok().filter(|t| !t.trim().is_empty())
 }
 
-/// Saves an app the workspace writes (`POST /api/manager/apps/save`): `id`, and its `files` by path as a pack's folder
-/// holds them (`ontology.yaml`, `app.yaml`, and if it has them `bindings.yaml`, `transforms.yaml`,
-/// `connectors/<system>.yaml` and `templates/<file>`), or only its `ontology_yaml`, `app_yaml` and `bindings_yaml`.
-/// It's the same pack a built-in one is, checked by the same checker, as installing it would be, against the live
-/// model, with `joins` if given, before it's kept: its YAML, its types compiled into the model, every view against what
-/// that makes, and its three gates (`sepia_schema::apps::custom_problems`): a profile holds no host or secret, a
-/// transform fills nothing less protected than its sources, and its templates stay in the sandbox. Saving installs
-/// nothing: it's offered in Build's Apps, and installing it is a change like any other. Each operation its profiles
-/// bring that the model doesn't have waits for a person's review before it runs, and saving its profiles again empties
-/// that review.
+/// Saves an app the workspace writes (`POST /api/manager/apps/save`): `id`, and `files` by path as a pack's folder
+/// holds them, or its three YAML files by name. It's checked as installing it would be, and saving installs nothing.
+/// Each new operation its profiles bring waits for a person's review, and saving them again empties that review.
 pub fn save_custom_app(engine: &mut Engine<'_>, actor: &Actor, worker: &Worker, body: &Value) -> Value {
     save_pack(engine, actor, worker, body, "workspace")
 }
@@ -275,11 +265,9 @@ pub(crate) fn save_pack(engine: &mut Engine<'_>, actor: &Actor, worker: &Worker,
     json!({ "saved": id, "name": name, "checked": checked, "installed": installed.iter().any(|a| a["app"] == id.as_str()), "to_review": to_review })
 }
 
-/// Reviews the new operations a pack a workspace or an AI wrote brings (`POST /api/manager/apps/review`): `id`, and the
-/// `operations` reviewed, each written `system.operation`. Each is a write to another system, so only a person who may
-/// manage apps reviews it, signed in as themselves, never an agent or a token (decision 6: adding a write to another
-/// system always needs a person). From then on, an action calling it runs as any action does, through its approvals and
-/// the outbox. Says what's reviewed and what still waits.
+/// Reviews the new operations a pack brings (`POST /api/manager/apps/review`): `id`, and `operations` as
+/// `system.operation`. Each is a write to another system, so only a person signed in as themselves reviews one, never
+/// an agent or a token.
 pub fn review_operations(engine: &mut Engine<'_>, actor: &Actor, body: &Value) -> Value {
     let id = body["id"].as_str().unwrap_or_default().to_string();
     let asked: Vec<String> = body["operations"].as_array().into_iter().flatten().filter_map(Value::as_str).map(str::to_string).collect();

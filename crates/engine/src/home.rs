@@ -1,18 +1,6 @@
-//! What changed since a person was last on Home: the signals that opened in what they may read, the
-//! choices others and agents made, and, for people whose job is data, the problems the syncs found. Home's other parts
-//! come from the calls that already make them: `decisions` for what needs the person, and saved work for their lists.
-//!
-//! Every part reads through the guard as the person asking, with the same conditions as the calls that list each thing
-//! in full, so nothing here lists or counts what they couldn't find there:
-//! - a signal only as `flags` would show it, on a record they may read, from a rule whose reads they may see;
-//! - a choice only on a run `proposal` would show them, or on work `work` would show them, and what its maker wrote only
-//!   if they're cleared as high as the writer;
-//! - data problems only for someone who may manage and whose rail shows Build, since a failed row can hold anything a
-//!   source does.
-//!
-//! A visit is a run of opens close together, kept in `sepia.visits`. Opening Home with `visit` records it, and "since
-//! last time" counts from the end of the visit before. A first visit counts back a day. When nothing changed since, the
-//! reply has what did in the week before under `earlier`, read the same way, so Home has something to say.
+//! What changed since a person was last on Home. Each part is read as them, on the same conditions as the call that
+//! lists it in full, so nothing here shows or counts what they couldn't find there. "Since" counts from the end of the
+//! visit before (`sepia.visits`), or a day back on a first visit.
 
 use crate::tools::{Tool, Who};
 use crate::engine::{Call, Engine, Refusal, untrusted, withheld};

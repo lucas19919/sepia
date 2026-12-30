@@ -1,15 +1,7 @@
-# Sepia for a firm's own server: the engine, the worker, the connectors and the app, without the samples, run as a user
-# that isn't root, on a root filesystem deploy/prod/docker-compose.yml mounts read-only. Built from the repository's
-# root by that compose file, or by hand:
-#
-#     docker build -f deploy/prod/Dockerfile -t sepia:prod .
-#     docker build -f deploy/prod/Dockerfile --build-arg SQLSERVER_ODBC=1 -t sepia:prod-mssql .   # with SQL Server's driver
-#
-# Released images are built the same way by .github/workflows/release.yml, scanned and pushed to GHCR.
-#
-# The first stages are deploy/Dockerfile's, so the same crates, app and models go into both: see there for where
-# crates come from, and why it's Debian trixie. Nothing here holds a login: the store's,
-# the secrets key and every source's come from the environment the container runs in.
+# Sepia for a firm's own server, without the samples, run as a user that isn't root on a read-only root filesystem.
+# deploy/prod/docker-compose.yml builds it, or by hand, with SQL Server's driver if it's wanted:
+#     docker build -f deploy/prod/Dockerfile [--build-arg SQLSERVER_ODBC=1] -t sepia:prod .
+# The first stages are deploy/Dockerfile's, so both images get the same crates, app and models. Nothing holds a login.
 
 FROM oven/bun:1.5.0-alpine AS app
 WORKDIR /src/app

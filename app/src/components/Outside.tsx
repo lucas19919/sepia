@@ -1,7 +1,5 @@
-// Links for people outside, as a record's dossier shows them inside Sepia: Send for signing on a finalized
-// record whose app has a signing page, the record's links with their state and Revoke, and once it's signed, the
-// Signature card, which is its protocol. And an app's request forms, for whoever may manage Sepia. Everything here is
-// read and changed through the engine's tools at the reader's clearance; Sepia never has a link to show again.
+// Links for people outside, on a record's dossier: Send for signing, its links with their state and Revoke, and once
+// it's signed, the protocol. And an app's request forms, for whoever may manage Sepia. No link is ever shown again.
 
 import { useState } from "react";
 import { IconCopy, IconDownload, IconSend } from "@tabler/icons-react";

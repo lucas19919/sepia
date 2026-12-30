@@ -1,8 +1,5 @@
-//! Filters, sorts and groups on Sepia's own things, written in the same CEL as for a model's types. A model's types are
-//! translated to SQL; Sepia's own things are read through the guard first, so a filter only ever runs on values the
-//! reader may already see, here, in memory. It takes the part of CEL a person's clicks in Explore and a model's
-//! questions need: comparisons, `&&`, `||`, `!`, `in`, `contains`, dates and times, `count` of a link, and
-//! `record("Type/id")`. Anything else is refused, saying what it takes.
+//! Filters, sorts and groups on Sepia's own things, in the part of CEL that Explore and a model's questions need. They
+//! run in memory, on values already read through the guard, so a filter only tests what the reader may see.
 
 use crate::engine::Refusal;
 use sepia_ontology::cel::{self, BinaryOp, Expr, UnaryOp};

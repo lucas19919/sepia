@@ -1,12 +1,10 @@
-"""Makes an order system the way old ones are, to try onboarding on: hundreds of tables with no declared keys, German
-abbreviations for names, numbers kept as text with zeros in front, dates as text in two formats, a status only this
-year's orders have, last year's copies of the main tables, and logs, imports and empty tables around the few that matter.
-Every row is made up, and the same ones every time.
+"""Makes a made-up order system the way old ones are, to try onboarding on: no declared keys, German abbreviations,
+numbers and dates as text, last year's copies, and logs and empty tables around the few that matter. Always the same.
 
     py -3 scripts/messy_erp.py "host=127.0.0.1 port=55441 user=erp password=erp-dev dbname=postgres" --tables 600
 
-It makes the database `messy_erp` beside the one it signs in to, over any it made before, and prints what's true of it:
-the links between the main tables, and the code that only new rows have. `--drop` takes it away again."""
+It makes the database `messy_erp` beside the one it signs in to, over any it made before, and prints what's true of it.
+`--drop` takes it away again."""
 
 import argparse
 import json

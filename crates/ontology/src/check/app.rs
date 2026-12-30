@@ -1,7 +1,5 @@
-//! The rules for what language `0.2` adds (spec sections 8, 10, 13 and 14): what an app means, said on its actions
-//! (`delay_seconds`, `freeze`, `sequence`, `render`, `archive_to`, `delete` and `public`), the standard interfaces,
-//! the capabilities a file needs, and a source's level floor. A `0.1` file has none of these and compiles as it always
-//! did, so older published versions and rollbacks keep working.
+//! The rules for what language `0.2` adds (spec sections 8, 10, 13 and 14). A `0.1` file has none of it and compiles
+//! as it always did, so older published versions and rollbacks keep working.
 
 use super::*;
 use crate::load::standard;

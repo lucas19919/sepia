@@ -1,22 +1,10 @@
 #!/bin/sh
-# Backs up Sepia running from deploy/prod: its store, dumped at one moment, and everything in /sepia/data, in one
-# archive encrypted with age, so this server can make backups but never read them. Run it from cron as root, such as
-# nightly:
-#
+# Backs up the store, dumped at one moment, and /sepia/data into one archive encrypted with age, so this server can make
+# backups but never read them. deploy/prod/.env has its settings. Run it from cron as root:
 #     15 3 * * * sh /opt/sepia/deploy/prod/backup.sh >> /var/log/sepia-backup.log 2>&1
-#
-# Its settings are in deploy/prod/.env (see .env.example): SEPIA_BACKUP_AGE_RECIPIENT, which it needs,
-# SEPIA_BACKUP_DIR and SEPIA_BACKUP_KEEP_DAYS, and restic's or Borg's own variables for a copy off the server.
-#
-# The archive, `sepia-<time>.tar.age`, holds:
-#   - store.dump: `pg_dump --format=custom` of the store, inside one snapshot, so every table is from the same moment;
-#   - counts.tsv: every table's rows, counted inside that same snapshot, which restore.sh checks a restore against;
-#   - data.tar.gz: /sepia/data, with the model and the files Sepia holds;
-#   - managed.tar.gz: the managed services' own folders, such as Garage's files and its metadata with the snapshots it
-#     takes of it, when Sepia runs any (they're mounted read-only into Sepia at /sepia/managed-data);
-#   - SHA256SUMS: each file's checksum, which restore.sh checks first.
-# It's written under another name and renamed once it's whole, so a backup that stopped part way never looks finished.
-# Nothing unencrypted is left behind: what's made on the way is removed, whether it finishes or not.
+# `sepia-<time>.tar.age` holds store.dump, counts.tsv (each table's rows in that same snapshot), data.tar.gz,
+# managed.tar.gz (the managed services' folders) and SHA256SUMS, which restore.sh checks. It's renamed only once it's
+# whole, and nothing unencrypted is left behind.
 set -eu
 . "$(dirname "$0")/common.sh"
 

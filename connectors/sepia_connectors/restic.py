@@ -1,17 +1,7 @@
-"""A backup destination: where Sepia's Backups sends its encrypted archives with restic, through
-rclone, to an S3-compatible bucket, an SFTP server or a WebDAV folder. The engine makes, sends, checks and thins out
-backups itself (crates/engine/src/backups); this connector reads what a destination keeps, as one table, `snapshots`,
-with each backup's id, when it was made and its file's name, and never a byte of a backup.
-
-The login is the JSON Backups seals for the destination: its backend (`s3`, `sftp` or `webdav`), where it is, and how
-to sign in. Its restic password is the recovery key's public half, given as SEPIA_BACKUP_RECIPIENT, which isn't secret:
-what's in a backup opens only with the key file's private half, which never reaches Sepia.
-
-An SFTP server's login holds its host key's fingerprint, and its password only goes to a server that shows that key, as
-the engine does when it sends a backup.
-
-Nothing it says quotes the login or what restic said.
-"""
+"""A backup destination, read as one table, `snapshots`: ids, times and file names, never a byte of a backup.
+The login is the JSON Backups seals: the backend (`s3`, `sftp` or `webdav`), where it is and how to sign in. Its restic
+password is the recovery key's public half, SEPIA_BACKUP_RECIPIENT, which isn't secret. An SFTP password only goes to a
+server that shows the host key in the login, and no error quotes the login or restic."""
 
 import base64
 import json

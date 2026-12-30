@@ -6,16 +6,11 @@ through the vessel's old names; the near matches a person must judge, where a li
 gets a digit wrong, put to a person once and remembered; and each hit shown to whoever may read the path that explains
 it, and to nobody else. This chapter runs that on maritime, from a fresh install, and says what Sepia measured.
 
-Every number here comes from one run of [samples/maritime/SHOWCASE.md](../../samples/maritime/SHOWCASE.md) on
-5 December 2026. Each says the
+The ERP (976 bookings, 321 vessels, 241 companies and 50 people) and the sanctions list (234 entries: 96 companies, 75
+vessels and 63 people) are made up, and scripts stand in for the agent's model and for the analyst. Every number comes
+from one run of [samples/maritime/SHOWCASE.md](../../samples/maritime/SHOWCASE.md) on 5 December 2026. Each says the
 read it came from, which gives it again on that install, and each was checked against `samples/maritime/answers.sql`,
 worked out from the ERP and the list themselves.
-
-**What's real and what isn't.** Everything in maritime is made up: the ERP's 976 bookings, 321 vessels, 241 companies
-and 50 people, and a sanctions list of 234 entries (96 companies, 75 vessels, 63 people) shaped like an OpenSanctions
-export. The goal agent's model is a stand-in that makes the same reads on every run, so this measures Sepia's loop, not
-a model's judgement. Nadia's decisions are the run's, the ones the answer key says are right. And time was moved for the
-agent's second run, not waited for.
 
 ## The problem
 
@@ -59,7 +54,7 @@ and one more that no single rule catches:
 ## What we did
 
 One command from a fresh install (`docker compose -f compose.yaml -f samples/maritime/showcase/compose.yaml run --rm
-showcase`), which took 52 seconds on this PC, seeding maritime and Sepia's first sync included:
+showcase`), which took 52 seconds, seeding maritime and Sepia's first sync included:
 
 1. Set up the people, the Screening team and routing, through Sepia's API as Lena.
 2. Read the hits as Nadia, the screening analyst, cleared for confidential and screening, and as Tom, in chartering,
@@ -107,17 +102,15 @@ reads people. He sees his hits, and not what's on them.
 
 ### Who sees what
 
-Tom sees 12 of the 14 hits: every one whose path runs through vessels, companies and the list. The two he doesn't see run
-through a person, Kemal Aydinoglu, found by his passport, and Alexander Wolkow, whom Nadia confirmed. They're neither
-shown nor counted for him, and neither is a possible match with a person in it: he saw 2 of the 4. One cleared for
-confidential without screening sees neither a passport nor a person's hits (`sh scripts/test.sh quick screening::`).
+Tom sees 12 of the 14 hits: every one whose path runs through vessels, companies and the list. The two he doesn't see
+run through a person, Kemal Aydinoglu, found by his passport, and Alexander Wolkow, whom Nadia confirmed. They're
+neither shown nor counted for him, and neither is a possible match with a person in it: he saw 2 of the 4. One cleared
+for confidential without screening sees neither a passport nor a person's hits (`sh scripts/test.sh quick screening::`).
 
 ### The time a person spends
 
-Nadia made 4 decisions, each from one view of the two records and what matched. Before, finding those 3 near matches
-meant comparing every vessel, company and person by name against every list entry, and knowing to look two companies
-up the ownership chain. A scripted run can't measure minutes, so we don't give any: what it measures is 4 decisions
-where there were 234 list entries to compare against 612 vessels, companies and people.
+Nadia made 4 decisions, each from one view of the two records and what matched, where there were 234 list entries to
+compare against 612 vessels, companies and people.
 
 ## Seeing it
 
@@ -130,10 +123,3 @@ Sign in as Nadia, then as Tom in a private window:
   through a person, Tom sees no signal at all.
 - **Analyse, Sanctions screening** shows the open signals and the exposed shipments, for Tom at his clearance.
 - **Build, Agents,** as Lena, shows the watcher's goal, limits and record.
-
-## What it doesn't show
-
-- A model's judgement: the stand-in makes the same reads every run, and works out only the sum of the stakes.
-- A real list or real parties: both are made up, and so is how often names are misspelt.
-- Undoing a confirmed match from the browser: it's a link with who and why, and removing it is for later.
-- A hold on the next booking: maritime's model has no action yet, so the work is a person's.

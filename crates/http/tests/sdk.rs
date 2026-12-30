@@ -1,16 +1,6 @@
-//! The typed SDK: `sepia-engine sdk` and `GET /api/sdk` write a TypeScript or Python client from
-//! the model, which calls Sepia's guarded tools with an actor's token.
-//!
-//! - The clients for two samples, crm and maritime, are kept as snapshots, and each compiles: `bun check` for the
-//!   TypeScript and `py_compile` for the Python. Run with `SEPIA_SDK_SNAPSHOTS=update` to accept a change to them.
-//! - Made over HTTP, a client names only what the caller may read and run, and only someone who looks after the
-//!   model gets one. Against real Postgres: needs `docker compose up` in `deploy/`.
-//! - Both clients, run against a live engine with an agent's token, read only what the agent may read, run its action,
-//!   and every call they make is on the audit log.
-//!
-//! Tickets are internal, and payroll is confidential and in finance. A ticket's freight cost, its link to a payslip,
-//! and its action's override code are confidential too. `bea` is internal and looks after the model, `lena` is
-//! internal and doesn't, and `fred` is cleared for everything.
+//! The typed clients `sepia-engine sdk` and `GET /api/sdk` write. Run with `SEPIA_SDK_SNAPSHOTS=update` to accept a
+//! change to the kept ones. Tickets are internal, and payroll is confidential and in finance. `bea` is internal and
+//! looks after the model, `lena` is internal and doesn't, and `fred` is cleared for everything.
 
 use crate::store;
 use postgres::{Client, NoTls};

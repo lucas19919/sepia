@@ -1,9 +1,6 @@
-//! Trust that's earned, against real Postgres, with a small model and rows written by hand.
-//! Needs `docker compose up` in `deploy/`.
-//!
-//! Chaser is an internal agent that works for Maya. Dana and Sam are internal clerks, and Rosa and Maya are cleared
-//! for everything, so they may manage. Invoices I1 to I12 are for 1,000 to 12,000 EUR, I13 is for 13,000 EUR until it's
-//! made secret, I14 is for 300 CHF, and a case has no amount at all. The auditor is an agent cleared for everything.
+//! Trust that's earned. Needs `docker compose up` in `deploy/`. Chaser is an internal agent that works for Maya. Dana
+//! and Sam are internal; Rosa, Maya and the auditor, an agent, are cleared for everything. Invoices I1 to I13 are for
+//! 1,000 to 13,000 EUR, I13 is later made secret, I14 is for 300 CHF, and a case has no amount.
 
 use crate::store;
 use postgres::{Client, NoTls};

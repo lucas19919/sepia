@@ -195,27 +195,10 @@ def load_profile(path: str) -> dict:
 
 
 class Declared(Connector):
-    """A REST system described by its own profile, rather than one this package knows, such as a supplier's messaging
-    system. What it reads and writes is declared in the `rest` sections of `connectors/<system>.yaml`, which the language
-    leaves to the connector:
-
-        rest:
-          entities:
-            supplier_messages:          # read as api.supplier_messages
-              path: /messages
-              key: id
-              fields: { id: string, supplier_reference: string, promised_date: date, received_at: timestamp }
-        operations:
-          place_order:
-            params: { ... }             # what the language checks
-            rest: { method: POST, path: /orders }
-
-    A list is read a page at a time, as `?limit=&offset=`, from a reply `{"data": [...], "has_more": true}`. A write sends
-    its parameters as a JSON body, with a name in braces in the path taken from them, and the idempotency key in
-    `Idempotency-Key`, so a retry can't do it twice.
-
-    The login is the system's base address, with `?key=...` for a bearer token. Only https leaves this machine.
-    """
+    """A REST system its own profile describes. The login is `https://HOST/base?key=...`, the key a bearer token.
+    A profile's `rest: entities: <name>: { path, key, fields }` is read as `api.<name>`, by `?limit=&offset=`, from
+    `{"data": [...], "has_more": true}`. An operation's `rest: { method, path }` sends its parameters as JSON, with
+    `{names}` in the path filled from them, and the idempotency key in `Idempotency-Key`."""
 
     def __init__(self, dsn: str, profile: dict):
         self.base = check_base_url(dsn)

@@ -1,9 +1,6 @@
-//! Decided, against real Postgres, with Home's small model and rows written by hand. Needs
-//! `docker compose up` in `deploy/`.
-//!
-//! Invoice I3 is secret, so it's raised to confidential, and payslips are only for finance at confidential. Dana is
-//! an internal clerk, Sam is another, and Rosa is cleared for everything. Chaser is an internal agent and the auditor
-//! an agent cleared for everything.
+//! Decided. Needs `docker compose up` in `deploy/`. Invoice I3 is confidential, and payslips are only for finance at
+//! confidential. Dana and Sam are internal clerks, Rosa is cleared for everything, Chaser is an internal agent, and the
+//! auditor an agent cleared for everything.
 
 use crate::store;
 use postgres::{Client, NoTls};

@@ -1,13 +1,6 @@
-//! SCIM 2.0 (RFC 7643 and 7644), so the firm's identity provider, such as Entra ID or Okta, adds, changes and removes
-//! people and groups: `/scim/v2/Users`, `/scim/v2/Groups` and `/scim/v2/ServiceProviderConfig`. Lists filter on one
-//! attribute.
-//!
-//! - It needs the SCIM token (`directory`). Anything else gets 401. Every call is on the audit log, never with a token.
-//! - A person made here is an ordinary account at the lowest level until their groups say more, with no password. SCIM
-//!   sees only people linked to the provider, never an account a manager made here.
-//! - `active: false` or deleting ends every sign-in, token and stream before the answer goes back. The account stays
-//!   for the audit log. The last person who may manage Sepia is never removed this way.
-//! - Attributes Sepia doesn't keep are taken and dropped.
+//! SCIM 2.0 (RFC 7643 and 7644), so the firm's identity provider adds, changes and removes people and groups. It sees
+//! only people linked to the provider, never an account a manager made here. `active: false` or deleting ends every
+//! sign-in, token and stream before the answer goes back, and never removes the last person who may manage Sepia.
 
 use sepia_engine::actors::{self, Actor};
 use sepia_engine::directory::{self, store_failed};

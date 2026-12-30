@@ -1,10 +1,6 @@
-//! Checks a source before it's connected: whether its login is set where Sepia runs or sealed in Sepia, and whether the
-//! source answers with it. Build's Connect asks this, through the manager, before a change starts profiling it. A login
-//! typed in Connect is checked before it's sealed, given to this check as its variable would be.
-//!
-//! What comes back is in Sepia's own words, chosen by what happened. A connector's error can quote the login, such as
-//! the user and host of a refused connection, and a service's reply can quote what it holds, so neither is passed on:
-//! only which of a few known things went wrong, and what to check for it.
+//! Checks a source before it's connected: whether its login is set, and whether the source answers with it. What comes
+//! back is in Sepia's own words. A connector's error can quote the login, and a service's reply what it holds, so
+//! neither is passed on: only which of a few known things went wrong.
 
 use crate::Problem;
 use crate::source::{Connectors, dsn_env};

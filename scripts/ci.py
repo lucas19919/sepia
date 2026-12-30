@@ -1,17 +1,13 @@
-"""What GitHub runs, and how the Rust tests are shared between its machines.
+"""What GitHub runs. A pull request into `staging` runs only the tests its change can reach (`reach`).
 
     python scripts/ci.py connectors       every connector test, a file to each core
     python scripts/ci.py share 3/12       what machine 3 of 12 would run, and nothing else
     python scripts/ci.py prepare 3/12     starts what it needs, beside the steps that follow
-    python scripts/ci.py rust 3/12        builds and runs it
-    python scripts/ci.py rust all         every Rust test, here
+    python scripts/ci.py rust 3/12        builds and runs it, or with `all` every Rust test, here
     python scripts/ci.py prove FOLDER 12  that the machines' reports together hold every test
     python scripts/ci.py times FOLDER     writes test-times.json from a full run's reports
     python scripts/ci.py build            builds what every machine starts from, and leaves in `target` what they need
     python scripts/ci.py image TAG        builds the quickstart image around the programs the tests build
-
-On a pull request into `staging` only the tests the change can reach run (`reach`). Everything runs on every push to
-`staging`, and on every pull request into `main`.
 """
 
 import concurrent.futures

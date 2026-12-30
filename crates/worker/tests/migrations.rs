@@ -519,8 +519,8 @@ fn only_the_reviewed_trigger_is_let_through() {
 
 #[test]
 fn a_store_from_before_migrations_upgrades_and_keeps_its_rows() {
-    // A store made by the old script, then given rows, from a version before `sepia.audit.through` existed. Its six
-    // marker tables are all there, so the old check called it up to date and the column never arrived.
+    // A store made before `sepia.audit.through` existed, then given rows. Its six marker tables are all there, so the
+    // old check would call it up to date and leave the column out.
     let store = Store::new();
     let mut client = store.client();
     let mut txn = client.transaction().unwrap();

@@ -1,7 +1,6 @@
-//! A connection and a goal become a reviewed model. The source is a small made-up system with cryptic names and no
-//! declared keys, and the model is scripted, so this checks what Sepia does with whatever a model says: what the model
-//! gets to see, what it can't get past, and what a person's review decides. It can't show a real model can do this,
-//! which `tests/agent/onboarding.py` does. Needs the store from `docker compose up` in `deploy/`.
+//! A connection and a goal become a reviewed model, on a small made-up system with cryptic names and no declared keys.
+//! The model is scripted, so this checks what Sepia does with whatever a model says: what it gets to see, what it
+//! can't get past, and what a person's review decides.
 
 use crate::fake_model::FakeModel;
 use crate::store;

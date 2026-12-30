@@ -1,7 +1,5 @@
-// Packs: groups of the store's apps that a kind of firm starts with, offered in Build's Apps beside the apps
-// themselves. A pack is only a suggestion of which apps go together. Installing it installs each of its apps the way
-// installing that app alone does, one reviewed change each, in the order their needs allow. For now they're kept here,
-// next to the screen; they belong in the store, beside the apps they name.
+// Packs: which of the store's apps a kind of firm starts with, offered in Build's Apps. Installing one installs each of
+// its apps the way installing that app alone does, one reviewed change each, in the order their needs allow.
 
 import { k } from "./i18n";
 import type { StoreApp } from "./apps";

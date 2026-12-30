@@ -1,10 +1,6 @@
-//! Discord: C1 and C2 on Discord, against real Postgres, a local fake of Discord's API (`tests/fakes/discord.py`)
-//! and a fake model. Interactions are signed here, with Ed25519 as Discord signs them, and posted to Sepia. So these
-//! check what Sepia posts and does, not how Discord itself behaves. Needs `docker compose up` in `deploy/`, and
-//! `SEPIA_PYTHON="py -3"` on Windows.
-//!
-//! Bolt is on the credit watch, so it and order O2 are confidential. Dana is cleared for them, Erin isn't, and both
-//! are in the buyers team. The agent `chaser` is cleared as Dana is.
+//! Discord, against a local fake of its API (`tests/fakes/discord.py`) and a fake model, with interactions signed here
+//! as Discord signs them. Bolt is on the credit watch, so it and order O2 are confidential. Dana is cleared for them,
+//! Erin isn't, and both are in the buyers team. The agent `chaser` is cleared as Dana is.
 
 use crate::fake_model::FakeModel;
 use crate::store;
@@ -499,7 +495,7 @@ fn an_unlinked_discord_user_sees_nothing_but_how_to_link() {
     assert!(!discord::read(&mut e, &boss).to_string().contains("fake-discord-token"));
 }
 
-// C1: the decision view and approving as the person
+// The decision view, and approving as the person
 
 #[test]
 fn a_decision_opens_in_discord_and_approving_there_runs_as_the_person_through_the_guard() {
@@ -739,7 +735,7 @@ fn guard_a_shared_channel_is_shown_only_what_its_ceiling_covers() {
     assert_eq!(f.count(&format!("SELECT count(*) FROM sepia.discord_messages WHERE state = 'dropped' AND channel = '{BUYERS}'")), 1);
 }
 
-// C2: pings
+// Pings
 
 fn tool(name: &str, args: Value) -> Value {
     json!({ "name": name, "args": args })
@@ -851,7 +847,7 @@ fn notices_reach_a_person_on_discord_as_they_chose_never_above_the_ceiling() {
     assert!(f.posts_to(ERIN).is_empty());
 }
 
-// Security review 2026-12-05: blockers 1, 2 and 3
+// Which variables Discord may read as a key, and where a key may go
 
 #[test]
 fn guard_discord_reads_only_key_variables_and_sends_only_to_discord() {
@@ -894,8 +890,8 @@ fn guard_discord_reads_only_key_variables_and_sends_only_to_discord() {
     assert!(f.posts().is_empty(), "{:?}", f.posts());
     assert_eq!(discord::read(&mut e, &boss)["setup"]["token_is_set"], false);
 
-    // Blocker 2: a public key saved before the rule, naming a variable that holds a key someone else made, checks
-    // nothing. An interaction they sign is refused.
+    // A saved public key that names a variable that isn't a key, holding a key someone else made, checks nothing. An
+    // interaction they sign is refused.
     stored_before("SEPIA_KEY_DISCORD_TEST_BOT_TOKEN", "SEPIA_SOURCE_DISCORD_X_DSN", &api);
     let (status, _) = f.interact_signed(&command(ERIN, "queue"), Sign::Forged);
     assert_eq!(status, 503);

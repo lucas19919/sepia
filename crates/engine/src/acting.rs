@@ -1,9 +1,6 @@
-//! The tools that act: preparing and running actions, approving them, settling what's unknown, and flags.
-//! The security guard is here, and what actions do to the store is in `sepia-actions`.
-//!
-//! An action the actor can't run doesn't exist for it, and a hidden record looks like one that isn't there.
-//! `allowed_if` is enforced when an action is proposed, when it's approved and before it's sent. The actor
-//! only learns whether it passed.
+//! The tools that act, behind the guard. What actions do to the store is in `sepia-actions`. An action the actor can't
+//! run, or a hidden record, looks like one that isn't there. `allowed_if` is checked when an action is proposed,
+//! approved and sent, and the actor only learns whether it passed.
 
 mod deciding;
 mod definitions;

@@ -1,8 +1,6 @@
-//! What changed in the store since a place in its history, so what follows from it is worked out again for that alone
-//! rather than for every record: levels, signals and what search finds.
-//!
-//! Every value and link that a sync, an action or a mailbox writes gets a line in `sepia.history`, in the same
-//! transaction. What has none is asked for by itself: records a sync made with nothing in them, merges and erasures.
+//! What changed in the store since a place in its history, so levels, signals and search are worked out again for that
+//! alone. A sync's records with no values, merges and erasures get no line in `sepia.history`, so they're asked for by
+//! themselves.
 
 use postgres::GenericClient;
 use postgres::types::Type;

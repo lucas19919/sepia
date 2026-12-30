@@ -1,19 +1,9 @@
-"""A local server shaped like a supplier's messaging system, for tests and for the AdventureWorks sample.
-
-It takes orders, delivery-date requests and expedite requests, each once per idempotency key: asking again with the
-same key gets the same reply and changes nothing. It answers later, not in the reply, the way a supplier does: each
-answer is a row in `/messages`, which the sample's `rest` connector reads on the next sync, so an agent sees it as data
-when it comes back to the order.
+"""A local server shaped like a supplier's messaging system. Each write is taken once per idempotency key and answered
+later, as a row in `/messages`: after `--answer-after` seconds, or at a test's `POST /_answer`. The bearer key is
+`supplier-test-key`. `POST /_fail` {"mode": "drop" | "busy" | "refuse", "times"} fails writes, and "drop" takes them.
 
     py -3 tests/fakes/supplier.py                  # prints {"port": port}, and runs until stdin closes
     py -3 tests/fakes/supplier.py --port 8794 --state data/supplier.json --answer-after 60 --forever
-
-With `--answer-after`, everything waiting is answered that many seconds after it came in. Without it, a test answers
-with POST /_answer. `--state` keeps what it holds in a file, so it survives a restart. The login is a bearer key,
-`supplier-test-key`, which the connector sends from `?key=` in the address.
-
-What a test can do besides: POST /_fail {"mode": "drop" | "busy" | "refuse", "times": n} makes the next writes fail,
-"drop" after taking the write, so a retry has to find it by its key; GET /_taken lists what was really taken.
 """
 
 import argparse

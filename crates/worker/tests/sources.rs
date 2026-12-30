@@ -1,9 +1,6 @@
-//! Sources that join, on the maritime sample with its sanctions list as a source of its own, the list vendor's file in a
-//! folder, read by the file connector: the list's entries find our vessels, companies and people by identifier across
-//! the two sources, and a source that's down or has changed shape is left out while the other still syncs, its error
-//! naming neither its folder nor a value from its file. Needs the store and the sample ERP from `docker compose up` in
-//! `deploy/`. It seeds its own copies with `samples/maritime/seed.py`, and takes a few minutes, because every sync
-//! reads the real sample.
+//! Sources that join: maritime with its sanctions list as a source of its own, read by the file connector. One that's
+//! down or has changed shape is left out while the other still syncs, its error naming neither its folder nor a value
+//! from its file. Takes a few minutes, because every sync reads the real sample.
 
 use crate::store;
 use postgres::{Client, NoTls};

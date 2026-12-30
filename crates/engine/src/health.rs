@@ -1,16 +1,6 @@
-//! Data health: each problem with a source or its syncs, as a choice in the data manager's Decisions, with a fix
-//! drafted.
-//!
-//! - a sync that stopped, so nothing was loaded;
-//! - a source left out, because it couldn't be read or has changed shape;
-//! - one type's rows in quarantine, because they failed their checks;
-//! - a staged transform held, so the types it fills kept their last good rows.
-//!
-//! What a change to the model can fix is drafted as one, once a model is set for modelling (`fixes_due`). A model that
-//! isn't cleared for values gets what failed by its shape only. Anything else gets its fix in words.
-//!
-//! A problem can hold anything a source does, so it's only for whoever may manage and has Build. Everyone else's queue
-//! has none and counts none.
+//! Data health: problems with sources and syncs as choices in the data manager's Decisions, with a fix drafted. A
+//! problem can hold anything a source does, so only someone who may manage and has Build sees or counts one. A model
+//! not cleared for values gets what failed by its shape only.
 
 use crate::tools::{Tool, Who};
 use crate::engine::{Call, Engine, Refusal, untrusted};

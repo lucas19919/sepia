@@ -1,25 +1,6 @@
-//! Inline grids: a record's parts, such as an invoice's lines, as a grid on its page and in the dialog that makes it.
-//! Nothing here knows any kind of record or any business.
-//!
-//! A pack declares one in `app.yaml`:
-//!
-//! ```yaml
-//! inline_parts:
-//!   - type: Invoice
-//!     link: lines                     # a link to many, whose records are the grid's rows
-//!     columns: [name, quantity, unit, unit_price, tax_rate]
-//!     sort: position                  # the rows' order, by one of their properties
-//!     add_action: add_line            # the parent's action that makes a row
-//!     edit_action: edit               # the row's own action that changes it
-//!     remove_action: remove_line      # the parent's action that takes a row off it, or the row's own
-//!     total: [quantity, unit_price]   # each row's total is these multiplied, and the grid adds them up
-//! ```
-//!
-//! A `remove_action` of the row's own comes with its values: `{ action: set_state, params: { state: dropped } }`. A row
-//! that has those values already counts as removed.
-//!
-//! A part a `documents` entry names gets a grid from the model when none is declared. Every change a grid makes is an
-//! action of its own, run as the person through the guard.
+//! Inline grids: a record's parts, such as an invoice's lines, as a grid on its page. A pack declares one under
+//! `inline_parts` in `app.yaml`, and a part a `documents` entry names gets one from the model. Every change a grid
+//! makes is an action of its own, run as the person through the guard.
 
 use crate::apps::{Reached, reach};
 use sepia_ontology::model::{Effect, Ontology};

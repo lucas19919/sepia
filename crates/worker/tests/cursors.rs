@@ -1,12 +1,6 @@
-//! Incremental syncs and token refresh, through the worker: each source table read by what
-//! changed keeps the cursor its connector gave in `sepia.sync_cursors`, the next sync passes it back and reads only
-//! what changed, and a cursor the system no longer knows makes the connector read the table whole, which the sync says.
-//! A refresh token the system rotates is sealed again in the source's login under `SEPIA_SECRETS_KEY`, and never shows
-//! in what the worker prints or logs.
-//!
-//! On two systems with different cursors: Stripe's events, and Salesforce's `SystemModstamp`, both the fakes in
-//! `tests/fakes/apis.py`. Needs the store from `docker compose up` in `deploy/`, and Python with the connectors'
-//! packages. The sources are `cz_...`, and their logins are given on the worker's own command, never set for the binary.
+//! Incremental syncs and token refresh, on two systems with different cursors: Stripe's events and Salesforce's
+//! `SystemModstamp`, both faked in `tests/fakes/apis.py`. A rotated refresh token is sealed again and never shows in
+//! what the worker prints or logs. The logins are given on the worker's own command, never set for the binary.
 
 use crate::billing::Fake;
 use crate::store;

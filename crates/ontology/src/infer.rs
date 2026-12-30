@@ -533,7 +533,7 @@ impl<'c, 'a> Infer<'c, 'a> {
             }
             "previous" => self.previous(args),
             "reachable" => self.reachable(args),
-            // A real model wrote `is_open()`, and needs telling that a member has no brackets.
+            // Models write `is_open()`, and need telling that a member has no brackets.
             _ if args.is_empty() && self.scope.ty.is_some_and(|t| self.checker.member_names(t).iter().any(|m| m == name)) => self.error(
                 "unknown_function",
                 format!("`{name}` is a member of this record, not a function to call."),

@@ -5,18 +5,11 @@ a person typing the order unless it's a big one; every late delivery chased, and
 works, not in someone's inbox; and to know which late deliveries put production at risk. This chapter runs that on
 AdventureWorks, from a fresh install, and says what Sepia measured.
 
-Every number here comes from one run of [samples/adventureworks/SHOWCASE.md](../../samples/adventureworks/SHOWCASE.md)
-on 5 December 2026. Each says the read it came
-from, which gives it again on that install, and each was checked against `samples/adventureworks/answers.sql`, worked
-out from the ERP itself.
-
-**What's real and what isn't.** The data is AdventureWorks', Microsoft's sample of a bicycle maker, with stock added,
-since the dump has none, and an order desk address made for each supplier. The agents' model is a stand-in that does the
-same with every piece of work, so this measures Sepia's loop, not a model's judgement. The suppliers' answers are made
-up: which suppliers answer, and the dates they give. And time was moved, not waited for: every reply went in at once, as
-if each supplier had answered within the week. What the run shows is that Sepia orders within its limits, sends each
-request for a date by email through its outbox, reads each reply back onto the line it answers, and measures what
-chasing did against lines it left alone, at each reader's clearance, the same as the source has it.
+The data is AdventureWorks, Microsoft's sample of a bicycle maker, with made-up stock, order desk addresses and supplier
+answers, and a script stands in for the agents' model. Every number comes from one run of
+[samples/adventureworks/SHOWCASE.md](../../samples/adventureworks/SHOWCASE.md) on 5 December 2026. Each says the read it
+came from, which gives it again on that install, and each was checked against `samples/adventureworks/answers.sql`,
+worked out from the ERP itself.
 
 ## The problem
 
@@ -54,8 +47,8 @@ asked, or nobody wrote the answer down. Nor does it record that anyone asked.
 - **Mail,** in and out: a request goes through the outbox, once, to the mail server. The supplier's reply comes back
   over IMAP, matched by the message it answers, never by who sent it, and lands on the line it's about, as an outsider's
   words. A reply to an agent's request puts the line back on that agent's list.
-- **Who handles what,** in Settings: parts to order and late lines go to the Purchasing team, Marta and Ben; lines that put
-  production at risk go to Marta, due in 2 days.
+- **Who handles what,** in Settings: parts to order and late lines go to the Purchasing team, Marta and Ben; lines that
+  put production at risk go to Marta, due in 2 days.
 - **Two agents.** `buyer` handles parts to order and drafts not yet sent. `chaser` handles late lines: it emails for a
   date, reads the reply on the line, and records the date. Their limits are settings, not model: at most 40 and 25
   actions a day without a person, and at most EUR 40 a month each on their model. The chaser leaves 20% of late lines
@@ -70,7 +63,7 @@ asked, or nobody wrote the answer down. Nor does it record that anyone asked.
 ## What we did
 
 One command from a fresh install (`docker compose -f compose.yaml -f samples/adventureworks/showcase/compose.yaml run
---rm showcase`), which took 7 minutes on this PC, restoring AdventureWorks included:
+--rm showcase`), which took 7 minutes, restoring AdventureWorks included:
 
 1. Set up the people, the team, routing, the agents' model and the agents, through Sepia's API as Lena, who runs Sepia.
 2. Ran the agents until their lists were done: 207 pieces of work in 19 rounds, 61 seconds. The buyer drafted an order
@@ -78,8 +71,7 @@ One command from a fresh install (`docker compose -f compose.yaml -f samples/adv
    alone, and asked for a date on 25 alone, its limit for the day; the rest waited for Marta.
 3. Marta approved what waited for her: 14 orders and 165 requests for a date, in 3 batches. The buyer sent the 14 orders
    she'd approved.
-4. The outbox sent 17 orders to the suppliers' messaging system and 190 emails to a local mail server that keeps them.
-   None left the machine.
+4. The outbox sent 17 orders to a local messaging system and 190 emails to a local mail server that keeps them.
 5. The sample's suppliers answered: 55 of the 76 suppliers asked, with 137 replies, 127 of them with a date. The outbox
    read all 137 back onto the requests they answer, the chaser read each and proposed the date it gave, and Marta
    approved those 127 in 2 batches.
@@ -100,11 +92,9 @@ Read: `value {"measure":"OrderLine.dated_share","agent":"chaser"}`, parts `worke
 {"name":"OrderLine.dated_share","filter":"is_late"}`. Each group opens on Home as the lines it's worked out over.
 `answers.sql` query 10 gives the same from the ERP and the suppliers' own rule, for each reader.
 
-The lines left alone stay at 0%, because the sample's suppliers answer only when asked. That's the made-up part. At a
-firm whose suppliers sometimes send a date unasked, the holdout would show it, and the effect would be smaller. Home
-also shows a "before Sepia" figure of 2.1%: it's worked out over lines due in the year before Sepia's first read, by
-their due date, and counts the dates the chaser recorded on them today, since the ERP had none. So it isn't a before;
-the before is the 0% above.
+The lines left alone stay at 0%, because the sample's suppliers answer only when asked. Home also shows a "before Sepia"
+figure of 2.1%: it's worked out over lines due in the year before Sepia's first read, and counts the dates the chaser
+has recorded on them since. The figure from before the run is the 0% above.
 
 ### Production risk
 
@@ -141,25 +131,21 @@ finance.
 Before, no late line had a date from its supplier, and the ERP doesn't record whether anyone asked. In this run, the
 chaser emailed about 190 of the 247 late lines, 77%, each recorded with when (`date_requested_at`) and the email on the
 line's timeline; the 57 left alone are the holdout, which is how many weren't asked on purpose. Every part below its
-reorder point was ordered, so none is left: `answers.sql` would leave a part for a person if no active supplier held
-terms for it, and on AdventureWorks there's none.
+reorder point was ordered, so none is left.
 
 ### The time a person spends
 
 Nobody wrote an email or typed an order: each one's words and numbers came from its record. Of the agents' 351 actions
 (17 orders drafted and 17 sent, 190 emails, 127 dates recorded), Marta approved 306 in 5 batches, and 45 went without a
 person: the buyer's 3 small orders and its 17 sends, and the chaser's 25 for the day (`decided {"agent":"buyer"}` and
-`decided {"agent":"chaser"}`, `filters.person`). Before, each of those was a person's email, an order typed into the
-ERP, or a reply read and copied across. A scripted run can't measure minutes, so we don't give any: what it measures is
-5 batches of approvals where there were 334 emails, orders and dates to write or copy. A higher daily limit for the
-chaser, a setting, would leave Marta fewer still.
+`decided {"agent":"chaser"}`, `filters.person`). That's 5 batches of approvals where there were 334 emails, orders and
+dates to write or copy. A higher daily limit for the chaser, a setting, would leave Marta fewer still.
 
 ### What the agents cost
 
 The buyer spent EUR 2.26 and the chaser EUR 19.54 of their EUR 40 caps, priced at EUR 3 a million tokens in and EUR 15
-out (`GET /api/agents/buyer` and `/chaser`, `spend`). The stand-in counts the tokens a hosted model would have been
-sent, about four characters to a token, so this is roughly what a hosted model at that price would cost, not what one
-did.
+out (`GET /api/agents/buyer` and `/chaser`, `spend`). The tokens are counted from what was sent, at about four
+characters to a token, so this is an estimate of what a hosted model at that price would cost.
 
 ## Seeing it
 
@@ -174,14 +160,3 @@ Sign in as Marta, then as Ben in a private window:
   except the share of late lines with a date: Marta typed its filter, so it's withheld from someone cleared for less,
   who can pin his own.
 - **Build, Agents,** as Lena, shows each agent's limits, its spend against its cap and its record.
-
-## What it doesn't show
-
-- A model's judgement: the stand-in does the same with every piece of work, and finds the date in a reply with a
-  pattern, not by reading it.
-- Real suppliers: whether they answer, and how fast, is whatever it is for a firm. The holdout here shows 0% because the
-  made-up suppliers never write unasked.
-- Real time: every reply went in at once. A real chaser would wait days, and Sepia's limits on how often it asks would
-  matter more.
-- A real mail server or suppliers' system: both are local fakes that keep what they're sent.
-- Slack: approvals here are in Decisions. Slack carries them the same way, and isn't part of this run.

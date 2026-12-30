@@ -1,12 +1,5 @@
-//! Calendars, quick edits and queues: Projects' Schedule is a `calendar` entry over `Task.due_on`, and
-//! CRM's Leads change their stage, owner and callback in place with `quick_edit` and are worked as a call queue with
-//! `queue_mode`. Every record each of them shows is read through `query` at the reader's clearance, and every change
-//! runs the field's own action through the guard, so the screens add no read of their own.
-//!
-//! On crm, CRM's Client takes Customer over and its Opportunity is Deal; on maritime both packs go in as they are, so
-//! nothing here knows either sample's business beyond the names a join gives. The guard: a task or a lead above
-//! someone's clearance is on no day of their calendar, in no row of their table, in no queue and in no count, and they
-//! can't change it. Needs the containers from `docker compose up` in `deploy/`.
+//! Projects' Schedule (`calendar`) and CRM's Leads (`quick_edit`, `queue_mode`), on crm and maritime. A task or a lead
+//! above someone's clearance is on no day of their calendar, in no row, queue or count, and they can't change it.
 
 use crate::apps::{CRM_CUSTOMERS, World, apps, done, made, run};
 use sepia_engine::{Actor, Engine, actors};
