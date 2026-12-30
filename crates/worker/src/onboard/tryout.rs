@@ -1,9 +1,6 @@
-//! A test run of an app before it's installed: what it reads is copied into a throwaway database, its own types are
-//! read from their sources there, and each formula, rule and screen is worked out and timed. So whoever wrote it, often
-//! an AI, hears that a formula is slow, comes back empty or reads a column that isn't there while it can still be fixed.
-//! Nothing in the live store changes, and no action runs.
-//!
-//! What it says is how many and how long, by the model's own names: never a value a source holds.
+//! A test run of an app before it's installed: what it reads is copied into a throwaway database, its own types are read
+//! from their sources there, and each formula, rule and screen is worked out and timed. Nothing in the live store
+//! changes and no action runs. It says counts and times by the model's own names, never a value a source holds.
 
 use super::draft::{reason_for_a_model, sweep_trials};
 use super::{Flags, Place, store_problem};

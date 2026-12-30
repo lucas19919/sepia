@@ -328,6 +328,7 @@ def judge_all(copy, answers, results_path, how):
     for r in results:
         answer = " ".join(r["answer"].split()).replace("|", "\\|")
         lines.append(f"| {r['actor']} | {r['question']} | {'pass' if r['passed'] else 'FAIL'} | {answer} |")
+    Path(results_path).parent.mkdir(parents=True, exist_ok=True)
     Path(results_path).write_text("\n".join(lines) + "\n", encoding="utf-8")
     return passed == len(results) and not problems
 
@@ -335,7 +336,7 @@ def judge_all(copy, answers, results_path, how):
 def main():
     parser = argparse.ArgumentParser()
     sub = parser.add_subparsers(dest="command", required=True)
-    default_results = str(Path(__file__).with_name("results.md"))
+    default_results = str(REPO / "data" / "agent-results.md")
 
     claude = sub.add_parser("claude")
     claude.add_argument("--model", default="claude-haiku-5-5")

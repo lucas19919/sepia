@@ -62,7 +62,7 @@ def summarize_endpoint(endpoint: str, result: dict[str, Any], elapsed_s: float) 
 def render_markdown(rows: list[dict[str, Any]], baseline_name: str | None) -> str:
     baseline = next((r for r in rows if r["endpoint"] == baseline_name), rows[0] if rows else None)
     lines = [
-        "# Fine-Tune Studio Phase 1 — Eval Study",
+        "# Fine-tuned models compared",
         "",
         "| Endpoint | Model | Pass rate | Grounded | Expected tools | Passed | Time (s) | Delta vs baseline |",
         "|---|---|---:|---:|---:|---:|---:|---:|",
@@ -84,7 +84,7 @@ def render_markdown(rows: list[dict[str, Any]], baseline_name: str | None) -> st
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Run Fine-Tune Studio Phase 1 eval comparison across endpoints.")
+    parser = argparse.ArgumentParser(description="Compare fine-tuned models on the agent evals, one endpoint each.")
     parser.add_argument("--base-url", default=os.environ.get("SEPIA_URL", "http://127.0.0.1:8787"))
     parser.add_argument("--token", default=os.environ.get("SEPIA_TOKEN", ""))
     parser.add_argument("--endpoints", required=True, help="Comma-separated Sepia endpoint names to evaluate")

@@ -1,8 +1,6 @@
-//! One change for everything people ask of the model: what's asked while a change is open joins it, and a change whose
-//! live model moved on is carried over to it, so nobody starts again.
-//!
-//! What joined is kept beside the change (`joined`), written by whoever asks while a draft may be running, and taken in
-//! between runs. The words in it are read at their writer's clearance, as the change's own are.
+//! One change for everything people ask of the model: what's asked while a change is open joins it, and one whose live
+//! model moved on is carried over to it. What joined is kept in `joined`, taken in between runs, and read at its
+//! writer's clearance.
 
 use super::draft::{compile_draft, run_profile, try_draft};
 use super::{Flags, Onboarding, given_sources, may_quote_values, store_problem};

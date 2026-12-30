@@ -97,11 +97,9 @@ pub(super) fn start_rollback(client: &mut Client, name: &str, flags: &Flags, liv
     Ok(json!({ "name": name, "state": "drafted", "kind": "rollback", "rolls_back_to": number, "starts_from": live.version, "version": target.version, "approvals_carried": kept, "widens": widens.len(), "sources": sources }))
 }
 
-/// Starts a change that adds the rule someone drafted by watching something: a record, a set or a number. Sepia
-/// writes the rule from the watch itself, so there's nothing for a model to draft, and a rule loads nothing, so there's
-/// nothing to try either. It's reviewed and published like any change, and does nothing until it is. `watch` is JSON
-/// with the rule's `type`, its `name`, its `definition`, the `security` entry it needs if any, a `goal` and a
-/// `summary`, in Sepia's words.
+/// Starts a change that adds the rule someone drafted by watching something. Sepia writes it from the watch, so nothing
+/// is drafted or tried. `watch` is JSON with the rule's `type`, `name`, `definition`, a `goal`, a `summary` and the
+/// `security` entry it needs, if any.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn start_watch(client: &mut Client, name: &str, flags: &Flags, live: &Compiled, inputs: &Inputs, live_bindings: &str, review: &Value, watch: &str) -> Result<Value, String> {
     let watch: Value = serde_json::from_str(watch).map_err(|e| format!("The watch isn't JSON: {e}"))?;
@@ -176,11 +174,8 @@ pub(super) fn start_watch(client: &mut Client, name: &str, flags: &Flags, live: 
     Ok(json!({ "name": name, "state": "drafted", "kind": "watch", "starts_from": live.version, "version": drafted.version, "approvals_carried": carried, "rule": format!("{ty}.{rule}") }))
 }
 
-/// Starts a change that adds types written out whole, such as the types a person or a pack brings: `add` is YAML, a
-/// map from each new type's name to its definition, as `object_types` holds it. The bindings stay the live model's, so
-/// no source fills the new types and Sepia owns them. Nothing needs drafting, and nothing new loads, so there's nothing
-/// to try either: once it's reviewed and published, each new type gets its table at once. A type the live model has
-/// already isn't replaced.
+/// Starts a change that adds types written out whole: `add` is YAML, each new type's name to its definition. No source
+/// fills them, so Sepia owns them, and each gets its table on publishing. A type that's there isn't replaced.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn start_adding(client: &mut Client, name: &str, flags: &Flags, live: &Compiled, inputs: &Inputs, live_bindings: &str, review: &Value, add: &str) -> Result<Value, String> {
     let added: Yaml = serde_norway::from_str(add).map_err(|e| format!("The types to add aren't YAML: {e}. Write them as `object_types` holds them, each type's name then its definition."))?;
@@ -498,11 +493,9 @@ fn compile_problems(outcome: &sepia_ontology::Outcome) -> String {
     outcome.errors.iter().take(5).map(|d| format!("{}: {} {}", d.path, d.message, d.fix)).collect::<Vec<_>>().join(" ")
 }
 
-/// Starts a change that installs an app: the pack in `pack`, joined to the live model as `--joins` says. Its types go
-/// in written out whole, linked to the firm's types or taking one over, and its views are checked against the model it
-/// makes. Nothing is drafted or tried, since no source fills what it adds: it's reviewed and published like any change,
-/// and publishing gives its types their tables at once. A type it takes over loses its bindings, so the rows the store
-/// holds from the last sync are where Sepia starts, and a sync no longer writes it.
+/// Starts a change that installs an app: the pack in `pack`, joined to the live model as `--joins` says, its views
+/// checked against the model it makes. A type it takes over loses its bindings, so Sepia starts from the rows the last
+/// sync left, and a sync never writes it again.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn start_installing(client: &mut Client, name: &str, flags: &Flags, live: &Compiled, inputs: &Inputs, live_bindings: &str, review: &Value, pack: sepia_schema::apps::Pack, folder: Option<&Path>, written_in_sepia: bool) -> Result<Value, String> {
     // Every pack is checked by one checker, built in or not: its profiles, templates, transforms and SQL.
