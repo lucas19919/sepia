@@ -1,10 +1,5 @@
-//! Fine-Tune Studio Phase 0B tests:
-//! - In-engine eval harness runs the live model's `tests` questions in preview mode, grades tool
-//!   usage + grounding, and records `eval_runs` / `eval_cases`.
-//! - Eval results are clearance-guarded: an eval run recorded at confidential is invisible to an
-//!   internal reader.
-//! - Promotion gate: switching an agent onto a fine-tuned endpoint (`trained_level` set) is refused
-//!   with `eval_required` until that endpoint passes the eval suite on the live model version.
+//! Evals of a model endpoint: how cases are graded, that a run recorded at confidential is invisible to an internal
+//! reader, and that an agent can't switch to a fine-tuned endpoint that hasn't passed.
 
 use crate::fake_model::FakeModel;
 use crate::store;
@@ -131,11 +126,11 @@ fn eval_harness_grades_models_enforces_clearance_and_gates_agent_promotion() {
     );
     assert!(created.get("error").is_none(), "agent create failed: {created}");
 
-    // 1. Promotion gate: switching `buyer_bot` onto fine-tuned `tuned` BEFORE any eval is refused!
+    // An agent can't switch to the tuned endpoint before any eval.
     let blocked = agents::update(&mut e, &lead, "buyer_bot", &json!({ "endpoint": "tuned" }));
     assert_eq!(blocked["error"], "eval_required", "expected eval_required before eval passes: {blocked}");
 
-    // 2. Failing eval: model answers immediately without calling any tool -> `used_expected: false`, `ok: false`.
+    // An eval fails when the model answers without calling a tool.
     f.script(json!([{ "content": "Everything looks fine." }]));
     let failed_eval = evals::run_suite(&mut e, &lead, &json!({ "endpoint": "tuned", "type": test_type, "limit": 1 }));
     assert!(failed_eval.get("error").is_none(), "eval should run: {failed_eval}");
@@ -147,7 +142,7 @@ fn eval_harness_grades_models_enforces_clearance_and_gates_agent_promotion() {
     let still_blocked = agents::update(&mut e, &lead, "buyer_bot", &json!({ "endpoint": "tuned" }));
     assert_eq!(still_blocked["error"], "eval_required");
 
-    // 3. Passing eval: model calls `orient` on the expected type and returns a grounded answer -> `ok: true`!
+    // One passes when the model calls `orient` on the expected type and its answer is grounded.
     f.script(json!([
         { "calls": [{ "name": "orient", "args": { "type": test_type } }] },
         { "calls": [{ "name": "give_answer", "args": { "text": "Checked the live records and found no overdue items.", "facts": [] } }] }
@@ -158,13 +153,13 @@ fn eval_harness_grades_models_enforces_clearance_and_gates_agent_promotion() {
     assert_eq!(passed_eval["passed"], 1);
     assert_eq!(passed_eval["pass_rate"], 1.0);
 
-    // 4. Clearance guard on eval_results: confidential eval is hidden from internal buyer, visible to lead!
+    // A confidential eval is hidden from the internal buyer and shown to the lead.
     let buyer_evals = e.call(&buyer, "eval_results", &json!({ "endpoint": "tuned" }));
     assert_eq!(buyer_evals["total"], 0, "internal actor must not see confidential eval run: {buyer_evals}");
     let lead_evals = e.call(&lead, "eval_results", &json!({ "endpoint": "tuned" }));
     assert_eq!(lead_evals["total"], 2);
 
-    // 5. Promotion gate now passes: switching `buyer_bot` to `tuned` succeeds, and agent read shows its eval!
+    // Now the agent may switch, and shows its eval.
     let promoted = agents::update(&mut e, &lead, "buyer_bot", &json!({ "endpoint": "tuned" }));
     assert!(promoted.get("error").is_none(), "promotion should succeed after passing eval: {promoted}");
     let agent_view = agents::read(&mut e, &lead, "buyer_bot");

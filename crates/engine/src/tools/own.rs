@@ -1,16 +1,6 @@
-//! Sepia's own things as objects: decisions, signals, agents, sources, syncs, boards and model changes are
-//! types in every model's catalog, read, listed and counted with the same tools as any other.
-//!
-//! Who sees one:
-//! - a decision: whoever may see its run. Its reason and notes need their writer's clearance;
-//! - a signal: whoever may read its record and everything its rule reads;
-//! - an agent: whoever is cleared for all of it. Its measures count only the decisions the reader may see;
-//! - a board: its owner and whoever it's shared with;
-//! - sources, syncs and model changes: whoever may manage.
-//!
-//! A type the reader may not read looks the same as one that doesn't exist, and nothing hidden is counted anywhere.
-//! What somebody wrote comes back untrusted, and can't be filtered, sorted or grouped by, since that would test what
-//! the reader may not read.
+//! Sepia's own things as objects: decisions, signals, agents, sources, syncs, boards and model changes, read with the
+//! same tools as any type. One the reader may not see looks like one that doesn't exist, and is counted nowhere. What
+//! somebody wrote can't be filtered, sorted or grouped by, since that would test what the reader may not read.
 
 mod loading;
 mod reading;

@@ -1,14 +1,6 @@
-//! Batches: alike decisions decided together, so twenty alike reminders don't take twenty decisions.
-//!
-//! A batch is read from the queue itself: the proposals waiting on the reader that they may decide, grouped by the
-//! action they'd run and the type it runs on. So a batch never holds what the queue wouldn't list, and nothing in it
-//! counts a decision the reader couldn't see on its own: one about a record they can't read, one they proposed, or
-//! one they've decided already. A few in each batch are named to be checked in full first: the most at stake, the
-//! least, and one between them.
-//!
-//! Deciding a batch decides each of its decisions on its own, as its own `decide` call: through the guard, in its own
-//! transaction, on its own terms, and with its own line in the audit log, which names the batch. One that's refused
-//! is refused alone, and the others go ahead. The batch is logged too, with what came of each.
+//! Batches: alike decisions decided together. A batch is read from the queue itself, so it never holds or counts what
+//! the reader couldn't see there. Each decision in it is still its own `decide` call, with its own transaction and
+//! audit line, and one that's refused is refused alone.
 
 use crate::tools::{Tool, Who};
 use crate::actors::Actor;

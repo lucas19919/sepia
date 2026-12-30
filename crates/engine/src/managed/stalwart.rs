@@ -1,18 +1,6 @@
-//! Stalwart (https://stalw.art), the mail and calendar server Sepia runs for a firm that has none. It's the `stalwart`
-//! service in `deploy/prod/docker-compose.yml`, under the `mail` profile. Its management API and JMAP are on port 8080
-//! of the internal `managed` network, and its ports 25, 465, 587, 993 and 443 face the internet.
-//!
-//! Sepia manages it with the `admin_token` it made, and reads every mailbox as `sepia-master` with the `master_secret`
-//! it made, so no person's password is ever needed.
-//! - The server makes its own DKIM key, and the private half never leaves it.
-//! - A person's mailbox is an `individual` account, and a shared one a `group` of its readers. Suspending one takes
-//!   away sign-in and every app password, while mail to it is still kept. Resuming never gives the old app passwords
-//!   back.
-//! - An app password is shown once, and given to the server only as an Argon2 hash.
-//! - A relay is reached only at its own fixed host.
-//!
-//! Nothing the server says is passed on, since its answer can quote what it was sent. A failure is said in Sepia's
-//! words, with the step and the status.
+//! Stalwart (https://stalw.art), the mail and calendar server Sepia runs. Its management API and JMAP are on port 8080
+//! of the internal `managed` network. Sepia reads every mailbox as `sepia-master`, so no person's password is needed.
+//! What the server answers is never passed on, since it can quote what it was sent.
 
 use super::{Admin, Login, Problem, Provisioned, Provisioner, Resource, Secret, Status, Step};
 use base64::Engine as _;

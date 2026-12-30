@@ -1,11 +1,6 @@
-//! Email out and in, on unseen: payment reminders an action sends to customers through the outbox, each person's digest
-//! of their decisions waiting, and replies read back onto the decision they answer. This runs the real engine, worker
-//! and mail connector against the fake mail server in `tests/fakes/mail.py`, which can be told to fail and holds the
-//! replies a test puts in its inbox, so no mail leaves or reaches this machine.
-//!
-//! Needs the containers from `docker compose up` in `deploy/`. The unseen source is copied from the sample ERP's
-//! `unseen`, or seeded once if it isn't there, and synced once for each model into a template on the test store, which
-//! each test copies.
+//! Email out and in, on unseen, against the fake mail server in `tests/fakes/mail.py`, so no mail leaves or reaches
+//! this machine. The source is copied from the sample ERP's `unseen` and synced once for each model into a template on
+//! the test store, which each test copies.
 
 use crate::fake_model::FakeModel;
 use crate::store;

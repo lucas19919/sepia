@@ -1,14 +1,6 @@
-//! Microsoft Teams, through the Bot Framework, on the shape every channel shares (`channels`). What's posted, whom it's
-//! read as, the ceilings and what a press does are that shape's, as for Slack (`slack`). This only says how a message
-//! looks in Teams (`render`), how it gets there (`send`), and how what comes back is checked (`verify`). docs/teams.md
-//! says how a firm sets it up.
-//!
-//! The secret and the token go only to Microsoft's sign-in and the Bot Connector, and the keys that sign what Teams
-//! sends come from the Bot Framework's own metadata, which can't be changed. A local fake is allowed only where
-//! `SEPIA_ALLOW_LOCAL_SERVICES=1` is set. A person is linked by their Azure AD object id.
-//!
-//! Every post has a key of its own in `sepia.teams_messages`, so a retry never posts twice, and one that may have gone
-//! out is never tried again.
+//! Microsoft Teams, on the shape every channel shares (`channels`). docs/teams.md says how to set it up. The secret and
+//! the token go only to Microsoft's sign-in and the Bot Connector, and the keys that sign what Teams sends come from
+//! the Bot Framework's own metadata. A person is linked by their Azure AD object id.
 
 pub(crate) mod render;
 mod send;
@@ -102,7 +94,7 @@ impl Config {
     }
 
     /// The client secret, only while sign-in and the Bot Connector are Microsoft's own, so neither it nor the token it
-    /// gets is ever sent anywhere else, whatever was saved before.
+    /// gets is ever sent anywhere else.
     fn secret(&self) -> Option<String> {
         if !hosts::allowed(&self.login_url, LOGIN_HOSTS) || !hosts::allowed(&self.service_url, SERVICE_HOSTS) {
             return None;
@@ -111,7 +103,7 @@ impl Config {
     }
 
     /// Where the keys that sign what Teams sends are named: the Bot Framework's own metadata, or a local fake where
-    /// local services are allowed. `None` if settings saved before this rule name anywhere else.
+    /// local services are allowed. `None` if the settings name anywhere else.
     pub fn openid(&self) -> Option<&str> {
         openid_allowed(&self.openid_url).then_some(self.openid_url.as_str())
     }
@@ -218,9 +210,8 @@ fn words(text: &str) -> String {
 // Linking
 
 /// The person a Teams user is linked to, by their AAD object id, as their account stands now. A disabled account, or
-/// one that isn't a person, is as good as unlinked.
-/// Only a link the person made themselves, with a code, counts: one someone else made before links waited for a code
-/// is as good as unlinked, everywhere Sepia acts as them or posts to them.
+/// one that isn't a person, is as good as unlinked. So is a link the person didn't make themselves with a code,
+/// everywhere Sepia acts as them or posts to them.
 pub fn linked_person(engine: &mut Engine<'_>, aad: &str) -> Option<Actor> {
     if aad.is_empty() {
         return None;

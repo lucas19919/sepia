@@ -1,15 +1,6 @@
-//! Sources: each source reads on one line, with its state, schedule and history, and a source is
-//! checked before it's connected, without its login or anything it holds ever coming back. Against real Postgres, with
-//! what the syncs keep written by hand. The worker isn't here, so a check that would need it is checked in the worker's
-//! `connect` suite. Needs `docker compose up` in `deploy/`.
-//!
-//! Three sources, `sx_erp`, `sx_lists` and `sx_ledger`, named for this suite alone, because their logins are in the
-//! environment every test in the binary shares. Rosa is cleared for everything, so she may manage, and with no role her
-//! rail shows Build. Olga has Build but isn't cleared for everything. Ivo is cleared for everything, but his role has
-//! no Build. Dana is an internal clerk. What the sources said quotes a row, `SECRET-7`, and a login, `hunter2pass`.
-//!
-//! A login given in Build's Connect is sealed with the key in `SEPIA_SECRETS_KEY`, the same test key in every test. The
-//! sealed one holds `sealedhunter9`, which must never come back either.
+//! Sources. Needs `docker compose up` in `deploy/`. The `sx_` names are this suite's alone, since logins are in the
+//! environment every test shares. Rosa is cleared for everything and has Build; Olga has only Build, Ivo only the
+//! clearance, Dana neither. `SECRET-7`, `hunter2pass` and the sealed `sealedhunter9` must never come back.
 
 use crate::store;
 use postgres::{Client, NoTls};

@@ -1,10 +1,6 @@
-//! The decision view: what a person needs to decide one choice, in one read. What would change, and what it sends
-//! where. Why: who proposed it, the numbers cited, and what the agent read. What the action says matters, the money
-//! involved, who else must approve, how earlier ones went, and replies to what it sent.
-//!
-//! It's read as the person asking. A decision about a record they can't read looks the same as one that doesn't exist.
-//! A reason and its evidence need their writer's clearance, and a number the agent read from a record the person can't
-//! read is withheld with the reason that holds it. A shared channel may read one at its ceiling, and never decides.
+//! The decision view: what a person needs to decide one choice, in one read. A decision about a record they can't read
+//! looks the same as one that doesn't exist. A reason that holds a number read from a record they can't read is
+//! withheld. A shared channel may read one at its ceiling, and never decides.
 
 use super::*;
 use crate::acting::{VIEW, calls_out, no_such_run};

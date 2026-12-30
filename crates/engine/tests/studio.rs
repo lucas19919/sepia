@@ -1,14 +1,5 @@
-//! Fine-Tune Studio Phase 2 guard & lifecycle tests:
-//! - Runner ceiling guard: a confidential dataset is refused (`runner_ceiling_exceeded`) before
-//!   reaching an internal-only runner, and the runner receives 0 requests.
-//! - End-to-end lifecycle with local `FakeRunner` + `FakeModel`:
-//!   Freeze dataset -> Start training job -> Sync job (serves adapter & stamps `trained_level`)
-//!   -> Promotion refused (`eval_required`) -> Run eval -> Promote -> Rollback.
-//! - Clearance-tiered routing (`resolve_endpoint` + `sepia.job_tiers`):
-//!   Bind an `internal` adapter and a `confidential` adapter alongside an untuned `public` base
-//!   model on `copilot`: confidential actor gets confidential adapter, internal actor gets
-//!   internal adapter, and public actor falls back to the untuned base model.
-//! - Full audit trail in `sepia.audit`.
+//! Fine-tuning, with fake runners and models: a dataset never reaches a runner below its level, a job goes from a
+//! frozen dataset to a promoted model and back, and each clearance gets its own adapter.
 
 use crate::fake_model::FakeModel;
 use crate::fake_runner::FakeRunner;
@@ -129,7 +120,7 @@ fn studio_enforces_runner_ceiling_gates_promotion_and_routes_tiered_adapters() {
     let runner = FakeRunner::start(f.model.url());
     let low_runner = FakeRunner::start(f.model.url());
 
-    // 1. Register an internal-only runner and a confidential full-compartment runner.
+    // A runner at internal, and one at confidential with every compartment.
     let r_low = studio::manage_runner(
         &mut e,
         &lead,
@@ -164,7 +155,7 @@ fn studio_enforces_runner_ceiling_gates_promotion_and_routes_tiered_adapters() {
     );
     assert_eq!(refused_mgr["error"], "not_a_manager");
 
-    // 2. Create two rated copilot sessions: one at `internal` (buyer) and one at `confidential` (lead).
+    // Two rated copilot sessions, the buyer's at internal and the lead's at confidential.
     f.script(json!([
         { "calls": [{ "name": "orient", "args": { "type": "Supplier" } }] },
         { "calls": [{ "name": "give_answer", "args": { "text": "Bike Parts Co is preferred.", "facts": [] } }] }
@@ -179,7 +170,7 @@ fn studio_enforces_runner_ceiling_gates_promotion_and_routes_tiered_adapters() {
     let s_conf = f.run_copilot(&mut e, "marta", "Supplier confidential status?");
     assert!(e.call(&lead, "rate_answer", &json!({ "session": s_conf, "rating": "right" })).get("error").is_none());
 
-    // 3. Freeze an `internal` dataset AND a `confidential` dataset.
+    // A dataset frozen at each.
     let ds_int = studio::freeze_dataset(
         &mut e,
         &buyer,
@@ -198,7 +189,7 @@ fn studio_enforces_runner_ceiling_gates_promotion_and_routes_tiered_adapters() {
     assert_eq!(ds_conf["dataset"]["trained_level"], top_level);
     let ds_conf_id = ds_conf["dataset"]["id"].as_i64().unwrap();
 
-    // 4. Runner ceiling guard: sending `ds_conf` to `low-gpu` MUST be refused and 0 HTTP calls made!
+    // The confidential dataset is refused for the internal runner, and nothing is sent to it.
     let blocked_runner = studio::start_job(
         &mut e,
         &lead,
@@ -221,7 +212,7 @@ fn studio_enforces_runner_ceiling_gates_promotion_and_routes_tiered_adapters() {
     assert_eq!(blocked["error"], "erased", "{blocked}");
     assert_eq!(runner.job_count(), 0);
 
-    // 5. Train & sync BOTH models on `eu-gpu`.
+    // Both are trained on the runner that may have them.
     let job_int = studio::start_job(
         &mut e,
         &lead,
@@ -245,11 +236,11 @@ fn studio_enforces_runner_ceiling_gates_promotion_and_routes_tiered_adapters() {
     let ep_conf = synced_conf["model"]["endpoint_name"].as_str().unwrap().to_string();
     assert_eq!(runner.job_count(), 2);
 
-    // 6. Promotion gate: promoting `model_conf_id` BEFORE passing eval is refused with `eval_required`!
+    // Promotion is refused before an eval passes.
     let blocked_promote = studio::promote_model(&mut e, &lead, model_conf_id, &json!({ "job": "copilot", "tiered": true }));
     assert_eq!(blocked_promote["error"], "eval_required", "expected eval_required: {blocked_promote}");
 
-    // 7. Run passing evals on BOTH served endpoints against a live ontology test type.
+    // Both endpoints pass their evals.
     let (test_type, _) = f
         .compiled
         .ontology
@@ -268,16 +259,13 @@ fn studio_enforces_runner_ceiling_gates_promotion_and_routes_tiered_adapters() {
         assert_eq!(ev["ok"], true, "eval should pass for {ep}: {ev}");
     }
 
-    // 8. Promote BOTH adapters into clearance-tiered routing on `copilot`!
+    // Both adapters go into the copilot's tiers.
     let prom_int = studio::promote_model(&mut e, &lead, model_int_id, &json!({ "job": "copilot", "tiered": true }));
     assert_eq!(prom_int["ok"], true, "promote internal adapter failed: {prom_int}");
     let prom_conf = studio::promote_model(&mut e, &lead, model_conf_id, &json!({ "job": "copilot", "tiered": true }));
     assert_eq!(prom_conf["ok"], true, "promote conf adapter failed: {prom_conf}");
 
-    // 9. Clearance-tiered routing verification:
-    //    - `lead` (restricted + all comps) -> gets `ep_conf` (confidential adapter)
-    //    - `buyer` (internal + procurement) -> gets `ep_int` (internal adapter)
-    //    - `guest` (public, no comps) -> falls back to untuned `base`!
+    // The lead gets the confidential adapter, the buyer the internal one, and the guest the untuned base model.
     let resolved_lead = studio::resolve_endpoint(&mut e, &lead, "copilot").unwrap().unwrap();
     assert_eq!(resolved_lead.name, ep_conf, "lead should route to confidential adapter");
 
@@ -295,13 +283,13 @@ fn studio_enforces_runner_ceiling_gates_promotion_and_routes_tiered_adapters() {
     let opened: i64 = e.client.query_one("SELECT count(*) FROM sepia.audit WHERE tool = 'studio' AND actor_id IN ('ben', 'marta')", &[]).unwrap().get(0);
     assert_eq!(opened, 2);
 
-    // 10. Rollback removes `ep_conf` from tiered routing -> `lead` now drops cleanly down to `ep_int`!
+    // Rolling the confidential one back leaves the lead with the internal one.
     let rolled = studio::rollback_model(&mut e, &lead, model_conf_id, &json!({ "job": "copilot" }));
     assert_eq!(rolled["ok"], true, "rollback failed: {rolled}");
     let after_rb = studio::resolve_endpoint(&mut e, &lead, "copilot").unwrap().unwrap();
     assert_eq!(after_rb.name, ep_int, "after rolling back conf adapter, lead should fall back to internal adapter");
 
-    // 11. Clearance filtering on overview: `buyer` must not see restricted datasets/models!
+    // The buyer isn't shown datasets or models above them.
     let buyer_overview = studio::overview(&mut e, &buyer);
     assert!(
         buyer_overview["datasets"].as_array().unwrap().iter().all(|d| d["trained_level"] != top_level),
@@ -312,7 +300,7 @@ fn studio_enforces_runner_ceiling_gates_promotion_and_routes_tiered_adapters() {
         "buyer overview leaked top-level model: {buyer_overview}"
     );
 
-    // 12. Audit log recorded runner, freeze, job, promote, and rollback events.
+    // Every step is on the audit log.
     let audit_count: i64 = e
         .client
         .query_one(

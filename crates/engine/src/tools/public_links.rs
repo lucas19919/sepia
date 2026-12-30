@@ -1,17 +1,6 @@
-//! Links for people outside: a finalized record sent for signing, and an app's request form. Which type, action and
-//! values is the app's to say (`sepia_schema::public`).
-//!
-//! - Only someone who may read the whole frozen document, and run the action signing runs, can send one, since the link
-//!   lets its signer do both.
-//! - Sepia keeps no secret: the outbox worker makes it as it sends the email, and keeps only its hash.
-//! - A link or a form is an actor cleared for exactly what its one page shows, which can call only `public_*`, and
-//!   reads only its own record or form, whatever it's asked.
-//! - A code goes out at most once a minute and ten times in all, and five wrong tries lock the link.
-//! - Signing runs the app's action as the link, adds the protocol page to the frozen PDF, and keeps, files and emails
-//!   that.
-//! - A request says nothing back about what it made.
-//!
-//! Expired, revoked, never-sent and mistyped links all answer the same `not_found`, which names nothing.
+//! Links for people outside: a finalized record to sign, and an app's request form. A link can call only `public_*` and
+//! reads only its own record or form. The outbox worker makes the secret as it sends the email, and only its hash is
+//! kept. Expired, revoked, never-sent and mistyped links all answer the same `not_found`.
 
 use super::*;
 use base64::Engine as _;

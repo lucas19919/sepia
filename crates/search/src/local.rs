@@ -1,17 +1,6 @@
-//! The models kept on this machine: which there are, which are chosen, and how each wants to be asked. Each has a folder
-//! of its own under `SEPIA_MODELS`, or under `SEPIA_SHIPPED_MODELS` where it came with Sepia's image. None is ever fetched
-//! while Sepia runs, so what runs is exactly what `deploy/get_model.py` checked, or what a firm put there itself.
-//!
-//! Sepia knows the ones in `KNOWN`. A firm's own needs a `sepia.json` in its folder that says what it does:
-//!
-//! ```json
-//! { "does": "search", "question": "query: ", "passage": "passage: " }
-//! { "does": "rerank" }
-//! { "does": "scans" }
-//! ```
-//!
-//! `question` and `passage` are what goes before each, where the model was trained with that. How close a match has to be
-//! is measured, unless `closest` says. One that reads scans is made as PP-OCR's are, with the files `scan` names.
+//! The models kept on this machine, each in its folder under `SEPIA_MODELS`, or `SEPIA_SHIPPED_MODELS` for those in
+//! Sepia's image. None is ever fetched while Sepia runs. One that isn't in `KNOWN` needs a `sepia.json` in its folder
+//! that says what it does, such as `{ "does": "search", "question": "query: ", "passage": "passage: " }`.
 
 use fastembed::TokenizerFiles;
 use postgres::GenericClient;
@@ -60,18 +49,9 @@ pub struct Local {
     pub there: bool,
 }
 
-/// The models Sepia knows, the one it uses by itself first, for each thing they do, and how close a match has to be with
-/// one for search. Where nothing is chosen, the first that's there is used, so an install without a reranker goes on
-/// without one.
-///
-/// Of 76 test questions (`crates/engine/tests/retrieval.rs`), the right passage came first for 50 as search alone found
-/// them, for 62 with the first reranker, in about a third of a second on a laptop, and for 68 with the second, in over two.
-///
-/// With the model for search, true matches on a few dozen checked titles came in at 0.56 or less, and unrelated ones at
-/// 0.73 or more.
-///
-/// Of 159 names, numbers and amounts on 15 test scans, the first model for scans read 147, in about two seconds a page on a
-/// laptop, and the second 145, in over four. All but one that either missed were on scans too coarse to read well.
+/// The models Sepia knows, and how close a match has to be with one for search. For each thing they do, the first
+/// that's there is used where nothing is chosen. The distance is measured: true matches came in at 0.56 or less, and
+/// unrelated ones at 0.73 or more.
 const KNOWN: [(&str, Does, Option<f64>); 5] = [
     ("paraphrase-multilingual-MiniLM-L12-v2", Does::Search, Some(0.65)),
     ("mmarco-mMiniLMv2-L12-H384-v1", Does::Rerank, None),

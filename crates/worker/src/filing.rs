@@ -1,13 +1,6 @@
-//! Filing documents into the firm's connected file store (`file_to_drive`), as the engine queued them
-//! in `sepia.filings`: a file put on a record, or a document an action generates. Each goes through the store's own
-//! `upload` operation, with the store's login, which only this worker opens, and is on the audit log before it leaves.
-//!
-//! Nothing a filing sends can write over a file, because the store's `upload` refuses a path that's taken. So one that
-//! fails, or may have gone, is tried again after 1, 5, 15 and 60 minutes. After the fifth try it's `failed`, with what
-//! went wrong in Sepia's words, and Build's Data shows it to whoever may manage, who can try it again.
-//!
-//! It also reads the text of a file put on a record, for the engine (`sepia-worker extract-file FILE`), as the document
-//! engine reads a file a lake holds. That reads only the file it's given, on this machine, and reaches nothing else.
+//! Files documents the engine queued in `sepia.filings` into the firm's file store, through the store's own `upload`.
+//! That refuses a path that's taken, so one that may have gone is safe to try again. Also reads the text of a file put
+//! on a record (`sepia-worker extract-file FILE`), on this machine.
 
 use crate::source::{Connectors, Written};
 use base64::Engine as _;

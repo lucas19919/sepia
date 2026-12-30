@@ -1,17 +1,6 @@
-//! Text as firms' files really hold it: which encoding a file is in, the characters nobody can
-//! see, and names in other scripts.
-//!
-//! **Encoding.** A file marked as UTF-8 or UTF-16, or that is UTF-8, says so itself. Anything else is one of the older
-//! encodings, which look alike, so each that reads the file without an error is scored by how much the words it gives
-//! look like words: letters of one script, capitals where words have them, and accents one language has together. When
-//! no reading stands out, the file isn't sure, and the person is shown the likeliest ones to choose from.
-//!
-//! **Characters.** What Postgres can't hold, what can't be seen, and what turns the reading direction around is taken
-//! out, a space of any kind is a space, and an accent is one character with its letter (NFC), so the same name is the
-//! same text. A joiner stays where a script or an emoji needs it.
-//!
-//! **Names.** The ontology's names are ASCII, so a header in another alphabet is written in Latin letters. A script that
-//! doesn't spell its words that way, such as Chinese, gives nothing, and whoever names the thing uses a neutral name.
+//! Text as firms' files hold it. An older encoding is picked by how much its words look like words, and the person
+//! chooses when none stands out. Characters Postgres can't hold, that can't be seen or that turn the reading direction
+//! are taken out, and accents are NFC. Header names become ASCII.
 
 use encoding_rs::Encoding;
 use std::collections::BTreeSet;

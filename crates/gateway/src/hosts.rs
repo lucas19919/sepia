@@ -283,11 +283,9 @@ pub fn pin_refused(host: &str, port: u16) -> Option<String> {
     None
 }
 
-/// Why a source's connector may not reach `host:port`, if it mayn't. A cloud's metadata service never, pinned or
-/// not. This machine only when local services are allowed. A private address, by itself or by what its name resolves
-/// to now, in production only when it's exactly the `host:port` pinned for this source; outside production, as a
-/// developer's machine reaches its own network, always. Anything on the internet, always. Says what's wrong without
-/// naming the host. The connector checks again as it connects, and follows no redirect.
+/// Why a source's connector may not reach `host:port`, if it mayn't, without naming the host. A cloud's metadata
+/// service never, pinned or not. This machine only when local services are allowed. In production a private address,
+/// or a name that resolves to one now, only when it's exactly the `host:port` pinned for this source.
 pub fn source_refused(host: &str, port: u16, pinned: Option<&Peer>, production: bool) -> Option<String> {
     let Some(name) = plain_host(host) else { return Some("the address has no host Sepia can read".to_string()) };
     if off_limits_host(&name) {

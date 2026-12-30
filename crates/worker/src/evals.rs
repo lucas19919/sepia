@@ -1,10 +1,6 @@
-//! `sepia-worker eval run` replays an agent on one of its eval sets, as the engine does when someone
-//! presses Run on the agent's Evaluations: in a dry run, at what the agent and its model may read, with nothing written
-//! and nothing put in the outbox. It goes through `Engine::call` as the person named with `--as`, so the guard checks
-//! they may run it and the run is on the audit log as theirs, exactly as from the app.
-//!
-//! `sepia-worker eval show` prints the agent's Evaluations as that person may read them: its sets, its runs scored
-//! over the cases they may read, and the latest run's cases.
+//! `sepia-worker eval run` replays an agent on one of its eval sets, in a dry run that writes nothing and puts nothing
+//! in the outbox, and `eval show` prints its Evaluations. Both go through `Engine::call` as the person named with
+//! `--as`.
 
 use crate::Problem;
 use serde_json::{Value, json};

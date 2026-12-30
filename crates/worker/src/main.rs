@@ -1,12 +1,6 @@
-//! The worker's commands. Each `--store` is a Postgres connection.
-//!
-//! - `sync MODEL_DIR --raw DIR` reads each source through its connector, checks the rows in DuckDB and loads them. It
-//!   prints a line of JSON: `ok`, and the numbers or `errors`, each with a `path` and a `fix`.
-//! - `outbox MODEL_DIR` sends what actions call out for and reads replies, until it's stopped, or once with `--once`.
-//! - `onboard COMMAND NAME` turns a connection and a goal into a reviewed model (`onboard`).
-//! - `eval run MODEL_DIR --as PERSON --agent AGENT --set SET` replays an agent on an eval set, and scores it (`evals`).
-//! - For the engine: `open-file` opens a data lake's file (`lake`), `extract-file` reads a file put on a record, and
-//!   `render-document` makes a finalized record's PDF (`filing`).
+//! The worker's commands. `sync` prints a line of JSON: `ok`, and the numbers or `errors`, each with a `path` and a
+//! `fix`. The engine runs `open-file`, `extract-file` and `render-document` itself. Each `--store` is a Postgres
+//! connection.
 
 mod check;
 mod duplicates;

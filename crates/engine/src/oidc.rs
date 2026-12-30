@@ -1,14 +1,6 @@
-//! Signing in with the firm's own identity provider, over OpenID Connect: the authorization code flow with PKCE. Sepia
-//! sends the browser to the provider, and when it comes back with a code, swaps that for an ID token, checks the token's
-//! signature against the provider's published keys, its issuer, audience, expiry and nonce, and signs in the person it
-//! names. Only a person who already has an account here, linked by a manager to who they are at the provider, can sign
-//! in this way: a provider can't make accounts or name one by its sign-in name here, and a disabled account stays out.
-//! Password sign-in keeps working beside it. A token's `groups` claim, if it has one, is kept and applied as the
-//! directory says (see `directory`): losing a group ends the person's other access at once, and lowers them.
-//!
-//! A sign-in can only be finished in the browser that started it. Starting one gives that browser a short-lived cookie
-//! holding a hash of the sign-in's state and nonce, and finishing needs it, so someone can't send another person the
-//! link to finish a sign-in they started themselves and have that person signed in as them.
+//! Signing in with the firm's identity provider: OpenID Connect's authorization code flow with PKCE. Only a person a
+//! manager has linked can sign in, so a provider can't make accounts. A sign-in finishes only in the browser that
+//! started it, by a cookie, so nobody can be sent a link that signs them in as someone else.
 
 use crate::engine::Engine;
 use serde_json::{Value, json};
@@ -253,8 +245,8 @@ pub fn finish(engine: &mut Engine<'_>, query: &str, kept: Option<&str>) -> Resul
         ("code_verifier", verifier),
     ];
     if let Some(name) = &config.secret_env {
-        // Only a variable named SEPIA_KEY_* is read, checked here too, for a setting saved before the rule. Its value
-        // wins; otherwise it's the secret pasted in Settings, sealed for this provider alone.
+        // Only a variable named SEPIA_KEY_* is read. Its value wins; otherwise it's the secret pasted in Settings,
+        // sealed for this provider alone.
         sepia_gateway::keys::read(name)?;
         let secret = sepia_gateway::keys::secret(&mut engine.client, name, &sign_in_use(&config.issuer))
             .ok_or_else(|| format!("The sign-in's client secret isn't set. Paste it again in Settings, Sign-in, or set {name} where Sepia runs."))?;

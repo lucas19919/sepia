@@ -1,15 +1,6 @@
-//! What documents say about records, beside what the records hold: a contract that says 21 days on a customer billing
-//! gives 30. `crate::facts` reads and compares, and the worker keeps what it finds in `sepia.facts`. Here a person sees
-//! it on the document and on the record, and decides in Decisions: use what the document says, keep what the record
-//! holds, or say it isn't about this record.
-//!
-//! The guard:
-//! - What a document says shows only to someone who may read the document, the record and the property, all as they are
-//!   now. Otherwise it isn't there, in the queue, its counts, Home or a digest.
-//! - Only a person decides, never an agent or the copilot, and each is a call in the audit log.
-//! - Using a value runs the model's own action that sets it, as the person who decided, with every check, limit and
-//!   approval that action has, and the value keeps the passage it was read from. Nothing here writes to a record itself.
-//! - A value no action sets can still be seen and kept. It goes by itself once its own system has it right.
+//! What documents say about records, beside what the records hold. One shows only to someone who may read the document,
+//! the record and the property, as they are now. Only a person decides. Using a value runs the model's own action that
+//! sets it, with that action's checks and approvals: nothing here writes to a record itself.
 
 use super::*;
 use super::object::HAPPENED;

@@ -1,24 +1,6 @@
-//! Email in: each mailbox is read through its connector, which only ever reads, and carries on from where it got to.
-//!
-//! **Replies.** Sepia's message has the outbox's key in its Message-ID, part of it random, so it can't be guessed. A
-//! reply that names one answers that decision. Nothing else matches, not the sender and not the subject. A reply that
-//! names nothing is held for somebody who may manage, at the mail system's level.
-//!
-//! **Threads.** The mailbox of an app such as Email is kept as records, one a thread. Its first read goes back
-//! [`THREAD_DAYS`] days.
-//! - A message joins the thread of one it refers to by id, or the thread the server put it in. Never by subject or
-//!   sender.
-//! - What the firm sent outside Sepia joins its thread too, and starts one only once somebody outside wrote back.
-//! - A thread is linked to the one record that has the sender's address. A match of only the domain waits in Decisions,
-//!   and a free mail provider's domain is never compared.
-//! - A thread is as confidential as what it's linked to, as its type's `raise` says.
-//! - A message that reads as instructions, or whose sender's domain is made to look like another, marks its thread
-//!   `warned` (`sepia_engine::mailsafe`).
-//!
-//! **Calendars and address books.** A meeting becomes one record of the model's `Schedulable` type, and stays, marked
-//! `called_off`, when it goes. A card with a new address becomes a record of the type threads link to by address.
-//!
-//! What's kept is what an outsider wrote. The engine shows it as untrusted, at the level of what it answers.
+//! Email in: each mailbox is read through its connector, which only ever reads. A reply answers a decision only by the
+//! outbox's key in the Message-ID, part of it random, never by sender or subject. A message joins a thread by the ids
+//! it refers to or the server's own thread. What's kept is an outsider's words, and is shown as untrusted.
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;

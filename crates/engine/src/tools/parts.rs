@@ -1,17 +1,6 @@
-//! Inline child grids: a record's parts, such as an invoice's lines or a project's tasks, as a grid on
-//! its dossier and in the dialog that makes it. Nothing here knows any kind of record: an installed app's
-//! `inline_parts`, or a `documents` entry's `parts`, name the link, the columns and the actions (see
-//! `sepia_schema::parts`).
-//!
-//! `parts` reads a record's grids at the reader's clearance. A grid over rows they can't read, or through a link they
-//! can't, isn't there. A column they can't read is left out, and so is a total that multiplies one. An action is
-//! offered only to someone who may run it without an approval and may read every column it takes, so a reader who may
-//! not see a line's price gets the grid read-only. A frozen record's grid offers nothing: it's locked.
-//!
-//! `save_parts` saves rows: each add, edit or remove is the pack's own action, run as the person through `run_action`,
-//! in order, so each has the guard, the freeze check, `allowed_if` and its own line on the audit log, as a run from its
-//! form does. The first that's refused stops the rest, and what ran before it stays done. The call is logged as one
-//! beside them, with what came of it.
+//! Inline child grids, such as an invoice's lines, as an app's `inline_parts` or a document's `parts` name them. A
+//! grid, column or total the reader can't read is left out, and an action is offered only to someone who may read every
+//! column it takes. `save_parts` runs each row as the pack's own action, in order, and stops at the first refusal.
 
 use super::*;
 use crate::actors::Actor;

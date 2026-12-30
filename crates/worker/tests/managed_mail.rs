@@ -1,21 +1,6 @@
-//! Mail on this server: Sepia runs Stalwart for the firm's own domain. It meets `mailbox` through
-//! the `Provisioner`, makes the domain's DKIM key, and checks DNS and reverse DNS live, naming the record to fix and
-//! quoting nothing secret. Mail goes out directly, or through a relay whose key is checked by signing in, sealed and
-//! never shown again. Inviting a person makes their mailbox, and deactivating them suspends it and stops their app
-//! passwords. Shared and personal mailboxes are read as the master user, each thread at its mailbox's level, held for
-//! its readers when it's a person's own or names the roles that read it. The worker tells `sepia_events` what it filed,
-//! and indexes the attachments.
-//!
-//! The guard, here:
-//! - someone without a shared mailbox's role or clearance can't see it, its threads, or how many there are;
-//! - a deactivated person's mailbox is suspended and their app passwords stop working;
-//! - an agent or an AI can't turn the server on, change the relay or make app passwords;
-//! - no secret appears in any answer, error or audit row;
-//! - the DNS and reverse DNS checks name the record to fix and quote nothing secret.
-//!
-//! Each runs on crm and on maritime, against a fake Stalwart management API, a fake DNS server, a fake relay and the
-//! JMAP fake in tests/fakes/jmap.py. Rosa and Fiona have the role `model`; Clara is at internal with no role; Paul is at
-//! public. Needs the containers from `docker compose up` in `deploy/`.
+//! Mail on this server: Stalwart for the firm's own domain, on crm and maritime, against fakes of its API, DNS, a
+//! relay and JMAP. An agent or an AI can't turn it on, change the relay or make app passwords, and no secret is in any
+//! answer or audit row. Rosa and Fiona have the role `model`; Clara is at internal with no role; Paul is at public.
 
 use crate::apps::{CRM_CUSTOMERS, World};
 use crate::email::{Stalwart as Jmap, mailbox_read, round, with_email};
@@ -469,7 +454,7 @@ fn mail_runs_on_this_server(model: &str, data: &str, crm_joins: Value, domain: &
     for address in [&finance, &info] {
         assert!(mailboxes_read.contains(address), "{address} wasn't read: {mailboxes_read:?}");
     }
-    // What it filed is told on sepia_events, as P28's live updates hear it.
+    // What it filed is told on sepia_events, as live updates hear it.
     let told: Vec<String> = listen.notifications().timeout_iter(Duration::from_secs(5)).iterator().filter_map(Result::ok).map(|n| n.payload().to_string()).collect();
     assert!(told.iter().any(|p| p.contains("records") && p.contains("Email")), "{told:?}");
 

@@ -1,17 +1,6 @@
-//! Email from Sepia to people: a digest a day of what waits on each, and a board's digest a week. Mail an action sends
-//! is that action's own call, through its approvals and the outbox.
-//!
-//! - **Setup** names the mail system, a profile with a `send` operation. Its login never shows in settings.
-//! - **Any address will do**, a private one included: only what the firm cleared the mail system for ever goes, and
-//!   each change of address is on the audit log.
-//! - **What's in it** is read as the person, capped at the mail system's level and compartments, since it leaves Sepia.
-//!   What they can't read at that isn't in it, and isn't counted. With nothing waiting, nothing is sent.
-//! - **A board's digest** is the board as each reader would see it, never as whoever set it up. A widget withheld from
-//!   them is named as withheld.
-//! - **Sending.** Each has a key of its own in `sepia.mail_messages`. The outbox checks the reader's clearance and
-//!   address again, and never sends one twice that may have gone out.
-//! - **Replies** are read by the worker (`worker/src/inbox.rs`). One that names nothing Sepia sent is held for somebody
-//!   who may manage.
+//! Digests by email of what waits on each person, and of boards. Mail leaves Sepia, so it's read as its reader, capped
+//! at what the mail system is cleared for, and checked again before it goes. What they can't read isn't in it or
+//! counted. One that may have gone out is never sent twice.
 
 use crate::actors::{self, Actor};
 use crate::engine::{Call, Engine, untrusted};

@@ -1,10 +1,6 @@
-//! Microsoft Teams: C1 and C2 on Teams, against real Postgres, a local fake of the Bot Framework (its sign-in,
-//! its Bot Connector, and its signing keys, with which it sends signed activities) and a fake model. So these check
-//! what Sepia posts and does, and how it checks what Teams sends, not how Teams itself behaves. Needs
-//! `docker compose up` in `deploy/`, and `SEPIA_PYTHON="py -3"` on Windows.
-//!
-//! Bolt is on the credit watch, so it and order O2 are confidential. Dana is cleared for them, Erin isn't, and both
-//! are in the buyers team and linked to Teams. Slack isn't set up, so Teams is the only chat.
+//! Microsoft Teams, against a local fake of the Bot Framework, with the keys it signs activities with, and a fake
+//! model. Bolt is on the credit watch, so it and order O2 are confidential. Dana is cleared for them, Erin isn't, and
+//! both are in the buyers team and linked to Teams. Slack isn't set up, so Teams is the only chat.
 
 use crate::fake_model::FakeModel;
 use crate::store;
@@ -1026,7 +1022,7 @@ fn notices_reach_each_persons_teams_chat_as_they_chose_and_never_above_the_ceili
     assert_eq!(f.texts_to(ERIN).len(), 1, "a digest goes once");
 }
 
-// Security review 2026-12-05: blockers 1, 2 and 3, and replays
+// Which variables Teams may read as a key, where a key may go, and replays
 
 #[test]
 fn guard_teams_reads_only_key_variables_and_sends_only_to_microsoft() {
@@ -1046,7 +1042,7 @@ fn guard_teams_reads_only_key_variables_and_sends_only_to_microsoft() {
         ("login_url", "https://login.microsoftonline.com@evil.example"),
         ("login_url", "http://login.microsoftonline.com"),
         ("login_url", "http://localhost.evil.example"),
-        // Blocker 2: the OpenID metadata is fixed, so it can't name keys someone else holds.
+        // The OpenID metadata is fixed, so it can't name keys someone else holds.
         ("openid_url", "https://evil.example/openid"),
         ("openid_url", "https://login.botframework.com/v1/.well-known/someone-elses"),
     ] {

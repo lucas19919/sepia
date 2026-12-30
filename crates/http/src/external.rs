@@ -1,16 +1,6 @@
-//! Build's External tools: the tools outside Sepia that read its governed data. A data manager makes a
-//! BI connection here, which is a service account at a clearance they pick, reading the governed views over SQL
-//! (`wire.rs`). Its password is shown once and only its hash is kept, the same as a token's. Each connection shows when
-//! it was last used and how many views it read today, from the audit log, and revoking it stops its next query at once,
-//! since the SQL server checks the account again before every read.
-//!
-//! Each connection says which tool it's for and whose it is, who answers for it: its maker until someone else is named.
-//! The AI clients people connected with their own tokens are listed beside them, by person and by the program that uses
-//! each, so a data manager sees everything that reads Sepia from outside, and may end any of it.
-//!
-//! What a connection will see is `governed_preview`, a tool, so it goes through `Engine::call` like every read. Making,
-//! listing and revoking are for a data manager signed in as themselves, never with a token, and each is on the audit log,
-//! without the password.
+//! Build's External tools: the tools outside Sepia that read its governed data. A BI connection is a service account
+//! that reads the governed views over SQL (`wire.rs`). Its password is shown once and only its hash is kept. A data
+//! manager makes and revokes one signed in as themselves, never with a token, and each is on the audit log.
 
 use sepia_engine::actors::{self, Actor};
 use sepia_engine::engine::Engine;

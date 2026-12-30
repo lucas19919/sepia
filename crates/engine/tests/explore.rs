@@ -1,8 +1,5 @@
-//! Sets, Explore and saved work against real Postgres, with a small model and rows written by hand, so each case can
-//! say exactly what each clearance must see and count. Needs `docker compose up` in `deploy/`.
-//!
-//! Bolt (erp:2) is on the credit watch, so it and its orders O3 and O5 are confidential. O6 is Bolt's too but only
-//! internal, so a buyer reads O6 and not whom it's with.
+//! Sets, Explore and saved work. Needs `docker compose up` in `deploy/`. Bolt (erp:2) and its orders O3 and O5 are
+//! confidential. O6 is Bolt's too but internal, so a buyer reads O6 and not whom it's with.
 
 use crate::store;
 use postgres::{Client, NoTls};

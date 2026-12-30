@@ -1,12 +1,6 @@
-//! Saved work for readers who never open Sepia, on the unseen sample's model with rows written
-//! by hand: a board exported as a PDF, its weekly digest to two people, the board embedded in another page, and a
-//! dossier shared and exported. The guard's cases are all here: each reader gets only what they may read, nothing
-//! hidden is counted, an export says whose view it is, and every read is on the record. Needs `docker compose up` in
-//! `deploy/`.
-//!
-//! Nord and Elb are internal, and Main is a key account, which is confidential, and so are its invoices. Nord has a
-//! confidential invoice too, 15, which a clerk at internal can't read. Ida is a finance manager at confidential, and
-//! Dana a clerk at internal, both in finance.
+//! Exports, digests and embeds, on the unseen sample's model. Needs `docker compose up` in `deploy/`. Nord and Elb are
+//! internal; Main and its invoices are confidential, and so is Nord's invoice 15. Ida is a finance manager at
+//! confidential, and Dana a finance clerk at internal.
 
 use crate::store;
 use postgres::{Client, NoTls};

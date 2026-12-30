@@ -1,14 +1,6 @@
-//! Email: a thread's messages, as the app and an agent drafting a reply read them. The outbox worker files them
-//! (`worker/src/inbox.rs`).
-//!
-//! - They're read only through the thread's record. Whoever can't read that is told there's no such thing.
-//! - What a message says is an outsider's words, so it comes back untrusted.
-//! - Addresses show only to readers cleared for the thread's correspondent, and subjects only to those cleared for its
-//!   subject.
-//! - HTML is cleaned first (`mailsafe`): nothing in it runs, submits or loads, and remote images wait until the reader
-//!   asks for them.
-//! - A draft or a proposal shows only to whoever may see its run.
-//! - Its state, its label and what it's linked to come with it, each at the reader's clearance.
+//! A thread's messages, read only through its record. What a message says is untrusted, and its HTML is cleaned first
+//! (`mailsafe`). Addresses show only to readers cleared for the correspondent, subjects only to those cleared for the
+//! subject, and a draft only to whoever may see its run.
 
 use super::mailboxes::LISTED;
 use super::*;

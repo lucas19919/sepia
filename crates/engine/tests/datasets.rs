@@ -1,16 +1,5 @@
-//! Fine-Tune Studio Phase 1 tests:
-//! - Guarded dataset export enforces caller clearance, excludes sessions above the caller's level
-//!   or compartment, and refuses explicit requests above caller clearance (`clearance_exceeded`).
-//! - Live record raise (`still_readable`): raising a record's `_level` after a session read it
-//!   immediately excludes that session from future dataset exports.
-//! - Sensitive values (`email`, `iban`, profiler-marked fields) are scrubbed to `[REDACTED]` before
-//!   writing JSONL.
-//! - Growing toolset reconstruction (`turn_tools`): Turn 0 has only core tools; after `orient`
-//!   discovers a type, Turn 1 gains `find_<Type>` and `measure_<Type>`.
-//! - Positive/negative signal routing: `right`-rated and pinned-widget sessions enter SFT;
-//!   `wrong`-rated sessions are excluded from SFT and exported with their critique in DPO mode.
-//! - Deterministic SHA-256 manifest, computed `(trained_level, trained_compartments)`, bundle
-//!   writing, and `export_dataset` audit log entry.
+//! Dataset exports: what the caller may not read now, sensitive values and sessions rated `wrong` stay out, and each
+//! turn has the tools the model had then.
 
 use crate::fake_model::FakeModel;
 use crate::store;
@@ -126,7 +115,7 @@ fn dataset_export_enforces_clearance_scrubs_sensitive_reconstructs_tools_and_sup
     let lead = f.actor(&mut e, "marta", &top_level, &all_comps);
     let clerk = f.actor(&mut e, "ben", "internal", &["procurement"]);
 
-    // 1. Clerk session (internal): calls `orient` on Supplier, reads erp:1492, answers -> rated `right`.
+    // A clerk's session at internal that read erp:1492, rated `right`.
     f.script(json!([
         { "calls": [{ "name": "orient", "args": { "type": "Supplier" } }] },
         { "calls": [{ "name": "read", "args": { "object": "Supplier/erp:1492" } }] },
@@ -136,7 +125,7 @@ fn dataset_export_enforces_clearance_scrubs_sensitive_reconstructs_tools_and_sup
     let rated = e.call(&clerk, "rate_answer", &json!({ "session": clerk_ok_session, "rating": "right" }));
     assert!(rated.get("error").is_none(), "rate_answer failed: {rated}");
 
-    // 2. Lead session (confidential, because endpoint cap is confidential): pinned as a widget (no explicit rating).
+    // A lead's session, confidential because its endpoint is, with a widget pinned from it and no rating.
     f.script(json!([
         { "calls": [{ "name": "orient", "args": { "type": "Supplier" } }] },
         { "calls": [{ "name": "give_answer", "args": { "text": "Two suppliers are active.", "facts": [] } }] }
@@ -154,7 +143,7 @@ fn dataset_export_enforces_clearance_scrubs_sensitive_reconstructs_tools_and_sup
     );
     assert!(pinned.get("error").is_none(), "pin widget failed: {pinned}");
 
-    // 3. Clerk session rated `wrong` with a note -> must be excluded from SFT and exported in DPO.
+    // A clerk's session rated `wrong`, with a note.
     f.script(json!([
         { "calls": [{ "name": "give_answer", "args": { "text": "No suppliers exist.", "facts": [] } }] }
     ]));
@@ -182,12 +171,11 @@ fn dataset_export_enforces_clearance_scrubs_sensitive_reconstructs_tools_and_sup
         )
         .unwrap();
 
-    // A. Clerk requesting confidential export is refused.
+    // A clerk can't ask for more than their clearance.
     let refused = datasets::export(&mut e, &clerk, &json!({ "level": "confidential" }));
     assert_eq!(refused["error"], "clearance_exceeded");
 
-    // B. Clerk exporting SFT sees ONLY their own `internal` right-rated session, NOT lead's confidential session
-    //    and NOT their own wrong-rated session.
+    // A clerk's SFT export has only their own session rated `right`.
     let clerk_sft = datasets::export(&mut e, &clerk, &json!({ "job": "copilot", "format": "sft" }));
     assert_eq!(clerk_sft["ok"], true, "clerk sft failed: {clerk_sft}");
     assert_eq!(clerk_sft["manifest"]["examples"], 1);
@@ -195,7 +183,7 @@ fn dataset_export_enforces_clearance_scrubs_sensitive_reconstructs_tools_and_sup
     assert_eq!(clerk_sft["manifest"]["excluded_by_clearance"], 0, "how many private sessions others have isn't said: {clerk_sft}");
     assert!(clerk_sft["manifest"]["redacted_values"].as_u64().unwrap() >= 2);
 
-    // Check JSONL line: sensitive values redacted, growing toolset reconstructed per assistant turn!
+    // Sensitive values are taken out, and each turn has the tools it had then.
     let line_str = clerk_sft["lines"][0].as_str().unwrap();
     assert!(!line_str.contains("ceo@bikeparts.example"), "email leaked into JSONL!");
     assert!(!line_str.contains("DE89370400440532013000"), "iban leaked into JSONL!");
@@ -214,15 +202,14 @@ fn dataset_export_enforces_clearance_scrubs_sensitive_reconstructs_tools_and_sup
         "turn 1 tools should include find_Supplier"
     );
 
-    // C. Manager exporting SFT gets BOTH clerk's right-rated session and lead's pinned-widget session,
-    //    with `trained_level` raised to `confidential` and deterministic SHA-256 across repeated exports.
+    // A manager's has the clerk's session and the lead's, so it's confidential, and its hash is the same each time.
     let lead_sft_1 = datasets::export(&mut e, &lead, &json!({ "job": "copilot", "format": "sft" }));
     let lead_sft_2 = datasets::export(&mut e, &lead, &json!({ "job": "copilot", "format": "sft" }));
     assert_eq!(lead_sft_1["manifest"]["examples"], 2, "expected both right + pinned sessions: {lead_sft_1}");
     assert_eq!(lead_sft_1["manifest"]["trained_level"], "confidential");
     assert_eq!(lead_sft_1["manifest"]["sha256"], lead_sft_2["manifest"]["sha256"]);
 
-    // D. DPO export for clerk produces a preference pair from the wrong-rated session + critique + chosen trace.
+    // A DPO export makes a pair from the session rated `wrong`.
     let clerk_dpo = datasets::export(&mut e, &clerk, &json!({ "job": "copilot", "format": "dpo" }));
     assert_eq!(clerk_dpo["ok"], true);
     assert_eq!(clerk_dpo["manifest"]["examples"], 1, "expected 1 DPO pair: {clerk_dpo}");
@@ -231,8 +218,7 @@ fn dataset_export_enforces_clearance_scrubs_sensitive_reconstructs_tools_and_sup
     assert!(dpo_line["chosen"].is_array(), "expected paired chosen trace from clerk's right session");
     assert!(dpo_line["rejected"].is_array());
 
-    // E. Live record clearance raise (`still_readable`): raise Supplier erp:1492 above internal (to level 2).
-    //    `clerk_ok_session` read erp:1492 at level 1, so it MUST now be excluded from export!
+    // Raised above internal, erp:1492 takes the session that read it out of the clerk's exports.
     e.client
         .execute(r#"UPDATE objects."Supplier" SET _level = 2 WHERE _id = 'erp:1492'"#, &[])
         .unwrap();
@@ -240,7 +226,7 @@ fn dataset_export_enforces_clearance_scrubs_sensitive_reconstructs_tools_and_sup
     assert_eq!(after_raise["manifest"]["examples"], 0, "raised record session must be excluded: {after_raise}");
     assert!(after_raise["manifest"]["excluded_by_clearance"].as_u64().unwrap() >= 1, "{after_raise}");
 
-    // F. Bundle write produces valid train.jsonl + manifest.json and logs `export_dataset` in sepia.audit.
+    // The files are written, and the export is on the audit log.
     let tmp_dir = std::env::temp_dir().join(format!("sepia_dataset_test_{}", f.name));
     let (data_path, manifest_path) = datasets::write_bundle(&tmp_dir, &lead_sft_1).unwrap();
     assert!(Path::new(&data_path).is_file());

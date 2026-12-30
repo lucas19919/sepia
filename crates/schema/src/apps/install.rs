@@ -205,11 +205,9 @@ fn words(ty: &str) -> String {
     plural(&snake(ty)).replace('_', " ")
 }
 
-/// Works out the change that installs a pack into the live model, and what it did. `joins` says how each of the pack's
-/// types joins the model, by the pack's own name for it: `{ "Client": { "link": "Customer" } }`, `{ "Client":
-/// { "take_over": "Customer" } }` or `{ "Opportunity": { "as": "Deal" } }`. A type it doesn't name is added as it is.
-/// `needed` is what the install of each app it needs recorded, so the pack's names for their types follow where they
-/// went.
+/// Works out the change that installs a pack into the live model. `joins` says how each of the pack's types joins it,
+/// by the pack's own name: `{ "Client": { "link": "Customer" } }`, `{ "take_over": "Customer" }` or `{ "as": "Deal" }`.
+/// One it doesn't name is added as it is. `needed` is what the install of each app it needs recorded.
 pub fn install(live_ontology: &str, live_bindings: &str, pack: &Pack, joins: &Value, needed: &[Value]) -> Result<Installed, String> {
     install_with(live_ontology, live_bindings, &[], pack, joins, needed)
 }

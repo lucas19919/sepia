@@ -1,14 +1,6 @@
-//! Which records a document names, found on this machine without a model, by a number of theirs first and then by their
-//! name.
-//!
-//! - **A number** is a property searched by exact value, or one a record is told apart by, however it's spaced. One of
-//!   digits alone has to be long and written the record's way, so a postcode isn't a customer number.
-//! - **A name** is a title of two words or more. An ending such as GmbH may be missing if two words are left. A name
-//!   two records of a type share counts for neither.
-//!
-//! A property that needs more clearance than its record isn't looked for. What's found is a mention
-//! (`sepia.document_mentions`), never a link, since that would hide the document from whoever can't read the record.
-//! After a sync or an action, new names and numbers are looked for in every document.
+//! Which records a document names, by a number of theirs first and then by their name, found on this machine without a
+//! model. A property that needs more clearance than its record isn't looked for. What's found is a mention
+//! (`sepia.document_mentions`), never a link, which would hide the document from whoever can't read the record.
 
 use crate::duplicates::plain_name;
 use postgres::Client;
@@ -21,7 +13,7 @@ use std::rc::Rc;
 
 /// Where how far this has looked is kept, in `sepia.settings`.
 const LOOKED: &str = "documents_named";
-/// The most records of a type looked for. A bigger type isn't looked for yet.
+/// The most records of a type looked for. A bigger type isn't looked for.
 const MOST_RECORDS: i64 = 300_000;
 /// How many documents are looked through at a time.
 const A_ROUND: i64 = 200;

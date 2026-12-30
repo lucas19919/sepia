@@ -1,14 +1,6 @@
-//! What Sepia makes of a message before anyone sees it: its HTML cleaned to what can be shown in a
-//! sandbox, its remote images held back and its tracking pixels taken out, and whether it reads as instructions to
-//! whoever handles it or comes from an address made to look like one the firm knows.
-//!
-//! The screen shows a message's HTML in a frame that runs no script and loads nothing remote (`sandbox` with no
-//! permissions, and a content policy of its own). Cleaning it here is the second wall: what's left is a short list of
-//! tags and attributes that only lay text out, so nothing in it runs, submits, embeds or loads, whatever the frame does.
-//!
-//! The checks are words and letters, not a model: a message that tries to instruct an agent is marked `instructions`,
-//! and one whose sender's domain is a letter or two from a domain the firm already writes with is marked `lookalike`.
-//! Either way the message is still shown, as an outsider's words, and no agent writes to another system from its thread.
+//! What Sepia makes of a message before anyone sees it. Its HTML is cut to a short list of tags that only lay text out,
+//! a second wall behind the frame it's shown in, which runs and loads nothing. `instructions` and `lookalike` mark a
+//! message by words and letters alone, and no agent writes to another system from such a thread.
 
 /// Tags kept, with what's between them. Anything else is dropped, keeping its text unless it's in [`DROPPED_WHOLE`].
 const KEPT: [&str; 41] = [

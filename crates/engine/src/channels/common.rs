@@ -95,8 +95,9 @@ pub fn exists(engine: &mut Engine<'_>, tables: CarrierTables, key: &str) -> bool
     engine.client.query_opt(&sql, &[&key]).ok().flatten().is_some()
 }
 
-/// One unified notification round across any carrier: assigned work, near-due work, daily digests, and waiting
-/// decisions — read through the guard as each reader, capped at workspace and channel ceilings, and queued once by key.
+/// One round of notices on any carrier: assigned work, work that's nearly due, daily digests and waiting decisions,
+/// each read through the guard as its reader, capped at the workspace's and the channel's ceilings, and queued once by
+/// its key.
 #[allow(clippy::too_many_arguments)]
 pub fn run_round(
     engine: &mut Engine<'_>,

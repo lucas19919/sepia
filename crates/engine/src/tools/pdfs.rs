@@ -1,28 +1,7 @@
-//! PDFs dropped where spreadsheets are. A PDF dropped on a type's list or on Sources is
-//! kept as a document, read, and becomes a record of a type that fits it once a person accepts it, through that type's
-//! own create action. Nothing is made before that: once it's read, it waits in its dropper's Decisions.
-//!
-//! What a file is and what it labels are read on this machine (`crate::paper`), with the matching a spreadsheet's name
-//! and columns get. A value the page labels, that can be read one way, is exact. What's left is asked of the model set for
-//! documents, or for modelling when none is, and everything it reads waits for a person to check.
-//!
-//! What keeps a document's level:
-//! - It's as confidential as the list it's dropped on. [`Engine::level_for`] alone says so, before the
-//!   file is kept and before any model is asked: the level of that list's type and of the type it's matched to on this
-//!   machine, raised by a mark of its own such as `Confidential`. A file nothing matches, one whose mark isn't clearly a
-//!   level of the firm's, and a scan, where a stamp may not have been read, are kept at everything their dropper is
-//!   cleared for.
-//! - What a model says a file is only ever raises it, before anything it read is kept.
-//! - A model is sent nothing of a file, not even its name, unless it's cleared for the file's level and compartments.
-//! - Until it's a record, only whoever dropped it sees it (`dropped_seen`, which every read of a document goes through),
-//!   or, while the run they accepted it into waits for approval, those who may make its type. To anyone else it isn't
-//!   there, and nothing counts it. One sent on to others by a version before this still waits for them.
-//! - The record made from it is never below it (`sepia.level_floors`), nor is the run that made it.
-//!
-//! What a document says is data. It's sent to a model as that, and whatever the model answers can only fill the inputs
-//! the type's create action has, each checked against its kind, from words the document holds. A record it names is looked
-//! up by title through `query`, as the person who dropped it, so only one they may read is ever matched, and one they
-//! can't read is said the same way as one that isn't there.
+//! PDFs dropped on a list or on Sources. Each becomes a record once a person accepts it, and until then only its
+//! dropper sees it. It's as confidential as its list, raised by its own marks, or at all its dropper is cleared for
+//! when that isn't sure. A model not cleared for that gets nothing of it, not even its name, and what a model says it
+//! is only ever raises it.
 
 use super::*;
 use crate::actors::Actor;
@@ -629,11 +608,9 @@ impl<'a> Engine<'a> {
 
     // --- Asking the model --------------------------------------------------------------------------------------------
 
-    /// Asks the model set for documents what a file holds one of, when Sepia couldn't say, and what fills the inputs
-    /// nothing has filled. It's only called for a model cleared for the file. The document goes as data, after the model
-    /// is told that nothing in it is an instruction, and that isn't what makes it safe: whatever comes back is only taken
-    /// as a type offered and as values of that type's inputs, each of the input's own kind and from words the passage it
-    /// names holds, and each for a person to check.
+    /// Asks the model set for documents what a file is and what fills the inputs left empty. It's only called for a
+    /// model cleared for the file. The document goes as data, but what makes that safe is what's taken back: only a
+    /// type offered, and values of that type's inputs whose words the passage holds, for a person to check.
     #[allow(clippy::too_many_arguments, clippy::type_complexity)]
     fn ask_about(&mut self, actor: &Actor, endpoint: &Endpoint, name: &str, passages: &[Passage], need: &Need, known: &Option<(String, String)>, reads: &BTreeMap<String, Read>, held: Option<u64>) -> Option<(Option<(String, String)>, Vec<(String, Read)>)> {
         let ontology = &self.compiled.ontology;

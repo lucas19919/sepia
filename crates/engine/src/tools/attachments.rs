@@ -1,12 +1,6 @@
-//! Attachments: a file put on any record the person may read. It becomes a document at the record's level and its
-//! type's compartments, searched and cited like any other, and always untrusted. The outbox worker reads a scan just
-//! after.
-//!
-//! Its bytes are in `sepia.attachment_files`, and only `attachment_file` gives them, to whoever may read the document
-//! and every record it's linked to now. One they may not read looks the same as one that isn't there.
-//!
-//! `file_to_drive` queues a document in `sepia.filings` for the folder the firm's pattern says, such as
-//! `Clients/{title}`. The outbox worker sends it to the connected file store, and never replaces a file.
+//! Files put on a record. Each becomes a document at the record's level and its type's compartments, always untrusted.
+//! Only `attachment_file` gives the bytes, to whoever may read the document and every record it's linked to now. One
+//! they may not read looks the same as one that isn't there.
 
 use super::*;
 use base64::Engine as _;

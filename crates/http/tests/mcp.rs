@@ -1,8 +1,4 @@
-//! An outside agent over MCP, on the unseen sample's model, with rows written by hand: it reads an invoice as a resource,
-//! subscribes to it and is told when it changes, at its clearance, and it lists Sepia's prompts and
-//! decides a signal with one, ending in a decision a person sees. The client is written here, so no real one is
-//! needed. The guard's own cases, a type above the reader, are in `guard.rs`. Needs `docker compose up` in `deploy/`.
-//!
+//! An outside agent over MCP, on the unseen sample's model with rows written by hand. The client is written here.
 //! Hansa owes three overdue invoices, each with its overdue signal: 12,400 EUR, 800 EUR and 3,000 CHF.
 
 use crate::store;
@@ -384,10 +380,9 @@ fn the_other_prompts_investigate_a_record_and_explain_a_number() {
     }
 }
 
-/// A person's own token over MCP is a client working for them, often a model, and a model working for a person isn't
-/// their eyes (security review, 16). So deciding, settling and closing a flag aren't among their MCP tools, a call to one
-/// is refused and on the record as made through MCP, and the run waits for them as it did. The same goes for every
-/// other decision that's theirs, and for a call with their token.
+/// A person's own token over MCP is a client working for them, often a model, and that isn't their eyes. So deciding,
+/// settling and closing a flag aren't among their MCP tools, and a call to one, or to any other decision that's
+/// theirs, is refused and on the record as made through MCP.
 #[test]
 fn guard_a_persons_client_over_mcp_cant_decide_settle_or_close_a_flag() {
     let f = Fixture::new();

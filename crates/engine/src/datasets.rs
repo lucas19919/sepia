@@ -1,11 +1,6 @@
-//! Exports sessions with the copilot and agents to train a model on: OpenAI chat JSONL, or preference pairs, with a
-//! manifest, a SHA-256 and the level and compartments of what's in it.
-//!
-//! - Only what the caller may still read goes, so a record or property raised since the session isn't exported.
-//! - The values of columns the profiler found `sensitive`, personal data and credentials are taken out, with
-//!   `strip_fields`.
-//! - Each turn has the tools the model had then.
-//! - Every export is in `sepia.audit`.
+//! Exports sessions with the copilot and agents to train a model on, as chat JSONL or preference pairs. Only what the
+//! caller may still read goes, so a record raised since its session isn't exported. Sensitive columns, personal data
+//! and credentials are taken out.
 
 use crate::actors::Actor;
 use crate::engine::Engine;
@@ -78,7 +73,7 @@ fn sensitive_field_names(engine: &mut Engine<'_>, extra: &[String]) -> BTreeSet<
         }
     }
 
-    // Pull any column marked `sensitive` from onboarding profiles and map through live bindings.
+    // Columns the profiler marked `sensitive`, under the names the live bindings give them.
     let profiles = engine
         .client
         .query(
@@ -205,7 +200,7 @@ fn load_signals(engine: &mut Engine<'_>, export_actor: &Actor, session_id: i64) 
         writer_compartments: BTreeSet::new(),
     };
 
-    // 1. Copilot / session feedback rows within export clearance.
+    // Sessions with feedback, within the export's clearance.
     if let Ok(rows) = engine.client.query(
         "SELECT rating, note, writer_level, writer_compartments
          FROM sepia.session_feedback
@@ -237,7 +232,7 @@ fn load_signals(engine: &mut Engine<'_>, export_actor: &Actor, session_id: i64) 
         }
     }
 
-    // 2. Pinned dashboard widget provenance (`widgets.session_id`).
+    // Sessions a widget was pinned from.
     if let Ok(row) = engine.client.query_one(
         "SELECT EXISTS (SELECT 1 FROM sepia.widgets WHERE session_id = $1)",
         &[&session_id],
@@ -245,7 +240,7 @@ fn load_signals(engine: &mut Engine<'_>, export_actor: &Actor, session_id: i64) 
         summary.has_pinned_widget = row.get(0);
     }
 
-    // 3. Agent action runs & human approval decisions tied to this session.
+    // What agents ran from a session, and what people decided on it.
     if let Ok(rows) = engine.client.query(
         "SELECT r.id, r.state, a.decision, a.note, a.writer_level, a.writer_compartments
          FROM sepia.runs r
@@ -293,7 +288,7 @@ fn load_signals(engine: &mut Engine<'_>, export_actor: &Actor, session_id: i64) 
     summary
 }
 
-/// Reconstructs a session's scrubbed messages AND per-assistant-turn growing toolsets.
+/// A session's messages with sensitive values taken out, and the tools the model had at each of its turns.
 fn build_trace(
     engine: &mut Engine<'_>,
     session: &SessionRow,
@@ -359,17 +354,9 @@ fn build_trace(
     Some((messages, final_tools, turn_tools))
 }
 
-/// Exports a clearance-checked, sensitive-stripped, tool-turn-faithful fine-tuning dataset.
-///
-/// Body parameters:
-/// - `job`: `"all"` (default), `"copilot"`, `"agent"`, or `"agent:<id>"`
-/// - `format`: `"sft"` (default) or `"dpo"`
-/// - `level`: optional clearance cap (must be <= caller's clearance)
-/// - `compartments`: optional list of compartments (must be subset of caller's compartments)
-/// - `since`: optional ISO timestamp string
-/// - `limit`: max sessions to inspect (1..=5000, default 500)
-/// - `include_unrated`: bool (default `false`; include unrated `answered` sessions without negative signals)
-/// - `strip_fields`: optional extra field names to redact
+/// Exports a training dataset. `job` is `all`, `copilot`, `agent` or `agent:<id>`, and `format` is `sft` or `dpo`.
+/// `level` and `compartments` can only lower the caller's clearance, `limit` is 1 to 5000 sessions, and `strip_fields`
+/// names more fields to take out.
 pub fn export(engine: &mut Engine<'_>, actor: &Actor, body: &Value) -> Value {
     if actor.kind != "person" || actor.via.is_some() {
         return refused("people_only", "Only a person can export a training dataset.");

@@ -1,15 +1,6 @@
-//! Erasing a person under the GDPR, keeping what GoBD retains: CRM and billing installed on two
-//! samples, maritime as they are and crm with CRM's Client taking over its Customer. A person who was a lead, then a
-//! client, with a contact, calls, a note, a file and a finalized invoice, asks to be forgotten. Rosa, cleared for
-//! everything, previews and asks; she can't approve her own request, and Anna, also cleared for everything, approves
-//! it. Afterwards the values are gone from the records, from every version of their history (so `as_of` reads them
-//! blank), from search, notes and attachments, while the finalized invoice stays frozen with its PDF byte for byte, and
-//! the audit log is as it was, with a certificate added. Once the invoice's retention ends, its erasure waits in
-//! Decisions. Fiona, at confidential, and Clara, at internal, never see any of it, and are refused as for a record that
-//! isn't there. Nothing here knows a business beyond the packs' names.
-//!
-//! Needs the containers from `docker compose up` in `deploy/`, and Python with the connectors' packages (Jinja2,
-//! ReportLab, pypdf, lxml, Pillow).
+//! Erasing a person under the GDPR, keeping what GoBD retains: the values go from the records, their history, search,
+//! notes and attachments, while the finalized invoice stays frozen with its PDF byte for byte. Rosa asks, and Anna
+//! approves, since nobody approves their own. Fiona, at confidential, and Clara, at internal, never see any of it.
 
 use crate::apps::{CRM_CUSTOMERS, World, done, made, run};
 use crate::mail::repo;

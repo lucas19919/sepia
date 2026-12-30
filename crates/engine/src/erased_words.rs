@@ -1,14 +1,6 @@
-//! What Sepia keeps about a person besides their records, for an erasure (`erasure.rs`).
-//!
-//! - **What's about their records goes:** the runs on them and what those sent, signals, tasks, questions, links for
-//!   people outside, quarantined rows, and any conversation with a model that read one of them.
-//! - **Anywhere else, their name and address are taken out,** and the rest stays. A name counts, theirs or another the
-//!   firm gave them, only if it has more than one word and no other record of its type is called the same.
-//! - **Their email threads** lose their messages, and so does what they sent in somebody else's. A message's key stays,
-//!   so it isn't read in again. The worker cuts what's left of a message into passages again, for search.
-//! - **Training data frozen from their conversations,** or that names them, is emptied, and can't be trained on.
-//!
-//! What a frozen record holds, the audit log and backups are never changed here.
+//! What an erasure (`erasure.rs`) clears besides the person's records: runs, questions, links, conversations and
+//! training data about them, and their name and address wherever else they stand. A name counts only if it has more
+//! than one word and is nobody else's. Frozen records, the audit log and backups are never changed.
 
 use crate::engine::{Engine, Refusal};
 use crate::erasure::Address;

@@ -1,13 +1,6 @@
-//! The semantic object: one record in the same parts for every type, read in one call at the reader's clearance. An
-//! agent reads it, and a person's page is built from it, so both see the same thing.
-//!
-//! Each part, and each item in one, has an id to cite: `Type/id#part` or `Type/id#part.item`. What the model hides from
-//! the reader isn't named, only counted in the part's `withheld`, because that's a fact about the model. Hidden data
-//! isn't counted at all, so nothing in the object moves when only hidden data does.
-//!
-//! With `as_of` it's read as it stood then: values and links from the history, and the signals open at the time.
-//! Measures, actions and links the history doesn't hold are today's, and say so. Clearance is always today's, and a
-//! time the record was above the reader reads the same as a time before it existed.
+//! The semantic object: one record in the same parts for every type. Each part and item has an id to cite,
+//! `Type/id#part.item`. What the model hides is counted in `withheld`, and hidden data isn't counted at all. With
+//! `as_of`, clearance is still today's, and a time the record was above the reader reads as before it existed.
 
 use super::*;
 use sepia_ontology::check::Need;
@@ -1008,12 +1001,9 @@ impl<'a> Engine<'a> {
         Ok(out)
     }
 
-    /// Each action on these records the reader may see: when it was proposed and by whom, each decision on it, how it
-    /// ended, and each emailed reply to what it sent. As of a time, only what had happened by then, and without where it
-    /// stands now.
-    ///
-    /// Runs are read a page at a time, newest first, until `most + 1` the reader may see are found, so runs they can't
-    /// see never push those they can out of the list. Past `HIDDEN_PAGES` pages it stops, and says there may be more.
+    /// Each action on these records the reader may see, with its decisions, how it ended and the replies to it. Runs
+    /// are read newest first until `most + 1` they may see are found, so hidden runs never push visible ones out of the
+    /// list. Past `HIDDEN_PAGES` pages it stops, and says there may be more.
     #[allow(clippy::too_many_arguments)]
     fn run_events(&mut self, call: &mut Call<'_>, ty: &str, ids: &[String], object: &str, own: bool, most: usize, when: &When<'_>, events: &mut Vec<Event>) -> Result<bool, Refusal> {
         let until = when.then.map_or(i64::MAX, |t| t.micros);

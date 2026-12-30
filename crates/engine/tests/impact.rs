@@ -1,12 +1,6 @@
-//! Impact before change, on the unseen sample's model with one more signal, and a change written by
-//! hand: it takes out an order's delivery date and an invoice's dunning level, counts fewer orders as open, and puts an
-//! order's value at confidential. Before it's published, its review lists the boards, lists, agents, measures and rules
-//! that use what it touches, what breaks, and who would see more or less. And the guard: a reviewer isn't told of a
-//! board, list, agent or rule above their clearance, and who sees more or less names only what they're cleared for.
-//! Needs `docker compose up` in `deploy/`.
-//!
-//! Rosa is cleared for everything, with no role, so her rail shows Build. Olga looks after the model outside finance,
-//! at confidential. Fred is in finance at internal, and Clara is a clerk at internal, without Build.
+//! Impact before change, on the unseen sample's model. Needs `docker compose up` in `deploy/`. Rosa is cleared for
+//! everything, and with no role her rail shows Build. Olga looks after the model outside finance, at confidential. Fred
+//! is in finance at internal, and Clara is an internal clerk without Build.
 
 use crate::store;
 use postgres::{Client, NoTls};

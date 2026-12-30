@@ -1,9 +1,6 @@
-//! Types made from several sources: a binding whose query joins two sources, so each record's values come from both at
-//! once. On crm, the golden customer joins sales and billing on the account number, and each value says which system
-//! and row it came from. A source that can't be read holds the join, so its records keep their last values. On a small
-//! model of its own over two databases on the sample ERP, a table a join reads is read whole even when another binding
-//! reads it by what changed, and the guard withholds a joined value or record above the reader. Needs the store and
-//! the sample ERP from `docker compose up` in `deploy/`.
+//! A binding whose query joins two sources. Each value says which system and row it came from, a source that can't be
+//! read holds the join so its records keep their last values, and the guard withholds a joined value or record above
+//! the reader.
 
 use crate::merge::{World, repo, reviewer};
 use crate::store;

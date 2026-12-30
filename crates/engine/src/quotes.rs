@@ -1,17 +1,6 @@
-//! Click to quote: where an action's input was read in a document. A run keeps, for each
-//! input read from one, the passage (the document, its chunk and the quoted span), who read it (a rule, a model's agent
-//! or a person) and how sure a model was, in `sepia.run_quotes`.
-//!
-//! - A quote is checked when the run is proposed: the document must be one the proposer may read now, and the quoted
-//!   words must be in that chunk, so nobody cites a passage they can't read or words a document doesn't hold. Either
-//!   refusal says the same whether or not the document is there.
-//! - A value a model read and nobody accepted is a proposal: the run waits for a person, whatever eyes the action asks,
-//!   unless its agent has earned room to run it alone. How sure the model was never decides it. A rule's read is
-//!   exact, the quoted words being the value itself, and confirms itself.
-//! - A quote keeps its words: when its document is read again and says something else there, the quote is shown from the
-//!   passage as it was, which `sepia_search::passages::keep` gives it, and says so.
-//! - A quote is shown to a reader only as far as they may read the document now. Anyone else is told only that the
-//!   source is withheld: not the document's name, its page, the span, or what kind of file it is.
+//! Click to quote: where an action's input was read in a document (`sepia.run_quotes`). A quote must be from a document
+//! the proposer may read, in words its chunk holds. A value a model read waits for a person, however sure the model
+//! was. A reader who can't read the document now is told only that the source is withheld.
 
 use crate::actors::Actor;
 use crate::engine::{Call, Engine, Refusal, untrusted, withheld};

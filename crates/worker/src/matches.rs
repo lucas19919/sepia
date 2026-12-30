@@ -1,13 +1,6 @@
-//! Possible matches across types: a record that may be about a record of another type, such as a list entry and a
-//! company, suggested after a sync, without a model, for a person to confirm or reject. A confirmed one becomes a link.
-//!
-//! Where to look comes from the model: a `one` link matched `on` an identifier of its target, between two types whose
-//! titles are names. A record whose links are all empty is compared with the target's:
-//! - **by name**, word by word, without case, accents, punctuation or the common ways one alphabet is written in
-//!   another. Words of three letters or fewer count only when there's no longer one;
-//! - **by identifier**, with those of the same shape. One digit off, or two swapped, is similar. More says they're two.
-//!
-//! What's kept says what matched and its weight, never a value. A rejected pair is never suggested again.
+//! Possible matches across types, for a person to confirm into a link: looked for where the model has a `one` link
+//! matched `on` an identifier, by name and by identifiers one digit off or two swapped. What's kept is what matched
+//! and its weight, never a value. A rejected pair is never suggested again.
 
 use crate::duplicates::{names_compare, other_names, plain_identifier, plain_name};
 use postgres::Client;
@@ -18,7 +11,7 @@ use sepia_schema::{ident, table};
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
 
-/// The most records of either type compared. A bigger type isn't looked at yet.
+/// The most records of either type compared. A bigger type isn't looked at.
 const MOST_RECORDS: i64 = 100_000;
 /// A block shared by more records than this says nothing about any two of them.
 const MOST_IN_A_BLOCK: usize = 200;

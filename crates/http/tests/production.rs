@@ -1,10 +1,6 @@
-//! Running it for real: production mode's refusals, `/api/health`, stopping when told to, the
-//! production compose file, and a backup restored into a scratch database with every table's rows checked.
-//!
-//! The backup test runs deploy/prod's scripts with `sh`, against the test store's container
-//! (`sepia-core-test-store-1`, or SEPIA_TEST_STORE_CONTAINER), so it needs Docker as well as the containers from
-//! `deploy/`. The scripts encrypt with age. Where age isn't installed, `tests/fakes/age` stands in for it: it only marks
-//! what it's given, so the test checks everything the scripts do except the encryption itself.
+//! Production mode, `/api/health`, stopping when told to, the production compose file, and a restored backup. That runs
+//! deploy/prod's scripts against the test store's container (`sepia-core-test-store-1`, or SEPIA_TEST_STORE_CONTAINER).
+//! Without age installed, `tests/fakes/age` stands in, which only marks what it's given.
 
 use crate::store;
 use postgres::{Client, NoTls};

@@ -1,21 +1,6 @@
-//! The email workspace: Email's place on the `thread` view, over the mail server Sepia runs. A
-//! message's HTML is cleaned to what can be shown, its tracking images taken out and its remote images held back until
-//! a person asks; it keeps who it was copied to and its attachments. A message that reads as instructions to whoever
-//! handles it, or comes from a lookalike address, is marked, its thread warned and flagged, and no model sends or
-//! forwards anything from it. An agent's draft waits for a person's Send, then two minutes in which it can be stopped;
-//! a person's own reply waits only those two minutes. The server's calendars and address books fill the model's
-//! `Schedulable` meetings and CRM's contacts, each at its mailbox's level.
-//!
-//! The guard, here:
-//! - a personal mailbox's threads, meetings and cards stay out of every list, count, search, thread read and agent for
-//!   anyone but its owner, managers included;
-//! - an injected instruction changes nothing, is flagged, and reaches no model above its clearance;
-//! - the HTML has no script, handler, form or frame left, and loads no remote image until Show images;
-//! - a draft is sent only after a person's Send and the two-minute window, and Stop sends nothing.
-//!
-//! Each runs on crm and on maritime, against the fakes of `managed_mail.rs` and the JMAP fake in tests/fakes/jmap.py.
-//! Rosa and Fiona manage Sepia, cleared for everything; Clara is at internal. Needs the containers from `docker compose
-//! up` in `deploy/`.
+//! The email workspace over the mail server Sepia runs, on crm and maritime, against the fakes of `managed_mail.rs`. A
+//! personal mailbox stays out of everything for anyone but its owner, managers included. An injected instruction
+//! changes nothing and is flagged. Rosa and Fiona manage Sepia, cleared for everything; Clara is at internal.
 
 use crate::apps::{CRM_CUSTOMERS, World, run};
 use crate::email::{Stalwart as Jmap, mailbox_read, round, with_email};

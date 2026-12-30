@@ -1,17 +1,6 @@
-//! MCP over stdio: newline-delimited JSON-RPC. One account per process, set by its token when it starts,
-//! and checked again on every call.
-//!
-//! Each record is also a resource, `sepia://Type/id`, holding its semantic object. A client can read it again, or
-//! subscribe to it and be told when it changes. A change only counts when the record reads differently at the
-//! client's own clearance, so a change it couldn't see is never announced.
-//!
-//! A client's tools grow as it discovers the model, the same as Sepia's own agents' (see `toolset`): it starts with
-//! the core, and when a call discovers a type it may read, its tools change, and it's told so with
-//! `notifications/tools/list_changed`. What it discovered lasts as long as its connection.
-//!
-//! `resources/list` names what's waiting for it, and it's told when that changes (see `resources`). Its prompts are
-//! the jobs every client needs, such as deciding a signal (see `prompts`). An action it runs names the parts of records
-//! it read on its connection as its evidence, as Sepia's own agents' do.
+//! MCP over stdio: newline-delimited JSON-RPC. One account per process, set by its token when it starts and checked
+//! again on every call. A client's tools grow as it discovers types (`toolset`). It's told a record changed only when
+//! the record reads differently at its own clearance, so a change it couldn't see is never announced.
 
 mod prompts;
 mod resources;
@@ -338,13 +327,9 @@ fn answer(engine: &mut Engine<'_>, token: &str, line: &str, connection: &mut Con
     Ok(())
 }
 
-/// MCP over Streamable HTTP, at `/api/mcp`: each request is a POST of one JSON-RPC message, signed in with a
-/// bearer token, a person's own or one they made for their AI in Settings' Me, acting as them. `initialize` starts a
-/// session, named in `Mcp-Session-Id`, which holds what the connection discovered, as a stdio connection does, and is
-/// only ever used with the token that started it. A request with no session is answered on its own.
-///
-/// Sepia only answers what it's asked here: a client that accepts `text/event-stream` gets its answer as one event,
-/// after `notifications/tools/list_changed` when a call changed its tools, and one that doesn't gets plain JSON.
+/// MCP over Streamable HTTP, at `/api/mcp`: each request is a POST of one JSON-RPC message, signed in with a bearer
+/// token. A session, named in `Mcp-Session-Id`, holds what the connection discovered, and only works with the token
+/// that started it. A client that accepts `text/event-stream` gets its answer as one event, any other as plain JSON.
 pub mod http {
     use super::{Connection, handle};
     use sepia_engine::engine::Engine;

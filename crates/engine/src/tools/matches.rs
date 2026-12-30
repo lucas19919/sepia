@@ -1,10 +1,6 @@
-//! Possible matches across types, confirmed as links. The worker suggests them, and keeps what matched, never a value
-//! (`sepia.matches`). `possible_match` gives the two records side by side. Confirmed, it's the link the binding would
-//! have made, with who confirmed it and why, and signals follow it at once. A rejected pair is never suggested again.
-//!
-//! - One shows only to someone who may read both records and the link. A match on a property they can't read isn't
-//!   shown and doesn't count towards its score, and one whose readable score falls short isn't there.
-//! - Only a person confirms or rejects. Nothing is written to a source.
+//! Possible matches across types, confirmed as links. One shows only to someone who may read both records and the link,
+//! and a match on a property they can't read isn't shown or scored. A rejected pair is never suggested again. Only a
+//! person decides, and nothing is written to a source.
 
 use super::*;
 use super::duplicates::PAGE;

@@ -1,11 +1,6 @@
-//! Gaps: what an agent, the copilot or an outside client needed and couldn't find in the model. Whoever looks after the
-//! model sees them in Build, grouped by kind, type and name, and can start a change from each.
-//!
-//! - A gap is kept at its reporter's clearance, and shown and counted only to someone with Build who's cleared for that
-//!   and may read the type and record it names.
-//! - What it says is a model's words, so it comes back untrusted.
-//! - A change drafted from one keeps the clearance its words need, and only a model cleared for that drafts it
-//!   (`gap_draft`).
+//! Gaps: what an agent, the copilot or an outside client needed and couldn't find in the model. One is kept at its
+//! reporter's clearance, and shown and counted only for someone with Build who's cleared for that and for what it
+//! names. Its words are a model's, so they come back untrusted.
 
 use super::*;
 use crate::actors::Actor;

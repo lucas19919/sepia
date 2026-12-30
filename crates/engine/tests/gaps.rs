@@ -1,11 +1,6 @@
-//! Gaps, on AdventureWorks's model with rows written by hand and a local server shaped like a model's endpoint:
-//! an agent that needs suppliers' usual lead times reports a gap, the copilot says the same for a buyer, and the data
-//! manager finds them as one group in Build, with Sepia's draft of the change. The change itself is started and drafted
-//! by the worker, in `crates/worker/tests/onboard.rs`, which checks what reaches the model drafting it. Needs
-//! `docker compose up` in `deploy/`.
-//!
-//! Bike Parts Co is an ordinary supplier, at internal. Shaky Frames has the lowest credit rating, so it's raised to
-//! confidential. Suppliers are in procurement.
+//! Gaps, on AdventureWorks's model. Needs `docker compose up` in `deploy/`. What reaches the model that drafts the
+//! change is checked in `crates/worker/tests/onboard.rs`. Suppliers are in procurement: Bike Parts Co is internal, and
+//! Shaky Frames confidential.
 
 use crate::fake_model::FakeModel;
 use crate::store;

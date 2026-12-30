@@ -1,17 +1,6 @@
-//! The SQL server for governed views: a BI tool reads them over Postgres's wire protocol, as a service account, at its
-//! clearance.
-//!
-//! Each client gets a connection to a sandbox database of that account's own, whose role has no rights in the store. It
-//! holds one view per governed view the account may read, with only the columns it may read, so the catalog queries BI
-//! tools make show nothing else.
-//!
-//! Before a query runs, `EXPLAIN` says which views it uses. Each is read through `Engine::call`, its rows are loaded
-//! into the session, and they're dropped before the next query. A view used without that fails, rather than giving rows
-//! nobody read.
-//!
-//! It runs beside the web server, on port 5433 unless told otherwise. With a certificate (`SEPIA_SQL_TLS_CERT`,
-//! `SEPIA_SQL_TLS_KEY`) it speaks TLS, and takes a connection without it only from this machine. Without one it listens
-//! on this machine only. SCRAM sign-in is still to come.
+//! The SQL server for governed views, over Postgres's wire protocol. Each client gets a sandbox database whose role
+//! has no rights in the store. `EXPLAIN` says which views a query uses, and each is read through `Engine::call` and
+//! loaded for that query alone, so any other use fails. Without TLS it only takes connections from this machine.
 
 use sepia_engine::live::Live;
 use sepia_engine::{Engine, connect_store};

@@ -1,14 +1,6 @@
-//! The tools an agent, the copilot or an outside MCP client is shown. They start small and grow as it discovers the
-//! model, so it has room to think.
-//!
-//! Everyone starts with the core: `orient`, `search_model`, `search`, `read`, `work`, `report_gap`, and `open_work` for
-//! whoever may ask a person for something. Discovering a type adds `find_<Type>`, `measure_<Type>` and a
-//! `<Type>_<action>` for each action it may run. The first type also adds what follows from having a record, such as
-//! following links.
-//!
-//! A type's tools are other ways to call `query`, `metric` and `run_action`, and are turned into those before they run
-//! (`resolve`), so they go through the same guard and audit log. A type it may not read never becomes a tool, and
-//! asking for one by name is refused like a tool that doesn't exist.
+//! The tools an agent, the copilot or an MCP client is shown: a small core, and a type's own once it discovers the
+//! type. Those are turned into `query`, `metric` and `run_action` before they run (`resolve`), under the same guard.
+//! One for a type it may not read is refused like a tool that doesn't exist.
 
 use crate::actors::Actor;
 use crate::engine::{Engine, Refusal};
@@ -27,13 +19,9 @@ pub enum Surface {
 /// say what it needed and couldn't find in the model.
 pub const CORE: [&str; 7] = ["orient", "search_model", "search", "read", "work", "open_work", "report_gap"];
 
-/// What only a person's own eyes may do: decide, settle a run that came back unknown, stop one before it goes, close a
-/// flag, and give an agent room to act alone, which stands in for deciding each of its runs. Say whether what a model
-/// found is right, such as a fact or a file's record, whether two records are one, and accept what was read from a
-/// dropped PDF, which makes a record of what a model may have read. And open the firm to people outside it, with a link
-/// to sign or a request form. A person's token over MCP is a client, often a model, working for them, and a model
-/// working for a person isn't their eyes, so these are left out of a person's MCP tools, and refused if called there or
-/// over the API (see `Engine::call`).
+/// What only a person's own eyes may do: decide, settle, stop, close, confirm what a model found, give an agent room,
+/// and open the firm to people outside. A client with a person's token is often a model, which isn't their eyes, so
+/// these are left out of MCP and refused there and over the API (see `Engine::call`).
 pub const EYES_ONLY: [&str; 17] = [
     "decide",
     "decide_batch",

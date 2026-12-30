@@ -1,14 +1,6 @@
-//! Finalized documents: the billing pack, installed with CRM, on maritime. An invoice is numbered
-//! without gaps when it's finalized, frozen with its lines, and kept with a PDF/A-3 that carries its Factur-X; after
-//! that only the corrections its app names run on it. Its PDF is kept at the level of everything it shows, so someone
-//! who may open the invoice but not its prices doesn't get it, and a draft takes no number. Nothing here knows a
-//! business beyond the pack's names.
-//!
-//! Needs the containers from `docker compose up` in `deploy/`, and Python with the connectors' packages (Jinja2,
-//! ReportLab, pypdf, lxml, Pillow).
-//!
-//! Rosa manages Sepia, cleared for everything. Fiona is at confidential, which billing's prices need. Clara is at
-//! internal: she reads invoices but not their prices. Paul is at public, and reads no invoice.
+//! Billing's invoice on maritime, numbered without gaps, frozen, and kept with a PDF/A-3 that carries its Factur-X, at
+//! the level of everything it shows. Rosa is cleared for everything, and Fiona for confidential, which the prices need.
+//! Clara, at internal, reads invoices but not their prices. Paul is at public, and reads none.
 
 use crate::apps::{World, done, made, run};
 use crate::mail::repo;

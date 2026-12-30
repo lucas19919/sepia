@@ -1,21 +1,6 @@
-//! What documents say about the records they're on: read once a document's text is kept and the records it names are
-//! found, and compared with what those records hold whenever they change. The reading and the comparing themselves are
-//! `sepia_engine::facts`, and what a person sees and decides is in the engine's `tools/facts.rs`.
-//!
-//! - **On this machine first.** Labels and plain sentences need no model, and that's all that happens until someone
-//!   sets one for documents in Build's Agents.
-//! - **Then the model set for documents,** one document at a time, newest first, and only one of a kind the model names
-//!   or one filed on a record. It's asked only if it's cleared for the document, for every record the document is filed
-//!   on as they are now, and for what it's asked about, and told no record's name or value. Each document is sent once,
-//!   until its text changes.
-//! - **Never a change to a record.** What's found is kept beside it, for a person to decide.
-//! - **Nothing says there's a document above the reader.** A later document makes what an earlier one says past only if
-//!   whoever may read the earlier one may read the later one too.
-//!
-//! What many documents of one kind say that the model has no place for goes to Build's gaps, where whoever looks after
-//! the model can have a change drafted from it, or set it aside. It needs what reading those documents needs now.
-//!
-//! Documents Sepia made itself, such as a finalized invoice, aren't read: they say what the record said.
+//! What documents say about the records they're on, kept beside each record for a person to decide, never written to
+//! it. Labels and plain sentences are read on this machine. A model set for documents is asked only if it's cleared for
+//! the document and every record it's filed on, and is told no record's name or value.
 
 use postgres::{Client, GenericClient, IsolationLevel, Transaction};
 use sepia_engine::facts::{self, Fact, Says, Subject, stands};

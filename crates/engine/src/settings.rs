@@ -1,10 +1,6 @@
-//! Settings: who can sign in and what each is cleared for, teams, and the models Sepia may use and for what. Only
-//! someone who may manage, cleared for everything in the model, sees or changes them, and every look and change is on
-//! the record. A key for a model is never typed in here: Sepia only keeps the name of the variable that holds it.
-//!
-//! A role decides which of the six spaces a person's rail shows. It's navigation, not security: the guard decides
-//! every read by the person's clearance alone, so a space left off someone's rail still shows them only what they may
-//! read if they open its address.
+//! Settings: who can sign in and what each is cleared for, teams, and the models Sepia may use. Only someone who may
+//! manage sees or changes them, and it's all on the record. A role decides which spaces the rail shows. That's
+//! navigation, not security: the guard decides every read by clearance alone.
 
 use crate::actors::{self, Actor};
 use crate::engine::Engine;
@@ -15,16 +11,12 @@ use serde_json::{Value, json};
 /// The four spaces, in the rail's order. A role names the ones its people see, and Home is always one of them.
 const SPACES: &[&str] = &["home", "decisions", "explore", "build"];
 
-/// Spaces taken out of the app. A role saved with one still names it, so it's left out quietly
-/// rather than refused, whether it's read or given back.
+/// Spaces a saved role may still name. They're left out quietly rather than refused.
 const RETIRED: &[&str] = &["investigate", "analyse"];
 
-/// Which spaces a person's rail shows, and their role if they have one. Without a role, a person sees every space but
-/// Build, and Build too if they may manage, since that's where Sepia is run. This only says what the rail shows: it
-/// opens nothing and hides nothing from the guard.
-///
-/// If the store can't be read, it says so rather than guess at a rail, and `/api/me` answers that the store is
-/// unavailable.
+/// Which spaces a person's rail shows, and their role if they have one. Without a role it's every space, but Build only
+/// if they may manage. This opens nothing and hides nothing from the guard. If the store can't be read, it says so
+/// rather than guess.
 pub fn spaces(engine: &mut Engine<'_>, actor: &Actor) -> Result<Value, postgres::Error> {
     let role = engine
         .client
@@ -298,14 +290,8 @@ pub fn is_name(id: &str) -> bool {
     !id.is_empty() && id.len() <= 64 && id.chars().next().is_some_and(|c| c.is_ascii_lowercase()) && id.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_' || c == '.' || c == '-')
 }
 
-/// One change. `do` says which: add a person, give one a link to choose a password on, change an account (its role too),
-/// add, change or remove a role, add or
-/// remove a team or a member, add a model, give
-/// a job to a model or take it away, test a model, route a rule's work, or set what a model costs and the most that may
-/// be spent on them.
-///
-/// The ask is on the record before it's tried, as `asked`, and how it went after: `ok` if it was done, `refused` if it
-/// wasn't, for whatever reason.
+/// One change to the settings, which `do` names. The ask is on the record before it's tried, as `asked`, and how it
+/// went after: `ok`, or `refused` for whatever reason.
 pub fn change(engine: &mut Engine<'_>, actor: &Actor, body: &Value) -> Value {
     let what = body["do"].as_str().unwrap_or_default().to_string();
     if let Err(no) = allowed(engine, actor, &what, body, "asked") {

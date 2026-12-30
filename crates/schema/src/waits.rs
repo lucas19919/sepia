@@ -1,13 +1,6 @@
-//! Undo windows: actions that wait a while before they go ahead, so routine work needs no click but can still be
-//! stopped, by anyone who may run the action. One that needs approval still needs it.
-//!
-//! An action says it with `delay_seconds`, which `crate::meaning` reads into these entries. A pack for language `0.1`
-//! says it in `app.yaml`, which still installs:
-//!
-//! ```yaml
-//! undo_windows:
-//!   - { type: Invoice, action: send_reminder, delay_seconds: 300 }
-//! ```
+//! Undo windows: actions that wait a while before they go ahead, and can be stopped until then by anyone who may run
+//! them. One that needs approval still needs it. An action says it with `delay_seconds`, or a `0.1` pack with
+//! `undo_windows` in `app.yaml`: `{ type: Invoice, action: send_reminder, delay_seconds: 300 }`.
 
 use sepia_ontology::model::Ontology;
 use serde_json::Value;

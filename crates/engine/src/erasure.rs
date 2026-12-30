@@ -1,18 +1,6 @@
-//! Erasing a person under the GDPR, keeping what GoBD retains.
-//!
-//! Someone cleared for everything opens the record that is them and sees all that erasing touches (`erasure_preview`):
-//! the records that belong to it, whose `personal` properties are blanked in every version; notes, attachments and
-//! search entries, which go; and records frozen under GoBD, which stay until eight years after the end of the year each
-//! was finalized (§ 147 AO). They ask (`start_erasure`), and another person cleared for everything approves
-//! (`decide_erasure`). It runs in that call's transaction, and a certificate goes on the audit log, by count and
-//! address, never the values. When the last retention ends, Decisions offers to erase the rest.
-//!
-//! Every tool here refuses anyone else in the same words as a record that isn't there.
-//!
-//! What belongs to a person comes from the model's links alone: records with a `one` link to them, the record they are
-//! in another form through a one-to-one link, theirs in turn, and the email threads with their address. What a source
-//! fills is listed, not changed, since a sync would bring it back. Once the source has dropped it, it's blanked too.
-//! What was written about them elsewhere goes with it (`erased_words.rs`).
+//! Erasing a person under the GDPR, keeping what GoBD retains: frozen records stay for eight years after the end of the
+//! year they were finalized (§ 147 AO). One person cleared for everything asks and another approves. Anyone else gets
+//! the answer for a record that isn't there. The certificate holds counts and addresses, never the values.
 
 use crate::tools::Tool;
 use crate::engine::{Call, Engine, Refusal};

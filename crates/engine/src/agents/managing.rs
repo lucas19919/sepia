@@ -594,12 +594,9 @@ fn create_checked(engine: &mut Engine<'_>, person: &Actor, body: &Value) -> Valu
     }
 }
 
-/// Changes what an agent does, or pauses it. Only the person it works for can. Everything asked is checked first, and
-/// then changed at once, with its line on the audit log, or not at all.
-///
-/// Room a manager gave the agent was given for it as it was. So a change that lets it do more alone ends all its room:
-/// a higher daily limit, or none, a new task or trigger, another endpoint, or a holdout made smaller or ended. Its
-/// record stays, and room can be given again from it. Pausing it, lowering its limit or its spending cap don't.
+/// Changes what an agent does, or pauses it. Only the person it works for can, and it's all changed at once or not at
+/// all. A change that lets it do more alone ends all the room it was given, since that was given for the agent as it
+/// was.
 pub fn update(engine: &mut Engine<'_>, person: &Actor, id: &str, body: &Value) -> Value {
     let changed = update_checked(engine, person, id, body);
     let outcome = changed["error"].as_str().unwrap_or("ok").to_string();

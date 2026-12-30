@@ -1,12 +1,6 @@
-//! The audit log an auditor can check: every entry chained to the one before it, `audit verify` naming the
-//! first entry changed or where one is missing, an admin's NDJSON export, and the sink that sends the log to a SIEM.
-//! Against real Postgres, over HTTP for the refusals, and with a local fake SIEM. Tampering is done as the store's
-//! owner, with the log's append-only trigger turned off for the one statement and on again, as an attacker with the
-//! owner's login could.
-//!
-//! The guard tests: someone who may not manage gets 403 on the export and on the sink's settings, and their try is on
-//! the log; the sink never goes to a cloud's metadata service; and its token never reaches a read, the log, the
-//! settings or a batch.
+//! The audit log an auditor can check: its hash chain, `audit verify`, an admin's NDJSON export, and the sink that
+//! sends it to a SIEM. Tampering is done as the store's owner with the append-only trigger off, as an attacker with
+//! that login could.
 
 use crate::store;
 use postgres::{Client, NoTls};

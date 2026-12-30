@@ -1,19 +1,6 @@
-//! What a security review of the engine found, each as a test that fails without its fix. Against real Postgres and the fake
-//! model. Needs `docker compose up` in `deploy/`.
-//!
-//! - A board's read puts the connection's statement timeout back, rather than leaving it with none.
-//! - An agent mentioned in a record's notes proposes on behalf of whoever asked, so they can't approve it themselves.
-//! - Its answer keeps what it was written at: words a model wrote from what it read above a reader never reach them.
-//! - It isn't sent notes written while the record was above what it may read.
-//! - A dataset export leaves out the sessions of an agent the exporter can't see, and with them its task.
-//! - Nobody writes over a document Sepia keeps itself, such as a finalized PDF or a signed copy.
-//! - Giving an agent room is for a person's own eyes, so not over a bearer token or MCP.
-//!
-//! The public links' fix (who signed, withheld from someone who can't read the document) is tested in the worker's
-//! `public_links` suite, and the Postgres login's TLS in `logins`' own tests.
-//!
-//! Bolt is on the credit watch, so it and order O2 are confidential, and an order's value needs finance. Dana is
-//! cleared for everything here; Pat for ordinary orders, without their values.
+//! Regression tests for the guard: statement timeouts, agents mentioned in notes, dataset exports, documents Sepia
+//! keeps, and room for agents. Needs `docker compose up` in `deploy/`. Bolt and order O2 are confidential, and an
+//! order's value needs finance. Dana is cleared for everything here; Pat for ordinary orders, without their values.
 
 use crate::fake_model::FakeModel;
 use crate::store;

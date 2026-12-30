@@ -1,9 +1,5 @@
-//! The other names a record goes by, such as what a customer's own letters call it, or its name before it changed. A
-//! person adds one on the record. From then on search finds the record by it, and documents that use it name the record
-//! (`crates/worker/src/mentions.rs`).
-//!
-//! The guard: a name is as confidential as the record's title. It shows to whoever may read that, and only they may add
-//! one or take one off. Only a person does either, and each is a call in the audit log.
+//! The other names a record goes by, which search and documents find it by. A name is as confidential as the record's
+//! title: it shows to whoever may read that, and only they may add one or take one off.
 
 use super::*;
 

@@ -1,12 +1,5 @@
 //! The installed apps and their views, as each reader may see them. A view, column, filter, action or agent they aren't
-//! cleared for is left out, and nothing says so. An app with nothing left isn't listed. Which apps there are comes from
-//! the review the live model was published with.
-//!
-//! - **An overview's** widgets are each read through `analysis`, `query`, `flags` or `decisions` in the same call, so
-//!   every number is the reader's own. The others in a row widen where one is left out.
-//! - **A calendar** is there only for someone who may read its date.
-//! - **A table's `quick_edit`** gives each field the first of its actions the reader may run
-//!   (`sepia_schema::apps::field_actions`). One that asks for more than the value, or needs approval, opens its form.
+//! cleared for is left out, nothing says so, and an app with nothing left isn't listed.
 
 use super::*;
 use super::analysis::last_months;
@@ -100,12 +93,9 @@ fn widened(declared: &[Value], shown: &[bool]) -> Vec<i64> {
 }
 
 impl<'a> Engine<'a> {
-    /// The apps installed in the live model, as its publishing kept them. A model nobody published through Sepia, such as
-    /// one written by hand, has none.
-    ///
-    /// Each comes with what the language says its types' actions mean (`sepia_schema::meaning`): how long they wait,
-    /// what they finalize and the pages people outside open, as its app.yaml said them before language 0.2. What the
-    /// model's own actions say, with no app, comes on one more record, whose `app` is empty and which has no screens.
+    /// The apps installed in the live model, as its publishing kept them. A model nobody published through Sepia, such
+    /// as one written by hand, has none. What the model's own actions say, with no app, comes as one more record, whose
+    /// `app` is empty and which has no screens.
     pub(crate) fn installed_apps(&mut self) -> Result<Vec<Value>, Refusal> {
         if let Some(apps) = self.chunk.as_ref().and_then(|chunk| chunk.apps.clone()) {
             return Ok(apps);

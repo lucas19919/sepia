@@ -1,19 +1,6 @@
-//! A model's staged transforms: an optional `transforms.yaml` beside `bindings.yaml`, with DuckDB SQL steps that turn
-//! synced tables into tidier ones before the bindings map them to types:
-//!
-//! ```yaml
-//! transforms:
-//!   - name: order_values
-//!     inputs: [erp.public.auf_p]
-//!     sql: SELECT belnr, sum(mng * pr_ct) AS value_ct FROM erp.public.auf_p GROUP BY belnr
-//!     checks:
-//!       - unique: belnr
-//!       - not_null: belnr
-//! ```
-//!
-//! A step reads only synced tables, named `source.schema.table`, and earlier steps, by name. A binding reads it as
-//! `transforms.order_values`. This checks the file: a cycle, an unknown input, and DuckDB's file and network functions
-//! are refused here. The worker checks each step's SQL again as it runs it (`staging`).
+//! A model's staged transforms: `transforms.yaml`, DuckDB SQL steps that tidy synced tables before the bindings read
+//! them as `transforms.NAME`. A step reads only synced tables and earlier steps. A cycle and DuckDB's file and network
+//! functions are refused here, and the worker checks each step's SQL again as it runs it (`staging`).
 
 use serde_norway::Value as Yaml;
 use std::collections::{BTreeMap, BTreeSet};
@@ -815,8 +802,8 @@ mod tests {
         assert_eq!(t.steps[0].checks[0], Check { kind: CheckKind::Unique, columns: vec!["a".into(), "b".into()] });
     }
 
-    /// A step reading a source kept at `confidential` can't fill an `internal` type, through however many steps, unless
-    /// the step releases what it makes; a binding naming another source doesn't hide it (P39's second gate).
+    /// A step reading a source kept at `confidential` can't fill an `internal` type, through however many steps,
+    /// unless the step releases what it makes. A binding naming another source doesn't hide it.
     #[test]
     fn a_step_fills_nothing_below_the_floor_of_what_it_reads_unless_it_releases_it() {
         let ontology = r#"

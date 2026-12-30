@@ -1,18 +1,6 @@
-//! The typed SDK: a client in TypeScript or Python, made from the model, that an outside program calls the
-//! ontology with, by types rather than strings.
-//!
-//! `sepia-engine sdk generate MODEL_DIR --lang ts|py --out DIR` makes it from a model folder, naming the whole model,
-//! since whoever has the folder has the model. `GET /api/sdk?lang=ts|py` makes it for whoever asks, if they look after
-//! the model (Build is on their rail), and names only the types, values, links, measures and actions they may read or
-//! run. It goes through `Engine::call` as the `sdk` tool, so asking for it is on the audit log.
-//!
-//! Either way the client holds no rules and no data. It has a type for every object type, enum, property, link,
-//! measure and action parameter, and, for each type, `find`, `get`, `measure`, `linked` and one method per action.
-//! Each is one call to Sepia's guarded tools (`query`, `read`, `metric`, `linked` and `run_action`) over
-//! `POST /tools/NAME`, signed in with an actor's token. So every read is checked against that actor's clearance,
-//! every action waits for the approvals it needs, and every call is on the audit log, exactly as in the app and over
-//! MCP. A client made for someone cleared for more only names more: it can't read more than the token's actor may.
-//! It needs nothing but the language itself: `fetch` in TypeScript, and the standard library in Python.
+//! The typed SDK: a client in TypeScript or Python made from the model. Made with `sepia-engine sdk generate` it names
+//! the whole model; from `GET /api/sdk` it names only what the asker may read or run. It holds no rules and no data:
+//! every method is a call to Sepia's guarded tools, checked against the token's actor.
 
 use crate::tools::Tool;
 use crate::engine::{Call, Engine, Refusal};

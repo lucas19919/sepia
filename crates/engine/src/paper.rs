@@ -1,12 +1,6 @@
-//! What a page of a document says, read on this machine and without a model: its
-//! labelled values, such as `Invoice number: NW-0412` or `Fällig am 18.06.2026`, its day and amount as people write
-//! them, what it says it is, and whether it marks itself, as `Confidential` or `Vertraulich` in a letterhead does.
-//!
-//! Each labelled value is a column with one cell, so what it fills in a type is worked out by the same matching a
-//! spreadsheet's columns get (`crate::drop`), in English and German. A read counts as exact only when the page labels the
-//! value as that field and it can be read one way. Anything less is left for a person to check.
-//!
-//! It knows no business: only the words any firm's paper uses.
+//! What a page of a document says, read on this machine without a model, by the words any firm's paper uses. A labelled
+//! value is a column with one cell, so `crate::drop` matches it as it does a spreadsheet's. It's exact only when the
+//! page labels it as that field and it can be read one way.
 
 use crate::drop::{self, Column};
 use crate::import::{Reading, parse_date, squashed};

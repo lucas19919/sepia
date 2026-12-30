@@ -1,15 +1,6 @@
-//! Documents that are finalized: they get a number without gaps, are frozen, and keep the PDF they were frozen with.
-//! Which type, action, sequence and template is the app's to say.
-//!
-//! - **Numbers.** `next_sequence` locks the run's row of `sepia.sequences` in the transaction that finalizes, so two at
-//!   once wait for each other, and a refused one gives its number back. A draft takes none.
-//! - **Freezing** keeps the SHA-256 of a snapshot of all its document shows. From then on [`Engine::frozen_guard`]
-//!   refuses every action on it but the corrections its app names, and every action on its parts.
-//! - **The PDF** is a PDF/A-3 the worker renders, with an e-invoice inside if the app asks
-//!   (`sepia_connectors/render.py`).
-//!
-//! Only someone who may read every value the document shows can finalize it. One they can't read stops it rather than
-//! being left out. The PDF is kept at the highest level of anything it shows, so it can be above its record.
+//! Finalized documents: numbered without gaps, frozen, and kept with their PDF. `next_sequence` locks the sequence in
+//! the transaction that finalizes, so a refused one gives its number back. Someone who can't read every value the
+//! document shows can't finalize it. The PDF is kept at the highest level of anything it shows.
 
 use super::*;
 use sepia_actions::{Acting, Target};

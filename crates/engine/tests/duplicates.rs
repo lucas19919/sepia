@@ -1,10 +1,6 @@
-//! Possible duplicates in Decisions, and undoing a merge, against real Postgres, with a small model of ships
-//! and rows written by hand, so nothing here knows the samples' businesses. Needs `docker compose up` in `deploy/`.
-//!
-//! The suggestions are written as the worker writes them. Vessel erp:1 and list:7 share an IMO number, and list:7 is
-//! sanctioned, so it's raised to confidential. erp:3 and erp:4 have alike names. erp:3 and erp:5 share only a call sign,
-//! which only confidential readers may read. Dana is an internal clerk, Rosa is cleared for everything, and chaser is
-//! an agent cleared for everything.
+//! Possible duplicates, and undoing a merge. Needs `docker compose up` in `deploy/`. Vessels erp:1 and list:7 share an
+//! IMO number, and list:7 is confidential. erp:3 and erp:4 have alike names. erp:3 and erp:5 share only a call sign,
+//! which is confidential. Dana is an internal clerk; Rosa and the agent chaser are cleared for everything.
 
 use crate::store;
 use postgres::{Client, NoTls};

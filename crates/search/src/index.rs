@@ -1,11 +1,6 @@
-//! Keeps the search tables up to date after a sync. Each record gets an entry holding its title, and if its
-//! type has `search: semantic` properties, those and the names of what it links to. Its type's meaning helps
-//! match by meaning, but it stays out of the words, because it says nothing about this one record: otherwise
-//! `firm` would find every supplier.
-//!
-//! An entry only holds what's at or below its own clearance. A property that needs more gets an entry of
-//! its own at that clearance, and a linked record above this one's level is left out, so finding a record
-//! never reveals what it's linked to. A vector is only rebuilt when its text or the model changes.
+//! Keeps the search tables up to date after a sync. An entry holds only what's at or below its own clearance: a
+//! property that needs more gets its own entry, and a linked record above this one's level is left out, so finding a
+//! record never reveals it. A type's meaning is only in the vector, or `firm` would find every supplier.
 
 use crate::embed::{self, BATCH, Embedder};
 use crate::local;
@@ -214,11 +209,8 @@ pub fn history_mark<C: GenericClient>(client: &mut C) -> Result<i64, Box<dyn Err
 }
 
 /// Brings in line the entries of every record whose level moved after history line `mark`, and of every record that
-/// links to one. An entry holds the titles of what its record links to at the levels of the last sync, so without this
-/// a merge, a match or an action that raises a record would leave its title findable through what links to it until
-/// the next sync. An entry whose words change loses its vector, and the next sync embeds it again, so nothing goes to a
-/// model from here. Returns how many entries changed or went. It runs inside the caller's transaction, the one that
-/// moved the levels, and opens none of its own.
+/// links to one, so a raised record's title can't be found through them. An entry whose words change loses its vector
+/// until the next sync, so nothing goes to a model from here. Runs in the transaction that moved the levels.
 pub fn refresh_since<C: GenericClient>(txn: &mut C, compiled: &Compiled, checker: &Checker<'_>, mark: i64) -> Result<u64, Box<dyn Error>> {
     // Most changes move no record's level, and then there's nothing to build again.
     let moved: bool = txn.query_typed_one("SELECT EXISTS (SELECT 1 FROM sepia.history WHERE id > $1 AND property = '_level')", &[(&mark, Type::INT8)])?.get(0);

@@ -1,13 +1,6 @@
-//! Discord, on the shape every channel shares (`channels`). What's posted, whom it's read as, the ceilings and what a
-//! press does are that shape's, as for Slack (`slack`). This only says how a message looks in Discord, how it gets
-//! there, and how what comes back is checked. docs/discord.md says how a firm sets it up.
-//!
-//! The token goes only to Discord's own API, or to a local fake where `SEPIA_ALLOW_LOCAL_SERVICES=1` is set. An
-//! interaction is signed by Discord with Ed25519 over the timestamp and the body, and is taken once. Discord has no
-//! place to type in a message, so a button that takes a note opens a box for it, and the press runs when the box is
-//! sent. A reply to an agent's question is read in the next round.
-//!
-//! Every post has a key of its own in `sepia.discord_messages`, so nothing is posted twice.
+//! Discord, on the shape every channel shares (`channels`). docs/discord.md says how to set it up. The token goes only
+//! to Discord's API. An interaction is signed with Ed25519 over its timestamp and body, and taken once. Discord has no
+//! place to type in a message, so a button that takes a note opens a box for it.
 
 pub(crate) mod render;
 mod send;
@@ -89,7 +82,7 @@ impl Config {
     }
 
     /// The bot token, read only from a variable named `SEPIA_KEY_*`, and only while the API is Discord's own, so it's
-    /// never sent anywhere else, whatever was saved before.
+    /// never sent anywhere else.
     fn token(&self) -> Option<String> {
         if !hosts::allowed(&self.api_url, HOSTS) {
             return None;
@@ -206,10 +199,9 @@ pub fn signed_by_discord(public_key: &str, timestamp: &str, body: &str, signatur
 
 // Linking
 
-/// The person a Discord user is linked to, as their account stands now. A disabled account, or one that isn't a
-/// person, is as good as unlinked.
-/// Only a link the person made themselves, with a code, counts: one someone else made before links waited for a code
-/// is as good as unlinked, everywhere Sepia acts as them or posts to them.
+/// The person a Discord user is linked to, as their account stands now. A disabled account, or one that isn't a person,
+/// is as good as unlinked. So is a link the person didn't make themselves with a code, everywhere Sepia acts as them or
+/// posts to them.
 pub fn linked_person(engine: &mut Engine<'_>, user: &str) -> Option<Actor> {
     let row = engine.client.query_opt("SELECT person FROM sepia.discord_links WHERE discord_user = $1 AND linked_by = person", &[&user]).ok().flatten()?;
     let person: String = row.get(0);

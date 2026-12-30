@@ -30,7 +30,7 @@ pub(super) const GOAL_ITEMS_SHOWN: i64 = 50;
 pub(super) const GOAL_NOTES_SHOWN: i64 = 20;
 
 impl Trigger {
-    /// An agent's trigger as it's stored. One from before triggers handles flags.
+    /// An agent's trigger as it's stored. One that isn't set handles flags.
     pub(super) fn stored(trigger: Option<Value>, handles: Vec<String>) -> Trigger {
         trigger.and_then(|v| Trigger::parse(&v).ok()).unwrap_or(Trigger::Flags(handles))
     }

@@ -1,17 +1,6 @@
-//! Posting to Slack, at most once. Every message is a row in `sepia.slack_messages` with a unique key, so a notice
-//! found twice, or a request Slack sends again, is queued once. A row is claimed before it's posted, and what comes
-//! back decides what happens next:
-//!
-//! - Slack posted it: `sent`, with its timestamp.
-//! - It certainly didn't go out (no connection, rate limited, or Slack refused it): tried again later, or `failed`
-//!   once Slack has said no or it has been tried enough.
-//! - It may have gone out (no reply, a server error, or Sepia stopped part way): `unknown`, and never posted again,
-//!   so nobody gets the same message twice. Settings show how many there are.
-//!
-//! Each message was rendered at its reader's clearance. A message to a person is only posted if they're still linked
-//! to the same Slack user, and still cleared for what it was rendered at, capped at the workspace's ceiling as it is
-//! now. A post to a shared channel is only posted if the channel is still set up, and its ceiling, under the
-//! workspace's as it is now, still covers what it was rendered at. So lowering a ceiling stops what's already queued.
+//! Posting to Slack, at most once: each message is a row in `sepia.slack_messages` with a unique key, claimed before
+//! it's posted. One that may have gone out is `unknown` and never tried again. The person's link, or the channel, and
+//! the ceiling are checked again just before, so lowering a ceiling stops what's already queued.
 
 use super::{Config, config};
 use crate::actors::{self, Actor};

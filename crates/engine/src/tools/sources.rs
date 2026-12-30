@@ -1,10 +1,6 @@
-//! Each source on one line: its state, its schedule and its history, for whoever's job is data. Also
-//! the sources being added in a change, and the connectors there are to add one with.
-//!
-//! Nothing here quotes what a source or its connector said. A failed source says what went wrong by its kind, in
-//! Sepia's words, with what to check, because a connector's words can quote the login and a sync's can quote a row.
-//! Only whether a login is set or sealed is read, never what it is. It also says what Build's Connect can offer here:
-//! sealing logins, choosing a folder, and which systems sign people in themselves.
+//! Each source on one line, for whoever's job is data. Nothing here quotes what a source or its connector said, since
+//! that can hold the login or a row: a failure is said by its kind, in Sepia's words. Only whether a login is set or
+//! sealed is read, never what it is.
 
 use crate::tools::Tool;
 use crate::engine::{Call, Engine, Refusal};

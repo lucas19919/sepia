@@ -1,17 +1,6 @@
 //! Evidence clearance per path: a signal needs the clearance of the path that explains it, not of everything its rule
-//! could read. So a hit through a person's stake is only for those who may read people, and one through a vessel for
-//! those who may read vessels.
-//!
-//! - **The path** follows only links the rule's condition reads, outwards from the signal's record, nearest first, up
-//!   to `MOST_STEPS` links and `MOST_VISITED` records. It ends at a record of a type the rule reaches but follows no
-//!   link from.
-//! - **The proof:** it explains the signal only if the rule still holds with nothing but its records
-//!   ([`sepia_query::Mode::Only`]).
-//! - **Its clearance** is what its records, the values the rule reads of them and its links need, never more than the
-//!   rule's own. The path that needs least is tried first.
-//!
-//! Only a rule that reads something its record's readers may not is explained. With no path that explains it, a signal
-//! keeps the rule's clearance, and says so.
+//! could read. A path explains it only if the rule still holds with nothing but the path's records
+//! ([`sepia_query::Mode::Only`]). The path that needs least is tried first. With none, the rule's clearance stands.
 
 use postgres::GenericClient;
 use sepia_ontology::Compiled;

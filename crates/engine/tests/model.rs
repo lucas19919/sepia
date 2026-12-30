@@ -1,12 +1,6 @@
-//! The model map, on the unseen sample's model and bindings, with a few rows written by hand: each
-//! type reads in plain words, each value says which system, table and column it comes from, and a matrix shows what
-//! each level and compartment may see. And the guard: a manager not cleared for a type sees it only as withheld, and
-//! it isn't counted; a value above the reader doesn't show its source; and someone who may not look after the model
-//! gets nothing from it. Needs `docker compose up` in `deploy/`.
-//!
-//! Rosa is cleared for everything, with no role, so her rail shows Build. Olga looks after the model outside finance:
-//! confidential, with a role that gives her Build. Fred looks after it inside finance at internal. Clara is a clerk,
-//! with a role without Build.
+//! The model map, on the unseen sample's model. Needs `docker compose up` in `deploy/`. Rosa is cleared for everything,
+//! and with no role her rail shows Build. Olga has Build at confidential, outside finance. Fred has it in finance at
+//! internal. Clara is a clerk without Build.
 
 use crate::store;
 use postgres::{Client, NoTls};

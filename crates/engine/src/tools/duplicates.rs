@@ -1,11 +1,6 @@
-//! Possible duplicates in Decisions, and undoing a merge. The worker suggests them, and keeps what matched, never a
-//! value (`sepia.duplicates`). `duplicate` gives the two side by side. Confirmed, they become one the way a sync joins
-//! records (`sepia_schema::merges::fold`). Rejected, or merged and undone, they're never suggested again.
-//!
-//! - One shows only to someone who may read both records. A match on a property they can't read isn't shown and doesn't
-//!   count towards its score, and one whose readable score falls short isn't there.
-//! - A merged record stays at least at the level of the one folded into it. Undoing works both levels out again.
-//! - Only a person confirms, rejects or undoes. Nothing is written to a source.
+//! Possible duplicates in Decisions, and undoing a merge. One shows only to someone who may read both records, and a
+//! match on a property they can't read isn't shown or scored. A merged record stays at least at the level of the one
+//! folded into it. Only a person decides, and nothing is written to a source.
 
 use super::*;
 use sepia_schema::merges::{self, Fold, SUGGEST_AT};

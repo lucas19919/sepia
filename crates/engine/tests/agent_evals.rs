@@ -1,9 +1,6 @@
-//! Agent evals, against real Postgres and the fake model. Needs `docker compose up` in
-//! `deploy/`.
-//!
-//! Chaser is an agent cleared for confidential, working for Rosa, with a model that may receive confidential. It
-//! proposed reminders on I2, I4 and I3, which is secret and so raised to confidential: Dana approved I2, Sam declined
-//! I4, and Carl, cleared for confidential, approved I3. Dana and Sam are internal clerks.
+//! Agent evals, with the fake model. Needs `docker compose up` in `deploy/`. Chaser, cleared for confidential, proposed
+//! reminders on I2, I4 and I3, which is confidential: Dana approved I2, Sam declined I4 and Carl approved I3. Dana and
+//! Sam are internal.
 
 use crate::fake_model::FakeModel;
 use crate::store;

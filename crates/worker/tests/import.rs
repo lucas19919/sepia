@@ -1,17 +1,6 @@
-//! Moving in: a firm's records imported from a CSV or an XLSX into types Sepia owns, on two samples,
-//! maritime and crm, with CRM installed. An import is the type's own create action, run once per row as the person
-//! importing, so it writes only what the action writes, each row on the audit log with the file and the row; the import
-//! itself is logged without the file. A dry run says what each row would become and makes nothing. A column fills a
-//! parameter by name, or as the person maps it; rows are matched on the type's title against the records already
-//! there, and against the rows above them; a cell naming a record is looked up by its title.
-//!
-//! The guard, at two clearances: finding what's there and looking a record up are reads as the person importing, so a
-//! record above them is never matched, found, named or counted, and they never learn it exists. A type they can't read
-//! isn't offered, and importing into it is refused like any other request for it. A model working for a person may
-//! check a file but not import it.
-//!
-//! The files are in tests/fixtures/import: the clients as an XLSX that openpyxl wrote, and their contacts as a CSV split
-//! by semicolons in Windows-1252, as German Excel saves one. Needs the containers from `docker compose up` in `deploy/`.
+//! A firm's records imported from a CSV or an XLSX, on maritime and crm with CRM installed. A record above the person
+//! importing is never matched, found, named or counted. The files are in tests/fixtures/import: an XLSX that openpyxl
+//! wrote, and a CSV split by semicolons in Windows-1252, as German Excel saves one.
 
 use crate::apps::{CRM_CUSTOMERS, World, done, made, run};
 use crate::fake_model::FakeModel;
@@ -438,11 +427,9 @@ fn on_crm_a_model_wording_a_draft_sees_only_column_shapes_unless_cleared_and_the
     assert!(linked.to_string().contains("ORD-4471-SECRET"), "{linked}");
 }
 
-// The drop resolves into the right type, with leads exported with German columns and
-// dated in the file's name, go into CRM's Lead, not a new type. Each column fills the field that means the same; Stage
-// and Angelegt fill fields Lead.new didn't take, which a change lets it take, setting them as before when a row has
-// none; the columns that fill nothing are offered as new fields in the model's words. A stage the lists know means
-// Lead's own, one that means none is said and left empty unless the person chooses one.
+// Leads with German columns, dated in the file's name, go into CRM's Lead rather than a new type. Stage and Angelegt
+// fill fields Lead.new doesn't take, which a change lets it take. A stage that means none of Lead's own is said and
+// left empty unless the person chooses one.
 
 const GERMAN_LEADS: &str = "Firma;Gewerk;Ort;Website;Telefon;E-Mail;Priorität;Stage;Tags;Quelle;Angelegt\n\
     Maler Sommer;Maler / Lackierer;Garching;www.sommer.example;089 1234567;info@sommer.example;hoch;neu;;eigenrecherche 01.12.2026 Paket A;01.12.2026\n\

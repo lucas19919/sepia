@@ -1,11 +1,6 @@
-//! The one way out to a model. Sepia doesn't run an LLM itself: a firm sets up endpoints, each with the highest
-//! level it may receive, and each job gets one. Everything sent to a model goes through here, and every call goes
-//! on the record, whatever became of it.
-//!
-//! Only OpenAI-compatible endpoints are built, which covers hosted routers, hosted models and a firm's own server.
-//! A key lives in an environment variable, and only that variable's name is stored, the same as a source's login.
-//! Only variables named `SEPIA_KEY_*` are ever read as a key (`keys`), so no other setting where Sepia runs can be
-//! sent to an endpoint. Channels have their own list of hosts (`hosts`).
+//! The one way out to a model. A firm sets up OpenAI-compatible endpoints, each with the highest level it may receive,
+//! and each job gets one. Every call goes on the record, whatever became of it. Only variables named `SEPIA_KEY_*` are
+//! ever read as a key (`keys`), so no other setting where Sepia runs can be sent to an endpoint.
 
 pub mod hosts;
 pub mod keys;

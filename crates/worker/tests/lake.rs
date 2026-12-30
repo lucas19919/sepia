@@ -1,15 +1,6 @@
-//! Drive: the Drive pack in `samples/apps/drive`, installed into a firm's model, reads an
-//! S3-compatible bucket (the fake in `tests/fakes/lake.py`) or any supported file store. A sync lists files and folders
-//! and never reads one. The outbox worker then reads each for search, unless that's turned off, and someone opening one
-//! (`open_file`) fetches it as it is now, both through the guard and on the audit log, at the file's own level, and its text reaches a model only if that model is cleared for it. Changing the store
-//! is an action, through approvals and the outbox. The store's login never shows in what comes back. Needs the store
-//! from `docker compose up` in `deploy/`, and Python with the connectors' packages.
-//!
-//! The firm makes everything outside its shared area confidential in its own model, as the pack says a firm does,
-//! and each file follows its folder. So Fiona's own area is confidential. Clara and Dana are at internal; Fiona is at
-//! confidential.
-//!
-//! The suite is called `lake`, since the worker's `files` suite is the files connector's.
+//! Drive (`samples/apps/drive`) over the S3-compatible bucket in `tests/fakes/lake.py`. The firm makes everything
+//! outside its shared area confidential, and each file follows its folder, so Fiona's own area is confidential. Clara
+//! and Dana are at internal; Fiona is at confidential. The worker's `files` suite is the files connector's.
 
 use crate::fake_model::FakeModel;
 use crate::mail::{http, python, repo, run_worker};

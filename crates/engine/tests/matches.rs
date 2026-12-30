@@ -1,13 +1,6 @@
-//! Possible matches across types, confirmed as links, and evidence clearance per path, against real Postgres,
-//! with a small model of list entries, firms, the parties who hold stakes in them and orders, and rows written by hand,
-//! so nothing here knows the samples' businesses. Needs `docker compose up` in `deploy/`.
-//!
-//! An order is exposed when its firm is listed, or a listed party holds half of it or more. Parties and their stakes are
-//! confidential and only for screening, so the rule reads more than internal staff may. Order o1's firm f1 is listed (a
-//! path through firms and entries only); party p1, who is listed, holds 60% of order o2's firm f2 (a path through a
-//! stake and a party). Entry e3 may be firm f3, which order o3 is with, and entry e4 may be party p2. Nadia is cleared
-//! for confidential and screening, Carl for confidential without screening, Tom for internal, and watcher is an agent
-//! cleared as Nadia is.
+//! Possible matches, and evidence clearance per path. Needs `docker compose up` in `deploy/`. Order o1's firm f1 is
+//! listed; listed party p1 holds 60% of o2's firm f2. Entry e3 may be firm f3, which o3 is with, and e4 party p2.
+//! Parties and stakes need confidential and screening: Nadia and watcher have both, Carl only the first, Tom neither.
 
 use crate::store;
 use postgres::{Client, NoTls};

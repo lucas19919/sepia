@@ -1,13 +1,6 @@
-//! What an app means, read from the language. Language `0.2` says on an action what app.yaml
-//! said beside the screens before: how long a run waits (`delay_seconds`), that it finalizes its record (`freeze`,
-//! `sequence`, `render`, `archive_to`), and the page people outside open to run it (`public`). Sepia runs them exactly
-//! as it ran them from app.yaml, so this reads them into the same entries an install recorded from app.yaml
-//! (`documents`, `undo_windows` and `public`), and everything that reads those runs on unchanged.
-//!
-//! Each action's entries go on the record of the installed app the action's type came from, so a document finds the
-//! templates its pack brought. An action of the model's own, which no app installed, goes on one more record for the
-//! model, with no app (`app: ""`), no screens and no templates. What an app.yaml declared itself is kept as it is, so a
-//! `0.1` pack, and a rollback to a version installed from one, runs as it always has.
+//! What an action means (`delay_seconds`, `freeze`, `sequence`, `render`, `archive_to`, `public`), read from the
+//! language into the entries a `0.1` pack gives in `app.yaml`. They go on the record of the app the type came from, so
+//! a document finds its pack's templates, or on one with no app (`app: ""`) for the model's own.
 
 use sepia_ontology::model::{Action, Ontology};
 use serde_json::{Value, json};

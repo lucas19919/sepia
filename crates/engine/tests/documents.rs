@@ -1,11 +1,5 @@
-//! Semantic document engine guard & citation tests:
-//! - Ingesting documents attached to ontology records inherits at least the linked record's
-//!   clearance level and compartments.
-//! - Searching and reading documents returns exact `Document/<id>#chunk.<n>` citations and page
-//!   numbers with untrusted text wrapping, while hiding documents above the reader's clearance
-//!   completely (zero trace in list, search, read, and counts).
-//! - Raising a linked record's level after ingestion immediately hides any document attached to it.
-//! - Read-only model actors (`via: Some(...)`) cannot ingest documents.
+//! Documents: a linked record's level, raised before or after, hides them from lists, searches, reads and counts,
+//! citations are exact, and a read-only model can't ingest one.
 
 use crate::store;
 use postgres::{Client, NoTls};
@@ -66,7 +60,7 @@ fn documents_inherit_linked_clearance_and_hide_above_reader() {
     let buyer = f.actor(&mut e, "ben", "internal", &["procurement"]);
     let outsider = f.actor(&mut e, "sam", "internal", &[]);
 
-    // 1. Ingest a delivery confirmation linked to internal supplier Bike Parts Co.
+    // A delivery confirmation on Bike Parts Co, an internal supplier.
     let doc1 = e.call(
         &lead,
         "ingest_document",
@@ -87,7 +81,7 @@ fn documents_inherit_linked_clearance_and_hide_above_reader() {
     assert!(doc1.get("error").is_none(), "ingest doc1 failed: {doc1}");
     assert_eq!(doc1["chunks"], 2);
 
-    // 2. Ingest a credit-watch memo linked to confidential supplier Shaky Frames (even though level=internal was passed!).
+    // A memo on Shaky Frames, a confidential supplier, though it's given as internal.
     let doc2 = e.call(
         &lead,
         "ingest_document",
@@ -108,11 +102,11 @@ fn documents_inherit_linked_clearance_and_hide_above_reader() {
     // Must have been raised automatically to confidential because Supplier/erp:1600 is at level 2.
     assert_eq!(doc2["level"], "confidential");
 
-    // 3. Lead sees both documents in search for shared token ALPHA-7721.
+    // The lead finds both by the token they share.
     let lead_hits = e.call(&lead, "search_documents", &json!({ "query": "ALPHA-7721" }));
     assert_eq!(lead_hits["total"], 2, "lead should see both docs: {lead_hits}");
 
-    // 4. Internal buyer (with procurement compartment) sees ONLY doc1 (with exact citation + page + untrusted text), zero trace of doc2!
+    // An internal buyer finds only the first, with its citation and page, and no trace of the second.
     let buyer_hits = e.call(&buyer, "search_documents", &json!({ "query": "ALPHA-7721" }));
     assert_eq!(buyer_hits["total"], 1, "buyer must see only 1 hit: {buyer_hits}");
     let hit = &buyer_hits["hits"][0];
@@ -144,7 +138,7 @@ fn documents_inherit_linked_clearance_and_hide_above_reader() {
     let list_hidden_obj = e.call(&buyer, "documents", &json!({ "object": "Supplier/erp:1600" }));
     assert_eq!(list_hidden_obj["total"], 0);
 
-    // 5. Dynamic raise: raising Supplier/erp:1492 to level 2 immediately hides doc1 from buyer!
+    // Raising the supplier hides its document from the buyer at once.
     f.client().execute(r#"UPDATE objects."Supplier" SET _level = 2 WHERE _id = 'erp:1492'"#, &[]).unwrap();
     let after_raise_search = e.call(&buyer, "search_documents", &json!({ "query": "ALPHA-7721" }));
     assert_eq!(after_raise_search["total"], 0, "raised object must hide linked doc: {after_raise_search}");
@@ -156,7 +150,7 @@ fn documents_inherit_linked_clearance_and_hide_above_reader() {
     assert_eq!(lead_read["chunks"].as_array().unwrap().len(), 1);
     assert_eq!(lead_read["chunks"][0]["part"], "Document/po-4001-confirm#chunk.0");
 
-    // 6. Read-only copilot actor cannot ingest documents.
+    // A read-only copilot can't ingest documents.
     let mut copilot = lead.clone();
     copilot.via = Some("copilot".to_string());
     let refused: Value = e.call(

@@ -1,10 +1,6 @@
-//! HubSpot as a source, through the worker, against the local server shaped like HubSpot's
-//! API in `tests/fakes/hubspot.py`. Its login is sealed as Build's Connect seals it and opened by the worker with the key
-//! on its own command, and the token never shows in what the worker prints or logs. Each table read by what changed
-//! keeps HubSpot's `hs_lastmodifieddate` as its cursor, and the next sync reads only what changed.
-//!
-//! The model here is the test's own: companies and the people at them. Needs the store from `docker compose up` in
-//! `deploy/`, and Python with the connectors' packages.
+//! HubSpot as a source, against the local server in `tests/fakes/hubspot.py`. Its token never shows in what the worker
+//! prints or logs, and `hs_lastmodifieddate` is the cursor of each table read by what changed. The model is the test's
+//! own: companies and the people at them.
 
 use crate::apps::World;
 use crate::billing::Fake;

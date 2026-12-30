@@ -75,11 +75,9 @@ impl<'a> Engine<'a> {
         Ok(json!({ "types": counted, "signals": signals, "counts_only_what_you_may_read": true }))
     }
 
-    /// How the values of a set's properties spread. The set is picked out the way `query` picks one, `by` names the
-    /// properties, functions or `one` links to count by, and each gives the values or ranges that hold the most
-    /// records. Only records the actor may read are counted, a property they can't read is withheld, and a record whose
-    /// value lies in a record they can't read is counted as withheld, never as empty. `find` keeps only the values with
-    /// those words in them, and `weigh` names a number or an amount, whose sum then puts the values in order.
+    /// How the values of a set's properties spread. `by` names the properties, functions or `one` links to count by,
+    /// `find` keeps values with those words, and `weigh` orders them by an amount's sum. A record whose value lies in a
+    /// record the actor can't read is counted as withheld, never as empty.
     pub(super) fn spread(&mut self, call: &mut Call<'_>, args: &Value) -> Result<Value, Refusal> {
         let ty = string_arg(args, "type")?;
         self.readable_type(call, ty)?;

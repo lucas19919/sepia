@@ -1,10 +1,6 @@
-//! What Sepia is working on in the background: `working` lists the jobs the reader may see, and what ended a
-//! few minutes ago, through `Engine::call` and the guard. Against real Postgres, with the runs the manager keeps written
-//! by hand: the worker isn't here. Needs `docker compose up` in `deploy/`.
-//!
-//! Rosa is cleared for everything, and with no role her rail shows Build, so the data and the model are her job. Olga
-//! has Build but is at internal. Dana is at internal with no Build. Two changes are being drafted: `grow_1`, which has
-//! no parts yet, and `vault_1`, whose one part, a type at restricted, Olga can't read. A sync is going too.
+//! `working` lists the jobs the reader may see. Needs `docker compose up` in `deploy/`. Rosa is cleared for everything
+//! and has Build. Olga has Build at internal, and Dana is at internal without it. `grow_1` has no parts yet, and
+//! `vault_1`'s one part is a restricted type Olga can't read. A sync is going too.
 
 use crate::store;
 use postgres::{Client, NoTls};

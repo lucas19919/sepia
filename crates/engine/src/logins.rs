@@ -1,14 +1,6 @@
-//! Logins given in Build's Connect: typed in the sheet, or signed in with the system, and kept only
-//! sealed (`sepia_gateway::sealed`) in `sepia.source_logins`, under the key in `SEPIA_SECRETS_KEY`.
-//!
-//! A login is write-only. Nothing here returns it, and the engine never opens one: the worker does, when it starts a
-//! connector, and hands it over as it hands over `SEPIA_SOURCE_<SOURCE>_DSN`, which wins whenever it's set. What goes on
-//! the record of each step is the source's name and connector, never a field of its login, and what comes back says
-//! what went wrong in Sepia's own words. A typed login is checked before it's kept, so a wrong one isn't sealed.
-//!
-//! Giving, checking or replacing a login is for whoever may add a source: they may manage and have Build.
-//!
-//! Signing in with Salesforce, Google or Microsoft themselves is `crate::signing_in`, which seals what they give here.
+//! Logins given in Build's Connect, kept only sealed under `SEPIA_SECRETS_KEY`. Nothing here returns one and the engine
+//! never opens one: the worker does, as it starts a connector. `SEPIA_SOURCE_<SOURCE>_DSN` wins when it's set. The
+//! audit log gets the source's name and connector, never a field of the login.
 
 use crate::manager::{self, Worker};
 use crate::{Actor, Engine};

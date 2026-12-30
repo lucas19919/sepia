@@ -1,14 +1,6 @@
-//! Runs the Python connectors, which write each source table to Parquet.
-//!
-//! Every connector speaks the same verbs (P40; `sepia_engine::connectors::VERBS`): `discover`,
-//! `read_changes`, `stream`, `watch`, `write`, `probe` and, optionally, `provision`. A table is read by what changed
-//! (`read_changes` with `--entity`, or `read` for the whole of it), a mailbox's messages past a place are its
-//! `read_changes`, a file someone opens is `stream`ed, and `probe` says which step failed, with a plain fix. `watch` runs
-//! only for the mail server Sepia runs (`watch_accounts`), and nothing here runs `provision`.
-//!
-//! Each source's operations are answered by one Python process of its own (`sepia_connectors serve`), kept between
-//! calls, so Python and its libraries start once a source rather than once a call. See `Served`. One that goes too long
-//! without a word is ended (`longest_silence`), so a system that hangs never holds up the others.
+//! Runs the Python connectors, which write each source table to Parquet and speak the same verbs
+//! (`sepia_engine::connectors::VERBS`). Each source has one Python process of its own, kept between calls
+//! ([`Served`]). One that goes too long without a word is ended (`longest_silence`), so it never holds up the others.
 
 use crate::{Problem, Stamp};
 use indexmap::{IndexMap, IndexSet};
@@ -37,11 +29,9 @@ pub struct Connectors {
     longest: fn(&str) -> Duration,
 }
 
-/// How long an operation may go without a word before its process is ended. A connector says when it has got somewhere,
-/// such as another page of a table or the next message of a mailbox, so this is for one such part, not for all of it.
-///
-/// The outbox reads replies and sends between everything else it does, so those get less. A table's part gets longer
-/// than the 15 minutes the databases' own drivers give a query, whose error says more.
+/// How long an operation may go without a word before its process is ended. A connector says when it has got
+/// somewhere, so this is for one part, such as a page of a table, not all of it. A table's part gets longer than the
+/// 15 minutes the databases' own drivers give a query, whose error says more.
 fn longest_silence(operation: &str) -> Duration {
     Duration::from_secs(60 * match operation {
         "read_changes" => 3,
@@ -204,13 +194,9 @@ impl Connectors {
         self.here(&["pages".as_ref(), "--path".as_ref(), file.as_os_str(), "--out-dir".as_ref(), into.as_os_str(), "--pages".as_ref(), pages.as_ref()])
     }
 
-    /// Reads a mailbox's messages that changed: those past `since` (`validity:uid`, or the system's own place), or from
-    /// the day `after` when there's no place to start from. It only reads: nothing in the mailbox changes.
-    /// From each of `accounts` when a system reads several of a server's mailboxes, as the mail server Sepia runs does,
-    /// each message saying which.
-    ///
-    /// A message whose reading hangs, or ends the connector, is passed over by the next read, and so is one that has
-    /// failed every read for `PASS_OVER_AFTER`. This is kept only while this runs, so a restart tries each again.
+    /// Reads a mailbox's messages past `since` (`validity:uid`, or the system's own place), or from the day `after`
+    /// when there's no place to start from. Nothing in the mailbox changes. A message that hangs or ends the
+    /// connector, or has failed every read for `PASS_OVER_AFTER`, is passed over until this restarts.
     pub fn read_mail(&self, system: &str, connector: &str, since: Option<&str>, after: Option<&str>, accounts: Option<&str>) -> Result<Value, String> {
         let mut args = vec!["read_changes"];
         if let Some(accounts) = accounts {
@@ -320,12 +306,8 @@ impl Connectors {
     }
 
     /// Asks the source's own process one operation: its arguments, and what it would read on stdin. Gives what it
-    /// printed and what it said on stderr, as its own process would have.
-    ///
-    /// A process only ever answers the source it was started for, with the login and pinned host it was started with:
-    /// when either has changed since, such as a refresh token that was kept, or the source's connector has, it's closed
-    /// and another started. A process that has stopped, gives anything but an answer, or fails the operation is closed
-    /// too, so the next call starts afresh. So is one that says nothing for too long, which is ended.
+    /// printed and what it said on stderr. A process only answers for the login and pinned host it was started with:
+    /// when either has changed, or it fails the operation, it's closed and the next call starts afresh.
     fn ask(&self, source: &str, connector: &str, args: &[String], input: &str) -> Result<(String, String), Failed> {
         self.ask_saying(source, connector, args, input, &mut None)
     }
@@ -481,11 +463,9 @@ fn minutes(limit: Duration) -> String {
     }
 }
 
-/// One source's Python process (`sepia_connectors serve`), waiting for its next call. It holds that source's login
-/// alone, in the environment it was started with, and is never asked for another source. Each line in is one
-/// operation, `{"args": [...], "input": "..."}`, and each line out its answer, `{"code", "out", "err"}`. While it's
-/// still going, it may first say `{}`, `{"at": ...}` with the message of a mailbox it's on, and `{"rotated": ...}`
-/// with a refresh token its system replaced, which its answer holds too.
+/// One source's Python process (`sepia_connectors serve`). It holds that source's login alone. Each line in is
+/// `{"args": [...], "input": "..."}`, and each line out `{"code", "out", "err"}`. Before that it may say `{}`,
+/// `{"at": ...}` with the mailbox message it's on, or `{"rotated": ...}` with a refresh token its system replaced.
 struct Served {
     /// A hash of what it was started with: its connector, its login and pinned host, and the Python that runs it.
     started_as: u64,

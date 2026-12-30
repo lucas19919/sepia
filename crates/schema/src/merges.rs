@@ -1,16 +1,6 @@
-//! Folding one record into another, and undoing it. The sync folds records whose source rows turn out to be one, from
-//! an exact identity, and a person folds two that Sepia suggested might be one. Both go through [`fold`], so a merge is
-//! the same whoever made it: what's owned by Sepia carries over, links move, the old id still finds the record through
-//! `sepia.merges`, and the history says it happened, and who did it when a person did.
-//!
-//! Each fold keeps what undoing it needs in `sepia.folds`: the folded record's row as it was, its source rows and its
-//! links. [`split`] gives them back. Sepia's own things, such as signals, work and comments, never move when records
-//! merge: they keep the id they were made on and follow `sepia.merges` when read, so once the merge is gone they're on
-//! their own record again.
-//!
-//! A merge never lowers what a record needs to be read: `sepia.merges.level` keeps the folded record's level, and
-//! [`crate::apply_levels`] never puts the record it's part of below it. Compartments come from a record's type, and both
-//! records are of one type, so the merged record already needs both sets.
+//! Folding one record into another, and undoing it from what `sepia.folds` keeps. Signals, work and comments keep the
+//! id they were made on and follow `sepia.merges` when read. A merge never lowers what a record needs to be read:
+//! `sepia.merges.level` keeps the folded record's level, and [`crate::apply_levels`] never goes below it.
 
 use crate::{apply_levels, columns_of, ident, table, text};
 use postgres::GenericClient;

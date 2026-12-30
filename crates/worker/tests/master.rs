@@ -1,12 +1,6 @@
-//! The master data showcase (samples/crm/SHOWCASE.md), as close as the tests get to running its script. It takes the
-//! steps of `samples/crm/showcase/run.py` in the same order, through the engine as the same people, on the crm sample's
-//! local sales and billing systems seeded with its `story` step: Settings and routing, an agent that settles which
-//! address wins where the two systems disagree, with a holdout, and one that gives billing sales' account number where a
-//! firm has no golden record, a person reviewing the possible duplicates, the agents' proposals approved, the outbox
-//! writing to both systems, and a sync. Then a board, which follows the systems when they change again (the `later`
-//! step) and Sepia syncs. Every figure is checked against `samples/crm/answers.py`, worked out from the two systems' own
-//! rows, at both clearances the story has: the steward sees the public sector and what firms owe, and the sales rep
-//! neither. It uses the same stand-in model (`showcase/model.py`). Needs the store from `docker compose up` in `deploy/`.
+//! The master data showcase (samples/crm/SHOWCASE.md): the steps of `samples/crm/showcase/run.py` in the same order,
+//! with the same stand-in model. Every figure is checked against `samples/crm/answers.py` at both clearances the story
+//! has: the steward sees the public sector and what firms owe, and the sales rep neither.
 
 use crate::mail::{python, repo, run_worker};
 use crate::merge::World;

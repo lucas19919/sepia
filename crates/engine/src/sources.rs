@@ -1,22 +1,11 @@
-//! Sources: each connector the worker has, connected from the browser, and each source's state, schedule
-//! and history on one line.
-//!
-//! A source's login comes from `SEPIA_SOURCE_<SOURCE>_DSN` where Sepia runs, or is given in Build's Connect and kept
-//! only sealed (`crate::logins`): never from a file, and never back out of the store, into an error or onto the record.
-//! The variable wins when both are there. So connecting a source here means choosing its connector, giving what isn't
-//! secret (its name, what to read, how often) and its login or the variable's name, and having Sepia check the source
-//! answers. The check is the worker's (`sepia-worker check-source`), and it says what went wrong in Sepia's own words,
-//! never the connector's, which can quote the login or what the source holds.
-//!
-//! Adding or changing a source is for whoever may manage and has Build on their rail, because what a source holds is
-//! data nobody has classified yet, which counts as the highest level. Reading the sources' lines is the `sources` tool,
-//! through the guard, for the same people.
+//! Sources connected from the browser, with each one's state, schedule and history. A login never comes back out of the
+//! store, into an error or onto the record, and a failed check is said in Sepia's words, never the connector's, which
+//! can quote it. What a source holds is unclassified, so it counts as the highest level.
 
 use serde_json::{Map, Value, json};
 
-/// One connector the worker has that reads a source's tables, as the browser offers it: its manifest in the registry
-/// (`crate::connectors`). `mail` only sends and reads replies, and `webhook` only calls out, so each signs in for its
-/// app instead.
+/// One connector the worker has that reads a source's tables, as the browser offers it: its manifest in
+/// `crate::connectors`. `mail` and `webhook` sign in for their app instead.
 pub type Reader = crate::connectors::Manifest;
 
 /// The types a REST entity's field can have, as the rest connector reads them.

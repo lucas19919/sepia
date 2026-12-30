@@ -1,10 +1,6 @@
-//! Data health: a failed sync, a source left out and a type's rows in quarantine each arrive in the
-//! data manager's Decisions with a fix drafted, and health reads as one line. Against real Postgres, with what the
-//! syncs keep written by hand. Needs `docker compose up` in `deploy/`.
-//!
-//! Three sources: `erp`, `lists` and `ledger`. Rosa is cleared for everything, so she may manage, and with no role
-//! her rail shows Build. Dana is an internal clerk. What the sources said and the failed rows quote values only Rosa
-//! may see, such as `gestern` and `SECRET-7`.
+//! Data health. Needs `docker compose up` in `deploy/`. Rosa is cleared for everything, and with no role her rail shows
+//! Build. Dana is an internal clerk. What the sources said and the failed rows quote values only Rosa may see, such as
+//! `gestern` and `SECRET-7`.
 
 use crate::store;
 use postgres::{Client, NoTls};

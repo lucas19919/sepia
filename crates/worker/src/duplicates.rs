@@ -1,13 +1,6 @@
 //! Possible duplicates: two records of one type that look like one, suggested after a sync, without a model, for a
-//! person to confirm or reject in Decisions.
-//!
-//! Only a type with an `identity`, or read from several bindings, is looked at, since that's where a merge stays
-//! joined. The model says what's compared: the title, the properties searched by exact value or that are a whole key,
-//! and the `place` ones. Records are compared only when they share an identifier, a word of their names, or roughly
-//! where they are. Two whose identifiers differ and never match aren't suggested on their names alone.
-//!
-//! What's kept says what matched and its weight, never a value, so the score can be worked out from what a reader may
-//! read. A pair that was rejected or undone is never suggested again.
+//! person to decide. Only a type with an `identity` or several bindings is looked at, since that's where a merge stays
+//! joined. What's kept is what matched and its weight, never a value. A rejected or undone pair isn't suggested again.
 
 use postgres::Client;
 use sepia_ontology::Compiled;
@@ -17,7 +10,7 @@ use sepia_schema::{ident, table};
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
 
-/// The most records of one type compared. A bigger type isn't looked at yet.
+/// The most records of one type compared. A bigger type isn't looked at.
 const MOST_RECORDS: i64 = 100_000;
 /// A value or word shared by more records than this says nothing about any two of them.
 const MOST_IN_A_BLOCK: usize = 50;

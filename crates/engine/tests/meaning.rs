@@ -1,8 +1,6 @@
-//! Search by meaning, with rows written by hand, so each case can say what each clearance must find. It
-//! runs the real local model. Needs `docker compose up` in `deploy/`, and `py -3 deploy/get_model.py`.
-//!
-//! The fixture holds a firm the buyer can't see, Aegis, whose work is military. Order O2 is readable by the
-//! buyer but placed with Aegis, so finding that order must not reveal who it's with.
+//! Search by meaning, with the real local model. Needs `docker compose up` in `deploy/`, and `py -3
+//! deploy/get_model.py`. The buyer can't see Aegis, whose work is military, but can read order O2, placed with it.
+//! Finding O2 must not reveal who it's with.
 
 use crate::store;
 use postgres::{Client, NoTls};

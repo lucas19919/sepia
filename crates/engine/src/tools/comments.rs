@@ -1,14 +1,6 @@
-//! People's comments on a record, and whom they mention.
-//!
-//! - Anyone who may read the record reads its comments. Someone who can't isn't told there are any, not even as a
-//!   count. A model reads them as part of the record, marked as text people wrote.
-//! - Everyone mentioned has to be able to read the record, or the comment isn't written. The refusal is the same for
-//!   someone who doesn't exist, so it says nothing about either.
-//! - Only a person writes one, and it commits with its line in the audit log.
-//!
-//! Mentioning an agent wakes it with the record and the thread (`agents::round`). It answers within what both it and
-//! the person asking may read, with every number cited, and only a reader cleared for all of that reads the answer.
-//! Anything it would do goes through the action's approvals.
+//! People's comments on a record, and whom they mention. Someone who can't read the record isn't told there are any.
+//! Everyone mentioned has to be able to read it, and the refusal is the same for someone who doesn't exist. A mentioned
+//! agent answers within what both it and the person asking may read.
 
 use super::*;
 use crate::actors;

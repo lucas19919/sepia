@@ -1,16 +1,6 @@
-//! Connecting a source from the browser, through the manager as the browser asks it, with the real
-//! worker and connectors: a check says whether a source's login is set and whether it answers, a login it refuses never
-//! comes back, and adding a `rest` source starts a change that reads it with the profile Sepia wrote from what the
-//! person said to read. The REST system is the fake supplier in `tests/fakes/supplier.py`. Needs the store from
-//! `docker compose up` in `deploy/`, and Python with the connectors' packages.
-//!
-//! The sources are named for this suite alone, `cx_...`, because their logins are in the environment every test in the
-//! binary shares, and the manager's worker runs with it. Each world sets them to its own databases and fakes, so only
-//! one world is open at a time: it holds `ONE_WORLD` until it's dropped, and the others wait.
-//!
-//! A login given in Build's Connect is sealed with the test key in `SEPIA_SECRETS_KEY`, and the worker opens it
-//! when it starts a connector. Signing in with Salesforce goes to the fake in `tests/fakes/apis.py`, and with Google and
-//! Microsoft to those in `tests/fakes/accounts.py`.
+//! Connecting a source from the browser, through the manager, with the real worker and connectors against the fakes in
+//! `tests/fakes`. The sources are named `cx_...` for this suite alone, because their logins are in the environment
+//! every test in the binary shares. So only one world is open at a time: it holds `ONE_WORLD` until it's dropped.
 
 use crate::store;
 use postgres::{Client, NoTls};

@@ -1,12 +1,6 @@
-//! Pings, as tools: an agent asks a person something, they answer, and each person sets where and how often notices
-//! reach them. `crate::pings` sends them, and reads each through these tools as its reader.
-//!
-//! - **A question** is about one piece of the agent's open work, to one person who may read that. Each number in it is
-//!   cited and read again as the person, and it can't name a record they can't read, or it isn't asked. All of it is
-//!   checked again each time it's read, so a clearance taken away hides it. Its words keep the session's clearance.
-//! - **An answer** is the person's words, as text and never instructions. It goes on the work as their note, and the
-//!   agent is given that work again. Only the person asked may answer, once.
-//! - **Notices and language** are each person's own to set.
+//! Agents' questions, people's answers, and how notices reach each person. A question goes to someone who may read the
+//! work it's about and every record it names, checked again each time it's read. An answer is the person's words, never
+//! instructions, and only the person asked may give it, once.
 
 use super::*;
 use crate::actors::{self, Actor};
@@ -102,8 +96,7 @@ fn names(text: &str, name: &str) -> bool {
 }
 
 impl Engine<'_> {
-    /// What a question's words need: the clearance they were written at. One from before that was kept needs the top
-    /// level, since what it was written at isn't known.
+    /// What a question's words need: the clearance they were written at, or the top level when that isn't known.
     pub(crate) fn question_need(&self, level: Option<i32>, compartments: Option<Vec<String>>) -> Need {
         match level {
             Some(level) => Need { level: level.max(0) as usize, compartments: compartments.unwrap_or_default().into_iter().collect() },

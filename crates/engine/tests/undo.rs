@@ -1,8 +1,5 @@
-//! Undo windows: an action a pack lets wait goes ahead by itself after its countdown, unless someone
-//! who may run it stops it first. Against real Postgres, with a small model and an installed app written by hand, since
-//! the language has no `delay_seconds` and a pack declares it in app.yaml. Needs `docker compose up` in `deploy/`.
-//!
-//! Bolt is on the credit watch, so it and order O2 are confidential.
+//! Undo windows: an action a pack lets wait goes ahead after its countdown, unless someone who may run it stops it
+//! first. Needs `docker compose up` in `deploy/`. Bolt and order O2 are confidential.
 
 use crate::store;
 use postgres::{Client, NoTls};

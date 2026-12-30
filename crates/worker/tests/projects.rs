@@ -1,16 +1,6 @@
-//! Projects: the second pack, in `samples/apps/projects`, installed after CRM as a change. A project is
-//! for one of CRM's clients and is started from an opportunity that was won; its tasks, deliverables and invoices are
-//! tracked as Sepia's own records, its overdue and scope signals reach Decisions, and its weekly update agent writes a
-//! client's update with every number cited, for a person to approve.
-//!
-//! Where the firm bills already, Projects' Invoice is installed under another name and linked to the firm's own: on
-//! unseen to the ERP's Invoice, on crm to the billing system's. On crm CRM's Client took Customer over and its
-//! Opportunity is Deal, so a project's links are `customer` and `deal` there: nothing here knows any of the samples'
-//! businesses beyond those names.
-//!
-//! The guard: a project for a client above someone's clearance is never listed, counted or opened by them, nor its
-//! tasks or invoices, and an invoice's amount is read and counted only by someone cleared for it. Needs the containers
-//! from `docker compose up` in `deploy/`.
+//! Projects (`samples/apps/projects`), installed after CRM. Its Invoice is linked to the firm's own, on unseen the
+//! ERP's and on crm the billing system's. A project for a client above someone's clearance is never listed, counted or
+//! opened by them, nor its tasks or invoices.
 
 use crate::apps::{CRM_CUSTOMERS, World, apps, done, made, run};
 use crate::fake_model::FakeModel;

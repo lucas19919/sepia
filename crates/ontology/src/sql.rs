@@ -1,6 +1,6 @@
-//! Translates CEL into SQL that works in both DuckDB and Postgres, for conditions on one record. The
-//! spec's null rules were written to match SQL's, so `&&`, `||` and comparisons carry over directly.
-//! Anything that follows a link, or that needs money's two columns, isn't translated yet, and says so.
+//! Translates CEL into SQL that works in both DuckDB and Postgres, for conditions on one record. The spec's null rules
+//! match SQL's, so `&&`, `||` and comparisons carry over directly. Anything that follows a link, or needs money's two
+//! columns, is refused.
 
 use crate::cel::{self, BinaryOp, Expr, UnaryOp};
 use crate::model::{ObjectType, Ontology};

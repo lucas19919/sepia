@@ -1,13 +1,6 @@
-//! Links for people outside: billing's contracts sent for signing, and CRM's request form, on two
-//! samples. The outbox worker sends each email to the fake mail server in `tests/fakes/mail.py`, and the test reads the
-//! link and the code out of what it took, as the person outside would, and goes on as them: as the link's own actor,
-//! which reads that one page and nothing else. Sepia keeps only hashes: no link or code is in the store or the audit log.
-//!
-//! Needs the containers from `docker compose up` in `deploy/`, and Python with the connectors' packages.
-//!
-//! Rosa manages Sepia, cleared for everything. Fiona is at confidential, which a contract's prices, and so its PDF,
-//! need. Clara is at internal: she reads contracts but not their prices, so she may not send one for signing. Paul is at
-//! public, and reads no contract.
+//! Links for people outside: billing's contracts sent for signing, and CRM's request form. No link or code is in the
+//! store or the audit log, so the test reads them from the fake mail server. Rosa is cleared for everything, and Fiona
+//! for a contract's prices. Clara, at internal, can't send one for signing. Paul reads no contract.
 
 use crate::apps::{CRM_CUSTOMERS, World, done, made, run};
 use crate::mail::{http, python, repo, run_worker};

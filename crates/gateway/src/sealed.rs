@@ -1,12 +1,6 @@
-//! Logins sealed in Sepia. A login given in Build's Connect, a key or a password with its address, is
-//! kept only sealed: encrypted and signed with ChaCha20-Poly1305 under the key in `SEPIA_SECRETS_KEY`, which only the
-//! environment where Sepia runs holds, or a file it names in `SEPIA_SECRETS_KEY_FILE`, as the trial install does with
-//! the key it makes. Each login is sealed with what it's for (its source and connector), so a sealed
-//! login moved to another source's row doesn't open.
-//!
-//! The engine only ever seals. The worker opens a login when it starts a connector, and hands it over the way it hands
-//! over `SEPIA_SOURCE_<SOURCE>_DSN`, which wins when it's set. Nothing here prints, formats or logs what it seals: a
-//! `Key` has no `Debug`, and a failure says what went wrong without the login.
+//! Logins sealed with ChaCha20-Poly1305 under the key in `SEPIA_SECRETS_KEY`, or in the file `SEPIA_SECRETS_KEY_FILE`
+//! names. Each is sealed with its source and connector, so one moved to another source's row doesn't open. Nothing
+//! here prints, formats or logs what it seals: a `Key` has no `Debug`, and a failure never holds the login.
 
 use ring::aead::{Aad, CHACHA20_POLY1305, LessSafeKey, NONCE_LEN, Nonce, UnboundKey};
 use ring::rand::{SecureRandom, SystemRandom};

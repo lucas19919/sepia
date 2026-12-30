@@ -1,10 +1,6 @@
-//! JMAP push for the mail server Sepia runs: a thread per mail system that reads several of the
-//! server's mailboxes waits on the server's event source (the connector's `watch`), and says when mail came in, so
-//! the outbox worker reads its inbox at once rather than at its next half minute. What it reads is then told to every
-//! screen on `NOTIFY sepia_events`, as a change to the thread type's records.
-//!
-//! Nothing a watch says is kept but whether something changed. A connector that doesn't watch stops its thread, and
-//! one that fails is tried again in a minute.
+//! JMAP push for the mail server Sepia runs: a thread per mail system waits on the server's event source (the
+//! connector's `watch`), so the outbox worker reads its inbox at once. Nothing a watch says is kept but whether
+//! something changed. A connector that doesn't watch stops its thread, and one that fails is tried again in a minute.
 
 use crate::source::Connectors;
 use std::collections::BTreeMap;

@@ -1,11 +1,6 @@
-//! Saved work: what a person keeps, shares, pins and exports, one way for lists, boards and records.
-//!
-//! - A saved thing is its question, never what it gave, so whoever opens it reads it again at their own clearance.
-//! - Its title shows as written only to someone cleared for whoever wrote it. Anyone else is told who it's from.
-//! - One whose conditions ask about something the holder can't read is withheld whole, since the condition itself would
-//!   say it.
-//! - An export says whose view it is, and at what clearance.
-//! - Keeping, sharing, pinning and forgetting commit with their line in the audit log, and a model can't make them.
+//! What a person keeps, shares, pins and exports. A saved thing is its question, so whoever opens it reads it at their
+//! own clearance, and one that asks about something they can't read is withheld whole. Its title shows only to someone
+//! cleared for its writer. A model can't make or change one.
 
 use super::explore::{people_only, set_definition};
 use super::*;

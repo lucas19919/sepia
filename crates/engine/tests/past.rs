@@ -1,8 +1,5 @@
-//! The dossier as of a date, on the unseen sample's model, with rows written by hand so each case can say what stood
-//! when. Needs `docker compose up` in `deploy/`.
-//!
-//! Invoice 500925 was read last Tuesday a week before: nothing paid, at its first reminder, and overdue. The guard's
-//! own cases, a record above the reader then and a value they can't read now, are in `guard.rs`.
+//! The dossier as of a date, on the unseen sample's model. Needs `docker compose up` in `deploy/`. Last Tuesday,
+//! invoice 500925 was unpaid, at its first reminder, and overdue. The guard's cases are in `guard.rs`.
 
 use crate::store;
 use postgres::{Client, NoTls};

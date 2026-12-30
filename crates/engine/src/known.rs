@@ -1,12 +1,6 @@
-//! An agent's known world: the types it has discovered, kept between its runs, so a standing agent
-//! starts where it left off instead of learning the firm again. Its next run starts with each one's tools (see
-//! `toolset`), and a type it hasn't used in its last `FORGET_AFTER_RUNS` runs drops out, until it discovers it again.
-//!
-//! What's kept is only type names, and when and in which session each was discovered and last used, in
-//! `sepia.known_types`. It's read again at the clearance the reader holds now, every time: a type the agent discovered
-//! and can't read any more drops out of its next run at once, and a person reading an agent's known world sees only the
-//! types they may read. Only Sepia's own agents keep one, from their real runs: a preview, the copilot and a client over
-//! MCP learn afresh each time.
+//! An agent's known world: the types it has discovered, kept between its runs. Only type names and when each was used
+//! are kept, and they're read at the reader's clearance each time, so a type the agent can't read any more drops out at
+//! once.
 
 use crate::actors::Actor;
 use crate::engine::Engine;

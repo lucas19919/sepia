@@ -1,19 +1,5 @@
-//! Translates CEL into Postgres SQL over the store's tables, including links, lists and money. The spec's
-//! null rules were written to match SQL's, so logic and comparisons carry over directly.
-//!
-//! An expression can be translated four ways:
-//! - `Guarded`: only records at or below a level exist, so a hidden record behaves as if it weren't there.
-//! - `Only`: only the records in a set exist, as `Guarded` hides the rest. A signal's path is checked this way: it
-//!   explains the signal if the rule still holds with nothing but the path's records.
-//! - `Full`: every record exists. Only what an action checks and changes uses this, because the actor just
-//!   learns whether it passed.
-//! - `Reach`: finds out whether the expression follows a link into a hidden record, in which case its
-//!   answer is withheld. It ignores `filter` conditions, so a withheld answer can reveal that a hidden
-//!   record is linked, but nothing about what's in it.
-//! - `Touched`: finds which records the value is read straight from, through `one` links, for the audit
-//!   log. Lists aren't included, because a function can run over thousands of records to give one number.
-//!
-//! `with_values` gives an expression its `params` and `result`, which an action's expressions read.
+//! Translates CEL into Postgres SQL over the store's tables, including links, lists and money. The spec's null rules
+//! match SQL's, so logic and comparisons carry over directly. [`Mode`] says which records an expression can see.
 
 use sepia_ontology::cel::{self, BinaryOp, Expr, UnaryOp};
 use sepia_ontology::model::{Link, Ontology, Property};
@@ -39,11 +25,9 @@ const LONGEST_PATTERN: usize = 200;
 /// the more a question joins, however little the tables hold: up to seconds for a hundred links.
 const MOST_JOINED: usize = 16;
 
-/// Why an expression is too long or nests too deep to parse, if it is. The parser goes one call deeper for every
-/// bracket and every `!` or `-` in front of a value, and checking and translating go one deeper for every operator in a
-/// chain, and a request's thread has a small stack, so an expression a few hundred deep would end the whole process
-/// rather than the request. So this is checked before parsing. Brackets, signs and operators inside quotes count too,
-/// which only matters for a string holding dozens of them.
+/// Why an expression is too long or nests too deep to parse, if it is. Parsing and checking recurse, and a request's
+/// thread has a small stack, so one a few hundred deep would end the whole process rather than the request. Brackets,
+/// signs and operators inside quotes count too.
 pub fn too_big(source: &str) -> Option<String> {
     if source.len() > LONGEST_EXPRESSION {
         return Some(format!("That expression is {} bytes long, and Sepia takes at most {LONGEST_EXPRESSION}.", source.len()));
@@ -287,14 +271,20 @@ impl<'a> Walk<'a> {
     }
 }
 
+/// Which records an expression can see.
 #[derive(Clone, Copy)]
 pub enum Mode<'a> {
+    /// Those at or below a level, so a hidden record behaves as if it weren't there.
     Guarded(usize),
     /// The records that exist, as SQL that gives each one's table and id: `VALUES ('objects."T"'::regclass::oid, 'id')`.
     /// See [`only_records`].
     Only(&'a str),
+    /// Every record. Only what an action checks and changes uses this, because the actor just learns whether it passed.
     Full,
+    /// Finds out whether the expression follows a link into a hidden record, so its answer is withheld. It ignores
+    /// `filter` conditions, so that can reveal that a hidden record is linked, but nothing about what's in it.
     Reach(&'a Walk<'a>),
+    /// Finds which records the value is read straight from, through `one` links, for the audit log. Lists aren't in it.
     Touched(&'a Walk<'a>),
 }
 
@@ -792,7 +782,7 @@ impl<'a> Translator<'a> {
     }
 
     fn member(&self, ty: &str, id: &str, alias: Option<&str>, name: &str) -> Result<V, String> {
-        // The store holds no documents yet, so there's nothing to read from one.
+        // An expression reads nothing from a document.
         if ty == "Document" {
             return Ok(V::Null);
         }
@@ -927,11 +917,8 @@ impl<'a> Translator<'a> {
     }
 
     /// Inside a lambda, a `one` link becomes a join on the lambda's list, and with [`Joins`] one on the record's own
-    /// table, so Postgres can join every item's linked record at once, rather than look each one up. The join gives at
-    /// most one row per item: of the records the link holds that the actor may read, the one with the lowest id, which
-    /// is what looking it up gives. Every record it reaches passes the guard, and so does every record it passes over,
-    /// so a hidden record never decides which one is shown. With nothing to join to, with `MOST_JOINED` joined already,
-    /// or when looking for hidden records, it gives nothing.
+    /// table, so Postgres needn't look each record up. It gives the lowest id of the records the actor may read.
+    /// Records it passes over go through the guard too, so a hidden one never decides which is shown.
     fn join_one(&self, ty: &str, declared: &str, forward: bool, link: &Link, source_id: &str) -> Option<V> {
         if !matches!(self.mode, Mode::Guarded(_) | Mode::Only(_) | Mode::Full) || self.scopes.borrow().is_empty() {
             return None;
@@ -1177,11 +1164,9 @@ impl<'a> Translator<'a> {
             "record" => match args {
                 [Expr::Str(s)] => {
                     let (ty, id) = s.split_once('/').ok_or("`record` takes \"Type/id\"")?;
-                    // Naming a hidden record gives nothing, the same as naming one that doesn't exist.
-                    // If that came back withheld, anyone could test which ids exist by guessing them. So the id
-                    // passes the guard here: a hidden record's id is null, and nothing can be followed from it.
-                    // When looking for hidden records, the same holds: a hidden record named here gives null to
-                    // the actor, so nothing beyond it is theirs to be withheld.
+                    // Naming a hidden record gives nothing, the same as naming one that doesn't exist. If that came
+                    // back withheld, anyone could test which ids exist by guessing them. So the id passes the guard
+                    // here: a hidden record's id is null, and nothing can be followed from it.
                     let level = match self.mode {
                         Mode::Guarded(level) => Some(level),
                         Mode::Touched(walk) | Mode::Reach(walk) => Some(walk.level),
@@ -1303,11 +1288,9 @@ impl<'a> Translator<'a> {
         let Some(V::Rec { ty, id, .. }) = self.root.clone() else { return Err("`reachable` needs a record".to_string()) };
         let (w, c, r, node, g) = (self.alias("w"), self.alias("c"), self.alias("r"), self.alias("a"), self.alias("g"));
         let (next, _) = self.step_ids(&ty, step, &format!("{w}.id"))?;
-        // The chain starts at this record, at depth 0, so the step is written once. Each id comes once at each
-        // depth, so a chain that goes round stops growing. Every id a step gives passes the guard before it
-        // joins the chain, whatever the step is, so a hidden record never carries the chain on.
-        // `OFFSET 0` has Postgres take the step from each record reached. It can't tell how few those are, and would
-        // otherwise work the step out for every record there is, to match them afterwards.
+        // Each id comes once at each depth, so a chain that goes round stops growing. Every id passes the guard before
+        // it joins the chain, so a hidden record never carries it on. `OFFSET 0` has Postgres take the step from each
+        // record reached, rather than work it out for every record there is.
         let chain = format!(
             "WITH RECURSIVE {w}(id, depth) AS (SELECT ({id})::text, 0
                UNION SELECT s.id, {w}.depth + 1 FROM {w} CROSS JOIN LATERAL ({next} OFFSET 0) s

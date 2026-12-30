@@ -1,9 +1,6 @@
-//! Search over what documents and email say: that it finds the right passage, and never one the reader can't read. It
-//! runs the real local models. Needs `docker compose up` in `deploy/`, and `py -3 deploy/get_model.py`.
-//!
-//! The documents, email and questions are a made-up machine builder's, in `tests/fixtures/retrieval`. Each question
-//! names the document or thread that answers it, and words the right passage holds. The `held_back` ones were written
-//! after the ranking was settled, and nothing is tuned on them, so they say how it does on questions it hasn't seen.
+//! Search over documents and email, with the real local models. Needs `docker compose up` in `deploy/`, and `py -3
+//! deploy/get_model.py`. Each question in `tests/fixtures/retrieval` names what answers it. Nothing is tuned on the
+//! `held_back` ones, so they say how it does on questions it hasn't seen.
 
 use crate::store;
 use postgres::{Client, NoTls};

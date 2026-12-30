@@ -1,13 +1,6 @@
-//! The ontology and pipeline manager, for data managers to work with what fails. It shows the live model, each sync
-//! and what it found, and the rows waiting in quarantine, and it runs onboarding from the browser. The worker does the
-//! work in its own process, exactly as from the command line, and each long run is kept so its outcome can be read
-//! afterwards. Failed rows, profiles and whole drafts can hold anything a source does, at any level, so only someone
-//! cleared for everything the live model has sees them here. Every call is on the record.
-//!
-//! Changes to the model are for whoever looks after the model, which their role says by giving them
-//! Build, at their own clearance: they read a change through the engine's `change` tool, part by part, approve only the
-//! parts they're cleared for, publish, and roll back. Letting a model see values, or choosing which model drafts, is
-//! still for someone cleared for everything, because the values nobody has classified count as the highest level.
+//! The ontology and pipeline manager: the live model, syncs, quarantine and onboarding, with the work done by the
+//! worker's own process. Failed rows, profiles and drafts can hold anything a source does, so only someone cleared for
+//! everything sees them. Changes to the model are read at each reviewer's own clearance.
 
 mod apps;
 mod changes;

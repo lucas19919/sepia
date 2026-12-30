@@ -1,18 +1,6 @@
-//! A file store: S3-compatible buckets, WebDAV, Google Drive, or OneDrive, which the `lake`
-//! connector lists. What its files say is read one file at a time, by `reading` for search and here when someone opens
-//! one.
-//!
-//! - **Where its login may go.** Before a lake's connector starts, for a sync, a check, an opening or a write, its
-//!   address is checked with `sepia_gateway::hosts`: https, and never a cloud's metadata service, or this machine only
-//!   when the operator says so with `SEPIA_ALLOW_LOCAL_SERVICES=1`. The connector sends its token or signature only in
-//!   a request's headers, to that host, and follows no redirect, so the login only ever reaches that address. A link
-//!   Drive gives for one file is followed only on that same host.
-//! - **Opening one file** (`sepia-worker open-file`), which the engine asks for once its guard has let someone open a
-//!   record of the lake. The file's path comes on stdin, never as an argument, and what comes back is its text
-//!   as the document engine reads it, and with `--raw`, its bytes in a file for the engine to stream. Nothing makes or
-//!   passes on a presigned or direct link to the lake.
-//!
-//! Nothing here says the login, the lake's address or what a file holds: a refusal says what to fix, in Sepia's words.
+//! A file store: S3-compatible buckets, WebDAV, Google Drive or OneDrive. Its address is checked with
+//! `sepia_gateway::hosts` before its connector starts, which follows no redirect, so the login only reaches that
+//! address. Nothing here says the login, the address or what a file holds.
 
 use crate::Problem;
 use crate::source::{Connectors, dsn_env};

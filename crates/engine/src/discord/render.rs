@@ -1,9 +1,6 @@
-//! How a message looks in Discord: a channel's [`Post`] as embeds and buttons. What it says is decided in
-//! `channels::posts`, read through the guard as its reader, so this only lays it out. All text is escaped, and every
-//! message says it mentions nobody, so nothing in the data can become a link, a mention or a heading in Discord.
-//!
-//! Discord has no place to type inside a message. So a post with a place for a note gives each of its buttons that
-//! changes something a custom id starting `n/`, and pressing one opens a box for the note first (`discord::modal`).
+//! Lays out a channel's [`Post`] as Discord embeds and buttons. All text is escaped and no message mentions anyone, so
+//! nothing in the data can become a link, a mention or a heading. A custom id starting `n/` opens a box for a note
+//! first (`discord::modal`).
 
 use crate::channels::{Button, Does, Line, Part, Post, Span, Style};
 use serde_json::{Value, json};

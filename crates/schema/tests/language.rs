@@ -1,9 +1,6 @@
-//! Language 0.2: what an app means is in the language. Every sample, as a `0.1`
-//! model, compiles unchanged, and as `0.2`. The seven packs are `0.2`: their ontology.yaml says what app.yaml said
-//! before (documents, public pages, undo windows and the systems they need), and Sepia reads it into exactly what it
-//! read from app.yaml, so it runs as it did. The `0.1` packs Sepia shipped before, kept in `tests/packs_0_1`, still
-//! install, for rollbacks and for a workspace's packs saved before. Email's threads and Drive's files are the
-//! language's standard interfaces.
+//! Language `0.2` against `0.1`: every sample compiles as both, and the packs' `0.2` ontology.yaml is read into
+//! exactly what their `0.1` app.yaml gave. The `0.1` packs in `tests/packs_0_1` still install, for rollbacks and packs
+//! saved before.
 
 use sepia_ontology::{Inputs, compile_full, read_dir};
 use sepia_schema::apps::{self, Installed, MEANING_KEYS, Pack, check_pack, check_views, install_with, read_pack};
@@ -18,8 +15,7 @@ fn repo() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
 
-/// A sample as a `0.1` model: as it is, or, for one that names its types' icons (a `0.2` word, since the frame of
-/// 2026-12-19), with those left out and its language put back, so these tests still read a `0.1` model.
+/// A sample as a `0.1` model: one written in `0.2` for its types' icons has those left out and its language put back.
 fn sample(name: &str) -> Inputs {
     let mut inputs = read_dir(&repo().join("samples").join(name)).unwrap_or_else(|e| panic!("{name}: {e}"));
     if inputs.ontology.starts_with("language: \"0.2\"") {

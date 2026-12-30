@@ -1,16 +1,6 @@
-//! The order-to-cash showcase (samples/unseen/SHOWCASE.md), as close as the tests get to running its script. It takes
-//! the steps of `samples/unseen/showcase/run.py` in the same order, through the engine as the same people: Settings, the
-//! agent with its limits and holdout, its rounds, the senior's batches, the outbox, the customers paying and a sync. It
-//! uses the same stand-in model (`showcase/model.py`) and customers (`showcase/customers.py`), with the fake mail server
-//! in `tests/fakes/mail.py`, on a copy of the unseen source. Its measured result is checked against answers.sql's queries
-//! 6 and 7, at both clearances the story has: the finance senior counts key accounts, and the clerk counts nothing above
-//! them. Needs the containers from `docker compose up` in `deploy/`.
-//!
-//! It works on a slice of the sample's overdue invoices, so the agent, the senior's batches and the outbox go through
-//! about 170 of their 590 and the test runs with the rest: every one whose reminder can go without a person, under
-//! 5,000 still open, so the agent still reaches its daily limit, and every sixth of those a person must approve, a few
-//! of them key accounts'. The others are taken out of the copy before Sepia first reads it, and the answer key reads
-//! the same copy, so what's measured is checked as before.
+//! The order-to-cash showcase (samples/unseen/SHOWCASE.md): the steps of `samples/unseen/showcase/run.py` in the same
+//! order, checked against answers.sql's queries 6 and 7 at both clearances. It works on about 170 of the sample's 590
+//! overdue invoices, enough for the agent to reach its daily limit, and the answer key reads the same copy.
 
 use crate::mail::{ERP_ADMIN, World, python, repo, run_worker, source};
 use crate::store;

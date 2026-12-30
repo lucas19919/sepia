@@ -1,9 +1,5 @@
-//! Fine-Tune Studio Phase 0A guard tests:
-//! - `trained_level` and `trained_compartments` on an endpoint refuse any actor below that clearance
-//!   BEFORE creating a session or sending a request to the model endpoint.
-//! - Copilot answer feedback (`rate_answer` / `session_feedback`) is scoped to the session owner,
-//!   stored at the writer's clearance, and never leaks to lower-clearance readers.
-//! - Pinning a chart from a copilot answer records `widgets.session_id`.
+//! Ratings of the copilot's answers, which only the session's owner gives and lower readers never see, and that an
+//! endpoint's `trained_level` refuses anyone below it before anything is sent to it.
 
 use crate::fake_model::FakeModel;
 use crate::store;
@@ -135,24 +131,24 @@ fn trained_level_blocks_under_cleared_actors_and_feedback_stays_guarded() {
         about: None,
     };
 
-    // 1. Internal actor (level 1 < trained_level 2) is refused BEFORE calling FakeModel!
+    // An internal actor is refused before anything reaches the model.
     let refused_level = reason::run(&mut e, job_for("ben"));
     assert_eq!(refused_level["error"], "trained_above_clearance", "expected refusal for lower level: {refused_level}");
     assert_eq!(f.requests().len(), 0, "FakeModel must never receive a request from an under-cleared actor");
 
-    // 2. Confidential actor missing trained compartment `procurement` is also refused BEFORE calling FakeModel!
+    // So is a confidential one without the compartment it was trained in.
     let refused_comp = reason::run(&mut e, job_for("carla"));
     assert_eq!(refused_comp["error"], "trained_above_clearance", "expected refusal for missing compartment: {refused_comp}");
     assert_eq!(f.requests().len(), 0);
 
-    // 3. Cleared actor (`marta`, confidential + procurement) succeeds!
+    // Marta is cleared for both.
     f.script(json!([{ "content": "There are no overdue issues right now." }]));
     let ok = reason::run(&mut e, job_for("marta"));
     assert!(ok.get("error").is_none(), "cleared actor should succeed: {ok}");
     let session_id = ok["session"].as_i64().unwrap();
     assert!(!f.requests().is_empty(), "cleared actor should reach the model endpoint");
 
-    // 4. Owner rates the answer; another actor cannot rate or view it.
+    // The owner rates the answer, and nobody else can rate it or see that.
     let rated = e.call(
         &lead,
         "rate_answer",
@@ -171,7 +167,7 @@ fn trained_level_blocks_under_cleared_actors_and_feedback_stays_guarded() {
     assert_eq!(lead_fb["total"], 1);
     assert_eq!(lead_fb["feedback"][0]["note"], "Missed credit-watch supplier.");
 
-    // 5. Pinning a widget with `session_id` records provenance on sepia.widgets.
+    // A pinned widget keeps the session it came from.
     let pinned = dashboards::pin(
         &mut e,
         &lead,

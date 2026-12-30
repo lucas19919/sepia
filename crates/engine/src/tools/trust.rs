@@ -1,13 +1,6 @@
-//! Trust that's earned: an agent's record on each action it proposed, and the room a person may give it to go ahead
-//! alone, up to a limit. The record counts only decisions and amounts the reader may see.
-//!
-//! A clean run is the last `CLEAN_RUN` decisions on an action, all approved by people, with no write refused or found
-//! not done. After one, Sepia suggests room up to the most a person approved in it, in each currency. An action with no
-//! amount is suggested within the agent's daily limit, so it needs one.
-//!
-//! Whoever gives room has to be allowed to manage, and can't be the person the agent works for. It's never above what
-//! the run they can read supports. While it holds, a run within the limit needs no approval. What's at stake is worked
-//! out on the full data, and the daily limit still applies.
+//! Trust that's earned: an agent's record on each action, and the room a person may give it to go ahead alone. The
+//! record counts only decisions the reader may see, and room is never above what that supports. Whoever gives it has to
+//! be allowed to manage, and can't be the person the agent works for. The daily limit still applies.
 
 use crate::tools::{Tool, Who};
 use super::own::{Own, Owns};

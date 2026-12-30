@@ -1,9 +1,5 @@
-//! Prompts for the jobs every client needs, so an outside agent can start useful work before it knows Sepia's tools:
-//! deciding a signal, investigating a record, and explaining a number.
-//!
-//! A prompt reads what it's about through `Engine::call` at the client's clearance, through `prompt`, and hands it over
-//! as embedded resources, the same semantic objects `resources/read` gives. Those reads count as the client's own: they
-//! discover the record's type, so its tools grow, and an action it runs after names them as its evidence. A prompt
+//! Prompts for the jobs every client needs: deciding a signal, investigating a record, and explaining a number. What
+//! one is about is read through `Engine::call` at the client's clearance and counts as the client's own reads. One
 //! about something the client can't read is refused in the same words as one about something that isn't there.
 
 use super::resources::{self, refused};

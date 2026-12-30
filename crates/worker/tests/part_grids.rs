@@ -1,13 +1,6 @@
-//! Inline child grids: a record's parts as a grid, on two samples. On maritime, billing's invoice has
-//! its lines as a grid: Fiona, cleared for prices, adds, changes and removes them, each by the pack's own action with its
-//! own line on the audit log, and a save of many stops at the first that's refused. Clara, at internal, reads the lines
-//! without their price, and with nothing she may change; Paul reads no invoice at all. Once the invoice is finalized,
-//! its grid is locked and every change to it is refused. On crm, Projects' project has its tasks as a grid, and a task
-//! taken off is dropped, so it isn't a row any more, while a project above someone's clearance has no grid for them.
-//! There Sam is in sales at internal, so he reads the projects of clients at his level and none above it.
-//!
-//! Needs the containers from `docker compose up` in `deploy/`, and Python with the connectors' packages, which render
-//! a finalized invoice's PDF.
+//! Inline grids: billing's invoice lines on maritime, and Projects' tasks on crm. Fiona is cleared for prices. Clara,
+//! at internal, reads the lines without them, and Paul reads no invoice. Sam is in sales at internal, so he reads the
+//! projects of clients at his level and none above it.
 
 use crate::apps::{CRM_CUSTOMERS, World, done, made, run};
 use crate::mail::repo;

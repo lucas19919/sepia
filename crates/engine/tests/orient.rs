@@ -1,10 +1,6 @@
-//! The orientation and the tools that grow, on the unseen sample's model, with rows written by hand and a local server
-//! shaped like a model's endpoint. An agent, the copilot and an MCP client each start with the core, and gain a type's
-//! tools when they discover it. The guard's own cases, a type above the reader, are in `guard.rs`. Needs
-//! `docker compose up` in `deploy/`.
-//!
-//! Hansa owes three overdue invoices: 12,400 EUR, 800 EUR and 3,000 CHF. A fourth is paid. Chaser chases them, and
-//! three are waiting in its queue.
+//! The orientation and the tools that grow, on the unseen sample's model. A type above the reader is in `guard.rs`.
+//! Needs `docker compose up` in `deploy/`. Hansa owes three overdue invoices, 12,400 EUR, 800 EUR and 3,000 CHF, which
+//! wait in Chaser's queue. A fourth is paid.
 
 use crate::fake_model::FakeModel;
 use crate::store;

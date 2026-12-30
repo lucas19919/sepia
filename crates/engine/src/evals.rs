@@ -1,11 +1,6 @@
-//! In-engine eval harness (Fine-Tune Studio):
-//! Runs a model endpoint against the live ontology's declared `tests` questions at the caller's
-//! clearance (capped at the endpoint's ceiling), grades each case on completion, grounding, and
-//! expected ontology tool usage, stores the results in `sepia.eval_runs` / `sepia.eval_cases`,
-//! and provides the promotion gate that blocks switching an agent onto an unevaluated or failing
-//! fine-tuned endpoint.
-//!
-//! Agent evals are in `agents`: an agent replayed on cases people already decided, in a dry run, and scored.
+//! Runs a model endpoint on the live model's `tests` questions, at the caller's clearance capped at the endpoint's, and
+//! grades each case. An agent can't be switched to a fine-tuned endpoint that hasn't passed. Agents have evals of their
+//! own, in `agents`.
 
 pub(crate) mod agents;
 

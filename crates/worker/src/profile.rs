@@ -1,10 +1,6 @@
-//! The profiler: what's in a source, worked out on this machine, so a model can draft from what's really there.
-//! Column names alone aren't enough, because `KUNNR` says little, so it reads a sample of each table and works out
-//! keys, how full each column is, value patterns, which columns look like links, and which look sensitive.
-//!
-//! What it finds comes in two kinds. Statistics and shapes describe the data without quoting it. Values quote it, so
-//! they're kept apart, in `top_values`, `samples`, `lowest` and `highest`, and only reach a model that's cleared for
-//! them. A column that looks sensitive keeps none of them, and no shapes either.
+//! The profiler: what's in a source, worked out on this machine. Statistics and shapes describe the data without
+//! quoting it. Values quote it, so they're kept apart, in `top_values`, `samples`, `lowest` and `highest`, and only
+//! reach a model that's cleared for them. A column that looks sensitive keeps none of them, and no shapes either.
 
 use crate::source::Connectors;
 use duckdb::Connection;

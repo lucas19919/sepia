@@ -31,13 +31,12 @@ own draft from the errors alone.
   other functions and links, and enforces the writing-down rule.
 - **Produces** the model: everything above, plus the catalog that model search and the agent toolkit read.
 
-## What it doesn't do yet
+## What it leaves to others
 
-- **SQL:** bindings' `sql` and `query` are stored but not parsed, because they'd need the source's real
-  schema. CEL is translated to SQL in `crates/query`.
-- **Comparing versions:** it doesn't report what a new version breaks against the active one.
-- **Line numbers:** errors give a path into the file, not a line.
-- **All of CEL:** the parser covers what spec section 5 allows, and isn't a full CEL implementation.
+- **SQL** in a binding's `sql` and `query` is kept as it's written, not parsed. `crates/query` turns CEL into SQL.
+- **What a new version breaks** in the live model is worked out by the engine
+  (`crates/engine/src/tools/changes/impact.rs`).
+- **Errors** give a path into the file, not a line number, and the parser covers the CEL that spec section 5 allows.
 
 ## Tests
 

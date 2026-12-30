@@ -1,13 +1,6 @@
-//! Fine-Tune Studio Phase 2:
-//!
-//! Manages pluggable training runners (`sepia.ft_runners`), frozen datasets (`sepia.ft_datasets`),
-//! training jobs (`sepia.ft_jobs`), the model registry (`sepia.ft_models`), and clearance-tiered
-//! adapter routing (`sepia.job_tiers`).
-//!
-//! Every runner URL is validated by `sepia_gateway::check_url` (SSRF, scheme, and TLS checks),
-//! runner API keys use `sepia_gateway::keys` (`SEPIA_KEY_*` or sealed under `SEPIA_SECRETS_KEY`),
-//! a dataset may only be sent to a runner whose ceiling covers `(trained_level, trained_compartments)`,
-//! promotion requires a passing eval on the live model version, and every write is logged to `sepia.audit`.
+//! Fine-tuning: runners, frozen datasets, training jobs, the model registry and which adapter each clearance gets. A
+//! dataset goes only to a runner whose ceiling covers what's in it, runner addresses are checked by
+//! `sepia_gateway::check_url`, and promotion needs a passing eval on the live model's version.
 
 use crate::actors::Actor;
 use crate::datasets;
@@ -807,7 +800,7 @@ fn promote(engine: &mut Engine<'_>, actor: &Actor, model_id: i64, body: &Value) 
     let trained_level: Option<String> = row.get(2);
     let trained_comps: Vec<String> = row.get(3);
 
-    // Gate: a fine-tuned model must pass the eval harness on the live model version before promotion.
+    // A fine-tuned model must pass the evals on the live model's version before it's promoted.
     if !evals::has_passing_eval(engine, &endpoint_name) {
         return refused(
             "eval_required",

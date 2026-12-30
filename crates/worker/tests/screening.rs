@@ -1,11 +1,6 @@
-//! The screening showcase (samples/maritime/SHOWCASE.md), as close as the tests get to running its script. It takes the
-//! steps of `samples/maritime/showcase/run.py` in the same order, through the engine as the same people, on its own copy
-//! of the maritime sample seeded by `seed.py`: a sync, which suggests near matches across types; the analyst confirms
-//! three and rejects a homonym, and screening follows the new links at once; each hit is seen at its path's clearance, so
-//! internal staff see the ones through vessels and companies and not the two through a person; a goal agent on the
-//! stand-in model finds the shipment no rule catches, opens one piece of work with its path, and opens nothing on a second
-//! run. Every figure is checked against answers.sql. Needs the store and the sample ERP from `docker compose up` in
-//! `deploy/`, and takes a few minutes, because the sync reads the real sample.
+//! The screening showcase (samples/maritime/SHOWCASE.md): the steps of `samples/maritime/showcase/run.py` in the same
+//! order, on a copy of the maritime sample. Each hit is seen at its path's clearance, and every figure is checked
+//! against answers.sql. Takes a few minutes, because the sync reads the real sample.
 
 use crate::store;
 use postgres::{Client, NoTls};

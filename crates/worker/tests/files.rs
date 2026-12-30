@@ -1,12 +1,6 @@
-//! Files and lists as sources: the file connector reads CSV, JSON, JSON lines and Parquet from a
-//! folder, each file or pattern of files a table, and reads again only the files whose contents changed. A file that
-//! won't read says which file and line, never what's in it, and nothing outside the folder is ever read. A folder
-//! profiles and onboards like any other source, and what nobody has classified stays at the top.
-//!
-//! Its domain is a wholesaler's price list and daily stock exports, unlike maritime's sanctions list, which the
-//! `sources` suite reads from a file. Needs the store from `docker compose up` in `deploy/`, and Python with the
-//! connectors' packages. The sources are named for this suite alone, `fx_...`, because their folders are in the
-//! environment of the worker each test starts.
+//! Files and lists as sources, through the file connector, on a wholesaler's price list and daily stock exports. A
+//! file that won't read says which file and line, never what's in it, and nothing outside the folder is ever read. The
+//! sources are named `fx_...` for this suite alone.
 
 use crate::fake_model::FakeModel;
 use crate::store;

@@ -1,12 +1,6 @@
-//! The guided first run, until the first admin finishes it or leaves the rest for later.
-//!
-//! - **Only on a new, empty install:** it begins when the first admin is made with the one-time code and there are no
-//!   types and no apps yet, and is kept under the `setup` setting.
-//! - **Only for that admin,** while they may manage. Anyone else is refused as if there were none.
-//! - **Every step goes the usual way:** models, data, apps and systems through the same setups, imports and installs as
-//!   in Build, each with its own checks. This only keeps what was set up.
-//! - **What's left** is offered on Home until it's done or dismissed.
-//! - Every read and change is on the audit log. An invite's link is shown once, and only its hash is kept.
+//! The guided first run, only on a new, empty install and only for the admin made with the one-time code. Anyone else
+//! is refused as if there were none. Every step goes through the same setups, imports and installs as in Build, with
+//! their own checks. An invite's link is shown once, and only its hash is kept.
 
 use crate::actors::{self, Actor};
 use crate::engine::Engine;
@@ -382,9 +376,8 @@ pub(crate) fn link_in(txn: &mut postgres::Transaction<'_>, person: &str, made_by
     Ok(format!("/invite/{secret}"))
 }
 
-/// An invite, which is no longer a step: makes each person an account at the clearance asked for, keeps their address
-/// for mail, and gives each a link that lets them choose their password once, for `INVITE_DAYS`. The links are only in
-/// this answer.
+/// An invite: makes each person an account at the clearance asked for, keeps their address for mail, and gives each a
+/// link that lets them choose their password once, for `INVITE_DAYS`. The links are only in this answer.
 fn invite(engine: &mut Engine<'_>, actor: &Actor, body: &Value) -> Result<Value, Value> {
     let people = body["people"].as_array().filter(|p| !p.is_empty()).ok_or_else(|| no("missing", "Name at least one person to invite.", "Give each an email and a role, or choose Not now."))?;
     if people.len() > MOST_INVITED {

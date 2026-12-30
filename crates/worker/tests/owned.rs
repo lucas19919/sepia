@@ -1,15 +1,6 @@
-//! Types Sepia owns, on unseen and on maritime. A change adds two types no source fills: `Task`, which
-//! anyone at internal works with and whose budget only a cleared senior reads, and `Memo`, which only confidential
-//! readers see. Publishing the change makes their tables at once, New and Edit are actions through the guard that land
-//! on each record's history and the audit log, a sync afterwards leaves their rows as they were, and rolling the model
-//! back keeps them. The same types are added to both samples, so nothing here knows either business.
-//!
-//! The unseen test syncs the real sample, copied from the sample ERP as the mail tests copy it. Maritime's store is
-//! seeded with only its model, since nothing it holds is read here. Needs the containers from `docker compose up` in
-//! `deploy/`.
-//!
-//! Rosa looks after the model and is cleared for everything. Fiona is a senior, at confidential in the sample's
-//! compartment. Clara is at internal with no compartment.
+//! Types Sepia owns, on unseen and maritime: `Task`, whose budget only a cleared senior reads, and `Memo`, which only
+//! confidential readers see. A sync and a rollback both leave their rows as they were. Rosa looks after the model,
+//! cleared for everything. Fiona is at confidential in the sample's compartment, and Clara at internal with none.
 
 use crate::mail::{ERP_ADMIN, repo, run_worker, source};
 use crate::store;
@@ -295,7 +286,8 @@ fn table_exists(w: &World, ty: &str) -> bool {
     w.count(&format!("SELECT count(*) FROM information_schema.tables WHERE table_schema = 'objects' AND table_name = '{ty}'")) == 1
 }
 
-/// The whole of P1's story on one sample, as far as it goes without a sync.
+/// Publishing the types, making and editing a record, and rolling back, on one sample, as far as it goes without a
+/// sync.
 fn publish_make_edit_and_roll_back(w: &World, sync: impl Fn(&World)) {
     let before = w.live_model();
     assert!(!table_exists(w, "Task"));

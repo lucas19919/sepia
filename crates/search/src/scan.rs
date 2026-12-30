@@ -1,12 +1,6 @@
-//! Reads the words on a page that's only a picture, with a model on this machine, so a scan is searched and cited like any
-//! document and never leaves the machine to be read. The connectors say which pages those are, and draw them
-//! (`connectors/sepia_connectors/scans.py`).
-//!
-//! A model for scans has three files in its folder: `lines.onnx` finds the lines on a page, `model.onnx` reads one, and
-//! `letters.yml` lists the letters it knows. A page that was scanned sideways or upside down is turned first.
-//!
-//! `sepia.scans` holds the documents that have such pages: `waiting` until the worker has read them, then `read`, or
-//! `failed`. What's read becomes passages of the document, at the document's own level.
+//! Reads the words on a page that's only a picture, with a model on this machine, so a scan never leaves it to be
+//! read. The model's folder has `lines.onnx`, which finds the lines, `model.onnx`, which reads one, and `letters.yml`,
+//! the letters it knows. What's read becomes passages of the document, at the document's own level.
 
 use crate::local::{Does, chosen, found, lacks};
 use crate::passages::{Piece, keep};

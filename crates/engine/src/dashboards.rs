@@ -1,16 +1,6 @@
-//! Dashboards: boards of charts, lists and other widgets. A widget is kept as the read it comes from and how to draw
-//! it, and runs again each time someone looks, through the guard at their clearance, with no model.
-//!
-//! Each person has a home board, and any others they make or are shared. A board can be about one record of a type:
-//! `$record` in a widget's arguments stands for the record it's opened on.
-//!
-//! A widget's title, read, result and errors can echo what its writer typed. One made only of the model's names carries
-//! nothing of theirs, so it runs for anyone. One with a typed filter, expression or value isn't run for a viewer
-//! cleared for less than its writer. `withheld` is that one check. An analysis is the exception: it's read at each
-//! viewer's clearance, and withheld whole when its question asks about something they can't read.
-//!
-//! Boards are shared through `share`, and kept in `sepia.shares`. `sepia.dashboard_shares` is no longer read or
-//! written.
+//! Dashboards. A widget is kept as the read it comes from, and runs again through the guard at the clearance of whoever
+//! looks, with no model. Its title, read, result and errors can echo what its writer typed, so [`withheld`] decides who
+//! may see it. `$record` in its arguments is the record the board is opened on.
 
 use crate::{Actor, Engine};
 use serde_json::{Map, Value, json};
@@ -65,14 +55,11 @@ fn writer(actor: &Actor) -> (i32, Vec<String>) {
     (actor.clearance.level as i32, actor.clearance.compartments.iter().cloned().collect())
 }
 
-/// Whether a viewer may read a title as it was written: they're cleared at least as high as its writer was.
-/// The stamp every widget and board saved before writers were stamped (2026-11-08) has: the column's default when it
-/// was added.
+/// The level of a widget or board saved without its writer's: the column's default, above every real level.
 const UNSTAMPED: i32 = 1000;
 
-/// Who a widget or board counts as written by. One saved before writers were stamped counts as written by its board's
-/// owner, at the owner's clearance now, so the owner still sees their own and anyone else sees it only if cleared for
-/// them. An owner who can't be found leaves it unstamped, which nobody is cleared for.
+/// Who a widget or board counts as written by. One with no stamp counts as written by its board's owner, at the owner's
+/// clearance now. An owner who can't be found leaves it unstamped, which nobody is cleared for.
 pub fn stamp(client: &mut postgres::Client, levels: &[String], owner: &str, level: i32, compartments: Vec<String>) -> (i32, Vec<String>) {
     if level != UNSTAMPED {
         return (level, compartments);
@@ -247,15 +234,9 @@ pub struct Written<'a> {
     pub source: &'a Value,
 }
 
-/// The one rule for a widget made by someone cleared for more than the viewer: if it's
-/// built only from the model's names the viewer may read (`model_only`), it runs for them at their own clearance, since
-/// nothing in it is its writer's. Otherwise it carries a person's typed filter, expression or value, everything its
-/// result and errors echo of them, and for this viewer it isn't run at all and nothing of its definition is shown. A
-/// board shows it as withheld, and reading or exporting it on its own is refused. Every path that runs a widget checks
-/// this first, and nowhere else decides it.
-///
-/// An analysis is read as a shared analysis is (decision 6, settled 2026-11-28): its conditions show as written and it
-/// runs at the viewer's clearance, unless its question asks about something they can't read, when it's withheld whole.
+/// The one rule for a widget whose writer is cleared for more than the viewer, checked by every path that runs one.
+/// Made only of model names the viewer may read (`model_only`), it runs for them. With anything the writer typed, it
+/// isn't run and nothing of it is shown. An analysis runs, unless its question asks about something they can't read.
 pub fn withheld(engine: &mut Engine<'_>, viewer: &Actor, widget: &Written<'_>) -> bool {
     if sees_title(viewer, widget.writer_level, widget.writer_compartments) {
         return false;
@@ -267,8 +248,8 @@ pub fn withheld(engine: &mut Engine<'_>, viewer: &Actor, widget: &Written<'_>) -
     !model_only(engine, viewer, widget.kind, widget.source)
 }
 
-/// The title a viewer is shown for a widget that isn't withheld from them: what was written, in today's words if Sepia
-/// wrote it, if they're cleared for its writer, and otherwise one made from its model-only read.
+/// The title a viewer is shown for a widget that isn't withheld from them: what was written, if they're cleared for its
+/// writer, and otherwise one made from its model-only read.
 pub fn shown_title(viewer: &Actor, widget: &Written<'_>, written: String) -> String {
     if sees_title(viewer, widget.writer_level, widget.writer_compartments) {
         renamed_starter(widget.kind, widget.source, written)

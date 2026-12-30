@@ -1,17 +1,6 @@
-//! Change requests: onboarding, growing and fixing the model as one flow, ending in one review in
-//! plain words. A change is described in words, started from a problem with the data, started by adding a source, or
-//! is a rollback to the version before. Sepia drafts it from the live model, it's tried on the real data, and it's
-//! shown part by part as a plain diff, as written, and on the map. It's reviewed part by part, published as a new
-//! version, and can be rolled back.
-//!
-//! It's for people with Build on their rail, read at their own clearance. A part is shown only to someone cleared for
-//! everything in it, in the live model and in the draft both, so nobody reviews what they couldn't read. A part they
-//! can't read isn't shown or counted, and a change all of whose parts are above them isn't listed. What Sepia wrote
-//! about its draft, what failed on the way, and what the trial put in quarantine can quote anything a source holds, so
-//! they're only for someone cleared for everything. The words a person described a change in are read at that
-//! person's clearance, as a note tied to no record is.
-//!
-//! The store keeps a change's profile beside it, which can hold a source's values, and nothing here reads it.
+//! Change requests, read at the clearance of a reviewer with Build. A part is shown or counted only for someone cleared
+//! for everything in it, in the live model and the draft both. What Sepia wrote about a draft, and what failed or was
+//! quarantined, can quote a source, so only someone cleared for everything sees that.
 
 use super::*;
 use sepia_ontology::check::{Checker, Need};

@@ -1,13 +1,6 @@
-//! The supply chain showcase (samples/adventureworks/SHOWCASE.md), as close as the tests get to running its script. It
-//! takes the steps of `samples/adventureworks/showcase/run.py` in the same order, through the engine as the same people:
-//! Settings and routing, an agent that orders what runs low within its limit, an agent that chases late suppliers by
-//! email with a holdout, their rounds, the lead's approvals, the outbox to the suppliers' system and the mail server, the
-//! suppliers' replies read back over IMAP and their dates recorded, and a sync. It uses the same stand-in model
-//! (`showcase/model.py`) and suppliers (`showcase/suppliers.py`), with the fakes in `tests/fakes`, on a copy of
-//! AdventureWorks cut down so it takes a few minutes: only open work orders, and only some suppliers' lines late. Its
-//! measured result is checked against answers.sql's queries 8 to 10, worked out from that copy, at both clearances the
-//! story has: the purchasing lead sees prices and suppliers on credit watch, and the buyer neither. Needs the containers
-//! from `docker compose up` in `deploy/`, and AdventureWorks restored with its `seed.sh`.
+//! The supply chain showcase (samples/adventureworks/SHOWCASE.md) in the order of its `showcase/run.py`, on a cut-down
+//! copy, checked against answers.sql's queries 8 to 10. The purchasing lead sees prices and suppliers on credit watch,
+//! and the buyer neither. Needs AdventureWorks restored with its `seed.sh`.
 
 use crate::mail::{ERP_ADMIN, python, repo, run_worker};
 use crate::store;

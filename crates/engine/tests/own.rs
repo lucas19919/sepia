@@ -1,9 +1,6 @@
-//! Sepia's own things as objects, against real Postgres, with a small model and rows written by hand.
-//! Needs the test store from `deploy/`.
-//!
-//! Invoice I3 is secret, so it's raised to confidential, and payslips are only for finance at confidential. Dana is an
-//! internal clerk, and so is Sam. Rosa is cleared for everything, so she may manage. Chaser is an internal agent, and
-//! the auditor an agent cleared for everything.
+//! Sepia's own things as objects. Needs the test store from `deploy/`. Invoice I3 is confidential, and payslips are
+//! only for finance at confidential. Dana and Sam are internal clerks, Rosa is cleared for everything, Chaser is an
+//! internal agent, and the auditor an agent cleared for everything.
 
 use crate::store;
 use postgres::{Client, NoTls};
@@ -197,7 +194,7 @@ fn decisions(f: &Fixture, e: &mut Engine<'_>, p: &People) -> [i64; 5] {
     [i1, i2, i3, i4, p1]
 }
 
-// The done test: Decided is a list, and an agent's record is measures over its decisions.
+// Decided is a list, and an agent's record is measures over its decisions.
 
 #[test]
 fn decided_is_a_list_and_an_agents_record_is_measures_over_its_decisions() {

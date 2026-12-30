@@ -1,19 +1,6 @@
-//! Backups of the store, the data folder and the managed services' volumes, encrypted with age and sent with restic to
-//! every destination, a `backup_store` source of the `restic` connector.
-//!
-//! - One is made each night at 03:00 (UTC). 14 daily, 8 weekly and 12 monthly ones are kept at each destination.
-//! - The person's browser makes the recovery key and downloads it once. Sepia keeps only its public half, which every
-//!   backup is encrypted to.
-//! - Each Sunday the newest is read back, restored into a scratch database, and every table's rows are counted. A check
-//!   that fails waits in Decisions. It needs no recovery key, because the newest backup is also encrypted to a key of
-//!   its own, sealed beside it, which the next one takes away. So a stolen server can read its newest backup and no
-//!   older one.
-//! - The repository's password is the recovery key's public half, at the top of the key file, so that file alone is
-//!   enough when this server is gone. Without its private half nothing can be read.
-//!
-//! All of it is for whoever may manage sources. Anything that opens a host or writes to another system is a person's
-//! own, on Sepia's screens, never an agent's or an AI's. Each step is on the audit log, never with a login, key or
-//! password.
+//! Backups of the store, the data folder and the managed services' volumes, encrypted with age and sent with restic.
+//! Sepia keeps only the public half of the recovery key. The newest backup is also encrypted to a sealed key of its
+//! own, for the weekly restore check, so a stolen server can read that one and no older one.
 
 pub mod dest;
 pub mod tools;

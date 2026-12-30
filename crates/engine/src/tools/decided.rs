@@ -1,16 +1,6 @@
-//! Decided: the record of every decision that's no longer waiting, as a view over Sepia's own
-//! `Decision` type. Each one says who proposed it and why, who decided it and what they said, what happened to its
-//! write, and its effect once known. It's filtered by person, agent, action and outcome, and each filter counts what
-//! the others leave.
-//!
-//! Nothing here reads the store on its own. Decisions come from the same loader as `query` on `Decision`, so one about
-//! a record the reader can't read, or an action they may not see, is never listed or counted, not in the list, not in
-//! the filters' counts, and not in the total. A reason or a decider's note is withheld unless the reader is cleared as
-//! high as whoever wrote it.
-//!
-//! The effect is said in the model's own terms, the same for every model: the signals that were open on the record
-//! when its write was done, and whether each has closed since. The decision's effect is known once all have closed.
-//! Signals come from the same loader as `query` on `Signal`, so one whose rule reads what the reader can't isn't named.
+//! Every decision that's no longer waiting. They come from the same loader as `query` on `Decision`, so one the reader
+//! may not see is in no list, filter's count or total. A reason or note needs its writer's clearance. The effect is
+//! whether the signals open on the record when its write was done have closed since.
 
 use crate::tools::{Tool, Who};
 use super::own::{Own, Owns};

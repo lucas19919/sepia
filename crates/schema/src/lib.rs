@@ -75,24 +75,10 @@ impl Migration {
     }
 }
 
-/// The store's migrations, in the order they run. Each is a file in `crates/schema/migrations`, named after its number
-/// and name.
-///
-/// A new table, column or index comes as a new file, numbered one past the last, and a new entry at the end of this
-/// list. A migration that has been merged is never edited, because stores that have run it won't run it again: the
-/// store keeps its hash and stops with an error if it changes, and `crates/worker/tests/migrations.rs` pins the hash of
-/// each one.
-///
-/// A migration keeps the previous version of Sepia working on the store, because a server that's already running
-/// carries on after a newer worker migrates it. So it only adds tables, columns that may be null or have a default, and
-/// indexes that aren't unique. It never drops, renames or retypes anything, and adds no constraint, unique index or
-/// trigger to a table that exists, because the previous version's writes could break on it. It runs inside a
-/// transaction and is recorded in it, so it doesn't begin, commit or roll back one, doesn't change a setting beyond it
-/// (`SET` without `LOCAL`, `RESET`, `DISCARD`), and doesn't use `CONCURRENTLY`.
-///
-/// The tests look for the common ways of breaking these rules, and review checks each migration against them. The
-/// transaction rules are looked for in every migration, and the rest in every one after the first, which is the
-/// script from before migrations were counted.
+/// The store's migrations, in the order they run. A merged one is never edited: the store keeps its hash and stops if
+/// it changes. The previous version keeps running on a migrated store, so one only adds tables, columns that may be
+/// null or have a default, and indexes that aren't unique. It runs in a transaction that records it, so it can't begin
+/// or commit one, `SET` without `LOCAL` or use `CONCURRENTLY`.
 pub const MIGRATIONS: &[Migration] = &[
     Migration {
         number: 1,
@@ -550,11 +536,9 @@ impl std::fmt::Display for UpgradeError {
 
 impl Error for UpgradeError {}
 
-/// The classes of error whose message never quotes a stored value: connections, transaction state, conflicts with
-/// other transactions, resources, objects in use, operators and features. Any other class, such as a data error, a
-/// broken constraint or a PL/pgSQL `RAISE`, is described only by its code and what it was on. So are names in a
-/// statement (class 42), because a cast of stored text to a table, type or function, or SQL a `DO` block builds from
-/// stored text, puts that text in the message. Only a missing privilege is shown from that class.
+/// The classes of error whose message never quotes a stored value. Any other is described only by its code and what it
+/// was on. That includes class 42, names in a statement, because a cast of stored text puts that text in the message:
+/// only a missing privilege is shown from it.
 const SHOWN_CLASSES: &[&str] = &["08", "25", "40", "53", "55", "57", "0A"];
 const SHOWN_CODES: &[&str] = &["42501"];
 
@@ -723,22 +707,9 @@ pub fn ensure_system_tables<C: GenericClient>(client: &mut C) -> Result<(), Upgr
     migrate(client, MIGRATIONS)
 }
 
-/// Runs the migrations the store hasn't run yet, in order, after checking the ones it has run are this version's.
-///
-/// A store that's up to date costs two small queries, which only read. Running a migration's statements on a table that
-/// exists takes a lock on it until the transaction ends, even when they change nothing, and a sync runs in one long
-/// transaction, so every read would wait to write its audit row. A program calls this once as it starts, not in a
-/// loop: see `Engine::connect`.
-///
-/// Each migration runs in its own transaction, or a savepoint when `client` is already in one, and is recorded in it.
-/// A migration has no time limit, but waits at most `LOCK_WAIT_SECONDS` for a table another connection holds. The
-/// advisory lock is taken before looking again at what has run, so a second process waits and then finds nothing to
-/// do. That second look needs read committed, which its own transaction asks for. Inside a caller's transaction that
-/// isn't read committed it would see what had run before the lock was taken, so it stops with an error instead.
-///
-/// Inside a transaction, as `ensure_schema` is in a sync, a migration holds its locks until that transaction ends. So
-/// every program migrates on its own connection first, and only finds nothing to do there. Never call this on a
-/// `Client` inside a transaction begun with a plain `BEGIN`, because its own `COMMIT` would end that transaction.
+/// Runs the migrations the store hasn't run yet, in order, after checking the ones it has run are this version's. Call
+/// it once as a program starts, on a connection of its own: inside a sync's transaction its locks would hold up every
+/// read until that ends. Never after a plain `BEGIN`, because its own `COMMIT` would end that transaction.
 pub fn migrate<C: GenericClient>(client: &mut C, migrations: &[Migration]) -> Result<(), UpgradeError> {
     let latest = migrations.last().map_or(0, |m| m.number);
     let already = ran(client).map_err(|e| unreadable(&e))?;
@@ -795,8 +766,7 @@ pub fn migrate<C: GenericClient>(client: &mut C, migrations: &[Migration]) -> Re
     }
 }
 
-/// Creates or extends each type's table. It only adds: removing or retyping a column needs a real
-/// migration, which comes with comparing versions, so that's an error for now.
+/// Creates or extends each type's table. It only adds: removing or retyping a column is an error.
 pub fn ensure_schema<C: GenericClient>(txn: &mut C, ont: &Ontology) -> Result<(), Box<dyn Error>> {
     ensure_system_tables(txn)?;
     for (ty, t) in &ont.object_types {
@@ -966,13 +936,9 @@ pub fn open_level<C: GenericClient>(client: &mut C, ont: &Ontology, ty: &str, id
     Ok(row.map(|r| r.get(0)))
 }
 
-/// Works out each record's security level and stores it, so reads only compare values. A condition
-/// that gives null counts as raised, and one that can't be run stops the sync, so it fails closed. A
-/// record is only written if its level changes, so a sync with nothing new writes nothing.
-///
-/// Each change of level goes into the history as `_level`, at the same time as the values that caused it: the sync's
-/// when `sync` names one, and otherwise this transaction's. That's how a read of the record as it stood on a date
-/// knows when it was above the reader, so nothing it held then shows.
+/// Works out each record's security level and stores it. A condition that gives null counts as raised, and one that
+/// can't be run stops the sync, so it fails closed. Each change goes into the history as `_level` at the same time as
+/// the values that caused it, so a read as of a date knows when the record was above the reader.
 pub fn apply_levels<C: GenericClient>(txn: &mut C, ont: &Ontology, sync: Option<i64>) -> Result<i64, Box<dyn Error>> {
     let updates: Vec<String> = level_rules(ont)?
         .iter()
@@ -1102,13 +1068,9 @@ pub struct Levels {
     pub everything: bool,
 }
 
-/// Works out the levels of only what sync `sync` changed, and gives the same levels as [`apply_levels`]. What it
-/// works out: the records the sync wrote, the records whose `from` link it changed, every record of a type whose raise
-/// reads the date or the time, and then, round by round, the records that follow one whose level moved.
-///
-/// That's the same as working out everything as long as the stored levels were right before the sync. They are,
-/// because every sync and every action works levels out in the same transaction as its change. `from` links form no
-/// cycle, so it settles within as many rounds as there are types. If it ever didn't, it works out everything.
+/// Works out the levels of only what sync `sync` changed, and gives the same levels as [`apply_levels`], as long as
+/// the stored ones were right before. `from` links form no cycle, so it settles within as many rounds as there are
+/// types. If it didn't, it works out everything.
 pub fn apply_levels_since<C: GenericClient>(txn: &mut C, ont: &Ontology, sync: i64) -> Result<Levels, Box<dyn Error>> {
     let rules = level_rules(ont)?;
     txn.batch_execute(

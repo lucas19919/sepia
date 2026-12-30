@@ -81,11 +81,9 @@ fn content_type(path: &Path) -> &'static str {
     }
 }
 
-/// `/api/records/TYPE/ID/attachments`: `GET` lists the files on a record, and `POST` with `name`, `mime_type` and
-/// `content_base64` puts one on it. `GET .../attachments/DOCUMENT` gives one's bytes, as a download, or with
-/// `?inline=1` shown in the page if it's a picture or a PDF. The type and id are each one part of the path, encoded.
-/// Each is a call through the guard, and on the audit log: a record or file the person may not read is a 404, as a
-/// missing one is.
+/// `/api/records/TYPE/ID/attachments`: `GET` lists the files on a record, and `POST` puts one on it.
+/// `GET .../attachments/DOCUMENT` gives one's bytes, as a download, or with `?inline=1` shown in the page if it's a
+/// picture or a PDF. A record or file the person may not read is a 404, as a missing one is.
 pub(super) fn attachments_route(engine: &mut Engine, actor: &Actor, mut request: Request, method: &Method, rest: &str) {
     let parts: Vec<String> = rest.split('/').map(sepia_engine::oidc::decoded).collect();
     if parts.len() < 3 || parts[2] != "attachments" || parts[0].is_empty() || parts[1].is_empty() {

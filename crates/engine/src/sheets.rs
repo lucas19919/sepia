@@ -1,16 +1,6 @@
-//! Reading a firm's own spreadsheets for an import: a CSV, or a sheet of an XLSX, as a header row
-//! and the rows under it. Nothing here knows what the columns mean; `import` maps them to an action's parameters.
-//!
-//! A CSV may be UTF-8, with or without its mark, UTF-16 as Excel saves "Unicode text", or one of the older encodings
-//! (`text::decode`), and its columns may be split by commas, semicolons, tabs or upright bars, whichever splits its lines
-//! into the same number most often. Rows above the headers, such as a report's title, are passed over, and a file that
-//! starts with its records has no headers. What Sepia worked out is said, and the person can say otherwise.
-//!
-//! An XLSX is
-//! a zip of XML parts: its workbook names the sheets, its shared strings hold the text, and each sheet holds its cells.
-//! It's read here without a spreadsheet library: a zip's central directory, deflate (`flate2`), and a small XML reader
-//! that knows only the five named entities and character references, so a file can't make it fetch or expand anything.
-//! Every part read is capped, so a small file can't unpack into a large one.
+//! Reads a CSV, or a sheet of an XLSX, as a header row and the rows under it. An XLSX is read here without a
+//! spreadsheet library. Its XML reader knows only the five named entities and character references, so a file can't
+//! make it fetch or expand anything, and every part is capped, so a small file can't unpack into a large one.
 
 use std::collections::HashMap;
 use std::io::Read;
@@ -183,11 +173,9 @@ fn is_a_value(cell: &Cell) -> bool {
     }
 }
 
-/// Which of a file's rows holds its headers, as its place among them, or none when the first is a record already.
-///
-/// The headers are the first row about as wide as the rows under it, since a report's title, its date and who made it
-/// fill only a cell or two. A row that holds what records hold, such as an email or an amount, isn't one of headers, and
-/// nor is one with a value its own column has again.
+/// Which of a file's rows holds its headers, or none when the first is a record already: the first row about as wide as
+/// the rows under it, since a report's title fills only a cell or two, and with nothing in it that records hold, such
+/// as an email or an amount.
 fn find_headers(grid: &[(usize, Vec<Cell>)]) -> Option<usize> {
     let filled = |cells: &[Cell]| cells.iter().filter(|c| !c.is_empty()).count();
     // How many cells the rows mostly fill, from those past any title.
@@ -317,11 +305,9 @@ fn delimiter(text: &str) -> char {
     best.2
 }
 
-/// A CSV's rows, as RFC 4180 writes it: a field in quotes may hold the delimiter, line breaks and doubled quotes. Also
-/// says which rows have a quote that's never closed.
-///
-/// A quote is a stray one when the next quote after it on a later line doesn't end a field, or there's none. It's then
-/// part of the text, such as an inch mark, and the row goes on from there.
+/// A CSV's rows, as RFC 4180 writes it, and which rows have a quote that's never closed. A quote is a stray one, such
+/// as an inch mark, when the next quote on a later line doesn't end a field, or there's none. It's then part of the
+/// text.
 fn split_rows(text: &str, split: char) -> (Vec<(usize, Vec<Cell>)>, Vec<usize>) {
     let split = split as u8;
     let bytes = text.as_bytes();

@@ -1,14 +1,6 @@
-//! Garage (https://garagehq.deuxfleurs.fr), file storage on Sepia's own server, meeting `blob_store` and `backup_store`.
-//! It runs as the `garage` Compose service in `deploy/prod/docker-compose.yml`, idle until a resource is turned
-//! on, on the internal `managed` network: its S3 API on port 3900 and its admin API (v1) on 3903, which Sepia calls with the admin token
-//! it made and wrote to Garage's key folder. Garage reads its RPC secret from there too.
-//!
-//! Provisioning a resource gives the one node its role the first time (a zone and the space the person chose), makes a
-//! bucket `sepia-<name>` with that space as its quota, and a key that may read and write only that bucket. The key is
-//! sealed as the source's login, for the `lake` connector over S3, and Garage's S3 host is pinned for that source. For
-//! `backup_store` the key is sealed instead as the backup destination `backup_here`, which restic writes to.
-//! Suspending takes the key's rights to the bucket away, keeping every file; resuming gives them back. Removing deletes
-//! the key and keeps the bucket and its files, which whoever runs Sepia deletes with Garage's own tools if they mean to.
+//! Garage (https://garagehq.deuxfleurs.fr), file storage on Sepia's own server: its S3 API is on port 3900 and its
+//! admin API (v1) on 3903, on the internal `managed` network. Each resource has a bucket and a sealed key that reads
+//! and writes only that. Removing one deletes the key and keeps the bucket and its files.
 
 use super::{Admin, Login, Problem, Provisioned, Provisioner, Resource, Secret, Status, Step};
 use serde_json::{Value, json};

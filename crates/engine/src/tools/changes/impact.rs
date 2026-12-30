@@ -1,18 +1,6 @@
-//! Impact before change: before a change is published, what uses what it touches, what would break,
-//! and who would see more or less. It fills the review's "What it touches", read at the reviewer's clearance like the
-//! rest of a change.
-//!
-//! - Only the parts of the change the reviewer may read count as touched, so nothing that uses a part above them is
-//!   said to be touched by it.
-//! - What uses it: the model's own measures, rules and actions that read what changes, the boards and lists anyone
-//!   kept, and the agents whose trigger or room names it. A board, list, agent or part of the model the reviewer can't
-//!   read isn't named or counted. It's in the audit log's withheld, as every read keeps what it held back.
-//! - What breaks: a board's chart, a list or an agent that names something the change takes out, or whose condition
-//!   doesn't work with the changed model, and an agent that would no longer be cleared for what it handles. The model's
-//!   own measures, rules and actions can't break, since a draft that doesn't compile can't be published.
-//! - Who sees more or less: for each type and part of it whose clearance changes, how many people could read it before
-//!   and after. It's only said of parts the reviewer may read, so every level and compartment it names is one they're
-//!   cleared for. People are counted, never named. Records raised above their type's level aren't counted yet.
+//! What uses the parts a change touches, what would break, and who would see more or less, at the reviewer's clearance.
+//! A part, board, list or agent they can't read isn't named or counted, and people are counted, never named. The
+//! model's own measures and rules can't break, since a draft that doesn't compile isn't published.
 
 use super::*;
 use crate::actors::{self, Actor};

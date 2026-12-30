@@ -1,16 +1,6 @@
-//! Email: the app in `samples/apps/email`, installed after CRM, keeps the firm's own mailbox as
-//! threads. The outbox worker reads the mailbox over IMAP and files each message into its thread by the ids it answers,
-//! links the thread to CRM's contact, client or lead by the sender's address, and puts a thread whose sender only shares
-//! a domain with a client in Decisions as a possible match. A reply is drafted, approved by a person, and sent over
-//! SMTP through the outbox, in the thread. This runs the real engine, worker and mail connector against the fake mail
-//! server in `tests/fakes/mail.py`, so no mail leaves or reaches this machine.
-//!
-//! On unseen CRM's Client links to the firm's Customer, and on crm it takes Customer over, so the thread's `client`
-//! link is `customer` there: nothing here knows either business beyond those names.
-//!
-//! The guard: a thread linked to a record above someone's clearance is never listed, counted or read by them, and its
-//! text reaches only a model cleared for it, marked as an outsider's words. An unapproved reply never reaches the
-//! outbox, and the mailbox's login never shows in an error. Needs the containers from `docker compose up` in `deploy/`.
+//! Email, installed after CRM, against the fake mail server in `tests/fakes/mail.py`, so no mail leaves or reaches
+//! this machine. A thread linked to a record above someone's clearance is never listed, counted or read by them, and
+//! its text reaches only a model cleared for it. An unapproved reply never reaches the outbox.
 
 use crate::apps::{CRM_CUSTOMERS, World, done, made, run};
 use crate::fake_model::FakeModel;

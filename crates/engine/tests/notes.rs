@@ -1,11 +1,5 @@
-//! Agents in a record's notes: `@` and an agent's id wakes it with the record and the thread, and it
-//! answers there, within what both it and the person who asked may read, every number cited. Others in the thread read
-//! it if they're cleared for what it was written at, and see it withheld if not. Against
-//! real Postgres and the fake model,
-//! so these check what Sepia does with what a model says, not how well a model answers. Needs `docker compose up` in
-//! `deploy/`.
-//!
-//! Bolt is on the credit watch, so it and order O2 are confidential, and an order's value needs finance.
+//! Agents mentioned in a record's notes, with the fake model: these check what Sepia does with what a model says. Needs
+//! `docker compose up` in `deploy/`. Bolt and order O2 are confidential, and an order's value needs finance.
 
 use crate::fake_model::FakeModel;
 use crate::store;

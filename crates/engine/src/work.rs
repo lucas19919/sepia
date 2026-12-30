@@ -1,11 +1,6 @@
-//! Work: something that needs handling, owned by one person, team or agent until it's done. Rule
-//! flags open and resolve their own work in `sepia_actions::flags::work_from_flags`; everything else is here: the
-//! inbox, opening work on a record, notes, handing over and closing.
-//!
-//! Every read goes through the guard. An item is seen only by someone who may read its record at the item's level,
-//! and an item from a rule only by someone who may see that rule's flag on that record. A title, note or outcome is
-//! shown as written only to readers cleared at least as high as whoever wrote it, and an outcome is marked untrusted,
-//! since it's a person's words, not Sepia's.
+//! Work: something that needs handling, owned by a person, team or agent. An item is seen only by someone who may read
+//! its record at the item's level and, from a rule, see that rule's flag. Titles, notes and outcomes need their
+//! writer's clearance. Rule flags open theirs in `sepia_actions::flags::work_from_flags`.
 
 use crate::tools::{Tool, Who};
 use crate::actors;
@@ -43,10 +38,8 @@ const ITEM_COLUMNS: &str = "w.id, w.object, w.flag_id, w.title, w.origin, w.made
 
 impl Engine<'_> {
     /// The rules of a type whose flags the actor may see, and the condition on `f` and the record `r` that hides the
-    /// rest. A rule's flag is seen by an actor who may read everything the rule reads, unless it reads, through a link, a
-    /// record they can't; or by one who may read the path that explains it, when it has one, even if its rule reads more
-    /// (evidence clearance per path, `sepia_actions::evidence`). The caller checks the flag's own level, which is its
-    /// path's when it has one.
+    /// rest. A flag is seen by an actor who may read everything its rule reads, or the path that explains it
+    /// (`sepia_actions::evidence`). The caller checks the flag's own level.
     pub(crate) fn rule_reach(&mut self, call: &mut Call<'_>, ty: &str) -> Result<(Vec<String>, String), Refusal> {
         let compiled = self.compiled;
         let Some(t) = compiled.ontology.object_types.get(ty) else { return Ok((Vec::new(), String::new())) };

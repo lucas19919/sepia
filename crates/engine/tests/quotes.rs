@@ -1,15 +1,6 @@
-//! Click to quote, on AdventureWorks's model against real Postgres.
-//!
-//! Purchase order 4012 was sent to Allenson Cycles, who answered by email that it ships on 2027-01-14. Their order
-//! confirmation, a PDF, is confidential and for finance, so Tom, an internal buyer, may read the order and the email but
-//! not the PDF. Lena is cleared for both. Expediting is an internal agent, and Auditor an agent cleared for everything.
-//!
-//! - A value a model read from a document is a proposal: the action waits for a person, whatever eyes it asks and
-//!   however sure the model was, unless the agent has earned room to run it alone. A rule's exact read confirms itself.
-//! - Accept runs the action, Correct runs it with the person's value and keeps the correction on the record, and the
-//!   dossier shows where each value was read.
-//! - Guard: a value's passage never tells a reader below its document anything of it, through the dossier, Decisions,
-//!   a note's cites, search or an error, and a model never quotes or reads a passage above its clearance.
+//! Click to quote, on AdventureWorks's model. Purchase order 4012 went to Allenson Cycles, who emailed that it ships on
+//! 2027-01-14. Their confirmation, a PDF, is confidential and for finance: Tom, an internal buyer, can't read it and
+//! Lena can. Expediting is an internal agent, and Auditor one cleared for everything.
 
 use crate::store;
 use postgres::{Client, NoTls};

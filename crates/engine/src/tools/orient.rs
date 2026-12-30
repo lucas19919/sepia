@@ -1,13 +1,6 @@
-//! The orientation: the first thing an agent, the copilot or an outside client reads. It says what the actor is for,
-//! its limits, what's waiting for it, and a map of the model at its clearance: the types, what each means, how they
-//! link, their measures and what it may do on each. It's names and meanings, never data, so it stays a few kilobytes.
-//!
-//! Nothing above the actor's clearance is named in it: a type it can't read, a link to one, a member, measure or rule
-//! it can't read, an action it can't run, and a condition on approval that reads what it can't. Its waiting work is
-//! counted only on records it may read.
-//!
-//! Asked about one type, it says everything the actor may do with it, and the actor gains that type's tools (see
-//! `toolset`).
+//! The orientation: the first thing an agent, the copilot or an outside client reads. It's names and meanings, never
+//! data, and names nothing above the actor's clearance. Asked about one type, it says everything the actor may do with
+//! it, and the actor gains that type's tools (see `toolset`).
 
 use super::*;
 use crate::toolset::{self, Surface};

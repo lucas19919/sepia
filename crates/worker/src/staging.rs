@@ -1,14 +1,6 @@
-//! Runs a model's staged transforms in the sync's DuckDB, before the bindings read them.
-//!
-//! Each step of `transforms.yaml` is made, in the order its inputs give, in the `transforms` catalog, from the synced
-//! tables and the steps before it. Before it runs, its parsed SQL is checked: it may read only its inputs, through no
-//! table function, and call no function that reads files or other systems. DuckDB is already shut off from files and
-//! the network by then (`transform::attach`), so this is the second of two locks.
-//!
-//! A step is held when something it reads wasn't read or was held, when a column it reads has gone, when its SQL fails
-//! as it runs, or when one of its checks fails. A held step is dropped, so nothing reads it, and the bindings that read
-//! it aren't read this sync: their types keep their last good rows, as a join with a source that wasn't read does. What
-//! each step did is kept in `sepia.transform_runs`, in counts and column names, never a row's values.
+//! Runs a model's staged transforms in the sync's DuckDB, before the bindings read them. A step may read only its
+//! inputs, and no file or other system, which DuckDB is already shut off from (`transform::attach`). A held step is
+//! dropped, so the types that read it keep their last good rows. What's kept is counts and column names, never values.
 
 use crate::Problem;
 use crate::source::Table;

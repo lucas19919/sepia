@@ -1,9 +1,6 @@
-//! Slack: linking, notices, buttons and the copilot, against real Postgres, a local fake of Slack (which also signs
-//! and sends requests the way Slack does) and a fake model. So these check what Sepia posts and does, not how Slack
-//! itself behaves. Needs `docker compose up` in `deploy/`, and `SEPIA_PYTHON="py -3"` on Windows.
-//!
-//! Bolt is on the credit watch, so it and order O2 are confidential. Dana is cleared for them, Erin isn't, and both
-//! are in the buyers team.
+//! Slack: linking, notices, buttons and the copilot, against a local fake of Slack, which signs and sends requests the
+//! way Slack does, and a fake model. Bolt is on the credit watch, so it and order O2 are confidential. Dana is cleared
+//! for them, Erin isn't, and both are in the buyers team.
 
 use crate::fake_model::FakeModel;
 use crate::store;
@@ -918,7 +915,7 @@ fn a_decision_opens_in_slack_with_its_before_and_after_and_its_cited_why() {
     assert_eq!(run_state(&f, bolt), "waiting", "what she can't read isn't in her batch");
 }
 
-// Security review 2026-12-05: blockers 1, 2 and 3, and replays
+// Which variables Slack may read as a key, where a key may go, and replays
 
 #[test]
 fn guard_slack_reads_only_key_variables_and_sends_only_to_slack() {
@@ -971,8 +968,8 @@ fn guard_slack_reads_only_key_variables_and_sends_only_to_slack() {
     assert_eq!(slack::run_once(&mut e)["slack"], "no_token");
     assert!(f.posts().is_empty(), "{:?}", f.posts());
 
-    // Blocker 2: a signing secret saved before the rule, naming a variable whose value someone knows, signs nothing.
-    // A request they sign with that value is refused, and nothing is done.
+    // A saved signing secret that names a variable that isn't a key, whose value someone knows, signs nothing. A
+    // request they sign with that value is refused, and nothing is done.
     stored_before(&mut f.client(), "SEPIA_KEY_SLACK_TEST_BOT_TOKEN", "SEPIA_SOURCE_X_DSN", &api);
     let item = opened["work"].as_i64().unwrap();
     let (status, _) = f.send("interactivity", press("UERIN", "take", item, None), json!({ "secret": "postgres://source-login@db/x" }));
