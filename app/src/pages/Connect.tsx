@@ -10,11 +10,12 @@ import { describe, useTry } from "../load";
 import { connectedNow, connectSourceLabel } from "../apps";
 import { besideHref, closeBeside, Link, navigate, openBeside, replace, useSearch } from "../router";
 import { lower } from "../format";
-import { Button, Checkbox, EmptyState, Field, None, Problem, SearchField, Segmented, Select, TextArea, TextInput } from "../ui";
+import { Button, Checkbox, EmptyState, Field, Problem, SearchField, Segmented, Select, TextArea, TextInput } from "../ui";
 import { BuildShell, Restricted } from "../components/BuildTabs";
 import { DescribeDialog } from "../components/DescribeChange";
 import { SyncNow, useData } from "../components/DataNow";
 import { useSheetDrop } from "../components/SheetDrop";
+import { Found, Reading } from "./Found";
 import { ImportMenu, toUploads } from "./Uploads";
 import { every as everyLabel, PRESET_TABLES, SCHEDULES, type SignsIn, type Sources, type System } from "../components/Sources";
 import { k, t, fill } from "../i18n";
@@ -93,12 +94,10 @@ const ENDPOINTS = `entities:
       name: string
 `;
 
-const EVERY: { value: string; label: string }[] = [
-  { value: "15", label: k("15 min") },
-  { value: "60", label: k("Hourly") },
-  { value: "1440", label: k("Daily") },
-  { value: "manual", label: k("Manual") },
-];
+/** How often a system just connected is read, in minutes, until somebody chooses otherwise in its sheet. */
+const AT_FIRST = 60;
+/** The most tables that are read without asking which. */
+const MOST_UNASKED = 30;
 
 const GLYPHS: Record<Glyph, typeof IconFile> = { file: IconFile, shield: IconShield, cloud: IconCloud, server: IconServer, mail: IconMail, webhook: IconWebhook };
 
@@ -128,7 +127,7 @@ function tableLabels(names: string[]): Record<string, string> {
 
 /** The tile a source was connected from: the preset its sealed login was given as, or the one its tables say, or else
  * its connector's own. */
-function tileFor(line: Line, tiles: Tile[]): Tile | undefined {
+function tileFor(line: Pick<Line, "connector" | "login" | "tables">, tiles: Tile[]): Tile | undefined {
   const own = tiles.filter((tile) => tile.connector === line.connector);
   const given = own.find((tile) => tile.preset && tile.preset === line.login.how);
   if (given) return given;
@@ -169,6 +168,9 @@ const BESIDE: Place = { beside: true, at: (tile, more) => besideHref(`connect/${
 
 /** The page a sign-in with the system itself was started beside, to go back to. */
 const RETURN = "sepia.connect.return";
+/** The source a sign-in with the system itself was started for. Back from it, only that one goes on to be connected,
+ * so a link that only looks like the way back connects nothing. */
+const SIGNING_IN = "sepia.connect.signing-in";
 
 /** What Sources opens, beside a page that needs it: `connect/imap` for one system, or `sources/mail` for those of a
  * kind to choose from. */
@@ -225,11 +227,15 @@ export function ConnectBeside({ me, at, onSignedOut }: { me: Me; at: string; onS
  * otherwise connecting it. */
 function TileSheet({ me, tile, lines, found, syncing, place, onChanged, onSignedOut, onClose }: { me: Me; tile: Tile; lines: Line[]; found?: Sources; syncing: boolean; place: Place; onChanged: () => void; onSignedOut: () => void; onClose: () => void }) {
   const search = useSearch();
-  const toSources = lines.length > 0 && !["source", "new", "signed_in", "sign_in_problem"].some((p) => search.has(p));
+  const plain = !["source", "new", "signed_in", "sign_in_problem"].some((p) => search.has(p));
+  const toSources = lines.length > 0 && plain;
+  // Connected already, and what was found in it isn't added yet.
+  const tiles = (found?.systems ?? []).map(tileOf);
+  const waiting = plain && !tile.app ? found?.adding.find((a) => tileFor({ ...a, tables: [] }, tiles)?.id === tile.id) : undefined;
   return toSources ? (
     <SourceSheet key={`${tile.id}-sources`} me={me} tile={tile} lines={lines} syncing={syncing} place={place} onChanged={onChanged} onClose={onClose} />
   ) : (
-    <ConnectSheet key={tile.id} tile={tile} found={found} place={place} onConnected={onChanged} onSignedOut={onSignedOut} onClose={onClose} />
+    <ConnectSheet key={tile.id} me={me} tile={tile} found={found} waiting={waiting?.change} place={place} onConnected={onChanged} onSignedOut={onSignedOut} onClose={onClose} />
   );
 }
 
@@ -423,7 +429,7 @@ function Frame({ tile, title, onClose, label, children }: { tile: Tile; title: R
   );
 }
 
-function ConnectSheet(props: { tile: Tile; found?: Sources; place: Place; onConnected: (change?: string) => void; onSignedOut: () => void; onClose: () => void }) {
+function ConnectSheet(props: { me: Me; tile: Tile; found?: Sources; waiting?: string; place: Place; onConnected: () => void; onSignedOut: () => void; onClose: () => void }) {
   if (props.tile.id === "other") return <AskSheet tile={props.tile} onClose={props.onClose} />;
   if (!props.tile.connector) return <AskSheet tile={props.tile} onClose={props.onClose} soon />;
   return <LiveSheet {...props} />;
@@ -467,11 +473,12 @@ function AskSheet({ tile, onClose, soon }: { tile: Tile; onClose: () => void; so
   );
 }
 
-type Checked = { ok: boolean; code?: string; message?: string; fix?: string; read_only?: boolean | null; names?: string[]; sealed?: boolean };
+type Checked = { ok: boolean; code?: string; message?: string; fix?: string; read_only?: boolean | null; names?: string[]; tables?: number; sealed?: boolean };
 
-/** A live system: sign in, tick what to read, how often, Connect. Opened for a source that's connected already, from its
- * line on Data, it only signs in again: the new login is checked and sealed in place of the old, which isn't shown. */
-function LiveSheet({ tile, found, place, onConnected, onSignedOut, onClose }: { tile: Tile; found?: Sources; place: Place; onConnected: (change?: string) => void; onSignedOut: () => void; onClose: () => void }) {
+/** A live system: sign in, press Connect, and see what was found in it. Only one with a great many tables asks which to
+ * read. Opened for a source that's connected already, from its line on Data, it only signs in again: the new login is
+ * checked and sealed in place of the old, which isn't shown. */
+function LiveSheet({ me, tile, found, waiting, place, onConnected, onSignedOut, onClose }: { me: Me; tile: Tile; found?: Sources; waiting?: string; place: Place; onConnected: () => void; onSignedOut: () => void; onClose: () => void }) {
   const search = useSearch();
   const returned = search.get("signed_in");
   const problemBack = search.get("sign_in_problem");
@@ -490,8 +497,8 @@ function LiveSheet({ tile, found, place, onConnected, onSignedOut, onClose }: { 
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | undefined>(problemBack ?? undefined);
   const [picked, setPicked] = useState<Set<string>>(new Set());
-  const [every, setEvery] = useState("60");
-  const [done, setDone] = useState<string>();
+  const [started, setStarted] = useState<string>();
+  const change = started ?? waiting;
   const [sealed, setSealed] = useState(Boolean(returned && tile.app));
   const offered = found?.connect;
   const env = `SEPIA_SOURCE_${name.toUpperCase()}_DSN`;
@@ -501,28 +508,47 @@ function LiveSheet({ tile, found, place, onConnected, onSignedOut, onClose }: { 
   // The system signs the person in itself, where Sepia's app there is set. Otherwise a token is pasted.
   const signsIn = offered?.sealing && tile.signsIn?.set ? tile.signsIn : undefined;
 
-  const answered = (result: Checked) => {
-    setChecked(result);
-    if (result.ok) setPicked(new Set(result.names ?? []));
-    else setProblem([result.message, result.fix].filter(Boolean).join(" "));
+  /** Starts the change that reads what was picked, which is everything when nothing was left out. */
+  const start = async (all: string[], tables: string[]) => {
+    const short = tableLabels(all);
+    const said = tables.length && tables.length <= 8 ? `: ${tables.map((n) => short[n]).join(", ")}` : "";
+    const settings: SourceSettings = { ...base, ...(tables.length < all.length ? { tables } : {}), every_minutes: AT_FIRST };
+    try {
+      const began = (await manager.fromLive({ grow: `Model what ${tile.name} holds${said}.`, sources: [settings] })) as { name: string };
+      setStarted(began.name);
+      onConnected();
+    } catch (error) {
+      setProblem(describe(error));
+    }
   };
-  const run = async (call: () => Promise<Checked>) => {
+  const answered = async (result: Checked, go: boolean) => {
+    setChecked(result);
+    if (!result.ok) return setProblem([result.message, result.fix].filter(Boolean).join(" "));
+    if (updating || tile.app) return;
+    const all = result.names ?? [];
+    if (!all.length && !result.tables) return setProblem(t("There's nothing in it to read."));
+    setPicked(new Set(all));
+    if (go && all.length <= MOST_UNASKED) await start(all, all);
+  };
+  /** Checks a login and, unless `go` is false, goes straight on to connect it. */
+  const run = async (call: () => Promise<Checked>, go = true) => {
     setBusy(true);
     setProblem(undefined);
+    let result: Checked | undefined;
     try {
-      answered(await call());
+      result = await call();
     } catch (error) {
       if (error instanceof SignedOut) onSignedOut();
       setChecked(undefined);
       setProblem(describe(error));
-    } finally {
-      setBusy(false);
     }
+    if (result) await answered(result, go);
+    setBusy(false);
   };
-  const check = () => run(() => manager.checkSource(base));
+  const check = (go = true) => run(() => manager.checkSource(base), go);
   const give = (event: FormEvent) => {
     event.preventDefault();
-    run(async () => {
+    void run(async () => {
       const result = (await manager.giveLogin({ ...base, login })) as Checked;
       // Typed values aren't kept on the page once they're sealed.
       if (result.ok) setLogin({});
@@ -536,46 +562,39 @@ function LiveSheet({ tile, found, place, onConnected, onSignedOut, onClose }: { 
     setBusy(true);
     setProblem(undefined);
     try {
-      const started = await manager.signIn({ ...base, login, origin: window.location.origin });
+      const answer = await manager.signIn({ ...base, login, origin: window.location.origin });
       if (place.beside) sessionStorage.setItem(RETURN, place.at(tile.id));
-      window.location.assign(started.location);
+      sessionStorage.setItem(SIGNING_IN, name);
+      window.location.assign(answer.location);
     } catch (error) {
       setProblem(describe(error));
       setBusy(false);
     }
   };
-  // Back from signing in with the system: read what there is to tick, or for an app's source just show it's signed in,
-  // and tidy the address.
+  // Back from signing in with the system: connect it, or for an app's source just show it's signed in, and tidy the
+  // address.
   useEffect(() => {
     if (returned || problemBack) replace(place.at(tile.id, returned || search.get("source") ? `source=${encodeURIComponent(name)}` : ""));
     if (returned && tile.app) onConnected();
-    else if (returned) check();
+    else if (returned) void check(sessionStorage.getItem(SIGNING_IN) === returned);
+    sessionStorage.removeItem(SIGNING_IN);
     // Once, when the sheet opens.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const names = checked?.ok ? checked.names ?? [] : [];
   const labels = useMemo(() => tableLabels(names), [names]);
+  const asks = names.length > MOST_UNASKED;
   const connect = async () => {
     setBusy(true);
     setProblem(undefined);
-    const tables = names.filter((n) => picked.has(n));
-    const shownTables = tables.map((n) => labels[n]);
-    const settings: SourceSettings = {
-      ...base,
-      ...(tables.length < names.length ? { tables } : {}),
-      ...(every === "manual" ? { manual: true } : { every_minutes: Number(every) }),
-    };
-    try {
-      const started = (await manager.fromLive({ grow: `Model what ${tile.name} holds${shownTables.length && shownTables.length <= 8 ? `: ${shownTables.join(", ")}` : ""}.`, sources: [settings] })) as { name: string };
-      setDone(started.name);
-      onConnected(started.name);
-    } catch (error) {
-      setProblem(describe(error));
-    } finally {
-      setBusy(false);
-    }
+    await start(names, names.filter((n) => picked.has(n)));
+    setBusy(false);
   };
+  // An app's source, added by its install, may have no login yet.
+  const first = Boolean(tile.app) && !found?.sources.find((s) => s.name === name)?.login.set;
+  const goes = busy ? t("Connecting…") : t("Connect");
+  const again = busy ? t("Checking…") : t("Check");
 
   if (updating && checked?.ok && (checked.sealed || cameBack)) {
     return (
@@ -608,20 +627,15 @@ function LiveSheet({ tile, found, place, onConnected, onSignedOut, onClose }: { 
     );
   }
 
-  if (done) {
+  if (change && !updating) {
     return (
       <Frame tile={tile} title={nameOf(tile)} onClose={onClose}>
-        <div className="connect-done" data-connected={name}>
-          <span className="connect-tick"><IconCheck size={22} aria-hidden="true" /></span>
-          <h2 className="h2">{t("{name} is connected", { name: nameOf(tile) })}</h2>
-          <div className="btn-row">
-            <Link className="btn primary" href={`/build/changes/${encodeURIComponent(done)}`}>{t("Review the change")}</Link>
-            <Button onClick={onClose}>{t("Done")}</Button>
-          </div>
-        </div>
+        <Found key={change} me={me} change={change} system={nameOf(tile)} onAdded={() => { onConnected(); onClose(); }} onSignedOut={onSignedOut} />
       </Frame>
     );
   }
+  // Signed in, and going straight on: what's found shows here as soon as it's read.
+  if (busy && checked?.ok && !asks && !updating && !tile.app) return <Frame tile={tile} title={nameOf(tile)} onClose={onClose}><Reading system={nameOf(tile)} /></Frame>;
 
   const signedLine = (
     <p className="connect-signed" data-signed={checked?.sealed ? "sealed" : "checked"}>
@@ -641,7 +655,7 @@ function LiveSheet({ tile, found, place, onConnected, onSignedOut, onClose }: { 
     signInPart = (
       <>
         <p className="small connect-env">{fill(t("Set {needs} where Sepia runs to sign in here, or {env}."), { needs: <span className="source">{needs}</span>, env: <span className="source">{env}</span> })}</p>
-        <Button className="wide" disabled={busy} onClick={check}>{busy ? t("Checking…") : t("Check")}</Button>
+        <Button variant="primary" className="wide" disabled={busy} onClick={() => void check()}>{updating && !first ? again : goes}</Button>
       </>
     );
   } else if (signsIn) {
@@ -686,14 +700,12 @@ function LiveSheet({ tile, found, place, onConnected, onSignedOut, onClose }: { 
             <TextArea className="mono" rows={7} value={entities} onChange={(e) => setEntities(e.target.value)} spellCheck={false} />
           </Field>
         ) : null}
-        <Button type="submit" className="wide" disabled={busy || !filled}>{busy ? t("Checking…") : t("Check")}</Button>
+        <Button variant="primary" type="submit" className="wide" disabled={busy || !filled}>{updating && !first ? again : goes}</Button>
       </form>
     );
   }
 
   if (updating) {
-    // An app's source, added by its install, may have no login yet.
-    const first = Boolean(tile.app) && !found?.sources.find((s) => s.name === name)?.login.set;
     return (
       <Frame tile={tile} onClose={onClose} title={first ? t("Connect {name}", { name: nameOf(tile) }) : t("Update login")}>
         <div className="connect-part" data-part="sign-in">
@@ -710,7 +722,6 @@ function LiveSheet({ tile, found, place, onConnected, onSignedOut, onClose }: { 
     return (
       <Frame tile={tile} onClose={onClose} title={t("Connect {name}", { name: nameOf(tile) })}>
         <div className="connect-part" data-part="sign-in">
-          <p className="connect-part-title">{t("Sign in")}</p>
           {signInPart}
         </div>
         <Problem className="mt-4">{problem}</Problem>
@@ -725,34 +736,25 @@ function LiveSheet({ tile, found, place, onConnected, onSignedOut, onClose }: { 
 
   return (
     <Frame tile={tile} onClose={onClose} title={t("Connect {name}", { name: nameOf(tile) })}>
-      <div className="connect-part" data-part="sign-in">
-        <p className="connect-part-title">{t("Sign in")}</p>
-        {signInPart}
-      </div>
-      {checked?.ok ? (
-        <>
-          <div className="connect-part" data-part="read">
-            <p className="connect-part-title">{t("Read")}</p>
-            {names.length ? (
-              <div className="card connect-checks">
-                {names.map((n) => (
-                  <div key={n} className="connect-check">
-                    <Checkbox checked={picked.has(n)} label={labels[n]} onChange={(on) => setPicked((was) => { const next = new Set(was); if (on) next.add(n); else next.delete(n); return next; })} />
-                  </div>
-                ))}
+      <div className="connect-part" data-part="sign-in">{signInPart}</div>
+      {asks ? (
+        <div className="connect-part" data-part="read">
+          <p className="connect-part-title">{t("Read")}</p>
+          <div className="card connect-checks">
+            {names.map((n) => (
+              <div key={n} className="connect-check">
+                <Checkbox checked={picked.has(n)} label={labels[n]} onChange={(on) => setPicked((was) => { const next = new Set(was); if (on) next.add(n); else next.delete(n); return next; })} />
               </div>
-            ) : <None>{t("Nothing to tick.")}</None>}
+            ))}
           </div>
-          <div className="connect-part" data-part="every">
-            <p className="connect-part-title">{t("How often")}</p>
-            <Segmented aria-label={t("How often")} value={every} onChange={setEvery} options={EVERY.map((o) => ({ ...o, label: t(o.label) }))} />
-          </div>
-        </>
+        </div>
       ) : null}
       <Problem className="mt-4">{problem}</Problem>
-      <div className="sheet-foot">
-        <Button variant="primary" className="wide" disabled={busy || !checked?.ok || (names.length > 0 && picked.size === 0)} onClick={connect}>{busy && checked?.ok ? t("Connecting…") : t("Connect")}</Button>
-      </div>
+      {checked?.ok && (names.length || checked.tables) ? (
+        <div className="sheet-foot">
+          <Button variant="primary" className="wide" disabled={busy || (names.length > 0 && picked.size === 0)} onClick={() => void connect()}>{goes}</Button>
+        </div>
+      ) : null}
     </Frame>
   );
 }
