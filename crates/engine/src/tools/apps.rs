@@ -107,10 +107,17 @@ impl<'a> Engine<'a> {
     /// what they finalize and the pages people outside open, as its app.yaml said them before language 0.2. What the
     /// model's own actions say, with no app, comes on one more record, whose `app` is empty and which has no screens.
     pub(crate) fn installed_apps(&mut self) -> Result<Vec<Value>, Refusal> {
+        if let Some(apps) = self.chunk.as_ref().and_then(|chunk| chunk.apps.clone()) {
+            return Ok(apps);
+        }
         let version = self.compiled.version.clone();
         let rows = self.rows("SELECT review FROM sepia.model_releases WHERE version = $1 ORDER BY number DESC LIMIT 1", &[&version])?;
         let records = rows.first().map(|r| sepia_schema::apps::installed(&r.get::<_, Value>(0))).unwrap_or_default();
-        Ok(sepia_schema::meaning::with_language(records, &self.compiled.ontology))
+        let apps = sepia_schema::meaning::with_language(records, &self.compiled.ontology);
+        if let Some(chunk) = &mut self.chunk {
+            chunk.apps = Some(apps.clone());
+        }
+        Ok(apps)
     }
 
     /// What a column or filter is, so a screen can show it from the model: its kind, what it means, an enum's values,

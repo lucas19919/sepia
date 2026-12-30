@@ -15,7 +15,7 @@ use sepia_ontology::model::{Action, Effect, ObjectType, Param, Property, Raise, 
 use sepia_query::{Kind, Mode, Translator, V, Values, bool_sql, json_sql, raised_sql, single_column};
 use sepia_schema::{apply_levels_to, changed_since, columns_of, ident, table, text};
 use serde_json::{Map, Value, json};
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::collections::{BTreeSet, HashMap};
 
 /// Why an action can't go ahead. `rule` names an invariant it would break, for the engine to explain if
@@ -101,6 +101,33 @@ pub struct Acting<'a> {
     pub compiled: &'a Compiled,
     pub checker: &'a Checker<'a>,
     next: Cell<usize>,
+    later: Option<&'a RefCell<Later>>,
+}
+
+/// What an import's rows leave to be done once for them all, in the same transaction ([`Later::finish`]).
+#[derive(Default)]
+pub struct Later {
+    /// Each record made, and its level where no rule could raise it.
+    made: HashMap<(String, String), Option<usize>>,
+    done: Vec<i64>,
+}
+
+impl Later {
+    /// The level a record was just made at, if that's known without asking the store.
+    pub fn level_of(&self, object: &str) -> Option<usize> {
+        let (ty, id) = object.split_once('/')?;
+        *self.made.get(&(ty.to_string(), id.to_string()))?
+    }
+
+    /// Checks the records made against their rules, so their signals don't wait for the next sync, and marks the runs
+    /// that made them done. One whose row was undone since isn't there any more, and is passed over.
+    pub fn finish<C: GenericClient>(self, client: &mut C, compiled: &Compiled, checker: &Checker<'_>) -> Result<(), Problem> {
+        flags::refresh_records(client, compiled, checker, self.made.into_keys())?;
+        if !self.done.is_empty() {
+            client.execute_typed("UPDATE sepia.runs SET state = 'done', finished_at = now() WHERE id = ANY($1)", &[(&self.done, Type::INT8_ARRAY)])?;
+        }
+        Ok(())
+    }
 }
 
 fn scalar(sql: String, kind: Kind) -> V {
@@ -156,16 +183,22 @@ pub const DELETED: &str = "_deleted";
 
 fn writes_history<C: GenericClient>(client: &mut C, ty: &str, id: &str, property: &str, old: &Value, new: &Value, run: i64) -> Result<(), Problem> {
     let (old, new) = (Some(old).filter(|v| !v.is_null()), Some(new).filter(|v| !v.is_null()));
-    client.execute(
+    client.execute_typed(
         "INSERT INTO sepia.history (object_type, object_id, property, old_value, new_value, source, run_id, at) VALUES ($1, $2, $3, $4, $5, 'action', $6, now())",
-        &[&ty, &id, &property, &old, &new, &run],
+        &[(&ty, Type::TEXT), (&id, Type::TEXT), (&property, Type::TEXT), (&old, Type::JSONB), (&new, Type::JSONB), (&run, Type::INT8)],
     )?;
     Ok(())
 }
 
 impl<'a> Acting<'a> {
     pub fn new(compiled: &'a Compiled, checker: &'a Checker<'a>) -> Self {
-        Self { compiled, checker, next: Cell::new(0) }
+        Self { compiled, checker, next: Cell::new(0), later: None }
+    }
+
+    /// Leaves what can be done once for many runs to whoever holds `later`.
+    pub fn leaving(mut self, later: Option<&'a RefCell<Later>>) -> Self {
+        self.later = later;
+        self
     }
 
     fn object_type(&self, ty: &str) -> Result<&'a ObjectType, Problem> {
@@ -483,12 +516,16 @@ impl<'a> Acting<'a> {
     pub fn apply<C: GenericClient>(&self, client: &mut C, target: &Target<'_>, effects: &[Effect], run: i64) -> Result<Vec<Value>, Problem> {
         let changed = self.changed_by(target, effects);
         let before = self.breaking_now(client, target, &changed)?;
-        let mark = sepia_search::index::history_mark(client).map_err(|_| Problem::index_behind())?;
+        // Where a level could change, what was written from here on is looked through for one that did.
+        let mark = match self.levels_could_change(&changed) {
+            true => Some(sepia_search::index::history_mark(client).map_err(|_| Problem::index_behind())?),
+            false => None,
+        };
         let mut changes = Vec::new();
         for (i, effect) in effects.iter().enumerate() {
             self.effect(client, target, effect, run, i, &mut changes)?;
         }
-        if self.levels_could_change(&changed) {
+        if let Some(mark) = mark {
             let ont = &self.compiled.ontology;
             let mut written = changed_since(client, ont, mark)?;
             // One made with nothing in it has no line of its own.
@@ -510,14 +547,21 @@ impl<'a> Acting<'a> {
             flags::refresh(client, self.compiled, self.checker, Some((target.ty, id)))?;
         }
         // A record this made is checked against its rules now too, so its signals don't wait for the next sync.
-        let created: Vec<String> = changes.iter().filter(|c| c["created"] == true).filter_map(|c| c["object"].as_str().map(str::to_string)).collect();
-        for object in &created {
-            if let Some((ty, id)) = object.split_once('/') {
-                flags::refresh(client, self.compiled, self.checker, Some((ty, id)))?;
+        let created = changes.iter().filter(|c| c["created"] == true).filter_map(|c| c["object"].as_str()?.split_once('/')).map(|(ty, id)| (ty.to_string(), id.to_string()));
+        match self.later {
+            Some(later) => {
+                let made = &mut later.borrow_mut().made;
+                for object in created {
+                    let level = made.remove(&object).flatten().filter(|_| mark.is_none());
+                    made.insert(object, level);
+                }
             }
+            None => flags::refresh_records(client, self.compiled, self.checker, created)?,
         }
         // A record this raised or lowered, and what links to it, is found in search at its new level from now on.
-        sepia_search::index::refresh_since(client, self.compiled, self.checker, mark).map_err(|_| Problem::index_behind())?;
+        if let Some(mark) = mark {
+            sepia_search::index::refresh_since(client, self.compiled, self.checker, mark).map_err(|_| Problem::index_behind())?;
+        }
         Ok(changes)
     }
 
@@ -725,7 +769,7 @@ impl<'a> Acting<'a> {
             }
             return Ok(());
         };
-        if adding && client.query_opt(&format!("SELECT 1 FROM {} WHERE _id = $1", table(&l.to)), &[&far])?.is_none() {
+        if adding && client.query_typed_opt(&format!("SELECT 1 FROM {} WHERE _id = $1", table(&l.to)), &[(&far, Type::TEXT)])?.is_none() {
             return Err(Problem::refused("link_target_missing", format!("There's nothing to link `{name}` to."), "Give a record that exists."));
         }
         let (from_type, from_id, to_type, to_id) = if forward { (owner, owner_id, l.to.as_str(), far.as_str()) } else { (l.to.as_str(), far.as_str(), owner, owner_id) };
@@ -751,9 +795,9 @@ impl<'a> Acting<'a> {
                 writes_history(client, from_type, &was_from, &property, &json!(was_to), &Value::Null, run)?;
             }
         }
-        let added = client.execute(
+        let added = client.execute_typed(
             "INSERT INTO sepia.links (from_type, link, from_id, to_type, to_id) VALUES ($1, $2, $3, $4, $5) ON CONFLICT DO NOTHING",
-            &[&from_type, &declared, &from_id, &to_type, &to_id],
+            &[(&from_type, Type::TEXT), (&declared, Type::TEXT), (&from_id, Type::TEXT), (&to_type, Type::TEXT), (&to_id, Type::TEXT)],
         )?;
         if added > 0 {
             writes_history(client, from_type, from_id, &property, &Value::Null, &json!(to_id), run)?;
@@ -776,28 +820,32 @@ impl<'a> Acting<'a> {
                 columns.push(column);
                 values.push(sql);
             }
-            names.push(format!("{}, {}", text(name), property_json(name, p)));
+            names.push(format!("({}, {})", text(name), property_json(name, p)));
         }
-        let returned = if names.is_empty() { "'{}'::jsonb".to_string() } else { format!("jsonb_build_object({})", names.join(", ")) };
+        // Each value it's made with goes in its history, in the same statement.
+        let said = match names.is_empty() {
+            true => "SELECT NULL::text AS p WHERE false".to_string(),
+            false => format!(
+                "INSERT INTO sepia.history (object_type, object_id, property, old_value, new_value, source, run_id, at)
+                 SELECT {}, {}, x.p, NULL, x.v, 'action', {run}, now() FROM r CROSS JOIN LATERAL (VALUES {}) AS x(p, v) WHERE x.v IS NOT NULL RETURNING property AS p",
+                text(ty),
+                text(&id),
+                names.join(", ")
+            ),
+        };
         let sql = format!(
-            "INSERT INTO {t} AS r ({}) SELECT {}{} RETURNING {returned}",
+            "WITH r AS (INSERT INTO {} ({}) SELECT {}{} RETURNING *), said AS ({said})
+             SELECT (SELECT _level FROM r), ARRAY(SELECT p FROM said)",
+            table(ty),
             columns.join(", "),
             values.join(", "),
             self.selecting(target.ty, target.id),
-            t = table(ty),
         );
-        let made: Value = client.query_typed_one(&sql, &[])?.get(0);
-        if let Some(name) = set.keys().find(|name| made[*name].is_null() && t.properties[*name].required) {
+        let row = client.query_typed_one(&sql, &[])?;
+        let given: Vec<String> = row.get(1);
+        let Some(mut level) = row.get::<_, Option<i32>>(0) else { return Err(Problem::cant_translate(format!("the {} it's made from isn't there any more", target.ty))) };
+        if let Some(name) = set.keys().find(|name| t.properties[*name].required && !given.contains(name)) {
             return Err(Problem::refused("clears_required", format!("This would leave `{name}` empty, and it's required."), "Give it a value."));
-        }
-        // Each value it was made with is in its history, all in one statement.
-        let (names, values): (Vec<&str>, Vec<&Value>) = set.keys().filter(|name| !made[*name].is_null()).map(|name| (name.as_str(), &made[name])).unzip();
-        if !names.is_empty() {
-            client.execute_typed(
-                "INSERT INTO sepia.history (object_type, object_id, property, old_value, new_value, source, run_id, at)
-                 SELECT $1, $2, p, NULL, v, 'action', $5, now() FROM unnest($3::text[], $4::jsonb[]) WITH ORDINALITY AS x(p, v, n) ORDER BY n",
-                &[(&ty, Type::TEXT), (&id, Type::TEXT), (&names, Type::TEXT_ARRAY), (&values, Type::JSONB_ARRAY), (&run, Type::INT8)],
-            )?;
         }
         for (name, expression) in links {
             self.link(client, target, ty, &id, name, expression, true, run, changes)?;
@@ -806,8 +854,11 @@ impl<'a> Acting<'a> {
         // The new record's level follows from its links, so it's worked out before anything is moved into it.
         if !t.security.raise.is_empty() {
             apply_levels_to(client, &self.compiled.ontology, &BTreeSet::from([(ty.to_string(), id.clone())])).map_err(|e| Problem::cant_translate(e.to_string()))?;
+            level = client.query_typed_one(&format!("SELECT _level FROM {} WHERE _id = $1", table(ty)), &[(&id, Type::TEXT)])?.get(0);
         }
-        let level: i32 = client.query_one(&format!("SELECT _level FROM {} WHERE _id = $1", table(ty)), &[&id])?.get(0);
+        if let Some(later) = self.later {
+            later.borrow_mut().made.insert((ty.to_string(), id.clone()), Some(level as usize));
+        }
         let expressions: Vec<&str> = set.iter().filter(|(name, value)| !is_enum_name(&t.properties[*name], value)).map(|(_, value)| value.as_str()).collect();
         self.check_raised(client, target, &expressions, level as usize, true)
     }
@@ -870,6 +921,10 @@ impl<'a> Acting<'a> {
             return Ok(("pending".to_string(), Vec::new()));
         }
         let changes = self.apply(client, target, &target.action.effects, run)?;
+        if let Some(later) = self.later.filter(|_| undo.is_none()) {
+            later.borrow_mut().done.push(run);
+            return Ok(("done".to_string(), changes));
+        }
         // What would undo it, and that it's done, are kept in one statement.
         client.execute_typed("UPDATE sepia.runs SET undo_params = $2, state = 'done', finished_at = now() WHERE id = $1", &[(&run, Type::INT8), (&undo, Type::JSONB)])?;
         Ok(("done".to_string(), changes))

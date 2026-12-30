@@ -613,7 +613,7 @@ struct Chunk {
     waiting: usize,
     made: Vec<Value>,
     refusals: Vec<Value>,
-    /// A change to the model was published, so the rows after these need the new one.
+    /// A change to the model was published, so none of these were made, and they need the new one.
     moved: bool,
 }
 
@@ -1047,7 +1047,7 @@ impl Engine<'_> {
         // The import: each new row is the action, run as the person, on its own: its own checks, its own line on the
         // audit log and its own retry key. Rows go in chunks, each one transaction that commits once, with a savepoint
         // for each row inside it, so a refused row is undone alone. A chunk is at most CHUNK_ROWS rows, and closes
-        // sooner once it has held the audit log for CHUNK_TIME, since nothing else is logged while it's open.
+        // sooner once it has been open for CHUNK_TIME, since nothing else is logged while its lines are written.
         // A row counts as made only once its chunk has committed. A chunk that couldn't be is gone whole, so its rows go
         // again one at a time, and whichever can't be saved is refused alone.
         let (mut made, mut waiting, mut refusals, mut refused_rows) = (Vec::new(), 0usize, Vec::new(), 0usize);
@@ -1059,8 +1059,7 @@ impl Engine<'_> {
             let most = if next < singly { 1 } else { CHUNK_ROWS };
             let chunk = match self.import_chunk(actor, &name, &ty, &action_name, &key, &new[next..], most) {
                 Ok(chunk) => chunk,
-                Err((took, error)) => {
-                    let refusal = Refusal::from(error);
+                Err((took, refusal)) => {
                     if self.client.is_closed() || took == 0 || failing >= CHUNK_ROWS {
                         return Err(refused(
                             &refusal.code,
@@ -1115,22 +1114,26 @@ impl Engine<'_> {
     /// them is given only once they've committed: a chunk that couldn't be is rolled back, and gives how many rows it
     /// had taken, or none if it couldn't begin.
     #[allow(clippy::too_many_arguments)]
-    fn import_chunk(&mut self, actor: &Actor, file: &str, ty: &str, action: &str, key: &str, rows: &[(usize, Map<String, Value>)], most: usize) -> Result<Chunk, (usize, postgres::Error)> {
-        self.begin_chunk(file).map_err(|e| (0, e))?;
+    fn import_chunk(&mut self, actor: &Actor, file: &str, ty: &str, action: &str, key: &str, rows: &[(usize, Map<String, Value>)], most: usize) -> Result<Chunk, (usize, Refusal)> {
+        let rows = &rows[..most.min(rows.len())];
+        let key_of = |line: usize| format!("import:{key}:{line}");
+        if let Err(error) = self.begin_chunk(actor, file, rows.iter().map(|(line, _)| key_of(*line)).collect()) {
+            self.undo_chunk();
+            return Err((0, error.into()));
+        }
         let opened = Instant::now();
         let mut chunk = Chunk::default();
-        for (line, params) in rows.iter().take(most) {
+        for (line, params) in rows {
             if chunk.took > 0 && opened.elapsed() >= CHUNK_TIME {
                 break;
             }
             chunk.took += 1;
-            let one = json!({ "type": ty, "action": action, "params": params, "reason": format!("Imported from {file}, row {line}."), "key": format!("import:{key}:{line}") });
+            let one = json!({ "type": ty, "action": action, "params": params, "reason": format!("Imported from {file}, row {line}."), "key": key_of(*line) });
             let ran = self.call(actor, "run_action", &one);
             // Nothing is wrong with the row: every one after it would be refused too, until the new model answers.
             if ran["error"] == "model_mismatch" {
-                chunk.took -= 1;
-                chunk.moved = true;
-                break;
+                self.undo_chunk();
+                return Ok(Chunk { moved: true, ..Default::default() });
             }
             if let Some(code) = ran.get("error") {
                 chunk.refusals.push(json!({ "row": line, "error": code, "message": ran["message"], "fix": ran["fix"] }));
@@ -1147,11 +1150,18 @@ impl Engine<'_> {
                 _ => chunk.waiting += 1,
             }
         }
-        if let Err(error) = self.end_chunk("COMMIT") {
-            let _ = self.end_chunk("ROLLBACK");
-            return Err((chunk.took, error));
+        match self.save_chunk() {
+            Ok(true) => Ok(chunk),
+            // The rows since the change was published were made by the model before it, so they go again with the new one.
+            Ok(false) => {
+                self.undo_chunk();
+                Ok(Chunk { moved: true, ..Default::default() })
+            }
+            Err(refusal) => {
+                self.undo_chunk();
+                Err((chunk.took, refusal))
+            }
         }
-        Ok(chunk)
     }
 
     fn readable_type_of(&self, actor: &Actor, ty: &str) -> Result<(), Refusal> {

@@ -181,8 +181,12 @@ pub fn entry_hash(id: i64, at_micros: i64, entry: &Entry<'_>, prev_hash: &str) -
 /// Chains an entry onto the log, inside a transaction the caller holds and commits. The head stays taken until then,
 /// so the caller commits soon after.
 pub fn append<C: GenericClient>(txn: &mut C, entry: &Entry<'_>) -> Result<i64, postgres::Error> {
-    let line = line(entry);
-    if let Some(id) = added(&txn.simple_query(&line)?) {
+    append_line(txn, &line(entry))
+}
+
+/// The same for entries written as [`line`] writes them, a `;` between them, in one trip. It gives the first one's id.
+pub(crate) fn append_line<C: GenericClient>(txn: &mut C, line: &str) -> Result<i64, postgres::Error> {
+    if let Some(id) = added(&txn.simple_query(line)?) {
         return Ok(id);
     }
     // The head's row isn't there: the first entry chained makes it, and one that was deleted is put back from the
@@ -194,7 +198,7 @@ pub fn append<C: GenericClient>(txn: &mut C, entry: &Entry<'_>) -> Result<i64, p
          ON CONFLICT DO NOTHING",
         &[],
     )?;
-    Ok(added(&txn.simple_query(&line)?).expect("the head is there now"))
+    Ok(added(&txn.simple_query(line)?).expect("the head is there now"))
 }
 
 /// Chains an entry onto the log in a transaction of its own. For a client that isn't in a transaction already.
@@ -222,7 +226,7 @@ pub fn write(client: &mut Client, entry: &Entry<'_>) -> Result<i64, postgres::Er
 /// waited for it then reads what the one before it left; in a stricter one it fails rather than fork the chain. The
 /// store hashes the same bytes as [`canonical`], since the id, the time and the hash before are only known there. What
 /// the entry says goes over as hexadecimal, so nothing in it can be read as SQL.
-fn line(entry: &Entry<'_>) -> String {
+pub(crate) fn line(entry: &Entry<'_>) -> String {
     let mut says = json!({
         "actor": entry.actor_id, "level": entry.level, "compartments": entry.compartments, "version": entry.model_version,
         "tool": entry.tool, "args": entry.args, "outcome": entry.outcome, "records": entry.records, "withheld": entry.withheld,

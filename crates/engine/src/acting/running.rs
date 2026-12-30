@@ -219,7 +219,10 @@ impl<'a> Engine<'a> {
         let model_read = !person_accepts && quotes.iter().any(|q| q.by_kind == "model");
 
         // Asking again with the same key gives the same run, so a retry can't do it twice.
-        let again = self.rows("SELECT id, object_type, object_id, action, params FROM sepia.runs WHERE actor_id = $1 AND run_key = $2", &[&call.actor.id, &key])?;
+        let again = match self.chunk.as_ref().is_some_and(|chunk| chunk.unused.contains(key)) {
+            true => Vec::new(),
+            false => self.rows("SELECT id, object_type, object_id, action, params FROM sepia.runs WHERE actor_id = $1 AND run_key = $2", &[&call.actor.id, &key])?,
+        };
         if let Some(row) = again.first() {
             let same = row.get::<_, String>(1) == ty && row.get::<_, Option<String>>(2).as_deref() == id && row.get::<_, String>(3) == name && row.get::<_, Value>(4) == params;
             if !same {
@@ -299,12 +302,13 @@ impl<'a> Engine<'a> {
         // and anyone who may run it may stop it until then. One that needs approval goes ahead once it has it.
         let delay = if needed == 0 { window } else { None };
         // A run an import makes names its file, so it lists as part of the import, not as a decision of its own.
-        let run: i64 = self.client.query_one(
+        let (compiled, importing) = (self.compiled, self.importing.clone());
+        let run: i64 = self.rows(
             "INSERT INTO sepia.runs (object_type, object_id, action, model_version, actor_id, on_behalf_of, run_key, params, reason, writer_level, writer_compartments, approvals_needed, state, undoes, evidence, over_budget, room_id, goes_at, imported)
              VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, now() + make_interval(secs => $18::int), $19)
              RETURNING id",
-            &[&ty, &id, &name, &self.compiled.version, &call.actor.id, &on_behalf_of, &key, &params, &reason, &level, &held, &needed, &state, &undoes, &evidence, &over_budget, &room, &delay.map(|d| d as i32), &self.importing],
-        )?.get(0);
+            &[&ty, &id, &name, &compiled.version, &call.actor.id, &on_behalf_of, &key, &params, &reason, &level, &held, &needed, &state, &undoes, &evidence, &over_budget, &room, &delay.map(|d| d as i32), &importing],
+        )?[0].get(0);
         self.keep_quotes(run, &quotes)?;
         if own_send {
             self.rows(
@@ -312,7 +316,7 @@ impl<'a> Engine<'a> {
                 &[&run, &call.actor.id, &level, &held],
             )?;
         }
-        let acting = Acting::new(self.compiled, &self.checker);
+        let acting = Acting::new(self.compiled, &self.checker).leaving(self.chunk.as_ref().map(|chunk| &chunk.later));
         // Waiting for a person, or for its time: it's tried out now, so nothing waits that can't work.
         if needed > 0 || delay.is_some() {
             acting.try_out(&mut self.client, &target, run).map_err(|p| self.refusal(call, p))?;
@@ -320,12 +324,23 @@ impl<'a> Engine<'a> {
         }
         let (state, changes) = acting.proceed(&mut self.client, &target, run).map_err(|p| self.refusal(call, p))?;
         let finalized = if state == "done" { self.finalize_if_due(call, ty, id, name, run)? } else { None };
-        let mut out = self.show_run(call, run)?;
+        let mut out = if self.chunk.is_some() && state == "done" { self.imported(call, run, (ty, name), &params) } else { self.show_run(call, run)? };
         self.tell_what_changed(call, changes, &mut out);
         if let Some(finalized) = finalized {
             out["finalized"] = finalized;
         }
         Ok(out)
+    }
+
+    /// All an import needs to know of a run it just made. The record says what the actor couldn't see of it, as for
+    /// any other run they're shown.
+    fn imported(&self, call: &mut Call<'_>, run: i64, (ty, action): (&str, &str), params: &Value) -> Value {
+        for name in params.as_object().into_iter().flat_map(Map::keys) {
+            if !call.actor.clearance.covers(&self.param_need(ty, action, name)) {
+                call.withheld.push(format!("run/{run}.params.{name}"));
+            }
+        }
+        json!({ "run": run, "state": "done" })
     }
 
     /// Says what an action changed, as far as this actor may know: it can reach records and properties it can't
@@ -334,7 +349,13 @@ impl<'a> Engine<'a> {
         let (mut shown, mut held_back) = (Vec::new(), false);
         for change in changes {
             let Some(object) = change["object"].as_str() else { continue };
-            let readable = self.visible(call, object).is_ok_and(|(ty, _)| {
+            // A record an import just made can't have been merged, and its level is known where no rule could raise it.
+            let made_at = self.chunk.as_ref().and_then(|chunk| chunk.later.borrow().level_of(object));
+            let ty = match (made_at, object.split_once('/')) {
+                (Some(level), Some((ty, _))) => (self.can_read_type(call.actor, ty) && level <= call.actor.clearance.level).then_some(ty),
+                _ => self.visible(call, object).ok().map(|(ty, _)| ty),
+            };
+            let readable = ty.is_some_and(|ty| {
                 let member = change["property"].as_str().or_else(|| change["link"].as_str());
                 member.is_none_or(|name| call.actor.clearance.covers(&self.checker.member_need(ty, name)))
             });

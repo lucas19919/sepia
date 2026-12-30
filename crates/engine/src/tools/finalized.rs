@@ -361,7 +361,7 @@ impl<'a> Engine<'a> {
         })))
     }
 
-    pub(super) fn refusal_of(&self, problem: sepia_actions::Problem) -> Refusal {
+    pub(crate) fn refusal_of(&self, problem: sepia_actions::Problem) -> Refusal {
         match problem {
             sepia_actions::Problem::Store(error) => Refusal::from(error),
             sepia_actions::Problem::Refused { code, message, fix, .. } => Refusal::new(&code, message, fix),
