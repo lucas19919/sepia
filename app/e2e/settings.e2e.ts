@@ -34,33 +34,6 @@ test("Settings tabs and channel tiles open for managers; clerks see only Me", as
     await expect(title).toHaveText(name || "e2e_clerk");
   }
 
-  // Someone new is a name and a role. They choose their own password, on a link that works once.
-  await page.goto("/settings?tab=access&sheet=person");
-  const who = `Mara Muster ${Date.now().toString(36)}`;
-  await page.getByLabel("Name").fill(who);
-  await page.getByRole("button", { name: "Add person" }).last().click();
-  const link = await page.locator("[data-invite] .token-code").innerText();
-  expect(link).toMatch(/\/invite\/[0-9a-f]{64}$/);
-  const guest = await browser.newContext({ baseURL });
-  try {
-    const invited = await guest.newPage();
-    await invited.goto(new URL(link).pathname);
-    await expect(invited.getByLabel("What's your name?")).toHaveValue(who);
-  } finally {
-    await guest.close();
-  }
-
-  // A signal is handed to someone in its own row.
-  await page.goto("/settings?tab=routing");
-  const pick = page.locator("[data-rule]").first().getByRole("combobox").first();
-  const before = await pick.innerText();
-  await pick.click();
-  await page.getByRole("option", { name: /e2e_clerk/ }).click();
-  await expect(pick).toContainText("e2e_clerk");
-  await pick.click();
-  await page.getByRole("option").first().click();
-  await expect(pick).toHaveText(before);
-
   // A line of the firm's profile is changed where it stands, and saved with Enter.
   await page.goto("/settings?tab=firm");
   const bank = page.locator('[data-setting="bank_name"]');
@@ -83,6 +56,40 @@ test("Settings tabs and channel tiles open for managers; clerks see only Me", as
   } finally {
     await ctx.close();
   }
+});
+
+test("someone is added by name and role with a link, and a signal is handed to someone in its row", async ({ page, browser, baseURL }) => {
+  await signIn(page);
+  // Someone new is a name and a role. They choose their own password, on a link that works once.
+  await page.request.post("/api/settings", { headers: { "X-Sepia": "1" }, data: { do: "add_role", id: "e2e_role", name: "E2E role", spaces: ["explore"] } });
+  await page.goto("/settings?tab=access&sheet=person");
+  const who = `Mara Muster ${Date.now().toString(36)}`;
+  await page.getByLabel("Name").fill(who);
+  await page.getByRole("combobox", { name: "Role" }).click();
+  await page.getByRole("option", { name: "E2E role" }).click();
+  await page.getByRole("button", { name: "Add person" }).last().click();
+  const link = await page.locator("[data-invite] .token-code").innerText();
+  expect(link).toMatch(/\/invite\/[0-9a-f]{64}$/);
+  const guest = await browser.newContext({ baseURL });
+  try {
+    const invited = await guest.newPage();
+    await invited.goto(new URL(link).pathname);
+    await expect(invited.getByLabel("What's your name?")).toHaveValue(who);
+  } finally {
+    await guest.close();
+  }
+
+  // A signal is handed to someone in its own row.
+  await makeClerk(page.request);
+  await page.goto("/settings?tab=routing");
+  const pick = page.locator("[data-rule]").first().getByRole("combobox").first();
+  const before = await pick.innerText();
+  await pick.click();
+  await page.getByRole("option", { name: /e2e_clerk/ }).click();
+  await expect(pick).toContainText("e2e_clerk");
+  await pick.click();
+  await page.getByRole("option").first().click();
+  await expect(pick).toHaveText(before);
 });
 
 test("an agent is one sentence, and every line of what it'll be can be changed", async ({ page }) => {

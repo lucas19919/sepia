@@ -421,6 +421,8 @@ const settings: Record<string, string> = {
   "What it can read is for people added from now on.": "Was sie lesen darf, gilt für alle, die ab jetzt dazukommen.",
   "Copy settings": "Einstellungen kopieren",
   "It reads and does only what you may.": "Sie liest und tut nur, was Sie dürfen.",
+  "Chosen": "Gewählt",
+  "Not chosen yet": "Noch nicht gewählt",
 };
 
 export default settings;

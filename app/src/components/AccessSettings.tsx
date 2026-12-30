@@ -272,7 +272,7 @@ function PersonPage({ account, all, me, attempt }: EntryProps & { account: Accou
         <EditBlock title={t("Access")} open={editing} onOpen={setEditing} form={<PersonForm account={account} all={all} me={me} attempt={attempt} onDone={() => setEditing(false)} />}>
           {account.kind === "person" ? <FactLine name={t("Role")}>{all.roles?.find((r) => r.id === account.role)?.name ?? t("No role")}</FactLine> : null}
           <FactLine name={t("Can read")}>{readsSaid(account)}</FactLine>
-          {account.kind === "person" ? <FactLine name={t("Password")}>{account.has_password ? t("Set") : t("Not set")}</FactLine> : null}
+          {account.kind === "person" ? <FactLine name={t("Password")}>{account.has_password ? t("Chosen") : t("Not chosen yet")}</FactLine> : null}
           {account.kind === "person" && all.sign_in ? <FactLine name={t("{provider} ID", { provider: all.sign_in.name })}>{external ?? t("Not linked")}</FactLine> : null}
         </EditBlock>
       )}
@@ -381,7 +381,7 @@ export function AccessTable({ view, all, others }: { view: "people" | "roles" | 
   if (view === "people") {
     const rows = all.accounts.filter((a) => a.kind === "person" || (others && a.kind !== "agent"));
     const cols: Col<Account>[] = [
-      { key: "name", label: t("Name"), by: (a) => a.name ?? a.id, cell: (a) => <>{named("person", a.id, a.name ?? a.id)}{a.disabled ? <Badge>{t("Disabled")}</Badge> : null}{!a.disabled && a.kind === "person" && !a.has_password && !all.sign_in ? <Badge>{t("Invited")}</Badge> : null}</> },
+      { key: "name", label: t("Name"), by: (a) => a.name ?? a.id, cell: (a) => <>{named("person", a.id, a.name ?? a.id)}{a.disabled ? <> <Badge>{t("Disabled")}</Badge></> : null}{!a.disabled && a.kind === "person" && !a.has_password && !all.sign_in ? <> <Badge>{t("Invited")}</Badge></> : null}</> },
       { key: "id", label: t("Username"), by: (a) => a.id, cell: (a) => <span className="same">{a.id}</span> },
       { key: "role", label: t("Role"), by: roleOf, cell: (a) => (a.kind === "person" ? roleOf(a) : label(a.kind)) },
       { key: "clearance", label: t("Can read"), by: (a) => all.levels.indexOf(a.level), cell: readsSaid },
