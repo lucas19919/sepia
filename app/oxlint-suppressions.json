@@ -1377,7 +1377,7 @@
   },
   "src/pages/Model.tsx": {
     "jsx-a11y/control-has-associated-label": {
-      "count": 3
+      "count": 8
     },
     "no-useless-assignment": {
       "count": 2
@@ -1389,7 +1389,7 @@
       "count": 2
     },
     "react/no-array-index-key": {
-      "count": 6
+      "count": 2
     },
     "typescript/no-unnecessary-type-assertion": {
       "count": 1

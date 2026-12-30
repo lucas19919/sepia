@@ -3,8 +3,10 @@
 // less movement, the change is just there.
 // - On a phone a page slides in: from the side its tab lies on, or from the right when it's further into a space, while
 //   the last one leaves the other way. The frame stands still.
-// - On a wider window one page turns into the next in its place, and what opens beside it slides in from the right as
-//   the page makes room, and out again as it takes the room back. On a phone that comes up from the bottom.
+// - On a wider window the next page takes the last one's place without moving, once it has what it reads. What opens
+//   beside it slides in from the right as the page makes room, and out again as it takes the room back. On a phone that
+//   comes up from the bottom.
+// - The tabs of one page never slide: what's under them changes and they stand still.
 // What's chosen from behind the card or from the sheet at the bottom only appears: the card or the sheet moves then, and
 // one thing moves at a time.
 
@@ -15,10 +17,12 @@ import { onMove } from "./router";
 
 const space = (address: string) => address.split(/[/?]/)[1] ?? "";
 
-/** How far into its space an address is: a record beside a list, `?open=`, or a setting's sheet is one further in. */
+/** How far into its space an address is: a record beside a list, `?open=`, or a setting's sheet is one further in. The
+ * tabs of an installed app are one page, `/apps/crm`, whichever is open. */
 function depth(address: string): number {
   const url = new URL(address, "http://sepia");
-  return url.pathname.split("/").filter(Boolean).length + (url.searchParams.has("open") || url.searchParams.has("sheet") ? 1 : 0);
+  const parts = url.pathname.split("/").filter(Boolean);
+  return (parts[0] === "apps" ? Math.min(parts.length, 2) : parts.length) + (url.searchParams.has("open") || url.searchParams.has("sheet") ? 1 : 0);
 }
 
 /** Which way the page moves on: 1 comes from the right, -1 from the left, and 0 stays where it is. `tabs` are the spaces

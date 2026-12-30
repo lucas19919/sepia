@@ -13,18 +13,23 @@ import { BottomSheet, Button, SearchField } from "../ui";
 import { useFilters } from "./Filters";
 import { Spreads } from "./Spreads";
 
-/** The field over an app's table, board or calendar, whose narrowing is kept in the address. */
-export function PlaceFind({ me, type, state, go, onSignedOut }: { me: Me; type: TypeInfo; state: ListState; go: (next: ListState) => void; onSignedOut: () => void }) {
+/** The one row over an app's table, board or calendar: the field, whose narrowing is kept in the address, between what
+ * else the view is set by. */
+export function PlaceBar({ me, type, state, go, start, children, onSignedOut }: { me: Me; type: TypeInfo; state: ListState; go: (next: ListState) => void; start?: ReactNode; children?: ReactNode; onSignedOut: () => void }) {
   return (
-    <ListFind
-      me={me}
-      type={type}
-      state={state}
-      narrowed={(state.rows?.length ?? 0) + (state.cel?.trim() ? 1 : 0)}
-      onSearch={(text) => go({ ...readState(new URLSearchParams(window.location.search)), text: text || undefined })}
-      onRows={(rows, cel) => go({ ...state, rows, cel: cel ?? state.cel })}
-      onSignedOut={onSignedOut}
-    />
+    <div className="list-filters">
+      {start}
+      <ListFind
+        me={me}
+        type={type}
+        state={state}
+        narrowed={(state.rows?.length ?? 0) + (state.cel?.trim() ? 1 : 0)}
+        onSearch={(text) => go({ ...readState(new URLSearchParams(window.location.search)), text: text || undefined })}
+        onRows={(rows, cel) => go({ ...state, rows, cel: cel ?? state.cel })}
+        onSignedOut={onSignedOut}
+      />
+      {children}
+    </div>
   );
 }
 

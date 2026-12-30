@@ -345,19 +345,16 @@ span.ui-chip-main { cursor: default; }
 @keyframes page-out { to { translate: calc(-100% * var(--way)) 0; } }
 @keyframes page-in { from { translate: calc(100% * var(--way)) 0; } }
 
-/* On a wider window one page turns into the next, and the page's right side moves as something opens beside it. */
+/* On a wider window the next page is there in the last one's place, and the page's right side moves as something opens
+   beside it. */
 :root[data-glide] .app:not(.phone) > .main > .scroll { view-transition-name: page; }
 :root[data-glide] :is(.app, .app *) { transition: none !important; }
 :root[data-glide="page"] .app:not(.phone) .subnav-rail { view-transition-name: column; }
 :root[data-glide]::view-transition-group(page) { overflow: clip; border-radius: var(--r-surface); background: var(--paper); animation-duration: var(--slow); animation-timing-function: var(--ease-slide); }
 :root[data-glide]::view-transition-old(page), :root[data-glide]::view-transition-new(page) { width: 100%; height: 100%; object-fit: none; object-position: left top; animation-duration: 200ms; }
-/* The page turning: a space's column stays where it is, the last page goes at once, and the next slides the last bit in. */
-:root[data-glide="page"]::view-transition-old(page) { animation: page-gone 90ms linear both; }
-:root[data-glide="page"]::view-transition-new(page) { animation: page-turn 260ms var(--ease-slide) both; }
-:root[data-glide="page"]::view-transition-group(column) { animation: none; }
-:root[data-glide="page"]::view-transition-old(column), :root[data-glide="page"]::view-transition-new(column) { width: 100%; height: 100%; object-fit: none; object-position: left top; animation-duration: 160ms; }
-@keyframes page-gone { to { opacity: 0; } }
-@keyframes page-turn { from { opacity: 0; translate: 28px 0; } }
+/* Another page: the last one stands until the next has what it reads, then it's gone, and nothing moves. */
+:root[data-glide="page"]::view-transition-old(*) { display: none; }
+:root[data-glide="page"]::view-transition-new(*), :root[data-glide="page"]::view-transition-group(*) { animation: none; }
 /* What opens and closes beside it. Its picture is let go of once it's out. */
 .docked, .ui-dialog { view-transition-class: beside; }
 [data-arriving] { position: fixed !important; opacity: 0 !important; }

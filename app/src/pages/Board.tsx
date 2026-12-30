@@ -11,8 +11,9 @@ import { Link, openSheet, replace, useSearch, useSheet } from "../router";
 import { label, idOf } from "../format";
 import { stateQuery, type ListState } from "../listquery";
 import { t } from "../i18n";
-import { Badge, Chip, Dialog, None, Problem, Segmented } from "../ui";
-import { PlaceFind } from "../components/ListFind";
+import { usePhone } from "../phone";
+import { Badge, Button, Dialog, None, Problem, Segmented } from "../ui";
+import { PlaceBar } from "../components/ListFind";
 import { ActionForm } from "../components/Actions";
 import { Value } from "../components/Value";
 import { isoDay } from "../components/QuickEdit";
@@ -65,7 +66,7 @@ export function BoardView({ me, type, entry, made, state, setState, table, onSig
   state: ListState;
   setState: (next: ListState) => void;
   /** The same records as a table, for the switcher, with how many changes the board has made. */
-  table: (made: number) => ReactNode;
+  table: (made: number, end: ReactNode) => ReactNode;
   onSignedOut: () => void;
 }) {
   const [mode, setMode] = useState<"board" | "table">("board");
@@ -151,25 +152,22 @@ export function BoardView({ me, type, entry, made, state, setState, table, onSig
     setRefresh((n) => n + 1);
   };
 
+  // A phone's row has no room for the words, which stay the buttons' names.
+  const words = usePhone() ? "sr-only" : undefined;
   const switcher = (
     <Segmented
       aria-label={t("Display")}
       value={mode}
       onChange={setMode}
       options={[
-        { value: "board", label: <span className="app-tab"><IconLayoutKanban size={15} aria-hidden="true" />{t("Kanban")}</span> },
-        { value: "table", label: <span className="app-tab"><IconTable size={15} aria-hidden="true" />{t("Table")}</span> },
+        { value: "board", label: <span className="app-tab"><IconLayoutKanban size={15} aria-hidden="true" /><span className={words}>{t("Kanban")}</span></span> },
+        { value: "table", label: <span className="app-tab"><IconTable size={15} aria-hidden="true" /><span className={words}>{t("Table")}</span></span> },
       ]}
     />
   );
 
   if (mode === "table") {
-    return (
-      <div>
-        <div className="board-bar">{switcher}</div>
-        {table(made + refresh)}
-      </div>
-    );
+    return table(made + refresh, switcher);
   }
 
   const showClosed = (all: boolean) => {
@@ -183,21 +181,10 @@ export function BoardView({ me, type, entry, made, state, setState, table, onSig
 
   return (
     <section aria-label={t(entry.label)} data-view="board">
-      <div className="board-top">
-        <div className="list-filters grow">
-          {entry.open && entry.since ? (
-            recentOnly ? (
-              <Chip active onRemove={() => showClosed(true)} removeLabel={t("Show all")}>
-                {recentLabel}
-              </Chip>
-            ) : (
-              <Chip onClick={() => showClosed(false)}>{recentLabel}</Chip>
-            )
-          ) : null}
-          <PlaceFind me={me} type={type} state={state} go={setState} onSignedOut={onSignedOut} />
-        </div>
+      <PlaceBar me={me} type={type} state={state} go={setState} onSignedOut={onSignedOut}>
+        {entry.open && entry.since ? <Button variant="ghost" aria-pressed={recentOnly} onClick={() => showClosed(recentOnly)}>{recentLabel}</Button> : null}
         {switcher}
-      </div>
+      </PlaceBar>
       <Problem className="mb-3">{board.problem}</Problem>
       <Problem className="mb-3">{moveProblem}</Problem>
       <div className="board-columns" data-board-group={groupField}>

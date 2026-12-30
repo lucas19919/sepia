@@ -1,7 +1,8 @@
 // The page every record opens to, made from the model with nothing built for any type. Its name and what can be done to
 // it come first, then what needs someone, its main numbers, and two columns: what it leads to and what happened on the
-// left, what it holds on the right. What the reader can't see is counted as withheld. Set to a date (`?as_of=`), it
-// shows the record as it stood, and nothing can be done from it.
+// left, what it holds on the right. On a wide window the page ends where the window does, and its cards scroll. What the
+// reader can't see is counted as withheld. Set to a date (`?as_of=`), it shows the record as it stood, and nothing can
+// be done from it.
 
 import { useState } from "react";
 import { IconBraces, IconDots, IconDownload, IconEraser, IconEye, IconFileText, IconFlag, IconHistory, IconPrinter, IconShare, IconSubtask } from "@tabler/icons-react";
@@ -137,7 +138,7 @@ export function Dossier({ me, typeName, id, onSignedOut }: { me: Me; typeName: s
 
   return (
     <QuoteProvider opened={opened} open={setOpened}>
-    <div className="page" data-dossier={object}>
+    <div className="page record-page" data-dossier={object}>
       <header className="record-head">
         <div className="record-who">
           <div className="record-line">

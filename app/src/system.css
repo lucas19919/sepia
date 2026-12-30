@@ -315,6 +315,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .btn.primary:hover { background: var(--brand-hover); }
 .btn.ghost { background: none; color: var(--ink-2); }
 .btn.ghost:hover { background: var(--paper-3); color: var(--ink); }
+.btn.ghost[aria-pressed="true"] { background: var(--brand-wash); color: var(--brand-ink); }
 .btn.square { width: var(--control); padding: 0; justify-content: center; }
 .flex-row { display: flex; align-items: center; gap: var(--s2); }
 .btn-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
@@ -589,12 +590,15 @@ a.row:hover, button.row:hover { background: var(--paper-2); text-decoration: non
 .list-none { position: sticky; left: 0; margin: 0; padding: var(--s6) 0 var(--s6) var(--pick-w); color: var(--ink-3); }
 .cell-menu-at { position: fixed; width: 0; height: 0; margin: 0; }
 
-/* On its own page a list takes all the room under the head and scrolls there, its ticks out in the page's margin. */
+/* A page that ends where the window does: what's long scrolls inside it, under a head that stays. A list on its own page
+   and an app's table take all the room that's left, their ticks out in the page's margin. */
 @media (min-width: 761px) {
-  .page.list-page { position: relative; display: flex; flex-direction: column; height: calc(100dvh - var(--frame-top) - var(--gap)); padding-bottom: 0; }
-  .list-page > :not(.list-grid) { flex: none; }
-  .list-page > .list-grid { --pick-w: var(--page-pad); flex: 1; min-height: 0; margin-left: calc(-1 * var(--page-pad)); }
-  .list-page > .selection-bar { position: absolute; right: 0; bottom: calc(var(--head-list) + var(--s3)); left: 0; z-index: 5; margin-top: 0; }
+  .page:is(.list-page, .record-page, .app-place:has(> :is([data-view="table"], [data-view="calendar"]))), .app-place > :is([data-view="table"], [data-view="calendar"]) { display: flex; flex-direction: column; }
+  .page:is(.list-page, .record-page, .app-place:has(> :is([data-view="table"], [data-view="calendar"]))) { position: relative; height: calc(100dvh - var(--frame-top) - var(--gap)); padding-bottom: 0; }
+  :is(.list-page, .app-place > [data-view]) > :not(.list-grid) { flex: none; }
+  .app-place > :is([data-view="table"], [data-view="calendar"]) { position: relative; flex: 1; min-height: 0; }
+  :is(.list-page, .app-place > [data-view]) > .list-grid { --pick-w: var(--page-pad); flex: 1; min-height: 0; margin-left: calc(-1 * var(--page-pad)); }
+  :is(.list-page, .app-place > [data-view]) > .selection-bar { position: absolute; right: 0; bottom: calc(var(--head-list) + var(--s3)); left: 0; z-index: 5; margin-top: 0; }
 }
 
 /* What a column's head opens: the values it holds, each on a bar of how many have it. */

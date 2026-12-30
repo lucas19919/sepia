@@ -8,6 +8,7 @@ import { useLoad } from "../load";
 import { Link, openSheet, useSheet } from "../router";
 import { formatDate, formatNumber, idOf, label, lower, plural, typeLabel, typeOf, typePlural } from "../format";
 import { t } from "../i18n";
+import { usePhone } from "../phone";
 import { columnLabel, isNumericKind, kindOf, resolve } from "../listquery";
 import { Value } from "../components/Value";
 import { RowsTable, type Col } from "../components/RowsTable";
@@ -19,8 +20,10 @@ import { Loading } from "../components/Loading";
 import { listPage } from "../reads";
 import { Problem } from "../ui";
 
-/** The most rows a tab shows. The whole set opens in Explore. */
-const MOST_ROWS = 6;
+/** The most rows a tab reads, which scroll inside its card. A phone's page scrolls as one, so there it's a few. The whole
+ * set opens in Explore. */
+const MOST_ROWS = 50;
+const MOST_ROWS_PHONE = 6;
 /** The most columns after a record's name, which fit beside the details. */
 const MOST_COLUMNS = 4;
 
@@ -64,9 +67,10 @@ const MAP = "map:";
 function LinkedRows({ r, me, object, link, onSignedOut }: { r: SemanticObject; me: Me; object: string; link: SemanticLink; onSignedOut: () => void }) {
   const type = r.as_of ? undefined : me.catalog.types.find((x) => x.name === link.to);
   const inSheet = useSheet();
+  const most = usePhone() ? MOST_ROWS_PHONE : MOST_ROWS;
   const read = useLoad<{ records: Listed[] }>(
-    () => (type ? listPage({ type: type.name, via: { type: typeOf(object), ids: [idOf(object)], link: link.link } }, { fields: type.key_properties, limit: MOST_ROWS, offset: 0 }) : Promise.resolve({ records: [] })),
-    [object, link.link, type?.name, link.count],
+    () => (type ? listPage({ type: type.name, via: { type: typeOf(object), ids: [idOf(object)], link: link.link } }, { fields: type.key_properties, limit: most, offset: 0 }) : Promise.resolve({ records: [] })),
+    [object, link.link, type?.name, link.count, most],
     onSignedOut,
     type ? { live: { kinds: ["records", "runs"], types: [type.name] } } : undefined,
   );

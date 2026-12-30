@@ -171,6 +171,14 @@ function Reading({ agent }: { agent: string }) {
   );
 }
 
+/** Opens who to mention above the note where there's no room for it below. */
+function openWhereItFits(list: HTMLElement | null) {
+  const row = list?.parentElement;
+  if (!list || !row) return;
+  const end = window.visualViewport?.height ?? window.innerHeight;
+  list.toggleAttribute("data-above", row.getBoundingClientRect().bottom + list.offsetHeight > end);
+}
+
 /** Writing a note, with `@` suggestions of who may read the record and which agents could answer. */
 export function Compose({ object, onWritten }: { object: string; onWritten: () => void }) {
   const [text, setText] = useState("");
@@ -238,7 +246,7 @@ export function Compose({ object, onWritten }: { object: string; onWritten: () =
         />
         {text.trim() ? <Button variant="primary" type="submit" disabled={sending}>{t("Post")}</Button> : null}
         {open ? (
-          <div className="note-suggest" role="listbox" aria-label={t("Who to mention")}>
+          <div ref={openWhereItFits} className="note-suggest" role="listbox" aria-label={t("Who to mention")}>
             {suggested.map((who, i) => (
               <button type="button" role="option" aria-selected={i === on} className={i === on ? "on" : ""} key={who.id} onMouseDown={(e) => e.preventDefault()} onClick={() => pick(who)}>
                 {who.id}

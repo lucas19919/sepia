@@ -10,6 +10,7 @@ import { formatStamp, lower, typeLabel, typeOf } from "../format";
 import { t } from "../i18n";
 import { RecordTitle, SheetLink, Value } from "../components/Value";
 import { signalText } from "../components/Sheet";
+import { More } from "../components/RecordParts";
 import { Due, OpenWorkDialog, Owner, STATE_WORDS, WorkPanel, workTitle, type WorkItem } from "../components/Work";
 import { Badge, Button, Dialog, Field, Popover, Problem, Select, TextInput } from "../ui";
 import type { PathStep, ShownFlag } from "./Record";
@@ -19,6 +20,9 @@ const OPEN: WorkItem["state"][] = ["open", "in_progress", "waiting"];
 
 /** What needs someone, worst first. A signal a rule raised made a piece of work, so the two are one line, which opens
  * the work. `children` are the lines about the record as a whole, which come first. */
+/** The most lines what needs someone opens with, the worst first, so it leaves the page to the record. */
+const MOST_LINES = 4;
+
 export function Attention({ object, signals, me, works, canClose, making, setMaking, onChanged, children }: {
   object: string;
   signals: ShownFlag[];
@@ -38,6 +42,9 @@ export function Attention({ object, signals, me, works, canClose, making, setMak
   const work = (found.data?.work ?? []).filter((w) => OPEN.includes(w.state));
   const lines = [...signals].sort((a, b) => (RANK[a.severity ?? "low"] ?? 2) - (RANK[b.severity ?? "low"] ?? 2));
   const other = work.filter((w) => !signals.some((f) => f.rule && f.rule === w.rule));
+  const [all, setAll] = useState(false);
+  const most = all ? Infinity : MOST_LINES;
+  const left = lines.length + other.length - most;
   const close = async (id: number) => {
     setProblem(undefined);
     try {
@@ -55,7 +62,7 @@ export function Attention({ object, signals, me, works, canClose, making, setMak
     <>
       <div className="card rows record-attention">
         {children}
-        {lines.map((f, i) => (
+        {lines.slice(0, most).map((f, i) => (
           <Line key={f.id ?? `${f.rule}-${i}`} item={f.rule ? work.find((w) => w.rule === f.rule) : undefined} title={f.meaning} wrong={f.severity !== "low"} onOpen={setOpened}
             end={canClose && f.id !== undefined && f.kind !== "rule" ? <Button size="s" onClick={() => void close(f.id!)}>{t("Close")}</Button> : null}
           >
@@ -64,9 +71,10 @@ export function Attention({ object, signals, me, works, canClose, making, setMak
             {f.path && f.path.length > 1 ? <SignalPath path={f.path} /> : null}
           </Line>
         ))}
-        {other.map((w) => (
+        {other.slice(0, Math.max(0, most - lines.length)).map((w) => (
           <Line key={`work-${w.id}`} item={w} wrong={w.severity === "high"} onOpen={setOpened}><span className="row-title">{workTitle(w)}</span></Line>
         ))}
+        {left > 0 ? <More onClick={() => setAll(true)}>{t("{n} more", { n: left })}</More> : null}
         <Problem className="block-foot">{problem}</Problem>
       </div>
       {opened !== undefined ? <WorkPanel id={opened} me={me} onClose={() => setOpened(undefined)} onChanged={changed} /> : null}

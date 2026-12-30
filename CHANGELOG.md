@@ -19,6 +19,9 @@
 - **Apps can be updated,** and what you changed in them stays.
 - **Erasing a person** also covers email, conversations and what others wrote about them.
 - **A new look,** light and dark, with a layout for phones.
+- **Tables that show what's in them.** Totals, groups and signals in the list itself, the columns you pick, and three
+  densities.
+- **A record on one screen.** What it leads to and what happened to it scroll in their own cards.
 - **Pages open faster,** and every time shows in your own time zone.
 - **Importing a file is about thirty times as fast,** with every row still checked and on the audit log by itself.
 - **The first search doesn't wait.** What the words find shows at once, while the search models load.

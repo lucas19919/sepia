@@ -2,7 +2,7 @@
 // type they can't read shows only as withheld, with what it needs.
 
 import { Fragment, useEffect, useMemo, useState, type ReactNode } from "react";
-import { IconCalendar, IconCheck, IconCircleCheck, IconCoins, IconDatabase, IconHash, IconLetterCase, IconList, IconListSearch, IconLock, IconShield, IconArrowUp, IconArrowFork, IconBolt, IconFlag, IconMathFunction, IconTag } from "@tabler/icons-react";
+import { IconCalendar, IconCircleCheck, IconCoins, IconDatabase, IconHash, IconLetterCase, IconList, IconListSearch, IconLock, IconShield, IconBolt, IconFlag, IconMathFunction, IconTag } from "@tabler/icons-react";
 import { Refused, SignedOut, tool, type Me } from "../api";
 import { describe } from "../load";
 import { Link, navigate, replace, useSearch } from "../router";
@@ -214,15 +214,6 @@ function WithheldRows({ groups, kind, span }: { groups?: Withheld; kind: string;
         </tr>
       ))}
     </>
-  );
-}
-
-function Section({ title, count, label: named, children }: { title: string; count?: number; label?: string; children: ReactNode }) {
-  return (
-    <section aria-label={named ?? title}>
-      <h2 className="part-title">{title}{count !== undefined ? <small>{formatNumber(count)}</small> : null}</h2>
-      {children}
-    </section>
   );
 }
 
@@ -445,75 +436,96 @@ function shortList(names: string[], most = 3): string[] {
   return names.length <= most ? names : [...names.slice(0, most), t("{n} more", { n: names.length - most })];
 }
 
+type Column = NonNullable<TypeMap["matrix"]>["columns"][number];
+
+/** Parts that ask for the same clearance, by name: the first few, and how many more. */
+function partNames(columns: Column[]): string {
+  const names = shortList(columns.flatMap((c) => c.parts.map((p) => lower(label(p.name)))));
+  const held = columns.reduce((n, c) => n + c.withheld, 0);
+  return [names.length ? andList(names) : "", held ? t("+{n} withheld", { n: held }) : ""].filter(Boolean).join(", ");
+}
+
+/** What one clearance sees of the type, said by whichever is shorter: what it sees, or what it doesn't. */
+function seesWords(columns: Column[], sees: boolean[]): string {
+  const [seen, not] = [columns.filter((_, i) => sees[i]), columns.filter((_, i) => !sees[i])];
+  if (!not.length) return t("Everything");
+  if (!seen.length) return t("Nothing");
+  const size = (of: Column[]) => of.reduce((n, c) => n + c.parts.length + c.withheld, 0);
+  return size(not) <= size(seen) ? t("All but {names}", { names: partNames(not) }) : t("Only {names}", { names: partNames(seen) });
+}
+
+/** Three columns that line up from one of the Access tab's tables to the next. */
+function AccessTable({ label: named, heads, children }: { label: string; heads: [string, string, string?]; children: ReactNode }) {
+  return (
+    <div className="list-grid parts access" data-said>
+      <table aria-label={named}>
+        <colgroup>
+          <col className="pick" />
+          <col className="access-what" />
+          <col />
+          <col className="access-people" />
+        </colgroup>
+        <thead>
+          <tr>
+            <th className="pick" />
+            <th className="title"><span>{heads[0]}</span></th>
+            <th><span>{heads[1]}</span></th>
+            <th className="n"><span>{heads[2]}</span></th>
+          </tr>
+        </thead>
+        <tbody>{children}</tbody>
+      </table>
+    </div>
+  );
+}
+
+/** Who sees what of the type: what each clearance covers, then the clearances people hold and what each of them sees. */
 function Access({ me, info }: { me: Me; info: TypeMap }) {
-  const matrix = info.matrix;
+  const { columns, rows } = info.matrix ?? { columns: [], rows: [] };
   const raised = info.raised ?? [];
+  const held = rows.filter((r) => r.people > 0 || r.you);
   return (
     <>
-      {matrix ? (
-        <Section title={t("Who sees what")} label={t("Access matrix")}>
-          <div className="scroll-x">
-            <table className="table data ontology-matrix" aria-label={t("Access matrix")}>
-              <thead>
-                <tr>
-                  <th>{t("Clearance")}</th>
-                  {matrix.columns.map((c, i) => (
-                    <th key={i}>
-                      <b data-said>
-                        {c.parts.length ? capital(andList(shortList(c.parts.map((p) => lower(label(p.name)))))) : null}
-                        {c.withheld ? `${c.parts.length ? ", " : ""}${t("+{n} withheld", { n: c.withheld })}` : null}
-                      </b>
-                      <em>{needWords(c.needs)}</em>
-                    </th>
-                  ))}
-                  <th>{t("People")}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {matrix.rows.map((r) => (
-                  <tr key={`${r.level}|${r.compartments.join(",")}`} className={r.people === 0 ? "ontology-nobody" : undefined} data-you={r.you ? "" : undefined}>
-                    <td>
-                      {needWords({ level: r.level, compartments: r.compartments })}
-                      {r.you ? <span className="kind ontology-you">{t("You")}</span> : null}
-                    </td>
-                    {r.sees.map((yes, i) =>
-                      yes ? (
-                        <td key={i} aria-label={t("Yes")}><span className="ontology-yes"><IconCheck size={14} aria-hidden="true" /></span></td>
-                      ) : (
-                        <td key={i} aria-label={t("No")}><span className="ontology-no" /></td>
-                      ),
-                    )}
-                    <td className="num">{formatNumber(r.people)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </Section>
+      {columns.length ? (
+        <AccessTable label={t("Who sees what")} heads={[t("What"), t("Clearance"), t("People")]}>
+          {columns.map((c, i) => (
+            <tr key={needWords(c.needs)}>
+              <td className="pick" />
+              <td className="title" title={capital(andList(c.parts.map((p) => lower(label(p.name)))))}>{capital(partNames([c]))}</td>
+              <td><span className="ontology-lock"><IconLock size={12} aria-hidden="true" />{needWords(c.needs)}</span></td>
+              <td className="n">{formatNumber(rows.reduce((n, r) => n + (r.sees[i] ? r.people : 0), 0))}</td>
+            </tr>
+          ))}
+        </AccessTable>
       ) : null}
-      {raised.length || me.may_manage ? (
-        <Section title={t("Raised clearance")} count={raised.length || undefined}>
-          {raised.length ? (
-            <table className="table data" aria-label={t("Raised clearance")}>
-              <tbody>
-                {raised.map((r, i) => (
-                  <tr key={i} data-said>
-                    <td className="go">{r.to ? <IconArrowUp size={16} aria-hidden="true" /> : <IconArrowFork size={16} aria-hidden="true" />}</td>
-                    <td className="wrap fill">
-                      {r.to
-                        ? <>{capital(r.to)}{r.when ? <span className="quiet"> {t("when {when}", { when: conditionWords(r.when) })}</span> : null}</>
-                        : t("As secret as its {link}", { link: r.from_link ? lower(label(r.from_link)) : t("linked record") })}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          ) : (
-            <p className="ontology-empty">{t("None.")}</p>
-          )}
-          {me.may_manage ? <div className="ontology-foot"><Link href="/settings?tab=access">{t("Manage access in Settings")}</Link></div> : null}
-        </Section>
+      {held.length ? (
+        <AccessTable label={t("Clearances people hold")} heads={[t("Clearance"), t("Sees"), t("People")]}>
+          {held.map((r) => (
+            <tr key={`${r.level}|${r.compartments.join(",")}`} data-you={r.you ? "" : undefined}>
+              <td className="pick" />
+              <td className="title">
+                {needWords({ level: r.level, compartments: r.compartments })}
+                {r.you ? <small>{t("You")}</small> : null}
+              </td>
+              <td>{seesWords(columns, r.sees)}</td>
+              <td className="n">{formatNumber(r.people)}</td>
+            </tr>
+          ))}
+        </AccessTable>
       ) : null}
+      {raised.length ? (
+        <AccessTable label={t("Raised clearance")} heads={[t("Raised clearance"), t("When")]}>
+          {raised.map((r) => (
+            <tr key={`${r.to ?? ""}|${r.from_link ?? ""}|${r.when ?? ""}`}>
+              <td className="pick" />
+              <td className="title">{r.to ? capital(r.to) : t("As secret as its {link}", { link: r.from_link ? lower(label(r.from_link)) : t("linked record") })}</td>
+              <td>{r.when ? conditionWords(r.when) : t("Always")}</td>
+              <td className="n" />
+            </tr>
+          ))}
+        </AccessTable>
+      ) : null}
+      {me.may_manage ? <Link className="access-more" href="/settings?tab=access">{t("Manage access in Settings")}</Link> : null}
     </>
   );
 }

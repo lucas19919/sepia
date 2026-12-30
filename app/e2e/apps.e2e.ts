@@ -95,7 +95,7 @@ test("CRM installs from Build -> Apps, opens on rail with clearance, and rolls b
     await expect(column("negotiation").locator(".board-col-count")).toHaveText("1");
     await expect(column("negotiation").locator(".board-col-sum")).toContainText("88");
     await expect(column("qualifying").locator(".board-col-count")).toHaveText("1");
-    await expect(page.locator(".board-top .ui-chip.active")).toContainText("Closed in the last 30 days");
+    await expect(page.getByRole("button", { name: "Closed in the last 30 days", pressed: true })).toBeVisible();
     const card = page.locator(`.board-card[data-record="${big}"]`);
     await expect(card.locator(".owner")).toHaveText("LH");
     // The engine stamps today in UTC, so between midnight and 1 a.m. in Germany the card is a day old.
@@ -109,9 +109,9 @@ test("CRM installs from Build -> Apps, opens on rail with clearance, and rolls b
 
     // The calendar keeps Month and Week, and the deal closing today is on its day.
     await page.goto("/apps/crm/closing");
-    await expect(page.locator('[data-view="calendar"] .calendar-bar .ui-segment')).toHaveText(["Month", "Week"]);
+    await expect(page.locator('[data-view="calendar"] .list-filters .ui-segment')).toHaveText(["Month", "Week"]);
     await expect(page.locator(`.calendar-day[data-day="${today}"] .calendar-event`, { hasText: "Data platform E2E" })).toBeVisible();
-    await page.locator('[data-view="calendar"] .calendar-bar .ui-segment', { hasText: "Week" }).click();
+    await page.locator('[data-view="calendar"] .list-filters .ui-segment', { hasText: "Week" }).click();
     await expect(page.locator(`.calendar-col[data-day="${today}"] .calendar-event`, { hasText: "Data platform E2E" }).locator(".calendar-event-sub")).toContainText("88");
 
     // Clerk sees CRM without confidential margin widgets, and the board's counts are what they may read.
