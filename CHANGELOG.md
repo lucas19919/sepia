@@ -20,6 +20,7 @@
 - **Erasing a person** also covers email, conversations and what others wrote about them.
 - **A new look,** light and dark, with a layout for phones.
 - **Pages open faster,** and every time shows in your own time zone.
+- **The first search doesn't wait.** What the words find shows at once, while the search models load.
 
 ### Changed
 

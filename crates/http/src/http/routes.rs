@@ -103,6 +103,9 @@ fn answer(engine: &mut Engine<'_>, actor: &Actor, places: &Places, get: bool, pa
             on_record(engine, actor, "ai_endpoints", json!({}), listed)
         }
 
+        // Search was opened, so its models are loaded while the person types. It reads nothing, so there's nothing to log.
+        (false, ["search", "ready"]) => json!({ "ready": engine.search_ready() }),
+
         (true, ["evals"]) => {
             let endpoint = query_param(url, "endpoint");
             let listed = evals::list(engine, actor, endpoint.as_deref(), 50);

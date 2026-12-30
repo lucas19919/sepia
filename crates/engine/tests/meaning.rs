@@ -156,6 +156,24 @@ fn records_are_found_by_what_they_mean() {
 }
 
 #[test]
+fn while_the_models_load_a_screen_is_told_what_the_words_find_and_then_the_rest() {
+    let f = Fixture::new();
+    let mut e = f.engine();
+    let viewer = f.viewer(&mut e);
+    let began = std::time::Instant::now();
+    loop {
+        let seen = e.call(&viewer, "search", &json!({ "query": "Fahrradkette", "wait": false }));
+        let by_meaning = seen["results"].as_array().unwrap().iter().any(|r| r["object"] == "Part/p1");
+        assert_eq!(by_meaning, seen["loading"] != true, "{seen}");
+        if by_meaning {
+            break;
+        }
+        assert!(began.elapsed().as_secs() < 60, "the models never came");
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+}
+
+#[test]
 fn a_hidden_record_isnt_found_by_meaning_or_by_words() {
     let f = Fixture::new();
     let mut e = f.engine();
@@ -164,6 +182,9 @@ fn a_hidden_record_isnt_found_by_meaning_or_by_words() {
         assert!(!found(&mut e, &buyer, query).contains(&"Supplier/s2".to_string()), "{query}");
         assert!(!found(&mut e, &viewer, query).contains(&"Supplier/s2".to_string()), "{query}");
         assert!(found(&mut e, &controller, query).contains(&"Supplier/s2".to_string()), "{query}");
+        // Nor by what a screen is told while the models load.
+        let soon = e.call(&buyer, "search", &json!({ "query": query, "wait": false }));
+        assert!(soon["results"].is_array() && !soon.to_string().contains("Supplier/s2"), "{query}: {soon}");
     }
     // Someone without the type's compartment finds none of its records, even visible ones.
     assert!(!found(&mut e, &viewer, "timber merchant").iter().any(|r| r.starts_with("Supplier/")));

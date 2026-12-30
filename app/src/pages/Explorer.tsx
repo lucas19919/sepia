@@ -3,7 +3,7 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 import { IconChevronDown, IconChevronRight, IconList, IconPin } from "@tabler/icons-react";
-import { tool, type KeptList, type Me, type SharedDossier, type TypeInfo } from "../api";
+import { searchIsComing, tool, type KeptList, type Me, type SharedDossier, type TypeInfo } from "../api";
 import { useLoad } from "../load";
 import { Link, replace, useSearch } from "../router";
 import { ago, formatNumber, label, lower, plural, typeLabel, typeOf, typePlural } from "../format";
@@ -101,7 +101,14 @@ export function Explorer({ me, onSignedOut }: { me: Me; onSignedOut: () => void 
   useEffect(() => setTyped(asked), [asked]);
   const search = (words: string) => replace(words ? `/explore?search=${encodeURIComponent(words)}` : "/explore");
 
-  const found = useLoad<{ results: Found[]; passages?: Said[] }>(() => (asked ? tool("search", { query: asked }) : Promise.resolve({ results: [] })), [asked], onSignedOut);
+  // While the search's models are still being loaded, what the words alone find shows first, and then the whole answer.
+  const [whole, setWhole] = useState("");
+  const wait = whole === asked;
+  const found = useLoad<{ results: Found[]; passages?: Said[]; loading?: boolean }>(() => (asked ? tool("search", { query: asked, wait }) : Promise.resolve({ results: [] })), [asked, wait], onSignedOut);
+  const searching = found.loading || !!found.data?.loading;
+  useEffect(() => {
+    if (found.data?.loading) setWhole(asked);
+  }, [found.data]);
   const [reading, setReading] = useState<DocToRead | null>(null);
   const types = me.catalog.types;
   const counts = useCounts();
@@ -142,6 +149,7 @@ export function Explorer({ me, onSignedOut }: { me: Me; onSignedOut: () => void 
           className="explore-find"
           value={typed}
           placeholder={t("Find a type or a record")}
+          onFocus={searchIsComing}
           onChange={(text) => {
             setTyped(text);
             // A search already shown goes once the words are taken away.
@@ -164,7 +172,7 @@ export function Explorer({ me, onSignedOut }: { me: Me; onSignedOut: () => void 
           {asked ? (
             <section className="explore-found" aria-label={t("Found for {name}", { name: asked })}>
               <Problem>{found.problem}</Problem>
-              {found.data && found.data.results.length === 0 && !found.data.passages?.length && !found.loading ? <p className="explore-none">{t("No matches.")}</p> : null}
+              {found.data && found.data.results.length === 0 && !found.data.passages?.length && !searching ? <p className="explore-none">{t("No matches.")}</p> : null}
               {found.data && found.data.results.length > 0
                 ? groups(found.data.results).map(([typeName, results]) => (
                     // What a search found of one type is a set: it opens as a list, and the copilot and actions take it whole.

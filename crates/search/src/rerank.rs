@@ -39,6 +39,14 @@ impl Reranker {
         Ok(model.map(|m| (m, chosen.reads())))
     }
 
+    /// Whether it can answer now. A model on this machine that isn't loaded is from here on.
+    pub fn ready(&self) -> bool {
+        match self {
+            Reranker::Local(model) => LOADED.ready(&model.name, load),
+            Reranker::Hosted(_) => true,
+        }
+    }
+
     /// Whether it may be sent what someone with this clearance may read, and may answer them: a model trained on a firm's
     /// data answers only who may read that data. One on this machine may always.
     pub fn may_read(&self, level: usize, compartments: &BTreeSet<String>) -> bool {

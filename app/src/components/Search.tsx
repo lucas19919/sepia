@@ -3,7 +3,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { IconBolt, IconFileText, IconListSearch, IconMail, IconSearch } from "@tabler/icons-react";
-import { tool } from "../api";
+import { searchIsComing, tool } from "../api";
 import { describe } from "../load";
 import { closePalette, openPalette, usePalette } from "../copilot";
 import { formatStamp, idOf, label, lower, typeLabel, typeOf, typePlural } from "../format";
@@ -80,6 +80,7 @@ export function TopSearch({ keys: keyName }: { keys: string }) {
   // back over it.
   useLayoutEffect(() => {
     if (!open) return;
+    searchIsComing();
     setTyped("");
     setGroups([]);
     if (phone) input.current?.focus();

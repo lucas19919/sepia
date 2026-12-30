@@ -229,6 +229,9 @@ export async function request(path: string, body?: unknown, again = 0): Promise<
 
 export const tool = (name: string, args: Record<string, unknown>) => send(`/tools/${name}`, args);
 
+/** Says a search is coming, so the models it uses are loaded while the question is typed. */
+export const searchIsComing = () => void request("/api/search/ready", {}).catch(() => undefined);
+
 /** Where a record's files are: its type and id, each one part of the path. */
 function recordFiles(object: string) {
   const at = object.indexOf("/");
