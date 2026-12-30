@@ -48,7 +48,8 @@ LOGS = Path(os.environ.get("RUNNER_TEMP", REPO / "target")) / "setup"
 # What the tests need beside the build. These start before the build's cache is fetched, and run in the background.
 SETUP = {
     "toolchain": "rustup toolchain install 1.98.1 --profile minimal && rustup default 1.98.1",
-    "stores": "SEPIA_ERP_IMAGE=pgvector/pgvector:pg17 docker compose -f deploy/docker-compose.yml up -d --wait test-store sample-erp && sh samples/adventureworks/seed.sh",
+    # The databases' ports are kept back first, since Linux hands out ones in the same range to anything that connects.
+    "stores": "sudo sysctl -q -w net.ipv4.ip_local_reserved_ports=55441,55442 && SEPIA_ERP_IMAGE=pgvector/pgvector:pg17 docker compose -f deploy/docker-compose.yml up -d --wait test-store sample-erp && sh samples/adventureworks/seed.sh",
 }
 # This one needs the Python packages, which come with the cache. It saves the first test that reads `unseen` from
 # seeding it.
