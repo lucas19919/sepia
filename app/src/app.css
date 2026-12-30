@@ -564,7 +564,6 @@ p:last-child { margin-bottom: 0; }
 .record-tabs { overflow-x: auto; }
 .record-tab .count { font-size: var(--t-meta); }
 .record-related .fits td { max-width: 200px; }
-.fits:has(tr[data-part]) td { max-width: 160px; }
 .record-related .graph-frame { border: 0; border-radius: 0; box-shadow: none; }
 
 /* What it holds: a name and its value on one line, a hairline between lines and none between the two. */
@@ -584,9 +583,10 @@ a.fact .fact-value { color: var(--brand-ink); }
 .list-grid tr[data-setting] .ui-input { max-width: 320px; }
 .list-grid tr:has(.setting-typed) > td { overflow: visible; }
 /* The same three columns on every page of settings, so a value starts at the same place on each. */
-.fits:has(tr[data-setting]) { table-layout: fixed; }
+.fits:has(tr:is([data-setting], [data-member])) { table-layout: fixed; }
 .fits:has(tr[data-setting]) :is(th.title, th:nth-child(3)) { width: 30%; }
-.fits:has(tr[data-setting]) td { max-width: none; }
+.fits:has(tr[data-member]) th.title { width: 23%; }
+.fits:has(tr:is([data-setting], [data-member])) td { max-width: none; }
 .setting-value button { flex: none; }
 .setting-typed { display: inline-flex; align-items: center; gap: var(--s2); width: 100%; }
 .setting-typed + .setting-typed { margin-left: var(--s4); }

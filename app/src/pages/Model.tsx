@@ -250,7 +250,7 @@ function PartTable({ label: named, info, groups }: { label: string; info: TypeMa
   ];
   return (
     <>
-      <RowsTable label={named} rows={rows} cols={cols} rowKey={(p) => p.at} rowName={(p) => p.title} group={(p) => p.group} attr="data-part" open={open} onOpen={(p) => p.onOpen()} empty={t("Nothing here")} />
+      <RowsTable label={named} rows={rows} cols={cols} rowKey={(p) => p.at} rowName={(p) => p.title} group={(p) => p.group} attr="data-member" open={open} onOpen={(p) => p.onOpen()} empty={t("Nothing here")} />
       {groups.map((g) => <WithheldLines key={g.title} groups={g.withheld} kind={g.kind} />)}
     </>
   );
