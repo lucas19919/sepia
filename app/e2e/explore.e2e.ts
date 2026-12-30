@@ -89,7 +89,10 @@ test("A record's page has each thing once: what needs someone, its details, its 
   const linked = page.getByRole("region", { name: "Linked" });
   await linked.locator(`[data-link="${best.link}"]`).click();
   await expect(linked.locator("tbody tr").first()).toBeVisible();
-  expect(await linked.locator("tbody tr").count()).toBeLessThanOrEqual(6);
+  expect(await linked.locator("tbody tr").count()).toBeLessThanOrEqual(50);
+  // However much there is, the page ends where the window does, and what it leads to and what happened are both in view.
+  expect(await page.locator("main.scroll").evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
+  await expect(page.getByRole("region", { name: "Activity" })).toBeInViewport({ ratio: 0.9 });
   await linked.getByRole("tab", { name: "Map" }).click();
   await expect(linked.getByRole("region", { name: "Neighbourhood" }).locator(".graph-node.focus")).toHaveCount(1);
 

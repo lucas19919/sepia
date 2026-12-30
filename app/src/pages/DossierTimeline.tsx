@@ -7,6 +7,7 @@ import { tool, type TypeInfo } from "../api";
 import { useTry } from "../load";
 import { formatStamp, label, lower, memberOf, typeLabel, typeOf } from "../format";
 import { t, fill } from "../i18n";
+import { usePhone } from "../phone";
 import { Value, Said } from "../components/Value";
 import { AnswerHead, AnswerText, type Answer } from "../components/Answers";
 import { Compose, ThreadLines, threads, useAnswers, type Thread } from "../components/Notes";
@@ -131,8 +132,9 @@ export function dotOf(e: HistoryEvent): string {
   return "person";
 }
 
-/** The most entries the activity opens with. */
+/** The most entries the activity opens with, and fewer on a phone, whose page scrolls as one. */
 const MOST_ENTRIES = 12;
+const MOST_ENTRIES_PHONE = 4;
 
 type Entry = { at: string; key: string; thread?: Thread; events: HistoryEvent[] };
 
@@ -165,7 +167,8 @@ export function Activity({ r, type, object, canWrite, onChanged, refresh }: { r:
   const [opened, setOpened] = useState<string[]>([]);
   useAnswers(events, refresh);
   const found = entries(events);
-  const shown = all ? found : found.slice(0, MOST_ENTRIES);
+  const most = usePhone() ? MOST_ENTRIES_PHONE : MOST_ENTRIES;
+  const shown = all ? found : found.slice(0, most);
   const line = (e: HistoryEvent) => (
     <li key={e.part} data-event={e.kind}>
       <span className={`dot ${dotOf(e)}`} aria-hidden="true" />

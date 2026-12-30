@@ -82,7 +82,6 @@ const apps: Record<string, string> = {
   "No records": "Keine Datensätze",
   "Moved to {stage} on board": "Auf dem Board nach {stage} verschoben",
   "Closed in the last {n} days": "In den letzten {n} Tagen abgeschlossen",
-  "Show all": "Alle anzeigen",
   "In {stage} for {n} days": "Seit {n} Tagen in {stage}",
   "{n} d": "{n} T",
   "{stage} · {n} of {total} approved": "{stage} · {n} von {total} genehmigt",

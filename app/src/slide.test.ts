@@ -22,6 +22,8 @@ describe("the way a phone's page moves", () => {
   it("stays where it is between two pages as deep as each other", () => {
     expect(wayBetween("/build/data", "/build/agents", TABS)).toBe(0);
     expect(wayBetween("/explore/Part?where=a", "/explore/Part?where=b", TABS)).toBe(0);
+    expect(wayBetween("/apps/crm", "/apps/crm/leads", TABS)).toBe(0);
+    expect(wayBetween("/apps/crm/leads", "/apps/crm/leads?open=Lead%2Fcrm%3A1", TABS)).toBe(1);
   });
 
   it("puts what has no tab past the last one, under More", () => {

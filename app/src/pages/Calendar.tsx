@@ -10,7 +10,7 @@ import { formatWhen, label, lower, typeLabel } from "../format";
 import { stateQuery, type ListState } from "../listquery";
 import { t } from "../i18n";
 import { Button, Dialog, Problem, Segmented } from "../ui";
-import { PlaceFind } from "../components/ListFind";
+import { PlaceBar } from "../components/ListFind";
 import { ActionForm, outcomeText } from "../components/Actions";
 import { isoDay } from "../components/QuickEdit";
 import { Value } from "../components/Value";
@@ -146,7 +146,7 @@ export function CalendarView({ me, type, entry, made, state, setState, onSignedO
   let body: ReactNode;
   if (mode === "month") {
     body = (
-      <div className="card calendar-month">
+      <div className="calendar-month">
         {days.slice(0, 7).map((d) => (
           <div key={`dow-${isoDay(d)}`} className="calendar-dow">
             {dayName(d)}
@@ -180,7 +180,7 @@ export function CalendarView({ me, type, entry, made, state, setState, onSignedO
       </div>
     );
   } else if (mode === "week" && !hours) {
-    body = <div className="calendar-week">{days.map((d) => day(d, "card calendar-col", <div className="calendar-head meta mb-1">{dayName(d)} {d.getDate()}</div>, on(d).map((r) => chip(r, true))))}</div>;
+    body = <div className="calendar-week">{days.map((d) => day(d, "calendar-col", <div className="calendar-head meta mb-1">{dayName(d)} {d.getDate()}</div>, on(d).map((r) => chip(r, true))))}</div>;
   } else if (mode === "week") {
     // By the hour, for a moment: each record in the row of its hour, from the first hour anything is in to the last.
     const hourOf = (r: Listed) => new Date(String(r.fields[date]).replace(" ", "T").replace(/\+00$/, "Z")).getHours();
@@ -189,7 +189,7 @@ export function CalendarView({ me, type, entry, made, state, setState, onSignedO
     const to = Math.max(18, ...placed);
     const rows = Array.from({ length: to - from + 1 }, (_, i) => from + i);
     body = (
-      <div className="card calendar-hours">
+      <div className="calendar-hours">
         <span />
         {days.map((d) => (
           <div key={`h-${isoDay(d)}`} className={`calendar-head meta mb-1${sameDay(d, today) ? " today" : ""}`}>
@@ -209,17 +209,21 @@ export function CalendarView({ me, type, entry, made, state, setState, onSignedO
   const named = make ? (make.name === "new" ? t("New {type}", { type: lower(typeLabel(type.name)) }) : label(make.name)) : "";
   return (
     <section aria-label={t(entry.label)} data-view="calendar" data-mode={mode}>
-      <div className="list-filters">
-        <PlaceFind me={me} type={type} state={state} go={setState} onSignedOut={onSignedOut} />
-      </div>
-      <div className="calendar-bar">
-        <Button variant="ghost" icon={<IconChevronLeft size={16} aria-hidden="true" />} label={t("Earlier")} onClick={() => step(-1)} />
-        <Button variant="ghost" onClick={() => setAt(new Date())}>
-          {t("Today")}
-        </Button>
-        <Button variant="ghost" icon={<IconChevronRight size={16} aria-hidden="true" />} label={t("Later")} onClick={() => step(1)} />
-        <h2 className="h2 calendar-title">{title}</h2>
-        <span className="grow" />
+      <PlaceBar
+        me={me}
+        type={type}
+        state={state}
+        go={setState}
+        onSignedOut={onSignedOut}
+        start={
+          <div className="calendar-bar">
+            <h2 className="h2 calendar-title">{title}</h2>
+            <Button icon={<IconChevronLeft size={16} aria-hidden="true" />} label={t("Earlier")} onClick={() => step(-1)} />
+            <Button onClick={() => setAt(new Date())}>{t("Today")}</Button>
+            <Button icon={<IconChevronRight size={16} aria-hidden="true" />} label={t("Later")} onClick={() => step(1)} />
+          </div>
+        }
+      >
         {outcome ? (
           <span className="meta" role="status">
             {outcome}
@@ -234,7 +238,7 @@ export function CalendarView({ me, type, entry, made, state, setState, onSignedO
             { value: "week", label: t("Week") },
           ]}
         />
-      </div>
+      </PlaceBar>
       <Problem className="mb-3">{listed.problem}</Problem>
       {listed.data && listed.data.total > MOST ? <p className="meta mb-2">{t("Showing the first {n}", { n: MOST })}</p> : null}
       {body}

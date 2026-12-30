@@ -507,6 +507,32 @@ p:last-child { margin-bottom: 0; }
   .record-details { order: -1; }
 }
 
+/* On a wide window the page ends where the window does. What it leads to and what happened share the height that's left:
+   the first takes what it needs and leaves the second a few lines, and each scrolls inside its card, as does the column
+   beside them. With more above them, or in one column, the page's columns scroll and those two are no taller than half a
+   screen. */
+@media (min-width: 761px) {
+  .record-page > .record-head { flex: none; }
+  .record-page > .record { flex: 1; min-height: 0; padding-bottom: var(--page-pad); overflow: auto; }
+  .record-page > .record > * { flex: none; }
+  .record-page .record-grid { flex: 1 1 0; min-height: 420px; grid-template-rows: minmax(0, 1fr); }
+  .record-page :is(.record-main, .record-side) { max-height: 100%; overflow: auto; border-radius: var(--r-box); }
+  .record-page :is(.record-main, .record-side) > * { flex: none; }
+  .record-main > :is(.record-related, .record-activity) { display: flex; flex-direction: column; min-height: 0; max-height: 480px; }
+  .record-main > :is(.record-related, .record-activity) > *, .record-linked > * { flex: none; }
+  .record-main > :is(.record-related, .record-activity) > :is(.record-linked, .activity, [role="region"]), .record-linked > .list-grid { flex: 0 1 auto; min-height: 0; overflow: auto; }
+  .record-related > .record-linked { display: flex; flex-direction: column; }
+  .record-main:has(> :is(.record-related, .record-activity):first-child:nth-last-child(-n + 2)) { display: grid; height: 100%; grid-template-rows: minmax(0, 1fr); align-items: start; }
+  .record-main:has(> :is(.record-related, .record-activity):first-child:nth-last-child(2)) { grid-template-rows: fit-content(calc(100% - 228px)) minmax(0, 1fr); }
+  .record-main:has(> :is(.record-related, .record-activity):first-child:nth-last-child(-n + 2)) > * { max-height: 100%; }
+  /* Who to mention lies over the page, past the end of a short card. */
+  .record-main > .record-activity:has(.note-suggest) { overflow: visible; }
+}
+@container (max-width: 700px) {
+  .record-page .record-grid { flex: none; min-height: 0; }
+  .record-page .record-grid > .record-main { display: contents; }
+}
+
 /* One part of the page. */
 .block-head { display: flex; align-items: center; gap: var(--s2); min-height: var(--card-head); padding: var(--nest) var(--nest) var(--nest) var(--card-pad); }
 .block-head.record-tabs { padding-left: var(--nest); }
@@ -851,9 +877,6 @@ mark.quote { padding: 1px 2px; border-radius: var(--r-inset); background: var(--
 .app-yaml { font-family: var(--mono); font-size: var(--t-meta); line-height: 1.5; white-space: pre; tab-size: 2; }
 
 /* An app's board: columns with no box, then the cards. One waiting for approval stays where it is, amber. */
-.board-top { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--s3); flex-wrap: wrap; margin-bottom: var(--s4); }
-.board-top > .list-filters { margin-bottom: 0; }
-.board-bar { display: flex; justify-content: flex-end; margin-bottom: var(--s3); }
 .board-columns { display: flex; gap: var(--s4); overflow-x: auto; padding-bottom: var(--s3); align-items: flex-start; }
 .board-col { flex: 1 1 0; min-width: 200px; display: grid; gap: var(--s2); align-content: start; border-radius: var(--r-surface); transition: background-color 120ms ease; }
 .board-col.over { background: var(--brand-wash); }
@@ -907,16 +930,21 @@ mark.quote { padding: 1px 2px; border-radius: var(--r-inset); background: var(--
 }
 
 /* A calendar tab: a month and a week of a type's records by a date. */
-.calendar-bar { display: flex; flex-wrap: wrap; gap: var(--s2); align-items: center; margin-bottom: var(--s4); }
-.calendar-title { margin: 0 var(--s2); min-width: 150px; }
-.calendar-month { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
-.calendar-dow { padding: var(--s2) var(--s3); font-size: var(--t-meta); color: var(--ink-3); border-bottom: 1px solid var(--rule); background: var(--paper-2); }
-.calendar-day { min-height: 108px; min-width: 0; padding: var(--s2); border-top: 1px solid var(--rule); border-left: 1px solid var(--rule); display: flex; flex-direction: column; gap: 3px; }
+.calendar-bar { display: flex; gap: var(--s1); align-items: center; }
+.calendar-title { min-width: 144px; margin: 0; }
+@media (max-width: 760px) { .calendar-bar { flex: 1 0 100%; } .calendar-title { margin-right: auto; } }
+/* The weeks share the height that's left, so a month is seen whole, and go no lower than a day's number and two records. */
+.calendar-month { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); grid-template-rows: auto; grid-auto-rows: minmax(84px, 1fr); }
+.app-place > [data-view="calendar"] > .calendar-month { flex: 1 0 auto; }
+.app-place > [data-view="calendar"] { padding-bottom: var(--page-pad); }
+.calendar-dow { padding: 0 var(--s2) var(--s2); font-size: var(--t-meta); color: var(--ink-3); }
+.calendar-dow:nth-child(7n + 1), .calendar-day:nth-child(7n + 1) { padding-left: 0; }
+.calendar-day { min-width: 0; padding: var(--s2); border-top: 1px solid var(--rule); border-left: 1px solid var(--rule); display: flex; flex-direction: column; gap: 3px; }
 .calendar-day:nth-child(7n + 1) { border-left: 0; }
-.calendar-day.out { color: var(--ink-3); background: var(--paper-2); }
+.calendar-day.out .calendar-n { color: var(--ink-3); font-weight: 400; }
 .calendar-day[role="button"]:hover, .calendar-slot[role="button"]:hover { background: var(--paper-2); }
-.calendar-n { font-size: var(--t-meta); color: var(--ink-3); font-variant-numeric: tabular-nums; }
-.calendar-day.today .calendar-n { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: var(--r-inset); background: var(--brand); color: var(--paper); font-weight: 600; }
+.calendar-n { font-size: var(--t-meta); color: var(--ink); font-weight: 500; font-variant-numeric: tabular-nums; }
+.calendar-day.today .calendar-n { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: var(--r-inset); background: var(--brand); color: var(--paper); font-weight: 600; }
 .calendar-event { display: flex; align-items: center; gap: 6px; min-width: 0; border: 0; padding: 2px var(--s2); border-radius: var(--r-inset); background: var(--brand-wash); color: var(--ink); font: inherit; font-size: var(--t-meta); text-align: left; cursor: pointer; }
 .calendar-event-title { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .calendar-event.on { box-shadow: inset 0 0 0 1px var(--brand); }
@@ -933,17 +961,17 @@ mark.quote { padding: 1px 2px; border-radius: var(--r-inset); background: var(--
 .done > .calendar-dot { background: var(--rule-2); }
 .calendar-more { padding: 0 var(--s2); }
 .calendar-week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: var(--s2); }
-.calendar-col { min-height: 300px; padding: var(--s2); display: flex; flex-direction: column; gap: var(--s1); }
-.calendar-col.today { border-color: var(--brand); }
+.calendar-col { min-height: 300px; padding: var(--s2) 0; border-top: 1px solid var(--rule); display: flex; flex-direction: column; gap: var(--s1); }
+.calendar-col.today { border-top-color: var(--brand); }
 .calendar-hours { display: grid; grid-template-columns: auto repeat(7, minmax(0, 1fr)); }
-.calendar-hours > .calendar-head { padding: var(--s2); margin: 0; border-bottom: 1px solid var(--rule); background: var(--paper-2); }
+.calendar-hours > .calendar-head { padding: 0 var(--s2) var(--s2); margin: 0; }
 .calendar-hour { padding: var(--s1) var(--s2); font-size: var(--t-meta); color: var(--ink-3); font-variant-numeric: tabular-nums; border-top: 1px solid var(--rule); }
 .calendar-slot { min-width: 0; min-height: 36px; padding: 2px; border-top: 1px solid var(--rule); border-left: 1px solid var(--rule); display: flex; flex-direction: column; gap: 2px; }
 .calendar-sub-part + .calendar-sub-part::before { content: " · "; }
 @media (max-width: 760px) {
   .calendar-week { grid-template-columns: minmax(0, 1fr); }
   .calendar-col { min-height: 0; }
-  .calendar-day { min-height: 72px; }
+  .calendar-month { grid-auto-rows: minmax(72px, auto); }
 }
 
 /* A field changed in place: its value as a small button that opens its choices where it is. */
@@ -1079,7 +1107,6 @@ a.explore-item:hover { background: var(--paper-2); text-decoration: none; }
 .ontology-held-line { display: flex; padding: var(--s3) var(--card-pad); font-size: var(--t-text); }
 .card > .ontology-held-line + .ontology-held-line { border-top: 1px solid var(--rule); }
 
-/* Access: the matrix runs the card's width, and its first column stays put as it scrolls sideways. */
 /* A type's parts stand in the page like a list's rows, named once at the top and headed kind by kind. */
 .parts.list-grid { --pick-w: var(--page-pad); margin-left: calc(-1 * var(--page-pad)); }
 .parts col.part-name { width: 24%; }
@@ -1089,7 +1116,7 @@ a.explore-item:hover { background: var(--paper-2); text-decoration: none; }
 .parts tr.part-group > :is(th, td) { height: calc(var(--line-list) + var(--s5)); padding-top: var(--s5); }
 .parts tr.part-group > th { padding-left: 0; color: var(--ink); font-size: var(--t-text); font-weight: 600; }
 .parts tbody:first-of-type > tr.part-group > :is(th, td) { height: calc(var(--line-list) + var(--s2)); padding-top: var(--s2); }
-.part-group small, .part-title small { margin-left: var(--s2); color: var(--ink-3); font-size: var(--t-meta); font-weight: 400; }
+.part-group small { margin-left: var(--s2); color: var(--ink-3); font-size: var(--t-meta); font-weight: 400; }
 .parts td.title > :is(svg, .type-icon) { margin-right: var(--s2); color: var(--ink-4); vertical-align: -2px; }
 .parts td.title > button { padding: 0; border: 0; background: none; color: inherit; font: inherit; line-height: inherit; cursor: pointer; }
 .parts .sig { color: inherit; font-weight: 400; }
@@ -1098,27 +1125,25 @@ a.explore-item:hover { background: var(--paper-2); text-decoration: none; }
 /* On a phone what a part means stands under its name, whole. */
 @media (max-width: 760px) {
   .parts.list-grid { margin-left: 0; }
-  .parts :is(table, tbody, tr, th, td) { display: block; }
-  .parts :is(colgroup, thead, .pick, .hide-narrow) { display: none; }
+  .parts:not(.access) :is(table, tbody, tr, th, td) { display: block; }
+  .parts:not(.access) :is(colgroup, thead, .pick, .hide-narrow) { display: none; }
   .parts tr.clickable { padding: var(--s3) 0; border-bottom: 1px solid var(--rule-in); }
   .parts tr.clickable > td { height: auto; padding: 0; border: 0; font-size: var(--t-text); line-height: 20px; white-space: normal; }
   .parts tr.part-group > th { height: auto; padding: var(--s5) 0 var(--s2); }
 }
-.part-title { margin: 0 0 var(--s2); color: var(--ink); font-size: var(--t-text); font-weight: 600; }
-.ontology-matrix th, .ontology-matrix td { max-width: none; text-align: center; }
-.ontology-matrix th { height: auto; min-width: 148px; padding-top: var(--s3); padding-bottom: var(--s3); vertical-align: bottom; white-space: normal; }
-.ontology-matrix th b { display: block; color: var(--ink); font-size: var(--t-text); font-weight: 500; }
-.ontology-matrix th em { display: block; margin-top: 2px; font-style: normal; }
-.ontology-matrix th:first-child, .ontology-matrix td:first-child { position: sticky; left: 0; z-index: 1; min-width: 208px; background: var(--paper); box-shadow: inset -1px 0 0 var(--rule); text-align: left; }
-.ontology-matrix th:last-child, .ontology-matrix td:last-child { min-width: 96px; text-align: right; }
-.ontology-matrix tr.ontology-nobody td { color: var(--ink-3); }
-.ontology-matrix tr[data-you] td { background: var(--paper-2); }
-.ontology-you { margin-left: var(--s3); }
-.ontology-yes { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: var(--r-inset); background: var(--brand-wash); color: var(--brand); vertical-align: middle; }
-.ontology-yes svg { stroke-width: 2.5; }
-.ontology-no { display: inline-block; width: 6px; height: 6px; border-radius: var(--r-dot); background: var(--rule-2); vertical-align: middle; }
-.ontology-empty { margin: 0; padding: var(--s3) var(--card-pad) var(--s4); color: var(--ink-3); font-size: var(--t-text); }
-.ontology-foot { display: flex; justify-content: flex-end; padding: var(--s3) var(--card-pad); border-top: 1px solid var(--rule); font-size: var(--t-text); }
+/* Access: its tables share three columns, so one lines up with the next. */
+.access col.access-what { width: 46%; }
+.access col.access-people { width: 96px; }
+.access:not(:first-of-type) { margin-top: var(--s6); }
+.access td small { margin-left: var(--s2); color: var(--ink-3); font-size: var(--t-meta); font-weight: 400; }
+@media (max-width: 760px) {
+  .parts.access { --pick-w: 0px; }
+  .access col.access-people { width: 64px; }
+  .access tbody td { height: auto; padding-block: var(--s2); line-height: 20px; white-space: normal; }
+  .access .ontology-lock { display: inline; }
+  .access .ontology-lock svg { display: none; }
+}
+.access-more { display: inline-block; margin-top: var(--s4); font-size: var(--t-text); }
 /* Describing a change, a dialog: ideas under the words, then the
    words quoted and the stages the engine reports while it's drafted. */
 .describe-ideas { display: flex; flex-wrap: wrap; gap: var(--s2); margin-top: var(--s3); }

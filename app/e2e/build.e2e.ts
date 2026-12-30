@@ -30,7 +30,7 @@ test("Build Ontology: Types, Changes and Versions, TypePage, Access Matrix, SDK,
   const detail = page.locator(`section.ontology-type[data-type="${types[0].name}"]`);
   await expect(detail).toBeVisible();
   await detail.getByRole("radio", { name: "Access" }).click();
-  await expect(detail.getByRole("table", { name: "Access matrix" })).toBeVisible();
+  await expect(detail.getByRole("table", { name: "Who sees what" })).toBeVisible();
 
   // SDK downloads work and name readable types.
   const tsSdk = await page.request.get("/api/sdk?lang=ts");

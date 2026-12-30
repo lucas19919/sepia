@@ -12,7 +12,7 @@ import { readState, stateQuery, type ListState } from "../listquery";
 import { t } from "../i18n";
 import { Button, Dialog, None, NoPage, PageHead, Problem, Segmented } from "../ui";
 import { RequestForms } from "../components/Outside";
-import { PlaceFind } from "../components/ListFind";
+import { PlaceBar } from "../components/ListFind";
 import { ActionForm, outcomeText } from "../components/Actions";
 import { RecordLink } from "../components/Value";
 import { DocumentReader, docName, type DocSummary } from "../components/Documents";
@@ -306,7 +306,7 @@ function BoardPlace({ me, type, entry, made, onSignedOut }: { me: Me; type: Type
       made={made}
       state={state}
       setState={setState}
-      table={(changed) => <TableView me={me} type={type} entry={entry} made={changed} onSignedOut={onSignedOut} />}
+      table={(changed, end) => <TableView me={me} type={type} entry={entry} made={changed} end={end} onSignedOut={onSignedOut} />}
       onSignedOut={onSignedOut}
     />
   );
@@ -328,11 +328,12 @@ function knownValues(rows: Row[], path: string): string[] {
   return Array.from(new Set(rows.map((r) => r.fields[path]).filter((v): v is string => typeof v === "string" && v.trim() !== ""))).sort();
 }
 
-function TableView({ me, type, entry, made, onSignedOut }: { me: Me; type: TypeInfo; entry: AppEntry; made: number; onSignedOut: () => void }) {
+function TableView({ me, type, entry, made, end, onSignedOut }: { me: Me; type: TypeInfo; entry: AppEntry; made: number; /** What stands at the end of the field's row. */ end?: ReactNode; onSignedOut: () => void }) {
   const [state, setState] = useNarrowing();
   const query = stateQuery(me, type, state);
   const [changed, setChanged] = useState(0);
   const [total, setTotal] = useState<number>();
+  const narrowed = Boolean(state.rows?.length || state.cel?.trim() || state.text);
   const round = useQueueRound();
   const quick = new Map((entry.quick_edit ?? []).map((f) => [f.path, f]));
   // The title is the table's first column already.
@@ -342,10 +343,11 @@ function TableView({ me, type, entry, made, onSignedOut }: { me: Me; type: TypeI
   useOnScreen(aboutTarget({ kind: "set", type: type.name, query }));
   return (
     <section aria-label={t(entry.label)} data-view="table">
-      <div className="list-filters">
-        <PlaceFind me={me} type={type} state={state} go={setState} onSignedOut={onSignedOut} />
-        <span className="page-count">{total === undefined ? null : plural(total, one, many)}</span>
-      </div>
+      <PlaceBar me={me} type={type} state={state} go={setState} onSignedOut={onSignedOut}>
+        {/* The tab says how many there are, so this only says how many are left. */}
+        {narrowed && total !== undefined ? <span className="page-count">{plural(total, one, many)}</span> : null}
+        {end}
+      </PlaceBar>
       <RecordTable
         me={me}
         type={type}
@@ -379,7 +381,6 @@ function FilesView({ entry, onSignedOut }: { entry: AppEntry; onSignedOut: () =>
   const docs = files.data ?? [];
   return (
     <section aria-label={t(entry.label)} data-view="files">
-      <div className="quiet small mb-2">{files.data ? plural(docs.length, t("document"), t("documents")) : "\u00A0"}</div>
       <Problem>{files.problem}</Problem>
       {files.data && docs.length === 0 ? <None>{t("No documents yet.")}</None> : null}
       {docs.length ? (
