@@ -24,6 +24,8 @@
 .ui-search input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; outline: 0; background: none; color: var(--ink); font-size: var(--t-text); text-overflow: ellipsis; }
 .ui-search > button:not(.btn) { display: inline-flex; padding: var(--s1); border: 0; background: none; color: var(--ink-3); cursor: pointer; }
 :is(.ui-input, .ui-search input, .composer textarea)::placeholder, .ui-placeholder { color: var(--ink-3); }
+/* On a card a field is the page's own white with an edge, so it's plain where something can be changed. */
+.card :is(.ui-input, .ui-select):not(.import-pick) { border-color: var(--field-edge); background: var(--float); }
 .ui-input:focus, .ui-select[data-state="open"], .ui-search:focus-within, .composer:focus-within { border-color: var(--edge); background: var(--float); box-shadow: 0 0 0 3px var(--brand-wash); }
 .composer:focus-within { box-shadow: 0 0 0 1px var(--edge), 0 0 0 4px var(--brand-wash); }
 .ui-input[aria-invalid="true"] { border-color: var(--alert); }

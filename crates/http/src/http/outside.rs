@@ -185,12 +185,12 @@ fn mcp_route(engine: &mut Engine<'_>, app: &App, mut request: Request, method: &
         let host = header_value(&request, "Host").unwrap_or_default();
         let from = origin.split_once("://").map(|(_, rest)| rest).unwrap_or(origin);
         if from != host {
-            return reply(request, 403, &json!({ "error": "not_from_sepia", "message": "MCP is for an AI's client, not a page in a browser.", "fix": "Connect your AI with the address and a token from Settings, Me." }));
+            return reply(request, 403, &json!({ "error": "not_from_sepia", "message": "MCP is for an AI's client, not a page in a browser.", "fix": "Connect your AI with the address and a token from Settings, Profile." }));
         }
     }
     let challenge = header("WWW-Authenticate", "Bearer realm=\"sepia-mcp\"");
     let Some(token) = bearer(&request) else {
-        return reply_with(request, 401, &json!({ "error": "not_authorised", "message": "Give a token as a bearer token.", "fix": "Make a token for your AI in Settings, Me." }), vec![challenge]);
+        return reply_with(request, 401, &json!({ "error": "not_authorised", "message": "Give a token as a bearer token.", "fix": "Make a token for your AI in Settings, Profile." }), vec![challenge]);
     };
     match engine.authenticate(&token) {
         Ok(_) => {}
@@ -199,7 +199,7 @@ fn mcp_route(engine: &mut Engine<'_>, app: &App, mut request: Request, method: &
             let id = sepia_engine::actors::id_of(&mut engine.client, &token).unwrap_or_else(|| "unknown".to_string());
             let from = source(app, &request);
             audit(engine, None, &id, "mcp", &json!({ "source": from }), "not_authorised");
-            return reply_with(request, 401, &json!({ "error": "not_authorised", "message": "This token can't be used: it was revoked, or its account was." , "fix": "Make a new token in Settings, Me." }), vec![challenge]);
+            return reply_with(request, 401, &json!({ "error": "not_authorised", "message": "This token can't be used: it was revoked, or its account was." , "fix": "Make a new token in Settings, Profile." }), vec![challenge]);
         }
     }
     let session = header_value(&request, "Mcp-Session-Id").map(str::to_string);

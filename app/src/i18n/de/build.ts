@@ -806,7 +806,6 @@ const build: Record<string, string> = {
   "No questions.": "Keine Fragen.",
   "Empty keeps them in Sepia only": "Leer bleiben sie nur in Sepia",
   "Not filed": "Nicht abgelegt",
-  Job: "Aufgabe",
   Frozen: "Eingefroren",
   Redacted: "Geschwärzt",
   Examples: "Beispiele",

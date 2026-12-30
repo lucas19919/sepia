@@ -83,7 +83,7 @@ both without TLS, which is only for this machine.
 
 ### Sign-in with Dex
 
-1. In Settings, Access, open Other sign-in and give:
+1. In Settings, Sign-in, open Other sign-in and give:
    - Issuer address: `http://127.0.0.1:55465/dex`
    - Client ID: `sepia-shakedown`
    - Client secret: `SHAKEDOWN_DEX_SECRET` from the values file

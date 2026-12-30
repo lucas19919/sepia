@@ -22,14 +22,15 @@
 - **Tables that show what's in them.** Totals, groups and signals in the list itself, the columns you pick, and three
   densities.
 - **A record on one screen.** What it leads to and what happened to it scroll in their own cards.
-- **Two kinds of page.** Everything is a list or one thing's page: decisions, agents, uploads, the ontology and your
-  settings are laid out like your records. An arrow leads back from whatever you open.
+- **Two kinds of page.** Everything is a list or one thing's page: decisions, agents, uploads and the
+  ontology are laid out like your records. An arrow leads back from whatever you open.
 - **Connecting a system takes two presses.** Sign in and press Connect, see the types Sepia found in it, and add them.
 - **An agent from one sentence.** Say what it should do, and change any line of what Sepia makes of it. A new agent asks
   before everything it does until you let it act alone.
 - **Adding someone is a name and a role.** The role says what they may read, and you send them a link to choose their
   own password on. A forgotten password is a new link too.
 - **Who handles what is one list.** Each signal has one line in Settings, where you pick a person, a team or an agent.
+- **Settings you can find.** They're forms in three groups, yours first, with a search over all of them.
 - **Decisions opens on the most urgent thing,** and Explore folds away types that have no records yet.
 - **Connect without leaving.** When an app needs a mailbox or another system, its setup opens beside the app.
 - **Pages open faster,** and every time shows in your own time zone.
@@ -41,7 +42,7 @@
 - The trial setup now sends what you approve and runs agents. What was approved in 0.1.0 more than 7 days before the
   update isn't sent.
 - AI models moved from Settings to Build, Agents, Models.
-- The firm's mailbox is connected in Build with every other system, no longer in Settings, Channels. A login given there
+- The firm's mailbox is connected in Build with every other system, no longer in Settings. A login given there
   before still works.
 - A token for your AI reads and uses Sepia's tools, and nothing else. Whatever changes Sepia itself needs you signed in.
 - A mailbox on a private network needs its server pinned in production, as databases there do:

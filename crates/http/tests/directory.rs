@@ -1,5 +1,5 @@
 //! The firm's directory: SCIM 2.0 provisioning signed in with a sealed token, the provider's
-//! groups mapped to roles and clearance in Settings' Access, and access that ends at once. Against real Postgres, over
+//! groups mapped to roles and clearance in Settings, and access that ends at once. Against real Postgres, over
 //! HTTP as an identity provider and a browser use it, on AdventureWorks' and the CRM's models, so nothing here knows a
 //! business. Needs `docker compose up` in `deploy/`.
 

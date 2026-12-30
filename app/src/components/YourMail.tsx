@@ -9,7 +9,7 @@ import { t } from "../i18n";
 import { Button, useToast } from "../ui";
 import { CopyButton } from "./Copy";
 import { FactLine } from "./RecordParts";
-import { useSaving, type Setting } from "./SettingTable";
+import { useSaving, type Setting } from "./SettingForm";
 import { SideSheet } from "./SideSheet";
 
 export function useYourMail(): { settings: Setting[]; sheet?: ReactNode } {
@@ -42,7 +42,7 @@ export function useYourMail(): { settings: Setting[]; sheet?: ReactNode } {
         said: t("Made {when}", { when: formatStamp(p.made_at) }),
         end: <Button variant="ghost" size="s" onClick={() => void revoke(p.id)}>{t("Revoke")}</Button>,
       })),
-      { id: "phone", part, name: t("Add a phone"), typed: [{ value: "", placeholder: t("Which phone or app"), save: make }] },
+      { id: "phone", part, name: t("Add a phone"), typed: [{ value: "", placeholder: t("Which phone or app"), save: make, submit: t("Add") }] },
     ],
     sheet: made ? (
       <SideSheet title={made.name} sub={t("Shown once")} onClose={() => setMade(undefined)} data-app-password="">

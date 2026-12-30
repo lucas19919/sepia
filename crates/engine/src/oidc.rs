@@ -257,7 +257,7 @@ pub fn finish(engine: &mut Engine<'_>, query: &str, kept: Option<&str>) -> Resul
         // wins; otherwise it's the secret pasted in Settings, sealed for this provider alone.
         sepia_gateway::keys::read(name)?;
         let secret = sepia_gateway::keys::secret(&mut engine.client, name, &sign_in_use(&config.issuer))
-            .ok_or_else(|| format!("The sign-in's client secret isn't set. Paste it again in Settings, Access, or set {name} where Sepia runs."))?;
+            .ok_or_else(|| format!("The sign-in's client secret isn't set. Paste it again in Settings, Sign-in, or set {name} where Sepia runs."))?;
         form.push(("client_secret", secret));
     }
     let body: String = form.iter().map(|(k, v)| format!("{k}={}", encoded(v))).collect::<Vec<_>>().join("&");

@@ -15,7 +15,6 @@ const common: Record<string, string> = {
   Explore: "Erkunden",
   Build: "Aufbau",
   Settings: "Einstellungen",
-  Me: "Profil",
   Search: "Suchen",
   Copilot: "Copilot",
   Details: "Details",

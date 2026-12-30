@@ -1,6 +1,6 @@
 // Slack in Settings: a manager sets it up from its tile's sheet, whose steps open one at a time, with its tokens
 // pasted once and never shown again; an on setup opens to what it's set to, with Turn off; and someone cleared for less
-// sees only what Slack may show them, in Me, never the setup. Nothing here talks to Slack: the sheet's checks are
+// sees only what Slack may show them, in their Notifications, never the setup. Nothing here talks to Slack: the sheet's checks are
 // answered by the test, Slack's own site is blocked, and the engine's tests post to a fake of Slack's API.
 
 import { expect, test, type Page } from "@playwright/test";

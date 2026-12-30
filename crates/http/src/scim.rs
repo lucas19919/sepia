@@ -57,7 +57,7 @@ pub fn handle(engine: &mut Engine<'_>, method: &str, rest: &str, bearer: Option<
     let recorded = json!({ "method": method, "resource": resource, "id": id, "source": source });
     if !bearer.is_some_and(|token| directory::is_scim_token(&mut engine.client, token)) {
         engine.log_helper(&scim_actor("anonymous"), "scim", &recorded, "not_authorised");
-        return error(401, None, "Give the SCIM token Sepia made in Settings, Access, as a bearer token.");
+        return error(401, None, "Give the SCIM token Sepia made in Settings, Sign-in, as a bearer token.");
     }
     let actor = scim_actor("scim:directory");
     if !engine.log_helper(&actor, "scim", &recorded, "asked") {
@@ -106,7 +106,7 @@ fn service_provider_config() -> Value {
         "changePassword": { "supported": false },
         "sort": { "supported": false },
         "etag": { "supported": false },
-        "authenticationSchemes": [{ "type": "oauthbearertoken", "name": "Bearer token", "description": "The SCIM token made in Sepia's Settings, Access.", "primary": true }],
+        "authenticationSchemes": [{ "type": "oauthbearertoken", "name": "Bearer token", "description": "The SCIM token made in Sepia's Settings, Sign-in.", "primary": true }],
         "meta": { "resourceType": "ServiceProviderConfig", "location": "/scim/v2/ServiceProviderConfig" },
     })
 }

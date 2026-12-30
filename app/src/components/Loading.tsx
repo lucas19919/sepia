@@ -170,7 +170,8 @@ function shapeOf(path: string, view: string | null): { as: Shape | "tiles" | "ch
   if (space === "apps") return { as: "charts", views: 4 };
   if (!space) return { as: "home" };
   if (space === "settings") {
-    return view === "channels" ? { as: "tiles" } : { as: "table", views: view === "access" ? 6 : undefined };
+    if (view === "channels" || view === "signin") return { as: "tiles" };
+    return view === "access" ? { as: "table", views: 3 } : { as: "facts", card: true };
   }
   if (space === "build") {
     if (section === "agents") return one && one !== "new" ? "record" : { as: view === "models" ? "tiles" : "table", views: 4 };

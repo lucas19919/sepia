@@ -163,8 +163,8 @@ fn in_person(engine: &mut Engine<'_>, actor: &Actor, token: bool, get: bool, pat
     use crate::external;
     use sepia_engine::{ai_tokens, managed::mail};
     let (message, fix) = match path {
-        ["me", "ai-tokens", ..] => ("Tokens for an AI are made and revoked in Sepia, signed in, never with a token.", "Open Settings, Me, in Sepia."),
-        ["me", "mail", ..] => ("App passwords are made and taken away in Sepia, signed in, never with a token.", "Open Settings, Me, in Sepia."),
+        ["me", "ai-tokens", ..] => ("Tokens for an AI are made and revoked in Sepia, signed in, never with a token.", "Open Settings, Profile, in Sepia."),
+        ["me", "mail", ..] => ("App passwords are made and taken away in Sepia, signed in, never with a token.", "Open Settings, Profile, in Sepia."),
         ["external", ..] => ("BI connections are made and revoked in Sepia, signed in, never with a token.", "Open Build, External tools, in Sepia."),
         ["copilot"] => return None,
         _ if token && !get => ("This is changed in Sepia, signed in, never with a token.", "Do it in Sepia, or use a tool: `/tools/NAME`."),

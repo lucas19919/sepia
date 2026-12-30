@@ -164,7 +164,7 @@ export const SPECS: Record<SetupId, Spec> = {
     ],
   },
   entra: {
-    id: "entra", name: "Microsoft Entra ID", short: "Entra ID", logo: "microsoft", where: "access",
+    id: "entra", name: "Microsoft Entra ID", short: "Entra ID", logo: "microsoft", where: "signin",
     steps: [
       { t: "open", title: k("Register Sepia"), copy: true, button: k("Open Entra"), done: k("Registered in Entra"), href: () => "https://entra.microsoft.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade" },
       { t: "paste", title: k("Paste from Entra"), fields: [{ name: "domain", label: k("Microsoft domain"), hint: "acme.example" }, { name: "client_id", label: k("Application ID"), hint: "00000000-0000-…" }, { name: "client_secret", label: k("Client secret"), secret: true, keep: "secret" }] },
@@ -173,7 +173,7 @@ export const SPECS: Record<SetupId, Spec> = {
     ask: [[k("Where's the application ID?"), k("Entra admin center: App registrations, then Sepia. It's on the overview.")], [k("Who can sign in?"), k("Anyone whose account in Sepia has the same email as their Microsoft account. Passwords keep working beside it.")]],
   },
   okta: {
-    id: "okta", name: "Okta", short: "Okta", logo: "okta", where: "access",
+    id: "okta", name: "Okta", short: "Okta", logo: "okta", where: "signin",
     steps: [
       { t: "open", title: k("Register Sepia"), copy: true, button: k("Open Okta"), done: k("Registered in Okta"), href: () => "https://login.okta.com/" },
       { t: "paste", title: k("Paste from Okta"), fields: [{ name: "domain", label: k("Okta domain"), hint: "acme.okta.com" }, { name: "client_id", label: k("Client ID") }, { name: "client_secret", label: k("Client secret"), secret: true, keep: "secret" }] },
@@ -182,7 +182,7 @@ export const SPECS: Record<SetupId, Spec> = {
     ask: [[k("Which kind of app?"), k("In Okta, create an OIDC web app. Paste Sepia's sign-in address as its redirect.")]],
   },
   google: {
-    id: "google", name: "Google Workspace", short: "Google", logo: "google", where: "access",
+    id: "google", name: "Google Workspace", short: "Google", logo: "google", where: "signin",
     steps: [
       { t: "open", title: k("Register Sepia"), copy: true, button: k("Open Google Cloud"), done: k("Registered in Google"), href: () => "https://console.cloud.google.com/apis/credentials" },
       { t: "paste", title: k("Paste from Google"), fields: [{ name: "client_id", label: k("Client ID") }, { name: "client_secret", label: k("Client secret"), secret: true, keep: "secret" }] },
@@ -191,13 +191,13 @@ export const SPECS: Record<SetupId, Spec> = {
     ask: [[k("Where do I register it?"), k("Google Cloud console: APIs & Services, then Credentials, then an OAuth client for a web app.")]],
   },
   oidc: {
-    id: "oidc", name: k("Other sign-in"), short: k("sign-in"), glyph: "key", where: "access",
+    id: "oidc", name: k("Other sign-in"), short: k("sign-in"), glyph: "key", where: "signin",
     steps: [{ t: "paste", title: k("Your provider"), copy: true, fields: [{ name: "issuer", label: k("Issuer address"), hint: "https://…" }, { name: "client_id", label: k("Client ID") }, { name: "client_secret", label: k("Client secret"), secret: true, keep: "secret" }] }],
     choices: ["who"],
     ask: [[k("Which providers work?"), k("Any that speaks OpenID Connect, which most do.")]],
   },
   siem: {
-    id: "siem", name: k("SIEM"), short: k("SIEM"), glyph: "audit", where: "access",
+    id: "siem", name: k("SIEM"), short: k("SIEM"), glyph: "audit", where: "audit",
     steps: [{ t: "paste", title: k("Your SIEM"), fields: [
       { name: "url", label: k("Address"), hint: "https://siem.acme.example/collect" },
       { name: "auth", label: k("Batches prove they're from Sepia with"), value: "bearer", options: [["bearer", k("A bearer token")], ["hmac", k("An HMAC signature")]] },

@@ -580,23 +580,37 @@ a.fact .fact-value { color: var(--brand-ink); }
 .fact-value { min-width: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 .fact-from { display: block; color: var(--ink-3); font-size: var(--t-meta); }
 
-/* A setting changed in its row: the field or the choice stands where its value did, on a line as tall as before. */
-.list-grid tr:is([data-setting], [data-rule]) :is(.ui-input, .ui-select) { height: calc(var(--line-list) - 4px); margin-left: calc(-1 * var(--s2) - 1px); padding: 0 var(--s2); border-radius: var(--r-inset); }
-.list-grid tr:is([data-setting], [data-rule]) .ui-select { width: auto; max-width: 100%; gap: var(--s1); }
-.list-grid tr:is([data-setting], [data-rule]) .ui-select:not(:hover, [data-state="open"]) { background: none; }
-.list-grid tr[data-setting] .ui-input { max-width: 320px; }
-.list-grid tr:has(.setting-typed) > td { overflow: visible; }
-/* The same three columns on every page of settings, so a value starts at the same place on each. */
-.fits:has(tr:is([data-setting], [data-member])) { table-layout: fixed; }
-.fits:has(tr[data-setting]) :is(th.title, th:nth-child(3)) { width: 30%; }
+.fits:has(tr[data-member]) { table-layout: fixed; }
 .fits:has(tr[data-member]) th.title { width: 23%; }
-.fits:has(tr:is([data-setting], [data-member])) td { max-width: none; }
-.setting-value button { flex: none; }
-.setting-typed { display: inline-flex; align-items: center; gap: var(--s2); width: 100%; }
-.setting-typed + .setting-typed { margin-left: var(--s4); }
-td:has(> .setting-typed + .setting-typed) > .setting-typed { width: 140px; }
-.setting-value { display: flex; align-items: center; gap: var(--s2); }
-.list-grid tr[data-setting] .firm-logo-image { display: block; width: auto; height: calc(var(--line-list) - 6px); }
+.fits:has(tr[data-member]) td { max-width: none; }
+
+/* A setting is a line: its name on the left, and its field on the right, which starts at the same place on every page. */
+.setting-cards { max-width: 800px; }
+[data-loaded] + .section-title { margin-top: var(--s8); }
+.setting { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); align-items: center; gap: var(--s2) var(--s6); min-height: var(--line-2); padding: var(--s2) var(--card-pad); color: var(--ink); }
+.setting + .setting { border-top: 1px solid var(--rule); }
+.setting[data-found] { background: var(--paper-2); }
+a.setting:hover { background: var(--paper-2); text-decoration: none; }
+.setting-name { display: flex; align-items: center; gap: var(--s3); min-width: 0; font-weight: 600; }
+.setting-name p { margin: 0; }
+.setting-name .meta { font-weight: 400; }
+.setting-name > .sig { align-self: flex-start; height: 19px; }
+.setting-value { display: flex; align-items: center; gap: var(--s2); min-width: 0; }
+.setting-value > .btn { flex: none; }
+.setting-value > .ui-select { flex: 1; width: 0; }
+.setting-value > .ui-select + .ui-select { flex: 0 0 116px; }
+.setting-said { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.setting-typed { display: flex; flex: 1; flex-wrap: wrap; align-items: center; gap: var(--s2); min-width: 0; }
+.setting-typed > .ui-input { flex: 1; width: 0; }
+.setting-typed:first-child:not(:last-child):has(+ .setting-typed) { flex: 0 1 116px; }
+.setting-goes { flex: none; color: var(--ink-3); }
+.setting-value .firm-logo-image { display: block; width: auto; height: var(--control); }
+.subnav-rail > .settings-find { margin: 0 var(--inset) var(--s2); }
+.settings-none { margin: var(--s2) calc(var(--inset) + var(--s3)); }
+.subnav-shell.folded .settings-find { visibility: hidden; }
+@media (max-width: 760px) {
+  .setting { grid-template-columns: minmax(0, 1fr); }
+}
 .fact-marks { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s2); padding: 0 var(--card-pad) var(--s2); }
 
 /* What happened, newest first, on one thread: a dot for an event, a face for what someone wrote. */
@@ -726,7 +740,7 @@ mark.quote { padding: 1px 2px; border-radius: var(--r-inset); background: var(--
 .seal-title, .setup-env { margin: var(--s4) 0 0; }
 .seal-cancel { margin: var(--s4) 0 0; text-align: center; }
 
-/* Settings' Me: tokens for one's own AI. */
+/* A token for one's own AI. */
 .token-code { font-family: var(--mono); font-size: var(--t-meta); background: var(--paper-2); border: 1px solid var(--rule); border-radius: var(--r-inset); padding: var(--s3); white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; flex: 1; min-width: 0; }
 .token-copy { display: flex; align-items: flex-start; gap: var(--s2); }
 

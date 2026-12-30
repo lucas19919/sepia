@@ -6,7 +6,7 @@ import { Badge } from "../ui";
 import { formatAmount, formatNumber, shortModel } from "../format";
 import { t } from "../i18n";
 import type { Attempt } from "./AccessSettings";
-import { SettingTable, type Setting } from "./SettingTable";
+import { SettingPage, type Setting } from "./SettingForm";
 
 type Money = { amount: number; currency: string };
 export type SpendRead = {
@@ -27,7 +27,7 @@ const digits = (raw: string) => raw.replace(/[^\d.]/g, "");
 const amount = (value: string) => (value === "" ? null : Number(value));
 
 /** What was spent this month against the cap, what each agent spent, and what each model costs. */
-export function SpendPage({ spend, endpoints, agents, attempt }: { spend: SpendRead; endpoints: { name: string; model: string }[]; agents: AgentSpend[]; attempt: Attempt }) {
+export function SpendPage({ title, spend, endpoints, agents, attempt }: { title: string; spend: SpendRead; endpoints: { name: string; model: string }[]; agents: AgentSpend[]; attempt: Attempt }) {
   // A price is both figures or neither, so one alone waits here for the other.
   const typed = useRef(new Map<string, { input: string; output: string }>());
   const [month, prices] = [t("This month"), t("Price per million tokens ({currency})", { currency: spend.currency })];
@@ -61,11 +61,10 @@ export function SpendPage({ spend, endpoints, agents, attempt }: { spend: SpendR
     {
       id: "cap",
       part: month,
-      name: t("Cap"),
-      said: spend.most_per_month ? said(spend.most_per_month) : <span className="same">{t("No cap")}</span>,
+      name: t("Cap ({currency})", { currency: spend.most_per_month?.currency ?? spend.currency }),
       typed: [{
         inputMode: "decimal",
-        placeholder: spend.currency,
+        placeholder: t("No cap"),
         value: spend.most_per_month ? String(spend.most_per_month.amount) : "",
         clean: digits,
         save: (cap) => attempt({ do: "set_spend_cap", most_per_month: amount(cap) }, cap ? t("Spend cap saved.") : t("Spend cap removed.")),
@@ -80,5 +79,5 @@ export function SpendPage({ spend, endpoints, agents, attempt }: { spend: SpendR
     })),
     ...endpoints.map(price),
   ];
-  return <SettingTable title={t("Spend")} settings={settings} />;
+  return <SettingPage title={title} settings={settings} />;
 }

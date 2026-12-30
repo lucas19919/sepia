@@ -195,7 +195,7 @@ export function DirectoryView({ roles, onChanged, onSignedOut, frame }: { roles:
     { key: "people", label: t("People"), number: true, by: (x) => members(x.name), cell: (x) => members(x.name) },
   ];
   return frame(
-    <div data-loaded data-directory className="cards">
+    <div data-loaded data-directory className="cards setting-cards">
       <Block title={t("SCIM")} data-setting="scim"><div className="block-form"><Provisioning r={r} onChanged={changed} /></div></Block>
       {rows.length ? <RowsTable label={t("Groups")} rows={rows} cols={cols} rowKey={(x) => x.name} rowName={(x) => x.name} onOpen={(x) => navigate(accessHref(`group:${x.name}`))} empty={null} /> : null}
     </div>,

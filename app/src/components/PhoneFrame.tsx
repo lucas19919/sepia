@@ -113,7 +113,7 @@ export function PhoneTabs({ me, items, atSettings, onSignOut }: { me: Me; items:
   const lit = at >= 0 ? at : atSettings || path === "/guide" || rest.some((i) => i.on) ? bar.length : undefined;
   const places = [
     ...items,
-    ...(me.may_manage ? [{ id: "settings", label: t("Settings"), href: "/settings?tab=firm", Glyph: IconSettings, on: atSettings }] : []),
+    ...(me.may_manage ? [{ id: "settings", label: t("Settings"), href: "/settings", Glyph: IconSettings, on: atSettings }] : []),
     { id: "guide", label: t("Guide"), href: "/guide", Glyph: IconBook, on: path === "/guide" },
   ];
   return (

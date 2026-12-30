@@ -1,11 +1,11 @@
-// The firm's profile, in Settings' Firm: who the firm is on its own documents, such as an invoice or a quote. An
+// The firm's profile, Settings' company details: who the firm is on its own documents, such as an invoice or a quote. An
 // app's templates read it as `firm`. Only someone who may manage sees or changes it, and each change is on the record.
 
 import { useRef, type ChangeEvent } from "react";
 import { t } from "../i18n";
 import { Button, useToast } from "../ui";
 import type { Attempt } from "./AccessSettings";
-import { SettingTable, type Setting, type Typed } from "./SettingTable";
+import { SettingPage, type Setting, type Typed } from "./SettingForm";
 
 export type Firm = {
   legal_name?: string;
@@ -41,7 +41,7 @@ function logoType(base64: string): string {
   return base64.startsWith("/9j/") ? "image/jpeg" : "image/png";
 }
 
-export function FirmPage({ firm, attempt }: { firm: Firm; attempt: Attempt }) {
+export function FirmPage({ title, firm, attempt }: { title: string; firm: Firm; attempt: Attempt }) {
   const picker = useRef<HTMLInputElement>(null);
   const toast = useToast();
   // The profile is saved whole, so each change is made on what the one before it left, one after the other.
@@ -75,17 +75,16 @@ export function FirmPage({ firm, attempt }: { firm: Firm; attempt: Attempt }) {
     reader.readAsDataURL(file);
   };
 
-  const [who, tax, bank, accountant] = [t("Name and address"), t("Tax"), t("Bank"), t("Accountant's export")];
-  const [papers, bills, invoices, own] = [t("Invoices, quotes, contracts"), t("Invoices, quotes"), t("Invoices"), t("Your own templates")];
-  const words = (field: Words, part: string, name: string, note: string, input: Partial<Typed> = {}): Setting =>
-    ({ id: field, part, name, note, typed: [{ value: firm[field] ?? "", save: (value) => save({ [field]: value || undefined }), ...input }] });
-  const number = (field: "default_tax_rate" | "payment_days", name: string, note: string): Setting => ({
+  const [who, contact, tax, bank, accountant] = [t("Name and address"), t("Contact"), t("Tax and payment"), t("Bank"), t("Accountant's export")];
+  const typed = (field: Words, input: Partial<Typed> = {}): Typed => ({ value: firm[field] ?? "", save: (value) => save({ [field]: value || undefined }), ...input });
+  const words = (field: Words, part: string, name: string, input?: Partial<Typed>): Setting => ({ id: field, part, name, typed: [typed(field, input)] });
+  const number = (field: "default_tax_rate" | "payment_days", name: string, placeholder: string): Setting => ({
     id: field,
     part: tax,
     name,
-    note,
     typed: [{
       inputMode: "decimal",
+      placeholder,
       value: firm[field] === undefined ? "" : String(firm[field]),
       clean: (text) => text.replace(field === "payment_days" ? /\D/g : /[^\d.,]/g, ""),
       save: async (value) => {
@@ -96,45 +95,46 @@ export function FirmPage({ firm, attempt }: { firm: Firm; attempt: Attempt }) {
   });
   const logo = firm.logo_base64;
   const settings: Setting[] = [
+    words("legal_name", who, t("Legal name"), { autoComplete: "organization" }),
     {
       id: "logo",
       part: who,
       name: t("Logo"),
-      note: papers,
-      said: logo ? <img src={`data:${logoType(logo)};base64,${logo}`} alt={t("Logo")} className="firm-logo-image" /> : <span className="same">{t("Add")}</span>,
-      onOpen: () => picker.current?.click(),
-      end: logo ? <Button variant="ghost" size="s" onClick={() => void say(save({ logo_base64: undefined }))}>{t("Remove")}</Button> : undefined,
+      control: (
+        <>
+          {logo ? <img src={`data:${logoType(logo)};base64,${logo}`} alt={t("Logo")} className="firm-logo-image" /> : null}
+          <Button onClick={() => picker.current?.click()}>{logo ? t("Replace") : t("Choose a picture")}</Button>
+          {logo ? <Button variant="ghost" onClick={() => void say(save({ logo_base64: undefined }))}>{t("Remove")}</Button> : null}
+        </>
+      ),
     },
-    words("legal_name", who, t("Legal name"), papers, { autoComplete: "organization" }),
-    words("street", who, t("Street"), papers, { autoComplete: "street-address" }),
-    words("postcode", who, t("Postcode"), papers, { autoComplete: "postal-code" }),
-    words("city", who, t("City"), papers, { autoComplete: "address-level2" }),
-    words("country", who, t("Country code"), own, { placeholder: "DE", autoComplete: "country" }),
-    words("email", who, t("Email"), papers, { inputMode: "email", autoComplete: "email" }),
-    words("phone", who, t("Phone"), own, { inputMode: "tel", autoComplete: "tel" }),
-    words("website", who, t("Website"), bills, { inputMode: "url", autoComplete: "url" }),
-    words("managing_directors", who, t("Managing directors"), own),
-    words("register", who, t("Commercial register"), own),
-    words("tax_number", tax, t("Tax number"), bills),
-    words("vat_id", tax, t("VAT ID"), bills, { placeholder: "DE123456789" }),
+    words("street", who, t("Street"), { autoComplete: "street-address" }),
+    { id: "city", part: who, name: t("Postcode and city"), typed: [typed("postcode", { name: t("Postcode"), autoComplete: "postal-code" }), typed("city", { name: t("City"), autoComplete: "address-level2" })] },
+    words("country", who, t("Country code"), { placeholder: "DE", autoComplete: "country" }),
+    words("managing_directors", who, t("Managing directors")),
+    words("register", who, t("Commercial register"), { placeholder: "HRB 12345" }),
+    words("email", contact, t("Email"), { inputMode: "email", autoComplete: "email" }),
+    words("phone", contact, t("Phone"), { inputMode: "tel", autoComplete: "tel" }),
+    words("website", contact, t("Website"), { inputMode: "url", autoComplete: "url" }),
+    words("tax_number", tax, t("Tax number")),
+    words("vat_id", tax, t("VAT ID"), { placeholder: "DE123456789" }),
     {
       id: "small_business",
       part: tax,
       name: t("Charges VAT"),
-      note: papers,
       picked: { value: firm.small_business ? "no" : "yes", options: [{ value: "yes", label: t("Yes") }, { value: "no", label: t("No, a small business") }], pick: (value) => void say(save({ small_business: value === "no" })) },
     },
-    ...(firm.small_business ? [] : [number("default_tax_rate", t("Default tax rate (%)"), bills)]),
-    number("payment_days", t("Days to pay"), own),
-    words("bank_name", bank, t("Bank"), invoices),
-    words("iban", bank, t("IBAN"), invoices),
-    words("bic", bank, t("BIC"), invoices),
-    words("datev_consultant", accountant, t("Consultant number"), own, { inputMode: "numeric" }),
-    words("datev_client", accountant, t("Client number"), own, { inputMode: "numeric" }),
+    ...(firm.small_business ? [] : [number("default_tax_rate", t("Default tax rate (%)"), "19")]),
+    number("payment_days", t("Days to pay"), "14"),
+    words("bank_name", bank, t("Bank")),
+    words("iban", bank, t("IBAN"), { placeholder: "DE00 0000 0000 0000 0000 00" }),
+    words("bic", bank, t("BIC")),
+    words("datev_consultant", accountant, t("Consultant number"), { inputMode: "numeric" }),
+    words("datev_client", accountant, t("Client number"), { inputMode: "numeric" }),
   ];
   return (
-    <SettingTable title={t("Firm")} settings={settings} note={t("Used on")}>
+    <SettingPage title={title} settings={settings}>
       <input ref={picker} type="file" accept="image/png,image/jpeg" hidden aria-label={t("Logo")} onChange={pickLogo} />
-    </SettingTable>
+    </SettingPage>
   );
 }
