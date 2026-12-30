@@ -93,6 +93,14 @@ function Part({ name, count, children }: { name: string; count?: number; childre
 /** Sepia's own types, folded away until opened. Whether they're open is kept in this browser. */
 const SYSTEM_OPEN = "sepia.explore.system";
 
+interface Answer {
+  results: Found[];
+  passages?: Said[];
+  /** Whether this is only what the words found, since a model is still being loaded, and what was asked. */
+  loading?: boolean;
+  asked?: string;
+}
+
 export function Explorer({ me, onSignedOut }: { me: Me; onSignedOut: () => void }) {
   // A record search is kept in the address, so it survives a reload and the back button. What's typed narrows the
   // types at once; Enter searches the records.
@@ -102,13 +110,11 @@ export function Explorer({ me, onSignedOut }: { me: Me; onSignedOut: () => void 
   const search = (words: string) => replace(words ? `/explore?search=${encodeURIComponent(words)}` : "/explore");
 
   // While the search's models are still being loaded, what the words alone find shows first, and then the whole answer.
-  const [whole, setWhole] = useState("");
-  const wait = whole === asked;
-  const found = useLoad<{ results: Found[]; passages?: Said[]; loading?: boolean }>(() => (asked ? tool("search", { query: asked, wait }) : Promise.resolve({ results: [] })), [asked, wait], onSignedOut);
-  const searching = found.loading || !!found.data?.loading;
-  useEffect(() => {
-    if (found.data?.loading) setWhole(asked);
-  }, [found.data]);
+  const byWords = useLoad<Answer>(() => (asked ? tool("search", { query: asked, wait: false }).then((found) => ({ ...found, asked })) : Promise.resolve({ results: [] })), [asked], onSignedOut);
+  const more = !!byWords.data?.loading && byWords.data.asked === asked;
+  const whole = useLoad<Answer | undefined>(() => (more ? tool("search", { query: asked }) : Promise.resolve(undefined)), [asked, more], onSignedOut);
+  const found = more && whole.data ? whole.data : byWords.data;
+  const searching = byWords.loading || (more && !whole.data && !whole.problem);
   const [reading, setReading] = useState<DocToRead | null>(null);
   const types = me.catalog.types;
   const counts = useCounts();
@@ -171,10 +177,10 @@ export function Explorer({ me, onSignedOut }: { me: Me; onSignedOut: () => void 
         <div className="min-w-0">
           {asked ? (
             <section className="explore-found" aria-label={t("Found for {name}", { name: asked })}>
-              <Problem>{found.problem}</Problem>
-              {found.data && found.data.results.length === 0 && !found.data.passages?.length && !searching ? <p className="explore-none">{t("No matches.")}</p> : null}
-              {found.data && found.data.results.length > 0
-                ? groups(found.data.results).map(([typeName, results]) => (
+              <Problem>{byWords.problem ?? whole.problem}</Problem>
+              {found && found.results.length === 0 && !found.passages?.length && !searching ? <p className="explore-none">{t("No matches.")}</p> : null}
+              {found && found.results.length > 0
+                ? groups(found.results).map(([typeName, results]) => (
                     // What a search found of one type is a set: it opens as a list, and the copilot and actions take it whole.
                     <div key={typeName} className="card found-group" aria-label={typePlural(typeName)} role="group">
                       <Moves
@@ -186,7 +192,7 @@ export function Explorer({ me, onSignedOut }: { me: Me; onSignedOut: () => void 
                             {typePlural(typeName)} <span className="num">{formatNumber(results.length)}</span>
                           </h3>
                         }
-                        onActed={found.reload}
+                        onActed={byWords.reload}
                       />
                       <div className="rows">
                         {results.map((r) => (
@@ -198,13 +204,13 @@ export function Explorer({ me, onSignedOut }: { me: Me; onSignedOut: () => void 
                     </div>
                   ))
                 : null}
-              {found.data?.passages?.length ? (
+              {found?.passages?.length ? (
                 <div className="card found-group" aria-label={t("In documents and email")} role="group">
                   <div className="found-head">
                     <h3 className="found-type grow">{t("In documents and email")}</h3>
                   </div>
                   <div className="rows">
-                    {found.data.passages.map((p, i) => {
+                    {found.passages.map((p, i) => {
                       const said = (
                         <span className="grow min-w-0">
                           <span className="row-title">{docName(p) || t("Email")}</span>
