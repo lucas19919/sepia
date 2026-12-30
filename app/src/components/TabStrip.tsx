@@ -65,8 +65,8 @@ function face(tab: Tab, glyphOf: (type: string) => Icon, apps: InstalledApp[] | 
     return { name: own ?? groupTitle(group), Glyph: group.type ? glyphOf(group.type) : space.Glyph, space: t(space.label) };
   }
   let name = t(space.label);
-  if (parts[0] === "decisions" && parts[1] && DECISIONS[parts[1]]) name = t(DECISIONS[parts[1]]!);
-  if (parts[0] === "build" && parts[1] && BUILD[parts[1]]) name = t(BUILD[parts[1]]!);
+  if (parts[0] === "decisions" && parts[1] && DECISIONS[parts[1]]) name = t(DECISIONS[parts[1]]);
+  if (parts[0] === "build" && parts[1] && BUILD[parts[1]]) name = t(BUILD[parts[1]]);
   const spaceName = t(space.label);
   return { name: own ?? name, Glyph: (parts[0] === "build" && BUILD_GLYPH[parts[1] ?? ""]) || space.Glyph, space: (own ?? name) === spaceName ? undefined : spaceName };
 }
@@ -128,14 +128,14 @@ export function TabStrip({ me }: { me: Me }) {
     if (!d.moved && Math.abs(event.clientX - d.x0) < 5) return;
     d.moved = true;
     const els = elements();
-    const w = d.widths[d.from]!;
-    const gap = d.lefts.length > 1 ? d.lefts[1]! - d.lefts[0]! - d.widths[0]! : 0;
-    const first = d.lefts[0]!;
+    const w = d.widths[d.from];
+    const gap = d.lefts.length > 1 ? d.lefts[1] - d.lefts[0] - d.widths[0] : 0;
+    const first = d.lefts[0];
     const last = d.lefts.at(-1)! + d.widths.at(-1)!;
-    d.dx = Math.max(first - d.lefts[d.from]!, Math.min(last - w - d.lefts[d.from]!, event.clientX - d.x0));
+    d.dx = Math.max(first - d.lefts[d.from], Math.min(last - w - d.lefts[d.from], event.clientX - d.x0));
     // The place it would drop in: past every tab whose middle its leading edge has crossed, as a browser's tabs swap.
-    const start = d.lefts[d.from]! + d.dx;
-    const mid = (i: number) => d.lefts[i]! + d.widths[i]! / 2;
+    const start = d.lefts[d.from] + d.dx;
+    const mid = (i: number) => d.lefts[i] + d.widths[i] / 2;
     const after = d.lefts.filter((_, i) => i > d.from && start + w >= mid(i)).length;
     const before = d.lefts.filter((_, i) => i < d.from && start <= mid(i)).length;
     d.to = d.from + after - before;
@@ -160,7 +160,7 @@ export function TabStrip({ me }: { me: Me }) {
       els.forEach((el) => (el.style.transform = ""));
       return;
     }
-    settle.current = { id: d.id, left: d.lefts[d.from]! + d.dx };
+    settle.current = { id: d.id, left: d.lefts[d.from] + d.dx };
     moveTab(d.id, d.to);
   };
 

@@ -199,7 +199,7 @@ function Hits({ me, answer, types, onRead, onActed }: { me: Me; answer: Answer; 
       rowKey={(x) => x.key}
       rowName={(x) => x.title}
       group={(x) => x.part}
-      heading={(part, held) =>
+      renderHeading={(part, held) =>
         order.includes(part) ? (
           <Moves
             me={me}

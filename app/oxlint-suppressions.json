@@ -155,14 +155,11 @@
     }
   },
   "src/components/AgentEvals.tsx": {
-    "jsx-a11y/control-has-associated-label": {
+    "jsx-a11y/prefer-tag-over-role": {
       "count": 1
     },
-    "jsx-a11y/prefer-tag-over-role": {
-      "count": 2
-    },
     "typescript/no-misused-promises": {
-      "count": 2
+      "count": 1
     }
   },
   "src/components/AgentRecord.tsx": {
@@ -325,11 +322,6 @@
       "count": 2
     }
   },
-  "src/components/EvalsPanel.tsx": {
-    "react/no-array-index-key": {
-      "count": 1
-    }
-  },
   "src/components/FileView.tsx": {
     "jsx-a11y/click-events-have-key-events": {
       "count": 1
@@ -339,14 +331,6 @@
     },
     "typescript/no-base-to-string": {
       "count": 2
-    }
-  },
-  "src/components/Filing.tsx": {
-    "react/set-state-in-effect": {
-      "count": 1
-    },
-    "typescript/no-misused-promises": {
-      "count": 1
     }
   },
   "src/components/Filters.tsx": {
@@ -734,9 +718,6 @@
     },
     "react-hooks/exhaustive-deps": {
       "count": 1
-    },
-    "typescript/no-unnecessary-type-assertion": {
-      "count": 10
     }
   },
   "src/components/TableCells.tsx": {
@@ -1193,16 +1174,7 @@
     }
   },
   "src/pages/Explorer.tsx": {
-    "jsx-a11y/prefer-tag-over-role": {
-      "count": 2
-    },
-    "react/no-array-index-key": {
-      "count": 3
-    },
     "react/set-state-in-effect": {
-      "count": 1
-    },
-    "react/static-components": {
       "count": 1
     }
   },
@@ -1228,11 +1200,6 @@
       "count": 1
     },
     "react/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "src/pages/Flags.tsx": {
-    "jsx-a11y/control-has-associated-label": {
       "count": 1
     }
   },
@@ -1279,7 +1246,7 @@
   },
   "src/pages/Manager.tsx": {
     "react/no-array-index-key": {
-      "count": 2
+      "count": 1
     },
     "typescript/no-base-to-string": {
       "count": 2

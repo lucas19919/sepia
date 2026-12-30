@@ -419,7 +419,7 @@ function FilesView({ entry, onSignedOut }: { entry: AppEntry; onSignedOut: () =>
   return (
     <section aria-label={t(entry.label)} data-view="files">
       <Problem>{files.problem}</Problem>
-      {files.data ? <RowsTable label={t(entry.label)} fill rows={docs} cols={cols} rowKey={(d) => String(d.id)} rowName={docName} attr="data-document" onOpen={setOpen} empty={t("No documents yet.")} /> : null}
+      {files.data ? <RowsTable label={t(entry.label)} fill rows={docs} cols={cols} rowKey={(d) => d.id} rowName={docName} attr="data-document" onOpen={setOpen} empty={t("No documents yet.")} /> : null}
       {open ? <DocumentReader doc={open} onClose={() => setOpen(undefined)} /> : null}
     </section>
   );

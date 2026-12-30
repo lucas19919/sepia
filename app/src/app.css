@@ -458,7 +458,7 @@ p:last-child { margin-bottom: 0; }
 
 /* A record's page: its name and moves, then cards on one grid, every gap the same. */
 .record-head { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--s2); margin-bottom: var(--s4); }
-.record-head > .page-back, .page-head > .page-back { margin-right: var(--s1); }
+.record-head > .page-back { margin-right: var(--s1); }
 .record-who { flex: 1 1 160px; min-width: 0; }
 .record-line { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--s3); min-height: var(--control); }
 .record-line .h1 { min-width: 0; line-height: var(--control); overflow-wrap: anywhere; }
@@ -564,6 +564,7 @@ p:last-child { margin-bottom: 0; }
 .record-tabs { overflow-x: auto; }
 .record-tab .count { font-size: var(--t-meta); }
 .record-related .fits td { max-width: 200px; }
+.fits:has(tr[data-part]) td { max-width: 160px; }
 .record-related .graph-frame { border: 0; border-radius: 0; box-shadow: none; }
 
 /* What it holds: a name and its value on one line, a hairline between lines and none between the two. */

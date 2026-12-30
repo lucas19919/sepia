@@ -36,7 +36,7 @@ const opens = (go: () => void) => ({
   },
 });
 
-export function RowsTable<T>({ label, rows, cols, rowKey, rowName, group, heading: headed, uncounted, open, onOpen, picks, held, empty, fill, attr = "data-row" }: {
+export function RowsTable<T>({ label, rows, cols, rowKey, rowName, group, renderHeading: headed, uncounted, open, onOpen, picks, held, empty, fill, attr = "data-row" }: {
   /** What the table lists, for a screen reader. */
   label?: string;
   rows: T[];
@@ -47,7 +47,7 @@ export function RowsTable<T>({ label, rows, cols, rowKey, rowName, group, headin
   /** The heading a row stands under, for a table in parts. Sorting it sorts each part. */
   group?: (row: T) => string;
   /** What a heading's row holds in place of its name and how many stand under it. */
-  heading?: (name: string, rows: T[]) => ReactNode;
+  renderHeading?: (name: string, rows: T[]) => ReactNode;
   /** A heading says only its name, where how many stand under it means nothing. */
   uncounted?: boolean;
   open?: string;
@@ -94,7 +94,7 @@ export function RowsTable<T>({ label, rows, cols, rowKey, rowName, group, headin
         rowKey={rowKey}
         rowName={rowName}
         group={group}
-        heading={headed}
+        renderHeading={headed}
         title={(row) => cols[0].cell(row)}
         values={(row) => cols.slice(1).map((c) => ({ key: c.key, label: c.label, number: c.number, shown: c.cell(row) }))}
         picks={picks}

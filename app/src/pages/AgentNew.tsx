@@ -208,7 +208,7 @@ export function NewAgentSheet({
               ))}
             </div>
           ) : null}
-          {actions.length > 0 ? <dl className="pairs mb-0">{maySay(actions).map(([type, words]) => <Fragment key={type}><dt>{type}</dt><dd>{words}</dd></Fragment>)}</dl> : null}
+          {actions.length > 0 ? <dl className="pairs mb-0">{maySay(actions).map(([on, words]) => <Fragment key={on}><dt>{on}</dt><dd>{words}</dd></Fragment>)}</dl> : null}
           <Field label={t("Daily autonomous cap")}><Select value={alonePerDay} onChange={setAlonePerDay} options={alonePerDayOptions()} /></Field>
           <Field label={t("Monthly spend cap")}>
             <TextInput inputMode="decimal" placeholder={t("No cap")} value={spendCap} onChange={(e) => setSpendCap(e.target.value.replace(/[^\d.]/g, ""))} />

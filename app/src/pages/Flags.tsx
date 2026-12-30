@@ -32,7 +32,7 @@ export function FlagList({ me, typeName, rule, onSignedOut }: { me: Me; typeName
   );
   const known = me.catalog.types.some((x) => x.name === typeName);
   const cols: Col<Flag>[] = [
-    { key: "record", label: t("Record"), cell: (f) => <><span className={`severity ${f.severity}`} role="img" aria-label={label(f.severity)} /><Value value={f.title} /></> },
+    { key: "record", label: t("Record"), cell: (f) => <><span className={`severity ${f.severity}`}><span className="sr-only">{label(f.severity)}</span></span><Value value={f.title} /></> },
     ...(rule ? [] : [{ key: "signal", label: t("Signal"), cell: (f: Flag) => (f.rule ? label(f.rule) : <Value value={f.message} />) }]),
     { key: "opened", label: t("Opened"), by: (f) => f.opened_at, cell: (f) => formatStamp(f.opened_at) },
   ];
