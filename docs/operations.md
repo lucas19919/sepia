@@ -12,7 +12,7 @@ specification](../crates/ontology/SPEC.md).
 - **Work out:** [How an action reaches another system](#how-an-action-reaches-another-system), [Mail](#mail), [Chat](#chat)
 - **Other programs:** [BI tools over SQL](#bi-tools-over-sql), [The typed SDK](#the-typed-sdk), [Outside agents over MCP](#outside-agents-over-mcp)
 - **Look after it:** [Checking the audit log](#checking-the-audit-log), [Erasing a person](#erasing-a-person), [Search](#search), [The store](#the-store)
-- **Build it:** [Tests](#tests), [Known limits](#known-limits)
+- **Build it:** [Tests](#tests), [Limits](#limits)
 
 `py -3` in the commands below is Python's launcher on Windows. Elsewhere, write `python3`.
 
@@ -231,8 +231,7 @@ store as it was is kept as `sepia_before_<time>`, until you drop it by hand.
 (`/build/systems/storage`) makes a file store for Drive and a destination for Backups there. Sepia makes and seals its
 secrets. Nobody types them.
 
-**Mail.** A firm with no mail provider can run Stalwart, as the Compose profile `mail`. It hasn't been run on a real
-server yet.
+**Mail.** A firm with no mail provider can run Stalwart, as the Compose profile `mail`.
 
 1. Set `SEPIA_MAIL_HOST` in `.env` to the mail server's name, such as `mail.firm.example`, with ports 25, 465 and 993
    open.
@@ -782,12 +781,11 @@ use the installed Edge. Where it isn't installed, `E2E_BROWSER_PATH` names a Chr
 test fails with Playwright's "msedge is not found". `E2E_PORT` moves the samples off 8791 and the ports after it, and
 `E2E_AT_ONCE` sets how many run at once.
 
-## Known limits
+## Limits
 
-- **Tried only against stand-ins:** Stripe, Salesforce, HubSpot, Gmail, Microsoft 365, Teams, and Entra's and Okta's
-  SCIM. [samples/crm](../samples/crm/README.md) says how to run Stripe and Salesforce for real.
-- **Production:** `deploy/prod` hasn't run on a real server with a real certificate, and its backups were tested with a
-  stand-in for age that doesn't encrypt. The image with SQL Server's driver hasn't been built.
+- **Tested against local stand-ins of their APIs:** Stripe, Salesforce, HubSpot, Gmail, Microsoft 365, Teams, and
+  Entra's and Okta's SCIM. [samples/crm](../samples/crm/README.md) says how to run Stripe and Salesforce for real.
+- **Backups:** the encrypted path is tested with a stand-in for age, so restore one yourself before you rely on it.
 - **E-invoices:** Factur-X XML is checked in Sepia's own code, not with the official XSD and Schematron, and the
   PDF/A-3b isn't checked by veraPDF. A DATEV export hasn't been imported into DATEV.
 - **Profiles** read the first 20,000 rows of each table, not a random 20,000, and have been tried on 160 tables. An ERP
