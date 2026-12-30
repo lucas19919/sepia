@@ -1196,6 +1196,8 @@ a.explore-item:hover { background: var(--paper-2); text-decoration: none; }
 .front-foot > .btn:only-child:not([data-back]) { flex: 1; }
 .front-foot > [data-back] { margin-right: auto; }
 .front-card > :empty { display: none; }
+.front-card.wide:has(> .front-body:empty) { width: min(400px, 100%); }
+.front-body:empty + .front-foot { margin-top: 0; padding-top: var(--s6); }
 .front-card:not(:has(> :not(:empty))) { display: none; }
 /* A field carries its name inside, over what's typed, so fields and buttons are blocks of one height. */
 .front-card .ui-field:has(> .ui-input) { position: relative; }
