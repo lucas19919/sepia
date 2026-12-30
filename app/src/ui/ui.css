@@ -20,7 +20,7 @@
 .block { display: block; }
 .ui-input, .ui-select { font: inherit; font-size: var(--t-text); color: var(--ink); background: var(--fill); border: 1px solid transparent; border-radius: var(--r-control); height: var(--control); padding: 0 var(--s3); width: 100%; outline: 0; }
 /* Where words are typed to find something: a field with its icon, and a cross once there's something in it. */
-.ui-search { flex: none; display: flex; align-items: center; gap: var(--s2); min-width: 0; height: var(--control); padding: 0 var(--s3); border: 1px solid transparent; border-radius: var(--r-round); background: var(--fill); color: var(--ink-3); }
+.ui-search { flex: none; display: flex; align-items: center; gap: var(--s2); min-width: 0; height: var(--control); padding: 0 var(--s3); border: 1px solid transparent; border-radius: var(--r-control); background: var(--fill); color: var(--ink-3); }
 .ui-search input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; outline: 0; background: none; color: var(--ink); font-size: var(--t-text); text-overflow: ellipsis; }
 .ui-search > button:not(.btn) { display: inline-flex; padding: var(--s1); border: 0; background: none; color: var(--ink-3); cursor: pointer; }
 :is(.ui-input, .ui-search input, .composer textarea)::placeholder, .ui-placeholder { color: var(--ink-3); }
@@ -97,18 +97,18 @@
 /* Checkboxes and switches. */
 .ui-check-line { display: flex; align-items: flex-start; gap: var(--s2); font-size: var(--t-text); }
 .ui-check-line > label { cursor: pointer; line-height: 18px; }
-.ui-checkbox { flex: none; width: 18px; height: 18px; border-radius: var(--r-check); border: 1.5px solid var(--edge); background: none; display: inline-flex; align-items: center; justify-content: center; color: var(--on-brand); cursor: pointer; padding: 0; }
+.ui-checkbox { flex: none; width: 18px; height: 18px; border-radius: var(--r-inset); border: 1.5px solid var(--edge); background: none; display: inline-flex; align-items: center; justify-content: center; color: var(--on-brand); cursor: pointer; padding: 0; }
 .ui-checkbox[data-state="checked"], .ui-checkbox[data-state="indeterminate"] { background: var(--brand); border-color: var(--brand); }
 .ui-checkbox:disabled { background: var(--paper-2); border-color: var(--rule-2); cursor: default; }
 .ui-checkbox[data-state="checked"]:disabled { background: var(--ink-3); border-color: var(--ink-3); }
-.ui-switch { flex: none; width: 34px; height: 20px; border-radius: var(--r-round); border: 1px solid var(--edge); background: var(--paper-2); position: relative; padding: 0; cursor: pointer; }
+.ui-switch { flex: none; width: 34px; height: 20px; border-radius: var(--r-control); border: 1px solid var(--edge); background: var(--paper-2); position: relative; padding: 0; cursor: pointer; }
 .ui-switch[data-state="checked"] { background: var(--brand); border-color: var(--brand); }
-.ui-switch-thumb { display: block; width: 14px; height: 14px; border-radius: var(--r-round); background: var(--on-tip); transform: translateX(2px); transition: transform 120ms; }
+.ui-switch-thumb { display: block; width: 14px; height: 14px; border-radius: var(--r-inset); background: var(--on-tip); transform: translateX(2px); transition: transform 120ms; }
 .ui-switch[data-state="checked"] .ui-switch-thumb { background: var(--on-brand); transform: translateX(16px); }
 
 /* Pills: the one way to pick a view, a tab, a filter or one of a few. The picked one is filled. */
 .ui-segmented, .record-tabs, .connect-chips { display: inline-flex; align-items: center; gap: 2px; }
-.ui-segment, .record-tab, .connect-chip { display: inline-flex; flex: none; align-items: center; gap: 6px; height: var(--control); padding: 0 var(--s3); border: 0; border-radius: var(--r-round); background: none; color: var(--ink-2); font: inherit; font-size: var(--t-text); font-weight: 500; white-space: nowrap; cursor: pointer; }
+.ui-segment, .record-tab, .connect-chip { display: inline-flex; flex: none; align-items: center; gap: 6px; height: var(--control); padding: 0 var(--s3); border: 0; border-radius: var(--r-control); background: none; color: var(--ink-2); font: inherit; font-size: var(--t-text); font-weight: 500; white-space: nowrap; cursor: pointer; }
 :is(.ui-segment, .record-tab, .connect-chip):hover { background: var(--paper-2); color: var(--ink); }
 .ui-segment[data-state="on"], .record-tab[aria-selected="true"], .connect-chip.on { background: var(--brand-wash); color: var(--brand-ink); }
 /* In a form it's a field, so it sits on a field's ground and what's picked stands out in the brand's wash. */
@@ -119,7 +119,7 @@
 }
 
 /* Chips. */
-.ui-chip { display: inline-flex; align-items: center; border-radius: var(--r-round); background: var(--paper-3); font-size: var(--t-text); max-width: 100%; }
+.ui-chip { display: inline-flex; align-items: center; border-radius: var(--r-inset); background: var(--paper-3); font-size: var(--t-text); max-width: 100%; }
 .ui-chip.active { background: var(--brand-wash); }
 .ui-chip-main { font: inherit; border: 0; background: none; color: var(--ink); padding: var(--s1) var(--s3); min-height: 28px; display: inline-flex; align-items: center; gap: var(--s1); cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 span.ui-chip-main { cursor: default; }
@@ -171,10 +171,10 @@ span.ui-chip-main { cursor: default; }
 .ui-bottom[data-state="open"] { animation: sheet-up var(--slow) var(--ease-slide); }
 .ui-bottom[data-state="closed"] { animation: sheet-down 220ms var(--ease-slide) forwards; }
 .ui-bottom-handle { flex: none; display: grid; place-items: center; height: 28px; touch-action: none; }
-.ui-bottom-handle::after { content: ""; width: 36px; height: 4px; border-radius: var(--r-round); background: var(--rule-2); }
+.ui-bottom-handle::after { content: ""; width: 36px; height: 4px; border-radius: var(--r-dot); background: var(--rule-2); }
 .ui-bottom-body { display: grid; align-content: start; gap: var(--s4); min-height: 0; padding: 0 var(--s4) var(--sheet-end, var(--s4)); overflow-y: auto; overscroll-behavior: contain; }
 
-/* The top bar: the space's name, then what's always at hand as round tiles. */
+/* The top bar: the space's name, then what's always at hand as tiles. */
 .phone-top { display: flex; align-items: center; gap: var(--s1); min-width: 0; padding: env(safe-area-inset-top, 0px) var(--s4) 0; background: var(--frame); color: var(--ink); }
 .phone-top .icon { width: 18px; height: 18px; }
 .phone-mark { display: grid; place-items: center; flex: none; width: 28px; height: 44px; }
@@ -182,7 +182,7 @@ span.ui-chip-main { cursor: default; }
 .phone-title .icon { flex: none; color: var(--ink-3); transition: rotate var(--slow) var(--ease-out); }
 .phone-title[aria-expanded="true"] .icon { rotate: 180deg; }
 .phone-end { display: flex; align-items: center; flex: none; gap: var(--s2); margin-left: auto; }
-.phone-btn, .phone-end .frame-btn, .phone-end .frame-btn.square { position: relative; display: inline-grid; place-items: center; flex: none; width: 36px; height: 36px; padding: 0; border: 0; border-radius: var(--r-round); background: var(--frame-hover); color: var(--ink); font: inherit; font-size: var(--t-text); font-weight: 600; cursor: pointer; }
+.phone-btn, .phone-end .frame-btn, .phone-end .frame-btn.square { position: relative; display: inline-grid; place-items: center; flex: none; width: 36px; height: 36px; padding: 0; border: 0; border-radius: var(--r-control); background: var(--frame-hover); color: var(--ink); font: inherit; font-size: var(--t-text); font-weight: 600; cursor: pointer; }
 /* A tile is 36px across, and a finger may land 4px outside it. */
 .phone-btn::before, .phone-end .frame-btn::before { content: ""; position: absolute; inset: -4px; }
 .phone-btn.bare { width: 36px; margin-left: calc(-1 * var(--s2)); background: none; color: var(--ink); }
@@ -190,14 +190,14 @@ span.ui-chip-main { cursor: default; }
 .phone-btn:is([aria-pressed="true"], [aria-expanded="true"]) { background: var(--frame-on); color: var(--ink); }
 .phone-end .work-sign-label, .phone-end .work-sign-pct { display: none; }
 
-/* The bottom bar: icons on the card's own colour, which the page fades into, and one pill that goes to the open one. */
+/* The bottom bar: icons on the card's own colour, which the page fades into, and one tile that goes to the open one. */
 .phone-tabs { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); padding-bottom: env(safe-area-inset-bottom, 0px); background: var(--bar); }
 .phone-tab { position: relative; display: grid; place-items: center; min-width: 0; height: 56px; padding: 0; border: 0; background: none; color: var(--ink-3); cursor: pointer; }
 .phone-tab .icon { width: 24px; height: 24px; }
 .phone-tab:is([aria-current="page"], [aria-expanded="true"]) { color: var(--brand-ink); }
 .phone-tabs:has([aria-expanded="true"]) .phone-tab[aria-current="page"]:not([aria-expanded="true"]) { color: var(--ink-3); }
-.phone-lit { position: absolute; top: 10px; left: calc(50% / var(--of) - 30px); translate: calc(var(--at) * 100vw / var(--of)) 0; width: 60px; height: 36px; border-radius: var(--r-round); background: var(--brand-wash); transition: translate 380ms var(--ease-slide); }
-.phone-tab-count { position: absolute; top: 9px; left: calc(50% + 4px); min-width: 16px; padding: 0 var(--s1); border-radius: var(--r-round); background: var(--badge); color: var(--on-badge); font-size: var(--t-meta); font-weight: 600; line-height: 16px; text-align: center; }
+.phone-lit { position: absolute; top: 10px; left: calc(50% / var(--of) - 30px); translate: calc(var(--at) * 100vw / var(--of)) 0; width: 60px; height: 36px; border-radius: var(--r-control); background: var(--brand-wash); transition: translate 380ms var(--ease-slide); }
+.phone-tab-count { position: absolute; top: 9px; left: calc(50% + 4px); min-width: 16px; padding: 0 var(--s1); border-radius: var(--r-inset); background: var(--badge); color: var(--on-badge); font-size: var(--t-meta); font-weight: 600; line-height: 16px; text-align: center; }
 
 /* What More holds: every place as a tile. */
 .phone-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--s2); }
@@ -212,20 +212,20 @@ span.ui-chip-main { cursor: default; }
 
 .phone-drawer[data-tall] { height: calc(100% - 96px); }
 
-/* Search there: its question as the open section's pill, and what it finds as sections are listed. */
-.phone-search { display: flex; align-items: center; gap: var(--s3); height: 44px; padding: 0 var(--s3); border-radius: var(--r-round); background: var(--frame-on); color: var(--ink-3); }
+/* Search there: its question as the open section's tile, and what it finds as sections are listed. */
+.phone-search { display: flex; align-items: center; gap: var(--s3); height: 44px; padding: 0 var(--s3); border-radius: var(--r-control); background: var(--frame-on); color: var(--ink-3); }
 .phone-search .icon { flex: none; width: 20px; height: 20px; }
 .phone-search input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; outline: 0; background: none; color: var(--ink); font: inherit; }
 .phone-search input::placeholder { color: var(--ink-3); }
 .phone-drawer .search-results { max-height: none; padding: 0; overflow: visible; }
 .phone-drawer .palette-group { display: flex; align-items: flex-end; height: 32px; padding: 0 var(--s3) 6px; }
-.phone-drawer .palette-item { gap: var(--s3); height: 44px; border-radius: var(--r-round); font-size: var(--t-name); font-weight: 500; }
+.phone-drawer .palette-item { gap: var(--s3); height: 44px; border-radius: var(--r-control); font-size: var(--t-name); font-weight: 500; }
 .phone-drawer .palette-item:is(.on, :hover) { background: var(--frame-hover); }
 
 /* Its rows: a space's sections, or the account. They're the column's rows, drawn for a finger. */
 .phone-nav .subnav-group { display: grid; }
 .phone-nav .subnav-group-label { display: flex; align-items: flex-end; height: 32px; padding: 0 var(--s3) 6px; color: var(--ink-3); }
-.phone-nav .subnav-item { gap: var(--s3); width: 100%; height: 44px; margin: 0; padding: 0 var(--s3); border: 0; border-radius: var(--r-round); background: none; color: var(--ink); font: inherit; font-size: var(--t-name); font-weight: 500; text-align: left; }
+.phone-nav .subnav-item { gap: var(--s3); width: 100%; height: 44px; margin: 0; padding: 0 var(--s3); border: 0; border-radius: var(--r-control); background: none; color: var(--ink); font: inherit; font-size: var(--t-name); font-weight: 500; text-align: left; }
 .phone-nav .subnav-item > svg, .phone-nav .subnav-count { color: var(--ink-3); }
 .phone-nav .subnav-item.active { background: var(--frame-on); }
 .phone-nav .subnav-item.active > svg { color: var(--brand-ink); }

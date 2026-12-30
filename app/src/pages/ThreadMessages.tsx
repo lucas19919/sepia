@@ -25,7 +25,7 @@ function frameStyle(): string {
     `body{margin:0;padding:0;font-family:${token("--font")};font-size:${token("--t-name")};line-height:1.6;color:${token("--ink")};background:${token("--paper")};overflow-wrap:anywhere}`,
     `a{color:${token("--brand-ink")}}`,
     `img{max-width:100%;height:auto}`,
-    `img[data-blocked-src]{display:inline-block;min-width:24px;min-height:24px;border:1px dashed ${token("--rule-2")};border-radius:${token("--r-tag")}}`,
+    `img[data-blocked-src]{display:inline-block;min-width:24px;min-height:24px;border:1px dashed ${token("--rule-2")};border-radius:${token("--r-inset")}}`,
     `blockquote{margin:0 0 0 ${token("--s2")};padding-left:${token("--s3")};border-left:2px solid ${token("--rule")};color:${token("--ink-2")}}`,
   ].join("");
 }

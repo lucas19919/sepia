@@ -441,7 +441,7 @@ export function GraphCanvas({ nodes, edges, selected, colourOf, onSelect, onOpen
             >
               {n.card ? (
                 <>
-                  <rect x={-size.w} y={-size.h} width={size.w * 2} height={size.h * 2} rx={8} className="graph-card" />
+                  <rect x={-size.w} y={-size.h} width={size.w * 2} height={size.h * 2} rx={6} className="graph-card" />
                   <rect x={-size.w} y={-size.h} width={4} height={size.h * 2} rx={2} fill={n.quiet ? "var(--rule-2)" : colourOf(n.type)} />
                   <text x={-size.w + 14} y={n.sub ? -3 : 4} className="graph-card-label">{n.label}</text>
                   {n.sub ? <text x={-size.w + 14} y={13} className="graph-card-sub">{n.sub}</text> : null}
@@ -449,7 +449,7 @@ export function GraphCanvas({ nodes, edges, selected, colourOf, onSelect, onOpen
                 </>
               ) : n.group ? (
                 <>
-                  <rect x={-size.w} y={-size.h} width={size.w * 2} height={size.h * 2} rx={size.h} className="graph-pill-box" stroke={n.withheld ? "var(--rule-2)" : colourOf(n.type)} strokeDasharray={n.withheld ? "3 3" : undefined} />
+                  <rect x={-size.w} y={-size.h} width={size.w * 2} height={size.h * 2} rx={4} className="graph-pill-box" stroke={n.withheld ? "var(--rule-2)" : colourOf(n.type)} strokeDasharray={n.withheld ? "3 3" : undefined} />
                   {n.withheld ? null : <text x={-size.w + 10} y={4} className="graph-pill-plus">+</text>}
                   <text x={n.withheld ? 0 : 6} y={4} textAnchor="middle" className="graph-group-label">{n.label}</text>
                 </>
