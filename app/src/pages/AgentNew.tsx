@@ -10,9 +10,10 @@ import { label, levelName, lower, shortModel, typePlural } from "../format";
 import { t } from "../i18n";
 import { FilterBar } from "../components/Filters";
 import { stateFilter, type Row } from "../listquery";
+import { eyesText } from "../components/Actions";
 import { ChoiceRows, SideSheet } from "../components/SideSheet";
 import { Button, Checkbox, Field, Problem, Select, TextArea, TextInput } from "../ui";
-import { type Trigger, type Tried, alonePerDayOptions, everyOptions, eyesWords, PreviewResults, type Endpoints } from "./AgentShared";
+import { type Trigger, type Tried, alonePerDayOptions, everyOptions, PreviewResults, type Endpoints } from "./AgentShared";
 
 type When = "flags" | "every" | "changed" | "goal";
 type Rule = NonNullable<TypeInfo["rules"]>[number] & { handle: string; type: TypeInfo };
@@ -178,7 +179,7 @@ export function NewAgentSheet({
   // What it's for: the actions its signals suggest, or its own words.
   const suggested = when === "flags" ? rules.filter((r) => handles.includes(r.handle)).flatMap((r) => actions.filter((a) => a.type === r.type.name && r.suggests?.includes(a.name))) : [];
   const does = suggested.length ? [...new Set(suggested.map((a) => label(a.name)))].join(", ") : task.trim().split("\n")[0].slice(0, 90);
-  const asks = alonePerDay === "0" ? t("Asks you first") : [...new Set(suggested.map((a) => (a.eyes || a.cases?.length ? eyesWords(a.eyes, a.cases) : t("Without approval"))))].join(" · ");
+  const asks = alonePerDay === "0" ? t("Asks you first") : [...new Set(suggested.map((a) => (a.eyes ? eyesText(a.eyes) : t("Without approval"))))].join(" · ");
   const alone = alonePerDay === "0" ? "" : alonePerDay === "" ? t("No limit") : t("{n} a day alone", { n: alonePerDay });
   const flipOpen = (part: Part) => setOpen((now) => (now === part ? undefined : part));
 

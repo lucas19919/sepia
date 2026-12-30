@@ -152,7 +152,7 @@ export function typesOf(agent: Agent): string[] {
 }
 
 /** How an action's approvals read, including when they depend on its values. */
-export function eyesWords(eyes: number, cases?: EyesCase[]): string {
+function eyesWords(eyes: number, cases?: EyesCase[]): string {
   if (!cases?.length) return eyesText(eyes);
   return cases.map((c) => (c.otherwise ? t("otherwise {eyes}", { eyes: lower(eyesText(c.eyes)) }) : t("{eyes} when {when}", { eyes: eyesText(c.eyes), when: String(c.when) }))).join("; ");
 }

@@ -749,7 +749,6 @@ const build: Record<string, string> = {
   "It finds the work itself": "Er findet die Arbeit selbst",
   "What should it do?": "Was soll er tun?",
   "No agent yet": "Noch ohne Agent",
-  "It finds the work itself": "Er findet die Arbeit selbst",
   "Does": "Tut",
   "Asks you first": "Fragt Sie zuerst",
   "Without approval": "Ohne Genehmigung",
