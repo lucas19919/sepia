@@ -1534,9 +1534,6 @@
     }
   },
   "src/pages/SetupReady.tsx": {
-    "jsx-a11y/prefer-tag-over-role": {
-      "count": 1
-    },
     "no-lonely-if": {
       "count": 1
     },

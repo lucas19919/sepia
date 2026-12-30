@@ -1,7 +1,7 @@
 // What Sepia looks like before someone is in it: signing in, an invite, and the first setup. The ground is the frame's
 // own, with Sepia's mark and one large title on it, and under them one card, a step lighter, that holds the answer.
 
-import type { CSSProperties, FormEvent, ReactNode } from "react";
+import type { CSSProperties, ReactNode, SyntheticEvent } from "react";
 import { IconCheck } from "@tabler/icons-react";
 import { ARMS, BODY, Wordmark } from "./Shell";
 
@@ -34,7 +34,7 @@ export function Front({ step, corner, mark, title, line, centered, children }: {
 }
 
 /** The card as a form: what's typed, and one button that's as wide and as tall as the fields. */
-export function FrontForm({ label, button, onSubmit, children }: { label: string; button: ReactNode; onSubmit: (event: FormEvent) => void; children: ReactNode }) {
+export function FrontForm({ label, button, onSubmit, children }: { label: string; button: ReactNode; onSubmit: (event: SyntheticEvent) => void; children: ReactNode }) {
   return (
     <form className="front-card lg" onSubmit={onSubmit} aria-label={label}>
       <div className="front-body ui-form">{children}</div>

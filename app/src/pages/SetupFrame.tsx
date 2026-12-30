@@ -108,7 +108,7 @@ export function Frame({ step, wide, language, children }: { step: string; wide?:
   const [later, setLater] = useState<HTMLElement | null>(null);
   const [heading, say] = useState<Heading>({});
   return (
-    <Front step={step} {...heading} line={heading.line ? <p role="status">{heading.line}</p> : null} corner={<span ref={setLater}>{language ? <LanguagePick /> : null}</span>}>
+    <Front step={step} {...heading} line={heading.line ? <output>{heading.line}</output> : null} corner={<span ref={setLater}>{language ? <LanguagePick /> : null}</span>}>
       <section className={`front-card lg${wide ? " wide" : ""}`}>
         <div key={step} className="front-body stack-5" data-scrolls="">
           <SlotContext.Provider value={{ foot, later, say }}>{children}</SlotContext.Provider>

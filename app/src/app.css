@@ -1182,7 +1182,7 @@ a.explore-item:hover { background: var(--paper-2); text-decoration: none; }
 .front.centered .front-main { align-content: safe center; padding-bottom: calc(var(--strip) + var(--s6)); }
 .front-head { justify-self: stretch; overflow-x: clip; display: grid; justify-items: center; gap: var(--s3); color: var(--ink); text-align: center; }
 .front-head h1 { font-size: var(--t-display); font-weight: 600; letter-spacing: -0.035em; line-height: 1.1; text-wrap: balance; animation: front-in var(--slow) var(--ease-slide); }
-.front-head p { color: var(--ink-2); font-size: var(--t-name); }
+.front-head :is(p, output) { color: var(--ink-2); font-size: var(--t-name); }
 .front-card { --paper: var(--tone-0); --paper-2: var(--tone-1); --paper-3: var(--tone-2); --float: var(--fill); display: grid; grid-template: minmax(0, 1fr) auto / minmax(0, 1fr); width: min(400px, 100%); min-height: 0; overflow: hidden; border-radius: var(--r-surface); background: var(--paper); }
 :root[data-theme="dark"] .front-card { --paper: var(--tone-1); --paper-2: var(--tone-2); --paper-3: var(--tone-3); --fill: var(--tone-3); }
 .front-card.wide { width: min(880px, 100%); }
