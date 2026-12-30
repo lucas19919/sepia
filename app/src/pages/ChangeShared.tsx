@@ -96,6 +96,13 @@ export type Change = {
   may_let_values_through: boolean;
 };
 
+/** What a change does, each thing once: an action opens with its type when the type changes too. */
+export function ownParts(c: Change): Part[] {
+  const changed = c.parts.filter((p) => p.change !== "unchanged");
+  const types = new Set(changed.filter((p) => p.kind === "type").map((p) => p.part));
+  return changed.filter((p) => !(p.kind === "action" && p.type && types.has(p.type)));
+}
+
 /** Kept in place of an answer that isn't asked for yet. */
 const NOTHING = { key: "nothing", load: () => Promise.resolve(undefined) };
 

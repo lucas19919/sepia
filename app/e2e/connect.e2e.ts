@@ -80,21 +80,19 @@ test("the board connects a system with a login that's sealed and never shown aga
   await expect(page).toHaveURL(/\/build\/data$/);
 
   // S3 and IMAP/JMAP sign in for Drive's file store and Email's mailbox: optional fields may be left empty, and
-  // there's nothing to tick or schedule, since installing the app reads it. A login the store doesn't take says so,
+  // there's nothing to choose, since installing the app reads it. A login the store doesn't take says so,
   // and never what was typed.
   await board.locator('[data-tile="s3"]').click();
   const bucket = page.locator('[data-sheet="s3"]');
   for (const field of ["Address", "Bucket", "Folder", "Access key", "Secret key"]) await expect(bucket.getByLabel(field, { exact: true })).toBeVisible();
-  await expect(bucket.locator('[data-part="every"]')).toHaveCount(0);
-  await expect(bucket.getByRole("button", { name: "Connect", exact: true })).toHaveCount(0);
   await bucket.getByLabel("Address", { exact: true }).fill("127.0.0.1:9");
   await bucket.getByLabel("Bucket", { exact: true }).fill("e2e-bucket");
   await bucket.getByLabel("Access key", { exact: true }).fill("AKIAE2E");
-  await expect(bucket.getByRole("button", { name: "Check" })).toBeDisabled();
+  await expect(bucket.getByRole("button", { name: "Connect", exact: true })).toBeDisabled();
   await bucket.getByLabel("Secret key", { exact: true }).fill("secret-e2e-never-shown");
   if (shots) await page.screenshot({ path: `${shots}/connect-s3-${info.project.name}.png` });
   const tried = page.waitForResponse((r) => r.url().endsWith("/api/manager/sources/login"));
-  await bucket.getByRole("button", { name: "Check" }).click();
+  await bucket.getByRole("button", { name: "Connect", exact: true }).click();
   expect(await (await tried).text()).not.toContain("e2e-never-shown");
   await expect(bucket.getByRole("alert")).toBeVisible({ timeout: 60_000 });
   expect(await page.locator("body").innerText()).not.toContain("e2e-never-shown");
@@ -112,7 +110,7 @@ test("the board connects a system with a login that's sealed and never shown aga
   await nas.getByLabel("Password", { exact: true }).fill("nas-e2e-never-shown");
   if (shots) await page.screenshot({ path: `${shots}/connect-sftp-${info.project.name}.png` });
   const nasTried = page.waitForResponse((r) => r.url().endsWith("/api/manager/sources/login"));
-  await nas.getByRole("button", { name: "Check" }).click();
+  await nas.getByRole("button", { name: "Connect", exact: true }).click();
   expect(await (await nasTried).text()).not.toContain("e2e-never-shown");
   await expect(nas.getByRole("alert")).toContainText("Host key");
   expect(await page.locator("body").innerText()).not.toContain("e2e-never-shown");
@@ -134,7 +132,7 @@ test("the board connects a system with a login that's sealed and never shown aga
   await hook.getByLabel("Token", { exact: true }).fill("whk-e2e-never-shown");
   if (shots) await page.screenshot({ path: `${shots}/connect-webhook-${info.project.name}.png` });
   const hooked = page.waitForResponse((r) => r.url().endsWith("/api/manager/sources/login"));
-  await hook.getByRole("button", { name: "Check" }).click();
+  await hook.getByRole("button", { name: "Connect", exact: true }).click();
   expect(await (await hooked).text()).not.toContain("e2e-never-shown");
   await expect(hook.getByRole("alert")).toContainText("metadata service");
   expect(await page.locator("body").innerText()).not.toContain("e2e-never-shown");
@@ -165,9 +163,9 @@ test("the board connects a system with a login that's sealed and never shown aga
     await expect(kept.getByRole("button", { name: "Sign in with Microsoft" })).toHaveCount(0);
     for (const field of [...asked, "Access token"]) await expect(kept.getByLabel(field, { exact: false }).first()).toBeVisible();
     await kept.getByLabel("Access token", { exact: true }).fill("sheet-e2e-never-shown");
-    await expect(kept.getByRole("button", { name: "Check" })).toBeDisabled();
+    await expect(kept.getByRole("button", { name: "Connect", exact: true })).toBeDisabled();
     await kept.getByLabel(asked[0], { exact: true }).fill("prices");
-    await expect(kept.getByRole("button", { name: "Check" })).toBeEnabled();
+    await expect(kept.getByRole("button", { name: "Connect", exact: true })).toBeEnabled();
     if (shots) {
       await settled();
       await page.screenshot({ path: `${shots}/connect-${tile}-${info.project.name}.png` });
@@ -185,7 +183,7 @@ test("the board connects a system with a login that's sealed and never shown aga
     await sheet.getByLabel("User", { exact: true }).fill("reader");
     await sheet.getByLabel("Password", { exact: true }).fill("db-e2e-never-shown");
     const tried = page.waitForResponse((r) => r.url().endsWith("/api/manager/sources/login"));
-    await sheet.getByRole("button", { name: "Check" }).click();
+    await sheet.getByRole("button", { name: "Connect", exact: true }).click();
     expect(await (await tried).text()).not.toContain("e2e-never-shown");
     await expect(sheet.getByRole("alert")).toContainText("metadata service");
     if (shots) await page.screenshot({ path: `${shots}/connect-${db}-${info.project.name}.png` });
@@ -194,7 +192,8 @@ test("the board connects a system with a login that's sealed and never shown aga
     await expect(page).toHaveURL(/\/build\/data$/);
   }
 
-  // PostgreSQL: at first the sheet only signs in. The login typed there is checked and sealed, and isn't shown again.
+  // PostgreSQL: the sheet signs in and goes straight on. The login typed there is checked and sealed, and isn't shown
+  // again.
   // Connected already, its tile's sheet holds its sources, and connects another from there.
   await board.locator('[data-tile="postgres"]').click();
   const sheet = page.locator('[data-sheet="postgres"]');
@@ -202,7 +201,6 @@ test("the board connects a system with a login that's sealed and never shown aga
     await expect(sheet.locator('[data-part="source"]').first()).toBeVisible();
     await sheet.getByRole("button", { name: "Connect another" }).click();
   }
-  await expect(sheet.locator('[data-part="read"]')).toHaveCount(0);
   await expect(sheet.getByRole("button", { name: "Connect", exact: true })).toBeDisabled();
   const database = info.project.name === "maritime" ? "maritime" : "unseen";
   await sheet.getByLabel("Host").fill(ERP.host);
@@ -211,30 +209,30 @@ test("the board connects a system with a login that's sealed and never shown aga
   await sheet.getByLabel("Password").fill(ERP.password);
   if (shots) await page.screenshot({ path: `${shots}/connect-sign-in-${info.project.name}.png` });
   const given = page.waitForResponse((r) => r.url().endsWith("/api/manager/sources/login"));
-  await sheet.getByRole("button", { name: "Check" }).click();
+  await sheet.getByRole("button", { name: "Connect", exact: true }).click();
+  const began = page.waitForResponse((r) => r.url().endsWith("/api/manager/onboardings") && r.request().method() === "POST", { timeout: 60_000 });
   const reply = await (await given).text();
   expect(reply).not.toContain(ERP.password);
-  await expect(sheet.locator('[data-signed="sealed"]')).toBeVisible({ timeout: 60_000 });
+  // One with a great many tables asks which to read first.
+  if (JSON.parse(reply).names.length > 30) {
+    await expect(sheet.locator('[data-signed="sealed"]')).toBeVisible();
+    await expect(sheet.getByRole("checkbox").first()).toBeChecked();
+    if (shots) await page.screenshot({ path: `${shots}/connect-signed-in-${info.project.name}.png` });
+    await sheet.getByRole("button", { name: "Connect", exact: true }).click();
+  }
+
+  // It starts the change that reads it, and what's found shows in the same sheet, with the way to review it.
+  const change = (await (await began).json()).name as string;
   await expect(sheet.getByLabel("Password")).toHaveCount(0);
-  await expect(sheet.locator('[data-part="read"]').getByRole("checkbox").first()).toBeVisible();
-  await expect(sheet.getByRole("radiogroup", { name: "How often" })).toBeVisible();
-  if (shots) await page.screenshot({ path: `${shots}/connect-signed-in-${info.project.name}.png` });
+  await expect(sheet.getByRole("link", { name: "Review the change" })).toHaveAttribute("href", `/build/changes/${change}`, { timeout: 90_000 });
+  if (shots) await page.screenshot({ path: `${shots}/connect-found-${info.project.name}.png` });
 
   // Nothing shows the login: not the page, not the sources' lines, which only say it's sealed.
   expect(await page.locator("body").innerText()).not.toContain(ERP.password);
   const sources = await (await page.request.post("/tools/sources", { headers: SEPIA, data: {} })).text();
   expect(sources).not.toContain(ERP.password);
   expect(sources).toContain('"sealing":true');
-
-  // Connect starts a change that reads what was ticked. Done is one line and the way to review it.
-  await sheet.getByRole("button", { name: "Connect", exact: true }).click();
-  const done = sheet.locator("[data-connected]");
-  await expect(done).toContainText("PostgreSQL is connected", { timeout: 60_000 });
-  const review = done.getByRole("link", { name: "Review the change" });
-  const change = decodeURIComponent((await review.getAttribute("href"))!.split("/").pop()!);
-  if (shots) await page.screenshot({ path: `${shots}/connect-done-${info.project.name}.png` });
   await abandon(page.request, change);
-  expect(await (await page.request.post("/tools/sources", { headers: SEPIA, data: {} })).text()).not.toContain(ERP.password);
 
   // Someone who looks after the model but isn't cleared for everything is told Connect isn't theirs, as every Build tab
   // tells them, and the API refuses them too.
@@ -257,7 +255,7 @@ test("the board connects a system with a login that's sealed and never shown aga
   }
 });
 
-test("Google signs the person in itself, and its sheets are there to tick", async ({ page }, info) => {
+test("Google signs the person in itself, and its sheets are read straight away", async ({ page }, info) => {
   test.setTimeout(180_000);
   await signIn(page);
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -274,14 +272,23 @@ test("Google signs the person in itself, and its sheets are there to tick", asyn
   await button.click();
   await expect(page).toHaveURL(/^http:\/\/localhost:/);
   await page.getByRole("link", { name: "Allow" }).click();
-  await expect(sheet.locator("[data-signed]")).toContainText("Signed in", { timeout: 60_000 });
+  const review = sheet.getByRole("link", { name: "Review the change" });
+  await expect(review).toBeVisible({ timeout: 90_000 });
   await expect(page).toHaveURL(/\/build\/connect\/sheets\?source=sheets$/);
-  await expect(sheet.locator('[data-part="read"]')).toContainText("prices");
-  await expect(sheet.getByRole("button", { name: "Connect", exact: true })).toBeEnabled();
+  const change = (await review.getAttribute("href"))!.split("/").pop()!;
   if (shots) await page.screenshot({ path: `${shots}/connect-google-back-${info.project.name}.png` });
   const answer = await (await page.request.post("/tools/sources", { headers: SEPIA, data: {} })).text();
   expect(answer).toContain('"source":"sheets"');
   for (const secret of ["gd-client-secret", "gd-refresh-secret", "desk-code-"]) expect(answer).not.toContain(secret);
+
+  // Closed before it's added, it's still there when the system is opened again.
+  await page.goto("/build/connect/sheets");
+  await expect(sheet.getByRole("link", { name: "Review the change" })).toHaveAttribute("href", `/build/changes/${change}`, { timeout: 30_000 });
+  await abandon(page.request, change);
+  // The way back alone connects nothing: it's only signed in, and Connect is pressed.
+  await page.goto("/build/connect/sheets?signed_in=sheets");
+  await expect(sheet.locator("[data-signed]")).toContainText("Signed in", { timeout: 60_000 });
+  await expect(sheet.getByRole("button", { name: "Connect", exact: true })).toBeEnabled();
 
   // One that didn't work says why, in the sheet it was started from.
   await page.goto("/build/connect/sheets?sign_in_problem=Google%20said%20no%3A%20access_denied.&source=sheets");
@@ -292,6 +299,51 @@ test("Google signs the person in itself, and its sheets are there to tick", asyn
   const drive = page.locator('[data-sheet="google_drive"]');
   await expect(drive.locator("[data-sealed]")).toContainText("Login sealed");
   await expect(drive.getByRole("link", { name: "Install Drive" })).toBeVisible();
+});
+
+test("what's found in a system is added where it was connected, unless something has to be checked first", async ({ page }) => {
+  // The system and its draft are made up, so nothing is added to the sample.
+  const type = (name: string, records: number) => ({ part: name, hash: `h-${name}`, name, kind: "type", type: name, change: "new", review: { state: "not_reviewed" }, widens: false, needs: "internal", lines: [{ mark: "+", text: "Name", field: { name: "name", kind: "string", values: 0 } }], written: {}, tried: { records } });
+  const drafted = { name: "grow_1", title: "HubSpot", kind: "grow", how: "source", state: "drafted", started: { at: new Date().toISOString() }, starts_from: {}, added_sources: [{ name: "hubspot", connector: "hubspot" }], joined: [], drafted: { for_everything: false, saw_values: false }, parts: [type("Deal", 268), type("Contact", 1930)], reviewed: 0, to_review: 2, map: { types: [], links: [] }, history: [], top: "restricted", may_let_values_through: false };
+  let change: Record<string, unknown> = { ...drafted, state: "started", parts: [], working: { step: "draft", by: "", since: "" } };
+  let names = Array.from({ length: 31 }, (_, i) => `crm.table_${i}`);
+  const sent: Record<string, unknown>[] = [];
+  await page.route("**/tools/change", (route) => route.fulfill({ json: change }));
+  await page.route("**/api/manager/sources/login", (route) => route.fulfill({ json: { ok: true, sealed: true, read_only: true, tables: names.length, names } }));
+  await page.route("**/api/manager/onboardings", (route) => { sent.push(route.request().postDataJSON()); return route.fulfill({ json: { name: "grow_1" } }); });
+  await page.route("**/api/manager/onboardings/grow_1", (route) => { sent.push(route.request().postDataJSON()); return route.fulfill({ json: { sync: { started: true } } }); });
+  await signIn(page);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const sheet = page.locator('[data-sheet="hubspot"]');
+  const connect = async () => {
+    await page.goto("/build/connect/hubspot?new");
+    await sheet.getByLabel("Access token").fill("made-up");
+    await sheet.getByRole("button", { name: "Connect", exact: true }).click();
+  };
+
+  // With a great many tables it asks which, and reads the ones left ticked.
+  await connect();
+  await expect(sheet.getByRole("checkbox")).toHaveCount(31);
+  await sheet.getByRole("checkbox").first().click();
+  await sheet.getByRole("button", { name: "Connect", exact: true }).click();
+  await expect(sheet.getByRole("status")).toContainText("Drafting the model");
+  expect((sent[0].sources as { tables: string[] }[])[0].tables).toEqual(names.slice(1));
+
+  // Otherwise it reads all of it. Something more people would see is approved on the change's own page first.
+  names = names.slice(0, 2);
+  change = { ...drafted, parts: [{ ...drafted.parts[0], widens: true }, drafted.parts[1]] };
+  await connect();
+  await expect(sheet.getByRole("link", { name: "Check 1 first" })).toHaveAttribute("href", "/build/changes/grow_1?view=check");
+  await expect(sheet.getByRole("button", { name: "Add 2 types" })).toHaveCount(0);
+  expect(sent[1].sources).toEqual([{ name: "hubspot", connector: "hubspot", every_minutes: 60 }]);
+
+  // What's added is what was shown, as it was shown.
+  change = drafted;
+  await connect();
+  await expect(sheet.locator("[data-found]")).toContainText("1,930");
+  await sheet.getByRole("button", { name: "Add 2 types" }).click();
+  await expect(sheet).toHaveCount(0);
+  expect(sent.slice(3)).toEqual([{ do: "approve", parts: ["Deal", "Contact"], hashes: { Deal: "h-Deal", Contact: "h-Contact" } }, { do: "publish" }]);
 });
 
 test("Google signs the person in from the first setup in a tab of its own, and setup carries on", async ({ page }, info) => {

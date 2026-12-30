@@ -1083,11 +1083,8 @@
     "typescript/no-deprecated": {
       "count": 3
     },
-    "typescript/no-floating-promises": {
-      "count": 2
-    },
     "typescript/no-misused-promises": {
-      "count": 6
+      "count": 4
     },
     "typescript/no-unnecessary-type-assertion": {
       "count": 1

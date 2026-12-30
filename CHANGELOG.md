@@ -24,6 +24,9 @@
 - **A record on one screen.** What it leads to and what happened to it scroll in their own cards.
 - **Two kinds of page.** Everything is a list or one thing's page: decisions, agents, uploads, the ontology and your
   settings are laid out like your records. An arrow leads back from whatever you open.
+- **Connecting a system takes two presses.** Sign in and press Connect, see the types Sepia found in it, and add them.
+- **An agent from one sentence.** Say what it should do, and change any line of what Sepia makes of it. A new agent asks
+  before everything it does until you let it act alone.
 - **Connect without leaving.** When an app needs a mailbox or another system, its setup opens beside the app.
 - **Pages open faster,** and every time shows in your own time zone.
 - **Importing a file is about thirty times as fast,** with every row still checked and on the audit log by itself.

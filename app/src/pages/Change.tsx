@@ -15,7 +15,7 @@ import { RowsTable, type Col } from "../components/RowsTable";
 import { useTypeGlyphs } from "../components/TypeIcon";
 import { appsChanged } from "../apps";
 import { t } from "../i18n";
-import { type Change, type Part, useTool } from "./ChangeShared";
+import { type Change, ownParts, type Part, useTool } from "./ChangeShared";
 import { ChangeMap, doneTo } from "./ChangeParts";
 import { ChangeTypeSheet } from "./ChangeSheet";
 import { ToCheck, countChecks, mustApprove } from "./ChangeCheck";
@@ -126,9 +126,7 @@ export function ChangePage({ me, name, onSignedOut }: { me: Me; name: string; on
   const joining = c.joined.filter((j) => j.open).flatMap((j) => j.sources.map((s) => s.name));
   const reading = joining.length ? joining : c.added_sources.map((s) => s.name);
 
-  // An action opens with its type when the type changes too.
-  const changedTypes = new Set(changed.filter((p) => p.kind === "type").map((p) => p.part));
-  const own = changed.filter((p) => !(p.kind === "action" && p.type && changedTypes.has(p.type)));
+  const own = ownParts(c);
   const touched = c.touches ? touchedBy(me, c.touches) : [];
 
   const tabs: CardTab[] = [
