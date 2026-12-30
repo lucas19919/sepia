@@ -55,7 +55,7 @@ test("Queue ordering, kind filter, and clerk clearance hold", async ({ page, bro
     expect(grouped.kinds).toEqual(clerks.kinds);
     expect(JSON.stringify(grouped)).not.toContain(secretTitle);
 
-    await page.goto("/decisions");
+    await page.goto("/decisions/waiting");
     await expect(page.locator("[data-group]").first()).toBeVisible();
     await page.goto("/decisions/decided");
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
@@ -72,7 +72,10 @@ test("Records with a signal are searched, narrowed by signal, picked and acted o
   const groups: { key: string; type: string; count: number; rules: { rule: string; count: number }[]; records: boolean; action?: string }[] = (await call(page.request, "decisions", { groups: true })).groups;
   const group = groups.find((g) => g.records && g.action && g.count > 1);
   test.skip(!group, "nothing to do on more than one record");
+  // Decisions opens on the most urgent group, and everything that waits is a page of its own.
   await page.goto("/decisions");
+  await expect(page.locator("[data-group-page]")).toBeVisible();
+  await page.goto("/decisions/waiting");
   await page.locator(`[data-group="${group!.key}"]`).click();
   const table = page.locator(`[data-group-page="${group!.key}"]`);
   await expect(table.locator("tbody tr").first()).toBeVisible();

@@ -41,7 +41,7 @@ chased lately. The overdue invoices are old: most were issued months before Sepi
   `send_reminder`, emails the customer, with every value taken from the invoice. It goes without a person under 5,000,
   and with one person's approval above. The customer's address is confidential to finance: the reminder sends it to
   the mail server, and nobody who sends a reminder reads it.
-- **Routing,** in Settings: each overdue invoice's work goes to the Receivables team, Ida and Tom, due in 14 days.
+- **Who handles what,** in Settings: each overdue invoice's work goes to the Receivables team, Ida and Tom, due in 14 days.
 - **An agent,** `chaser`, handles the overdue signals. Its limits are settings, not model: at most 25 actions a day
   without a person, at most EUR 40 a month on its model, and a holdout of 20%, chosen at random, which it leaves alone,
   so its effect can be told from what would have happened anyway. Its holdout is measured by days to get paid.

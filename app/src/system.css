@@ -590,7 +590,12 @@ a.row:hover, button.row:hover { background: var(--paper-2); text-decoration: non
 .list-grid tbody > tr.heading:first-child > th { height: calc(var(--line-list) + var(--s2)); padding-top: var(--s2); }
 /* A heading that acts on the rows under it has its buttons at its end. */
 .heading-row { display: flex; align-items: center; gap: var(--s2); }
-.list-grid tr.heading small { margin-left: var(--s2); color: var(--ink-3); font-size: var(--t-meta); font-weight: 400; }
+.list-grid tr.heading small, .phone-rows-part small { margin-left: var(--s2); color: var(--ink-3); font-size: var(--t-meta); font-weight: 400; }
+/* A heading that opens and closes what stands under it. */
+.fold { display: inline-flex; align-items: center; gap: var(--s2); padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.fold > svg { color: var(--ink-3); transition: transform 200ms var(--ease-out); }
+.fold[aria-expanded="true"] > svg { transform: rotate(180deg); }
+.fold > small, .list-grid tr.heading .fold > small, .phone-rows-part .fold > small { margin: 0; color: var(--ink-3); font-size: var(--t-meta); font-weight: 400; }
 
 /* A group: its name and what its rows come to, on a line that opens them in place. */
 .list-grid tr.group { cursor: pointer; }

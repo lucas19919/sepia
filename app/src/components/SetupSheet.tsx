@@ -70,10 +70,9 @@ export function SetupSheet({ spec, read, onChanged, onSignedOut }: { spec: Spec;
   const origin = window.location.origin;
   const chat = read.chats.find((c) => c.id === spec.id);
   const signIn = spec.where === "access" && read.sign_in?.provider === spec.id ? read.sign_in : null;
-  const box = spec.id === "mailbox" ? read.mailbox : null;
   const sink = spec.id === "siem" ? read.siem : null;
-  const isOn = Boolean(chat?.on || signIn || box?.login.set || sink?.on);
-  const given: Record<string, Given> = chat?.given ?? (signIn ? { secret: signIn.secret } : box ? { password: box.login.from ?? null } : sink ? sink.given : {});
+  const isOn = Boolean(chat?.on || signIn || sink?.on);
+  const given: Record<string, Given> = chat?.given ?? (signIn ? { secret: signIn.secret } : sink ? sink.given : {});
   const [manage, setManage] = useState(isOn);
   const [helping, setHelping] = useState(false);
   const [sorting, setSorting] = useState(false);
@@ -165,7 +164,7 @@ export function SetupSheet({ spec, read, onChanged, onSignedOut }: { spec: Spec;
         <div className="connect-done" data-finished={spec.id}>
           <span className="connect-tick"><IconCheck size={22} aria-hidden="true" /></span>
           <h2 className="h2">{finished}</h2>
-          {spec.where === "channels" && spec.id !== "mailbox" ? <p className="soft small">{t("Each person links their own account in Me.")}</p> : null}
+          {spec.where === "channels" ? <p className="soft small">{t("Each person links their own account in Me.")}</p> : null}
           {spec.id === "siem" ? <p className="soft small">{t("The outbox sends it in batches, from the first entry on.")}</p> : null}
           <Button onClick={() => navigate(pathFor(spec.where))}>{t("Done")}</Button>
         </div>
@@ -174,8 +173,8 @@ export function SetupSheet({ spec, read, onChanged, onSignedOut }: { spec: Spec;
   }
 
   if (manage && isOn) {
-    // A pair Sepia hasn't found yet, such as the server of a mailbox set where Sepia runs, is left out rather than blank.
-    const pairs = (chat?.pairs ?? signIn?.pairs ?? box?.pairs ?? sink?.pairs ?? []).filter(([, v]) => v !== "");
+    // A pair Sepia hasn't found yet is left out rather than blank.
+    const pairs = (chat?.pairs ?? signIn?.pairs ?? sink?.pairs ?? []).filter(([, v]) => v !== "");
     return (
       <Frame spec={spec} where={spec.where} helping={helping} onHelp={() => setHelping(!helping)} label={nameOf(spec)} title={nameOf(spec)}>
         {helping ? <HelpPanel spec={spec} help={spec.ask} /> : null}

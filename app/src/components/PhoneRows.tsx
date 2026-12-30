@@ -13,7 +13,7 @@ type PhoneValue = { key: string; label: string; number?: boolean; named?: boolea
 
 type PhoneSort = { by?: string; descending?: boolean; options: { key: string; label: string }[]; onSort: (key: string) => void };
 
-export function PhoneRows<T>({ label, rows, rowKey, rowName, group, renderHeading: headed, title, values, picks, held, open, onOpen, sort, attr }: {
+export function PhoneRows<T>({ label, rows, rowKey, rowName, group, renderHeading: headed, title, values, picks, held, open, onOpen, foot, sort, attr }: {
   /** What the rows are, for a screen reader. */
   label?: string;
   rows: T[];
@@ -29,6 +29,8 @@ export function PhoneRows<T>({ label, rows, rowKey, rowName, group, renderHeadin
   held?: boolean;
   open?: string;
   onOpen?: (row: T) => void;
+  /** A last heading, for rows that aren't shown until it's pressed. */
+  foot?: ReactNode;
   sort?: PhoneSort;
   /** The attribute a row says its key in. */
   attr?: string;
@@ -115,6 +117,7 @@ export function PhoneRows<T>({ label, rows, rowKey, rowName, group, renderHeadin
           </Fragment>
         );
       })}
+      {foot ? <div className="phone-rows-part">{foot}</div> : null}
     </div>
   );
 }

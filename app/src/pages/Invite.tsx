@@ -10,7 +10,7 @@ import { Button, Field, Problem, TextInput } from "../ui";
 
 export function InviteView({ secret }: { secret: string }) {
   useLanguage();
-  const [found, setFound] = useState<{ name: string; workspace?: string | null } | null>();
+  const [found, setFound] = useState<{ name: string; full_name?: string | null; workspace?: string | null } | null>();
   const [problem, setProblem] = useState<string>();
   const [name, setName] = useState("");
   const [password, setPassword] = useState("");
@@ -18,7 +18,10 @@ export function InviteView({ secret }: { secret: string }) {
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    invite.open(secret).then(setFound, (error) => {
+    invite.open(secret).then((whose) => {
+      setFound(whose);
+      setName(whose.full_name ?? "");
+    }, (error) => {
       setFound(null);
       setProblem(describe(error));
     });

@@ -1,6 +1,6 @@
 // Every setup Settings offers, channels, AI providers, sign-in and the audit feed, as specs: what each asks and where it lives.
 
-import { IconInbox, IconKey, IconMail, IconPlugConnected, IconServer, IconShieldCheck } from "@tabler/icons-react";
+import { IconKey, IconMail, IconPlugConnected, IconServer, IconShieldCheck } from "@tabler/icons-react";
 import { Logo } from "./Logo";
 import { k, t } from "../i18n";
 import type { Where } from "../spaces";
@@ -56,7 +56,7 @@ type ProviderId = "anthropic" | "openai" | "azure" | "gemini" | "mistral" | "fir
 
 type SignInId = "entra" | "okta" | "google" | "oidc";
 
-type SetupId = ChatId | "mailbox" | ProviderId | SignInId | "siem";
+type SetupId = ChatId | ProviderId | SignInId | "siem";
 
 /** A field a step asks for: secret ones are typed hidden and sealed. `keep` names the key that, once given, lets it be
  * left empty. */
@@ -71,7 +71,7 @@ export type Step =
 
 export type Choice = "ceiling" | "places" | "approve" | "people" | "digest" | "model" | "runs" | "who";
 
-export type Spec = { id: SetupId; name: string; short: string; logo?: string; glyph?: "mail" | "inbox" | "api" | "key" | "audit" | "machine"; where: Where; may?: string; steps: Step[]; choices: Choice[]; ask: [string, string][] };
+export type Spec = { id: SetupId; name: string; short: string; logo?: string; glyph?: "mail" | "api" | "key" | "audit" | "machine"; where: Where; may?: string; steps: Step[]; choices: Choice[]; ask: [string, string][] };
 
 const SLACK_MANIFEST = {
   display_information: { name: "Sepia", description: "Decisions and questions from Sepia." },
@@ -129,12 +129,6 @@ export const SPECS: Record<SetupId, Spec> = {
     steps: [{ t: "paste", title: k("Sepia's mailbox"), fields: [{ name: "address", label: k("Address"), hint: "finance@acme.example" }, { name: "password", label: k("Password"), secret: true }, { name: "server", label: k("Mail server, if Sepia can't find it"), hint: "mail.acme.example", optional: true }] }],
     choices: ["ceiling", "digest"],
     ask: [[k("Which mailbox?"), k("One that's only Sepia's, such as sepia@ or finance@. Replies to its mail come back here.")], [k("Which server does it use?"), k("Sepia finds it from the address. Give it only if Sepia can't.")]],
-  },
-  mailbox: {
-    id: "mailbox", name: k("Mailbox"), short: k("Mailbox"), glyph: "inbox", where: "channels",
-    steps: [{ t: "paste", title: k("The firm's mailbox"), fields: [{ name: "address", label: k("Address"), hint: "hello@acme.example" }, { name: "password", label: k("Password or API key"), secret: true }, { name: "server", label: k("Mail server, if Sepia can't find it"), hint: "mail.acme.example", optional: true }, { name: "user", label: k("Account, if not the address"), optional: true }] }],
-    choices: [],
-    ask: [[k("Which mail servers work?"), k("Stalwart and any other that speaks JMAP, which Sepia tries first. Any other is read over IMAP and sent through over SMTP.")], [k("Which mailbox?"), k("The one the firm writes to its clients from. Sepia files its mail into threads, and sends only replies a person approved.")]],
   },
   anthropic: { id: "anthropic", name: "Anthropic", short: "Anthropic", logo: "anthropic", where: "ai", may: k("It may see"), steps: [{ t: "paste", title: k("Your key"), fields: keyFields("sk-ant-…") }], choices: ["model", "ceiling", "runs"], ask: [[k("Where's my key?"), k("console.anthropic.com, then API keys. A key for Sepia alone makes it easy to stop later.")]] },
   openai: { id: "openai", name: "OpenAI", short: "OpenAI", logo: "openai", where: "ai", may: k("It may see"), steps: [{ t: "paste", title: k("Your key"), fields: keyFields("sk-…") }], choices: ["model", "ceiling", "runs"], ask: [[k("Where's my key?"), k("platform.openai.com, then API keys.")]] },
@@ -242,7 +236,7 @@ export const LOCAL_JOBS = ["embeddings", "reranking", "scans"] as const;
 
 export const isSetup = (id?: string | null): id is SetupId => Boolean(id && id in SPECS);
 
-const GLYPHS = { mail: IconMail, inbox: IconInbox, api: IconPlugConnected, key: IconKey, audit: IconShieldCheck, machine: IconServer };
+const GLYPHS = { mail: IconMail, api: IconPlugConnected, key: IconKey, audit: IconShieldCheck, machine: IconServer };
 
 /** A setup's name, and its short name, in the reader's language: only the app's own names change. */
 export const nameOf = (spec: Spec) => t(spec.name);

@@ -15,7 +15,7 @@ export const SETTINGS_TITLE: Record<SettingsTab, string> = {
   channels: k("Channels"),
   spend: k("Spend"),
   access: k("Access"),
-  routing: k("Routing"),
+  routing: k("Who handles what"),
 };
 
 const ICONS: Record<SettingsTab, Icon> = { firm: IconBuilding, channels: IconMessage, spend: IconCoins, access: IconShieldLock, routing: IconRoute, me: IconUser };

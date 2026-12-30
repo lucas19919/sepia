@@ -71,6 +71,30 @@ fn role_name(value: &Value) -> Result<Option<String>, String> {
     }
 }
 
+/// What someone added in a role may read, if it's given: a level and compartments of the model's.
+fn role_reads(engine: &Engine<'_>, body: &Value) -> Result<(Option<String>, Option<Vec<String>>), String> {
+    let ontology = &engine.compiled.ontology;
+    let level = body["level"].as_str().filter(|l| !l.is_empty()).map(str::to_string);
+    if level.as_ref().is_some_and(|l| !ontology.levels.contains(l)) {
+        return Err(format!("The levels are {}.", ontology.levels.join(", ")));
+    }
+    let compartments = body.get("compartments").map(strings);
+    if let Some(unknown) = compartments.iter().flatten().find(|c| !ontology.compartments.contains(c)) {
+        return Err(format!("`{unknown}` isn't a compartment. The compartments are {}.", ontology.compartments.join(", ")));
+    }
+    Ok((level, compartments))
+}
+
+/// The id something new gets: the one given, or one made from its name that nothing in the table has.
+fn id_or_new(engine: &mut Engine<'_>, id: &str, name: &Value, table: &str) -> Result<String, String> {
+    let name = name.as_str().map(str::trim).unwrap_or_default();
+    if !id.is_empty() || name.is_empty() {
+        return Ok(id.to_string());
+    }
+    let taken: Vec<String> = engine.client.query(&format!("SELECT id FROM sepia.{table}"), &[]).map_err(store_failed)?.iter().map(|r| r.get(0)).collect();
+    Ok(crate::setup::name_from(name, &|n| taken.iter().any(|t| t == n)))
+}
+
 /// What the manager is told when the store fails partway through a change: plain words, and nothing it said, since a
 /// store's error can quote a value.
 fn store_failed(_: postgres::Error) -> String {
@@ -127,7 +151,8 @@ pub fn read(engine: &mut Engine<'_>, actor: &Actor) -> Value {
         &[],
     );
     let roles = engine.client.query(
-        "SELECT r.id, r.name, r.spaces, COALESCE((SELECT array_agg(a.id ORDER BY a.id) FROM sepia.actors a WHERE a.role = r.id), '{}') FROM sepia.roles r ORDER BY r.name, r.id",
+        "SELECT r.id, r.name, r.spaces, COALESCE((SELECT array_agg(a.id ORDER BY a.id) FROM sepia.actors a WHERE a.role = r.id), '{}'), r.level, r.compartments
+         FROM sepia.roles r ORDER BY r.name, r.id",
         &[],
     );
     let teams = engine.client.query(
@@ -162,6 +187,8 @@ pub fn read(engine: &mut Engine<'_>, actor: &Actor) -> Value {
             "name": r.get::<_, String>(1),
             "spaces": r.get::<_, Vec<String>>(2).into_iter().filter(|s| SPACES.contains(&s.as_str())).collect::<Vec<_>>(),
             "people": r.get::<_, Vec<String>>(3),
+            "level": r.get::<_, Option<String>>(4),
+            "compartments": r.get::<_, Option<Vec<String>>>(5).unwrap_or_default(),
         })).collect::<Vec<_>>(),
         "teams": teams.iter().map(|r| json!({ "id": r.get::<_, String>(0), "name": r.get::<_, String>(1), "members": r.get::<_, Vec<String>>(2) })).collect::<Vec<_>>(),
         "endpoints": ai["endpoints"],
@@ -271,7 +298,8 @@ pub fn is_name(id: &str) -> bool {
     !id.is_empty() && id.len() <= 64 && id.chars().next().is_some_and(|c| c.is_ascii_lowercase()) && id.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_' || c == '.' || c == '-')
 }
 
-/// One change. `do` says which: add a person, change an account (its role too), add, change or remove a role, add or
+/// One change. `do` says which: add a person, give one a link to choose a password on, change an account (its role too),
+/// add, change or remove a role, add or
 /// remove a team or a member, add a model, give
 /// a job to a model or take it away, test a model, route a rule's work, or set what a model costs and the most that may
 /// be spent on them.
@@ -298,19 +326,32 @@ fn tried(engine: &mut Engine<'_>, what: &str, body: &Value, actor: &Actor) -> Va
     let compartments_known = ontology.compartments.clone();
     let id = body["id"].as_str().unwrap_or_default().trim().to_string();
     let done: Result<Value, String> = match what.as_str() {
+        // In a role, they may read what it gives new people, unless a level is given. With neither, the least there is.
+        // `invite` gives a link they choose their password on, which is only in this answer.
         "add_person" => (|| {
+            let id = id_or_new(engine, &id, &body["name"], "actors")?;
             if !is_name(&id) {
                 return Err("A sign-in name is lowercase letters, digits, dots, dashes and underscores, starting with a letter.".to_string());
             }
-            let level = body["level"].as_str().unwrap_or_default();
-            let compartments = strings(&body["compartments"]);
+            let role = body["role"].as_str().map(str::trim).filter(|r| !r.is_empty()).map(str::to_string);
+            let no_role = |role: &str| format!("There's no role called `{role}`. Add it under Roles first, or pick one of the roles listed there.");
             // The password is hashed before anything is held, and the person and their password are kept together, so
             // a refused one leaves no account behind.
             // Their name as people read it, such as "Ida Berg", if it's given.
             let full_name = crate::people::cleaned(body["name"].as_str().unwrap_or_default())?;
             let hashed = body["password"].as_str().filter(|p| !p.is_empty()).map(actors::hashed_password).transpose()?;
             let mut txn = engine.client.transaction().map_err(store_failed)?;
-            if let Err(e) = actors::add_in(&mut txn, &engine.compiled.ontology, &id, "person", level, &compartments, None) {
+            let reads = match &role {
+                Some(r) => {
+                    let row = txn.query_opt("SELECT level, compartments FROM sepia.roles WHERE id = $1 FOR SHARE", &[r]).map_err(store_failed)?.ok_or_else(|| no_role(r))?;
+                    (row.get::<_, Option<String>>(0), row.get::<_, Option<Vec<String>>>(1).unwrap_or_default())
+                }
+                None => (None, Vec::new()),
+            };
+            // A level or compartment the model no longer has gives nothing.
+            let level = body["level"].as_str().map(str::to_string).or(reads.0.filter(|l| levels.contains(l))).or(levels.first().cloned()).unwrap_or_default();
+            let compartments = if body.get("compartments").is_some() { strings(&body["compartments"]) } else { reads.1.into_iter().filter(|c| compartments_known.contains(c)).collect() };
+            if let Err(e) = actors::add_in(&mut txn, &engine.compiled.ontology, &id, "person", &level, &compartments, None) {
                 return Err(match e.downcast_ref::<postgres::Error>() {
                     Some(pg) if pg.code() == Some(&postgres::error::SqlState::UNIQUE_VIOLATION) => {
                         format!("There's already an account called `{id}`. Pick another sign-in name.")
@@ -324,9 +365,29 @@ fn tried(engine: &mut Engine<'_>, what: &str, body: &Value, actor: &Actor) -> Va
                 actors::keep_password_in(&mut txn, &id, hashed).map_err(store_failed)?;
             }
             crate::people::keep_in(&mut txn, &id, full_name.as_deref()).map_err(store_failed)?;
+            if let Some(role) = &role {
+                txn.execute("UPDATE sepia.actors SET role = $2 WHERE id = $1", &[&id, role]).map_err(store_failed)?;
+            }
+            let link = if body["invite"] == true { Some(crate::setup::link_in(&mut txn, &id, &actor.id).map_err(store_failed)?) } else { None };
             txn.commit().map_err(store_failed)?;
             crate::managed::mail::person_changed(engine, actor);
-            Ok(json!({ "added": id }))
+            Ok(match link {
+                Some(link) => json!({ "added": id, "link": link, "days": crate::setup::INVITE_DAYS }),
+                None => json!({ "added": id }),
+            })
+        })(),
+        // A new link for someone who's here already: they never used theirs, or forgot their password. It ends the last.
+        "invite" => (|| {
+            let mut txn = engine.client.transaction().map_err(store_failed)?;
+            let found = txn.query_opt("SELECT disabled_at IS NOT NULL FROM sepia.actors WHERE id = $1 AND kind = 'person' FOR SHARE", &[&id]).map_err(store_failed)?;
+            match found.map(|r| r.get::<_, bool>(0)) {
+                None => return Err(format!("There's no person called `{id}`. Check the name in the list of people.")),
+                Some(true) => return Err("Their account is disabled, so a link would open nothing. Enable it first.".to_string()),
+                Some(false) => {}
+            }
+            let link = crate::setup::link_in(&mut txn, &id, &actor.id).map_err(store_failed)?;
+            txn.commit().map_err(store_failed)?;
+            Ok(json!({ "invited": id, "link": link, "days": crate::setup::INVITE_DAYS }))
         })(),
         // Everything asked for is checked first, then written in one transaction, so a change that's refused leaves the
         // account as it was.
@@ -443,6 +504,7 @@ fn tried(engine: &mut Engine<'_>, what: &str, body: &Value, actor: &Actor) -> Va
             Ok(json!({ "changed": id }))
         })(),
         "add_team" => (|| {
+            let id = id_or_new(engine, &id, &body["name"], "teams")?;
             if !is_name(&id) {
                 return Err("A team's id is lowercase letters, digits, dots, dashes and underscores, starting with a letter.".to_string());
             }
@@ -453,14 +515,17 @@ fn tried(engine: &mut Engine<'_>, what: &str, body: &Value, actor: &Actor) -> Va
             Ok(json!({ "added": id }))
         })(),
         "add_role" | "change_role" => (|| {
+            let id = if what == "add_role" { id_or_new(engine, &id, &body["name"], "roles")? } else { id.clone() };
             if !is_name(&id) {
                 return Err("A role's id is lowercase letters, digits, dots, dashes and underscores, starting with a letter.".to_string());
             }
             let name = role_name(&body["name"])?;
+            let (level, compartments) = role_reads(engine, body)?;
             if what == "add_role" {
                 let spaces = role_spaces(&body["spaces"])?;
                 let name = name.unwrap_or_else(|| id.clone());
-                return match engine.client.execute("INSERT INTO sepia.roles (id, name, spaces) VALUES ($1, $2, $3)", &[&id, &name, &spaces]) {
+                let sql = "INSERT INTO sepia.roles (id, name, spaces, level, compartments) VALUES ($1, $2, $3, $4, $5)";
+                return match engine.client.execute(sql, &[&id, &name, &spaces, &level, &compartments]) {
                     Ok(_) => Ok(json!({ "added": id, "spaces": spaces })),
                     Err(e) if e.code() == Some(&postgres::error::SqlState::UNIQUE_VIOLATION) => {
                         Err(format!("There's already a role called `{id}`. Give the new one another id, or change that one."))
@@ -473,8 +538,8 @@ fn tried(engine: &mut Engine<'_>, what: &str, body: &Value, actor: &Actor) -> Va
             let changed = engine
                 .client
                 .execute(
-                    "UPDATE sepia.roles SET name = COALESCE($2, name), spaces = COALESCE($3, spaces) WHERE id = $1",
-                    &[&id, &name, &spaces],
+                    "UPDATE sepia.roles SET name = COALESCE($2, name), spaces = COALESCE($3, spaces), level = COALESCE($4, level), compartments = COALESCE($5, compartments) WHERE id = $1",
+                    &[&id, &name, &spaces, &level, &compartments],
                 )
                 .map_err(store_failed)?;
             if changed == 0 {

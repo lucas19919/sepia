@@ -105,7 +105,6 @@ const common: Record<string, string> = {
   Fit: "Einpassen",
   Notes: "Notizen",
   Group: "Gruppe",
-  Set: "Auswahl",
   declined: "abgelehnt",
   withdrawn: "zurückgezogen",
   failed: "fehlgeschlagen",

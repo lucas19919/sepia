@@ -1,18 +1,26 @@
-// Settings' Me: connecting one's own AI to Sepia over MCP. A token acts as the person who made it, through the
-// guard, and every call it makes is on the audit log as theirs. It's shown once, as it's made, and can be revoked.
+// Connecting one's own AI to Sepia over MCP, from Settings' Me and from Build's External tools. A token acts as the
+// person who made it, through the guard, and every call it makes is on the audit log as theirs. It's shown once, as it's
+// made, with all an AI needs to use it, and can be revoked.
 
 import { useState, type ReactNode } from "react";
+import { IconRobot } from "@tabler/icons-react";
 import { aiTokens, type AiToken } from "../api";
-import { useLoad } from "../load";
+import { useLoad, useTry } from "../load";
 import { formatStamp } from "../format";
 import { t } from "../i18n";
-import { Button, useToast } from "../ui";
+import { Button, Field, Problem, TextInput, useToast } from "../ui";
 import { CopyButton } from "./Copy";
 import { useSaving, type Setting } from "./SettingTable";
 import { SideSheet } from "./SideSheet";
 
+type Tokens = { tokens: AiToken[]; address?: string | null; path: string };
+type Made = { name: string; token: string };
+
+const addressOf = (read: Tokens) => read.address ?? `${window.location.origin}${read.path}`;
+
 /** A secret shown this once, and what it goes into, on a sheet beside the page. */
-function Fresh({ name, token, address, onClose }: { name: string; token: string; address: string; onClose: () => void }) {
+function Fresh({ name, token, address, onClose }: Made & { address: string; onClose: () => void }) {
+  const config = JSON.stringify({ mcpServers: { sepia: { url: address, headers: { Authorization: `Bearer ${token}` } } } }, null, 2);
   const command = `claude mcp add --transport http sepia ${address} --header "Authorization: Bearer ${token}"`;
   const copied = (title: string, text: string, label: string, data: Record<string, string> = {}) => (
     <section>
@@ -27,19 +35,47 @@ function Fresh({ name, token, address, onClose }: { name: string; token: string;
     <SideSheet title={name} sub={t("Shown once")} onClose={onClose} data-token-fresh="">
       {copied(t("Token"), token, t("Copy token"), { "data-token": "" })}
       {copied(t("For Claude Code"), command, t("Copy command"))}
+      {copied(t("For Claude Desktop or Cursor"), config, t("Copy settings"))}
       {copied(t("Other AIs: the address and the token."), address, t("Copy address"))}
     </SideSheet>
   );
 }
 
+/** Connecting an AI from Build: say what it is, and its token and everything it needs come back. */
+export function ConnectAI({ read, onMade, onClose }: { read?: Tokens; onMade: () => void; onClose: () => void }) {
+  const [name, setName] = useState("");
+  const [made, setMade] = useState<Made>();
+  const { attempt, busy, problem } = useTry();
+  if (made && read) return <Fresh {...made} address={addressOf(read)} onClose={onClose} />;
+  const make = () => attempt(async () => {
+    const fresh = await aiTokens.make(name.trim());
+    setMade({ name: fresh.name, token: fresh.token });
+    onMade();
+  });
+  return (
+    <SideSheet
+      title={t("AI clients")}
+      sub={t("Over MCP, acting as the person whose token it has")}
+      mark={<span className="glyph"><IconRobot size={16} aria-hidden="true" /></span>}
+      onClose={onClose}
+      foot={<Button className="wide" variant="primary" disabled={!read || !name.trim() || busy} onClick={() => void make()}>{t("Connect")}</Button>}
+    >
+      <Field label={t("Name")} hint={t("It reads and does only what you may.")}>
+        <TextInput value={name} onChange={(e) => setName(e.target.value)} maxLength={60} autoComplete="off" placeholder={t("Claude Code on the laptop")} />
+      </Field>
+      <Problem>{problem}</Problem>
+    </SideSheet>
+  );
+}
+
 export function useYourAI(): { settings: Setting[]; sheet?: ReactNode } {
-  const read = useLoad<{ tokens: AiToken[]; address?: string | null; path: string }>(() => aiTokens.list(), []);
-  const [made, setMade] = useState<{ name: string; token: string }>();
+  const read = useLoad<Tokens>(() => aiTokens.list(), []);
+  const [made, setMade] = useState<Made>();
   const saving = useSaving();
   const toast = useToast();
   if (!read.data) return { settings: [] };
   const part = t("Your AI");
-  const address = read.data.address ?? `${window.location.origin}${read.data.path}`;
+  const address = addressOf(read.data);
   const make = (name: string) => saving(async () => {
     const fresh = await aiTokens.make(name);
     setMade({ name: fresh.name, token: fresh.token });

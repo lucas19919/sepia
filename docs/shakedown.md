@@ -59,13 +59,13 @@ subscriptions of your test account.
 
 ### Mail
 
-In Settings, Channels, open Mailbox and give:
+In Build's Connect, open IMAP / JMAP and give:
 
 - Address: `hello@shakedown.example.com`
 - Password: `SHAKEDOWN_FIRM_PASSWORD` from the values file
 - Mail server: `127.0.0.1:55463`
 
-**Working:** the sheet says `127.0.0.1, over JMAP`, and the login is sealed.
+**Working:** it connects, over JMAP, and the login is sealed.
 
 Then write to the firm as the customer, and read the customer's inbox:
 
@@ -136,7 +136,7 @@ takes an issuer over plain http only on this machine. Every port is published on
   (`forbiddenFrom`). A firm's own Stalwart, and the one deploy/prod runs for a firm, will need the same.
 - Sepia sends over JMAP only as an identity of its `from` address. Stalwart makes a mailbox's identity the first time
   it's asked for them, but not under `.test`, which it won't take as an address, so the domain is under example.com.
-  Settings' Mailbox sheet doesn't check the account has one yet.
+  Connecting the mailbox doesn't check the account has one yet.
 - Stalwart tries to fetch its spam filter's rules from GitHub as it starts, and only logs that it couldn't.
 - deploy/prod named Stalwart's image `stalwartlabs/stalwart:v0.11`, which doesn't exist: 0.11 is
   `stalwartlabs/mail-server:v0.11`, which keeps its config and data under `/opt/stalwart-mail`. Both are fixed there,

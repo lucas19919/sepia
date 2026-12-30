@@ -41,10 +41,9 @@ test("Systems shows each system's state and one action, opens its sheet, and the
   await expect(page).toHaveURL(/\/build\/apps\?view=systems$/);
   await expect(sheet).toHaveCount(0);
 
-  // Backups shows its health in a sheet.
+  // Backups has an app of its own, or it's the app to install.
   await page.locator('[data-system="backups"]').click();
-  await expect(page.locator("aside.side-sheet [data-backups-health]")).toBeVisible();
-  if (shots) await page.screenshot({ path: `${shots}/systems-backups-${info.project.name}.png`, fullPage: true });
+  await expect(page).toHaveURL(/\/apps\/backups$/);
 
   // Mail & Calendar is a page of its own, under Apps, and the address it had under Sources leads there.
   await page.goto("/build/sources/mail");

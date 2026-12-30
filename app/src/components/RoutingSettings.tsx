@@ -1,106 +1,105 @@
-// Who gets each signal's work. A row says the signal and who has it, and its page says what the signal means and changes
-// who gets it and how many days they have. Setting it hands over the signal's unowned work.
+// Who handles what: every signal, how many records it's open on, and who deals with it, picked in its row: a person, a
+// team, an agent, or a new agent made for it. An agent that starts on a signal deals with it while nobody else is
+// picked. Picking someone hands them the signal's unowned work.
 
-import { useState, type FormEvent } from "react";
-import { label, typePlural } from "../format";
+import { useState } from "react";
+import { formatNumber, label, plural, typePlural } from "../format";
 import { t } from "../i18n";
-import { Link, navigate, useSearch } from "../router";
-import { Button, Combobox, Field, PageHead, Problem, TextInput } from "../ui";
+import { useLoad } from "../load";
+import { usePhone } from "../phone";
+import { navigate } from "../router";
+import { Field, PageHead, Select, useToast, type Option } from "../ui";
 import type { Account, Attempt, Team } from "./AccessSettings";
-import { Block, EditBlock, FactLine, RecordFrame } from "./RecordParts";
+import { exploreCounts } from "./ExploreFrame";
 import { RowsTable, type Col } from "./RowsTable";
+import { SideSheet } from "./SideSheet";
 
 export type Route = { rule: string; meaning: string; severity?: string | null; owner_kind?: string | null; owner?: string | null; due_days?: number | null };
-type Owner = { value: string; label: string; hint: string };
+type Agent = { id: string; enabled: boolean; handles?: string[]; trigger?: { flags?: string[] } | null };
 
-const href = (rule?: string) => `/settings?tab=routing${rule ? `&sheet=${encodeURIComponent(rule)}` : ""}`;
+const NEW = "new";
+const DAYS = [1, 2, 3, 5, 7, 14, 30];
+const typeOfRule = (rule: string) => rule.split(".")[0];
 const nameOf = (rule: string) => label(rule.split(".")[1] ?? rule);
 const ownerOf = (route: Route) => (route.owner ? `${route.owner_kind}:${route.owner}` : "");
 
-function RouteForm({ route, owners, attempt, onDone }: { route: Route; owners: Owner[]; attempt: Attempt; onDone: () => void }) {
-  const [owner, setOwner] = useState(ownerOf(route));
-  const [days, setDays] = useState(route.due_days ? String(route.due_days) : "");
-  const [problem, setProblem] = useState<string>();
-  const name = nameOf(route.rule);
-  const changed = owner !== ownerOf(route) || (owner !== "" && days !== (route.due_days ? String(route.due_days) : ""));
-  const save = async (event: FormEvent) => {
-    event.preventDefault();
-    const [kind, ...id] = owner.split(":");
-    const why = owner
-      ? await attempt({ do: "set_routing", rule: route.rule, owner_kind: kind, owner: id.join(":"), ...(days ? { due_days: Number(days) } : {}) }, t("{rule} assigned to {owner}.", { rule: name, owner: id.join(":") }))
-      : await attempt({ do: "clear_routing", rule: route.rule }, t("{rule} unassigned.", { rule: name }));
-    setProblem(why);
-    if (!why) onDone();
-  };
-  return (
-    <form className="sheet-form" onSubmit={save}>
-      <Field label={t("Goes to")}>
-        <Combobox value={owner} placeholder={t("Nobody")} options={[{ value: "", label: t("Nobody") }, ...owners]} onChange={setOwner} aria-label={t("Goes to")} />
-      </Field>
-      {owner ? (
-        <Field label={t("Days to deal with it")}>
-          <TextInput value={days} inputMode="numeric" placeholder={t("No limit")} onChange={(e) => setDays(e.target.value.replace(/\D/g, ""))} />
-        </Field>
-      ) : null}
-      <Problem>{problem}</Problem>
-      <div className="sheet-foot"><Button type="submit" className="wide" variant="primary" disabled={!changed}>{t("Save")}</Button></div>
-    </form>
-  );
-}
-
-/** One signal on its own page: who gets its work, what it means and which agents deal with it. */
-function RoutePage({ route, owners, agentsOn, attempt }: { route: Route; owners: Owner[]; agentsOn: string[]; attempt: Attempt }) {
-  const [editing, setEditing] = useState(false);
-  const type = route.rule.split(".")[0];
-  const owner = owners.find((o) => o.value === ownerOf(route))?.label ?? route.owner;
-  return (
-    <RecordFrame
-      data-loaded
-      inside={href()}
-      title={nameOf(route.rule)}
-      sub={`${t("Signal")} · ${typePlural(type)}`}
-      main={
-        <EditBlock title={t("Routing")} open={editing} onOpen={setEditing} form={<RouteForm route={route} owners={owners} attempt={attempt} onDone={() => setEditing(false)} />}>
-          <FactLine name={t("Goes to")}>{owner ?? t("Nobody")}</FactLine>
-          {owner ? <FactLine name={t("Days to deal with it")}>{route.due_days ?? t("No limit")}</FactLine> : null}
-          {agentsOn.map((a) => <FactLine key={a} name={t("Agent on it")} href={`/build/agents/${encodeURIComponent(a)}`}>{a}</FactLine>)}
-        </EditBlock>
-      }
-      side={
-        <Block title={t("Details")} className="record-details" data-said>
-          {route.meaning ? <p className="block-text">{route.meaning}</p> : null}
-          <FactLine name={t("Type")} href={`/build/model/${encodeURIComponent(type)}`}>{typePlural(type)}</FactLine>
-          {route.severity ? <FactLine name={t("Severity")}>{label(route.severity)}</FactLine> : null}
-        </Block>
-      }
-    />
-  );
-}
-
-/** Every signal and who gets its work, a row leading to its page. */
-export function RoutingPage({ routing, accounts, teams, agents, attempt }: { routing: Route[]; accounts: Account[]; teams: Team[]; agents: { id: string; enabled: boolean; handles?: string[]; trigger?: { flags?: string[] } | null }[]; attempt: Attempt }) {
-  const at = useSearch().get("sheet");
-  const owners: Owner[] = [
-    ...accounts.filter((a) => !a.disabled && a.kind === "person").map((a) => ({ value: `person:${a.id}`, label: a.name ?? a.id, hint: t("Person") })),
-    ...teams.map((team) => ({ value: `team:${team.id}`, label: team.name, hint: t("Team") })),
-    ...accounts.filter((a) => !a.disabled && a.kind === "agent").map((a) => ({ value: `agent:${a.id}`, label: a.id, hint: t("Agent") })),
-  ];
+export function RoutingPage({ routing, accounts, teams, agents, attempt }: { routing: Route[]; accounts: Account[]; teams: Team[]; agents: Agent[]; attempt: Attempt }) {
+  const phone = usePhone();
+  const toast = useToast();
+  const [at, setAt] = useState<string>();
+  const counts = useLoad(exploreCounts, []).data;
+  const waiting = (rule: string) => counts?.signals.find((s) => `${s.type}.${s.rule}` === rule)?.total;
   const agentsOn = (rule: string) => agents.filter((a) => a.enabled && (a.trigger ? (a.trigger.flags ?? []) : (a.handles ?? [])).includes(rule)).map((a) => a.id);
-  const open = routing.find((route) => route.rule === at);
-  if (open) return <RoutePage key={open.rule} route={open} owners={owners} agentsOn={agentsOn(open.rule)} attempt={attempt} />;
-  const ownerName = (route: Route) => owners.find((o) => o.value === ownerOf(route))?.label ?? route.owner ?? undefined;
-  const cols: Col<Route>[] = [
-    { key: "signal", label: t("Signal"), by: (x) => nameOf(x.rule), cell: (x) => <><Link href={href(x.rule)}>{nameOf(x.rule)}</Link></> },
-    { key: "type", label: t("Type"), by: (x) => typePlural(x.rule.split(".")[0]), cell: (x) => typePlural(x.rule.split(".")[0]) },
-    { key: "severity", label: t("Severity"), by: (x) => ["low", "medium", "high"].indexOf(x.severity ?? "low"), cell: (x) => <span className={`sig ${x.severity ?? "low"}`}><i />{label(x.severity ?? "low")}</span> },
-    { key: "owner", label: t("Goes to"), by: ownerName, cell: (x) => ownerName(x) ?? <span className="same">{t("Nobody")}</span> },
-    { key: "agents", label: t("Agents"), cell: (x) => agentsOn(x.rule).join(", ") },
-    { key: "days", label: t("Days"), number: true, by: (x) => x.due_days ?? undefined, cell: (x) => x.due_days },
+
+  const owners = (route: Route): Option[] => {
+    const on = agentsOn(route.rule);
+    const named = (kind: string, id: string, name: string, hint: string): Option => ({ value: `${kind}:${id}`, label: name, hint });
+    return [
+      { value: "", label: on.length ? on.join(", ") : t("Nobody"), hint: on.length ? t("Agent") : undefined },
+      ...accounts.filter((a) => !a.disabled && a.kind === "person").map((a) => named("person", a.id, a.name ?? a.id, t("Person"))),
+      ...teams.map((team) => named("team", team.id, team.name, t("Team"))),
+      ...accounts.filter((a) => a.kind === "agent" && !a.disabled && (!on.includes(a.id) || route.owner === a.id)).map((a) => named("agent", a.id, a.id, t("Agent"))),
+      ...(on.length ? [] : [{ value: NEW, label: t("New agent") }]),
+    ];
+  };
+  const days = (route: Route): Option[] => [
+    { value: "", label: t("No limit") },
+    ...[...new Set([...DAYS, ...(route.due_days ? [route.due_days] : [])])].sort((a, b) => a - b).map((n) => ({ value: String(n), label: plural(n, t("day"), t("days")) })),
   ];
+  const said = (options: Option[], value: string) => options.find((o) => o.value === value)?.label;
+
+  const save = async (route: Route, owner: string, due?: number | null) => {
+    const [kind, ...id] = owner.split(":");
+    const why = await attempt(owner
+      ? { do: "set_routing", rule: route.rule, owner_kind: kind, owner: id.join(":"), ...(due ? { due_days: due } : {}) }
+      : { do: "clear_routing", rule: route.rule });
+    if (why) toast({ text: why });
+  };
+  const pick = (route: Route, owner: string) => {
+    if (owner === NEW) return navigate(`/build/agents/new?handles=${encodeURIComponent(route.rule)}`);
+    void save(route, owner, route.due_days);
+  };
+  const who = (route: Route, held?: { open: boolean; onOpenChange: (open: boolean) => void }) => (
+    <Select aria-label={`${nameOf(route.rule)}, ${t("Handled by")}`} value={ownerOf(route)} options={owners(route)} onChange={(owner) => pick(route, owner)} {...held} />
+  );
+  const by = (route: Route) => (
+    <Select aria-label={`${nameOf(route.rule)}, ${t("Time to deal with it")}`} value={route.due_days ? String(route.due_days) : ""} options={days(route)} onChange={(n) => void save(route, ownerOf(route), Number(n))} />
+  );
+  const cols: Col<Route>[] = [
+    { key: "signal", label: t("Signal"), cell: (x) => <span title={x.meaning}><span className={`sig ${x.severity ?? "low"}`}><i /></span>{nameOf(x.rule)}</span> },
+    {
+      key: "owner",
+      label: t("Handled by"),
+      cell: (x) => (phone ? said(owners(x), ownerOf(x)) : who(x, { open: at === x.rule, onOpenChange: (open) => setAt(open ? x.rule : undefined) })),
+    },
+    // Only someone picked has a time to deal with it.
+    { key: "days", label: t("Time to deal with it"), cell: (x) => (x.owner ? (phone ? said(days(x), String(x.due_days ?? "")) : by(x)) : null) },
+    { key: "waiting", label: t("Waiting"), number: true, cell: (x) => (waiting(x.rule) ? formatNumber(waiting(x.rule)!) : null) },
+  ];
+  const open = phone ? routing.find((x) => x.rule === at) : undefined;
   return (
     <div className="page list-page" data-loaded>
-      <PageHead title={t("Routing")} />
-      <RowsTable label={t("Signal routing")} fill rows={routing} cols={cols} rowKey={(x) => x.rule} rowName={(x) => nameOf(x.rule)} attr="data-rule" onOpen={(x) => navigate(href(x.rule))} empty={t("No signals in the model.")} />
+      <PageHead title={t("Who handles what")} />
+      <RowsTable
+        label={t("Who handles what")}
+        fill
+        rows={routing}
+        cols={cols}
+        rowKey={(x) => x.rule}
+        rowName={(x) => nameOf(x.rule)}
+        group={(x) => typePlural(typeOfRule(x.rule))}
+        uncounted
+        attr="data-rule"
+        onOpen={(x) => setAt(x.rule)}
+        empty={t("No signals in the model.")}
+      />
+      {open ? (
+        <SideSheet title={nameOf(open.rule)} sub={typePlural(typeOfRule(open.rule))} onClose={() => setAt(undefined)}>
+          <Field label={t("Handled by")}>{who(open)}</Field>
+          {open.owner ? <Field label={t("Time to deal with it")}>{by(open)}</Field> : null}
+          <p className="meta">{open.meaning}</p>
+        </SideSheet>
+      ) : null}
     </div>
   );
 }

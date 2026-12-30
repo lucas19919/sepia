@@ -27,6 +27,10 @@
 - **Connecting a system takes two presses.** Sign in and press Connect, see the types Sepia found in it, and add them.
 - **An agent from one sentence.** Say what it should do, and change any line of what Sepia makes of it. A new agent asks
   before everything it does until you let it act alone.
+- **Adding someone is a name and a role.** The role says what they may read, and you send them a link to choose their
+  own password on. A forgotten password is a new link too.
+- **Who handles what is one list.** Each signal has one line in Settings, where you pick a person, a team or an agent.
+- **Decisions opens on the most urgent thing,** and Explore folds away types that have no records yet.
 - **Connect without leaving.** When an app needs a mailbox or another system, its setup opens beside the app.
 - **Pages open faster,** and every time shows in your own time zone.
 - **Importing a file is about thirty times as fast,** with every row still checked and on the audit log by itself.
@@ -37,6 +41,8 @@
 - The trial setup now sends what you approve and runs agents. What was approved in 0.1.0 more than 7 days before the
   update isn't sent.
 - AI models moved from Settings to Build, Agents, Models.
+- The firm's mailbox is connected in Build with every other system, no longer in Settings, Channels. A login given there
+  before still works.
 - A token for your AI reads and uses Sepia's tools, and nothing else. Whatever changes Sepia itself needs you signed in.
 - A mailbox on a private network needs its server pinned in production, as databases there do:
   [how](docs/operations.md#which-addresses-sepia-may-reach).

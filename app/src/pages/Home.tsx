@@ -4,7 +4,7 @@
 import { Fragment, useState, type ReactNode } from "react";
 import { IconChecks, IconX } from "@tabler/icons-react";
 import { dashboards, tool, type Board, type ChartData, type KeptList, type Me } from "../api";
-import { groupPath, LIVE_WAITING, waitingRead, type Group, type Waiting } from "../decisions";
+import { WAITING, groupPath, LIVE_WAITING, waitingRead, type Group, type Waiting } from "../decisions";
 import { describe, useLoad, type Loaded } from "../load";
 import { Link } from "../router";
 import { ago, formatNumber, formatShort, formatWhen, label, lower, plural, recordPath, typeLabel, typePlural, whenWords } from "../format";
@@ -240,8 +240,8 @@ function Glance({ groups, changed, counted }: { groups: Group[]; changed?: Chang
   const figures: { name: string; value: ReactNode; href: string; as?: string }[] = [
     { name: t("Waiting for you"), value: `${formatNumber(sum(groups))}${groups.some((g) => g.more) ? "+" : ""}`, href: "/decisions" },
     ...(urgent.length ? [{ name: t("Urgent"), value: formatNumber(sum(urgent)), href: urgent.length === 1 ? groupPath(urgent[0].key) : "/decisions", as: "alert" }] : []),
-    ...(most ? [{ name: t("At stake"), value: formatShort(most[1], most[0]), href: "/decisions" }] : []),
-    { name: t("New"), value: counted ? formatNumber(fresh) : <Bone of="value" />, href: "/decisions", as: fresh ? "decide" : undefined },
+    ...(most ? [{ name: t("At stake"), value: formatShort(most[1], most[0]), href: WAITING }] : []),
+    { name: t("New"), value: counted ? formatNumber(fresh) : <Bone of="value" />, href: WAITING, as: fresh ? "decide" : undefined },
   ];
   return (
     <section className="card record-figures home-glance" aria-label={t("At a glance")}>
@@ -339,7 +339,7 @@ export function Home({ me, onSignedOut }: { me: Me; onSignedOut: () => void }) {
             <div className="cards">
               <section className="card" aria-label={t("Waiting for you")}>
                 {groups.length ? <WaitingTable me={me} groups={groups.slice(0, SHOWN)} /> : null}
-                {groups.length > SHOWN ? <Link className="home-all" href="/decisions">{t("All {n}", { n: formatNumber(groups.length) })}</Link> : null}
+                {groups.length > SHOWN ? <Link className="home-all" href={WAITING}>{t("All {n}", { n: formatNumber(groups.length) })}</Link> : null}
                 {groups.length === 0 ? (
                   hasTypes ? (
                     <EmptyState icon={<IconChecks size={28} />}>{t("Nothing is waiting for you.")}</EmptyState>
