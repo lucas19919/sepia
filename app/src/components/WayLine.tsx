@@ -10,10 +10,11 @@ export const SEVERITIES = ["high", "medium", "low"];
 const TONES: Record<string, string> = { high: " alert", medium: " decide" };
 /** How many signals a line names. */
 const MOST_SIGNALS = 4;
+const NONE: WaySignal[] = [];
 
 export type WaySignal = { rule: string; count: number; severity?: string | null; meaning?: string; href: string };
 
-export function WayLine({ icon, href, name, said, title, sub, signals = [], tag, end, ...data }: {
+export function WayLine({ icon, href, name, said, title, sub, signals = NONE, tag, end, ...data }: {
   icon: ReactNode;
   href: string;
   name: string;

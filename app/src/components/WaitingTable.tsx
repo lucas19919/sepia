@@ -98,6 +98,7 @@ export function WaitingTable({ me, groups }: { me: Me; groups: Group[] }) {
       rowName={(g) => namedOf(g) ?? groupTitle(g)}
       attr="data-group"
       onOpen={(g) => navigate(pathOf(g))}
+      empty={null}
     />
   );
 }

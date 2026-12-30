@@ -68,8 +68,7 @@ export function fetchAhead(href: string, me: Me) {
       if (person) prefetch(waitingRead, homeBoard, homeMentions, homePinned, homeValue, homeLately);
       return;
     case "decisions":
-      prefetch(waitingRead, decidedRead);
-      if (!parts[1] && person) prefetch(assignedRead);
+      prefetch(waitingRead, decidedRead, ...(!parts[1] && person ? [assignedRead] : []));
       if (parts[2] && parts[1] !== "signals") prefetch(groupRead(`${parts[1]}/${parts[2]}`));
       return;
     case "explore": {
