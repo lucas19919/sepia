@@ -969,7 +969,7 @@
       "count": 1
     },
     "react/no-unstable-nested-components": {
-      "count": 2
+      "count": 1
     },
     "react/static-components": {
       "count": 1
@@ -1060,7 +1060,7 @@
       "count": 1
     },
     "typescript/no-misused-promises": {
-      "count": 11
+      "count": 9
     }
   },
   "src/pages/ChangeList.tsx": {
@@ -1075,16 +1075,7 @@
     "react/no-array-index-key": {
       "count": 2
     },
-    "react/no-object-type-as-default-prop": {
-      "count": 1
-    },
-    "typescript/no-unnecessary-template-expression": {
-      "count": 1
-    },
     "unicorn/no-new-array": {
-      "count": 1
-    },
-    "unicorn/no-useless-spread": {
       "count": 1
     }
   },
@@ -1246,9 +1237,6 @@
     }
   },
   "src/pages/Graph.tsx": {
-    "no-shadow": {
-      "count": 1
-    },
     "react/refs": {
       "count": 1
     }
@@ -1304,9 +1292,6 @@
     }
   },
   "src/pages/Model.tsx": {
-    "jsx-a11y/control-has-associated-label": {
-      "count": 8
-    },
     "no-useless-assignment": {
       "count": 2
     },
@@ -1317,7 +1302,7 @@
       "count": 2
     },
     "react/no-array-index-key": {
-      "count": 2
+      "count": 1
     },
     "typescript/no-unnecessary-type-assertion": {
       "count": 1
@@ -1365,9 +1350,6 @@
   "src/pages/RecordList.tsx": {
     "no-shadow": {
       "count": 2
-    },
-    "react/no-unstable-nested-components": {
-      "count": 1
     },
     "typescript/no-misused-promises": {
       "count": 3
@@ -1511,13 +1493,7 @@
     }
   },
   "src/pages/ThreadPlace.tsx": {
-    "no-shadow": {
-      "count": 1
-    },
     "typescript/no-base-to-string": {
-      "count": 3
-    },
-    "unicorn/no-useless-fallback-in-spread": {
       "count": 1
     }
   },
