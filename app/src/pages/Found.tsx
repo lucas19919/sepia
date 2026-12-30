@@ -8,7 +8,7 @@ import { describe, useTry } from "../load";
 import { Link } from "../router";
 import { formatNumber, plural } from "../format";
 import { Button, None, Problem, useToast } from "../ui";
-import { useTypeGlyphs } from "../components/TypeIcon";
+import { TypeIcon } from "../components/TypeIcon";
 import { t } from "../i18n";
 import { approveAndPublish, modelChanged } from "./Change";
 import { countChecks, mustApprove } from "./ChangeCheck";
@@ -84,10 +84,10 @@ function useDrafter(ask: boolean): boolean | undefined {
 /** That it's being read, or drafted from what was read. */
 export function Reading({ system, drafting }: { system: string; drafting?: boolean }) {
   return (
-    <div className="decision neutral" role="status">
+    <output className="decision neutral">
       <span className="spinner" aria-hidden="true" />
       <span>{drafting ? t("Drafting the model") : t("Reading {names}", { names: system })}</span>
-    </div>
+    </output>
   );
 }
 
@@ -180,11 +180,10 @@ export function Found({ me, change, system, onAdded, onSignedOut }: { me: Me; ch
 
 /** One thing the button adds: a type with its fields and records, or an action or anything else drafted with it. */
 function FoundRow({ me, part }: { me: Me; part: Part }) {
-  const Glyph = useTypeGlyphs(me)(part.type ?? part.part);
   const fields = part.lines.filter((l) => l.field).length;
   return (
     <div className="row" data-part={part.part}>
-      <Glyph size={16} aria-hidden="true" />
+      <TypeIcon me={me} type={part.type ?? part.part} />
       <span className="grow">
         <span className="row-title block">{part.name}</span>
         <span className="row-sub block">{part.change === "new" && fields ? plural(fields, t("property"), t("properties")) : doneTo(part)}</span>
