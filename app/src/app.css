@@ -452,6 +452,10 @@ p:last-child { margin-bottom: 0; }
 /* Flags. */
 
 /* Agents: cards, the four steps, what one did. */
+.agent-line-name { flex: none; width: 56px; color: var(--ink-3); line-height: 20px; }
+.agent-line > svg { margin-top: 2px; color: var(--ink-3); transition: transform var(--quick, 160ms); }
+.agent-line[aria-expanded="true"] > svg { transform: rotate(180deg); }
+.agent-line-body { padding: var(--s3) var(--card-pad) var(--card-pad); }
 .agent-activity { padding: var(--s3) var(--card-pad) 0; }
 .timeline-head { display: flex; align-items: center; gap: var(--s2); width: 100%; border: 0; background: none; font: inherit; color: var(--ink); padding: var(--s1) 0; text-align: left; cursor: pointer; }
 .timeline-said { padding-left: var(--s6); }

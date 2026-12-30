@@ -151,7 +151,7 @@ async function screens(page: Page, made: Made): Promise<View[]> {
     { path: "/settings?tab=channels", landmark: ".bento" },
     { path: "/settings?tab=channels&setup=slack", landmark: 'aside[data-setup-sheet="slack"]' },
   );
-  views.push({ path: "/build/agents/new", landmark: 'aside.side-sheet [data-step="1"][data-state="now"]' });
+  views.push({ path: "/build/agents/new", landmark: "aside.side-sheet textarea" });
   const type = types.find((t) => t.members.some((m) => m.kind === "link" && types.some((x) => x.name === m.to))) ?? types[0];
   if (type) {
     views.push({ path: `/decisions/signals/${type.name}` }, { path: `/build/data/quarantine/${type.name}`, landmark: "[data-loaded]" });

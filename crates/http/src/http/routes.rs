@@ -84,6 +84,8 @@ fn answer(engine: &mut Engine<'_>, actor: &Actor, places: &Places, get: bool, pa
         (true, ["agents", id, "sessions", session]) => numbered(session, "session", |session| agents::steps(engine, actor, id, session)),
         // Trying an agent, one not made yet or a saved one, on a few signals. Nothing it would do happens.
         (false, ["agents", "preview"]) => in_a_place(places, || agents::preview(engine, actor, None, body)),
+        // What one should do, said in words, read into when it starts and its name. Nothing is made.
+        (false, ["agents", "new", "words"]) => in_a_place(places, || agents::from_words(engine, actor, body)),
         (false, ["agents", id, "preview"]) => in_a_place(places, || agents::preview(engine, actor, Some(id), body)),
         (false, ["agents", id]) => agents::update(engine, actor, id, body),
 

@@ -2506,9 +2506,47 @@ fn a_preview_says_what_an_agent_would_do_and_changes_nothing() {
     f.script(json!([turn(vec![tool("give_answer", json!({ "text": "Nothing to do." }))])]));
     let draft = json!({ "task": "Look at open orders.", "handles": ["Order.needs_a_look"], "level": "internal", "compartments": ["procurement"], "endpoint": "main", "flags": 1 });
     assert_eq!(agents::preview(&mut e, &dana, None, &draft)["preview"][0]["state"], "answered");
+    // Without one of its own it's tried with the model set for agents, and one that may do nothing alone says it asks.
+    sepia_gateway::assign(&mut f.client(), "agents", "main").unwrap();
+    f.script(json!([
+        turn(vec![tool("open", json!({ "object": "Order/O1" }))]),
+        turn(vec![tool("run_action", json!({ "object": "Order/O1", "action": "note_it", "params": { "note": "Looked at it." }, "reason": "Order [[1]] is open.", "facts": [{ "id": 1, "call": "c1", "path": "/title" }] }))]),
+        turn(vec![tool("give_answer", json!({ "text": "I would note it." }))]),
+    ]));
+    let asks = json!({ "task": "Look at open orders.", "handles": ["Order.needs_a_look"], "level": "internal", "compartments": ["procurement"], "most_runs_per_day": 0, "flags": 1 });
+    let asked = agents::preview(&mut e, &dana, None, &asks);
+    assert_eq!(asked["preview"][0]["would"][0]["prepared"]["eyes"], 2, "{asked}");
     let pat = f.actor(&mut e, "pat", "person", "internal", &["procurement"]);
     let bigger = json!({ "task": "x", "handles": ["Order.needs_a_look"], "level": "confidential", "compartments": [], "endpoint": "main" });
     assert_eq!(agents::preview(&mut e, &pat, None, &bigger)["error"], "more_than_you_hold");
+}
+
+#[test]
+fn words_become_when_an_agent_starts_from_signals_both_may_see_and_make_nothing() {
+    let f = Fixture::new();
+    let mut e = f.engine();
+    let dana = f.person(&mut e, "dana");
+    let words = json!({ "words": "Look at every open order nobody has looked at." });
+    assert_eq!(agents::from_words(&mut e, &dana, &words)["error"], "no_model");
+    sepia_gateway::assign(&mut f.client(), "agents", "main").unwrap();
+    let says = |answer: Value| f.script(json!([{ "text": answer.to_string() }]));
+    says(json!({ "name": "Open orders", "signals": ["Order.needs_a_look", "Order.made_up"], "every_minutes": 60 }));
+    let read = agents::from_words(&mut e, &dana, &words);
+    assert_eq!(read, json!({ "trigger": { "flags": ["Order.needs_a_look"] }, "name": "Open orders" }));
+    assert!(f.sent_text().contains("Order.needs_a_look"));
+    // With no signal that fits, or an answer that isn't one, it looks for the work itself once a day.
+    says(json!({ "name": "", "signals": ["Order.made_up"], "every_minutes": 7 }));
+    let daily = json!({ "trigger": { "goal": true, "every_minutes": 1440, "most_per_day": 1 }, "name": null });
+    assert_eq!(agents::from_words(&mut e, &dana, &words), daily);
+    // Someone who may not see the signal gets nothing from it, and the model isn't sent it for them.
+    let low = f.actor(&mut e, "low", "person", "public", &[]);
+    says(json!({ "name": "Orders", "signals": ["Order.needs_a_look"] }));
+    assert_eq!(agents::from_words(&mut e, &low, &words)["trigger"], daily["trigger"]);
+    let sent = f.sent()["chat"].as_array().unwrap().last().unwrap()["messages"].to_string();
+    assert!(sent.contains("nobody has looked at") && !sent.contains("needs_a_look"), "{sent}");
+    // Nothing was made, and each reading is on the record.
+    assert_eq!(f.count("SELECT count(*) FROM sepia.agents"), 0);
+    assert_eq!(f.count("SELECT count(*) FROM sepia.audit WHERE tool = 'agents.from_words'"), 4);
 }
 
 #[test]

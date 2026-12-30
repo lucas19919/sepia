@@ -268,6 +268,8 @@ export const attachments = {
 export const agents = {
   list: () => send("/api/agents"),
   create: (body: Record<string, unknown>) => send("/api/agents", body),
+  /** What one should do, said in words, read into when it starts and what to call it. Nothing is made. */
+  fromWords: (words: string, endpoint?: string) => send("/api/agents/new/words", { words, endpoint }),
   read: (id: string) => send(`/api/agents/${encodeURIComponent(id)}`),
   steps: (id: string, session: number) => send(`/api/agents/${encodeURIComponent(id)}/sessions/${session}`),
   update: (id: string, body: Record<string, unknown>) => send(`/api/agents/${encodeURIComponent(id)}`, body),
