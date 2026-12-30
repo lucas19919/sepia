@@ -37,7 +37,7 @@ export function OntologyChanges({ me, onSignedOut, found }: { me: Me; onSignedOu
 }
 
 /** What a change says of itself in a line: how it was started, by whom, and when. */
-function startedLine(me: Me, w: Waiting): string {
+export function startedLine(me: Me, w: Waiting): string {
   const how = HOW[w.how] ? t(HOW[w.how]) : t("Change#noun");
   const by = w.drafted_with ? t("{with}, as {who}", { with: w.drafted_with, who: who(me, w.started_by) }) : who(me, w.started_by);
   return [how, by, ago(w.started_at)].join(" · ");

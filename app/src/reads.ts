@@ -1,12 +1,16 @@
 // The first reads of the screens people open most, so a link pointed at starts them (`ahead.ts`) without its screen's
 // code, and the screen then finds them already made.
 
-import { dashboards, saved, tool, type Board, type Me, type QueryArgs, type TypeInfo } from "./api";
+import { dashboards, isRestricted, saved, tool, type Board, type Me, type QueryArgs, type TypeInfo } from "./api";
 import { firstColumns, firstSort, isNumericKind, kindOf, resolve, shownFields, SIGNALS, type SetDef, type SetFrom } from "./listquery";
 import { isPhone } from "./phone";
 import type { ValueRead } from "./components/Holdout";
 import type { Asked, Listed } from "./components/RecordTable";
 import type { SemanticObject } from "./pages/DossierTypes";
+import type { Gaps } from "./components/Gaps";
+import type { Read } from "./load";
+import type { Changes } from "./pages/ChangeShared";
+import type { ModelMap } from "./pages/Model";
 
 /** What a person opened lately, records and sets. */
 export type Lately = {
@@ -22,6 +26,19 @@ export const homeValue = (): Promise<ValueRead> => tool("value", {});
 
 export const exploreLists = () => saved.lists({ counts: true });
 export const exploreLately = (): Promise<Lately> => tool("lately", {});
+
+/** The live model's types and links, or that this person doesn't look after it. */
+export const modelMap: Read<ModelMap | { restricted: true }> = {
+  key: "model_map",
+  load: () =>
+    (tool("model_map", {}) as Promise<ModelMap>).catch((error) => {
+      if (isRestricted(error)) return { restricted: true as const };
+      throw error;
+    }),
+};
+/** What's changing in the model and the versions it has been, and what was found missing from it. */
+export const modelChanges: Read<Changes> = { key: "changes:changes", load: () => tool("changes", {}) };
+export const modelGaps: Read<Gaps> = { key: "gaps", load: () => tool("gaps", {}) };
 
 /** A dossier's read, as it is or as it stood on a date. */
 export const dossierRead = (object: string, asOf?: string): Promise<SemanticObject> => tool("read", asOf ? { object, as_of: asOf } : { object });

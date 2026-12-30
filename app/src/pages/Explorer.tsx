@@ -6,7 +6,7 @@ import { IconFileText, IconMail } from "@tabler/icons-react";
 import { searchIsComing, tool, type KeptList, type Me, type SharedDossier, type TypeInfo } from "../api";
 import { useLoad } from "../load";
 import { Link, navigate, openSheet, replace, useSearch } from "../router";
-import { formatNumber, typeLabel, typeOf, typePlural } from "../format";
+import { firstSentence, formatNumber, typeLabel, typeOf, typePlural } from "../format";
 import { t } from "../i18n";
 import { listHref } from "../listquery";
 import { usePhone } from "../phone";
@@ -37,10 +37,6 @@ interface Answer {
   loading?: boolean;
   asked?: string;
 }
-
-
-/** The first sentence of what a type means, which its row shows. */
-const firstSentence = (meaning: string) => meaning.trim().split(/(?<=[.!?])\s/)[0] ?? "";
 
 /** How a signal stands to another: the graver first, then the one on more records. A type without one comes last. */
 const graver = (a?: WaySignal, b?: WaySignal) =>

@@ -25,7 +25,9 @@ export function useBack(inside?: string): (() => void) | undefined {
   const [path, search, phone] = [usePath(), useSearch(), usePhone()];
   // On a phone Settings is a list its pages are gone into from.
   const listed = phone && path === "/settings" && search.size > 0 ? (search.get("sheet") ? `/settings?tab=${search.get("tab") ?? "me"}` : "/settings") : undefined;
-  const parent = parentOf(path) ?? listed ?? inside;
+  // Ontology's changes and versions are lists inside its front.
+  const front = path === "/build/changes" || (path === "/build/model" && search.has("view") && search.get("view") !== "map") ? "/build/model" : undefined;
+  const parent = parentOf(path) ?? listed ?? front ?? inside;
   const { tabs, active } = useTabs();
   if (!parent) return undefined;
   return () => (tabs.find((tab) => tab.id === active)?.back.length ? tabBack() : navigate(parent));

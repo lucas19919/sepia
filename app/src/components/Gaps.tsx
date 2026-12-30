@@ -13,7 +13,7 @@ import { k, t } from "../i18n";
 /** Words an agent wrote, which come back marked as untrusted text. */
 type Said = string | { untrusted_text: string } | null | undefined;
 
-type GapGroup = {
+export type GapGroup = {
   key: string;
   kind: "link" | "value" | "measure" | "action" | "type" | "other";
   type?: string | null;
@@ -29,7 +29,7 @@ type GapGroup = {
   draft?: { text: string; left_out: number; model?: string | null };
   change?: { name: string; state?: string | null };
 };
-type Gaps = { open: GapGroup[]; drafted: GapGroup[]; reports: number };
+export type Gaps = { open: GapGroup[]; drafted: GapGroup[]; reports: number };
 
 const KIND: Record<GapGroup["kind"], string> = { link: k("Link"), value: k("Value"), measure: k("Measure"), action: k("Action"), type: k("Type"), other: k("Other") };
 

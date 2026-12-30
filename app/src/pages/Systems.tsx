@@ -3,12 +3,12 @@
 
 import { useState, type ReactNode } from "react";
 import { IconBrain, IconCloud, IconCpu, IconDatabase, IconHistory, IconMail, IconServer } from "@tabler/icons-react";
-import { backupsApi, mailServer, managed, type CheckStep, type Me } from "../api";
+import { isRestricted, backupsApi, mailServer, managed, type CheckStep, type Me } from "../api";
 import { useLoad, useTry } from "../load";
 import { Link, navigate } from "../router";
 import { formatBytes } from "../format";
 import { useApps } from "../apps";
-import { BuildShell, isRestricted, Restricted, viewPath } from "../components/BuildTabs";
+import { BuildShell, Restricted, viewPath } from "../components/BuildTabs";
 import { FilingSection } from "../components/Filing";
 import { Button, Field, Problem, TextInput, useToast } from "../ui";
 import { k, t } from "../i18n";

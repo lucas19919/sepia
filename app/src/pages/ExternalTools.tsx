@@ -4,11 +4,11 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { IconCode, IconDatabase, IconDownload, IconEyeOff, IconRobot } from "@tabler/icons-react";
-import { aiTokens, external, type AiClient, type AiToken, type BiAccount, type GovernedPreview, type Me, type SqlAddress } from "../api";
+import { isRestricted, aiTokens, external, type AiClient, type AiToken, type BiAccount, type GovernedPreview, type Me, type SqlAddress } from "../api";
 import { describe, useLoad, useTry } from "../load";
 import { Link, navigate } from "../router";
 import { ago, clearanceName, formatDate, levelName, typePlural } from "../format";
-import { BuildShell, isRestricted, Restricted, viewPath } from "../components/BuildTabs";
+import { BuildShell, Restricted, viewPath } from "../components/BuildTabs";
 import { useNames } from "../people";
 import { Button, Checkbox, Field, Problem, SearchField, Segmented, Select, TextInput } from "../ui";
 import { k, t } from "../i18n";

@@ -20,7 +20,7 @@ import { k, t } from "../i18n";
 import { LoadingRecord } from "../components/Loading";
 
 type Needs = { level: string; compartments: string[] };
-type MapType = { name: string; withheld?: boolean; needs: Needs; meaning?: string; records?: number; values?: number; measures?: number; links?: number; rules?: number; actions?: number; parts_withheld?: number; sources?: string[] };
+export type MapType = { name: string; withheld?: boolean; needs: Needs; meaning?: string; records?: number; values?: number; measures?: number; links?: number; rules?: number; actions?: number; parts_withheld?: number; sources?: string[] };
 type MapLink = { from: string; to: string; name: string; inverse: string; many: boolean };
 export type ModelMap = { version: string; live_since?: string | null; levels: string[]; types: MapType[]; links: MapLink[]; sources: { name: string; connector: string }[] };
 
@@ -384,10 +384,10 @@ function Logic({ me, name, info, withheld }: { me: Me; name: string; info: TypeM
       label={t("Logic")}
       info={info}
       groups={[
-        { title: overWords(name, "record"), kind: "measures", withheld: withheld.measures, parts: measured("record") },
-        { title: overWords(name, "set"), kind: "measures", parts: measured("set") },
         { title: t("Rules"), kind: "rules", withheld: withheld.rules, parts: rules.map((r) => ({ at: `rule:${r.name}`, icon: <IconFlag size={14} aria-hidden="true" />, title: label(r.name), type: r.kind === "flag" ? <span className={`sig ${r.severity ?? "low"}`}><i aria-hidden="true" />{t("Signal")}</span> : kindWords(r), meaning: r.meaning, onOpen: () => open(`rule:${r.name}`) })) },
         { title: t("Actions"), kind: "actions", withheld: withheld.actions, parts: actions.map((x) => ({ at: `action:${x.name}`, icon: <IconBolt size={14} aria-hidden="true" />, title: label(x.name), type: <span title={approvalWords(x.approval)}>{approvalWords(x.approval)}</span>, meaning: x.meaning, needs: x.runs_at, onOpen: () => open(`action:${x.name}`) })) },
+        { title: overWords(name, "record"), kind: "measures", withheld: withheld.measures, parts: measured("record") },
+        { title: overWords(name, "set"), kind: "measures", parts: measured("set") },
       ]}
     />
   );

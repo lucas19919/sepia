@@ -294,6 +294,9 @@ function pluralForm(n: number, one: string, many = `${one}s`): string {
 }
 const PLURAL_RULES = new Map<string, Intl.PluralRules>();
 
+/** The first sentence of what something means, where a line has room for one. */
+export const firstSentence = (meaning: string): string => meaning.trim().split(/(?<=[.!?])\s/)[0] ?? "";
+
 /** A count with its noun: "1 record", "3 records". The noun is given in the reader's language, through `t()` for the
  * app's own words, or as the model wrote it. */
 export function plural(n: number, one: string, many = `${one}s`): string {
