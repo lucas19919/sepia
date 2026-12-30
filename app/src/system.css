@@ -357,8 +357,9 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .rows > *:first-child { border-top: 0; }
 .rows > button.row + button.row, .rows > .row + button.row { border-top: 1px solid var(--rule); }
 .row { display: flex; align-items: center; gap: var(--s3); min-height: var(--line); padding: var(--s2) var(--card-pad); color: var(--ink); }
-.row:has(> .type-icon, > .glyph) { gap: var(--s4); }
-.row:has(.row-sub, .btn, .ui-select, .ui-input, .ui-segmented, .type-icon, .glyph) { min-height: var(--line-2); }
+.row:has(> .type-icon, > .glyph, > .logo) { gap: var(--s4); }
+.row > .logo { flex: none; width: 28px; object-position: center; }
+.row:has(.row-sub, .btn, .ui-select, .ui-input, .ui-segmented, .type-icon, .glyph, .logo) { min-height: var(--line-2); }
 a.row:hover, button.row:hover { background: var(--paper-2); text-decoration: none; }
 /* A row that ends in a control holds it as far from its side as from the lines above and below. */
 .row:has(> :is(.btn, .btn-row, .ui-select, .ui-segmented):last-child) { padding-right: calc((var(--line-2) - var(--control)) / 2); }
