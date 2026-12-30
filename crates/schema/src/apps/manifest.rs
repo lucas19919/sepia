@@ -232,6 +232,9 @@ pub fn parse_pack(id: &str, ontology_yaml: &str, app_yaml: &str, bindings_yaml: 
             if let Some(extra) = bound.as_mapping().into_iter().flatten().filter_map(|(k, _)| k.as_str()).find(|k| !["language", "sources", "bindings"].contains(k)) {
                 return Err(format!("The app `{id}`'s bindings.yaml has `{extra}`. A pack's bindings only add `sources` and `bindings`: take `{extra}` out."));
             }
+            if get(&bound, "bindings").is_some_and(|b| !b.is_null() && !b.is_sequence()) {
+                return Err(format!("The app `{id}`'s bindings.yaml has `bindings` that isn't a list, so nothing would fill its types. Write each as `- object_type: Type`, with where it reads `from` under it."));
+            }
             for binding in get(&bound, "bindings").and_then(Yaml::as_sequence).into_iter().flatten() {
                 let ty = get(binding, "object_type").and_then(Yaml::as_str).unwrap_or_default();
                 if !types.contains_key(ty) {
@@ -484,6 +487,10 @@ pub fn check_shape(app: &Yaml) -> Vec<String> {
         } else if view == "calendar" && get(entry, "date").and_then(Yaml::as_str).is_none_or(|d| d.trim().is_empty()) {
             problems.push(format!("In app.yaml, {called} is a calendar, so it needs `date`: the date that places each record on a day."));
         }
+        for key in ["of", "columns", "filters", "actions", "quick_actions"] {
+            problems.extend(names_shape(entry, key, &called));
+        }
+        problems.extend(sort_shape(entry, &called));
         problems.extend(worked_shape(entry, view, &called));
     }
     problems.extend(crate::documents::check_shape(app));
@@ -503,6 +510,32 @@ pub fn check_shape(app: &Yaml) -> Vec<String> {
         }
     }
     problems
+}
+
+/// What's wrong with a list of names, such as a view's `columns`. One written as a single word would be read as none.
+fn names_shape(y: &Yaml, key: &str, called: &str) -> Option<String> {
+    let given = get(y, key).filter(|v| !v.is_null())?;
+    if given.as_sequence().is_some_and(|names| names.iter().all(|n| n.as_str().is_some())) {
+        return None;
+    }
+    let first = given.as_str().and_then(|s| s.split([',', ' ']).find(|w| !w.is_empty())).unwrap_or("name");
+    Some(format!("In app.yaml, {called}'s `{key}` isn't a list of names. Write it as a list, such as `{key}: [{first}]`."))
+}
+
+/// What's wrong with a view's `sort`, which says what it's `by` and which way, and is left out if it's written any other
+/// way.
+fn sort_shape(entry: &Yaml, called: &str) -> Option<String> {
+    let sort = get(entry, "sort").filter(|v| !v.is_null())?;
+    let by = get(sort, "by").and_then(Yaml::as_str).filter(|by| !by.trim().is_empty());
+    let keys = sort.as_mapping().is_some_and(|m| m.keys().all(|k| matches!(k.as_str(), Some("by" | "descending"))));
+    if by.is_some() && keys && get(sort, "descending").is_none_or(|d| d.as_bool().is_some()) {
+        return None;
+    }
+    // What was meant, where it can be told: `score descending`, `-score` or `by: score, order: desc`.
+    let words = sort.as_str().or(by).unwrap_or("name");
+    let name = words.trim_start_matches('-').split([' ', ',', ':']).find(|w| !w.is_empty()).unwrap_or("name");
+    let down = words.starts_with('-') || serde_norway::to_string(sort).unwrap_or_default().to_lowercase().contains("desc");
+    Some(format!("In app.yaml, {called}'s `sort` isn't written the way Sepia reads one. Write `sort: {{ by: {name}, descending: {down} }}`."))
 }
 
 /// What's wrong with the keys that say how a view's records are worked: a calendar's `late`, `open` and `hours`, and a
@@ -616,6 +649,13 @@ fn overview_shape(entry: &Yaml, called: &str) -> Vec<String> {
             && limit.as_i64().is_none_or(|l| !(1..=MOST_LISTED).contains(&l))
         {
             problems.push(format!("In app.yaml, {which} lists a number of records Sepia doesn't. Say a `limit` from 1 to {MOST_LISTED}."));
+        }
+        problems.extend(names_shape(widget, "columns", &which));
+        if get(widget, "sort").is_some_and(|s| s.as_str().is_none_or(|s| !is_a_path(s.trim()))) {
+            problems.push(format!("In app.yaml, {which}'s `sort` isn't a name. A widget takes the name in `sort` and which way beside it: `sort: name` and `descending: true`."));
+        }
+        if get(widget, "descending").is_some_and(|d| d.as_bool().is_none()) {
+            problems.push(format!("In app.yaml, {which}'s `descending` isn't yes or no. Say `descending: true` for the largest first, or leave it out."));
         }
         let has = |key: &str| get(widget, key).and_then(Yaml::as_str).is_some_and(|v| !v.trim().is_empty());
         if MEASURED.contains(&kind) && !has("measure") {

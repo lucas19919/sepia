@@ -180,6 +180,10 @@ pub(crate) fn save_pack(engine: &mut Engine<'_>, actor: &Actor, worker: &Worker,
     if let Err(no) = managing_apps(engine, actor, "apps.save", &json!({ "id": id, "origin": origin })) {
         return no;
     }
+    // One sent as a map rather than as text would be left out of the pack.
+    if let Some((path, _)) = body["files"].as_object().into_iter().flatten().find(|(_, text)| !text.is_string()) {
+        return refused_with_fix("bad_app", format!("`{path}` isn't text."), "Send each file as text: the YAML as it would stand in the file, not a map of it.");
+    }
     let mut files = files_of(&body["files"]);
     for (key, file) in [("ontology_yaml", "ontology.yaml"), ("app_yaml", "app.yaml"), ("bindings_yaml", "bindings.yaml")] {
         if let Some(text) = body[key].as_str().filter(|t| !t.trim().is_empty() || file != "bindings.yaml") {

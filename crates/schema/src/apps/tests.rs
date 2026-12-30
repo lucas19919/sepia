@@ -268,6 +268,41 @@ fn a_broken_app_yaml_says_what_to_fix() {
     assert!(problems.iter().any(|p| p.contains("`diary`") && p.contains("view: table")), "{problems:?}");
 }
 
+/// A sort, a list of names or bindings written in a way that would be read as nothing is refused, with what to write.
+#[test]
+fn what_would_be_ignored_is_refused_with_what_to_write() {
+    let wrong = |line: &str| {
+        let app: Yaml = serde_norway::from_str(&format!("{VISITS_APP}    {line}\n").replace("    filters: [state]\n", "")).unwrap();
+        check_shape(&app).join(" ")
+    };
+    assert_eq!(wrong("sort: { by: due_on, descending: true }"), "");
+    assert_eq!(wrong("sort: { by: due_on }"), "");
+    for (line, right) in [
+        ("sort: due_on", "`sort: { by: due_on, descending: false }`"),
+        ("sort: due_on descending", "`sort: { by: due_on, descending: true }`"),
+        ("sort: -due_on", "`sort: { by: due_on, descending: true }`"),
+        ("sort: { by: due_on, order: desc }", "`sort: { by: due_on, descending: true }`"),
+        ("sort: { by: due_on, descending: 'yes' }", "`sort: { by: due_on, descending: "),
+        ("filters: state", "`filters: [state]`"),
+        ("filters: state, name", "`filters: [state]`"),
+    ] {
+        let said = wrong(line);
+        assert!(said.contains(right), "{line} says {said}");
+    }
+    let widget = |line: &str| {
+        let app: Yaml = serde_norway::from_str(&format!("name: X\nicon: box\nentries:\n  - name: over\n    view: overview\n    widgets:\n      - {{ kind: records, label: Next, type: Visit, {line} }}\n")).unwrap();
+        check_shape(&app).join(" ")
+    };
+    assert_eq!(widget("columns: [name], sort: due_on, descending: true"), "");
+    assert!(widget("sort: { by: due_on }").contains("`sort: name` and `descending: true`"));
+    assert!(widget("sort: due_on, descending: 'yes'").contains("isn't yes or no"));
+    assert!(widget("columns: name").contains("`columns: [name]`"));
+
+    let bound = |text: &str| parse_pack("visits", VISITS_ONTOLOGY, VISITS_APP, Some(text));
+    let why = bound("bindings:\n  Visit: { from: rows }\n").err().unwrap();
+    assert!(why.contains("isn't a list") && why.contains("- object_type: Type"), "{why}");
+}
+
 /// A pack a workspace writes in Sepia: one type of its own, with a money property only confidential readers see.
 pub(crate) const VISITS_ONTOLOGY: &str = r#"
 language: "0.1"
