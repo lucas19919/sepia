@@ -59,17 +59,31 @@ export function useSaving() {
 function TypedField({ name, typed }: { name?: string; typed: Typed }) {
   const { value, save, clean = (text) => text, name: own, submit, ...input } = typed;
   const [draft, setDraft] = useState(value);
+  // What was last sent from here, or last came from elsewhere. A change is measured against it, so a second one made while
+  // the first is still being saved isn't taken for no change.
+  const [kept, setKept] = useState(value);
+  const [seen, setSeen] = useState(value);
   const [problem, setProblem] = useState<string>();
+  if (value !== seen) {
+    setSeen(value);
+    setKept(value);
+    // What's being typed stays.
+    if (draft.trim() === kept) setDraft(value);
+  }
   const dropped = useRef(false);
   const send = async () => {
-    const why = draft.trim() === value ? undefined : await save(draft.trim());
+    const text = draft.trim();
+    if (text === kept) return setProblem(undefined);
+    if (!submit) setKept(text);
+    const why = await save(text);
     setProblem(why);
-    if (submit && !why) setDraft("");
+    if (why) setKept(value);
+    else if (submit) setDraft("");
   };
   const leave = () => {
     if (dropped.current) {
       dropped.current = false;
-      setDraft(value);
+      setDraft(kept);
       setProblem(undefined);
     } else if (!submit) void send();
   };
@@ -110,8 +124,7 @@ function SettingLine({ setting: s, found }: { setting: Setting; found: boolean }
         </div>
       </div>
       <div className="setting-value">
-        {/* What's saved elsewhere, or by the field before it, starts the field afresh. */}
-        {s.typed?.map((x) => <TypedField key={`${x.name ?? ""}:${x.value}`} name={name} typed={x} />)}
+        {s.typed?.map((x) => <TypedField key={x.name ?? ""} name={name} typed={x} />)}
         {s.picked ? <Select aria-label={name} value={s.picked.value} options={s.picked.options} onChange={s.picked.pick} /> : null}
         {s.control}
         {s.said !== undefined ? <div className="setting-said">{s.said}</div> : null}
