@@ -1,16 +1,16 @@
-// What every step of the first-run setup sits in: the whole window, one question at a time and centered in large type,
-// Sepia's mark top left, and top right the language on the first questions, or "Later" on a step that can wait. The
-// step's own buttons follow it, and stay in view at the bottom of the window while a long step scrolls behind them. Each
-// question fades in where it stands. No list of steps: the question is the step.
+// What every step of the first-run setup sits in: Sepia's front, one question at a time, with the language top right on
+// the first questions, or "Later" on a step that can wait. The question is the title, and the card under it holds the
+// answer, with the step's own buttons at its foot, in view while a long step scrolls above them. Each question slides in
+// as the last one's answered. No list of steps: the question is the step.
 
-import { createContext, useContext, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { IconAlertTriangle, IconCheck, IconChevronDown, IconWorld } from "@tabler/icons-react";
 import { Logo } from "../components/Logo";
 import type { SetupStep } from "../api";
 import type { Item as SheetItem } from "../components/SheetDrop";
 import { k, LANGUAGES, setLanguage, t, useLanguage } from "../i18n";
-import { ARMS, BODY, Wordmark } from "../components/Shell";
+import { Front } from "../components/Front";
 import { Button, Menu } from "../ui";
 
 export const STEPS: { id: SetupStep; label: string; optional?: boolean }[] = [
@@ -77,8 +77,10 @@ export type Added = { name: string; model: string; jobs?: string[]; works?: stri
 
 export const appName = (a: StoreApp) => a.name ?? a.app;
 
-type Slots = { foot: HTMLElement | null; later: HTMLElement | null };
-const SlotContext = createContext<Slots>({ foot: null, later: null });
+/** What a step says on the frame above its card. */
+type Heading = { title?: string; line?: string; mark?: "drawn" | "working" | "done" };
+type Slots = { foot: HTMLElement | null; later: HTMLElement | null; say: (heading: Heading) => void };
+const SlotContext = createContext<Slots>({ foot: null, later: null, say: () => undefined });
 
 /** The language the setup shows in, for everyone until they choose their own. It's kept as the first admin is made and
  * as the firm is named. */
@@ -104,51 +106,27 @@ function LanguagePick() {
 export function Frame({ step, wide, language, children }: { step: string; wide?: boolean; language?: boolean; children: ReactNode }) {
   const [foot, setFoot] = useState<HTMLElement | null>(null);
   const [later, setLater] = useState<HTMLElement | null>(null);
+  const [heading, say] = useState<Heading>({});
   return (
-    <div className="wizard" data-step={step}>
-      <header className="wizard-top">
-        <Wordmark height={24} />
-        <span className="push" ref={setLater}>{language ? <LanguagePick /> : null}</span>
-      </header>
-      <main className="wizard-main" aria-live="polite" data-scrolls="">
-        <section key={step} className={`wizard-step${wide ? " wide" : ""}`}>
-          <SlotContext.Provider value={{ foot, later }}>{children}</SlotContext.Provider>
-          <div className="wizard-foot lg" ref={setFoot} />
-        </section>
-      </main>
-    </div>
+    <Front step={step} {...heading} line={heading.line ? <p role="status">{heading.line}</p> : null} corner={<span ref={setLater}>{language ? <LanguagePick /> : null}</span>}>
+      <section className={`front-card lg${wide ? " wide" : ""}`}>
+        <div key={step} className="front-body stack-5" data-scrolls="">
+          <SlotContext.Provider value={{ foot, later, say }}>{children}</SlotContext.Provider>
+        </div>
+        <div className="front-foot" ref={setFoot} />
+      </section>
+    </Front>
   );
 }
 
-/** Sepia's mark, large, for setup's moments: drawn in as it first shows, turning while Sepia builds, and with a tick and
- * a ring of light once it's done. */
-export function BrandMark({ state = "drawn" }: { state?: "drawn" | "working" | "done" }) {
-  const arms = ARMS.split("M").filter(Boolean).map((a) => `M${a.trim()}`);
-  return (
-    <span className={`wizard-mark ${state}`} data-mark={state} aria-hidden="true">
-      <span className="wizard-orbit" />
-      <svg viewBox="10 0 44 64" width={38.5} height={56} data-drawing="">
-        <path className="body" fill="currentColor" fillRule="evenodd" d={BODY} />
-        {arms.map((d, n) => (
-          <path key={d} className="arm" fill="none" stroke="currentColor" strokeWidth="4.4" strokeLinecap="round" pathLength={1} d={d} style={{ "--n": n } as CSSProperties} />
-        ))}
-      </svg>
-      {state === "done" ? <span className="wizard-done"><IconCheck size={14} /></span> : null}
-    </span>
-  );
+/** A step's question, said in large type above the card, with what's going on under it while Sepia works. */
+export function Head({ title, line, mark }: Heading) {
+  const { say } = useContext(SlotContext);
+  useLayoutEffect(() => say({ title, line, mark }), [say, title, line, mark]);
+  return null;
 }
 
-/** A step's question, with Sepia's mark above it on the steps that open and end. */
-export function Head({ title, mark }: { title: string; mark?: ReactNode }) {
-  return (
-    <div className="wizard-head">
-      {mark}
-      <h1 className="wizard-title">{title}</h1>
-    </div>
-  );
-}
-
-/** A step's buttons, after the step and always in view: Back on the left, then the step's own. `onSkip` puts "Later" top right, for a step that can wait for Home's popup. */
+/** A step's buttons, at the card's foot: Back on the left, then the step's own. `onSkip` puts "Later" top right, for a step that can wait for Home's popup. */
 export function Foot({ onBack, onSkip, children }: { onBack?: () => void; onSkip?: () => void; children?: ReactNode }) {
   const { foot, later } = useContext(SlotContext);
   return (

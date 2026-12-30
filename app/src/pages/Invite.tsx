@@ -4,7 +4,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { invite } from "../api";
 import { describe } from "../load";
-import { Wordmark } from "../components/Shell";
+import { Front, FrontForm } from "../components/Front";
 import { t, useLanguage } from "../i18n";
 import { Button, Field, Problem, TextInput } from "../ui";
 
@@ -42,40 +42,26 @@ export function InviteView({ secret }: { secret: string }) {
     }
   };
 
-  if (found === undefined) return <main className="sign-in" aria-busy="true" />;
+  if (found === undefined) return <div className="front" aria-busy="true" />;
+  if (!found) return <Front centered title={t("This link doesn't open anything")} line={<p role="alert">{problem}</p>}>{null}</Front>;
   return (
-    <main className="sign-in">
-      <form className="card sign-in-card" onSubmit={submit} aria-label={t("Join {workspace}", { workspace: found?.workspace ?? "Sepia" })}>
-        <div className="mb-5">
-          <Wordmark height={36} />
-        </div>
-        {found ? (
-          <>
-            <h1 className="h2 mb-2">{found.workspace ? t("Welcome to {workspace}", { workspace: found.workspace }) : t("Welcome to Sepia")}</h1>
-            <p className="soft small mb-4">{t("You sign in as {name}.", { name: found.name })}</p>
-            <div className="ui-form">
-              <Field label={t("What's your name?")}>
-                <TextInput autoFocus autoComplete="name" maxLength={80} value={name} onChange={(e) => setName(e.target.value)} />
-              </Field>
-              <Field label={t("Password")} hint={t("At least 12 characters.")}>
-                <TextInput type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />
-              </Field>
-              <Field label={t("The same again")}>
-                <TextInput type="password" autoComplete="new-password" value={again} onChange={(e) => setAgain(e.target.value)} />
-              </Field>
-              <Problem>{problem}</Problem>
-              <Button className="fill" variant="primary" type="submit" disabled={busy || !password || !name.trim()}>
-                {busy ? t("Signing in…") : t("Set password and sign in")}
-              </Button>
-            </div>
-          </>
-        ) : (
-          <>
-            <h1 className="h2 mb-2">{t("This link doesn't open anything")}</h1>
-            <p className="soft small" role="alert">{problem}</p>
-          </>
-        )}
-      </form>
-    </main>
+    <Front centered title={found.workspace ? t("Welcome to {workspace}", { workspace: found.workspace }) : t("Welcome to Sepia")} line={<p>{t("You sign in as {name}.", { name: found.name })}</p>}>
+      <FrontForm
+        label={t("Join {workspace}", { workspace: found.workspace ?? "Sepia" })}
+        onSubmit={submit}
+        button={<Button variant="primary" type="submit" disabled={busy || !password || !name.trim()}>{busy ? t("Signing in…") : t("Set password and sign in")}</Button>}
+      >
+        <Field label={t("What's your name?")}>
+          <TextInput autoFocus autoComplete="name" maxLength={80} value={name} onChange={(e) => setName(e.target.value)} />
+        </Field>
+        <Field label={t("Password")} hint={t("At least 12 characters.")}>
+          <TextInput type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+        </Field>
+        <Field label={t("The same again")}>
+          <TextInput type="password" autoComplete="new-password" value={again} onChange={(e) => setAgain(e.target.value)} />
+        </Field>
+        <Problem>{problem}</Problem>
+      </FrontForm>
+    </Front>
   );
 }

@@ -315,7 +315,7 @@ test("Google signs the person in from the first setup in a tab of its own, and s
   if (shots) await page.screenshot({ path: `${shots}/setup-google-${info.project.name}.png` });
 
   // Saying no first: that tab is closed with nothing done, and the button is still there.
-  const button = card.getByRole("button", { name: "Sign in with Google" });
+  const button = page.getByRole("button", { name: "Sign in with Google" });
   const first = page.waitForEvent("popup");
   await button.click();
   await (await first).getByRole("link", { name: "Allow" }).waitFor();

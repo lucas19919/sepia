@@ -31,7 +31,7 @@
   --decide: #8a4100; --decide-wash: #ffe6c7; --alert: #ad1f17; --alert-wash: #ffdedb; --ok: #383838; --ok-wash: var(--tone-2); --agent: #1c1c1c; --agent-wash: var(--tone-2);
   --type-1: #17809a; --type-2: #6d4fc2; --type-3: #2c7a4b; --type-4: #9443a6; --type-5: #3b6fd1; --type-6: #7b6a1c; --type-7: #0f7f81; --type-8: #7a5c4f;
   /* Corners are small, by what a thing is: --r-control what's pressed or typed into, --r-surface what holds it, --r-inset
-     what lies inside either, and --r-dot a mark. Only a person, a choice of one and what turns are --r-round. What stands
+     what lies inside either, and --r-dot a mark. Only a choice of one and what turns are --r-round. What stands
      in a corner is --nest from both its edges, which puts its words on --card-pad with the rest. */
   --nest: var(--s2); --r-control: 4px; --r-surface: 6px; --r-inset: 3px; --r-dot: 2px; --r-round: 999px;
   --r-box: var(--r-surface);
@@ -42,7 +42,7 @@
   --t-meta: 12px; --t-text: 13px; --t-name: 15px; --t-field: 16px; --t-heading: 18px; --t-title: 24px; --t-display: 36px;
   --shadow-2: 0 20px 48px rgba(0, 0, 0, 0.2), 0 2px 8px rgba(0, 0, 0, 0.1);
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1); --ease-slide: cubic-bezier(0.32, 0.72, 0, 1); --slow: 320ms;
-  --control: 34px; --control-lg: 46px; --strip: 52px; --col: 224px; --gap: 12px; --frame-top: var(--strip); --row: 38px; --head: 42px; --line: 46px; --line-2: 58px; --card-pad: calc(var(--nest) + var(--s3)); --card-head: calc(var(--control) + 2 * var(--nest)); --page-pad: var(--s6);
+  --control: 34px; --control-lg: 48px; --strip: calc(var(--control) + 2 * var(--gap)); --col: 224px; --gap: 12px; --frame-top: var(--strip); --row: 38px; --head: 42px; --line: 46px; --line-2: 58px; --card-pad: calc(var(--nest) + var(--s3)); --card-head: calc(var(--control) + 2 * var(--nest)); --page-pad: var(--s6);
   color-scheme: light;
 }
 /* Held in a hand, words are a step larger. */
@@ -51,7 +51,7 @@
 }
 
 /* Dark: the same steps, on black, in greys a touch warm. The frame is dark in light too, so all on it is drawn as it is here. */
-:root[data-theme="dark"], .frame-mark, .topbar, .rail, .phone-top, .phone-drawer {
+:root[data-theme="dark"], .on-frame, .frame-mark, .topbar, .rail, .phone-top, .phone-drawer {
   --tone-0: #151213; --tone-1: #221e1f; --tone-2: #2d292a; --tone-3: #3b3738; --float: #272324; --bar: var(--tone-1);
   --ink: #f5f2f3; --ink-2: #cdc8c9; --ink-3: #a8a1a3; --ink-4: #736d6f;
   --rule: #2d292a; --rule-2: #3b3738; --edge: #8a8486;
@@ -64,12 +64,12 @@
 }
 :root[data-theme="dark"] { --frame: #0c0a0b; --frame-on: var(--tone-2); }
 /* On the blue, its steps and inks lean blue. */
-:root:not([data-theme="dark"]) :is(.frame-mark, .topbar, .rail, .phone-top, .phone-drawer) {
+:root:not([data-theme="dark"]) :is(.on-frame, .frame-mark, .topbar, .rail, .phone-top, .phone-drawer) {
   --tone-0: #0c3f4c; --tone-1: #1b4c59; --tone-2: #2b5865; --tone-3: #3a6572; --tip: #072a33; --tip-2: #2b5865;
   --ink: #f4fafb; --ink-2: #d3e3e7; --ink-3: #b7d1d8; --ink-4: #7d9da6; --rule: #245260; --rule-2: #3a6572; --edge: #9dbbc3;
 }
 /* What each tone is for, worked out again where the tones change. */
-:root, .frame-mark, .topbar, .rail, .phone-top, .phone-drawer {
+:root, .on-frame, .frame-mark, .topbar, .rail, .phone-top, .phone-drawer {
   --paper: var(--tone-0); --paper-2: var(--tone-1); --paper-3: var(--tone-2); --paper-4: var(--tone-3);
   --fill: var(--tone-2); --brand-wash: var(--tone-3);
 }
@@ -157,7 +157,8 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .frame-tab-new { width: 34px; height: 34px; margin-left: var(--s1); color: var(--ink-3); }
 .frame-tab-new:hover { background: var(--frame-press); color: var(--ink); }
 
-/* The frame's top row: the tabs, then search, Ask and the person's account at its end. */
+/* The frame's top row: the tabs, then search and Ask, which stands as far from the window's top as from its side and the
+   page under it. */
 .topbar { grid-area: 1 / 2; display: flex; align-items: center; min-width: 0; color: var(--ink-3); }
 .topbar-end { display: flex; align-items: center; flex: none; gap: var(--s2); padding-left: var(--s4); }
 
@@ -200,9 +201,6 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .work-bar { height: 4px; overflow: hidden; border-radius: var(--r-dot); background: var(--paper-3); }
 .work-bar > span { display: block; height: 100%; background: var(--brand); transition: width 300ms ease; }
 
-/* Who's signed in, round, at the bar's end: their account, and signing out. */
-.frame-avatar { display: grid; place-items: center; width: 34px; height: 34px; border-radius: var(--r-round); background: var(--frame-press); color: var(--ink); font-size: var(--t-meta); font-weight: 600; }
-
 /* What search finds, under its question. */
 .search-results { max-height: min(60vh, 420px); overflow: auto; padding: var(--s2); }
 
@@ -216,6 +214,10 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .rail-label { flex: 1; min-width: 0; overflow: hidden; opacity: 0; transition: opacity 140ms; }
 .app.rail-open .rail-label { opacity: 1; }
 .rail-end { display: flex; flex-direction: column; gap: var(--s1); margin-top: auto; }
+/* Who's signed in, last on the rail: their account, and signing out. Its square is centred on the icons over it. */
+.rail-me { gap: 6px; padding-left: var(--s1); }
+.rail-me .avatar { background: var(--frame-press); color: var(--ink); }
+.rail-item[data-state="open"] { background: var(--frame-hover); color: var(--ink); }
 
 /* What waits on the person: a count beside Decisions with the rail open, a dot on its icon with it shut. */
 .rail-count { display: none; margin-left: auto; min-width: 22px; padding: 0 6px; border-radius: var(--r-inset); background: var(--badge); color: var(--on-badge); font-size: var(--t-meta); font-weight: 600; line-height: 18px; text-align: center; }
@@ -261,7 +263,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 
 /* The label is only there while it shows: hidden, it would still make its page scroll sideways. */
 [data-tip]::after { position: absolute; left: calc(100% + 10px); top: 50%; transform: translate(0, -50%); white-space: nowrap; background: var(--tip); color: var(--on-tip); font-size: var(--t-meta); font-weight: 500; padding: 5px 10px; border-radius: var(--r-control); pointer-events: none; z-index: 60; }
-[data-tip]:hover::after, [data-tip]:focus-visible::after { content: attr(data-tip); animation: tip-in 0.12s ease-out; }
+[data-tip]:not([data-state="open"]):is(:hover, :focus-visible)::after { content: attr(data-tip); animation: tip-in 0.12s ease-out; }
 [data-tip-below]::after { left: 50%; top: calc(100% + 8px); transform: translate(-50%, 0); }
 @keyframes tip-in {
   from { opacity: 0; }
@@ -361,7 +363,7 @@ a.row:hover, button.row:hover { background: var(--paper-2); text-decoration: non
 .choice-more { padding: 0 var(--s3) var(--s3) var(--s8); font-size: var(--t-text); }
 
 /* Who wrote something, as their initials in a circle; an agent's in purple. */
-.avatar { display: grid; place-items: center; flex: none; width: 28px; height: 28px; border-radius: var(--r-round); background: var(--paper-2); color: var(--ink-2); font-size: var(--t-meta); font-weight: 600; }
+.avatar { display: grid; place-items: center; flex: none; width: 28px; height: 28px; border-radius: var(--r-inset); background: var(--paper-2); color: var(--ink-2); font-size: var(--t-meta); font-weight: 600; }
 .avatar.agent { background: var(--agent-wash); color: var(--agent); }
 
 /* Something working: a small ring turning, still when motion is reduced. */

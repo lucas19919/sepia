@@ -6,7 +6,7 @@ import { Refused, makeFirstAdmin, managed, setup as setupApi, tool, type Me, typ
 import { describe, useLoad, useTry } from "../load";
 import { language, t, useLanguage } from "../i18n";
 import { Button, Field, Problem, TextInput } from "../ui";
-import { type Added, type Plan, NO_PLAN, BrandMark, Foot, Frame, Head } from "./SetupFrame";
+import { type Added, type Plan, NO_PLAN, Foot, Frame, Head } from "./SetupFrame";
 import { firstName } from "../people";
 import { ModelsStep } from "./SetupModel";
 import { DataStep, SigninStep } from "./SetupData";
@@ -48,11 +48,13 @@ function NameStep({ name, onName, onNext }: { name: string; onName: (name: strin
   };
   return (
     <>
-      <Head mark={<BrandMark />} title={t("What's your name?")} />
-      <form id={FORM} className="ui-form lg wizard-solo" onSubmit={submit} aria-label={t("Your name")}>
+      <Head title={t("What's your name?")} />
+      <form id={FORM} className="ui-form" onSubmit={submit} aria-label={t("Your name")}>
         <TextInput autoFocus autoComplete="name" maxLength={80} aria-label={t("Your name")} value={name} onChange={(e) => onName(e.target.value)} />
-        <Button variant="primary" type="submit" className="wizard-go" disabled={!name.trim()}>{t("Continue")}</Button>
       </form>
+      <Foot>
+        <Button variant="primary" type="submit" form={FORM} disabled={!name.trim()}>{t("Continue")}</Button>
+      </Foot>
     </>
   );
 }
@@ -95,7 +97,7 @@ function AccountStep({ fullName, onBack, onSignedIn }: { fullName: string; onBac
   return (
     <>
       <Head title={t("Nice to meet you, {name}", { name: firstName(fullName) })} />
-      <form id={FORM} className="ui-form lg" onSubmit={submit} aria-label={t("Create admin account")}>
+      <form id={FORM} className="ui-form" onSubmit={submit} aria-label={t("Create admin account")}>
         <Field label={t("Username")}>
           <TextInput autoComplete="username" spellCheck={false} value={name} onChange={(e) => setName(e.target.value.toLowerCase())} />
         </Field>
@@ -106,9 +108,10 @@ function AccountStep({ fullName, onBack, onSignedIn }: { fullName: string; onBac
           <TextInput className="wizard-code" autoComplete="one-time-code" spellCheck={false} value={code} onChange={(e) => setCode(e.target.value)} />
         </Field>
         <Problem>{problem}</Problem>
-        <Button variant="primary" type="submit" className="wizard-go" disabled={busy}>{busy ? t("Creating account…") : t("Create account")}</Button>
       </form>
-      <Foot onBack={onBack} />
+      <Foot onBack={onBack}>
+        <Button variant="primary" type="submit" form={FORM} disabled={busy}>{busy ? t("Creating account…") : t("Create account")}</Button>
+      </Foot>
     </>
   );
 }
@@ -131,11 +134,13 @@ function FirmStep({ read, onNext }: { read: SetupRead; onNext: (firm: string) =>
   return (
     <>
       <Head title={t("What's your firm called?")} />
-      <form id={FORM} className="ui-form lg wizard-solo" onSubmit={submit}>
+      <form id={FORM} className="ui-form" onSubmit={submit}>
         <TextInput autoFocus aria-label={t("Name")} value={name} onChange={(e) => setName(e.target.value)} maxLength={200} autoComplete="organization" />
         <Problem>{problem}</Problem>
-        <Button variant="primary" type="submit" className="wizard-go" disabled={busy}>{t("Continue")}</Button>
       </form>
+      <Foot>
+        <Button variant="primary" type="submit" form={FORM} disabled={busy}>{t("Continue")}</Button>
+      </Foot>
     </>
   );
 }
@@ -173,11 +178,13 @@ function SignedInSetup({ me, name: person, onDone, onSignedOut }: { me: Me; name
       <Frame step="problem">
         <Head title={t("Setting up Sepia")} />
         <Problem>{read.problem}</Problem>
-        <Button variant="primary" className="wizard-go" onClick={() => onDone()}>{t("Open Sepia")}</Button>
+        <Foot>
+          <Button variant="primary" onClick={() => onDone()}>{t("Open Sepia")}</Button>
+        </Foot>
       </Frame>
     );
   }
-  if (!data || !at) return <div className="wizard" aria-busy="true" />;
+  if (!data || !at) return <div className="front" aria-busy="true" />;
 
   // On from a step: to the next one not done yet, with sign-in only straight after the data step and only when it
   // picked something to sign in to. Coming back to setup from Home's card goes through only what was left, and

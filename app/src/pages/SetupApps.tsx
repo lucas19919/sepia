@@ -135,11 +135,9 @@ export function AppsStep({ services, plan, onPlan, onBack, onFinish, onSignedOut
         </div>
       ) : null}
       {mail ? (
-        <div className="card wizard-panel">
-          <Field label={t("Your domain")} hint={t("Mail is sent and received at it, such as firm.example.")}>
-            <TextInput autoFocus spellCheck={false} value={domain} onChange={(e) => setDomain(e.target.value)} />
-          </Field>
-        </div>
+        <Field label={t("Your domain")} hint={t("Mail is sent and received at it, such as firm.example.")}>
+          <TextInput autoFocus spellCheck={false} value={domain} onChange={(e) => setDomain(e.target.value)} />
+        </Field>
       ) : null}
       <Foot onBack={onBack} onSkip={skip}>
         <Button variant="primary" disabled={missing} onClick={chosen.length || backup || mail || storage ? finish : skip} data-go="">{t("Continue")}</Button>
