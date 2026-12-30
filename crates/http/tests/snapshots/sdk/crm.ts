@@ -1,4 +1,4 @@
-// The typed client for a Sepia model, made by `sepia-engine sdk` from model version b3eca590c1b080ce.
+// The typed client for a Sepia model, made by `sepia-engine sdk` from model version e48ba8b50c3bb1b8.
 // It names the whole model.
 // Every call goes to Sepia's guarded tools as the actor whose token it's given, so each read is checked against
 // that actor's clearance, each action waits for the approvals it needs, and every call is on the audit log.
