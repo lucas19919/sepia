@@ -555,10 +555,11 @@ them with no model drafting. `--install-app PACK_DIR [--joins JSON]`, `--install
 ## How a sync works
 
 A sync first checks that the model compiles, then that every source has the tables it needs, so one run reports
-everything missing. The connectors write each needed table to Parquet in `data/raw/<sync>/`, kept unchanged. **Nothing
-cleans that folder up,** so watch its size. Embedded DuckDB runs each binding, and rows that fail a check, or whose
-required link has no good target, go to quarantine with their reasons. One Postgres transaction then loads what differs:
-if anything fails, nothing changes. The search index and the signals catch up last, or in the next sync.
+everything missing. The connectors write each needed table to Parquet in `data/raw/<sync>/`, which is deleted when the
+sync ends. One left by a sync that was killed goes with the first sync a day later. Embedded DuckDB runs each binding, and
+rows that fail a check, or whose required link has no good target, go to quarantine with their reasons. One Postgres
+transaction then loads what differs: if anything fails, nothing changes. The search index and the signals catch up last,
+or in the next sync.
 
 A source that can't be read, or has changed shape, is left out of that sync and reported, and the others still load. Two
 syncs never run at once. Only someone cleared for everything in the model sees a quarantined row.
@@ -887,10 +888,10 @@ A record frozen by a finalized document stays as it is until 31 December of the 
 147 AO). Then Sepia puts its erasure in Decisions.
 
 **What's left for you:** the mailbox itself, copies filed to a file store, other files that name them, which the preview
-lists, the rows syncs read into `data/raw`, and backups made before. The audit log keeps what was asked of it. Where
-other records name them, that stays too: in those records' own fields and history, in what runs on them were given and
-gave back, and in what documents say of them. So do a model already trained on their data, with what its training server
-kept, and training data exported to a file: delete those yourself.
+lists, and backups made before. The audit log keeps what was asked of it. Where other records name them, that stays too:
+in those records' own fields and history, in what runs on them were given and gave back, and in what documents say of
+them. So do a model already trained on their data, with what its training server kept, and training data exported to a
+file: delete those yourself.
 
 ## Search
 

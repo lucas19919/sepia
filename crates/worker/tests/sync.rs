@@ -189,12 +189,18 @@ fn the_data_path() {
     let suppliers = count(&mut erp, "SELECT count(*) FROM purchasing.vendor");
     assert_eq!(count(&mut store, "SELECT count(*) FROM sepia.history WHERE object_type = 'Supplier' AND property = 'name'"), suppliers);
 
-    // The raw files are kept unchanged.
+    // The files it read go once it's loaded, and so do those an older sync left. Nothing else in the folder does.
+    let left = |name: &str| f.raw.join(name).exists();
     let raw_path: String = store.query_one("SELECT raw_path FROM sepia.syncs WHERE id = 1", &[]).unwrap().get(0);
-    assert!(repo().join(&raw_path).join("erp").is_dir() || Path::new(&raw_path).join("erp").is_dir(), "{raw_path}");
+    assert!(Path::new(&raw_path).starts_with(&f.raw) && !Path::new(&raw_path).exists(), "{raw_path}");
+    let just_now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis().to_string();
+    for name in ["1700000000000", "notes", &just_now] {
+        std::fs::create_dir_all(f.raw.join(name).join("erp")).unwrap();
+    }
 
     // A re-sync with no changes records nothing.
     let same = f.sync();
+    assert!(!left("1700000000000") && left("notes") && left(&just_now));
     assert_eq!(same["history_rows"], 0, "{same}");
     assert_eq!(same["links_added"], 0);
     assert_eq!(same["links_removed"], 0);

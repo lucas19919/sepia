@@ -294,6 +294,7 @@ fn sync(args: &Args) -> Result<(Value, Vec<Problem>), Vec<Problem>> {
     sepia_schema::ensure_system_tables(&mut client).map_err(|e| vec![Problem::new("store_not_upgraded", "store", e.message(), e.fix())])?;
     let millis = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0);
     let stamp = Stamp(format!("{millis}"));
+    let _files = SyncFiles::begin(&args.raw, &stamp, millis);
     let connectors = source::Connectors::new(args.python.clone(), args.connectors.clone(), Some(args.model.join("connectors")));
     // A table bound incrementally is read by what changed since its last read, and whole every `full_every` syncs.
     let marks = store::read_marks(&mut client).map_err(|e| internal(&e))?;
@@ -442,6 +443,38 @@ fn sync(args: &Args) -> Result<(Value, Vec<Problem>), Vec<Problem>> {
     // And possible matches across types, such as a list entry and the company it may be about.
     stats["matches"] = matches::suggest(&mut client, &compiled, bindings, sync_id);
     Ok((stats, failed.into_values().chain(joins_failed.into_values()).flatten().collect()))
+}
+
+/// The folder a sync's connectors write the tables they read to. It holds the sources' own rows, whatever their level, and
+/// nothing reads it once the sync has loaded, so it goes when the sync ends, however it ended.
+struct SyncFiles(PathBuf);
+
+/// How long ago a sync's folder must have been started before another sync clears it: longer than any sync runs, since
+/// two installs may share the folder these are in.
+const LEFT_BEHIND_MS: u128 = 24 * 60 * 60 * 1000;
+
+impl SyncFiles {
+    /// Also clears what syncs that were killed left behind, and those of the versions that kept every sync's files.
+    fn begin(raw: &std::path::Path, stamp: &Stamp, now: u128) -> Self {
+        for entry in std::fs::read_dir(raw).into_iter().flatten().flatten() {
+            let name = entry.file_name();
+            let started = name.to_str().filter(|n| n.len() == stamp.0.len()).and_then(|n| n.parse::<u128>().ok());
+            if started.is_some_and(|started| started + LEFT_BEHIND_MS < now) {
+                let _ = std::fs::remove_dir_all(entry.path());
+            }
+        }
+        SyncFiles(raw.join(&stamp.0))
+    }
+}
+
+impl Drop for SyncFiles {
+    fn drop(&mut self) {
+        if let Err(e) = std::fs::remove_dir_all(&self.0)
+            && e.kind() != std::io::ErrorKind::NotFound
+        {
+            eprintln!("The files this sync read are still in {}: {e}. Delete that folder.", self.0.display());
+        }
+    }
 }
 
 /// What became of each binding over several sources: it ran, or it was held, because one of its sources wasn't read or
