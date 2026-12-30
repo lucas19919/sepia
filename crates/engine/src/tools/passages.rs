@@ -203,7 +203,7 @@ impl Engine<'_> {
     /// read go only to a model that may receive all they're cleared for, as a query does to be embedded. If it can't run,
     /// what was found stays as it was, and why goes to the server's log, never what the provider wrote back.
     fn sort_first(&mut self, call: &mut Call<'_>, looking: &Looking<'_>, found: &mut [String]) -> Result<(), Refusal> {
-        if found.len() < 2 {
+        if found.len() < 2 || call.by_words {
             return Ok(());
         }
         let as_found = |why: String| eprintln!("sepia: what a search found isn't sorted by a model: {why}");

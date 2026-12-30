@@ -35,6 +35,14 @@ impl Embedder {
         })
     }
 
+    /// Whether it can answer now. A model on this machine that isn't loaded is from here on.
+    pub fn ready(&self) -> bool {
+        match self {
+            Embedder::Local(model) => LOADED.ready(&model.name, load),
+            Embedder::Hosted(_) => true,
+        }
+    }
+
     /// What vectors are marked as made with. Vectors can only be compared within one model.
     pub fn name(&self) -> String {
         match self {

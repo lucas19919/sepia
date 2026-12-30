@@ -202,7 +202,7 @@ impl Engine<'_> {
     /// words and says so. Why goes to the server's log, and holds only the reply's status, never what the provider
     /// wrote back, which could repeat the query.
     pub(super) fn query_vector(&mut self, call: &mut Call<'_>, embedder: Option<&Embedder>, query: &str) -> Option<String> {
-        let embedder = embedder?;
+        let embedder = embedder.filter(|_| !call.by_words)?;
         // A search looks in several places, and asks the model once.
         if let Some((_, vector)) = call.asked.as_ref().filter(|(asked, _)| asked == query) {
             return vector.clone();
@@ -290,9 +290,12 @@ impl Engine<'_> {
         Ok((by_words, by_meaning, true))
     }
 
+    /// A screen says `wait: false`: while a model on this machine is still being loaded, it's told what the words alone
+    /// find, with `loading`, and asks again for the rest.
     pub(super) fn search(&mut self, call: &mut Call<'_>, args: &Value) -> Result<Value, Refusal> {
         let asked = crate::text::clean(string_arg(args, "query")?.trim());
         let only = optional_string(args, "type");
+        call.by_words = args["wait"] == false && !self.search_ready();
         let mut out = self.search_records(call, &asked, only, true)?;
         // Asked about one type, it's that type's records that are wanted.
         if only.is_none() {
@@ -305,7 +308,19 @@ impl Engine<'_> {
                 out["searched_by_meaning"] = json!(false);
             }
         }
+        if call.by_words {
+            out["loading"] = json!(true);
+        }
         Ok(out)
+    }
+
+    /// Whether the models a search uses can answer now. One on this machine that isn't loaded is from here on, so whoever
+    /// opens search and types their question doesn't wait for it.
+    pub fn search_ready(&mut self) -> bool {
+        let embedder = self.embedder().is_none_or(|model| model.ready());
+        let reranker = sepia_search::rerank::Reranker::for_store(&mut self.client, &self.compiled.ontology.levels);
+        let reranker = !matches!(reranker, Ok(Some((model, _))) if !model.ready());
+        embedder && reranker
     }
 
     /// The newest line of the history now, taken before something works levels out again, for [`Self::search_follows`].
