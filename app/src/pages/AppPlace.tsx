@@ -1,7 +1,7 @@
 // An installed app's own place: a tab for each entry in its app.yaml, drawn by the kind it is. Nothing here knows any
 // app, and what the reader may not see isn't there.
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { IconChevronRight, IconFileText, IconPhone, IconSettings, IconTrash } from "@tabler/icons-react";
 import { manager, tool, type Me, type QueryArgs, type TypeInfo } from "../api";
 import { appHref, appIcon, appsChanged, connectKind, useApps, type AppEntry, type InstalledApp, type StoreApp } from "../apps";
