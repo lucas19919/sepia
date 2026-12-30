@@ -15,7 +15,7 @@ import { approveAndPublish, modelChanged } from "./Change";
 import { ChangeMap } from "./ChangeParts";
 import { mustApprove } from "./ChangeCheck";
 import { Button, Problem } from "../ui";
-import { LONGEST_WAIT_MS, type Plan, appName, BrandMark, Foot, Line, useCountUp } from "./SetupFrame";
+import { LONGEST_WAIT_MS, type Plan, appName, Foot, Head, Line, useCountUp } from "./SetupFrame";
 import { firstName } from "../people";
 import { asBase64 } from "../files";
 
@@ -277,11 +277,11 @@ export function BuildingStep({ me, firm, person, plan, onOpen }: { me: Me; firm?
   const review = built?.change ? `/build/changes/${encodeURIComponent(built.change)}` : undefined;
   return (
     <>
-      <div className="wizard-head">
-        <BrandMark state={built ? "done" : "working"} />
-        <h1 className="wizard-title">{!built ? t("Building {name}", { name: firm || "Sepia" }) : model ? t("Your model") : person ? t("Welcome, {name}", { name: firstName(person) }) : t("Welcome to Sepia")}</h1>
-        {built ? null : <p role="status">{going}</p>}
-      </div>
+      <Head
+        mark={built ? "done" : "working"}
+        title={!built ? t("Building {name}", { name: firm || "Sepia" }) : model ? t("Your model") : person ? t("Welcome, {name}", { name: firstName(person) }) : t("Welcome to Sepia")}
+        line={built ? undefined : going}
+      />
       {model ? (
         <div data-model={model.map.types.length}>
           <ChangeMap me={me} c={model} selected={picked} onSelect={setPicked} height={MAP_HEIGHT} />
@@ -322,7 +322,7 @@ function TypeCard({ found }: { found: Found }) {
   const to = found.records ?? undefined;
   const n = useCountUp(to, 1100);
   return (
-    <div className="card wizard-type" data-type={found.key}>
+    <div className="wizard-type" data-type={found.key}>
       <b>{found.name}</b>
       {to !== undefined ? <span className="n">{formatNumber(n)}</span> : null}
       {found.from.length ? (

@@ -8,10 +8,10 @@ const unavailable = (route: Route) =>
   route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ error: "store_unavailable", message: "Sepia can't reach its store just now.", fix: "Try again in a minute." }) });
 
 /** The rail's links, once the frame is drawn: the spaces, then Settings for someone who may manage the workspace.
- * Everyone's own account is the menu at the bar's end. */
+ * Everyone's own account is the menu under them. */
 async function railNames(page: Page) {
   const rail = page.getByRole("navigation", { name: "Spaces" });
-  await expect(page.getByRole("banner").getByRole("button", { name: "Your account" })).toBeVisible();
+  await expect(rail.getByRole("button", { name: "Your account" })).toBeVisible();
   return rail.getByRole("link").evaluateAll((links) => links.map((l) => l.getAttribute("aria-label")?.split(",")[0]));
 }
 

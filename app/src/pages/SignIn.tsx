@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useState, type FormEvent } from "react";
 import { Refused, firstRun, makeFirstAdmin, signIn } from "../api";
 import { describe } from "../load";
-import { Wordmark } from "../components/Shell";
+import { Front, FrontForm } from "../components/Front";
 import { Button, Field, Problem, TextInput } from "../ui";
 import { t } from "../i18n";
 
@@ -16,8 +16,8 @@ export function SignIn({ onSignedIn }: { onSignedIn: () => void }) {
   useEffect(() => {
     firstRun().then((open) => setFirst(open.first_admin === true ? (open.setup ? "setup" : "admin") : false), () => setFirst(false));
   }, []);
-  if (first === null) return <main className="sign-in" aria-busy="true" />;
-  if (first === "setup") return <Suspense fallback={<main className="sign-in" aria-busy="true" />}><Setup onSignedIn={onSignedIn} /></Suspense>;
+  if (first === null) return <div className="front" aria-busy="true" />;
+  if (first === "setup") return <Suspense fallback={<div className="front" aria-busy="true" />}><Setup onSignedIn={onSignedIn} /></Suspense>;
   if (first) return <FirstAdmin onSignedIn={onSignedIn} onSignIn={() => setFirst(false)} />;
   return <PasswordSignIn onSignedIn={onSignedIn} />;
 }
@@ -58,33 +58,29 @@ function PasswordSignIn({ onSignedIn }: { onSignedIn: () => void }) {
   };
 
   return (
-    <main className="sign-in">
-      <form className="card sign-in-card" onSubmit={submit}>
-        <div className="mb-5">
-          <Wordmark height={36} />
-        </div>
-        <div className="ui-form">
-          {provider ? (
-            <>
-              <a className="btn primary fill" href="/api/sign-in/oidc">
-                {t("Sign in with {provider}", { provider })}
-              </a>
-              <div className="meta sign-in-or">{t("or with a password")}</div>
-            </>
-          ) : null}
-          <Field label={t("Username")}>
-            <TextInput autoFocus={!provider} autoComplete="username" value={name} onChange={(e) => setName(e.target.value)} />
-          </Field>
-          <Field label={t("Password")}>
-            <TextInput type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
-          </Field>
-          <Problem>{problem}</Problem>
-          <Button className="fill" variant={provider ? "secondary" : "primary"} type="submit" disabled={busy}>
-            {busy ? t("Signing in…") : t("Sign in")}
-          </Button>
-        </div>
-      </form>
-    </main>
+    <Front centered>
+      <FrontForm
+        label={t("Sign in")}
+        onSubmit={submit}
+        button={<Button variant={provider ? "secondary" : "primary"} type="submit" disabled={busy}>{busy ? t("Signing in…") : t("Sign in")}</Button>}
+      >
+        {provider ? (
+          <>
+            <a className="btn primary" href="/api/sign-in/oidc">
+              {t("Sign in with {provider}", { provider })}
+            </a>
+            <div className="meta front-or">{t("or with a password")}</div>
+          </>
+        ) : null}
+        <Field label={t("Username")}>
+          <TextInput autoFocus={!provider} autoComplete="username" value={name} onChange={(e) => setName(e.target.value)} />
+        </Field>
+        <Field label={t("Password")}>
+          <TextInput type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+        </Field>
+        <Problem>{problem}</Problem>
+      </FrontForm>
+    </Front>
   );
 }
 
@@ -117,31 +113,19 @@ function FirstAdmin({ onSignedIn, onSignIn }: { onSignedIn: () => void; onSignIn
   };
 
   return (
-    <main className="sign-in">
-      <form className="card sign-in-card" onSubmit={submit} aria-label={t("Create admin account")}>
-        <div className="mb-5">
-          <Wordmark height={36} />
-        </div>
-        <h1 className="h2 mb-2">{t("Create admin account")}</h1>
-        <p className="soft small mb-4">
-          {t("Enter the one-time setup code from the server logs")} (<code>docker compose logs sepia</code>).
-        </p>
-        <div className="ui-form">
-          <Field label={t("One-time code")} hint={t("Expires after 1 hour.")}>
-            <TextInput autoFocus autoComplete="one-time-code" spellCheck={false} value={code} onChange={(e) => setCode(e.target.value)} />
-          </Field>
-          <Field label={t("Username")} hint={t("Lowercase letters, digits, dots, dashes and underscores.")}>
-            <TextInput autoComplete="username" value={name} onChange={(e) => setName(e.target.value)} />
-          </Field>
-          <Field label={t("Password")} hint={t("At least 12 characters.")}>
-            <TextInput type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />
-          </Field>
-          <Problem>{problem}</Problem>
-          <Button className="fill" variant="primary" type="submit" disabled={busy}>
-            {busy ? t("Creating account…") : t("Create account")}
-          </Button>
-        </div>
-      </form>
-    </main>
+    <Front centered title={t("Create admin account")} line={<p>{t("Enter the one-time setup code from the server logs")} (<code>docker compose logs sepia</code>).</p>}>
+      <FrontForm label={t("Create admin account")} onSubmit={submit} button={<Button variant="primary" type="submit" disabled={busy}>{busy ? t("Creating account…") : t("Create account")}</Button>}>
+        <Field label={t("One-time code")} hint={t("Expires after 1 hour.")}>
+          <TextInput autoFocus autoComplete="one-time-code" spellCheck={false} value={code} onChange={(e) => setCode(e.target.value)} />
+        </Field>
+        <Field label={t("Username")} hint={t("Lowercase letters, digits, dots, dashes and underscores.")}>
+          <TextInput autoComplete="username" value={name} onChange={(e) => setName(e.target.value)} />
+        </Field>
+        <Field label={t("Password")} hint={t("At least 12 characters.")}>
+          <TextInput type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+        </Field>
+        <Problem>{problem}</Problem>
+      </FrontForm>
+    </Front>
   );
 }

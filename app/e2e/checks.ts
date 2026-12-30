@@ -25,7 +25,7 @@ export function system(page: Page): Promise<string[]> {
       }
     }
     // The frame's parts have tones and inks of their own, so what's in one is held to those, and the page to the page's.
-    const FRAME = ".frame-mark, .topbar, .rail, .phone-top, .phone-drawer";
+    const FRAME = ".on-frame, .frame-mark, .topbar, .rail, .phone-top, .phone-drawer";
     const coloursIn = (at: Element) => {
       const probe = document.createElement("div");
       at.appendChild(probe);

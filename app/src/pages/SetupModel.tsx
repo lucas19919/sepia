@@ -223,7 +223,7 @@ export function ModelsStep({ read, added, onAdded, onBack, onNext, onLater }: { 
   let next;
   if (view === "added") {
     body = (
-      <div className="card wizard-sheets">
+      <div className="wizard-sheets">
         <ul className="rows" aria-label={t("Models added")}>
           {added.map((a) => (
             <li key={a.name} className="row" data-added={a.name}>
@@ -259,10 +259,9 @@ export function ModelsStep({ read, added, onAdded, onBack, onNext, onLater }: { 
         ))}
       </div>
     );
-    next = <Button variant="primary" disabled>{t("Continue")}</Button>;
   } else if (view === "key") {
     body = (
-      <div className="card wizard-card">
+      <div className="stack-5">
         {head}
         <form id={FORM} className="ui-form" onSubmit={check} autoComplete="off" data-provider={provider.id}>
           {provider.id === "opencode" ? (
@@ -291,7 +290,7 @@ export function ModelsStep({ read, added, onAdded, onBack, onNext, onLater }: { 
     );
   } else if (view === "choose") {
     body = (
-      <div className="card wizard-card">
+      <div className="stack-5">
         {head}
         <ul className="stack-3 firstrun-jobs">
           {JOBS.map((job) => {

@@ -19,6 +19,8 @@ import { SIGNED_IN, type SignedInSaid } from "./SignedIn";
 const FIRST = ["postgres", "mysql", "sqlserver", "stripe", "salesforce", "hubspot", "files", "sheets", "excel", "s3", "google_drive", "onedrive", "webdav", "sftp"];
 /** How many show before "All". */
 const SHOWN = 12;
+/** The form that signs in to the system in hand, whose button is at the card's foot. */
+const FORM = "setup-login";
 /** The most a file may be, as Sepia takes it. */
 const LARGEST = 25 * 1024 * 1024;
 const SHEET = /\.(csv|tsv|txt|xlsx)$/i;
@@ -149,7 +151,7 @@ export function DataStep({ firm, plan, onPlan, onBack, onNext, onSignedOut }: {
       {/* Before a file: one quiet place to drop them. After: the files themselves, in one card. */}
       <input ref={chooser} type="file" hidden multiple accept={`${SHEETS},${PDFS}`} onChange={(e) => { add(e.target.files); e.target.value = ""; }} aria-label={t("Choose files")} />
       {count ? (
-        <div className="card wizard-sheets">
+        <div className="wizard-sheets">
           <ul ref={list} className="rows import-queue" aria-label={t("Files")}>
             {sheets.map((i) => (
               <li key={i.key} data-file={i.file.name} data-state={readiness(i)}>
@@ -386,7 +388,7 @@ export function SigninStep({ plan, onPlan, onBack, onNext, onSignedOut }: {
           ) : null}
         </ul>
         {item && system && shape ? (
-          <form key={item.key} className="card wizard-card" onSubmit={connect} autoComplete="off" data-system={system.id}>
+          <form id={FORM} key={item.key} className="stack-5 wizard-login" onSubmit={connect} autoComplete="off" data-system={system.id}>
             <div className="wizard-card-head">
               {system.logo ? <Logo name={system.logo} /> : <SystemGlyph system={system} size={28} />}
               <b>{system.name}</b>
@@ -421,25 +423,25 @@ export function SigninStep({ plan, onPlan, onBack, onNext, onSignedOut }: {
             ) : (
               <p className="small connect-env">{t("Set {needs} where Sepia runs to sign in here, or {env}.", { needs: "SEPIA_SECRETS_KEY", env: `SEPIA_SOURCE_${(system.source ?? system.id).toUpperCase()}_DSN` })}</p>
             )}
+            {system.kind === "db" && item.state !== "done" ? <Button variant="ghost" className="wizard-another" onClick={another} data-another="">{t("+ Another database here")}</Button> : null}
             {waiting?.key === item.key ? <p className="meta" role="status">{t("Finish signing in in the other tab.")}</p> : null}
             <Problem>{problem}</Problem>
-            {item.state === "done" ? null : (
-              <div className="flex-row">
-                <Button variant="ghost" onClick={() => settle(item, { state: "skipped" })} data-skip-one="">{t("Skip this one")}</Button>
-                <span className="grow" />
-                {system.kind === "db" ? <Button onClick={another} data-another="">{t("+ Another database here")}</Button> : null}
-                <Button variant="primary" type="submit" disabled={busy || (sealing && !filled)}>{busy ? t("Connecting…") : signsIn ? t("Sign in with {provider}", { provider: signsIn.with }) : t("Connect")}</Button>
-              </div>
-            )}
           </form>
         ) : (
-          <div className="card wizard-card" aria-busy={!found.data}>
+          <div aria-busy={!found.data}>
             <Problem>{problem}</Problem>
           </div>
         )}
       </div>
       <Foot onBack={onBack} onSkip={later}>
-        {plan.queue.some((q) => q.state === "waiting") ? null : <Button variant="primary" onClick={onNext}>{t("Continue")}</Button>}
+        {item && system && shape && item.state !== "done" ? (
+          <>
+            <Button variant="ghost" onClick={() => settle(item, { state: "skipped" })} data-skip-one="">{t("Skip this one")}</Button>
+            <Button variant="primary" type="submit" form={FORM} disabled={busy || (sealing && !filled)}>{busy ? t("Connecting…") : signsIn ? t("Sign in with {provider}", { provider: signsIn.with }) : t("Connect")}</Button>
+          </>
+        ) : plan.queue.some((q) => q.state === "waiting") ? null : (
+          <Button variant="primary" onClick={onNext}>{t("Continue")}</Button>
+        )}
       </Foot>
     </>
   );

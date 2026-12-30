@@ -269,22 +269,6 @@ export function Shell({ path, me, onSignedOut, onSignOut, children }: { path: st
                 <IconSparkles className="icon" aria-hidden="true" />
                 <span>{t("Ask")}</span>
               </button>
-              <Menu
-                side="bottom"
-                align="end"
-                label={t("Your account")}
-                trigger={
-                  <button type="button" className={`frame-btn square${atAccount ? " on" : ""}`} data-tip={me.name ?? me.id} data-tip-below aria-label={t("Your account")}>
-                    <span className="frame-avatar" aria-hidden="true">{personInitials(me.name ?? me.id)}</span>
-                  </button>
-                }
-                items={[
-                  { label: me.name ?? t("Your account"), icon: <IconUser size={16} />, hint: me.id, onSelect: () => navigate("/settings?tab=me") },
-                  { label: t("Guide"), icon: <IconBook size={16} />, onSelect: () => navigate("/guide") },
-                  "divider",
-                  { label: t("Sign out"), icon: <IconLogout size={16} />, onSelect: onSignOut },
-                ]}
-              />
             </div>
           </header>
           <nav className="rail" aria-label={t("Spaces")}>
@@ -350,7 +334,7 @@ export function Shell({ path, me, onSignedOut, onSignOut, children }: { path: st
                 </Link>
               );
             })}
-            {/* Settings is the workspace's, for whoever may manage it; the person's own is in the account menu on the bar. */}
+            {/* Settings is the workspace's, for whoever may manage it; the person's own is in the account menu under it. */}
             <div className="rail-end">
               {me.may_manage ? (
                 <Link
@@ -364,6 +348,23 @@ export function Shell({ path, me, onSignedOut, onSignOut, children }: { path: st
                   <span className="rail-label">{t("Settings")}</span>
                 </Link>
               ) : null}
+              <Menu
+                side="right"
+                align="end"
+                label={t("Your account")}
+                trigger={
+                  <button type="button" className={`rail-item rail-me${atAccount ? " active" : ""}`} data-tip={open ? undefined : me.name ?? me.id} aria-label={t("Your account")}>
+                    <span className="avatar" aria-hidden="true">{personInitials(me.name ?? me.id)}</span>
+                    <span className="rail-label">{me.name ?? me.id}</span>
+                  </button>
+                }
+                items={[
+                  { label: me.name ?? t("Your account"), icon: <IconUser size={16} />, hint: me.id, onSelect: () => navigate("/settings?tab=me") },
+                  { label: t("Guide"), icon: <IconBook size={16} />, onSelect: () => navigate("/guide") },
+                  "divider",
+                  { label: t("Sign out"), icon: <IconLogout size={16} />, onSelect: onSignOut },
+                ]}
+              />
             </div>
           </nav>
         </>
