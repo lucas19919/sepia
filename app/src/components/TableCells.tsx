@@ -117,7 +117,7 @@ export function repeats(col: Column, v: unknown): string | undefined {
  * stronger shade. Values that are all alike have no bars, which would say nothing. */
 export function scaleOf(col: Column, total: Total | undefined): Scale | undefined {
   if (!total || (col.kind !== "money" && col.kind !== "number") || total.max == null || total.min == null) return undefined;
-  const [min, max, high] = [Number(total.min), Number(total.max), Number(total.high ?? total.max)];
+  const [min, max, high] = [total.min, total.max, total.high ?? total.max];
   if (min === max) return undefined;
   return { below: Math.max(0, -min), above: Math.max(0, high > 0 && max > 4 * high ? high : max) };
 }
@@ -189,12 +189,12 @@ export function Cell({ col, value, same, drawn, on, waiting }: { col: Column; va
   if (isEmpty(value)) return <td className={end} />;
   if (col.kind === "signals") {
     const all = value as Signal[];
-    return <td title={all.length > 1 ? wordsOf(col, value) : undefined}><SignalMark signal={all[0]!} more={all.length - 1} quiet={same} /></td>;
+    return <td title={all.length > 1 ? wordsOf(col, value) : undefined}><SignalMark signal={all[0]} more={all.length - 1} quiet={same} /></td>;
   }
   if (col.kind === "money" || col.kind === "number") {
     const n = amountOf(value);
     if (n === undefined) return <td className="n"><Value value={value} /></td>;
-    const currency = col.kind === "money" ? String((value as { currency?: unknown }).currency ?? "") : undefined;
+    const currency = col.kind === "money" ? ((value as { currency?: string }).currency ?? "") : undefined;
     return (
       <td className={`n${drawn.scale ? " amt" : ""}${on ? " sel" : ""}`} style={drawn.scale ? ({ "--fig": `${drawn.fig}px` } as CSSProperties) : undefined} data-n={n} data-u={currency} title={currency ? wordsOf(col, value) : undefined}>
         {drawn.scale ? <Bar value={n} scale={drawn.scale} /> : null}
@@ -235,7 +235,7 @@ export const FIGURES: { figure: Figure; name: () => string; short: () => string 
 /** One of a column's figures, or nothing when its amounts are in currencies that can't be added. */
 export function figureOf(total: Total | undefined, figure: Figure): string | undefined {
   const n = total?.[figure];
-  return n === null || n === undefined ? undefined : formatFigure(Number(n), total?.currency ?? undefined);
+  return n === null || n === undefined ? undefined : formatFigure(n, total?.currency ?? undefined);
 }
 
 /** What a column comes to over the whole set, for the line under the table. */
@@ -256,7 +256,7 @@ export function Comes({ col, total, count, figure, signals, room }: { col: Colum
     const [n, words] = [formatNumber(total.different), lower(total.different === 1 ? typeLabel(col.to) : typePlural(col.to))];
     return <>{n}{room !== undefined && (n.length + words.length) * 6.6 + 26 > room ? null : <small>{words}</small>}</>;
   }
-  if (total.kind === "choice") return total.counts?.length ? <>{formatShare(total.counts[0]!.count / count)}<small>{lower(label(total.counts[0]!.value))}</small></> : null;
+  if (total.kind === "choice") return total.counts?.length ? <>{formatShare(total.counts[0].count / count)}<small>{lower(label(total.counts[0].value))}</small></> : null;
   if (total.kind === "yes_no") return <>{formatNumber(total.yes ?? 0)}<small>{t("yes")}</small></>;
   if (total.kind === "dates" && total.from && total.to) {
     const [from, to] = [total.from.slice(0, 7), total.to.slice(0, 7)];
@@ -277,8 +277,8 @@ export function GroupCell({ col, total, count, figure, signals, scale, fig }: { 
     if (n === null || n === undefined) return <td className="n" />;
     return (
       <td className={scale ? "n amt" : "n"} style={scale ? ({ "--fig": `${fig}px` } as CSSProperties) : undefined}>
-        {scale ? <Bar value={Number(n)} scale={scale} /> : null}
-        <b>{groupWords(Number(n), total.currency)}</b>
+        {scale ? <Bar value={n} scale={scale} /> : null}
+        <b>{groupWords(n, total.currency)}</b>
       </td>
     );
   }
@@ -319,7 +319,7 @@ const FIXED: Partial<Record<Kind, number>> = { number: 68, money: 84, date: 76, 
 export function roomOf(col: Column | undefined, name: string, words: string[], bar: boolean): Room {
   const long = words.map((w) => w.length).sort((a, b) => a - b);
   // A record's own name is shown whole, where it can be.
-  const typical = long.length ? long[Math.floor((long.length - 1) * (col ? 0.9 : 1))]! : 8;
+  const typical = long.length ? long[Math.floor((long.length - 1) * (col ? 0.9 : 1))] : 8;
   const head = Math.min(164, name.length * 6.3 + 34);
   // An average is named as one under its column.
   const least = col?.kind === "number" && firstFigure(col) === "average" ? 104 : ((col && FIXED[col.kind]) ?? 56);
@@ -338,13 +338,13 @@ export function shareOf(rooms: Room[], width: number): number[] {
   if (left < 0) {
     const gives = rooms.map((r) => r.need - r.least);
     const part = Math.min(1, -left / (add(gives) || 1));
-    return wide.map((w, i) => w - gives[i]! * part);
+    return wide.map((w, i) => w - gives[i] * part);
   }
   const bars = rooms.filter((r) => r.bar).length;
   const each = bars ? Math.min(MOST_BAR, left / bars) : 0;
   const weights = rooms.map((r) => (r.least < r.need ? r.need * 2 : r.need));
   const rest = (left - each * bars) / add(weights);
-  return wide.map((w, i) => w + (rooms[i]!.bar ? each : 0) + weights[i]! * rest);
+  return wide.map((w, i) => w + (rooms[i].bar ? each : 0) + weights[i] * rest);
 }
 
 /** How many of the columns fit a width with none of them cut off at its side. */

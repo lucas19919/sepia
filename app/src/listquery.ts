@@ -5,6 +5,7 @@
 import type { Me, Member, QueryArgs, TypeInfo, Via } from "./api";
 import { formatNumber, label, lower, spanWords, typePlural } from "./format";
 import { k, t } from "./i18n";
+import { plainText } from "./values";
 
 export type Op = "==" | "!=" | ">" | ">=" | "<" | "<=" | "contains" | "in" | "between" | "last_days" | "this_month" | "empty" | "not_empty" | "range" | "is";
 
@@ -252,8 +253,8 @@ export function pickedRow(me: Me, type: TypeInfo, rows: Row[], path: string, pic
     if (pick.empty || pick.value === null) return r.op === "empty";
     if (pick.range) return r.op === "range" && r.value === String(pick.range.from) && r.to === String(pick.range.to);
     if (record) return r.op === "is" && r.value === pick.value;
-    if (kindOf(m) === "enum") return r.op === "in" && (r.values ?? []).includes(String(pick.value));
-    return r.op === "==" && r.value === String(pick.value);
+    if (kindOf(m) === "enum") return r.op === "in" && (r.values ?? []).includes(plainText(pick.value));
+    return r.op === "==" && r.value === plainText(pick.value);
   });
 }
 

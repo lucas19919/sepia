@@ -86,11 +86,11 @@ export function RecordList({ me, typeName, onSignedOut }: { me: Me; typeName: st
   // The columns the address names, or those picked here before, or the type's first ones that hold anything.
   const before = useKeptColumns(typeName);
   const bare = useBare(typeName);
-  const [named, picked, empty] = [state.columns?.join("|"), before.join("|"), bare.join("|")];
+  const [named, mine, empty] = [state.columns?.join("|"), before.join("|"), bare.join("|")];
   const chosen = useMemo(() => {
-    const all = named ? named.split("|") : type ? picked.split("|").filter((path) => path === SIGNALS || resolve(me, type, path)) : [];
-    return all.length ? all : undefined;
-  }, [me, type, named, picked]);
+    const found = named ? named.split("|") : type ? mine.split("|").filter((path) => path === SIGNALS || resolve(me, type, path)) : [];
+    return found.length ? found : undefined;
+  }, [me, type, named, mine]);
   const columns = useMemo(() => {
     const first = type ? firstColumns(type) : [];
     return chosen ?? first.filter((path) => !empty.split("|").includes(path));

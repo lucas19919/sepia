@@ -48,7 +48,7 @@ test("Explore front page, type search, spreads filter, follow link, and side she
     await page.getByRole("menuitem", { name: "Group" }).click();
     const groups = page.locator(".list-grid tr.group[data-group]");
     await expect(groups.first()).toBeVisible();
-    const held = await groups.locator(".title small").allInnerTexts();
+    const held = await groups.locator(".title + td").allInnerTexts();
     expect(held.reduce((sum, n) => sum + Number(n.replace(/\D/g, "")), 0)).toBe(all);
     await groups.first().click();
     await expect(page.locator(".group-rows tr.clickable").first()).toBeVisible();

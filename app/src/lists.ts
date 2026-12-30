@@ -29,6 +29,12 @@ function keep(key: string, value: string) {
   tell();
 }
 
+/** Keeps one type's columns under `key`, or forgets them. */
+function keepOf(key: string, type: string, columns: string[]) {
+  const others = Object.entries(byType(key)).filter(([name]) => name !== type);
+  keep(key, JSON.stringify(Object.fromEntries(columns.length ? [...others, [type, columns]] : others)));
+}
+
 /** Columns by the name of their type, as `key` keeps them. */
 function byType(key: string): Record<string, string[]> {
   try {
@@ -57,19 +63,12 @@ export const useDensity = (): Density => useSyncExternalStore(subscribe, density
 
 /** The columns someone picked for a type's list, or none to have its first ones again. */
 export function keepColumns(type: string, columns: string[] | undefined) {
-  const all = byType(COLUMNS);
-  if (columns?.length) all[type] = columns;
-  else delete all[type];
-  keep(COLUMNS, JSON.stringify(all));
+  keepOf(COLUMNS, type, columns ?? []);
 }
 
 /** The columns none of a type's records fill, which its list leaves out until someone picks them. */
 export function keepBare(type: string, columns: string[]) {
-  const all = byType(BARE);
-  if ((all[type] ?? []).join("|") === columns.join("|")) return;
-  if (columns.length) all[type] = columns;
-  else delete all[type];
-  keep(BARE, JSON.stringify(all));
+  if (columnsOf(BARE, type) !== columns.join("|")) keepOf(BARE, type, columns);
 }
 
 // Each is one string, so a list is only drawn again when its own columns change.

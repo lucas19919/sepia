@@ -2,7 +2,7 @@
 // `narrow` it also works on the set it lists: each head opens what its column holds, the line at the foot says what each
 // column comes to, and the rows fall into groups. On a phone it's a list, a record a row.
 
-import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from "react";
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import * as RadixMenu from "@radix-ui/react-dropdown-menu";
 import { IconArrowDown, IconArrowUp, IconBolt, IconChevronRight, IconCopy, IconExternalLink, IconFilter } from "@tabler/icons-react";
 import { tool, type Me, type TypeInfo } from "../api";
@@ -128,7 +128,7 @@ const Row = memo(function Row({ r, at, columns, drawn, own, whole, over, same, o
         own?.[i] ? (
           <td key={col.path} className={col.end ? "n own" : "own"}>{own[i]}</td>
         ) : (
-          <Cell key={col.path} col={col} value={valueOf(r, col)} same={same[i] === "1"} drawn={drawn[col.path]!} on={on === col.path} waiting={whole || col.kind === "signals" || col.path in r.fields ? undefined : <Bone of="value" />} />
+          <Cell key={col.path} col={col} value={valueOf(r, col)} same={same[i] === "1"} drawn={drawn[col.path]} on={on === col.path} waiting={whole || col.kind === "signals" || col.path in r.fields ? undefined : <Bone of="value" />} />
         ),
       )}
     </tr>
@@ -311,7 +311,7 @@ export function RecordTable({ me, type, columns, load, keys, onSignedOut, sortab
       const offsets = Array.from({ length: Math.ceil((shown - kept.length) / MOST_A_READ) }, (_, i) => kept.length + i * MOST_A_READ);
       return Promise.all(offsets.map((offset) => load({ ...asked, limit: Math.min(MOST_A_READ, shown - offset), offset }))).then((pages) => {
         const records = [...kept, ...pages.flatMap((p) => p.records)];
-        return { total: pages[0]!.total, returned: records.length, records };
+        return { total: pages[0].total, returned: records.length, records };
       });
     },
     [ask, shown, group?.path],
@@ -378,10 +378,10 @@ export function RecordTable({ me, type, columns, load, keys, onSignedOut, sortab
       cols.map((col) => {
         const key = `${type.name}.${col.path}`;
         const of = totals.all[col.path];
-        if (col.kind === "money" && (rows?.records.some((r) => Math.abs(amountOf(r.fields[col.path]) ?? 0) >= 1000) || Math.abs(Number(of?.max ?? 0)) >= 1000)) large.current.set(key, true);
+        if (col.kind === "money" && (rows?.records.some((r) => Math.abs(amountOf(r.fields[col.path]) ?? 0) >= 1000) || Math.abs(of?.max ?? 0) >= 1000)) large.current.set(key, true);
         const exact = !large.current.get(key);
         const scale = scales[col.path];
-        const fig = scale ? figRoom([of?.max, of?.min].map((n) => numberWords(Number(n ?? 0), of?.currency ?? undefined, exact))) : undefined;
+        const fig = scale ? figRoom([of?.max, of?.min].map((n) => numberWords(n ?? 0, of?.currency ?? undefined, exact))) : undefined;
         return [col.path, { scale, fig, shades: shadesOf(of), exact }];
       }),
     );
@@ -402,7 +402,7 @@ export function RecordTable({ me, type, columns, load, keys, onSignedOut, sortab
     setSort((s) => (s?.by === path ? { by: path, descending: !s.descending } : { by: path, descending: end }));
   };
   // What a row does, as the table is now, though a row keeps the same functions.
-  const now = useRef({ pick: (_: string) => undefined as void, open: (_: string) => undefined as void });
+  const now = useRef<{ pick: (object: string) => void; open: (object: string) => void }>({ pick: () => undefined, open: () => undefined });
   now.current = {
     pick: (object) => setPicked(toggled(picked, object)),
     // The open record's row closes it again. With one open, another takes its place.
@@ -416,6 +416,7 @@ export function RecordTable({ me, type, columns, load, keys, onSignedOut, sortab
   const [does] = useState(() => ({ pick: (object: string) => now.current.pick(object), open: (object: string) => now.current.open(object) }));
 
   const total = group ? grouped.groups?.total : rows?.total;
+  const nothing = total === 0;
   useEffect(() => {
     if (total !== undefined) onTotal?.(total);
     // Only when the count changes.
@@ -432,7 +433,7 @@ export function RecordTable({ me, type, columns, load, keys, onSignedOut, sortab
     const sized = new ResizeObserver(measure);
     sized.observe(box);
     return () => sized.disconnect();
-  }, [phone, total === 0]);
+  }, [phone, nothing]);
 
   // The rows in sight, and some either side of them. The rest are only the room they take.
   const grid = useRef<HTMLDivElement>(null);
@@ -461,7 +462,7 @@ export function RecordTable({ me, type, columns, load, keys, onSignedOut, sortab
   }, [setKey, page]);
 
   // With a record open beside the list, the arrow keys go on to the next one.
-  const step = useRef((_: number) => false);
+  const step = useRef<(by: number) => boolean>(() => false);
   step.current = (by) => {
     const i = records.findIndex((r) => r.object === inSheet);
     const next = i < 0 ? undefined : records[i + by];
@@ -492,7 +493,7 @@ export function RecordTable({ me, type, columns, load, keys, onSignedOut, sortab
   const cellAt = (e: MouseEvent): { path: string; at: number } | undefined => {
     const td = e.target instanceof Element ? e.target.closest<HTMLTableCellElement>("td[data-n]") : null;
     const tr = td?.closest<HTMLTableRowElement>("tr[data-at]");
-    return td && tr ? { path: cols[td.cellIndex - 2]!.path, at: Number(tr.dataset.at) } : undefined;
+    return td && tr ? { path: cols[td.cellIndex - 2].path, at: Number(tr.dataset.at) } : undefined;
   };
   const down = (e: MouseEvent) => {
     if (e.button !== 0) return;
@@ -538,7 +539,7 @@ export function RecordTable({ me, type, columns, load, keys, onSignedOut, sortab
   const inside = Math.max(0, across - PICKS);
   // Of groups, only the columns that say something about at least one of them are.
   const said = cols.filter((c) => !(firstOnes && bare.includes(c.path)) && !(group && (silent(c, grouped.groups?.groups ?? []) || SLOW.has(`${type.name}.${c.path}`))));
-  const rooms = [...room.all.slice(0, leads), ...said.map((c) => room.all[leads + cols.indexOf(c)]!)];
+  const rooms = [...room.all.slice(0, leads), ...said.map((c) => room.all[leads + cols.indexOf(c)])];
   const seen = inSheet && fill && across ? said.slice(0, Math.max(1, fitting(rooms, inside) - leads)) : said;
   const shares = shareOf(rooms.slice(0, leads + seen.length), inside);
   const colgroup = (
@@ -550,19 +551,19 @@ export function RecordTable({ me, type, columns, load, keys, onSignedOut, sortab
   const head = (col: Column, title?: boolean) => {
     // Groups are in the order of what they come to, and the rows' own order is only seen in an opened one.
     const on = group ? groupSort === col.path : sort?.by === col.path;
-    const down = !!group || !!sort?.descending;
+    const falls = !!group || !!sort?.descending;
     const has = !title && (col.kind === "signals" ? !!narrow?.state.flagged : (narrow?.state.rows ?? []).some((r) => r.path === col.path));
     const canSort = sortable && !col.written && col.kind !== "signals";
     const words = (
       <>
         <span>{title && group ? group.head : col.head}</span>
         {col.unit ? <small>{col.unit}</small> : null}
-        {on ? down ? <IconArrowDown size={12} aria-hidden="true" /> : <IconArrowUp size={12} aria-hidden="true" /> : null}
+        {on ? falls ? <IconArrowDown size={12} aria-hidden="true" /> : <IconArrowUp size={12} aria-hidden="true" /> : null}
         {has ? <i className="has" title={t("Narrowed")} /> : null}
       </>
     );
     return (
-      <th key={col.path} className={[title ? "title" : "", col.end ? "n" : "", on ? "sorted" : ""].filter(Boolean).join(" ") || undefined} aria-sort={on ? (down ? "descending" : "ascending") : undefined}>
+      <th key={col.path} className={[title ? "title" : "", col.end ? "n" : "", on ? "sorted" : ""].filter(Boolean).join(" ") || undefined} aria-sort={on ? (falls ? "descending" : "ascending") : undefined}>
         {narrow ? (
           <HeadMenu me={me} type={type} col={col} title={title} narrow={narrow} sort={sort} onSort={canSort ? setSort : undefined} onHide={title || !hide || cols.length < 2 ? undefined : () => hide(col.path)} signals={totals.stored?.signals} weigh={money}>
             <button type="button" title={col.meaning} data-said>{words}</button>
@@ -775,7 +776,7 @@ function MoreRows({ listed, loading, onMore }: { listed: Reply; loading: boolean
 function Added({ cols, path, values }: { cols: Column[]; path: string; values: unknown[] }) {
   const at = cols.findIndex((c) => c.path === path);
   const currencies = new Set(values.map((v) => (v && typeof v === "object" && "currency" in v ? String(v.currency) : "")));
-  const currency = currencies.size === 1 ? [...currencies][0]! : undefined;
+  const currency = currencies.size === 1 ? [...currencies][0] : undefined;
   const sum = values.reduce<number>((a, v) => a + (amountOf(v) ?? 0), 0);
   const say = (n: number) => (currency ? formatMoney(n, currency, true) : formatNumber(n));
   return (
@@ -812,7 +813,7 @@ function CellMenu({ x, y, r, col, type, onClose, onOnly, onOpen, onAct }: { x: n
         <RadixMenu.Content className="ui-popover ui-menu" align="start" sideOffset={2} collisionPadding={8} aria-label={rowName(r)}>
           {items.map((part, i) => (
             <div key={i ? "record" : "value"} role="group">
-              {i && items[0]!.length ? <RadixMenu.Separator className="ui-divider" /> : null}
+              {i && items[0].length ? <RadixMenu.Separator className="ui-divider" /> : null}
               {part.map((item) => (
                 <RadixMenu.Item key={item.words} className="ui-option" onSelect={item.does}>
                   <span className="ui-option-icon">{item.icon}</span>
@@ -852,7 +853,7 @@ function groupName(by: Column, g: Group): ReactNode {
   if (isWithheld(g.value)) return <Withheld />;
   if (g.value === null || g.value === undefined || g.value === "") return <span className="none">{t("Empty")}</span>;
   if (typeof g.value === "boolean") return `${by.head}: ${g.value ? t("yes") : t("no")}`;
-  if (by.kind === "date") return monthWords(String(g.value));
+  if (by.kind === "date") return monthWords(plainText(g.value));
   return by.kind === "enum" ? label(plainText(g.value)) : plainText(g.title ?? g.value) || idOf(plainText(g.value));
 }
 
@@ -860,7 +861,7 @@ function groupName(by: Column, g: Group): ReactNode {
 function groupPick(by: Column, g: Group): Pick | undefined {
   if (isWithheld(g.value)) return undefined;
   if (g.value === null || g.value === undefined || g.value === "") return { empty: true };
-  return by.kind === "date" ? { range: monthRange(String(g.value)) } : { value: typeof g.value === "object" ? plainText(g.value) : g.value };
+  return by.kind === "date" ? { range: monthRange(plainText(g.value)) } : { value: typeof g.value === "object" ? plainText(g.value) : g.value };
 }
 
 /** The set in groups, each a line that says what its rows come to and opens in place. */
@@ -868,17 +869,14 @@ function Groups({ found, ...rest }: GroupsProps) {
   const { by, cols, figureFor, drawn } = rest;
   const [opened, setOpened] = useState<string[]>([]);
   // The bars of a group's sums are beside those of the other groups, and the averages of the same size as the rows'.
-  const scales = useMemo(() => {
-    const at: Record<string, { scale: Scale; fig: number }> = {};
-    for (const col of cols) {
-      if (!drawn[col.path]?.scale) continue;
-      const sizes = (found?.groups ?? []).map((g) => Number(g.columns[col.path]?.[figureFor(col)] ?? 0));
-      const [low, high] = [Math.min(0, ...sizes), Math.max(0, ...sizes)];
-      const currency = found?.groups[0]?.columns[col.path]?.currency;
-      if (low !== high) at[col.path] = { scale: { below: -low, above: high }, fig: figRoom([...new Set(sizes)].map((n) => groupWords(n, currency))) };
-    }
-    return at;
-  }, [cols, drawn, found, figureFor]);
+  const scales: Record<string, { scale: Scale; fig: number }> = {};
+  for (const col of cols) {
+    if (!drawn[col.path]?.scale) continue;
+    const sizes = (found?.groups ?? []).map((g) => g.columns[col.path]?.[figureFor(col)] ?? 0);
+    const [low, high] = [Math.min(0, ...sizes), Math.max(0, ...sizes)];
+    const currency = found?.groups[0]?.columns[col.path]?.currency;
+    if (low !== high) scales[col.path] = { scale: { below: -low, above: high }, fig: figRoom([...new Set(sizes)].map((n) => groupWords(n, currency))) };
+  }
   if (!found) {
     return Array.from({ length: 12 }, (_, i) => (
       <tr key={i} className="group loading" data-loading aria-hidden="true">
@@ -897,7 +895,7 @@ function Groups({ found, ...rest }: GroupsProps) {
         const open = opened.includes(key);
         const flip = () => (pick ? setOpened(toggled(opened, key)) : undefined);
         return (
-          <GroupRows key={key} {...rest} count={g.count} pick={pick} open={open}>
+          <GroupRows key={key} {...rest} inSheet={rest.open} count={g.count} pick={pick} open={open}>
             <tr
               className={`group${open ? " open" : ""}`}
               data-group={key}
@@ -924,11 +922,12 @@ function Groups({ found, ...rest }: GroupsProps) {
 }
 
 /** A group's line, and under it its first rows once it's open, which slide out and in. */
-function GroupRows({ me, type, by, cols, colgroup, drawn, narrow, sort, open: inSheet, picked, held, titleOpensPage, onPick, onOpen, onSignedOut, count, pick, open, children }: Omit<GroupsProps, "found" | "open"> & { open: boolean; count: number; pick?: Pick; children: ReactNode; inSheet?: string }) {
+function GroupRows({ me, type, by, cols, colgroup, drawn, narrow, sort, inSheet, picked, held, titleOpensPage, onPick, onOpen, onSignedOut, count, pick, open, children }: Omit<GroupsProps, "found" | "open"> & { open: boolean; count: number; pick?: Pick; children: ReactNode; inSheet?: string }) {
   const [shown, setShown] = useState(OPENED);
   const [was, setWas] = useState(false);
+  if (open && !was) setWas(true);
   useEffect(() => {
-    if (open) return setWas(true);
+    if (open) return undefined;
     const over = window.setTimeout(() => setWas(false), 280);
     return () => window.clearTimeout(over);
   }, [open]);

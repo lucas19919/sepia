@@ -56,13 +56,15 @@ export function SearchField({ value, onChange, placeholder, label = placeholder,
   children?: ReactNode;
   ref?: Ref<HTMLInputElement>;
 }) {
+  // What else is in the field has names of its own, which a label around it would take over.
+  const Box = lead || children ? "div" : "label";
   return (
-    <label className={["ui-search", className ?? ""].filter(Boolean).join(" ")}>
+    <Box className={["ui-search", className ?? ""].filter(Boolean).join(" ")}>
       <IconSearch size={16} aria-hidden="true" />
       {lead}
       <input value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} aria-label={label} autoComplete="off" {...rest} />
       {children}
       {value ? <button type="button" aria-label={t("Clear the search")} onClick={() => onChange("")}><IconX size={14} /></button> : null}
-    </label>
+    </Box>
   );
 }

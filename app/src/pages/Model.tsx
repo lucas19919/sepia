@@ -259,7 +259,7 @@ function PartTable({ label: named, info, groups }: { label: string; info: TypeMa
   const needs = (p: Part) => (p.needs && needWords(p.needs) !== own ? needWords(p.needs) : undefined);
   const shown = groups.filter((g) => g.parts.length || g.withheld);
   const all = shown.flatMap((g) => g.parts);
-  const [from, held] = [all.some((p) => p.from), all.some(needs)];
+  const [from, held] = [all.some((p) => p.from !== undefined), all.some(needs)];
   const span = 4 + Number(from) + Number(held);
   return (
     <div className="list-grid parts" data-said>
@@ -310,7 +310,8 @@ function Properties({ me, info, withheld }: { me: Me; info: TypeMap; withheld: R
   const links = info.links ?? [];
   // Most values are a column of the type's own table, which the page names once. Its column is all there is to say then.
   const table = (f?: From) => (f ? `${f.source} · ${f.table}` : "");
-  const own = info.sources?.length ? table(values.find((v) => v.from[0]?.source === info.sources![0]!.source)?.from[0]) : "";
+  const sources = info.sources ?? [];
+  const own = sources.length ? table(values.find((v) => v.from[0]?.source === sources[0].source)?.from[0]) : "";
   const from = (v: (typeof values)[number]) => {
     const f = v.from[0];
     const words = fromWords(v.from, v.written_by);
@@ -341,8 +342,6 @@ function approvalWords(approval: Approval): string {
 
 const overWords = (name: string, over: "set" | "record") => (over === "set" ? t("Across {types}", { types: lower(typePlural(name)) }) : t("Per {type}", { type: lower(typeLabel(name)) }));
 const kindWords = (r: { kind: string; severity?: string | null }) => (r.kind === "flag" ? (r.severity ? t("Signal · {severity}", { severity: r.severity }) : t("Signal")) : t("Check"));
-
-type PartKind = "value" | "measure" | "rule" | "action";
 
 /** Opens a part's sheet, or closes it, keeping the tab the page is on. */
 function useOpenPart(): (part?: string) => void {
