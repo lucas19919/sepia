@@ -529,7 +529,7 @@ export const setup = {
 
 /** An invite's link: whom it's for while it works, and choosing a password with it, which signs them in. */
 export const invite = {
-  open: (secret: string): Promise<{ name: string; workspace?: string | null }> => send(`/api/invite/${encodeURIComponent(secret)}`),
+  open: (secret: string): Promise<{ name: string; full_name?: string | null; workspace?: string | null }> => send(`/api/invite/${encodeURIComponent(secret)}`),
   accept: (secret: string, password: string, fullName = ""): Promise<{ signed_in: string }> => send(`/api/invite/${encodeURIComponent(secret)}`, { password, full_name: fullName }),
 };
 

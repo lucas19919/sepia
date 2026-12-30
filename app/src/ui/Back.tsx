@@ -15,7 +15,7 @@ function parentOf(path: string): string | undefined {
   const [space, section] = parts;
   if (parts.length < 2) return undefined;
   if (space === "explore") return `/${parts.slice(0, parts.length > 3 ? 3 : parts.length === 3 ? 2 : 1).join("/")}`;
-  if (space === "decisions") return section === "work" || section === "decided" ? undefined : "/decisions";
+  if (space === "decisions") return ["waiting", "work", "decided"].includes(section) ? undefined : "/decisions/waiting";
   if (space === "build" && parts.length > 2) return `/build/${section}`;
   return undefined;
 }

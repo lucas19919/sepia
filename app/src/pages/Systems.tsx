@@ -6,7 +6,7 @@ import { IconBrain, IconCloud, IconCpu, IconDatabase, IconHistory, IconMail, Ico
 import { backupsApi, mailServer, managed, type CheckStep, type Me } from "../api";
 import { useLoad, useTry } from "../load";
 import { Link, navigate } from "../router";
-import { formatStamp, formatBytes } from "../format";
+import { formatBytes } from "../format";
 import { useApps } from "../apps";
 import { BuildShell, isRestricted, Restricted, viewPath } from "../components/BuildTabs";
 import { FilingSection } from "../components/Filing";
@@ -15,7 +15,6 @@ import { k, t } from "../i18n";
 import { Steps } from "./Backups";
 import { SideSheet } from "../components/SideSheet";
 import { Tile, type TileState } from "../components/Tile";
-import { Loading } from "../components/Loading";
 
 const HOME = "/build/systems";
 const close = () => navigate(viewPath("apps", "systems"));
@@ -102,11 +101,14 @@ export function SystemsPage({ me, onSignedOut, sheet }: { me: Me; onSignedOut: (
   const read = useLoad<Managed | Refused>(guarded<Managed>(managed.read), [], onSignedOut);
   const mail = useLoad<MailState | Refused>(guarded<MailState>(mailServer.status), [], onSignedOut);
   const backups = useLoad<BackupsState | Refused>(guarded<BackupsState>(backupsApi.read), [], onSignedOut);
+  const apps = useApps();
   const services = allowed(read.data);
   const mailData = allowed(mail.data);
   const backupsData = allowed(backups.data);
   if ([read.data, mail.data, backups.data].some((d) => d && "restricted" in d)) return <Restricted needs="data" />;
   const open = Boolean(services || mailData || backupsData);
+  // Backups has an app of its own, which says how they are and sets them up. Until it's there, it's to install.
+  const backupsApp = apps?.some((a) => a.app === "backups") ? "/apps/backups" : "/build/apps/backups";
 
   const service = (kind: string) => services?.services.find((s) => s.kind === kind);
   const others = (services?.services ?? []).filter((s) => !KNOWN[s.kind]);
@@ -124,7 +126,7 @@ export function SystemsPage({ me, onSignedOut, sheet }: { me: Me; onSignedOut: (
         <section className="bento" aria-label={t("Systems")}>
           {tile("stalwart", mail.problem ? "attention" : mailState(mailData))}
           {tile("garage", read.problem ? "attention" : storageState(service("garage")))}
-          <SystemTile id="backups" icon={<IconHistory size={16} aria-hidden="true" />} name={t("Backups")} gives={t("Nightly, encrypted and checked")} state={backups.problem ? "attention" : backupsState(backupsData)} />
+          <SystemTile id="backups" icon={<IconHistory size={16} aria-hidden="true" />} name={t("Backups")} gives={t("Nightly, encrypted and checked")} href={backupsApp} state={backups.problem ? "attention" : backupsState(backupsData)} />
           {others.map((s) => (
             <SystemTile key={s.kind} id={s.kind} icon={<IconServer size={16} aria-hidden="true" />} name={s.name} gives={s.meets.join(", ")} state={serviceState(s)} />
           ))}
@@ -136,12 +138,11 @@ export function SystemsPage({ me, onSignedOut, sheet }: { me: Me; onSignedOut: (
       {/* Where files put on a record, and documents Sepia makes, are filed in the connected file store. */}
       <FilingSection onSignedOut={onSignedOut} />
       {open && sheet === "storage" ? <StorageSheet loaded={Boolean(services)} problem={read.problem} service={service("garage")} onChanged={reload} onSignedOut={onSignedOut} /> : null}
-      {open && sheet === "backups" ? <BackupsSheet data={backupsData} problem={backups.problem} /> : null}
     </BuildShell>
   );
 }
 
-function SystemTile({ id, icon, name, gives, state }: { id: string; icon: ReactNode; name: string; gives: string; state?: State }) {
+function SystemTile({ id, icon, name, gives, state, href = `${HOME}/${id}` }: { id: string; icon: ReactNode; name: string; gives: string; state?: State; href?: string }) {
   const opens = state !== "soon" && (id === "mail" || id === "storage" || id === "backups");
   const action = state === "none" ? t("Install") : state === "off" ? t("Turn on") : t("Manage");
   return (
@@ -154,7 +155,7 @@ function SystemTile({ id, icon, name, gives, state }: { id: string; icon: ReactN
       size="wide"
       data-system={id}
       data-state={state}
-      onOpen={opens ? () => navigate(`${HOME}/${id}`) : undefined}
+      onOpen={opens ? () => navigate(href) : undefined}
     />
   );
 }
@@ -234,62 +235,6 @@ function StorageSheet({ loaded, problem: unread, service, onChanged, onSignedOut
       {files?.state === "suspended" ? <p className="meta">{t("Off. Its files are kept.")}</p> : null}
       <Steps steps={steps} labels={["Starting", "Sealing Sepia's account", "Checking"]} running={busy} />
       <Problem data-said>{problem}</Problem>
-    </SideSheet>
-  );
-}
-
-/** Backups' health: the last backup, the last restore checked and each destination, with the way to its destinations and
- * its recovery key in the Backups app, or to installing that app. */
-function BackupsSheet({ data, problem }: { data?: BackupsState; problem?: string }) {
-  const apps = useApps();
-  const installed = apps?.some((a) => a.app === "backups");
-  const state = problem ? "attention" : backupsState(data);
-  const last = data?.backups.find((b) => b.state !== "running");
-  const icon = <IconHistory size={16} aria-hidden="true" />;
-  const open = (sheet?: string) => (installed ? `/apps/backups${sheet ? `?sheet=${sheet}` : ""}` : "/build/apps/backups");
-  return (
-    <SideSheet onClose={close}
-      title={t("Backups")}
-      mark={<span className="glyph">{icon}</span>}
-      foot={
-        <>
-          <span className="grow" />
-          {installed ? <Link className="btn primary" href={open()}>{t("Open {name}", { name: t("Backups") })}</Link> : <Link className="btn primary" href={open()} data-install-backups>{t("Install {name}", { name: t("Backups") })}</Link>}
-        </>
-      }
-    >
-      <Problem>{problem}</Problem>
-      {!data && !problem ? <Loading as="facts" /> : null}
-      {data && state ? <div className={`signal${state === "attention" ? "" : " info"}`} data-backups-state={state}>{t(STATE_WORD[state])}</div> : null}
-      {data ? (
-        <dl className="pairs" data-backups-health>
-          <dt>{t("Last backup")}</dt>
-          <dd>{last ? (last.state === "failed" ? <span className="bad">{t("Failed")}</span> : `${formatStamp(last.started_at)} · ${formatBytes(last.size)}`) : t("None yet")}</dd>
-          <dt>{t("Last restore check")}</dt>
-          <dd>{data.last_check ? <span className={data.last_check.ok ? "ok" : "bad"}>{formatStamp(data.last_check.at)}</span> : t("None yet")}</dd>
-          <dt>{t("Destinations")}</dt>
-          <dd>
-            {data.destinations.length ? (
-              data.destinations.map((d) => (
-                <div key={d.source} data-destination={d.source}>
-                  {d.label}
-                  {d.last_error ? <span className="bad"> · {t("Not answering")}</span> : null}
-                </div>
-              ))
-            ) : (
-              t("None yet")
-            )}
-          </dd>
-          <dt>{t("Recovery key")}</dt>
-          <dd>{data.recipient ? t("Stored off this server") : t("Not set up")}</dd>
-        </dl>
-      ) : null}
-      {data && installed ? (
-        <div className="btn-row">
-          <Link className="btn" href={open("destination")} data-backups-destinations>{t("Add destination")}</Link>
-          {!data.recipient ? <Link className="btn" href={open("key")} data-backups-key>{t("Set up backups")}</Link> : null}
-        </div>
-      ) : null}
     </SideSheet>
   );
 }

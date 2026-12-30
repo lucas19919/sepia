@@ -15,6 +15,7 @@ import { k, t } from "../i18n";
 import { CopyButton } from "../components/Copy";
 import { SideSheet } from "../components/SideSheet";
 import { Loading } from "../components/Loading";
+import { ConnectAI } from "../components/YourAI";
 import { RowsTable, type Col } from "../components/RowsTable";
 import { Tile } from "../components/Tile";
 
@@ -102,7 +103,7 @@ export function ExternalToolsPage({ me, onSignedOut, sheet, id }: { me: Me; onSi
         </SideSheet>
       ) : null}
       {client ? <Client key={client.id} client={client} onRevoked={read.reload} /> : null}
-      {sheet === "mcp" && !client && (!id || (data && !read.loading)) ? <AiClients tokens={tokens.data} /> : null}
+      {sheet === "mcp" && !client && (!id || (data && !read.loading)) ? <ConnectAI read={tokens.data} onMade={read.reload} onClose={close} /> : null}
       {sheet === "sdk" ? <Code /> : null}
     </BuildShell>
   );
@@ -428,33 +429,6 @@ function Client({ client, onRevoked }: { client: AiClient; onRevoked: () => void
         <dd>{client.used_at ? ago(client.used_at) : t("Not yet")}</dd>
       </dl>
       <Problem>{problem}</Problem>
-    </SideSheet>
-  );
-}
-
-/** AI clients: Sepia's MCP address, a config to paste, and where the person makes their own token. */
-function AiClients({ tokens }: { tokens?: Tokens }) {
-  const address = tokens?.address ?? `${window.location.origin}${tokens?.path ?? "/api/mcp"}`;
-  const config = JSON.stringify({ mcpServers: { sepia: { url: address, headers: { Authorization: "Bearer <your token>" } } } }, null, 2);
-  return (
-    <SideSheet onClose={close}
-      title={t("AI clients")}
-      sub={t("Over MCP, acting as the person whose token it has")}
-      mark={<span className="glyph"><IconRobot size={16} aria-hidden="true" /></span>}
-      foot={<Link className="btn primary" href="/settings?tab=me">{t("Make a token")}</Link>}
-    >
-      <Field label={t("Address")}>
-        <div className="tools-line mono" data-mcp-address>
-          <span className="grow">{address}</span>
-          <CopyButton className="tools-copy" value={address} label={t("Copy the address")} />
-        </div>
-      </Field>
-      <h3 className="tools-h3">{t("For Claude Desktop or Cursor")}</h3>
-      <pre className="tools-code">{config}</pre>
-      <CopyButton className="tools-uri" value={config}>
-        {t("Copy")}
-      </CopyButton>
-      <p className="meta">{t("The token is yours, made in Settings, Me. The AI then reads and acts only as you may.")}</p>
     </SideSheet>
   );
 }

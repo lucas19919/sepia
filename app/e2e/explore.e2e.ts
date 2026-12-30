@@ -21,6 +21,14 @@ test("Explore front page, type search, spreads filter, follow link, and side she
   await expect(page.getByRole("heading", { level: 1, name: "Explore" })).toBeVisible();
   // The firm's own, which the page lists before Sepia's.
   const rows = page.getByRole("main").locator(types.map((ty) => `tr[data-type="${ty.name}"]`).join(", "));
+  await expect(rows.first()).toBeVisible();
+  // Those without a record are folded away under a heading of their own.
+  const { types: held } = (await (await page.request.post("/tools/counts", { headers: SEPIA, data: {} })).json()) as { types: Record<string, number> };
+  const empty = page.locator(".list-page").getByRole("button", { name: /^Empty/ });
+  if (Object.values(held).includes(0)) {
+    await expect(rows).toHaveCount(types.filter((ty) => held[ty.name]).length);
+    await empty.click();
+  }
   await expect(rows).toHaveCount(types.length);
 
   // Instant type filter works.

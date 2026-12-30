@@ -1,5 +1,5 @@
 // Settings. Me is everyone's own: where their notices go, and their accounts on the channels the firm set up. Someone
-// who may manage also has Firm (the firm's profile its documents show), Access (sign-in, the directory, people, roles and teams), Routing, Spend, and Channels. Each chat
+// who may manage also has Firm (the firm's profile its documents show), Access (sign-in, the directory, people, roles and teams), who handles each signal, Spend, and Channels. Each chat
 // and sign-in is set up from its tile's sheet (`components/Setups.tsx`), with its keys pasted once and sealed. Every change is on the record. A role decides which spaces a person's rail shows, and nothing
 // they may read: the guard decides that from their clearance alone.
 
@@ -79,10 +79,11 @@ function ManagerShell({ tab, me, open, onSignedOut, onSignOut, onMeChanged }: {
     setupsRead.reload();
     agentsRead.reload();
   };
-  const attempt: Attempt = async (body, said) => {
+  const attempt: Attempt = async (body, said, onDone) => {
     try {
-      await settings.change(body);
+      const answer = await settings.change(body);
       if (said) toast({ text: said });
+      onDone?.(answer);
       reloadAll();
       // A role, or someone's role, may have changed, and with it the spaces on this person's own rail.
       onMeChanged?.();

@@ -12,7 +12,8 @@ import { setHref } from "../listquery";
 import { Moves } from "../components/Moves";
 import { RecordTitle, SheetLink, Withheld } from "../components/Value";
 import { fromWords, setWords } from "../components/SetPath";
-import { useCounts } from "../components/ExploreFrame";
+import { byRecords, useCounts } from "../components/ExploreFrame";
+import { FoldButton } from "../components/Fold";
 import { useTypeGlyphs } from "../components/TypeIcon";
 import { DocumentReader, docName, type DocToRead } from "../components/Documents";
 import { Loading } from "../components/Loading";
@@ -43,9 +44,14 @@ const firstSentence = (meaning: string) => meaning.trim().split(/(?<=[.!?])\s/)[
 const VIEWS = ["types", "recent", "lists"] as const;
 type View = (typeof VIEWS)[number];
 
-/** The types, the firm's before Sepia's own, with the signal open on the most of each one's records. */
-function Types({ me, types }: { me: Me; types: TypeInfo[] }) {
+/** The types, the firm's before Sepia's own, with the signal open on the most of each one's records, and last those
+ * without a record, folded away. */
+function Types({ me, types, all }: { me: Me; types: TypeInfo[]; /** Shown whatever they hold, as when they were searched for. */ all?: boolean }) {
   const counts = useCounts();
+  const [unfolded, setUnfolded] = useState(false);
+  const { filled, empty } = all ? { filled: types, empty: [] } : byRecords(types, counts);
+  const isEmpty = new Set(empty);
+  const fold = { open: unfolded, count: empty.length, onToggle: () => setUnfolded(!unfolded) };
   const glyphOf = useTypeGlyphs(me);
   const pathOf = (type: TypeInfo) => `/explore/${encodeURIComponent(type.name)}`;
   const top = (type: TypeInfo) => counts?.signals.find((s) => s.type === type.name);
@@ -71,7 +77,22 @@ function Types({ me, types }: { me: Me; types: TypeInfo[] }) {
     },
     { key: "records", label: t("Records"), number: true, by: (x) => counts?.types[x.name], cell: (x) => (counts?.types[x.name] === undefined ? null : formatNumber(counts.types[x.name])) },
   ];
-  return <RowsTable label={t("Types")} fill rows={types} cols={cols} rowKey={(x) => x.name} rowName={(x) => typePlural(x.name)} group={(x) => (x.builtin ? t("System") : t("Types"))} attr="data-type" onOpen={(x) => navigate(pathOf(x))} empty={t("No type matches.")} />;
+  return (
+    <RowsTable
+      label={t("Types")}
+      fill
+      rows={unfolded ? [...filled, ...empty] : filled}
+      cols={cols}
+      rowKey={(x) => x.name}
+      rowName={(x) => typePlural(x.name)}
+      group={(x) => (isEmpty.has(x) ? t("Empty") : x.builtin ? t("System") : t("Types"))}
+      renderHeading={(name, held) => (isEmpty.has(held[0]) ? <FoldButton name={name} fold={fold} /> : <>{name}<small>{formatNumber(held.length)}</small></>)}
+      foot={empty.length && !unfolded ? <FoldButton name={t("Empty")} fold={fold} /> : undefined}
+      attr="data-type"
+      onOpen={(x) => navigate(pathOf(x))}
+      empty={t("No type matches.")}
+    />
+  );
 }
 
 type Opened = { key: string; type: string; title: ReactNode; name: string; from?: string; at: string; records?: number; href?: string; object?: string };
@@ -297,7 +318,7 @@ export function Explorer({ me, onSignedOut }: { me: Me; onSignedOut: () => void 
       ) : view === "lists" ? (
         lists.data ? <Lists me={me} lists={kept} dossiers={dossiers} /> : <Loading as="table" />
       ) : firms.length ? (
-        <Types me={me} types={types.filter(matches)} />
+        <Types me={me} types={types.filter(matches)} all={Boolean(words)} />
       ) : (
         // An empty workspace: the firm's first types come from a source connected in Build.
         <EmptyState action={me.may_manage && me.spaces?.includes("build") ? <Link className="btn" href="/build/connect">{t("Connect a source")}</Link> : undefined}>{t("No types yet.")}</EmptyState>

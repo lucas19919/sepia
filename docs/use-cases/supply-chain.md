@@ -54,7 +54,7 @@ asked, or nobody wrote the answer down. Nor does it record that anyone asked.
 - **Mail,** in and out: a request goes through the outbox, once, to the mail server. The supplier's reply comes back
   over IMAP, matched by the message it answers, never by who sent it, and lands on the line it's about, as an outsider's
   words. A reply to an agent's request puts the line back on that agent's list.
-- **Routing,** in Settings: parts to order and late lines go to the Purchasing team, Marta and Ben; lines that put
+- **Who handles what,** in Settings: parts to order and late lines go to the Purchasing team, Marta and Ben; lines that put
   production at risk go to Marta, due in 2 days.
 - **Two agents.** `buyer` handles parts to order and drafts not yet sent. `chaser` handles late lines: it emails for a
   date, reads the reply on the line, and records the date. Their limits are settings, not model: at most 40 and 25

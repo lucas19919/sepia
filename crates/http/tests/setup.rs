@@ -354,7 +354,7 @@ fn an_invite_link_works_once_and_is_in_no_record() {
     assert_eq!(w.post("/api/setup", &admin, json!({ "do": "invite", "people": [{ "email": "ida.berg@firm.example", "level": "internal" }] })).0, 400);
 
     // Its link says whose it is, and choosing a password with it signs them in.
-    assert_eq!(w.get(&format!("/api/invite/{secret}"), ""), (200, json!({ "name": "ida.berg", "workspace": null })));
+    assert_eq!(w.get(&format!("/api/invite/{secret}"), ""), (200, json!({ "name": "ida.berg", "full_name": null, "workspace": null })));
     // A password too short is refused, and the link still works.
     assert_eq!(w.post(&format!("/api/invite/{secret}"), "", json!({ "password": "short" })).0, 400);
     // Only from Sepia's own page.
@@ -391,6 +391,74 @@ fn an_invite_link_works_once_and_is_in_no_record() {
     }
     assert!(!audit.contains("firm.example"), "an address is on the record:\n{audit}");
     assert!(audit.contains("invite.accept {} ok") && audit.contains("invite.accept {} not_found"), "{audit}");
+}
+
+#[test]
+fn someone_is_added_by_name_and_role_and_chooses_their_password_on_a_link() {
+    let w = Served::start(None);
+    let rosa = w.first_admin("rosa");
+    let change = |who: &str, body: Value| w.post("/api/settings", who, body);
+    // A refusal is in the answer, with why.
+    let refuses = |who: &str, body: Value| w.post("/api/settings", who, body).1["error"].as_str().map(str::to_string);
+    let of = |id: &str| {
+        let row = w.client().query_one("SELECT level, compartments, role FROM sepia.actors WHERE id = $1", &[&id]).unwrap();
+        (row.get::<_, String>(0), row.get::<_, Vec<String>>(1), row.get::<_, Option<String>>(2))
+    };
+    let compartments: Vec<String> = serde_json::from_value(w.get("/api/settings", &rosa).1["compartments"].clone()).unwrap();
+
+    // A role says what new people in it may read, in the model's own words only, and is named by its name.
+    assert_eq!(refuses(&rosa, json!({ "do": "add_role", "name": "Buyer", "spaces": ["decisions"], "level": "boss" })).as_deref(), Some("refused"));
+    assert_eq!(refuses(&rosa, json!({ "do": "add_role", "name": "Buyer", "spaces": ["decisions"], "compartments": ["nothing"] })).as_deref(), Some("refused"));
+    let (status, role) = change(&rosa, json!({ "do": "add_role", "name": "Buyer", "spaces": ["decisions"], "level": "internal", "compartments": compartments }));
+    assert_eq!((status, role["added"].as_str()), (200, Some("buyer")), "{role}");
+    assert_eq!(refuses(&rosa, json!({ "do": "add_role", "name": "Guest", "spaces": [] })), None);
+
+    // Added in it, they may read that and no more. In a role that says nothing, or in none, it's the least there is.
+    let (status, ida) = change(&rosa, json!({ "do": "add_person", "name": "Ida Größe", "role": "buyer", "invite": true }));
+    assert_eq!((status, ida["added"].as_str(), ida["days"].as_i64()), (200, Some("ida.groesse"), Some(7)), "{ida}");
+    assert_eq!(of("ida.groesse"), ("internal".to_string(), compartments, Some("buyer".to_string())));
+    let least = w.get("/api/settings", &rosa).1["levels"][0].as_str().unwrap().to_string();
+    for (name, role) in [("Gast", json!("guest")), ("Niemand", Value::Null)] {
+        assert_eq!(refuses(&rosa, json!({ "do": "add_person", "name": name, "role": role })), None);
+        assert_eq!((of(&name.to_lowercase()).0, of(&name.to_lowercase()).1), (least.clone(), Vec::new()), "{name}");
+    }
+    // A role that isn't there adds nobody.
+    assert_eq!(refuses(&rosa, json!({ "do": "add_person", "name": "Otto", "role": "boss" })).as_deref(), Some("refused"));
+    assert_eq!(w.client().query_one("SELECT count(*) FROM sepia.actors WHERE id = 'otto'", &[]).unwrap().get::<_, i64>(0), 0);
+    // What a role gives changes nobody who's in it.
+    assert_eq!(refuses(&rosa, json!({ "do": "change_role", "id": "buyer", "level": "restricted" })), None);
+    assert_eq!(of("ida.groesse").0, "internal");
+
+    // The link knows their name. A new one ends it, and the password chosen on that signs them in.
+    let secret = |made: &Value| made["link"].as_str().unwrap().trim_start_matches("/invite/").to_string();
+    let first = secret(&ida);
+    assert_eq!(w.get(&format!("/api/invite/{first}"), "").1["full_name"], "Ida Größe");
+    let (status, again) = change(&rosa, json!({ "do": "invite", "id": "ida.groesse" }));
+    assert_eq!(status, 200, "{again}");
+    assert_eq!(w.get(&format!("/api/invite/{first}"), "").0, 404);
+    let accept = |link: &str| request(w.port, "POST", &format!("/api/invite/{link}"), FROM_SEPIA, &json!({ "password": PASSWORD }).to_string());
+    let (status, head, body) = accept(&secret(&again));
+    assert_eq!(status, 200, "{body}");
+    let signed_in = login_from(&head);
+    assert_eq!(w.get("/api/me", &signed_in).1["name"], "Ida Größe");
+
+    // Someone who may not manage makes no link and adds nobody, not even for themselves.
+    for body in [json!({ "do": "invite", "id": "rosa" }), json!({ "do": "add_person", "name": "Eve", "level": "restricted", "invite": true })] {
+        let (_, refused) = change(&signed_in, body);
+        assert_eq!(refused["error"], "not_a_manager", "{refused}");
+        assert_eq!(refused["link"], Value::Null);
+    }
+    // One used to choose a new password ends whatever was signed in with the old. A disabled account gets none.
+    let (_, forgot) = change(&rosa, json!({ "do": "invite", "id": "ida.groesse" }));
+    assert_eq!(accept(&secret(&forgot)).0, 200);
+    assert_eq!(w.get("/api/me", &signed_in).0, 401);
+    assert_eq!(refuses(&rosa, json!({ "do": "change_account", "id": "ida.groesse", "disabled": true })), None);
+    assert_eq!(refuses(&rosa, json!({ "do": "invite", "id": "ida.groesse" })).as_deref(), Some("refused"));
+
+    let audit = w.audit();
+    for link in [first, secret(&again), secret(&forgot)] {
+        assert!(!audit.contains(&link), "a link is on the record");
+    }
 }
 
 /// Asks a tool over HTTP, as Sepia's screens do, and gives its answer.

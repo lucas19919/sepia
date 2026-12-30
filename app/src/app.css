@@ -581,9 +581,9 @@ a.fact .fact-value { color: var(--brand-ink); }
 .fact-from { display: block; color: var(--ink-3); font-size: var(--t-meta); }
 
 /* A setting changed in its row: the field or the choice stands where its value did, on a line as tall as before. */
-.list-grid tr[data-setting] :is(.ui-input, .ui-select) { height: calc(var(--line-list) - 4px); margin-left: calc(-1 * var(--s2) - 1px); padding: 0 var(--s2); border-radius: var(--r-inset); }
-.list-grid tr[data-setting] .ui-select { width: auto; max-width: 100%; gap: var(--s1); }
-.list-grid tr[data-setting] .ui-select:not(:hover, [data-state="open"]) { background: none; }
+.list-grid tr:is([data-setting], [data-rule]) :is(.ui-input, .ui-select) { height: calc(var(--line-list) - 4px); margin-left: calc(-1 * var(--s2) - 1px); padding: 0 var(--s2); border-radius: var(--r-inset); }
+.list-grid tr:is([data-setting], [data-rule]) .ui-select { width: auto; max-width: 100%; gap: var(--s1); }
+.list-grid tr:is([data-setting], [data-rule]) .ui-select:not(:hover, [data-state="open"]) { background: none; }
 .list-grid tr[data-setting] .ui-input { max-width: 320px; }
 .list-grid tr:has(.setting-typed) > td { overflow: visible; }
 /* The same three columns on every page of settings, so a value starts at the same place on each. */

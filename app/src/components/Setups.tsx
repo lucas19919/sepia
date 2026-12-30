@@ -37,8 +37,8 @@ export function Unread({ problem }: { problem?: string }) {
   return problem ? <Problem className="mb-4">{problem}</Problem> : <Loading as="tiles" n={5} />;
 }
 
-/** Channels: Slack, Teams, Discord and Email, each a tile, and the firm's mailbox where an app keeps one, and the open
- * one's sheet. */
+/** Channels: Slack, Teams, Discord and Email, each a tile, and the open one's sheet. The firm's own mailbox isn't one:
+ * it's connected in Build, as any system is. */
 export function ChannelsBoard({ open, read: r, onChanged, onSignedOut }: { open?: string; read: SetupsRead; onChanged: () => void; onSignedOut?: () => void }) {
   const spec = isSetup(open) && SPECS[open].where === "channels" ? SPECS[open] : undefined;
   return (
@@ -48,7 +48,6 @@ export function ChannelsBoard({ open, read: r, onChanged, onSignedOut }: { open?
           const c = r.chats.find((x) => x.id === id);
           return <SetupTile key={id} spec={SPECS[id]} where="channels" on={c?.on} state={c?.summary} flag={c?.waiting ? t("{n} to sort", { n: c.waiting }) : undefined} />;
         })}
-        {r.mailbox ? <SetupTile spec={SPECS.mailbox} where="channels" on={r.mailbox.login.set} state={r.mailbox.pairs.find(([k]) => k === "Mailbox")?.[1] ?? t("Set where Sepia runs")} /> : null}
       </section>
       {spec ? <SetupSheet key={spec.id} spec={spec} read={r} onChanged={onChanged} onSignedOut={onSignedOut} /> : null}
     </div>

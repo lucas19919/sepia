@@ -2,9 +2,9 @@
 // how many it's for and what it's worth. A row opens its group, where they're decided or acted on together, or its one
 // decision. The engine gathers it all, from what this person may see.
 
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useState } from "react";
 import { SignedOut, tool, type Me } from "../api";
-import { SECTION_WORDS, choicePath, groupPath, groupTitle, type Group, type Section } from "../decisions";
+import { SECTION_WORDS, WAITING, choicePath, groupPath, groupTitle, mostUrgent, type Group, type Section } from "../decisions";
 import { formatNumber, label, recordPath, typePlural } from "../format";
 import { t } from "../i18n";
 import { useNames } from "../people";
@@ -19,7 +19,8 @@ import { Value } from "../components/Value";
 import { WaitingTable } from "../components/WaitingTable";
 import { useOnScreen } from "../copilot";
 import type { Kind } from "../components/ChoiceRow";
-import { Loading } from "../components/Loading";
+import { Loading, LoadingPage } from "../components/Loading";
+import { usePhone } from "../phone";
 
 /** Kinds that are a group of their own wherever they come from, and the section each is in. */
 const OWN_GROUP: Partial<Record<Kind, Section>> = {
@@ -81,13 +82,13 @@ function useLinked(onSignedOut: () => void): number | undefined {
           if (in_group) return replace(choicePath(in_group, choice));
           const id = choice.match(/^run:(\d+)$/)?.[1];
           if (id) setRun(Number(id));
-          else replace("/decisions");
+          else replace(WAITING);
         },
-        (error) => (error instanceof SignedOut ? onSignedOut() : replace("/decisions")),
+        (error) => (error instanceof SignedOut ? onSignedOut() : replace(WAITING)),
       );
     } else if (kind) {
       const section = OWN_GROUP[kind as Kind];
-      replace(section ? groupPath(`${section}/${kind}`) : "/decisions");
+      replace(section ? groupPath(`${section}/${kind}`) : WAITING);
     }
     return () => {
       current = false;
@@ -97,7 +98,9 @@ function useLinked(onSignedOut: () => void): number | undefined {
   return run;
 }
 
-export function Decisions({ me, onSignedOut }: { me: Me; onSignedOut: () => void }) {
+/** What waits, all of it. `/decisions` itself, on a computer, goes on to the most urgent group, unless something is about
+ * to go ahead by itself, which is more urgent still. A phone has no column beside it, so there it's always this list. */
+export function Decisions({ me, all, onSignedOut }: { me: Me; all?: boolean; onSignedOut: () => void }) {
   const waiting = useWaiting();
   const run = useLinked(onSignedOut);
   const nameOf = useNames();
@@ -106,11 +109,18 @@ export function Decisions({ me, onSignedOut }: { me: Me; onSignedOut: () => void
   useOnScreen(run !== undefined ? { kind: "record", object: `Decision/${run}` } : undefined);
 
   const groups = waiting.data?.groups ?? [];
+  const goesOn = !usePhone() && !all && !useSearch().toString();
+  const first = goesOn && !waiting.data?.going_ahead_soon?.length ? mostUrgent(groups) : undefined;
+  // Before anything is drawn, so this list doesn't show for a moment first.
+  useLayoutEffect(() => {
+    if (first) replace(groupPath(first.key));
+  }, [first]);
   const from = (g: Group) => g.from?.name ?? undefined;
   const has = (id: string, value?: string | null) => !picks[id]?.length || (value ? picks[id].includes(value) : false);
   const words = (g: Group) => [groupTitle(g), g.type ? typePlural(g.type) : "", from(g), ...g.rules.map((r) => label(r.rule)), typeof g.one?.record === "string" ? g.one.record : ""].join(" ").toLowerCase();
   const shown = groups.filter((g) => has("section", g.section) && has("type", g.type) && has("from", from(g)) && text.toLowerCase().split(/\s+/).every((w) => words(g).includes(w)));
   const narrowed = shown.length !== groups.length;
+  if (first || (goesOn && !waiting.data && !waiting.problem)) return <LoadingPage path="/decisions/do/first" />;
 
   return (
     <div className="page list-page">
@@ -140,7 +150,7 @@ export function Decisions({ me, onSignedOut }: { me: Me; onSignedOut: () => void
         <WaitingTable me={me} groups={shown} parts empty={groups.length ? t("Nothing matches.") : t("Nothing is waiting for you.")} />
       )}
       {run !== undefined ? (
-        <SidePanel name={t("The decision")} onClose={() => replace("/decisions")}>
+        <SidePanel name={t("The decision")} onClose={() => replace(WAITING)}>
           <DecisionView key={run} id={run} me={me} eyebrow={null} onDecided={waiting.reload} onSignedOut={onSignedOut} />
         </SidePanel>
       ) : null}

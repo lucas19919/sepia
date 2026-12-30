@@ -24,7 +24,7 @@ const WORKSPACE_KEY: &str = "workspace";
 /// The steps, in order.
 const STEPS: [&str; 5] = ["account", "workspace", "model", "data", "apps"];
 /// How long an invite's link works.
-const INVITE_DAYS: i32 = 7;
+pub(crate) const INVITE_DAYS: i32 = 7;
 /// The most people one invite may name.
 const MOST_INVITED: usize = 20;
 /// The longest a workspace's name may be.
@@ -323,11 +323,33 @@ fn started(body: &Value, kinds: &[&str]) -> Result<Value, Value> {
     Ok(json!(kept))
 }
 
-/// A sign-in name from an email address: its part before the @, in the letters a name may have, and a number after it
-/// if that's taken.
-fn name_from(email: &str, taken: &dyn Fn(&str) -> bool) -> String {
-    let local = email.split('@').next().unwrap_or_default().to_lowercase();
-    let mut base: String = local.chars().map(|c| if c.is_ascii_lowercase() || c.is_ascii_digit() || c == '.' || c == '-' || c == '_' { c } else { '.' }).collect();
+/// A sign-in name from an email address or a person's name: what's before any @, in the letters a sign-in name may have,
+/// and a number after it if that's taken.
+pub(crate) fn name_from(given: &str, taken: &dyn Fn(&str) -> bool) -> String {
+    let local = given.split('@').next().unwrap_or_default().to_lowercase();
+    let mut base = String::new();
+    for c in local.chars() {
+        match c {
+            'a'..='z' | '0'..='9' | '-' | '_' => base.push(c),
+            'ä' | 'æ' => base.push_str("ae"),
+            'ö' | 'ø' | 'œ' => base.push_str("oe"),
+            'ü' => base.push_str("ue"),
+            'ß' => base.push_str("ss"),
+            'á' | 'à' | 'â' | 'ã' | 'å' | 'ą' => base.push('a'),
+            'é' | 'è' | 'ê' | 'ë' | 'ę' | 'ě' => base.push('e'),
+            'í' | 'ì' | 'î' | 'ï' => base.push('i'),
+            'ó' | 'ò' | 'ô' | 'õ' => base.push('o'),
+            'ú' | 'ù' | 'û' | 'ů' => base.push('u'),
+            'ç' | 'ć' | 'č' => base.push('c'),
+            'ñ' | 'ń' | 'ň' => base.push('n'),
+            'ś' | 'š' | 'ş' => base.push('s'),
+            'ź' | 'ż' | 'ž' => base.push('z'),
+            'ý' | 'ÿ' => base.push('y'),
+            'ł' => base.push('l'),
+            _ if base.ends_with('.') => {}
+            _ => base.push('.'),
+        }
+    }
     base = base.trim_matches(['.', '-', '_']).chars().take(50).collect();
     if !base.chars().next().is_some_and(|c| c.is_ascii_lowercase()) {
         base = format!("p{base}");
@@ -346,6 +368,18 @@ fn is_email(email: &str) -> bool {
 /// What an invite's link is kept as.
 fn invite_hash(secret: &str) -> String {
     format!("{:x}", Sha256::digest(format!("sepia invite\u{0}{secret}").as_bytes()))
+}
+
+/// Makes a person's link, on which they choose their password once within `INVITE_DAYS`, and ends any they had. It's
+/// only ever in the answer to whoever made it.
+pub(crate) fn link_in(txn: &mut postgres::Transaction<'_>, person: &str, made_by: &str) -> Result<String, postgres::Error> {
+    txn.execute("UPDATE sepia.invites SET revoked_at = now() WHERE person = $1 AND used_at IS NULL AND revoked_at IS NULL", &[&person])?;
+    let secret = sepia_gateway::links::new_secret();
+    txn.execute(
+        &format!("INSERT INTO sepia.invites (person, link_hash, made_by, ends_at) VALUES ($1, $2, $3, now() + interval '{INVITE_DAYS} days')"),
+        &[&person, &invite_hash(&secret), &made_by],
+    )?;
+    Ok(format!("/invite/{secret}"))
 }
 
 /// An invite, which is no longer a step: makes each person an account at the clearance asked for, keeps their address
@@ -392,14 +426,9 @@ fn invite(engine: &mut Engine<'_>, actor: &Actor, body: &Value) -> Result<Value,
             None => no("bad_level", e.to_string(), "Pick a role for each person."),
         })?;
         txn.execute("INSERT INTO sepia.mail_people (person, address, digest, set_by) VALUES ($1, $2, false, $3)", &[&name, &email, &actor.id]).map_err(|_| store_failed())?;
-        let secret = sepia_gateway::links::new_secret();
-        txn.execute(
-            &format!("INSERT INTO sepia.invites (person, link_hash, made_by, ends_at) VALUES ($1, $2, $3, now() + interval '{INVITE_DAYS} days')"),
-            &[&name, &invite_hash(&secret), &actor.id],
-        )
-        .map_err(|_| store_failed())?;
+        let link = link_in(&mut txn, &name, &actor.id).map_err(|_| store_failed())?;
         let shown_level = if compartments.is_empty() && level != top { level.clone() } else { "admin".to_string() };
-        invited.push(json!({ "name": name, "email": email, "level": shown_level, "link": format!("/invite/{secret}") }));
+        invited.push(json!({ "name": name, "email": email, "level": shown_level, "link": link }));
     }
     txn.commit().map_err(|_| store_failed())?;
     // Each gets a mailbox at once, when Sepia runs the firm's mail.
@@ -444,13 +473,14 @@ fn audit_invite(engine: &mut Engine<'_>, person: Option<&str>, what: &str, outco
     }
 }
 
-/// `GET /api/invite/SECRET`: who the link invites, by their sign-in name, while it works.
+/// `GET /api/invite/SECRET`: who the link invites, by their sign-in name and the name people read, while it works.
 pub fn open_invite(engine: &mut Engine<'_>, secret: &str) -> Result<Value, Refused> {
     let found = invited(&mut engine.client, secret, false).map_err(|_| Refused { status: 503, body: store_failed() })?;
     audit_invite(engine, found.as_ref().map(|(_, p)| p.as_str()), "open", if found.is_some() { "ok" } else { "not_found" });
     let (_, person) = found.ok_or_else(opens_nothing)?;
     let workspace = workspace_name(&mut engine.client);
-    Ok(json!({ "name": person, "workspace": workspace }))
+    let full_name = crate::people::name_of(&mut engine.client, &person);
+    Ok(json!({ "name": person, "full_name": full_name, "workspace": workspace }))
 }
 
 /// Takes an invite: keeps the password they chose, and their name as people read it, such as "Ida Berg", and signs them
@@ -473,6 +503,8 @@ pub fn accept_named_invite(engine: &mut Engine<'_>, secret: &str, full_name: &st
         return Err(opens_nothing());
     };
     actors::keep_password_in(&mut txn, &held, &hashed).map_err(unavailable)?;
+    // Someone who had a password before may have been known by it elsewhere, so what they signed in with there ends.
+    actors::revoke_in(&mut txn, &held).map_err(|_| Refused { status: 503, body: store_failed() })?;
     if let Some(full_name) = &full_name {
         crate::people::keep_in(&mut txn, &held, Some(full_name)).map_err(unavailable)?;
     }
@@ -497,6 +529,8 @@ mod tests {
         let taken = |n: &str| n == "ida" || n == "ida2";
         assert_eq!(name_from("ida@firm.example", &taken), "ida3");
         assert!(crate::settings::is_name(&name_from("Élodie@firm.example", &none)));
+        assert_eq!(name_from("Dr. Jörg  Groß", &none), "dr.joerg.gross");
+        assert!(crate::settings::is_name(&name_from("王伟", &none)));
     }
 
     #[test]

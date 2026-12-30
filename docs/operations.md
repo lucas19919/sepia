@@ -773,7 +773,7 @@ says how:
 | `gmails://`, `m365s://` | Gmail and Microsoft 365, over their own APIs. Microsoft 365 needs Mail.Read, Mail.Send and, for meetings, Calendars.Read |
 
 - **It only reads.** The worker reads every half minute, and marks, moves and deletes nothing. The first read of an
-  app's mailbox goes back 30 days. That mailbox is given in Settings, Channels, Mailbox, or as
+  app's mailbox goes back 30 days. That mailbox is given in Build, Data, under Connect, or as
   `SEPIA_SOURCE_MAILBOX_DSN`.
 - **What the firm sent** from its own mailbox joins its thread, over JMAP and with Microsoft 365. Mail nobody outside
   wrote back to isn't kept.

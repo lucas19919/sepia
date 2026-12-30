@@ -64,7 +64,7 @@ Behind those figures:
   even a released field, so no public-sector firm is in a conflict in this story.
 - **Possible duplicates** are suggested by Sepia (alike names, or account numbers equal once spaces and punctuation are
   dropped) and decided by a person, never by an agent, comparing the two records side by side.
-- **Routing,** in Settings: conflicts go to the Revenue operations team, Nora and Sam, due in 5 days; firms with no
+- **Who handles what,** in Settings: conflicts go to the Revenue operations team, Nora and Sam, due in 5 days; firms with no
   golden record go to Nora.
 - **Two agents.** `reconciler` handles conflicts, and leaves 20% of them alone, chosen at random, so what it does can be
   told from what would have happened anyway, measured by the share of golden records whose addresses agree

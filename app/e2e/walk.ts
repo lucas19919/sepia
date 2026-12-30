@@ -146,7 +146,7 @@ async function screens(page: Page, made: Made): Promise<View[]> {
     { path: "/settings?sheet=ai", landmark: "[data-mcp-address]" },
     { path: "/settings?tab=firm", landmark: '[data-setting="legal_name"]' },
     { path: "/settings?tab=access", landmark: '[aria-label="People and accounts"]' },
-    { path: "/settings?tab=routing", landmark: '[aria-label="Signal routing"]' },
+    { path: "/settings?tab=routing", landmark: '[aria-label="Who handles what"]' },
     { path: "/settings?tab=spend", landmark: '[data-setting="cap"]' },
     { path: "/settings?tab=channels", landmark: ".bento" },
     { path: "/settings?tab=channels&setup=slack", landmark: 'aside[data-setup-sheet="slack"]' },

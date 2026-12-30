@@ -80,6 +80,13 @@ export function groupTitle(group: Pick<Group, "action" | "rule" | "kind">): stri
   return t(MANY[group.kind] ?? "Decisions");
 }
 
+/** Every group in one list, at an address of its own, since Decisions opens on the most urgent one. */
+export const WAITING = "/decisions/waiting";
+
+/** The group to look at first: one with a severe signal, then a late one, then the first there is. */
+export const mostUrgent = (groups: Group[]): Group | undefined =>
+  groups.find((g) => g.rules.some((r) => r.severity === "high")) ?? groups.find((g) => g.late) ?? groups[0];
+
 /** What a group is, from its address alone, for a tab and for a page nothing waits in any more. */
 export function namedBy(key: string): Pick<Group, "action" | "rule" | "kind" | "type"> {
   const [section, what = ""] = key.split("/");

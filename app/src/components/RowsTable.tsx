@@ -36,7 +36,7 @@ const opens = (go: () => void) => ({
   },
 });
 
-export function RowsTable<T>({ label, rows, cols, rowKey, rowName, group, renderHeading: headed, uncounted, open, onOpen, picks, held, empty, fill, attr = "data-row" }: {
+export function RowsTable<T>({ label, rows, cols, rowKey, rowName, group, renderHeading: headed, uncounted, open, onOpen, picks, held, empty, foot, fill, attr = "data-row" }: {
   /** What the table lists, for a screen reader. */
   label?: string;
   rows: T[];
@@ -56,6 +56,8 @@ export function RowsTable<T>({ label, rows, cols, rowKey, rowName, group, render
   picks?: { picked: string[]; onPick: (keys: string[]) => void };
   held?: boolean;
   empty: ReactNode;
+  /** A last heading, for rows that aren't shown until it's pressed. */
+  foot?: ReactNode;
   /** It takes the page's height and scrolls inside it, as a list in Explore does. */
   fill?: boolean;
   /** The attribute a row says its key in. */
@@ -101,6 +103,7 @@ export function RowsTable<T>({ label, rows, cols, rowKey, rowName, group, render
         held={held}
         open={open}
         onOpen={onOpen}
+        foot={foot}
         attr={attr}
         sort={{ by: sort?.key, descending: sort?.down, options: cols.filter((c) => c.by).map((c) => ({ key: c.key, label: c.label })), onSort: (key) => sortBy(cols.find((c) => c.key === key)!) }}
       />
@@ -165,6 +168,7 @@ export function RowsTable<T>({ label, rows, cols, rowKey, rowName, group, render
               </Fragment>
             );
           })}
+          {foot ? <tr className="heading"><th colSpan={cols.length + (picks ? 1 : 0)}>{foot}</th></tr> : null}
         </tbody>
       </table>
     </div>

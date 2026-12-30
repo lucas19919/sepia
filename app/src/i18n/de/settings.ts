@@ -1,9 +1,8 @@
-// German for Settings' own words: Me, Access, Routing, AI & Spend and Channels, and each setup's sheet.
+// German for Settings' own words: Me, Access, who handles what, AI & Spend and Channels, and each setup's sheet.
 
 const settings: Record<string, string> = {
   // The tabs, and who's signed in.
   Channels: "Kanäle",
-  Routing: "Zuweisung",
   Help: "Hilfe",
 
   // Access: people and their accounts.
@@ -12,7 +11,6 @@ const settings: Record<string, string> = {
   "In": "Eingabe",
   "Out": "Ausgabe",
   "Used {when}": "Genutzt {when}",
-  "Min 12 characters": "Mindestens 12 Zeichen",
   "Saved {name}.": "{name} gespeichert.",
   Disabled: "Deaktiviert",
   "Enabled {name}.": "{name} aktiviert.",
@@ -35,7 +33,6 @@ const settings: Record<string, string> = {
   "Updated {name}.": "{name} geändert.",
   "Removed {name}.": "{name} entfernt.",
   "Add role": "Rolle hinzufügen",
-  "Role ID": "Rollen-ID",
   "Receivables clerk": "Debitorenbuchhaltung",
   "Visible spaces": "Sichtbare Bereiche",
   Roles: "Rollen",
@@ -44,10 +41,7 @@ const settings: Record<string, string> = {
   Buyers: "Einkauf",
   Teams: "Teams",
 
-  // Routing.
-  "Signal routing": "Signalzuweisung",
-  "{rule} unassigned.": "{rule} nicht mehr zugewiesen.",
-  "{rule} assigned to {owner}.": "{rule} an {owner} zugewiesen.",
+  // Who handles what.
 
   // AI & Spend: what models cost and the caps.
   "Cleared pricing for {endpoint}.": "Preise für {endpoint} entfernt.",
@@ -251,15 +245,6 @@ const settings: Record<string, string> = {
   "Google Cloud console: APIs & Services, then Credentials, then an OAuth client for a web app.": "Google Cloud Console: APIs & Services, dann Credentials, dann ein OAuth-Client für eine Web-App.",
   "Which providers work?": "Welche Anbieter funktionieren?",
   "Any that speaks OpenID Connect, which most do.": "Jeder, der OpenID Connect spricht. Das tun die meisten.",
-  Mailbox: "Postfach",
-  "The firm's mailbox": "Das Postfach der Firma",
-  "Password or API key": "Passwort oder API-Schlüssel",
-  "Account, if not the address": "Konto, falls nicht die Adresse",
-  "Which mail servers work?": "Welche Mailserver funktionieren?",
-  "Stalwart and any other that speaks JMAP, which Sepia tries first. Any other is read over IMAP and sent through over SMTP.":
-    "Stalwart und jeder andere, der JMAP spricht. Das versucht Sepia zuerst. Jeder andere wird über IMAP gelesen und über SMTP versendet.",
-  "The one the firm writes to its clients from. Sepia files its mail into threads, and sends only replies a person approved.":
-    "Das, aus dem die Firma ihren Kunden schreibt. Sepia ordnet seine Mails in Verläufe und sendet nur Antworten, die eine Person freigegeben hat.",
   // Firm: the firm's profile, which its documents show.
   Firm: "Firma",
   "Saved the firm's profile.": "Firmenprofil gespeichert.",
@@ -355,7 +340,6 @@ const settings: Record<string, string> = {
   // People's names, and setup's new words.
   "Name saved.": "Name gespeichert.",
   "Your name": "Ihr Name",
-  "Signs in as {name}": "Meldet sich als {name} an",
   "Key missing": "Schlüssel fehlt",
   "Same as drafting": "Wie beim Entwerfen",
   "Used for": "Wofür",
@@ -398,17 +382,13 @@ const settings: Record<string, string> = {
   "Can I use my own?": "Kann ich ein eigenes verwenden?",
   "Yes. Put its folder with the others, and it shows here. The operations guide says how.":
     "Ja. Legen Sie seinen Ordner zu den anderen, dann erscheint es hier. Das Betriebshandbuch sagt, wie.",
-  "New password": "Neues Passwort",
   "Members": "Mitglieder",
   "Not filled in": "Nicht ausgefüllt",
   "Name and address": "Name und Adresse",
-  "Goes to": "Geht an",
   "Nobody": "Niemand",
-  "Days to deal with it": "Tage zur Bearbeitung",
   "SCIM": "SCIM",
   "Groups": "Gruppen",
   "In no team": "In keinem Team",
-  "Agent on it": "Zuständiger Agent",
   "Sends to": "Sendet an",
   State: "Status",
   Spent: "Ausgegeben",
@@ -428,6 +408,19 @@ const settings: Record<string, string> = {
   "{place}, once a day": "{place}, einmal täglich",
   "Setting": "Einstellung",
   "New token": "Neues Token",
+  "Who handles what": "Zuständigkeiten",
+  "Handled by": "Zuständig",
+  "Time to deal with it": "Frist",
+  "Can read": "Darf lesen",
+  "Can read {what}": "Darf lesen: {what}",
+  "Invited": "Eingeladen",
+  "New link": "Neuer Link",
+  "Reset password": "Passwort zurücksetzen",
+  "Send them this link": "Diesen Link weitergeben",
+  "Works once, for {n} days. It isn't shown again.": "Gilt einmal, {n} Tage lang. Er wird nicht noch einmal gezeigt.",
+  "What it can read is for people added from now on.": "Was sie lesen darf, gilt für alle, die ab jetzt dazukommen.",
+  "Copy settings": "Einstellungen kopieren",
+  "It reads and does only what you may.": "Sie liest und tut nur, was Sie dürfen.",
 };
 
 export default settings;

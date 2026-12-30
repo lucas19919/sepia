@@ -51,7 +51,7 @@ and one more that no single rule catches:
   entry, and its clearance is that path's, not the rule's. So a hit through companies alone shows to chartering, while
   one through a person shows only to those cleared for people. A hit whose path a reader can't read is neither shown nor
   counted for them, anywhere.
-- **Routing,** in Settings: sanctions hits go to the Screening team, due in 2 days.
+- **Who handles what,** in Settings: sanctions hits go to the Screening team, due in 2 days.
 - **A goal agent,** `watcher`, works for Lena, the head of compliance. Its standing goal is exposure no rule catches. It
   reads with the same guard as a person, and opens work only with the reads that show it.
 - **A board,** Sanctions screening, made by Nadia and shared with Tom, who reads it at his own clearance.

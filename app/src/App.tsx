@@ -71,11 +71,12 @@ function Screen({ path, me, onSignedOut, onSignOut, onMeChanged }: { path: strin
     case undefined:
       return <Home {...props} />;
     case "decisions": {
-      // What waits, one group of it, the work given to the person, a type's signals, or what's decided. All of them sit
+      // What waits, or the most urgent of it, one group of it, the work given to the person, a type's signals, or what's decided. All of them sit
       // in Decisions' frame, whose column lists the groups.
       let at = "waiting";
       let content: ReactNode = <Decisions {...props} />;
-      if (parts[1] === "work") [at, content] = ["work", <Inbox {...props} />];
+      if (parts[1] === "waiting") content = <Decisions {...props} all />;
+      else if (parts[1] === "work") [at, content] = ["work", <Inbox {...props} />];
       else if (parts[1] === "decided") [at, content] = ["decided", <DecidedPage onSignedOut={onSignedOut} />];
       else if (parts[1] === "signals") [at, content] = ["signals", <FlagList {...props} typeName={parts[2] ?? ""} rule={parts[3]} />];
       else if (parts[2]) {

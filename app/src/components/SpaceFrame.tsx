@@ -6,6 +6,7 @@ import type { ReactNode } from "react";
 import { t } from "../i18n";
 import { Link } from "../router";
 import { Column, useColumnFolded } from "./ColumnFold";
+import { FoldButton, type Fold } from "./Fold";
 
 export type SpaceSection = {
   href: string;
@@ -23,15 +24,15 @@ export type SpaceSection = {
   tip?: string;
 };
 
-type SpaceGroup = { label?: string; sections: SpaceSection[] };
+type SpaceGroup = { label?: string; sections: SpaceSection[]; /** Its label opens and closes it, as what's empty in Explore. */ fold?: Fold };
 
 export function SpaceNav({ title, groups }: { title: string; groups: SpaceGroup[] }) {
   return (
     <Column title={title}>
       {groups.map((group, i) => (
         <div key={group.label ?? i} className="subnav-group" role="group" aria-label={group.label}>
-          {group.label ? <p className="subnav-group-label" aria-hidden="true">{group.label}</p> : null}
-          {group.sections.map((s) => (
+          {group.label ? <p className="subnav-group-label" aria-hidden={group.fold ? undefined : "true"}>{group.fold ? <FoldButton name={group.label} fold={group.fold} /> : group.label}</p> : null}
+          {(group.fold && !group.fold.open ? [] : group.sections).map((s) => (
             <Link
               key={s.href}
               href={s.href}

@@ -23,7 +23,7 @@ import {
 } from "@tabler/icons-react";
 import type { Me } from "../api";
 import { tool } from "../api";
-import { LIVE_WAITING, SECTION_WORDS, groupPath, groupTitle, waitingRead, type Group, type Section, type Waiting } from "../decisions";
+import { LIVE_WAITING, SECTION_WORDS, WAITING, groupPath, groupTitle, waitingRead, type Group, type Section, type Waiting } from "../decisions";
 import { formatNumber } from "../format";
 import { t } from "../i18n";
 import { useLoad, type Loaded, type Read } from "../load";
@@ -72,7 +72,7 @@ export function DecisionsFrame({ me, at, routeKey, onSignedOut, children }: { me
       groups={[
         {
           sections: [
-            { href: "/decisions", label: t("Waiting"), lead: <IconCheckbox size={16} aria-hidden="true" />, count: groups.length || undefined, on: at === "waiting", id: "waiting" },
+            { href: WAITING, label: t("Waiting"), lead: <IconCheckbox size={16} aria-hidden="true" />, count: groups.length || undefined, on: at === "waiting", id: "waiting" },
             { href: "/decisions/work", label: t("Assigned to me"), lead: <IconUser size={16} aria-hidden="true" />, on: at === "work", id: "work" },
             { href: "/decisions/decided", label: t("Decided"), lead: <IconHistory size={16} aria-hidden="true" />, count: decided.data?.total ? plus(decided.data.total, decided.data.more) : undefined, on: at === "decided", id: "decided" },
           ],

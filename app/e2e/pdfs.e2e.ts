@@ -209,7 +209,7 @@ test("Dropped PDFs: one becomes a type, the rest wait in their dropper's Decisio
     const nothing = async (of: Page) => expect(await of.locator("body").innerText()).not.toMatch(/Zephyr|ZM-7781|Scan_0091/);
     const theirs = await (await clerk.request.post("/tools/decisions", { headers: SEPIA, data: { kind: "files" } })).json();
     expect(theirs.choices).toEqual([]);
-    await clerk.goto("/decisions");
+    await clerk.goto("/decisions/waiting");
     await expect(clerk.getByRole("heading", { name: "Waiting" })).toBeVisible();
     await nothing(clerk);
     await expect(clerk.locator('[data-group="check/files"]')).toHaveCount(0);
@@ -217,7 +217,7 @@ test("Dropped PDFs: one becomes a type, the rest wait in their dropper's Decisio
     // The rest are ticked and accepted together.
     for (const box of await page.locator("[data-choice]").getByRole("checkbox").all()) if (!(await box.isChecked())) await box.click();
     await page.getByRole("button", { name: "Accept 3" }).click();
-    await expect(page).toHaveURL(/\/decisions$/, { timeout: 30_000 });
+    await expect(page).not.toHaveURL(/check\/files/, { timeout: 30_000 });
 
     // All five are records, and the marked one kept its file's level: the clerk's list has four.
     const count = async (of: Page) => ((await (await of.request.post("/tools/query", { headers: SEPIA, data: { type, limit: 20 } })).json()).records as unknown[]).length;
