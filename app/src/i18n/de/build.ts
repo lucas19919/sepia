@@ -757,7 +757,6 @@ const build: Record<string, string> = {
   "Reads up to {level}": "Liest bis {level}",
   "{n} a day alone": "{n} am Tag allein",
   "Start agent": "Agent starten",
-  "Starting…": "Startet…",
   "What it may do": "Was er darf",
   "Trying…": "Wird getestet …",
   "Try it on 5 records": "An 5 Datensätzen testen",
