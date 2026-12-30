@@ -315,15 +315,18 @@ const MOST_BAR = 168;
 /** What figures and dates take, whatever a list's first ones are, so a column stays where it is as they come in. */
 const FIXED: Partial<Record<Kind, number>> = { number: 68, money: 84, date: 76, yes_no: 52, signals: 168 };
 
+/** What the arrow after a value that's changed in place takes. */
+const ARROW = 20;
+
 /** The room a column needs by its name and the longest of what it shows, but for a few that are far longer than the rest. */
-export function roomOf(col: Column | undefined, name: string, words: string[], bar: boolean): Room {
+export function roomOf(col: Column | undefined, name: string, words: string[], bar: boolean, arrow = false): Room {
   const long = words.map((w) => w.length).sort((a, b) => a - b);
   // A record's own name and a choice are shown whole, where they can be.
   const typical = long.length ? long[Math.floor((long.length - 1) * (col && col.kind !== "enum" ? 0.9 : 1))] : 8;
   const head = Math.min(164, name.length * 6.3 + 34);
   // An average is named as one under its column.
-  const least = col?.kind === "number" && firstFigure(col) === "average" ? 104 : ((col && FIXED[col.kind]) ?? 56);
-  const text = Math.max(typical * (col ? 6.4 : 6.8) + (col?.kind === "enum" ? 44 : 24), least);
+  const least = (col?.kind === "number" && firstFigure(col) === "average" ? 104 : ((col && FIXED[col.kind]) ?? 56)) + (arrow ? ARROW : 0);
+  const text = Math.max(typical * (col ? 6.4 : 6.8) + (col?.kind === "enum" ? 44 : arrow ? 24 + ARROW : 24), least);
   const need = Math.round(Math.min(280, Math.max(head, text)));
   // A name can be cut, and a number can't.
   return { need, least: !col || col.kind === "link" || col.kind === "text" ? Math.min(need, 104) : col.kind === "signals" ? 160 : Math.round(Math.max(text, Math.min(head, 110))), bar };

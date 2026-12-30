@@ -390,6 +390,7 @@ function TableView({ me, type, entry, made, end, onSignedOut }: { me: Me; type: 
               }
             : undefined
         }
+        changes={[...quick.keys()]}
         onOpen={entry.queue_mode ? (object, sort) => void openQueue(entry, query, sort, object) : undefined}
       />
     </section>

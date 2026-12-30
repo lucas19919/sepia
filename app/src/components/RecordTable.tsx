@@ -231,7 +231,7 @@ function useTotals(on: boolean, type: TypeInfo, columns: Column[], asked: AskedT
   return { ...totals, workers };
 }
 
-export function RecordTable({ me, type, columns, load, keys, onSignedOut, sortable = true, sorted, titleOpensPage, counted, cell, onOpen, onTotal, picks, named, narrow, fill, noSignals, first: firstOnes }: {
+export function RecordTable({ me, type, columns, load, keys, onSignedOut, sortable = true, sorted, titleOpensPage, counted, cell, onOpen, onTotal, picks, named, narrow, fill, noSignals, changes, first: firstOnes }: {
   me: Me;
   type: TypeInfo;
   /** What to show after the title: CEL fields, and `SIGNALS`. The type's first columns when not given. */
@@ -248,6 +248,8 @@ export function RecordTable({ me, type, columns, load, keys, onSignedOut, sortab
   counted?: [string, string];
   /** What a cell shows in place of its value, such as a field changed in place, or nothing to show the value. */
   cell?: (record: Listed, path: string, shown: Listed[]) => ReactNode | undefined;
+  /** The fields `cell` lets someone change, each with an arrow after its value. */
+  changes?: string[];
   /** Opens a record some other way than the side sheet alone, such as a queue, told the order the table is in. */
   onOpen?: (object: string, sort?: Sort) => void;
   /** Told how many records the set holds, for a page that says so in its head; the count above the table then goes. */
@@ -353,8 +355,9 @@ export function RecordTable({ me, type, columns, load, keys, onSignedOut, sortab
   };
 
   // The columns share the table's width by what they show. It's measured once, on the first rows, and kept.
+  const arrows = changes?.join("|") ?? "";
   const room = useMemo<Rooms>(() => {
-    const key = [density, type.name, grouping ?? "", ...cols.map((c) => c.path)].join("|");
+    const key = [density, type.name, grouping ?? "", ...cols.map((c) => c.path), "", arrows].join("|");
     const known = ROOM.get(key);
     if (known) return known;
     const sample = rows?.records.slice(0, PAGE) ?? [];
@@ -365,12 +368,12 @@ export function RecordTable({ me, type, columns, load, keys, onSignedOut, sortab
     const all = [
       roomOf(undefined, label(type.title), names ?? sample.map((r) => plainText(r.title)), false),
       ...(grouping ? [roomOf(undefined, typePlural(type.name), [], false)] : []),
-      ...cols.map((col) => roomOf(col, col.head, sample.map((r) => wordsOf(col, valueOf(r, col))), barred.includes(col.path))),
+      ...cols.map((col) => roomOf(col, col.head, sample.map((r) => wordsOf(col, valueOf(r, col))), barred.includes(col.path), arrows.split("|").includes(col.path))),
     ];
     const found = { all: all.map((r) => ({ ...r, need: Math.round(r.need * wide), least: Math.round(r.least * wide) })), barred };
     if (names?.length || (sample.length && listed.data)) ROOM.set(key, found);
     return found;
-  }, [cols, rows, listed.data, grouped.groups, grouping, type, adds, density]);
+  }, [cols, rows, listed.data, grouped.groups, grouping, type, adds, density, arrows]);
 
   // How each column's values are drawn, which waits for what the whole set comes to: the bars then grow to their size.
   const large = useRef(new Map<string, boolean>());
