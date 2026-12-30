@@ -4,7 +4,7 @@
 import { IconArrowLeft } from "@tabler/icons-react";
 import { t } from "../i18n";
 import { usePhone } from "../phone";
-import { navigate, usePath } from "../router";
+import { navigate, usePath, useSearch } from "../router";
 import { tabBack, useTabs } from "../tabs";
 import { Button } from "./Button";
 
@@ -22,7 +22,10 @@ function parentOf(path: string): string | undefined {
 
 /** Goes back to where the person was, or, straight from a link, to the page this one is inside of. */
 export function useBack(inside?: string): (() => void) | undefined {
-  const parent = parentOf(usePath()) ?? inside;
+  const [path, search, phone] = [usePath(), useSearch(), usePhone()];
+  // On a phone Settings is a list its pages are gone into from.
+  const listed = phone && path === "/settings" && search.size > 0 ? (search.get("sheet") ? `/settings?tab=${search.get("tab") ?? "me"}` : "/settings") : undefined;
+  const parent = parentOf(path) ?? listed ?? inside;
   const { tabs, active } = useTabs();
   if (!parent) return undefined;
   return () => (tabs.find((tab) => tab.id === active)?.back.length ? tabBack() : navigate(parent));

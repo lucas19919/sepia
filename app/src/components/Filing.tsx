@@ -7,7 +7,7 @@ import { useLoad } from "../load";
 import { formatStamp, plural } from "../format";
 import { t } from "../i18n";
 import { Button } from "../ui";
-import { SettingRows, useSaving, type Setting } from "./SettingTable";
+import { SettingCards, useSaving, type Setting } from "./SettingForm";
 
 type Filing = { id: number; object: string; folder: string; name: string; state: string; attempts: number; problem?: string | null; next_attempt: string; path?: string | null };
 type Reading = { on: boolean; read: number; waiting: number; failed: number; no_text: number };
@@ -65,7 +65,7 @@ export function FilingSection({ onSignedOut }: { onSignedOut: () => void }) {
   ];
   return (
     <section className="ui-section" aria-label={t("Filing")} data-section="filing">
-      <SettingRows label={t("Filing")} settings={rows} note={t("State")} />
+      <SettingCards settings={rows} />
     </section>
   );
 }

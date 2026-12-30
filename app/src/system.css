@@ -80,6 +80,8 @@
   --fill: var(--tone-2); --brand-wash: var(--tone-3);
   /* Between a table's rows, a line only strong enough to follow across. */
   --rule-in: color-mix(in srgb, var(--rule) 65%, var(--paper));
+  /* Round a field on a card. */
+  --field-edge: color-mix(in srgb, var(--edge) 60%, var(--paper));
 }
 
 /* Until the theme is set, a device in the dark starts dark rather than flash white. */

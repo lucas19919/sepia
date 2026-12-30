@@ -22,7 +22,7 @@ of those reads is in the audit log, through `subscription`. A change to anyone's
 client is told when its own changes. A connection subscribes to at most 100 records, and a write to the client that
 fails ends serving at once.
 
-The same server answers Streamable HTTP at `/api/mcp` (`src/mcp.rs`' `http`), with a person's token from Settings' Me as
+The same server answers Streamable HTTP at `/api/mcp` (`src/mcp.rs`' `http`), with a person's token from Settings, Profile, as
 the bearer, a session per `initialize` kept in memory for an hour, and no resource subscriptions. For someone whose role
 has Build, either way lists Build's tools too (`src/build.rs`), all but the three only a person on Sepia's screens may
 use; `serve --worker PATH` names the worker they run, which is otherwise found beside the engine.

@@ -12,7 +12,7 @@ import { t } from "../i18n";
 import { Badge, Button, Checkbox, Combobox, Field, LinkButton, Problem, TextInput, useToast } from "../ui";
 import { HelpPanel, Frame, SetupSheet } from "./SetupSheet";
 import { HERE, JOBS, LOCAL_JOBS, Mark, PROVIDER_TILES, SPECS, isSetup, nameOf, type Connection, type LocalModel, type ModelRow, type SetupsRead, type Spec } from "./SetupSpecs";
-import { SettingRows, type Setting } from "./SettingTable";
+import { SettingCards, type Setting } from "./SettingForm";
 import { SetupTile } from "./Setups";
 import { Tile } from "./Tile";
 import { CopyField } from "./Copy";
@@ -159,7 +159,7 @@ function Jobs({ read, agents, onChanged }: { read: SetupsRead; agents: Agent[]; 
   return (
     <section className="ui-section" aria-label={t("Used for")}>
       <Problem>{problem}</Problem>
-      <SettingRows label={t("Used for")} settings={rows} heads={[t("Job"), t("Model")]} note={t("From")} />
+      <SettingCards settings={rows} />
     </section>
   );
 }

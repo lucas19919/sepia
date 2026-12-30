@@ -1,6 +1,6 @@
 // The chat channels Sepia carries (Slack, Discord and Microsoft Teams): their names, how a person on each is named,
-// and reading or changing one's settings. Each is set up in Settings' Channels (`Setups.tsx`); a person's own link and
-// digest are in Me (`MyAccounts.tsx`). See docs/slack.md, docs/discord.md and docs/teams.md.
+// and reading or changing one's settings. Each is set up in Settings (`Setups.tsx`); a person's own link and
+// digest are in their Notifications (`MyAccounts.tsx`). See docs/slack.md, docs/discord.md and docs/teams.md.
 
 import { useState, type ReactNode } from "react";
 import { IconBrandDiscord, IconBrandSlack, IconBrandTeams } from "@tabler/icons-react";

@@ -26,9 +26,10 @@ export type SpaceSection = {
 
 type SpaceGroup = { label?: string; sections: SpaceSection[]; /** Its label opens and closes it, as what's empty in Explore. */ fold?: Fold };
 
-export function SpaceNav({ title, groups }: { title: string; groups: SpaceGroup[] }) {
+export function SpaceNav({ title, top, groups }: { title: string; /** What stands over the sections, such as a search. */ top?: ReactNode; groups: SpaceGroup[] }) {
   return (
     <Column title={title}>
+      {top}
       {groups.map((group, i) => (
         <div key={group.label ?? i} className="subnav-group" role="group" aria-label={group.label}>
           {group.label ? <p className="subnav-group-label" aria-hidden={group.fold ? undefined : "true"}>{group.fold ? <FoldButton name={group.label} fold={group.fold} /> : group.label}</p> : null}

@@ -1,6 +1,6 @@
 // Mail: reading and changing its settings, and the replies that named nothing Sepia sent, which wait to be dropped or
-// put on the decision they answer, from Email's sheet in Settings' Channels (`Setups.tsx`), where mail is set up. A
-// person's own address is in Me.
+// put on the decision they answer, from Email's sheet in Settings (`Setups.tsx`), where mail is set up. A
+// person's own address is in their Notifications.
 
 import { useState } from "react";
 import { IconTrash } from "@tabler/icons-react";

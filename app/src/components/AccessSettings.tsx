@@ -1,4 +1,4 @@
-// Settings' Access: people, roles and teams, each a table whose rows lead to a page of their own. What a person may read comes
+// Settings' People: people, roles and teams, each a table whose rows lead to a page of their own. What a person may read comes
 // from their own clearance alone. A role decides the spaces on their rail, and what someone added in it starts with.
 
 import { useState, type FormEvent, type ReactNode } from "react";
@@ -381,11 +381,9 @@ export function AccessTable({ view, all, others }: { view: "people" | "roles" | 
   if (view === "people") {
     const rows = all.accounts.filter((a) => a.kind === "person" || (others && a.kind !== "agent"));
     const cols: Col<Account>[] = [
-      { key: "name", label: t("Name"), by: (a) => a.name ?? a.id, cell: (a) => <>{named("person", a.id, a.name ?? a.id)}{a.disabled ? <> <Badge>{t("Disabled")}</Badge></> : null}{!a.disabled && a.kind === "person" && !a.has_password && !all.sign_in ? <> <Badge>{t("Invited")}</Badge></> : null}</> },
-      { key: "id", label: t("Username"), by: (a) => a.id, cell: (a) => <span className="same">{a.id}</span> },
-      { key: "role", label: t("Role"), by: roleOf, cell: (a) => (a.kind === "person" ? roleOf(a) : label(a.kind)) },
+      { key: "name", label: t("Name"), by: (a) => a.name ?? a.id, cell: (a) => <>{named("person", a.id, a.name ?? a.id)}{a.name ? <span className="same"> {a.id}</span> : null}{a.disabled ? <> <Badge>{t("Disabled")}</Badge></> : null}{!a.disabled && a.kind === "person" && !a.has_password && !all.sign_in ? <> <Badge>{t("Invited")}</Badge></> : null}</> },
+      { key: "role", label: t("Role"), by: roleOf, cell: (a) => (a.kind === "person" ? roleOf(a) ?? <span className="same">{t("No role")}</span> : label(a.kind)) },
       { key: "clearance", label: t("Can read"), by: (a) => all.levels.indexOf(a.level), cell: readsSaid },
-      { key: "teams", label: t("Teams"), by: (a) => a.teams.join(", ") || undefined, cell: (a) => a.teams.join(", ") },
     ];
     return <RowsTable label={t("People and accounts")} fill rows={rows} cols={cols} rowKey={(a) => a.id} rowName={(a) => a.name ?? a.id} attr="data-account" onOpen={(a) => navigate(accessHref(`person:${a.id}`))} empty={t("Nobody")} />;
   }

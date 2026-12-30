@@ -4,7 +4,7 @@ Sepia in Slack does five things:
 
 - **Notify.** Each linked person gets a direct message when work is assigned to them or to a team they're in, when work
   they own is near due (or one daily digest instead, if they choose), and when a decision waits for them. A mention,
-  a watch that fires and work past its due time come as each person chose in Settings, in Me, under Notifications: here, by
+  a watch that fires and work past its due time come as each person chose in Settings, under Notifications: here, by
   email or only in Sepia, at once or in a daily digest. A
   decision comes as its decision view: what changes, before and after, what it sends where, its reason with each number
   it cites and where that was read, and what it bears on.
@@ -75,7 +75,7 @@ Nothing is posted until Slack is set up, and the first round starts from then, s
 ## Shared channels
 
 Sepia can also post to a channel that several people read, such as a team's. Someone who may manage adds it in
-Slack's sheet in Settings, Channels, which posts each one ticked under the workspace's ceiling with its decisions, or with `{ "do": "set_channel", "channel": { "id": "C012AB3CD", "name": "#buyers",
+Slack's sheet in Settings, Chat and email, which posts each one ticked under the workspace's ceiling with its decisions, or with `{ "do": "set_channel", "channel": { "id": "C012AB3CD", "name": "#buyers",
 "ceiling": { "level": "internal", "compartments": ["procurement"] }, "team": "buyers", "decisions": true } }`. Invite the
 app to the channel too.
 
@@ -90,7 +90,7 @@ app to the channel too.
 
 ## Linking people
 
-Each person links their own Slack account. In Sepia, they open Settings, where Me lists Slack under Linked accounts, choose **Generate code**, and send
+Each person links their own Slack account. In Sepia, they open Settings, Notifications, where Slack is under Linked accounts, choose **Generate code**, and send
 `/sepia link CODE` in Slack, or message the app `link CODE`. A code lasts 15 minutes and works once.
 
 Someone who may manage can ask for a person's link, by their Slack member id (in Slack: the person's profile, then

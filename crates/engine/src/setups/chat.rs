@@ -166,7 +166,7 @@ pub(super) fn check_discord(engine: &mut Engine<'_>, fields: &Value) -> Result<V
         "invite": invite,
         "guild": if guild_id.is_empty() { Value::Null } else { json!({ "id": guild_id, "name": guild_name, "line": format!("Added to {guild_name}") }) },
         "places": places,
-        "people": { "line": "Each person links in Me" },
+        "people": { "line": "Each person links in Notifications" },
     }))
 }
 
@@ -237,7 +237,7 @@ fn check_teams(engine: &mut Engine<'_>, fields: &Value) -> Result<Value, Value> 
         return Err(no("refused", format!("Microsoft didn't take the app ID and secret: {}.", plain_code(&token.body["error"])), "Make a new client secret on the bot's app registration, and paste its value, not its ID."));
     }
     let named = domain.clone().unwrap_or_else(|| "The firm".to_string());
-    Ok(json!({ "line": format!("{named}'s tenant, the bot signs in"), "tenant": tenant, "app_id": app_id, "people": { "line": "Each person links in Me" } }))
+    Ok(json!({ "line": format!("{named}'s tenant, the bot signs in"), "tenant": tenant, "app_id": app_id, "people": { "line": "Each person links in Notifications" } }))
 }
 
 /// Teams' check: Sepia's public address at the `address` step, and its keys otherwise.
@@ -298,7 +298,7 @@ pub(super) fn slack_state(engine: &mut Engine<'_>) -> Value {
     let cfg = slack::config(engine);
     let pairs = cfg.as_ref().map(|c| {
         let places: Vec<String> = c.channels.iter().map(|ch| ch.name.clone()).collect();
-        json!([["Connected", v["found"]["line"].as_str().unwrap_or("Slack")], ["Slack may show", words(engine, &c.ceiling)], ["Posts in", if places.is_empty() { "Direct messages only".to_string() } else { places.join(", ") }], ["Deciding", deciding(c.approve_from_slack, "Slack")], ["People", v["found"]["people"].as_str().unwrap_or("Each person links in Me")]])
+        json!([["Connected", v["found"]["line"].as_str().unwrap_or("Slack")], ["Slack may show", words(engine, &c.ceiling)], ["Posts in", if places.is_empty() { "Direct messages only".to_string() } else { places.join(", ") }], ["Deciding", deciding(c.approve_from_slack, "Slack")], ["People", v["found"]["people"].as_str().unwrap_or("Each person links in Notifications")]])
     });
     let summary = cfg.as_ref().map(|c| { let n = c.channels.len(); if n == 0 { "Direct messages".to_string() } else { c.channels.iter().map(|ch| ch.name.clone()).collect::<Vec<_>>().join(", ") } });
     json!({ "id": "slack", "on": cfg.is_some(), "summary": summary, "pairs": pairs, "given": { "bot_token": given(engine, SLACK_BOT, slack::USE), "app_token": given(engine, SLACK_APP, slack::USE) }, "socket": cfg.as_ref().map(|c| c.app_token_env.is_some()) })

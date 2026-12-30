@@ -76,8 +76,8 @@ export function movedTo(path: string, search = ""): string | undefined {
   }
 }
 
-/** Where setups are: Settings' channels and access, and Agents' models. */
-export type Where = "channels" | "ai" | "access";
+/** Where setups are: Settings' channels, sign-in and audit log, and Agents' models. */
+export type Where = "channels" | "ai" | "signin" | "audit";
 
 /** Where a kind of setup is, and one's sheet over it: models are in Build's Agents, and the rest in Settings. */
 export const pathFor = (where: Where, setup?: string) => {

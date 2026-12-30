@@ -10,7 +10,7 @@ import { formatStamp } from "../format";
 import { t } from "../i18n";
 import { Button, Field, Problem, TextInput, useToast } from "../ui";
 import { CopyButton } from "./Copy";
-import { useSaving, type Setting } from "./SettingTable";
+import { useSaving, type Setting } from "./SettingForm";
 import { SideSheet } from "./SideSheet";
 
 type Tokens = { tokens: AiToken[]; address?: string | null; path: string };
@@ -96,7 +96,7 @@ export function useYourAI(): { settings: Setting[]; sheet?: ReactNode } {
         said: <><code>…{token.last_four}</code> · {token.used_at ? t("Used {when}", { when: formatStamp(token.used_at) }) : t("Not used yet")}</>,
         end: <Button variant="ghost" size="s" onClick={() => void revoke(token.id)}>{t("Revoke")}</Button>,
       })),
-      { id: "token", part, name: t("New token"), typed: [{ value: "", placeholder: t("Claude Code on the laptop"), save: make }] },
+      { id: "token", part, name: t("New token"), typed: [{ value: "", placeholder: t("Claude Code on the laptop"), save: make, submit: t("Create") }] },
     ],
     sheet: made ? <Fresh {...made} address={address} onClose={() => setMade(undefined)} /> : undefined,
   };

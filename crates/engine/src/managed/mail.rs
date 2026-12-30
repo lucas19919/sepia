@@ -668,7 +668,7 @@ pub fn set_shared(engine: &mut Engine<'_>, actor: &Actor, body: &Value) -> Value
     };
     let known: Vec<String> = engine.client.query("SELECT id FROM sepia.roles", &[]).unwrap_or_default().iter().map(|r| r.get(0)).collect();
     if let Some(unknown) = roles.iter().find(|r| !known.contains(r)) {
-        return no("bad_role", format!("There's no role called `{unknown}`."), "Use the roles in Settings' Access, or none for everyone cleared for its level.");
+        return no("bad_role", format!("There's no role called `{unknown}`."), "Use the roles in Settings, People, or none for everyone cleared for its level.");
     }
     let level = level as i32;
     let kept = engine.client.execute(
@@ -718,7 +718,7 @@ fn mine(engine: &mut Engine<'_>, actor: &Actor) -> Option<(String, String)> {
 /// Me's Mail: the person's own mailbox, the shared ones they read, and their app passwords by name. Never a password.
 pub fn me(engine: &mut Engine<'_>, actor: &Actor) -> Value {
     if actor.kind != "person" {
-        return no("people_only", "Mail in Me is for people.", "Sign in as a person.");
+        return no("people_only", "Your own mailbox is for people.", "Sign in as a person.");
     }
     let Some(resource) = running(&mut engine.client) else { return json!({ "on": false }) };
     let host = resource.details["host"].clone();

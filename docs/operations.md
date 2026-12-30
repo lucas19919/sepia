@@ -382,7 +382,7 @@ OpenRouter, Hugging Face, Nebius, DeepInfra and Ollama. Paste a key, and Sepia l
 that speaks OpenAI's API goes under Any other API. OpenRouter, Hugging Face and DeepInfra show their list to anyone, so
 a wrong key only shows once the model is asked to answer, before it's added.
 
-Under **Used for**, each job has a tile that says which model does it. Whoever asks the copilot may pick another of the
+Under **Used for**, each job has a line that says which model does it. Whoever asks the copilot may pick another of the
 models that answer, in the box they ask in. Only models their question may go to are offered.
 
 ```bash
@@ -406,7 +406,7 @@ Settings, with `https://SEPIA_DOMAIN` as Sepia's address and `https://SEPIA_DOMA
 callback. `deploy/prod/.env.example` lists each provider's issuer. Only a person who has an account here, linked to who
 they are at the provider, gets in.
 
-**Provisioning over SCIM 2.0.** Make the token in Settings, Access, Directory, where it's shown once, and give the
+**Provisioning over SCIM 2.0.** Make the token in Settings, Sign-in, under Directory, where it's shown once, and give the
 provider it and `https://SEPIA_DOMAIN/scim/v2`.
 
 - **People** made over SCIM start at the lowest level, with no password. SCIM only sees people linked to the provider,
@@ -795,7 +795,7 @@ says how:
 ## Chat
 
 [Slack](slack.md), [Discord](discord.md) and [Microsoft Teams](teams.md) carry each person's queue, decisions and an
-agent's questions. Each is set up in Settings, Channels, with a ceiling: nothing above it is posted, even to someone
+agent's questions. Each is set up in Settings, Chat and email, with a ceiling: nothing above it is posted, even to someone
 cleared for it. Only Teams needs Sepia at a public `https` address.
 
 ## BI tools over SQL
@@ -832,7 +832,7 @@ README](../crates/engine/README.md#the-typed-sdk) says what each method calls.
 
 ## Outside agents over MCP
 
-Over HTTP, an agent connects to `/api/mcp` with a person's own token, made in Settings' Me, "Your AI", and shown once
+Over HTTP, an agent connects to `/api/mcp` with a person's own token, made in Settings, Profile, under "Your AI", and shown once
 with the `claude mcp add` line to use. It acts as that person, at their clearance, until the token is revoked or they're
 deactivated. Over stdio, `sepia-engine serve MODEL_DIR` serves the actor whose token is in `SEPIA_TOKEN`.
 
@@ -856,7 +856,7 @@ This says the chain holds, or names the first entry that's changed, missing or w
 **Keep a copy somewhere else.** Anyone with the store's owner login could rewrite the whole chain from a break on, so
 the copy that proves the log is the one that left:
 
-- **An export** as NDJSON, one entry a line with its hashes, from Settings, Access, Audit log, or
+- **An export** as NDJSON, one entry a line with its hashes, from Settings, Audit log, or
   `GET /api/audit/export?from=2026-12-01&to=2026-12-16` (`to` not included), for whoever may manage.
 - **A SIEM,** set up on the same page with its https address and a bearer token or an HMAC key. The outbox worker sends
   the log there from the first entry on, 500 entries a batch, as

@@ -9,7 +9,7 @@ import { Button, useToast } from "../ui";
 import { t } from "../i18n";
 import { CHATS, CHAT_IDS, ceilingWords, chatApi, type Chat, type ChatRead } from "./ChatChannel";
 import { mail, type MailRead } from "./MailSettings";
-import { useSaving, type Setting } from "./SettingTable";
+import { useSaving, type Setting } from "./SettingForm";
 
 type Reads = { chats: [Chat, ChatRead][]; mail?: MailRead };
 type Code = { code: string; minutes: number; send: string };
@@ -56,7 +56,7 @@ export function useAccounts(): Setting[] {
         const made = (await chatApi(chat, { do: "code" })) as Code;
         setCodes((all) => ({ ...all, [chat]: made }));
       });
-      return [{ ...row, said: code ? <CodeLine code={code} sendIn={t(spec.sendIn)} /> : asked, onOpen: () => void link(), end: <Button size="s" onClick={() => void link()}>{code ? t("New code") : t("Generate code")}</Button> }];
+      return [{ ...row, said: code ? <CodeLine code={code} sendIn={t(spec.sendIn)} /> : asked, end: <Button size="s" onClick={() => void link()}>{code ? t("New code") : t("Generate code")}</Button> }];
     }
     return [
       {

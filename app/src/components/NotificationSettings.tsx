@@ -4,7 +4,7 @@ import { tool } from "../api";
 import { useLoad } from "../load";
 import { useToast } from "../ui";
 import { k, t } from "../i18n";
-import { useSaving, type Setting } from "./SettingTable";
+import { useSaving, type Setting } from "./SettingForm";
 
 type Choice = { kind: "mention" | "watch" | "past_due"; place: "channel" | "email" | "sepia"; often: "now" | "digest"; chosen: boolean };
 type Read = { choices: Choice[]; channel?: string | null; chats?: string[]; set_up?: string | null; email?: string | null; mail_set_up: boolean };
@@ -28,7 +28,7 @@ export function useNotifications(): Setting[] {
     toast({ text: (await saving(() => tool("set_notifications", args))) ?? said });
     read.reload();
   };
-  const part = t("Notifications");
+  const part = t("Tell me about");
   const chats = r.chats ?? [];
   const chat = carrierLabel(r.channel ?? r.set_up);
   // Where and how often are one choice, and a place that isn't linked can't be picked.
@@ -54,7 +54,6 @@ export function useNotifications(): Setting[] {
       id: `notice:${c.kind}`,
       part,
       name: t(KIND_LABEL[c.kind]),
-      note: t("Everywhere"),
       picked: {
         value: c.place === "sepia" ? "sepia:now" : `${c.place}:${c.often}`,
         options: places,

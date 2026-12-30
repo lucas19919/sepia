@@ -111,8 +111,8 @@ channel**. Add the Teams app to that team too.
 
 ## Linking people
 
-A Teams user is known by their Azure AD object id. Each person links their own: in Sepia, they open Settings, where Me lists
-Microsoft Teams under Linked accounts, choose **Generate code**, and send `link CODE` to Sepia in its chat in Teams. A code lasts 15 minutes
+A Teams user is known by their Azure AD object id. Each person links their own: in Sepia, they open Settings, Notifications, where
+Microsoft Teams is under Linked accounts, choose **Generate code**, and send `link CODE` to Sepia in its chat in Teams. A code lasts 15 minutes
 and works once. Linking this way also gives Sepia their chat.
 
 Someone who may manage can ask for a person's link, by their object id (in Microsoft Entra: Users, the person, Object

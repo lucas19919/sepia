@@ -9,7 +9,6 @@ import { t } from "../i18n";
 import { type SetupsRead, type Spec, SPECS, CHAT_TILES, SIGN_IN_TILES, isSetup, nameOf, Mark } from "./SetupSpecs";
 import { SetupSheet } from "./SetupSheet";
 import { Block, EditBlock, FactLine } from "./RecordParts";
-import { accessHref } from "./AccessSettings";
 import { Loading } from "./Loading";
 import { Tile } from "./Tile";
 import type { Where } from "../spaces";
@@ -54,9 +53,9 @@ export function ChannelsBoard({ open, read: r, onChanged, onSignedOut }: { open?
   );
 }
 
-/** Access's sign-in: Password, which stays on beside single sign-on, and a tile for each identity provider. */
+/** Sign-in: Password, which stays on beside single sign-on, and a tile for each identity provider. */
 export function SignInBoard({ open, read: r, onChanged, onSignedOut }: { open?: string; read: SetupsRead; onChanged: () => void; onSignedOut?: () => void }) {
-  const spec = isSetup(open) && SPECS[open].where === "access" && open !== "siem" ? SPECS[open] : undefined;
+  const spec = isSetup(open) && SPECS[open].where === "signin" ? SPECS[open] : undefined;
   const on = r.sign_in?.provider;
   return (
     <div data-loaded>
@@ -70,14 +69,14 @@ export function SignInBoard({ open, read: r, onChanged, onSignedOut }: { open?: 
           title={t("Passwords stay on for anyone single sign-on doesn't cover.")}
           data-setup="password"
         />
-        {SIGN_IN_TILES.map((id) => <SetupTile key={id} spec={SPECS[id]} where="access" on={on === id} state={t("On beside passwords")} />)}
+        {SIGN_IN_TILES.map((id) => <SetupTile key={id} spec={SPECS[id]} where="signin" on={on === id} state={t("On beside passwords")} />)}
       </div>
       {spec ? <SetupSheet key={spec.id} spec={spec} read={r} onChanged={onChanged} onSignedOut={onSignedOut} /> : null}
     </div>
   );
 }
 
-/** Access' audit log: the SIEM it's sent to, and an export of any stretch of it as NDJSON, which is on the log itself. */
+/** The audit log: the SIEM it's sent to, and an export of any stretch of it as NDJSON, which is on the log itself. */
 export function AuditBoard({ open, read: r, onChanged, onSignedOut }: { open?: string; read: SetupsRead; onChanged: () => void; onSignedOut?: () => void }) {
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
@@ -88,13 +87,13 @@ export function AuditBoard({ open, read: r, onChanged, onSignedOut }: { open?: s
   const query = range.toString();
   const href = `/api/audit/export${query ? `?${query}` : ""}`;
   return (
-    <div data-loaded className="cards">
+    <div data-loaded className="cards setting-cards">
       <EditBlock
         title={nameOf(SPECS.siem)}
         data-setup="siem"
         filled={sink?.on}
         open={open === "siem"}
-        onOpen={(on) => navigate(on ? pathFor("access", "siem") : accessHref("audit"))}
+        onOpen={(on) => navigate(pathFor("audit", on ? "siem" : undefined))}
         form={<SetupSheet spec={SPECS.siem} read={r} onChanged={onChanged} onSignedOut={onSignedOut} />}
       >
         <FactLine name={t("Sends to")}>{sink?.summary}</FactLine>

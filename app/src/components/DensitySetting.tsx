@@ -1,4 +1,4 @@
-// How tall the rows of every table are, chosen in Me or from a list, and kept on this device.
+// How tall the rows of every table are, chosen in Settings or from a list, and kept on this device.
 
 import { t } from "../i18n";
 import { setDensity, useDensity } from "../lists";
