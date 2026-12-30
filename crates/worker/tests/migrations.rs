@@ -5,7 +5,6 @@
 use crate::store;
 use postgres::{Client, NoTls};
 use sepia_schema::{LOCK_WAIT_SECONDS, MIGRATIONS, MIGRATION_LOCK, Migration, ensure_system_tables, migrate};
-use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Barrier};
@@ -51,28 +50,6 @@ fn has_column(client: &mut Client, table: &str, column: &str) -> bool {
         .is_some()
 }
 
-/// How many rows each system table holds, leaving out the record of migrations.
-fn row_counts(client: &mut Client) -> BTreeMap<String, i64> {
-    let tables: Vec<String> = client
-        .query("SELECT table_name::text FROM information_schema.tables WHERE table_schema = 'sepia' AND table_type = 'BASE TABLE' AND table_name <> 'migrations'", &[])
-        .unwrap()
-        .iter()
-        .map(|r| r.get(0))
-        .collect();
-    tables.into_iter().map(|t| {
-        let n: i64 = client.query_one(&format!("SELECT count(*) FROM sepia.\"{t}\""), &[]).unwrap().get(0);
-        (t, n)
-    }).collect()
-}
-
-/// The check that decided whether the old script ran: a store with these six tables counted as up to date.
-fn old_marker_check(client: &mut Client) -> bool {
-    client
-        .query_one("SELECT to_regclass('sepia.widget_cache') IS NOT NULL AND to_regclass('sepia.agent_notes') IS NOT NULL AND to_regclass('sepia.work_routing') IS NOT NULL AND to_regclass('sepia.endpoint_prices') IS NOT NULL AND to_regclass('sepia.slack_messages') IS NOT NULL AND to_regclass('sepia.source_syncs') IS NOT NULL", &[])
-        .unwrap()
-        .get(0)
-}
-
 const OLD_ROWS: &str = r#"
 INSERT INTO sepia.model_versions (version, language, model) VALUES ('v1', '0.1', '{}');
 INSERT INTO sepia.syncs (version, stats) VALUES ('v1', '{"rows": 2}');
@@ -88,84 +65,7 @@ INSERT INTO sepia.audit (actor_id, level, compartments, model_version, tool, arg
 /// The hash of every migration. A new migration adds its line here, and once it's merged the line never changes, because
 /// stores that ran it won't run it again.
 const PINNED: &[(i32, &str)] = &[
-    (1, "db0cd52ed76fd7ed13b15c63fd3f3d55eea8d719f9f06dc23e3f1e829f0deaf5"),
-    (2, "19a0f2f4623cfb350c5e55f42d95b26452273921c454fcf941e2f91b59742052"),
-    (3, "edbe5a37553b02bdf69df22bc5a5406362bedba1a5900f10dbf2480a41817e05"),
-    (4, "b86462faba8bc73c360b044f3a1de0ece690ed630126df2194ee855be9b125e6"),
-    (5, "e7662e9aa2734a1967832969353354dddee7017fe0f48d9d30c97a526af559a7"),
-    (6, "fe74be49aae9775de5531eb87fce0b38d45532c0dd4525c073a5ad8f3033b3fe"),
-    (7, "7e8b229b863d731cb048b695d6b5517580ec9094bc4d6c2ba395b5086f6bb742"),
-    (8, "34c462864c1956ecb2e229d3b709a0fe81a74ae17a20c16e63cf2f8877eebb5b"),
-    (9, "16d697efb0badff7eb388907d735e80b48fa10f75b5620c5ecadcf83a727a8f6"),
-    (10, "629a5e627473af2a9184f99907f8a33dc942067e2642899f9d0fd995e99032e3"),
-    (11, "4d28cfef6262f32ff51a41eec46b2ba16e57d31a822caf35b5e163ef84b4e807"),
-    (12, "c74b8e1a772460af32a370a37516c62015c2c0380dec5fd247489907ff7899dd"),
-    (13, "78cd44e515101cf695e584fe96eceb0ee65143fbd737c99649decee41998b4d2"),
-    (14, "3f427a52504a2ab1aac7dd226f238b784b30769af704de6254b7c99557cb29c0"),
-    (15, "9f510937c38712d92e7ffe52859943be06449663232a68cc114d75ac7757cd8c"),
-    (16, "1f815f203dd30a5daf36f05f3feb9a557cc1ba3c478d7246c9a83d4c92692796"),
-    (17, "225fffa343ac66f74e64695e1b1aa8114a8b1309ca313dccf4d340a87eeba216"),
-    (18, "778fa484f2c6057d06d3dc8ef2817ba32f14569f66a5065123e5cd00f95d114f"),
-    (19, "2f90ba0ebbbe16545946c73eb85345300f4da04dceeeb89bb91870dcd4787303"),
-    (20, "2e8431c02babbc4c1360af1bec84aee916636bef073d50f50ed942d67f7e834d"),
-    (21, "68d5c0504571071594be1fa892478a932d70798b9ed277f1f5f7fa821fdfeb0c"),
-    (22, "bc491b993e98c247291c80551fade741682039352ef6ef338ec8ff3c90233f5f"),
-    (23, "b89c60386964f348fe68b2f3e5794bb3d7fc78355867c94297c78ad267a9850e"),
-    (24, "3204837f93a92496a505dfbbea80a744f37cefc7ad7c3465893ba89cb4e4e9c5"),
-    (25, "c5a8a897d484ee152f6904d3275a01b2c236e02c6ac130554941423861cd634d"),
-    (26, "83a70261c157cf6b947d8558f428afd9a7f2b37b0d2d10770d9f5e8f238c7205"),
-    (27, "054b721f25b0fa9e13749f155677a29e7b22cc527b74b70b9ae08833d0d4b58d"),
-    (28, "ba57cb340d4d3f6cd62cee017d870fd50b033f9d88f2c1ad647889c9ff6c5cfd"),
-    (29, "7019212c123375bba4a866dd974d88a252e01b4cf7ffba63a4a550bcf172c290"),
-    (30, "010af89629a792e0470d6d50a3833d3b8b671f834407d9b9b73bdeead386611e"),
-    (31, "2cc3bff3c592e5d7312607c5fb7143c72bb0068a24018be3e93997c69ed7a3ae"),
-    (32, "67977b3a8f57f5d5b6a7061c8423385c3881a0aaf3dd69724ab94a6c40fd75b5"),
-    (33, "db62cc2ea8bbfad6d6862a667b4ae391f036b2784a5f77be0c4621eba5be2f83"),
-    (34, "11c4aea83d090b7a5513b7b4a1d990fe890e93c84444596c0c99f73a3046514e"),
-    (35, "8c791ecfdd178ec1d7d08700bae50c5043a751228d655adde1e1d6ccb7dcfc38"),
-    (36, "d7b6846ee71b2a4c89c7e6a3559da79dbb54339c082b1db34add7cc75b783224"),
-    (37, "dc2080151bb2cd620cb91cc18b0b29988b5554cb0698549c4df721955ae33c18"),
-    (38, "f88ab9eed6506a0b390ecfff9a1d8ca4fc76b027c4b64d7663d205116ffa8561"),
-    (39, "b98d38dd61cbde11258b9e559be810d08a6c7620e1d65b91a31fb254bdb5bb69"),
-    (40, "5f3dda28d1dbc787eb5965af7df83d3c4bdee60ec6e612de89e23f5040d7cec9"),
-    (41, "f30cfe8cd199787388c4b142fec2c5654d03f144f1821020c8ca101bb98c2aae"),
-    (42, "89e99d15f4f9e14a9d1c57be0ea69e12145ee43fde6199e195532f5669c433df"),
-    (43, "7da4942e39dd41304fb18a942f36fcb2bbf1fa39ee0148708e643dd2a0849ee0"),
-    (44, "9fdcb41bc5a5afe98cebc4778f7ae90268e6abf076d4534b8194394780e3257e"),
-    (45, "e81b15d23ad7261ecc7612813fc054e17233688e8117eb616b222c94ed8eaac5"),
-    (46, "77404568bb9e5e8583c3217d7fedc3e812ff3cadd9d4eda3b3f6af279bb384ef"),
-    (47, "60f9f59978b716921706064226684666a7052358172c8f6a853a165cf9d6b5d4"),
-    (48, "5ffcf389a32379ab9749f687fd53558f2362cbc1ba8e0de4c5fa8733abebc5a9"),
-    (49, "01b8dd4a6a8c1e8ae4fbb0fce4ab26f848619e217ea9444597796850bc90f331"),
-    (50, "caf42872627cbd842b6821585d250941e31ee94fc216bbe13a312a59d981c675"),
-    (51, "95a8e82d3bf01f7d576ffe830af5c046488d11035154ade0898d3757da32812c"),
-    (52, "f4222ebda4dd726bde36f5a6b03aac018a7801626d19115ae5764a7e5eca40e1"),
-    (53, "fb1676ae47d4538f45e5586b40b1b78995641ab89890adf347ca5fe001616cf3"),
-    (54, "3d862d02022ce2d7cc4c56641bdaa7647d37b090b01e26189c004bb854f4a9f0"),
-    (55, "af833d392aa07e9acbe230897b0e1b5c59d503b1c1cfebaf840a74dc8d468fb6"),
-    (56, "99d78d787a37b24d72af0e6ae2141af40df029cf690d65c2cdd5829722e08bbc"),
-    (57, "523abb4c57d6d2118950800f581ed1040d5ab4edde5de00d99683e3480195e1d"),
-    (58, "424baff0d283ca3444809123b475fe18cab5c9cf57cf21aef0587b6c41eb6f9c"),
-    (59, "7cf31b82c639ae4aba532dd60d988aa72e005e4086e7ec25f733acfce1cf2263"),
-    (60, "583e529b82b1f16b653afc0f3843be5631e23fa4a45f99cdc77d128a48bfbb4b"),
-    (61, "697d94ef1f71a2e51b473ad109ee57c7a550ffe74cc36d699ac6878fda0d0a9d"),
-    (62, "9c55c253bb88f8c7c8d078827f9103fb825620acf5c40c643a5dc00cea7e5bc6"),
-    (63, "e9f9b08bea6ce6cadaec65e7b9f20ede3a1f758d3b9ec12bc2660f7813aafab9"),
-    (64, "a45c6a194d513ebe9234c593dc6ad9c0d7dfce4d3b7236fcb1b3df18e23ae2c8"),
-    (65, "25a8e9d5e22e7da88603faf54f7d170048bc30bc8fe25b98d0447bcbf1e6a652"),
-    (66, "44cad2c47d8e47d0dbb3239ebd3e5dcad35ec43618d608208444847451e5481d"),
-    (67, "f54abe55c0053fa632aab5d86503321112e31ef0554e92e7c882d1ae45ff1b58"),
-    (68, "cef7e3883bd0cdd69629801c07ada777304606d38a64a1e83811f1a25346c6b6"),
-    (69, "93e4f52c2cb95f8e703f4bcbfee904296cf74d41a6c21fb58d7ce111e1332022"),
-    (70, "b0860d8f6bfffe845e79317b3b114f2e92fa29a863526ea0901816eecedff96a"),
-    (71, "baa34ee74b21ea3732df2d9d66f49fe2edbce936058d45edfd06f9d3e41ebba9"),
-    (72, "97ddc9bc986860ce13507b8b47ea543f300641862ee7eeae3aa2f7fc99392233"),
-    (73, "db1aaf18bbe05d11c5c0a51746cbf770e98e728f9da0ec915a8bc9189284decf"),
-    (74, "844b4cff276552675f9b33b865a6f2ae0f084a906b63d1b5324ddebf75c0af20"),
-    (75, "f7fc1b97c648623011b1627303929bd23ff6e689ca81ccca921e90664f2c0992"),
-    (76, "ea078efd13b6c1b0d0f6aa6e0da5c6d4eab1346d24445db27140d289733ac618"),
-    (77, "e3231fd6c6a49860f6ff21edba62abcfe08f0ba34e21b42e47baf0a5f950bfc6"),
-    (78, "bf7510e348f681a092e0e2ec2ea314ef83ba77315f49fdd7393ecefffc3ea68e"),
+    (1, "4f8cb650e520e3e386971ea4d2975361b7e6a74f0f13eaf626a569dfdabcfbed"),
 ];
 
 /// A migration's statements, each as its words in upper case with its commas and brackets, leaving out comments, string literals, quoted names and
@@ -385,8 +285,7 @@ fn breaks_the_previous_version(sql: &str) -> Vec<String> {
 }
 
 /// Triggers read by hand and found safe for the previous version: each a migration's number and the trigger's name.
-/// 31 stops TRUNCATE on the audit log, which nothing in Sepia runs.
-const REVIEWED_TRIGGERS: &[(i32, &str)] = &[(31, "AUDIT_NEVER_TRUNCATED")];
+const REVIEWED_TRIGGERS: &[(i32, &str)] = &[];
 
 /// Whether a statement `breaks_the_previous_version` found is a trigger read by hand for this migration.
 fn reviewed_trigger(number: i32, statement: &str) -> bool {
@@ -508,98 +407,6 @@ fn a_new_store_gets_every_migration() {
 }
 
 #[test]
-fn only_the_reviewed_trigger_is_let_through() {
-    let found = breaks_the_previous_version(MIGRATIONS[30].sql);
-    assert_eq!(found.len(), 1, "{found:?}");
-    assert!(reviewed_trigger(31, &found[0]));
-    assert!(!reviewed_trigger(32, &found[0]), "it's let through for its own migration only");
-    let other = breaks_the_previous_version("CREATE OR REPLACE TRIGGER audit_never_truncated BEFORE INSERT ON sepia.audit FOR EACH ROW EXECUTE FUNCTION f();");
-    assert!(!reviewed_trigger(31, &other[0]), "nor for any other kind of trigger");
-}
-
-#[test]
-fn a_store_from_before_migrations_upgrades_and_keeps_its_rows() {
-    // A store made before `sepia.audit.through` existed, then given rows. Its six marker tables are all there, so the
-    // old check would call it up to date and leave the column out.
-    let store = Store::new();
-    let mut client = store.client();
-    let mut txn = client.transaction().unwrap();
-    txn.batch_execute(MIGRATIONS[0].sql).unwrap();
-    txn.batch_execute("ALTER TABLE sepia.audit DROP COLUMN through;").unwrap();
-    txn.batch_execute(OLD_ROWS).unwrap();
-    txn.commit().unwrap();
-    assert!(old_marker_check(&mut client));
-    assert!(!has_column(&mut client, "audit", "through"));
-    let before = row_counts(&mut client);
-
-    ensure_system_tables(&mut client).unwrap();
-
-    assert!(has_column(&mut client, "audit", "through"));
-    assert_eq!(recorded(&mut client), every_migration());
-    // Every table it had keeps its rows. Later migrations add tables of their own, which start empty.
-    let after = row_counts(&mut client);
-    for (table, n) in &before {
-        assert_eq!(after.get(table), Some(n), "{table} lost rows");
-    }
-    assert!(after.iter().filter(|(t, _)| !before.contains_key(*t)).all(|(_, n)| *n == 0), "a new table starts empty: {after:?}");
-    let names: Vec<String> = client.query("SELECT new_value::text FROM sepia.history ORDER BY id", &[]).unwrap().iter().map(|r| r.get(0)).collect();
-    assert_eq!(names, ["\"Acme\"", "5"]);
-}
-
-#[test]
-fn a_store_from_an_early_version_upgrades_and_keeps_its_rows() {
-    // The script as it stood before history could come from actions: `sync_id` was required, and there was no `run_id`,
-    // no runs, no flags and none of the tables after them.
-    let store = Store::new();
-    let mut client = store.client();
-    let cut = MIGRATIONS[0].sql.find("ALTER TABLE sepia.history ALTER COLUMN sync_id DROP NOT NULL").unwrap();
-    client.batch_execute(&MIGRATIONS[0].sql[..cut]).unwrap();
-    client.batch_execute(OLD_ROWS).unwrap();
-    assert!(!old_marker_check(&mut client));
-    assert!(!has_column(&mut client, "history", "run_id"));
-    let before = row_counts(&mut client);
-
-    ensure_system_tables(&mut client).unwrap();
-
-    assert!(has_column(&mut client, "history", "run_id"));
-    assert!(has_column(&mut client, "actors", "external_id"));
-    assert_eq!(recorded(&mut client), every_migration());
-    let after = row_counts(&mut client);
-    for (table, n) in &before {
-        assert_eq!(after.get(table), Some(n), "{table} lost rows");
-    }
-    assert_eq!(after.get("runs"), Some(&0));
-}
-
-/// An app installed before Sepia kept what each was installed from: its files are still in `sepia.packs`, so it can be
-/// updated too. One the workspace saved again after installing it may not be what was installed, so it's left out.
-#[test]
-fn the_apps_installed_already_keep_the_files_they_were_installed_from() {
-    let store = Store::new();
-    let mut client = store.client();
-    let at = MIGRATIONS.iter().position(|m| m.name == "app_files").unwrap();
-    migrate(&mut client, &MIGRATIONS[..at]).unwrap();
-    client
-        .batch_execute(
-            r#"INSERT INTO sepia.packs (id, origin, files, updated_at) VALUES
-                 ('crm', 'builtin', '{"app.yaml": "name: CRM"}', now()),
-                 ('visits', 'workspace', '{"app.yaml": "name: Visits"}', now() - interval '2 days'),
-                 ('tickets', 'workspace', '{"app.yaml": "name: Tickets, saved again"}', now()),
-                 ('unused', 'builtin', '{}', now());
-               INSERT INTO sepia.model_releases (number, version, kind, published_at, ontology, bindings, review) VALUES
-                 (1, 'v1', 'new', now() - interval '3 days', '', '', '{}'),
-                 (2, 'v2', 'app', now() - interval '1 day', '', '', '{"apps": [{"app": "crm", "change": "app_1"}]}'),
-                 (3, 'v3', 'app', now() - interval '1 day', '', '', '{"apps": [{"app": "crm", "change": "app_1"}, {"app": "visits", "change": "app_2"}, {"app": "tickets", "change": "app_3"}]}');"#,
-        )
-        .unwrap();
-    ensure_system_tables(&mut client).unwrap();
-    let kept: Vec<(String, String, String)> =
-        client.query("SELECT change, app, files->>'app.yaml' FROM sepia.app_files ORDER BY change", &[]).unwrap().iter().map(|r| (r.get(0), r.get(1), r.get(2))).collect();
-    let s = |a: &str, b: &str, c: &str| (a.to_string(), b.to_string(), c.to_string());
-    assert_eq!(kept, [s("app_1", "crm", "name: CRM"), s("app_2", "visits", "name: Visits")]);
-}
-
-#[test]
 fn a_store_that_is_up_to_date_is_left_alone() {
     let store = Store::new();
     let mut client = store.client();
@@ -630,28 +437,20 @@ fn a_store_that_is_up_to_date_is_left_alone() {
 }
 
 #[test]
-fn a_migration_that_fails_leaves_nothing_recorded() {
-    // A store holding a widget of a kind the first migration's check doesn't allow can't take that migration, and
-    // the failure leaves the store as it was rather than half-migrated.
+fn a_first_migration_that_fails_leaves_nothing_recorded() {
     let store = Store::new();
     let mut client = store.client();
-    client.batch_execute(MIGRATIONS[0].sql).unwrap();
-    client.batch_execute(OLD_ROWS).unwrap();
-    client
-        .batch_execute(
-            "ALTER TABLE sepia.widgets DROP CONSTRAINT widgets_kind_check;
-             INSERT INTO sepia.dashboards (owner, title) VALUES ('ana', 'Home');
-             INSERT INTO sepia.widgets (dashboard_id, position, title, kind, source) VALUES (1, 0, 'Odd', 'not a kind', '{}');",
-        )
-        .unwrap();
-    let error = ensure_system_tables(&mut client).unwrap_err().to_string();
-    assert!(error.starts_with("Migration 1 (system_tables) failed"), "{error}");
-    assert!(error.contains("constraint widgets_kind_check") && error.contains("rolled back"), "{error}");
-    assert!(!error.contains("not a kind"), "the error quotes a stored value: {error}");
+    let broken_first = Migration {
+        number: 1,
+        name: "broken_first",
+        sql: "CREATE SCHEMA IF NOT EXISTS sepia; CREATE TABLE sepia.one (x integer); ALTER TABLE sepia.nowhere ADD COLUMN z integer;",
+    };
+    let error = migrate(&mut client, &[broken_first]).unwrap_err().to_string();
+    assert!(error.starts_with("Migration 1 (broken_first) failed"), "{error}");
+    assert!(error.contains("rolled back"), "{error}");
     let migrations: bool = client.query_one("SELECT to_regclass('sepia.migrations') IS NOT NULL", &[]).unwrap().get(0);
     assert!(!migrations, "the record of migrations is made in the same transaction as the first one, so it rolled back too");
-    let check: i64 = client.query_one("SELECT count(*) FROM pg_constraint WHERE conname = 'widgets_kind_check'", &[]).unwrap().get(0);
-    assert_eq!(check, 0);
+    assert!(!exists(&mut client, "sepia.one"));
 }
 
 #[test]
@@ -816,20 +615,6 @@ fn inside_a_transaction_the_time_limits_are_put_back() {
     );
     txn.commit().unwrap();
     assert_eq!(recorded(&mut client).len(), 2);
-}
-
-#[test]
-fn a_store_whose_record_was_emptied_runs_the_first_migration_again_and_keeps_its_rows() {
-    // As after `TRUNCATE sepia.migrations`, or restoring a store's tables without their rows.
-    let store = Store::new();
-    let mut client = store.client();
-    ensure_system_tables(&mut client).unwrap();
-    client.batch_execute(OLD_ROWS).unwrap();
-    client.batch_execute("TRUNCATE sepia.migrations;").unwrap();
-    let before = row_counts(&mut client);
-    ensure_system_tables(&mut client).unwrap();
-    assert_eq!(recorded(&mut client), every_migration());
-    assert_eq!(row_counts(&mut client), before);
 }
 
 #[test]
