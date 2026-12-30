@@ -39,7 +39,6 @@ export type AppEntry = {
   columns?: AppColumn[];
   /** The fields it offers to filter by, before all others. */
   filters?: AppColumn[];
-  filters?: AppColumn[];
   sort?: { by: string; descending: boolean } | null;
   actions?: AppAction[];
   group_by?: AppColumn | null;
