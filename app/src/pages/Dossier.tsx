@@ -19,8 +19,7 @@ import { WatchDialog } from "../components/Watch";
 import { featuredActions, useApps } from "../apps";
 import { MentionedIn, WhatItSays } from "../components/FactView";
 import { DocumentReader, RecordFiles } from "../components/Documents";
-import { typeLinks } from "../components/ModelGraph";
-import { Notice, RecordNotices } from "../components/RecordParts";
+import { Notice, RecordFrame, RecordNotices } from "../components/RecordParts";
 import { Button, Dialog, Menu, NoPage, type MenuItem } from "../ui";
 import { ShareDossier } from "./Exports";
 import { OutsideLinks, OutsideSignal, SendForSigning, SignatureCard, useOutside } from "../components/Outside";
@@ -109,7 +108,8 @@ export function Dossier({ me, typeName, id, onSignedOut }: { me: Me; typeName: s
   const keptUntil = erased?.kept_erased ? null : erased?.kept_until;
   const isDocument = Boolean(type?.builtin) && typeName === "Document";
   const kept = (name: string) => r.values?.values.find((v) => v.name === name)?.value;
-  const hasGraph = isDocument || typeLinks(me.catalog.types).some((p) => p.from === typeName || p.to === typeName);
+  const firm = me.catalog.types.filter((x) => !x.builtin);
+  const hasGraph = isDocument || firm.some((x) => x.members.some((m) => m.kind === "link" && (x.name === typeName || m.to === typeName) && firm.some((y) => y.name === m.to)));
   // Sepia's own things, such as a decision or an agent, open the same way, but nothing raises a signal on them.
   const own = !!type?.builtin;
   // A document's page leaves out what its name and its Read button already say, and a kind it hasn't got.
@@ -138,21 +138,20 @@ export function Dossier({ me, typeName, id, onSignedOut }: { me: Me; typeName: s
 
   return (
     <QuoteProvider opened={opened} open={setOpened}>
-    <div className="page record-page" data-dossier={object}>
-      <header className="record-head">
-        <div className="record-who">
-          <div className="record-line">
-            <RecordName r={r} e={title} object={object} onNames={own || past || !person ? undefined : reload} />
-            <Tags tags={tags} />
-          </div>
-          <p className="meta record-sub">
-            <span>{[typeLabel(typeName), isDocument ? "" : knownId(id)].filter(Boolean).join(" · ")}</span>
-            {r.identity.other_names?.length ? (
-              <span data-other-names>{t("Also {names}", { names: r.identity.other_names.map((n) => plainText(n.name)).join(", ") })}</span>
-            ) : null}
-          </p>
-        </div>
-        <div className="record-moves">
+    <RecordFrame
+      data-dossier={object}
+      title={<RecordName r={r} e={title} object={object} onNames={own || past || !person ? undefined : reload} />}
+      tags={<Tags tags={tags} />}
+      sub={
+        <>
+          <span>{[typeLabel(typeName), isDocument ? "" : knownId(id)].filter(Boolean).join(" · ")}</span>
+          {r.identity.other_names?.length ? (
+            <span data-other-names>{t("Also {names}", { names: r.identity.other_names.map((n) => plainText(n.name)).join(", ") })}</span>
+          ) : null}
+        </>
+      }
+      moves={
+        <>
           {past || !outside.data ? null : <SendForSigning object={object} outside={outside.data} onSent={reload} />}
           {isDocument && kept("has_text") ? (
             <Button variant="primary" icon={<IconFileText size={16} aria-hidden="true" />} onClick={() => setReading(true)}>{t("Read")}</Button>
@@ -166,72 +165,74 @@ export function Dossier({ me, typeName, id, onSignedOut }: { me: Me; typeName: s
           {past ? null : <Moves me={me} target={{ kind: "record", object, actions: r.actions?.actions ?? [] }} featured={featured} watch={false} onActed={reload} />}
           {asOf ? <AsOf asOf={asOf} shown={r.as_of} /> : null}
           <Menu label={t("More")} items={menu} trigger={<Button icon={<IconDots size={16} aria-hidden="true" />} label={t("More")} data-record-menu />} />
-        </div>
-      </header>
-
-      <div className="record">
-        <Attention
-          object={object}
-          signals={r.signals?.open ?? []}
-          me={me.id}
-          works={person && !past && !own}
-          canClose={person && !past}
-          making={making}
-          setMaking={setMaking}
-          onChanged={reload}
-        >
-          {r.as_of ? (
-            <Notice data-as-of={r.as_of} end={<Link href={asOfPath(object)}>{t("Back to now")}</Link>}>
-              {t("Snapshot from {when}. Measures{links} and graph are current.", { when: formatStamp(r.as_of), links: todayLinks.length ? `, ${todayLinks.join(", ")}` : "" })}
-            </Notice>
-          ) : null}
-          {r.identity.erased ? (
-            <Notice data-erased-signal>
-              {t("Personal data erased on {date}.", { date: formatStamp(r.identity.erased.at) })}
-              {keptUntil ? ` ${t("{records} kept by law until {date}.", { records: plural(erased?.kept?.length ?? 0, t("frozen record"), t("frozen records")), date: formatDate(keptUntil) })}` : null}
-            </Notice>
-          ) : null}
+        </>
+      }
+      above={
+        <>
+          <Attention
+            object={object}
+            signals={r.signals?.open ?? []}
+            me={me.id}
+            works={person && !past && !own}
+            canClose={person && !past}
+            making={making}
+            setMaking={setMaking}
+            onChanged={reload}
+          >
+            {r.as_of ? (
+              <Notice data-as-of={r.as_of} end={<Link href={asOfPath(object)}>{t("Back to now")}</Link>}>
+                {t("Snapshot from {when}. Measures{links} and graph are current.", { when: formatStamp(r.as_of), links: todayLinks.length ? `, ${todayLinks.join(", ")}` : "" })}
+              </Notice>
+            ) : null}
+            {r.identity.erased ? (
+              <Notice data-erased-signal>
+                {t("Personal data erased on {date}.", { date: formatStamp(r.identity.erased.at) })}
+                {keptUntil ? ` ${t("{records} kept by law until {date}.", { records: plural(erased?.kept?.length ?? 0, t("frozen record"), t("frozen records")), date: formatDate(keptUntil) })}` : null}
+              </Notice>
+            ) : null}
+            {asked && !past ? (
+              <Notice wrong data-erasure-asked end={asked.you_can_decide ? <Link href={`/decisions?choice=${encodeURIComponent(`erasure:${asked.id}:erase`)}`}>{t("In Decisions")}</Link> : null}>
+                {t("Erasure asked by {name} on {date}, waiting for another manager.", { name: asked.started_by, date: formatStamp(asked.started_at) })}
+              </Notice>
+            ) : null}
+            <RecordNotices state={r.identity.state} />
+            {outside.data && !past ? <OutsideSignal outside={outside.data} /> : null}
+          </Attention>
+          {(runs.data ?? []).map((run) => <RunBanner key={run.run} run={run} me={me.id} onChanged={reload} />)}
           {asked && !past ? (
-            <Notice wrong data-erasure-asked end={asked.you_can_decide ? <Link href={`/decisions?choice=${encodeURIComponent(`erasure:${asked.id}:erase`)}`}>{t("In Decisions")}</Link> : null}>
-              {t("Erasure asked by {name} on {date}, waiting for another manager.", { name: asked.started_by, date: formatStamp(asked.started_at) })}
-            </Notice>
+            <section className="card erasure-card" aria-label={t("Decision")}>
+              <ErasureDecision request={asked} onDecided={reload} />
+            </section>
           ) : null}
-          <RecordNotices state={r.identity.state} />
-          {outside.data && !past ? <OutsideSignal outside={outside.data} /> : null}
-        </Attention>
-        {(runs.data ?? []).map((run) => <RunBanner key={run.run} run={run} me={me.id} onChanged={reload} />)}
-        {asked && !past ? (
-          <section className="card erasure-card" aria-label={t("Decision")}>
-            <ErasureDecision request={asked} onDecided={reload} />
-          </section>
-        ) : null}
-        {erased && !past ? <ErasureCertificate request={erased} /> : null}
-        <Figures figures={figures} />
-
-        <div className="record-grid">
-          <div className="record-main">
-            {isDocument && !past ? <WhatItSays document={id} me={me} /> : null}
-            {/* Its parts as grids, such as its lines, saved row by row through its app's own actions. */}
-            {past || own ? null : <PartGrids object={object} round={round} onChanged={() => read.reload()} onShown={setGrids} />}
-            {r.measures?.by_action?.length ? <ByAction records={r.measures.by_action} /> : null}
-            {sectionOrder(type).map((name) =>
-              name === "links" ? (
-                <Related key={name} r={r} me={me} object={object} links={links} map={hasGraph} onSignedOut={onSignedOut} />
-              ) : name === "history" ? (
-                <Activity key={name} r={r} type={type} object={object} canWrite={person && !past} onChanged={reload} refresh={read.refresh} />
-              ) : null,
-            )}
-          </div>
-          <aside className="record-side">
-            <Details r={r} me={me} object={object} rows={rows} more={more} past={past} onChanged={reload} />
-            {outside.data && !past ? <SignatureCard object={object} outside={outside.data} /> : null}
-            {outside.data && !past ? <OutsideLinks outside={outside.data} onChanged={reload} /> : null}
-            {past || own ? null : <MentionedIn object={object} round={round} canDecide={person} />}
-            {own ? null : <RecordFiles object={object} canAdd={person && !past} />}
-          </aside>
-        </div>
-      </div>
-
+          {erased && !past ? <ErasureCertificate request={erased} /> : null}
+          <Figures figures={figures} />
+        </>
+      }
+      main={
+        <>
+          {isDocument && !past ? <WhatItSays document={id} me={me} /> : null}
+          {/* Its parts as grids, such as its lines, saved row by row through its app's own actions. */}
+          {past || own ? null : <PartGrids object={object} round={round} onChanged={() => read.reload()} onShown={setGrids} />}
+          {r.measures?.by_action?.length ? <ByAction records={r.measures.by_action} /> : null}
+          {sectionOrder(type).map((name) =>
+            name === "links" ? (
+              <Related key={name} r={r} me={me} object={object} links={links} map={hasGraph} onSignedOut={onSignedOut} />
+            ) : name === "history" ? (
+              <Activity key={name} r={r} type={type} object={object} canWrite={person && !past} onChanged={reload} refresh={read.refresh} />
+            ) : null,
+          )}
+        </>
+      }
+      side={
+        <>
+          <Details r={r} me={me} object={object} rows={rows} more={more} past={past} onChanged={reload} />
+          {outside.data && !past ? <SignatureCard object={object} outside={outside.data} /> : null}
+          {outside.data && !past ? <OutsideLinks outside={outside.data} onChanged={reload} /> : null}
+          {past || own ? null : <MentionedIn object={object} round={round} canDecide={person} />}
+          {own ? null : <RecordFiles object={object} canAdd={person && !past} />}
+        </>
+      }
+    >
       {erasing ? <EraseSheet object={object} title={r.identity.title ? <Value value={r.identity.title} /> : null} onClose={() => setErasing(false)} onAsked={reload} /> : null}
       {watching ? <WatchDialog me={me} watched={watchedOf({ kind: "record", object, actions: [] })} onClose={() => setWatching(false)} /> : null}
       {dating ? <AsOfDialog onClose={() => setDating(false)} /> : null}
@@ -240,7 +241,7 @@ export function Dossier({ me, typeName, id, onSignedOut }: { me: Me; typeName: s
       {reading ? <DocumentReader doc={{ id, filename: plainText(kept("filename")), title: plainText(r.identity.title), source: String(kept("source") ?? ""), page_count: Number(kept("pages") ?? 1) }} onClose={() => setReading(false)} /> : null}
       {sharing ? <ShareDossier object={object} title={<Value value={r.identity.title} />} onClose={() => setSharing(false)} /> : null}
       {opened && !past ? <QuoteSheet key={opened.passage.cite + (opened.value ?? "")} opened={opened} quoted={quoted} runs={runs.data ?? []} onClose={() => setOpened(null)} onDecided={reload} /> : null}
-    </div>
+    </RecordFrame>
     </QuoteProvider>
   );
 }

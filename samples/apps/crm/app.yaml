@@ -3,9 +3,9 @@
 # installs, so a view that names a type, property or action the model doesn't have stops the install.
 #
 # Each entry is a tab. A `table` lists a type's records with its `columns`, narrowed by its `filters`, with its
-# `actions` as buttons: those that make a record above the table, the rest on each record. `files` lists the
-# documents linked to records of the types in `of`, from Sepia's document engine. A column's label and input come from
-# the model, so a person sees only the columns and buttons they're cleared for.
+# `actions` as buttons: those that make a record above the table, the rest on each record. A column's label and input
+# come from the model, so a person sees only the columns and buttons they're cleared for. The files linked to a record
+# are on its own page.
 #
 # An `overview` shows the app's numbers and queues on one tab: `widgets` from the dashboards' vocabulary (`number`,
 # `bars`, `line`, `table`, `records`, `flags`, `decisions`, `heading`), each 3, 4, 6 or 12 twelfths wide, read over
@@ -18,8 +18,8 @@
 # call, and `log` the action whose outcomes are buttons. Logging stays on the record until Next.
 name: CRM
 icon: address_book
-version: 1
-summary: "Leads, clients, contacts and the opportunities you hope to win, kept by Sepia and worked in tables."
+version: 2
+summary: "Your leads, clients and open deals."
 
 # The pack's types a firm usually has already. Installing offers to link each to one of the firm's own types, or to
 # take one over from its source.
@@ -81,7 +81,7 @@ entries:
     quick_edit: [stage, close_on, owner]
   # Opportunities by when we expect them to decide: late ones stand out, and decided ones are struck through.
   - name: closing
-    label: Closing
+    label: Calendar
     view: calendar
     type: Opportunity
     date: close_on
@@ -90,10 +90,6 @@ entries:
     columns: [client, amount]
     filters: [owner, stage]
     actions: [new, set_stage, edit]
-  - name: documents
-    label: Documents
-    view: files
-    of: [Client, Opportunity, Lead]
   - name: clients
     label: Clients
     view: table

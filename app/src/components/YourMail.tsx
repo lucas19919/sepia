@@ -1,120 +1,61 @@
 // Settings' Me: a person's own mailbox on the mail server Sepia runs, the shared ones they read, and an app
 // password for each phone or mail app, shown once as it's made. Nothing shows while Sepia doesn't run the firm's mail.
-// Built, Anna's Me.
 
-import { useState, type FormEvent } from "react";
-import { IconPlus } from "@tabler/icons-react";
+import { useState, type ReactNode } from "react";
 import { mailServer, type MyMail } from "../api";
-import { describe, useLoad, useTry } from "../load";
+import { useLoad } from "../load";
 import { formatStamp, levelName, formatBytes } from "../format";
 import { t } from "../i18n";
-import { Button, Field, Problem, TextInput } from "../ui";
+import { Button, useToast } from "../ui";
 import { CopyButton } from "./Copy";
+import { FactLine } from "./RecordParts";
+import { useSaving, type Setting } from "./SettingTable";
+import { SideSheet } from "./SideSheet";
 
-export function YourMail() {
+export function useYourMail(): { settings: Setting[]; sheet?: ReactNode } {
   const read = useLoad<MyMail>(() => mailServer.mine().catch(() => ({ on: false })), []);
-  const [naming, setNaming] = useState(false);
-  const [name, setName] = useState("");
   const [made, setMade] = useState<{ name: string; user: string; password: string }>();
-  const { busy, problem, setProblem, attempt } = useTry();
+  const saving = useSaving();
+  const toast = useToast();
   const mail = read.data;
-  if (!mail?.on || !mail.mailbox) return null;
-
-  const make = async (event: FormEvent) => {
-    event.preventDefault();
-    await attempt(async () => {
-      const fresh = await mailServer.makePassword(name.trim());
-      setMade({ name: fresh.name, user: fresh.user, password: fresh.password });
-      setNaming(false);
-      setName("");
-      read.reload();
-    });
-  };
+  if (!mail?.on || !mail.mailbox) return { settings: [] };
+  const part = t("Your mailbox");
+  const make = (name: string) => saving(async () => {
+    const fresh = await mailServer.makePassword(name);
+    setMade({ name: fresh.name, user: fresh.user, password: fresh.password });
+    read.reload();
+  });
   const revoke = async (id: string) => {
-    setProblem(undefined);
-    try {
-      await mailServer.revokePassword(id);
-      read.reload();
-    } catch (error) {
-      setProblem(describe(error));
-    }
+    const why = await saving(() => mailServer.revokePassword(id));
+    if (why) toast({ text: why });
+    read.reload();
   };
-  const host = mail.settings?.host ?? "";
-  return (
-    <>
-      <div className="mt-4">
+  return {
+    settings: [
+      { id: "mailbox", part, name: t("Address"), said: <span data-my-mailbox="">{mail.mailbox.address}</span> },
+      { id: "mailbox:size", part, name: t("Size"), said: formatBytes(mail.mailbox.bytes) },
+      ...(mail.shared ?? []).map((s) => ({ id: `shared:${s.address}`, part, name: t("Shared"), said: `${s.address} · ${levelName(s.level)}` })),
+      ...(mail.app_passwords ?? []).map((p) => ({
+        id: `phone:${p.id}`,
+        part,
+        name: p.name,
+        said: t("Made {when}", { when: formatStamp(p.made_at) }),
+        end: <Button variant="ghost" size="s" onClick={() => void revoke(p.id)}>{t("Revoke")}</Button>,
+      })),
+      { id: "phone", part, name: t("Add a phone"), typed: [{ value: "", placeholder: t("Which phone or app"), save: make }] },
+    ],
+    sheet: made ? (
+      <SideSheet title={made.name} sub={t("Shown once")} onClose={() => setMade(undefined)} data-app-password="">
         <div>
-          <dl className="pairs">
-            <dt>{t("Address")}</dt>
-            <dd data-my-mailbox="">{mail.mailbox.address}</dd>
-            <dt>{t("Kept")}</dt>
-            <dd>{t("This server")}</dd>
-            <dt>{t("Size")}</dt>
-            <dd>{formatBytes(mail.mailbox.bytes)}</dd>
-          </dl>
-          {naming ? (
-            <form className="btn-row mt-4" onSubmit={make}>
-              <Field label={t("Which phone or app")}>
-                <TextInput value={name} onChange={(e) => setName(e.target.value)} placeholder={t("Phone")} autoFocus />
-              </Field>
-              <Button type="submit" variant="primary" disabled={busy || !name.trim()}>{t("Make")}</Button>
-              <Button type="button" onClick={() => setNaming(false)}>{t("Cancel")}</Button>
-            </form>
-          ) : (
-            <div className="btn-row mt-4">
-              <Button variant="primary" icon={<IconPlus size={14} aria-hidden="true" />} onClick={() => setNaming(true)}>{t("Add a phone")}</Button>
-            </div>
-          )}
-          <Problem>{problem}</Problem>
-          {made ? (
-            <section className="card token-fresh mt-4" aria-label={made.name} data-app-password="">
-              <div className="btn-row">
-                <span className="strong grow">{made.name}</span>
-                <span className="meta">{t("Shown once")}</span>
-              </div>
-              <dl className="pairs mt-2">
-                <dt>{t("User")}</dt>
-                <dd>{made.user}</dd>
-                <dt>{t("Server")}</dt>
-                <dd>{host}</dd>
-              </dl>
-              <div className="token-copy mt-2">
-                <p className="token-code" data-password="">{made.password}</p>
-                <CopyButton value={made.password} label={t("Copy password")} />
-              </div>
-              <p className="meta mt-2">{t("For mail, contacts and calendars.")}</p>
-            </section>
-          ) : null}
-          {mail.app_passwords?.length ? (
-            <div className="rows mt-4">
-              {mail.app_passwords.map((p) => (
-                <div key={p.id} className="row wrap" data-app-password-row={p.id}>
-                  <div className="grow">
-                    <div className="row-title">{p.name}</div>
-                    <div className="row-sub">{t("Made {when}", { when: formatStamp(p.made_at) })}</div>
-                  </div>
-                  <Button onClick={() => void revoke(p.id)}>{t("Revoke")}</Button>
-                </div>
-              ))}
-            </div>
-          ) : null}
+          <FactLine name={t("User")}>{made.user}</FactLine>
+          <FactLine name={t("Server")}>{mail.settings?.host}</FactLine>
         </div>
-      </div>
-      {mail.shared?.length ? (
-        <div className="connect-part">
-          <p className="connect-part-title">{t("Shared")}</p>
-          <div className="card rows">
-            {mail.shared.map((s) => (
-              <div key={s.address} className="row wrap" data-shared-mailbox={s.address}>
-                <div className="grow">
-                  <div className="row-title">{s.address}</div>
-                  <div className="row-sub">{levelName(s.level)}</div>
-                </div>
-              </div>
-            ))}
-          </div>
+        <div className="token-copy">
+          <p className="token-code" data-password="">{made.password}</p>
+          <CopyButton value={made.password} label={t("Copy password")} />
         </div>
-      ) : null}
-    </>
-  );
+        <p className="meta">{t("For mail, contacts and calendars.")}</p>
+      </SideSheet>
+    ) : undefined,
+  };
 }

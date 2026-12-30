@@ -1,7 +1,7 @@
 // The frame every screen sits in: the top row, the rail and the page. The rail shows what the person's role gives them,
 // which is navigation, not security: any address still opens, and the guard decides what it shows.
 
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import {
   IconCheckbox,
   IconHome,
@@ -29,6 +29,7 @@ import { personInitials, rememberNames } from "../people";
 import { toggleCopilot, usePanel } from "../copilot";
 import { usePhone } from "../phone";
 import { glide } from "../slide";
+import { onCrowd, packed } from "../beside";
 import { CopilotPanel } from "./Copilot";
 import { PhoneTabs, PhoneTop } from "./PhoneFrame";
 import { TopSearch, openSearch } from "./Search";
@@ -168,7 +169,9 @@ function saveOpen(open: boolean) {
 
 export function Shell({ path, me, onSignedOut, onSignOut, children }: { path: string; me: Me; onSignedOut: () => void; onSignOut: () => void; children: ReactNode }) {
   const here = spaceOf(path);
-  const [open, setOpen] = useState(loadOpen);
+  const [kept, setOpen] = useState(loadOpen);
+  const tight = useSyncExternalStore(onCrowd, packed);
+  const open = kept && !tight;
   const toggle = () => {
     glide(() => setOpen(!open));
     saveOpen(!open);
@@ -181,7 +184,7 @@ export function Shell({ path, me, onSignedOut, onSignOut, children }: { path: st
   // Their own name is known from the start, so it shows wherever they do.
   useEffect(() => rememberNames({ [me.id]: me.name ?? null }), [me.id, me.name]);
   useTabs();
-  useSearch();
+  const search = useSearch();
   // Whatever page was just drawn starts at its top, or where it was left when going back to it.
   useLayoutEffect(arrive);
   const waiting = useWaiting();
@@ -211,7 +214,7 @@ export function Shell({ path, me, onSignedOut, onSignOut, children }: { path: st
 
   // Settings on Me is the person's own account; any other tab is the workspace's.
   const atSettings = path.startsWith("/settings");
-  const atAccount = atSettings && tabOf(new URLSearchParams(window.location.search), Boolean(me.may_manage)) === "me";
+  const atAccount = atSettings && tabOf(search, Boolean(me.may_manage)) === "me";
   const openApp = path.startsWith("/apps/") ? decodeURIComponent(path.split("/")[2] ?? "") : undefined;
   const items: RailItem[] = [
     ...SPACES.filter((s) => shown.has(s.id)).map(({ id, label, href }) => ({ id, label, href, Glyph: ICONS[id], on: here === id, badge: id === "decisions" && waiting > 0, english: true })),

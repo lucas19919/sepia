@@ -1,7 +1,7 @@
 // A record opened beside whatever the person was doing. It lives in the address (`?open=Type/id`), so closing it goes
 // back to exactly there, and it's one `read` through the guard, the same the dossier and an agent make.
 
-import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Fragment, lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { IconChevronLeft, IconChevronRight, IconPhone } from "@tabler/icons-react";
 import { tool, type Me, type TypeInfo } from "../api";
 import { useLoad } from "../load";
@@ -10,7 +10,7 @@ import { knownId, label, memberOf, typeLabel, idOf, typeOf } from "../format";
 import { t } from "../i18n";
 import { Badge, Button, Dialog, SheetHead } from "../ui";
 import { Moves } from "./Moves";
-import { featuredActions, useApps } from "../apps";
+import { featuredActions, threadEntry, useApps } from "../apps";
 import { queueChanged, stepQueue, useQueue, type Queue } from "../queue";
 import { describe } from "../load";
 import { ActionForm, outcomeText } from "./Actions";
@@ -20,6 +20,8 @@ import type { SemanticObject } from "../pages/DossierTypes";
 import { useDock } from "./Dock";
 import { Notice, RecordNotices, Withheld } from "./RecordParts";
 import { Bone, Loading } from "./Loading";
+
+const ThreadSheet = lazy(() => import("../pages/ThreadSheet").then((m) => ({ default: m.ThreadSheet })));
 
 /** A signal as one line: the rule that raised it or who did, with its message. */
 export function signalText(f: ShownFlag): string {
@@ -63,12 +65,27 @@ export function RecordSheet({ me, onSignedOut }: { me: Me; onSignedOut?: () => v
     const key = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || event.defaultPrevented) return;
       if (document.querySelector("[role=menu], .ui-dialog, .ui-overlay")) return;
+      // What was opened beside it since closes first.
+      const docked = document.querySelectorAll(".main > .sheet");
+      if (docked.length && !docked[docked.length - 1].matches("[data-record-sheet]")) return;
+      event.preventDefault();
       closeSheet();
     };
     document.addEventListener("keydown", key);
     return () => document.removeEventListener("keydown", key);
   }, [object]);
+  const apps = useApps();
   if (!object) return null;
+  // A thread of mail opens as what was said in it.
+  const thread = threadEntry(apps, typeOf(object));
+  const type = thread ? me.catalog.types.find((ty) => ty.name === thread.type) : undefined;
+  if (thread && type) {
+    return (
+      <Suspense fallback={null}>
+        <ThreadSheet key={object} me={me} type={type} entry={thread} object={object} onSignedOut={onSignedOut} />
+      </Suspense>
+    );
+  }
   return <Sheet key={object} me={me} object={object} onSignedOut={onSignedOut} />;
 }
 
@@ -103,7 +120,7 @@ function Sheet({ me, object, onSignedOut }: { me: Me; object: string; onSignedOu
   const ones = (r?.links?.links ?? []).filter((l) => l.cardinality === "one" && l.to && l.first.length > 0);
 
   return (
-    <aside ref={panel} className={`sheet docked${dock.full ? " full" : ""}`} style={dock.full ? undefined : { width: dock.width }} role="dialog" aria-modal="false" aria-label={typeLabel(typeName)} tabIndex={-1} data-sheet={object}>
+    <aside ref={panel} className={`sheet docked${dock.full ? " full" : ""}`} style={dock.full ? undefined : { width: dock.width }} role="dialog" data-record-sheet={object} aria-modal="false" aria-label={typeLabel(typeName)} tabIndex={-1} data-sheet={object}>
       {dock.grip}
       {/* Its name over what it is, as its page has them, with Close at the end, then its moves, signals and values. */}
       <SheetHead title={r ? <Value value={r.identity.title} /> : opened.problem ? t("Not found") : <Bone of="title" />} sub={[typeLabel(typeName), knownId(id)].filter(Boolean).join(" · ")} onClose={closeSheet}>

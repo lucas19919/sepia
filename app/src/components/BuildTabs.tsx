@@ -1,7 +1,7 @@
 // Build's frame: its column of four, Data, Ontology, Apps and Agents, in the order data flows, and under each page's
 // title its views as one row of pills. Changes to the model are on Ontology, which counts what waits on them.
 
-import { useEffect, type ReactNode } from "react";
+import { useEffect, type HTMLAttributes, type ReactNode } from "react";
 import { IconApps, IconCube, IconDatabase, IconRobot, type Icon } from "@tabler/icons-react";
 import { Refused, tool } from "../api";
 import { useLoad } from "../load";
@@ -99,6 +99,9 @@ export function BuildShell({
   title,
   actions,
   loaded,
+  list,
+  over,
+  drop,
   children,
 }: {
   at: BuildTab;
@@ -108,11 +111,16 @@ export function BuildShell({
   title?: ReactNode;
   actions?: ReactNode;
   loaded?: boolean;
+  /** Its content is one table, which takes the page's height and scrolls inside it. */
+  list?: boolean;
+  /** What a file dropped on the page does, and whether one is held over it. */
+  drop?: HTMLAttributes<HTMLDivElement>;
+  over?: boolean;
   children: ReactNode;
 }) {
   const views = view && at !== "ontology" ? VIEWS[at].filter((v) => manages || !("manages" in v)) : [];
   return (
-    <div className="page" data-loaded={loaded ? true : undefined}>
+    <div className={["page", list ? "list-page" : "", over ? "import-over" : ""].filter(Boolean).join(" ")} data-loaded={loaded ? true : undefined} data-drop={drop ? "" : undefined} {...drop}>
       <PageHead title={title ?? t(BUILD_TITLE[at])} actions={actions} />
       {views.length > 1 || find ? (
         <div className="connect-filter">

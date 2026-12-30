@@ -2,9 +2,7 @@
 // code, and the screen then finds them already made.
 
 import { dashboards, saved, tool, type Board, type Me, type QueryArgs, type TypeInfo } from "./api";
-import type { OneGroup } from "./decisions";
-import { idOf } from "./format";
-import { firstColumns, firstSort, isNumericKind, kindOf, resolve, shownFields, SIGNALS, stateQuery, type SetDef, type SetFrom } from "./listquery";
+import { firstColumns, firstSort, isNumericKind, kindOf, resolve, shownFields, SIGNALS, type SetDef, type SetFrom } from "./listquery";
 import { isPhone } from "./phone";
 import type { ValueRead } from "./components/Holdout";
 import type { Asked, Listed } from "./components/RecordTable";
@@ -49,14 +47,4 @@ export function mostFirst(me: Me, type: TypeInfo, columns: string[]): { by: stri
   const kinds = [...(columns.length ? columns : type.key_properties)].reverse().map((path) => ({ path, kind: kindOf(resolve(me, type, path)) }));
   const by = kinds.find((c) => c.kind === "money") ?? kinds.find((c) => isNumericKind(c.kind));
   return by ? { by: by.path, descending: true } : undefined;
-}
-
-/** The first rows of a list of records to act on, as its table asks for them. */
-export function groupRows(me: Me, { group, records, columns }: OneGroup): (() => Promise<unknown>) | undefined {
-  const type = me.catalog.types.find((t) => t.name === group?.type);
-  if (!group?.records || !type || !records?.length) return undefined;
-  const sort = mostFirst(me, type, columns ?? []);
-  const signals = group.rules.length > 1 || undefined;
-  const args = { fields: shownFields(me, type, columns?.length ? columns : type.key_properties), sort: sort?.by, descending: sort?.descending, signals, limit: isPhone() ? PAGE : 2 * PAGE, offset: 0 };
-  return () => listPage(stateQuery(me, type, { ids: records.map((r) => idOf(r.object)) }), args);
 }

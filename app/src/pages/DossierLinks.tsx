@@ -17,6 +17,7 @@ import type { Listed } from "../components/RecordTable";
 import type { SemanticLink, SemanticObject } from "./DossierTypes";
 import { plainText } from "../values";
 import { Loading } from "../components/Loading";
+import { TabCard, type CardTab } from "../components/RecordParts";
 import { listPage } from "../reads";
 import { Problem } from "../ui";
 
@@ -35,28 +36,18 @@ export function tabbed(r: SemanticObject, grids: string[]): SemanticLink[] {
 export function Related({ r, me, object, links, map, onSignedOut }: { r: SemanticObject; me: Me; object: string; links: SemanticLink[]; map: boolean; onSignedOut: () => void }) {
   const [picked, setPicked] = useState<string>();
   const open = picked === MAP && map ? undefined : links.find((l) => l.link === picked) ?? links[0];
+  const tabs: CardTab[] = links.map((l) => ({ id: l.link, name: label(l.link), count: l.count, meaning: l.meaning, "data-link": l.link, "data-shows": l.shows }));
+  if (map) tabs.push({ id: MAP, className: "record-map", name: <><IconAffiliate size={16} aria-hidden="true" /> {t("Map")}</> });
   // What it belongs to is in its details. With nothing more to list, a map would only say that again.
   if (!links.length) return null;
   return (
-    <section className="card block record-related" aria-label={t("Linked")} data-section="links">
-      <div className="block-head record-tabs" role="tablist" aria-label={t("Linked")}>
-        {links.map((l) => (
-          <button key={l.link} type="button" role="tab" aria-selected={open === l} className="record-tab" title={l.meaning} data-link={l.link} data-shows={l.shows} onClick={() => setPicked(l.link)}>
-            {label(l.link)} <span className="count">{formatNumber(l.count)}</span>
-          </button>
-        ))}
-        {map ? (
-          <button type="button" role="tab" aria-selected={!open} className="record-tab record-map" onClick={() => setPicked(MAP)}>
-            <IconAffiliate size={16} aria-hidden="true" /> {t("Map")}
-          </button>
-        ) : null}
-      </div>
+    <TabCard label={t("Linked")} data-section="links" tabs={tabs} at={open?.link ?? MAP} onPick={setPicked}>
       {open ? <LinkedRows key={open.link} r={r} me={me} object={object} link={open} onSignedOut={onSignedOut} /> : (
-        <div role="region" aria-label={t("Neighbourhood")}>
+        <div className="tab-panel" role="region" aria-label={t("Neighbourhood")}>
           <RecordGraph me={me} object={object} onSignedOut={onSignedOut} />
         </div>
       )}
-    </section>
+    </TabCard>
   );
 }
 
@@ -93,7 +84,7 @@ function LinkedRows({ r, me, object, link, onSignedOut }: { r: SemanticObject; m
   const all = link.to ? plural(link.count, lower(typeLabel(link.to)), lower(typePlural(link.to))) : plural(link.count, t("record"), t("records"));
   return (
     <>
-      <div className="record-linked">
+      <div className="tab-panel record-linked">
         <RowsTable rows={rows} cols={cols} rowKey={(row) => row.object} rowName={(row) => plainText(row.title) || idOf(row.object)} open={inSheet} onOpen={(row) => openSheet(row.object)} empty={t("No {many} yet.", { many: t("records") })} />
       </div>
       {type && link.count > rows.length ? (

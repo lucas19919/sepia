@@ -81,6 +81,11 @@
       "count": 2
     }
   },
+  "src/across.ts": {
+    "react/set-state-in-effect": {
+      "count": 1
+    }
+  },
   "src/ahead.ts": {
     "no-useless-return": {
       "count": 2
@@ -358,12 +363,6 @@
   "src/components/FirmProfile.tsx": {
     "typescript/no-base-to-string": {
       "count": 1
-    },
-    "typescript/no-deprecated": {
-      "count": 1
-    },
-    "typescript/no-misused-promises": {
-      "count": 1
     }
   },
   "src/components/Follow.tsx": {
@@ -404,14 +403,6 @@
       "count": 1
     }
   },
-  "src/components/LanguageSetting.tsx": {
-    "typescript/no-floating-promises": {
-      "count": 1
-    },
-    "typescript/no-unnecessary-type-conversion": {
-      "count": 1
-    }
-  },
   "src/components/ListBar.tsx": {
     "react/no-object-type-as-default-prop": {
       "count": 2
@@ -442,20 +433,6 @@
   "src/components/MyAccounts.tsx": {
     "typescript/no-base-to-string": {
       "count": 1
-    },
-    "typescript/no-deprecated": {
-      "count": 1
-    },
-    "typescript/no-misused-promises": {
-      "count": 2
-    }
-  },
-  "src/components/NameSetting.tsx": {
-    "typescript/no-deprecated": {
-      "count": 1
-    },
-    "typescript/no-misused-promises": {
-      "count": 1
     }
   },
   "src/components/Notes.tsx": {
@@ -472,11 +449,6 @@
       "count": 1
     },
     "typescript/no-misused-promises": {
-      "count": 1
-    }
-  },
-  "src/components/NotificationSettings.tsx": {
-    "no-shadow": {
       "count": 1
     }
   },
@@ -524,11 +496,6 @@
       "count": 1
     },
     "react/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "src/components/PhoneRows.tsx": {
-    "jsx-a11y/prefer-tag-over-role": {
       "count": 1
     }
   },
@@ -616,9 +583,6 @@
     },
     "jsx-a11y/no-redundant-roles": {
       "count": 1
-    },
-    "typescript/no-unnecessary-type-assertion": {
-      "count": 1
     }
   },
   "src/components/Runs.tsx": {
@@ -668,6 +632,11 @@
       "count": 2
     },
     "typescript/switch-exhaustiveness-check": {
+      "count": 1
+    }
+  },
+  "src/components/SettingTable.tsx": {
+    "jsx-a11y/no-autofocus": {
       "count": 1
     }
   },
@@ -746,14 +715,6 @@
   "src/components/SpaceFrame.tsx": {
     "jsx-a11y/prefer-tag-over-role": {
       "count": 1
-    }
-  },
-  "src/components/SpendSettings.tsx": {
-    "typescript/no-deprecated": {
-      "count": 2
-    },
-    "typescript/no-misused-promises": {
-      "count": 2
     }
   },
   "src/components/Spreads.tsx": {
@@ -863,28 +824,6 @@
       "count": 1
     },
     "react/no-array-index-key": {
-      "count": 1
-    }
-  },
-  "src/components/YourAI.tsx": {
-    "jsx-a11y/no-autofocus": {
-      "count": 1
-    },
-    "typescript/no-deprecated": {
-      "count": 1
-    },
-    "typescript/no-misused-promises": {
-      "count": 1
-    }
-  },
-  "src/components/YourMail.tsx": {
-    "jsx-a11y/no-autofocus": {
-      "count": 1
-    },
-    "typescript/no-deprecated": {
-      "count": 1
-    },
-    "typescript/no-misused-promises": {
       "count": 1
     }
   },
@@ -1030,7 +969,7 @@
       "count": 1
     },
     "react/no-unstable-nested-components": {
-      "count": 2
+      "count": 1
     },
     "react/static-components": {
       "count": 1
@@ -1117,19 +1056,11 @@
     "jsx-a11y/prefer-tag-over-role": {
       "count": 2
     },
-    "react/no-array-index-key": {
-      "count": 1
-    },
     "typescript/no-invalid-void-type": {
       "count": 1
     },
     "typescript/no-misused-promises": {
-      "count": 11
-    }
-  },
-  "src/pages/ChangeDetails.tsx": {
-    "react/no-array-index-key": {
-      "count": 2
+      "count": 9
     }
   },
   "src/pages/ChangeList.tsx": {
@@ -1144,16 +1075,7 @@
     "react/no-array-index-key": {
       "count": 2
     },
-    "react/no-object-type-as-default-prop": {
-      "count": 1
-    },
-    "typescript/no-unnecessary-template-expression": {
-      "count": 1
-    },
     "unicorn/no-new-array": {
-      "count": 1
-    },
-    "unicorn/no-useless-spread": {
       "count": 1
     }
   },
@@ -1235,9 +1157,6 @@
   "src/pages/DossierLinks.tsx": {
     "jsx-a11y/prefer-tag-over-role": {
       "count": 1
-    },
-    "react/no-unstable-nested-components": {
-      "count": 2
     }
   },
   "src/pages/DossierSections.tsx": {
@@ -1318,9 +1237,6 @@
     }
   },
   "src/pages/Graph.tsx": {
-    "no-shadow": {
-      "count": 1
-    },
     "react/refs": {
       "count": 1
     }
@@ -1376,9 +1292,6 @@
     }
   },
   "src/pages/Model.tsx": {
-    "jsx-a11y/control-has-associated-label": {
-      "count": 8
-    },
     "no-useless-assignment": {
       "count": 2
     },
@@ -1389,7 +1302,7 @@
       "count": 2
     },
     "react/no-array-index-key": {
-      "count": 2
+      "count": 1
     },
     "typescript/no-unnecessary-type-assertion": {
       "count": 1
@@ -1438,9 +1351,6 @@
     "no-shadow": {
       "count": 2
     },
-    "react/no-unstable-nested-components": {
-      "count": 1
-    },
     "typescript/no-misused-promises": {
       "count": 3
     }
@@ -1457,9 +1367,6 @@
     }
   },
   "src/pages/Settings.tsx": {
-    "jsx-a11y/prefer-tag-over-role": {
-      "count": 1
-    },
     "react/set-state-in-effect": {
       "count": 1
     }
@@ -1575,33 +1482,32 @@
       "count": 1
     }
   },
+  "src/pages/ThreadComposer.tsx": {
+    "jsx-a11y/no-noninteractive-element-interactions": {
+      "count": 1
+    }
+  },
   "src/pages/ThreadDrafts.tsx": {
     "react-hooks/exhaustive-deps": {
       "count": 4
     }
   },
-  "src/pages/ThreadMessages.tsx": {
-    "jsx-a11y/prefer-tag-over-role": {
-      "count": 1
-    },
-    "react/no-array-index-key": {
-      "count": 1
-    }
-  },
   "src/pages/ThreadPlace.tsx": {
-    "no-shadow": {
-      "count": 1
-    },
     "typescript/no-base-to-string": {
-      "count": 3
-    },
-    "unicorn/no-useless-fallback-in-spread": {
       "count": 1
     }
   },
   "src/pages/ThreadShared.ts": {
     "typescript/no-redundant-type-constituents": {
       "count": 2
+    },
+    "typescript/unbound-method": {
+      "count": 1
+    }
+  },
+  "src/pages/ThreadSheet.tsx": {
+    "react/no-array-index-key": {
+      "count": 1
     }
   },
   "src/people.test.ts": {

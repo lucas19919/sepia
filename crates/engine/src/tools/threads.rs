@@ -8,7 +8,9 @@
 //! - HTML is cleaned first (`mailsafe`): nothing in it runs, submits or loads, and remote images wait until the reader
 //!   asks for them.
 //! - A draft or a proposal shows only to whoever may see its run.
+//! - Its state, its label and what it's linked to come with it, each at the reader's clearance.
 
+use super::mailboxes::LISTED;
 use super::*;
 
 /// The most messages one read gives, oldest first.
@@ -53,14 +55,15 @@ impl Engine<'_> {
         call.records.push(object.clone());
         let title = if held { self.held_title(call, &ty, &id)? } else { self.title_of(call, &ty, &id)? };
         if !there.first().is_some_and(|r| r.get::<_, bool>(0)) {
-            return Ok(json!({ "object": object, "title": title, "messages": [], "more": false }));
+            let fields = self.thread_fields(call, &ty, &id, &LISTED)?;
+            return Ok(json!({ "object": object, "title": title, "fields": fields, "messages": [], "more": false }));
         }
         let addresses = call.actor.clearance.covers(&self.checker.member_need(&ty, "correspondent"));
         let subjects = call.actor.clearance.covers(&self.checker.member_need(&ty, "subject"));
         // An email's date is to the second and what Sepia sends is to the microsecond, so an answer that comes at once would
         // be put before what it answers.
         let rows = self.rows(
-            "SELECT id, direction, sender, recipients, subject, body, quoted, truncated, automatic, attachments, run_id, COALESCE(sent_at, read_at)::text, html, cc, files, warnings
+            "SELECT id, direction, sender, recipients, subject, body, quoted, truncated, automatic, attachments, run_id, COALESCE(sent_at, read_at)::text, html, cc, files, warnings, mailbox
              FROM sepia.email_messages WHERE thread_type = $1 AND thread_id = $2 ORDER BY date_trunc('second', COALESCE(sent_at, read_at)), id LIMIT $3",
             &[&ty, &id, &(MOST_MESSAGES + 1)],
         )?;
@@ -74,6 +77,7 @@ impl Engine<'_> {
         let documents = self.attachment_documents(&ty, &id)?;
         let mut warned = false;
         let more = rows.len() as i64 > MOST_MESSAGES;
+        let mut mailbox = Value::Null;
         let mut messages = Vec::new();
         for row in rows.iter().take(MOST_MESSAGES as usize) {
             let id: i64 = row.get(0);
@@ -102,6 +106,9 @@ impl Engine<'_> {
                 message["from"] = json!(sender);
                 message["to"] = json!(row.get::<_, Vec<String>>(3));
                 message["cc"] = json!(row.get::<_, Vec<String>>(13));
+                if let Some(address) = row.get::<_, Option<String>>(16) {
+                    mailbox = json!(address);
+                }
             } else {
                 message["from"] = withheld();
                 message["to"] = withheld();
@@ -138,7 +145,8 @@ impl Engine<'_> {
             messages.push(message);
         }
         let (drafts, proposed) = self.thread_runs(call, &ty, &id)?;
-        Ok(json!({ "object": object, "title": title, "messages": messages, "more": more, "warned": warned, "drafts": drafts, "proposed": proposed }))
+        let fields = self.thread_fields(call, &ty, &id, &LISTED)?;
+        Ok(json!({ "object": object, "title": title, "fields": fields, "mailbox": mailbox, "messages": messages, "more": more, "warned": warned, "drafts": drafts, "proposed": proposed }))
     }
 
     /// The documents indexed from a thread's attachments, as `(message, file name, document)`, for those the reader

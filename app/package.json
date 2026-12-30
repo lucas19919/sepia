@@ -8,7 +8,7 @@
     "prepare": "git config core.hooksPath .githooks || true",
     "dev": "vite",
     "build": "bun check && vite build",
-    "rules": "bun lint",
+    "rules": "bun lint || (bun lint --prune-suppressions > /dev/null; git diff --unified=2 -- oxlint-suppressions.json; exit 1)",
     "hygiene": "bun ../scripts/hygiene.mjs",
     "units": "bun test src --isolate=modules --randomize",
     "checks": "bun run --parallel --no-exit-on-error rules hygiene units build",

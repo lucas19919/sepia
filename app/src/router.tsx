@@ -9,6 +9,15 @@ const { tell, subscribe } = watchers();
 const address = () => window.location.pathname + window.location.search;
 
 let shown = address();
+/** The address the screen is drawn at. It follows the browser's own only once a move is drawn, so a page that's being
+ * left is never drawn at the address of the next one. */
+let drawn = { path: window.location.pathname, search: window.location.search };
+
+function draw() {
+  drawn = { path: window.location.pathname, search: window.location.search };
+  tell();
+}
+
 let carry: ((from: string, to: string, draw: () => void) => void) | undefined;
 
 /** Who carries the screen from one address to the next, as a phone's frame does by sliding it (`slide.ts`). */
@@ -20,8 +29,8 @@ function moved(back = false) {
   const from = shown;
   shown = address();
   if (from !== shown) leaving(from, shown, back);
-  if (carry && from !== shown) carry(from, shown, tell);
-  else tell();
+  if (carry && from !== shown) carry(from, shown, draw);
+  else draw();
 }
 
 export function navigate(path: string) {
@@ -48,12 +57,12 @@ export function onNewTab(open: (href: string) => void) {
 }
 
 export function usePath(): string {
-  return useSyncExternalStore(subscribe, () => window.location.pathname);
+  return useSyncExternalStore(subscribe, () => drawn.path);
 }
 
 /** The address's query, such as a list's filter, which changes without the screen changing. */
 export function useSearch(): URLSearchParams {
-  return new URLSearchParams(useSyncExternalStore(subscribe, () => window.location.search));
+  return new URLSearchParams(useSyncExternalStore(subscribe, () => drawn.search));
 }
 
 // The side sheet is part of the address, as `?open=Type/id` on whatever screen it opens over, so back and forward open
@@ -117,6 +126,44 @@ export function closeSheet() {
   const over = withoutSheet();
   if (state && state.over === over) window.history.go(-state.depth);
   else replace(over);
+}
+
+// What a page needs set up, such as a system to connect, opens beside it and is in its address too, as
+// `?beside=connect/imap`, so the page stays where it is and back closes it.
+
+const BESIDE = "beside";
+
+/** The address as it is, without what's set up beside it. */
+function withoutBeside(): string {
+  const search = new URLSearchParams(window.location.search);
+  if (search.has(BESIDE)) for (const name of [BESIDE, "source", "new", "signed_in", "sign_in_problem"]) search.delete(name);
+  const rest = search.toString();
+  return `${window.location.pathname}${rest ? `?${rest}` : ""}`;
+}
+
+/** This page's address with `what` beside it, and `more` that goes with it. */
+export function besideHref(what: string, more = ""): string {
+  const over = withoutBeside();
+  return `${over}${over.includes("?") ? "&" : "?"}${BESIDE}=${what}${more ? `&${more}` : ""}`;
+}
+
+/** What's being set up beside the page, if something is. */
+export function useBeside(): string | undefined {
+  return useSearch().get(BESIDE) || undefined;
+}
+
+const besideDepth = () => (window.history.state as { beside?: number } | null)?.beside ?? 0;
+
+export function openBeside(what: string, more?: string) {
+  window.history.pushState({ beside: besideDepth() + 1 }, "", besideHref(what, more));
+  moved();
+}
+
+/** Closes it, back to the page as it was before the first one opened. */
+export function closeBeside() {
+  const depth = besideDepth();
+  if (depth) window.history.go(-depth);
+  else replace(withoutBeside());
 }
 
 let hover: ((href: string) => void) | undefined;

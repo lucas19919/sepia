@@ -6,9 +6,9 @@ import { prefetch, recall } from "./load";
 import { SPACES } from "./spaces";
 import { readState, stateQuery } from "./listquery";
 import { sourcesRead } from "./components/DataNow";
-import { groupRead, waitingRead, type OneGroup, type Waiting } from "./decisions";
+import { groupRead, waitingRead, type Waiting } from "./decisions";
 import { exploreCounts } from "./components/ExploreFrame";
-import { dossierRead, exploreLately, exploreLists, firstRows, groupRows, homeBoard, homeLately, homeMentions, homePinned, homeValue, listPage } from "./reads";
+import { dossierRead, exploreLately, exploreLists, firstRows, homeBoard, homeLately, homeMentions, homePinned, homeValue, listPage } from "./reads";
 import { screenAt } from "./screens";
 
 /** What decides what the person may read, as one string: who they are, their kind, level, compartments and role. */
@@ -35,19 +35,15 @@ export function onSessionChange(heard: () => void): () => void {
 /** How many of the lists that wait are read ahead. */
 const LISTS_AHEAD = 3;
 
-/** Reads what's likely opened next: the other spaces, then the first lists that wait for the person. The lists come one
- * after another, so they never hold up what someone asks for meanwhile. */
+/** Reads what's likely opened next: the other spaces, then the first lists that wait for the person, one after another. A
+ * list's rows wait until it's opened: what they add up can take a second, which would hold up what's asked for meanwhile. */
 export async function readAhead(me: Me) {
   for (const { id, href } of SPACES) if (!me.spaces || me.spaces.includes(id)) fetchAhead(href, me);
   if (me.kind !== "person") return;
   await prefetch(waitingRead);
   const waiting = recall(waitingRead.key)?.data as Waiting | undefined;
   for (const { key } of waiting?.groups?.slice(0, LISTS_AHEAD) ?? []) {
-    const read = groupRead(key);
-    await prefetch(read);
-    const kept = recall(read.key)?.data as OneGroup | undefined;
-    const rows = kept && groupRows(me, kept);
-    if (rows) await prefetch(rows);
+    await prefetch(groupRead(key));
   }
 }
 

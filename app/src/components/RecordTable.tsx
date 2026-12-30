@@ -10,7 +10,8 @@ import { useOnScreen } from "../copilot";
 import { formatMoney, formatNumber, idOf, label, monthWords, plural, recordPath, typeLabel, typePlural } from "../format";
 import { t } from "../i18n";
 import { firstColumns, monthRange, onlyPick, resolve, shownFields, SIGNALS, stateQuery, within, type Pick } from "../listquery";
-import { keepBare, ROW_HEIGHT, useBare, useDensity } from "../lists";
+import { keepBare, ROW_HEIGHT, useBare, useLooked, useDensity } from "../lists";
+import { useAcross } from "../across";
 import { useLoad } from "../load";
 import { usePhone } from "../phone";
 import { PAGE, type Reply } from "../reads";
@@ -22,7 +23,7 @@ import { HeadMenu, type Narrow, type Sort } from "./HeadMenu";
 import { Bone, Loading } from "./Loading";
 import { aboutTarget, Moves } from "./Moves";
 import { PhoneRows } from "./PhoneRows";
-import { barredOf, Cell, columnOf, Comes, FIGURES, figRoom, figureOf, firstFigure, fitting, GroupCell, groupWords, numberWords, repeats, roomOf, saysOfGroups, scalesOf, shadesOf, shareOf, wordsOf, type Column, type Drawn, type Figure, type Room, type Scale, type Signal, type Total } from "./TableCells";
+import { barredOf, Cell, columnOf, Comes, FIGURES, figRoom, figureOf, firstFigure, GroupCell, groupWords, numberWords, repeats, roomOf, saysOfGroups, scalesOf, shadesOf, shareOf, wordsOf, type Column, type Drawn, type Figure, type Room, type Scale, type Signal, type Total } from "./TableCells";
 import { Value, Withheld } from "./Value";
 
 export type Listed = { object: string; title: unknown; fields: Record<string, unknown>; signals?: Signal[] };
@@ -332,6 +333,7 @@ export function RecordTable({ me, type, columns, load, keys, onSignedOut, sortab
   const totals = useTotals(adds, type, cols, { ...query }, onSignedOut);
   // Which columns nothing is in is seen on the whole type, and remembered for the next time its list is opened.
   const bare = useBare(type.name);
+  const looked = useLooked(type.name);
   const whole = !!firstOnes && !!query && Object.keys(query).every((key) => key === "type" || query[key as keyof typeof query] === undefined);
   const none = whole && totals.stored?.total ? cols.filter((c) => totals.stored!.columns[c.path]?.empty === totals.stored!.total).map((c) => c.path).join("|") : undefined;
   useEffect(() => {
@@ -387,14 +389,6 @@ export function RecordTable({ me, type, columns, load, keys, onSignedOut, sortab
     );
   }, [cols, totals.all, rows, type.name, room.barred]);
 
-  // Bars grow in once, and not again as rows scroll into sight.
-  const [grown, setGrown] = useState(false);
-  const barred = Object.values(drawn).some((d) => d.scale);
-  useEffect(() => {
-    if (!barred) return;
-    const over = window.setTimeout(() => setGrown(true), 400);
-    return () => window.clearTimeout(over);
-  }, [barred]);
 
   const sortBy = (path: string, end: boolean) => {
     // What someone wrote, such as a decision's note, can hold what the reader may not read, so it isn't sorted by.
@@ -423,20 +417,10 @@ export function RecordTable({ me, type, columns, load, keys, onSignedOut, sortab
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [total]);
 
-  // The columns are shared out over the room there is, again when it changes, as a record opens beside the list.
-  const [across, setAcross] = useState(0);
-  useLayoutEffect(() => {
-    const box = grid.current;
-    if (!box) return undefined;
-    const measure = () => setAcross(box.clientWidth);
-    measure();
-    const sized = new ResizeObserver(measure);
-    sized.observe(box);
-    return () => sized.disconnect();
-  }, [phone, nothing]);
-
   // The rows in sight, and some either side of them. The rest are only the room they take.
   const grid = useRef<HTMLDivElement>(null);
+  // The columns are shared out over the room there is.
+  const across = useAcross(grid, `${phone} ${nothing}`);
   const [at, setAt] = useState(0);
   const records = rows?.records ?? [];
   const windowed = !!fill && !group && records.length > 6 * STEP;
@@ -534,14 +518,14 @@ export function RecordTable({ me, type, columns, load, keys, onSignedOut, sortab
   const common = useMemo(() => commonSignal(rows?.records ?? []), [rows]);
   const titled: Column = { path: type.title, kind: "text", head: named || /^(label|title)$/.test(type.title) ? typeLabel(type.name) : label(type.title), whole: false, end: false, stored: true, written: false };
   const hide = narrow && !narrow.fixed && ((path: string) => narrow.go({ ...narrow.state, columns: shownColumns.filter((p) => p !== path && !(firstOnes && bare.includes(p))), group: narrow.state.group === path ? undefined : narrow.state.group }));
-  // With a record open beside the list, only the columns that fit are drawn. The record has the rest.
   const leads = group ? 2 : 1;
   const inside = Math.max(0, across - PICKS);
   // Of groups, only the columns that say something about at least one of them are.
-  const said = cols.filter((c) => !(firstOnes && bare.includes(c.path)) && !(group && (silent(c, grouped.groups?.groups ?? []) || SLOW.has(`${type.name}.${c.path}`))));
-  const rooms = [...room.all.slice(0, leads), ...said.map((c) => room.all[leads + cols.indexOf(c)])];
-  const seen = inSheet && fill && across ? said.slice(0, Math.max(1, fitting(rooms, inside) - leads)) : said;
-  const shares = shareOf(rooms.slice(0, leads + seen.length), inside);
+  // Until the whole type has been looked at, one that's empty in every row read counts as empty, so it doesn't show
+  // only to go again.
+  const blank = (c: Column) => !looked && none === undefined && whole && records.length > 0 && c.kind !== "signals" && records.every((x) => valueOf(x, c) === null || valueOf(x, c) === undefined);
+  const seen = cols.filter((c) => !(firstOnes && (bare.includes(c.path) || blank(c))) && !(group && (silent(c, grouped.groups?.groups ?? []) || SLOW.has(`${type.name}.${c.path}`))));
+  const shares = shareOf([...room.all.slice(0, leads), ...seen.map((c) => room.all[leads + cols.indexOf(c)])], inside);
   const colgroup = (
     <colgroup>
       <col className="pick" />
@@ -615,7 +599,7 @@ export function RecordTable({ me, type, columns, load, keys, onSignedOut, sortab
 
   const sums = dragged ? records.slice(dragged.from, dragged.to + 1).map((r) => r.fields[dragged.path]).filter((v) => amountOf(v) !== undefined) : [];
   const table = (
-    <div ref={grid} className={["list-grid", fill ? "" : "table-wrap", grown ? "" : "growing"].filter(Boolean).join(" ")} onScroll={scrolled} onMouseDown={down} onMouseMove={move} onClickCapture={clicked} onContextMenu={menuAt} role="presentation">
+    <div ref={grid} className={fill ? "list-grid" : "list-grid table-wrap"} onScroll={scrolled} onMouseDown={down} onMouseMove={move} onClickCapture={clicked} onContextMenu={menuAt} role="presentation">
       <table style={{ width: PICKS + shares.reduce((a, b) => a + b, 0) }} aria-rowcount={total}>
         {colgroup}
         <thead>

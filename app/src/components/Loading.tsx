@@ -168,7 +168,9 @@ function shapeOf(path: string, view: string | null): { as: Shape | "tiles" | "ch
   if (space === "decisions") return { as: section ? "list" : "rows", card: true };
   if (space === "apps") return { as: "charts", views: 4 };
   if (!space) return { as: "home" };
-  if (space === "settings") return view === "channels" ? { as: "tiles" } : { as: "lines", views: view === "access" ? 6 : undefined, card: true };
+  if (space === "settings") {
+    return view === "channels" ? { as: "tiles" } : { as: "table", views: view === "access" ? 6 : undefined };
+  }
   if (space === "build") {
     if (section === "agents") return one && one !== "new" ? "record" : { as: "tiles", views: 4 };
     if (section === "apps" || section === "systems") return { as: "tiles", views: 2, find: section === "apps" };
@@ -200,7 +202,7 @@ export function LoadingPage({ path }: { path: string }) {
       <PageHead title={settings ? t(SETTINGS_TITLE[tabOf(search, true)]) : path === "/build" ? t("Data") : name} />
       {shape.views ? (
         <div className="connect-filter loading" aria-hidden="true">
-          <div className="connect-chips">{times(shape.views, (i) => <Bone key={i} of="pill" />)}</div>
+          <div className="ui-segmented">{times(shape.views, (i) => <Bone key={i} of="pill" />)}</div>
           {shape.find ? <div className="connect-find"><Bone of="find" /></div> : null}
         </div>
       ) : null}

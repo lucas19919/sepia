@@ -127,7 +127,7 @@ fn a_view_naming_what_isnt_there_says_which_and_how_to_fix_it() {
     let mut entries = installed.record["entries"].clone();
     entries[2]["columns"][0] = json!("marginn");
     entries[1]["actions"][0] = json!("convert");
-    entries[4]["of"] = json!(["Account"]);
+    entries.as_array_mut().unwrap().push(json!({ "name": "documents", "label": "Documents", "view": "files", "of": ["Account"] }));
     let app: Yaml = serde_norway::to_value(json!({ "name": "CRM", "icon": "handshake", "entries": entries })).unwrap();
     let problems = check_views(&app, &compiled.ontology);
     assert!(problems.iter().any(|p| p.contains("`opportunities`") && p.contains("`marginn`") && p.contains("Opportunity has no `marginn`")), "{problems:?}");
@@ -203,7 +203,6 @@ fn projects_links_to_crms_client_and_opportunity_and_to_the_firms_own_invoice() 
     assert!(billed.actions.contains_key("link_invoice"));
     assert!(compiled.ontology.object_types["Invoice"].properties.contains_key("invoice_number"), "unseen's own invoices stay as they are");
     assert_eq!(installed.record["needs"], json!(["crm"]));
-    assert_eq!(installed.record["entries"][5]["type"], "ProjectInvoice");
     let open_invoices = installed.record["entries"][0]["widgets"].as_array().unwrap().iter().find(|w| w["label"] == "Open invoices").unwrap();
     assert_eq!(open_invoices["measure"], "ProjectInvoice.total_amount", "an overview follows a type installed under another name");
     let owned = crate::owned_types(&compiled.ontology, compiled.bindings.as_ref());
@@ -394,7 +393,7 @@ fn editing_an_apps_tabs_checks_them_against_the_model_and_says_what_changed() {
     let before = views_of(&record);
     let mut views = before.clone();
     let entries = views["entries"].as_array_mut().unwrap();
-    let clients = entries.remove(5);
+    let clients = entries.remove(4);
     entries.insert(0, clients);
     let leads = &mut entries[2];
     leads["columns"] = json!(["name", "company", "stage", "got_on", "email"]);
@@ -405,7 +404,7 @@ fn editing_an_apps_tabs_checks_them_against_the_model_and_says_what_changed() {
     assert_eq!(after["entries"][0]["name"], "clients");
     assert_eq!(after["types"], record["types"], "what the install recorded stays");
     let said = view_changes(&record, &after);
-    assert!(said.iter().any(|s| s == "puts the tabs in the order clients, overview, leads, opportunities, closing, documents"), "{said:?}");
+    assert!(said.iter().any(|s| s == "puts the tabs in the order clients, overview, leads, opportunities, closing"), "{said:?}");
     assert!(said.iter().any(|s| s == "shows `leads` as a board"), "{said:?}");
     assert!(said.iter().any(|s| s == "adds `got_on`, `email` to `leads`"), "{said:?}");
     assert!(said.iter().any(|s| s == "hides `phone`, `owner`, `callback_on`, `last_touched_on` in `leads`"), "{said:?}");
@@ -413,7 +412,7 @@ fn editing_an_apps_tabs_checks_them_against_the_model_and_says_what_changed() {
 
     // What the model doesn't have, or a board with nothing to group by, is refused with which view and the fix.
     let mut wrong = before.clone();
-    wrong["entries"][5]["columns"] = json!(["name", "nope"]);
+    wrong["entries"][4]["columns"] = json!(["name", "nope"]);
     wrong["entries"][1]["view"] = json!("board");
     wrong["needs"] = json!(["projects"]);
     let problems = edit_views(&record, &serde_norway::to_value(&wrong).unwrap(), &compiled.ontology).unwrap_err();

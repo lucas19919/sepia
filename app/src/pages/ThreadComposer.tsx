@@ -1,25 +1,22 @@
-// Writing in a thread: the composer, what the thread's records link to beside it, and linking the thread to a record.
+// Writing in a thread, at the foot of its sheet, and linking the thread to a record.
 
-import { useState } from "react";
-import { IconSend, IconX } from "@tabler/icons-react";
-import { tool, type Me, type TypeInfo } from "../api";
-import { describe, useLoad } from "../load";
-import { openSheet } from "../router";
-import { label, typeLabel, typeOf } from "../format";
+import { useRef, useState } from "react";
+import { IconSend } from "@tabler/icons-react";
+import { tool, type TypeInfo } from "../api";
+import { describe } from "../load";
+import { label } from "../format";
 import { t } from "../i18n";
-import { Button, Dialog, Problem, Segmented, TextArea, TextInput } from "../ui";
+import { Button, Dialog, LinkButton, Problem, Segmented, TextArea, TextInput } from "../ui";
 import { ActionForm } from "../components/Actions";
-import { Value } from "../components/Value";
 import type { Run } from "../components/Runs";
 import { type Mode, runId } from "./ThreadShared";
 
 /** Writing a reply, a reply to all, or a forward: it runs the type's sending action, which then waits out its window. */
-export function Composer({ type, object, mode, action, subject, correspondent, cc: startCc, text: startText, replaces, onClose, onSent }: {
+export function Composer({ type, object, mode, action, correspondent, cc: startCc, text: startText, replaces, onClose, onSent }: {
   type: TypeInfo;
   object: string;
   mode: Mode;
   action: string;
-  subject: string;
   correspondent: string;
   cc: string;
   text: string;
@@ -32,13 +29,19 @@ export function Composer({ type, object, mode, action, subject, correspondent, c
   const [to, setTo] = useState(forward ? "" : correspondent);
   const [cc, setCc] = useState(startCc);
   const [bcc, setBcc] = useState("");
-  const [withBcc, setWithBcc] = useState(false);
+  const [copied, setCopied] = useState(Boolean(startCc));
+  const focused = useRef(false);
+  // Once, when it opens: whoever is writing isn't taken back to it.
+  const first = (at: HTMLElement | null) => {
+    if (!at || focused.current) return;
+    focused.current = true;
+    at.focus({ preventScroll: true });
+  };
   const [text, setText] = useState(startText);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string>();
   const [key] = useState(() => crypto.randomUUID());
-  const title = mode === "all" ? t("Reply all") : forward ? t("Forward") : t("Reply");
-  const shownSubject = `${forward ? "Fwd: " : "Re: "}${subject.replace(/^(re|fwd?|aw|wg):\s*/i, "")}`;
+  const title = mode === "all" ? t("Reply all") : forward ? t("Forward") : mode === "new" ? t("Write") : t("Reply");
   const send = async () => {
     if (forward && !to.trim()) return setProblem(t("Fill in who it goes to."));
     if (!text.trim()) return setProblem(t("Write the message first."));
@@ -60,40 +63,31 @@ export function Composer({ type, object, mode, action, subject, correspondent, c
     }
   };
   return (
-    <section className="card thread-card stack-3 thread-compose" aria-label={title} data-composer={mode}>
-      <div className="thread-card-head">
-        <h3 className="h3 mt-0 mb-0">{title}</h3>
-        <span className="grow" />
-        <Button variant="ghost" icon={<IconX size={16} aria-hidden="true" />} label={t("Close")} onClick={onClose} />
+    <section
+      className="thread-compose"
+      aria-label={title}
+      data-composer={mode}
+      // Escape puts away an answer nobody wrote anything in, and never one with words in it.
+      onKeyDown={(e) => {
+        if (e.key !== "Escape") return;
+        e.preventDefault();
+        if (text === startText) onClose();
+      }}
+    >
+      <div className="thread-to">
+        <span>{t("To")}</span>
+        {forward ? <TextInput ref={first} value={to} onChange={(e) => setTo(e.target.value)} aria-label={t("To")} /> : <span className="grow truncate">{correspondent}</span>}
+        {takes.has("cc") && !copied ? <LinkButton onClick={() => setCopied(true)}>{t("Copy to")}</LinkButton> : null}
       </div>
-      <div className="stack-2">
-        <label className="thread-compose-row">
-          <span>{t("To")}</span>
-          {forward ? <TextInput value={to} onChange={(e) => setTo(e.target.value)} aria-label={t("To")} /> : <span className="thread-fixed">{correspondent}</span>}
-          <span />
-        </label>
-        {takes.has("cc") ? (
-          <label className="thread-compose-row">
-            <span>{t("CC")}</span>
-            <TextInput value={cc} onChange={(e) => setCc(e.target.value)} aria-label={t("CC")} />
-            {takes.has("bcc") && !withBcc ? <Button variant="ghost" onClick={() => setWithBcc(true)}>{t("Bcc")}</Button> : <span />}
-          </label>
-        ) : null}
-        {withBcc ? (
-          <label className="thread-compose-row">
-            <span>{t("BCC")}</span>
-            <TextInput value={bcc} onChange={(e) => setBcc(e.target.value)} aria-label={t("BCC")} />
-            <span />
-          </label>
-        ) : null}
-        <div className="thread-compose-row">
-          <span>{t("Subject")}</span>
-          <span className="thread-fixed">{shownSubject}</span>
-          <span />
+      {copied ? (
+        <div className="thread-to">
+          <span>{t("CC")}</span>
+          <TextInput value={cc} onChange={(e) => setCc(e.target.value)} aria-label={t("CC")} />
+          {takes.has("bcc") ? <><span>{t("BCC")}</span><TextInput value={bcc} onChange={(e) => setBcc(e.target.value)} aria-label={t("BCC")} /></> : null}
         </div>
-        <TextArea rows={7} value={text} onChange={(e) => setText(e.target.value)} aria-label={t("Message")} />
-      </div>
-      <div className="btn-row mt-1">
+      ) : null}
+      <TextArea ref={forward ? undefined : first} rows={6} value={text} onChange={(e) => setText(e.target.value)} aria-label={t("Message")} />
+      <div className="btn-row">
         <span className="meta grow">{t("You can stop it for 2 minutes.")}</span>
         <Button variant="ghost" disabled={busy} onClick={onClose}>{t("Discard")}</Button>
         <Button variant="primary" icon={<IconSend size={16} aria-hidden="true" />} disabled={busy} onClick={() => void send()} data-send>
@@ -102,37 +96,6 @@ export function Composer({ type, object, mode, action, subject, correspondent, c
       </div>
       <Problem>{problem}</Problem>
     </section>
-  );
-}
-
-type NbLink = { link: string; to: string; total?: number; records?: { object: string; title: unknown }[]; withheld?: boolean };
-
-/** A record the thread is linked to, and the records linked to it, by link, each opening in the side sheet. Links the
- * reader can't read aren't named or counted. */
-export function Context({ me, object, thread }: { me: Me; object: string; thread: string }) {
-  const around = useLoad<{ title: unknown; links: NbLink[] }>(() => tool("neighbourhood", { object, per_link: 5 }), [object]);
-  const ty = typeOf(object);
-  const known = me.catalog.types.some((x) => x.name === ty);
-  if (around.problem || !known) return null;
-  const groups = (around.data?.links ?? []).filter((l) => !l.withheld && l.to !== thread && (l.records?.length ?? 0) > 0);
-  return (
-    <div className="stack-1" data-context={object}>
-      <p className="caption">{typeLabel(ty)}</p>
-      <button type="button" className="thread-ctx-item" onClick={() => openSheet(object)}>
-        <span className="truncate">{around.data ? <Value value={around.data.title} /> : "…"}</span>
-      </button>
-      {groups.map((g) => (
-        <div key={g.link} className="stack-1 mt-3" data-link={g.link}>
-          <p className="caption">{label(g.link)}</p>
-          {g.records!.map((r) => (
-            <button key={r.object} type="button" className="thread-ctx-item" onClick={() => openSheet(r.object)}>
-              <span className="truncate"><Value value={r.title} /></span>
-            </button>
-          ))}
-          {(g.total ?? 0) > g.records!.length ? <span className="meta">{t("and {n} more", { n: (g.total ?? 0) - g.records!.length })}</span> : null}
-        </div>
-      ))}
-    </div>
   );
 }
 

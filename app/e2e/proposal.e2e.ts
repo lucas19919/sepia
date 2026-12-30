@@ -144,8 +144,18 @@ test("what's asked for next joins the open proposal, which is drawn, approved an
     await page.goto("/build/changes");
     await expect(page.locator("[data-change]")).toHaveCount(1);
 
-    // The whole model is drawn: what's new in colour, what grows with how, and the rest in grey.
+    // What it changes is a table of its parts, and each tab beside it has the rest: what to check and the whole model.
     await page.goto(`/build/changes/${name}`);
+    const tab = (named: RegExp) => page.getByRole("tab", { name: named });
+    await expect(page.locator("[data-part]")).toHaveCount(4);
+    await expect(page.getByRole("region", { name: "History" })).toContainText("You asked for more in it.");
+    if (shots) await page.screenshot({ path: `${shots}/proposal-changes.png` });
+    await tab(/^To check/).click();
+    await expect(page.getByText("The tracking number is unique across carriers.")).toBeVisible();
+    if (shots) await page.screenshot({ path: `${shots}/proposal-check.png` });
+
+    // The whole model is drawn: what's new in colour, what grows with how, and the rest in grey.
+    await tab(/^Map/).click();
     const map = page.getByRole("group", { name: "The model with this change" });
     await expect(map.getByRole("button", { name: /^Order lines, New · [\d,]+$/ })).toBeVisible();
     await expect(map.getByRole("button", { name: "Customers, +1 property" })).toBeVisible();
@@ -165,25 +175,16 @@ test("what's asked for next joins the open proposal, which is drawn, approved an
     await page.goBack();
     await expect(sheet).toHaveCount(0);
 
-    // One not touched says so, and the other views have the lines, the guess and the history.
+    // One not touched says so.
     await map.getByRole("button", { name: /^Invoices/ }).click();
     await expect(page.getByRole("complementary", { name: "Invoices" })).toContainText("Stays as it is");
     await page.keyboard.press("Escape");
-    await page.getByRole("radio", { name: "Types 4" }).click();
-    await expect(page.locator("[data-part]")).toHaveCount(4);
-    if (shots) await page.screenshot({ path: `${shots}/proposal-types.png` });
-    await page.getByRole("radio", { name: /^To check/ }).click();
-    await expect(page.getByText("The tracking number is unique across carriers.")).toBeVisible();
-    if (shots) await page.screenshot({ path: `${shots}/proposal-check.png` });
-    await page.getByRole("radio", { name: "Details" }).click();
-    await expect(page.getByRole("region", { name: "History" })).toContainText("You asked for more in it.");
-    if (shots) await page.screenshot({ path: `${shots}/proposal-details.png` });
 
     // On a phone the same page fits, and the sheet leaves the bar in view.
     if (shots) {
       await page.setViewportSize({ width: 390, height: 844 });
       await page.goto(`/build/changes/${name}`);
-      await expect(map.getByRole("button", { name: /^Order lines,/ })).toBeVisible();
+      await expect(page.locator("[data-part]").first()).toBeVisible();
       await page.screenshot({ path: `${shots}/proposal-phone.png` });
       await page.goto(`/build/changes/${name}?type=OrderLine`);
       await expect(page.getByRole("complementary", { name: "Order lines" })).toBeVisible();

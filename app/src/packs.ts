@@ -9,11 +9,11 @@ import type { StoreApp } from "./apps";
 export type Pack = { id: string; name: string; summary: string; icon: string; apps: string[] };
 
 export const PACKS: Pack[] = [
-  { id: "web_agency", name: k("Web agency"), summary: k("Win clients, build and run their sites, and bill for the work."), icon: "world", apps: ["crm", "projects", "web_delivery", "billing", "email"] },
-  { id: "construction", name: k("Construction"), summary: k("Customers and their jobs, with the documents for each, quoted and invoiced."), icon: "briefcase", apps: ["crm", "projects", "drive", "billing"] },
-  { id: "consulting", name: k("Consulting"), summary: k("Clients, engagements and the hours billed for them."), icon: "address_book", apps: ["crm", "projects", "billing", "email"] },
-  { id: "subscriptions", name: k("Subscription business"), summary: k("Customers on plans, billed every period, and the mail around them."), icon: "report_money", apps: ["crm", "subscriptions", "billing", "email"] },
-  { id: "office", name: k("Small office"), summary: k("The basics: contacts, the mailbox and shared files."), icon: "folder", apps: ["crm", "email", "drive"] },
+  { id: "web_agency", name: k("Web agency"), summary: k("Win clients, build their sites, bill them."), icon: "world", apps: ["crm", "projects", "web_delivery", "billing", "email"] },
+  { id: "construction", name: k("Construction"), summary: k("Jobs and their documents, quoted and invoiced."), icon: "briefcase", apps: ["crm", "projects", "drive", "billing"] },
+  { id: "consulting", name: k("Consulting"), summary: k("Clients, engagements and the hours billed."), icon: "address_book", apps: ["crm", "projects", "billing", "email"] },
+  { id: "subscriptions", name: k("Subscription business"), summary: k("Customers on plans, billed every period."), icon: "report_money", apps: ["crm", "subscriptions", "billing", "email"] },
+  { id: "office", name: k("Small office"), summary: k("Contacts, mail and shared files."), icon: "folder", apps: ["crm", "email", "drive"] },
 ];
 
 /** A pack's apps as the store has them, in an order their needs allow: each comes after every app it needs. Any the

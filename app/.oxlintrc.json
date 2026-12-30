@@ -36,6 +36,12 @@
         "maxArgs": 2
       }
     ],
+    "react/no-unstable-nested-components": [
+      "error",
+      {
+        "propNamePattern": "{render*,cell}"
+      }
+    ],
     "capitalized-comments": "off",
     "complexity": "off",
     "curly": "off",

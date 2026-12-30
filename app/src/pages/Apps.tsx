@@ -3,10 +3,10 @@
 import { useState, type ReactNode } from "react";
 import { IconArrowRight, IconCheck, IconCode, IconPlus } from "@tabler/icons-react";
 import { manager, Refused, type Me } from "../api";
-import { appHref, appIcon, appsChanged, connectKind, type StoreApp } from "../apps";
+import { appHref, appIcon, appsChanged, connectKind, connectSourceLabel, sourceKindLabel, useConnected, type StoreApp } from "../apps";
 import { Loading } from "../components/Loading";
 import { clearLoadCache, useLoad, useTry } from "../load";
-import { Link, navigate, useSearch } from "../router";
+import { Link, navigate, openBeside, useSearch } from "../router";
 import { label, typeLabel, andList } from "../format";
 import { openCopilot } from "../copilot";
 import { Badge, Button, Checkbox, EmptyState, Problem, SearchField, Select, TextInput } from "../ui";
@@ -24,10 +24,10 @@ function nameOf(app: StoreApp): string {
   return app.name ?? app.app;
 }
 
-function Glyph({ app, big }: { app: StoreApp; big?: boolean }) {
+function Glyph({ app }: { app: StoreApp }) {
   const Icon = appIcon(app.icon);
   return (
-    <span className={`glyph brand${big ? " big" : ""}`}>
+    <span className="glyph brand">
       <Icon className="icon" aria-hidden="true" />
     </span>
   );
@@ -58,12 +58,14 @@ export function AppsPage({ me, onSignedOut, onMeChanged, tile }: { me: Me; onSig
   const [query, setQuery] = useState("");
   // An app of the workspace's own being written: `true` for a new one, or the one being changed.
   const [writing, setWriting] = useState<StoreApp | true>();
+  useConnected(read.reload);
   if (read.data && "restricted" in read.data) return <Restricted needs="data" />;
   const found = read.data && !("restricted" in read.data) ? read.data : undefined;
   const apps = (found?.apps ?? []).filter((a) => !a.problem);
   const words = query.trim().toLowerCase();
   const matches = (...texts: (string | null | undefined)[]) => !words || texts.some((text) => text?.toLowerCase().includes(words));
-  const shown = apps.filter((a) => (which === "all" || (which === "installed" && a.installed)) && matches(nameOf(a), a.summary));
+  // Those in use come first.
+  const shown = apps.filter((a) => (which === "all" || (which === "installed" && a.installed)) && matches(nameOf(a), a.summary)).sort((a, b) => Number(Boolean(b.installed)) - Number(Boolean(a.installed)));
   const packs = PACKS.filter((p) => matches(t(p.name), t(p.summary), ...packApps(p, apps).map(nameOf)));
   const open = apps.find((a) => a.app === tile);
   const openPack = PACKS.find((p) => `pack:${p.id}` === tile);
@@ -134,21 +136,19 @@ export function AppsPage({ me, onSignedOut, onMeChanged, tile }: { me: Me; onSig
       ) : (
       <div className="bento" aria-label={t("Apps")}>
         {!found ? null : shown.length ? (
-          shown.map((app, i) => {
-            // The first two take the board's big places, as Connect's best-known systems do, and the rest sit beside.
-            const size = which === "all" && !words ? (i < 2 ? "big" : "wide") : "wide";
+          shown.map((app) => {
             const needs = (app.needs ?? []).filter((n) => !installed(n));
             return (
               <button
                 key={app.app}
                 type="button"
-                className={`bento-tile ${size}`}
+                className="bento-tile wide"
                 data-app={app.app}
                 data-installed={app.installed ? "" : undefined}
                 aria-label={nameOf(app)}
                 onClick={() => navigate(`/build/apps/${app.app}`)}
               >
-                <Glyph app={app} big={size === "big"} />
+                <Glyph app={app} />
                 {app.installed && app.update && !app.in_review ? (
                   <span className="app-state"><Badge data-update="">{t("New version")}</Badge></span>
                 ) : app.installed ? (
@@ -338,8 +338,10 @@ function AppSheet({ app, all, onChanged, onMeChanged, onClose, onEdit }: { app: 
             </>
           ) : (
             <>
-              <Link className="btn primary wide" href={appHref(app.app)}>{t("Open {name}", { name })}</Link>
-              <Button className="wide" onClick={onClose}>{t("Done")}</Button>
+              {started.doing === "install" && app.needs_source && !app.source_ready ? (
+                <Button variant="primary" className="wide" onClick={() => openBeside(`sources/${connectKind(app.needs_source!)}`)}>{connectSourceLabel(app.needs_source)}</Button>
+              ) : null}
+              <Link className={`btn wide${app.needs_source && !app.source_ready ? "" : " primary"}`} href={appHref(app.app)}>{t("Open {name}", { name })}</Link>
             </>
           )
         }
@@ -479,24 +481,6 @@ export function defaultJoins(app: StoreApp): Record<string, Record<string, strin
   return out;
 }
 
-export function sourceKindLabel(capability: string): string {
-  const kind = connectKind(capability);
-  if (kind === "files") return t("a file store");
-  if (kind === "mail") return t("a mailbox");
-  if (kind === "crm") return t("a CRM");
-  if (kind === "billing") return t("a billing system");
-  return kind;
-}
-
-function connectSourceLabel(capability: string): string {
-  const kind = connectKind(capability);
-  if (kind === "files") return t("Connect a file store");
-  if (kind === "mail") return t("Connect a mailbox");
-  if (kind === "crm") return t("Connect a CRM");
-  if (kind === "billing") return t("Connect a billing system");
-  return t("Connect source");
-}
-
 /** One clean install sheet: shows what the app adds, and only asks questions when there is an actual choice to make
  * (linking to existing types, naming clashes, or taking over a source-backed type). Clean installs publish in one click. */
 function InstallForm({ app, busy, problem, onInstall, onClose, onEdit }: { app: StoreApp; busy: boolean; problem?: string; onInstall: (joins: Record<string, Record<string, string>>, publish: boolean) => void; onClose: () => void; onEdit?: () => void }) {
@@ -555,10 +539,10 @@ function InstallForm({ app, busy, problem, onInstall, onClose, onEdit }: { app: 
         {app.needs_source && !app.source_ready ? (
           <div className="card app-source-banner" data-needs-source={app.needs_source}>
             <p className="small">{t("{name} reads from {kind}. Connect one in Sources so its records can sync.", { name, kind: sourceKindLabel(app.needs_source) })}</p>
-            <Link className="btn" href={`/build/data?kind=${encodeURIComponent(connectKind(app.needs_source))}`}>{connectSourceLabel(app.needs_source)}</Link>
+            <Button onClick={() => openBeside(`sources/${connectKind(app.needs_source!)}`)}>{connectSourceLabel(app.needs_source)}</Button>
             {connectKind(app.needs_source) === "mail" ? (
               // No mail server of the firm's own: Sepia runs one on this server, for the firm's domain.
-              <Link className="btn" href="/build/systems/mail" data-sepia-hosts-mail="">{t("Sepia hosts your mail")}</Link>
+              <Button data-sepia-hosts-mail="" onClick={() => openBeside("mail-server")}>{t("Sepia hosts your mail")}</Button>
             ) : null}
           </div>
         ) : (app.needs_source || app.optional_source) && (app.connected_sources?.length ?? 0) > 0 ? (
@@ -569,7 +553,7 @@ function InstallForm({ app, busy, problem, onInstall, onClose, onEdit }: { app: 
         ) : app.optional_source ? (
           <div className="card app-source-banner" data-optional-source={app.optional_source}>
             <p className="small">{t("Starts with Sepia-owned records. You can also connect {kind} in Sources anytime.", { kind: sourceKindLabel(app.optional_source) })}</p>
-            <Link className="btn" href={`/build/data?kind=${encodeURIComponent(connectKind(app.optional_source))}`}>{connectSourceLabel(app.optional_source)}</Link>
+            <Button onClick={() => openBeside(`sources/${connectKind(app.optional_source!)}`)}>{connectSourceLabel(app.optional_source)}</Button>
           </div>
         ) : null}
 

@@ -22,6 +22,9 @@ export function crowded(): boolean {
   return taken > 0 && window.innerWidth - taken < ROOM;
 }
 
+/** Two of the page's own sheets are open, as an app's and what it needs connected, so the rail folds too. */
+export const packed = (): boolean => sheets > 1;
+
 /** Tells `changed` when something opens or closes beside the page, or the window's width changes. */
 export function onCrowd(changed: () => void) {
   window.addEventListener("resize", changed);

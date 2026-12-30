@@ -3,9 +3,11 @@
 import { useEffect, useState } from "react";
 import { ai, type Me } from "../api";
 import { Link } from "../router";
-import { andList, formatNumber, label, levelName, lower, plural, shortModel } from "../format";
-import { Button, Checkbox, Field, None, Select } from "../ui";
+import { andList, label, levelName, lower, plural, shortModel } from "../format";
+import { Button, Checkbox, Field, Select } from "../ui";
 import { k, t } from "../i18n";
+import { Block } from "../components/RecordParts";
+import { RowsTable, type Col } from "../components/RowsTable";
 import { type Used, type Touches, type Change, Capital } from "./ChangeShared";
 
 /** Who'd see a part, before and after, in words. */
@@ -33,147 +35,36 @@ export function formatGuess(g: unknown): string {
 /** Said when something the reader isn't cleared for would break: no name and no count, only that it's there. */
 export const BREAKS_ABOVE = k("Breaks something above your clearance. Needs someone cleared for it.");
 
+/** One thing a change touches: what it is, why it's here, and where it's looked at. */
+type Touched = { id: string; part: string; name: string; why?: string; breaks?: boolean; href?: string };
+
 /** What uses what the change touches, what would break, and who would see more or less, at the reader's clearance. */
-export function WhatItTouches({ me, c }: { me: Me; c: Change }) {
-  const tc = c.touches;
-  const head = <div className="section-head"><h2 className="section-title">{t("Impact")}</h2></div>;
-  if (!tc) {
-    return (
-      <section className="section" aria-label={t("Impact")}>
-        {head}
-        <p className="soft">{t("Available once the draft is validated.")}</p>
-      </section>
-    );
-  }
-  const used = (items: Used[]) => (
-    <ul className="stack-2 touches">
-      {items.map((u) => (
-        <li key={`${u.type}.${u.name}`}>
-          <b>{u.said}</b>
-          <span className="meta"> {t("reads {what}", { what: andList(u.reads.map(lower)) })}</span>
-        </li>
-      ))}
-    </ul>
-  );
+export function touchedBy(me: Me, tc: Touches): Touched[] {
+  const reads = (what: string[]) => t("reads {what}", { what: andList(what.map(lower)) });
   const owner = (by: string) => (by === me.id ? t("you") : by);
-  const more = tc.sees.filter((s) => s.more > 0);
-  const less = tc.sees.filter((s) => s.less > 0);
-  const empty =
-    tc.measures.length === 0 &&
-    tc.rules.length === 0 &&
-    tc.actions.length === 0 &&
-    tc.boards.length === 0 &&
-    tc.lists.length === 0 &&
-    tc.agents.length === 0 &&
-    tc.breaks.length === 0 &&
-    !tc.above &&
-    tc.more === 0 &&
-    tc.less === 0;
-  return (
-    <section className="section" aria-label={t("Impact")} data-touches>
-      {head}
-      {empty ? (
-        <None>{t("No downstream impact.")}</None>
-      ) : (
-        <dl className="pairs">
-          {tc.measures.length > 0 ? (
-            <>
-              <dt>{t("Measures")}</dt>
-              <dd>{used(tc.measures)}</dd>
-            </>
-          ) : null}
-          {tc.rules.length > 0 ? (
-            <>
-              <dt>{t("Rules")}</dt>
-              <dd>{used(tc.rules)}</dd>
-            </>
-          ) : null}
-          {tc.actions.length > 0 ? (
-            <>
-              <dt>{t("Actions")}</dt>
-              <dd>{used(tc.actions)}</dd>
-            </>
-          ) : null}
-          {tc.boards.length > 0 || tc.lists.length > 0 ? (
-            <>
-              <dt>{t("Boards and lists")}</dt>
-              <dd>
-                <ul className="stack-2 touches">
-                  {tc.boards.map((b) => (
-                    <li key={`board ${b.id}`}>
-                      <span>{b.title}</span>
-                      <span className="meta"> · {t("board")} · {owner(b.owner)}: </span>
-                      {b.charts.map((ch, i) => (
-                        <span key={ch.id}>
-                          {i > 0 ? "; " : ""}
-                          {ch.title}
-                          {ch.breaks ? <span className="kind alert">{t("Breaks")}</span> : null}
-                        </span>
-                      ))}
-                    </li>
-                  ))}
-                  {tc.lists.map((l) => (
-                    <li key={`list ${l.id}`}>
-                      <b>{l.title}</b>
-                      <span className="meta"> · {t("list")} · {owner(l.owner)} · {t("reads {what}", { what: andList(l.reads.map(lower)) })}</span>
-                      {l.breaks ? <span className="kind alert">{t("Breaks")}</span> : null}
-                    </li>
-                  ))}
-                </ul>
-              </dd>
-            </>
-          ) : null}
-          {tc.agents.length > 0 ? (
-            <>
-              <dt>{t("Agents")}</dt>
-              <dd>
-                <ul className="stack-2 touches">
-                  {tc.agents.map((a) => (
-                    <li key={a.id}>
-                      <Link href={`/build/agents/${encodeURIComponent(a.id)}`}>{a.id}</Link>
-                      <span className="meta"> {andList(a.how)}</span>
-                      {a.breaks ? <span className="kind alert">{t("Breaks")}</span> : null}
-                    </li>
-                  ))}
-                </ul>
-              </dd>
-            </>
-          ) : null}
-          {tc.breaks.length > 0 || tc.above ? (
-            <>
-              <dt>{t("Breaking")}</dt>
-              <dd>
-                {tc.breaks.length > 0 ? (
-                  <ul className="stack-2 touches" aria-label={t("Breaking changes")}>
-                    {tc.breaks.map((b) => <li key={`${b.kind} ${b.id} ${b.name}`}><b>{b.name}</b>: <Capital text={andList(b.why)} />.</li>)}
-                  </ul>
-                ) : null}
-                {tc.above ? <p className="signal" data-breaks-above>{t(BREAKS_ABOVE)}</p> : null}
-              </dd>
-            </>
-          ) : null}
-          {tc.more > 0 ? (
-            <>
-              <dt>{t("Gains access")}</dt>
-              <dd>
-                <span>{plural(tc.more, t("person"), t("people"))}</span>
-                <ul className="stack-2 touches">{more.map((s) => <li key={s.name}><b>{s.name}</b><span className="meta">: {seenBy(s)} · +{formatNumber(s.more)}</span></li>)}</ul>
-              </dd>
-            </>
-          ) : null}
-          {tc.less > 0 ? (
-            <>
-              <dt>{t("Loses access")}</dt>
-              <dd>
-                <span>{plural(tc.less, t("person"), t("people"))}</span>
-                <ul className="stack-2 touches">{less.map((s) => <li key={s.name}><b>{s.name}</b><span className="meta">: {seenBy(s)} · −{formatNumber(s.less)}</span></li>)}</ul>
-              </dd>
-            </>
-          ) : null}
-        </dl>
-      )}
-    </section>
-  );
+  const used = (part: string, items: Used[]): Touched[] => items.map((u) => ({ id: `${part} ${u.type}.${u.name}`, part, name: u.said, why: reads(u.reads) }));
+  const seen = (part: string, more: boolean): Touched[] =>
+    tc.sees.filter((s) => (more ? s.more : s.less) > 0).map((s) => ({ id: `${part} ${s.name}`, part, name: s.name, why: `${seenBy(s)} · ${more ? "+" : "−"}${plural(more ? s.more : s.less, t("person"), t("people"))}` }));
+  const whys = new Map(tc.breaks.map((b) => [`${b.kind} ${b.id}`, andList(b.why)]));
+  return [
+    ...seen(t("Gains access"), true),
+    ...seen(t("Loses access"), false),
+    ...used(t("Measures"), tc.measures),
+    ...used(t("Rules"), tc.rules),
+    ...used(t("Actions"), tc.actions),
+    ...tc.boards.map((b) => ({ id: `board ${b.id}`, part: t("Boards and lists"), name: b.title, why: [owner(b.owner), whys.get(`board ${b.id}`) ?? b.charts.map((ch) => ch.title).join(", ")].join(" · "), breaks: b.charts.some((ch) => ch.breaks) })),
+    ...tc.lists.map((l) => ({ id: `list ${l.id}`, part: t("Boards and lists"), name: l.title, why: [owner(l.owner), whys.get(`list ${l.id}`) ?? reads(l.reads)].join(" · "), breaks: l.breaks })),
+    ...tc.agents.map((a) => ({ id: `agent ${a.id}`, part: t("Agents"), name: a.id, why: whys.get(`agent ${a.id}`) ?? andList(a.how), breaks: a.breaks, href: `/build/agents/${encodeURIComponent(a.id)}` })),
+  ];
+}
+
+export function TouchedTable({ touched }: { touched: Touched[] }) {
+  const cols: Col<Touched>[] = [
+    { key: "name", label: t("Name"), said: true, cell: (x) => (x.href ? <Link href={x.href}>{x.name}</Link> : x.name) },
+    { key: "why", label: t("Why"), cell: (x) => <span className="same" title={x.why}>{x.why ? <Capital text={x.why} /> : null}</span> },
+    ...(touched.some((x) => x.breaks) ? [{ key: "state", label: t("State"), cell: (x: Touched) => (x.breaks ? <span className="kind alert">{t("Breaks")}</span> : null) }] : []),
+  ];
+  return <RowsTable label={t("Impact")} rows={touched} cols={cols} rowKey={(x) => x.id} rowName={(x) => x.name} group={(x) => x.part} empty={t("No downstream impact.")} attr="data-touched" />;
 }
 
 /** Drafting, for a change that hasn't been drafted, or one asked to change. */
@@ -188,20 +79,21 @@ export function DraftIt({ c, busy, act }: { c: Change; busy: boolean; act: (body
   const level = endpoints?.find((e) => e.name === endpoint)?.highest_level;
   const redraft = c.state === "changes_requested";
   return (
-    <section className="section" aria-label={redraft ? t("Redraft") : t("Draft")}>
-      <div className="section-head"><h2 className="section-title">{redraft ? t("Redraft") : t("Draft")}</h2></div>
-      {c.notes ? <p className="said">{t("Requested changes: {notes}", { notes: c.notes })}</p> : null}
-      {c.may_let_values_through && endpoints ? (
-        <div className="ui-form">
-          <Field label={t("AI model")}>
-            <Select value={endpoint} onChange={setEndpoint} options={[{ value: "", label: t("Default") }, ...endpoints.map((e) => ({ value: e.name, label: shortModel(e.model), hint: t("Up to {level}", { level: levelName(e.highest_level) }) }))]} />
-          </Field>
-          {level && level !== c.top ? <Checkbox checked={values} onChange={setValues} label={t("Include sample values")} hint={t("Audit-logged. Unclassified values are treated as {level}.", { level: levelName(c.top) })} /> : null}
+    <Block title={redraft ? t("Redraft") : t("Draft")}>
+      <div className="block-form sheet-form">
+        {c.notes ? <p className="said">{t("Requested changes: {notes}", { notes: c.notes })}</p> : null}
+        {c.may_let_values_through && endpoints ? (
+          <div className="ui-form">
+            <Field label={t("AI model")}>
+              <Select value={endpoint} onChange={setEndpoint} options={[{ value: "", label: t("Default") }, ...endpoints.map((e) => ({ value: e.name, label: shortModel(e.model), hint: t("Up to {level}", { level: levelName(e.highest_level) }) }))]} />
+            </Field>
+            {level && level !== c.top ? <Checkbox checked={values} onChange={setValues} label={t("Include sample values")} hint={t("Audit-logged. Unclassified values are treated as {level}.", { level: levelName(c.top) })} /> : null}
+          </div>
+        ) : null}
+        <div className="sheet-foot">
+          <Button variant="primary" disabled={busy} onClick={() => act({ do: "draft", endpoint: endpoint || undefined, allow_samples: values }, t("Drafting started."))}>{redraft ? t("Redraft") : t("Draft")}</Button>
         </div>
-      ) : null}
-      <div className="btn-row mt-4">
-        <Button variant="primary" disabled={busy} onClick={() => act({ do: "draft", endpoint: endpoint || undefined, allow_samples: values }, t("Drafting started."))}>{redraft ? t("Redraft") : t("Draft")}</Button>
       </div>
-    </section>
+    </Block>
   );
 }

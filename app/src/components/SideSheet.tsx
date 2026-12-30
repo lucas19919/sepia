@@ -1,10 +1,8 @@
-// A setting's row, and the sheet beside a page: how Sepia keeps a screen simple. A row says what a setting is and how it
-// stands, and unfolds the rest under itself, in the address as `sheet`, so a link or the back button opens it too. The
-// sheet is for what's connected, such as a channel or a provider, which is a tile.
+// The sheet beside a page, for what's connected, such as a channel or a provider, which is a tile, with the choices and
+// numbered steps it's made of.
 
 import type { ReactNode } from "react";
-import { IconCheck, IconChevronRight } from "@tabler/icons-react";
-import { navigate, useSearch } from "../router";
+import { IconCheck } from "@tabler/icons-react";
 import { t } from "../i18n";
 import { Button, LinkButton, SheetHead, useSheetKeys } from "../ui";
 import { DockedSheet } from "./Dock";
@@ -20,6 +18,8 @@ type SheetProps = {
   actions?: ReactNode;
   /** Its last step, which stays in sight at the bottom while the rest scrolls. */
   foot?: ReactNode;
+  /** Wider, for what's read in it. */
+  wide?: boolean;
   /** What takes the focus as it opens. */
   first?: string;
   onClose: () => void;
@@ -27,55 +27,14 @@ type SheetProps = {
 } & Record<`data-${string}`, string | undefined>;
 
 /** The one sheet a page opens beside itself: its head, what's in it, and a foot. Escape closes it. */
-export function SideSheet({ mark, title, sub, label, actions, foot, first, onClose, children, ...data }: SheetProps) {
+export function SideSheet({ mark, title, sub, label, actions, foot, wide, first, onClose, children, ...data }: SheetProps) {
   const panel = useSheetKeys(onClose, first);
   return (
-    <DockedSheet ref={panel} className="sheet side-sheet" aria-label={label ?? (typeof title === "string" ? title : undefined)} {...data}>
+    <DockedSheet ref={panel} wide={wide} className="sheet side-sheet" aria-label={label ?? (typeof title === "string" ? title : undefined)} {...data}>
       <SheetHead mark={mark} title={title} sub={sub} onClose={onClose}>{actions}</SheetHead>
       <div className="sheet-body">{children}</div>
       {foot ? <div className="sheet-foot">{foot}</div> : null}
     </DockedSheet>
-  );
-}
-
-/** One line of a list. It opens a sheet, or, given `open`, unfolds what's in it under itself, on the page. */
-export function OpenRow({ title, sub, end, quiet, open, onOpen, children, ...data }: { title: ReactNode; sub?: ReactNode; end?: ReactNode; quiet?: boolean; open?: boolean; onOpen: () => void; children?: ReactNode } & Record<`data-${string}`, string>) {
-  return (
-    <>
-      <button type="button" className={`row open-row${quiet ? " quiet" : ""}`} aria-expanded={open} onClick={onOpen} {...data}>
-        <span className="grow min-w-0">
-          <span className="row-title block truncate">{title}</span>
-          {sub ? <span className="row-sub block truncate">{sub}</span> : null}
-        </span>
-        {end}
-        <IconChevronRight size={16} className="chevron" aria-hidden="true" />
-      </button>
-      {open ? <div className="unfold" data-unfolded><div>{children}</div></div> : null}
-    </>
-  );
-}
-
-/** A setting: what it's called and how it stands, then either the few choices it has, on its row, or what unfolds. */
-export type SettingItem = { id: string; name: string; state?: string; end?: ReactNode } & ({ choice: ReactNode; body?: undefined } | { body: ReactNode; choice?: undefined });
-
-/** Settings as a card of rows. `href` is the page's address with a setting open, or without. */
-export function SettingRows({ label, items, href }: { label: string; items: SettingItem[]; href: (setting?: string) => string }) {
-  const at = useSearch().get("sheet");
-  return (
-    <div className="card rows" aria-label={label}>
-      {items.map((item) =>
-        item.choice ? (
-          <div key={item.id} className="row open-row" data-setting={item.id}>
-            <span className="grow row-title">{item.name}</span>
-            {item.choice}
-          </div>
-        ) : (
-          <OpenRow key={item.id} data-setting={item.id} title={item.name} sub={item.state} end={item.end} open={at === item.id} onOpen={() => navigate(href(at === item.id ? undefined : item.id))}>
-            {item.body}
-          </OpenRow>
-        ),
-      )}
-    </div>
   );
 }
 

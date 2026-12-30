@@ -30,7 +30,7 @@ export function Proposals({ runs, onChanged }: { runs: Run[]; onChanged: () => v
     }
   };
   return (
-    <section className="card thread-card stack-3" aria-label={t("From this email")}>
+    <section className="card thread-card" aria-label={t("From this email")}>
       <div className="thread-card-head">
         <h3 className="h3 mt-0 mb-0">{t("From this email")}</h3>
       </div>
@@ -118,7 +118,7 @@ export function Draft({ run, mine, to, onEdit, onSent, onGone }: { run: Run; min
       onGone();
     });
   return (
-    <section className="card thread-card stack-3" aria-label={t("Drafted reply")} data-draft={runId(run)}>
+    <section className="card thread-card" aria-label={t("Drafted reply")} data-draft={runId(run)}>
       <div className="thread-card-head">
         <span className="avatar agent">{personInitials(label(run.proposed_by ?? ""))}</span>
         <b>{label(run.proposed_by ?? "")}</b>

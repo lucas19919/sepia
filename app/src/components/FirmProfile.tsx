@@ -1,13 +1,11 @@
 // The firm's profile, in Settings' Firm: who the firm is on its own documents, such as an invoice or a quote. An
 // app's templates read it as `firm`. Only someone who may manage sees or changes it, and each change is on the record.
 
-import { useRef, useState, type ChangeEvent, type FormEvent } from "react";
-import { IconPhoto } from "@tabler/icons-react";
+import { useRef, type ChangeEvent } from "react";
 import { t } from "../i18n";
-import { navigate } from "../router";
-import { Button, Checkbox, Field, Problem, TextInput } from "../ui";
+import { Button, useToast } from "../ui";
 import type { Attempt } from "./AccessSettings";
-import { SettingRows, type SettingItem } from "./SideSheet";
+import { SettingTable, type Setting, type Typed } from "./SettingTable";
 
 export type Firm = {
   legal_name?: string;
@@ -36,134 +34,107 @@ export type Firm = {
 /** The largest logo Sepia keeps, as the engine checks it. */
 const LARGEST_LOGO = 512 * 1024;
 
-type Text = Exclude<keyof Firm, "small_business" | "default_tax_rate" | "payment_days" | "logo_base64">;
+type Words = Exclude<keyof Firm, "small_business" | "default_tax_rate" | "payment_days" | "logo_base64">;
 
 /** The kind of picture a logo's base64 holds, for its preview. */
 function logoType(base64: string): string {
   return base64.startsWith("/9j/") ? "image/jpeg" : "image/png";
 }
 
-const href = (setting?: string) => `/settings?tab=firm${setting ? `&sheet=${setting}` : ""}`;
-
-type Part = "firm" | "tax" | "bank" | "accounting";
-
-/** One part of the profile, in its sheet. Saving keeps the rest as it is. */
-function PartForm({ part, firm, attempt }: { part: Part; firm: Firm; attempt: Attempt }) {
-  const [draft, setDraft] = useState<Firm>(firm);
-  const [rate, setRate] = useState(firm.default_tax_rate === undefined ? "" : String(firm.default_tax_rate));
-  const [days, setDays] = useState(firm.payment_days === undefined ? "" : String(firm.payment_days));
-  const [problem, setProblem] = useState<string>();
-  const [saving, setSaving] = useState(false);
+export function FirmPage({ firm, attempt }: { firm: Firm; attempt: Attempt }) {
   const picker = useRef<HTMLInputElement>(null);
-
-  const text = (name: Text, labelText: string, props: { placeholder?: string; autoComplete?: string; inputMode?: "numeric" | "email" | "tel" | "url" } = {}) => (
-    <Field label={labelText}>
-      <TextInput value={draft[name] ?? ""} onChange={(e) => setDraft({ ...draft, [name]: e.target.value })} autoComplete={props.autoComplete ?? "off"} placeholder={props.placeholder} inputMode={props.inputMode} />
-    </Field>
-  );
-
+  const toast = useToast();
+  // The profile is saved whole, so each change is made on what the one before it left, one after the other.
+  const kept = useRef(firm);
+  const last = useRef<Promise<unknown>>(Promise.resolve());
+  const save = (change: Partial<Firm>) => {
+    const saved = last.current.then(async () => {
+      const next = { ...kept.current, ...change };
+      const why = await attempt({ do: "set_firm", firm: next }, t("Saved the firm's profile."));
+      if (!why) kept.current = next;
+      return why;
+    });
+    last.current = saved;
+    return saved;
+  };
+  const say = async (why: Promise<string | undefined>) => {
+    const said = await why;
+    if (said) toast({ text: said });
+  };
   const pickLogo = (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     event.target.value = "";
     if (!file) return;
-    if (!["image/png", "image/jpeg"].includes(file.type)) return setProblem(t("The logo is a PNG or a JPEG. Choose one of those."));
-    if (file.size > LARGEST_LOGO) return setProblem(t("The logo is larger than 512 KB. Choose a smaller picture."));
+    if (!["image/png", "image/jpeg"].includes(file.type)) return toast({ text: t("The logo is a PNG or a JPEG. Choose one of those.") });
+    if (file.size > LARGEST_LOGO) return toast({ text: t("The logo is larger than 512 KB. Choose a smaller picture.") });
     const reader = new FileReader();
     reader.onload = () => {
       const data = String(reader.result ?? "");
-      setProblem(undefined);
-      setDraft((d) => ({ ...d, logo_base64: data.slice(data.indexOf(",") + 1) }));
+      void say(save({ logo_base64: data.slice(data.indexOf(",") + 1) }));
     };
     reader.readAsDataURL(file);
   };
 
-  const save = async (event: FormEvent) => {
-    event.preventDefault();
-    const number = (raw: string) => (raw.trim() === "" ? undefined : Number(raw.replace(",", ".")));
-    const given: Firm = { ...draft, default_tax_rate: number(rate), payment_days: number(days) };
-    if (given.default_tax_rate !== undefined && Number.isNaN(given.default_tax_rate)) return setProblem(t("The tax rate is a percentage, such as 19."));
-    setSaving(true);
-    const why = await attempt({ do: "set_firm", firm: given }, t("Saved the firm's profile."));
-    setSaving(false);
-    setProblem(why);
-    if (!why) navigate(href());
-  };
-
-  return (
-    <form className="sheet-form" aria-label={t("Firm profile")} onSubmit={save}>
-      {part === "firm" ? (
-        <>
-          <div className="firm-logo">
-            {draft.logo_base64 ? (
-              <img src={`data:${logoType(draft.logo_base64)};base64,${draft.logo_base64}`} alt={t("Logo")} className="firm-logo-image" />
-            ) : (
-              <span className="firm-logo-empty" aria-hidden="true"><IconPhoto size={20} /></span>
-            )}
-            <Button type="button" size="s" onClick={() => picker.current?.click()}>{draft.logo_base64 ? t("Change logo") : t("Add logo")}</Button>
-            {draft.logo_base64 ? <Button type="button" variant="ghost" size="s" onClick={() => setDraft({ ...draft, logo_base64: undefined })}>{t("Remove")}</Button> : null}
-            <input ref={picker} type="file" accept="image/png,image/jpeg" hidden onChange={pickLogo} />
-          </div>
-          {text("legal_name", t("Legal name"), { autoComplete: "organization" })}
-          {text("street", t("Street"), { autoComplete: "street-address" })}
-          <div className="firm-pair">
-            {text("postcode", t("Postcode"), { autoComplete: "postal-code" })}
-            {text("city", t("City"), { autoComplete: "address-level2" })}
-          </div>
-          {text("country", t("Country code"), { placeholder: "DE", autoComplete: "country" })}
-          {text("email", t("Email"), { inputMode: "email", autoComplete: "email" })}
-          {text("phone", t("Phone"), { inputMode: "tel", autoComplete: "tel" })}
-          {text("website", t("Website"), { inputMode: "url", autoComplete: "url" })}
-          {text("managing_directors", t("Managing directors"))}
-          {text("register", t("Commercial register"))}
-        </>
-      ) : null}
-      {part === "tax" ? (
-        <>
-          {text("tax_number", t("Tax number"))}
-          {text("vat_id", t("VAT ID"), { placeholder: "DE123456789" })}
-          <Field label={t("Default tax rate (%)")}>
-            <TextInput value={rate} onChange={(e) => setRate(e.target.value.replace(/[^\d.,]/g, ""))} inputMode="numeric" placeholder="19" />
-          </Field>
-          <Field label={t("Days to pay")}>
-            <TextInput value={days} onChange={(e) => setDays(e.target.value.replace(/\D/g, ""))} inputMode="numeric" placeholder="14" />
-          </Field>
-          <Checkbox checked={Boolean(draft.small_business)} onChange={(small_business) => setDraft({ ...draft, small_business })} label={t("Small business, charging no VAT")} />
-        </>
-      ) : null}
-      {part === "bank" ? (
-        <>
-          {text("iban", t("IBAN"))}
-          {text("bic", t("BIC"))}
-          {text("bank_name", t("Bank"))}
-        </>
-      ) : null}
-      {part === "accounting" ? (
-        <>
-          {text("datev_consultant", t("Consultant number"), { inputMode: "numeric" })}
-          {text("datev_client", t("Client number"), { inputMode: "numeric" })}
-        </>
-      ) : null}
-      <Problem>{problem}</Problem>
-      <div className="sheet-foot"><Button type="submit" className="wide" variant="primary" disabled={saving}>{saving ? t("Saving…") : t("Save")}</Button></div>
-    </form>
-  );
-}
-
-/** The profile's parts, a row each, saying what's filled in. */
-export function FirmProfile({ firm, attempt }: { firm: Firm; attempt: Attempt }) {
-  const part = (id: Part, name: string, said: (string | undefined)[]): SettingItem => ({
-    id, name, state: said.filter(Boolean).join(" · ") || t("Not filled in"), body: <PartForm part={id} firm={firm} attempt={attempt} />,
+  const [who, tax, bank, accountant] = [t("Name and address"), t("Tax"), t("Bank"), t("Accountant's export")];
+  const [papers, bills, invoices, own] = [t("Invoices, quotes, contracts"), t("Invoices, quotes"), t("Invoices"), t("Your own templates")];
+  const words = (field: Words, part: string, name: string, note: string, input: Partial<Typed> = {}): Setting =>
+    ({ id: field, part, name, note, typed: [{ value: firm[field] ?? "", save: (value) => save({ [field]: value || undefined }), ...input }] });
+  const number = (field: "default_tax_rate" | "payment_days", name: string, note: string): Setting => ({
+    id: field,
+    part: tax,
+    name,
+    note,
+    typed: [{
+      inputMode: "decimal",
+      value: firm[field] === undefined ? "" : String(firm[field]),
+      clean: (text) => text.replace(field === "payment_days" ? /\D/g : /[^\d.,]/g, ""),
+      save: async (value) => {
+        const given = value ? Number(value.replace(",", ".")) : undefined;
+        return Number.isNaN(given) ? t("The tax rate is a percentage, such as 19.") : save({ [field]: given });
+      },
+    }],
   });
+  const logo = firm.logo_base64;
+  const settings: Setting[] = [
+    {
+      id: "logo",
+      part: who,
+      name: t("Logo"),
+      note: papers,
+      said: logo ? <img src={`data:${logoType(logo)};base64,${logo}`} alt={t("Logo")} className="firm-logo-image" /> : <span className="same">{t("Add")}</span>,
+      onOpen: () => picker.current?.click(),
+      end: logo ? <Button variant="ghost" size="s" onClick={() => void say(save({ logo_base64: undefined }))}>{t("Remove")}</Button> : undefined,
+    },
+    words("legal_name", who, t("Legal name"), papers, { autoComplete: "organization" }),
+    words("street", who, t("Street"), papers, { autoComplete: "street-address" }),
+    words("postcode", who, t("Postcode"), papers, { autoComplete: "postal-code" }),
+    words("city", who, t("City"), papers, { autoComplete: "address-level2" }),
+    words("country", who, t("Country code"), own, { placeholder: "DE", autoComplete: "country" }),
+    words("email", who, t("Email"), papers, { inputMode: "email", autoComplete: "email" }),
+    words("phone", who, t("Phone"), own, { inputMode: "tel", autoComplete: "tel" }),
+    words("website", who, t("Website"), bills, { inputMode: "url", autoComplete: "url" }),
+    words("managing_directors", who, t("Managing directors"), own),
+    words("register", who, t("Commercial register"), own),
+    words("tax_number", tax, t("Tax number"), bills),
+    words("vat_id", tax, t("VAT ID"), bills, { placeholder: "DE123456789" }),
+    {
+      id: "small_business",
+      part: tax,
+      name: t("Charges VAT"),
+      note: papers,
+      picked: { value: firm.small_business ? "no" : "yes", options: [{ value: "yes", label: t("Yes") }, { value: "no", label: t("No, a small business") }], pick: (value) => void say(save({ small_business: value === "no" })) },
+    },
+    ...(firm.small_business ? [] : [number("default_tax_rate", t("Default tax rate (%)"), bills)]),
+    number("payment_days", t("Days to pay"), own),
+    words("bank_name", bank, t("Bank"), invoices),
+    words("iban", bank, t("IBAN"), invoices),
+    words("bic", bank, t("BIC"), invoices),
+    words("datev_consultant", accountant, t("Consultant number"), own, { inputMode: "numeric" }),
+    words("datev_client", accountant, t("Client number"), own, { inputMode: "numeric" }),
+  ];
   return (
-    <SettingRows
-      label={t("Firm")}
-      href={href}
-      items={[
-        part("firm", t("Name and address"), [firm.legal_name, firm.street, [firm.postcode, firm.city].filter(Boolean).join(" ")]),
-        part("tax", t("Tax"), [firm.vat_id || firm.tax_number, firm.small_business ? t("No VAT") : firm.default_tax_rate === undefined ? undefined : `${firm.default_tax_rate} %`, firm.payment_days ? t("{n} days to pay", { n: firm.payment_days }) : undefined]),
-        part("bank", t("Bank"), [firm.bank_name, firm.iban ? `… ${firm.iban.slice(-4)}` : undefined]),
-        part("accounting", t("Accountant's export"), [firm.datev_consultant, firm.datev_client]),
-      ]}
-    />
+    <SettingTable title={t("Firm")} settings={settings} note={t("Used on")}>
+      <input ref={picker} type="file" accept="image/png,image/jpeg" hidden aria-label={t("Logo")} onChange={pickLogo} />
+    </SettingTable>
   );
 }

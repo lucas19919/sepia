@@ -33,9 +33,9 @@ export function Field({ label, hint, error, children, className }: {
   );
 }
 
-export function TextInput({ className, id, ...rest }: InputHTMLAttributes<HTMLInputElement>) {
+export function TextInput({ className, id, ref, ...rest }: InputHTMLAttributes<HTMLInputElement> & { ref?: Ref<HTMLInputElement> }) {
   const field = useField(id);
-  return <input className={["ui-input", className ?? ""].filter(Boolean).join(" ")} {...field} {...rest} />;
+  return <input ref={ref} className={["ui-input", className ?? ""].filter(Boolean).join(" ")} {...field} {...rest} />;
 }
 
 export function TextArea({ className, id, ref, ...rest }: TextareaHTMLAttributes<HTMLTextAreaElement> & { ref?: Ref<HTMLTextAreaElement> }) {

@@ -3,12 +3,12 @@
 
 import { useState, type ReactNode } from "react";
 import { IconDownload, IconLock } from "@tabler/icons-react";
-import { navigate, useSearch } from "../router";
+import { navigate } from "../router";
 import { Badge, Field, Problem, TextInput } from "../ui";
 import { t } from "../i18n";
 import { type SetupsRead, type Spec, SPECS, CHAT_TILES, SIGN_IN_TILES, isSetup, nameOf, Mark } from "./SetupSpecs";
 import { SetupSheet } from "./SetupSheet";
-import { OpenRow } from "./SideSheet";
+import { Block, EditBlock, FactLine } from "./RecordParts";
 import { accessHref } from "./AccessSettings";
 import { Loading } from "./Loading";
 import type { Where } from "../spaces";
@@ -79,7 +79,6 @@ export function SignInBoard({ open, read: r, onChanged, onSignedOut }: { open?: 
 export function AuditBoard({ open, read: r, onChanged, onSignedOut }: { open?: string; read: SetupsRead; onChanged: () => void; onSignedOut?: () => void }) {
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
-  const exporting = useSearch().get("sheet") === "export";
   const sink = r.siem;
   const range = new URLSearchParams();
   if (from) range.set("from", from);
@@ -87,34 +86,35 @@ export function AuditBoard({ open, read: r, onChanged, onSignedOut }: { open?: s
   const query = range.toString();
   const href = `/api/audit/export${query ? `?${query}` : ""}`;
   return (
-    <div data-loaded>
-      <div className="card rows" aria-label={t("Audit log")}>
-        <OpenRow
-          data-setup="siem"
-          title={nameOf(SPECS.siem)}
-          sub={(sink?.on && sink.summary) || t("Not set up")}
-          end={sink?.on && sink.problem ? <Badge tone="decide">{t("Not sending")}</Badge> : undefined}
-          open={open === "siem"}
-          onOpen={() => navigate(open === "siem" ? accessHref("audit") : pathFor("access", "siem"))}
-        >
-          <SetupSheet spec={SPECS.siem} read={r} onChanged={onChanged} onSignedOut={onSignedOut} />
-        </OpenRow>
-        <OpenRow data-setting="export" title={t("Export")} sub={t("NDJSON, each entry with its hash")} open={exporting} onOpen={() => navigate(accessHref(exporting ? "audit" : "export"))}>
-          <form className="sheet-form" onSubmit={(e) => e.preventDefault()}>
+    <div data-loaded className="cards">
+      <EditBlock
+        title={nameOf(SPECS.siem)}
+        data-setup="siem"
+        filled={sink?.on}
+        open={open === "siem"}
+        onOpen={(on) => navigate(on ? pathFor("access", "siem") : accessHref("audit"))}
+        form={<SetupSheet spec={SPECS.siem} read={r} onChanged={onChanged} onSignedOut={onSignedOut} />}
+      >
+        <FactLine name={t("Sends to")}>{sink?.summary}</FactLine>
+        {sink?.problem ? <FactLine name={t("State")}><Badge tone="decide">{t("Not sending")}</Badge></FactLine> : null}
+      </EditBlock>
+      <Block title={t("Export")} data-setting="export">
+        <form className="block-form sheet-form" onSubmit={(e) => e.preventDefault()}>
+          <div className="field-pair">
             <Field label={t("From")}>
               <TextInput type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
             </Field>
             <Field label={t("Until")}>
               <TextInput type="date" value={to} onChange={(e) => setTo(e.target.value)} />
             </Field>
-            <div className="sheet-foot">
-              <a className="btn primary wide" href={href} download="sepia-audit.ndjson" data-export>
-                <IconDownload size={14} aria-hidden="true" />{t("Export NDJSON")}
-              </a>
-            </div>
-          </form>
-        </OpenRow>
-      </div>
+          </div>
+          <div className="sheet-foot">
+            <a className="btn primary" href={href} download="sepia-audit.ndjson" data-export>
+              <IconDownload size={14} aria-hidden="true" />{t("Export NDJSON")}
+            </a>
+          </div>
+        </form>
+      </Block>
     </div>
   );
 }

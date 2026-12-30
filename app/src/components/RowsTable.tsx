@@ -1,11 +1,13 @@
 // A table of rows already read, drawn and used as a list in Explore is: a click on a head sorts by it, a click on a row
 // opens it beside the table, and rows can be picked. Every table in Decisions that isn't of records is one.
 
-import { useMemo, useState, type ReactNode } from "react";
+import { Fragment, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import { IconArrowDown, IconArrowUp } from "@tabler/icons-react";
+import { useAcross } from "../across";
+import { formatNumber } from "../format";
 import { t } from "../i18n";
 import { usePhone } from "../phone";
-import { Checkbox, EmptyState } from "../ui";
+import { Checkbox, EmptyState, None } from "../ui";
 import { PhoneRows } from "./PhoneRows";
 
 export type Col<T> = {
@@ -19,14 +21,36 @@ export type Col<T> = {
   said?: boolean;
 };
 
-export function RowsTable<T>({ rows, cols, rowKey, rowName, open, onOpen, picks, held, empty, fill, attr = "data-row" }: {
+/** What makes a whole row open something, but for the links and buttons in it. */
+const opens = (go: () => void) => ({
+  tabIndex: 0,
+  onClick: (e: MouseEvent<HTMLTableRowElement>) => {
+    if (e.target instanceof Node && !e.currentTarget.contains(e.target)) return;
+    if (e.target instanceof Element && e.target.closest("a, button")) return;
+    go();
+  },
+  onKeyDown: (e: KeyboardEvent<HTMLTableRowElement>) => {
+    if ((e.key !== "Enter" && e.key !== " ") || e.target !== e.currentTarget) return;
+    e.preventDefault();
+    go();
+  },
+});
+
+export function RowsTable<T>({ label, rows, cols, rowKey, rowName, group, uncounted, open, onOpen, picks, held, empty, fill, attr = "data-row" }: {
+  /** What the table lists, for a screen reader. */
+  label?: string;
   rows: T[];
   cols: Col<T>[];
   rowKey: (row: T) => string;
   /** A row's name, for a screen reader. */
   rowName: (row: T) => string;
+  /** The heading a row stands under, for a table in parts. Sorting it sorts each part. */
+  group?: (row: T) => string;
+  /** A heading says only its name, where how many stand under it means nothing. */
+  uncounted?: boolean;
   open?: string;
-  onOpen: (row: T) => void;
+  /** What a row opens, when it opens anything. */
+  onOpen?: (row: T) => void;
   picks?: { picked: string[]; onPick: (keys: string[]) => void };
   held?: boolean;
   empty: ReactNode;
@@ -37,12 +61,17 @@ export function RowsTable<T>({ rows, cols, rowKey, rowName, open, onOpen, picks,
 }) {
   const [sort, setSort] = useState<{ key: string; down: boolean }>();
   const phone = usePhone();
+  const box = useRef<HTMLDivElement>(null);
+  const across = useAcross(box, `${phone} ${rows.length === 0}`);
   const sortBy = (c: Col<T>) => setSort((s) => (s?.key === c.key ? { key: c.key, down: !s.down } : { key: c.key, down: !!c.number }));
   const by = cols.find((c) => c.key === sort?.key)?.by;
   const shown = useMemo(() => {
-    if (!sort || !by) return rows;
+    const headings = group ? [...new Set(rows.map(group))] : [];
+    if (!sort || !by) return group ? [...rows].sort((a, b) => headings.indexOf(group(a)) - headings.indexOf(group(b))) : rows;
     const at = (row: T) => by(row);
     return [...rows].sort((a, b) => {
+      const part = group ? headings.indexOf(group(a)) - headings.indexOf(group(b)) : 0;
+      if (part) return part;
       const [x, y] = [at(a), at(b)];
       // Rows with nothing to sort by come last either way.
       if (x === undefined || y === undefined) return x === y ? 0 : x === undefined ? 1 : -1;
@@ -51,17 +80,19 @@ export function RowsTable<T>({ rows, cols, rowKey, rowName, open, onOpen, picks,
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rows, sort?.key, sort?.down]);
-  if (rows.length === 0) return <EmptyState>{empty}</EmptyState>;
+  if (rows.length === 0) return fill ? <None>{empty}</None> : <EmptyState>{empty}</EmptyState>;
   const keys = shown.map(rowKey);
   const every = picks ? keys.every((key) => picks.picked.includes(key)) : false;
   const some = picks ? keys.some((key) => picks.picked.includes(key)) : false;
   if (phone) {
     return (
       <PhoneRows
+        label={label}
         rows={shown}
         rowKey={rowKey}
         rowName={rowName}
-        title={(row) => cols[0]!.cell(row)}
+        group={group}
+        title={(row) => cols[0].cell(row)}
         values={(row) => cols.slice(1).map((c) => ({ key: c.key, label: c.label, number: c.number, shown: c.cell(row) }))}
         picks={picks}
         held={held}
@@ -73,8 +104,8 @@ export function RowsTable<T>({ rows, cols, rowKey, rowName, open, onOpen, picks,
     );
   }
   return (
-    <div className={fill ? "list-grid" : "list-grid table-wrap"}>
-      <table className="fits">
+    <div ref={box} className={fill ? "list-grid" : "list-grid table-wrap"}>
+      <table className="fits" style={fill && across ? { width: across } : undefined} aria-label={label}>
         <thead>
           <tr>
             {picks ? (
@@ -100,29 +131,19 @@ export function RowsTable<T>({ rows, cols, rowKey, rowName, open, onOpen, picks,
           </tr>
         </thead>
         <tbody>
-          {shown.map((row) => {
+          {shown.map((row, at) => {
             const key = rowKey(row);
             const picked = picks?.picked.includes(key);
-            return (
+            const heading = group?.(row);
+            const heads = heading !== undefined && (at === 0 || group!(shown[at - 1]) !== heading);
+            const line = (
               <tr
-                key={key}
-                className={`clickable${picked ? " picked" : ""}${open === key ? " in-sheet" : ""}`}
+                className={[onOpen ? "clickable" : "", picked ? "picked" : "", open === key ? "in-sheet" : ""].filter(Boolean).join(" ") || undefined}
                 role="row"
                 aria-label={rowName(row)}
                 aria-current={open === key ? "true" : undefined}
-                tabIndex={0}
                 {...{ [attr]: key }}
-                onClick={(e) => {
-                  if (e.target instanceof Node && !e.currentTarget.contains(e.target)) return;
-                  if (e.target instanceof Element && e.target.closest("a, button")) return;
-                  onOpen(row);
-                }}
-                onKeyDown={(e) => {
-                  if ((e.key === "Enter" || e.key === " ") && e.target === e.currentTarget) {
-                    e.preventDefault();
-                    onOpen(row);
-                  }
-                }}
+                {...(onOpen ? opens(() => onOpen(row)) : {})}
               >
                 {picks ? (
                   <td className="pick" onClick={(e) => e.stopPropagation()}>
@@ -133,6 +154,12 @@ export function RowsTable<T>({ rows, cols, rowKey, rowName, open, onOpen, picks,
                   <td key={c.key} className={[i === 0 ? "title" : "", c.number ? "n" : ""].filter(Boolean).join(" ") || undefined}>{c.cell(row)}</td>
                 ))}
               </tr>
+            );
+            return (
+              <Fragment key={key}>
+                {heads ? <tr className="heading"><th colSpan={cols.length + (picks ? 1 : 0)} scope="rowgroup">{heading}{uncounted ? null : <small>{formatNumber(shown.filter((other) => group!(other) === heading).length)}</small>}</th></tr> : null}
+                {line}
+              </Fragment>
             );
           })}
         </tbody>

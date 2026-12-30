@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { me as whoAmI, signOut, SignedOut, type Me } from "./api";
 import { clearLoadCache, describe, useLoad } from "./load";
-import { navigate, onLinkHover, replace, usePath, useSearch } from "./router";
+import { useBeside, navigate, onLinkHover, replace, usePath, useSearch } from "./router";
 import { announceSession, fetchAhead, onSessionChange, readAhead, standingOf } from "./ahead";
 import { loadPages } from "./later";
 import {
@@ -29,6 +29,8 @@ import { LoadingPage } from "./components/Loading";
 import { SettingsFrame } from "./components/SettingsFrame";
 
 const Setup = lazy(() => import("./pages/Setup").then((m) => ({ default: m.Setup })));
+const ConnectBeside = lazy(() => import("./pages/Connect").then((m) => ({ default: m.ConnectBeside })));
+const MailServerBeside = lazy(() => import("./pages/MailServer").then((m) => ({ default: m.MailServerBeside })));
 const SignedIn = lazy(() => import("./pages/SignedIn").then((m) => ({ default: m.SignedIn })));
 
 /** Forgets what was read for the last person: record titles and the apps they may see. */
@@ -200,6 +202,14 @@ function Unreachable({ problem, onRetry }: { problem: string; onRetry: () => voi
   );
 }
 
+/** What a page asked to have set up, beside it: a system to connect, or the mail server Sepia runs. Only whoever may set
+ * things up is offered it. */
+function SetUpBeside({ me, onSignedOut }: { me: Me; onSignedOut: () => void }) {
+  const at = useBeside();
+  if (!at || !me.may_manage) return null;
+  return at === "mail-server" ? <MailServerBeside onSignedOut={onSignedOut} /> : <ConnectBeside key={at} me={me} at={at} onSignedOut={onSignedOut} />;
+}
+
 export function App() {
   const path = usePath();
   // Each sign-in is a round of its own, and what's known about who's signed in belongs to the round it was read in, so
@@ -325,7 +335,8 @@ export function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentId]);
   // An address from before the six spaces goes to where its screen lives now.
-  const moved = movedTo(path, window.location.search);
+  const asked = useSearch().toString();
+  const moved = movedTo(path, asked && `?${asked}`);
   useEffect(() => {
     if (moved) replace(moved);
   }, [moved]);
@@ -403,6 +414,9 @@ export function App() {
     <Shell key={`${shown} ${standing}`} path={path} me={current} onSignedOut={ended} onSignOut={leave}>
       <Suspense fallback={<LoadingPage path={path} />}>
         <Screen key={`${standing} ${frameOf(path)}`} path={path} me={current} onSignOut={leave} onMeChanged={who.reload} onSignedOut={ended} />
+      </Suspense>
+      <Suspense fallback={null}>
+        <SetUpBeside me={current} onSignedOut={ended} />
       </Suspense>
     </Shell>
   );

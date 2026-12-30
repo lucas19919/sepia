@@ -3,11 +3,12 @@
 // never shown again.
 
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
-import { IconCheck, IconCloud, IconFile, IconMail, IconPlus, IconServer, IconShield, IconWebhook } from "@tabler/icons-react";
+import { IconCheck, IconChevronRight, IconCloud, IconFile, IconMail, IconPlus, IconServer, IconShield, IconWebhook } from "@tabler/icons-react";
 import { Logo } from "../components/Logo";
 import { manager, SignedOut, tool, type Me, type SourceSettings } from "../api";
 import { describe, useTry } from "../load";
-import { Link, navigate, replace, useSearch } from "../router";
+import { connectedNow, connectSourceLabel } from "../apps";
+import { besideHref, closeBeside, Link, navigate, openBeside, replace, useSearch } from "../router";
 import { lower } from "../format";
 import { Button, Checkbox, EmptyState, Field, None, Problem, SearchField, Segmented, Select, TextArea, TextInput } from "../ui";
 import { BuildShell, Restricted } from "../components/BuildTabs";
@@ -160,6 +161,77 @@ function badgeOf(lines: Line[]): { text: string; bad: boolean } {
   return { text: t("Connected"), bad: false };
 }
 
+/** Where a system's sheet is: on Sources, or beside another page, which then needs no way on from it. */
+type Place = { beside?: boolean; at: (tile: string, more?: string) => string };
+const ON_SOURCES: Place = { at: (tile, more) => `/build/connect/${tile}${more ? `?${more}` : ""}` };
+const BESIDE: Place = { beside: true, at: (tile, more) => besideHref(`connect/${tile}`, more) };
+
+/** The page a sign-in with the system itself was started beside, to go back to. */
+const RETURN = "sepia.connect.return";
+
+/** What Sources opens, beside a page that needs it: `connect/imap` for one system, or `sources/mail` for those of a
+ * kind to choose from. */
+export function ConnectBeside({ me, at, onSignedOut }: { me: Me; at: string; onSignedOut: () => void }) {
+  const { found, syncing, reload } = useData(onSignedOut);
+  const [way, id = ""] = at.split("/");
+  const tiles = (found?.systems ?? []).map(tileOf);
+  const linesOf = (tile: Tile) => (found?.sources ?? []).filter((line) => tileFor(line, tiles)?.id === tile.id);
+  const changed = () => {
+    reload();
+    connectedNow();
+  };
+  // Of a kind that apps read, such as file stores, only those an app reads.
+  const kind = way === "sources" ? tiles.filter((tile) => tile.kind === id && tile.connector) : [];
+  const live = kind.some((tile) => tile.app) ? kind.filter((tile) => tile.app) : kind;
+  // The only one of its kind is opened at once.
+  const tile = live.length === 1 && id !== "mail" ? live[0] : way === "connect" ? (id === OTHER.id ? OTHER : tiles.find((x) => x.id === id)) : undefined;
+  if (tile) return <TileSheet key={tile.id} me={me} tile={tile} lines={linesOf(tile)} found={found} syncing={syncing} place={BESIDE} onChanged={changed} onSignedOut={onSignedOut} onClose={closeBeside} />;
+  return (
+    <SideSheet title={connectSourceLabel(way === "sources" ? id : "")} onClose={closeBeside} data-sheet={at}>
+      {!found ? <Loading as="rows" /> : (
+        <div className="card rows">
+          {live.map((one) => {
+            const on = linesOf(one).length > 0 || sealedFor(one, found);
+            return (
+              <button key={one.id} type="button" className="row" data-tile={one.id} onClick={() => openBeside(`connect/${one.id}`)}>
+                <Mark tile={one} />
+                <span className="grow row-title truncate">{nameOf(one)}</span>
+                {on ? <span className="meta">{t("Connected")}</span> : null}
+                <IconChevronRight size={16} className="chevron" aria-hidden="true" />
+              </button>
+            );
+          })}
+          {id === "mail" ? (
+            // No mail server of the firm's own: Sepia runs one on this server, for the firm's domain.
+            <button type="button" className="row" data-sepia-hosts-mail="" onClick={() => openBeside("mail-server")}>
+              <span className="glyph"><IconServer size={16} aria-hidden="true" /></span>
+              <span className="grow row-title truncate">{t("Sepia hosts your mail")}</span>
+              <IconChevronRight size={16} className="chevron" aria-hidden="true" />
+            </button>
+          ) : null}
+          <button type="button" className="row" data-tile="other" onClick={() => openBeside("connect/other")}>
+            <span className="glyph"><IconPlus size={16} aria-hidden="true" /></span>
+            <span className="grow row-title truncate">{t("Something else")}</span>
+            <IconChevronRight size={16} className="chevron" aria-hidden="true" />
+          </button>
+        </div>
+      )}
+    </SideSheet>
+  );
+}
+
+/** A system's sheet: its sources once it's connected, unless one is being signed in again or another connected, and
+ * otherwise connecting it. */
+function TileSheet({ me, tile, lines, found, syncing, place, onChanged, onSignedOut, onClose }: { me: Me; tile: Tile; lines: Line[]; found?: Sources; syncing: boolean; place: Place; onChanged: () => void; onSignedOut: () => void; onClose: () => void }) {
+  const search = useSearch();
+  const toSources = lines.length > 0 && !["source", "new", "signed_in", "sign_in_problem"].some((p) => search.has(p));
+  return toSources ? (
+    <SourceSheet key={`${tile.id}-sources`} me={me} tile={tile} lines={lines} syncing={syncing} place={place} onChanged={onChanged} onClose={onClose} />
+  ) : (
+    <ConnectSheet key={tile.id} tile={tile} found={found} place={place} onConnected={onChanged} onSignedOut={onSignedOut} onClose={onClose} />
+  );
+}
+
 /** Build's Sources: the board, with Import at the top right. `tile` opens a system's sheet beside it. */
 export function SourcesPage({ me, onSignedOut, tile: picked }: { me: Me; onSignedOut: () => void; tile?: string }) {
   const search = useSearch();
@@ -168,6 +240,13 @@ export function SourcesPage({ me, onSignedOut, tile: picked }: { me: Me; onSigne
   useEffect(() => {
     if (oldTile) replace(`/build/connect/${encodeURIComponent(oldTile)}`);
   }, [oldTile]);
+  // Back from signing in with a system that was being connected beside another page: on to there.
+  useEffect(() => {
+    const left = sessionStorage.getItem(RETURN);
+    if (!left || !(search.has("signed_in") || search.has("sign_in_problem"))) return;
+    sessionStorage.removeItem(RETURN);
+    replace(`${left}&${search.toString()}`);
+  });
 
   const asked = search.get("kind");
   const [kind, setKind] = useState<Kind | "all">(asked && KINDS.some(([id]) => id === asked) ? (asked as Kind) : "all");
@@ -212,8 +291,6 @@ function Board({ me, found, tile: picked, kind, query, syncing, onSignedOut, onC
   onSignedOut: () => void;
   onChanged: () => void;
 }) {
-  const search = useSearch();
-
   const tiles = (found?.systems ?? []).map(tileOf);
   const linesOf = (tile: Tile) => (found?.sources ?? []).filter((line) => tileFor(line, tiles)?.id === tile.id);
   const q = query.trim().toLowerCase();
@@ -222,9 +299,6 @@ function Board({ me, found, tile: picked, kind, query, syncing, onSignedOut, onC
   const sized = kind === "all" && !q;
   const open = tiles.find((tile) => tile.id === picked) ?? (picked === "other" ? OTHER : undefined);
   const close = () => navigate("/build/data");
-  // A connected tile's sheet holds its sources, unless it's signing one in again or connecting another.
-  const openLines = open ? linesOf(open) : [];
-  const toSources = openLines.length > 0 && !["source", "new", "signed_in", "sign_in_problem"].some((p) => search.has(p));
 
   return (
     <div data-loaded={found ? true : undefined} data-sources={found ? found.sources.length : undefined}>
@@ -265,11 +339,7 @@ function Board({ me, found, tile: picked, kind, query, syncing, onSignedOut, onC
           <EmptyState>{t("Nothing called \"{query}\".", { query })}</EmptyState>
         )}
       </div>
-      {open && toSources ? (
-        <SourceSheet key={`${open.id}-sources`} me={me} tile={open} lines={openLines} syncing={syncing} onChanged={onChanged} onClose={close} />
-      ) : open ? (
-        <ConnectSheet key={open.id} tile={open} found={found} onConnected={onChanged} onSignedOut={onSignedOut} onClose={close} />
-      ) : null}
+      {open ? <TileSheet me={me} tile={open} lines={linesOf(open)} found={found} syncing={syncing} place={ON_SOURCES} onChanged={onChanged} onSignedOut={onSignedOut} onClose={close} /> : null}
     </div>
   );
 }
@@ -277,7 +347,7 @@ function Board({ me, found, tile: picked, kind, query, syncing, onSignedOut, onC
 /** A connected tile's sheet: each of its sources, how it's doing, Update login and how often it checks, then Sync now,
  * and Disconnect, last and quiet. Disconnecting changes the model, so it's prompted as a change and reviewed like any
  * other. */
-function SourceSheet({ me, tile, lines, syncing, onChanged, onClose }: { me: Me; tile: Tile; lines: Line[]; syncing: boolean; onChanged: () => void; onClose: () => void }) {
+function SourceSheet({ me, tile, lines, syncing, place, onChanged, onClose }: { me: Me; tile: Tile; lines: Line[]; syncing: boolean; place: Place; onChanged: () => void; onClose: () => void }) {
   const { busy, problem, attempt } = useTry();
   const [disconnecting, setDisconnecting] = useState<string>();
   const act = (call: () => Promise<unknown>) =>
@@ -288,19 +358,19 @@ function SourceSheet({ me, tile, lines, syncing, onChanged, onClose }: { me: Me;
   return (
     <Frame tile={tile} onClose={onClose} label={nameOf(tile)} title={nameOf(tile)}>
       {lines.map((line) => (
-        <SourcePart key={line.name} tile={tile} line={line} busy={busy} onSchedule={(m) => act(() => manager.schedule(m, { source: line.name }))} onDisconnect={() => setDisconnecting(line.name)} />
+        <SourcePart key={line.name} line={line} relogin={place.at(tile.id, `source=${encodeURIComponent(line.name)}`)} busy={busy} onSchedule={(m) => act(() => manager.schedule(m, { source: line.name }))} onDisconnect={() => setDisconnecting(line.name)} />
       ))}
       <Problem className="mt-4">{problem}</Problem>
       <div className="sheet-foot">
         <Button variant="primary" className="wide" disabled={busy || syncing} onClick={() => act(() => manager.sync())}>{syncing ? t("Syncing…") : t("Sync now")}</Button>
-        {tile.app ? null : <Button variant="ghost" className="wide" onClick={() => navigate(`/build/connect/${tile.id}?new`)}>{t("Connect another")}</Button>}
+        {tile.app ? null : <Button variant="ghost" className="wide" onClick={() => navigate(place.at(tile.id, "new"))}>{t("Connect another")}</Button>}
       </div>
       {disconnecting ? <DescribeDialog me={me} initial={t("Disconnect {name}, and stop reading what comes from it.", { name: disconnecting })} onClose={() => setDisconnecting(undefined)} /> : null}
     </Frame>
   );
 }
 
-function SourcePart({ tile, line, busy, onSchedule, onDisconnect }: { tile: Tile; line: Line; busy: boolean; onSchedule: (minutes: number | null) => void; onDisconnect: () => void }) {
+function SourcePart({ line, relogin, busy, onSchedule, onDisconnect }: { line: Line; /** Where its login is given again. */ relogin: string; busy: boolean; onSchedule: (minutes: number | null) => void; onDisconnect: () => void }) {
   const state =
     line.state === "healthy"
       ? t("Up to date")
@@ -310,7 +380,7 @@ function SourcePart({ tile, line, busy, onSchedule, onDisconnect }: { tile: Tile
           ? t("Its login isn't set.")
           : t("Not read yet");
   // A login given in Sepia can be given again here; one from its variable is changed where Sepia runs.
-  const relogin = line.login.from === "sealed" || line.state === "no_login";
+  const given = line.login.from === "sealed" || line.state === "no_login";
   // What it checks on now, its own or the model's, and choosing one gives it its own.
   const schedule = String(line.schedule.every_minutes ?? "never");
   const checks = (m: number | null, label: string) => (m === null ? t("Only when asked") : t("Checks {every}", { every: lower(t(label)) }));
@@ -331,7 +401,7 @@ function SourcePart({ tile, line, busy, onSchedule, onDisconnect }: { tile: Tile
             ...(SCHEDULES.some(([m]) => String(m ?? "never") === schedule) ? [] : [{ value: schedule, label: t("Checks {every}", { every: lower(everyLabel(line.schedule.every_minutes)) }) }]),
           ]}
         />
-        {relogin ? <Link className="btn" href={`/build/connect/${tile.id}?source=${encodeURIComponent(line.name)}`}>{t("Update login")}</Link> : null}
+        {given ? <Link className="btn" href={relogin}>{t("Update login")}</Link> : null}
         <span className="grow" />
         <Button variant="ghost" className="source-off" disabled={busy} onClick={onDisconnect}>{t("Disconnect")}</Button>
       </div>
@@ -357,7 +427,7 @@ function Frame({ tile, title, onClose, label, children }: { tile: Tile; title: R
   );
 }
 
-function ConnectSheet(props: { tile: Tile; found?: Sources; onConnected: (change?: string) => void; onSignedOut: () => void; onClose: () => void }) {
+function ConnectSheet(props: { tile: Tile; found?: Sources; place: Place; onConnected: (change?: string) => void; onSignedOut: () => void; onClose: () => void }) {
   if (props.tile.id === "other") return <AskSheet tile={props.tile} onClose={props.onClose} />;
   if (!props.tile.connector) return <AskSheet tile={props.tile} onClose={props.onClose} soon />;
   return <LiveSheet {...props} />;
@@ -405,7 +475,7 @@ type Checked = { ok: boolean; code?: string; message?: string; fix?: string; rea
 
 /** A live system: sign in, tick what to read, how often, Connect. Opened for a source that's connected already, from its
  * line on Data, it only signs in again: the new login is checked and sealed in place of the old, which isn't shown. */
-function LiveSheet({ tile, found, onConnected, onSignedOut, onClose }: { tile: Tile; found?: Sources; onConnected: (change?: string) => void; onSignedOut: () => void; onClose: () => void }) {
+function LiveSheet({ tile, found, place, onConnected, onSignedOut, onClose }: { tile: Tile; found?: Sources; place: Place; onConnected: (change?: string) => void; onSignedOut: () => void; onClose: () => void }) {
   const search = useSearch();
   const returned = search.get("signed_in");
   const problemBack = search.get("sign_in_problem");
@@ -471,6 +541,7 @@ function LiveSheet({ tile, found, onConnected, onSignedOut, onClose }: { tile: T
     setProblem(undefined);
     try {
       const started = await manager.signIn({ ...base, login, origin: window.location.origin });
+      if (place.beside) sessionStorage.setItem(RETURN, place.at(tile.id));
       window.location.assign(started.location);
     } catch (error) {
       setProblem(describe(error));
@@ -480,7 +551,7 @@ function LiveSheet({ tile, found, onConnected, onSignedOut, onClose }: { tile: T
   // Back from signing in with the system: read what there is to tick, or for an app's source just show it's signed in,
   // and tidy the address.
   useEffect(() => {
-    if (returned || problemBack) replace(`/build/connect/${tile.id}${returned || search.get("source") ? `?source=${encodeURIComponent(name)}` : ""}`);
+    if (returned || problemBack) replace(place.at(tile.id, returned || search.get("source") ? `source=${encodeURIComponent(name)}` : ""));
     if (returned && tile.app) onConnected();
     else if (returned) check();
     // Once, when the sheet opens.
@@ -518,7 +589,7 @@ function LiveSheet({ tile, found, onConnected, onSignedOut, onClose }: { tile: T
           <h2 className="h2">{t("Login updated")}</h2>
           <p className="meta">{name}</p>
           <div className="btn-row">
-            <Link className="btn primary" href="/build/data">{t("Done")}</Link>
+            <Button variant="primary" onClick={onClose}>{t("Done")}</Button>
           </div>
         </div>
       </Frame>
@@ -533,8 +604,8 @@ function LiveSheet({ tile, found, onConnected, onSignedOut, onClose }: { tile: T
           <span className="connect-tick"><IconCheck size={22} aria-hidden="true" /></span>
           <h2 className="h2">{t("Login sealed")}</h2>
           <div className="btn-row">
-            <Link className="btn primary" href={`/build/apps/${encodeURIComponent(tile.app!)}`}>{t("Install {name}", { name: tile.appName ?? tile.app! })}</Link>
-            <Button onClick={onClose}>{t("Done")}</Button>
+            {place.beside ? null : <Link className="btn primary" href={`/build/apps/${encodeURIComponent(tile.app!)}`}>{t("Install {name}", { name: tile.appName ?? tile.app! })}</Link>}
+            <Button variant={place.beside ? "primary" : "secondary"} onClick={onClose}>{t("Done")}</Button>
           </div>
         </div>
       </Frame>
@@ -649,7 +720,7 @@ function LiveSheet({ tile, found, onConnected, onSignedOut, onClose }: { tile: T
         <Problem className="mt-4">{problem}</Problem>
         {checked?.ok ? (
           <div className="sheet-foot">
-            <Link className="btn primary wide" href={`/build/apps/${encodeURIComponent(tile.app)}`}>{t("Install {name}", { name: tile.appName ?? tile.app })}</Link>
+            {place.beside ? <Button variant="primary" className="wide" onClick={onClose}>{t("Done")}</Button> : <Link className="btn primary wide" href={`/build/apps/${encodeURIComponent(tile.app)}`}>{t("Install {name}", { name: tile.appName ?? tile.app })}</Link>}
           </div>
         ) : null}
       </Frame>

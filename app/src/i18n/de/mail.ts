@@ -2,7 +2,6 @@
 
 const mail: Record<string, string> = {
   "Your mailbox": "Ihr Postfach",
-  Kept: "Gespeichert",
   "Which phone or app": "Welches Telefon oder welche App",
   "Add a phone": "Telefon hinzufügen",
   Server: "Server",

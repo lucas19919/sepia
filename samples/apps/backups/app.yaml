@@ -4,8 +4,8 @@
 # (crates/engine/src/backups), never a record of the model's. `holders` lists who keeps a copy of the recovery key.
 name: Backups
 icon: database
-version: 1
-summary: "Sepia's own backups, encrypted with a key only you hold and sent to the places you choose, with a restore checked every week."
+version: 2
+summary: "Encrypted backups, sent where you choose, tested weekly."
 
 entries:
   - name: backups

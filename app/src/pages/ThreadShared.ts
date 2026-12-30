@@ -1,8 +1,11 @@
-// What the thread view's panes share: the shapes of what it reads, the queues, and small helpers.
+// What the list of threads and the open thread share: the shapes of what they read, the queues, the order the threads
+// are listed in, and which are being closed.
 
+import { useSyncExternalStore } from "react";
 import type { TypeInfo } from "../api";
 import { isRecordRef, label } from "../format";
 import { k, t } from "../i18n";
+import { watchers } from "../store";
 import type { Run } from "../components/Runs";
 
 /** The standard `Threadable` states, as the queues a person works through. Any other value reads as the model wrote it. */
@@ -11,13 +14,7 @@ export const QUEUES: Record<string, string> = { waiting_on_us: k("Needs reply"),
 /** The state a thread is in once nothing more is needed. */
 export const CLOSED = "closed";
 
-/** The most threads the list reads at once. */
-export const MOST = 200;
-
 export type Fields = Record<string, unknown>;
-
-/** A thread as the list shows it. */
-export type Row = { object: string; title: unknown; fields: Fields };
 
 export type Mailbox = { address: string; kind: string; mine?: boolean; level?: string; threads?: number };
 
@@ -41,13 +38,11 @@ export type Message = {
   warnings?: string[];
 };
 
-export type ThreadRead = { object: string; title: unknown; messages: Message[]; more?: boolean; warned?: boolean; drafts?: Run[]; proposed?: Run[] };
+export type ThreadRead = { object: string; title: unknown; /** Its state, label and links, and the mailbox it came to. */ fields?: Fields; mailbox?: string | null; messages: Message[]; more?: boolean; warned?: boolean; drafts?: Run[]; proposed?: Run[] };
 
 export type Fact = { id: number; withheld?: true; shown?: string; field?: string | null; about?: { object: string; title: unknown } | null; tool?: string };
 
-export type Pane = "boxes" | "list" | "read";
-
-export type Mode = "reply" | "all" | "forward" | "edit";
+export type Mode = "new" | "reply" | "all" | "forward" | "edit";
 
 /** A record a link field holds, written Type/id, if the reader may see it. */
 export function linkedObject(v: unknown): string | undefined {
@@ -67,3 +62,33 @@ export function queueName(state: string): string {
 export function oneLinks(type: TypeInfo): string[] {
   return type.members.filter((m) => m.kind === "link" && m.cardinality !== "many").map((m) => m.name);
 }
+
+let order: string[] = [];
+
+/** The threads the list shows, in its order, a page of them starting at `from`. */
+export function keepOrder(objects: string[], from: number) {
+  order = [...order.slice(0, from), ...objects];
+}
+
+/** The thread listed `by` after this one, or before it, if there is one. */
+export function listedFrom(object: string, by: number): string | undefined {
+  const at = order.indexOf(object);
+  return at < 0 ? undefined : order[at + by];
+}
+
+// A thread closed here waits out its countdown, when it can still be stopped. It's done to whoever closed it at once.
+const closing = new Set<string>();
+let round = 0;
+const { tell, subscribe } = watchers();
+
+export const isClosing = (object: string) => closing.has(object);
+
+export function setClosing(object: string, on: boolean) {
+  if (on) closing.add(object);
+  else closing.delete(object);
+  round += 1;
+  tell();
+}
+
+/** Changes whenever a thread starts or stops being closed. */
+export const useClosing = () => useSyncExternalStore(subscribe, () => round);

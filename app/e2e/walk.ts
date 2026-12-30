@@ -142,9 +142,9 @@ async function screens(page: Page, made: Made): Promise<View[]> {
     { path: "/build/connect", landmark: "[data-loaded]" },
     { path: "/build/apps?view=systems", landmark: "[data-loaded]" },
     { path: "/build/systems/mail", landmark: "[data-loaded]" },
-    { path: "/settings?tab=me", landmark: '[data-setting="accounts"]' },
+    { path: "/settings?tab=me", landmark: '[data-setting="language"]' },
     { path: "/settings?sheet=ai", landmark: "[data-mcp-address]" },
-    { path: "/settings?tab=firm&sheet=firm", landmark: "[data-unfolded] .firm-logo" },
+    { path: "/settings?tab=firm", landmark: '[data-setting="legal_name"]' },
     { path: "/settings?tab=access", landmark: '[aria-label="People and accounts"]' },
     { path: "/settings?tab=routing", landmark: '[aria-label="Signal routing"]' },
     { path: "/settings?tab=spend", landmark: '[data-setting="cap"]' },
@@ -266,11 +266,11 @@ function overlays(page: Page, types: TypeInfo[], made: Made): Overlay[] {
         },
       });
       out.push({
-        name: "a list's graph",
+        name: "a list as a map",
         path: `/explore/${type.name}`,
         open: async () => {
-          await listTool(page, "Graph");
-          await expect(page.getByRole("dialog").locator(".graph-node.focus")).toHaveCount(1);
+          await page.getByRole("button", { name: "Map", exact: true }).click();
+          await expect(page.getByRole("region", { name: "Map" }).locator(".graph-node.focus")).toHaveCount(1);
         },
       });
     }

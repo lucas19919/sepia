@@ -1,5 +1,5 @@
-// The path a set came by, one quiet line above its list's title: the space it was carried in from, each link followed,
-// and how many records each step holds for the reader now. Every step is read again as it's shown, so the path never
+// The path a set came by, in the chip that says a link narrows its list: each link followed, and how many records each
+// step holds for the reader now. Every step is read again as it's shown, so the path never
 // counts what the reader can't see, and a step that starts from one record names it by its title only if the reader
 // may read it.
 
@@ -57,19 +57,17 @@ function Step({ hop, count }: { hop: Via; count?: number }) {
   );
 }
 
-export function SetPath({ via, from, onSignedOut }: { via?: Via; from?: SetFrom; onSignedOut: () => void }) {
+export function SetPath({ via, onSignedOut }: { via: Via; onSignedOut: () => void }) {
   const steps = hops(via);
   // Each step is counted on its own, so one that can't be counted leaves the others' counts showing.
   const counts = useLoad<(number | undefined)[]>(
     () => Promise.all(steps.map((hop) => tool("query", { ...hopSet(hop), limit: 0, fields: [] }).then((r) => r.total as number, () => undefined))),
-    [JSON.stringify(via ?? null)],
+    [JSON.stringify(via)],
     onSignedOut,
   );
-  const carried = from && from.space !== "explore";
   const parts = [
-    ...(carried ? [<span key="from">{fromWords(from)}</span>] : []),
     ...steps.map((hop, i) => <Step key={i} hop={hop} count={counts.data?.[i]} />),
-    ...(via ? [<span key="here" data-said>{label(via.link)}</span>] : []),
+    <span key="here" data-said>{label(via.link)}</span>,
   ];
   return (
     <nav className="path" aria-label={t("Set path")}>

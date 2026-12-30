@@ -114,11 +114,11 @@ p:last-child { margin-bottom: 0; }
 .follow-links { display: flex; flex-wrap: wrap; gap: var(--s2); }
 
 /* Graphs: of records, and of the model's types. */
-.graph-layout { display: grid; grid-template-columns: minmax(0, 1fr) 260px; gap: var(--s4); align-items: start; }
-@media (max-width: 1100px) {
-  .graph-layout { grid-template-columns: minmax(0, 1fr); }
-}
 .graph-frame { position: relative; }
+/* A list as a map lies on the page, as its table does. */
+.set-map { min-height: 420px; padding-bottom: var(--page-pad); }
+.set-map > .graph-frame { height: 100%; background: none; }
+.set-map .graph-tools { top: auto; right: 0; bottom: 0; }
 
 /* Zooming out, zooming in and fitting, at the frame's top right. */
 .graph-tools { position: absolute; top: var(--s2); right: var(--s2); z-index: 1; display: flex; gap: var(--s1); }
@@ -141,8 +141,10 @@ p:last-child { margin-bottom: 0; }
 .graph-halo { fill: var(--brand-wash); stroke: var(--brand); stroke-width: 1.5; }
 .graph-node:focus-visible .graph-dot { stroke: var(--ink); stroke-width: 2; }
 .graph-node.selected .graph-label { font-weight: 600; }
-.graph-card { fill: var(--paper); stroke: var(--rule-2); stroke-width: 1; }
-.graph-node.focus .graph-card { stroke: var(--ink-3); stroke-width: 1.5; }
+.graph-card { fill: var(--paper-3); }
+.graph-card-icon { color: var(--ink-3); }
+.graph-node.focus .graph-card { fill: var(--brand-wash); }
+.graph-node:hover .graph-card { fill: var(--paper-4); }
 .graph-node.selected .graph-card, .graph-node:focus-visible .graph-card { stroke: var(--ink); stroke-width: 1.5; }
 .graph-card-label { font-size: var(--t-meta); font-weight: 500; fill: var(--ink); }
 .graph-node.quiet-node:not(.selected) .graph-card-label { fill: var(--ink-3); }
@@ -155,8 +157,6 @@ p:last-child { margin-bottom: 0; }
 .graph-pill-box { fill: var(--paper); stroke-width: 1.5; }
 .graph-node.graph-pill:hover .graph-pill-box { fill: var(--paper-2); }
 .graph-pill-plus { font-size: var(--t-text); font-weight: 600; fill: var(--ink-3); }
-.graph-side { padding: var(--s3) var(--s4); font-size: var(--t-text); }
-.type-dot { width: 8px; height: 8px; border-radius: var(--r-dot); display: inline-block; }
 
 /* An agent's trace: each call, and what came back, opened one at a time. */
 .step-result { margin: var(--s1) 0 var(--s2); padding: var(--s2) var(--s3); max-height: 260px; overflow: auto; font-size: var(--t-meta); white-space: pre-wrap; word-break: break-word; }
@@ -253,7 +253,6 @@ p:last-child { margin-bottom: 0; }
 .problems { margin: var(--s1) 0 0; padding-left: var(--s4); font-size: var(--t-text); }
 .problems li + li { margin-top: var(--s1); }
 
-
 /* What narrows an app's table, board or calendar, over it. */
 .list-filters { display: flex; align-items: center; flex-wrap: wrap; gap: var(--s2); margin-bottom: var(--s4); }
 .filter-bar { display: contents; }
@@ -298,9 +297,6 @@ p:last-child { margin-bottom: 0; }
 .loading :nth-child(4n + 2) > * > .bone-name, tr.loading:nth-child(4n + 2) .bone-name { width: 156px; }
 .loading > :nth-child(2n) .bone, tr.loading:nth-child(2n) .bone { animation-delay: 120ms; }
 :is(.loading-rows, .loading-lines) > .row { min-height: var(--line-2); }
-.loading-words { display: grid; gap: var(--s3); padding: var(--s2) 0; }
-.loading-words > .bone { width: 100%; max-width: 480px; }
-.loading-words > .bone:last-child { max-width: 280px; }
 .loading .fact { cursor: default; }
 .loading .fact > .bone { margin: 5px 0; }
 .loading .record-who > .bone { margin: 5px 0; }
@@ -366,7 +362,6 @@ p:last-child { margin-bottom: 0; }
 .mb-3 { margin-bottom: var(--s3); }
 .mb-4 { margin-bottom: var(--s4); }
 .mb-5 { margin-bottom: var(--s6); }
-.ml-1 { margin-left: var(--s1); }
 
 /* Decisions: a table of what waits, as Explore lists records, and the one that's open docked at the card's right. */
 .explore-type.decision-row { grid-template-columns: 32px minmax(0, 1fr) auto 120px 16px; }
@@ -497,6 +492,7 @@ p:last-child { margin-bottom: 0; }
 }
 
 .record { container-type: inline-size; }
+.record-grid:not(:has(> .record-side)) { grid-template-columns: minmax(0, 1fr); }
 .record, .record-main, .record-side { display: flex; flex-direction: column; gap: var(--gap); min-width: 0; }
 .record-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, min(340px, 34%)); gap: var(--gap); align-items: start; }
 .record .decision { margin: 0; }
@@ -519,12 +515,14 @@ p:last-child { margin-bottom: 0; }
   .record-page :is(.record-main, .record-side) { max-height: 100%; overflow: auto; border-radius: var(--r-box); }
   .record-page :is(.record-main, .record-side) > * { flex: none; }
   .record-main > :is(.record-related, .record-activity) { display: flex; flex-direction: column; min-height: 0; max-height: 480px; }
-  .record-main > :is(.record-related, .record-activity) > *, .record-linked > * { flex: none; }
-  .record-main > :is(.record-related, .record-activity) > :is(.record-linked, .activity, [role="region"]), .record-linked > .list-grid { flex: 0 1 auto; min-height: 0; overflow: auto; }
-  .record-related > .record-linked { display: flex; flex-direction: column; }
-  .record-main:has(> :is(.record-related, .record-activity):first-child:nth-last-child(-n + 2)) { display: grid; height: 100%; grid-template-rows: minmax(0, 1fr); align-items: start; }
-  .record-main:has(> :is(.record-related, .record-activity):first-child:nth-last-child(2)) { grid-template-rows: fit-content(calc(100% - 228px)) minmax(0, 1fr); }
-  .record-main:has(> :is(.record-related, .record-activity):first-child:nth-last-child(-n + 2)) > * { max-height: 100%; }
+  .record-main > :is(.record-related, .record-activity) > *, .tab-panel > * { flex: none; }
+  .record-main > :is(.record-related, .record-activity) > :is(.tab-panel, .activity), .tab-panel > .list-grid:only-of-type { flex: 0 1 auto; min-height: 0; overflow: auto; }
+  .record-related > .tab-panel { display: flex; flex-direction: column; }
+  @container (min-width: 700.02px) {
+    .record-main:has(> :is(.record-related, .record-activity):first-child:nth-last-child(-n + 2)) { display: grid; height: 100%; grid-template-rows: minmax(0, 1fr); align-items: start; }
+    .record-main:has(> :is(.record-related, .record-activity):first-child:nth-last-child(2)) { grid-template-rows: fit-content(calc(100% - 228px)) minmax(0, 1fr); }
+    .record-main:has(> :is(.record-related, .record-activity):first-child:nth-last-child(-n + 2)) > * { max-height: 100%; }
+  }
   /* Who to mention lies over the page, past the ends of a short card. */
   .record-main > .record-activity:has(.note-suggest), .record-main:has(> :is(.record-related, .record-activity):first-child:nth-last-child(-n + 2)):has(.note-suggest) { overflow: visible; }
 }
@@ -569,9 +567,17 @@ p:last-child { margin-bottom: 0; }
   .record-tab.record-map { display: none; }
 }
 
+/* What stands where a card's lines were while they're changed. */
+.block-form { padding: var(--s1) var(--card-pad) var(--card-pad); }
+.block-form > *, .block-form.sheet-form > * { max-width: 480px; }
+.block-form .sheet-foot { justify-content: flex-start; padding-top: var(--s2); }
+.block-form .btn.wide { width: auto; margin: 0; }
+.block-text { margin: 0; padding: 0 var(--card-pad) var(--s2); font-size: var(--t-text); line-height: 20px; }
+
 /* What it leads to: a tab for each link, over that link's table. */
 .record-tabs { overflow-x: auto; }
 .record-tab .count { font-size: var(--t-meta); }
+.record-related .fits td { max-width: 200px; }
 .record-related .graph-frame { border: 0; border-radius: 0; box-shadow: none; }
 
 /* What it holds: a name and its value on one line, a hairline between lines and none between the two. */
@@ -583,10 +589,29 @@ a.fact .fact-value { color: var(--brand-ink); }
 .fact-name { color: var(--ink-3); }
 .fact-value { min-width: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 .fact-from { display: block; color: var(--ink-3); font-size: var(--t-meta); }
+
+/* A setting changed in its row: the field or the choice stands where its value did, on a line as tall as before. */
+.setting-page .list-grid :is(.ui-input, .ui-select) { height: calc(var(--line-list) - 4px); margin-left: calc(-1 * var(--s2) - 1px); padding: 0 var(--s2); border-radius: var(--r-inset); }
+.setting-page .list-grid .ui-select { width: auto; max-width: 100%; gap: var(--s1); }
+.setting-page .list-grid .ui-select:not(:hover, [data-state="open"]) { background: none; }
+.setting-page .list-grid .ui-input { max-width: 320px; }
+.setting-page tr:has(.setting-typed) > td { overflow: visible; }
+/* The same three columns on every page of settings, so a value starts at the same place on each. */
+.setting-page .fits { table-layout: fixed; }
+.setting-page .fits :is(th.title, th:nth-child(3)) { width: 30%; }
+.setting-page .fits td { max-width: none; }
+.setting-value button { flex: none; }
+.setting-typed { display: inline-flex; align-items: center; gap: var(--s2); width: 100%; }
+.setting-typed + .setting-typed { margin-left: var(--s4); }
+td:has(> .setting-typed + .setting-typed) > .setting-typed { width: 140px; }
+.setting-value { display: flex; align-items: center; gap: var(--s2); }
+.setting-page .list-grid .firm-logo-image { display: block; width: auto; height: calc(var(--line-list) - 6px); }
 .fact-marks { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s2); padding: 0 var(--card-pad) var(--s2); }
 
 /* What happened, newest first, on one thread: a dot for an event, a face for what someone wrote. */
 .activity { position: relative; padding: var(--s3) var(--card-pad); }
+.block-head + .activity { padding-top: 0; }
+.block-head + .activity::before { top: var(--s3); }
 .activity::before { content: ""; position: absolute; top: var(--s5); bottom: var(--s5); left: calc(var(--card-pad) + 11.5px); width: 1px; background: var(--rule); }
 .activity li { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; gap: 0 var(--s3); padding: 7px 0; font-size: var(--t-text); line-height: 18px; }
 .activity .dot { margin: 6px 0 0 9px; }
@@ -717,12 +742,8 @@ mark.quote { padding: 1px 2px; border-radius: var(--r-inset); background: var(--
 .seal-cancel { margin: var(--s4) 0 0; text-align: center; }
 
 /* Settings' Me: tokens for one's own AI. */
-.token-fresh { border-color: var(--brand); padding: var(--card-pad); margin-top: var(--s4); }
 .token-code { font-family: var(--mono); font-size: var(--t-meta); background: var(--paper-2); border: 1px solid var(--rule); border-radius: var(--r-inset); padding: var(--s3); white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; flex: 1; min-width: 0; }
 .token-copy { display: flex; align-items: flex-start; gap: var(--s2); }
-
-/* Changes: a pack's writes that wait for a person. */
-.writes-row { border-radius: var(--r-inset); background: var(--decide-wash); }
 
 /* The manager's pages, and the action and run components they share with records. Every value is a token from
    system.css. */
@@ -755,17 +776,6 @@ mark.quote { padding: 1px 2px; border-radius: var(--r-inset); background: var(--
 .settings-compact-select, .ui-select.settings-compact-select, .ui-input.settings-compact-select { width: 152px; flex: none; }
 .settings-compartments { display: flex; flex-wrap: wrap; gap: var(--s2) var(--s4); }
 .settings-row-actions { display: flex; align-items: center; justify-content: flex-end; gap: var(--s1); white-space: nowrap; }
-
-/* Me: a person's own account on each channel the firm set up. */
-.my-account { flex-wrap: wrap; }
-
-/* Under the people table: the agents, which Build looks after, and other accounts behind a toggle. */
-.settings-accounts-more { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); margin-top: var(--s2); }
-
-/* Me: the preferred chat, above the notifications table. */
-.my-account:has(form) { align-items: flex-start; }
-.my-account-icon { display: inline-flex; align-items: center; min-height: 20px; gap: var(--s2); color: var(--ink-2); }
-.my-account-controls { display: flex; align-items: center; gap: var(--s3); white-space: nowrap; }
 
 /* Setups (components/Setups.tsx): a board of tiles, each with its state, and one sheet of
    numbered steps. */
@@ -813,11 +823,8 @@ mark.quote { padding: 1px 2px; border-radius: var(--r-inset); background: var(--
 
 /* Firm: the firm's profile, in sections of two columns. */
 .app-done-line { margin: 0; }
-.firm-pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: var(--s3); }
-.firm-logo { display: flex; align-items: center; gap: var(--s3); flex-wrap: wrap; }
-.firm-logo-image, .firm-logo-empty { width: 72px; height: 48px; border: 1px solid var(--rule); border-radius: var(--r-control); background: var(--paper-2); }
-.firm-logo-image { object-fit: contain; }
-.firm-logo-empty { display: inline-flex; align-items: center; justify-content: center; color: var(--ink-3); }
+.field-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s3); }
+.firm-logo-image { width: 72px; height: 48px; object-fit: contain; border: 1px solid var(--rule); border-radius: var(--r-control); background: var(--paper-2); }
 
 /* Build's Apps and an app's own place, on Connect's tiles and sheet. */
 /* A pack's tile shows its apps' glyphs in a row, each overlapping the one before. */
@@ -826,9 +833,7 @@ mark.quote { padding: 1px 2px; border-radius: var(--r-inset); background: var(--
 .pack-apps .row { gap: var(--s3); }
 .app-text { display: grid; gap: 2px; max-width: 100%; }
 .app-sub { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--t-meta); color: var(--ink-3); }
-.bento-tile.big .app-sub { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; white-space: normal; font-size: var(--t-text); }
 .app-state { position: absolute; top: var(--s3); right: var(--s3); display: flex; align-items: center; font-size: var(--t-meta); color: var(--ink-3); }
-.bento-tile.big .app-state { top: var(--card-pad); right: var(--card-pad); }
 .app-done { display: flex; flex-direction: column; align-items: center; text-align: center; gap: var(--s3); padding: var(--s4) 0; }
 .app-details-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); min-height: var(--card-head); padding: 0 var(--card-pad); font-size: var(--t-text); font-weight: 500; cursor: pointer; list-style: none; }
 .app-details-head::-webkit-details-marker { display: none; }
@@ -935,7 +940,7 @@ mark.quote { padding: 1px 2px; border-radius: var(--r-inset); background: var(--
 .calendar-title { min-width: 144px; margin: 0; }
 @media (max-width: 760px) { .calendar-bar { flex: 1 0 100%; } .calendar-title { margin-right: auto; } }
 /* The weeks share the height that's left, so a month is seen whole, and go no lower than a day's number and two records. */
-.calendar-month { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); grid-template-rows: auto; grid-auto-rows: minmax(84px, 1fr); }
+.calendar-month { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); grid-template-rows: max-content; grid-auto-rows: minmax(84px, auto); }
 .app-place > [data-view="calendar"] > .calendar-month { flex: 1 0 auto; }
 .app-place > [data-view="calendar"] { padding-bottom: var(--page-pad); }
 .calendar-dow { padding: 0 var(--s2) var(--s2); font-size: var(--t-meta); color: var(--ink-3); }
@@ -1044,10 +1049,9 @@ a.explore-item:hover { background: var(--paper-2); text-decoration: none; }
 .explore-item-what span { color: var(--ink-3); font-size: var(--t-text); line-height: 18px; }
 
 /* A list. The path it came by is one quiet line above its head. */
-.explore-list .path { flex-wrap: nowrap; gap: var(--s1); height: 28px; overflow: hidden; white-space: nowrap; }
-.explore-list .path a { color: var(--ink-2); }
-.explore-list .path .icon { color: var(--ink-4); }
-.explore-list .path .num { margin-left: var(--s1); color: var(--ink-3); }
+.list-find .path { flex-wrap: nowrap; gap: var(--s1); color: inherit; white-space: nowrap; }
+.list-find .path :is(a, .icon, .num) { color: inherit; }
+.list-find .path .num { margin-left: var(--s1); }
 .explore-by { overflow: hidden; text-overflow: ellipsis; }
 /* Every button beside a list's name is drawn alike. */
 .page-head .list-moves { flex-wrap: nowrap; }
@@ -1099,52 +1103,18 @@ a.explore-item:hover { background: var(--paper-2); text-decoration: none; }
 
 .ontology-graph .graph-frame { border-color: var(--rule); }
 
-/* A type's page: its record count, clearance and source in one line, then its tabs. */
-.ontology-facts { display: flex; flex-wrap: wrap; gap: var(--s5); margin: 0 0 var(--s5); color: var(--ink-3); font-size: var(--t-text); }
-.ontology-facts li, .ontology-to, .ontology-lock, .ontology-held-line { display: inline-flex; align-items: center; gap: var(--s2); }
-.ontology-facts svg, .ontology-lock svg, .ontology-held-line svg { color: var(--ink-4); }
-.ontology-facts b { color: var(--ink); font-weight: 500; }
+.ontology-lock, .ontology-held-line { display: inline-flex; align-items: center; gap: var(--s2); }
+:is(.ontology-lock, .ontology-held-line) svg { color: var(--ink-4); }
 .ontology-lock, .ontology-held-line { color: var(--ink-3); }
 .ontology-held-line { display: flex; padding: var(--s3) var(--card-pad); font-size: var(--t-text); }
-.card > .ontology-held-line + .ontology-held-line { border-top: 1px solid var(--rule); }
+.ontology-held-line + .ontology-held-line { border-top: 1px solid var(--rule); }
 
-/* A type's parts stand in the page like a list's rows, named once at the top and headed kind by kind. */
-.parts.list-grid { --pick-w: var(--page-pad); margin-left: calc(-1 * var(--page-pad)); }
-.parts col.part-name { width: 24%; }
-.parts col.part-type { width: 13%; }
-.parts col.part-from { width: 16%; }
-.parts col.part-needs { width: 248px; }
-.parts tr.part-group > :is(th, td) { height: calc(var(--line-list) + var(--s5)); padding-top: var(--s5); }
-.parts tr.part-group > th { padding-left: 0; color: var(--ink); font-size: var(--t-text); font-weight: 600; }
-.parts tbody:first-of-type > tr.part-group > :is(th, td) { height: calc(var(--line-list) + var(--s2)); padding-top: var(--s2); }
-.part-group small { margin-left: var(--s2); color: var(--ink-3); font-size: var(--t-meta); font-weight: 400; }
-.parts td.title > :is(svg, .type-icon) { margin-right: var(--s2); color: var(--ink-4); vertical-align: -2px; }
-.parts td.title > button { padding: 0; border: 0; background: none; color: inherit; font: inherit; line-height: inherit; cursor: pointer; }
-.parts .sig { color: inherit; font-weight: 400; }
-.parts .source { font-family: var(--mono); }
-.parts .ontology-lock { gap: var(--s1); vertical-align: top; }
-/* On a phone what a part means stands under its name, whole. */
-@media (max-width: 760px) {
-  .parts.list-grid { margin-left: 0; }
-  .parts:not(.access) :is(table, tbody, tr, th, td) { display: block; }
-  .parts:not(.access) :is(colgroup, thead, .pick, .hide-narrow) { display: none; }
-  .parts tr.clickable { padding: var(--s3) 0; border-bottom: 1px solid var(--rule-in); }
-  .parts tr.clickable > td { height: auto; padding: 0; border: 0; font-size: var(--t-text); line-height: 20px; white-space: normal; }
-  .parts tr.part-group > th { height: auto; padding: var(--s5) 0 var(--s2); }
-}
 /* Access: its tables share three columns, so one lines up with the next. */
-.access col.access-what { width: 46%; }
-.access col.access-people { width: 96px; }
-.access:not(:first-of-type) { margin-top: var(--s6); }
-.access td small { margin-left: var(--s2); color: var(--ink-3); font-size: var(--t-meta); font-weight: 400; }
-@media (max-width: 760px) {
-  .parts.access { --pick-w: 0px; }
-  .access col.access-people { width: 64px; }
-  .access tbody td { height: auto; padding-block: var(--s2); line-height: 20px; white-space: normal; }
-  .access .ontology-lock { display: inline; }
-  .access .ontology-lock svg { display: none; }
-}
-.access-more { display: inline-block; margin-top: var(--s4); font-size: var(--t-text); }
+.access .fits { table-layout: fixed; }
+.access .fits th.title { width: 46%; }
+.access .fits th.n { width: 96px; }
+.access > * + * { margin-top: var(--s6); }
+.access small { margin-left: var(--s2); color: var(--ink-3); font-size: var(--t-meta); font-weight: 400; }
 /* Describing a change, a dialog: ideas under the words, then the
    words quoted and the stages the engine reports while it's drafted. */
 .describe-ideas { display: flex; flex-wrap: wrap; gap: var(--s2); margin-top: var(--s3); }
@@ -1158,33 +1128,9 @@ a.explore-item:hover { background: var(--paper-2); text-decoration: none; }
 .describe-dot, .describe-ring { flex: none; width: 8px; height: 8px; border-radius: var(--r-round); margin: 0 3px; }
 .describe-dot { background: var(--brand); }
 .describe-ring { border: 1px solid var(--rule-2); }
-/* A change to the model: its head, where it has got to, and its parts. */
-.change-details > .change-steps { margin-top: var(--s3); }
-.change-steps { margin: var(--s6) 0 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--s3); }
-.change-steps li { padding-top: var(--s2); border-top: 2px solid var(--rule); font-size: var(--t-text); color: var(--ink-3); }
-.change-steps li b { display: flex; align-items: center; gap: var(--s1); font-weight: 500; }
-.change-steps li .meta { display: block; margin-top: 2px; }
-.change-steps li.done { border-top-color: var(--brand); }
-.change-steps li.done b { color: var(--ink); }
-.change-steps li.wait { border-top-color: var(--decide); }
-.change-steps li.wait b { color: var(--decide); }
-.change-notice { margin-top: var(--s5); }
+/* A change to the model: what was asked, and its parts' lines as words and as code. */
 .said { line-height: 1.6; max-width: 68ch; }
 .guesses { display: grid; gap: var(--s2); color: var(--ink-2); font-size: var(--t-text); max-width: 68ch; }
-.change-parts { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s3); margin-bottom: var(--s3); }
-.change-nested-group { margin-top: var(--s3); padding-top: var(--s3); border-top: 1px solid var(--rule); }
-.change-nested-summary { display: flex; align-items: baseline; gap: var(--s2); font-size: var(--t-text); color: var(--ink-2); cursor: pointer; list-style: none; }
-.change-nested-summary::-webkit-details-marker { display: none; }
-.change-nested-summary:hover { color: var(--ink); }
-.change-nested-list { margin-top: var(--s2); padding-left: var(--s4); }
-.change-nested-actions { margin-top: var(--s3); padding-top: var(--s3); border-top: 1px solid var(--rule); display: grid; gap: var(--s2); }
-.change-nested-item { padding: var(--s2) var(--s3); background: var(--paper-2); }
-.change-nested-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); font-size: var(--t-text); }
-.change-nested-head .name { font-weight: 500; color: var(--ink); }
-.change-part { min-width: 0; padding: var(--s4) var(--card-pad); }
-.change-part-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3); min-height: var(--control); }
-.change-part-head .name { font-weight: 600; }
-.change-part-foot { margin: var(--s3) 0 0; }
 .diff { margin: var(--s3) 0 0; }
 .diff li { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; gap: var(--s3); align-items: baseline; padding: var(--s2) 0; border-top: 1px solid var(--rule); }
 .diff .mark { color: var(--ink-3); font-family: var(--mono); }
@@ -1202,17 +1148,10 @@ a.explore-item:hover { background: var(--paper-2); text-decoration: none; }
 .change-sheet-rows li > :last-child { text-align: right; }
 .change-sheet-chips { display: flex; flex-wrap: wrap; gap: var(--s2) var(--s3); padding-top: var(--s2); }
 .change-sheet-link { display: inline-flex; align-items: center; gap: var(--s2); font-size: var(--t-text); }
-@media (max-width: 1100px) {
-  .change-steps { grid-template-columns: minmax(0, 1fr); }
-}
 @media (max-width: 760px) {
   .diff li { grid-template-columns: 16px minmax(0, 1fr); }
   .diff li > :last-child { grid-column: 2; }
 }
-
-/* Impact: what uses what a change changes, one line each. */
-.touches .kind { margin-left: var(--s2); }
-.touches + .signal { margin-top: var(--s2); }
 
 /* What agents couldn't find in the model, and the systems asked for in Connect, above the lists of changes. */
 .connector-requests { margin-top: var(--s8); }
@@ -1448,88 +1387,40 @@ a.explore-item:hover { background: var(--paper-2); text-decoration: none; }
   .bento-tile.system-tile { min-height: 0; }
 }
 
-/* An app's mail (ThreadPlace.tsx): the mailboxes, the threads, and the open one with its records beside it. */
-.page.app-place:has(.threads) { max-width: none; }
-.thread-pad { padding: var(--card-pad); margin: 0; }
-.thread-m-only, .btn.thread-m-only { display: none; }
-.thread-grid { display: grid; grid-template-columns: 216px 340px minmax(0, 1fr); height: calc(100vh - 210px); min-height: 540px; }
-.thread-pane { overflow-y: auto; min-width: 0; }
-.thread-boxes { background: var(--paper-2); border-right: 1px solid var(--rule); padding: var(--s4) var(--s2); }
-.thread-boxes .thread-group { margin-top: var(--s5); }
-.thread-list { border-right: 1px solid var(--rule); }
-.thread-read { padding: var(--card-pad); }
-.thread-box { display: flex; align-items: center; gap: var(--s2); width: 100%; min-width: 0; border: 0; background: none; font: inherit; font-size: var(--t-text); color: var(--ink-2); min-height: var(--control); padding: 0 var(--s3); border-radius: var(--r-control); cursor: pointer; text-align: left; }
-.thread-box:hover { background: var(--paper-3); }
-.thread-box.on { background: var(--paper); color: var(--ink); }
-.thread-box svg { flex: none; }
-.thread-list-head { display: flex; align-items: center; gap: var(--s2); padding: var(--s3) var(--s4); border-bottom: 1px solid var(--rule); position: sticky; top: 0; background: var(--paper); z-index: 1; }
-.thread-closing { padding: var(--s2) var(--s4); border-bottom: 1px solid var(--rule); }
-.thread-row { display: grid; gap: 2px; width: 100%; min-width: 0; text-align: left; border: 0; border-bottom: 1px solid var(--rule); background: none; font: inherit; padding: var(--s3) var(--s4); cursor: pointer; color: var(--ink); }
-.thread-row:hover { background: var(--paper-2); }
-.thread-row.on { background: var(--brand-wash); }
-.thread-row-top { display: flex; gap: var(--s2); align-items: baseline; min-width: 0; }
-.thread-from { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--t-text); }
-.thread-waiting .thread-from, .thread-waiting .thread-subj { font-weight: 600; }
-.thread-subj { font-size: var(--t-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.thread-rec { display: inline-flex; align-items: center; gap: 4px; font-size: var(--t-meta); color: var(--brand-ink); min-width: 0; max-width: 100%; }
-.thread-rec svg { flex: none; }
-.thread-rec.none { color: var(--ink-3); }
-
-/* The open thread. */
-.thread-empty { display: grid; place-items: center; height: 100%; min-height: 240px; }
-.thread-earlier { display: flex; gap: var(--s3); align-items: center; width: 100%; background: var(--paper-2); padding: var(--s2) var(--s4); font: inherit; font-size: var(--t-text); color: var(--ink-2); text-align: left; cursor: pointer; }
-.thread-msg-head { display: grid; grid-template-columns: 32px minmax(0, 1fr) auto; gap: var(--s3); align-items: start; padding: var(--s3) var(--s4); border-bottom: 1px solid var(--rule); }
-.thread-trackers { display: flex; align-items: center; gap: var(--s2); flex-wrap: wrap; padding: var(--s2) var(--s4); font-size: var(--t-meta); color: var(--ink-3); background: var(--paper-2); border-bottom: 1px solid var(--rule); }
+/* A thread of mail, open beside its list (ThreadSheet.tsx): what it's about, its messages, and the answer at the foot. */
+.thread-about { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s4); font-size: var(--t-text); outline: 0; }
+.thread-about:empty { display: none; }
+.thread-rec { display: inline-flex; align-items: center; gap: var(--s1); min-width: 0; max-width: 100%; }
+.thread-rec svg { flex: none; color: var(--ink-3); }
+.thread-msgs { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s5); }
+.thread-earlier { display: flex; gap: var(--s3); align-items: center; width: calc(100% + 2 * var(--s2)); min-height: var(--control); margin: calc(-1 * var(--s2)); padding: var(--s1) var(--s2); border: 0; border-radius: var(--r-control); background: none; font: inherit; font-size: var(--t-text); color: var(--ink-2); text-align: left; cursor: pointer; }
+.thread-earlier:hover { background: var(--paper-2); }
+.thread-msg { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s3); }
+.thread-msg-head { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; gap: var(--s3); align-items: center; font-size: var(--t-text); line-height: 18px; }
+.thread-trackers { display: flex; align-items: center; gap: var(--s2); flex-wrap: wrap; font-size: var(--t-meta); color: var(--ink-3); }
 .thread-frame { display: block; width: 100%; border: 0; background: var(--paper); }
-.thread-text { padding: var(--s4); line-height: 1.6; overflow-wrap: anywhere; white-space: pre-wrap; }
-.thread-files { display: flex; gap: var(--s2); flex-wrap: wrap; align-items: center; padding: 0 var(--s4) var(--s4); }
-.thread-file { display: inline-flex; gap: var(--s2); align-items: center; border: 1px solid var(--rule-2); border-radius: var(--r-control); padding: var(--s1) var(--s3); background: var(--paper); font: inherit; font-size: var(--t-text); color: var(--ink); cursor: pointer; min-width: 0; max-width: 100%; }
-.thread-file:disabled { cursor: default; color: var(--ink-2); background: var(--paper-2); }
+.thread-text, .thread-draft-body { line-height: 1.6; overflow-wrap: anywhere; white-space: pre-wrap; }
+.thread-files { display: flex; gap: var(--s2); flex-wrap: wrap; align-items: center; }
+.thread-file { display: inline-flex; gap: var(--s2); align-items: center; min-width: 0; max-width: 100%; min-height: var(--control); padding: 0 var(--s3); border: 0; border-radius: var(--r-control); background: var(--paper-2); font: inherit; font-size: var(--t-text); color: var(--ink); cursor: pointer; }
+.thread-file:not(:disabled):hover { background: var(--paper-3); }
+.thread-file:disabled { cursor: default; color: var(--ink-2); }
 .thread-card { padding: var(--card-pad); display: grid; gap: var(--s3); }
-.thread-card-head { display: flex; align-items: center; gap: var(--s2); flex-wrap: wrap; margin-bottom: var(--s1); }
-.thread-prop { display: flex; gap: var(--s3); align-items: center; padding-top: var(--s3); border-top: 1px solid var(--rule); flex-wrap: wrap; }
-.thread-card-head + .thread-prop { border-top: 0; padding-top: 0; }
+.thread-card-head { display: flex; align-items: center; gap: var(--s2); flex-wrap: wrap; }
+.thread-prop { display: flex; gap: var(--s3); align-items: center; flex-wrap: wrap; }
 .thread-ok { color: var(--ok); vertical-align: -3px; }
-.thread-draft-body { line-height: 1.6; overflow-wrap: anywhere; white-space: pre-wrap; }
-.thread-wait { display: flex; align-items: center; gap: var(--s3); padding: var(--s3) var(--s4); border-radius: var(--r-control); background: var(--decide-wash); flex-wrap: wrap; }
+.thread-wait { display: flex; align-items: center; gap: var(--s3); padding: var(--s3) var(--card-pad); border-radius: var(--r-control); background: var(--decide-wash); flex-wrap: wrap; }
 .thread-wait.info { background: var(--paper-2); }
 .thread-wait .problem { flex-basis: 100%; margin: 0; }
-.thread-closing .thread-wait { padding: var(--s2) var(--s3); }
 .thread-clock { font-variant-numeric: tabular-nums; font-weight: 600; min-width: 44px; font-size: var(--t-text); }
-.thread-compose-row { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; gap: var(--s2); align-items: center; font-size: var(--t-text); color: var(--ink-3); }
-.thread-fixed { color: var(--ink); overflow-wrap: anywhere; }
-.thread-compose textarea { min-height: 140px; resize: vertical; }
-.thread-ctx { align-self: start; min-width: 0; padding: var(--card-pad); display: grid; gap: var(--s4); }
-.thread-ctx > * { margin: 0; }
-.thread-ctx-item { display: grid; width: 100%; border: 0; background: none; font: inherit; font-size: var(--t-text); padding: var(--s1) var(--s2); margin: 0 calc(-1 * var(--s2)); text-align: left; cursor: pointer; color: var(--ink); border-radius: var(--r-inset); min-width: 0; }
-.thread-ctx-item:hover { background: var(--paper-2); }
-
-/* The shortcuts, only in their sheet, never on buttons. */
-.thread-keys { display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: var(--s2) var(--s4); margin: 0; font-size: var(--t-text); }
-.thread-keys dt { margin: 0; }
-.thread-keys dd { margin: 0; color: var(--ink-2); }
-.thread-keys kbd { font-family: var(--mono); font-size: var(--t-meta); border: 1px solid var(--rule-2); border-bottom-width: 2px; border-radius: var(--r-inset); padding: 0 6px; background: var(--paper-2); }
-@media (min-width: 1500px) {
-  .thread-body { grid-template-columns: minmax(0, 1fr) 288px; align-items: start; }
-}
-@media (max-width: 1100px) and (min-width: 761px) {
-  .thread-grid { grid-template-columns: 184px 280px minmax(0, 1fr); }
-}
-
-/* A phone: one pane at a time, each with a way back. */
-@media (max-width: 760px) {
-  .thread-grid { grid-template-columns: minmax(0, 1fr); height: auto; min-height: 0; overflow: visible; }
-  .thread-pane { display: none; overflow: visible; }
-  .thread-grid[data-pane="boxes"] .thread-boxes, .thread-grid[data-pane="list"] .thread-list, .thread-grid[data-pane="read"] .thread-read { display: block; }
-  .thread-boxes, .thread-list { border-right: 0; }
-  .thread-m-only, .btn.thread-m-only { display: inline-flex; }
-  .thread-back { justify-self: start; margin-bottom: var(--s3); }
-  .thread-compose-row { grid-template-columns: 48px minmax(0, 1fr) auto; }
-}
+.thread-compose { display: grid; grid-template-columns: minmax(0, 1fr); flex: 1; gap: var(--s2); min-width: 0; }
+.thread-to { display: flex; align-items: center; gap: var(--s3); min-width: 0; min-height: var(--control); font-size: var(--t-text); }
+.thread-to > span:not(.grow) { flex: none; min-width: 28px; color: var(--ink-3); }
+.thread-compose textarea { min-height: 140px; max-height: 50vh; resize: vertical; }
 
 /* The mail server Sepia runs: its setup's steps and its page as a source.
    Only the system's tokens. */
 .mail-setup { padding: var(--card-pad); display: grid; gap: var(--s5); max-width: 640px; }
+.mail-setup.beside { padding: 0; }
 .mail-rec { display: grid; grid-template-columns: 52px minmax(0, 1fr) auto; gap: var(--s1) var(--s3); padding: var(--s3); border-top: 1px solid var(--rule); font-size: var(--t-text); align-items: start; }
 .mail-rec:first-child { border-top: 0; }
 .mail-rec-type { font-size: var(--t-meta); font-weight: 600; color: var(--ink-3); padding-top: 2px; }
@@ -1637,13 +1528,8 @@ a.explore-item:hover { background: var(--paper-2); text-decoration: none; }
 /* Build's Your data and Ontology: a plain line for each source, type, change and version. */
 .subnav-wait { margin-left: auto; min-width: 20px; padding: 0 6px; border-radius: var(--r-inset); background: var(--decide-wash); color: var(--decide); font-size: var(--t-meta); font-weight: 600; line-height: 18px; text-align: center; font-variant-numeric: tabular-nums; }
 .subnav-shell.folded .subnav-wait { display: none; }
-.stack-4 > .connect-filter { margin-bottom: 0; }
+.connect-filter > .filter-end { margin-left: auto; }
 .build-seg-n { margin-left: var(--s2); padding: 0 6px; border-radius: var(--r-inset); background: var(--decide-wash); color: var(--decide); font-size: var(--t-meta); font-weight: 600; line-height: 18px; }
-.build-row:hover { background: var(--paper-2); text-decoration: none; }
-.build-row .grow > * { display: block; }
-.build-row.build-held:hover { background: none; }
-.build-row.build-held .row-title { color: var(--ink-3); font-weight: 400; }
-.build-row.build-held .type-icon { color: var(--ink-4); }
 
 /* Ontology's changes: one card each, a small one with its fields and Approve and publish. */
 .build-change { display: grid; gap: var(--card-pad); padding: var(--card-pad); }
@@ -1655,9 +1541,6 @@ a.explore-item:hover { background: var(--paper-2); text-decoration: none; }
 .build-fields li:first-child { border-top: 0; }
 .build-change-foot { display: flex; align-items: center; gap: var(--s2); padding-top: var(--s4); border-top: 1px solid var(--rule); color: var(--ink-2); font-size: var(--t-text); }
 .build-change-foot .btn { margin-left: auto; }
-.build-ver { gap: var(--s4); min-height: calc(var(--control) + 2 * var(--s3)); padding: var(--s3) var(--card-pad); }
-.build-ver b { width: var(--s8); font-variant-numeric: tabular-nums; }
-.build-ver .grow a { color: inherit; }
 
 /* Sources: a tile whose source has a problem says it in red. */
 .bento-on.alert { color: var(--alert); }
@@ -1777,21 +1660,9 @@ a.explore-item:hover { background: var(--paper-2); text-decoration: none; }
 
 /* AI's providers and default models (Providers.tsx). */
 button.row:hover { background: var(--paper-2); }
-.link.quiet-link { color: inherit; }
 .sheet-choices .logo { flex: none; width: 28px; height: 24px; }
 .sheet-tick { flex: none; color: var(--brand); }
-/* A setting unfolds under its own row, on the page. */
-.open-row > .chevron { flex: none; color: var(--ink-3); transition: rotate var(--slow) var(--ease-out); }
-.open-row[aria-expanded="true"] > .chevron { rotate: 90deg; }
-.rows > .unfold { display: grid; grid-template-rows: 1fr; border-top: 0; animation: unfold var(--slow) var(--ease-out); }
-@keyframes unfold { from { grid-template-rows: 0fr; } }
-.unfold > div { min-height: 0; overflow: hidden; padding: 0 var(--card-pad); }
-.unfold > div > * { max-width: 480px; }
-.unfold .card { --card-pad: 0px; border-radius: 0; background: none; }
-.unfold > div > :first-child { margin-top: var(--s1); }
-.unfold > div > :last-child { margin-bottom: var(--s6); }
-.unfold .sheet-foot { justify-content: flex-start; padding-top: var(--s2); }
-.unfold .btn.wide { width: auto; margin: 0; }
+.open-row > .chevron { flex: none; color: var(--ink-3); }
 .sheet-form { display: flex; flex: 1; flex-direction: column; gap: var(--s3); }
 .sheet-steps { display: grid; gap: var(--s5); }
 .job-agent .ui-select { flex: none; width: 200px; max-width: 55%; }

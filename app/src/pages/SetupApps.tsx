@@ -5,10 +5,9 @@ import { useEffect, useRef, useState } from "react";
 import { IconCloud, IconHistory, IconMail } from "@tabler/icons-react";
 import { manager } from "../api";
 import { useLoad } from "../load";
-import { appIcon } from "../apps";
+import { appIcon, sourceKindLabel } from "../apps";
 import { t } from "../i18n";
 import { Button, Field, Problem, TextInput } from "../ui";
-import { sourceKindLabel } from "./Apps";
 import { type Plan, type StoreApp, appName, Foot, Head, Tile } from "./SetupFrame";
 import { Loading } from "../components/Loading";
 

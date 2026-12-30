@@ -1,7 +1,8 @@
 // The records around one, drawn as a map: the record in the middle and a few of each link beside it, as cards that say
-// which link they're from. Nothing here knows a business: the shapes and colours come from the model.
+// which link they're from. Nothing here knows a business: the names and marks come from the model.
 
 import { useMemo, useRef, useState } from "react";
+import type { Icon } from "@tabler/icons-react";
 import { tool, type Me } from "../api";
 import { useLoad } from "../load";
 import { navigate, openSheet } from "../router";
@@ -11,6 +12,7 @@ import { extent, GraphCanvas, short, type GEdge, type GNode } from "../component
 import type { Pos } from "../graphlayout";
 import { plainText } from "../values";
 import { Loading } from "../components/Loading";
+import { useTypeGlyphs } from "../components/TypeIcon";
 import { Problem } from "../ui";
 
 type Flag = { rule: string; severity?: string | null };
@@ -24,28 +26,24 @@ function worst(flags: Flag[]): string | null {
   return flags.reduce<string | null>((w, f) => ((RANK[f.severity ?? "low"] ?? 0) > (RANK[w ?? ""] ?? 0) ? f.severity ?? "low" : w), null);
 }
 
-/** Colour means type, the same colour for a type everywhere. */
-export function useTypeColours(me: Me): (type: string) => string {
-  return useMemo(() => {
-    const order = new Map(me.catalog.types.map((t, i) => [t.name, i]));
-    return (type: string) => `var(--type-${((order.get(type) ?? 0) % 8) + 1})`;
-  }, [me]);
-}
-
 /** How many records of one link the map draws, and how many when the record has more links than this. */
 const MOST_OF_A_LINK = 3;
 const MANY_LINKS = 4;
+/** How wide a card is, so each side has a straight edge. */
+const WIDE = 216;
+/** The most letters of a name that fit on one. */
+const LONGEST = 24;
 /** How far apart cards are, down a side and from the record in the middle. */
 const DOWN = 58;
 const ACROSS = 72;
 
 /** The map of a record. A record on it opens beside, and a link with more records than are drawn opens as a list. */
 export function RecordGraph({ me, object, onSignedOut }: { me: Me; object: string; onSignedOut: () => void }) {
-  const colourOf = useTypeColours(me);
+  const glyphOf = useTypeGlyphs(me);
   const read = useLoad<Neighbourhood>(() => tool("neighbourhood", { object }), [object], onSignedOut);
   const [selected, setSelected] = useState<string>();
   const places = useRef(new Map<string, Pos>());
-  const drawn = useMemo(() => (read.data ? around(read.data) : undefined), [read.data]);
+  const drawn = useMemo(() => (read.data ? around(read.data, glyphOf) : undefined), [read.data, glyphOf]);
   if (!drawn) return read.problem ? <Problem className="block-foot">{read.problem}</Problem> : <Loading as="rows" />;
   places.current = drawn.places;
   const withheld = read.data?.links_withheld ?? 0;
@@ -55,7 +53,6 @@ export function RecordGraph({ me, object, onSignedOut }: { me: Me; object: strin
         nodes={drawn.nodes}
         edges={drawn.edges}
         selected={selected}
-        colourOf={colourOf}
         places={places}
         columns
         onSelect={(id) => {
@@ -72,10 +69,10 @@ export function RecordGraph({ me, object, onSignedOut }: { me: Me; object: strin
 }
 
 /** Where everything on a record's map goes: each link's records in one column, the links shared between the two sides. */
-function around(nb: Neighbourhood) {
+function around(nb: Neighbourhood, glyphOf: (type: string) => Icon) {
   const links = nb.links.filter((l) => l.withheld || (l.total ?? 0) > 0);
   const most = links.length > MANY_LINKS ? 1 : MOST_OF_A_LINK;
-  const middle: GNode = { id: nb.object, label: short(plainText(nb.title) || nb.object), sub: label(nb.type), type: nb.type, severity: worst(nb.flags ?? []), card: true, focus: true };
+  const middle: GNode = { id: nb.object, label: short(plainText(nb.title) || nb.object, LONGEST), sub: label(nb.type), type: nb.type, severity: worst(nb.flags ?? []), card: true, focus: true, icon: glyphOf(nb.type), wide: WIDE };
   const sides: GNode[][] = [[], []];
   const edges: GEdge[] = [];
   const lists = new Map<string, string>();
@@ -89,7 +86,7 @@ function around(nb: Neighbourhood) {
     const shown = (l.records ?? []).slice(0, most).filter((r) => r.object !== nb.object && !records.has(r.object));
     for (const r of shown) {
       records.add(r.object);
-      add({ id: r.object, label: short(plainText(r.title) || r.object), sub: label(l.link), type: l.to, severity: worst(r.flags ?? []), card: true });
+      add({ id: r.object, label: short(plainText(r.title) || r.object, LONGEST), sub: label(l.link), type: l.to, severity: worst(r.flags ?? []), card: true, icon: glyphOf(l.to), wide: WIDE });
     }
     const more = (l.total ?? 0) - shown.length;
     const id = `more:${l.link}`;

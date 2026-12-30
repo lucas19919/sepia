@@ -6,8 +6,8 @@
 # payments are failing or that are set to end.
 name: Subscriptions
 icon: report_money
-version: 1
-summary: "Your billing system's customers, subscriptions and invoices, with what each subscription brings in a month and when it renews, linked to CRM's clients by their address."
+version: 2
+summary: "Recurring revenue, renewals and failed payments."
 
 # CRM's Client is who a billing customer is.
 needs: [crm]
