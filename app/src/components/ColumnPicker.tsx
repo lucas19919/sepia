@@ -1,52 +1,57 @@
-// Which columns a list shows: the record's own values, values along its links, and how many of what it links to. It
-// opens as a popover under the list's Columns, so the table stays where it is.
+// Which columns a list shows and how tall its rows are: the record's own values, values along its links, and how many of
+// what it links to. It opens under the list's Columns, and the table behind it changes as columns are picked.
 
 import { useState } from "react";
 import { IconSearch } from "@tabler/icons-react";
 import type { Me, TypeInfo } from "../api";
-import { columnChoices, OWN_GROUPS } from "../listquery";
-import { t } from "../i18n";
-import { Button, Checkbox, LinkButton } from "../ui";
+import { columnLabel, columnChoices, OWN_GROUPS, SIGNALS } from "../listquery";
+import { k, t } from "../i18n";
+import { usePhone } from "../phone";
+import { Checkbox, LinkButton } from "../ui";
+import { DensitySetting } from "./DensitySetting";
 
-export function ColumnPicker({ me, type, columns, onApply, onCancel }: {
+export function ColumnPicker({ me, type, columns, onChange, onReset }: {
   me: Me;
   type: TypeInfo;
   columns: string[];
-  onApply: (columns: string[]) => void;
-  onCancel: () => void;
+  onChange: (columns: string[]) => void;
+  /** Goes back to the type's first columns, when it shows others. */
+  onReset?: () => void;
 }) {
-  const choices = columnChoices(me, type).filter((c) => c.path !== type.title);
+  const phone = usePhone();
+  // What the list shows comes first and keeps its place while it's picked from. The records it belongs to come next.
+  const [first] = useState(columns);
+  const links = type.builtin ? [] : type.members.filter((m) => m.kind === "link" && m.cardinality === "one" && m.to).map((m) => ({ path: m.name, label: columnLabel(m.name), group: k("Links") }));
+  const signals = !type.builtin && type.rules?.length ? [{ path: SIGNALS, label: t("Signals"), group: k("Links") }] : [];
+  const choices = [...links, ...signals, ...columnChoices(me, type).filter((c) => c.path !== type.title)];
+  const shown = first.map((path) => ({ path, label: choices.find((c) => c.path === path)?.label ?? columnLabel(path), group: k("Shown") }));
   const [typed, setTyped] = useState("");
   const words = typed.toLowerCase().split(/\s+/).filter(Boolean);
-  const found = choices.filter((c) => words.every((w) => `${c.label} ${OWN_GROUPS.has(c.group) ? t(c.group) : c.group}`.toLowerCase().includes(w)));
+  const said = (group: string) => (OWN_GROUPS.has(group) || group === "Shown" ? t(group) : group);
+  const found = [...shown, ...choices.filter((c) => !first.includes(c.path))].filter((c) => words.every((w) => `${c.label} ${said(c.group)}`.toLowerCase().includes(w)));
   const groups = [...new Set(found.map((c) => c.group))];
-  const [picked, setPicked] = useState<string[]>(columns);
-  const flip = (path: string) => setPicked((all) => (all.includes(path) ? all.filter((p) => p !== path) : [...all, path]));
+  const flip = (path: string) => onChange(columns.includes(path) ? columns.filter((p) => p !== path) : [...columns, path]);
 
   return (
     <div className="column-picker">
+      {phone ? null : <div className="column-density"><DensitySetting /></div>}
       <label className="ui-combobox-search">
         <IconSearch size={14} aria-hidden="true" />
-        <input autoFocus value={typed} onChange={(e) => setTyped(e.target.value)} placeholder={t("Find a column")} aria-label={t("Find a column")} />
+        <input value={typed} onChange={(e) => setTyped(e.target.value)} placeholder={t("Find a column")} aria-label={t("Find a column")} />
       </label>
       <div className="column-groups">
         {groups.length === 0 ? <div className="ui-empty-line">{t("No column matches.")}</div> : null}
         {groups.map((g) => (
           <fieldset key={g} className="column-group">
             {/* A group named after a link, and each column's name, are the model's words. */}
-            <legend data-said={OWN_GROUPS.has(g) ? undefined : true}>{OWN_GROUPS.has(g) ? t(g) : g}</legend>
+            <legend data-said={said(g) === g ? true : undefined}>{said(g)}</legend>
             {found.filter((c) => c.group === g).map((c) => (
-              <Checkbox key={c.path} checked={picked.includes(c.path)} onChange={() => flip(c.path)} label={<span data-said>{c.label}</span>} />
+              <Checkbox key={c.path} checked={columns.includes(c.path)} disabled={columns.length === 1 && columns[0] === c.path} onChange={() => flip(c.path)} label={<span data-said>{c.label}</span>} />
             ))}
           </fieldset>
         ))}
       </div>
-      <div className="panel-actions">
-        <LinkButton className="ml-auto" onClick={() => setPicked(type.key_properties)}>{t("Reset columns")}</LinkButton>
-        <span className="grow" />
-        <Button onClick={onCancel}>{t("Cancel")}</Button>
-        <Button variant="primary" onClick={() => onApply(picked)}>{t("Apply")}</Button>
-      </div>
+      {onReset ? <div className="panel-actions"><LinkButton onClick={onReset}>{t("Reset columns")}</LinkButton></div> : null}
     </div>
   );
 }

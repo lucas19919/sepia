@@ -129,7 +129,7 @@ async function readMarked(page: Page, record: { type: string; object: string }) 
   // A busy server, as when every browser test runs at once, can take a while to read the first dossier.
   await expect(page.locator(`[data-dossier="${record.object}"]`).getByText(MARKER).first()).toBeVisible({ timeout: 60_000 });
   await go(page, `/explore/${encodeURIComponent(record.type)}`);
-  await expect(page.locator("table.data tbody").getByText(MARKER).first()).toBeVisible();
+  await expect(page.locator(".list-grid tbody").getByText(MARKER).first()).toBeVisible();
   await unmark();
 }
 

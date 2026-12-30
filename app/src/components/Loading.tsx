@@ -3,7 +3,7 @@
 
 import type { ReactNode } from "react";
 import { t } from "../i18n";
-import { usePhone } from "../phone";
+import { isPhone, usePhone } from "../phone";
 import { PageHead } from "../ui";
 import { SETTINGS_TITLE, tabOf } from "./SettingsFrame";
 import { useTabName } from "./TabStrip";
@@ -95,6 +95,25 @@ export function Loading({ as = "rows", n, card }: { as?: Shape | "tiles" | "char
   return <div className={`loading loading-${as}${card ? " card" : ""}${as === "rows" || as === "lines" || as === "plain" ? " rows" : ""}`} {...said}>{SHAPES[as](n)}</div>;
 }
 
+/** A list: its rows as close together as they'll be, down the page. */
+export function LoadingList() {
+  if (isPhone()) return <Loading as="table" card />;
+  const numbers = [false, false, true, true, true];
+  return (
+    <div className="list-grid">
+      <table className="loading" role="status" aria-label={t("Loading")} data-loading="list">
+        <colgroup><col className="pick" /><col />{numbers.map((_, i) => <col key={i} />)}</colgroup>
+        <thead><tr><th className="pick" /><th className="title"><span><Bone of="sub" /></span></th>{numbers.map((number, i) => <th key={i} className={number ? "n" : undefined}><span><Bone of="value" /></span></th>)}</tr></thead>
+        <tbody>
+          {times(24, (r) => (
+            <tr key={r}><td className="pick" /><td className="title"><Bone of="name" /></td>{numbers.map((number, i) => <td key={i} className={number ? "n" : undefined}><Bone of="value" /></td>)}</tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 /** A record's page: its name, then what it leads to and what happened, beside what it holds. */
 export function LoadingRecord() {
   return (
@@ -143,10 +162,10 @@ export function LoadingCard({ name }: { name: string }) {
 }
 
 /** The layout a page has, from its address, while the page itself is on its way. `find` is a search beside its views. */
-function shapeOf(path: string, view: string | null): { as: Shape | "tiles" | "charts" | "table" | "home"; views?: number; find?: boolean; card?: boolean } | "record" {
+function shapeOf(path: string, view: string | null): { as: Shape | "tiles" | "charts" | "table" | "list" | "home"; views?: number; find?: boolean; card?: boolean } | "record" {
   const [space, section, one, more] = path.split("/").filter(Boolean);
-  if (space === "explore") return one && !more ? "record" : { as: "table", card: true };
-  if (space === "decisions") return { as: "table", card: true };
+  if (space === "explore") return one && !more ? "record" : { as: "list", card: true };
+  if (space === "decisions") return { as: section ? "list" : "rows", card: true };
   if (space === "apps") return { as: "charts", views: 4 };
   if (!space) return { as: "home" };
   if (space === "settings") return view === "channels" ? { as: "tiles" } : { as: "lines", views: view === "access" ? 6 : undefined, card: true };
@@ -168,6 +187,14 @@ export function LoadingPage({ path }: { path: string }) {
   const settings = path.startsWith("/settings");
   const shape = shapeOf(path, search.get(settings ? "tab" : "view"));
   if (shape === "record") return <LoadingRecord />;
+  if (shape.as === "list" && !isPhone()) {
+    return (
+      <div className="page list-page">
+        <PageHead title={name} />
+        <LoadingList />
+      </div>
+    );
+  }
   return (
     <div className="page">
       <PageHead title={settings ? t(SETTINGS_TITLE[tabOf(search, true)]) : path === "/build" ? t("Data") : name} />
@@ -177,7 +204,7 @@ export function LoadingPage({ path }: { path: string }) {
           {shape.find ? <div className="connect-find"><Bone of="find" /></div> : null}
         </div>
       ) : null}
-      {shape.as === "home" ? <LoadingHome /> : <Loading as={shape.as} card={shape.card} />}
+      {shape.as === "home" ? <LoadingHome /> : <Loading as={shape.as === "list" ? "table" : shape.as} card={shape.card} />}
     </div>
   );
 }

@@ -254,7 +254,7 @@ p:last-child { margin-bottom: 0; }
 .problems li + li { margin-top: var(--s1); }
 
 
-/* A list's search and its filters as chips. */
+/* What narrows an app's table, board or calendar, over it. */
 .list-filters { display: flex; align-items: center; flex-wrap: wrap; gap: var(--s2); margin-bottom: var(--s4); }
 .filter-bar { display: contents; }
 .filter-popover { width: 320px; max-width: calc(100vw - 32px); overflow: hidden; }
@@ -852,6 +852,7 @@ mark.quote { padding: 1px 2px; border-radius: var(--r-inset); background: var(--
 
 /* An app's board: columns with no box, then the cards. One waiting for approval stays where it is, amber. */
 .board-top { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--s3); flex-wrap: wrap; margin-bottom: var(--s4); }
+.board-top > .list-filters { margin-bottom: 0; }
 .board-bar { display: flex; justify-content: flex-end; margin-bottom: var(--s3); }
 .board-columns { display: flex; gap: var(--s4); overflow-x: auto; padding-bottom: var(--s3); align-items: flex-start; }
 .board-col { flex: 1 1 0; min-width: 200px; display: grid; gap: var(--s2); align-content: start; border-radius: var(--r-surface); transition: background-color 120ms ease; }
@@ -948,7 +949,7 @@ mark.quote { padding: 1px 2px; border-radius: var(--r-inset); background: var(--
 /* A field changed in place: its value as a small button that opens its choices where it is. */
 .quick-edit { display: inline-flex; align-items: center; gap: 4px; height: 24px; max-width: 100%; padding: 0 var(--s2); border: 1px solid transparent; border-radius: var(--r-inset); background: none; font: inherit; font-size: var(--t-text); color: var(--ink); cursor: pointer; white-space: nowrap; }
 /* In a table, its value stands under the column's name; its edge only shows under the pointer. */
-.table .quick-edit { margin-left: calc(-1 * var(--s2) - 1px); }
+:is(.table, .list-grid) .quick-edit { margin-left: calc(-1 * var(--s2) - 1px); }
 .quick-edit:hover, .quick-edit[aria-expanded="true"] { border-color: var(--rule-2); background: var(--paper); }
 .quick-edit-chevron { flex: none; color: var(--ink-3); }
 .quick-edit-choices > .ui-option { border: 0; background: none; font: inherit; text-align: left; width: 100%; }
@@ -1023,34 +1024,30 @@ a.explore-item:hover { background: var(--paper-2); text-decoration: none; }
 .page-head .list-moves { flex-wrap: nowrap; }
 .page-head .list-moves .btn.ghost { background: var(--paper-3); }
 
-/* The toolbar: one row, whatever the width. Narrower, the chips give way to Filter's count. */
-.explore-bar { display: flex; align-items: center; gap: var(--s2); height: var(--control); margin-bottom: var(--s4); }
-.explore-bar .ui-search { flex: 0 1 260px; min-width: 120px; }
-.explore-tool, .explore-chips .btn { flex: none; }
-.explore-tool[aria-pressed="true"], .explore-tool[aria-expanded="true"], .page-head .btn[aria-expanded="true"] { background: var(--paper-3); }
+.page-head .btn[aria-expanded="true"] { background: var(--paper-4); }
 .explore-badge { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: var(--r-inset); background: var(--brand); color: var(--on-brand); font-size: var(--t-meta); font-weight: 600; }
-.explore-chips.list-filters { flex: 1; flex-wrap: nowrap; min-width: 0; margin: 0; padding-left: var(--s2); overflow: hidden; -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - var(--s6)), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - var(--s6)), transparent); }
-.explore-chips .ui-chip { flex: none; height: 26px; border: 0; border-radius: var(--r-inset); background: var(--brand-wash); color: var(--brand-ink); font-size: var(--t-text); white-space: nowrap; }
-.explore-chips .ui-chip-remove { color: var(--brand-ink); }
-@container page (max-width: 760px) {
-  .explore-chips.list-filters { visibility: hidden; }
-}
 @container page (max-width: 520px) {
-  .explore-bar .ui-search { flex: 1 1 0; min-width: 80px; max-width: none; }
-  .explore-chips.list-filters { display: none; }
   .explore-by { display: none; }
 }
 
-/* The rows, and how values spread beside them when Filter is on. */
-.explore-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s4); align-items: start; }
-.explore-body.open { grid-template-columns: 264px minmax(0, 1fr); }
-@container page (max-width: 640px) {
-  .explore-body.open { grid-template-columns: minmax(0, 1fr); }
+/* The field a list is found and narrowed in, in its page's head: what narrows it, the words typed, then the button that
+   adds to it. In a narrow page it takes a row of its own. */
+:is(.page-head, .list-filters) > .list-find { flex: 1 1 160px; padding-right: var(--s1); }
+.page-head > .list-find { margin-left: var(--s2); }
+.list-find-chips { display: flex; gap: var(--s1); min-width: 0; max-width: 70%; overflow: hidden; }
+.list-find-chips > * { flex: none; }
+.list-find .ui-chip { height: var(--s6); background: var(--brand); color: var(--on-brand); }
+.list-find .ui-chip-main { min-height: 0; max-width: 260px; padding: 0 var(--s2); color: inherit; }
+.list-find .ui-chip-remove { min-height: 0; padding-right: 6px; color: inherit; }
+.ui-search > button.list-find-add { align-items: center; justify-content: center; gap: var(--s1); min-width: 26px; height: 26px; padding: 0 5px; border-radius: var(--r-inset); }
+.ui-search > button.list-find-add:is(:hover, [data-state="open"]) { background: var(--paper-4); color: var(--ink); }
+.list-find-sheet { display: grid; gap: var(--s4); padding: 0 var(--s4) var(--s4); }
+.list-find-sheet .list-find-chips { flex-wrap: wrap; max-width: none; }
+.tool-at { align-self: stretch; width: 0; margin-left: calc(-1 * var(--s2)); }
+@container page (max-width: 520px) {
+  .page-head > .list-find { order: 3; flex-basis: 100%; margin-left: 0; }
 }
-.explore-rail { padding: var(--s2) 0 var(--s3); }
-.explore-rail-head { display: flex; align-items: center; gap: var(--s1); padding: 0 var(--s2) var(--s2) var(--s4); }
-.explore-rail-head .btn { flex: none; padding: 0 var(--s2); }
-.explore-rail-head h2 { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin: 0; padding: 0; font-size: var(--t-text); font-weight: 600; }
+
 .explore-spread { padding: var(--s2) var(--s2) var(--s3); border-top: 1px solid var(--rule); }
 .explore-spread h2 { display: flex; align-items: center; height: 28px; margin: 0; padding: 0 var(--s2); color: var(--ink-3); font-size: var(--t-meta); font-weight: 500; }
 .explore-spread .card-body { padding: 0; }
@@ -1058,6 +1055,9 @@ a.explore-item:hover { background: var(--paper-2); text-decoration: none; }
 
 /* What opens under the toolbar's buttons: picking columns, following a link, and keeping the list. */
 .column-picker { margin: calc(var(--s4) * -1); }
+.column-density { padding: var(--s3); }
+.column-density > .ui-segmented { display: flex; }
+.column-density .ui-segment { flex: 1; justify-content: center; }
 .column-picker .column-groups { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s3); max-height: 320px; padding: var(--s3) var(--s4); overflow: auto; }
 .column-group > .ui-check-line { align-items: center; min-height: 30px; }
 .column-picker .panel-actions { margin: 0; padding: var(--s3) var(--s4); border-top: 1px solid var(--rule); }
@@ -1080,6 +1080,31 @@ a.explore-item:hover { background: var(--paper-2); text-decoration: none; }
 .card > .ontology-held-line + .ontology-held-line { border-top: 1px solid var(--rule); }
 
 /* Access: the matrix runs the card's width, and its first column stays put as it scrolls sideways. */
+/* A type's parts stand in the page like a list's rows, named once at the top and headed kind by kind. */
+.parts.list-grid { --pick-w: var(--page-pad); margin-left: calc(-1 * var(--page-pad)); }
+.parts col.part-name { width: 24%; }
+.parts col.part-type { width: 13%; }
+.parts col.part-from { width: 16%; }
+.parts col.part-needs { width: 248px; }
+.parts tr.part-group > :is(th, td) { height: calc(var(--line-list) + var(--s5)); padding-top: var(--s5); }
+.parts tr.part-group > th { padding-left: 0; color: var(--ink); font-size: var(--t-text); font-weight: 600; }
+.parts tbody:first-of-type > tr.part-group > :is(th, td) { height: calc(var(--line-list) + var(--s2)); padding-top: var(--s2); }
+.part-group small, .part-title small { margin-left: var(--s2); color: var(--ink-3); font-size: var(--t-meta); font-weight: 400; }
+.parts td.title > :is(svg, .type-icon) { margin-right: var(--s2); color: var(--ink-4); vertical-align: -2px; }
+.parts td.title > button { padding: 0; border: 0; background: none; color: inherit; font: inherit; line-height: inherit; cursor: pointer; }
+.parts .sig { color: inherit; font-weight: 400; }
+.parts .source { font-family: var(--mono); }
+.parts .ontology-lock { gap: var(--s1); vertical-align: top; }
+/* On a phone what a part means stands under its name, whole. */
+@media (max-width: 760px) {
+  .parts.list-grid { margin-left: 0; }
+  .parts :is(table, tbody, tr, th, td) { display: block; }
+  .parts :is(colgroup, thead, .pick, .hide-narrow) { display: none; }
+  .parts tr.clickable { padding: var(--s3) 0; border-bottom: 1px solid var(--rule-in); }
+  .parts tr.clickable > td { height: auto; padding: 0; border: 0; font-size: var(--t-text); line-height: 20px; white-space: normal; }
+  .parts tr.part-group > th { height: auto; padding: var(--s5) 0 var(--s2); }
+}
+.part-title { margin: 0 0 var(--s2); color: var(--ink); font-size: var(--t-text); font-weight: 600; }
 .ontology-matrix th, .ontology-matrix td { max-width: none; text-align: center; }
 .ontology-matrix th { height: auto; min-width: 148px; padding-top: var(--s3); padding-bottom: var(--s3); vertical-align: bottom; white-space: normal; }
 .ontology-matrix th b { display: block; color: var(--ink); font-size: var(--t-text); font-weight: 500; }

@@ -12,11 +12,11 @@ import { readState, stateQuery, type ListState } from "../listquery";
 import { t } from "../i18n";
 import { Button, Dialog, None, NoPage, PageHead, Problem, Segmented } from "../ui";
 import { RequestForms } from "../components/Outside";
-import { FilterBar } from "../components/Filters";
+import { PlaceFind } from "../components/ListFind";
 import { ActionForm, outcomeText } from "../components/Actions";
 import { RecordLink } from "../components/Value";
 import { DocumentReader, docName, type DocSummary } from "../components/Documents";
-import { RecordTable, type Listed as Row } from "./RecordList";
+import { RecordTable, type Listed as Row } from "../components/RecordTable";
 import { CalendarView } from "./Calendar";
 import { BoardView } from "./Board";
 import { ThreadPlace } from "./ThreadPlace";
@@ -332,6 +332,7 @@ function TableView({ me, type, entry, made, onSignedOut }: { me: Me; type: TypeI
   const [state, setState] = useNarrowing();
   const query = stateQuery(me, type, state);
   const [changed, setChanged] = useState(0);
+  const [total, setTotal] = useState<number>();
   const round = useQueueRound();
   const quick = new Map((entry.quick_edit ?? []).map((f) => [f.path, f]));
   // The title is the table's first column already.
@@ -341,8 +342,9 @@ function TableView({ me, type, entry, made, onSignedOut }: { me: Me; type: TypeI
   useOnScreen(aboutTarget({ kind: "set", type: type.name, query }));
   return (
     <section aria-label={t(entry.label)} data-view="table">
-      <div className="list-filters mb-4">
-        <FilterBar me={me} type={type} rows={state.rows ?? []} cel={state.cel ?? ""} onChange={(rows, cel) => setState({ ...state, rows, cel })} />
+      <div className="list-filters">
+        <PlaceFind me={me} type={type} state={state} go={setState} onSignedOut={onSignedOut} />
+        <span className="page-count">{total === undefined ? null : plural(total, one, many)}</span>
       </div>
       <RecordTable
         me={me}
@@ -350,7 +352,9 @@ function TableView({ me, type, entry, made, onSignedOut }: { me: Me; type: TypeI
         columns={columns}
         sorted={entry.sort ?? undefined}
         titleOpensPage
+        narrow={{ state, go: setState, fixed: true }}
         counted={[one, many]}
+        onTotal={setTotal}
         keys={[type.name, JSON.stringify(query), made, columns.join("|"), changed, round]}
         onSignedOut={onSignedOut}
         load={(args) => tool("query", { ...query, ...args })}

@@ -23,6 +23,9 @@ fn ids_sql(args: &Value) -> Result<Option<String>, Refusal> {
     Ok(Some(if listed.is_empty() { "FALSE".to_string() } else { format!("r._id IN ({})", listed.join(", ")) }))
 }
 
+/// Signals `s` in order of what they say is wrong, the worst first.
+pub(super) const WORST: &str = "array_position(ARRAY['high', 'medium', 'low'], s.severity)";
+
 /// The records one step of a set's links leads to, worked out once before the next step uses them. Left to plan the
 /// steps together, Postgres can visit each step again for every record of the one after, and three steps from a
 /// signal take longer than a query may.
@@ -59,6 +62,7 @@ pub(super) fn query_definition() -> Value {
                     "required": ["type", "link"]
                 },
                 "flagged": { "type": "string", "description": "Only records a flag rule of this type is open on, named as in the catalog, such as `overdue`." },
+                "signals": { "type": "boolean", "description": "Also give each record's open signals, the worst first." },
                 "text": { "type": "string", "description": "Only records whose title, key properties or identifiers contain this text, ignoring case, such as part of a name or a number." },
                 "ids": { "type": "array", "items": { "type": "string" }, "description": "Only these records, by the id in their address after the type, such as [\"erp:1492\"] for Supplier/erp:1492. One you can't read is left out, like any other." }
             },
@@ -95,7 +99,7 @@ impl Engine<'_> {
         let (limit, offset) = Self::limits(args)?;
         let fields = Self::fields_arg(args, t);
         let wheres = self.set_wheres(call, ty, args)?;
-        self.list(
+        let mut found = self.list(
             call,
             Listing {
                 ty,
@@ -107,7 +111,54 @@ impl Engine<'_> {
                 limit,
                 offset,
             },
-        )
+        )?;
+        if args.get("signals").and_then(Value::as_bool).unwrap_or(false) {
+            self.add_signals(call, ty, &mut found)?;
+        }
+        Ok(found)
+    }
+
+    /// Each listed record's open signals from its type's rules, the worst first: those the actor sees on the record
+    /// itself, as the last refresh found them.
+    fn add_signals(&mut self, call: &mut Call<'_>, ty: &str, found: &mut Value) -> Result<(), Refusal> {
+        let signals = self.signals_sql(call, ty)?;
+        let records = found["records"].as_array_mut().into_iter().flatten();
+        let mut listed: HashMap<String, &mut Value> = records.filter_map(|r| Some((r["object"].as_str()?.split_once('/')?.1.to_string(), r))).collect();
+        let ids: Vec<String> = listed.keys().cloned().collect();
+        let rows = self.rows(
+            &format!(
+                "SELECT s.id, jsonb_agg(jsonb_build_object('rule', s.rule, 'severity', s.severity) ORDER BY {WORST}, s.rule)
+                 FROM (SELECT DISTINCT r._id AS id, f.rule, f.severity {signals} AND r._id = ANY($1)) s GROUP BY s.id"
+            ),
+            &[&ids],
+        )?;
+        for row in &rows {
+            if let Some(record) = listed.get_mut(row.get::<_, &str>(0)) {
+                record["signals"] = row.get(1);
+            }
+        }
+        Ok(())
+    }
+
+    /// The open signals of a type's rules that the actor sees, as the flag `f` and the record `r` it's on, for a question
+    /// to go on from.
+    pub(super) fn signals_sql(&mut self, call: &mut Call<'_>, ty: &str) -> Result<String, Refusal> {
+        let (readable, hidden) = self.rule_reach(call, ty)?;
+        let rules = &self.object_type(ty).expect("the caller checked").rules;
+        let rules: Vec<String> = readable.iter().filter(|name| rules.get(*name).is_some_and(|r| r.kind == "flag")).map(|name| text(name)).collect();
+        let held: Vec<String> = call.actor.clearance.compartments.iter().map(|c| text(c)).collect();
+        Ok(format!(
+            "FROM sepia.flags f
+             LEFT JOIN sepia.merges m ON m.object_type = f.object_type AND m.from_id = f.object_id
+             JOIN {target} r ON r._id = COALESCE(m.into_id, f.object_id)
+             WHERE f.closed_at IS NULL AND f.kind = 'rule' AND f.object_type = {ty_text} AND r._level <= {level} AND f.level <= {level}
+               AND f.compartments <@ ARRAY[{held}]::text[] AND f.rule = ANY(ARRAY[{rules}]::text[]){hidden}",
+            target = table(ty),
+            ty_text = text(ty),
+            level = call.actor.clearance.level,
+            held = held.join(", "),
+            rules = rules.join(", "),
+        ))
     }
 
     /// What picks a set's records out, apart from its filter: the link it was followed along, an open flag rule, words
@@ -287,9 +338,19 @@ impl Engine<'_> {
             wheres.push(self.joined_filter(call, ty, filter, &joins)?);
         }
         let mut key = "NULL::text".to_string();
+        let mut lead = "NULL::bigint";
         if let Some(sort) = listing.sort {
-            self.usable(call, ty, sort, "sort")?;
-            let value = self.joined(call, ty, &joins).translate(sort).map_err(cant_translate)?;
+            let checked = self.usable(call, ty, sort, "sort")?;
+            // Linked records are put in order by the titles they're shown by, as far as the actor may read them.
+            let titled = match &checked.ty {
+                Ty::Rec(linked) => self.object_type(linked).map(|to| format!("{sort}.{}", to.title)).filter(|path| self.usable(call, ty, path, "sort").is_ok()),
+                _ => None,
+            };
+            let value = self.joined(call, ty, &joins).translate(titled.as_deref().unwrap_or(sort)).map_err(cant_translate)?;
+            // Text that starts with a number goes by that number first, so 2 comes before 10.
+            if matches!(value, V::Scalar { kind: Kind::Text, .. }) {
+                lead = "substring((k)::text FROM '^[0-9]{1,18}')::bigint";
+            }
             key = single_column(&value).map_err(cant_translate)?;
         }
         let mut columns = vec![self.column(call, ty, "r", "title", &t.title, true)?];
@@ -307,13 +368,15 @@ impl Engine<'_> {
         let rows = if limit == 0 {
             Vec::new()
         } else if picking {
-            let direction = if listing.descending { "DESC" } else { "ASC" };
+            let (direction, unled) = if listing.descending { ("DESC", "FIRST") } else { ("ASC", "LAST") };
+            // Records alike in what they're sorted by go by their ids, erp:2 before erp:10.
             self.rows(
                 &format!(
                     "WITH picked AS MATERIALIZED (SELECT r._id, {key} AS k FROM {from} WHERE {wheres}),
-                          page AS MATERIALIZED (SELECT _id, k FROM picked ORDER BY k {direction} NULLS LAST, _id LIMIT {limit} OFFSET {offset})
+                          page AS MATERIALIZED (SELECT _id, row_number() OVER (ORDER BY k IS NULL, {lead} {direction} NULLS {unled}, k {direction}, length(_id), _id) AS at
+                                                FROM picked ORDER BY at LIMIT {limit} OFFSET {offset})
                      SELECT r._id, (SELECT count(*) FROM picked){select} FROM page JOIN {target} r ON r._id = page._id AND {guard}
-                     ORDER BY page.k {direction} NULLS LAST, r._id"
+                     ORDER BY page.at"
                 ),
                 &[],
             )?

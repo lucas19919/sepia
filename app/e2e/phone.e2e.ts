@@ -39,7 +39,7 @@ function offEdge(page: Page): Promise<string[]> {
     const out: string[] = [];
     const width = document.documentElement.clientWidth;
     const named = (el: Element) => `.${Array.from(el.classList).join(".")} "${(el.textContent ?? "").trim().slice(0, 30)}"`;
-    const outer = ".card, .bento, .setup-board, .explore-bar, .explore-find";
+    const outer = ".card, .bento, .setup-board, .explore-find, .list-find";
     for (const el of Array.from(document.querySelectorAll(outer))) {
       const box = el.getBoundingClientRect();
       if (box.width < 2 || el.parentElement!.closest(`${outer}, .sheet, .ui-dialog, .copilot-panel`) || el.matches(".sheet *")) continue;
@@ -57,7 +57,7 @@ function offEdge(page: Page): Promise<string[]> {
 /** Buttons beside a page's name that show only an icon. There's no pointing at one to be told what it does, so all but
  * the two everyone knows say it. */
 function wordless(page: Page): Promise<string[]> {
-  return page.evaluate(() => Array.from(document.querySelectorAll<HTMLElement>(":is(.page-head, .record-head, .explore-bar) .btn"))
+  return page.evaluate(() => Array.from(document.querySelectorAll<HTMLElement>(":is(.page-head, .record-head) .btn"))
     .filter((el) => el.offsetWidth > 0 && !el.innerText.trim() && !["More", "App settings"].includes(el.getAttribute("aria-label") ?? ""))
     .map((el) => `the button "${el.getAttribute("aria-label")}" shows only its icon`));
 }

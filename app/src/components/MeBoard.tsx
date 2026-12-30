@@ -8,6 +8,7 @@ import { plural } from "../format";
 import { t } from "../i18n";
 import { LanguageSetting } from "./LanguageSetting";
 import { ThemeSetting } from "./ThemeSetting";
+import { DensitySetting } from "./DensitySetting";
 import { linkedCount, MyAccounts, readAccounts } from "./MyAccounts";
 import { NameSetting } from "./NameSetting";
 import { NotificationSettings, placesSaid, readNotifications } from "./NotificationSettings";
@@ -30,6 +31,7 @@ export function MeBoard({ me, onMeChanged }: { me: Me; onMeChanged?: () => void 
     { id: "name", name: t("Your name"), state: me.name ?? t("No name yet"), body: <NameSetting me={me} onSaved={() => { navigate(href()); onMeChanged?.(); }} /> },
     { id: "language", name: t("Language"), choice: <LanguageSetting /> },
     { id: "theme", name: t("Appearance"), choice: <ThemeSetting /> },
+    { id: "density", name: t("Table density"), choice: <DensitySetting /> },
     { id: "notifications", name: t("Notifications"), state: notices.data ? placesSaid(notices.data) : undefined, body: <NotificationSettings /> },
     { id: "accounts", name: t("Linked accounts"), state: linked ? t("{n} linked", { n: linked }) : t("Not linked"), body: <MyAccounts /> },
     ...(mail.data?.on && mail.data.mailbox ? [{ id: "mail", name: t("Your mailbox"), state: mail.data.mailbox.address, body: <YourMail /> }] : []),

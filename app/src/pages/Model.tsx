@@ -2,17 +2,18 @@
 // type they can't read shows only as withheld, with what it needs.
 
 import { Fragment, useEffect, useMemo, useState, type ReactNode } from "react";
-import { IconCheck, IconChevronRight, IconDatabase, IconListSearch, IconLock, IconShield, IconArrowUp, IconArrowFork, IconBolt, IconFlag, IconMathFunction, IconTag } from "@tabler/icons-react";
+import { IconCalendar, IconCheck, IconCircleCheck, IconCoins, IconDatabase, IconHash, IconLetterCase, IconList, IconListSearch, IconLock, IconShield, IconArrowUp, IconArrowFork, IconBolt, IconFlag, IconMathFunction, IconTag } from "@tabler/icons-react";
 import { Refused, SignedOut, tool, type Me } from "../api";
 import { describe } from "../load";
 import { Link, navigate, replace, useSearch } from "../router";
 import { andList, formatNumber, label, lower, plural, typeLabel, typePlural } from "../format";
 import { BuildShell, Restricted } from "../components/BuildTabs";
 import { GraphCanvas, type GEdge, type GNode } from "../components/GraphCanvas";
-import { TypeIcon } from "../components/TypeIcon";
+import { useTypeGlyphs } from "../components/TypeIcon";
 import { DescribeChange } from "../components/DescribeChange";
 import { SideSheet } from "../components/SideSheet";
-import { EmptyState, LinkButton, Problem, Segmented } from "../ui";
+import { kindOf, resolve } from "../listquery";
+import { EmptyState, Problem, Segmented } from "../ui";
 import { useTypeColours } from "./Graph";
 import { k, t } from "../i18n";
 import { Loading } from "../components/Loading";
@@ -184,7 +185,7 @@ function TypeBody({ me, name, info, tab }: { me: Me; name: string; info: TypeMap
       </div>
       <div className="cards">
         {tab === "properties" ? <Properties me={me} info={info} withheld={withheld} /> : null}
-        {tab === "logic" ? <Logic name={name} info={info} withheld={withheld} /> : null}
+        {tab === "logic" ? <Logic me={me} name={name} info={info} withheld={withheld} /> : null}
         {tab === "access" ? <Access me={me} info={info} /> : null}
         {tab === "relations" ? <Relations me={me} name={name} info={info} withheld={withheld} /> : null}
       </div>
@@ -216,10 +217,10 @@ function WithheldRows({ groups, kind, span }: { groups?: Withheld; kind: string;
   );
 }
 
-function Card({ title, count, label: named, children }: { title: string; count?: number; label?: string; children: ReactNode }) {
+function Section({ title, count, label: named, children }: { title: string; count?: number; label?: string; children: ReactNode }) {
   return (
-    <section className="card" aria-label={named ?? title}>
-      <h2>{title}{count !== undefined ? <span className="num">{formatNumber(count)}</span> : null}</h2>
+    <section aria-label={named ?? title}>
+      <h2 className="part-title">{title}{count !== undefined ? <small>{formatNumber(count)}</small> : null}</h2>
       {children}
     </section>
   );
@@ -241,61 +242,90 @@ function fromWords(from: From[], written: string[]): { text: string; how?: strin
   return { text: `${f.source} · ${f.table}${f.column ? `.${f.column}` : ""}`, how: how.join("\n") || undefined, source: true };
 }
 
-/** A part's row, opening its sheet. The name is the button, so it's reached from the keyboard too. */
-function PartRow({ kind, name, title, children }: { kind: PartKind; name: string; title: string; children: ReactNode }) {
-  const open = useOpenPart();
-  const at = `${kind}:${name}`;
+/** What a value is, at a glance, before its name. */
+const KIND_ICONS: Record<string, typeof IconHash> = { integer: IconHash, decimal: IconHash, money: IconCoins, boolean: IconCircleCheck, date: IconCalendar, timestamp: IconCalendar, enum: IconList };
+const kindIcon = (kind: string) => {
+  const Icon = KIND_ICONS[kind] ?? IconLetterCase;
+  return <Icon size={14} aria-hidden="true" />;
+};
+
+type Part = { at: string; icon: ReactNode; title: string; type: ReactNode; meaning?: string; from?: ReactNode; needs?: Needs; onOpen: () => void };
+type Parts = { title: string; parts: Part[]; kind: string; withheld?: Withheld };
+
+/** The parts of a type in one table, so its values, links, measures, rules and actions all line up. What a part needs is
+ * said only where it's more than its type does. */
+function PartTable({ label: named, info, groups }: { label: string; info: TypeMap; groups: Parts[] }) {
+  const own = needWords(info.needs);
+  const needs = (p: Part) => (p.needs && needWords(p.needs) !== own ? needWords(p.needs) : undefined);
+  const shown = groups.filter((g) => g.parts.length || g.withheld);
+  const all = shown.flatMap((g) => g.parts);
+  const [from, held] = [all.some((p) => p.from !== undefined), all.some(needs)];
+  const span = 4 + Number(from) + Number(held);
   return (
-    <tr className="clickable" data-part={at} onClick={() => open(at)}>
-      <td data-said><LinkButton className="quiet-link" onClick={(e) => { e.stopPropagation(); open(at); }}>{title}</LinkButton></td>
-      {children}
-      <td className="go"><IconChevronRight size={16} aria-hidden="true" /></td>
-    </tr>
+    <div className="list-grid parts" data-said>
+      <table aria-label={named}>
+        <colgroup>
+          <col className="pick" />
+          <col className="part-name" />
+          <col className="part-type hide-narrow" />
+          <col />
+          {from ? <col className="part-from hide-narrow" /> : null}
+          {held ? <col className="part-needs hide-narrow" /> : null}
+        </colgroup>
+        <thead>
+          <tr>
+            <th className="pick" />
+            <th className="title"><span>{t("Name")}</span></th>
+            <th className="hide-narrow"><span>{t("Type")}</span></th>
+            <th><span>{t("Meaning")}</span></th>
+            {from ? <th className="hide-narrow"><span>{t("From")}</span></th> : null}
+            {held ? <th className="hide-narrow"><span>{t("Clearance")}</span></th> : null}
+          </tr>
+        </thead>
+        {shown.map((g) => (
+          <tbody key={g.title}>
+            <tr className="part-group"><td className="pick" /><th colSpan={span - 1} scope="rowgroup">{g.title}<small>{formatNumber(g.parts.length)}</small></th></tr>
+            {g.parts.map((p) => (
+              <tr key={p.at} className="clickable" data-part={p.at} onClick={p.onOpen}>
+                <td className="pick" />
+                <td className="title">{p.icon}<button type="button" onClick={(e) => { e.stopPropagation(); p.onOpen(); }}>{p.title}</button></td>
+                <td className="hide-narrow">{p.type}</td>
+                <td className="same" title={p.meaning}>{p.meaning}</td>
+                {from ? <td className="hide-narrow same">{p.from}</td> : null}
+                {held ? <td className="hide-narrow">{needs(p) ? <span className="ontology-lock"><IconLock size={12} aria-hidden="true" />{needs(p)}</span> : null}</td> : null}
+              </tr>
+            ))}
+            <WithheldRows groups={g.withheld} kind={g.kind} span={span} />
+          </tbody>
+        ))}
+      </table>
+    </div>
   );
 }
 
 function Properties({ me, info, withheld }: { me: Me; info: TypeMap; withheld: Record<string, Withheld> }) {
+  const open = useOpenPart();
+  const glyphOf = useTypeGlyphs(me);
   const values = info.values ?? [];
   const links = info.links ?? [];
+  // Most values are a column of the type's own table, which the page names once. Its column is all there is to say then.
+  const table = (f?: From) => (f ? `${f.source} · ${f.table}` : "");
+  const sources = info.sources ?? [];
+  const own = sources.length ? table(values.find((v) => v.from[0]?.source === sources[0].source)?.from[0]) : "";
+  const from = (v: (typeof values)[number]) => {
+    const f = v.from[0];
+    const words = fromWords(v.from, v.written_by);
+    return f?.column && table(f) === own ? <span className="source" title={words.text}>{f.column}</span> : words.source ? <span className="source" title={words.text}>{words.text}</span> : words.text;
+  };
   return (
-    <>
-      <Card title={t("Values")} count={values.length}>
-        <table className="table data" aria-label={t("Values")}>
-          <thead><tr><th>{t("Value")}</th><th>{t("Type")}</th><th className="hide-narrow">{t("From")}</th><th className="go" /></tr></thead>
-          <tbody>
-            {values.map((v) => {
-              const from = fromWords(v.from, v.written_by);
-              return (
-                <PartRow key={v.name} kind="value" name={v.name} title={label(v.name, v.unit)}>
-                  <td>{typeWords(v.type, v.values)}</td>
-                  <td className="hide-narrow" data-said>{from.source ? <span className="source">{from.text}</span> : <span className="quiet">{from.text}</span>}</td>
-                </PartRow>
-              );
-            })}
-            <WithheldRows groups={withheld.values} kind="values" span={4} />
-          </tbody>
-        </table>
-      </Card>
-      {links.length || withheld.links ? (
-        <Card title={t("Links")} count={links.length}>
-          <table className="table data" aria-label={t("Links")}>
-            <thead><tr><th>{t("Link")}</th><th>{t("To")}</th><th className="go" /></tr></thead>
-            <tbody>
-              {links.map((l) => (
-                <tr key={l.name} className="clickable" data-link={l.name} onClick={() => navigate(typePath(l.to))}>
-                  <td data-said><Link className="no-underline" href={typePath(l.to)}>{label(l.name)}</Link></td>
-                  <td>
-                    <span className="ontology-to"><TypeIcon me={me} type={l.to} size={20} />{l.many ? t("Many {types}", { types: lower(typePlural(l.to)) }) : t("One {type}", { type: lower(typeLabel(l.to)) })}</span>
-                  </td>
-                  <td className="go"><IconChevronRight size={16} aria-hidden="true" /></td>
-                </tr>
-              ))}
-              <WithheldRows groups={withheld.links} kind="links" span={3} />
-            </tbody>
-          </table>
-        </Card>
-      ) : null}
-    </>
+    <PartTable
+      label={t("Properties")}
+      info={info}
+      groups={[
+        { title: t("Values"), kind: "values", withheld: withheld.values, parts: values.map((v) => ({ at: `value:${v.name}`, icon: kindIcon(v.type), title: label(v.name, v.unit), type: typeWords(v.type, v.values), meaning: v.meaning, from: from(v), needs: v.needs, onOpen: () => open(`value:${v.name}`) })) },
+        { title: t("Links"), kind: "links", withheld: withheld.links, parts: links.map((l) => { const Glyph = glyphOf(l.to); return { at: `link:${l.name}`, icon: <Glyph size={14} aria-hidden="true" />, title: label(l.name), type: l.many ? t("Many {types}", { types: lower(typePlural(l.to)) }) : t("One {type}", { type: lower(typeLabel(l.to)) }), meaning: l.meaning, needs: l.needs, onOpen: () => navigate(typePath(l.to)) }; }) },
+      ]}
+    />
   );
 }
 
@@ -312,8 +342,6 @@ function approvalWords(approval: Approval): string {
 
 const overWords = (name: string, over: "set" | "record") => (over === "set" ? t("Across {types}", { types: lower(typePlural(name)) }) : t("Per {type}", { type: lower(typeLabel(name)) }));
 const kindWords = (r: { kind: string; severity?: string | null }) => (r.kind === "flag" ? (r.severity ? t("Signal · {severity}", { severity: r.severity }) : t("Signal")) : t("Check"));
-
-type PartKind = "value" | "measure" | "rule" | "action";
 
 /** Opens a part's sheet, or closes it, keeping the tab the page is on. */
 function useOpenPart(): (part?: string) => void {
@@ -384,61 +412,31 @@ function PartSheet({ name, info }: { name: string; info: TypeMap }) {
   );
 }
 
-function Logic({ name, info, withheld }: { name: string; info: TypeMap; withheld: Record<string, Withheld> }) {
+function Logic({ me, name, info, withheld }: { me: Me; name: string; info: TypeMap; withheld: Record<string, Withheld> }) {
+  const open = useOpenPart();
   const measures = info.measures ?? [];
   const rules = info.rules ?? [];
   const actions = info.actions ?? [];
   if (!measures.length && !rules.length && !actions.length && !withheld.measures && !withheld.rules && !withheld.actions) {
     return <EmptyState>{t("No measures, rules or actions.")}</EmptyState>;
   }
+  const type = me.catalog.types.find((x) => x.name === name);
+  const measured = (over: "set" | "record") =>
+    measures.filter((m) => m.over === over).map((m) => {
+      const kind = type ? kindOf(resolve(me, type, m.name)) : "";
+      return { at: `measure:${m.name}`, icon: kind ? kindIcon(kind) : <IconMathFunction size={14} aria-hidden="true" />, title: label(m.name, m.unit), type: kind ? typeWords(kind) : t("Measure"), meaning: m.meaning, needs: m.needs, onOpen: () => open(`measure:${m.name}`) };
+    });
   return (
-    <>
-      {measures.length || withheld.measures ? (
-        <Card title={t("Measures")} count={measures.length}>
-          <table className="table data" aria-label={t("Measures")}>
-            <thead><tr><th>{t("Measure")}</th><th>{t("Over")}</th><th className="go" /></tr></thead>
-            <tbody>
-              {measures.map((m) => (
-                <PartRow key={m.name} kind="measure" name={m.name} title={label(m.name, m.unit)}>
-                  <td>{overWords(name, m.over)}</td>
-                </PartRow>
-              ))}
-              <WithheldRows groups={withheld.measures} kind="measures" span={3} />
-            </tbody>
-          </table>
-        </Card>
-      ) : null}
-      {rules.length || withheld.rules ? (
-        <Card title={t("Rules")} count={rules.length}>
-          <table className="table data" aria-label={t("Rules")}>
-            <thead><tr><th>{t("Rule")}</th><th>{t("Kind")}</th><th className="go" /></tr></thead>
-            <tbody>
-              {rules.map((r) => (
-                <PartRow key={r.name} kind="rule" name={r.name} title={label(r.name)}>
-                  <td>{kindWords(r)}</td>
-                </PartRow>
-              ))}
-              <WithheldRows groups={withheld.rules} kind="rules" span={3} />
-            </tbody>
-          </table>
-        </Card>
-      ) : null}
-      {actions.length || withheld.actions ? (
-        <Card title={t("Actions")} count={actions.length}>
-          <table className="table data" aria-label={t("Actions")}>
-            <thead><tr><th>{t("Action")}</th><th>{t("Approval")}</th><th className="go" /></tr></thead>
-            <tbody>
-              {actions.map((a) => (
-                <PartRow key={a.name} kind="action" name={a.name} title={label(a.name)}>
-                  <td className="wrap" data-said>{approvalWords(a.approval)}</td>
-                </PartRow>
-              ))}
-              <WithheldRows groups={withheld.actions} kind="actions" span={3} />
-            </tbody>
-          </table>
-        </Card>
-      ) : null}
-    </>
+    <PartTable
+      label={t("Logic")}
+      info={info}
+      groups={[
+        { title: overWords(name, "record"), kind: "measures", withheld: withheld.measures, parts: measured("record") },
+        { title: overWords(name, "set"), kind: "measures", parts: measured("set") },
+        { title: t("Rules"), kind: "rules", withheld: withheld.rules, parts: rules.map((r) => ({ at: `rule:${r.name}`, icon: <IconFlag size={14} aria-hidden="true" />, title: label(r.name), type: r.kind === "flag" ? <span className={`sig ${r.severity ?? "low"}`}><i aria-hidden="true" />{t("Signal")}</span> : kindWords(r), meaning: r.meaning, onOpen: () => open(`rule:${r.name}`) })) },
+        { title: t("Actions"), kind: "actions", withheld: withheld.actions, parts: actions.map((x) => ({ at: `action:${x.name}`, icon: <IconBolt size={14} aria-hidden="true" />, title: label(x.name), type: <span title={approvalWords(x.approval)}>{approvalWords(x.approval)}</span>, meaning: x.meaning, needs: x.runs_at, onOpen: () => open(`action:${x.name}`) })) },
+      ]}
+    />
   );
 }
 
@@ -453,7 +451,7 @@ function Access({ me, info }: { me: Me; info: TypeMap }) {
   return (
     <>
       {matrix ? (
-        <Card title={t("Who sees what")} label={t("Access matrix")}>
+        <Section title={t("Who sees what")} label={t("Access matrix")}>
           <div className="scroll-x">
             <table className="table data ontology-matrix" aria-label={t("Access matrix")}>
               <thead>
@@ -491,10 +489,10 @@ function Access({ me, info }: { me: Me; info: TypeMap }) {
               </tbody>
             </table>
           </div>
-        </Card>
+        </Section>
       ) : null}
       {raised.length || me.may_manage ? (
-        <Card title={t("Raised clearance")} count={raised.length || undefined}>
+        <Section title={t("Raised clearance")} count={raised.length || undefined}>
           {raised.length ? (
             <table className="table data" aria-label={t("Raised clearance")}>
               <tbody>
@@ -514,7 +512,7 @@ function Access({ me, info }: { me: Me; info: TypeMap }) {
             <p className="ontology-empty">{t("None.")}</p>
           )}
           {me.may_manage ? <div className="ontology-foot"><Link href="/settings?tab=access">{t("Manage access in Settings")}</Link></div> : null}
-        </Card>
+        </Section>
       ) : null}
     </>
   );

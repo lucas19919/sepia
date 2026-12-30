@@ -12,11 +12,11 @@ import { label, idOf } from "../format";
 import { stateQuery, type ListState } from "../listquery";
 import { t } from "../i18n";
 import { Badge, Chip, Dialog, None, Problem, Segmented } from "../ui";
-import { FilterBar } from "../components/Filters";
+import { PlaceFind } from "../components/ListFind";
 import { ActionForm } from "../components/Actions";
 import { Value } from "../components/Value";
 import { isoDay } from "../components/QuickEdit";
-import type { Listed } from "./RecordList";
+import type { Listed } from "../components/RecordTable";
 import { personInitials } from "../people";
 
 /** How many cards a column shows at first, and how many more each "more" adds. */
@@ -184,7 +184,7 @@ export function BoardView({ me, type, entry, made, state, setState, table, onSig
   return (
     <section aria-label={t(entry.label)} data-view="board">
       <div className="board-top">
-        <div className="list-filters mb-4 grow">
+        <div className="list-filters grow">
           {entry.open && entry.since ? (
             recentOnly ? (
               <Chip active onRemove={() => showClosed(true)} removeLabel={t("Show all")}>
@@ -194,7 +194,7 @@ export function BoardView({ me, type, entry, made, state, setState, table, onSig
               <Chip onClick={() => showClosed(false)}>{recentLabel}</Chip>
             )
           ) : null}
-          <FilterBar me={me} type={type} rows={state.rows ?? []} cel={state.cel ?? ""} onChange={(rows, cel) => setState({ ...state, rows, cel })} />
+          <PlaceFind me={me} type={type} state={state} go={setState} onSignedOut={onSignedOut} />
         </div>
         {switcher}
       </div>

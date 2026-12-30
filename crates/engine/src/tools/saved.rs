@@ -66,6 +66,10 @@ impl<'a> Engine<'a> {
                 return true;
             }
         }
+        // So must the column its rows are grouped by.
+        if uses_hidden(ty, spec["ui"]["group"].as_str()) {
+            return true;
+        }
         let mut via = spec.get("via").filter(|v| v.is_object());
         while let Some(hop) = via {
             let Some(from) = hop["type"].as_str() else { return true };

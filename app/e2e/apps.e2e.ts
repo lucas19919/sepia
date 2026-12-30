@@ -70,7 +70,7 @@ test("CRM installs from Build -> Apps, opens on rail with clearance, and rolls b
     await dialog.getByLabel("Reason", { exact: true }).fill("Requested quote.");
     await dialog.getByRole("button", { name: "Execute" }).click();
     await expect(dialog).toBeHidden();
-    const row = page.locator("table.data tr", { has: page.locator('a[data-record^="Lead/"]', { hasText: "Praxis E2E" }) });
+    const row = page.locator(".list-grid tr", { has: page.locator('a[data-record^="Lead/"]', { hasText: "Praxis E2E" }) });
     await expect(row).toBeVisible();
     await row.locator('[data-qe="stage"]').click();
     await page.locator('.quick-edit-choices [data-set="contacted"]').click();

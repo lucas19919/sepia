@@ -731,7 +731,6 @@ const build: Record<string, string> = {
   "otherwise {who}": "sonst {who}",
   "No measures, rules or actions.": "Keine Kennzahlen, Regeln oder Aktionen.",
   "Across {types}": "Über {types}",
-  "Rule": "Regel",
   "Signal · {severity}": "Signal · {severity}",
   "Approval": "Freigabe",
   "Sends to {system}": "Sendet an {system}",
@@ -843,6 +842,7 @@ const build: Record<string, string> = {
   "property": "Eigenschaft",
   "properties": "Eigenschaften",
   "{n} rows left out": "{n} Zeilen ausgelassen",
+  Meaning: "Bedeutung",
 };
 
 export default build;

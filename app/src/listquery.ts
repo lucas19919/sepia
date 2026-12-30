@@ -3,8 +3,9 @@
 // catalog, so it reads the same for any business.
 
 import type { Me, Member, QueryArgs, TypeInfo, Via } from "./api";
-import { label, lower, typePlural } from "./format";
+import { formatNumber, label, lower, spanWords, typePlural } from "./format";
 import { k, t } from "./i18n";
+import { plainText } from "./values";
 
 export type Op = "==" | "!=" | ">" | ">=" | "<" | "<=" | "contains" | "in" | "between" | "last_days" | "this_month" | "empty" | "not_empty" | "range" | "is";
 
@@ -30,7 +31,12 @@ export type ListState = {
   from?: SetFrom;
   /** The kept list it was opened as, if it was. */
   list?: number;
+  /** The column its rows are grouped by. */
+  group?: string;
 };
+
+/** What a kept list remembers of how it was made and is shown, beside its question. */
+export type ListUi = { rows?: Row[]; cel?: string; signals?: boolean; group?: string };
 
 export function readState(search: URLSearchParams): ListState {
   const raw = search.get("q");
@@ -61,6 +67,22 @@ export function kindOf(m: Member | undefined): string {
 export function isNumericKind(kind: string): boolean {
   return kind === "integer" || kind === "decimal" || kind === "money";
 }
+
+/** The column of a record's open signals, which isn't a member of its type. */
+export const SIGNALS = "@signals";
+
+/** The columns a read gives as values. A record's signals come beside them. */
+export const fieldsOf = (columns: string[]): string[] => columns.filter((path) => path !== SIGNALS);
+
+/** Where the name of the record a `one` link leads to is read, or nothing when the reader can't read it. */
+export function linkedName(me: Me, type: TypeInfo, path: string): string | undefined {
+  const m = resolve(me, type, path);
+  const to = m?.kind === "link" && m.cardinality === "one" && m.to ? typeNamed(me, m.to) : undefined;
+  return to && resolve(me, type, `${path}.${to.title}`) ? `${path}.${to.title}` : undefined;
+}
+
+/** What a list asks for to show its columns: each of them, and the names of the records they link to. */
+export const shownFields = (me: Me, type: TypeInfo, columns: string[]): string[] => [...new Set(fieldsOf(columns).flatMap((path) => [path, linkedName(me, type, path) ?? path]))];
 
 const COUNT = /^count\(([a-z_][a-z0-9_]*)\)$/i;
 
@@ -100,7 +122,7 @@ function shown(m: Member): boolean {
 type Choice = { path: string; label: string; group: string };
 
 /** The groups of columns Sepia names itself. Every other group is named after a link in the model. */
-export const OWN_GROUPS = new Set<string>([k("Fields"), k("Measures"), k("Counts")]);
+export const OWN_GROUPS = new Set<string>([k("Fields"), k("Measures"), k("Counts"), k("Links")]);
 
 /** The columns a type offers: its own values, the values of what its `one` links lead to, and how many of each `many`. */
 export function columnChoices(me: Me, type: TypeInfo): Choice[] {
@@ -177,7 +199,7 @@ export function rowCel(me: Me, type: TypeInfo, row: Row): string | undefined {
   if (row.op === "this_month") return `month(${row.path}) == month(today())`;
   if (row.op === "is") return /^[A-Za-z_][A-Za-z0-9_]*\/.+$/.test(row.value) ? `${row.path} == record(${JSON.stringify(row.value)})` : undefined;
   if (row.op === "range") {
-    const bound = (v: string) => (kind === "date" ? (/^\d{4}-\d{2}-\d{2}$/.test(v) ? `date(${JSON.stringify(v)})` : undefined) : Number.isFinite(Number(v)) && v.trim() !== "" ? String(Number(v)) : undefined);
+    const bound = (v: string) => (kind === "date" || kind === "timestamp" ? (/^\d{4}-\d{2}-\d{2}$/.test(v) ? `date(${JSON.stringify(v)})` : undefined) : Number.isFinite(Number(v)) && v.trim() !== "" ? String(Number(v)) : undefined);
     const low = bound(row.value);
     const high = bound(row.to ?? "");
     return low && high ? `(${row.path} >= ${low} && ${row.path} < ${high})` : undefined;
@@ -214,11 +236,81 @@ export function rowCel(me: Me, type: TypeInfo, row: Row): string | undefined {
   return `${row.path} ${row.op} ${text}`;
 }
 
-/** The whole condition: every finished row, and anything written by hand. */
+/** The comparisons that name one value of a column, which picking from its values makes. */
+const PICKS = new Set<Op>(["is", "range", "in", "==", "empty"]);
+
+/** What picking one of a column's values stands for: the value, a range of them, or none. */
+export type Pick = { value?: unknown; range?: { from: number | string; to: number | string }; empty?: boolean };
+
+const isAddress = (v: unknown): v is string => typeof v === "string" && /^[A-Za-z_][A-Za-z0-9_]*\/.+$/.test(v);
+
+/** The condition a pick stands for among `rows`, if it's there. */
+export function pickedRow(me: Me, type: TypeInfo, rows: Row[], path: string, pick: Pick): Row | undefined {
+  const m = resolve(me, type, path);
+  const record = isAddress(pick.value) && m?.kind === "link";
+  return rows.find((r) => {
+    if (r.path !== path) return false;
+    if (pick.empty || pick.value === null) return r.op === "empty";
+    if (pick.range) return r.op === "range" && r.value === String(pick.range.from) && r.to === String(pick.range.to);
+    if (record) return r.op === "is" && r.value === pick.value;
+    if (kindOf(m) === "enum") return r.op === "in" && (r.values ?? []).includes(plainText(pick.value));
+    return r.op === "==" && r.value === plainText(pick.value);
+  });
+}
+
+/** The rows with a pick's condition added, or taken away if it's there already. */
+export function togglePick(me: Me, type: TypeInfo, rows: Row[], path: string, pick: Pick): Row[] {
+  const on = pickedRow(me, type, rows, path, pick);
+  const m = resolve(me, type, path);
+  const value = String(pick.value);
+  if (on) {
+    if (on.op === "in" && (on.values ?? []).length > 1) return rows.map((r) => (r === on ? { ...r, values: (r.values ?? []).filter((v) => v !== value) } : r));
+    return rows.filter((r) => r !== on);
+  }
+  if (pick.empty || pick.value === null) return [...rows, { path, op: "empty", value: "" }];
+  if (pick.range) return [...rows, { path, op: "range", value: String(pick.range.from), to: String(pick.range.to) }];
+  if (isAddress(pick.value) && m?.kind === "link") return [...rows, { path, op: "is", value }];
+  if (kindOf(m) === "enum") {
+    const existing = rows.find((r) => r.path === path && r.op === "in");
+    if (existing) return rows.map((r) => (r === existing ? { ...r, values: [...(r.values ?? []), value] } : r));
+    return [...rows, { path, op: "in", value: "", values: [value] }];
+  }
+  return [...rows, { path, op: "==", value }];
+}
+
+/** The set `state` picks out, kept to those a pick stands for as well. */
+export function within(me: Me, type: TypeInfo, state: ListState, path: string, pick: Pick): ListState {
+  const cel = togglePick(me, type, [], path, pick).map((r) => rowCel(me, type, r) ?? "false")[0];
+  return { ...state, group: undefined, cel: state.cel?.trim() ? `(${state.cel.trim()}) && ${cel}` : cel };
+}
+
+/** The rows with a pick as the only value picked of its column. */
+export const onlyPick = (me: Me, type: TypeInfo, rows: Row[], path: string, pick: Pick): Row[] =>
+  togglePick(me, type, rows.filter((r) => r.path !== path || !PICKS.has(r.op)), path, pick);
+
+/** A month such as `2026-03`, as the range of days a pick of it stands for. */
+export function monthRange(month: string): { from: string; to: string } {
+  const [year, at] = month.split("-").map(Number);
+  return { from: `${month}-01`, to: at === 12 ? `${year + 1}-01-01` : `${year}-${String(at + 1).padStart(2, "0")}-01` };
+}
+
+/** The rows that pick values of one column, which a chip shows together. */
+export const picksOf = (rows: Row[], path: string): Row[] => rows.filter((r) => r.path === path && PICKS.has(r.op));
+
+/** The whole condition: every finished row, and anything written by hand. Two values picked of one column mean either. */
 export function stateFilter(me: Me, type: TypeInfo, state: ListState): string | undefined {
-  const parts = (state.rows ?? []).map((r) => rowCel(me, type, r)).filter((p): p is string => !!p);
+  const rows = state.rows ?? [];
+  const cel = (r: Row) => rowCel(me, type, r);
+  const parts: string[] = [];
+  for (const [i, row] of rows.entries()) {
+    if (!PICKS.has(row.op)) parts.push(cel(row) ?? "");
+    else if (rows.findIndex((r) => r.path === row.path && PICKS.has(r.op)) === i) {
+      const either = picksOf(rows, row.path).map(cel).filter((p): p is string => !!p);
+      parts.push(either.length > 1 ? `(${either.join(" || ")})` : (either[0] ?? ""));
+    }
+  }
   if (state.cel?.trim()) parts.push(`(${state.cel.trim()})`);
-  return parts.length ? parts.join(" && ") : undefined;
+  return parts.filter(Boolean).join(" && ") || undefined;
 }
 
 /** What `query` is asked for, apart from columns, sorting and paging. */
@@ -233,6 +325,20 @@ export type SetDef = { type: string; filter?: string; via?: Via; flagged?: strin
  * front page can show it as carried in. */
 export function setHref(set: SetDef, from?: SetFrom): string {
   return listHref(set.type, { cel: set.filter, via: set.via, flagged: set.flagged, text: set.text, ids: set.ids, from });
+}
+
+/** The columns a list shows until someone picks others: the records it belongs to, its signals, when it has rules that
+ * raise them, then the type's key properties. */
+export function firstColumns(type: TypeInfo): string[] {
+  const ones = type.builtin ? [] : type.members.filter((m) => m.kind === "link" && m.cardinality === "one" && m.to).map((m) => m.name);
+  const signals = !type.builtin && type.rules?.length ? [SIGNALS] : [];
+  return [...new Set([...ones.slice(0, 2), ...signals, ...type.key_properties.filter((path) => path !== type.title)])];
+}
+
+/** How a list is in order until someone sorts it: the newest first where its columns have a date, or by name. */
+export function firstSort(me: Me, type: TypeInfo, columns: string[]): { by: string; descending: boolean } {
+  const date = columns.find((path) => path !== SIGNALS && !path.includes(".") && ["date", "timestamp"].includes(kindOf(resolve(me, type, path))) && resolve(me, type, path)?.kind === "property");
+  return date ? { by: date, descending: true } : { by: type.title, descending: false };
 }
 
 /** A condition as a chip reads: "Country is DE", "Status is open or done", "Placed in the last 30 days". */
@@ -251,11 +357,10 @@ export function rowWords(me: Me, type: TypeInfo, row: Row): string {
 
 /** How a range from a spread reads: whole numbers end one before the next range starts, so 1 to 2 reads "1". */
 export function rangeWords(kind: string, from: string, to: string): string {
-  if (kind === "integer") {
-    const last = Number(to) - 1;
-    return last === Number(from) ? from : `${from} – ${last}`;
-  }
-  return `${from} – ${to}`;
+  if (kind === "date" || kind === "timestamp") return spanWords(from, to);
+  const [first, end] = [Number(from), Number(to)];
+  const last = kind === "integer" ? end - 1 : end;
+  return last === first ? formatNumber(first) : `${formatNumber(first)} – ${formatNumber(last)}`;
 }
 
 /** Whether a condition is finished enough to filter by. */

@@ -34,6 +34,8 @@ export function PhoneRows<T>({ rows, rowKey, rowName, title, values, picks, held
   const numbers = (rows[0] !== undefined ? values(rows[0]) : []).filter((v) => v.number);
   const last = numbers.find((v) => v.key === sort?.by) ?? numbers.at(-1);
   const heads = sorted?.label ?? last?.label;
+  // Sorted by something else, the number at the end says what it is itself.
+  const ends = sorted && last && last.key !== sorted.key ? last.label : undefined;
   return (
     <div className="card rows phone-rows">
       {picks || sort ? (
@@ -56,6 +58,7 @@ export function PhoneRows<T>({ rows, rowKey, rowName, title, values, picks, held
           ) : heads ? (
             <span className="phone-sort">{heads}</span>
           ) : null}
+          {ends ? <span className="phone-sort">{ends}</span> : null}
         </div>
       ) : null}
       {rows.map((row) => {

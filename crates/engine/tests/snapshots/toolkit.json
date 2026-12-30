@@ -118,6 +118,10 @@
             "type": "string",
             "description": "Only records a flag rule of this type is open on, named as in the catalog, such as `overdue`."
           },
+          "signals": {
+            "type": "boolean",
+            "description": "Also give each record's open signals, the worst first."
+          },
           "text": {
             "type": "string",
             "description": "Only records whose title, key properties or identifiers contain this text, ignoring case, such as part of a name or a number."
@@ -1071,6 +1075,10 @@
           "flagged": {
             "type": "string",
             "description": "Only records a flag rule of this type is open on, named as in the catalog, such as `overdue`."
+          },
+          "signals": {
+            "type": "boolean",
+            "description": "Also give each record's open signals, the worst first."
           },
           "text": {
             "type": "string",
@@ -2821,6 +2829,7 @@
     "take_room",
     "thread",
     "titles",
+    "totals",
     "undo",
     "undo_merge",
     "update_work",

@@ -12,7 +12,7 @@ import { columnLabel, isNumericKind, kindOf, resolve } from "../listquery";
 import { Value } from "../components/Value";
 import { RowsTable, type Col } from "../components/RowsTable";
 import { RecordGraph } from "./Graph";
-import { type Listed } from "./RecordList";
+import type { Listed } from "../components/RecordTable";
 import type { SemanticLink, SemanticObject } from "./DossierTypes";
 import { plainText } from "../values";
 import { Loading } from "../components/Loading";

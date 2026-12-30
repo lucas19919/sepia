@@ -4,9 +4,10 @@
 import { dashboards, saved, tool, type Board, type Me, type QueryArgs, type TypeInfo } from "./api";
 import type { OneGroup } from "./decisions";
 import { idOf } from "./format";
-import { isNumericKind, kindOf, resolve, stateQuery, type SetDef, type SetFrom } from "./listquery";
+import { firstColumns, firstSort, isNumericKind, kindOf, resolve, shownFields, SIGNALS, stateQuery, type SetDef, type SetFrom } from "./listquery";
+import { isPhone } from "./phone";
 import type { ValueRead } from "./components/Holdout";
-import type { Listed } from "./pages/RecordList";
+import type { Asked, Listed } from "./components/RecordTable";
 import type { SemanticObject } from "./pages/DossierTypes";
 
 /** What a person opened lately, records and sets. */
@@ -33,8 +34,15 @@ export const PAGE = 50;
 export type Reply = { total: number; returned: number; records: Listed[] };
 
 /** One page of a set's rows. */
-export const listPage = (query: QueryArgs, args: { fields: string[]; sort?: string; descending?: boolean; limit: number; offset: number }): Promise<Reply> =>
+export const listPage = (query: QueryArgs, args: Asked): Promise<Reply> =>
   tool("query", { ...query, ...args });
+
+/** What Explore's table asks for as it opens. */
+export function firstRows(me: Me, type: TypeInfo, picked?: string[]): Asked {
+  const columns = picked?.length ? picked : firstColumns(type);
+  const sort = firstSort(me, type, columns);
+  return { fields: shownFields(me, type, columns), sort: sort.by, descending: sort.descending, signals: columns.includes(SIGNALS) || undefined, limit: isPhone() ? PAGE : 2 * PAGE, offset: 0 };
+}
 
 /** The column a list of records to act on starts sorted by: the last one that says what's at stake. */
 export function mostFirst(me: Me, type: TypeInfo, columns: string[]): { by: string; descending: boolean } | undefined {
@@ -48,6 +56,7 @@ export function groupRows(me: Me, { group, records, columns }: OneGroup): (() =>
   const type = me.catalog.types.find((t) => t.name === group?.type);
   if (!group?.records || !type || !records?.length) return undefined;
   const sort = mostFirst(me, type, columns ?? []);
-  const args = { fields: columns?.length ? columns : type.key_properties, sort: sort?.by, descending: sort?.descending, limit: PAGE, offset: 0 };
+  const signals = group.rules.length > 1 || undefined;
+  const args = { fields: shownFields(me, type, columns?.length ? columns : type.key_properties), sort: sort?.by, descending: sort?.descending, signals, limit: isPhone() ? PAGE : 2 * PAGE, offset: 0 };
   return () => listPage(stateQuery(me, type, { ids: records.map((r) => idOf(r.object)) }), args);
 }

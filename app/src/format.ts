@@ -139,6 +139,58 @@ export function formatShort(amount: number, currency: string): string {
   return `${new Intl.NumberFormat(locale(), { notation: "compact", maximumSignificantDigits: 3 }).format(amount)} ${currency}`;
 }
 
+// What a table says a thousand times over is formatted by one formatter each, made the first time it's needed.
+const tabled = new Map<string, Intl.NumberFormat | Intl.DateTimeFormat>();
+
+function once<T extends Intl.NumberFormat | Intl.DateTimeFormat>(key: string, make: (at: string) => T): T {
+  const at = locale();
+  const kept = tabled.get(`${at} ${key}`) as T | undefined;
+  if (kept) return kept;
+  const made = make(at);
+  tabled.set(`${at} ${key}`, made);
+  return made;
+}
+
+/** An amount as a table has it, with its currency's own sign: "$12,345", or "$4.35" when `exact`. */
+export function formatMoney(amount: number, currency: string, exact: boolean): string {
+  if (!/^[A-Z]{3}$/.test(currency)) return formatAmount(amount, currency);
+  const digits = exact ? 2 : 0;
+  return once(`${currency} ${digits}`, (at) => new Intl.NumberFormat(at, { style: "currency", currency, currencyDisplay: "narrowSymbol", minimumFractionDigits: digits, maximumFractionDigits: digits })).format(amount);
+}
+
+/** What a column comes to, short enough to stand under it: "7,079", "50.2M" or "$1.83M". */
+export function formatFigure(value: number, currency?: string): string {
+  const big = Math.abs(value) >= 1_000_000;
+  const small = Math.abs(value) < 100 && !Number.isInteger(value);
+  const size: Intl.NumberFormatOptions = big ? { notation: "compact", maximumSignificantDigits: 3 } : { maximumFractionDigits: small ? 1 : 0 };
+  const money: Intl.NumberFormatOptions = currency && /^[A-Z]{3}$/.test(currency) ? { style: "currency", currency, currencyDisplay: "narrowSymbol", ...(big ? {} : { minimumFractionDigits: 0 }) } : {};
+  return once(`figure ${currency ?? ""} ${big} ${small}`, (at) => new Intl.NumberFormat(at, { ...money, ...size })).format(value);
+}
+
+/** A day as a table has it: "3 Mar", with its year apart when it isn't this one. */
+export function dayWords(value: string): { day: string; year?: string } {
+  const utc = isDay(value);
+  const at = utc ? new Date(`${value}T00:00:00Z`) : momentOf(value);
+  const day = once(utc ? "day utc" : "day", (l) => new Intl.DateTimeFormat(l, { day: "numeric", month: "short", ...(utc ? { timeZone: "UTC" } : {}) })).format(at);
+  const year = utc ? at.getUTCFullYear() : at.getFullYear();
+  return year === new Date().getFullYear() ? { day } : { day, year: String(year) };
+}
+
+/** A month such as `2026-03`: "Mar 2026". */
+export const monthWords = (month: string): string =>
+  once("month", (at) => new Intl.DateTimeFormat(at, { month: "short", year: "numeric", timeZone: "UTC" })).format(new Date(`${month}-01T00:00:00Z`));
+
+/** The days from one up to, but not including, another: "2026", "Mar 2026", "Mar – May 2026" or "3 Mar – 9 Mar". */
+export function spanWords(from: string, to: string): string {
+  const last = new Date(new Date(`${to}T00:00:00Z`).getTime() - 86_400_000).toISOString().slice(0, 10);
+  if (from.endsWith("-01") && to.endsWith("-01")) {
+    const [first, end] = [from.slice(0, 7), last.slice(0, 7)];
+    if (from.endsWith("-01-01") && to.endsWith("-01-01")) return first.slice(0, 4) === end.slice(0, 4) ? first.slice(0, 4) : `${first.slice(0, 4)} – ${end.slice(0, 4)}`;
+    return first === end ? monthWords(first) : `${monthWords(first)} – ${monthWords(end)}`;
+  }
+  return from === last ? formatDate(from) : `${formatDate(from)} – ${formatDate(last)}`;
+}
+
 /** A share from 0 to 1 as a percentage, or a dash when there's nothing to share. */
 export const formatShare = (share: number | null | undefined): string => (share == null ? "–" : `${Math.round(share * 100)}%`);
 

@@ -15,7 +15,7 @@ import { RowsTable, type Col } from "../components/RowsTable";
 import { SheetLink, Value } from "../components/Value";
 import { Answers, type Answer } from "../components/Answers";
 import { useNames } from "../people";
-import { Loading } from "../components/Loading";
+import { LoadingList } from "../components/Loading";
 
 type Outcome = "done" | "rejected" | "unknown" | "not_done" | "pending" | "declined" | "withdrawn" | "stopped";
 
@@ -326,48 +326,49 @@ export function DecidedPage({ onSignedOut }: { onSignedOut: () => void }) {
   const plus = reply.data?.more ? "+" : "";
   const n = text.trim() ? shown.length : reply.data?.matching ?? 0;
   return (
-    <div className="page">
+    <div className="page list-page">
       <PageHead
         title={t("Decided")}
         count={reply.data ? n !== reply.data.total ? t("{n} of {all}", { n: formatNumber(n), all: `${formatNumber(reply.data.total)}${plus}` }) : `${formatNumber(reply.data.total)}${plus}` : undefined}
-      />
-      {/* With nothing decided yet there's nothing to find. */}
-      {reply.data?.total === 0 ? null : <ListBar
-        text={text}
-        onText={setText}
-        placeholder={t("Search decisions")}
-        picks={Object.fromEntries(Object.entries(chosen).map(([f, v]) => [f, [v]]))}
-        onPicks={(picks) => set({ ...Object.fromEntries(FILTERS.map((f) => [f.name, picks[f.name]?.[0]])), pick: undefined })}
-        groups={FILTERS.map((f) => ({
-          id: f.name,
-          name: t(f.label),
-          single: true,
-          options: (reply.data?.filters[f.name] ?? []).map((v) => ({ value: v.value, label: f.name === "person" ? name(v.value) : valueWords(f.name, v.value), count: v.count })),
-        }))}
-      />}
-      <Problem>{reply.problem}</Problem>
-      <div className="card list-results">
-        {!reply.data ? (
-          reply.problem ? null : <Loading as="table" />
-        ) : (
-          <RowsTable
-            rows={shown}
-            cols={COLS(name)}
-            rowKey={(d) => d.decision}
-            rowName={(d) => `${label(d.action)} ${d.object ?? ""}`}
-            open={selected?.decision}
-            onOpen={(d) => set({ pick: d.decision })}
-            attr="data-decision"
-            empty={reply.data.total ? t("Nothing matches.") : t("No decisions yet.")}
+        // With nothing decided yet there's nothing to find.
+        mark={reply.data?.total === 0 ? null : (
+          <ListBar
+            text={text}
+            onText={setText}
+            placeholder={t("Search decisions")}
+            picks={Object.fromEntries(Object.entries(chosen).map(([f, v]) => [f, [v]]))}
+            onPicks={(picks) => set({ ...Object.fromEntries(FILTERS.map((f) => [f.name, picks[f.name]?.[0]])), pick: undefined })}
+            groups={FILTERS.map((f) => ({
+              id: f.name,
+              name: t(f.label),
+              single: true,
+              options: (reply.data?.filters[f.name] ?? []).map((v) => ({ value: v.value, label: f.name === "person" ? name(v.value) : valueWords(f.name, v.value), count: v.count })),
+            }))}
           />
         )}
-        {reply.data && reply.data.matching > decisions.length ? (
-          <div className="table-foot">
-            <span className="quiet small">{t("{n} of {all}", { n: formatNumber(decisions.length), all: `${formatNumber(reply.data.matching)}${plus}` })}</span>
-            {limit < 200 ? <Button onClick={() => setLimit((n) => Math.min(n + 50, 200))} disabled={reply.loading}>{t("Show more")}</Button> : null}
-          </div>
-        ) : null}
-      </div>
+      />
+      <Problem>{reply.problem}</Problem>
+      {!reply.data ? (
+        reply.problem ? null : <LoadingList />
+      ) : (
+        <RowsTable
+          rows={shown}
+          cols={COLS(name)}
+          rowKey={(d) => d.decision}
+          rowName={(d) => `${label(d.action)} ${d.object ?? ""}`}
+          open={selected?.decision}
+          onOpen={(d) => set({ pick: d.decision })}
+          attr="data-decision"
+          empty={reply.data.total ? t("Nothing matches.") : t("No decisions yet.")}
+          fill
+        />
+      )}
+      {reply.data && reply.data.matching > decisions.length ? (
+        <div className="table-foot">
+          <span className="quiet small">{t("{n} of {all}", { n: formatNumber(decisions.length), all: `${formatNumber(reply.data.matching)}${plus}` })}</span>
+          {limit < 200 ? <Button onClick={() => setLimit((n) => Math.min(n + 50, 200))} disabled={reply.loading}>{t("Show more")}</Button> : null}
+        </div>
+      ) : null}
       {selected ? (
         <SidePanel name={t("The decision")} onClose={() => set({ pick: undefined })}>
           <Detail d={selected} />

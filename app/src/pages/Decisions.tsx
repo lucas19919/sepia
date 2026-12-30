@@ -118,18 +118,20 @@ export function Decisions({ me, onSignedOut }: { me: Me; onSignedOut: () => void
       <PageHead
         title={t("Waiting")}
         count={waiting.data && groups.length ? narrowed ? t("{n} of {all}", { n: formatNumber(shown.length), all: formatNumber(groups.length) }) : formatNumber(groups.length) : undefined}
-      />
-      <ListBar
-        text={text}
-        onText={setText}
-        placeholder={t("Search decisions")}
-        picks={picks}
-        onPicks={setPicks}
-        groups={[
-          { id: "section", name: t("What to do"), options: optionsOf(groups, (g) => g.section, (s) => t(SECTION_WORDS[s as Section])) },
-          { id: "type", name: t("About"), options: optionsOf(groups, (g) => g.type, typePlural) },
-          { id: "from", name: t("From"), options: optionsOf(groups, from, (name) => (groups.find((g) => from(g) === name)?.from?.kind === "person" ? nameOf(name) : name)) },
-        ]}
+        mark={
+          <ListBar
+            text={text}
+            onText={setText}
+            placeholder={t("Search decisions")}
+            picks={picks}
+            onPicks={setPicks}
+            groups={[
+              { id: "section", name: t("What to do"), options: optionsOf(groups, (g) => g.section, (s) => t(SECTION_WORDS[s as Section])) },
+              { id: "type", name: t("About"), options: optionsOf(groups, (g) => g.type, typePlural) },
+              { id: "from", name: t("From"), options: optionsOf(groups, from, (name) => (groups.find((g) => from(g) === name)?.from?.kind === "person" ? nameOf(name) : name)) },
+            ]}
+          />
+        }
       />
       <Problem>{waiting.problem}</Problem>
       <GoingAheadSoon runs={waiting.data?.going_ahead_soon ?? []} onChanged={waiting.reload} />

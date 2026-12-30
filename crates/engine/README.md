@@ -1198,7 +1198,9 @@ cleared for its writer. Any other chart, one with a typed filter, expression or 
 Sepia doesn't know, or a name the viewer can't read, isn't run for someone cleared for less than its writer: a board
 shows it as withheld, and `export_chart` refuses it. Pinning keeps only a chart's tool and its arguments. A `titles` tool, also only for screens, names records the person can read, so a link reads by its title. Explore's
 screens have their own: `spread` says how a set's values spread, property by property, counting only what the person
-may read and a value in a record they can't read as withheld; `lately` gives the records they opened in the last 30 days
+may read and a value in a record they can't read as withheld, with `find` to look for a value and `weigh` to rank linked
+records by an amount; `totals` says what a list's columns come to over the whole set, or for each group of it with `by`,
+under the same rules, and says `too_slow` of a worked-out column it can't add up in time; `lately` gives the records they opened in the last 30 days
 (from what their own screens asked as they opened), the sets they carried in and the analyses they opened, each read again now, or with `records_only`, as Home asks, the
 records alone; `seen` keeps a set's question
 for that. The ones for numbers are `analysis` and `measures` (`src/tools/analysis.rs`). `analysis` works out one of the model's

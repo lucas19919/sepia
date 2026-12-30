@@ -1,12 +1,12 @@
-// The one row above every table in Decisions, as above a list in Explore: finding by typing, Filter, and a chip for
-// each thing it's narrowed by. It's the same height with nothing chosen, so a table starts at the same place on
-// every page.
+// The field a list in Decisions is found and narrowed in, in the page's head as a list's in Explore is: a chip for each
+// thing it's narrowed by, the words typed, and the button that offers what else to narrow it by.
 
 import { IconFilter } from "@tabler/icons-react";
 import { useState } from "react";
 import { formatNumber } from "../format";
 import { t } from "../i18n";
-import { Button, Checkbox, Chip, Popover, SearchField } from "../ui";
+import { usePhone } from "../phone";
+import { Checkbox, Chip, Popover, SearchField } from "../ui";
 
 type PickOption = { value: string; label: string; count?: number };
 /** What a table can be narrowed by: one of its columns, with the values it holds. `single` takes one value at a time,
@@ -23,6 +23,7 @@ export function ListBar({ text, onText, placeholder, groups = [], picks = {}, on
   onPicks?: (picks: Picks) => void;
 }) {
   const [open, setOpen] = useState(false);
+  const phone = usePhone();
   // Nothing to choose between is no filter, unless it's what the list is narrowed by.
   const offered = groups.filter((g) => g.fixed || g.options.length > 1 || (picks[g.id]?.length ?? 0) > 0);
   const chosen = groups.flatMap((g) => (picks[g.id] ?? []).map((value) => ({ group: g, value, label: g.options.find((o) => o.value === value)?.label ?? value })));
@@ -31,18 +32,29 @@ export function ListBar({ text, onText, placeholder, groups = [], picks = {}, on
     onPicks?.({ ...picks, [group.id]: on ? (group.single ? [value] : [...now, value]) : now.filter((v) => v !== value) });
   };
   return (
-    <div className="explore-bar">
-      <SearchField value={text} onChange={onText} placeholder={placeholder} />
-      <Popover
+    <SearchField
+      className="list-find"
+      value={text}
+      onChange={onText}
+      placeholder={placeholder}
+      lead={phone || !chosen.length ? null : (
+        <span className="list-find-chips">
+          {chosen.map((c) => (
+            <Chip key={`${c.group.id} ${c.value}`} onRemove={() => toggle(c.group, c.value, false)} removeLabel={t("Remove {name}", { name: c.label })}>{c.label}</Chip>
+          ))}
+        </span>
+      )}
+    >
+      {offered.length === 0 ? null : <Popover
         open={open}
         onOpenChange={setOpen}
+        align="end"
         width={280}
         trigger={
-          <Button className="explore-tool" aria-label={t("Filter")} disabled={offered.length === 0}>
-            <IconFilter size={14} aria-hidden="true" />
-            <span>{t("Filter")}</span>
-            {chosen.length ? <span className="explore-badge num" aria-hidden="true">{chosen.length}</span> : null}
-          </Button>
+          <button type="button" className="list-find-add" aria-label={t("Filter")} title={t("Filter")}>
+            <IconFilter size={phone ? 20 : 16} aria-hidden="true" />
+            {phone && chosen.length ? <span className="explore-badge num" aria-hidden="true">{chosen.length}</span> : null}
+          </button>
         }
       >
         <div className="decision-filter">
@@ -58,13 +70,8 @@ export function ListBar({ text, onText, placeholder, groups = [], picks = {}, on
             </fieldset>
           ))}
         </div>
-      </Popover>
-      <div className="explore-chips list-filters">
-        {chosen.map((c) => (
-          <Chip key={`${c.group.id} ${c.value}`} onRemove={() => toggle(c.group, c.value, false)} removeLabel={t("Remove {name}", { name: c.label })}>{c.label}</Chip>
-        ))}
-      </div>
-    </div>
+      </Popover>}
+    </SearchField>
   );
 }
 

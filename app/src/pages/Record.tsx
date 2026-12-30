@@ -10,7 +10,7 @@ import { setHref } from "../listquery";
 import { label, memberOf, typeLabel } from "../format";
 import { t } from "../i18n";
 import { Value } from "../components/Value";
-import { RecordTable } from "./RecordList";
+import { RecordTable } from "../components/RecordTable";
 import { NoPage, PageHead } from "../ui";
 
 /** A signal on a record, as `open`, `read` and the flag tools give it. */

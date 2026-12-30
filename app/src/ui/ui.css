@@ -234,8 +234,10 @@ span.ui-chip-main { cursor: default; }
 .phone-nav .subnav-count { font-size: var(--t-text); }
 
 /* A table's rows, two lines each (components/PhoneRows.tsx). */
-.phone-rows-head { display: flex; align-items: center; justify-content: space-between; min-height: var(--head); padding: 0 var(--card-pad); }
+.phone-rows-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); min-height: var(--head); padding: 0 var(--card-pad); }
 .phone-sort { display: inline-flex; align-items: center; gap: var(--s1); height: var(--head); margin-left: auto; padding: 0; border: 0; background: none; color: var(--ink-3); font: inherit; font-size: var(--t-meta); }
+/* The one the rows are sorted by stands over their names, when the number at their end is another. */
+.phone-rows-head > .phone-sort:not(:last-child) { margin: 0 auto 0 0; }
 .phone-row { padding: 0 0 0 var(--card-pad); gap: 0; }
 .phone-row.on { background: var(--brand-wash); }
 .phone-row > .ui-checkbox { margin-right: var(--s3); }

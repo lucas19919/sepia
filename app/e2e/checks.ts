@@ -189,7 +189,8 @@ export function layout(page: Page): Promise<string[]> {
       const [left, right] = [edge.left + parseFloat(s.paddingLeft), edge.right - parseFloat(s.paddingRight)];
       const parts = Array.from(sheet.children).filter((c) => seen(c) && !["absolute", "fixed"].includes(getComputedStyle(c).position));
       for (const part of parts) {
-        const box = part.getBoundingClientRect();
+        // A list's ticks hang in the margin, so its names are what stands on the line.
+        const box = (part.matches(".list-grid") ? part.querySelector("thead .title") ?? part : part).getBoundingClientRect();
         if (Math.abs(box.left - left) > 1) out.add(`${name(part)} starts ${Math.round(box.left - left)}px off the page's line`);
         if (box.right - right > 1) out.add(`${name(part)} runs ${Math.round(box.right - right)}px past the page's line`);
       }

@@ -915,10 +915,11 @@ fn a_whole_set_follows_links_just_as_one_record_does() {
                 let holds = ids.iter().filter(|id| value(id) == group["group"]).count();
                 assert_eq!(group["value"], holds, "{path} for {}: {grouped} against {one_by_one}", actor.id);
             }
-            // In order, those with nothing to say come last, and ties go by id.
+            // In order, those with nothing to say come last, and ties go by id. A linked record goes by the name it's shown by.
+            let ranks = |id: &String| says(id).map(|said| if path == "supplier" || path == "supplier.parent" { firm(&said).0.to_string() } else { said });
             for descending in [false, true] {
                 let mut wanted = ids.clone();
-                wanted.sort_by(|a, b| match (says(a), says(b)) {
+                wanted.sort_by(|a, b| match (ranks(a), ranks(b)) {
                     (Some(x), Some(y)) if x != y => if descending { y.cmp(&x) } else { x.cmp(&y) },
                     (Some(_), None) => std::cmp::Ordering::Less,
                     (None, Some(_)) => std::cmp::Ordering::Greater,

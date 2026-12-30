@@ -1,14 +1,14 @@
 // Explore front page, lists, spreads/filters, link following, side sheet, dossier provenance & clearance.
 
 import { expect, test, type Page } from "@playwright/test";
-import { catalog, listCount, listTool, listTotal, makeClerk, me, openFilters, recordPath, signIn, type TypeInfo } from "./helpers";
+import { catalog, listCount, listTool, listTotal, makeClerk, me, openHead, recordPath, signIn, type TypeInfo } from "./helpers";
 
 const SEPIA = { "X-Sepia": "1" };
 const call = async (page: Page, tool: string, args: Record<string, unknown>) => (await page.request.post(`/tools/${tool}`, { headers: SEPIA, data: args })).json();
 
 function narrowable(types: TypeInfo[]): { type: TypeInfo; by: string } | undefined {
   for (const type of types) {
-    const by = type.members.find((m) => m.kind === "property" && (m.type === "enum" || m.type === "boolean"));
+    const by = type.members.find((m) => m.kind === "property" && m.type === "enum");
     if (by) return { type, by: by.name };
   }
   return undefined;
@@ -28,20 +28,30 @@ test("Explore front page, type search, spreads filter, follow link, and side she
   await page.getByRole("textbox", { name: "Find a type or a record" }).fill("");
   await expect(rows).toHaveCount(types.length);
 
-  // Open a narrowable type, filter via Spreads rail, verify chip & count, then clear.
+  // Open a narrowable type, pick a value from its column's head, verify chip & count, then clear.
   const found = narrowable(types);
   if (found) {
-    await page.goto(`/explore/${found.type.name}`);
+    await page.goto(`/explore/${found.type.name}?q=${encodeURIComponent(JSON.stringify({ columns: [found.by] }))}`);
     const all = await listTotal(page);
-    await openFilters(page);
-    const bar = page.locator(".explore-spreads .spread-bars button:not([disabled])").first();
-    await expect(bar).toBeVisible();
-    const expected = Number((await bar.locator(".spread-count").innerText()).replace(/\D/g, ""));
-    await bar.click();
-    await expect(page.locator(".list-filters .ui-chip")).toHaveCount(1);
+    await openHead(page, found.by.replaceAll("_", " ").replace(/^./, (c) => c.toUpperCase()));
+    const value = page.getByRole("menuitemcheckbox").first();
+    const expected = Number((await value.locator("b").innerText()).replace(/\D/g, ""));
+    await value.click();
+    await expect(page.locator(".list-find .ui-chip")).toHaveCount(1);
     await expect.poll(() => listTotal(page)).toBe(expected);
-    await page.locator(".list-filters .ui-chip").getByRole("button", { name: /^Remove/ }).click();
+    await page.keyboard.press("Escape");
+    await page.locator(".list-find .ui-chip").getByRole("button", { name: /^Remove/ }).click();
     await expect.poll(() => listTotal(page)).toBe(all);
+
+    // In groups, each line opens its rows in place, and together they hold them all.
+    await openHead(page, found.by.replaceAll("_", " ").replace(/^./, (c) => c.toUpperCase()));
+    await page.getByRole("menuitem", { name: "Group" }).click();
+    const groups = page.locator(".list-grid tr.group[data-group]");
+    await expect(groups.first()).toBeVisible();
+    const held = await groups.locator(".title + td").allInnerTexts();
+    expect(held.reduce((sum, n) => sum + Number(n.replace(/\D/g, "")), 0)).toBe(all);
+    await groups.first().click();
+    await expect(page.locator(".group-rows tr.clickable").first()).toBeVisible();
   }
 
   // Follow a link from a type with links.
@@ -99,26 +109,26 @@ test("A record's page has each thing once: what needs someone, its details, its 
   await expect(activity.locator("li").first()).toContainText(said);
 });
 
-test("A long list says how many of its rows are shown, in the card's foot, and shows more past 200", async ({ page }) => {
+test("A long list reads on as it's scrolled, keeps only the rows in sight, and says what its columns come to", async ({ page }) => {
   await signIn(page);
   const types = await catalog(page);
   const totals = await Promise.all(types.map(async (type) => ({ type, total: ((await call(page, "query", { type: type.name, limit: 1, fields: [] })).total ?? 0) as number })));
   const longest = totals.sort((a, b) => b.total - a.total)[0];
-  // A sample whose types are all short has no foot to show.
-  if (!longest || longest.total <= 50) return;
+  // A sample whose types are all short has nothing to scroll to.
+  if (!longest || longest.total <= 300) return;
   await page.goto(`/explore/${longest.type.name}`);
-  const rows = page.locator(".list-results tbody tr");
-  const foot = page.locator(".list-results .table-foot");
-  await expect(rows).toHaveCount(50);
-  await expect(foot).toContainText(`50 of ${longest.total.toLocaleString("en")}`);
-  // Each Show more adds a page, past the 200 one read gives, until every row the reader may read is shown.
-  const goal = Math.min(longest.total, 250);
-  for (let shown = 50; shown < goal; shown = Math.min(shown + 50, longest.total)) {
-    await foot.getByRole("button", { name: "Show more" }).click();
-    await expect(rows).toHaveCount(Math.min(shown + 50, longest.total));
+  const grid = page.locator(".list-grid");
+  const last = () => grid.locator("tr[data-at]").last().getAttribute("data-at").then(Number);
+  await expect(grid.locator("tr[data-at]").first()).toBeVisible();
+  await expect(grid.locator("table").first()).toHaveAttribute("aria-rowcount", String(longest.total));
+  await expect(grid.locator("tfoot")).toBeVisible();
+  for (let i = 0; i < 4; i++) {
+    const before = await last();
+    await grid.evaluate((el) => el.scrollTo(0, el.scrollHeight));
+    await expect.poll(last).toBeGreaterThan(before);
   }
-  if (longest.total <= 250) await expect(foot).toHaveCount(0);
-  else await expect(foot).toContainText(`250 of ${longest.total.toLocaleString("en")}`);
+  expect(await last()).toBeGreaterThan(200);
+  expect(await grid.locator("tr[data-at]").count()).toBeLessThan(160);
 });
 
 test("Carried set and dossier respect clearance, and CRM shows merged sources", async ({ page, browser, baseURL }, info) => {

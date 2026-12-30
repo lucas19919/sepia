@@ -13,9 +13,11 @@ import { languageReady } from "./i18n";
 import { screenAt } from "./screens";
 import { watchScrolling } from "./scrolling";
 import { slideMoves } from "./slide";
+import { startDensity } from "./lists";
 import { startTheme } from "./theme";
 
 startTheme();
+startDensity();
 slideMoves();
 
 // After an update, a page that was open asks for parts of the version before, which are gone. Loading it again brings

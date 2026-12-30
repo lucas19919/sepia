@@ -19,7 +19,7 @@ export type Col<T> = {
   said?: boolean;
 };
 
-export function RowsTable<T>({ rows, cols, rowKey, rowName, open, onOpen, picks, held, empty, attr = "data-row" }: {
+export function RowsTable<T>({ rows, cols, rowKey, rowName, open, onOpen, picks, held, empty, fill, attr = "data-row" }: {
   rows: T[];
   cols: Col<T>[];
   rowKey: (row: T) => string;
@@ -30,6 +30,8 @@ export function RowsTable<T>({ rows, cols, rowKey, rowName, open, onOpen, picks,
   picks?: { picked: string[]; onPick: (keys: string[]) => void };
   held?: boolean;
   empty: ReactNode;
+  /** It takes the page's height and scrolls inside it, as a list in Explore does. */
+  fill?: boolean;
   /** The attribute a row says its key in. */
   attr?: string;
 }) {
@@ -71,8 +73,8 @@ export function RowsTable<T>({ rows, cols, rowKey, rowName, open, onOpen, picks,
     );
   }
   return (
-    <div className="table-wrap">
-      <table className="table data">
+    <div className={fill ? "list-grid" : "list-grid table-wrap"}>
+      <table className="fits">
         <thead>
           <tr>
             {picks ? (
@@ -84,10 +86,15 @@ export function RowsTable<T>({ rows, cols, rowKey, rowName, open, onOpen, picks,
               <th
                 key={c.key}
                 data-said={c.said ? true : undefined}
-                className={[i === 0 ? "title" : "", c.by ? "sortable" : "", sort?.key === c.key ? "sorted" : "", c.number ? "number" : ""].filter(Boolean).join(" ") || undefined}
-                onClick={c.by ? () => sortBy(c) : undefined}
+                className={[i === 0 ? "title" : "", sort?.key === c.key ? "sorted" : "", c.number ? "n" : ""].filter(Boolean).join(" ") || undefined}
+                aria-sort={sort?.key === c.key ? (sort.down ? "descending" : "ascending") : undefined}
               >
-                {c.label} {sort?.key === c.key ? (sort.down ? <IconArrowDown size={12} aria-hidden="true" /> : <IconArrowUp size={12} aria-hidden="true" />) : null}
+                {c.by ? (
+                  <button type="button" onClick={() => sortBy(c)}>
+                    <span>{c.label}</span>
+                    {sort?.key === c.key ? (sort.down ? <IconArrowDown size={12} aria-hidden="true" /> : <IconArrowUp size={12} aria-hidden="true" />) : null}
+                  </button>
+                ) : <span>{c.label}</span>}
               </th>
             ))}
           </tr>
@@ -123,7 +130,7 @@ export function RowsTable<T>({ rows, cols, rowKey, rowName, open, onOpen, picks,
                   </td>
                 ) : null}
                 {cols.map((c, i) => (
-                  <td key={c.key} className={[i === 0 ? "title" : "", c.number ? "number" : ""].filter(Boolean).join(" ") || undefined}>{c.cell(row)}</td>
+                  <td key={c.key} className={[i === 0 ? "title" : "", c.number ? "n" : ""].filter(Boolean).join(" ") || undefined}>{c.cell(row)}</td>
                 ))}
               </tr>
             );
