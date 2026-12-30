@@ -318,8 +318,8 @@ const FIXED: Partial<Record<Kind, number>> = { number: 68, money: 84, date: 76, 
 /** The room a column needs by its name and the longest of what it shows, but for a few that are far longer than the rest. */
 export function roomOf(col: Column | undefined, name: string, words: string[], bar: boolean): Room {
   const long = words.map((w) => w.length).sort((a, b) => a - b);
-  // A record's own name is shown whole, where it can be.
-  const typical = long.length ? long[Math.floor((long.length - 1) * (col ? 0.9 : 1))] : 8;
+  // A record's own name and a choice are shown whole, where they can be.
+  const typical = long.length ? long[Math.floor((long.length - 1) * (col && col.kind !== "enum" ? 0.9 : 1))] : 8;
   const head = Math.min(164, name.length * 6.3 + 34);
   // An average is named as one under its column.
   const least = col?.kind === "number" && firstFigure(col) === "average" ? 104 : ((col && FIXED[col.kind]) ?? 56);
