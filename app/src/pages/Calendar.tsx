@@ -214,6 +214,7 @@ export function CalendarView({ me, type, entry, made, state, setState, onSignedO
         type={type}
         state={state}
         go={setState}
+        first={entry.filters}
         onSignedOut={onSignedOut}
         start={
           <div className="calendar-bar">

@@ -28,13 +28,13 @@ export type Spread = {
 
 /** How a set's values spread, one property under another, in the narrow column beside a list's rows. Those with values
  * in order come first as columns, over dates where there is one, and values by name follow as bars. */
-export function Spreads({ me, type, state, onRows, onSignedOut }: { me: Me; type: TypeInfo; state: ListState; onRows: (rows: Row[]) => void; onSignedOut: () => void }) {
+export function Spreads({ me, type, state, by, onRows, onSignedOut }: { me: Me; type: TypeInfo; state: ListState; /** The fields to show, where an app names some. */ by?: string[]; onRows: (rows: Row[]) => void; onSignedOut: () => void }) {
   const rows = state.rows ?? [];
   const query = stateQuery(me, type, state);
   const set = { type: type.name, filter: query.filter || undefined, via: query.via, flagged: query.flagged, text: query.text, ids: query.ids };
   const read = useLoad<Spread[]>(
     async () => {
-      const all: { spreads: Spread[] } = await tool("spread", set);
+      const all: { spreads: Spread[] } = await tool("spread", by?.length ? { ...set, by } : set);
       const narrowedBy = [...new Set(rows.map((r) => r.path))].filter((p) => all.spreads.some((s) => s.by === p));
       const without = await Promise.all(
         narrowedBy.map((p) =>

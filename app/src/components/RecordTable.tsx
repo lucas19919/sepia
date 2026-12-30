@@ -304,17 +304,17 @@ export function RecordTable({ me, type, columns, load, keys, onSignedOut, sortab
   // What's been read, so scrolling on reads only what comes after it. Anything else reads every row again.
   const ask = JSON.stringify([...keys, columnKey, sort]);
   const have = useRef<{ ask: string; shown: number; records: Listed[] }>({ ask: "", shown: 0, records: [] });
-  const listed = useLoad<Reply | undefined>(
+  const listed = useLoad<(Reply & { ask?: string }) | undefined>(
     () => {
       if (group) return Promise.resolve(undefined);
       const asked = { fields, sort: sort?.by, descending: sort?.descending, signals };
       // One read is given as it came, so its rows are kept and show at once the next time.
-      if (shown <= page) return load({ ...asked, limit: page, offset: 0 });
+      if (shown <= page) return load({ ...asked, limit: page, offset: 0 }).then((reply) => ({ ...reply, ask }));
       const kept = have.current.ask === ask && shown > have.current.shown ? have.current.records : [];
       const offsets = Array.from({ length: Math.ceil((shown - kept.length) / MOST_A_READ) }, (_, i) => kept.length + i * MOST_A_READ);
       return Promise.all(offsets.map((offset) => load({ ...asked, limit: Math.min(MOST_A_READ, shown - offset), offset }))).then((pages) => {
         const records = [...kept, ...pages.flatMap((p) => p.records)];
-        return { total: pages[0].total, returned: records.length, records };
+        return { total: pages[0].total, returned: records.length, records, ask };
       });
     },
     [ask, shown, group?.path],
@@ -328,6 +328,8 @@ export function RecordTable({ me, type, columns, load, keys, onSignedOut, sortab
   const quick = quickOf(me, type, cols, sort);
   const first = useFirst(!!quick && !group && !listed.data && listed.loading && shown <= MOST_A_READ, ask, () => load({ fields: quick!, sort: sort?.by, descending: sort?.descending, limit: shown, offset: 0, signals }));
   const rows = listed.data ?? first;
+  // The rows of what was asked before stay until the new ones are here, and look it.
+  const behind = !!listed.data && listed.loading && listed.data.ask !== ask;
 
   // What the set's columns come to, and its groups where it falls into some.
   const query = narrow ? stateQuery(me, type, narrow.state) : undefined;
@@ -589,6 +591,7 @@ export function RecordTable({ me, type, columns, load, keys, onSignedOut, sortab
             }
             picks={{ picked, onPick: setPicked }}
             held={held}
+            busy={behind}
             open={inSheet}
             onOpen={(r) => does.open(r.object)}
             sort={sortable ? { by: sort?.by, descending: sort?.descending, options: [titled, ...cols].filter((c) => !c.written && c.kind !== "signals").map((c) => ({ key: c.path, label: c.path === type.title ? label(type.title) : c.head })), onSort: (path) => sortBy(path, cols.find((c) => c.path === path)?.end ?? false) } : undefined}
@@ -602,7 +605,7 @@ export function RecordTable({ me, type, columns, load, keys, onSignedOut, sortab
 
   const sums = dragged ? records.slice(dragged.from, dragged.to + 1).map((r) => r.fields[dragged.path]).filter((v) => amountOf(v) !== undefined) : [];
   const table = (
-    <div ref={grid} className={fill ? "list-grid" : "list-grid table-wrap"} onScroll={scrolled} onMouseDown={down} onMouseMove={move} onClickCapture={clicked} onContextMenu={menuAt} role="presentation">
+    <div ref={grid} aria-busy={behind || undefined} className={fill ? "list-grid" : "list-grid table-wrap"} onScroll={scrolled} onMouseDown={down} onMouseMove={move} onClickCapture={clicked} onContextMenu={menuAt} role="presentation">
       <table style={{ width: PICKS + shares.reduce((a, b) => a + b, 0) }} aria-rowcount={total}>
         {colgroup}
         <thead>

@@ -181,7 +181,7 @@ export function BoardView({ me, type, entry, made, state, setState, table, onSig
 
   return (
     <section aria-label={t(entry.label)} data-view="board">
-      <PlaceBar me={me} type={type} state={state} go={setState} onSignedOut={onSignedOut}>
+      <PlaceBar me={me} type={type} state={state} go={setState} first={entry.filters} onSignedOut={onSignedOut}>
         {entry.open && entry.since ? <Button variant="ghost" aria-pressed={recentOnly} onClick={() => showClosed(recentOnly)}>{recentLabel}</Button> : null}
         {switcher}
       </PlaceBar>

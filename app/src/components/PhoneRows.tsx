@@ -13,7 +13,7 @@ type PhoneValue = { key: string; label: string; number?: boolean; named?: boolea
 
 type PhoneSort = { by?: string; descending?: boolean; options: { key: string; label: string }[]; onSort: (key: string) => void };
 
-export function PhoneRows<T>({ label, rows, rowKey, rowName, group, renderHeading: headed, title, values, picks, held, open, onOpen, foot, sort, attr }: {
+export function PhoneRows<T>({ label, rows, rowKey, rowName, group, renderHeading: headed, title, values, picks, held, open, onOpen, foot, sort, attr, busy }: {
   /** What the rows are, for a screen reader. */
   label?: string;
   rows: T[];
@@ -34,6 +34,8 @@ export function PhoneRows<T>({ label, rows, rowKey, rowName, group, renderHeadin
   sort?: PhoneSort;
   /** The attribute a row says its key in. */
   attr?: string;
+  /** Others were asked for, and these stay until they're here. */
+  busy?: boolean;
 }) {
   const keys = rows.map(rowKey);
   const picked = picks?.picked ?? [];
@@ -46,7 +48,7 @@ export function PhoneRows<T>({ label, rows, rowKey, rowName, group, renderHeadin
   // Sorted by something else, the number at the end says what it is itself.
   const ends = sorted && last && last.key !== sorted.key ? last.label : undefined;
   return (
-    <div className="card rows phone-rows" aria-label={label}>
+    <div className="card rows phone-rows" aria-label={label} aria-busy={busy || undefined}>
       {picks || sort?.options.length || heads ? (
         <div className="phone-rows-head">
           {picks ? (

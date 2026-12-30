@@ -489,6 +489,8 @@ a.row:hover, button.row:hover { background: var(--paper-2); text-decoration: non
    the left, the columns' names at the top, and what each comes to at the foot. */
 .list-grid { --edge-pad: 10px; --end-pad: var(--edge-pad); --pick-w: var(--s6); --list-end: 0px; min-width: 0; overflow: auto; font-size: var(--t-list); }
 .list-grid[data-more], .list-grid.table-wrap[data-more] { -webkit-mask-image: none; mask-image: none; }
+/* What's asked for is still being worked out, and these are the rows from before. */
+.list-grid[aria-busy="true"] tbody, .phone-rows[aria-busy="true"] > :not(.phone-rows-head) { opacity: 0.4; transition: opacity 120ms 200ms; }
 .list-grid table { width: 100%; border-collapse: separate; border-spacing: 0; table-layout: fixed; }
 .list-grid col.pick { width: var(--pick-w); }
 .list-grid :is(th, td) { height: var(--line-list); padding: 0 var(--edge-pad); overflow: hidden; border-bottom: 1px solid var(--rule-in); color: var(--ink); font-weight: 400; line-height: calc(var(--line-list) - 1px); text-align: left; text-overflow: ellipsis; white-space: nowrap; }
@@ -636,6 +638,7 @@ a.row:hover, button.row:hover { background: var(--paper-2); text-decoration: non
 .head-find { width: 100%; margin-bottom: var(--s1); }
 .head-values { max-height: clamp(84px, calc(var(--radix-dropdown-menu-content-available-height, 488px) - var(--rest)), 252px); overflow: auto; }
 .head-value { position: relative; display: flex; align-items: center; gap: var(--s3); height: var(--line-list); padding: 0 var(--s3); border-radius: var(--r-inset); cursor: pointer; outline: 0; white-space: nowrap; user-select: none; }
+button.head-value { width: 100%; border: 0; background: none; color: inherit; font: inherit; text-align: left; }
 .head-value > i { position: absolute; top: 3px; bottom: 3px; left: 0; border-radius: var(--r-inset); background: var(--paper-3); }
 .head-value > span { position: relative; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .head-value > b { position: relative; margin-left: auto; color: var(--ink-3); font-weight: 400; font-variant-numeric: tabular-nums; }
