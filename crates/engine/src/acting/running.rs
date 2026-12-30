@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::actors::Actor;
-use crate::engine::{Call, Engine, Refusal, untrusted};
+use crate::engine::{Call, Engine, Kept, Refusal, untrusted};
 use crate::tools::{optional_string, string_arg};
 use sepia_actions::{Acting, Target};
 use sepia_ontology::model::{Action, ObjectType, Undo};
@@ -53,6 +53,9 @@ impl<'a> Engine<'a> {
                 continue;
             }
             if let Some(object) = params.get(name).and_then(Value::as_str) {
+                if self.chunk.as_ref().and_then(|chunk| chunk.together.as_ref()).is_some_and(|together| together.readable.contains(object)) {
+                    continue;
+                }
                 self.visible(call, object)?;
             }
         }
@@ -301,6 +304,23 @@ impl<'a> Engine<'a> {
         // An action a pack gives an undo window waits that long before it goes ahead, when nobody has to approve it,
         // and anyone who may run it may stop it until then. One that needs approval goes ahead once it has it.
         let delay = if needed == 0 { window } else { None };
+        // A row of an import whose rows are written together: what its run makes is known already, so it's answered now.
+        if let Some(together) = self.chunk.as_mut().and_then(|chunk| chunk.together.as_mut()) {
+            let alone = needed > 0 || delay.is_some() || own_send || over_budget || room.is_some() || on_behalf_of.is_some() || undoes.is_some() || !quotes.is_empty();
+            let Some(run) = together.numbers.pop().filter(|_| !alone) else {
+                together.apart = true;
+                return Err(Refusal::new("goes_alone", "This row can't be made together with others.", "Make it alone."));
+            };
+            let acting = Acting::new(self.compiled, &self.checker).leaving(self.chunk.as_ref().map(|chunk| &chunk.later));
+            let changes = acting.make(&target, &params, run).map_err(|p| self.refusal(call, p))?;
+            // Kept only once its record is, so there's never one without the other.
+            if let Some(together) = self.chunk.as_mut().and_then(|chunk| chunk.together.as_mut()) {
+                together.runs.push(Kept { run, key: key.to_string(), params: params.clone(), reason: reason.to_string(), evidence });
+            }
+            let mut out = self.imported(call, run, (ty, name), &params);
+            self.tell_what_changed(call, changes, &mut out);
+            return Ok(out);
+        }
         // A run an import makes names its file, so it lists as part of the import, not as a decision of its own.
         let (compiled, importing) = (self.compiled, self.importing.clone());
         let run: i64 = self.rows(

@@ -110,6 +110,16 @@ pub struct Later {
     /// Each record made, and its level where no rule could raise it.
     made: HashMap<(String, String), Option<usize>>,
     done: Vec<i64>,
+    new: Vec<New>,
+}
+
+/// A record worked out but not written yet ([`Acting::make`]).
+struct New {
+    id: String,
+    /// What its columns are set to, as SQL, in the order its action sets them.
+    values: Vec<String>,
+    /// Each link it's made with, and the id at the far end.
+    links: Vec<(String, String)>,
 }
 
 impl Later {
@@ -176,6 +186,28 @@ fn assignments(name: &str, p: &Property, value: &V) -> Result<Vec<(String, Strin
         }
         _ => return Err(mismatch()),
     })
+}
+
+/// The run in the id of the record it made (`made_id`), which is `made` where this goes.
+const RUN_OF_ID: &str = "split_part(substr(made, 7), '-', 1)::bigint";
+
+/// The parameter an expression is, if it's nothing but one.
+fn given_record(expression: &str) -> Option<&str> {
+    expression.trim().strip_prefix("params.")
+}
+
+/// Each value a record is made with, by its name, as rows its history is written from.
+fn named_values(t: &ObjectType, set: &IndexMap<String, String>) -> Vec<String> {
+    set.keys().filter_map(|name| Some(format!("({}, {})", text(name), property_json(name, t.properties.get(name)?)))).collect()
+}
+
+fn ids_of<C: GenericClient>(client: &mut C, sql: &str) -> Result<BTreeSet<String>, Problem> {
+    Ok(client.query_typed(sql, &[])?.iter().map(|r| r.get(0)).collect())
+}
+
+/// The id of a record a run makes, by the effect's place in its action.
+fn made_id(run: i64, index: usize) -> String {
+    format!("sepia:{run}-{index}")
 }
 
 /// What a record's history says when it was deleted: its values went to nothing in the same run, and this was set.
@@ -491,6 +523,20 @@ impl<'a> Acting<'a> {
     fn breaking_now<C: GenericClient>(&self, client: &mut C, target: &Target<'_>, changed: &Changed) -> Result<Vec<Breaking>, Problem> {
         let local = target.id.filter(|_| changed.created.is_empty() && !changed.links && !changed.many);
         let mut out = Vec::new();
+        for (ty, rule, mut sql, stays) in self.invariants(changed)? {
+            if let Some(id) = local.filter(|_| ty == target.ty && stays) {
+                sql.push_str(&format!(" AND r._id = {}", text(id)));
+            }
+            let ids = ids_of(client, &sql)?;
+            out.push(Breaking { ty, rule, sql, ids });
+        }
+        Ok(out)
+    }
+
+    /// Each invariant these changes could break: its type and name, what finds the records breaking it, and whether it
+    /// reads nothing but its own record.
+    fn invariants(&self, changed: &Changed) -> Result<Vec<(String, String, String, bool)>, Problem> {
+        let mut out = Vec::new();
         for (ty, t) in &self.compiled.ontology.object_types {
             for (name, rule) in &t.rules {
                 let Some(must) = rule.must.as_deref() else { continue };
@@ -498,15 +544,10 @@ impl<'a> Acting<'a> {
                 if !changed.created.contains(ty) && !self.reads_any(&key, &changed.members, &mut BTreeSet::new()) {
                     continue;
                 }
-                let one = local.filter(|_| ty == target.ty && self.stays_on_record(ty, &key, &mut BTreeSet::new()));
                 let value = self.translator(Some(root(ty)), &Values::new()).translate(must).map_err(Problem::cant_translate)?;
                 // An invariant only fails when it's false, the same as a database check.
-                let mut sql = format!("SELECT r._id FROM {} r WHERE NOT COALESCE({}, TRUE)", table(ty), bool_sql(&value).map_err(Problem::cant_translate)?);
-                if let Some(id) = one {
-                    sql.push_str(&format!(" AND r._id = {}", text(id)));
-                }
-                let ids: BTreeSet<String> = client.query_typed(&sql, &[])?.iter().map(|r| r.get(0)).collect();
-                out.push(Breaking { ty: ty.clone(), rule: name.clone(), sql, ids });
+                let sql = format!("SELECT r._id FROM {} r WHERE NOT COALESCE({}, TRUE)", table(ty), bool_sql(&value).map_err(Problem::cant_translate)?);
+                out.push((ty.clone(), name.clone(), sql, self.stays_on_record(ty, &key, &mut BTreeSet::new())));
             }
         }
         Ok(out)
@@ -533,7 +574,7 @@ impl<'a> Acting<'a> {
             apply_levels_to(client, ont, &written).map_err(|e| Problem::cant_translate(e.to_string()))?;
         }
         for was in before {
-            let now: BTreeSet<String> = client.query_typed(&was.sql, &[])?.iter().map(|r| r.get(0)).collect();
+            let now = ids_of(client, &was.sql)?;
             if now.difference(&was.ids).next().is_some() {
                 return Err(Problem::Refused {
                     code: "breaks_a_rule".to_string(),
@@ -569,7 +610,8 @@ impl<'a> Acting<'a> {
     fn levels_could_change(&self, changed: &Changed) -> bool {
         self.compiled.ontology.object_types.iter().any(|(ty, t)| {
             t.security.raise.iter().any(|raise| match raise {
-                Raise::When { .. } => changed.created.contains(ty) || changed.members.iter().any(|(owner, _)| owner == ty),
+                // Its condition only names properties of its own record, so a link to one can't change it.
+                Raise::When { .. } => changed.created.contains(ty) || changed.members.iter().any(|(owner, name)| owner == ty && t.properties.contains_key(name)),
                 Raise::From { link } => changed.created.contains(ty) || changed.members.contains(&(ty.clone(), link.clone())),
             })
         })
@@ -806,22 +848,176 @@ impl<'a> Acting<'a> {
         Ok(())
     }
 
+    /// The columns a record's values go in as it's made, and what each is set to, as SQL.
+    fn set_in(&self, translator: &Translator<'_>, ty: &str, set: &IndexMap<String, String>) -> Result<(Vec<String>, Vec<String>), Problem> {
+        let t = self.object_type(ty)?;
+        let mut out = (Vec::new(), Vec::new());
+        for (name, expression) in set {
+            let p = t.properties.get(name).ok_or_else(|| Problem::cant_translate(format!("{ty} has no property `{name}`")))?;
+            let value = self.value_for(translator, p, expression)?;
+            for (column, sql) in assignments(name, p, &value)? {
+                out.0.push(column);
+                out.1.push(sql);
+            }
+        }
+        Ok(out)
+    }
+
+    /// Whether running this action only makes one record out of what it's given. Nothing in the store decides whether it
+    /// may, nothing else changes, and no record's level could. What such a run does is known before it's written, so
+    /// many of them can be written together.
+    pub fn only_makes(&self, ty: &str, action: &Action) -> bool {
+        let [Effect::Create { ty: made, set, link: links }] = action.effects.as_slice() else { return false };
+        let Ok(t) = self.object_type(made) else { return false };
+        if action.target != "none" || action.allowed_if.is_some() || matches!(action.undo, Undo::Action { .. }) || self.levels_could_change(&self.changes_of(ty, action, &action.effects)) {
+            return false;
+        }
+        let from_what_its_given = |(name, expression): (&String, &String)| {
+            if t.properties.get(name).is_some_and(|p| is_enum_name(p, expression)) {
+                return true;
+            }
+            let checked = self.checker.expression(expression, Scope { params: Some(&action.params), ..Default::default() }, "import");
+            *self.checker.diags.borrow_mut() = Default::default();
+            checked.is_some_and(|(_, reads, ..)| reads.iter().all(|read| matches!(read, Read::Param { .. })))
+        };
+        let mut named = BTreeSet::new();
+        let to_a_given_record = |(name, expression): (&String, &String)| {
+            let given = given_record(expression).and_then(|p| action.params.get(p)).is_some_and(|p| self.is_object_type(&p.ty));
+            let translator = Translator::new(&self.compiled.ontology, Mode::Full, None, &self.next);
+            let Some((l, declared, forward)) = translator.link_of(made, name).filter(|_| given) else { return false };
+            // A far side that holds one record would give up the one it has.
+            let from = if forward { made.as_str() } else { l.to.as_str() };
+            let as_declared = self.object_type(from).ok().and_then(|t| t.links.get(&declared));
+            let far_holds = as_declared.map(|l| if forward { l.inverse_cardinality.as_str() } else { l.cardinality.as_str() });
+            far_holds.is_some_and(|holds| holds != "one") && named.insert((from.to_string(), declared, forward))
+        };
+        set.iter().all(from_what_its_given) && links.iter().all(to_a_given_record)
+    }
+
+    /// Works out the record a run of an action that `only_makes` one will make, and leaves it to be written with the
+    /// others ([`Self::write_new`]). It gives what the run changes, as [`Self::proceed`] does.
+    pub fn make(&self, target: &Target<'_>, params: &Value, run: i64) -> Result<Vec<Value>, Problem> {
+        let ([Effect::Create { ty, set, link: links }], Some(later)) = (target.action.effects.as_slice(), self.later) else {
+            return Err(Problem::cant_translate("this doesn't only make a record".to_string()));
+        };
+        let id = made_id(run, 0);
+        let object = format!("{ty}/{id}");
+        let (_, values) = self.set_in(&self.translator(None, &target.values), ty, set)?;
+        let (mut linked, mut changes) = (Vec::new(), Vec::new());
+        for (name, expression) in links {
+            // An input that may be left out was, so there's no link to make.
+            let Some((_, far)) = given_record(expression).and_then(|p| params[p].as_str()).and_then(|far| far.split_once('/')) else { continue };
+            linked.push((name.clone(), far.to_string()));
+            changes.push(json!({ "object": object, "link": name }));
+        }
+        changes.push(json!({ "object": object, "created": true }));
+        let mut later = later.borrow_mut();
+        // `write_new` makes sure of the level.
+        later.made.insert((ty.clone(), id.clone()), Some(self.checker.read_need(ty).level));
+        later.new.push(New { id, values, links: linked });
+        Ok(changes)
+    }
+
+    /// Writes the records left by many runs of one action, each with its history and its links. If any of them couldn't
+    /// have been made alone, it fails for them all, without saying which it was.
+    pub fn write_new<C: GenericClient>(&self, client: &mut C, on: &str, action: &Action) -> Result<(), Problem> {
+        let new = self.later.map(|later| std::mem::take(&mut later.borrow_mut().new)).unwrap_or_default();
+        let [Effect::Create { ty, set, link: links }] = action.effects.as_slice() else { return Ok(()) };
+        if new.is_empty() {
+            return Ok(());
+        }
+        let one_cant = || Problem::refused("not_together", "One of these can't be made.", "Make them one at a time.");
+        let t = self.object_type(ty)?;
+        let ids: Vec<&str> = new.iter().map(|n| n.id.as_str()).collect();
+        // A rule that reads only its own record is asked about the new ones, and any other about every record.
+        let mut before = Vec::new();
+        let mut own = Vec::new();
+        for (of, _, sql, stays) in self.invariants(&self.changes_of(on, action, &action.effects))? {
+            if stays && of == *ty {
+                own.push(format!("{sql} AND r._id = ANY($1) LIMIT 1"));
+            } else {
+                before.push((ids_of(client, &sql)?, sql));
+            }
+        }
+
+        let last: i64 = client.query_typed_one("SELECT COALESCE(max(id), 0) FROM sepia.syncs", &[])?.get(0);
+        // Its columns are the same whatever it's given, as here nothing.
+        let (columns, _) = self.set_in(&self.translator(None, &Values::from([("params".to_string(), HashMap::new())])), ty, set)?;
+        let columns: String = columns.iter().map(|c| format!(", {c}")).collect();
+        let rows: Vec<String> = new.iter().map(|n| format!("({}, {last}, {last}{})", text(&n.id), n.values.iter().map(|v| format!(", {v}")).collect::<String>())).collect();
+        let names = named_values(t, set);
+        let said = match names.is_empty() {
+            true => String::new(),
+            false => format!(
+                ", said AS (INSERT INTO sepia.history (object_type, object_id, property, old_value, new_value, source, run_id, at)
+                 SELECT {}, r._id, x.p, NULL, x.v, 'action', {RUN_OF_ID}, now() FROM (SELECT *, _id AS made FROM r) r CROSS JOIN LATERAL (VALUES {}) AS x(p, v) WHERE x.v IS NOT NULL)",
+                text(ty),
+                names.join(", ")
+            ),
+        };
+        let filled: String = set.keys().filter_map(|name| Some((name, t.properties.get(name)?))).filter(|(_, p)| p.required).map(|(name, p)| format!(" AND {} IS NOT NULL", property_json(name, p))).collect();
+        let sql = format!(
+            "WITH r AS (INSERT INTO {} (_id, _first_sync, _last_change{columns}) VALUES {} RETURNING *){said} SELECT count(*) FROM r WHERE r._level = {}{filled}",
+            table(ty),
+            rows.join(", "),
+            self.checker.read_need(ty).level
+        );
+        if client.query_typed_one(&sql, &[])?.get::<_, i64>(0) != new.len() as i64 {
+            return Err(one_cant());
+        }
+
+        let translator = Translator::new(&self.compiled.ontology, Mode::Full, None, &self.next);
+        for name in links.keys() {
+            let (near, far): (Vec<&str>, Vec<&str>) = new.iter().flat_map(|n| n.links.iter().filter(|(l, _)| l == name).map(|(_, far)| (n.id.as_str(), far.as_str()))).unzip();
+            if near.is_empty() {
+                continue;
+            }
+            let (l, declared, forward) = translator.link_of(ty, name).ok_or_else(|| Problem::cant_translate(format!("{ty} has no link `{name}`")))?;
+            let (from_type, from_id, to_type, to_id) = if forward { (ty, "made", &l.to, "far") } else { (&l.to, "far", ty, "made") };
+            let added = client.query_typed_one(
+                &format!(
+                    "WITH v AS (SELECT v.* FROM unnest($1, $2) AS v(made, far) JOIN {} f ON f._id = v.far),
+                     added AS (INSERT INTO sepia.links (from_type, link, from_id, to_type, to_id) SELECT {from}, {link}, {from_id}, {}, {to_id} FROM v),
+                     said AS (INSERT INTO sepia.history (object_type, object_id, property, old_value, new_value, source, run_id, at)
+                              SELECT {from}, {from_id}, 'link:' || {link}, NULL, to_jsonb({to_id}), 'action', {RUN_OF_ID}, now() FROM v)
+                     SELECT count(*) FROM v",
+                    table(&l.to),
+                    text(to_type),
+                    from = text(from_type),
+                    link = text(&declared),
+                ),
+                &[(&near, Type::TEXT_ARRAY), (&far, Type::TEXT_ARRAY)],
+            )?;
+            if added.get::<_, i64>(0) != near.len() as i64 {
+                return Err(one_cant());
+            }
+        }
+
+        for sql in own {
+            if !client.query_typed(&sql, &[(&ids, Type::TEXT_ARRAY)])?.is_empty() {
+                return Err(one_cant());
+            }
+        }
+        for (was, sql) in before {
+            if ids_of(client, &sql)?.difference(&was).next().is_some() {
+                return Err(one_cant());
+            }
+        }
+        Ok(())
+    }
+
     #[allow(clippy::too_many_arguments)]
     fn create<C: GenericClient>(&self, client: &mut C, target: &Target<'_>, ty: &str, set: &IndexMap<String, String>, links: &IndexMap<String, String>, run: i64, index: usize, changes: &mut Vec<Value>) -> Result<(), Problem> {
         let t = self.object_type(ty)?;
-        let id = format!("sepia:{run}-{index}");
+        let id = made_id(run, index);
         let translator = self.translator(target.id.map(|_| root(target.ty)), &target.values);
         let last = "(SELECT COALESCE(max(id), 0) FROM sepia.syncs)";
-        let (mut columns, mut values, mut names) = (vec!["_id".to_string(), "_first_sync".to_string(), "_last_change".to_string()], vec![text(&id), last.to_string(), last.to_string()], Vec::new());
-        for (name, expression) in set {
-            let p = t.properties.get(name).ok_or_else(|| Problem::cant_translate(format!("{ty} has no property `{name}`")))?;
-            let value = self.value_for(&translator, p, expression)?;
-            for (column, sql) in assignments(name, p, &value)? {
-                columns.push(column);
-                values.push(sql);
-            }
-            names.push(format!("({}, {})", text(name), property_json(name, p)));
-        }
+        let (set_columns, set_values) = self.set_in(&translator, ty, set)?;
+        let mut columns = vec!["_id".to_string(), "_first_sync".to_string(), "_last_change".to_string()];
+        columns.extend(set_columns);
+        let mut values = vec![text(&id), last.to_string(), last.to_string()];
+        values.extend(set_values);
+        let names = named_values(t, set);
         // Each value it's made with goes in its history, in the same statement.
         let said = match names.is_empty() {
             true => "SELECT NULL::text AS p WHERE false".to_string(),

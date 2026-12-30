@@ -13,7 +13,7 @@ use sepia_ontology::infer::{Read, Scope, Ty};
 use sepia_schema::{connect_store, ensure_system_tables, table};
 use serde_json::{Map, Value, json};
 use std::cell::Cell;
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::error::Error;
 use std::time::Instant;
 
@@ -240,6 +240,32 @@ pub(crate) struct Rows {
     pub(crate) later: std::cell::RefCell<sepia_actions::Later>,
     /// The rows' lines for the audit log, as they'll be written.
     lines: Vec<String>,
+    /// Set where the rows' runs are written together as the chunk ends, rather than each as it's made.
+    pub(crate) together: Option<Together>,
+}
+
+/// The runs of a chunk whose rows only make records (`Acting::only_makes`). Each row is checked and answered as ever,
+/// and nothing is written until the chunk ends, so there's nothing of a refused row to undo.
+#[derive(Default)]
+pub(crate) struct Together {
+    /// Numbers taken for the runs, the next one last.
+    pub(crate) numbers: Vec<i64>,
+    pub(crate) runs: Vec<Kept>,
+    /// The records the rows name that whoever imports may read.
+    pub(crate) readable: HashSet<String>,
+    /// Whether a row came that has to go alone, such as one that needs an approval.
+    pub(crate) apart: bool,
+    /// Whoever imports: their id, their level and their compartments.
+    by: (String, i32, Vec<String>),
+}
+
+/// A run to be written as its chunk ends.
+pub(crate) struct Kept {
+    pub(crate) run: i64,
+    pub(crate) key: String,
+    pub(crate) params: Value,
+    pub(crate) reason: String,
+    pub(crate) evidence: Option<Value>,
 }
 
 impl<'a> Engine<'a> {
@@ -392,6 +418,10 @@ impl<'a> Engine<'a> {
     /// Begins a transaction of this engine's own on `client`, which `end` ends. Inside an import's chunk (see
     /// [`Self::begin_chunk`]) it's a savepoint in the chunk's transaction instead, so each call is still undone alone.
     fn begin(&mut self, how: &str) -> Result<(), postgres::Error> {
+        // Rows written together write nothing until the chunk ends.
+        if self.chunk.as_ref().is_some_and(|chunk| chunk.together.is_some()) {
+            return Ok(());
+        }
         // The row before left the next one's savepoint.
         if self.chunk.as_mut().is_some_and(|chunk| std::mem::take(&mut chunk.marked)) {
             return Ok(());
@@ -405,6 +435,9 @@ impl<'a> Engine<'a> {
     /// savepoint or goes back to it, and the chunk's transaction stays open.
     fn end(&mut self, ending: &str) -> Result<(), postgres::Error> {
         if let Some(chunk) = &mut self.chunk {
+            if chunk.together.is_some() {
+                return Ok(());
+            }
             self.client.batch_execute(if ending == "COMMIT" { "RELEASE SAVEPOINT one_call; SAVEPOINT one_call" } else { "ROLLBACK TO SAVEPOINT one_call" })?;
             chunk.marked = true;
             return Ok(());
@@ -432,8 +465,10 @@ impl<'a> Engine<'a> {
     }
 
     /// Does what the chunk's rows left for its end, writes their lines on the audit log, and commits it, or fails.
-    /// It gives `false`, with nothing kept, if a change to the model was published since the chunk began.
-    pub(crate) fn save_chunk(&mut self) -> Result<bool, Refusal> {
+    /// It gives `false`, with nothing kept, if a change to the model was published since the chunk began. Every row in it
+    /// is a run of this one action.
+    pub(crate) fn save_chunk(&mut self, ty: &str, action: &str) -> Result<bool, Refusal> {
+        self.write_together(ty, action)?;
         if self.model_moved()? {
             return Ok(false);
         }
@@ -447,6 +482,58 @@ impl<'a> Engine<'a> {
         self.client.batch_execute(COMMIT)?;
         self.close_chunk();
         Ok(true)
+    }
+
+    /// Has the chunk's runs written together as it ends, with a number for each of its rows and the records they name
+    /// that the actor may read, `named` by type.
+    pub(crate) fn go_together(&mut self, actor: &Actor, rows: usize, named: &BTreeMap<&str, BTreeSet<&str>>) -> Result<(), Refusal> {
+        let numbers = self.rows("SELECT nextval('sepia.runs_id_seq') FROM generate_series(1, $1::bigint)", &[&(rows as i64)])?;
+        let by = (actor.id.clone(), actor.clearance.level as i32, actor.clearance.compartments.iter().cloned().collect());
+        let mut together = Together { numbers: numbers.iter().rev().map(|r| r.get(0)).collect(), by, ..Default::default() };
+        for (ty, ids) in named {
+            let ids: Vec<&str> = ids.iter().copied().collect();
+            let readable = self.read_plainly(&Call::new(actor), ty, &ids)?;
+            together.readable.extend(readable.keys().map(|id| format!("{ty}/{id}")));
+        }
+        if let Some(chunk) = &mut self.chunk {
+            chunk.together = Some(together);
+        }
+        Ok(())
+    }
+
+    /// Writes the runs the chunk kept, and what they make. All of them are runs of this one action.
+    fn write_together(&mut self, ty: &str, name: &str) -> Result<(), Refusal> {
+        let (Some(chunk), Some(action)) = (&mut self.chunk, self.compiled.ontology.object_types.get(ty).and_then(|t| t.actions.get(name))) else { return Ok(()) };
+        let Some(Together { runs, by: (actor, level, held), .. }) = chunk.together.as_mut().filter(|together| !together.runs.is_empty()) else { return Ok(()) };
+        let (mut ids, mut keys, mut params, mut reasons, mut evidence) = (Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new());
+        for kept in std::mem::take(runs) {
+            ids.push(kept.run);
+            keys.push(kept.key);
+            params.push(kept.params);
+            reasons.push(kept.reason);
+            evidence.push(kept.evidence);
+        }
+        self.client.query_typed(
+            "INSERT INTO sepia.runs (id, run_key, params, reason, evidence, object_type, action, model_version, actor_id, writer_level, writer_compartments, imported, approvals_needed, state, finished_at)
+             SELECT r.*, $6, $7, $8, $9, $10, $11, $12, 0, 'done', now() FROM unnest($1, $2, $3, $4, $5) AS r",
+            &[
+                (&ids, Type::INT8_ARRAY),
+                (&keys, Type::TEXT_ARRAY),
+                (&params, Type::JSONB_ARRAY),
+                (&reasons, Type::TEXT_ARRAY),
+                (&evidence, Type::JSONB_ARRAY),
+                (&ty, Type::TEXT),
+                (&name, Type::TEXT),
+                (&self.compiled.version, Type::TEXT),
+                (actor, Type::TEXT),
+                (level, Type::INT4),
+                (held, Type::TEXT_ARRAY),
+                (&self.importing, Type::TEXT),
+            ],
+        )?;
+        let acting = sepia_actions::Acting::new(self.compiled, &self.checker).leaving(Some(&chunk.later));
+        let written = acting.write_new(&mut self.client, ty, action);
+        written.map_err(|p| self.refusal_of(p))
     }
 
     /// Rolls back a chunk that wasn't saved.
