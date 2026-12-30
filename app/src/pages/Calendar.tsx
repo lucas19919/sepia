@@ -10,11 +10,11 @@ import { formatWhen, label, lower, typeLabel } from "../format";
 import { stateQuery, type ListState } from "../listquery";
 import { t } from "../i18n";
 import { Button, Dialog, Problem, Segmented } from "../ui";
-import { FilterBar } from "../components/Filters";
+import { PlaceFind } from "../components/ListFind";
 import { ActionForm, outcomeText } from "../components/Actions";
 import { isoDay } from "../components/QuickEdit";
 import { Value } from "../components/Value";
-import type { Listed } from "./RecordList";
+import type { Listed } from "../components/RecordTable";
 
 type Mode = "month" | "week";
 /** The most records a calendar reads for the days it shows. */
@@ -209,8 +209,8 @@ export function CalendarView({ me, type, entry, made, state, setState, onSignedO
   const named = make ? (make.name === "new" ? t("New {type}", { type: lower(typeLabel(type.name)) }) : label(make.name)) : "";
   return (
     <section aria-label={t(entry.label)} data-view="calendar" data-mode={mode}>
-      <div className="list-filters mb-4">
-        <FilterBar me={me} type={type} rows={state.rows ?? []} cel={state.cel ?? ""} onChange={(rows, cel) => setState({ ...state, rows, cel })} />
+      <div className="list-filters">
+        <PlaceFind me={me} type={type} state={state} go={setState} onSignedOut={onSignedOut} />
       </div>
       <div className="calendar-bar">
         <Button variant="ghost" icon={<IconChevronLeft size={16} aria-hidden="true" />} label={t("Earlier")} onClick={() => step(-1)} />

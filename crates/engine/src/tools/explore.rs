@@ -7,7 +7,7 @@ use super::*;
 
 /// How many values of one property a spread shows before it says how many more there are.
 const TOP: i64 = 5;
-const MOST_TOP: i64 = 12;
+const MOST_TOP: i64 = 50;
 /// How many properties a spread looks at when it isn't told which.
 const MOST_SPREADS: usize = 8;
 /// How many ranges a number or a date is cut into, at most.
@@ -62,32 +62,14 @@ impl<'a> Engine<'a> {
             counted.insert(name.to_string(), self.own_total(call, &mut owns, name)?);
         }
 
-        let level = level as i32;
-        let held: Vec<String> = call.actor.clearance.compartments.iter().cloned().collect();
         let mut signals = Vec::new();
         for (ty, t) in types {
             if !t.rules.values().any(|r| r.kind == "flag") {
                 continue;
             }
-            let (readable, hidden) = self.rule_reach(call, ty)?;
-            let rows = self.rows(
-                &format!(
-                    "SELECT f.rule, count(DISTINCT r._id)
-                     FROM sepia.flags f
-                     LEFT JOIN sepia.merges m ON m.object_type = f.object_type AND m.from_id = f.object_id
-                     JOIN {target} r ON r._id = COALESCE(m.into_id, f.object_id)
-                     WHERE f.closed_at IS NULL AND f.kind = 'rule' AND f.object_type = $1 AND r._level <= $2 AND f.level <= $2
-                       AND f.compartments <@ $3 AND f.rule = ANY($4){hidden}
-                     GROUP BY 1 ORDER BY 2 DESC, 1",
-                    target = table(ty),
-                ),
-                &[ty, &level, &held, &readable],
-            )?;
-            for row in &rows {
-                let rule: String = row.get(0);
-                if t.rules.get(&rule).is_some_and(|r| r.kind == "flag") {
-                    signals.push(json!({ "type": ty, "rule": rule, "total": row.get::<_, i64>(1) }));
-                }
+            let open = self.signals_sql(call, ty)?;
+            for row in &self.rows(&format!("SELECT f.rule, count(DISTINCT r._id) {open} GROUP BY 1 ORDER BY 2 DESC, 1"), &[])? {
+                signals.push(json!({ "type": ty, "rule": row.get::<_, String>(0), "total": row.get::<_, i64>(1) }));
             }
         }
         Ok(json!({ "types": counted, "signals": signals, "counts_only_what_you_may_read": true }))
@@ -96,7 +78,8 @@ impl<'a> Engine<'a> {
     /// How the values of a set's properties spread. The set is picked out the way `query` picks one, `by` names the
     /// properties, functions or `one` links to count by, and each gives the values or ranges that hold the most
     /// records. Only records the actor may read are counted, a property they can't read is withheld, and a record whose
-    /// value lies in a record they can't read is counted as withheld, never as empty.
+    /// value lies in a record they can't read is counted as withheld, never as empty. `find` keeps only the values with
+    /// those words in them, and `weigh` names a number or an amount, whose sum then puts the values in order.
     pub(super) fn spread(&mut self, call: &mut Call<'_>, args: &Value) -> Result<Value, Refusal> {
         let ty = string_arg(args, "type")?;
         self.readable_type(call, ty)?;
@@ -120,6 +103,13 @@ impl<'a> Engine<'a> {
         let joins = Joins::default();
         let picked = set(self, call, &joins)?;
         let total: i64 = self.rows(&format!("SELECT count(*) FROM {target} r{} WHERE {picked}", joins.sql()), &[])?[0].get(0);
+        let weigh = optional_string(args, "weigh");
+        if let Some(weigh) = weigh
+            && !matches!(self.usable(call, ty, weigh, "weigh")?.ty, Ty::Int | Ty::Dec | Ty::Money)
+        {
+            return Err(Refusal::new("cant_weigh", format!("`{weigh}` isn't a number or an amount."), "Weigh values by a number or an amount."));
+        }
+        let find = optional_string(args, "find").map(str::trim).filter(|f| !f.is_empty());
         let mut spreads = Vec::new();
         for path in by {
             let checked = match self.check(ty, &path) {
@@ -151,8 +141,13 @@ impl<'a> Engine<'a> {
                     };
                     let title = title.and_then(|text| self.title_for_group(call, ty, &text, &joins));
                     let untrusted_key = self.is_untrusted(&checked);
+                    let weight = match weigh.map(|w| self.joined(call, ty, &joins).translate(w)).transpose().map_err(cant_translate)? {
+                        Some(V::Money { amount, currency }) => (amount, currency),
+                        Some(number) => (single_column(&number).map_err(cant_translate)?, "NULL::text".to_string()),
+                        None => ("NULL::numeric".to_string(), "NULL::text".to_string()),
+                    };
                     let from = format!("{target} r{}", joins.sql());
-                    self.spread_values(call, &from, &wheres, &path, &value, &hidden, title, untrusted_key, top)?
+                    self.spread_values(call, &from, &wheres, &path, &value, &hidden, title, untrusted_key, top, find, weight)?
                 }
                 Shape::Ranges { date, whole } => self.spread_ranges(&format!("{target} r{}", joins.sql()), &wheres, &path, &value, &hidden, date, whole)?,
             };
@@ -203,19 +198,30 @@ impl<'a> Engine<'a> {
         title: Option<(String, bool)>,
         untrusted_key: bool,
         top: i64,
+        find: Option<&str>,
+        (weight, currency): (String, String),
     ) -> Result<Value, Refusal> {
         if matches!(value, V::List(_)) {
             return Err(Refusal::new("cant_spread", format!("`{path}` gives a list, so it can't be counted by value."), "Count by one value for each record."));
         }
         let key = json_sql(value).map_err(cant_translate)?;
         let (title_sql, title_untrusted) = title.unwrap_or_else(|| ("NULL::jsonb".into(), false));
+        // The words are only ever compared, never a pattern, and they're escaped for the string they sit in.
+        let found = find.map_or("TRUE".to_string(), |find| {
+            let asked = sepia_search::folded(&format!("'{}'", crate::text::clean(find).replace('\'', "''")));
+            format!("position({asked} in {}) > 0", sepia_search::folded("(COALESCE(t, k) #>> '{}')"))
+        });
+        // Amounts in several currencies can't be added, so the values then go by how many records hold them.
         let rows = self.rows(
             &format!(
                 "WITH s AS MATERIALIZED (SELECT CASE WHEN {hidden} THEN '{{\"withheld\": true}}'::jsonb ELSE {key} END AS k,
-                                                CASE WHEN {hidden} THEN NULL ELSE {title_sql} END AS t
+                                                CASE WHEN {hidden} THEN NULL ELSE {title_sql} END AS t,
+                                                CASE WHEN {hidden} THEN NULL ELSE {weight} END AS w, {currency} AS c
                                          FROM {from} WHERE {wheres}),
-                      g AS (SELECT k, MIN(t::text)::jsonb AS t, count(*) AS n FROM s GROUP BY k)
-                 SELECT k, t, n, (SELECT count(*) FROM g), (SELECT count(*) FROM s) FROM g ORDER BY n DESC, k::text LIMIT {top}"
+                      one AS MATERIALIZED (SELECT min(c) AS c, count(DISTINCT c) < 2 AS adds FROM s WHERE w IS NOT NULL),
+                      g AS MATERIALIZED (SELECT k, MIN(t::text)::jsonb AS t, count(*) AS n, CASE WHEN (SELECT adds FROM one) THEN sum(w) END AS w FROM s WHERE {found} GROUP BY k)
+                 SELECT k, t, n, (SELECT count(*) FROM g), (SELECT sum(n)::bigint FROM g), to_jsonb(w), (SELECT c FROM one) FROM g
+                 ORDER BY w DESC NULLS LAST, n DESC, k::text LIMIT {top}"
             ),
             &[],
         )?;
@@ -229,6 +235,12 @@ impl<'a> Engine<'a> {
             shown += count;
             let key = key.unwrap_or(Value::Null);
             let mut entry = json!({ "count": count });
+            if let Some(sum) = row.get::<_, Option<Value>>(5) {
+                entry["sum"] = match row.get::<_, Option<String>>(6) {
+                    Some(currency) => json!({ "amount": sum, "currency": currency }),
+                    None => sum,
+                };
+            }
             if let (V::Rec { .. }, Some(object)) = (value, key.as_str()) {
                 call.records.push(object.to_string());
             }

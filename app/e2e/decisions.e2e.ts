@@ -1,7 +1,7 @@
 // Decisions: what waits, by what to do, with clearance, records acted on together, Decision view + keyboard flow, Decided view, CRM duplicates, maritime matches.
 
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { makeClerk, me, recordPath, signIn } from "./helpers";
+import { makeClerk, me, openHead, recordPath, signIn } from "./helpers";
 
 const SEPIA = { "X-Sepia": "1" };
 const shot = async (page: Page, name: string) => { if (process.env.E2E_SHOTS) await page.screenshot({ path: `${process.env.E2E_SHOTS}/decisions-${name}.png` }); };
@@ -77,10 +77,10 @@ test("Records with a signal are searched, narrowed by signal, picked and acted o
   const table = page.locator(`[data-group-page="${group!.key}"]`);
   await expect(table.locator("tbody tr").first()).toBeVisible();
   // The table starts where Explore's does, whatever is open.
-  const top = (await table.locator(".list-results").boundingBox())!.y;
+  const top = (await table.locator(".list-grid").boundingBox())!.y;
   await page.goto(`/explore/${group!.type}`);
   await expect(page.locator("tbody tr").first()).toBeVisible();
-  expect((await page.locator(".list-results").boundingBox())!.y).toBe(top);
+  expect((await page.locator(".list-grid").boundingBox())!.y).toBe(top);
 
   await page.goto(`/decisions/${group!.key}`);
   await expect(table.locator("[data-main]")).toBeDisabled();
@@ -90,12 +90,14 @@ test("Records with a signal are searched, narrowed by signal, picked and acted o
   await expect(page.getByRole("dialog")).toContainText("Reason");
   await page.keyboard.press("Escape");
 
-  await table.getByRole("button", { name: "Filter", exact: true }).click();
   if (group!.rules.length > 1) {
-    const [first] = group!.rules;
-    await table.locator(".explore-rail section").filter({ hasText: "Signals" }).getByRole("button").first().click();
+    await openHead(page, "Signals");
+    const first = page.getByRole("menuitemcheckbox").first();
+    const count = await first.locator("b").innerText();
+    await first.click();
     await expect(page).toHaveURL(/flagged/);
-    await expect(table.locator(".page-count")).toContainText(first.count === group!.count ? String(first.count) : `${first.count} of`);
+    await expect(table.locator(".page-count")).toContainText(count);
+    await page.keyboard.press("Escape");
   }
   // A record opens beside the table, with what to do as its first button and the next one a click away.
   await table.locator("tbody tr").first().locator("td.title").click();

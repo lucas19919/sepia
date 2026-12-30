@@ -346,7 +346,7 @@ export type Via = { type: string; filter?: string; flagged?: string; ids?: strin
 /** What a list asks `query` for, apart from paging. */
 export type QueryArgs = { type: string; fields?: string[]; filter?: string; sort?: string; descending?: boolean; via?: Via; flagged?: string; text?: string; ids?: string[] };
 
-type SavedView = { id: number; title: string; type: string; query: QueryArgs & { ui?: { rows?: import("./listquery").Row[]; cel?: string } } };
+type SavedView = { id: number; title: string; type: string; query: QueryArgs & { ui?: import("./listquery").ListUi } };
 
 /** Lists someone saved, each run again at the clearance of whoever opens it. */
 

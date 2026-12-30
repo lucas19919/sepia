@@ -207,10 +207,10 @@ export function FilterBar(props: FilterProps) {
 }
 
 /**
- * The same as FilterBar's three parts, for a page that puts them in different places, as a list puts its chips in its
- * toolbar and the button that adds one in its Filter rail. `addLabel` names that button in place of Filter.
+ * The same as FilterBar's three parts, for a page that puts them in different places, as a list puts its chips and the
+ * button that adds one in its field. `add` is that button, in place of Filter.
  */
-export function useFilters({ me, type, rows, cel, onChange, addLabel }: FilterProps & { addLabel?: string }): { chips: ReactNode; adder: ReactNode; clear: ReactNode } {
+export function useFilters({ me, type, rows, cel, onChange, add }: FilterProps & { add?: ReactNode }): { chips: ReactNode; adder: ReactNode; clear: ReactNode } {
   const [editing, setEditing] = useState<number | "new" | "cel">();
   const [draftCel, setDraftCel] = useState(cel);
   const chips = (
@@ -290,9 +290,7 @@ export function useFilters({ me, type, rows, cel, onChange, addLabel }: FilterPr
           setEditing("cel");
         }}
         trigger={
-          addLabel ? (
-            <Button size="s" variant="ghost" icon={<IconPlus size={14} />}>{addLabel}</Button>
-          ) : (
+          add ?? (
             <Button size="s" variant={rows.length || cel.trim() ? "ghost" : "secondary"} icon={rows.length ? <IconPlus size={14} /> : <IconFilter size={14} />}>
               {rows.length || cel.trim() ? t("Add filter") : t("Filter")}
             </Button>

@@ -73,7 +73,7 @@ impl Engine<'_> {
         let named = |key: &str| optional_string(args, key).map(|s| s.split(['/', '.']).next().unwrap_or(s).to_string());
         let ty = match tool {
             "read" | "open" | "linked" | "compute" | "history" | "neighbourhood" | "prepare_action" | "run_action" | "flag" => named("object"),
-            "query" | "spread" | "search" | "flags" | "agent_candidates" => named("type"),
+            "query" | "spread" | "totals" | "search" | "flags" | "agent_candidates" => named("type"),
             "metric" => named("name"),
             "path" => named("from"),
             _ => None,
@@ -614,7 +614,7 @@ impl Engine<'_> {
 
     /// How the values of a set spread, for Explore, in the same shape as for a model's types.
     fn own_spread(&mut self, call: &mut Call<'_>, owns: &mut Owns, t: &'static OwnType, args: &Value) -> Result<Value, Refusal> {
-        let top = args.get("top").and_then(Value::as_u64).map(|n| n as usize).unwrap_or(5).clamp(1, 12);
+        let top = args.get("top").and_then(Value::as_u64).map(|n| n as usize).unwrap_or(5).clamp(1, 50);
         let (set, _) = self.own_set(call, owns, t, args)?;
         let by: Vec<String> = match args.get("by").and_then(Value::as_array) {
             Some(list) => list.iter().filter_map(Value::as_str).map(str::to_string).take(16).collect(),

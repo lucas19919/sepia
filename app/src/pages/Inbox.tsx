@@ -18,7 +18,7 @@ import { STATE_WORDS, WorkBody, groupFigure, workTitle, type WorkItem } from "..
 import { useNames } from "../people";
 import { useOnScreen } from "../copilot";
 import { plainText } from "../values";
-import { Loading } from "../components/Loading";
+import { LoadingList } from "../components/Loading";
 import { Badge, PageHead, Problem } from "../ui";
 
 type Whose = "me" | "unowned" | "agents" | "made" | "all";
@@ -71,44 +71,47 @@ export function Inbox({ me, onSignedOut }: { me: Me; onSignedOut: () => void }) 
   useOnScreen(open?.work ? { kind: "decision", work: open.work.id, title: workTitle(open.work) } : undefined);
 
   return (
-    <div className="page">
+    <div className="page list-page">
       <PageHead
         title={t(WHOSE[whose])}
         count={listed.data ? text.trim() ? t("{n} of {all}", { n: formatNumber(shown.length), all: formatNumber(total) }) : formatNumber(total) : undefined}
-        mark={listed.data?.overdue ? <span className="page-count late">{t("{n} late", { n: formatNumber(listed.data.overdue) })}</span> : null}
-      />
-      <ListBar
-        text={text}
-        onText={setText}
-        placeholder={t("Search tasks")}
-        picks={{ whose: whose === "me" ? [] : [whose], state: state === "open" ? [] : [state] }}
-        onPicks={(picks) => {
-          show();
-          setWhose((picks.whose?.[0] as Whose | undefined) ?? "me");
-          setState((picks.state?.[0] as State | undefined) ?? "open");
-        }}
-        groups={[
-          { id: "whose", name: t("Whose work"), single: true, fixed: true, options: (["unowned", "agents", "made", "all"] as Whose[]).map((value) => ({ value, label: t(WHOSE[value]) })) },
-          { id: "state", name: t("Status"), single: true, fixed: true, options: (["closed"] as State[]).map((value) => ({ value, label: t(STATES[value]) })) },
-        ]}
+        mark={
+          <>
+            {listed.data?.overdue ? <span className="page-count late">{t("{n} late", { n: formatNumber(listed.data.overdue) })}</span> : null}
+            <ListBar
+              text={text}
+              onText={setText}
+              placeholder={t("Search tasks")}
+              picks={{ whose: whose === "me" ? [] : [whose], state: state === "open" ? [] : [state] }}
+              onPicks={(picks) => {
+                show();
+                setWhose((picks.whose?.[0] as Whose | undefined) ?? "me");
+                setState((picks.state?.[0] as State | undefined) ?? "open");
+              }}
+              groups={[
+                { id: "whose", name: t("Whose work"), single: true, fixed: true, options: (["unowned", "agents", "made", "all"] as Whose[]).map((value) => ({ value, label: t(WHOSE[value]) })) },
+                { id: "state", name: t("Status"), single: true, fixed: true, options: (["closed"] as State[]).map((value) => ({ value, label: t(STATES[value]) })) },
+              ]}
+            />
+          </>
+        }
       />
       <Problem>{listed.problem}</Problem>
-      <div className="card list-results">
-        {!listed.data ? (
-          listed.problem ? null : <Loading as="table" />
-        ) : (
-          <RowsTable
-            rows={shown}
-            cols={cols(nameOf)}
-            rowKey={(r) => r.key}
-            rowName={titleOf}
-            open={open?.key}
-            onOpen={(r) => show(r.key)}
-            attr="data-work"
-            empty={rows.length ? t("Nothing matches.") : state === "closed" ? t("Nothing is closed.") : t(EMPTY[whose])}
-          />
-        )}
-      </div>
+      {!listed.data ? (
+        listed.problem ? null : <LoadingList />
+      ) : (
+        <RowsTable
+          rows={shown}
+          cols={cols(nameOf)}
+          rowKey={(r) => r.key}
+          rowName={titleOf}
+          open={open?.key}
+          onOpen={(r) => show(r.key)}
+          attr="data-work"
+          empty={rows.length ? t("Nothing matches.") : state === "closed" ? t("Nothing is closed.") : t(EMPTY[whose])}
+          fill
+        />
+      )}
       {open ? (
         <SidePanel name={titleOf(open)} onClose={() => show()}>
           {open.work ? (

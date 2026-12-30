@@ -2,7 +2,7 @@
 // what it runs out of time for, the next walk sweeps up.
 
 import { test as base, expect, type APIRequestContext, type Page } from "@playwright/test";
-import { abandon, answered, catalog, listTool, me, openFilters, recordPath, signIn, type TypeInfo } from "./helpers";
+import { abandon, answered, catalog, listTool, me, recordPath, signIn, type TypeInfo } from "./helpers";
 
 const SEPIA = { "X-Sepia": "1" };
 const PASSWORD = () => process.env.E2E_PASSWORD ?? "";
@@ -244,8 +244,7 @@ function overlays(page: Page, types: TypeInfo[], made: Made): Overlay[] {
       name: "a filter",
       path: `/explore/${type.name}`,
       open: async () => {
-        await openFilters(page);
-        await page.locator(".explore-rail").getByRole("button", { name: "Condition" }).click();
+        await page.getByRole("button", { name: "Add filter", exact: true }).click();
         await expect(page.getByRole("textbox", { name: "Find a field" })).toBeVisible();
       },
     });
@@ -295,7 +294,7 @@ function overlays(page: Page, types: TypeInfo[], made: Made): Overlay[] {
   // The side sheet, opened from a list, and where its record has actions, the menu Act opens and an action's form.
   if (type) {
     const sheet = async () => {
-      await page.locator("table.data tbody tr").first().locator("td").nth(1).click({ position: { x: 4, y: 4 } });
+      await page.locator(".list-grid tr[data-at]").first().locator("td").nth(1).click({ position: { x: 4, y: 4 } });
       await expect(page.locator("aside.sheet h2")).not.toHaveText(/Loading/);
     };
     out.push({ name: "the side sheet over a list", path: `/explore/${type.name}`, open: sheet });
@@ -396,7 +395,7 @@ export async function everyView(page: Page, made: Made, check: () => Promise<str
     await settle(page);
     await loaded(page, view.path, view.expected);
     if (view.shows) await expect(page.getByText(view.shows, { exact: false }).filter({ visible: true }).first(), `${view.path} shows what it is`).toBeVisible();
-    if (view.rows) await expect(page.locator("table.data tbody tr").first(), `${view.path} shows its records`).toBeVisible();
+    if (view.rows) await expect(page.locator(":is(table.data, .list-grid) tbody tr").first(), `${view.path} shows its records`).toBeVisible();
     if (view.landmark) await expect(page.locator(view.landmark).first(), `${view.path} shows what it's for`).toBeVisible();
     for (const p of await check()) found.push(`${view.path}: ${p}`);
   }

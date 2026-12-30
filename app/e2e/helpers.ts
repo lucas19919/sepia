@@ -23,22 +23,18 @@ export async function listTotal(page: Page): Promise<number> {
   return Number((await listCount(page).innerText()).split(" ")[0].replace(/\D/g, ""));
 }
 
-/** One of a list's tools: Columns and Follow link are in its toolbar, Graph and Export CSV under its More. */
+/** One of a list's tools: a button of its own in the head, or under More. */
 export async function listTool(page: Page, name: string) {
-  if (name === "Columns" || name === "Follow link") {
-    await page.getByRole("button", { name, exact: true }).click();
-    return;
-  }
+  const own = page.locator(".page-head").getByRole("button", { name, exact: true });
+  if (await own.isVisible()) return own.click();
   await page.getByRole("button", { name: "More", exact: true }).click();
   await page.getByRole("menuitem", { name }).click();
 }
 
-/** Opens a list's Filter rail, how its values spread beside its rows, unless it's open already. */
-export async function openFilters(page: Page) {
-  const filter = page.getByRole("button", { name: "Filter", exact: true });
-  await expect(filter).toBeVisible();
-  if ((await filter.getAttribute("aria-pressed")) !== "true") await filter.click();
-  await expect(page.locator(".explore-rail")).toBeVisible();
+/** Opens what a list's column holds, from its head. */
+export async function openHead(page: Page, column: string) {
+  await page.locator(".list-grid thead").getByRole("button", { name: column }).click();
+  await expect(page.locator(".head-menu")).toBeVisible();
 }
 
 export async function me(request: APIRequestContext) {

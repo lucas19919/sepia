@@ -6,14 +6,14 @@ import { tool, type Me, type TypeInfo } from "../api";
 import { useLoad } from "../load";
 import { formatDate, formatNumber } from "../format";
 import { t } from "../i18n";
-import { columnLabel, kindOf, rangeWords, resolve, stateQuery, type ListState, type Row } from "../listquery";
+import { columnLabel, pickedRow, rangeWords, resolve, stateQuery, togglePick, type ListState, type Pick, type Row } from "../listquery";
 import { Withheld } from "./Value";
 import { isWithheld, plainText } from "../values";
 import { Problem } from "../ui";
 
-type SpreadValue = { value: unknown; title?: unknown; count: number };
-type SpreadRange = { from: number | string; to: number | string; count: number };
-type Spread = {
+export type SpreadValue = { value: unknown; title?: unknown; count: number; sum?: unknown };
+export type SpreadRange = { from: number | string; to: number | string; count: number };
+export type Spread = {
   by: string;
   withheld?: boolean;
   cant_spread?: string;
@@ -25,44 +25,6 @@ type Spread = {
   empty?: number;
   withheld_count?: number;
 };
-
-/** What one bar stands for: a value, a range, or no value. */
-type Pick = { value?: unknown; range?: SpreadRange; empty?: boolean };
-
-const isAddress = (v: unknown): v is string => typeof v === "string" && /^[A-Za-z_][A-Za-z0-9_]*\/.+$/.test(v);
-
-/** The condition a bar stands for among `rows`, if it's there. */
-function matching(me: Me, type: TypeInfo, rows: Row[], path: string, pick: Pick): Row | undefined {
-  const kind = kindOf(resolve(me, type, path));
-  const record = isAddress(pick.value) && resolve(me, type, path)?.kind === "link";
-  return rows.find((r) => {
-    if (r.path !== path) return false;
-    if (pick.empty || pick.value === null) return r.op === "empty";
-    if (pick.range) return r.op === "range" && r.value === String(pick.range.from) && r.to === String(pick.range.to);
-    if (record) return r.op === "is" && r.value === pick.value;
-    if (kind === "enum") return r.op === "in" && (r.values ?? []).includes(String(pick.value));
-    return r.op === "==" && r.value === String(pick.value);
-  });
-}
-
-/** The rows with the bar's condition added, or taken away if it's there already. */
-function toggled(me: Me, type: TypeInfo, rows: Row[], path: string, pick: Pick): Row[] {
-  const on = matching(me, type, rows, path, pick);
-  const value = String(pick.value);
-  if (on) {
-    if (on.op === "in" && (on.values ?? []).length > 1) return rows.map((r) => (r === on ? { ...r, values: (r.values ?? []).filter((v) => v !== value) } : r));
-    return rows.filter((r) => r !== on);
-  }
-  if (pick.empty || pick.value === null) return [...rows, { path, op: "empty", value: "" }];
-  if (pick.range) return [...rows, { path, op: "range", value: String(pick.range.from), to: String(pick.range.to) }];
-  if (isAddress(pick.value) && resolve(me, type, path)?.kind === "link") return [...rows, { path, op: "is", value }];
-  if (kindOf(resolve(me, type, path)) === "enum") {
-    const existing = rows.find((r) => r.path === path && r.op === "in");
-    if (existing) return rows.map((r) => (r === existing ? { ...r, values: [...(r.values ?? []), value] } : r));
-    return [...rows, { path, op: "in", value: "", values: [value] }];
-  }
-  return [...rows, { path, op: "==", value }];
-}
 
 /** How a set's values spread, one property under another, in the narrow column beside a list's rows. Those with values
  * in order come first as columns, over dates where there is one, and values by name follow as bars. */
@@ -99,7 +61,7 @@ export function Spreads({ me, type, state, onRows, onSignedOut }: { me: Me; type
               {spread.withheld ? (
                 <Withheld />
               ) : (
-                <Counts spread={spread} isOn={(pick) => !!matching(me, type, rows, spread.by, pick)} onPick={(pick) => onRows(toggled(me, type, rows, spread.by, pick))} />
+                <Counts spread={spread} isOn={(pick) => !!pickedRow(me, type, rows, spread.by, pick)} onPick={(pick) => onRows(togglePick(me, type, rows, spread.by, pick))} />
               )}
             </div>
           </div>

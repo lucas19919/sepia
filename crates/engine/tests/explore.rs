@@ -374,15 +374,16 @@ fn a_list_asking_about_what_the_holder_cant_read_is_withheld_from_them() {
     let watched = e.call(&controller, "keep", &json!({ "title": "Bolt's orders", "query": { "type": "Order", "via": { "type": "Supplier", "filter": "on_watch", "link": "orders" } } }))["id"].as_i64().unwrap();
     let rated = e.call(&controller, "keep", &json!({ "title": "Orders, by supplier rating", "query": { "type": "Order", "sort": "supplier.rating" } }))["id"].as_i64().unwrap();
     let priced = e.call(&controller, "keep", &json!({ "title": "Orders and what they cost", "query": { "type": "Order", "fields": ["status", "value"] } }))["id"].as_i64().unwrap();
-    for id in [costly, watched, rated, priced] {
+    let grouped = e.call(&controller, "keep", &json!({ "title": "Orders, in groups by value", "query": { "type": "Order", "ui": { "group": "value" } } }))["id"].as_i64().unwrap();
+    for id in [costly, watched, rated, priced, grouped] {
         assert!(e.call(&controller, "share", &json!({ "list": id, "team": "buying" })).get("error").is_none());
     }
     f.client().execute("INSERT INTO sepia.team_members (team_id, person) VALUES ('buying', 'buyer')", &[]).unwrap();
     let theirs = e.call(&buyer, "lists", &json!({ "counts": true }));
     let by_id = |id: i64| theirs["lists"].as_array().unwrap().iter().find(|l| l["id"] == id).cloned().unwrap_or_else(|| panic!("{id} isn't in {theirs}"));
-    // A condition on what costs money, or a sort the buyer can't use, withholds the whole list: not its name, its
-    // conditions, or how many it holds. The on_watch condition is one the buyer may read, so that list isn't.
-    for id in [costly, rated] {
+    // A condition on what costs money, or a sort or groups the buyer can't use, withholds the whole list: not its name,
+    // its conditions, or how many it holds. The on_watch condition is one the buyer may read, so that list isn't.
+    for id in [costly, rated, grouped] {
         let list = by_id(id);
         assert_eq!(list["withheld"], true, "{list}");
         assert!(list.get("title").is_none() && list.get("query").is_none() && list.get("total").is_none(), "{list}");
@@ -448,6 +449,124 @@ fn a_shared_list_never_names_a_record_the_holder_cant_read() {
         for hidden in ["O3", "erp:2", "Bolt"] {
             assert!(!text.contains(hidden), "{hidden} reached the buyer: {text}");
         }
+    }
+}
+
+/// Each group of a set's totals: what it's of, how many records it holds, and one of its columns.
+fn groups(result: &Value, column: &str) -> Vec<(Value, i64, Value)> {
+    let groups = result["groups"].as_array().unwrap_or_else(|| panic!("no groups: {result}"));
+    groups.iter().map(|g| (g["value"].clone(), g["count"].as_i64().unwrap(), g["columns"][column]["sum"].clone())).collect()
+}
+
+#[test]
+fn totals_never_add_what_the_actor_cant_read() {
+    let f = Fixture::new();
+    let mut e = f.engine();
+    let (buyer, controller) = f.two(&mut e);
+    let columns = ["status", "quantity", "value", "placed_on", "supplier", "is_open"];
+    let mine = e.call(&buyer, "totals", &json!({ "type": "Order", "columns": columns }));
+    assert_eq!(mine["total"], 4, "{mine}");
+    let of = |column: &str| mine["columns"][column].clone();
+    assert_eq!(of("status")["counts"], json!([{ "value": "open", "count": 2 }, { "value": "done", "count": 2 }]));
+    assert_eq!((of("quantity")["sum"].clone(), of("quantity")["max"].clone()), (json!(6), json!(2)));
+    assert_eq!(of("value"), json!({ "withheld": true }));
+    assert_eq!((of("placed_on")["from"].clone(), of("placed_on")["to"].clone()), (json!("2026-01-01"), json!("2026-06-06")));
+    // O6 is with a supplier they can't read, which is said to be withheld and isn't one of the different ones.
+    assert_eq!((of("supplier")["different"].clone(), of("supplier")["withheld_count"].clone()), (json!(2), json!(1)));
+    assert_eq!((of("is_open")["yes"].clone(), of("is_open")["no"].clone()), (json!(2), json!(2)));
+
+    let by = json!({ "type": "Order", "columns": ["quantity", "value"], "by": "supplier", "sort": "quantity" });
+    let mine = e.call(&buyer, "totals", &by);
+    assert_eq!(groups(&mine, "quantity"), [(json!("Supplier/erp:1"), 2, json!(3)), (json!({ "withheld": true }), 1, json!(2)), (json!("Supplier/erp:3"), 1, json!(1))]);
+    assert_eq!((mine["groups"][0]["title"].clone(), mine["groups"][1]["title"].clone()), (json!("Acme"), Value::Null));
+    assert_eq!(mine["groups"][0]["columns"]["value"], json!({ "withheld": true }));
+    // Nor can they be put in order by it, which would say which is the biggest.
+    let theirs = e.call(&controller, "totals", &json!({ "type": "Order", "columns": ["value"], "by": "supplier", "sort": "value" }));
+    assert_eq!(groups(&theirs, "value"), [(json!("Supplier/erp:2"), 3, json!(3100)), (json!("Supplier/erp:1"), 2, json!(2500)), (json!("Supplier/erp:3"), 1, json!(100))]);
+    // Dollars and euros aren't added.
+    assert_eq!((theirs["columns"]["value"]["sum"].clone(), theirs["columns"]["value"]["currencies"].clone()), (Value::Null, json!(2)));
+    assert_eq!(e.call(&buyer, "totals", &json!({ "type": "Order", "by": "value" }))["error"], "not_cleared");
+    assert_eq!(e.call(&buyer, "totals", &json!({ "type": "Order", "filter": "value > money(1, 'USD')" }))["error"], "not_cleared");
+}
+
+#[test]
+fn groups_come_a_page_at_a_time_and_months_newest_first() {
+    let f = Fixture::new();
+    let mut e = f.engine();
+    let (_, controller) = f.two(&mut e);
+    let page = |e: &mut Engine<'_>, args: Value| e.call(&controller, "totals", &args);
+    let second = page(&mut e, json!({ "type": "Order", "columns": ["quantity", "is_open"], "by": "supplier", "limit": 1, "offset": 1 }));
+    assert_eq!(groups(&second, "quantity"), [(json!("Supplier/erp:1"), 2, json!(3))]);
+    assert_eq!((second["groups_total"].clone(), second["total"].clone(), second["groups"][0]["columns"]["is_open"]["yes"].clone()), (json!(3), json!(6), json!(1)));
+    let months = page(&mut e, json!({ "type": "Order", "filter": "is_open", "by": "placed_on" }));
+    let names: Vec<&str> = months["groups"].as_array().unwrap().iter().map(|g| g["value"].as_str().unwrap()).collect();
+    assert_eq!(names, ["2026-04", "2026-03", "2026-01"]);
+    let none = page(&mut e, json!({ "type": "Order", "filter": "quantity > 1000", "columns": ["quantity"], "by": "status" }));
+    assert_eq!((none["total"].clone(), none["groups"].clone()), (json!(0), json!([])));
+}
+
+#[test]
+fn a_spread_can_weigh_and_find_its_values() {
+    let f = Fixture::new();
+    let mut e = f.engine();
+    let (buyer, controller) = f.two(&mut e);
+    let dollars = json!({ "type": "Order", "ids": ["O1", "O2", "O3", "O5", "O6"], "by": ["supplier"], "weigh": "value" });
+    let theirs = e.call(&controller, "spread", &dollars);
+    let values = spread_of(&theirs, "supplier")["values"].clone();
+    assert_eq!((values[0]["title"].clone(), values[0]["sum"].clone()), (json!("Bolt"), json!({ "amount": 3100, "currency": "USD" })));
+    assert_eq!(values[1]["sum"]["amount"], 2500);
+    assert_eq!(e.call(&buyer, "spread", &dollars)["error"], "not_cleared");
+    let found = |e: &mut Engine<'_>, who: &Actor, words: &str| counts(spread_of(&e.call(who, "spread", &json!({ "type": "Order", "by": ["supplier"], "find": words })), "supplier"));
+    assert_eq!(found(&mut e, &controller, "BOL"), [(json!("Supplier/erp:2"), 3)]);
+    // A name they can't read isn't found.
+    assert_eq!(found(&mut e, &buyer, "bol"), []);
+}
+
+#[test]
+fn a_list_puts_2_before_10_and_links_by_name() {
+    let f = Fixture::new();
+    let mut e = f.engine();
+    let (buyer, controller) = f.two(&mut e);
+    f.client().batch_execute("UPDATE objects.\"Order\" SET number = CASE _id WHEN 'O1' THEN '10' WHEN 'O2' THEN '9' WHEN 'O3' THEN '100 / b' WHEN 'O4' THEN '100 / a' ELSE 'Draft' END").unwrap();
+    let list = |e: &mut Engine<'_>, who: &Actor, sort: &str, descending: bool| objects(&e.call(who, "query", &json!({ "type": "Order", "sort": sort, "descending": descending })));
+    let up = list(&mut e, &controller, "number", false);
+    assert_eq!(up, ["Order/O2", "Order/O1", "Order/O4", "Order/O3", "Order/O5", "Order/O6"]);
+    assert_eq!(list(&mut e, &controller, "number", true), ["Order/O5", "Order/O6", "Order/O3", "Order/O4", "Order/O1", "Order/O2"]);
+    // Acme, then Cog, and one whose supplier they can't read comes last, as an empty one does.
+    assert_eq!(list(&mut e, &buyer, "supplier", false), ["Order/O1", "Order/O2", "Order/O4", "Order/O6"]);
+}
+
+#[test]
+fn a_list_can_bring_the_signals_its_reader_sees() {
+    let f = Fixture::new();
+    let mut e = f.engine();
+    let (buyer, controller) = f.two(&mut e);
+    let checker = sepia_ontology::check::Checker::new(&f.compiled.ontology, None, &f.compiled.profiles);
+    sepia_actions::flags::refresh(&mut f.client(), &f.compiled, &checker, None).unwrap();
+    // One signal explained by something the buyer may not read.
+    f.client().batch_execute("UPDATE sepia.flags SET level = 2 WHERE object_id = 'O1'").unwrap();
+    let signals = |e: &mut Engine<'_>, who: &Actor| -> Vec<(String, Value)> {
+        let found = e.call(who, "query", &json!({ "type": "Order", "filter": "is_open", "sort": "number", "signals": true }));
+        found["records"].as_array().unwrap().iter().map(|r| (r["object"].as_str().unwrap().to_string(), r["signals"].clone())).collect()
+    };
+    let one = json!([{ "rule": "still_open", "severity": "low" }]);
+    let theirs = signals(&mut e, &controller);
+    assert!(theirs.len() > 1 && theirs.iter().all(|(_, s)| *s == one), "{theirs:?}");
+    let buyers = signals(&mut e, &buyer);
+    assert!(buyers.iter().any(|(o, s)| o == "Order/O1" && s.is_null()) && buyers.iter().any(|(_, s)| *s == one), "{buyers:?}");
+    let plain = e.call(&controller, "query", &json!({ "type": "Order" }));
+    assert!(plain["records"][0].get("signals").is_none());
+    // Added up over the set and its groups, they're the same ones, and a group they can't name still says what's in it.
+    let summed = |e: &mut Engine<'_>, who: &Actor| {
+        let all = e.call(who, "totals", &json!({ "type": "Order", "filter": "is_open", "by": "supplier", "signals": true }));
+        let ungrouped = e.call(who, "totals", &json!({ "type": "Order", "filter": "is_open", "signals": true }));
+        assert_eq!(ungrouped["signals"], all["signals"], "{ungrouped}");
+        let of = |v: &Value| v["signals"].as_array().unwrap().iter().map(|s| s["count"].as_u64().unwrap()).sum::<u64>();
+        (of(&all), all["groups"].as_array().unwrap().iter().map(of).sum::<u64>())
+    };
+    for (who, listed) in [(&controller, &theirs), (&buyer, &buyers)] {
+        let on = listed.iter().filter(|(_, s)| !s.is_null()).count() as u64;
+        assert_eq!(summed(&mut e, who), (on, on));
     }
 }
 

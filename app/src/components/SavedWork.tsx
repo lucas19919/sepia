@@ -6,19 +6,21 @@ import { saved, type KeptList, type QueryArgs, type TypeInfo } from "../api";
 import { describe, useLoad } from "../load";
 import { label, levelName } from "../format";
 import { t } from "../i18n";
-import { columnLabel, type ListState, type Row } from "../listquery";
+import { columnLabel, SIGNALS, type ListState, type ListUi } from "../listquery";
 import { csvCell } from "../csv";
 import { Button, Checkbox, Dialog, Problem, Segmented, TextInput } from "../ui";
 
 /** The list state a kept list's question opens as: its conditions as chips when the app built them, or as written. */
 export function stateOf(query: NonNullable<KeptList["query"]>): ListState {
   const ui = query.ui;
-  const conditions = ui ? { rows: ui.rows, cel: ui.cel } : { cel: query.filter };
-  return { columns: query.fields, ...conditions, via: query.via, flagged: query.flagged, text: query.text, ids: query.ids };
+  const conditions = ui?.rows ? { rows: ui.rows, cel: ui.cel } : { cel: query.filter };
+  // The signals aren't a value a list reads, so a list with columns of its own says apart whether it shows them.
+  const columns = query.fields && ui?.signals ? [SIGNALS, ...query.fields] : query.fields;
+  return { columns, group: ui?.group, ...conditions, via: query.via, flagged: query.flagged, text: query.text, ids: query.ids };
 }
 
 /** Keeps the list as it stands, under a name, as its question. */
-export function KeepList({ query, onDone }: { query: QueryArgs & { ui?: { rows?: Row[]; cel?: string } }; onDone: (kept?: { id: number; title: string }) => void }) {
+export function KeepList({ query, onDone }: { query: QueryArgs & { ui?: ListUi }; onDone: (kept?: { id: number; title: string }) => void }) {
   const [title, setTitle] = useState("");
   const [pin, setPin] = useState(false);
   const [problem, setProblem] = useState<string>();

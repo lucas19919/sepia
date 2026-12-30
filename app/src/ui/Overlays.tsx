@@ -40,7 +40,7 @@ export function Menu({ trigger, items, align = "end", side = "bottom", label }: 
   );
 }
 
-export function Popover({ trigger, children, open, onOpenChange, align = "start", width, list }: {
+export function Popover({ trigger, children, open, onOpenChange, align = "start", width, list, fromMenu }: {
   trigger: ReactNode;
   children: ReactNode;
   open?: boolean;
@@ -49,12 +49,15 @@ export function Popover({ trigger, children, open, onOpenChange, align = "start"
   width?: number;
   /** A field over a list, edge to edge, instead of a form with room around it. */
   list?: boolean;
+  /** Opened from a menu, whose button is `trigger`. The menu gives that button the focus back as it closes, which isn't
+   * leaving the popover. */
+  fromMenu?: boolean;
 }) {
   return (
     <RadixPopover.Root open={open} onOpenChange={onOpenChange}>
-      <RadixPopover.Trigger asChild>{trigger}</RadixPopover.Trigger>
+      {fromMenu ? <RadixPopover.Anchor asChild>{trigger}</RadixPopover.Anchor> : <RadixPopover.Trigger asChild>{trigger}</RadixPopover.Trigger>}
       <RadixPopover.Portal>
-        <RadixPopover.Content className={`ui-popover ${list ? "ui-combobox" : "ui-panel"}`} align={align} sideOffset={6} collisionPadding={8} style={width ? { width } : undefined}>
+        <RadixPopover.Content className={`ui-popover ${list ? "ui-combobox" : "ui-panel"}`} align={align} sideOffset={6} collisionPadding={8} style={width ? { width } : undefined} onFocusOutside={fromMenu ? (event) => event.preventDefault() : undefined}>
           {children}
         </RadixPopover.Content>
       </RadixPopover.Portal>

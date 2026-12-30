@@ -4,14 +4,15 @@
 // the guard.
 
 import { useEffect, useMemo, useState, type FormEvent } from "react";
-import { IconCheck, IconDots, IconFilter, IconFlag } from "@tabler/icons-react";
+import { IconCheck, IconDots, IconFlag, IconLayoutList } from "@tabler/icons-react";
 import { tool, type ActionParam, type Me, type TypeInfo } from "../api";
 import { useOnScreen } from "../copilot";
 import { LIVE_WAITING, choicePath, groupPath, groupRead, groupTitle, namedBy, onAGroup, type Group, type GroupRecord, type OneGroup } from "../decisions";
 import { formatAmount, formatDate, formatNumber, label, lower, plural, typeLabel, typePlural, whenWords, idOf } from "../format";
 import { t } from "../i18n";
-import { columnLabel, isNumericKind, kindOf, readState, resolve, setHref, stateQuery, type ListState } from "../listquery";
+import { columnLabel, isNumericKind, kindOf, readState, resolve, setHref, SIGNALS, stateQuery, type ListState } from "../listquery";
 import { describe, useLoad } from "../load";
+import { usePhone } from "../phone";
 import { useNames } from "../people";
 import { workThrough } from "../queue";
 import { navigate, openSheet, replace, useSearch } from "../router";
@@ -21,17 +22,16 @@ import { DecisionPanel } from "../components/DecisionPanel";
 import { WhyBox } from "../components/Decision";
 import { useWaiting } from "../components/DecisionsFrame";
 import { valueWords } from "../components/FactView";
-import { useFilters } from "../components/Filters";
 import { aboutTarget } from "../components/Moves";
 import { ListBar, optionsOf, type Picks } from "../components/ListBar";
+import { ListFind } from "../components/ListFind";
+import { RecordTable } from "../components/RecordTable";
 import { RowsTable, type Col } from "../components/RowsTable";
-import { Spreads } from "../components/Spreads";
 import { Value } from "../components/Value";
 import { Button, Chip, Dialog, EmptyState, Field, Menu, type MenuItem, PageHead, Problem, TextArea, useToast } from "../ui";
-import { ListSearch, RecordTable } from "./RecordList";
 import { plainText } from "../values";
 import { usePageKeys } from "../keys";
-import { Loading } from "../components/Loading";
+import { LoadingList } from "../components/Loading";
 import { listPage, mostFirst } from "../reads";
 
 export function DecisionGroup({ me, groupKey, onSignedOut }: { me: Me; groupKey: string; onSignedOut: () => void }) {
@@ -49,13 +49,10 @@ export function DecisionGroup({ me, groupKey, onSignedOut }: { me: Me; groupKey:
   if (group) return <Choices me={me} group={group} type={type} choices={read.data?.choices ?? []} onChanged={reload} onSignedOut={onSignedOut} />;
   const { action } = namedBy(groupKey);
   return (
-    <div className="page">
-      <PageHead title={title} actions={action && !read.data ? <Button variant="primary" disabled>{label(action)}</Button> : undefined} />
-      {read.data ? null : <ListBar text="" onText={() => undefined} placeholder={t("Search decisions")} />}
+    <div className="page list-page">
+      <PageHead title={title} mark={read.data ? null : <ListBar text="" onText={() => undefined} placeholder={t("Search decisions")} />} actions={action && !read.data ? <Button variant="primary" disabled>{label(action)}</Button> : undefined} />
       <Problem>{read.problem}</Problem>
-      <div className="card list-results">
-        {read.data ? <EmptyState>{t("Nothing is waiting here.")}</EmptyState> : <Loading as="table" />}
-      </div>
+      {read.data ? <EmptyState>{t("Nothing is waiting here.")}</EmptyState> : read.problem ? null : <LoadingList />}
     </div>
   );
 }
@@ -100,24 +97,24 @@ function Dismiss({ work, n, onDone, onClose }: { work: number[]; n: number; onDo
 function Records({ me, group, type, records, columns, onChanged, onSignedOut }: { me: Me; group: Group; type: TypeInfo; records: GroupRecord[]; columns: string[]; onChanged: () => void; onSignedOut: () => void }) {
   const search = useSearch();
   const state = readState(search);
-  const [rail, setRail] = useState(false);
+  const phone = usePhone();
   const [total, setTotal] = useState<number>();
   const [chosen, setChosen] = useState<string[]>([]);
   const [acting, setActing] = useState<{ action: TypeInfo["actions"][number]; objects: string[] }>();
   const [dismissing, setDismissing] = useState<{ work: number[]; n: number }>();
 
   // The group's own records, or those with one of its signals. The address names the signal, never a record.
-  const inIt = useMemo(() => records.filter((r) => !state.flagged || r.rules.includes(state.flagged)), [records, state.flagged]);
+  const own = !!state.flagged && group.rules.some((r) => r.rule === state.flagged);
+  const inIt = useMemo(() => (own ? records.filter((r) => r.rules.includes(state.flagged!)) : records), [records, own, state.flagged]);
   const ids = inIt.map((r) => idOf(r.object));
-  const inside: ListState = { rows: state.rows, cel: state.cel, text: state.text, ids };
+  const inside: ListState = { rows: state.rows, cel: state.cel, text: state.text, flagged: state.flagged, group: state.group, ids };
   const query = stateQuery(me, type, inside);
   const here = new Set(inIt.map((r) => r.object));
   const picked = chosen.filter((object) => here.has(object));
   const go = (next: ListState) => {
-    const kept = { rows: next.rows?.length ? next.rows : undefined, cel: next.cel || undefined, text: next.text || undefined, flagged: next.flagged };
+    const kept = { rows: next.rows?.length ? next.rows : undefined, cel: next.cel || undefined, text: next.text || undefined, flagged: next.flagged, group: next.group };
     replace(Object.values(kept).some(Boolean) ? `${groupPath(group.key)}?q=${encodeURIComponent(JSON.stringify(kept))}` : groupPath(group.key));
   };
-  const filters = useFilters({ me, type, rows: state.rows ?? [], cel: state.cel ?? "", onChange: (rows, cel) => go({ ...state, rows, cel }), addLabel: t("Condition") });
 
   // A link to one record's signal opens the record.
   const linked = search.get("choice");
@@ -145,14 +142,42 @@ function Records({ me, group, type, records, columns, onChanged, onSignedOut }: 
     { label: t("Dismiss"), disabled: workOn.length === 0, onSelect: () => setDismissing({ work: workOn, n: picked.length }) },
     ...(me.kind === "person" && handles ? (["divider", { label: t("Assign agent"), onSelect: () => navigate(`/build/agents/new?${handles}`) }] as MenuItem[]) : []),
   ];
-  const narrowed = (state.rows?.length ?? 0) + (state.cel?.trim() ? 1 : 0) + (state.flagged ? 1 : 0);
+  const narrowed = (state.rows?.length ?? 0) + (state.cel?.trim() ? 1 : 0) + (state.flagged ? 1 : 0) + (state.group && !phone ? 1 : 0);
+  // Where the records are here for more than one signal, each says its own.
+  const shown = group.rules.length > 1 ? [SIGNALS, ...(columns.length ? columns : type.key_properties)] : columns;
   const all = `${formatNumber(group.count)}${group.more ? "+" : ""}`;
 
   return (
-    <div className="page explore-list" data-group-page={group.key}>
+    <div className="page explore-list list-page" data-group-page={group.key}>
       <PageHead
         title={groupTitle(group)}
         count={total !== undefined && total !== group.count ? t("{n} of {all}", { n: formatNumber(total), all }) : all}
+        mark={
+          <ListFind
+            key={group.key}
+            me={me}
+            type={type}
+            state={inside}
+            narrowed={narrowed}
+            onSearch={(text) => go({ ...readState(new URLSearchParams(window.location.search)), text })}
+            onRows={(rows, cel) => go({ ...state, rows, cel: cel ?? state.cel })}
+            onSignedOut={onSignedOut}
+            lead={
+              <>
+                {state.flagged ? (
+                  <Chip onRemove={() => go({ ...state, flagged: undefined })} removeLabel={t("Remove signal filter")}>
+                    <IconFlag size={12} aria-hidden="true" />{label(state.flagged)}
+                  </Chip>
+                ) : null}
+                {state.group && !phone ? (
+                  <Chip onRemove={() => go({ ...state, group: undefined })} removeLabel={t("Stop grouping")}>
+                    <IconLayoutList size={12} aria-hidden="true" />{t("By {name}", { name: lower(columnLabel(state.group)) })}
+                  </Chip>
+                ) : null}
+              </>
+            }
+          />
+        }
         actions={
           <>
             {main ? <Button variant="primary" disabled={none} onClick={() => setActing({ action: main, objects: picked })} data-main>{label(main.name)}{none ? null : ` · ${formatNumber(picked.length)}`}</Button> : null}
@@ -160,65 +185,23 @@ function Records({ me, group, type, records, columns, onChanged, onSignedOut }: 
           </>
         }
       />
-      <div className="explore-bar">
-        <ListSearch key={group.key} type={type} value={state.text ?? ""} onSearch={(text) => go({ ...readState(new URLSearchParams(window.location.search)), text })} />
-        <Button className="explore-tool" aria-pressed={rail} aria-label={t("Filter")} onClick={() => setRail(!rail)}>
-          <IconFilter size={14} aria-hidden="true" />
-          <span>{t("Filter")}</span>
-          {narrowed ? <span className="explore-badge num" aria-hidden="true">{narrowed}</span> : null}
-        </Button>
-        <div className="explore-chips list-filters">
-          {state.flagged ? (
-            <Chip onRemove={() => go({ ...state, flagged: undefined })} removeLabel={t("Remove signal filter")}>
-              <IconFlag size={13} aria-hidden="true" />{label(state.flagged)}
-            </Chip>
-          ) : null}
-          {filters.chips}
-          {filters.clear}
-        </div>
-      </div>
-      <div className={`explore-body${rail ? " open" : ""}`}>
-        {rail ? (
-          <aside className="card explore-rail" aria-label={t("Filter")}>
-            <div className="explore-rail-head">
-              <h2>{t("Filter")}</h2>
-              {filters.adder}
-            </div>
-            {group.rules.length > 1 ? (
-              <section className="explore-spread">
-                <h2>{t("Signals")}</h2>
-                <div className="spread-bars">
-                  {group.rules.map((r) => (
-                    <button key={r.rule} type="button" className={state.flagged === r.rule ? "on" : undefined} aria-pressed={state.flagged === r.rule} onClick={() => go({ ...state, flagged: state.flagged === r.rule ? undefined : r.rule })}>
-                      <i style={{ width: `${(r.count / group.count) * 100}%` }} />
-                      <span>{label(r.rule)}</span>
-                      <span className="spread-count">{formatNumber(r.count)}</span>
-                    </button>
-                  ))}
-                </div>
-              </section>
-            ) : null}
-            <Spreads me={me} type={type} state={inside} onRows={(rows) => go({ ...state, rows })} onSignedOut={onSignedOut} />
-          </aside>
-        ) : null}
-        <div className="card list-results">
-          <RecordTable
-            key={group.key}
-            me={me}
-            type={type}
-            columns={columns}
-            named
-            keys={[group.key, JSON.stringify(query)]}
-            onSignedOut={onSignedOut}
-            load={(args) => (ids.length ? listPage(query, args) : Promise.resolve({ total: 0, returned: 0, records: [] }))}
-            sorted={sort}
-            counted={[lower(typeLabel(type.name)), lower(typePlural(type.name))]}
-            onTotal={setTotal}
-            picks={{ picked, onPick: setChosen }}
-            onOpen={(object, by) => work(object, by)}
-          />
-        </div>
-      </div>
+      <RecordTable
+        key={group.key}
+        me={me}
+        type={type}
+        columns={shown}
+        named
+        keys={[group.key, JSON.stringify(query)]}
+        onSignedOut={onSignedOut}
+        load={(args) => (ids.length ? listPage(query, args) : Promise.resolve({ total: 0, returned: 0, records: [] }))}
+        sorted={sort}
+        counted={[lower(typeLabel(type.name)), lower(typePlural(type.name))]}
+        onTotal={setTotal}
+        picks={{ picked, onPick: setChosen }}
+        onOpen={(object, by) => work(object, by)}
+        narrow={{ state: inside, go, fixed: true }}
+        fill
+      />
       {acting ? (
         <Dialog open onOpenChange={(open) => (open ? undefined : setActing(undefined))} title={`${label(acting.action.name)} · ${plural(acting.objects.length, lower(typeLabel(type.name)), lower(typePlural(type.name)))}`}>
           <BulkActionForm
@@ -465,10 +448,24 @@ function Choices({ me, group, type, choices, onChanged, onSignedOut }: { me: Me;
   const cols = approving ? proposalCols(me, type, group, choices, known) : kindCols(group, nameOf);
   const count = `${formatNumber(group.count)}${group.more ? "+" : ""}`;
   return (
-    <div className="page explore-list" data-group-page={group.key}>
+    <div className="page explore-list list-page" data-group-page={group.key}>
       <PageHead
         title={groupTitle(group)}
         count={shown.length !== choices.length ? t("{n} of {all}", { n: formatNumber(shown.length), all: count }) : count}
+        mark={
+          <ListBar
+            text={text}
+            onText={setText}
+            placeholder={group.type ? t("Search {name}", { name: lower(typePlural(group.type)) }) : t("Search {name}", { name: lower(groupTitle(group)) })}
+            picks={picks}
+            onPicks={setPicks}
+            groups={[
+              { id: "from", name: t("From"), options: optionsOf(choices, from, (name) => (choices.find((c) => from(c) === name)?.from?.kind === "person" ? nameOf(name) : name)) },
+              { id: "type", name: t("About"), options: optionsOf(choices, typeOf, typePlural) },
+              { id: "late", name: t("Due"), options: optionsOf(choices, (c) => (c.late ? "late" : "on_time"), (v) => (v === "late" ? t("Late") : t("On time"))) },
+            ]}
+          />
+        }
         actions={
           <>
             {approving ? <Button disabled={busy || picked.length === 0} onClick={() => setDeclining(true)}>{t("Decline")}</Button> : null}
@@ -481,34 +478,21 @@ function Choices({ me, group, type, choices, onChanged, onSignedOut }: { me: Me;
           </>
         }
       />
-      <ListBar
-        text={text}
-        onText={setText}
-        placeholder={group.type ? t("Search {name}", { name: lower(typePlural(group.type)) }) : t("Search {name}", { name: lower(groupTitle(group)) })}
-        picks={picks}
-        onPicks={setPicks}
-        groups={[
-          { id: "from", name: t("From"), options: optionsOf(choices, from, (name) => (choices.find((c) => from(c) === name)?.from?.kind === "person" ? nameOf(name) : name)) },
-          { id: "type", name: t("About"), options: optionsOf(choices, typeOf, typePlural) },
-          { id: "late", name: t("Due"), options: optionsOf(choices, (c) => (c.late ? "late" : "on_time"), (v) => (v === "late" ? t("Late") : t("On time"))) },
-        ]}
-      />
       <Problem>{problem}</Problem>
-      <div className="card list-results">
-        <RowsTable
-          rows={shown}
-          cols={cols}
-          rowKey={(c) => c.key}
-          rowName={(c) => plain(c.record) || plain(c.title) || c.key}
-          open={open?.key}
-          onOpen={show}
-          picks={approving || files ? { picked: chosen, onPick: setChosen } : undefined}
-          held={busy}
-          attr="data-choice"
-          empty={t("Nothing matches.")}
-        />
-        {choices.length < group.count ? <div className="table-foot"><span className="quiet small">{t("{n} of {all}", { n: formatNumber(choices.length), all: count })}</span></div> : null}
-      </div>
+      <RowsTable
+        rows={shown}
+        cols={cols}
+        rowKey={(c) => c.key}
+        rowName={(c) => plain(c.record) || plain(c.title) || c.key}
+        open={open?.key}
+        onOpen={show}
+        picks={approving || files ? { picked: chosen, onPick: setChosen } : undefined}
+        held={busy}
+        attr="data-choice"
+        empty={t("Nothing matches.")}
+        fill
+      />
+      {choices.length < group.count ? <div className="table-foot"><span className="quiet small">{t("{n} of {all}", { n: formatNumber(choices.length), all: count })}</span></div> : null}
       {declining ? (
         <Dialog open onOpenChange={(o) => (o || busy ? undefined : setDeclining(false))} title={t("Decline {n}", { n: formatNumber(picked.length) })}>
           <WhyBox asks={t("Reason for declining")} send={t("Decline")} busy={busy} onSend={(why) => void decide("decline", why)} onCancel={() => setDeclining(false)} />

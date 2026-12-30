@@ -44,12 +44,14 @@ export function TextArea({ className, id, ref, ...rest }: TextareaHTMLAttributes
 }
 
 /** Where words are typed to find something, the same on every page, with a cross to clear them. */
-export function SearchField({ value, onChange, placeholder, label = placeholder, className, children, ...rest }: Omit<InputHTMLAttributes<HTMLInputElement>, "value" | "onChange" | "placeholder"> & {
+export function SearchField({ value, onChange, placeholder, label = placeholder, className, lead, children, ...rest }: Omit<InputHTMLAttributes<HTMLInputElement>, "value" | "onChange" | "placeholder"> & {
   value: string;
   onChange: (text: string) => void;
   placeholder: string;
   /** What a screen reader calls it, when the placeholder is only "Search". */
   label?: string;
+  /** What stands before the words, such as chips for what already narrows a list. */
+  lead?: ReactNode;
   /** What stands at its end, before the cross. */
   children?: ReactNode;
   ref?: Ref<HTMLInputElement>;
@@ -57,6 +59,7 @@ export function SearchField({ value, onChange, placeholder, label = placeholder,
   return (
     <label className={["ui-search", className ?? ""].filter(Boolean).join(" ")}>
       <IconSearch size={16} aria-hidden="true" />
+      {lead}
       <input value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} aria-label={label} autoComplete="off" {...rest} />
       {children}
       {value ? <button type="button" aria-label={t("Clear the search")} onClick={() => onChange("")}><IconX size={14} /></button> : null}

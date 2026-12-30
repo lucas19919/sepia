@@ -8,7 +8,7 @@ import { readState, stateQuery } from "./listquery";
 import { sourcesRead } from "./components/DataNow";
 import { groupRead, waitingRead, type OneGroup, type Waiting } from "./decisions";
 import { exploreCounts } from "./components/ExploreFrame";
-import { dossierRead, exploreLately, exploreLists, groupRows, homeBoard, homeLately, homeMentions, homePinned, homeValue, listPage, PAGE } from "./reads";
+import { dossierRead, exploreLately, exploreLists, firstRows, groupRows, homeBoard, homeLately, homeMentions, homePinned, homeValue, listPage } from "./reads";
 import { screenAt } from "./screens";
 
 /** What decides what the person may read, as one string: who they are, their kind, level, compartments and role. */
@@ -91,8 +91,7 @@ export function fetchAhead(href: string, me: Me) {
       const type = types.find((t) => t.name === parts[1]);
       const state = readState(search);
       if (!type || state.list !== undefined) return;
-      const columns = state.columns?.length ? state.columns : type.key_properties;
-      prefetch(() => listPage(stateQuery(me, type, state), { fields: columns, limit: PAGE, offset: 0 }));
+      prefetch(() => listPage(stateQuery(me, type, state), firstRows(me, type, state.columns)));
       return;
     }
     case "settings":

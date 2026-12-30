@@ -843,6 +843,7 @@ const build: Record<string, string> = {
   "property": "Eigenschaft",
   "properties": "Eigenschaften",
   "{n} rows left out": "{n} Zeilen ausgelassen",
+  Meaning: "Bedeutung",
 };
 
 export default build;
