@@ -358,12 +358,6 @@
   "src/components/FirmProfile.tsx": {
     "typescript/no-base-to-string": {
       "count": 1
-    },
-    "typescript/no-deprecated": {
-      "count": 1
-    },
-    "typescript/no-misused-promises": {
-      "count": 1
     }
   },
   "src/components/Follow.tsx": {
@@ -404,14 +398,6 @@
       "count": 1
     }
   },
-  "src/components/LanguageSetting.tsx": {
-    "typescript/no-floating-promises": {
-      "count": 1
-    },
-    "typescript/no-unnecessary-type-conversion": {
-      "count": 1
-    }
-  },
   "src/components/ListBar.tsx": {
     "react/no-object-type-as-default-prop": {
       "count": 2
@@ -442,20 +428,6 @@
   "src/components/MyAccounts.tsx": {
     "typescript/no-base-to-string": {
       "count": 1
-    },
-    "typescript/no-deprecated": {
-      "count": 1
-    },
-    "typescript/no-misused-promises": {
-      "count": 2
-    }
-  },
-  "src/components/NameSetting.tsx": {
-    "typescript/no-deprecated": {
-      "count": 1
-    },
-    "typescript/no-misused-promises": {
-      "count": 1
     }
   },
   "src/components/Notes.tsx": {
@@ -472,11 +444,6 @@
       "count": 1
     },
     "typescript/no-misused-promises": {
-      "count": 1
-    }
-  },
-  "src/components/NotificationSettings.tsx": {
-    "no-shadow": {
       "count": 1
     }
   },
@@ -524,11 +491,6 @@
       "count": 1
     },
     "react/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "src/components/PhoneRows.tsx": {
-    "jsx-a11y/prefer-tag-over-role": {
       "count": 1
     }
   },
@@ -671,6 +633,11 @@
       "count": 1
     }
   },
+  "src/components/SettingTable.tsx": {
+    "jsx-a11y/no-autofocus": {
+      "count": 1
+    }
+  },
   "src/components/SetupSheet.tsx": {
     "no-duplicate-imports": {
       "count": 1
@@ -746,14 +713,6 @@
   "src/components/SpaceFrame.tsx": {
     "jsx-a11y/prefer-tag-over-role": {
       "count": 1
-    }
-  },
-  "src/components/SpendSettings.tsx": {
-    "typescript/no-deprecated": {
-      "count": 2
-    },
-    "typescript/no-misused-promises": {
-      "count": 2
     }
   },
   "src/components/Spreads.tsx": {
@@ -863,28 +822,6 @@
       "count": 1
     },
     "react/no-array-index-key": {
-      "count": 1
-    }
-  },
-  "src/components/YourAI.tsx": {
-    "jsx-a11y/no-autofocus": {
-      "count": 1
-    },
-    "typescript/no-deprecated": {
-      "count": 1
-    },
-    "typescript/no-misused-promises": {
-      "count": 1
-    }
-  },
-  "src/components/YourMail.tsx": {
-    "jsx-a11y/no-autofocus": {
-      "count": 1
-    },
-    "typescript/no-deprecated": {
-      "count": 1
-    },
-    "typescript/no-misused-promises": {
       "count": 1
     }
   },
@@ -1117,19 +1054,11 @@
     "jsx-a11y/prefer-tag-over-role": {
       "count": 2
     },
-    "react/no-array-index-key": {
-      "count": 1
-    },
     "typescript/no-invalid-void-type": {
       "count": 1
     },
     "typescript/no-misused-promises": {
       "count": 11
-    }
-  },
-  "src/pages/ChangeDetails.tsx": {
-    "react/no-array-index-key": {
-      "count": 2
     }
   },
   "src/pages/ChangeList.tsx": {
@@ -1457,9 +1386,6 @@
     }
   },
   "src/pages/Settings.tsx": {
-    "jsx-a11y/prefer-tag-over-role": {
-      "count": 1
-    },
     "react/set-state-in-effect": {
       "count": 1
     }
@@ -1578,14 +1504,6 @@
   "src/pages/ThreadDrafts.tsx": {
     "react-hooks/exhaustive-deps": {
       "count": 4
-    }
-  },
-  "src/pages/ThreadMessages.tsx": {
-    "jsx-a11y/prefer-tag-over-role": {
-      "count": 1
-    },
-    "react/no-array-index-key": {
-      "count": 1
     }
   },
   "src/pages/ThreadPlace.tsx": {

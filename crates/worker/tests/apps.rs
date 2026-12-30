@@ -212,7 +212,7 @@ fn on_unseen_crm_installs_as_a_change_links_its_client_to_customer_and_uninstall
     let crm = &read["apps"][0];
     assert_eq!((crm["app"].as_str(), crm["name"].as_str(), crm["icon"].as_str()), (Some("crm"), Some("CRM"), Some("address_book")), "{read}");
     let tabs: Vec<&str> = crm["entries"].as_array().unwrap().iter().map(|e| e["name"].as_str().unwrap()).collect();
-    assert_eq!(tabs, ["overview", "leads", "opportunities", "closing", "documents", "clients"]);
+    assert_eq!(tabs, ["overview", "leads", "opportunities", "closing", "clients"]);
     let opportunities = entry(crm, "opportunities");
     assert_eq!(paths(opportunities, "columns"), ["name", "client", "stage", "amount", "margin", "close_on", "owner", "last_touched_on"]);
     let stage = opportunities["columns"].as_array().unwrap().iter().find(|c| c["path"] == "stage").unwrap();
@@ -320,7 +320,7 @@ fn on_maritime_crm_installs_as_it_is_and_rolling_it_back_keeps_its_rows() {
     let live = w.live_model();
     let mut e = Engine::open(&live, &w.store).unwrap();
     let fiona = w.person(&mut e, "fiona");
-    assert_eq!(apps(&mut e, &fiona)["apps"][0]["entries"].as_array().unwrap().len(), 6);
+    assert_eq!(apps(&mut e, &fiona)["apps"][0]["entries"].as_array().unwrap().len(), 5);
     done(run(&mut e, &fiona, json!({ "type": "Lead" }), "new", json!({ "name": "Kestrel Shipping" }), "lead-1"));
     // The install is the latest version, so rolling it back is uninstalling it.
     let rosa = w.person(&mut e, "rosa");
@@ -403,7 +403,7 @@ fn whoever_isnt_cleared_for_a_type_or_property_in_an_app_never_sees_it_in_its_vi
 
     let clara_reads = apps(&mut e, &clara);
     let crm = &clara_reads["apps"][0];
-    assert_eq!(crm["entries"].as_array().unwrap().len(), 6, "{clara_reads}");
+    assert_eq!(crm["entries"].as_array().unwrap().len(), 5, "{clara_reads}");
     let opportunities = entry(crm, "opportunities");
     assert_eq!(paths(opportunities, "columns"), ["name", "client", "stage", "amount", "close_on", "owner", "last_touched_on"]);
     assert_eq!(paths(opportunities, "actions"), ["new", "set_stage", "edit", "log_interaction"]);

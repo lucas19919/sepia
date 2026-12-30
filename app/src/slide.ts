@@ -22,7 +22,7 @@ const space = (address: string) => address.split(/[/?]/)[1] ?? "";
 function depth(address: string): number {
   const url = new URL(address, "http://sepia");
   const parts = url.pathname.split("/").filter(Boolean);
-  return (parts[0] === "apps" ? Math.min(parts.length, 2) : parts.length) + (url.searchParams.has("open") || url.searchParams.has("sheet") ? 1 : 0);
+  return (parts[0] === "apps" ? Math.min(parts.length, 2) : parts.length) + (["open", "sheet", "beside"].some((name) => url.searchParams.has(name)) ? 1 : 0);
 }
 
 /** Which way the page moves on: 1 comes from the right, -1 from the left, and 0 stays where it is. `tabs` are the spaces
@@ -34,7 +34,7 @@ export function wayBetween(from: string, to: string, tabs: string[]): 1 | 0 | -1
 }
 
 /** What an address opens beside its page: a record, a setting or something to connect. */
-const besides = (address: string) => ["open", "sheet", "setup"].map((name) => new URL(address, "http://sepia").searchParams.get(name) ?? "").join("\n");
+const besides = (address: string) => ["open", "sheet", "setup", "beside"].map((name) => new URL(address, "http://sepia").searchParams.get(name) ?? "").join("\n");
 
 const still = () => !document.startViewTransition || window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -91,7 +91,7 @@ function arrived(): Promise<void> {
 /** A change to the frame itself, such as the rail opening: the page slides to where it's then. */
 export function glide(draw: () => void) {
   if (still() || drawing || isPhone()) draw();
-  else void move("glide", "side", draw);
+  else void move("glide", "frame", draw);
 }
 
 /** Moves every change of address from here on. */

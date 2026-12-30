@@ -41,23 +41,29 @@ function followVia(type: TypeInfo, query: QueryArgs, follow: Follow): Via {
 
 export const followHref = (type: TypeInfo, query: QueryArgs, follow: Follow) => listHref(follow.to, { via: followVia(type, query, follow), from: { space: "explore" } });
 
-export function FollowPicker({ me, type, query, onSignedOut, onFollow }: { me: Me; type: TypeInfo; query: QueryArgs; onSignedOut: () => void; onFollow?: () => void }) {
+/** The links to follow from a set, with how many records each would give the reader now. */
+export function useFollows(me: Me, type: TypeInfo, query: QueryArgs, onSignedOut: () => void) {
   const choices = followChoices(me, type);
   const counts = useLoad<number[]>(
     () => Promise.all(choices.map((f) => tool("query", { type: f.to, via: followVia(type, query, f), limit: 0, fields: [] }).then((r) => r.total as number, () => -1))),
     [type.name, JSON.stringify(query)],
     onSignedOut,
   );
+  return choices.map((follow, i) => ({ ...follow, count: counts.data && counts.data[i] >= 0 ? counts.data[i] : undefined }));
+}
+
+export function FollowPicker({ me, type, query, onSignedOut, onFollow }: { me: Me; type: TypeInfo; query: QueryArgs; onSignedOut: () => void; onFollow?: () => void }) {
+  const choices = useFollows(me, type, query, onSignedOut);
   if (!choices.length) return <div className="ui-empty-line">{t("No links to follow.")}</div>;
   return (
     <div className="follow-links" role="list">
-      {choices.map((f, i) => (
+      {choices.map((f) => (
         <Link key={f.steps.map((s) => s.name).join(".")} className="ui-option" role="listitem" href={followHref(type, query, f)} onClick={onFollow} title={f.steps.map((s) => s.meaning).filter(Boolean).join(` ${t("Then:")} `)}>
           <span className="ui-option-text">
             <span data-said>{f.steps.map((s) => label(s.name)).join(`, ${t("then")} `)}</span>
             <span className="ui-option-hint" data-said> · {lower(typePlural(f.to))}</span>
           </span>
-          <span className="num ui-option-hint">{counts.data && counts.data[i] >= 0 ? formatNumber(counts.data[i]) : ""}</span>
+          <span className="num ui-option-hint">{f.count === undefined ? "" : formatNumber(f.count)}</span>
         </Link>
       ))}
     </div>

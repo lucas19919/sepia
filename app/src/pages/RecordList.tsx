@@ -2,24 +2,24 @@
 // carried anywhere and read again there.
 
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { IconAffiliate, IconEye, IconFlag, IconArrowRight, IconBookmark, IconColumns3, IconDots, IconDownload, IconLayoutList, IconPin, IconPinnedFilled, IconRobot, IconRoute, IconShare, IconTrash } from "@tabler/icons-react";
-import { saved, tool, type KeptList, type Me, type TypeInfo } from "../api";
-import { ModelGraph } from "../components/ModelGraph";
+import { IconAffiliate, IconEye, IconFlag, IconBookmark, IconColumns3, IconDots, IconDownload, IconLayoutList, IconPin, IconPinnedFilled, IconRobot, IconRoute, IconShare, IconTrash } from "@tabler/icons-react";
+import { saved, tool, type KeptList, type Me } from "../api";
 import { Moves, watchedOf } from "../components/Moves";
 import { WatchDialog } from "../components/Watch";
 import { ColumnPicker } from "../components/ColumnPicker";
-import { FollowPicker, followHref } from "../components/Follow";
+import { FollowPicker } from "../components/Follow";
 import { KeepList, ShareList, exportRows, stateOf } from "../components/SavedWork";
 import { ListFind } from "../components/ListFind";
 import { RecordTable } from "../components/RecordTable";
 import { usePhone } from "../phone";
+import { SetMap } from "../components/SetMap";
 import { SetPath } from "../components/SetPath";
-import { BottomSheet, Button, Chip, Dialog, Menu, type MenuItem, NoPage, PageHead, Popover, Problem } from "../ui";
+import { BottomSheet, Button, Chip, Menu, type MenuItem, NoPage, PageHead, Popover, Problem } from "../ui";
 import { describe, useLoad } from "../load";
-import { Link, navigate, replace, useSearch } from "../router";
+import { navigate, replace, useSearch } from "../router";
 import { formatNumber, label, lower, plural, typePlural } from "../format";
 import { t } from "../i18n";
-import { columnLabel, fieldsOf, firstColumns, firstSort, linkChoices, listHref, readState, resolve, SIGNALS, stateQuery, type ListState } from "../listquery";
+import { columnLabel, fieldsOf, firstColumns, firstSort, listHref, readState, resolve, SIGNALS, stateQuery, type ListState } from "../listquery";
 import { Withheld } from "../components/Value";
 import { useCounts } from "../components/ExploreFrame";
 import { SheetDrop, useSheetDrop } from "../components/SheetDrop";
@@ -38,12 +38,14 @@ function Tool({ name, open, onOpenChange, children }: { name: string; open: bool
 
 export function RecordList({ me, typeName, onSignedOut }: { me: Me; typeName: string; onSignedOut: () => void }) {
   const search = useSearch();
-  // One thing open at a time: Columns, Follow link or Save list. The graph opens in a dialog.
+  // One thing open at a time: Columns, Follow link or Save list.
   const [pop, setPop] = useState<Pop>();
-  const [graph, setGraph] = useState(false);
   const [sharing, setSharing] = useState(false);
   const [watching, setWatching] = useState(false);
   const phone = usePhone();
+  // The list as a map of what it leads to, in the address so going back finds it. A phone has no room for one.
+  const mapped = search.get("view") === "map" && !phone;
+  const viewed = (href: string, map = mapped) => (map ? `${href}${href.includes("?") ? "&" : "?"}view=map` : href);
   const [problem, setProblem] = useState<string>();
   const [total, setTotal] = useState<number>();
   const counts = useCounts();
@@ -78,10 +80,9 @@ export function RecordList({ me, typeName, onSignedOut }: { me: Me; typeName: st
   // Narrowing a kept list further makes a new set: it's no longer the list as kept.
   const go = (next: ListState) => {
     setPop(undefined);
-    setGraph(false);
     if (!type) return;
     if (next.columns !== state.columns) keepColumns(type.name, next.columns);
-    navigate(listHref(type.name, { ...next, list: undefined }));
+    navigate(viewed(listHref(type.name, { ...next, list: undefined })));
   };
   // The columns the address names, or those picked here before, or the type's first ones that hold anything.
   const before = useKeptColumns(typeName);
@@ -117,10 +118,6 @@ export function RecordList({ me, typeName, onSignedOut }: { me: Me; typeName: st
   const list = state.list !== undefined ? kept.data : undefined;
   const opener = (p: Pop) => (open: boolean) => setPop(open ? p : undefined);
   const title = list?.title ?? typePlural(type.name);
-  // The trail shows the links followed to get here and where the set was carried in from. For one type on its own, the
-  // frame's column already says where.
-  const carried = !!state.from && state.from.space !== "explore";
-  const trail = Boolean(state.via) || carried;
   const by = list && !list.mine ? t("Shared by {name}", { name: list.owner }) : undefined;
   // Sepia's own types list and narrow like any other, but aren't on the model's graph or kept as lists yet.
   const own = !!type.builtin;
@@ -128,7 +125,7 @@ export function RecordList({ me, typeName, onSignedOut }: { me: Me; typeName: st
   // Under More: on a phone the list's columns, the links to follow from it, then the types around this one, taking the list away
   // as a file, being told when it changes, and deleting a kept list.
   const more: MenuItem[] = [...(phone ? [{ label: t("Columns"), icon: <IconColumns3 size={16} />, onSelect: () => setPop("columns") }] : []), { label: t("Follow link"), icon: <IconRoute size={16} />, onSelect: () => setPop("follow") }, "divider"];
-  if (!own) more.push({ label: t("Graph"), icon: <IconAffiliate size={16} />, onSelect: () => setGraph(true) }, { label: t("Export CSV"), icon: <IconDownload size={16} />, onSelect: exportIt });
+  if (!own) more.push({ label: t("Export CSV"), icon: <IconDownload size={16} />, onSelect: exportIt });
   // A phone's head has room for the list's name and one button.
   const savable = person && !list && !own;
   if (savable && phone) more.unshift({ label: t("Save list"), icon: <IconBookmark size={16} />, onSelect: () => setPop("save") }, "divider");
@@ -138,7 +135,7 @@ export function RecordList({ me, typeName, onSignedOut }: { me: Me; typeName: st
     more.push("divider", { label: t("Delete list"), danger: true, icon: <IconTrash size={16} />, onSelect: () => saved.forget(list.id).then(() => navigate("/explore"), (error) => setProblem(describe(error))) });
   }
   // What narrows the set: the conditions and a signal or the records it was picked from. A phone's Filter counts them.
-  const narrowed = (state.rows?.length ?? 0) + (state.cel?.trim() ? 1 : 0) + (state.flagged ? 1 : 0) + (state.ids ? 1 : 0);
+  const narrowed = (state.rows?.length ?? 0) + (state.cel?.trim() ? 1 : 0) + (state.flagged ? 1 : 0) + (state.ids ? 1 : 0) + (state.via ? 1 : 0);
   const group = phone ? undefined : state.group;
   const ui = { rows: state.rows?.length ? state.rows : undefined, cel: state.rows?.length ? state.cel : undefined, signals: chosen?.includes(SIGNALS) || undefined, group: state.group };
 
@@ -156,11 +153,11 @@ export function RecordList({ me, typeName, onSignedOut }: { me: Me; typeName: st
 
   // How many the type holds in all, as the column counts them, so a narrowed set says what it's out of.
   const all = counts?.types[type.name];
-  const counted = total === undefined ? undefined : all !== undefined && all !== total ? t("{n} of {all}", { n: formatNumber(total), all: formatNumber(all) }) : formatNumber(total);
+  const known = total ?? (narrowed ? undefined : all);
+  const counted = known === undefined ? undefined : all !== undefined && all !== known ? t("{n} of {all}", { n: formatNumber(known), all: formatNumber(all) }) : formatNumber(known);
 
   return (
     <div className={`page explore-list list-page${drop.over && !own ? " import-over" : ""}`} {...(own ? {} : drop.props)}>
-      {trail ? <SetPath via={state.via} from={state.from} onSignedOut={onSignedOut} /> : null}
       {/* The head is one row: the list's name and how many it holds, the field that finds and narrows, then what can be
           done to the set. On a phone the field takes the row under it. */}
       <PageHead
@@ -180,6 +177,11 @@ export function RecordList({ me, typeName, onSignedOut }: { me: Me; typeName: st
               onSignedOut={onSignedOut}
               lead={
                 <>
+                  {state.via ? (
+                    <Chip onRemove={() => go({ ...state, via: undefined, from: undefined })} removeLabel={t("Remove the link followed")}>
+                      <SetPath via={state.via} onSignedOut={onSignedOut} />
+                    </Chip>
+                  ) : null}
                   {state.ids ? (
                     <Chip onRemove={() => go({ ...state, ids: undefined })} removeLabel={t("Remove selection filter")}>
                       {/* Not counted: the address may name a record above whoever opens it, and a count would show it's there. */}
@@ -211,7 +213,8 @@ export function RecordList({ me, typeName, onSignedOut }: { me: Me; typeName: st
             ) : null}
             {person && list?.mine ? <Button icon={<IconShare size={14} />} onClick={() => setSharing(true)}>{t("Share")}</Button> : null}
             <Moves me={me} target={{ kind: "set", type: type.name, query }} row="flex-row list-moves" watch={false} onActed={() => setMade((n) => n + 1)} />
-            {phone ? null : <Popover open={pop === "columns"} onOpenChange={opener("columns")} align="end" width={300} trigger={<Button icon={<IconColumns3 size={16} aria-hidden="true" />} label={t("Columns")} />}>{picker}</Popover>}
+            {phone || own ? null : <Button aria-pressed={mapped} icon={<IconAffiliate size={16} aria-hidden="true" />} label={t("Map")} onClick={() => navigate(viewed(listHref(type.name, state), !mapped))} />}
+            {phone || mapped ? null : <Popover open={pop === "columns"} onOpenChange={opener("columns")} align="end" width={300} trigger={<Button icon={<IconColumns3 size={16} aria-hidden="true" />} label={t("Columns")} />}>{picker}</Popover>}
             <Menu label={t("More")} items={more} trigger={<Button icon={<IconDots size={16} aria-hidden="true" />} label={t("More")} />} />
             {savable && phone ? <Tool name={t("Save list")} open={pop === "save"} onOpenChange={opener("save")}>{keep}</Tool> : null}
             {phone ? <Tool name={t("Columns")} open={pop === "columns"} onOpenChange={opener("columns")}>{picker}</Tool> : null}
@@ -228,21 +231,23 @@ export function RecordList({ me, typeName, onSignedOut }: { me: Me; typeName: st
 
       <PdfQueue pdfs={pdfs} me={me} />
 
-      <RecordTable
-        key={type.name}
-        me={me}
-        type={type}
-        columns={chosen ?? firstColumns(type)}
-        first={!chosen}
-        sorted={firstSort(me, type, columns)}
-        keys={[type.name, JSON.stringify(query), made]}
-        onSignedOut={onSignedOut}
-        load={(args) => listPage(query, args)}
-        onTotal={setTotal}
-        narrow={{ state, go }}
-        noSignals={noSignals}
-        fill
-      />
+      {mapped ? <SetMap key={type.name} me={me} type={type} query={query} onTotal={setTotal} onSignedOut={onSignedOut} /> : (
+        <RecordTable
+          key={type.name}
+          me={me}
+          type={type}
+          columns={chosen ?? firstColumns(type)}
+          first={!chosen}
+          sorted={firstSort(me, type, columns)}
+          keys={[type.name, JSON.stringify(query), made]}
+          onSignedOut={onSignedOut}
+          load={(args) => listPage(query, args)}
+          onTotal={setTotal}
+          narrow={{ state, go }}
+          noSignals={noSignals}
+          fill
+        />
+      )}
 
       {list?.mine ? (
         <ShareList
@@ -256,32 +261,7 @@ export function RecordList({ me, typeName, onSignedOut }: { me: Me; typeName: st
         />
       ) : null}
       {watching ? <WatchDialog me={me} watched={watchedOf({ kind: "set", type: type.name, query })} onClose={() => setWatching(false)} /> : null}
-      {graph ? (
-        <Dialog open={graph} onOpenChange={setGraph} title={t("{name} and what they link to", { name: typePlural(type.name) })} wide>
-          <TypeGraph
-            me={me}
-            type={type}
-            actions={(picked) =>
-              picked.name === type.name ? null : (
-                <>
-                  {linkChoices(me, type).filter((l) => l.to === picked.name).map((l) => (
-                    <Link key={l.name} className="btn" href={followHref(type, query, { steps: [l], to: l.to ?? "" })} title={l.meaning} onClick={() => setGraph(false)}>
-                      <IconArrowRight size={14} aria-hidden="true" />{t("{name} of these", { name: label(l.name) })}
-                    </Link>
-                  ))}
-                  <Link className="btn" href={`/explore/${encodeURIComponent(picked.name)}`} onClick={() => setGraph(false)}>{t("All {name}", { name: lower(typePlural(picked.name)) })}</Link>
-                </>
-              )
-            }
-          />
-        </Dialog>
-      ) : null}
       {dropped ? <SheetDrop files={dropped} into={type.name} onClose={() => { setDropped(undefined); setMade((n) => n + 1); }} /> : null}
     </div>
   );
-}
-
-/** One type and the types it links to, with how many records each holds. */
-function TypeGraph({ me, type, actions }: { me: Me; type: TypeInfo; actions: (picked: TypeInfo) => ReactNode }) {
-  return <ModelGraph me={me} focus={type.name} counts={useCounts()?.types} height={360} actions={actions} />;
 }

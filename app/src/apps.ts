@@ -3,10 +3,11 @@
 // the store through the manager. Nothing here knows any app: each one's name, icon, tabs, columns and buttons come
 // from its app.yaml, as the install checked it against the model.
 
-import { useEffect, useSyncExternalStore } from "react";
+import { useEffect, useRef, useSyncExternalStore } from "react";
 import { IconApps, type Icon } from "@tabler/icons-react";
 import { iconNamed } from "./icons";
 import { tool } from "./api";
+import { t } from "./i18n";
 import { watchers } from "./store";
 
 /** A column or filter of a table, as the model says it is: its kind, its meaning, an enum's values, a link's type. */
@@ -173,10 +174,48 @@ export function featuredActions(apps: InstalledApp[] | undefined, type: string):
   return (entryOf(apps, type)?.entry.actions ?? []).filter((a) => !a.makes_a_record && a.name !== "edit").map((a) => a.name);
 }
 
+/** The view of an installed app that shows this type's records as threads of mail, if there is one. */
+export const threadEntry = (apps: InstalledApp[] | undefined, type: string): AppEntry | undefined =>
+  apps?.flatMap((app) => app.entries).find((e) => e.view === "thread" && e.type === type);
+
 /** The kind of Connect tile that meets a capability an app asks for: a file store meets `blob_store`, a mailbox
  * `mailbox`, and a capability an app declares itself, such as `crm`, is met by the kind of its name. */
 export function connectKind(capability: string): string {
   if (capability === "blob_store") return "files";
   if (capability === "mailbox") return "mail";
   return capability;
+}
+
+export function sourceKindLabel(capability: string): string {
+  const kind = connectKind(capability);
+  if (kind === "files") return t("a file store");
+  if (kind === "mail") return t("a mailbox");
+  if (kind === "crm") return t("a CRM");
+  if (kind === "billing") return t("a billing system");
+  return kind;
+}
+
+export function connectSourceLabel(capability: string): string {
+  const kind = connectKind(capability);
+  if (kind === "files") return t("Connect a file store");
+  if (kind === "mail") return t("Connect a mailbox");
+  if (kind === "crm") return t("Connect a CRM");
+  if (kind === "billing") return t("Connect a billing system");
+  return t("Connect source");
+}
+
+const CONNECTED = "sepia:connected";
+
+/** Says that something was connected beside a page, for whatever on it was waiting for it. */
+export const connectedNow = () => window.dispatchEvent(new Event(CONNECTED));
+
+/** Reads again once something is connected beside the page. */
+export function useConnected(reload: () => void) {
+  const latest = useRef(reload);
+  latest.current = reload;
+  useEffect(() => {
+    const heard = () => latest.current();
+    window.addEventListener(CONNECTED, heard);
+    return () => window.removeEventListener(CONNECTED, heard);
+  }, []);
 }

@@ -90,8 +90,9 @@ export function system(page: Page): Promise<string[]> {
           if (value && value !== "none" && !value.startsWith("url(")) colour(what, value);
         }
       }
-      // One control height, for every button and field, and the larger one in a `.lg` box.
-      if (el.matches(".btn, .ui-input:not(textarea), .ui-select") && `${Math.round(el.getBoundingClientRect().height)}px` !== (el.closest(".lg") ? large : control)) {
+      // One control height, for every button and field, and the larger one in a `.lg` box. One in a table's row is as
+      // tall as the row leaves it.
+      if (el.matches(".btn, .ui-input:not(textarea), .ui-select") && !el.closest(".list-grid td") && `${Math.round(el.getBoundingClientRect().height)}px` !== (el.closest(".lg") ? large : control)) {
         out.push(`height ${el.getBoundingClientRect().height}px on ${name(el)}`);
       }
       // A control carries only its name: shortcuts live in tooltips.
@@ -99,7 +100,7 @@ export function system(page: Page): Promise<string[]> {
         out.push(`a keyboard hint on ${name(el)}: "${(el.textContent ?? "").trim().slice(0, 40)}"`);
       }
       // One icon set: Tabler's, at one stroke weight.
-      if (el.tagName.toLowerCase() === "svg" && el.getBoundingClientRect().width <= 32 && !el.classList.contains("tabler-icon") && !el.closest(".frame-mark, [data-drawing]")) {
+      if (el.tagName.toLowerCase() === "svg" && el.getBoundingClientRect().width <= 32 && !el.classList.contains("tabler-icon") && !el.closest(".frame-mark, .phone-mark, [data-drawing]")) {
         out.push(`an icon that isn't Tabler's on ${name(el.parentElement ?? el)}`);
       }
     }
@@ -155,6 +156,8 @@ export function layout(page: Page): Promise<string[]> {
       const s = getComputedStyle(el);
       const box = el.getBoundingClientRect();
       if (!painted(s) || box.width < 4 || box.height < 4) continue;
+      // A table's rows scroll past the page's corner, which cuts them.
+      if (el.matches(".list-grid td")) continue;
       let outer = el.parentElement;
       let cut = false;
       for (let inner = s; outer && outer !== document.body; inner = getComputedStyle(outer), outer = outer.parentElement) {
@@ -268,6 +271,7 @@ export function contrast(page: Page): Promise<string[]> {
       if (!seen(el) || (el as HTMLInputElement).disabled || el.closest(".ui-search") && el.tagName === "INPUT") continue;
       const s = getComputedStyle(el);
       if (parseFloat(s.borderTopWidth) === 0) continue; // drawn by its container
+      if (el.matches(".ui-select") && el.closest(".list-grid td")) continue; // reads as the value it is, with its arrow
       const under = behind(el.parentElement);
       const line = parse(s.borderTopColor);
       if (line[3] === 0) {

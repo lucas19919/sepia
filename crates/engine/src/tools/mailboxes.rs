@@ -15,8 +15,8 @@ use super::*;
 /// The most threads one read of a mailbox gives, newest first.
 const MOST_THREADS: i64 = 200;
 
-/// What a mailbox's list gives of each thread, where its type has it.
-const LISTED: [&str; 9] = ["subject", "correspondent", "state", "label", "warned", "last_message_at", "client", "contact", "lead"];
+/// What a mailbox's list, and the thread itself, give of each thread, where its type has it.
+pub(crate) const LISTED: [&str; 9] = ["subject", "correspondent", "state", "label", "warned", "last_message_at", "client", "contact", "lead"];
 
 pub fn definition() -> Value {
     json!({

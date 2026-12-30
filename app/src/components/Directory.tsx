@@ -1,15 +1,16 @@
 // Access's Directory: people and groups kept by the firm's identity provider over SCIM. A mapped group gives its role and
 // clearance, and an unmapped one gives nothing.
 
-import { useState, type FormEvent } from "react";
+import { useState, type FormEvent, type ReactNode } from "react";
 import { access } from "../api";
 import { describe, useLoad } from "../load";
 import { formatDay, levelName, plural } from "../format";
 import { t } from "../i18n";
-import { navigate, useSearch } from "../router";
-import { Button, Checkbox, Dialog, Field, Problem, Section, Select, TextInput, useToast } from "../ui";
+import { Link, navigate, useSearch } from "../router";
+import { Button, Checkbox, Dialog, Field, Problem, Select, TextInput, useToast } from "../ui";
 import { accessHref } from "./AccessSettings";
-import { OpenRow, SettingRows, type SettingItem } from "./SideSheet";
+import { Block, RecordFrame } from "./RecordParts";
+import { RowsTable, type Col } from "./RowsTable";
 import { CopyField } from "./Copy";
 import { Loading } from "./Loading";
 
@@ -26,6 +27,9 @@ type AccessRead = {
   levels: string[];
   compartments: string[];
 };
+
+/** A group in the table, mapped or not. */
+type Listed = { name: string; mapping?: Mapping };
 
 /** What a mapping gives, in words. */
 function gives(m: Mapping): string {
@@ -156,50 +160,44 @@ function GroupForm({ r, group, roles, onChanged }: { r: AccessRead; group?: stri
   );
 }
 
-/** Access's Directory: provisioning over SCIM, each group and what it gives, and mapping another. */
-export function DirectoryView({ roles, onChanged, onSignedOut }: { roles: { id: string; name: string }[]; onChanged?: () => void; onSignedOut?: () => void }) {
+/** Access's Directory: provisioning over SCIM, then each group and what it gives, a row leading to its own page. `frame`
+ * puts it under Access's own head. */
+export function DirectoryView({ roles, onChanged, onSignedOut, frame }: { roles: { id: string; name: string }[]; onChanged?: () => void; onSignedOut?: () => void; frame: (body: ReactNode) => ReactNode }) {
   const read = useLoad<AccessRead>(() => access.read(), [], onSignedOut);
-  const mapping = useSearch().get("sheet") === "map";
-  if (read.problem) return <Problem className="mb-4">{read.problem}</Problem>;
+  const sheet = useSearch().get("sheet") ?? "";
+  if (read.problem) return frame(<Problem className="mb-4">{read.problem}</Problem>);
   const r = read.data;
-  if (!r) return <Loading as="facts" />;
+  if (!r) return frame(<Loading as="facts" />);
   const changed = () => {
     read.reload();
     onChanged?.();
   };
   const members = (group: string) => r.groups.find((g) => [g.name.toLowerCase(), g.idp_id?.toLowerCase()].includes(group.toLowerCase()))?.members;
   const unmapped = r.groups.filter((g) => !r.mappings.some((m) => [g.name.toLowerCase(), g.idp_id?.toLowerCase()].includes(m.group.toLowerCase())));
-  const group = (name: string, state: string): SettingItem => {
-    const count = members(name);
-    return {
-      id: `group:${name}`,
-      name,
-      state,
-      end: count === undefined ? undefined : <span className="meta">{plural(count, t("person"), t("people"))}</span>,
-      body: <GroupForm r={r} group={name} roles={roles} onChanged={changed} />,
-    };
-  };
-  const role = (id?: string | null) => (id ? (roles.find((x) => x.id === id)?.name ?? id) : undefined);
-  const href = (id?: string) => accessHref(id ?? "directory");
-  const scim: SettingItem = {
-    id: "scim",
-    name: t("SCIM"),
-    state: r.scim.from ? t("People come from your provider") : t("Off"),
-    body: <Provisioning r={r} onChanged={changed} />,
-  };
-  const groups = [
-    ...r.mappings.map((m) => group(m.group, [gives(m), role(m.role)].filter(Boolean).join(" · "))),
-    ...unmapped.map((g) => group(g.name, t("Gives nothing"))),
+  const rows: Listed[] = [...r.mappings.map((m) => ({ name: m.group, mapping: m })), ...unmapped.map((g) => ({ name: g.name }))];
+  const roleName = (id?: string | null) => (id ? (roles.find((x) => x.id === id)?.name ?? id) : undefined);
+  const group = sheet.startsWith("group:") ? rows.find((x) => x.name === sheet.slice("group:".length)) : undefined;
+  if (group || sheet === "map") {
+    return (
+      <RecordFrame
+        data-loaded
+        title={group?.name ?? t("Map group")}
+        sub={group ? t("Group") : undefined}
+        moves={<Button onClick={() => navigate(accessHref("directory"))}>{t("Cancel")}</Button>}
+        main={<Block title={t("Access")}><div className="block-form" data-editing=""><GroupForm key={group?.name} r={r} group={group?.name} roles={roles} onChanged={changed} /></div></Block>}
+      />
+    );
+  }
+  const cols: Col<Listed>[] = [
+    { key: "name", label: t("Group"), by: (x) => x.name, cell: (x) => <Link href={accessHref(`group:${x.name}`)}>{x.name}</Link> },
+    { key: "gives", label: t("Clearance"), cell: (x) => (x.mapping ? gives(x.mapping) : t("Gives nothing")) },
+    { key: "role", label: t("Role"), by: (x) => roleName(x.mapping?.role), cell: (x) => roleName(x.mapping?.role) },
+    { key: "people", label: t("People"), number: true, by: (x) => members(x.name), cell: (x) => members(x.name) },
   ];
-  return (
-    <div data-loaded data-directory>
-      <Section><SettingRows label={t("Directory")} items={[scim]} href={href} /></Section>
-      {mapping ? (
-        <Section>
-          <div className="card rows"><OpenRow title={t("Map group")} open onOpen={() => navigate(href())}><GroupForm r={r} roles={roles} onChanged={changed} /></OpenRow></div>
-        </Section>
-      ) : null}
-      {groups.length ? <Section title={t("Groups")}><SettingRows label={t("Groups")} items={groups} href={href} /></Section> : null}
-    </div>
+  return frame(
+    <div data-loaded data-directory className="cards">
+      <Block title={t("SCIM")} data-setting="scim"><div className="block-form"><Provisioning r={r} onChanged={changed} /></div></Block>
+      {rows.length ? <RowsTable label={t("Groups")} rows={rows} cols={cols} rowKey={(x) => x.name} rowName={(x) => x.name} onOpen={(x) => navigate(accessHref(`group:${x.name}`))} empty={null} /> : null}
+    </div>,
   );
 }

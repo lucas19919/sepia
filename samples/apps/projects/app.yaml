@@ -7,8 +7,8 @@
 # and its tasks, deliverables and invoices from its row.
 name: Projects
 icon: briefcase
-version: 1
-summary: "The work you won, as projects with their tasks, deliverables and invoices, for CRM's clients and started from the opportunities you won."
+version: 2
+summary: "Projects with their tasks, deadlines and hours."
 
 # CRM's Client is who a project is for, and its Opportunity what a project is won from.
 needs: [crm]
@@ -55,7 +55,7 @@ entries:
   # mark them: late ones stand out, and those no longer open are struck through. An empty part of a day opens the first
   # action in `actions` that makes a record, with that day as its date.
   - name: schedule
-    label: Schedule
+    label: Calendar
     view: calendar
     type: Task
     date: due_on
@@ -64,22 +64,6 @@ entries:
     columns: [project, state, assignee]
     filters: [project, assignee, state]
     actions: [new, set_state, edit]
-  - name: deliverables
-    label: Deliverables
-    view: table
-    type: Deliverable
-    columns: [name, project, state, in_scope, due_on, delivered_on]
-    filters: [state, project, in_scope]
-    sort: { by: due_on }
-    actions: [new, set_state, edit]
-  - name: invoices
-    label: Invoices
-    view: table
-    type: Invoice
-    columns: [name, project, state, amount, number, issued_on, due_on]
-    filters: [state, project]
-    sort: { by: due_on, descending: true }
-    actions: [issue, mark_paid, edit, cancel]
 
 # A project's tasks are a grid on its dossier and in the dialog that makes it, each row saved by the task's own actions.
 # A task is taken off by dropping it, so a dropped task isn't a row, and the grid adds up their hours.

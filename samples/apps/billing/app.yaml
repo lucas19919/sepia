@@ -6,8 +6,8 @@
 # bank and logo come from its profile in Settings.
 name: Billing
 icon: receipt
-version: 1
-summary: "Quotes, contracts and invoices for CRM's clients: numbered without gaps when they're finalized, frozen with a PDF and an e-invoice, sent by email, paid, and exported for the accountant."
+version: 2
+summary: "Write quotes, contracts and invoices, and track payments."
 
 # CRM's Client is who every document is for, and where it's addressed.
 needs: [crm]
@@ -44,10 +44,6 @@ entries:
     columns: [paid_on, amount, invoice]
     filters: [invoice]
     sort: { by: paid_on, descending: true }
-  - name: documents
-    label: Documents
-    view: files
-    of: [Invoice, Quote, Contract]
 
 # Each document's lines are a grid on its dossier and in the dialog that makes it: typed in row by row, each saved by
 # its own action, and locked once the document is finalized. A line comes off a draft by `remove_line`, which deletes

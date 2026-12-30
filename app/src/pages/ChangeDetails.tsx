@@ -1,15 +1,14 @@
-// Everything else about a change: what was asked for, the draft's own words, its trial, what it touches and its history.
+// What's known about a change, beside what it changes, and what has been done to it so far.
 
 import type { Me } from "../api";
 import { formatNumber, formatStamp, lower, plural, typePlural } from "../format";
-import { Link } from "../router";
-import { Button } from "../ui";
 import { t } from "../i18n";
+import { Block, FactLine } from "../components/RecordParts";
 import { type Change, who, Capital } from "./ChangeShared";
-import { startedBy, Steps } from "./ChangeParts";
-import { WhatItTouches } from "./ChangeTouches";
+import { startedBy } from "./ChangeParts";
 
-function originOf(me: Me, c: Change): string {
+/** Where a change came from and who started it. */
+export function originOf(me: Me, c: Change): string {
   const by = startedBy(me, c);
   if (c.how === "words") return t("Described by {who}", { who: by });
   if (c.how === "gap") {
@@ -26,88 +25,71 @@ function originOf(me: Me, c: Change): string {
   return t("Added {sources}", { sources: c.added_sources.length ? c.added_sources.map((s) => `${s.name} (${s.connector})`).join(", ") : t("source") });
 }
 
-export function ChangeDetails({ me, c, busy, onAbandon }: { me: Me; c: Change; busy: boolean; onAbandon: () => void }) {
-  const changed = c.parts.filter((p) => p.change !== "unchanged");
+const rows = (n?: number | null) => (n != null ? plural(n, t("row"), t("rows")) : t("Rows"));
+
+/** The problem in the data that a fix was started for. */
+function problemOf(c: Change): string | undefined {
+  if (c.kind !== "fix" || !c.problem) return undefined;
+  if (c.problem.sync_stopped) return t("Last sync failed.");
+  return c.problem.type
+    ? t("{rows} of {types} quarantined.", { rows: rows(c.problem.rows), types: lower(typePlural(c.problem.type)) })
+    : t("{rows} quarantined.", { rows: rows(c.problem.rows) });
+}
+
+const changePath = (name: string) => `/build/changes/${encodeURIComponent(name)}`;
+
+export function ChangeFacts({ me, c }: { me: Me; c: Change }) {
   const sampled = c.kind === "new" || c.kind === "grow" || c.kind === "fix";
-  const rows = (n?: number | null) => (n != null ? plural(n, t("row"), t("rows")) : t("Rows"));
+  // The first thing asked for is mostly the title already.
+  const asked = c.described?.split("\n").filter((line) => line !== c.title).join("\n");
+  const problem = problemOf(c);
+  const tried = c.tried && !c.tried.loaded_when_live ? c.tried : undefined;
   return (
-    <div className="change-details" data-details>
-      <Steps me={me} c={c} />
-
-      <section className="section" aria-label={t("Origin")}>
-        <div className="section-head"><h2 className="section-title">{t("Origin")}</h2></div>
-        {c.described ? <p className="said change-said">{c.described}</p> : null}
-        {c.kind === "fix" && c.problem ? (
-          <p className="said">
-            {c.problem.sync_stopped
-              ? t("Last sync failed.")
-              : c.problem.type
-                ? t("{rows} of {types} quarantined.", { rows: rows(c.problem.rows), types: lower(typePlural(c.problem.type)) })
-                : t("{rows} quarantined.", { rows: rows(c.problem.rows) })}
-          </p>
-        ) : null}
-        {c.problem?.reasons?.length ? <ul className="bullets guesses">{c.problem.reasons.map((r, i) => <li key={i}>{r.reason} · {rows(r.rows)}</li>)}</ul> : null}
-        {c.kind === "rollback" ? <p className="said">{t("Restores v{n}", { n: c.rolls_back_to ?? "" })}.{c.reason ? ` “${c.reason}”` : ""}</p> : null}
-        <p className="meta">
-          {originOf(me, c)}
-          {c.kind === "rollback" || !c.starts_from.number ? "." : ` · ${t("based on v{n}.", { n: c.starts_from.number })}`}
-        </p>
-        {c.how === "problem" ? <p className="meta"><Link href="/decisions/check/data">{t("Open in Decisions")}</Link></p> : null}
-      </section>
-
-      {c.drafted.summary || c.drafted.for_everything ? (
-        <section className="section" aria-label={t("Draft summary")}>
-          <div className="section-head">
-            <h2 className="section-title">{t("Draft summary")}</h2>
-            <span className="grow" />
-            {sampled ? (
-              <span className="kind">
-                {c.drafted.values_allowed_by ? t("Sample values allowed by {who}", { who: who(me, c.drafted.values_allowed_by) }) : c.drafted.saw_values ? t("Sample values allowed") : t("Metadata only")}
-              </span>
-            ) : null}
-          </div>
-          {c.drafted.summary ? <p className="said">{c.drafted.summary}</p> : <p className="soft">{t("Summary withheld (requires full clearance).")}</p>}
-        </section>
+    <Block title={t("Details")} data-said data-details="">
+      {asked ? <p className="block-text change-said">{asked}</p> : null}
+      {c.drafted.summary ? <p className="block-text">{c.drafted.summary}</p> : c.drafted.for_everything ? <p className="block-text soft">{t("Summary withheld (requires full clearance).")}</p> : null}
+      {problem ? <FactLine name={t("Problem")} href={c.how === "problem" ? "/decisions/check/data" : undefined}>{problem}</FactLine> : null}
+      {c.problem?.reasons?.map((why) => <FactLine key={why.reason} name={rows(why.rows)}>{why.reason}</FactLine>)}
+      {c.kind === "rollback" ? <FactLine name={t("Restores")}>v{c.rolls_back_to}</FactLine> : null}
+      {c.reason ? <FactLine name={t("Reason")}>{c.reason}</FactLine> : null}
+      {c.kind !== "rollback" && c.starts_from.number ? <FactLine name={t("Based on")}>v{c.starts_from.number}</FactLine> : null}
+      {c.drafted.at ? <FactLine name={t("Drafted")}>{formatStamp(c.drafted.at)}</FactLine> : null}
+      {sampled && c.drafted.at ? (
+        <FactLine name={t("The AI saw")}>
+          {c.drafted.values_allowed_by ? t("Sample values, allowed by {who}", { who: who(me, c.drafted.values_allowed_by) }) : c.drafted.saw_values ? t("Sample values") : t("Names only, no values")}
+        </FactLine>
       ) : null}
+      {tried?.quarantine_total ? <FactLine name={t("Left out")}>{rows(tried.quarantine_total)}</FactLine> : null}
+      {c.to_review && !c.published ? <FactLine name={t("Approved")}>{t("{n} of {all}", { n: formatNumber(c.reviewed), all: formatNumber(c.to_review) })}</FactLine> : null}
+      {c.published ? <FactLine name={t("Published")}>v{c.published.number} · {formatStamp(c.published.at)}</FactLine> : null}
+      {c.rollback_waiting ? <FactLine name={t("Rollback")} href={changePath(c.rollback_waiting)}>{t("Waiting for review")}</FactLine> : null}
+      {c.rolled_back?.change ? <FactLine name={t("Rollback")} href={changePath(c.rolled_back.change)}>v{c.rolled_back.number}</FactLine> : null}
+    </Block>
+  );
+}
 
-      {c.tried && !c.tried.loaded_when_live ? (
-        <section className="section" aria-label={t("Trial sync")}>
-          <div className="section-head"><h2 className="section-title">{t("Trial sync")}</h2></div>
-          <dl className="pairs">
-            {changed.filter((p) => p.tried?.records != null).map((p) => (
-              <div key={p.part} className="contents">
-                <dt>{p.name}</dt>
-                <dd><b className="num">{formatNumber(p.tried?.records ?? 0)}</b>{p.tried?.quarantined ? <span className="meta"> · {t("{n} quarantined", { n: formatNumber(p.tried.quarantined) })}</span> : null}</dd>
-              </div>
-            ))}
-            {c.tried.quarantine_total != null ? (
-              <>
-                <dt>{t("Quarantined")}</dt>
-                <dd><b className="num">{formatNumber(c.tried.quarantine_total)}</b></dd>
-              </>
-            ) : null}
-          </dl>
-          {c.tried.at ? <p className="meta">{t("Tested {when}.", { when: formatStamp(c.tried.at) })}</p> : null}
-        </section>
-      ) : null}
-
-      <WhatItTouches me={me} c={c} />
-
-      <section className="section" aria-label={t("History")}>
-        <div className="section-head"><h2 className="section-title">{t("History")}</h2></div>
-        <ol className="timeline">
-          {c.history.map((h, i) => (
-            <li key={i}>
-              <span className={`dot ${h.who === "sepia" || !h.who ? "agent" : "person"}`} />
-              <span><Capital text={`${who(me, h.who)} ${h.what}.`} /></span>
-              <span className="when">{formatStamp(h.at)}</span>
-            </li>
-          ))}
-        </ol>
-        {c.rollback_waiting ? <p className="meta">{t("Rollback pending:")} <Link href={`/build/changes/${encodeURIComponent(c.rollback_waiting)}`}>{t("Open")}</Link></p> : null}
-        {c.rolled_back?.change ? <p className="meta"><Link href={`/build/changes/${encodeURIComponent(c.rolled_back.change)}`}>{t("View rollback")}</Link></p> : null}
-      </section>
-      {!c.published && c.state !== "abandoned" && !c.working ? <div className="btn-row mt-6"><Button variant="ghost" disabled={busy} onClick={onAbandon}>{t("Abandon")}</Button></div> : null}
-    </div>
+/** What has been done to it, newest first, as a record's activity is. */
+export function ChangeHistory({ me, c }: { me: Me; c: Change }) {
+  // Parts approved in one go are one line of it.
+  const lines: { at: string; who?: string | null; what: string; approved?: number }[] = [];
+  for (const h of [...c.history].reverse().sort((a, b) => b.at.localeCompare(a.at))) {
+    const before = lines.at(-1);
+    const approved = h.what.startsWith("approved ") ? 1 : undefined;
+    if (approved && before?.approved && before.who === h.who && before.at.slice(0, 16) === h.at.slice(0, 16)) before.approved += 1;
+    else lines.push({ ...h, approved });
+  }
+  if (!lines.length) return null;
+  return (
+    <Block title={t("History")} className="record-activity">
+      <ul className="activity">
+        {lines.map((h) => (
+          <li key={`${h.at} ${h.what}`}>
+            <span className={`dot ${h.who === "sepia" || !h.who ? "agent" : "person"}`} aria-hidden="true" />
+            <span className="activity-what"><Capital text={`${h.who === me.id ? t("You") : who(me, h.who)} ${(h.approved ?? 0) > 1 ? t("approved {n} parts", { n: h.approved! }) : h.what}.`} /></span>
+            <span className="when">{formatStamp(h.at)}</span>
+          </li>
+        ))}
+      </ul>
+    </Block>
   );
 }

@@ -4,13 +4,13 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { IconChevronRight, IconFileText, IconPhone, IconSettings, IconTrash } from "@tabler/icons-react";
 import { manager, tool, type Me, type QueryArgs, type TypeInfo } from "../api";
-import { appHref, appIcon, appsChanged, connectKind, useApps, type AppEntry, type InstalledApp, type StoreApp } from "../apps";
+import { appHref, appIcon, appsChanged, connectKind, connectSourceLabel, useApps, useConnected, type AppEntry, type InstalledApp, type StoreApp } from "../apps";
 import { clearLoadCache, useLoad, useTry } from "../load";
-import { Link, navigate, replace, useSearch } from "../router";
+import { Link, navigate, openBeside, replace, useSearch } from "../router";
 import { formatStamp, label, lower, plural, typeLabel, typePlural } from "../format";
 import { readState, stateQuery, type ListState } from "../listquery";
 import { t } from "../i18n";
-import { Button, Dialog, None, NoPage, PageHead, Problem, Segmented } from "../ui";
+import { Button, Dialog, EmptyState, None, NoPage, PageHead, Problem, Segmented } from "../ui";
 import { RequestForms } from "../components/Outside";
 import { PlaceBar } from "../components/ListFind";
 import { ActionForm, outcomeText } from "../components/Actions";
@@ -20,6 +20,7 @@ import { RecordTable, type Listed as Row } from "../components/RecordTable";
 import { CalendarView } from "./Calendar";
 import { BoardView } from "./Board";
 import { ThreadPlace } from "./ThreadPlace";
+import { NewThread, startsThread } from "./ThreadSheet";
 import { QuickEdit } from "../components/QuickEdit";
 import { useQueueRound, workThrough } from "../queue";
 import { useOnScreen } from "../copilot";
@@ -70,9 +71,13 @@ export function AppPlace({ me, onSignedOut, onMeChanged, app: id, entry: picked 
   const app = apps?.find((a) => a.app === id);
   const [made, setMade] = useState(0);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [writing, setWriting] = useState(false);
   /** The end of the tabs' row, where a tab puts what it shows by. */
   const [tabsEnd, setTabsEnd] = useState<HTMLElement | null>(null);
   const counts = useCounts(app, made, onSignedOut);
+  // Whoever may connect things is offered what the app can't fill itself without.
+  const store = useLoad<{ apps?: StoreApp[] }>({ key: "store apps", load: () => (me.may_manage ? manager.apps() : Promise.resolve({})) as Promise<{ apps?: StoreApp[] }> }, [], onSignedOut, { live: { kinds: ["apps"] } });
+  useConnected(store.reload);
   const search = useSearch();
   const entry = app?.entries.find((e) => e.name === picked) ?? app?.entries[0];
   // Installed since the person signed in, the app's types aren't in what Sepia told the screen yet, so it asks again.
@@ -93,8 +98,10 @@ export function AppPlace({ me, onSignedOut, onMeChanged, app: id, entry: picked 
   if (!app || !entry) {
     return <NoPage title={t("Nothing here")}>{t("No app called {name} that you can open.", { name: id })}</NoPage>;
   }
+  const unmet = store.data?.apps?.find((a) => a.app === app.app && !a.source_ready)?.needs_source;
   const type = entry.type ? me.catalog.types.find((ty) => ty.name === entry.type) : undefined;
   const makes = (entry.actions ?? []).filter((a) => a.makes_a_record);
+  const letter = type && entry.view === "thread" ? startsThread(type, entry) : undefined;
 
   return (
     <div className="page app-place" data-app={app.app} data-entry={entry.name}>
@@ -107,7 +114,7 @@ export function AppPlace({ me, onSignedOut, onMeChanged, app: id, entry: picked 
                 {t(entry.queue_mode.label || "Start")}
               </Button>
             ) : null}
-            {type && makes.length ? <MakeButtons type={type} entry={entry} onMade={() => setMade((n) => n + 1)} /> : null}
+            {type && letter ? <Button variant="primary" data-action={letter} onClick={() => setWriting(true)}>{t("New {type}", { type: lower(typeLabel(type.name)) })}</Button> : type && makes.length ? <MakeButtons type={type} entry={entry} onMade={() => setMade((n) => n + 1)} /> : null}
             {entry.view === "overview" ? <QuickActions actions={(entry as OverviewEntry).quick_actions ?? []} onMade={() => setMade((n) => n + 1)} /> : null}
             {me.may_manage ? (
               <Button icon={<IconSettings size={16} aria-hidden="true" />} label={t("App settings")} onClick={() => setSettingsOpen(true)} />
@@ -141,8 +148,12 @@ export function AppPlace({ me, onSignedOut, onMeChanged, app: id, entry: picked 
         <FilesView key={entry.name} entry={entry} onSignedOut={onSignedOut} />
       ) : !type ? (
         missing ? <Loading as="table" card /> : <None>{t("Nothing here")}</None>
+      ) : unmet && counts.data?.[entry.name] === 0 ? (
+        <EmptyState icon={<AppMark app={app} />} action={<Button variant="primary" onClick={() => openBeside(`sources/${connectKind(unmet)}`)}>{connectSourceLabel(unmet)}</Button>}>
+          {t("Nothing is connected yet.")}
+        </EmptyState>
       ) : entry.view === "thread" ? (
-        <ThreadPlace key={entry.name} me={me} type={type} entry={entry} made={made} onSignedOut={onSignedOut} />
+        <MailPlace key={entry.name} me={me} type={type} entry={entry} made={made} onSignedOut={onSignedOut} />
       ) : entry.view === "calendar" && entry.date ? (
         <CalendarPlace key={entry.name} me={me} type={type} entry={entry} made={made} onSignedOut={onSignedOut} />
       ) : entry.view === "board" && entry.group_by ? (
@@ -150,11 +161,17 @@ export function AppPlace({ me, onSignedOut, onMeChanged, app: id, entry: picked 
       ) : (
         <TableView key={entry.name} me={me} type={type} entry={entry} made={made} onSignedOut={onSignedOut} />
       )}
+      {type && letter && writing ? <NewThread type={type} action={letter} onClose={() => setWriting(false)} onMade={() => setMade((n) => n + 1)} /> : null}
       {settingsOpen ? (
         <AppSettingsDialog app={app} onClose={() => setSettingsOpen(false)} onUninstalled={() => { setSettingsOpen(false); appsChanged(); onMeChanged?.(); }} onSignedOut={onSignedOut} />
       ) : null}
     </div>
   );
+}
+
+function AppMark({ app }: { app: InstalledApp }) {
+  const Icon = appIcon(app.icon);
+  return <Icon size={24} />;
 }
 
 /** Centered settings modal opened straight from an installed app page: change its tabs, edit its types, manage
@@ -218,10 +235,9 @@ function AppSettingsDialog({
         <div className="card rows">
           {sourceKind ? (
             <PlaceRow
-              href={`/build/data?kind=${encodeURIComponent(connectKind(sourceKind))}`}
               title={t("Data source")}
               sub={connected.length ? connected.join(", ") : t("None connected")}
-              onGo={onClose}
+              onGo={() => { onClose(); openBeside(`sources/${connectKind(sourceKind)}`); }}
             />
           ) : null}
           <PlaceRow href="/build/ontology" title={t("Ontology")} sub={typeNames.map((ty) => typePlural(ty)).join(", ")} onGo={onClose} />
@@ -235,17 +251,18 @@ function AppSettingsDialog({
   );
 }
 
-/** What of the app's is set somewhere else, and the way there. */
-function PlaceRow({ href, title, sub, onGo }: { href: string; title: string; sub: string; onGo: () => void }) {
-  return (
-    <Link className="row open-row" href={href} onClick={onGo}>
+/** What of the app's is set somewhere else, and the way there: another page, or without one, what opens beside. */
+function PlaceRow({ href, title, sub, onGo }: { href?: string; title: string; sub: string; onGo: () => void }) {
+  const said = (
+    <>
       <span className="grow min-w-0">
         <span className="row-title block truncate">{title}</span>
         <span className="row-sub block truncate">{sub}</span>
       </span>
       <IconChevronRight size={16} className="chevron" aria-hidden="true" />
-    </Link>
+    </>
   );
+  return href ? <Link className="row open-row" href={href} onClick={onGo}>{said}</Link> : <button type="button" className="row open-row" onClick={onGo}>{said}</button>;
 }
 
 /** The entry's actions that make a record, as buttons above its table, each opening its form in a dialog. */
@@ -316,6 +333,12 @@ function BoardPlace({ me, type, entry, made, onSignedOut }: { me: Me; type: Type
 function CalendarPlace({ me, type, entry, made, onSignedOut }: { me: Me; type: TypeInfo; entry: AppEntry; made: number; onSignedOut: () => void }) {
   const [state, setState] = useNarrowing();
   return <CalendarView me={me} type={type} entry={entry} made={made} state={state} setState={setState} onSignedOut={onSignedOut} />;
+}
+
+/** An app's mail, narrowed by the address as a table is. */
+function MailPlace({ me, type, entry, made, onSignedOut }: { me: Me; type: TypeInfo; entry: AppEntry; made: number; onSignedOut: () => void }) {
+  const [state, setState] = useNarrowing();
+  return <ThreadPlace me={me} type={type} entry={entry} made={made} state={state} setState={setState} onSignedOut={onSignedOut} />;
 }
 
 /** Starts a table's queue: its records as the reader may read them, in the table's order, opened at `at` or at

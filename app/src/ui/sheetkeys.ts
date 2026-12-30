@@ -14,7 +14,12 @@ export function useSheetKeys(onClose: () => void, first = "input:not([readonly],
   useLayoutEffect(() => {
     panel.current?.querySelector<HTMLElement>(first)?.focus({ preventScroll: true });
     const key = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !event.defaultPrevented && !document.querySelector(OVER)) close.current();
+      if (event.key !== "Escape" || event.defaultPrevented || document.querySelector(OVER)) return;
+      // With two open, the last one closes.
+      const docked = document.querySelectorAll(".main > .sheet");
+      if (docked.length && docked[docked.length - 1] !== panel.current) return;
+      event.preventDefault();
+      close.current();
     };
     document.addEventListener("keydown", key);
     return () => document.removeEventListener("keydown", key);

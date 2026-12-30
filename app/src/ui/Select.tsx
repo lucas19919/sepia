@@ -13,7 +13,7 @@ const EMPTY = "\u0000none";
 const inward = (v: string) => (v === "" ? EMPTY : v);
 const outward = (v: string) => (v === EMPTY ? "" : v);
 
-export function Select({ value, onChange, options, placeholder, disabled, size = "m", className, "aria-label": ariaLabel }: {
+export function Select({ value, onChange, options, placeholder, disabled, size = "m", className, open, onOpenChange, "aria-label": ariaLabel }: {
   value: string;
   onChange: (value: string) => void;
   options: Option[];
@@ -21,6 +21,9 @@ export function Select({ value, onChange, options, placeholder, disabled, size =
   disabled?: boolean;
   size?: "m" | "s";
   className?: string;
+  /** Held open or shut from outside, such as by the row it's in. */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
   "aria-label"?: string;
 }) {
   const field = useField();
@@ -33,7 +36,7 @@ export function Select({ value, onChange, options, placeholder, disabled, size =
   );
   return (
     // Nothing chosen, and no option for nothing, shows the placeholder, which Radix only does for an empty value.
-    <Radix.Root value={value === "" && !options.some((o) => o.value === "") ? "" : inward(value)} onValueChange={(v) => onChange(outward(v))} disabled={disabled}>
+    <Radix.Root value={value === "" && !options.some((o) => o.value === "") ? "" : inward(value)} onValueChange={(v) => onChange(outward(v))} open={open} onOpenChange={onOpenChange} disabled={disabled}>
       <Radix.Trigger className={["ui-select", size === "s" ? "small" : "", className ?? ""].filter(Boolean).join(" ")} {...field} aria-label={ariaLabel}>
         <Radix.Value placeholder={<span className="ui-placeholder">{placeholder ?? t("Choose")}</span>} />
         <Radix.Icon className="ui-select-icon"><IconChevronDown size={14} /></Radix.Icon>

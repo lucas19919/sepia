@@ -2,18 +2,20 @@
 // themselves, their email address, and whether their queue comes once a day. Only the channels the firm set up show.
 // Each person sets only their own; how a channel is set up is for whoever may manage, in Channels.
 
-import { useState, type FormEvent } from "react";
+import { useState } from "react";
 import { IconMail } from "@tabler/icons-react";
 import { useLoad } from "../load";
-import { Button, Checkbox, None, Problem, TextInput } from "../ui";
+import { Button, useToast } from "../ui";
 import { t } from "../i18n";
-import { CHATS, CHAT_IDS, ceilingWords, chatApi, useChange, type Chat, type ChatRead } from "./ChatChannel";
+import { CHATS, CHAT_IDS, ceilingWords, chatApi, type Chat, type ChatRead } from "./ChatChannel";
 import { mail, type MailRead } from "./MailSettings";
+import { useSaving, type Setting } from "./SettingTable";
 
 type Reads = { chats: [Chat, ChatRead][]; mail?: MailRead };
+type Code = { code: string; minutes: number; send: string };
 
 /** Every channel's read, each on its own, so one that fails doesn't hide the others. */
-export async function readAccounts(): Promise<Reads> {
+async function readAccounts(): Promise<Reads> {
   const chats = await Promise.all(CHAT_IDS.map(async (c) => [c, await chatApi(c).catch(() => undefined)] as const));
   return {
     chats: chats.filter((c): c is [Chat, ChatRead] => Boolean(c[1]?.configured)),
@@ -21,103 +23,72 @@ export async function readAccounts(): Promise<Reads> {
   };
 }
 
-function ChatAccount({ chat, r, onChanged }: { chat: Chat; r: ChatRead; onChanged: () => void }) {
-  const spec = CHATS[chat];
-  const [code, setCode] = useState<{ code: string; minutes: number; send: string }>();
-  const { change, problem } = useChange((body) => chatApi(chat, body), onChanged);
-  const me = r.me;
-  const linkedAs = me ? String(me[spec.user.key] ?? "") : "";
-  return (
-    <div className="row my-account" data-channel={chat}>
-      <span className="my-account-icon">{spec.icon}</span>
-      <span className="grow">
-        <span className="row-title">{spec.name}</span>
-        <div className="row-sub">
-          {me ? t("Linked as {name}", { name: linkedAs }) : t("Not linked")} · {t("Max clearance: {ceiling}", { ceiling: ceilingWords(r.ceiling) })}
-        </div>
-        {!me && r.asked ? <div className="meta mt-1">{t("{person} asked to link {account}.", { person: r.asked.asked_by, account: r.asked.account })}</div> : null}
-        {!me && code ? <CodeLine code={code} sendIn={t(spec.sendIn)} /> : null}
-        <Problem className="meta mt-1">{problem}</Problem>
-      </span>
-      <span className="my-account-controls">
-        {me ? (
-          <>
-            <Checkbox
-              checked={me.digest}
-              onChange={(on) => void change({ do: "digest", on }, on ? t("{chat}: daily queue digest on.", { chat: spec.short }) : t("{chat}: decisions arrive at once.", { chat: spec.short }))}
-              label={t("Daily queue digest")}
-            />
-            <Button variant="ghost" size="s" onClick={() => void change({ do: "unlink" }, t("{chat} unlinked.", { chat: spec.short }))}>{t("Unlink")}</Button>
-          </>
-        ) : (
-          <Button size="s" onClick={async () => setCode((await change({ do: "code" })) as typeof code)}>{code ? t("New code") : t("Generate code")}</Button>
-        )}
-      </span>
-    </div>
-  );
-}
-
 /** How to send a link code, with the code itself set in where the sentence puts it. */
-function CodeLine({ code, sendIn }: { code: { code: string; minutes: number; send: string }; sendIn: string }) {
+function CodeLine({ code, sendIn }: { code: Code; sendIn: string }) {
   const [before, after] = t("Send {code} to Sepia {where} within {minutes} minutes.", { where: sendIn, minutes: code.minutes }).split("{code}");
-  return (
-    <div className="meta mt-1">
-      {before}<code>{code.send}</code>{after}
-    </div>
-  );
+  return <>{before}<code>{code.send}</code>{after}</>;
 }
-
-function MailAccount({ r, onChanged }: { r: MailRead; onChanged: () => void }) {
-  const [address, setAddress] = useState<string>();
-  const { change, problem } = useChange(mail, onChanged);
-  const mine = address ?? r.me?.address ?? "";
-  const save = async (event: FormEvent) => {
-    event.preventDefault();
-    if (await change({ do: "me", address: mine.trim(), digest: r.me?.digest ?? true }, t("Address saved."))) setAddress(undefined);
-  };
-  return (
-    <div className="row my-account" data-channel="mail">
-      <span className="my-account-icon">
-        <IconMail size={16} aria-hidden="true" />
-      </span>
-      <span className="grow">
-        <span className="row-title">{t("Email")}</span>
-        <form className="flex-row mt-1" onSubmit={save}>
-          <TextInput type="email" value={mine} onChange={(e) => setAddress(e.target.value)} placeholder="you@firm.example" autoComplete="email" aria-label={t("Your email")} />
-          <Button type="submit" size="s" disabled={!mine.trim() || mine.trim() === r.me?.address}>{t("Save")}</Button>
-        </form>
-        <Problem className="meta mt-1">{problem}</Problem>
-      </span>
-      {r.me ? (
-        <span className="my-account-controls">
-          <Checkbox
-            checked={r.me.digest}
-            onChange={(on) => void change({ do: "me", address: r.me?.address, digest: on }, on ? t("Email: daily queue digest on.") : t("Email: daily queue digest off."))}
-            label={t("Daily queue digest")}
-          />
-          <Button variant="ghost" size="s" onClick={() => void change({ do: "forget" }, t("Address removed."))}>{t("Remove")}</Button>
-        </span>
-      ) : null}
-    </div>
-  );
-}
-
-/** How many of the firm's channels a person is on. */
-export const linkedCount = (r: Reads) => r.chats.filter(([, c]) => c.me).length + (r.mail?.me ? 1 : 0);
 
 /** The channels the firm set up, and the person's own link on each. */
-export function MyAccounts() {
+export function useAccounts(): Setting[] {
   const read = useLoad<Reads>(readAccounts, []);
-  const r = read.data;
-  if (!r) return read.problem ? <Problem className="mt-4">{read.problem}</Problem> : null;
-  const mailSetUp = Boolean(r.mail?.configured);
-  if (r.chats.length === 0 && !mailSetUp) return <None className="mt-4">{t("No channels configured.")}</None>;
-  return (
-    <div className="card rows">
-      {r.chats.map(([chat, theirs]) => (
-        <ChatAccount key={chat} chat={chat} r={theirs} onChanged={read.reload} />
-      ))}
-      {mailSetUp && r.mail ? <MailAccount r={r.mail} onChanged={read.reload} /> : null}
-    </div>
-  );
+  const [codes, setCodes] = useState<Partial<Record<Chat, Code>>>({});
+  const saving = useSaving();
+  const toast = useToast();
+  const part = t("Linked accounts");
+  const change = async (call: () => Promise<unknown>, said?: string) => {
+    const why = await saving(call, said);
+    if (why) toast({ text: why });
+    read.reload();
+  };
+  /** Whether what waits comes once a day, on or off. */
+  const daily = (id: string, name: string, on: boolean, set: (on: boolean) => void): Setting =>
+    ({ id: `${id}:digest`, part, name: t("{channel}, once a day", { channel: name }), picked: { value: on ? "on" : "off", options: [{ value: "on", label: t("On") }, { value: "off", label: t("Off") }], pick: (value) => set(value === "on") } });
+
+  const chats = (read.data?.chats ?? []).flatMap(([chat, r]): Setting[] => {
+    const spec = CHATS[chat];
+    const mine = r.me;
+    const code = codes[chat];
+    const row: Setting = { id: `account:${chat}`, part, name: spec.name, icon: spec.icon, note: t("Max clearance: {ceiling}", { ceiling: ceilingWords(r.ceiling) }) };
+    if (!mine) {
+      const asked = r.asked ? t("{person} asked to link {account}.", { person: r.asked.asked_by, account: r.asked.account }) : t("Not linked");
+      const link = () => change(async () => {
+        const made = (await chatApi(chat, { do: "code" })) as Code;
+        setCodes((all) => ({ ...all, [chat]: made }));
+      });
+      return [{ ...row, said: code ? <CodeLine code={code} sendIn={t(spec.sendIn)} /> : asked, onOpen: () => void link(), end: <Button size="s" onClick={() => void link()}>{code ? t("New code") : t("Generate code")}</Button> }];
+    }
+    return [
+      {
+        ...row,
+        said: t("Linked as {name}", { name: String(mine[spec.user.key] ?? "") }),
+        end: <Button variant="ghost" size="s" onClick={() => void change(() => chatApi(chat, { do: "unlink" }), t("{chat} unlinked.", { chat: spec.short }))}>{t("Unlink")}</Button>,
+      },
+      daily(chat, spec.short, mine.digest, (on) => void change(() => chatApi(chat, { do: "digest", on }), on ? t("{chat}: daily queue digest on.", { chat: spec.short }) : t("{chat}: decisions arrive at once.", { chat: spec.short }))),
+    ];
+  });
+  const m = read.data?.mail;
+  if (!m?.configured) return chats;
+  const mine = m.me;
+  return [
+    ...chats,
+    {
+      id: "account:mail",
+      part,
+      name: t("Email"),
+      icon: <IconMail size={16} aria-hidden="true" />,
+      typed: [{
+        value: mine?.address ?? "",
+        placeholder: "you@firm.example",
+        inputMode: "email",
+        autoComplete: "email",
+        save: async (address) => {
+          const why = await saving(() => mail(address ? { do: "me", address, digest: mine?.digest ?? true } : { do: "forget" }), address ? t("Address saved.") : t("Address removed."));
+          read.reload();
+          return why;
+        },
+      }],
+    },
+    ...(mine ? [daily("mail", t("Email"), mine.digest, (on) => void change(() => mail({ do: "me", address: mine.address, digest: on }), on ? t("Email: daily queue digest on.") : t("Email: daily queue digest off.")))] : []),
+  ];
 }

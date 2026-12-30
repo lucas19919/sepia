@@ -1,13 +1,13 @@
 # Email's screens, for its own place in Sepia. This isn't code: it lays out views over the types in ontology.yaml beside
 # it, and Sepia checks every view against the model as the app installs.
 #
-# Its one entry is a `thread` view: the threads as a list, each opening to its messages, oldest first, read through
-# Sepia's `thread` read at the reader's clearance. A thread's type is the language's `Threadable`, which says what the
+# Its first entry is a `thread` view: the threads as a table, one queue at a time, each opening beside it to its
+# messages, oldest first, read through Sepia's `thread` read at the reader's clearance. A thread's type is the language's `Threadable`, which says what the
 # mailbox fills, and Sepia checks that too. The actions show as buttons on each thread, and a reply waits for a person's approval in Decisions.
 name: Email
 icon: mail
-version: 2
-summary: "The firm's mailbox as threads, linked to the clients, contacts and leads who wrote. Agents draft replies, and a person approves each before it's sent."
+version: 3
+summary: "Answer the firm's mail, with drafts from agents."
 
 # CRM's Contact, Client and Lead are what a thread links to.
 needs: [crm]
@@ -17,7 +17,7 @@ entries:
     label: Threads
     view: thread
     type: Email
-    columns: [subject, correspondent, client, contact, state, label, warned, last_message_at, message_count]
+    columns: [subject, correspondent, client, state, label, last_message_at]
     filters: [state, label, client]
     sort: { by: last_message_at, descending: true }
     actions: [new, send_email, send_reply, forward, close, link_client, link_contact, link_lead]

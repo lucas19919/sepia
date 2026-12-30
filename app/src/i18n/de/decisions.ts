@@ -84,7 +84,6 @@ const decisions: Record<string, string> = {
 
   // All work.
   "Whose work": "Wessen Aufgaben",
-  Mine: "Meine",
   Unassigned: "Nicht zugewiesen",
   "Opened by me": "Von mir eröffnet",
   Closed: "Geschlossen",

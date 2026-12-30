@@ -34,7 +34,7 @@ export function ToCheck({ c, can, busy, onApprove, onWrites, onOpen }: { c: Chan
     </div>
   );
   return (
-    <div className="card rows" aria-label={t("To check")}>
+    <div className="rows" role="group" aria-label={t("To check")}>
       {lookAgain(c).map((p) => {
         const sees = p.lines.find((l) => l.mark === "~" && /needs? |Who may/.test(l.text))?.text;
         const title = p.type ? <LinkButton onClick={() => onOpen(p.type!)}>{p.name}</LinkButton> : p.name;

@@ -18,18 +18,20 @@ test("Build Ontology: Types, Changes and Versions, TypePage, Access Matrix, SDK,
   await page.goto("/build/model");
   await expect(page.getByRole("heading", { name: "Ontology", level: 1 })).toBeVisible();
   await expect(page.locator('[aria-label="Types"] [data-type]')).toHaveCount(types.length);
-  // Its views are Types, Changes and Versions. The SDK is External tools', and there's no map.
+  // Its views are Types, Changes and Versions, and the types can be drawn as a map. The SDK is External tools'.
   await expect(page.getByRole("radiogroup", { name: "Show" }).getByRole("radio")).toHaveText(["Types", /^Changes/, "Versions"]);
   await expect(page.locator("[data-sdk-menu]")).toHaveCount(0);
+  await page.getByRole("button", { name: "Map", exact: true }).click();
+  await expect(page.getByRole("region", { name: "Map" }).locator(".graph-node")).toHaveCount(types.length);
   await page.getByRole("radio", { name: "Versions" }).click();
   await expect(page).toHaveURL(/\/build\/model\?view=versions$/);
   await expect(page.locator('[aria-label="Versions"]')).toBeVisible();
 
   // Open first type's dedicated page & check Access tab.
   await page.goto(`/build/model/${types[0].name}`);
-  const detail = page.locator(`section.ontology-type[data-type="${types[0].name}"]`);
+  const detail = page.locator(`.record-page[data-type="${types[0].name}"]`);
   await expect(detail).toBeVisible();
-  await detail.getByRole("radio", { name: "Access" }).click();
+  await detail.getByRole("tab", { name: "Access" }).click();
   await expect(detail.getByRole("table", { name: "Who sees what" })).toBeVisible();
 
   // SDK downloads work and name readable types.

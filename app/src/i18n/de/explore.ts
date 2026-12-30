@@ -9,7 +9,6 @@ const explore: Record<string, string> = {
   "Find a column": "Spalte finden",
   "No column matches.": "Keine Spalte passt.",
   "No links to follow.": "Keine Verknüpfungen.",
-  "{name} and what they link to": "{name} und ihre Verknüpfungen",
   "From a record": "Aus einem Datensatz",
   "From Decisions": "Aus Entscheidungen",
   "From Home": "Aus Start",
@@ -47,7 +46,6 @@ const explore: Record<string, string> = {
   column: "Spalte",
   columns: "Spalten",
   "Follow link": "Verknüpfung folgen",
-  Graph: "Graph",
   "Assign agent": "Agent zuweisen",
   "Pin to Home": "An Start anheften",
   "Save list": "Liste speichern",
@@ -55,7 +53,6 @@ const explore: Record<string, string> = {
   "Remove selection filter": "Auswahlfilter entfernen",
   "Selected records": "Ausgewählte Datensätze",
   "Remove signal filter": "Signalfilter entfernen",
-  "{name} of these": "{name} dieser",
   "All {name}": "Alle {name}",
   "Search {name}": "{name} durchsuchen",
   "Clear the search": "Suche leeren",
@@ -448,6 +445,7 @@ const explore: Record<string, string> = {
   Compact: "Kompakt",
   Normal: "Normal",
   Spacious: "Geräumig",
+  "Remove the link followed": "Gefolgte Verknüpfung entfernen",
 };
 
 export default explore;

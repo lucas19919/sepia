@@ -3186,6 +3186,7 @@ fn a_threads_messages_withhold_a_subject_the_reader_cant_read() {
     assert_eq!(hers["messages"][0]["text"], json!({ "untrusted_text": "Shall we meet on Monday?" }), "{hers}");
     assert_eq!(hers["messages"][0]["subject"], json!({ "withheld": true }), "{hers}");
     assert!(!hers.to_string().contains("Bolt"), "{hers}");
+    assert_eq!((&hers["fields"]["state"], &hers["fields"]["subject"]), (&json!("waiting_on_us"), &json!({ "withheld": true })), "{hers}");
     let read = e.call(&clara, "read", &json!({ "object": "Email/mail-1" }));
     assert!(!read.to_string().contains("Bolt"), "{read}");
 

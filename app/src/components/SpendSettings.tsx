@@ -1,13 +1,12 @@
 // What models cost and what the firm may spend on them: a cap a month, a price per model, and each active agent's spend
-// against its own cap, a row each. An agent past its own cap, or the firm past its cap, doesn't start again until the month turns.
+// against its own cap. An agent past its own cap, or the firm past its cap, doesn't start again until the month turns.
 
-import { useState, type FormEvent } from "react";
-import { navigate } from "../router";
-import { Badge, Button, Field, Problem, Section, TextInput } from "../ui";
-import { formatAmount, shortModel } from "../format";
+import { useRef } from "react";
+import { Badge } from "../ui";
+import { formatAmount, formatNumber, shortModel } from "../format";
 import { t } from "../i18n";
 import type { Attempt } from "./AccessSettings";
-import { OpenRow, SettingRows, type SettingItem } from "./SideSheet";
+import { SettingTable, type Setting } from "./SettingTable";
 
 type Money = { amount: number; currency: string };
 export type SpendRead = {
@@ -20,100 +19,66 @@ export type SpendRead = {
 /** An agent as the agents list gives it, with what it spent this month against its own cap. */
 export type AgentSpend = { id: string; enabled: boolean; spend?: { this_month: Money; most_per_month?: Money | null; reached?: boolean } };
 
-const href = (setting?: string) => `/settings?tab=spend${setting ? `&sheet=${encodeURIComponent(setting)}` : ""}`;
 const said = (m: Money) => formatAmount(m.amount, m.currency);
 /** What was spent, and what may be. */
 const against = (spent: Money, most?: Money | null) => (most ? `${said(spent)} ${t("of {amount}", { amount: said(most) })}` : `${said(spent)} · ${t("No cap")}`);
 const digits = (raw: string) => raw.replace(/[^\d.]/g, "");
 
-function CapSheet({ spend, attempt }: { spend: SpendRead; attempt: Attempt }) {
-  const saved = spend.most_per_month ? String(spend.most_per_month.amount) : "";
-  const [cap, setCap] = useState(saved);
-  const [problem, setProblem] = useState<string>();
-  const save = async (event: FormEvent) => {
-    event.preventDefault();
-    const why = await attempt({ do: "set_spend_cap", most_per_month: cap === "" ? null : Number(cap) }, cap === "" ? t("Spend cap removed.") : t("Spend cap saved."));
-    setProblem(why);
-    if (!why) navigate(href());
-  };
-  return (
-    <form className="sheet-form" onSubmit={save}>
-      <Field label={t("Most a month ({currency})", { currency: spend.currency })}>
-        <TextInput inputMode="decimal" placeholder={t("No cap")} value={cap} onChange={(e) => setCap(digits(e.target.value))} />
-      </Field>
-      <Problem>{problem}</Problem>
-      <div className="sheet-foot"><Button type="submit" className="wide" variant="primary" disabled={cap === saved}>{t("Save")}</Button></div>
-    </form>
-  );
-}
+const amount = (value: string) => (value === "" ? null : Number(value));
 
-function PriceSheet({ endpoint, price, currency, attempt }: { endpoint: string; price?: SpendRead["prices"][number]; currency: string; attempt: Attempt }) {
-  const [input, setInput] = useState(price ? String(price.input_per_million) : "");
-  const [output, setOutput] = useState(price ? String(price.output_per_million) : "");
-  const [problem, setProblem] = useState<string>();
-  const changed = input !== (price ? String(price.input_per_million) : "") || output !== (price ? String(price.output_per_million) : "");
-  const save = async (event: FormEvent) => {
-    event.preventDefault();
-    const why = await attempt(
-      { do: "set_price", id: endpoint, input_per_million: input === "" ? null : Number(input), output_per_million: output === "" ? null : Number(output) },
-      input === "" && output === "" ? t("Cleared pricing for {endpoint}.", { endpoint }) : t("Saved pricing for {endpoint}.", { endpoint }),
-    );
-    setProblem(why);
-    if (!why) navigate(href());
-  };
-  return (
-    <form className="sheet-form" onSubmit={save} data-price-endpoint={endpoint}>
-      <Field label={t("In, per million tokens ({currency})", { currency })}>
-        <TextInput inputMode="decimal" value={input} onChange={(e) => setInput(digits(e.target.value))} placeholder="0" />
-      </Field>
-      <Field label={t("Out, per million tokens ({currency})", { currency })}>
-        <TextInput inputMode="decimal" value={output} onChange={(e) => setOutput(digits(e.target.value))} placeholder="0" />
-      </Field>
-      <Problem>{problem}</Problem>
-      <div className="sheet-foot"><Button type="submit" className="wide" variant="primary" disabled={!changed}>{t("Save")}</Button></div>
-    </form>
-  );
-}
-
-export function SpendSettings({ spend, endpoints, agents, attempt }: { spend: SpendRead; endpoints: { name: string; model: string }[]; agents: AgentSpend[]; attempt: Attempt }) {
-  const month: SettingItem = {
-    id: "cap",
-    name: t("This month"),
-    state: against(spend.this_month, spend.most_per_month),
-    end: spend.unpriced_calls ? <span className="meta">{t("{n} unpriced calls", { n: spend.unpriced_calls })}</span> : undefined,
-    body: <CapSheet spend={spend} attempt={attempt} />,
-  };
-  const models = endpoints.map((e): SettingItem => {
-    const price = spend.prices.find((p) => p.endpoint === e.name);
-    const name = shortModel(e.model);
-    return {
-      id: `price:${e.name}`,
-      name,
-      state: price ? t("{input} in, {output} out per million tokens", { input: formatAmount(price.input_per_million, spend.currency), output: formatAmount(price.output_per_million, spend.currency) }) : t("No price"),
-      body: <PriceSheet endpoint={e.name} price={price} currency={spend.currency} attempt={attempt} />,
+/** What was spent this month against the cap, what each agent spent, and what each model costs. */
+export function SpendPage({ spend, endpoints, agents, attempt }: { spend: SpendRead; endpoints: { name: string; model: string }[]; agents: AgentSpend[]; attempt: Attempt }) {
+  // A price is both figures or neither, so one alone waits here for the other.
+  const typed = useRef(new Map<string, { input: string; output: string }>());
+  const [month, prices] = [t("This month"), t("Price per million tokens ({currency})", { currency: spend.currency })];
+  const price = ({ name: endpoint, model }: { name: string; model: string }): Setting => {
+    const set = spend.prices.find((p) => p.endpoint === endpoint);
+    const was = { input: set ? String(set.input_per_million) : "", output: set ? String(set.output_per_million) : "" };
+    const save = async (now: Partial<typeof was>) => {
+      const next = { ...was, ...typed.current.get(endpoint), ...now };
+      typed.current.set(endpoint, next);
+      if (Boolean(next.input) !== Boolean(next.output)) return undefined;
+      const why = await attempt(
+        { do: "set_price", id: endpoint, input_per_million: amount(next.input), output_per_million: amount(next.output) },
+        next.input ? t("Saved pricing for {endpoint}.", { endpoint }) : t("Cleared pricing for {endpoint}.", { endpoint }),
+      );
+      if (!why) typed.current.delete(endpoint);
+      return why;
     };
-  });
-  const working = agents.filter((a) => a.enabled);
-  return (
-    <>
-      <Section><SettingRows label={t("Spend")} items={[month]} href={href} /></Section>
-      {models.length ? <Section title={t("Models")}><SettingRows label={t("Models")} items={models} href={href} /></Section> : null}
-      {working.length ? (
-        <Section title={t("Agents")}>
-          <div className="card rows" aria-label={t("Agent spend")}>
-            {working.map((a) => (
-              <OpenRow
-                key={a.id}
-                data-agent={a.id}
-                title={a.id}
-                sub={a.spend ? against(a.spend.this_month, a.spend.most_per_month) : undefined}
-                end={a.spend?.reached ? <Badge tone="decide">{t("Spend cap reached")}</Badge> : undefined}
-                onOpen={() => navigate(`/build/agents/${encodeURIComponent(a.id)}`)}
-              />
-            ))}
-          </div>
-        </Section>
-      ) : null}
-    </>
-  );
+    return {
+      id: `price:${endpoint}`,
+      part: prices,
+      name: shortModel(model),
+      typed: [
+        { name: t("In"), inputMode: "decimal", value: was.input, clean: digits, save: (input) => save({ input }) },
+        { name: t("Out"), inputMode: "decimal", value: was.output, clean: digits, save: (output) => save({ output }) },
+      ],
+    };
+  };
+  const settings: Setting[] = [
+    { id: "spent", part: month, name: t("Spent"), said: said(spend.this_month) },
+    ...(spend.unpriced_calls ? [{ id: "unpriced", part: month, name: t("Unpriced calls"), said: formatNumber(spend.unpriced_calls) }] : []),
+    {
+      id: "cap",
+      part: month,
+      name: t("Cap"),
+      said: spend.most_per_month ? said(spend.most_per_month) : <span className="same">{t("No cap")}</span>,
+      typed: [{
+        inputMode: "decimal",
+        placeholder: spend.currency,
+        value: spend.most_per_month ? String(spend.most_per_month.amount) : "",
+        clean: digits,
+        save: (cap) => attempt({ do: "set_spend_cap", most_per_month: amount(cap) }, cap ? t("Spend cap saved.") : t("Spend cap removed.")),
+      }],
+    },
+    ...agents.filter((a) => a.enabled).map((a) => ({
+      id: `agent:${a.id}`,
+      part: t("Agents"),
+      name: a.id,
+      said: a.spend ? <>{against(a.spend.this_month, a.spend.most_per_month)} {a.spend.reached ? <Badge tone="decide">{t("Spend cap reached")}</Badge> : null}</> : null,
+      href: `/build/agents/${encodeURIComponent(a.id)}`,
+    })),
+    ...endpoints.map(price),
+  ];
+  return <SettingTable title={t("Spend")} settings={settings} />;
 }

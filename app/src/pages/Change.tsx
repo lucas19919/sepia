@@ -1,26 +1,27 @@
-// A proposal: the model as it will be, with what changes in colour. A type opens beside it to be looked at and approved,
+// A change to the model, on a page like any record's: what it changes, what to check, the model as it will be and what it
+// touches, over its history and beside what's known about it. A part opens beside the page to be looked at and approved,
 // and one button approves the rest and publishes. A part the reader can't read isn't shown or counted.
 
 import { useState } from "react";
-import { IconAlertTriangle } from "@tabler/icons-react";
+import { IconAffiliate, IconAlertTriangle, IconDots, IconTrash } from "@tabler/icons-react";
 import { manager, type Me } from "../api";
 import { clearLoadCache, describe, useEvery } from "../load";
 import { navigate, replace, useSearch } from "../router";
-import { andList } from "../format";
-import { Button, Dialog, Field, PageHead, Problem, Segmented, TextArea } from "../ui";
+import { ago, andList, formatNumber, levelName, plural } from "../format";
+import { Button, Dialog, Field, Menu, Problem, TextArea } from "../ui";
 import { Restricted } from "../components/BuildTabs";
-import { usePhone } from "../phone";
+import { RecordFrame, TabCard, type CardTab } from "../components/RecordParts";
+import { RowsTable, type Col } from "../components/RowsTable";
+import { useTypeGlyphs } from "../components/TypeIcon";
 import { appsChanged } from "../apps";
 import { t } from "../i18n";
 import { type Change, type Part, useTool } from "./ChangeShared";
-import { ChangeMap, PartCard } from "./ChangeParts";
+import { ChangeMap, doneTo } from "./ChangeParts";
 import { ChangeTypeSheet } from "./ChangeSheet";
 import { ToCheck, countChecks, mustApprove } from "./ChangeCheck";
-import { ChangeDetails } from "./ChangeDetails";
-import { DraftIt } from "./ChangeTouches";
-import { Loading } from "../components/Loading";
-
-type View = "model" | "types" | "check" | "details";
+import { ChangeFacts, ChangeHistory, originOf } from "./ChangeDetails";
+import { BREAKS_ABOVE, DraftIt, TouchedTable, touchedBy } from "./ChangeTouches";
+import { LoadingRecord } from "../components/Loading";
 
 /** Tells every screen the live model changed, so what they read of it is read again. */
 export function modelChanged() {
@@ -53,8 +54,7 @@ function stateOf(c: Change): string {
 export function ChangePage({ me, name, onSignedOut }: { me: Me; name: string; onSignedOut: () => void }) {
   const found = useTool<Change>("change", { name }, name, onSignedOut);
   const search = useSearch();
-  const phone = usePhone();
-  const [written, setWritten] = useState<"plain" | "language">("plain");
+  const glyphOf = useTypeGlyphs(me);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string>();
   const [said, setSaid] = useState<string>();
@@ -66,7 +66,7 @@ export function ChangePage({ me, name, onSignedOut }: { me: Me; name: string; on
   const working = Boolean(c?.working);
   useEvery(3000, working, found.refresh);
   if (found.refused === "not_a_model_manager") return <Restricted needs="model" />;
-  if (!c) return <div className="page">{found.problem ? <Problem>{found.problem}</Problem> : <Loading as="plain" card />}</div>;
+  if (!c) return found.problem ? <div className="page"><Problem>{found.problem}</Problem></div> : <LoadingRecord />;
 
   const run = async (call: () => Promise<string | undefined | void>) => {
     setBusy(true);
@@ -126,35 +126,49 @@ export function ChangePage({ me, name, onSignedOut }: { me: Me; name: string; on
   const joining = c.joined.filter((j) => j.open).flatMap((j) => j.sources.map((s) => s.name));
   const reading = joining.length ? joining : c.added_sources.map((s) => s.name);
 
-  // An action is on its type's card when the type changes too.
+  // An action opens with its type when the type changes too.
   const changedTypes = new Set(changed.filter((p) => p.kind === "type").map((p) => p.part));
   const own = changed.filter((p) => !(p.kind === "action" && p.type && changedTypes.has(p.type)));
-  const nested = (p: Part) => (p.kind === "type" ? changed.filter((a) => a.kind === "action" && a.type === p.part) : []);
+  const touched = c.touches ? touchedBy(me, c.touches) : [];
 
-  const views: { value: View; label: string; n?: number }[] = [
-    ...(c.map.types.length ? [{ value: "model" as const, label: t("Model") }] : []),
-    ...(own.length ? [{ value: "types" as const, label: changedTypes.size ? t("Types") : t("Changes"), n: changedTypes.size || own.length }] : []),
-    ...(checks ? [{ value: "check" as const, label: t("To check"), n: checks }] : []),
-    { value: "details", label: t("Details") },
+  const tabs: CardTab[] = [
+    ...(own.length ? [{ id: "changes", name: t("Changes"), count: own.length }] : []),
+    ...(checks ? [{ id: "check", name: t("To check"), count: checks }] : []),
+    ...(c.map.types.length ? [{ id: "map", name: <><IconAffiliate size={16} aria-hidden="true" /> {t("Map")}</> }] : []),
+    ...(touched.length ? [{ id: "impact", name: t("Impact"), count: touched.length }] : []),
   ];
   const wanted = search.get("view");
-  const view = views.find((v) => v.value === wanted)?.value ?? views[0].value;
+  const view = tabs.find((v) => v.id === wanted)?.id ?? tabs[0]?.id;
   const open = search.get("type") ?? undefined;
-  const address = (v: View, type?: string) => {
+  const address = (v?: string, type?: string) => {
     const at = new URLSearchParams();
-    if (v !== views[0].value) at.set("view", v);
+    if (v && v !== tabs[0]?.id) at.set("view", v);
     if (type) at.set("type", type);
     const query = at.toString();
     return `/build/changes/${encodeURIComponent(name)}${query ? `?${query}` : ""}`;
   };
   const openType = (type?: string) => type && (open ? replace(address(view, type)) : navigate(address(view, type)));
 
+  const what = (p: Part) => {
+    const its = p.kind === "type" ? changed.filter((x) => x.kind === "action" && x.type === p.part) : [];
+    return p.change === "changed" && !p.lines.length && its.length ? plural(its.length, t("action"), t("actions")) : [doneTo(p), its.length && p.change === "changed" ? plural(its.length, t("action"), t("actions")) : ""].filter(Boolean).join(", ");
+  };
+  const cols: Col<Part>[] = [
+    { key: "name", label: t("Name"), said: true, by: (p) => p.name, cell: (p) => { const Glyph = p.type ? glyphOf(p.type) : undefined; return <>{Glyph ? <Glyph size={14} aria-hidden="true" /> : null}{p.name}</>; } },
+    { key: "what", label: t("Change"), cell: what },
+    { key: "needs", label: t("Who can read"), cell: (p) => <>{levelName(p.needs)}{p.widens ? <span className="kind decide ml-2">{t("Widens access")}</span> : null}</> },
+    ...(own.some((p) => p.tried?.records != null) ? [{ key: "records", label: t("Records"), number: true, by: (p: Part) => p.tried?.records ?? undefined, cell: (p: Part) => (p.tried?.records == null ? null : formatNumber(p.tried.records)) }] : []),
+    ...(c.published || c.state === "abandoned" ? [] : [{ key: "review", label: t("Review"), cell: (p: Part) => (p.change === "removed" ? null : p.review.state === "approved" ? t("Approved") : <span className="kind decide">{p.review.state === "changed_since_approval" ? t("Needs re-review") : t("Unreviewed")}</span>) }]),
+  ];
+
   return (
-    <div className="page" data-loaded>
-      <PageHead
-        title={c.title}
-        mark={<span className={`kind${drafted ? " decide" : c.published?.live ? " ok" : ""}`}>{stateOf(c)}</span>}
-        actions={<>
+    <RecordFrame
+      data-loaded
+      title={c.title}
+      tags={<span className={`kind${drafted ? " decide" : c.published?.live ? " ok" : ""}`}>{stateOf(c)}</span>}
+      sub={`${originOf(me, c)} · ${ago(c.started.at)}`}
+      moves={
+        <>
           {drafted && drafts ? <Button disabled={busy} onClick={() => setAsking(true)}>{t("Prompt a change")}</Button> : null}
           {drafted && !above ? (
             first ? (
@@ -164,69 +178,72 @@ export function ChangePage({ me, name, onSignedOut }: { me: Me; name: string; on
             )
           ) : null}
           {c.roll_back && !c.rollback_waiting && !c.rolled_back ? <Button disabled={busy} onClick={() => setRolling(true)}>{c.kind === "rollback" ? t("Republish v{n}", { n: c.roll_back.to }) : t("Roll back to v{n}", { n: c.roll_back.to })}</Button> : null}
-        </>}
-      />
-
-      {working && c.working ? (
-        <div className="decision neutral change-notice" role="status">
-          <span className="spinner" aria-hidden="true" />
-          <span>{c.working.step === "draft" ? t("Drafting the model") : reading.length ? t("Reading {names}", { names: andList(reading) }) : t("Reading the sources")}</span>
-        </div>
-      ) : null}
-      {c.failed && !working ? (
-        <div className="decision unknown change-notice" role="alert">
-          <IconAlertTriangle size={16} aria-hidden="true" color="var(--alert)" />
-          <div className="grow">
-            {c.failed.step === "profile" ? t("Source inspection failed.") : t("Drafting failed.")}
-            {c.failed.said?.map((s, i) => <p key={i} className="meta">{s.message}{s.fix ? ` ${s.fix}` : ""}</p>)}
-            {!c.published && c.state !== "abandoned" && (c.failed.step === "profile" || joining.length) ? (
-              <div className="btn-row mt-2">
-                <Button disabled={busy} onClick={() => act({ do: "again" })}>{t("Try again")}</Button>
-                {joining.length ? <Button variant="ghost" disabled={busy} onClick={() => act({ do: "leave_out" })}>{t("Leave out {names}", { names: andList(joining) })}</Button> : null}
+          {!c.published && c.state !== "abandoned" && !working ? (
+            <Menu
+              label={t("More")}
+              items={[{ label: t("Abandon"), icon: <IconTrash size={15} />, disabled: busy, onSelect: () => void act({ do: "abandon" }, t("Change abandoned.")) }]}
+              trigger={<Button icon={<IconDots size={16} aria-hidden="true" />} label={t("More")} />}
+            />
+          ) : null}
+        </>
+      }
+      above={
+        <>
+          <Problem>{problem}</Problem>
+          {said ? <p className="soft" role="status">{said}</p> : null}
+          {working && c.working ? (
+            <div className="decision neutral" role="status">
+              <span className="spinner" aria-hidden="true" />
+              <span>{c.working.step === "draft" ? t("Drafting the model") : reading.length ? t("Reading {names}", { names: andList(reading) }) : t("Reading the sources")}</span>
+            </div>
+          ) : null}
+          {c.failed && !working ? (
+            <div className="decision unknown" role="alert">
+              <IconAlertTriangle size={16} aria-hidden="true" color="var(--alert)" />
+              <div className="grow">
+                {c.failed.step === "profile" ? t("Source inspection failed.") : t("Drafting failed.")}
+                {c.failed.said?.map((s) => <p key={s.message} className="meta">{s.message}{s.fix ? ` ${s.fix}` : ""}</p>)}
+                {!c.published && c.state !== "abandoned" && (c.failed.step === "profile" || joining.length) ? (
+                  <div className="btn-row mt-2">
+                    <Button disabled={busy} onClick={() => act({ do: "again" })}>{t("Try again")}</Button>
+                    {joining.length ? <Button variant="ghost" disabled={busy} onClick={() => act({ do: "leave_out" })}>{t("Leave out {names}", { names: andList(joining) })}</Button> : null}
+                  </div>
+                ) : null}
               </div>
-            ) : null}
-          </div>
-        </div>
-      ) : null}
-      {above ? <p className="signal change-notice" data-breaks-above>{t("Breaks something above your clearance. Needs someone cleared for it.")}</p> : null}
-      <Problem>{problem}</Problem>
-      {said ? <p className="soft" role="status">{said}</p> : null}
-      {canDraft ? <DraftIt c={c} busy={busy} act={act} /> : null}
-      {c.compiles === false && !working ? <Problem>{t("Draft has validation errors. Redraft or request changes.")}</Problem> : null}
-
-      {views.length > 1 ? (
-        <div className="connect-filter">
-          <Segmented
-            views
-            aria-label={t("Proposal")}
-            value={view}
-            onChange={(v) => replace(address(v))}
-            options={views.map((v) => ({ value: v.value, label: v.n ? <span>{v.label} <span className="quiet">{v.n}</span></span> : v.label }))}
-          />
-          <span className="grow" />
-          {view === "types" ? <Segmented aria-label={t("View mode")} value={written} onChange={setWritten} options={[{ value: "plain", label: t("Summary") }, { value: "language", label: t("Code") }]} size="s" /> : null}
-        </div>
-      ) : null}
-
-      {view === "model" ? <ChangeMap me={me} c={c} selected={open} onSelect={openType} height={phone ? 420 : 520} /> : null}
-      {view === "types" ? (
-        <div className="change-parts">
-          {own.map((p) => <PartCard key={p.part} me={me} part={p} nestedActions={nested(p)} language={written === "language"} can={drafted} busy={busy} onApprove={(target) => approve([target])} />)}
-        </div>
-      ) : null}
-      {view === "check" ? (
-        <ToCheck
-          c={c}
-          can={drafted}
-          busy={busy}
-          onApprove={approve}
-          onWrites={() => run(async () => { await manager.reviewWrites(c.installs_pack!, c.writes_to_review!); return t("Its writes are approved."); })}
-          onOpen={openType}
-        />
-      ) : null}
-      {view === "details" ? <ChangeDetails me={me} c={c} busy={busy} onAbandon={() => act({ do: "abandon" }, t("Change abandoned."))} /> : null}
-
-      {open && c.map.types.some((ty) => ty.name === open) ? (
+            </div>
+          ) : null}
+          {above ? <p className="signal" data-breaks-above>{t(BREAKS_ABOVE)}</p> : null}
+          {c.compiles === false && !working ? <Problem>{t("Draft has validation errors. Redraft or request changes.")}</Problem> : null}
+        </>
+      }
+      main={
+        <>
+          {canDraft ? <DraftIt c={c} busy={busy} act={act} /> : null}
+          {view ? (
+            <TabCard label={t("What it changes")} at={view} tabs={tabs} onPick={(id) => replace(address(id))}>
+              <div className="tab-panel" key={view}>
+                {view === "changes" ? <RowsTable label={t("Changes")} rows={own} cols={cols} rowKey={(p) => p.part} rowName={(p) => p.name} attr="data-part" open={open} onOpen={(p) => openType(p.part)} empty={t("Nothing here")} /> : null}
+                {view === "check" ? (
+                  <ToCheck
+                    c={c}
+                    can={drafted}
+                    busy={busy}
+                    onApprove={approve}
+                    onWrites={() => run(async () => { await manager.reviewWrites(c.installs_pack!, c.writes_to_review!); return t("Its writes are approved."); })}
+                    onOpen={openType}
+                  />
+                ) : null}
+                {view === "map" ? <ChangeMap me={me} c={c} selected={open} onSelect={openType} height={420} /> : null}
+                {view === "impact" ? <TouchedTable touched={touched} /> : null}
+              </div>
+            </TabCard>
+          ) : null}
+          <ChangeHistory me={me} c={c} />
+        </>
+      }
+      side={<ChangeFacts me={me} c={c} />}
+    >
+      {open && (c.map.types.some((ty) => ty.name === open) || c.parts.some((p) => p.part === open)) ? (
         <ChangeTypeSheet key={open} me={me} c={c} name={open} can={drafted} busy={busy} onApprove={approve} onClose={() => replace(address(view))} />
       ) : null}
 
@@ -249,6 +266,6 @@ export function ChangePage({ me, name, onSignedOut }: { me: Me; name: string; on
           <TextArea rows={3} value={why} onChange={(e) => setWhy(e.target.value)} />
         </Field>
       </Dialog>
-    </div>
+    </RecordFrame>
   );
 }

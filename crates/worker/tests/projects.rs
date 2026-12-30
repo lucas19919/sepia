@@ -103,13 +103,12 @@ fn on_unseen_a_won_opportunity_becomes_a_project_its_work_is_tracked_and_invoice
     let mut e = Engine::open(&live, &w.store).unwrap();
     let (rosa, fiona) = (w.person(&mut e, "rosa"), w.person(&mut e, "fiona"));
 
-    // Its place: its overview, then a tab for each of its types, beside CRM's.
+    // Its place: its overview, its projects and their tasks, beside CRM's. What's delivered and billed is on each project.
     let read = apps(&mut e, &fiona);
     let projects = app(&read, "projects");
     assert_eq!((projects["name"].as_str(), projects["icon"].as_str()), (Some("Projects"), Some("briefcase")), "{projects}");
     let tabs: Vec<(&str, &str)> = projects["entries"].as_array().unwrap().iter().map(|e| (e["name"].as_str().unwrap(), e["view"].as_str().unwrap())).collect();
-    assert_eq!(tabs, [("overview", "overview"), ("projects", "table"), ("tasks", "board"), ("schedule", "calendar"), ("deliverables", "table"), ("invoices", "table")]);
-    assert_eq!(entry(projects, "invoices")["type"], "ProjectInvoice");
+    assert_eq!(tabs, [("overview", "overview"), ("projects", "table"), ("tasks", "board"), ("schedule", "calendar")]);
     assert_eq!(paths(entry(projects, "projects"), "columns")[1], "client");
     assert_eq!(entry(projects, "projects")["columns"][1]["to"], "Client");
     assert_eq!(projects["suggested_agents"][0]["id"], "weekly_update", "its suggested agent is offered");
@@ -289,16 +288,13 @@ fn on_crm_a_project_for_a_client_above_someones_clearance_and_an_invoices_amount
     let narrowed = e.call(&sam, "query", &json!({ "type": "ProjectInvoice", "filter": "amount != null" }));
     assert!(narrowed.get("error").is_some(), "Sam narrowed invoices by an amount he can't read: {narrowed}");
     assert_eq!(field(&mut e, &sam, &acme, "invoiced"), json!({ "withheld": true }));
-    // In the app's place, the amount and what was invoiced aren't columns for him, and he can't draft an invoice or
-    // change one's amount.
+    // In the app's place, what was invoiced isn't a column for him, and he can't draft an invoice.
     let read = apps(&mut e, &sam);
     let projects = app(&read, "projects");
-    assert!(!paths(entry(projects, "invoices"), "columns").contains(&"amount".to_string()), "{projects}");
     assert!(!paths(entry(projects, "projects"), "columns").contains(&"invoiced".to_string()), "{projects}");
     assert!(!paths(entry(projects, "projects"), "actions").contains(&"draft_invoice".to_string()), "{projects}");
-    assert_eq!(paths(entry(projects, "invoices"), "actions"), ["issue", "mark_paid", "cancel"], "{projects}");
     let fionas = apps(&mut e, &fiona);
-    assert!(paths(entry(app(&fionas, "projects"), "invoices"), "columns").contains(&"amount".to_string()));
+    assert!(paths(entry(app(&fionas, "projects"), "projects"), "columns").contains(&"invoiced".to_string()));
 
     // Projects' Overview: Sam has no widget over invoices' amounts, and the numbers left in its row widen to fill it.
     // No number, bar or row of his counts the state's project or its task.

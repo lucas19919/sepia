@@ -2,15 +2,17 @@
 // a mailbox are a person's own.
 
 import { useEffect, useState, type ReactNode } from "react";
-import { IconCheck, IconRefresh } from "@tabler/icons-react";
+import { IconCheck, IconRefresh, IconServer } from "@tabler/icons-react";
 import { mailServer, type MailDns, type MailRecord, type MailStatus, type MailTest } from "../api";
 import { levelName, formatBytes } from "../format";
 import { describe, useLoad, useTry } from "../load";
 import { k, t } from "../i18n";
-import { Link } from "../router";
+import { connectedNow } from "../apps";
+import { closeBeside, Link } from "../router";
 import { Button, Checkbox, Field, LinkButton, PageHead, Problem, Section, Select, TextInput } from "../ui";
 import { CopyButton } from "../components/Copy";
 import { Loading } from "../components/Loading";
+import { SideSheet } from "../components/SideSheet";
 
 const STATE_WORD: Record<MailRecord["state"], string> = { found: k("Found"), notyet: k("Not yet"), wrong: k("Wrong"), unknown: k("Checking") };
 // How each state is marked: the system's dot and word, in the colour its meaning has.
@@ -222,7 +224,8 @@ function TestStep({ test, run, busy }: { test?: MailTest; run: () => void; busy:
 
 const STEPS = [k("Your domain"), k("DNS records"), k("How mail goes out"), k("Mailboxes"), k("Test")];
 
-function Setup({ status, reload, done }: { status: MailStatus; reload: () => void; done: () => void }) {
+/** The five steps. Beside an app that waits for them, there's nothing to install after. */
+function Setup({ status, reload, done, beside }: { status: MailStatus; reload: () => void; done: () => void; beside?: boolean }) {
   const [step, setStep] = useState(status.on ? 1 : 0);
   const [dns, setDns] = useState<MailDns>();
   const [checking, setChecking] = useState(false);
@@ -255,7 +258,7 @@ function Setup({ status, reload, done }: { status: MailStatus; reload: () => voi
   const body = (i: number) =>
     i === 0 ? <DomainStep {...props} /> : i === 1 ? <DnsStep next={props.next} dns={dns} recheck={recheck} checking={checking} /> : i === 2 ? <SendingStep {...props} dns={dns} /> : i === 3 ? <MailboxesStep {...props} /> : <TestStep test={test} run={run} busy={testing} />;
   return (
-    <section className="card mail-setup" aria-label={t("Sepia hosts your mail")} data-loaded="">
+    <section className={beside ? "mail-setup beside" : "card mail-setup"} aria-label={t("Sepia hosts your mail")} data-loaded="">
       <div className="stack-5">
         {STEPS.map((title, i) => {
           const at = i < step ? "done" : i === step ? "now" : "later";
@@ -276,12 +279,12 @@ function Setup({ status, reload, done }: { status: MailStatus; reload: () => voi
       </div>
       <Problem>{problem}</Problem>
       <div className="stack-2">
-        {test?.ok ? (
+        {beside ? null : test?.ok ? (
           <Link className="btn primary wide" href="/build/apps/email">{t("Install Email")}</Link>
         ) : (
           <Button variant="primary" className="wide" disabled>{t("Install Email")}</Button>
         )}
-        <Button className="wide" onClick={done}>{t("Done for now")}</Button>
+        <Button variant={beside && test?.ok ? "primary" : "secondary"} className="wide" onClick={done}>{beside && test?.ok ? t("Done") : t("Done for now")}</Button>
       </div>
     </section>
   );
@@ -362,6 +365,21 @@ function Health({ status, reload, openSetup }: { status: MailStatus; reload: () 
         </Section>
       </div>
     </>
+  );
+}
+
+/** The setup beside a page that needs a mailbox, such as the app that reads it. */
+export function MailServerBeside({ onSignedOut }: { onSignedOut?: () => void }) {
+  const read = useLoad<MailStatus>(() => mailServer.status(), [], onSignedOut);
+  const done = () => {
+    connectedNow();
+    closeBeside();
+  };
+  return (
+    <SideSheet mark={<span className="glyph"><IconServer size={16} aria-hidden="true" /></span>} title={t("Mail on this server")} onClose={closeBeside} data-sheet="mail-server">
+      <Problem>{read.problem}</Problem>
+      {read.data ? <Setup status={read.data} reload={read.reload} done={done} beside /> : read.problem ? null : <Loading as="facts" />}
+    </SideSheet>
   );
 }
 

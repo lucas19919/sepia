@@ -347,13 +347,6 @@ export function shareOf(rooms: Room[], width: number): number[] {
   return wide.map((w, i) => w + (rooms[i].bar ? each : 0) + weights[i] * rest);
 }
 
-/** How many of the columns fit a width with none of them cut off at its side. */
-export function fitting(rooms: Room[], width: number): number {
-  let taken = 0;
-  const over = rooms.findIndex((r) => (taken += r.least) > width);
-  return over < 0 ? rooms.length : over;
-}
-
 /** The columns that keep room for bars: amounts first, then what can be large enough for its size to say something. */
 export function barredOf(columns: Column[], records: { fields: Record<string, unknown> }[]): string[] {
   const large = (col: Column) => !col.whole || records.some((r) => Math.abs(amountOf(r.fields[col.path]) ?? 0) >= 1000);

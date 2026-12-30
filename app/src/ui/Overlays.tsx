@@ -57,7 +57,7 @@ export function Popover({ trigger, children, open, onOpenChange, align = "start"
     <RadixPopover.Root open={open} onOpenChange={onOpenChange}>
       {fromMenu ? <RadixPopover.Anchor asChild>{trigger}</RadixPopover.Anchor> : <RadixPopover.Trigger asChild>{trigger}</RadixPopover.Trigger>}
       <RadixPopover.Portal>
-        <RadixPopover.Content className={`ui-popover ${list ? "ui-combobox" : "ui-panel"}`} align={align} sideOffset={6} collisionPadding={8} style={width ? { width } : undefined} onFocusOutside={fromMenu ? (event) => event.preventDefault() : undefined}>
+        <RadixPopover.Content className={`ui-popover ${list ? "ui-combobox" : "ui-panel"}${fromMenu ? " from-menu" : ""}`} align={align} sideOffset={6} collisionPadding={8} style={width ? { width } : undefined} onFocusOutside={fromMenu ? (event) => event.preventDefault() : undefined}>
           {children}
         </RadixPopover.Content>
       </RadixPopover.Portal>

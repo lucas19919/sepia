@@ -9,33 +9,23 @@ import { agents, settings, setups, type Me } from "../api";
 import { describe, useLoad } from "../load";
 import { navigate, replace, useSearch } from "../router";
 import { t } from "../i18n";
-import { Button, PageHead, useToast } from "../ui";
-import { AccessLists, accessHref, type AccessRead, type Attempt } from "../components/AccessSettings";
+import { Button, PageHead, Segmented, useToast } from "../ui";
+import { AccessEntry, AccessTable, accessHref, entryOf, type AccessRead, type Attempt } from "../components/AccessSettings";
 import { LoadingPage } from "../components/Loading";
-import { MeBoard } from "../components/MeBoard";
+import { MePage } from "../components/MeBoard";
 import { AuditBoard, ChannelsBoard, SignInBoard, setupFromAddress, Unread } from "../components/Setups";
 import { type SetupsRead } from "../components/SetupSpecs";
 import { DirectoryView } from "../components/Directory";
 import { SETTINGS_TITLE, tabOf, type SettingsTab } from "../components/SettingsFrame";
-import { SpendSettings, type AgentSpend, type SpendRead } from "../components/SpendSettings";
-import { FirmProfile, type Firm } from "../components/FirmProfile";
-import { RoutingSettings, type Route } from "../components/RoutingSettings";
+import { SpendPage, type AgentSpend, type SpendRead } from "../components/SpendSettings";
+import { FirmPage, type Firm } from "../components/FirmProfile";
+import { RoutingPage, type Route } from "../components/RoutingSettings";
 import { pathFor } from "../spaces";
 
 type Endpoint = { name: string; model: string };
 type Read = AccessRead & { endpoints: Endpoint[]; routing?: Route[]; spend?: SpendRead; firm?: Firm };
 
 type ListedAgent = AgentSpend & { handles?: string[]; trigger?: { flags?: string[] } | null };
-
-/** Who's signed in, and signing out. */
-function SignOut({ me, onSignOut }: { me: Me; onSignOut: () => void }) {
-  return (
-    <span className="btn-row">
-      <span className="soft small">{t("Signed in as {name}", { name: me.name ?? me.id })}</span>
-      <Button onClick={onSignOut}>{t("Sign out")}</Button>
-    </span>
-  );
-}
 
 /** Renders again when only the address's hash changes, such as to `#slack`, which reading the query alone misses. */
 function useHashChanges() {
@@ -62,7 +52,7 @@ const accessViewOf = (open?: string, sheet?: string | null): AccessView | undefi
   return kind === "role" ? "roles" : kind === "team" ? "teams" : kind === "person" ? "people" : undefined;
 };
 
-/** Shared manager shell mounted across every Settings section so switching sections is instant with zero flicker. */
+/** Every section for someone who may manage. It stays while the section changes, so what it read is there at once. */
 function ManagerShell({ tab, me, open, onSignedOut, onSignOut, onMeChanged }: {
   tab: SettingsTab;
   me: Me;
@@ -81,6 +71,8 @@ function ManagerShell({ tab, me, open, onSignedOut, onSignOut, onMeChanged }: {
     const view = accessViewOf(open, sheet);
     if (tab === "access" && view) setAccessView(view);
   }, [tab, open, sheet]);
+
+  const [showOthers, setShowOthers] = useState(false);
 
   const reloadAll = () => {
     settingsRead.reload();
@@ -102,66 +94,56 @@ function ManagerShell({ tab, me, open, onSignedOut, onSignOut, onMeChanged }: {
   const r = settingsRead.data;
   const s = setupsRead.data;
 
-  // Header action: at most 1 clean control matching Sources' `Sync & status` / `Sync now` grammar.
-  let headerActions: ReactNode;
-  if (tab === "me") {
-    headerActions = <SignOut me={me} onSignOut={onSignOut} />;
-  } else if (tab === "access" && r) {
-    const adds: Partial<Record<AccessView, [sheet: string, text: string]>> = { people: ["person", t("Add person")], roles: ["role", t("Add role")], teams: ["team", t("Add team")], directory: ["map", t("Map group")] };
-    const add = adds[accessView];
-    headerActions = add ? <Button size="s" icon={<IconPlus size={14} aria-hidden="true" />} onClick={() => navigate(accessHref(add[0]))}>{add[1]}</Button> : undefined;
-  }
+  const loading = tab !== "me" && !(settingsRead.problem ?? setupsRead.problem) && !(s && (r || tab === "channels"));
+  if (loading) return <LoadingPage path="/settings" />;
+  if (tab === "me") return <MePage me={me} title={t(SETTINGS_TITLE.me)} actions={<Button onClick={onSignOut}>{t("Sign out")}</Button>} onMeChanged={onMeChanged} />;
+  if (tab === "channels" && s) return <Plain tab={tab}><ChannelsBoard open={open} read={s} onChanged={setupsRead.reload} onSignedOut={onSignedOut} /></Plain>;
+  if (!r || !s || settingsRead.problem || setupsRead.problem) return <Plain tab={tab}><Unread problem={settingsRead.problem ?? setupsRead.problem} /></Plain>;
+  const listed = agentsRead.data?.agents ?? [];
+  if (tab === "firm") return <FirmPage firm={r.firm ?? {}} attempt={attempt} />;
+  if (tab === "routing") return <RoutingPage routing={r.routing ?? []} accounts={r.accounts} teams={r.teams} agents={listed} attempt={attempt} />;
+  if (tab === "spend") return r.spend ? <SpendPage spend={r.spend} endpoints={r.endpoints} agents={listed} attempt={attempt} /> : null;
 
-  if (tab !== "me" && !(settingsRead.problem ?? setupsRead.problem) && !(s && (r || tab === "channels"))) return <LoadingPage path="/settings" />;
-
-  let body: ReactNode;
-  if (tab === "me") {
-    body = <MeBoard me={me} onMeChanged={onMeChanged} />;
-  } else if (tab === "channels") {
-    body = s ? <ChannelsBoard open={open} read={s} onChanged={setupsRead.reload} onSignedOut={onSignedOut} /> : <Unread problem={setupsRead.problem} />;
-  } else if (!r || !s || settingsRead.problem || setupsRead.problem) {
-    body = <Unread problem={settingsRead.problem ?? setupsRead.problem} />;
-  } else if (tab === "access") {
-    const peopleCount = r.accounts.filter((a) => a.kind === "person").length;
-    const accessPills: [AccessView, string][] = [
-      ["people", t("People ({n})", { n: peopleCount })],
-      ["signin", t("Sign-in")],
-      ["directory", t("Directory")],
-      ["roles", r.roles?.length ? t("Roles ({n})", { n: r.roles.length }) : t("Roles")],
-      ["teams", r.teams.length ? t("Teams ({n})", { n: r.teams.length }) : t("Teams")],
-      ["audit", t("Audit log")],
-    ];
-    body = (
-      <>
-        <div className="connect-filter">
-          <div className="connect-chips" role="group" aria-label={t("Access sections")}>
-            {accessPills.map(([id, text]) => (
-              <button key={id} type="button" className={`connect-chip${accessView === id ? " on" : ""}`} aria-pressed={accessView === id} onClick={() => { setAccessView(id); if (sheet) navigate(accessHref()); }}>{text}</button>
-            ))}
-          </div>
-        </div>
-        <div key={accessView}>
-          {accessView === "people" || accessView === "roles" || accessView === "teams" ? <AccessLists view={accessView} all={r} me={me} attempt={attempt} /> : null}
-          {accessView === "signin" ? <SignInBoard open={open} read={s} onChanged={() => { setupsRead.reload(); settingsRead.reload(); }} onSignedOut={onSignedOut} /> : null}
-          {accessView === "directory" ? <DirectoryView roles={(r.roles ?? []).map((x) => ({ id: x.id, name: x.name }))} onChanged={settingsRead.reload} onSignedOut={onSignedOut} /> : null}
-          {accessView === "audit" ? <AuditBoard open={open} read={s} onChanged={setupsRead.reload} onSignedOut={onSignedOut} /> : null}
-        </div>
-      </>
-    );
-  } else if (tab === "firm") {
-    body = <FirmProfile firm={r.firm ?? {}} attempt={attempt} />;
-  } else if (tab === "routing") {
-    body = <RoutingSettings routing={r.routing ?? []} accounts={r.accounts} teams={r.teams} agents={agentsRead.data?.agents ?? []} attempt={attempt} />;
-  } else {
-    body = r.spend ? <SpendSettings spend={r.spend} endpoints={r.endpoints} agents={agentsRead.data?.agents ?? []} attempt={attempt} /> : null;
-  }
-
-  return (
-    <div key={tab} className="page">
-      <PageHead title={t(SETTINGS_TITLE[tab])} actions={headerActions} />
+  const entry = entryOf(sheet, r);
+  if (entry) return <AccessEntry entry={entry} all={r} me={me} attempt={attempt} />;
+  const adds: Partial<Record<AccessView, [sheet: string, text: string]>> = { people: ["person", t("Add person")], roles: ["role", t("Add role")], teams: ["team", t("Add team")], directory: ["map", t("Map group")] };
+  const add = adds[accessView];
+  const others = r.accounts.filter((a) => a.kind !== "person" && a.kind !== "agent").length;
+  const list = accessView === "people" || accessView === "roles" || accessView === "teams" ? accessView : undefined;
+  const frame = (body: ReactNode) => (
+    <div className={list ? "page list-page" : "page"} data-loaded>
+      <PageHead title={t(SETTINGS_TITLE.access)} actions={add ? <Button icon={<IconPlus size={14} aria-hidden="true" />} onClick={() => navigate(accessHref(add[0]))}>{add[1]}</Button> : undefined} />
+      <div className="connect-filter">
+        <Segmented
+          views
+          aria-label={t("Show")}
+          value={accessView}
+          onChange={(view) => { setAccessView(view); if (sheet) navigate(accessHref()); }}
+          options={[
+            { value: "people", label: t("People") },
+            { value: "roles", label: t("Roles") },
+            { value: "teams", label: t("Teams") },
+            { value: "signin", label: t("Sign-in") },
+            { value: "directory", label: t("Directory") },
+            { value: "audit", label: t("Audit log") },
+          ]}
+        />
+        {accessView === "people" && others ? (
+          <Button variant="ghost" className="filter-end" onClick={() => setShowOthers(!showOthers)}>{showOthers ? t("Hide other accounts") : t("Other accounts · {n}", { n: others })}</Button>
+        ) : null}
+      </div>
       {body}
     </div>
   );
+  if (list) return frame(<AccessTable view={list} all={r} others={showOthers} />);
+  if (accessView === "directory") return <DirectoryView roles={(r.roles ?? []).map((x) => ({ id: x.id, name: x.name }))} onChanged={settingsRead.reload} onSignedOut={onSignedOut} frame={frame} />;
+  if (accessView === "audit") return frame(<AuditBoard open={open} read={s} onChanged={setupsRead.reload} onSignedOut={onSignedOut} />);
+  return frame(<SignInBoard open={open} read={s} onChanged={() => { setupsRead.reload(); settingsRead.reload(); }} onSignedOut={onSignedOut} />);
+}
+
+/** A section that's neither a list nor one thing: its name, over what it shows. */
+function Plain({ tab, children }: { tab: SettingsTab; children: ReactNode }) {
+  return <div className="page"><PageHead title={t(SETTINGS_TITLE[tab])} />{children}</div>;
 }
 
 export function Settings({ me, onSignedOut, onSignOut, onMeChanged }: { me: Me; onSignedOut: () => void; onSignOut: () => void; onMeChanged?: () => void }) {
@@ -183,12 +165,7 @@ export function Settings({ me, onSignedOut, onSignOut, onMeChanged }: { me: Me; 
   const open = setupFromAddress(search);
 
   if (!manager) {
-    return (
-      <div className="page">
-        <PageHead title={t("Settings")} actions={<SignOut me={me} onSignOut={onSignOut} />} />
-        <MeBoard me={me} onMeChanged={onMeChanged} />
-      </div>
-    );
+    return <MePage me={me} title={t("Settings")} actions={<Button onClick={onSignOut}>{t("Sign out")}</Button>} onMeChanged={onMeChanged} />;
   }
   return <ManagerShell tab={tab} me={me} open={open} onSignedOut={onSignedOut} onSignOut={onSignOut} onMeChanged={onMeChanged} />;
 }

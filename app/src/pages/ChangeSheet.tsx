@@ -1,6 +1,7 @@
-// One type of a change, beside its map: what it will hold, what else changes about it, and its approval.
+// One type of a change, or a part of its own, beside the page: what it will hold, what else changes about it, and its approval.
 
-import { IconBolt, IconCheck, IconFlag } from "@tabler/icons-react";
+import { useState } from "react";
+import { IconAdjustments, IconBolt, IconCheck, IconFlag } from "@tabler/icons-react";
 import type { Me } from "../api";
 import { formatNumber, label, levelName, plural, typePlural } from "../format";
 import { Badge, Button } from "../ui";
@@ -9,7 +10,7 @@ import { TypeIcon } from "../components/TypeIcon";
 import { Link } from "../router";
 import { t } from "../i18n";
 import { type Change, type Part, who } from "./ChangeShared";
-import { actionName, DiffLines } from "./ChangeParts";
+import { actionName, DiffLines, WrittenDiff } from "./ChangeParts";
 import { typeWords } from "./Model";
 
 /** Where a value is read from, short: "erp · clients.name" is `name`. */
@@ -22,10 +23,11 @@ function sourcesOf(part?: Part): string[] {
 
 /** A type's parts of a change: itself and its actions, those there's something to approve in. */
 function toApprove(c: Change, type: string): Part[] {
-  return c.parts.filter((p) => p.type === type && p.change !== "unchanged" && p.change !== "removed" && p.review.state !== "approved");
+  return c.parts.filter((p) => (p.part === type || p.type === type) && p.change !== "unchanged" && p.change !== "removed" && p.review.state !== "approved");
 }
 
 export function ChangeTypeSheet({ me, c, name, can, busy, onApprove, onClose }: { me: Me; c: Change; name: string; can: boolean; busy: boolean; onApprove: (parts: Part[]) => void; onClose: () => void }) {
+  const [code, setCode] = useState(false);
   const part = c.parts.find((p) => p.part === name);
   const live = me.catalog.types.find((ty) => ty.name === name);
   const its = c.parts.filter((p) => p.kind === "action" && p.type === name && p.change !== "unchanged");
@@ -35,7 +37,8 @@ export function ChangeTypeSheet({ me, c, name, can, busy, onApprove, onClose }: 
   const isNew = change === "new";
 
   // What it is and who may see it are said in the head and the foot, so they aren't lines as well.
-  const rest = lines.filter((l) => !l.field && !(l.mark === "+" && l.member) && !(isNew && !l.from));
+  const isType = c.map.types.some((ty) => ty.name === name) || part?.kind === "type";
+  const rest = lines.filter((l) => !l.field && !(l.mark === "+" && l.member) && !(isType && isNew && !l.from));
   const properties = still
     ? (live?.members ?? []).filter((m) => m.kind === "property").map((m) => ({ name: m.label ?? label(m.name), kind: typeWords(m.type ?? "", m.values), from: undefined, title: m.meaning }))
     : lines.flatMap((l) =>
@@ -54,14 +57,15 @@ export function ChangeTypeSheet({ me, c, name, can, busy, onApprove, onClose }: 
   const from = sourcesOf(part);
   const records = part?.tried?.records;
   const what = [records != null ? plural(records, t("record"), t("records")) : undefined, from.length ? from.join(", ") : undefined].filter(Boolean).join(" · ");
+  const written = [part, ...its].filter((p): p is Part => Boolean(p && p.change !== "unchanged" && (p.written.draft || p.written.live)));
   const waiting = can ? toApprove(c, name) : [];
   const approved = !still && change !== "removed" && part?.review.state === "approved" ? part.review : undefined;
 
   return (
     <SideSheet
-      title={typePlural(name)}
+      title={isType ? typePlural(name) : (part?.name ?? name)}
       sub={what || undefined}
-      mark={<span className="glyph"><TypeIcon me={me} type={name} /></span>}
+      mark={<span className="glyph">{isType || part?.type ? <TypeIcon me={me} type={part?.type ?? name} /> : <IconAdjustments size={16} aria-hidden="true" />}</span>}
       onClose={onClose}
       foot={
         still ? (
@@ -129,6 +133,12 @@ export function ChangeTypeSheet({ me, c, name, can, busy, onApprove, onClose }: 
       ) : null}
       {part?.tried?.quarantined ? <p className="meta">{t("{n} rows left out", { n: formatNumber(part.tried.quarantined) })}</p> : null}
       {part?.widens && toApprove(c, name).length ? <p className="tools-warn">{t("More people can read this than before.")}</p> : null}
+      {written.length ? (
+        <section aria-label={t("Code")}>
+          <Button variant="ghost" size="s" aria-expanded={code} onClick={() => setCode(!code)}>{code ? t("Hide code") : t("Show code")}</Button>
+          {code ? written.map((p) => <WrittenDiff key={p.part} draft={p.written.draft} live={p.written.live} />) : null}
+        </section>
+      ) : null}
       {still ? <p className="meta flex-row"><IconCheck size={14} aria-hidden="true" />{t("Stays as it is")}</p> : null}
     </SideSheet>
   );

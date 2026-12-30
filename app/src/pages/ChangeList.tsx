@@ -1,7 +1,7 @@
 // Ontology's Changes and Versions. Each change waiting on the
 // model is a card. A small one that only adds, a new type or new fields, lists its fields and who can read them, and is
 // approved and published right there through the change's own steps; any other opens to be reviewed on its own page
-// (Change.tsx). Versions are one line each, with a way back to the one before the live one.
+// (Change.tsx). Versions are a table, one row each, with a way back to the one before the live one.
 
 import { useState } from "react";
 import { manager, type Me } from "../api";
@@ -10,8 +10,9 @@ import { Link, navigate } from "../router";
 import { ago, formatDay, levelName } from "../format";
 import { Button, EmptyState, Problem } from "../ui";
 import { GapsList } from "../components/Gaps";
+import { RowsTable, type Col } from "../components/RowsTable";
 import { t } from "../i18n";
-import { type Change, type Changes, type Part, useTool, who, HOW } from "./ChangeShared";
+import { type Change, type Changes, type Part, useTool, who, Capital, HOW } from "./ChangeShared";
 import { typeWords } from "./Model";
 import { approveAndPublish, modelChanged } from "./Change";
 import { Loading } from "../components/Loading";
@@ -159,29 +160,29 @@ export function OntologyVersions({ me, found }: { me: Me; found: Found }) {
       setBusy(undefined);
     }
   };
-  if (!c) return found.problem ? <Problem>{found.problem}</Problem> : <Loading as="plain" n={3} card />;
+  if (!c) return found.problem ? <Problem>{found.problem}</Problem> : <Loading as="table" card />;
+  const cols: Col<Changes["versions"][number]>[] = [
+    { key: "number", label: t("Version"), by: (v) => v.number, cell: (v) => `v${v.number}` },
+    { key: "title", label: t("Change"), said: true, cell: (v) => (v.change ? <Link href={changePath(v.change)}>{v.title}</Link> : v.title) },
+    { key: "who", label: t("Published by"), cell: (v) => <Capital text={v.published_by === me.id ? t("You") : who(me, v.published_by)} /> },
+    { key: "when", label: t("Published"), by: (v) => v.published_at, cell: (v) => formatDay(v.published_at) },
+    {
+      key: "state",
+      label: t("State"),
+      cell: (v) =>
+        v.live ? (
+          <span className="kind ok">{t("Live")}</span>
+        ) : v.latest ? (
+          <span className="meta">{t("Pending sync")}</span>
+        ) : live !== undefined && v.number === live - 1 && c.versions[0]?.number === live ? (
+          <Button variant="ghost" size="s" disabled={busy !== undefined} onClick={() => rollBack(v.number)}>{t("Roll back")}</Button>
+        ) : null,
+    },
+  ];
   return (
     <>
       <Problem>{problem}</Problem>
-      <div className="card rows" aria-label={t("Versions")}>
-        {c.versions.length === 0 ? <div className="row soft">{t("No published versions.")}</div> : null}
-        {c.versions.map((v) => (
-          <div key={v.number} className="row build-ver" data-version={v.number} title={who(me, v.published_by)}>
-            <b>v{v.number}</b>
-            <span className="grow">
-              {v.change ? <Link href={changePath(v.change)}>{v.title}</Link> : v.title}
-              <span className="meta ml-2">{formatDay(v.published_at)}</span>
-            </span>
-            {v.live ? (
-              <span className="kind ok">{t("Live")}</span>
-            ) : v.latest ? (
-              <span className="meta">{t("Pending sync")}</span>
-            ) : live !== undefined && v.number === live - 1 && c.versions[0]?.number === live ? (
-              <Button variant="ghost" size="s" disabled={busy !== undefined} onClick={() => rollBack(v.number)}>{t("Roll back")}</Button>
-            ) : null}
-          </div>
-        ))}
-      </div>
+      <RowsTable label={t("Versions")} fill rows={c.versions} cols={cols} rowKey={(v) => String(v.number)} rowName={(v) => `v${v.number}`} attr="data-version" empty={t("No published versions.")} />
     </>
   );
 }

@@ -1,14 +1,14 @@
-// Settings' Access: people, roles and teams. A row says who or what it is and unfolds everything about it, so the lists
-// stay names. What a person may read comes from their clearance alone; a role only decides the spaces on their rail.
+// Settings' Access: people, roles and teams, each a table whose rows lead to a page of their own. What a person may read comes from their clearance alone; a role only decides the spaces on their rail.
 
 import { useState, type FormEvent, type ReactNode } from "react";
 import type { Me } from "../api";
-import { levelName, plural } from "../format";
+import { formatNumber, label, levelName, plural } from "../format";
 import { t } from "../i18n";
-import { Link, navigate, useSearch } from "../router";
+import { Link, navigate } from "../router";
 import { SPACES } from "../spaces";
 import { Badge, Button, Checkbox, Field, Problem, Select, TextInput } from "../ui";
-import { OpenRow } from "./SideSheet";
+import { Blank, Block, EditBlock, FactLine, RecordFrame } from "./RecordParts";
+import { RowsTable, type Col } from "./RowsTable";
 import { toggled } from "../values";
 
 export type Account = { id: string; name?: string | null; kind: string; level: string; compartments: string[]; disabled: boolean; has_password: boolean; works_for?: string | null; teams: string[]; role?: string | null };
@@ -19,10 +19,9 @@ export type AccessRead = { levels: string[]; compartments: string[]; accounts: A
 export type Attempt = (body: Record<string, unknown>, said?: string) => Promise<string | undefined>;
 
 export const accessHref = (sheet?: string) => `/settings?tab=access${sheet ? `&sheet=${encodeURIComponent(sheet)}` : ""}`;
-const close = () => navigate(accessHref());
 
-/** A row's form: what it changes, why it failed, and its one button. */
-function RowForm({ submit, ready, onSubmit, children, after }: { submit: string; ready: boolean; onSubmit: () => Promise<string | undefined>; children: ReactNode; after?: ReactNode }) {
+/** What a form changes, why it failed, and its one button. */
+function EntryForm({ submit, ready, onSubmit, onDone, children }: { submit: string; ready: boolean; onSubmit: () => Promise<string | undefined>; onDone: () => void; children: ReactNode }) {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string>();
   const send = async (event: FormEvent) => {
@@ -31,7 +30,7 @@ function RowForm({ submit, ready, onSubmit, children, after }: { submit: string;
     const why = await onSubmit();
     setBusy(false);
     setProblem(why);
-    if (!why) close();
+    if (!why) onDone();
   };
   return (
     <form className="sheet-form" onSubmit={send}>
@@ -39,7 +38,6 @@ function RowForm({ submit, ready, onSubmit, children, after }: { submit: string;
       <Problem>{problem}</Problem>
       <div className="sheet-foot">
         <Button type="submit" className="wide" variant="primary" disabled={!ready || busy}>{submit}</Button>
-        {after}
       </div>
     </form>
   );
@@ -60,7 +58,7 @@ function Picks({ label, all, picked, disabled, onPick }: { label: string; all: {
   );
 }
 
-function PersonForm({ account, all, me, attempt }: { account?: Account; all: AccessRead; me: Me; attempt: Attempt }) {
+function PersonForm({ account, all, me, attempt, onDone }: { account?: Account; all: AccessRead; me: Me; attempt: Attempt; onDone: () => void }) {
   const savedExternal = account ? (all.external_ids?.[account.id] ?? "") : "";
   const [id, setId] = useState("");
   const [name, setName] = useState(account?.name ?? "");
@@ -69,7 +67,6 @@ function PersonForm({ account, all, me, attempt }: { account?: Account; all: Acc
   const [role, setRole] = useState(account?.role ?? "");
   const [external, setExternal] = useState(savedExternal);
   const [password, setPassword] = useState("");
-  const [problem, setProblem] = useState<string>();
   const self = account?.id === me.id;
   const person = !account || account.kind === "person";
   const changes = account
@@ -88,18 +85,12 @@ function PersonForm({ account, all, me, attempt }: { account?: Account; all: Acc
     const why = await attempt({ do: "add_person", id: fresh, name: name.trim(), level, compartments, password }, t("Added {name}.", { name: name.trim() || fresh }));
     return why ?? (role ? attempt({ do: "change_account", id: fresh, role }) : undefined);
   };
-  const flip = async () => {
-    if (!account) return;
-    setProblem(await attempt({ do: "change_account", id: account.id, disabled: !account.disabled }, account.disabled ? t("Enabled {name}.", { name: account.id }) : t("Disabled {name}.", { name: account.id })));
-  };
   return (
-    <RowForm
+    <EntryForm
       submit={account ? t("Save") : t("Add person")}
       ready={account ? Object.keys(changes).length > 0 : Boolean(id.trim())}
       onSubmit={save}
-      after={account && !self ? (
-        <Button type="button" className="wide mt-2" variant="ghost" onClick={() => void flip()}>{account.disabled ? t("Enable") : t("Disable")}</Button>
-      ) : null}
+      onDone={onDone}
     >
       {person ? (
         <Field label={t("Name")} hint={account ? t("Signs in as {name}", { name: account.id }) : undefined}>
@@ -132,12 +123,11 @@ function PersonForm({ account, all, me, attempt }: { account?: Account; all: Acc
           <TextInput type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder={t("Min 12 characters")} autoComplete="new-password" />
         </Field>
       ) : null}
-      <Problem>{problem}</Problem>
-    </RowForm>
+    </EntryForm>
   );
 }
 
-function RoleForm({ role, attempt }: { role?: Role; attempt: Attempt }) {
+function RoleForm({ role, attempt, onDone }: { role?: Role; attempt: Attempt; onDone: () => void }) {
   const [id, setId] = useState("");
   const [name, setName] = useState(role?.name ?? "");
   const [spaces, setSpaces] = useState(role ? role.spaces.filter((s) => SPACES.some((known) => known.id === s)) : ["home", "decisions", "explore"]);
@@ -146,11 +136,11 @@ function RoleForm({ role, attempt }: { role?: Role; attempt: Attempt }) {
       ? attempt({ do: "change_role", id: role.id, spaces }, t("Updated {name}.", { name: role.name }))
       : attempt({ do: "add_role", id: id.trim(), name: name.trim(), spaces }, t("Added {name}.", { name: name.trim() || id.trim() }));
   return (
-    <RowForm
+    <EntryForm
       submit={role ? t("Save") : t("Add role")}
       ready={role ? spaces.slice().sort().join() !== role.spaces.slice().sort().join() : Boolean(id.trim())}
       onSubmit={save}
-      after={role ? <Button type="button" className="wide mt-2" variant="ghost" onClick={() => void attempt({ do: "remove_role", id: role.id }, t("Removed {name}.", { name: role.name })).then((why) => (why ? undefined : close()))}>{t("Remove")}</Button> : null}
+      onDone={onDone}
     >
       {!role ? (
         <>
@@ -159,11 +149,11 @@ function RoleForm({ role, attempt }: { role?: Role; attempt: Attempt }) {
         </>
       ) : null}
       <Picks label={t("Visible spaces")} all={SPACES.map((s) => ({ id: s.id, name: t(s.label), fixed: s.id === "home" }))} picked={spaces} onPick={(s) => setSpaces((x) => toggled(x, s))} />
-    </RowForm>
+    </EntryForm>
   );
 }
 
-function TeamForm({ team, all, attempt }: { team?: Team; all: AccessRead; attempt: Attempt }) {
+function TeamForm({ team, all, attempt, onDone }: { team?: Team; all: AccessRead; attempt: Attempt; onDone: () => void }) {
   const [id, setId] = useState("");
   const [name, setName] = useState("");
   const [members, setMembers] = useState(team?.members ?? []);
@@ -186,11 +176,11 @@ function TeamForm({ team, all, attempt }: { team?: Team; all: AccessRead; attemp
     return undefined;
   };
   return (
-    <RowForm
+    <EntryForm
       submit={team ? t("Save") : t("Add team")}
       ready={team ? members.slice().sort().join() !== was.slice().sort().join() : Boolean(id.trim())}
       onSubmit={save}
-      after={team ? <Button type="button" className="wide mt-2" variant="ghost" onClick={() => void attempt({ do: "remove_team", id: team.id }, t("Removed {name}.", { name: team.name })).then((why) => (why ? undefined : close()))}>{t("Remove")}</Button> : null}
+      onDone={onDone}
     >
       {!team ? (
         <>
@@ -199,94 +189,172 @@ function TeamForm({ team, all, attempt }: { team?: Team; all: AccessRead; attemp
         </>
       ) : null}
       <Picks label={t("Members")} all={people.map((p) => ({ id: p.id, name: p.name ?? p.id }))} picked={members} onPick={(p) => setMembers((x) => toggled(x, p))} />
-    </RowForm>
+    </EntryForm>
   );
 }
 
-type Kind = "person" | "role" | "team";
+type Entry = { kind: "person" | "role" | "team"; id?: string };
 
-/** What a row needs to unfold: whether it's the open one, and the address that opens or closes it. */
-function useUnfolded(kind: Kind) {
-  const at = useSearch().get("sheet");
-  return {
-    adding: at === kind,
-    row: (id: string) => ({ open: at === `${kind}:${id}`, onOpen: () => navigate(accessHref(at === `${kind}:${id}` ? undefined : `${kind}:${id}`)) }),
-  };
+/** Which person, role or team an address opens on its own page, or that a new one is being added. */
+export function entryOf(sheet: string | null, all: AccessRead): Entry | undefined {
+  const [kind, ...rest] = (sheet ?? "").split(":");
+  const id = rest.join(":") || undefined;
+  if (kind === "person") return !id || all.accounts.some((a) => a.id === id) ? { kind, id } : undefined;
+  if (kind === "role") return !id || all.roles?.some((r) => r.id === id) ? { kind, id } : undefined;
+  if (kind === "team") return !id || all.teams.some((x) => x.id === id) ? { kind, id } : undefined;
+  return undefined;
 }
 
-/** People, and the other accounts that aren't agents behind a toggle. Agents are looked after in Build. */
-function PeopleList({ all, me, attempt }: { all: AccessRead; me: Me; attempt: Attempt }) {
-  const [showOthers, setShowOthers] = useState(false);
-  const { adding, row } = useUnfolded("person");
-  const people = all.accounts.filter((a) => a.kind === "person");
-  const agentCount = all.accounts.filter((a) => a.kind === "agent").length;
-  const others = all.accounts.filter((a) => a.kind !== "person" && a.kind !== "agent");
+type EntryProps = { all: AccessRead; me: Me; attempt: Attempt };
+
+/** People as lines, each leading to their page, with what they're cleared for. */
+const peopleLines = (accounts: Account[]) => accounts.map((a) => <FactLine key={a.id} name={a.name ?? a.id} href={accessHref(`person:${a.id}`)}>{levelName(a.level)}</FactLine>);
+
+function PersonPage({ account, all, me, attempt }: EntryProps & { account: Account }) {
+  const [editing, setEditing] = useState(false);
+  const [problem, setProblem] = useState<string>();
+  const name = account.name ?? account.id;
+  const teams = all.teams.filter((team) => team.members.includes(account.id));
+  const external = all.external_ids?.[account.id];
+  const flip = async () => setProblem(await attempt({ do: "change_account", id: account.id, disabled: !account.disabled }, account.disabled ? t("Enabled {name}.", { name }) : t("Disabled {name}.", { name })));
   return (
-    <>
-      <div className="card rows" aria-label={t("People and accounts")}>
-        {adding ? <OpenRow title={t("Add person")} open onOpen={close}><PersonForm all={all} me={me} attempt={attempt} /></OpenRow> : null}
-        {[...people, ...(showOthers ? others : [])].map((a) => (
-          <OpenRow
-            key={a.id}
-            data-account={a.id}
-            quiet={a.disabled}
-            title={a.name ?? a.id}
-            sub={[levelName(a.level), (all.roles ?? []).find((r) => r.id === a.role)?.name, ...a.teams, a.kind !== "person" ? a.kind : null].filter(Boolean).join(" · ")}
-            end={a.disabled ? <Badge>{t("Disabled")}</Badge> : undefined}
-            {...row(a.id)}
-          >
-            <PersonForm account={a} all={all} me={me} attempt={attempt} />
-          </OpenRow>
-        ))}
-      </div>
-      {agentCount || others.length ? (
-        <div className="settings-accounts-more meta">
-          {agentCount ? <Link href="/build/agents">{plural(agentCount, t("agent"), t("agents"))}</Link> : null}
-          {others.length ? (
-            <Button variant="ghost" size="s" onClick={() => setShowOthers(!showOthers)}>
-              {showOthers ? t("Hide other accounts") : t("Other accounts · {n}", { n: others.length })}
-            </Button>
-          ) : null}
-        </div>
+    <RecordFrame
+      data-loaded
+      title={name}
+      tags={account.disabled ? <Badge>{t("Disabled")}</Badge> : null}
+      sub={`${account.kind === "person" ? t("Person") : label(account.kind)} · ${account.id}`}
+      moves={account.id === me.id ? null : <Button onClick={() => void flip()}>{account.disabled ? t("Enable") : t("Disable")}</Button>}
+      above={problem ? <Problem>{problem}</Problem> : null}
+      main={
+        <EditBlock title={t("Access")} open={editing} onOpen={setEditing} form={<PersonForm account={account} all={all} me={me} attempt={attempt} onDone={() => setEditing(false)} />}>
+          <FactLine name={t("Clearance")}>{levelName(account.level)}</FactLine>
+          {all.compartments.length ? <FactLine name={t("Compartments")}>{account.compartments.join(", ") || t("None")}</FactLine> : null}
+          {account.kind === "person" ? <FactLine name={t("Role")}>{all.roles?.find((r) => r.id === account.role)?.name ?? t("No role")}</FactLine> : null}
+          {account.kind === "person" ? <FactLine name={t("Password")}>{account.has_password ? t("Set") : t("Not set")}</FactLine> : null}
+          {account.kind === "person" && all.sign_in ? <FactLine name={t("{provider} ID", { provider: all.sign_in.name })}>{external ?? t("Not linked")}</FactLine> : null}
+        </EditBlock>
+      }
+      side={account.kind === "person" ? (
+        <Block title={t("Teams")} count={teams.length}>
+          {teams.length ? teams.map((team) => <FactLine key={team.id} name={team.name} href={accessHref(`team:${team.id}`)}>{plural(team.members.length, t("person"), t("people"))}</FactLine>) : <Blank>{t("In no team")}</Blank>}
+        </Block>
       ) : null}
-    </>
+    />
   );
 }
 
-const Empty = ({ said }: { said: string }) => <div className="row soft small">{said}</div>;
-
-function RoleList({ all, attempt }: { all: AccessRead; attempt: Attempt }) {
-  const { adding, row } = useUnfolded("role");
-  const roles = all.roles ?? [];
+function RolePage({ role, all, attempt }: EntryProps & { role: Role }) {
+  const [editing, setEditing] = useState(false);
+  const [problem, setProblem] = useState<string>();
+  const remove = async () => {
+    const why = await attempt({ do: "remove_role", id: role.id }, t("Removed {name}.", { name: role.name }));
+    setProblem(why);
+    if (!why) navigate(accessHref("roles"));
+  };
   return (
-    <div className="card rows" aria-label={t("Roles")}>
-      {adding ? <OpenRow title={t("Add role")} open onOpen={close}><RoleForm attempt={attempt} /></OpenRow> : null}
-      {roles.length || adding ? null : <Empty said={t("No roles yet.")} />}
-      {roles.map((r) => (
-        <OpenRow key={r.id} data-role-row={r.id} title={r.name} sub={SPACES.filter((s) => r.spaces.includes(s.id)).map((s) => t(s.label)).join(" · ")} end={<span className="meta">{plural(r.people.length, t("person"), t("people"))}</span>} {...row(r.id)}>
-          <RoleForm role={r} attempt={attempt} />
-        </OpenRow>
-      ))}
-    </div>
+    <RecordFrame
+      data-loaded
+      title={role.name}
+      sub={`${t("Role")} · ${role.id}`}
+      moves={<Button onClick={() => void remove()}>{t("Remove")}</Button>}
+      above={problem ? <Problem>{problem}</Problem> : null}
+      main={
+        <EditBlock title={t("Access")} open={editing} onOpen={setEditing} form={<RoleForm role={role} attempt={attempt} onDone={() => setEditing(false)} />}>
+          <FactLine name={t("Visible spaces")}>{spacesSaid(role)}</FactLine>
+        </EditBlock>
+      }
+      side={
+        <Block title={t("People")} count={role.people.length}>
+          {role.people.length ? peopleLines(all.accounts.filter((a) => role.people.includes(a.id))) : <Blank>{t("Nobody")}</Blank>}
+        </Block>
+      }
+    />
   );
 }
 
-function TeamList({ all, attempt }: { all: AccessRead; attempt: Attempt }) {
-  const { adding, row } = useUnfolded("team");
+function TeamPage({ team, all, attempt }: EntryProps & { team: Team }) {
+  const [editing, setEditing] = useState(false);
+  const [problem, setProblem] = useState<string>();
+  const remove = async () => {
+    const why = await attempt({ do: "remove_team", id: team.id }, t("Removed {name}.", { name: team.name }));
+    setProblem(why);
+    if (!why) navigate(accessHref("teams"));
+  };
   return (
-    <div className="card rows" aria-label={t("Teams")}>
-      {adding ? <OpenRow title={t("Add team")} open onOpen={close}><TeamForm all={all} attempt={attempt} /></OpenRow> : null}
-      {all.teams.length || adding ? null : <Empty said={t("No teams yet.")} />}
-      {all.teams.map((team) => (
-        <OpenRow key={team.id} data-team-row={team.id} title={team.name} sub={team.members.join(", ")} end={<span className="meta">{plural(team.members.length, t("person"), t("people"))}</span>} {...row(team.id)}>
-          <TeamForm team={team} all={all} attempt={attempt} />
-        </OpenRow>
-      ))}
-    </div>
+    <RecordFrame
+      data-loaded
+      title={team.name}
+      sub={`${t("Team")} · ${team.id}`}
+      moves={<Button onClick={() => void remove()}>{t("Remove")}</Button>}
+      above={problem ? <Problem>{problem}</Problem> : null}
+      main={
+        <EditBlock title={t("Members")} filled={team.members.length > 0} open={editing} onOpen={setEditing} form={<TeamForm team={team} all={all} attempt={attempt} onDone={() => setEditing(false)} />}>
+          {peopleLines(all.accounts.filter((a) => team.members.includes(a.id)))}
+        </EditBlock>
+      }
+    />
   );
 }
 
-export function AccessLists({ view, all, me, attempt }: { view: "people" | "roles" | "teams"; all: AccessRead; me: Me; attempt: Attempt }) {
-  if (view === "people") return <PeopleList all={all} me={me} attempt={attempt} />;
-  return view === "roles" ? <RoleList all={all} attempt={attempt} /> : <TeamList all={all} attempt={attempt} />;
+/** A person, a role or a team on its own page: what's set, which Edit changes, and who or what goes with it. */
+export function AccessEntry({ entry, ...given }: EntryProps & { entry: Entry }) {
+  const { all, me, attempt } = given;
+  const account = all.accounts.find((a) => a.id === entry.id);
+  const role = all.roles?.find((r) => r.id === entry.id);
+  const team = all.teams.find((x) => x.id === entry.id);
+  if (entry.kind === "person" && account) return <PersonPage key={account.id} account={account} {...given} />;
+  if (entry.kind === "role" && role) return <RolePage key={role.id} role={role} {...given} />;
+  if (entry.kind === "team" && team) return <TeamPage key={team.id} team={team} {...given} />;
+  const back = () => navigate(accessHref(entry.kind === "person" ? undefined : `${entry.kind}s`));
+  const title = entry.kind === "person" ? t("Add person") : entry.kind === "role" ? t("Add role") : t("Add team");
+  return (
+    <RecordFrame
+      data-loaded
+      title={title}
+      moves={<Button onClick={back}>{t("Cancel")}</Button>}
+      main={
+        <Block title={t("Access")}>
+          <div className="block-form" data-editing="">
+            {entry.kind === "person" ? <PersonForm all={all} me={me} attempt={attempt} onDone={back} /> : null}
+            {entry.kind === "role" ? <RoleForm attempt={attempt} onDone={back} /> : null}
+            {entry.kind === "team" ? <TeamForm all={all} attempt={attempt} onDone={back} /> : null}
+          </div>
+        </Block>
+      }
+    />
+  );
+}
+
+const spacesSaid = (role: Role) => SPACES.filter((s) => role.spaces.includes(s.id)).map((s) => t(s.label)).join(", ");
+/** A row's name, which leads to its page. */
+const named = (kind: Entry["kind"], id: string, name: string) => <Link href={accessHref(`${kind}:${id}`)}>{name}</Link>;
+
+/** People, roles or teams in a table, each row leading to its own page. */
+export function AccessTable({ view, all, others }: { view: "people" | "roles" | "teams"; all: AccessRead; /** Shows the accounts that are neither people nor agents too. */ others: boolean }) {
+  const roleOf = (a: Account) => all.roles?.find((r) => r.id === a.role)?.name;
+  if (view === "people") {
+    const rows = all.accounts.filter((a) => a.kind === "person" || (others && a.kind !== "agent"));
+    const cols: Col<Account>[] = [
+      { key: "name", label: t("Name"), by: (a) => a.name ?? a.id, cell: (a) => <>{named("person", a.id, a.name ?? a.id)}{a.disabled ? <Badge>{t("Disabled")}</Badge> : null}</> },
+      { key: "id", label: t("Username"), by: (a) => a.id, cell: (a) => <span className="same">{a.id}</span> },
+      { key: "clearance", label: t("Clearance"), by: (a) => all.levels.indexOf(a.level), cell: (a) => [levelName(a.level), ...a.compartments].join(" · ") },
+      { key: "role", label: t("Role"), by: roleOf, cell: (a) => (a.kind === "person" ? roleOf(a) : label(a.kind)) },
+      { key: "teams", label: t("Teams"), by: (a) => a.teams.join(", ") || undefined, cell: (a) => a.teams.join(", ") },
+    ];
+    return <RowsTable label={t("People and accounts")} fill rows={rows} cols={cols} rowKey={(a) => a.id} rowName={(a) => a.name ?? a.id} attr="data-account" onOpen={(a) => navigate(accessHref(`person:${a.id}`))} empty={t("Nobody")} />;
+  }
+  if (view === "roles") {
+    const cols: Col<Role>[] = [
+      { key: "name", label: t("Name"), by: (r) => r.name, cell: (r) => named("role", r.id, r.name) },
+      { key: "spaces", label: t("Visible spaces"), cell: spacesSaid },
+      { key: "people", label: t("People"), number: true, by: (r) => r.people.length, cell: (r) => formatNumber(r.people.length) },
+    ];
+    return <RowsTable label={t("Roles")} fill rows={all.roles ?? []} cols={cols} rowKey={(r) => r.id} rowName={(r) => r.name} attr="data-role-row" onOpen={(r) => navigate(accessHref(`role:${r.id}`))} empty={t("No roles yet.")} />;
+  }
+  const cols: Col<Team>[] = [
+    { key: "name", label: t("Name"), by: (x) => x.name, cell: (x) => named("team", x.id, x.name) },
+    { key: "members", label: t("Members"), cell: (x) => x.members.join(", ") },
+    { key: "people", label: t("People"), number: true, by: (x) => x.members.length, cell: (x) => formatNumber(x.members.length) },
+  ];
+  return <RowsTable label={t("Teams")} fill rows={all.teams} cols={cols} rowKey={(x) => x.id} rowName={(x) => x.name} attr="data-team-row" onOpen={(x) => navigate(accessHref(`team:${x.id}`))} empty={t("No teams yet.")} />;
 }

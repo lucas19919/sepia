@@ -11,10 +11,10 @@ import { Beside } from "../ui/Beside";
 import { t } from "../i18n";
 import { usePhone } from "../phone";
 
-/** Sheets share one width, and the copilot has its own. */
-type DockKind = "sheet" | "ask";
+/** Sheets share one width. What's read in one, such as a thread, is wider, and the copilot has its own. */
+type DockKind = "sheet" | "read" | "ask";
 
-const WIDTH = { sheet: 460, ask: 400 };
+const WIDTH = { sheet: 460, read: 640, ask: 400 };
 const NARROWEST = 320;
 /** What's left of the page beside the widest sheet. */
 const PAGE_LEFT = 320;
@@ -104,8 +104,8 @@ export function DockFull({ dock }: { dock?: Dock | null }) {
 }
 
 /** A page's sheet, docked in the card as a column of its own, as the copilot is. */
-export function DockedSheet({ className, style, children, ref, ...rest }: HTMLAttributes<HTMLElement> & { ref?: Ref<HTMLElement> }) {
-  const dock = useDock("sheet");
+export function DockedSheet({ className, style, children, ref, wide, ...rest }: HTMLAttributes<HTMLElement> & { ref?: Ref<HTMLElement>; wide?: boolean }) {
+  const dock = useDock(wide ? "read" : "sheet");
   const [card, setCard] = useState<Element | null>(() => document.querySelector(".app .main"));
   // The card found while drawing may be the last frame's, on its way out, as when a new language draws every screen again.
   useLayoutEffect(() => {

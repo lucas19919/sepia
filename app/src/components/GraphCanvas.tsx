@@ -2,6 +2,7 @@
 // brings nodes closer and makes them and their names no smaller, until two cards would touch.
 
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type MutableRefObject, type PointerEvent } from "react";
+import type { Icon } from "@tabler/icons-react";
 import { bounds, layered, roomToGrow, settle, type Pos } from "../graphlayout";
 import { t } from "../i18n";
 import { Button } from "../ui";
@@ -13,6 +14,9 @@ export type GNode = {
   /** A second line, on a card. */
   sub?: string;
   card?: boolean;
+  /** A card's own mark, such as its type's glyph, and how wide it is, so the cards of a column line up. */
+  icon?: Icon;
+  wide?: number;
   group?: boolean;
   severity?: string | null;
   faded?: boolean;
@@ -40,7 +44,8 @@ export function short(text: string, most = 26): string {
 
 /** Half a node's width and height, for where edges stop and how much room the layout leaves. */
 export function extent(n: GNode): { w: number; h: number } {
-  if (n.card) return { w: Math.max(n.label.length * 7.4, (n.sub ?? "").length * 6.4, 60) / 2 + 16, h: n.sub ? 23 : 16 };
+  if (n.card && n.wide) return { w: n.wide / 2, h: n.sub ? 23 : 16 };
+  if (n.card) return { w: (n.icon ? 9 : 0) + Math.max(n.label.length * 7.4, (n.sub ?? "").length * 6.4, 60) / 2 + 16, h: n.sub ? 23 : 16 };
   if (n.group) return { w: Math.max(40, n.label.length * 3.4 + 22), h: 12 };
   return { w: 10, h: 10 };
 }
@@ -148,16 +153,17 @@ function sideways(a: Pos | undefined, b: Pos | undefined, from: { w: number }, t
   return { d: `M ${start} ${a.y} C ${mid} ${a.y} ${mid} ${b.y} ${end} ${b.y}` };
 }
 
-export function GraphCanvas({ nodes, edges, selected, colourOf, onSelect, onOpen, height = 560, labelEdges = false, rows = false, columns = false, label = t("Graph of records and their links"), places }: {
+export function GraphCanvas({ nodes, edges, selected, colourOf = () => "var(--rule-2)", onSelect, onOpen, height: given = 560, labelEdges = false, rows = false, columns = false, label = t("Graph of records and their links"), places }: {
   nodes: GNode[];
   edges: GEdge[];
   selected?: string;
   /** More nodes picked beside the selected one, drawn the same way. */
-  colourOf: (type: string) => string;
+  colourOf?: (type: string) => string;
   /** `adding` is true when the node was picked with Shift, Ctrl or Cmd held, to add it to what's picked. */
   onSelect: (id: string | undefined, adding?: boolean) => void;
   onOpen?: (id: string) => void;
-  height?: number;
+  /** In pixels, or `fill` for all its frame has. */
+  height?: number | "fill";
   /** Name every edge, not only those next to the selected node. */
   labelEdges?: boolean;
   /** In rows, with every arrow pointing up, rather than by force. For a small graph with a direction. */
@@ -176,7 +182,11 @@ export function GraphCanvas({ nodes, edges, selected, colourOf, onSelect, onOpen
   const svg = useRef<SVGSVGElement>(null);
   const moved = useRef(false);
   const [width, setWidth] = useState(800);
+  const [tall, setTall] = useState(560);
+  const height = given === "fill" ? tall : given;
   const [, setVersion] = useState(0);
+  // The card a mouse is over in a map in columns, whose lines are drawn stronger.
+  const [over, setOver] = useState<string>();
   const [view, setView] = useState({ x: -400, y: -height / 2, w: 800, h: height });
   const drag = useRef<{ kind: "pan" | "node"; id?: string; x: number; y: number; tapped?: Point } | null>(null);
   const fingers = useRef(new Map<number, Point>());
@@ -192,12 +202,25 @@ export function GraphCanvas({ nodes, edges, selected, colourOf, onSelect, onOpen
     // One dragged close to another doesn't make the rest smaller. A finger drags the map, so there all of them count.
     return p && (!p.pinned || width < NARROW) ? [{ x: p.x, y: p.y, ...sizes.get(n.id)! }] : [];
   }));
-  const scale = outward > 1 && cards.length ? Math.min(outward, room()) : outward;
+  // Cards in columns keep the space between them, which their lines run through.
+  const scale = columns ? 1 : outward > 1 && cards.length ? Math.min(outward, room()) : outward;
   const drawn = useMemo(() => new Map([...sizes].map(([id, z]) => [id, { w: z.w * scale, h: z.h * scale }])), [sizes, scale]);
 
   /** The whole graph in the frame, at its own size or smaller. On a narrow frame, a map of cards that would be too
    * small to read opens at what isn't grey in it instead, unless it's `all` that's asked for. */
   const fitted = (w = width, all = false) => {
+    if (columns && given === "fill") {
+      // One that takes its page's room starts at the page's top left, as the table it stands in for does.
+      const cardsAt = nodes.flatMap((n) => {
+        const p = positions.current.get(n.id);
+        const s = sizes.get(n.id)!;
+        return p ? [{ x0: p.x - s.w, y0: p.y - s.h, x1: p.x + s.w, y1: p.y + s.h }] : [];
+      });
+      const x = Math.min(...cardsAt.map((c) => c.x0)) - 1;
+      const y = Math.min(...cardsAt.map((c) => c.y0)) - 1;
+      const zoom = cardsAt.length ? Math.min(1, w / (Math.max(...cardsAt.map((c) => c.x1)) + 1 - x), height / (Math.max(...cardsAt.map((c) => c.y1)) + 1 - y)) : 1;
+      return { x: cardsAt.length ? x : 0, y: cardsAt.length ? y : 0, w: w / zoom, h: height / zoom };
+    }
     const box = bounds(positions.current.values(), 40);
     let pad = { w: 0, h: 0 };
     for (const s of sizes.values()) pad = { w: Math.max(pad.w, s.w), h: Math.max(pad.h, s.h + 14) };
@@ -219,6 +242,8 @@ export function GraphCanvas({ nodes, edges, selected, colourOf, onSelect, onOpen
     const watch = new ResizeObserver(([entry]) => {
       const w = Math.round(entry.contentRect.width);
       if (w > 0) setWidth(w);
+      const h = Math.round(entry.contentRect.height);
+      if (h > 0) setTall(h);
     });
     watch.observe(el);
     return () => watch.disconnect();
@@ -388,7 +413,7 @@ export function GraphCanvas({ nodes, edges, selected, colourOf, onSelect, onOpen
       <svg
         ref={svg}
         className="graph-canvas"
-        style={{ height }}
+        style={{ height: given === "fill" ? "100%" : height }}
         viewBox={`${view.x} ${view.y} ${view.w} ${view.h}`}
         onPointerDown={(e) => down(e)}
         onPointerMove={move}
@@ -406,7 +431,7 @@ export function GraphCanvas({ nodes, edges, selected, colourOf, onSelect, onOpen
         {edges.map((e, i) => {
           const way = ways[i];
           if (!way) return null;
-          const touching = e.from === selected || e.to === selected;
+          const touching = e.from === selected || e.to === selected || (over !== undefined && (e.from === over || e.to === over));
           const faded = e.faded || (selected !== undefined && near.size > 0 && !touching);
           return (
             <g key={i} className={faded ? "faded" : undefined}>
@@ -432,6 +457,8 @@ export function GraphCanvas({ nodes, edges, selected, colourOf, onSelect, onOpen
               transform={`translate(${p.x} ${p.y}) scale(${scale})`}
               className={`graph-node${n.id === selected ? " selected" : ""}${faded ? " faded" : ""}${n.focus ? " focus" : ""}${n.quiet ? " quiet-node" : ""}${n.group ? " graph-pill" : ""}`}
               onPointerDown={(e) => down(e, n.id)}
+              onPointerEnter={columns ? () => setOver(n.id) : undefined}
+              onPointerLeave={columns ? () => setOver(undefined) : undefined}
               onDoubleClick={() => onOpen?.(n.id)}
               onKeyDown={(e) => key(e, n.id)}
               tabIndex={0}
@@ -441,10 +468,10 @@ export function GraphCanvas({ nodes, edges, selected, colourOf, onSelect, onOpen
             >
               {n.card ? (
                 <>
-                  <rect x={-size.w} y={-size.h} width={size.w * 2} height={size.h * 2} rx={6} className="graph-card" />
-                  <rect x={-size.w} y={-size.h} width={4} height={size.h * 2} rx={2} fill={n.quiet ? "var(--rule-2)" : colourOf(n.type)} />
-                  <text x={-size.w + 14} y={n.sub ? -3 : 4} className="graph-card-label">{n.label}</text>
-                  {n.sub ? <text x={-size.w + 14} y={13} className="graph-card-sub">{n.sub}</text> : null}
+                  <rect x={-size.w} y={-size.h} width={size.w * 2} height={size.h * 2} rx={4} className="graph-card" />
+                  {n.icon ? <n.icon x={-size.w + 12} y={-8} size={16} className="graph-card-icon" /> : <rect x={-size.w} y={-size.h} width={4} height={size.h * 2} rx={2} fill={n.quiet ? "var(--rule-2)" : colourOf(n.type)} />}
+                  <text x={-size.w + (n.icon ? 38 : 14)} y={n.sub ? -3 : 4} className="graph-card-label">{n.label}</text>
+                  {n.sub ? <text x={-size.w + (n.icon ? 38 : 14)} y={13} className="graph-card-sub">{n.sub}</text> : null}
                   {n.severity ? <circle cx={size.w - 9} cy={-size.h + 9} r={3.5} fill={SEVERITY[n.severity] ?? SEVERITY.low} /> : null}
                 </>
               ) : n.group ? (

@@ -5,8 +5,8 @@
 # and then waits in Decisions for another person to approve it, before the hosting service is called.
 name: Web delivery
 icon: world
-version: 1
-summary: "Your clients' websites, each version shared as a preview and put live only once a person approves it and the rights to everything in it are confirmed, with the retainers that pay for their care."
+version: 2
+summary: "Share website previews, get approval, go live."
 
 # CRM's Client is who a website and a retainer are for.
 needs: [crm]
