@@ -353,6 +353,7 @@ again, and only the person who started a sign-in, still signed in to Sepia, can 
 |---|---|
 | `SEPIA_PUBLIC_URL` | The address people open Sepia at |
 | `SEPIA_PYTHON` | How Python is run for the connectors, `python` unless it's set |
+| `SEPIA_DRAFTS_DIR` | Where a draft of the model keeps the rows it samples until it's published or left, `data/onboarding` unless it's set. Two installs that run from one folder need one each |
 | `SEPIA_MODELS` | The folder that holds the models Sepia runs itself |
 | `SEPIA_APPS` | The folder that holds the app packs, such as `samples/apps`. Unset, it's looked for above the program |
 | `SEPIA_FILES_ROOT` | The folder a Files or OpenSanctions source chosen in Connect has to be inside |

@@ -159,7 +159,7 @@ impl World {
     }
 
     fn worker(&self) -> manager::Worker {
-        manager::Worker { program: PathBuf::from(env!("CARGO_BIN_EXE_sepia-worker")), python: Some(python()), store: self.store.clone(), model_dir: self.live.clone() }
+        manager::Worker { program: PathBuf::from(env!("CARGO_BIN_EXE_sepia-worker")), python: Some(python()), store: self.store.clone(), model_dir: self.live.clone(), drafts_dir: Some(self.live.with_extension("drafts")) }
     }
 
     fn engine<'c>(&self, compiled: &'c Compiled) -> Engine<'c> {
@@ -203,6 +203,7 @@ impl Drop for World {
         let _ = self.lake.kill();
         let _ = self.lake.wait();
         let _ = std::fs::remove_dir_all(&self.live);
+        let _ = std::fs::remove_dir_all(self.live.with_extension("drafts"));
         let _ = std::fs::remove_dir_all(&self.raw);
         store::drop(&self.name);
     }

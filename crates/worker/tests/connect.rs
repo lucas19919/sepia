@@ -134,7 +134,7 @@ impl World {
     }
 
     fn worker(&self) -> manager::Worker {
-        manager::Worker { program: PathBuf::from(env!("CARGO_BIN_EXE_sepia-worker")), python: Some(python()), store: self.store.clone(), model_dir: self.live.clone() }
+        manager::Worker { program: PathBuf::from(env!("CARGO_BIN_EXE_sepia-worker")), python: Some(python()), store: self.store.clone(), model_dir: self.live.clone(), drafts_dir: Some(self.work.clone()) }
     }
 
     /// Everything the store keeps of checks, changes and the record, as one piece of text.

@@ -574,7 +574,7 @@ pub fn cli(mut args: Vec<String>) -> Option<Result<Value, Vec<Problem>>> {
     let python = flags.one("python").or_else(|| std::env::var("SEPIA_PYTHON").ok()).unwrap_or_else(|| "python".to_string());
     let place = Place {
         store: store.clone(),
-        work: PathBuf::from(flags.one("work").unwrap_or_else(|| "data/onboarding".to_string())),
+        work: PathBuf::from(flags.one("work").or_else(|| std::env::var("SEPIA_DRAFTS_DIR").ok()).unwrap_or_else(|| "data/onboarding".to_string())),
         connectors: Connectors::new(python.split_whitespace().map(str::to_string).collect(), PathBuf::from(flags.one("connectors").unwrap_or_else(|| "connectors".to_string())), None),
     };
     let one = |code: &str, message: String, fix: &str| vec![Problem::new(code, &format!("onboard {command}"), message, fix)];
