@@ -15,9 +15,7 @@ pub(super) fn route(engine: &mut Engine<'_>, app: &App, mut request: Request, me
     let through = who.token.as_ref().map(|_| "api");
     // The files on a record: listing them, putting one on, and one's bytes for its preview or download.
     if let Some(rest) = url.strip_prefix("/api/records/") {
-        engine.set_through(through);
-        files::attachments_route(engine, actor, request, method, rest);
-        return engine.set_through(None);
+        return engine.with_through(through, |engine| files::attachments_route(engine, actor, request, method, rest));
     }
     if let Some(rest) = url.strip_prefix("/api/manager/") {
         return manage::route(engine, app, request, method, rest, actor, through);
@@ -44,12 +42,12 @@ pub(super) fn route(engine: &mut Engine<'_>, app: &App, mut request: Request, me
                 Err(why) => return reply(request, 400, &why),
             };
             let get = *method == Method::Get;
-            engine.set_through(through);
-            let (status, answered) = in_person(engine, actor, who.token.is_some(), get, path, &body).unwrap_or_else(|| {
-                let answered = answer(engine, actor, places, get, path, request.url(), &body);
-                (status_of(path, &answered), answered)
+            let (status, answered) = engine.with_through(through, |engine| {
+                in_person(engine, actor, who.token.is_some(), get, path, &body).unwrap_or_else(|| {
+                    let answered = answer(engine, actor, places, get, path, request.url(), &body);
+                    (status_of(path, &answered), answered)
+                })
             });
-            engine.set_through(None);
             reply(request, status, &answered);
         }
         _ => reply(request, 404, &no_route()),
@@ -286,12 +284,7 @@ fn tool(engine: &mut Engine<'_>, mut request: Request, who: &Who, name: &str, pl
         Err(why) => return reply(request, 400, &why),
     };
     let mut call = || match &who.token {
-        Some(token) => {
-            engine.set_through(Some("api"));
-            let answered = engine.call_with_token(token, name, &args);
-            engine.set_through(None);
-            answered
-        }
+        Some(token) => engine.with_through(Some("api"), |engine| engine.call_with_token(token, name, &args)),
         None => engine.call(&who.actor, name, &args),
     };
     // Replaying an agent runs its model once for each case.
@@ -323,9 +316,7 @@ fn events(engine: &mut Engine<'_>, request: Request, who: Who) {
 /// The typed SDK, as a file to save. Asking for it is the `sdk` tool, through the guard and on the record.
 fn sdk(engine: &mut Engine<'_>, actor: &Actor, request: Request, through: Option<&str>) {
     let lang = query_param(request.url(), "lang").unwrap_or_else(|| "ts".to_string());
-    engine.set_through(through);
-    let made = engine.call(actor, "sdk", &json!({ "lang": lang }));
-    engine.set_through(None);
+    let made = engine.with_through(through, |engine| engine.call(actor, "sdk", &json!({ "lang": lang })));
     if let Some(code) = made["error"].as_str() {
         return reply(request, if code == "not_a_model_manager" { 403 } else { 400 }, &made);
     }
@@ -366,8 +357,7 @@ fn teams_app(engine: &mut Engine<'_>, actor: &Actor, request: Request) {
 
 /// A sealing link's page: for a person who may manage sources, signed in to Sepia, never a token.
 fn seal(engine: &mut Engine<'_>, actor: &Actor, mut request: Request, method: &Method, rest: &[&str], through: Option<&str>) {
-    engine.set_through(through);
-    let (status, answered) = match (method, rest) {
+    let (status, answered) = engine.with_through(through, |engine| match (method, rest) {
         (Method::Get, [link]) => sepia_engine::build::seal_view(engine, actor, link),
         (Method::Post, [link]) => match body_of(&mut request) {
             Ok(body) => sepia_engine::build::seal(engine, actor, link, &body),
@@ -375,7 +365,6 @@ fn seal(engine: &mut Engine<'_>, actor: &Actor, mut request: Request, method: &M
         },
         (Method::Post, [link, "cancel"]) => sepia_engine::build::cancel(engine, actor, link),
         _ => (404, no_route()),
-    };
-    engine.set_through(None);
+    });
     reply(request, status, &answered);
 }

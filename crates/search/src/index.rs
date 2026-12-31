@@ -407,8 +407,7 @@ pub fn update(client: &mut Client, compiled: &Compiled) -> Result<Value, Box<dyn
 
 /// Brings the index up to date with `changes`, for one that was up to date before them, or with everything.
 pub fn update_for(client: &mut Client, compiled: &Compiled, changes: Option<&Changes>) -> Result<Value, Box<dyn Error>> {
-    let checker = Checker::new(&compiled.ontology, compiled.bindings.as_ref(), &compiled.profiles);
-    checker.run();
+    let checker = Checker::from_compiled(&compiled);
     let (changed, removed) = update_entries(client, compiled, &checker, changes)?;
     update_catalog(client, compiled)?;
     crate::passages::lay_out(client, compiled, &checker)?;

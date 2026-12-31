@@ -437,13 +437,11 @@ fn compare(s: &Stored, levels: &[String]) -> Compared {
         _ => None,
     };
     let dk = draft.as_ref().map(|c| {
-        let k = Checker::new(&c.ontology, c.bindings.as_ref(), &c.profiles);
-        k.run();
+        let k = Checker::from_compiled(&c);
         k
     });
     let lk = live.as_ref().map(|c| {
-        let k = Checker::new(&c.ontology, c.bindings.as_ref(), &c.profiles);
-        k.run();
+        let k = Checker::from_compiled(&c);
         k
     });
     let d = draft.as_ref().zip(dk.as_ref());

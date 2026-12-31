@@ -30,10 +30,8 @@ pub(super) fn start_rollback(client: &mut Client, name: &str, flags: &Flags, liv
     let carried: Vec<(String, String)> = connectors.as_array().into_iter().flatten().filter_map(|c| Some((c[0].as_str()?.to_string(), c[1].as_str()?.to_string()))).collect();
     let target = compile_full(&Inputs { ontology: ontology.clone(), bindings: Some(bindings.clone()), connectors: carried })
         .map_err(|_| format!("Version {number} doesn't compile with this version of Sepia, so it can't be rolled back to."))?;
-    let before = Checker::new(&live.ontology, live.bindings.as_ref(), &live.profiles);
-    before.run();
-    let after = Checker::new(&target.ontology, target.bindings.as_ref(), &target.profiles);
-    after.run();
+    let before = Checker::from_compiled(&live);
+    let after = Checker::from_compiled(&target);
     let live_parts: Map<String, Value> = parts_of(&inputs.ontology, live_bindings)?.into_iter().map(|(part, hash)| (part, json!(hash))).collect();
     let parts = parts_of(&ontology, &bindings)?;
     let widens: Vec<String> = parts
@@ -691,10 +689,8 @@ pub(super) fn start_updating(client: &mut Client, name: &str, flags: &Flags, liv
         entries["reviews_needed"] = json!(sepia_schema::apps::new_operations(&pack, &without));
     }
     let said = sepia_schema::apps::update_changes(&inputs.ontology, &installed.ontology, &record, &entries);
-    let before = Checker::new(&live.ontology, live.bindings.as_ref(), &live.profiles);
-    before.run();
-    let after = Checker::new(&drafted.ontology, drafted.bindings.as_ref(), &drafted.profiles);
-    after.run();
+    let before = Checker::from_compiled(&live);
+    let after = Checker::from_compiled(&drafted);
     let lowers: Vec<String> = parts_of(&installed.ontology, &installed.bindings)?.into_iter().map(|(part, _)| part).filter(|part| sepia_schema::review::lowers(&before, &after, part)).collect();
     apps[at] = entries;
     let mut summary = format!("Updates the app {app_name} to version {}", installed.record["version"]);

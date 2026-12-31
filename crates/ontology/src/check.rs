@@ -73,6 +73,15 @@ const RESERVED: [&str; 6] = ["this", "params", "records", "result", "source_miss
 /// The parts of a record that `shows_first` can put first. Identity always comes first, so it isn't one of them.
 const SHOWN_PARTS: [&str; 6] = ["values", "links", "measures", "signals", "history", "actions"];
 
+/// Precomputed checker tables (inverse links, member reads, and inferred security needs), stored inside `Compiled`
+/// once at compile time so connections and worker threads never re-run full ontology checking.
+#[derive(Debug, Clone, Default)]
+pub struct Prechecked {
+    pub inverses: HashMap<String, IndexMap<String, Inverse>>,
+    pub reads: HashMap<String, Vec<Read>>,
+    pub memo: HashMap<String, Need>,
+}
+
 pub struct Checker<'a> {
     pub ont: &'a Ontology,
     pub bindings: Option<&'a Bindings>,
@@ -150,6 +159,29 @@ impl<'a> Checker<'a> {
             reads: RefCell::new(HashMap::new()),
             memo: RefCell::new(HashMap::new()),
             writes: RefCell::new(Vec::new()),
+        }
+    }
+
+    /// Reconstructs a `Checker` from a `Compiled` ontology's precomputed tables in O(1) without re-running `run()`.
+    pub fn from_compiled(compiled: &'a crate::Compiled) -> Self {
+        Self {
+            ont: &compiled.ontology,
+            bindings: compiled.bindings.as_ref(),
+            profiles: &compiled.profiles,
+            diags: RefCell::new(Diags::default()),
+            inverses: compiled.checked.inverses.clone(),
+            reads: RefCell::new(compiled.checked.reads.clone()),
+            memo: RefCell::new(compiled.checked.memo.clone()),
+            writes: RefCell::new(Vec::new()),
+        }
+    }
+
+    /// Extracts the precomputed inverse, read, and security-need maps after `run()` completes cleanly.
+    pub fn into_prechecked(self) -> Prechecked {
+        Prechecked {
+            inverses: self.inverses,
+            reads: self.reads.into_inner(),
+            memo: self.memo.into_inner(),
         }
     }
 

@@ -56,8 +56,7 @@ fn mail_systems(compiled: &Compiled) -> Vec<(String, String, String)> {
 /// Reads every mail system's new replies, and says what each read found.
 pub fn read_replies(client: &mut Client, compiled: &Compiled, connectors: &Connectors) -> Result<Vec<Value>, Box<dyn std::error::Error>> {
     let mut out = Vec::new();
-    let checker = Checker::new(&compiled.ontology, compiled.bindings.as_ref(), &compiled.profiles);
-    checker.run();
+    let checker = Checker::from_compiled(&compiled);
     for (system, connector, level) in mail_systems(compiled) {
         let level = compiled.ontology.levels.iter().position(|l| *l == level).unwrap_or(compiled.ontology.levels.len().saturating_sub(1)) as i32;
         let thread = thread_type_for(compiled, &system);

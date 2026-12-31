@@ -33,8 +33,7 @@ fn problem(code: &str, message: String, fix: &str) -> Vec<Failure> {
 /// Checks every flag, or only those that `changes` could have moved. What was loaded or done stands either way, so a
 /// failure here is only reported, and the next round catches up.
 pub fn refresh_flags(client: &mut Client, compiled: &Compiled, changes: Option<&Changes>) -> Value {
-    let checker = Checker::new(&compiled.ontology, compiled.bindings.as_ref(), &compiled.profiles);
-    checker.run();
+    let checker = Checker::from_compiled(&compiled);
     match flags::refresh_for(client, compiled, &checker, changes) {
         Ok(result) => result,
         Err(e) => json!({ "problem": format!("The flags weren't checked: {e}") }),
@@ -140,8 +139,7 @@ fn moved_to(args: &Args, rounds: &mut Rounds, latest: &str) -> Option<Box<Compil
 /// Sends with one model, round after round, until `--once` is done or the store moves to another model.
 fn serve(client: &mut Client, args: &Args, compiled: &Compiled, connectors: &Connectors, rounds: &mut Rounds) -> Result<Served, Vec<Failure>> {
     let failed = |e: &dyn std::fmt::Display| problem("worker_failed", format!("The worker failed: {e}"), "This is a bug in the worker. Report it.");
-    let checker = Checker::new(&compiled.ontology, compiled.bindings.as_ref(), &compiled.profiles);
-    checker.run();
+    let checker = Checker::from_compiled(&compiled);
     *checker.diags.borrow_mut() = Default::default();
     let acting = Acting::new(compiled, &checker);
     loop {

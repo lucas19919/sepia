@@ -198,8 +198,7 @@ pub fn packet(client: &mut Client, job: &Onboarding) -> Result<Value, String> {
     };
     out["compiles"] = json!(true);
     out["warnings"] = json!(compiled.warnings.iter().map(|d| json!({ "at": d.path, "message": d.message })).collect::<Vec<_>>());
-    let checker = Checker::new(&compiled.ontology, compiled.bindings.as_ref(), &compiled.profiles);
-    checker.run();
+    let checker = Checker::from_compiled(&compiled);
     let document: Yaml = serde_norway::from_str(&job.ontology).map_err(|e| e.to_string())?;
     let bound: Yaml = serde_norway::from_str(&job.bindings).unwrap_or(Yaml::Null);
     let reviews = reviews_of(client, &job.name)?;

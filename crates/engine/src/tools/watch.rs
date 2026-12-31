@@ -455,8 +455,7 @@ pub(crate) fn rule_need(live: &Inputs, drafted: &Value) -> Result<Need, String> 
         let said: Vec<String> = outcome.errors.iter().take(3).map(|d| format!("{} {}", d.message, d.fix)).collect();
         said.join(" ")
     })?;
-    let checker = Checker::new(&draft.ontology, draft.bindings.as_ref(), &draft.profiles);
-    checker.run();
+    let checker = Checker::from_compiled(&draft);
     Ok(checker.member_need(ty, name))
 }
 

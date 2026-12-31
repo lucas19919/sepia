@@ -34,8 +34,7 @@ enum Use {
 
 /// A checker over a compiled model, run once, with nothing left in its diagnostics.
 fn checker(c: &Compiled) -> Checker<'_> {
-    let k = Checker::new(&c.ontology, c.bindings.as_ref(), &c.profiles);
-    k.run();
+    let k = Checker::from_compiled(&c);
     *k.diags.borrow_mut() = Default::default();
     k
 }

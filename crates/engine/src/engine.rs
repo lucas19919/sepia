@@ -188,6 +188,20 @@ pub(crate) struct Audited<'x> {
 /// What the audit log's `through` says of a tool called over MCP (`sepia_http::mcp`).
 pub const MCP: &str = "mcp";
 
+/// Request-scoped ambient context carried by `Engine::with_context` / `Engine::with_through` and always restored on
+/// return or unwind so one request can never leak `through`, `evidence_seen`, or `client_name` into the next.
+#[derive(Debug, Clone, Default)]
+pub struct CallContext {
+    /// The channel the calls being made now came through, such as `slack`, when it isn't Sepia's own screens or API.
+    pub through: Option<String>,
+    /// What Sepia saw the caller read before this call, such as the parts an MCP client read on its connection. An
+    /// action it runs keeps this as its evidence.
+    pub evidence_seen: Option<Value>,
+    /// The name a person gave the AI token calls are coming from, such as "Claude Code on the PC", set while an MCP
+    /// connection with one is served, so a change it drafts and a link it asks for say which AI.
+    pub client_name: Option<String>,
+}
+
 pub struct Engine<'a> {
     pub compiled: &'a Compiled,
     pub checker: Checker<'a>,
@@ -303,9 +317,7 @@ impl<'a> Engine<'a> {
                 ),
                 None => format!("The connection to the store broke while it was being set up: {e}. Check Postgres is running, then try again."),
             })?;
-        let checker = Checker::new(&compiled.ontology, compiled.bindings.as_ref(), &compiled.profiles);
-        checker.run();
-        *checker.diags.borrow_mut() = Default::default();
+        let checker = Checker::from_compiled(compiled);
         let owned = sepia_schema::owned_types(&compiled.ontology, compiled.bindings.as_ref());
         Ok(Self { compiled, checker, client, next: Cell::new(0), through: None, evidence_seen: None, owned, worker: None, events: None, client_name: None, in_txn: false, chunk: None, importing: None, accepted: None, prepared: HashMap::new(), kept: HashMap::new(), asked: std::collections::HashSet::new() })
     }
@@ -367,13 +379,42 @@ impl<'a> Engine<'a> {
         }
     }
 
+    /// Runs `f` with a scoped `CallContext`, restoring the previous context on normal return or unwind.
+    pub fn with_context<R>(&mut self, ctx: CallContext, f: impl FnOnce(&mut Self) -> R) -> R {
+        struct Guard<'e, 'a> {
+            engine: &'e mut Engine<'a>,
+            prev: CallContext,
+        }
+        impl Drop for Guard<'_, '_> {
+            fn drop(&mut self) {
+                self.engine.through = self.prev.through.take();
+                self.engine.evidence_seen = self.prev.evidence_seen.take();
+                self.engine.client_name = self.prev.client_name.take();
+            }
+        }
+        let prev = CallContext {
+            through: std::mem::replace(&mut self.through, ctx.through),
+            evidence_seen: std::mem::replace(&mut self.evidence_seen, ctx.evidence_seen),
+            client_name: std::mem::replace(&mut self.client_name, ctx.client_name),
+        };
+        let guard = Guard { engine: self, prev };
+        f(guard.engine)
+    }
+
+    /// Runs `f` with `through` set for the duration of the closure, restoring the previous value on return or unwind.
+    pub fn with_through<R>(&mut self, through: Option<&str>, f: impl FnOnce(&mut Self) -> R) -> R {
+        let ctx = CallContext {
+            through: through.map(str::to_string),
+            evidence_seen: self.evidence_seen.clone(),
+            client_name: self.client_name.clone(),
+        };
+        self.with_context(ctx, f)
+    }
+
     /// A call a person made through another channel, such as a button in Slack. It's the same call, under the same
     /// guard, and the audit log says where it came from.
     pub fn call_through(&mut self, actor: &Actor, through: &str, tool: &str, args: &Value) -> Value {
-        self.through = Some(through.to_string());
-        let value = self.call(actor, tool, args);
-        self.through = None;
-        value
+        self.with_through(Some(through), |engine| engine.call(actor, tool, args))
     }
 
     /// Whether this call came from an AI over MCP, which acts as the person whose token it has.

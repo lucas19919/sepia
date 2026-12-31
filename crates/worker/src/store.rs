@@ -610,6 +610,7 @@ pub fn load(store: &mut Client, db: &DuckDb, compiled: &Compiled, staged: &Stage
     });
     let stats_text = stats.to_string();
     txn.execute("UPDATE sepia.syncs SET stats = $1::text::jsonb WHERE id = $2", &[&stats_text, &sync])?;
+    sepia_schema::events::notify_model(&mut txn, &compiled.version)?;
     txn.commit()?;
     measure_new_tables(store)?;
     Ok(stats)
@@ -656,6 +657,7 @@ pub fn apply_model(store: &mut Client, compiled: &Compiled) -> Result<Value> {
     });
     let stats_text = stats.to_string();
     txn.execute("UPDATE sepia.syncs SET stats = $1::text::jsonb WHERE id = $2", &[&stats_text, &sync])?;
+    sepia_schema::events::notify_model(&mut txn, &compiled.version)?;
     txn.commit()?;
     Ok(stats)
 }

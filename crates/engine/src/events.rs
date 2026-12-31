@@ -458,11 +458,13 @@ pub fn listen(hub: &Hub, live: &Live, store: &str, stop: &AtomicBool) {
             for heard in &heard {
                 if let Some(person) = sepia_schema::events::parse_revoked(heard) {
                     hub.end_person(&person);
+                } else if let Some(version) = sepia_schema::events::parse_model(heard) {
+                    live.notify_version(version);
                 } else if let Some(notice) = sepia_schema::events::parse(heard) {
                     hub.publish(&engine, &notice.kind, notice.ty.as_deref(), notice.level);
                 }
             }
-            if broken || engine.client.is_closed() {
+            if broken || engine.client.is_closed() || !Arc::ptr_eq(&compiled, &live.current()) {
                 break;
             }
             if checked.elapsed() >= HEARTBEAT {

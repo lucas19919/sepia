@@ -644,8 +644,7 @@ fn nothing_raised_since(engine: &mut Engine<'_>, via: &str, cap: i32, held: &[St
         let release = engine.client.query_opt("SELECT ontology, bindings, connectors FROM sepia.model_releases WHERE version = $1 ORDER BY number DESC LIMIT 1", &[&version]);
         let Ok(Some(release)) = release else { return false };
         let Some(then) = tools::changes::compiled_from(&release.get::<_, String>(0), &release.get::<_, String>(1), &release.get::<_, Value>(2)) else { return false };
-        let before = sepia_ontology::check::Checker::new(&then.ontology, then.bindings.as_ref(), &then.profiles);
-        before.run();
+        let before = sepia_ontology::check::Checker::from_compiled(&then);
         for (ty, t) in &then.ontology.object_types {
             let Some(current) = engine.compiled.ontology.object_types.get(ty) else { continue };
             let raised = |old: sepia_ontology::check::Need, new: sepia_ontology::check::Need| session.covers(&old) && !session.covers(&new);

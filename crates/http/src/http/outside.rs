@@ -130,9 +130,7 @@ fn public_route(engine: &mut Engine<'_>, app: &App, mut request: Request, method
     if !sepia_engine::public::LIMITER.allow_page(&reader.id) {
         return reply(request, 429, &json!({ "error": "too_many", "message": "Too many people are asking for this page just now.", "fix": "Wait a minute, then try again." }));
     }
-    engine.set_through(Some("public"));
-    let answer = engine.call(&reader, tool, &args);
-    engine.set_through(None);
+    let answer = engine.with_through(Some("public"), |engine| engine.call(&reader, tool, &args));
     if let Some(code) = answer["error"].as_str() {
         return match code {
             "not_found" => reply(request, 404, &opens_nothing()),
@@ -176,9 +174,8 @@ fn embedded_board(engine: &mut Engine<'_>, app: &App, request: Request, secret: 
     let viewer = login_cookie(&request).and_then(|login| engine.signed_in(&login).ok()).filter(|a| a.kind == "person" && a.via.is_none());
     let signed_in = viewer.is_some();
     let reader = viewer.unwrap_or_else(|| sepia_engine::tools::exports::embed_reader(embed, level, engine.compiled.ontology.levels.len()));
-    engine.set_through(Some(&format!("embed:{embed}")));
-    let mut read = engine.call(&reader, "export", &json!({ "board": board }));
-    engine.set_through(None);
+    let through_embed = format!("embed:{embed}");
+    let mut read = engine.with_through(Some(&through_embed), |engine| engine.call(&reader, "export", &json!({ "board": board })));
     if read["error"] == "not_found" {
         return reply(request, 404, &gone);
     }

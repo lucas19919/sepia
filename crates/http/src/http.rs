@@ -121,9 +121,13 @@ pub fn serve_until(server: &Server, live: &Live, store: &str, workers: usize, ap
                             },
                         };
                         if request.url().starts_with("/api/") || request.url().starts_with("/tools/") || request.url().starts_with("/scim/") {
-                            let quiet = used.elapsed() > QUIET && engine.client.is_valid(std::time::Duration::from_secs(5)).is_err();
-                            let works = !quiet && live.catch_up(&mut engine.client);
-                            if (!works && !fresh) || !Arc::ptr_eq(&compiled, &live.current()) {
+                            let is_health = request.url().split('?').next() == Some("/api/health");
+                            // Model reloads arrive via LISTEN/NOTIFY in `events::listen`, so hot API requests never pay
+                            // a per-request `SELECT version FROM sepia.syncs` round-trip. Connections are only probed
+                            // when closed, idle past `QUIET`, or explicitly answering `/api/health`.
+                            let unhealthy = engine.client.is_closed()
+                                || ((is_health || used.elapsed() > QUIET) && engine.client.is_valid(std::time::Duration::from_secs(5)).is_err());
+                            if (unhealthy && !fresh) || !Arc::ptr_eq(&compiled, &live.current()) {
                                 waiting = Some(request);
                                 break;
                             }

@@ -278,8 +278,7 @@ fn inverse_meaning(ontology: &Ontology, ty: &str, name: &str) -> String {
 
 /// The shape of a whole model, for `sepia-engine sdk generate`.
 pub fn whole_model(compiled: &Compiled) -> Shape {
-    let checker = Checker::new(&compiled.ontology, compiled.bindings.as_ref(), &compiled.profiles);
-    checker.run();
+    let checker = Checker::from_compiled(&compiled);
     shape(&compiled.ontology, &checker, &Everything, &compiled.version, None)
 }
 

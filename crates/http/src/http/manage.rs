@@ -12,9 +12,9 @@ const BY_TOOL: [&str; 8] = ["sources/peer", "apps/save", "apps/review", "apps/ed
 
 pub(super) fn route(engine: &mut Engine<'_>, app: &App, mut request: Request, method: &Method, rest: &str, actor: &Actor, through: Option<&str>) {
     if through.is_some() && *method == Method::Post && !BY_TOOL.contains(&rest) {
-        engine.set_through(through);
-        let refused = signed_in_only(engine, actor, &format!("manager/{rest}"), "Build is changed in Sepia, signed in, or with its tools, never here with a token.", "Do it in Build, or use a tool: `/tools/NAME`.");
-        engine.set_through(None);
+        let refused = engine.with_through(through, |engine| {
+            signed_in_only(engine, actor, &format!("manager/{rest}"), "Build is changed in Sepia, signed in, or with its tools, never here with a token.", "Do it in Build, or use a tool: `/tools/NAME`.")
+        });
         return reply(request, 403, &refused);
     }
     let Some(worker) = &app.worker else {
@@ -40,8 +40,7 @@ pub(super) fn route(engine: &mut Engine<'_>, app: &App, mut request: Request, me
     };
     // A bearer token is a program working for its person, which the audit log says, and which can't do what's
     // only a person's own, such as publishing a change.
-    engine.set_through(through);
-    let answered = match (method, rest) {
+    let answered = engine.with_through(through, |engine| match (method, rest) {
         (Method::Get, "ontology") => manager::ontology(engine, actor, worker),
         (Method::Get, "pipeline") => manager::pipeline(engine, actor),
         (Method::Get, path) if path.starts_with("quarantine/") => manager::quarantined(engine, actor, path.trim_start_matches("quarantine/")),
@@ -104,8 +103,7 @@ pub(super) fn route(engine: &mut Engine<'_>, app: &App, mut request: Request, me
         (Method::Post, "mail/shared") => engine.call(actor, "set_shared_mailbox", &json!({ "address": body["address"], "level": body["level"], "roles": body["roles"] })),
         (Method::Post, "mail/sending") => sepia_engine::managed::mail::set_sending(engine, actor, &body),
         _ => json!({ "error": "not_found", "message": "There's no such route." }),
-    };
-    engine.set_through(None);
+    });
     let status = match answered["error"].as_str() {
         Some("not_found") => 404,
         Some("not_a_data_manager" | "not_an_app_manager" | "not_a_model_manager" | "people_only" | "signed_in_person_only") => 403,

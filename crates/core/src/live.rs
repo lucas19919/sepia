@@ -73,6 +73,13 @@ impl Live {
         true
     }
 
+    /// Moves directly to `latest` when a `LISTEN/NOTIFY` model-sync event arrives, without polling `sepia.syncs`.
+    pub fn notify_version(&self, latest: String) {
+        if let Some(dir) = &self.dir {
+            self.move_to(dir, latest);
+        }
+    }
+
     fn move_to(&self, dir: &Path, latest: String) {
         if latest == self.current().version {
             return;
