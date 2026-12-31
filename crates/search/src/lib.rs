@@ -22,3 +22,16 @@ pub fn folded(expr: &str) -> String {
     let apart = format!("normalize(replace(replace(replace(lower({expr}), 'ß', 'ss'), 'æ', 'ae'), 'œ', 'oe'), NFKD)");
     format!("(CASE WHEN octet_length({expr}) = length({expr}) THEN lower({expr}) ELSE translate({apart}, U&'ıłøđς{MARKS}', 'ilodσ') END)")
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn folded_fast_paths_ascii_and_normalizes_unicode() {
+        let sql = folded("r.name");
+        assert!(sql.contains("octet_length(r.name) = length(r.name)"));
+        assert!(sql.contains("NFKD"));
+        assert!(sql.contains("'ß', 'ss'"));
+    }
+}

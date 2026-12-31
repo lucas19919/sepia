@@ -1613,4 +1613,24 @@ object_types:
         Translator::new(&ont, Mode::Guarded(0), Some(root()), &next).sharing(&alone).translate("careful").unwrap();
         assert!(alone.sql().contains("(SELECT (CASE"), "{}", alone.sql());
     }
+
+    #[test]
+    fn expression_limits_reject_oversized_or_deeply_nested_inputs() {
+        assert!(too_big("name == 'ok'").is_none());
+        let too_long = "a".repeat(LONGEST_EXPRESSION + 1);
+        assert!(too_big(&too_long).is_some());
+        let too_deep = format!("{}true{}", "(".repeat(DEEPEST_EXPRESSION + 1), ")".repeat(DEEPEST_EXPRESSION + 1));
+        assert!(too_big(&too_deep).is_some());
+        let too_many_ops = vec!["a"; MOST_OPERATORS + 2].join(" + ");
+        assert!(too_big(&too_many_ops).is_some());
+    }
+
+    #[test]
+    fn guarded_translation_enforces_level_ceiling_on_joined_links() {
+        let (ont, next) = (model(), Cell::new(0));
+        let expr_sql = sql(&Translator::new(&ont, Mode::Guarded(1), Some(root()), &next).translate("late").unwrap());
+        assert!(expr_sql.contains("_level <= 1"), "expected level guard in SQL: {expr_sql}");
+        let full_sql = sql(&Translator::new(&ont, Mode::Full, Some(root()), &next).translate("late").unwrap());
+        assert!(!full_sql.contains("_level <="), "full mode should not emit level ceiling: {full_sql}");
+    }
 }

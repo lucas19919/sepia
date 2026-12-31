@@ -15,6 +15,7 @@ postgres = "0.19"
 serde_json = "1"
 sepia-actions = { path = "../actions" }
 # `eval run` replays an agent through the engine's guard, as the app does.
+sepia-core = { path = "../core" }
 sepia-engine = { path = "../engine" }
 sepia-gateway = { path = "../gateway" }
 sepia-ontology = { path = "../ontology" }
@@ -31,6 +32,7 @@ libc = "0.2"
 [dev-dependencies]
 # MCP and the HTTP server, which some suites call the engine through.
 sepia-http = { path = "../http" }
+sepia-ops = { path = "../ops" }
 # For the fake model, which runs inside the tests.
 tiny_http = { path = "../tiny_http" }
 

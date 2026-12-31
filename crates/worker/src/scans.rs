@@ -303,8 +303,8 @@ fn settle(client: &mut Client, compiled: &Compiled, reader: &Reader, due: &Due, 
     let records = vec![format!("Document/{}", due.document)];
     let args = json!({ "document": records[0], "model": reader.model });
     let empty: Vec<String> = Vec::new();
-    let entry = sepia_engine::audit::Entry { actor_id: "outbox", level: -1, compartments: &empty, model_version: &compiled.version, tool: "read_scan", args: &args, outcome: said, records: &records, withheld: &empty, ..Default::default() };
-    sepia_engine::audit::append(&mut txn, &entry)?;
+    let entry = sepia_core::audit::Entry { actor_id: "outbox", level: -1, compartments: &empty, model_version: &compiled.version, tool: "read_scan", args: &args, outcome: said, records: &records, withheld: &empty, ..Default::default() };
+    sepia_core::audit::append(&mut txn, &entry)?;
     txn.commit()?;
     Ok(outcome)
 }

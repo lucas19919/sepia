@@ -8,7 +8,6 @@ use crate::{discord, slack};
 use crate::places::Places;
 use sepia_gateway::hosts;
 use serde_json::{Value, json};
-use std::io::{Read, Write};
 use std::net::{TcpStream, ToSocketAddrs};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -23,44 +22,7 @@ const LOOK_AGAIN: Duration = Duration::from_secs(20);
 const MOST_ASKING: usize = 2;
 const LONGEST_WAIT: Duration = Duration::from_secs(60);
 
-/// The stream under a connection: plain, to a local fake where that's allowed, or TLS.
-pub enum Conn {
-    Plain(TcpStream),
-    Tls(Box<rustls::StreamOwned<rustls::ClientConnection, TcpStream>>),
-}
-
-impl Read for Conn {
-    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
-        match self {
-            Conn::Plain(s) => s.read(buf),
-            Conn::Tls(s) => s.read(buf),
-        }
-    }
-}
-
-impl Write for Conn {
-    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
-        match self {
-            Conn::Plain(s) => s.write(buf),
-            Conn::Tls(s) => s.write(buf),
-        }
-    }
-    fn flush(&mut self) -> std::io::Result<()> {
-        match self {
-            Conn::Plain(s) => s.flush(),
-            Conn::Tls(s) => s.flush(),
-        }
-    }
-}
-
-impl Conn {
-    fn tcp(&self) -> &TcpStream {
-        match self {
-            Conn::Plain(s) => s,
-            Conn::Tls(s) => s.get_ref(),
-        }
-    }
-}
+pub use sepia_core::conn::Conn;
 
 /// Whether a socket address is one a chat may send Sepia to: `wss` on one of its own hosts, by suffix, or `ws` to this
 /// machine where local services are allowed, as the tests' fakes are.

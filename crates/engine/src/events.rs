@@ -294,9 +294,33 @@ impl Engine<'_> {
     }
 }
 
-/// Answers `GET /api/events` for someone signed in: it's put on the audit log, then the stream is handed to a thread
-/// of its own, so it holds none of the threads answering requests.
-pub fn open(engine: &mut Engine<'_>, hub: &Arc<Hub>, actor: &Actor, credential: Credential, request: tiny_http::Request, over_https: bool) -> Result<(), (tiny_http::Request, u16, Value)> {
+/// An opened live-update stream, ready for the HTTP layer to write onto a socket or SSE response body.
+pub struct EventStream {
+    id: u64,
+    hub: Arc<Hub>,
+    receiver: Receiver<Frame>,
+    replaced: Arc<AtomicBool>,
+}
+
+impl EventStream {
+    /// Spawns a thread writing HTTP/1.1 chunked SSE frames to `writer` until the stream ends.
+    pub fn spawn_chunked(self, writer: Box<dyn Write + Send>, over_https: bool) {
+        LIVE_STREAMS.fetch_add(1, Ordering::SeqCst);
+        std::thread::spawn(move || {
+            write_stream(writer, &self.receiver, &self.replaced, over_https);
+            self.hub.forget(self.id);
+            LIVE_STREAMS.fetch_sub(1, Ordering::SeqCst);
+        });
+    }
+
+    /// Cancels a stream opened before transport negotiation failed.
+    pub fn cancel(self) {
+        self.hub.forget(self.id);
+    }
+}
+
+/// Opens a live-update stream for someone signed in and puts it on the audit log, leaving HTTP framing to `sepia-http`.
+pub fn open(engine: &mut Engine<'_>, hub: &Arc<Hub>, actor: &Actor, credential: Credential) -> Result<EventStream, (u16, Value)> {
     let opened = hub.open(actor, credential);
     let outcome = match &opened {
         Ok(_) => "ok",
@@ -308,30 +332,19 @@ pub fn open(engine: &mut Engine<'_>, hub: &Arc<Hub>, actor: &Actor, credential: 
         Ok(opened) => opened,
         Err(Refused::TooMany) => {
             let refusal = json!({ "error": "too_many_streams", "message": "Sepia has as many live updates open as it keeps.", "fix": "The page tries again on its own, and catches up when it's next read." });
-            return Err((request, 429, refusal));
+            return Err((429, refusal));
         }
         Err(Refused::Stopping) => {
             let refusal = json!({ "error": "stopping", "message": "Sepia is restarting.", "fix": "The page reconnects on its own in a moment." });
-            return Err((request, 503, refusal));
+            return Err((503, refusal));
         }
     };
     if !logged {
         hub.forget(id);
         let refusal = json!({ "error": "audit_failed", "message": "Live updates couldn't be put on the record, so they weren't opened.", "fix": "The page tries again on its own. If it keeps failing, tell whoever runs Sepia." });
-        return Err((request, 503, refusal));
+        return Err((503, refusal));
     }
-    if request.http_version() < &tiny_http::HTTPVersion(1, 1) {
-        hub.forget(id);
-        return Err((request, 505, json!({ "error": "old_http", "message": "Live updates need HTTP/1.1.", "fix": "Use a current browser, or a proxy that speaks HTTP/1.1 to Sepia." })));
-    }
-    let hub = hub.clone();
-    LIVE_STREAMS.fetch_add(1, Ordering::SeqCst);
-    std::thread::spawn(move || {
-        write_stream(request.into_writer(), &receiver, &replaced, over_https);
-        hub.forget(id);
-        LIVE_STREAMS.fetch_sub(1, Ordering::SeqCst);
-    });
-    Ok(())
+    Ok(EventStream { id, hub: hub.clone(), receiver, replaced })
 }
 
 /// One piece of the stream, as a chunk of a chunked answer.

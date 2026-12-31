@@ -2,10 +2,10 @@
 //! dataset goes only to a runner whose ceiling covers what's in it, runner addresses are checked by
 //! `sepia_gateway::check_url`, and promotion needs a passing eval on the live model's version.
 
-use crate::actors::Actor;
+use sepia_engine::actors::Actor;
 use crate::datasets;
-use crate::engine::Engine;
-use crate::evals;
+use sepia_engine::Engine;
+use sepia_engine::evals;
 use sepia_gateway::{Endpoint, NewEndpoint, check_url, keys, sealed};
 use sepia_ontology::check::Need;
 use serde_json::{Value, json};

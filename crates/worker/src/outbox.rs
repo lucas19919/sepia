@@ -220,7 +220,7 @@ fn serve(client: &mut Client, args: &Args, compiled: &Compiled, connectors: &Con
         // Documents queued to be filed into the firm's file store, each tried again on its own if it fails.
         let filed = crate::filing::file_due(client, compiled, connectors).map_err(|e| failed(&e))?;
         // The audit log, in batches, to the firm's SIEM, where one is set up in Settings.
-        let siem = sepia_engine::audit::send_to_sink(client).map_err(|e| failed(&e))?;
+        let siem = sepia_core::audit::send_to_sink(client).map_err(|e| failed(&e))?;
         // Mail the server pushed is read at once, rather than at the next half minute.
         let replies = if crate::push::pushed() || rounds.inbox_read.is_none_or(|at| at.elapsed() >= READ_INBOX_EVERY) {
             rounds.inbox_read = Some(Instant::now());
@@ -467,8 +467,8 @@ fn log_send(txn: &mut postgres::Transaction<'_>, compiled: &Compiled, run: &Run,
     let args = json!({ "run": run.id, "system": system, "operation": operation, "params": params, "attempt": attempt });
     let records: Vec<String> = run.object_id.iter().map(|id| format!("{}/{id}", run.ty)).collect();
     let empty: Vec<String> = Vec::new();
-    let entry = sepia_engine::audit::Entry { actor_id: "outbox", level: -1, compartments: &empty, model_version: &compiled.version, tool: "outbox", args: &args, outcome, records: &records, withheld: &empty, ..Default::default() };
-    sepia_engine::audit::append(txn, &entry)?;
+    let entry = sepia_core::audit::Entry { actor_id: "outbox", level: -1, compartments: &empty, model_version: &compiled.version, tool: "outbox", args: &args, outcome, records: &records, withheld: &empty, ..Default::default() };
+    sepia_core::audit::append(txn, &entry)?;
     Ok(())
 }
 
@@ -558,8 +558,8 @@ fn send_mail(client: &mut Client, compiled: &Compiled, connectors: &Connectors) 
         let logged = |client: &mut Client, outcome: &str| {
             let args = json!({ "mail": id, "kind": kind, "system": system, "operation": "send", "person": person, "attempt": attempts });
             let empty: Vec<String> = Vec::new();
-            let entry = sepia_engine::audit::Entry { actor_id: "outbox", level: -1, compartments: &empty, model_version: &compiled.version, tool: "outbox", args: &args, outcome, records: &empty, withheld: &empty, ..Default::default() };
-            sepia_engine::audit::write(client, &entry)
+            let entry = sepia_core::audit::Entry { actor_id: "outbox", level: -1, compartments: &empty, model_version: &compiled.version, tool: "outbox", args: &args, outcome, records: &empty, withheld: &empty, ..Default::default() };
+            sepia_core::audit::write(client, &entry)
         };
         logged(client, "sending")?;
         let params = json!({ "to": address, "subject": subject, "text": body });

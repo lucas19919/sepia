@@ -18,7 +18,7 @@ fn refused(code: &str, message: impl Into<String>) -> Value {
 }
 
 /// Whether this person may see this agent and everything it did.
-pub(crate) fn may_see(person: &Actor, agent: &Actor) -> bool {
+pub fn may_see(person: &Actor, agent: &Actor) -> bool {
     person.kind == "person" && person.clearance.covers(&agent.clearance)
 }
 

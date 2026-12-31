@@ -2,10 +2,10 @@
 //! caller may still read goes, so a record raised since its session isn't exported. Sensitive columns, personal data
 //! and credentials are taken out.
 
-use crate::actors::Actor;
-use crate::engine::Engine;
-use crate::reason;
-use crate::toolset;
+use sepia_engine::actors::Actor;
+use sepia_engine::Engine;
+use sepia_engine::reason;
+use sepia_engine::toolset;
 use sepia_ontology::check::Need;
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
@@ -478,7 +478,7 @@ pub fn export(engine: &mut Engine<'_>, actor: &Actor, body: &Value) -> Value {
         // An agent's sessions hold its task and everything it was asked, so they're exported only to someone who may
         // see the agent itself, as its page is (`agents::may_see`), and they aren't counted for anyone else.
         if s.kind == "agent" {
-            let seen = crate::actors::current(&mut engine.client, &engine.compiled.ontology, &s.actor_id).is_ok_and(|agent| crate::agents::may_see(actor, &agent));
+            let seen = sepia_engine::actors::current(&mut engine.client, &engine.compiled.ontology, &s.actor_id).is_ok_and(|agent| sepia_engine::agents::may_see(actor, &agent));
             if !seen {
                 continue;
             }

@@ -287,8 +287,8 @@ fn mark(txn: &mut Transaction<'_>, file: &Due, state: &str, attempts: i32, wait:
 fn log(txn: &mut Transaction<'_>, compiled: &Compiled, object: &str, outcome: &str, records: &[String]) -> Result<(), postgres::Error> {
     let args = json!({ "object": object });
     let empty: Vec<String> = Vec::new();
-    let entry = sepia_engine::audit::Entry { actor_id: "outbox", level: -1, compartments: &empty, model_version: &compiled.version, tool: "read_file", args: &args, outcome, records, withheld: &empty, ..Default::default() };
-    sepia_engine::audit::append(txn, &entry).map(|_| ())
+    let entry = sepia_core::audit::Entry { actor_id: "outbox", level: -1, compartments: &empty, model_version: &compiled.version, tool: "read_file", args: &args, outcome, records, withheld: &empty, ..Default::default() };
+    sepia_core::audit::append(txn, &entry).map(|_| ())
 }
 
 /// Keeps what a file says as the document `open_file` keeps, at its record's level as it is now, and queues its scanned

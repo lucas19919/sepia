@@ -44,8 +44,8 @@ pub fn file_due(client: &mut Client, compiled: &Compiled, connectors: &Connector
             // What leaves the firm is on the record, as the store's operation and where, never the file.
             let args = json!({ "filing": id, "system": system, "operation": "upload", "document": document, "folder": folder, "name": name, "attempt": attempts });
             let empty: Vec<String> = Vec::new();
-            let entry = sepia_engine::audit::Entry { actor_id: "outbox", level: -1, compartments: &empty, model_version: &compiled.version, tool: "file_to_drive", args: &args, outcome, records: &records, withheld: &empty, ..Default::default() };
-            sepia_engine::audit::write(client, &entry)
+            let entry = sepia_core::audit::Entry { actor_id: "outbox", level: -1, compartments: &empty, model_version: &compiled.version, tool: "file_to_drive", args: &args, outcome, records: &records, withheld: &empty, ..Default::default() };
+            sepia_core::audit::write(client, &entry)
         };
         let stop = |client: &mut Client, state: &str, problem: Option<&str>, path: Option<&str>| {
             client.execute(

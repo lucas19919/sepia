@@ -560,7 +560,7 @@ impl<'a> Engine<'a> {
 
     /// Puts something done outside `call` on the audit log, written as [`Self::finish`] writes a call's line: who, at
     /// what clearance, for whom, through what, and how it went.
-    pub(crate) fn log_line(&mut self, actor: &Actor, tool: &str, args: &Value, outcome: &str) -> Result<(), postgres::Error> {
+    pub fn log_line(&mut self, actor: &Actor, tool: &str, args: &Value, outcome: &str) -> Result<(), postgres::Error> {
         let compartments: Vec<String> = actor.clearance.compartments.iter().cloned().collect();
         let (version, through) = (self.compiled.version.clone(), self.through.clone());
         let args = on_record(args);
@@ -581,7 +581,7 @@ impl<'a> Engine<'a> {
     }
 
     /// What an answer that couldn't be put on the record is replaced with.
-    pub(crate) fn not_recorded() -> Value {
+    pub fn not_recorded() -> Value {
         json!({
             "error": "audit_failed",
             "message": "This couldn't be put on the record, so it wasn't done and isn't shown.",
@@ -592,7 +592,7 @@ impl<'a> Engine<'a> {
     /// Runs `change`, which writes its own line on the audit log, in one transaction, and keeps what it did only if its
     /// answer has no `error`. It gives [`Self::not_recorded`] when its line can't be written. Like `logged_change`'s, it
     /// must not make calls of its own.
-    pub(crate) fn recorded(&mut self, change: impl FnOnce(&mut Self) -> Value) -> Value {
+    pub fn recorded(&mut self, change: impl FnOnce(&mut Self) -> Value) -> Value {
         if self.begin("BEGIN").is_err() {
             return Self::not_recorded();
         }

@@ -531,8 +531,8 @@ fn keep(client: &mut Client, compiled: &Compiled, checker: &Checker<'_>, system:
             args["threads"] = json!(kept.threads);
         }
         let empty: Vec<String> = Vec::new();
-        let entry = sepia_engine::audit::Entry { actor_id: "outbox", level: -1, compartments: &empty, model_version: &compiled.version, tool: "inbox", args: &args, outcome: "ok", records: &records, withheld: &empty, ..Default::default() };
-        sepia_engine::audit::append(&mut txn, &entry)?;
+        let entry = sepia_core::audit::Entry { actor_id: "outbox", level: -1, compartments: &empty, model_version: &compiled.version, tool: "inbox", args: &args, outcome: "ok", records: &records, withheld: &empty, ..Default::default() };
+        sepia_core::audit::append(&mut txn, &entry)?;
     }
     txn.commit()?;
     Ok(kept)
@@ -762,7 +762,7 @@ fn file(txn: &mut postgres::Transaction<'_>, system: &str, ty: &str, key: &str, 
     let warnings: Vec<String> = if own {
         Vec::new()
     } else {
-        sepia_engine::mailsafe::warnings(&text("subject").unwrap_or_default(), &text("text").unwrap_or_default(), html.as_deref(), sender.as_deref(), known).into_iter().map(str::to_string).collect()
+        sepia_core::mailsafe::warnings(&text("subject").unwrap_or_default(), &text("text").unwrap_or_default(), html.as_deref(), sender.as_deref(), known).into_iter().map(str::to_string).collect()
     };
     txn.execute(
         "UPDATE sepia.email_messages SET cc = $3, html = $4, files = $5, warnings = $6 WHERE system = $1 AND message_key = $2",

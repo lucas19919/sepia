@@ -6,17 +6,17 @@ pub(crate) mod render;
 mod send;
 
 use crate::actors::{self, Actor};
-use crate::channels::common::{self, CarrierTables, asks_for_queue, hash, header, hex, new_code, now, refused};
+use crate::channels::common::{self, CarrierTables, asks_for_queue, hash, hex, new_code, now, refused};
 use crate::channels::posts;
 use crate::channels::shared::{self, Carrier, Shared};
 use crate::channels::{self, Ceiling, Post, Press, Reader, Setup};
 use crate::engine::Engine;
 use crate::manager::may_manage;
 use crate::places::Places;
+use sepia_core::webhook::{InboundRequest, Responder};
 use sepia_gateway::{hosts, keys};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
-use std::io::Read;
 
 pub use send::deliver;
 
@@ -494,15 +494,13 @@ pub(crate) fn set_channel(engine: &mut Engine<'_>, given: &Value) -> Result<Valu
 /// Where the answer to what Slack sent goes: back on the request it came on, or, over Socket Mode (`socket`), into the
 /// acknowledgement of its envelope.
 pub(crate) enum Answer<'a> {
-    Http(tiny_http::Request),
+    Http(Responder<'a>),
     Socket(&'a mut dyn FnMut(&Value)),
 }
 
 fn respond(answer: Answer<'_>, status: u16, body: &Value) {
     match answer {
-        Answer::Http(request) => {
-            common::respond(request, status, body)
-        }
+        Answer::Http(send) => send(status, body),
         // An envelope is always acknowledged, so Slack doesn't send it again; what the answer says goes with it.
         Answer::Socket(ack) => ack(body),
     }
@@ -517,12 +515,11 @@ fn audit_refused(engine: &mut Engine<'_>, what: &str, why: &str) {
 
 /// What Slack sends to `/api/slack/events`, `/api/slack/commands` and `/api/slack/interactivity`. Nothing is read
 /// or done until the request is shown to be Slack's own, for this firm.
-pub fn inbound(engine: &mut Engine<'_>, mut http: tiny_http::Request, which: &str, places: &Places) {
-    let mut body = String::new();
-    let read = http.as_reader().take(LONGEST_BODY + 1).read_to_string(&mut body);
-    let (timestamp, signature) = (header(&http, "X-Slack-Request-Timestamp").to_string(), header(&http, "X-Slack-Signature").to_string());
-    let request = Answer::Http(http);
-    if read.is_err() || body.len() as u64 > LONGEST_BODY {
+pub fn inbound(engine: &mut Engine<'_>, http: &InboundRequest, which: &str, places: &Places, send: Responder<'_>) {
+    let (timestamp, signature) = (http.header("X-Slack-Request-Timestamp"), http.header("X-Slack-Signature"));
+    let body = &http.body;
+    let request = Answer::Http(send);
+    if body.len() as u64 > LONGEST_BODY {
         return respond(request, 400, &json!({ "error": "bad_request" }));
     }
     let Some(cfg) = config(engine) else {
@@ -532,22 +529,22 @@ pub fn inbound(engine: &mut Engine<'_>, mut http: tiny_http::Request, which: &st
         audit_refused(engine, which, "no_secret");
         return respond(request, 503, &json!({ "error": "not_set_up", "message": "Slack's signing secret isn't set where settings say." }));
     };
-    if !signed_by_slack(&secret, &timestamp, &body, &signature, now()) {
+    if !signed_by_slack(&secret, timestamp, body, signature, now()) {
         audit_refused(engine, which, "bad_signature");
         return respond(request, 401, &json!({ "error": "not_from_slack" }));
     }
     // A request is taken once. Slack signs each one over its own timestamp, so the same signature again is someone
     // sending it again within its five minutes. Slack's own retries come with a new timestamp.
-    let first = engine.client.execute("INSERT INTO sepia.slack_requests (signature) VALUES ($1) ON CONFLICT (signature) DO NOTHING", &[&hash(&signature)]).is_ok_and(|n| n == 1);
+    let first = engine.client.execute("INSERT INTO sepia.slack_requests (signature) VALUES ($1) ON CONFLICT (signature) DO NOTHING", &[&hash(signature)]).is_ok_and(|n| n == 1);
     if !first {
         audit_refused(engine, which, "replayed");
         return respond(request, 401, &json!({ "error": "seen_before" }));
     }
     match which {
-        "events" => events(engine, request, &cfg, &body, places),
-        "commands" => command(engine, request, &cfg, &form(&body), places),
+        "events" => events(engine, request, &cfg, body, places),
+        "commands" => command(engine, request, &cfg, &form(body), places),
         "interactivity" => {
-            let payload = form(&body).get("payload").and_then(Value::as_str).and_then(|p| serde_json::from_str::<Value>(p).ok()).unwrap_or(Value::Null);
+            let payload = form(body).get("payload").and_then(Value::as_str).and_then(|p| serde_json::from_str::<Value>(p).ok()).unwrap_or(Value::Null);
             interact(engine, request, &cfg, &payload)
         }
         _ => respond(request, 404, &json!({ "error": "not_found" })),

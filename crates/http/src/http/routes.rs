@@ -74,7 +74,8 @@ fn status_of(path: &[&str], answered: &Value) -> u16 {
 
 /// The routes that take JSON and answer it.
 fn answer(engine: &mut Engine<'_>, actor: &Actor, places: &Places, get: bool, path: &[&str], url: &str, body: &Value) -> Value {
-    use sepia_engine::{agents, dashboards, directory, discord, evals, mail, settings, setup, setups, slack, studio, teams};
+    use sepia_engine::{agents, dashboards, directory, discord, evals, mail, settings, setup, setups, slack, teams};
+    use sepia_ops::studio;
     match (get, path) {
         (true, ["me"]) => me(engine, actor),
 
@@ -308,9 +309,15 @@ fn events(engine: &mut Engine<'_>, request: Request, who: Who) {
         (None, login) => Credential::Login(login.unwrap_or_default()),
     };
     let over_https = OVER_HTTPS.with(std::cell::Cell::get);
-    if let Err((request, status, refusal)) = open(engine, &hub, &who.actor, credential, request, over_https) {
-        reply(request, status, &refusal);
+    let stream = match open(engine, &hub, &who.actor, credential) {
+        Ok(stream) => stream,
+        Err((status, refusal)) => return reply(request, status, &refusal),
+    };
+    if request.http_version() < &tiny_http::HTTPVersion(1, 1) {
+        stream.cancel();
+        return reply(request, 505, &json!({ "error": "old_http", "message": "Live updates need HTTP/1.1.", "fix": "Use a current browser, or a proxy that speaks HTTP/1.1 to Sepia." }));
     }
+    stream.spawn_chunked(request.into_writer(), over_https);
 }
 
 /// The typed SDK, as a file to save. Asking for it is the `sdk` tool, through the guard and on the record.

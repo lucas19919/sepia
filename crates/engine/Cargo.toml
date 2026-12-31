@@ -23,6 +23,7 @@ postgres = { version = "0.19", features = ["with-serde_json-1"] }
 ring = "0.17"
 serde_json = "1"
 sepia-actions = { path = "../actions" }
+sepia-core = { path = "../core" }
 sepia-gateway = { path = "../gateway" }
 sepia-ontology = { path = "../ontology" }
 sepia-query = { path = "../query" }
@@ -30,7 +31,6 @@ sepia-schema = { path = "../schema" }
 sepia-search = { path = "../search" }
 serde_norway = "0.9"
 sha2 = "0.10"
-tiny_http = { path = "../tiny_http" }
 # Joins accents to their letters, so a name written two ways is the same. Already built for ureq.
 unicode-normalization = "0.1"
 ureq = "3"
@@ -49,6 +49,10 @@ libc = "0.2"
 # AWS-LC is partly assembly. On Windows this uses what it comes with, so building Sepia needs no NASM.
 [target.'cfg(windows)'.dependencies]
 aws-lc-rs = { version = "1", default-features = false, features = ["prebuilt-nasm"] }
+
+[dev-dependencies]
+sepia-ops = { path = "../ops" }
+tiny_http = { path = "../tiny_http" }
 
 [[test]]
 name = "all"

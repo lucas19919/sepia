@@ -309,7 +309,7 @@ fn erase(w: &mut World, invoice_type: &str, invoice_link: &str, client: Option<&
     // The message that lost her name is cut into passages again, by the worker, and nothing else is.
     assert_eq!(w.count("SELECT count(*) FROM sepia.message_passages"), 0);
     // Training data that held her can't be sent to a training server any more. Somebody else's still could be.
-    let train = |e: &mut Engine<'_>, dataset: i64| sepia_engine::studio::start_job(e, &rosa, &json!({ "dataset_id": dataset, "runner": "none", "base_model": "x" }))["error"].clone();
+    let train = |e: &mut Engine<'_>, dataset: i64| sepia_ops::studio::start_job(e, &rosa, &json!({ "dataset_id": dataset, "runner": "none", "base_model": "x" }))["error"].clone();
     assert_eq!([901, 902, 903, 904].map(|d| train(&mut e, d)), ["erased", "erased", "erased", "unknown_runner"]);
     assert_eq!(w.count("SELECT count(*) FROM sepia.runs WHERE run_key = 'waiting' AND state = 'withdrawn'"), 1);
     for object in [Some(&client), lead.as_ref(), Some(&contact)].into_iter().flatten() {

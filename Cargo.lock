@@ -2678,6 +2678,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "sepia-core"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "encoding_rs",
+ "flate2",
+ "getrandom 0.3.4",
+ "postgres",
+ "ring",
+ "rustls",
+ "sepia-gateway",
+ "sepia-ontology",
+ "sepia-schema",
+ "serde_json",
+ "sha2 0.10.9",
+ "unicode-normalization",
+ "webpki-roots",
+]
+
+[[package]]
 name = "sepia-engine"
 version = "0.1.0"
 dependencies = [
@@ -2693,8 +2713,10 @@ dependencies = [
  "ring",
  "rustls",
  "sepia-actions",
+ "sepia-core",
  "sepia-gateway",
  "sepia-ontology",
+ "sepia-ops",
  "sepia-query",
  "sepia-schema",
  "sepia-search",
@@ -2732,9 +2754,11 @@ dependencies = [
  "ring",
  "rustls",
  "sepia-actions",
+ "sepia-core",
  "sepia-engine",
  "sepia-gateway",
  "sepia-ontology",
+ "sepia-ops",
  "sepia-schema",
  "sepia-search",
  "serde_json",
@@ -2752,6 +2776,19 @@ dependencies = [
  "serde_json",
  "serde_norway",
  "sha2 0.10.9",
+]
+
+[[package]]
+name = "sepia-ops"
+version = "0.1.0"
+dependencies = [
+ "sepia-core",
+ "sepia-engine",
+ "sepia-gateway",
+ "sepia-ontology",
+ "serde_json",
+ "sha2 0.10.9",
+ "ureq",
 ]
 
 [[package]]
@@ -2800,10 +2837,12 @@ dependencies = [
  "libc",
  "postgres",
  "sepia-actions",
+ "sepia-core",
  "sepia-engine",
  "sepia-gateway",
  "sepia-http",
  "sepia-ontology",
+ "sepia-ops",
  "sepia-query",
  "sepia-schema",
  "sepia-search",

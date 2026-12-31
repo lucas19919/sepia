@@ -95,8 +95,8 @@ pub fn send_due(client: &mut Client, compiled: &Compiled, connectors: &Connector
             // What leaves the firm is on the record before it leaves: which link, what kind, to which system.
             let args = json!({ "public_message": id, "link": link, "kind": kind, "system": system, "operation": "send", "attempt": attempts });
             let empty: Vec<String> = Vec::new();
-            let entry = sepia_engine::audit::Entry { actor_id: "outbox", level: -1, compartments: &empty, model_version: &compiled.version, tool: "outbox", args: &args, outcome, records: &records, withheld: &empty, ..Default::default() };
-            sepia_engine::audit::write(client, &entry)
+            let entry = sepia_core::audit::Entry { actor_id: "outbox", level: -1, compartments: &empty, model_version: &compiled.version, tool: "outbox", args: &args, outcome, records: &records, withheld: &empty, ..Default::default() };
+            sepia_core::audit::write(client, &entry)
         };
         logged(client, "sending")?;
         let written = connectors.write(&system, &connector_of(compiled, &system), "send", &params, &format!("sepia-public-{id}"));

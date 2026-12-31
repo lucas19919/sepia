@@ -9,6 +9,32 @@ use sepia_engine::Engine;
 use serde_json::{Value, json};
 use tiny_http::{Method, Request, Response};
 
+/// Reads a chat webhook's body (up to `LONGEST_BODY + 1`) and headers, and passes an early-ACK responder.
+fn webhook(mut request: Request, handle: impl FnOnce(&sepia_core::webhook::InboundRequest, &mut dyn FnMut(u16, &Value))) {
+    use std::io::Read;
+    let mut body = String::new();
+    let read = request.as_reader().take(sepia_core::webhook::LONGEST_BODY + 1).read_to_string(&mut body);
+    let headers = request
+        .headers()
+        .iter()
+        .map(|h| (h.field.as_str().as_str().to_string(), h.value.as_str().to_string()))
+        .collect();
+    if read.is_err() {
+        let json = tiny_http::Header::from_bytes("Content-Type", "application/json").expect("a valid header");
+        let _ = request.respond(Response::from_string(json!({ "error": "bad_request" }).to_string()).with_status_code(400).with_header(json));
+        return;
+    }
+    let inbound = sepia_core::webhook::InboundRequest { body, headers };
+    let mut slot = Some(request);
+    let mut send = |status: u16, body: &Value| {
+        if let Some(req) = slot.take() {
+            let json = tiny_http::Header::from_bytes("Content-Type", "application/json").expect("a valid header");
+            let _ = req.respond(Response::from_string(body.to_string()).with_status_code(status).with_header(json));
+        }
+    };
+    handle(&inbound, &mut send);
+}
+
 /// Answers what opens without an account, or gives the request back. A chat service signs what it sends, which stands
 /// in for an account until it names a linked person.
 pub(super) fn route(engine: &mut Engine<'_>, app: &App, request: Request, method: &Method, url: &str, places: &Places) -> Option<Request> {
@@ -17,11 +43,11 @@ pub(super) fn route(engine: &mut Engine<'_>, app: &App, request: Request, method
     if let Some(rest) = request.url().strip_prefix("/scim/v2/").map(str::to_string) {
         scim_route(engine, app, request, &rest);
     } else if post && let Some(which) = url.strip_prefix("/api/slack/") {
-        sepia_engine::slack::inbound(engine, request, which, places);
+        webhook(request, |req, send| sepia_engine::slack::inbound(engine, req, which, places, send));
     } else if post && url == "/api/discord/interactions" {
-        sepia_engine::discord::inbound(engine, request, places);
+        webhook(request, |req, send| sepia_engine::discord::inbound(engine, req, places, send));
     } else if post && url == "/api/teams/messages" {
-        sepia_engine::teams::inbound(engine, request, places);
+        webhook(request, |req, send| sepia_engine::teams::inbound(engine, req, places, send));
     } else if let Some(rest) = url.strip_prefix("/api/public/") {
         // A link for people outside opens one record's signing page, and a request form one form, each as itself.
         public_route(engine, app, request, method, rest);

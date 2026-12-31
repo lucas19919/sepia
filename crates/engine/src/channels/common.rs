@@ -46,18 +46,8 @@ pub fn refused(code: &str, message: impl Into<String>) -> Value {
     json!({ "error": code, "message": message.into() })
 }
 
-/// Answers a carrier's request with JSON.
-pub fn respond(request: tiny_http::Request, status: u16, body: &Value) {
-    let json = tiny_http::Header::from_bytes("Content-Type", "application/json").expect("a valid header");
-    let _ = request.respond(tiny_http::Response::from_string(body.to_string()).with_status_code(status).with_header(json));
-}
-
 pub fn audit(engine: &mut Engine<'_>, carrier: &str, actor: &Actor, what: &str, args: &Value, outcome: &str) -> bool {
     engine.log_helper(actor, &format!("{carrier}.{what}"), args, outcome)
-}
-
-pub fn header<'r>(request: &'r tiny_http::Request, name: &str) -> &'r str {
-    request.headers().iter().find(|h| h.field.as_str().as_str().eq_ignore_ascii_case(name)).map(|h| h.value.as_str()).unwrap_or("")
 }
 
 pub fn asks_for_queue(text: &str) -> bool {

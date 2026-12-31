@@ -6,17 +6,17 @@ pub(crate) mod render;
 mod send;
 
 use crate::actors::{self, Actor};
-use crate::channels::common::{self, CarrierTables, asks_for_queue, hash, header, new_code, now, refused};
+use crate::channels::common::{self, CarrierTables, asks_for_queue, hash, new_code, now, refused};
 use crate::channels::posts;
 use crate::channels::shared::{self, Carrier, Shared};
 use crate::channels::{self, Ceiling, Post, Press, Reader, Setup};
 use crate::engine::Engine;
 use crate::manager::may_manage;
 use crate::places::Places;
+use sepia_core::webhook::{InboundRequest, Responder};
 use sepia_gateway::{hosts, keys};
 use send::Edit;
 use serde_json::{Value, json};
-use std::io::Read;
 
 pub use send::deliver;
 
@@ -433,15 +433,13 @@ pub(crate) fn set_channel(engine: &mut Engine<'_>, given: &Value) -> Result<Valu
 /// Where the answer to an interaction goes: back on the request it came on, or, when it came over the gateway
 /// (`socket`), to Discord's callback for it.
 pub(crate) enum Answer<'a> {
-    Http(tiny_http::Request),
+    Http(Responder<'a>),
     Gateway(&'a mut dyn FnMut(&Value)),
 }
 
 fn respond(answer: Answer<'_>, status: u16, body: &Value) {
     match answer {
-        Answer::Http(request) => {
-            common::respond(request, status, body)
-        }
+        Answer::Http(send) => send(status, body),
         // Over the gateway only a real answer goes back; a refusal has nobody waiting on it.
         Answer::Gateway(callback) => {
             if status == 200 {
@@ -482,12 +480,11 @@ struct From {
 
 /// What Discord sends to `/api/discord/interactions`. Nothing is read or done until it's shown to be Discord's own,
 /// signed with this firm's application's key, recent, and never seen before.
-pub fn inbound(engine: &mut Engine<'_>, mut http: tiny_http::Request, places: &Places) {
-    let mut body = String::new();
-    let read = http.as_reader().take(LONGEST_BODY + 1).read_to_string(&mut body);
-    let (timestamp, signature) = (header(&http, "X-Signature-Timestamp").to_string(), header(&http, "X-Signature-Ed25519").to_string());
-    let request = Answer::Http(http);
-    if read.is_err() || body.len() as u64 > LONGEST_BODY {
+pub fn inbound(engine: &mut Engine<'_>, http: &InboundRequest, places: &Places, send: Responder<'_>) {
+    let (timestamp, signature) = (http.header("X-Signature-Timestamp"), http.header("X-Signature-Ed25519"));
+    let body = &http.body;
+    let request = Answer::Http(send);
+    if body.len() as u64 > LONGEST_BODY {
         return respond(request, 400, &json!({ "error": "bad_request" }));
     }
     let Some(cfg) = config(engine) else {
@@ -497,11 +494,11 @@ pub fn inbound(engine: &mut Engine<'_>, mut http: tiny_http::Request, places: &P
         audit_refused(engine, "no_key");
         return respond(request, 503, &json!({ "error": "not_set_up", "message": "Discord's public key isn't set where settings say." }));
     };
-    if !signed_by_discord(&key, &timestamp, &body, &signature, now()) {
+    if !signed_by_discord(&key, timestamp, body, signature, now()) {
         audit_refused(engine, "bad_signature");
         return respond(request, 401, &json!({ "error": "not_from_discord" }));
     }
-    let Ok(v) = serde_json::from_str::<Value>(&body) else { return respond(request, 400, &json!({ "error": "bad_request" })) };
+    let Ok(v) = serde_json::from_str::<Value>(body) else { return respond(request, 400, &json!({ "error": "bad_request" })) };
     interaction(engine, request, &cfg, &v, places);
 }
 

@@ -7,17 +7,17 @@ mod send;
 pub mod verify;
 
 use crate::actors::{self, Actor};
-use crate::channels::common::{self, CarrierTables, asks_for_queue, hash, header, new_code, refused};
+use crate::channels::common::{self, CarrierTables, asks_for_queue, hash, new_code, refused};
 use crate::channels::posts;
 use crate::channels::shared::{self, Carrier, Shared};
 use crate::channels::{self, Ceiling, Post, Press, Reader, Setup};
 use crate::engine::Engine;
 use crate::manager::may_manage;
 use crate::places::Places;
+use sepia_core::webhook::{InboundRequest, Responder};
 use sepia_gateway::{hosts, keys};
 use send::Target;
 use serde_json::{Value, json};
-use std::io::Read;
 
 pub use send::deliver;
 
@@ -462,8 +462,8 @@ pub(crate) fn set_channel(engine: &mut Engine<'_>, given: &Value) -> Result<Valu
 
 // What Teams sends
 
-fn respond(request: tiny_http::Request, status: u16, body: &Value) {
-    common::respond(request, status, body)
+fn respond(send: Responder<'_>, status: u16, body: &Value) {
+    send(status, body);
 }
 
 /// An activity the Bot Framework can't be shown to have sent, or one for another tenant, is on the record as refused,
@@ -501,33 +501,33 @@ impl Activity<'_> {
 
 /// What Teams sends to `/api/teams/messages`, Sepia's messaging endpoint for the Bot Framework. Nothing is read or done
 /// until the activity is shown to be the Bot Framework's own, for this bot and this firm's tenant.
-pub fn inbound(engine: &mut Engine<'_>, mut request: tiny_http::Request, places: &Places) {
-    let mut body = String::new();
-    if request.as_reader().take(LONGEST_BODY + 1).read_to_string(&mut body).is_err() || body.len() as u64 > LONGEST_BODY {
-        return respond(request, 400, &json!({ "error": "bad_request" }));
+pub fn inbound(engine: &mut Engine<'_>, request: &InboundRequest, places: &Places, send: Responder<'_>) {
+    let body = &request.body;
+    if body.len() as u64 > LONGEST_BODY {
+        return respond(send, 400, &json!({ "error": "bad_request" }));
     }
     let Some(cfg) = config(engine) else {
-        return respond(request, 404, &json!({ "error": "not_found", "message": "Teams isn't set up here." }));
+        return respond(send, 404, &json!({ "error": "not_found", "message": "Teams isn't set up here." }));
     };
     let (Some(app_id), Some(tenant)) = (cfg.app_id(), cfg.tenant()) else {
         audit_refused(engine, "not_set_up");
-        return respond(request, 503, &json!({ "error": "not_set_up", "message": "Teams' app id or tenant isn't set where settings say." }));
+        return respond(send, 503, &json!({ "error": "not_set_up", "message": "Teams' app id or tenant isn't set where settings say." }));
     };
     let Some(openid) = cfg.openid() else {
         audit_refused(engine, "openid_url_not_allowed");
-        return respond(request, 503, &json!({ "error": "not_set_up", "message": "Teams' settings name OpenID metadata other than the Bot Framework's. Remove `openid_url` from Teams' settings." }));
+        return respond(send, 503, &json!({ "error": "not_set_up", "message": "Teams' settings name OpenID metadata other than the Bot Framework's. Remove `openid_url` from Teams' settings." }));
     };
-    let v: Value = serde_json::from_str(&body).unwrap_or(Value::Null);
+    let v: Value = serde_json::from_str(body).unwrap_or(Value::Null);
     let expect = verify::Expect { metadata: openid, app_id: &app_id, service_url: v["serviceUrl"].as_str().unwrap_or_default(), channel: v["channelId"].as_str().unwrap_or_default() };
-    if let Err(why) = verify::verify(header(&request, "Authorization"), &expect) {
+    if let Err(why) = verify::verify(request.header("Authorization"), &expect) {
         audit_refused(engine, why);
-        return respond(request, 401, &json!({ "error": "not_from_the_bot_framework" }));
+        return respond(send, 401, &json!({ "error": "not_from_the_bot_framework" }));
     }
     // Verified, but for this firm's tenant, and from Teams, or it's ignored.
     let from_tenant = v["channelData"]["tenant"]["id"].as_str().or(v["conversation"]["tenantId"].as_str()).unwrap_or_default();
     if !from_tenant.eq_ignore_ascii_case(&tenant) || v["channelId"] != MSTEAMS {
         audit_refused(engine, "wrong_tenant");
-        return respond(request, 200, &json!({}));
+        return respond(send, 200, &json!({}));
     }
     let conversation = v["conversation"]["id"].as_str().unwrap_or_default().to_string();
     let activity = Activity {
@@ -543,7 +543,7 @@ pub fn inbound(engine: &mut Engine<'_>, mut request: tiny_http::Request, places:
         && engine.client.execute("INSERT INTO sepia.teams_activities (key) VALUES ($1) ON CONFLICT (key) DO NOTHING", &[&activity.key]).is_ok_and(|n| n == 1);
     if !first {
         audit_refused(engine, "replayed");
-        return respond(request, 401, &json!({ "error": "seen_before" }));
+        return respond(send, 401, &json!({ "error": "seen_before" }));
     }
     remember_chat(engine, &activity);
     match v["type"].as_str().unwrap_or_default() {
@@ -552,12 +552,12 @@ pub fn inbound(engine: &mut Engine<'_>, mut request: tiny_http::Request, places:
             let (name, value) = (data["sepia"].as_str().unwrap_or_default(), data["value"].as_str().unwrap_or_default());
             // What it changes is done before Teams is answered, which is quick, and what's posted after.
             pressed(engine, &cfg, &activity, name, value, data["note"].as_str());
-            respond(request, 200, &json!({}));
+            respond(send, 200, &json!({}));
             deliver(engine);
         }
         "message" => {
             // The Bot Framework doesn't wait long, so it gets its answer before anything slow.
-            respond(request, 200, &json!({}));
+            respond(send, 200, &json!({}));
             message(engine, &cfg, &activity, places);
             deliver(engine);
         }
@@ -566,10 +566,10 @@ pub fn inbound(engine: &mut Engine<'_>, mut request: tiny_http::Request, places:
             let action = &v["value"]["action"];
             let (name, value) = (action["verb"].as_str().unwrap_or_default(), action["data"]["value"].as_str().unwrap_or_default());
             pressed(engine, &cfg, &activity, name, value, action["data"]["note"].as_str());
-            respond(request, 200, &json!({ "statusCode": 200, "type": "application/vnd.microsoft.activity.message", "value": "Done. What came of it is in your chat with Sepia." }));
+            respond(send, 200, &json!({ "statusCode": 200, "type": "application/vnd.microsoft.activity.message", "value": "Done. What came of it is in your chat with Sepia." }));
             deliver(engine);
         }
-        _ => respond(request, 200, &json!({})),
+        _ => respond(send, 200, &json!({})),
     }
 }
 
