@@ -3,7 +3,7 @@
 // breaking changes before a person approves and publishes.
 
 import { useState, type ReactNode } from "react";
-import { IconAlertTriangle, IconArrowRight, IconBolt, IconFlag, IconLock, IconShieldAlert } from "@tabler/icons-react";
+import { IconAlertTriangle, IconArrowRight, IconBolt, IconFlag, IconLock } from "@tabler/icons-react";
 import type { Me } from "../api";
 import { formatNumber, label, levelName, typePlural } from "../format";
 import { Badge, Button, LinkButton, None } from "../ui";
@@ -35,7 +35,7 @@ function SecurityTag({ diff, eyesRelaxed }: { diff: SecurityDiff; eyesRelaxed?: 
   if (diff.direction === "relaxed" || eyesRelaxed) {
     return (
       <Badge tone="alert">
-        <IconShieldAlert size={13} aria-hidden="true" />
+        <IconAlertTriangle size={13} aria-hidden="true" />
         {eyesRelaxed && diff.direction !== "relaxed" ? t("Fewer approvals") : t("Access widened")}
       </Badge>
     );
@@ -145,7 +145,7 @@ function TypeDiffCard({ me, ty, filter, onOpenType }: { me: Me; ty: TypeDiff; fi
           <Badge tone={changeTone(ty.change)}>{changeLabel(ty.change)}</Badge>
           {ty.has_security_relaxation ? (
             <Badge tone="alert">
-              <IconShieldAlert size={13} aria-hidden="true" />
+              <IconAlertTriangle size={13} aria-hidden="true" />
               {t("Access widened")}
             </Badge>
           ) : null}

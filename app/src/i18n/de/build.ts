@@ -834,6 +834,7 @@ const build: Record<string, string> = {
   "{n} breaking": "{n} inkompatibel",
   "{n} tightened": "{n} verschärft",
   "All changes": "Alle Änderungen",
+  Security: "Sicherheit",
   "Document kinds": "Dokumentarten",
   "No matching changes in this view.": "Keine passenden Änderungen in dieser Ansicht.",
 };
