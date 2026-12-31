@@ -199,11 +199,15 @@ fn a_watch_on_a_number_is_a_change_only_whoever_is_cleared_for_it_sees_and_its_s
     assert_eq!(hers["waiting"].as_array().unwrap().len(), 0, "{hers}");
     let one = e.call(&olga, "change", &json!({ "name": change }));
     assert!(!one.to_string().contains("days_to_get_paid_by") && !one.to_string().contains("segment"), "{one}");
-    // Rosa sees it, as a change Fiona started by watching, with the rule in the plain diff.
+    // Rosa sees it, as a change Fiona started by watching, with the rule in both the plain diff and semantic diff.
     let rosas = e.call(&rosa, "change", &json!({ "name": change }));
     assert_eq!(rosas["how"], "watch", "{rosas}");
     let invoice = rosas["parts"].as_array().unwrap().iter().find(|p| p["part"] == "Invoice").cloned().unwrap_or_else(|| panic!("{rosas}"));
     assert!(invoice["lines"].to_string().contains("a signal when a number crosses a line"), "{invoice}");
+    assert_eq!(rosas["diff"]["summary"]["types_changed"], 1, "{rosas}");
+    let diff_inv = rosas["diff"]["types"].as_array().unwrap().iter().find(|t| t["name"] == "Invoice").expect("Invoice in semantic diff");
+    assert_eq!(diff_inv["rules"].as_array().unwrap().len(), 1, "{diff_inv}");
+    assert!(one["diff"].is_null(), "hidden watch change must never leak semantic diff to lower clearance: {one}");
     publish(&mut e, &rosa, &worker, &change);
 
     // Once it's live, it's worked out at Fiona's clearance: key accounts are past the line, and nothing else is.

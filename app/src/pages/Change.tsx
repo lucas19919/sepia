@@ -17,6 +17,7 @@ import { appsChanged } from "../apps";
 import { t } from "../i18n";
 import { type Change, ownParts, type Part, useTool } from "./ChangeShared";
 import { ChangeMap, doneTo } from "./ChangeParts";
+import { OntologyDiff } from "../components/OntologyDiff";
 import { ChangeTypeSheet } from "./ChangeSheet";
 import { ToCheck, countChecks, mustApprove } from "./ChangeCheck";
 import { ChangeFacts, ChangeHistory, originOf } from "./ChangeDetails";
@@ -129,8 +130,11 @@ export function ChangePage({ me, name, onSignedOut }: { me: Me; name: string; on
   const own = ownParts(c);
   const touched = c.touches ? touchedBy(me, c.touches) : [];
 
+  const diffCount = c.diff ? c.diff.types.length + c.diff.documents.length + c.diff.compartments.length : 0;
+
   const tabs: CardTab[] = [
     ...(own.length ? [{ id: "changes", name: t("Changes"), count: own.length }] : []),
+    ...(c.diff && diffCount > 0 ? [{ id: "diff", name: t("Diff"), count: diffCount }] : []),
     ...(checks ? [{ id: "check", name: t("To check"), count: checks }] : []),
     ...(c.map.types.length ? [{ id: "map", name: <><IconAffiliate size={16} aria-hidden="true" /> {t("Map")}</> }] : []),
     ...(touched.length ? [{ id: "impact", name: t("Impact"), count: touched.length }] : []),
@@ -221,6 +225,7 @@ export function ChangePage({ me, name, onSignedOut }: { me: Me; name: string; on
             <TabCard label={t("What it changes")} at={view} tabs={tabs} onPick={(id) => replace(address(id))}>
               <div className="tab-panel" key={view}>
                 {view === "changes" ? <RowsTable label={t("Changes")} rows={own} cols={cols} rowKey={(p) => p.part} rowName={(p) => p.name} attr="data-part" open={open} onOpen={(p) => openType(p.part)} empty={t("Nothing here")} /> : null}
+                {view === "diff" && c.diff ? <OntologyDiff me={me} diff={c.diff} onOpenType={openType} /> : null}
                 {view === "check" ? (
                   <ToCheck
                     c={c}

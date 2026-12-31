@@ -1122,6 +1122,37 @@ td > .ontology-lock svg { margin-right: var(--s2); vertical-align: -1px; }
   .diff li > :last-child { grid-column: 2; }
 }
 
+/* Side-by-side semantic ontology diff (components/OntologyDiff.tsx). */
+.odiff { display: grid; gap: var(--s4); padding: var(--s3) 0; }
+.odiff-banner { display: flex; align-items: center; gap: var(--s3); padding: var(--s3) var(--s4); border-radius: var(--r-control); border: 1px solid color-mix(in srgb, var(--alert) 35%, var(--rule)); background: color-mix(in srgb, var(--alert) 8%, var(--paper)); color: var(--alert); font-size: var(--t-text); font-weight: 500; }
+.odiff-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s3); }
+.odiff-counts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
+.odiff-filters { display: flex; align-items: center; gap: var(--s1); }
+.odiff-card { border: 1px solid var(--rule); border-radius: var(--r-surface); background: var(--paper); overflow: hidden; }
+.odiff-card-alert { border-color: color-mix(in srgb, var(--alert) 40%, var(--rule)); }
+.odiff-card-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s3); padding: var(--s3) var(--s4); background: var(--paper-2); border-bottom: 1px solid var(--rule); }
+.odiff-card-title { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); font-size: var(--t-text); }
+.odiff-read-sec { display: inline-flex; align-items: center; gap: var(--s2); }
+.odiff-cols-head { display: grid; grid-template-columns: minmax(160px, 1.1fr) minmax(0, 1fr) minmax(0, 1fr); gap: var(--s3); padding: var(--s2) var(--s4); border-bottom: 1px solid var(--rule); font-size: var(--t-meta); color: var(--ink-3); font-weight: 500; }
+.odiff-row { display: grid; grid-template-columns: minmax(160px, 1.1fr) minmax(0, 1fr) minmax(0, 1fr); gap: var(--s3); align-items: start; padding: var(--s3) var(--s4); border-top: 1px solid var(--rule); font-size: var(--t-text); }
+.odiff-cols-head + .odiff-row { border-top: 0; }
+.odiff-row-alert { background: color-mix(in srgb, var(--alert) 5%, transparent); }
+.odiff-name { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); min-width: 0; }
+.odiff-flags { display: flex; flex-wrap: wrap; gap: var(--s1); }
+.odiff-mark { font-family: var(--mono); font-weight: 600; width: 14px; display: inline-block; text-align: center; }
+.odiff-mark.added { color: var(--ok); }
+.odiff-mark.removed { color: var(--alert); }
+.odiff-mark.changed { color: var(--decide); }
+.odiff-cell { min-width: 0; color: var(--ink-2); overflow-wrap: anywhere; }
+.odiff-add { color: var(--ok); }
+.odiff-del { color: var(--alert); text-decoration: line-through; }
+.odiff-alert-text { color: var(--alert); font-weight: 500; }
+.odiff-chips { display: flex; flex-wrap: wrap; gap: var(--s2); padding: var(--s3) var(--s4); }
+@media (max-width: 760px) {
+  .odiff-cols-head { display: none; }
+  .odiff-row { grid-template-columns: minmax(0, 1fr); gap: var(--s2); }
+}
+
 /* What agents couldn't find in the model, and the systems asked for in Connect, above the lists of changes. */
 .connector-requests { margin-top: var(--s8); }
 .gap-why { max-width: 68ch; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }

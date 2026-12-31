@@ -20,6 +20,41 @@ type Line = {
   member?: { of: "link" | "rule" | "function"; name: string; to?: string | null } | null;
 };
 
+export type NeedSpec = { level: string; compartments: string[] };
+export type SecurityDirection = "same" | "tightened" | "relaxed" | "added" | "removed";
+export type SecurityDiff = { before?: NeedSpec | null; after?: NeedSpec | null; direction: SecurityDirection };
+export type ChangeKind = "added" | "removed" | "changed";
+export type PropertySpec = { ty: string; required: boolean; personal: boolean; unit?: string | null; values: string[] };
+export type PropertyDiff = { name: string; change: ChangeKind; before?: PropertySpec | null; after?: PropertySpec | null; security: SecurityDiff; breaking: boolean };
+export type LinkSpec = { to: string; cardinality: string; required: boolean };
+export type LinkDiff = { name: string; change: ChangeKind; before?: LinkSpec | null; after?: LinkSpec | null; security: SecurityDiff; breaking: boolean };
+export type FunctionSpec = { returns: string; over: string; expression: string; unit?: string | null };
+export type FunctionDiff = { name: string; change: ChangeKind; before?: FunctionSpec | null; after?: FunctionSpec | null; security: SecurityDiff };
+export type RuleSpec = { kind: string; severity?: string | null; condition?: string | null };
+export type RuleDiff = { name: string; change: ChangeKind; before?: RuleSpec | null; after?: RuleSpec | null; security: SecurityDiff };
+export type ActionSpec = { target: string; params: string[]; eyes: number };
+export type ActionDiff = { name: string; change: ChangeKind; before?: ActionSpec | null; after?: ActionSpec | null; run_security: SecurityDiff; eyes_relaxed: boolean; eyes_tightened: boolean };
+export type TypeDiff = {
+  name: string;
+  change: ChangeKind;
+  meaning?: { before: string; after: string } | null;
+  read_security: SecurityDiff;
+  properties: PropertyDiff[];
+  links: LinkDiff[];
+  functions: FunctionDiff[];
+  rules: RuleDiff[];
+  actions: ActionDiff[];
+  has_security_relaxation: boolean;
+  has_breaking_change: boolean;
+};
+export type OntologyDiff = {
+  summary: { types_added: number; types_removed: number; types_changed: number; security_relaxations: number; security_tightenings: number; breaking_changes: number };
+  levels: string[];
+  compartments: { name: string; change: ChangeKind }[];
+  documents: { name: string; change: ChangeKind; security: SecurityDiff }[];
+  types: TypeDiff[];
+};
+
 export type Part = {
   part: string;
   /** What it says now. Approving it sends this back, so what's approved is what was shown. */
@@ -83,6 +118,7 @@ export type Change = {
   compiles?: boolean | null;
   tried?: { at?: string | null; loaded_when_live?: number; quarantine_total?: number | null; quarantine?: { type: string; reason: string; rows: number }[] | null } | null;
   parts: Part[];
+  diff?: OntologyDiff | null;
   reviewed: number;
   to_review: number;
   map: { types: { name: string; change: string; records?: number | null }[]; links: { from: string; to: string; name: string; new: boolean }[] };

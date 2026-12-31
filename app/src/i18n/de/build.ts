@@ -819,6 +819,23 @@ const build: Record<string, string> = {
   "Claude Desktop, Cursor, ChatGPT": "Claude Desktop, Cursor, ChatGPT",
   "TypeScript and Python": "TypeScript und Python",
   Became: "Wurde zu",
+  Diff: "Vergleich",
+  "Fewer approvals": "Weniger Freigaben",
+  "Access widened": "Zugriff erweitert",
+  Tightened: "Verschärft",
+  Breaking: "Inkompatibel",
+  required: "erforderlich",
+  personal: "personenbezogen",
+  "{n} eyes": "{n} Augen",
+  Member: "Feld",
+  "Before (live)": "Vorher (live)",
+  "After (draft)": "Nachher (Entwurf)",
+  "{n} security relaxations in this draft. Review widened access or reduced approvals before publishing.": "{n} Sicherheitslockerungen in diesem Entwurf. Erweiterten Zugriff oder reduzierte Freigaben vor der Veröffentlichung prüfen.",
+  "{n} breaking": "{n} inkompatibel",
+  "{n} tightened": "{n} verschärft",
+  "All changes": "Alle Änderungen",
+  "Document kinds": "Dokumentarten",
+  "No matching changes in this view.": "Keine passenden Änderungen in dieser Ansicht.",
 };
 
 export default build;

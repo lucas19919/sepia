@@ -128,6 +128,8 @@ struct Compared {
     parts: Vec<Seen>,
     /// Each type in the draft, or taken out of the live model, with what reading it needs and what it links to.
     types: Vec<(String, Need, Vec<(String, String)>)>,
+    /// Semantic AST diff between live and draft models, filtered by clearance before returning to a reviewer.
+    diff: Option<sepia_ontology::diff::OntologyDiff>,
 }
 
 pub(crate) fn compiled_from(ontology: &str, bindings: &str, connectors: &Value) -> Option<Compiled> {
@@ -515,7 +517,8 @@ fn compare(s: &Stored, levels: &[String]) -> Compared {
             types.push((name.clone(), k.read_need(name), t.links.iter().map(|(n, l)| (n.clone(), l.to.clone())).collect()));
         }
     }
-    Compared { compiles: draft.is_some(), parts, types }
+    let diff = (live.is_some() || draft.is_some()).then(|| sepia_ontology::diff::diff(live.as_ref(), draft.as_ref()));
+    Compared { compiles: draft.is_some(), parts, types, diff }
 }
 
 /// A part's name in words: "Deliveries", or "Send reminder, on invoices".
@@ -1011,6 +1014,11 @@ impl<'a> Engine<'a> {
                 "quarantine": everything.then(|| s.trial["quarantine"].clone()),
             })
         };
+        let mine_set: BTreeSet<&str> = mine.iter().map(|p| p.part.as_str()).collect();
+        let semantic_diff = compared
+            .diff
+            .map(|d| d.filter_visible(|ty| mine_set.contains(ty), |ty, act| mine_set.contains(format!("{ty}.{act}").as_str()), mine_set.contains(SHARED)))
+            .filter(|d| !d.is_empty());
         let (pack, with) = crate::build::drafted(self, &s.name);
         let writes = pack.as_deref().map(|p| crate::build::writes_waiting(self, p)).unwrap_or_default();
         Ok(json!({
@@ -1056,6 +1064,7 @@ impl<'a> Engine<'a> {
             "compiles": if s.ontology.trim().is_empty() { Value::Null } else { json!(compared.compiles) },
             "tried": tried,
             "parts": parts,
+            "diff": semantic_diff,
             "reviewed": approved_mine,
             "to_review": to_review,
             "map": { "types": map_types, "links": map_links },
