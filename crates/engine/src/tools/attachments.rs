@@ -268,8 +268,8 @@ impl<'a> Engine<'a> {
         let folder = folder_for(&pattern, ty, id, &title);
         let payload = json!({ "document_id": document, "object_type": ty, "object_id": id, "system": system, "folder": folder, "name": name });
         let row = self.rows(
-            "INSERT INTO sepia.jobs (kind, payload, created_by) VALUES ('filing', $1, $2) RETURNING id",
-            &[&payload, &call.actor.id],
+            "INSERT INTO sepia.jobs (kind, lane, source_key, payload, created_by) VALUES ('filing', 'fast', $1, $2, $3) RETURNING id",
+            &[&system, &payload, &call.actor.id],
         )?;
         let filing: i64 = row[0].get(0);
         Ok(json!({ "id": filing, "state": "waiting", "folder": folder }))

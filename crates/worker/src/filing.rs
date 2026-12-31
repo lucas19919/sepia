@@ -27,18 +27,18 @@ pub fn wait_after(attempts: i32) -> Option<i64> {
 /// Files what's due, and says what became of each.
 pub fn file_due(client: &mut Client, compiled: &Compiled, connectors: &Connectors) -> Result<Vec<Value>, postgres::Error> {
     // A try that stopped part way, as when the worker was stopped, is tried again: it can't have written over anything.
-    client.execute("UPDATE sepia.jobs SET state = 'waiting', updated_at = now() WHERE kind = 'filing' AND state = 'sending' AND next_attempt < now() - interval '10 minutes'", &[])?;
+    sepia_core::jobs::reclaim_stale(client, "filing", "sending", 10.0 * 60.0)?;
+    let cap = sepia_core::jobs::source_cap();
     let mut out = Vec::new();
     for _ in 0..MOST_PER_ROUND {
-        let claimed = client.query_opt(
-            "UPDATE sepia.jobs SET state = 'sending', attempts = attempts + 1, next_attempt = now(), updated_at = now()
-             WHERE id = (SELECT id FROM sepia.jobs WHERE kind = 'filing' AND state = 'waiting' AND next_attempt <= now() ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED)
-             RETURNING id, payload->>'document_id', payload->>'object_type', payload->>'object_id', payload->>'system', payload->>'folder', payload->>'name', attempts",
-            &[],
-        )?;
-        let Some(row) = claimed else { break };
-        let (id, document, ty, object_id, system): (i64, String, String, String, String) = (row.get(0), row.get(1), row.get(2), row.get(3), row.get(4));
-        let (folder, name, attempts): (String, String, i32) = (row.get(5), row.get(6), row.get(7));
+        let Some(job) = sepia_core::jobs::claim_next(client, sepia_core::jobs::Lane::Fast, Some("filing"), "sending", "worker:fast", cap)? else {
+            break;
+        };
+        let started = std::time::Instant::now();
+        let id = job.id;
+        let attempts = job.attempts;
+        let field = |k: &str| job.payload[k].as_str().unwrap_or_default().to_string();
+        let (document, ty, object_id, system, folder, name) = (field("document_id"), field("object_type"), field("object_id"), field("system"), field("folder"), field("name"));
         let records = vec![format!("{ty}/{object_id}"), format!("Document/{document}")];
         let logged = |client: &mut Client, outcome: &str| {
             // What leaves the firm is on the record, as the store's operation and where, never the file.
@@ -47,12 +47,15 @@ pub fn file_due(client: &mut Client, compiled: &Compiled, connectors: &Connector
             let entry = sepia_core::audit::Entry { actor_id: "outbox", level: -1, compartments: &empty, model_version: &compiled.version, tool: "file_to_drive", args: &args, outcome, records: &records, withheld: &empty, ..Default::default() };
             sepia_core::audit::write(client, &entry)
         };
+        let elapsed_ms = || started.elapsed().as_millis().min(i32::MAX as u128) as i32;
         let stop = |client: &mut Client, state: &str, problem: Option<&str>, path: Option<&str>| {
+            let ms = elapsed_ms();
             client.execute(
-                "UPDATE sepia.jobs SET state = $2, problem = $3,
+                "UPDATE sepia.jobs SET state = $2, problem = $3, claimed_by = NULL, duration_ms = $5,
                    payload = CASE WHEN $4::text IS NOT NULL THEN jsonb_set(payload, '{path}', to_jsonb($4::text)) ELSE payload END,
-                   updated_at = now(), finished_at = CASE WHEN $2 = 'filed' THEN now() END WHERE id = $1",
-                &[&id, &state, &problem, &path],
+                   dead_lettered_at = CASE WHEN $2 = 'failed' THEN now() ELSE dead_lettered_at END,
+                   updated_at = now(), finished_at = CASE WHEN $2 IN ('filed', 'failed') THEN now() END WHERE id = $1",
+                &[&id, &state, &problem, &path, &ms],
             )
         };
 
@@ -95,19 +98,11 @@ pub fn file_due(client: &mut Client, compiled: &Compiled, connectors: &Connector
                 stop(client, "filed", None, Some(&path))?;
                 "filed"
             }
-            Written::Rejected(why) | Written::Unsure(why) => match wait_after(attempts) {
-                Some(wait) => {
-                    client.execute(
-                        "UPDATE sepia.jobs SET state = 'waiting', problem = $2, next_attempt = now() + make_interval(secs => $3), updated_at = now() WHERE id = $1",
-                        &[&id, &why, &(wait as f64)],
-                    )?;
-                    "waiting"
-                }
-                None => {
-                    stop(client, "failed", Some(&why), None)?;
-                    "failed"
-                }
-            },
+            Written::Rejected(why) | Written::Unsure(why) => {
+                let wait = wait_after(attempts);
+                sepia_core::jobs::retry_or_dead_letter(client, id, wait, "failed", &why, elapsed_ms())?;
+                if wait.is_some() { "waiting" } else { "failed" }
+            }
         };
         logged(client, state)?;
         out.push(json!({ "filing": id, "state": state, "attempt": attempts }));

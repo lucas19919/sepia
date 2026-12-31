@@ -169,13 +169,15 @@ pub fn note<C: GenericClient>(client: &mut C, document: &str, said: &Value, byte
     let sha = said["sha256"].as_str().unwrap_or_default();
     let payload = serde_json::json!({ "document_id": document, "sha256": sha });
     let row = client.query_one(
-        "INSERT INTO sepia.jobs (kind, job_key, state, payload, bytes) VALUES ('scan', $1, $2, $3, $4)
+        "INSERT INTO sepia.jobs (kind, lane, job_key, state, payload, bytes) VALUES ('scan', 'heavy', $1, $2, $3, $4)
          ON CONFLICT (kind, job_key) WHERE job_key IS NOT NULL DO UPDATE SET
+           lane = 'heavy',
            payload = CASE WHEN sepia.jobs.payload->>'sha256' = EXCLUDED.payload->>'sha256' THEN sepia.jobs.payload ELSE EXCLUDED.payload END,
            state = CASE WHEN sepia.jobs.payload->>'sha256' = EXCLUDED.payload->>'sha256' AND EXCLUDED.state = 'waiting' THEN sepia.jobs.state ELSE EXCLUDED.state END,
            bytes = CASE WHEN sepia.jobs.payload->>'sha256' = EXCLUDED.payload->>'sha256' THEN sepia.jobs.bytes ELSE EXCLUDED.bytes END,
            attempts = CASE WHEN sepia.jobs.payload->>'sha256' = EXCLUDED.payload->>'sha256' THEN sepia.jobs.attempts ELSE 0 END,
            next_attempt = CASE WHEN sepia.jobs.payload->>'sha256' = EXCLUDED.payload->>'sha256' THEN sepia.jobs.next_attempt ELSE now() END,
+           dead_lettered_at = CASE WHEN sepia.jobs.payload->>'sha256' = EXCLUDED.payload->>'sha256' THEN sepia.jobs.dead_lettered_at ELSE NULL END,
            updated_at = now()
          RETURNING state",
         &[&document, &state, &payload, &bytes],
@@ -194,7 +196,15 @@ pub fn keep_read<C: GenericClient>(client: &mut C, document: &str, sha256: &str,
         return Ok(false);
     }
     keep(client, document, pieces)?;
-    client.execute("UPDATE sepia.jobs SET state = 'read', bytes = NULL, payload = jsonb_set(payload, '{model}', to_jsonb($2::text)), attempts = 0, problem = NULL, updated_at = now(), finished_at = now() WHERE kind = 'scan' AND job_key = $1", &[&document, &model])?;
+    client.execute(
+        "UPDATE sepia.jobs
+         SET state = 'read', bytes = NULL, payload = jsonb_set(payload, '{model}', to_jsonb($2::text)),
+             attempts = 0, problem = NULL, claimed_by = NULL,
+             duration_ms = CASE WHEN started_at IS NOT NULL THEN GREATEST(0, (extract(epoch FROM now() - started_at) * 1000)::int) ELSE duration_ms END,
+             updated_at = now(), finished_at = now()
+         WHERE kind = 'scan' AND job_key = $1",
+        &[&document, &model],
+    )?;
     Ok(true)
 }
 

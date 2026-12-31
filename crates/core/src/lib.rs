@@ -7,6 +7,7 @@ pub mod drop;
 pub mod facts;
 pub mod files;
 pub mod firm;
+pub mod jobs;
 pub mod lexicon;
 pub mod live;
 pub mod mailsafe;
