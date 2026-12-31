@@ -13,7 +13,7 @@ import base64
 import posixpath
 from pathlib import Path
 
-from ..base import Column, Connector, Entity
+from ..base import Column, Connector, Entity, Policy
 # What the rest of Sepia and the tests use from the lake.
 from .common import (  # noqa: F401
     MOST_BYTES, TABLES, Backend, LakeError, Unanswered, _as_lake_error, _top, check_name, check_path, kind_of, read_address,
@@ -44,6 +44,7 @@ def backend_of(dsn: str) -> "Backend":
 
 
 class Lake(Connector):
+    policy = Policy(max_attempts=5, incremental=False)
     def __init__(self, dsn: str, profile: dict | None = None):
         self.backend = backend_of(dsn)
         self._listed: tuple[list[dict], set[str]] | None = None

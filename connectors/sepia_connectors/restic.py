@@ -11,7 +11,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-from .base import Column, Connector, Entity, OwnError
+from .base import Column, Connector, Entity, OwnError, Policy
 from .lake.sftp import fingerprint_of
 
 
@@ -78,6 +78,7 @@ def _env(login: dict, password: str, folder: Path) -> tuple[dict, str]:
 
 
 class Restic(Connector):
+    policy = Policy(max_attempts=3, incremental=False)
     def __init__(self, dsn: str):
         try:
             self.login = json.loads(dsn)

@@ -8,7 +8,7 @@ import re
 import urllib.parse
 from pathlib import Path
 
-from .base import TIME_NAME, Column, Connector, CursorExpired, Entity, call, path_part
+from .base import TIME_NAME, Column, Connector, CursorExpired, Entity, Policy, call, path_part
 from .rest import Field, RestError, _said, check_base_url, request_json, send, write_rows
 
 API = "https://api.stripe.com"
@@ -136,6 +136,7 @@ OPERATIONS = {
 
 
 class Stripe(Connector):
+    policy = Policy(rate_per_second=20, burst=10, max_attempts=5, incremental=True)
     def __init__(self, dsn: str):
         if dsn.startswith("http"):
             self.base = check_base_url(dsn)
@@ -150,7 +151,7 @@ class Stripe(Connector):
             raise RestError("this needs a Stripe test key, which starts with sk_test_ or rk_test_ and holds only letters, digits and underscores")
 
     def _get(self, path: str, params: list[tuple[str, str]]) -> dict:
-        return request_json(f"{self.base}/v1/{path}", {"Authorization": f"Bearer {self.key}"}, params)
+        return request_json(f"{self.base}/v1/{path}", {"Authorization": f"Bearer {self.key}"}, params, limiter=self.limiter(), policy=self.policy)
 
     def check(self) -> dict:
         self._get("customers", [("limit", "1")])

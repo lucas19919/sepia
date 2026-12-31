@@ -21,7 +21,7 @@ from email.utils import format_datetime, getaddresses, parseaddr
 from datetime import date, datetime, timezone
 from pathlib import Path
 
-from .base import METADATA_NAMES, PROD, Connector, Entity, OwnError, off_limits_ip, pinned, reach, reading
+from .base import METADATA_NAMES, PROD, Connector, Entity, OwnError, Policy, backoff, off_limits_ip, pinned, reach, reading, sleep
 # What every mail connector shares for reading and making a message. MailError is the mail connectors' own error.
 from .mail_mime import ADDRESS, MOST_COPIES, MailError, Unreadable, _address, attachments_of, read_message, unreadable
 
@@ -146,6 +146,7 @@ def may_reach(host: str, port: int, what: str) -> None:
 
 
 class Mail(Connector):
+    policy = Policy(max_attempts=3, incremental=True)
     def __init__(self, dsn: str, profile: dict | None = None):
         parts = urllib.parse.urlsplit(dsn)
         if parts.scheme != "smtp":
@@ -221,7 +222,7 @@ class Mail(Connector):
             except (OSError, smtplib.SMTPException) as e:
                 last = type(e).__name__
             if attempt + 1 < ATTEMPTS:
-                time.sleep(0.5 * 2**attempt)
+                sleep(backoff(attempt, first_wait=0.5, longest_wait=10.0))
         raise MailError(f"the mail server couldn't be reached, so nothing was sent ({last})")
 
     def check(self) -> dict:

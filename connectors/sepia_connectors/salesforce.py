@@ -10,7 +10,7 @@ import re
 import urllib.parse
 from pathlib import Path
 
-from .base import TIME_NAME, Column, Connector, CursorExpired, Entity, OAuth, OwnError, path_part
+from .base import TIME_NAME, Column, Connector, CursorExpired, Entity, OAuth, OwnError, Policy, path_part
 from .rest import Field, RestError, _to_timestamp, check_base_url, request_json, send, write_rows
 
 VERSION = "v60.0"
@@ -55,6 +55,7 @@ CURSOR = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z")
 
 
 class Salesforce(Connector):
+    policy = Policy(rate_per_second=15, burst=10, max_attempts=5, incremental=True)
     def __init__(self, dsn: str):
         parts = urllib.parse.urlsplit(dsn)
         self.base = check_base_url(dsn)
@@ -77,13 +78,14 @@ class Salesforce(Connector):
         return {"Authorization": f"Bearer {self.token}"}
 
     def _get(self, path: str, params: list[tuple[str, str]] | None = None) -> dict:
+        lim = self.limiter()
         try:
-            return request_json(f"{self.base}{path}", self._headers(), params)
+            return request_json(f"{self.base}{path}", self._headers(), params, limiter=lim, policy=self.policy)
         except RestError as e:
             # An access token that ran out is renewed once, when there's a way to get another.
             if not str(e).startswith("401") or not (self.oauth or all(self.client)):
                 raise
-            return request_json(f"{self.base}{path}", self._headers(renew=True), params)
+            return request_json(f"{self.base}{path}", self._headers(renew=True), params, limiter=lim, policy=self.policy)
 
     def write(self, operation: str, params: dict, key: str) -> dict:
         if operation not in OPERATIONS:

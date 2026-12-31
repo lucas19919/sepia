@@ -13,7 +13,7 @@ import urllib.parse
 from datetime import timezone
 from pathlib import Path
 
-from .base import TIME_NAME, Column, Connector, CursorExpired, Entity, OAuth, OwnError, call
+from .base import TIME_NAME, Column, Connector, CursorExpired, Entity, OAuth, OwnError, Policy, call
 from .rest import Field, _to_timestamp, write_rows
 
 API = "https://api.hubapi.com"
@@ -278,6 +278,7 @@ def _millis(when) -> int:
 
 
 class HubSpot(Connector):
+    policy = Policy(rate_per_second=8, burst=5, max_attempts=5, incremental=True)
     def __init__(self, dsn: str):
         dsn = dsn.strip()
         if "://" not in dsn:
@@ -310,7 +311,7 @@ class HubSpot(Connector):
         method = "POST" if body is not None else "GET"
         for renew in (False, True):
             headers = {**self._headers(renew), **({"Content-Type": "application/json"} if data is not None else {})}
-            reply = call(f"{self.base}{path}", method, headers, data, what="HubSpot")
+            reply = call(f"{self.base}{path}", method, headers, data, what="HubSpot", attempts=self.policy.max_attempts, limiter=self.limiter())
             if reply.status == 401 and self.oauth and not renew:
                 continue
             break

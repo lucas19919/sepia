@@ -90,6 +90,11 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "job_lanes",
         sql: include_str!("../migrations/0002_job_lanes.sql"),
     },
+    Migration {
+        number: 3,
+        name: "connector_drift",
+        sql: include_str!("../migrations/0003_connector_drift.sql"),
+    },
 ];
 
 /// Before the baseline there were 78 migrations. A store from v0.1.0 has run the first 67, which this is the SHA-256 of,

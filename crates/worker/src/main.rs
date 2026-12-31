@@ -142,12 +142,13 @@ pub fn zones_are_supported(bindings: &sepia_ontology::model::Bindings) -> Result
     Ok(())
 }
 
-/// What a load gave: its numbers, the sources left out because their bindings no longer run against them, and what
-/// the model's staged transforms did.
+/// What a load gave: its numbers, the sources left out because their bindings no longer run against them, what
+/// the model's staged transforms did, and the `(column, type)` schema of every read source table.
 pub struct Loaded {
     pub stats: Value,
     pub failed: indexmap::IndexMap<String, Vec<Problem>>,
     pub steps: staging::Ran,
+    pub table_schemas: Vec<((String, String), Vec<(String, String)>)>,
 }
 
 /// The types whose rows can become one record: those with an `identity`, or read by several bindings.
@@ -234,7 +235,19 @@ pub fn load_tables(
         }
         let stats = store::load(client, &db, compiled, &staged, raw_path, &skipped_list)
             .map_err(|e| vec![Problem::new("load_failed", "store", format!("The load failed, and nothing changed: {e}"), "Read the message. A failed load leaves the store as it was.")])?;
-        return Ok(Loaded { stats, failed, steps });
+        let mut table_schemas = Vec::new();
+        for t in &read {
+            let rel = format!("{}.{}.{}", transform::quote_ident(&t.source), transform::quote_ident(&t.schema), transform::quote_ident(&t.name));
+            if let Ok(mut stmt) = db.prepare(&format!("DESCRIBE SELECT * FROM {rel}"))
+                && let Ok(rows) = stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))
+            {
+                let cols: Vec<(String, String)> = rows.filter_map(Result::ok).collect();
+                if !cols.is_empty() {
+                    table_schemas.push((source::read_key(&t.source, &format!("{}.{}", t.schema, t.name)), cols));
+                }
+            }
+        }
+        return Ok(Loaded { stats, failed, steps, table_schemas });
     }
 }
 
@@ -379,6 +392,8 @@ fn sync(args: &Args) -> Result<(Value, Vec<Problem>), Vec<Problem>> {
     let mut stats = loaded.stats;
     let tables: Vec<source::Table> = tables.into_iter().filter(|t| !failed.contains_key(&t.source)).collect();
     store::save_marks(&mut client, &reads, &tables).map_err(|e| internal(&e))?;
+    let table_schemas: Vec<_> = loaded.table_schemas.into_iter().filter(|((s, _), _)| !failed.contains_key(s)).collect();
+    let schema_drift = store::save_schema_drift(&mut client, &table_schemas).map_err(|e| internal(&e))?;
     let read_now: Vec<(String, u64)> = read_sources
         .into_iter()
         .filter(|s| !failed.contains_key(s))
@@ -389,6 +404,9 @@ fn sync(args: &Args) -> Result<(Value, Vec<Problem>), Vec<Problem>> {
         .collect();
     store::save_source_states(&mut client, stats["sync"].as_i64(), &read_now, &failed).map_err(|e| internal(&e))?;
     stats["changes_only"] = json!(tables.iter().filter(|t| t.changes_only).map(|t| format!("{}.{}.{}", t.source, t.schema, t.name)).collect::<Vec<_>>());
+    if schema_drift.as_object().is_some_and(|m| !m.is_empty()) {
+        stats["schema_drift"] = schema_drift;
+    }
     // A cursor its system no longer knew was read whole instead, and is said, so a person sees why a sync took longer.
     let expired: Vec<String> = tables.iter().filter(|t| t.expired).map(|t| format!("{}.{}.{}", t.source, t.schema, t.name)).collect();
     if !expired.is_empty() {
@@ -402,7 +420,10 @@ fn sync(args: &Args) -> Result<(Value, Vec<Problem>), Vec<Problem>> {
         stats["transforms"] = steps.summary();
     }
     if let Some(sync) = stats["sync"].as_i64() {
-        let more = json!({ "tables": stats["tables"], "transforms": stats["transforms"] });
+        let mut more = json!({ "tables": stats["tables"], "transforms": stats["transforms"] });
+        if !stats["schema_drift"].is_null() {
+            more["schema_drift"] = stats["schema_drift"].clone();
+        }
         if let Err(e) = client.execute("UPDATE sepia.syncs SET stats = COALESCE(stats, '{}'::jsonb) || $2 WHERE id = $1", &[&sync, &more]) {
             eprintln!("The sync's tables and steps couldn't be kept with it: {e}");
         }
