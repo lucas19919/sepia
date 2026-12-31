@@ -103,7 +103,7 @@ impl<'a> Engine<'a> {
         // Each agent mentioned has the record on its list, for this comment, to answer the person who wrote it.
         for agent in &agents {
             self.rows(
-                "INSERT INTO sepia.agent_work (agent, object, reason, why, comment_id, asked_by) VALUES ($1, $2, 'changed', 'Mentioned in the notes', $3, $4) RETURNING id",
+                "INSERT INTO sepia.work_items (kind, owner_kind, owner, object, reason, why, state, due_at, comment_id, asked_by) VALUES ('agent_run', 'agent', $1, $2, 'changed', 'Mentioned in the notes', 'due', now(), $3, $4) RETURNING id",
                 &[agent, &object, &comment, &call.actor.id],
             )?;
         }
@@ -115,8 +115,8 @@ impl<'a> Engine<'a> {
     /// price, out of what the agent and the firm may spend this month, which everyone shares.
     fn may_ask_again(&mut self, asker: &str, agent: &str) -> Result<(), Refusal> {
         let row = self.client.query_one(
-            "SELECT count(*) FILTER (WHERE agent = $2 AND state IN ('due', 'running')), count(*) FILTER (WHERE created_at > now() - interval '1 day')
-             FROM sepia.agent_work WHERE asked_by = $1 AND comment_id IS NOT NULL",
+            "SELECT count(*) FILTER (WHERE owner = $2 AND state IN ('due', 'running')), count(*) FILTER (WHERE created_at > now() - interval '1 day')
+             FROM sepia.work_items WHERE kind = 'agent_run' AND asked_by = $1 AND comment_id IS NOT NULL",
             &[&asker, &agent],
         )?;
         let (waiting, today): (i64, i64) = (row.get(0), row.get(1));

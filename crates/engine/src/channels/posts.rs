@@ -534,7 +534,7 @@ pub fn digest(engine: &mut Engine<'_>, setup: &Setup<'_>, reader: &Actor, person
         .client
         .query(
             "SELECT id FROM sepia.work_items
-             WHERE state IN ('open', 'in_progress', 'waiting') AND due_at IS NOT NULL AND due_at < now() + make_interval(hours => $2::int)
+             WHERE kind = 'item' AND state IN ('open', 'in_progress', 'waiting') AND due_at IS NOT NULL AND due_at < now() + make_interval(hours => $2::int)
                AND ((owner_kind = 'person' AND owner = $1) OR (owner_kind = 'team' AND owner IN (SELECT team_id FROM sepia.team_members WHERE person = $1)))",
             &[&person, &(near_due_hours as i32)],
         )

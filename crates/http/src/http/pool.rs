@@ -5,20 +5,12 @@
 use postgres::Client;
 use sepia_engine::{Engine, connect_store};
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
-
-/// How long an idle pooled connection goes before being validated with `is_valid`.
-const QUIET: Duration = Duration::from_secs(30);
-
-struct Idle {
-    client: Client,
-    last_used: Instant,
-}
 
 pub(super) struct DbPool {
     store: String,
-    idle: Mutex<Vec<Idle>>,
+    idle: Mutex<Vec<Client>>,
     permits: Arc<Semaphore>,
 }
 
@@ -35,10 +27,7 @@ impl PooledClient {
 
     pub(super) fn put_back(mut self, client: Client) {
         if !client.is_closed() {
-            self.pool.idle.lock().unwrap_or_else(|p| p.into_inner()).push(Idle {
-                client,
-                last_used: Instant::now(),
-            });
+            self.pool.idle.lock().unwrap_or_else(|p| p.into_inner()).push(client);
         }
         self.client = None;
     }
@@ -49,10 +38,7 @@ impl Drop for PooledClient {
         if let Some(client) = self.client.take()
             && !client.is_closed()
         {
-            self.pool.idle.lock().unwrap_or_else(|p| p.into_inner()).push(Idle {
-                client,
-                last_used: Instant::now(),
-            });
+            self.pool.idle.lock().unwrap_or_else(|p| p.into_inner()).push(client);
         }
     }
 }
@@ -67,7 +53,7 @@ impl DbPool {
     }
 
     /// Acquires a permit asynchronously, then pops a live connection (or connects a new one) inside `spawn_blocking`.
-    pub(super) async fn checkout(self: &Arc<Self>, force_check: bool) -> Result<PooledClient, String> {
+    pub(super) async fn checkout(self: &Arc<Self>, _force_check: bool) -> Result<PooledClient, String> {
         let permit = self
             .permits
             .clone()
@@ -76,13 +62,11 @@ impl DbPool {
             .map_err(|_| "pool closed".to_string())?;
         let pool = self.clone();
         tokio::task::spawn_blocking(move || {
-            let mut candidate = pool.idle.lock().unwrap_or_else(|p| p.into_inner()).pop();
-            if let Some(mut idle) = candidate.take() {
-                let healthy = !idle.client.is_closed()
-                    && ((!force_check && idle.last_used.elapsed() <= QUIET)
-                        || idle.client.is_valid(Duration::from_secs(5)).is_ok());
-                if healthy {
-                    return Ok(PooledClient { pool, client: Some(idle.client), _permit: permit });
+            loop {
+                let candidate = pool.idle.lock().unwrap_or_else(|p| p.into_inner()).pop();
+                let Some(mut client) = candidate else { break };
+                if !client.is_closed() && client.is_valid(Duration::from_secs(5)).is_ok() {
+                    return Ok(PooledClient { pool, client: Some(client), _permit: permit });
                 }
             }
             let mut client = connect_store(&pool.store).map_err(|e| e.to_string())?;

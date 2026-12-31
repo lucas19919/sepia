@@ -1169,7 +1169,7 @@ impl<'a> Engine<'a> {
         let rows = self.rows(
             &format!(
                 "SELECT c.id, c.author, c.text, c.mentions, c.created_at::text, {}, c.answers, c.facts, c.level, c.compartments, c.session_id IS NOT NULL OR c.answers IS NOT NULL,
-                        (SELECT COALESCE(json_agg(json_build_object('agent', w.agent, 'state', w.state) ORDER BY w.id), '[]') FROM sepia.agent_work w WHERE w.comment_id = c.id)
+                        (SELECT COALESCE(json_agg(json_build_object('agent', w.owner, 'state', w.state) ORDER BY w.id), '[]') FROM sepia.work_items w WHERE w.kind = 'agent_run' AND w.comment_id = c.id)
                  FROM sepia.comments c WHERE c.object = ANY($1) AND c.id < $2{} ORDER BY c.id DESC LIMIT {}",
                 micros("c.created_at"),
                 when.upto("c.created_at"),

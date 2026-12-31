@@ -364,10 +364,10 @@ impl Engine<'_> {
         // The agent is given its work again, if it's still its own, with the answer.
         let object: String = self.rows("SELECT object FROM sepia.work_items WHERE id = $1", &[&item])?[0].get(0);
         self.rows(
-            "INSERT INTO sepia.agent_work (agent, object, reason, item_id, why)
-             SELECT $1, $2, 'work', $3, 'answered' FROM sepia.work_items w
-             WHERE w.id = $3 AND w.owner_kind = 'agent' AND w.owner = $1 AND w.state IN ('open', 'in_progress', 'waiting')
-               AND NOT EXISTS (SELECT 1 FROM sepia.agent_work a WHERE a.agent = $1 AND a.item_id = $3 AND a.state = 'due')
+            "INSERT INTO sepia.work_items (kind, owner_kind, owner, object, reason, item_id, why, state, due_at)
+             SELECT 'agent_run', 'agent', $1, $2, 'work', $3, 'answered', 'due', now() FROM sepia.work_items w
+             WHERE w.id = $3 AND w.kind = 'item' AND w.owner_kind = 'agent' AND w.owner = $1 AND w.state IN ('open', 'in_progress', 'waiting')
+               AND NOT EXISTS (SELECT 1 FROM sepia.work_items a WHERE a.kind = 'agent_run' AND a.owner = $1 AND a.item_id = $3 AND a.state = 'due')
              RETURNING 1",
             &[&agent, &object, &item],
         )?;

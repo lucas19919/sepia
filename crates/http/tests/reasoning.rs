@@ -2275,10 +2275,15 @@ fn guard_coming_back_from_another_systems_sign_in_needs_sepias_own() {
     let port = serve_here(&f, false, false);
     // A browser sends no cookie when another site's page sent it, so it's only sent to the same address again, and
     // nothing the address holds is run, or told to anyone else.
-    let asked = "/api/manager/sources/google/callback?state=s1&code=c1%22&x=\"><script>'";
+    // Raw angle brackets or quotes in the request line are refused at the HTTP parser before reaching any handler.
+    let (bad_status, _, bad_page) = http_full(port, "GET", "/api/manager/sources/google/callback?state=s1&x=\"><script>'", "", "");
+    assert_eq!(bad_status, 400, "{bad_page}");
+    assert!(!bad_page.contains("<script"), "{bad_page}");
+    // A valid callback query is bounced safely with HTML-escaped characters and strict headers.
+    let asked = "/api/manager/sources/google/callback?state=s1&code=c1%22&x='script'";
     let (status, head, page) = http_full(port, "GET", asked, "", "");
     assert_eq!(status, 200, "{page}");
-    assert!(page.contains("content=\"0;url=/api/manager/sources/google/callback?again=1&amp;state=s1&amp;code=c1%22&amp;x=&quot;&gt;&lt;script&gt;&#39;\""), "{page}");
+    assert!(page.contains("content=\"0;url=/api/manager/sources/google/callback?again=1&amp;state=s1&amp;code=c1%22&amp;x=&#39;script&#39;\""), "{page}");
     assert!(!page.contains("<script"), "{page}");
     assert!(head.contains("referrer-policy: no-referrer") && head.contains("cache-control: no-store") && head.contains("default-src 'none'"), "{head}");
     // Still without one, nobody is signed in here, so it goes no further.
@@ -2797,7 +2802,7 @@ fn a_flag_after_the_first_hundred_still_gets_handled() {
     assert_eq!(report["handled"].as_array().unwrap().len(), 1, "{report}");
     assert_eq!(report["handled"][0]["object"], "Order/H130");
     // And a round only takes so many, so what it costs is bounded.
-    f.client().batch_execute("DELETE FROM sepia.session_steps; DELETE FROM sepia.session_turns; DELETE FROM sepia.sessions; DELETE FROM sepia.agent_work;").unwrap();
+    f.client().batch_execute("DELETE FROM sepia.session_steps; DELETE FROM sepia.session_turns; DELETE FROM sepia.sessions; DELETE FROM sepia.work_items WHERE kind = 'agent_run';").unwrap();
     let many: Vec<Value> = (0..12).map(|_| json!({ "text": "Looked." })).collect();
     f.script(json!(many));
     assert_eq!(agents::run_once(&mut e)["handled"].as_array().unwrap().len(), 10);
@@ -3261,7 +3266,7 @@ fn agent_with(f: &Fixture, e: &mut Engine<'_>, trigger: Value) -> Actor {
     let changed = agents::update(e, &dana, "watcher", &json!({ "trigger": trigger }));
     assert_eq!(changed["changed"], "watcher", "{changed}");
     // The work its flags gave it before would feed its list too, and isn't what these tests are about.
-    f.client().batch_execute("UPDATE sepia.work_items SET owner_kind = NULL, owner = NULL").unwrap();
+    f.client().batch_execute("UPDATE sepia.work_items SET owner_kind = NULL, owner = NULL WHERE kind = 'item'").unwrap();
     dana
 }
 
@@ -3358,12 +3363,12 @@ fn an_agent_remembers_what_it_noted_and_comes_back_when_it_said_it_would() {
     ]));
     assert_eq!(agents::run_once(&mut e)["handled"][0]["state"], "answered");
     assert_eq!(f.one("SELECT text FROM sepia.agent_notes WHERE agent = 'watcher' AND object = 'Order/O1'").unwrap(), "Asked the buyer to look at it.");
-    assert_eq!(f.count("SELECT count(*) FROM sepia.agent_work WHERE reason = 'check_again' AND state = 'due' AND due_at > now() + interval '47 hours'"), 1);
+    assert_eq!(f.count("SELECT count(*) FROM sepia.work_items WHERE kind = 'agent_run' AND reason = 'check_again' AND state = 'due' AND due_at > now() + interval '47 hours'"), 1);
     // Both are on the record, against its own account.
     assert_eq!(f.count("SELECT count(*) FROM sepia.audit WHERE actor_id = 'watcher' AND tool IN ('note', 'check_again') AND outcome = 'ok'"), 2);
     // Nothing until it's due. Then it's back, with why, what it noted, and the flag that's still open.
     assert_eq!(agents::run_once(&mut e)["handled"], json!([]));
-    f.client().batch_execute("UPDATE sepia.agent_work SET due_at = due_at - interval '2 days' WHERE reason = 'check_again'").unwrap();
+    f.client().batch_execute("UPDATE sepia.work_items SET due_at = due_at - interval '2 days' WHERE kind = 'agent_run' AND reason = 'check_again'").unwrap();
     let back = agents::run_once(&mut e);
     assert_eq!(objects_handled(&back), ["Order/O1"], "{back}");
     assert_eq!(back["handled"][0]["reason"], "check_again");
@@ -3391,7 +3396,7 @@ fn guard_why_an_agent_came_back_reaches_only_a_session_cleared_for_it() {
     ]));
     agents::run_once(&mut e);
     // As if it had been written in a confidential session.
-    f.client().batch_execute("UPDATE sepia.agent_work SET level = 2, due_at = now() - interval '1 minute' WHERE reason = 'check_again'").unwrap();
+    f.client().batch_execute("UPDATE sepia.work_items SET level = 2, due_at = now() - interval '1 minute' WHERE kind = 'agent_run' AND reason = 'check_again'").unwrap();
     let back = agents::run_once(&mut e);
     assert_eq!(objects_handled(&back), ["Order/O1"], "{back}");
     let asked = last_question(&f);
@@ -3422,7 +3427,7 @@ fn only_an_internal_agent_keeps_notes_and_follow_ups_and_they_count_as_changes()
     ]));
     assert_eq!(agents::run_once(&mut e)["handled"][0]["state"], "answered");
     assert_eq!(f.count("SELECT count(*) FROM sepia.agent_notes"), 4, "five changes in all, one of them refused");
-    assert_eq!(f.count("SELECT count(*) FROM sepia.agent_work WHERE reason = 'check_again'"), 0);
+    assert_eq!(f.count("SELECT count(*) FROM sepia.work_items WHERE kind = 'agent_run' AND reason = 'check_again'"), 0);
     let sent = f.sent_text();
     assert!(sent.contains("not_grounded") && sent.contains("bad_days") && sent.contains("too_many_changes"), "{sent}");
 }
@@ -3453,7 +3458,7 @@ fn a_preview_keeps_no_notes_or_follow_ups() {
     assert_eq!(tried["preview"][0]["object"], "Order/O1");
     // Nothing was kept, and nothing is on any list.
     assert_eq!(f.count("SELECT count(*) FROM sepia.agent_notes"), 0);
-    assert_eq!(f.count("SELECT count(*) FROM sepia.agent_work"), 0);
+    assert_eq!(f.count("SELECT count(*) FROM sepia.work_items WHERE kind = 'agent_run'"), 0);
     assert_eq!(f.count("SELECT count(*) FROM sepia.runs"), 0);
 }
 
@@ -3721,7 +3726,7 @@ fn a_supply_agent_orders_what_runs_low_within_its_limit_and_checks_back_on_the_s
     // 3. Two days later the supplier has answered, and it comes back to both.
     f.client()
         .batch_execute(
-            "UPDATE sepia.agent_work SET due_at = due_at - interval '2 days' WHERE reason = 'check_again' AND state = 'due';
+            "UPDATE sepia.work_items SET due_at = due_at - interval '2 days' WHERE kind = 'agent_run' AND reason = 'check_again' AND state = 'due';
              INSERT INTO objects.\"SupplierMessage\" (_id, _level, _first_sync, _last_change, supplier_reference, kind, text, promised_date, received_at)
              VALUES ('M1', 1, 1, 1, 'ACME-REF-A', 'confirmed', 'Thanks, we will deliver soon.', '2026-11-20', now());",
         )
@@ -3929,7 +3934,7 @@ fn a_goal_agent_finds_an_ownership_path_no_rule_flagged_and_opens_one_item() {
     assert_eq!(tried["preview"][0]["object"], Value::Null);
     assert!(tried["preview"][0]["would"].to_string().contains("would_open_work"), "{tried}");
     assert_eq!(f.count("SELECT count(*) FROM sepia.work_items WHERE made_by = 'hunter'"), 0);
-    assert_eq!(f.count("SELECT count(*) FROM sepia.agent_work"), 0);
+    assert_eq!(f.count("SELECT count(*) FROM sepia.work_items WHERE kind = 'agent_run'"), 0);
 
     f.script(json!(hunting()));
     let first = agents::run_once(&mut e);
@@ -3970,7 +3975,7 @@ fn a_goal_agent_finds_an_ownership_path_no_rule_flagged_and_opens_one_item() {
     assert_eq!(agents::run_once(&mut e)["handled"], json!([]));
 
     // A day later it runs again, sees what it has open, and finding the same thing adds a note rather than a new item.
-    f.client().batch_execute("UPDATE sepia.agents SET looked_at = now() - interval '2 days'; UPDATE sepia.agent_work SET created_at = now() - interval '25 hours'").unwrap();
+    f.client().batch_execute("UPDATE sepia.agents SET looked_at = now() - interval '2 days'; UPDATE sepia.work_items SET created_at = created_at - interval '25 hours' WHERE kind = 'agent_run'").unwrap();
     f.script(json!(hunting()));
     let second = agents::run_once(&mut e);
     assert_eq!(second["handled"][0]["state"], "answered", "{second}");
@@ -4060,13 +4065,13 @@ fn an_item_a_rule_hands_to_an_agent_is_worked_and_on_giving_up_lands_with_a_pers
     // Only O1's open order is this test's.
     f.client()
         .batch_execute(
-            "DELETE FROM sepia.work_events WHERE item_id IN (SELECT id FROM sepia.work_items WHERE NOT (object = 'Order/O1' AND title = 'still_open'));
-             DELETE FROM sepia.work_items WHERE NOT (object = 'Order/O1' AND title = 'still_open')",
+            "DELETE FROM sepia.work_events WHERE item_id IN (SELECT id FROM sepia.work_items WHERE kind = 'item' AND NOT (object = 'Order/O1' AND title = 'still_open'));
+             DELETE FROM sepia.work_items WHERE kind = 'item' AND NOT (object = 'Order/O1' AND title = 'still_open')",
         )
         .unwrap();
     let routed = sepia_engine::settings::change(&mut e, &rosa, &json!({ "do": "set_routing", "rule": "Order.still_open", "owner_kind": "agent", "owner": "chaser" }));
     assert_eq!(routed["assigned"], 1, "{routed}");
-    let item: i64 = f.client().query_one("SELECT id FROM sepia.work_items", &[]).unwrap().get(0);
+    let item: i64 = f.client().query_one("SELECT id FROM sepia.work_items WHERE kind = 'item'", &[]).unwrap().get(0);
 
     // It works it: it's asked about its piece of work, notes what it found, and can't get to an answer.
     f.script(json!([
@@ -4173,7 +4178,7 @@ fn a_run_past_its_spend_cap_doesnt_start() {
     assert_eq!(agents::update(&mut e, &dana, "watcher", &json!({ "most_spend_per_month": null }))["changed"], "watcher");
     assert_eq!(sepia_engine::settings::change(&mut e, &rosa, &json!({ "do": "set_spend_cap", "most_per_month": 0.03 }))["spend"]["most_per_month"], 0.03);
     assert_eq!(objects_handled(&agents::run_once(&mut e)).len(), 1);
-    f.client().batch_execute("UPDATE sepia.agent_work SET state = 'due', finished_at = NULL").unwrap();
+    f.client().batch_execute("UPDATE sepia.work_items SET state = 'due', closed_at = NULL WHERE kind = 'agent_run'").unwrap();
     let past = agents::run_once(&mut e);
     assert_eq!(past["handled"][0]["state"], "not_started", "{past}");
     assert!(past["handled"][0]["problem"].as_str().unwrap().contains("The firm"), "{past}");

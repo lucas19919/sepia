@@ -121,37 +121,6 @@ CREATE SEQUENCE sepia.agent_room_id_seq
 
 ALTER SEQUENCE sepia.agent_room_id_seq OWNED BY sepia.agent_room.id;
 
-CREATE TABLE sepia.agent_work (
-    id bigint NOT NULL,
-    agent text NOT NULL,
-    object text,
-    reason text NOT NULL,
-    flag_id bigint,
-    why text,
-    due_at timestamp with time zone DEFAULT now() NOT NULL,
-    state text DEFAULT 'due'::text NOT NULL,
-    session_id bigint,
-    asked_in bigint,
-    level integer,
-    compartments text[],
-    created_at timestamp with time zone DEFAULT now() NOT NULL,
-    finished_at timestamp with time zone,
-    item_id bigint,
-    comment_id bigint,
-    asked_by text,
-    CONSTRAINT agent_work_reason_check CHECK ((reason = ANY (ARRAY['flag'::text, 'schedule'::text, 'changed'::text, 'check_again'::text, 'work'::text, 'goal'::text]))),
-    CONSTRAINT agent_work_state_check CHECK ((state = ANY (ARRAY['due'::text, 'running'::text, 'done'::text, 'gave_up'::text, 'failed'::text, 'dropped'::text])))
-);
-
-CREATE SEQUENCE sepia.agent_work_id_seq
-    START WITH 1
-    INCREMENT BY 1
-    NO MINVALUE
-    NO MAXVALUE
-    CACHE 1;
-
-ALTER SEQUENCE sepia.agent_work_id_seq OWNED BY sepia.agent_work.id;
-
 CREATE TABLE sepia.agents (
     id text NOT NULL,
     task text NOT NULL,
@@ -404,28 +373,6 @@ CREATE SEQUENCE sepia.backups_id_seq
     CACHE 1;
 
 ALTER SEQUENCE sepia.backups_id_seq OWNED BY sepia.backups.id;
-
-CREATE TABLE sepia.case_items (
-    id bigint NOT NULL,
-    investigation bigint NOT NULL,
-    kind text NOT NULL,
-    about text[] DEFAULT '{}'::text[] NOT NULL,
-    body jsonb DEFAULT '{}'::jsonb NOT NULL,
-    author text NOT NULL,
-    writer_level integer,
-    writer_compartments text[],
-    created_at timestamp with time zone DEFAULT now() NOT NULL,
-    removed_at timestamp with time zone
-);
-
-CREATE SEQUENCE sepia.case_items_id_seq
-    START WITH 1
-    INCREMENT BY 1
-    NO MINVALUE
-    NO MAXVALUE
-    CACHE 1;
-
-ALTER SEQUENCE sepia.case_items_id_seq OWNED BY sepia.case_items.id;
 
 CREATE TABLE sepia.chat_choices (
     person text NOT NULL,
@@ -1223,29 +1170,6 @@ CREATE TABLE sepia.identity (
     first_sync bigint NOT NULL,
     last_seen bigint NOT NULL
 );
-
-CREATE TABLE sepia.investigations (
-    id bigint NOT NULL,
-    owner text NOT NULL,
-    question text NOT NULL,
-    started_from jsonb,
-    canvas jsonb DEFAULT '{}'::jsonb NOT NULL,
-    ended jsonb,
-    opened_at timestamp with time zone DEFAULT now() NOT NULL,
-    saved_at timestamp with time zone DEFAULT now() NOT NULL,
-    question_level integer DEFAULT 1000 NOT NULL,
-    question_compartments text[] DEFAULT '{}'::text[] NOT NULL,
-    question_about text
-);
-
-CREATE SEQUENCE sepia.investigations_id_seq
-    START WITH 1
-    INCREMENT BY 1
-    NO MINVALUE
-    NO MAXVALUE
-    CACHE 1;
-
-ALTER SEQUENCE sepia.investigations_id_seq OWNED BY sepia.investigations.id;
 
 CREATE TABLE sepia.invites (
     id bigint NOT NULL,
@@ -2392,18 +2316,19 @@ ALTER SEQUENCE sepia.work_events_id_seq OWNED BY sepia.work_events.id;
 
 CREATE TABLE sepia.work_items (
     id bigint NOT NULL,
-    object text NOT NULL,
+    kind text DEFAULT 'item'::text NOT NULL,
+    object text,
     flag_id bigint,
-    title text NOT NULL,
-    origin text NOT NULL,
-    made_by text NOT NULL,
+    title text DEFAULT ''::text NOT NULL,
+    origin text DEFAULT 'agent'::text NOT NULL,
+    made_by text DEFAULT ''::text NOT NULL,
     owner_kind text,
     owner text,
     state text DEFAULT 'open'::text NOT NULL,
     due_at timestamp with time zone,
     evidence jsonb,
-    level integer NOT NULL,
-    compartments text[] NOT NULL,
+    level integer,
+    compartments text[],
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     closed_at timestamp with time zone,
     outcome text,
@@ -2411,10 +2336,24 @@ CREATE TABLE sepia.work_items (
     writer_compartments text[] DEFAULT '{}'::text[] NOT NULL,
     outcome_level integer,
     outcome_compartments text[],
+    reason text,
+    why text,
+    item_id bigint,
+    session_id bigint,
+    asked_in bigint,
+    comment_id bigint,
+    asked_by text,
     CONSTRAINT work_items_check CHECK (((owner_kind IS NULL) = (owner IS NULL))),
+    CONSTRAINT work_items_kind_check CHECK ((kind = ANY (ARRAY['item'::text, 'agent_run'::text]))),
+    CONSTRAINT work_items_item_fields_check CHECK ((kind <> 'item'::text OR (object IS NOT NULL AND level IS NOT NULL AND compartments IS NOT NULL))),
+    CONSTRAINT work_items_agent_fields_check CHECK ((kind <> 'agent_run'::text OR (owner_kind = 'agent'::text AND owner IS NOT NULL AND reason IS NOT NULL AND due_at IS NOT NULL))),
     CONSTRAINT work_items_origin_check CHECK ((origin = ANY (ARRAY['rule'::text, 'person'::text, 'agent'::text]))),
     CONSTRAINT work_items_owner_kind_check CHECK ((owner_kind = ANY (ARRAY['person'::text, 'team'::text, 'agent'::text]))),
-    CONSTRAINT work_items_state_check CHECK ((state = ANY (ARRAY['open'::text, 'in_progress'::text, 'waiting'::text, 'done'::text, 'resolved'::text, 'dropped'::text])))
+    CONSTRAINT work_items_reason_check CHECK ((reason IS NULL OR reason = ANY (ARRAY['flag'::text, 'schedule'::text, 'changed'::text, 'check_again'::text, 'work'::text, 'goal'::text]))),
+    CONSTRAINT work_items_state_check CHECK ((
+        (kind = 'item'::text AND state = ANY (ARRAY['open'::text, 'in_progress'::text, 'waiting'::text, 'done'::text, 'resolved'::text, 'dropped'::text]))
+        OR (kind = 'agent_run'::text AND state = ANY (ARRAY['due'::text, 'running'::text, 'done'::text, 'gave_up'::text, 'failed'::text, 'dropped'::text]))
+    ))
 );
 
 CREATE SEQUENCE sepia.work_items_id_seq
@@ -2443,8 +2382,6 @@ ALTER TABLE ONLY sepia.agent_notes ALTER COLUMN id SET DEFAULT nextval('sepia.ag
 
 ALTER TABLE ONLY sepia.agent_room ALTER COLUMN id SET DEFAULT nextval('sepia.agent_room_id_seq'::regclass);
 
-ALTER TABLE ONLY sepia.agent_work ALTER COLUMN id SET DEFAULT nextval('sepia.agent_work_id_seq'::regclass);
-
 ALTER TABLE ONLY sepia.ai_tokens ALTER COLUMN id SET DEFAULT nextval('sepia.ai_tokens_id_seq'::regclass);
 
 ALTER TABLE ONLY sepia.app_drafts ALTER COLUMN id SET DEFAULT nextval('sepia.app_drafts_id_seq'::regclass);
@@ -2454,8 +2391,6 @@ ALTER TABLE ONLY sepia.audit ALTER COLUMN id SET DEFAULT nextval('sepia.audit_id
 ALTER TABLE ONLY sepia.backup_checks ALTER COLUMN id SET DEFAULT nextval('sepia.backup_checks_id_seq'::regclass);
 
 ALTER TABLE ONLY sepia.backups ALTER COLUMN id SET DEFAULT nextval('sepia.backups_id_seq'::regclass);
-
-ALTER TABLE ONLY sepia.case_items ALTER COLUMN id SET DEFAULT nextval('sepia.case_items_id_seq'::regclass);
 
 ALTER TABLE ONLY sepia.comments ALTER COLUMN id SET DEFAULT nextval('sepia.comments_id_seq'::regclass);
 
@@ -2507,8 +2442,6 @@ ALTER TABLE ONLY sepia.gaps ALTER COLUMN id SET DEFAULT nextval('sepia.gaps_id_s
 ALTER TABLE ONLY sepia.history ALTER COLUMN id SET DEFAULT nextval('sepia.history_id_seq'::regclass);
 
 ALTER TABLE ONLY sepia.holdouts ALTER COLUMN id SET DEFAULT nextval('sepia.holdouts_id_seq'::regclass);
-
-ALTER TABLE ONLY sepia.investigations ALTER COLUMN id SET DEFAULT nextval('sepia.investigations_id_seq'::regclass);
 
 ALTER TABLE ONLY sepia.invites ALTER COLUMN id SET DEFAULT nextval('sepia.invites_id_seq'::regclass);
 
@@ -2586,9 +2519,6 @@ ALTER TABLE ONLY sepia.agent_notes
 ALTER TABLE ONLY sepia.agent_room
     ADD CONSTRAINT agent_room_pkey PRIMARY KEY (id);
 
-ALTER TABLE ONLY sepia.agent_work
-    ADD CONSTRAINT agent_work_pkey PRIMARY KEY (id);
-
 ALTER TABLE ONLY sepia.agents
     ADD CONSTRAINT agents_pkey PRIMARY KEY (id);
 
@@ -2636,9 +2566,6 @@ ALTER TABLE ONLY sepia.backup_settings
 
 ALTER TABLE ONLY sepia.backups
     ADD CONSTRAINT backups_pkey PRIMARY KEY (id);
-
-ALTER TABLE ONLY sepia.case_items
-    ADD CONSTRAINT case_items_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY sepia.chat_choices
     ADD CONSTRAINT chat_choices_pkey PRIMARY KEY (person);
@@ -2780,9 +2707,6 @@ ALTER TABLE ONLY sepia.home_layouts
 
 ALTER TABLE ONLY sepia.identity
     ADD CONSTRAINT identity_pkey PRIMARY KEY (object_type, source_id);
-
-ALTER TABLE ONLY sepia.investigations
-    ADD CONSTRAINT investigations_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY sepia.invites
     ADD CONSTRAINT invites_pkey PRIMARY KEY (id);
@@ -3042,16 +2966,6 @@ CREATE INDEX agent_notes_on_a_record ON sepia.agent_notes USING btree (object, i
 
 CREATE INDEX agent_room_by_agent ON sepia.agent_room USING btree (agent, object_type, action);
 
-CREATE INDEX agent_work_comment ON sepia.agent_work USING btree (comment_id) WHERE (comment_id IS NOT NULL);
-
-CREATE INDEX agent_work_due ON sepia.agent_work USING btree (agent, state, due_at);
-
-CREATE INDEX agent_work_flag ON sepia.agent_work USING btree (agent, flag_id);
-
-CREATE INDEX agent_work_item ON sepia.agent_work USING btree (agent, item_id);
-
-CREATE INDEX agent_work_object ON sepia.agent_work USING btree (agent, object);
-
 CREATE INDEX ai_tokens_actor ON sepia.ai_tokens USING btree (actor_id);
 
 CREATE INDEX ai_tokens_hash ON sepia.ai_tokens USING btree (token_hash);
@@ -3065,8 +2979,6 @@ CREATE INDEX audit_chained ON sepia.audit USING btree (id) WHERE (entry_hash IS 
 CREATE INDEX backup_checks_backup ON sepia.backup_checks USING btree (backup_id);
 
 CREATE INDEX backups_started ON sepia.backups USING btree (started_at DESC);
-
-CREATE INDEX case_items_investigation ON sepia.case_items USING btree (investigation);
 
 CREATE INDEX comments_mentions ON sepia.comments USING gin (mentions);
 
@@ -3177,8 +3089,6 @@ CREATE INDEX history_sync ON sepia.history USING btree (sync_id);
 CREATE INDEX holdouts_record ON sepia.holdouts USING btree (agent, object_type, object_id);
 
 CREATE INDEX identity_object ON sepia.identity USING btree (object_type, object_id);
-
-CREATE INDEX investigations_owner ON sepia.investigations USING btree (owner);
 
 CREATE INDEX invites_link ON sepia.invites USING btree (link_hash);
 
@@ -3298,7 +3208,15 @@ CREATE INDEX work_events_by_time ON sepia.work_events USING btree (at);
 
 CREATE INDEX work_events_item ON sepia.work_events USING btree (item_id, id);
 
-CREATE UNIQUE INDEX work_items_flag ON sepia.work_items USING btree (flag_id) WHERE (flag_id IS NOT NULL);
+CREATE UNIQUE INDEX work_items_flag ON sepia.work_items USING btree (flag_id) WHERE (kind = 'item'::text AND flag_id IS NOT NULL);
+
+CREATE INDEX work_items_agent_due ON sepia.work_items USING btree (owner, state, due_at) WHERE (kind = 'agent_run'::text);
+
+CREATE INDEX work_items_agent_flag ON sepia.work_items USING btree (owner, flag_id) WHERE (kind = 'agent_run'::text AND flag_id IS NOT NULL);
+
+CREATE INDEX work_items_agent_item ON sepia.work_items USING btree (owner, item_id) WHERE (kind = 'agent_run'::text AND item_id IS NOT NULL);
+
+CREATE INDEX work_items_comment ON sepia.work_items USING btree (comment_id) WHERE (comment_id IS NOT NULL);
 
 CREATE INDEX work_items_object ON sepia.work_items USING btree (object);
 
@@ -3387,9 +3305,6 @@ ALTER TABLE ONLY sepia.agent_eval_runs
 
 ALTER TABLE ONLY sepia.agent_notes
     ADD CONSTRAINT agent_notes_agent_fkey FOREIGN KEY (agent) REFERENCES sepia.agents(id);
-
-ALTER TABLE ONLY sepia.agent_work
-    ADD CONSTRAINT agent_work_agent_fkey FOREIGN KEY (agent) REFERENCES sepia.agents(id);
 
 ALTER TABLE ONLY sepia.agents
     ADD CONSTRAINT agents_id_fkey FOREIGN KEY (id) REFERENCES sepia.actors(id);

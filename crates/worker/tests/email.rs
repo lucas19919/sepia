@@ -316,7 +316,7 @@ fn on_crm_a_thread_linked_to_a_record_above_someones_clearance_is_never_listed_c
     agents::set(&mut w.client(), "replier", "You answer the firm's mail.", &[], None).unwrap();
     let _ = replier;
     w.client()
-        .execute("INSERT INTO sepia.agent_work (agent, object, reason, why) VALUES ('replier', $1, 'changed', 'Someone wrote.')", &[&acme])
+        .execute("INSERT INTO sepia.work_items (kind, owner_kind, owner, object, reason, why, state, due_at) VALUES ('agent_run', 'agent', 'replier', $1, 'changed', 'Someone wrote.', 'due', now())", &[&acme])
         .unwrap();
     let model = FakeModel::start();
     // It reads the thread's record first, as an agent does, which gives it `thread`.

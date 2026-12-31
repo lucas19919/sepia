@@ -478,9 +478,9 @@ fn keep(client: &mut Client, compiled: &Compiled, checker: &Checker<'_>, system:
                     if f.by_agent {
                         let why = format!("An email came back answering the {} you proposed. It's on the record's timeline as a reply.", f.action);
                         txn.execute(
-                            "INSERT INTO sepia.agent_work (agent, object, reason, why) SELECT $1, $2, 'changed', $3
+                            "INSERT INTO sepia.work_items (kind, owner_kind, owner, object, reason, why, state, due_at) SELECT 'agent_run', 'agent', $1, $2, 'changed', $3, 'due', now()
                              WHERE EXISTS (SELECT 1 FROM sepia.agents WHERE id = $1)
-                               AND NOT EXISTS (SELECT 1 FROM sepia.agent_work WHERE agent = $1 AND object = $2 AND state IN ('due', 'running'))",
+                               AND NOT EXISTS (SELECT 1 FROM sepia.work_items WHERE kind = 'agent_run' AND owner = $1 AND object = $2 AND state IN ('due', 'running'))",
                             &[&f.proposer, object, &why],
                         )?;
                     }

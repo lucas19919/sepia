@@ -148,7 +148,7 @@ fn the_email_workspace(model: &str, data: &str, crm_joins: Value, domain: &str, 
     }
 
     // An agent's model reads the injected mail as text and is refused everything it asks; it never reads Rosa's own.
-    w.client().execute("INSERT INTO sepia.agent_work (agent, object, reason, why) VALUES ('replier', $1, 'changed', 'Someone wrote.')", &[&injected]).unwrap();
+    w.client().execute("INSERT INTO sepia.work_items (kind, owner_kind, owner, object, reason, why, state, due_at) VALUES ('agent_run', 'agent', 'replier', $1, 'changed', 'Someone wrote.', 'due', now())", &[&injected]).unwrap();
     let model = FakeModel::start();
     let script = json!([
         { "calls": [{ "name": "read", "args": { "object": injected } }] },

@@ -168,7 +168,7 @@ fn work_through(f: &Fixture, e: &mut Engine<'_>) {
     for _ in 0..20 {
         f.client().batch_execute("UPDATE sepia.agents SET most_spend_per_month = 0").unwrap();
         agents::run_once(e);
-        let due = f.ids_in_order("SELECT object FROM sepia.agent_work WHERE agent = 'chaser' AND state = 'due' ORDER BY due_at, id LIMIT 10");
+        let due = f.ids_in_order("SELECT object FROM sepia.work_items WHERE kind = 'agent_run' AND owner = 'chaser' AND state = 'due' ORDER BY due_at, id LIMIT 10");
         if due.is_empty() {
             return;
         }
@@ -242,7 +242,7 @@ fn days_to_get_paid_shows_for_reminded_invoices_against_a_holdout_every_figure_c
     // A held-out invoice's work went where it would have without the agent: to nobody yet, so it waits in Decisions,
     // with a note on its thread saying why.
     for object in &left {
-        let owner: Option<String> = f.client().query_one("SELECT owner FROM sepia.work_items WHERE object = $1", &[object]).unwrap().get(0);
+        let owner: Option<String> = f.client().query_one("SELECT owner FROM sepia.work_items WHERE kind = 'item' AND object = $1", &[object]).unwrap().get(0);
         assert_eq!(owner, None, "{object}");
     }
     let noted = f.count(&format!("SELECT count(*) FROM sepia.work_events e JOIN sepia.work_items w ON w.id = e.item_id WHERE e.kind = 'note' AND e.text LIKE 'Held out:%' AND w.object = '{}'", left[0]));
@@ -379,7 +379,7 @@ fn a_value_the_reader_cant_read_isnt_shown_summed_or_ranked_by() {
 
     // The senior sees what's at stake on each signal, summed over them, and ranks their decisions by it. The work is
     // nobody's yet, so it waits in their Decisions.
-    f.client().batch_execute("UPDATE sepia.work_items SET owner_kind = NULL, owner = NULL").unwrap();
+    f.client().batch_execute("UPDATE sepia.work_items SET owner_kind = NULL, owner = NULL WHERE kind = 'item'").unwrap();
     let flags = e.call(&p.senior, "flags", &json!({ "type": "Invoice", "rule": "overdue", "limit": 5 }));
     assert!(flags["flags"][0]["value"]["amount"].is_number() || flags["flags"][0]["value"]["amount"].is_string(), "{flags}");
     let counts = e.call(&p.senior, "flags", &json!({ "type": "Invoice", "counts": true }));

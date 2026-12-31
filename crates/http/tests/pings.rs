@@ -352,7 +352,7 @@ fn an_agent_asks_in_a_direct_message_and_the_answer_comes_back_onto_its_work() {
     assert!(thread.contains("Asked erin") && thread.contains("ship Friday"), "{thread}");
 
     // The agent is given its work again, with the answer marked as the person's words.
-    assert_eq!(f.count(&format!("SELECT count(*) FROM sepia.agent_work WHERE agent = 'chaser' AND item_id = {item} AND reason = 'work' AND why = 'answered' AND state = 'due'")), 1);
+    assert_eq!(f.count(&format!("SELECT count(*) FROM sepia.work_items WHERE kind = 'agent_run' AND owner = 'chaser' AND item_id = {item} AND reason = 'work' AND why = 'answered' AND state = 'due'")), 1);
     f.script(json!([{ "text": "Erin says they ship Friday, so there's nothing to chase yet." }]));
     agents::run_once(&mut e);
     let sent = f.sent_to_model();

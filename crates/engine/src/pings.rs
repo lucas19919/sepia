@@ -165,7 +165,7 @@ fn found(engine: &mut Engine<'_>, from: (i64, i64), to: (i64, i64)) -> Vec<Found
         .query(
             &format!(
                 "SELECT DISTINCT w.id, w.owner, w.object FROM sepia.work_events e JOIN sepia.work_items w ON w.id = e.item_id JOIN sepia.flags f ON f.id = w.flag_id
-                 WHERE e.id > $1 AND e.id <= $2 AND w.state IN {OPEN_STATES} AND w.owner_kind = 'person'
+                 WHERE e.id > $1 AND e.id <= $2 AND w.kind = 'item' AND w.state IN {OPEN_STATES} AND w.owner_kind = 'person'
                    AND (e.kind = 'opened' OR (e.kind = 'assigned' AND e.text = 'person:' || w.owner))
                    AND EXISTS (SELECT 1 FROM sepia.watches x WHERE x.rule = f.object_type || '.' || f.rule)
                  ORDER BY w.id LIMIT $3"
@@ -183,7 +183,7 @@ fn found(engine: &mut Engine<'_>, from: (i64, i64), to: (i64, i64)) -> Vec<Found
         .query(
             &format!(
                 "SELECT id, owner_kind, owner, object, extract(epoch FROM due_at)::bigint FROM sepia.work_items
-                 WHERE state IN {OPEN_STATES} AND owner_kind IN ('person', 'team') AND due_at < now() ORDER BY due_at LIMIT $1"
+                 WHERE kind = 'item' AND state IN {OPEN_STATES} AND owner_kind IN ('person', 'team') AND due_at < now() ORDER BY due_at LIMIT $1"
             ),
             &[&MOST_PER_ROUND],
         )

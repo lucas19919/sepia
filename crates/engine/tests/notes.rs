@@ -195,7 +195,7 @@ fn an_agent_mentioned_in_the_notes_answers_there_with_every_number_cited() {
     f.agent(&mut e, "watcher", "confidential", &["procurement", "finance"], true);
     let written = e.call(&dana, "comment", &json!({ "object": "Order/O1", "text": "@watcher what's this order worth?" }));
     assert_eq!(written["asked"], json!(["watcher"]), "{written}");
-    assert_eq!(f.count("SELECT count(*) FROM sepia.agent_work WHERE agent = 'watcher' AND comment_id IS NOT NULL AND asked_by = 'dana' AND state = 'due'"), 1);
+    assert_eq!(f.count("SELECT count(*) FROM sepia.work_items WHERE kind = 'agent_run' AND owner = 'watcher' AND comment_id IS NOT NULL AND asked_by = 'dana' AND state = 'due'"), 1);
     // The comment says the agent is reading until it answers, and a round starts at once for it.
     let asking = notes(&mut e, &dana, "Order/O1");
     assert_eq!(asking[0]["asked"], json!([{ "agent": "watcher", "state": "reading" }]), "{asking:?}");
@@ -241,11 +241,11 @@ fn one_person_has_a_few_questions_waiting_at_most_and_so_many_a_day() {
     assert!(e.call(&dana, "comment", &json!({ "object": "Order/O1", "text": "I'll wait." })).get("error").is_none());
     assert_eq!(ask(&mut e, &pat)["asked"], json!(["watcher"]));
     // Once they're answered Dana asks again, until the day's fifty.
-    f.client().execute("UPDATE sepia.agent_work SET state = 'done' WHERE asked_by = 'dana'", &[]).unwrap();
+    f.client().execute("UPDATE sepia.work_items SET state = 'done' WHERE kind = 'agent_run' AND asked_by = 'dana'", &[]).unwrap();
     assert_eq!(ask(&mut e, &dana)["asked"], json!(["watcher"]));
-    f.client().execute("INSERT INTO sepia.agent_work (agent, object, reason, asked_by, comment_id, state) SELECT agent, object, reason, asked_by, comment_id, 'done' FROM sepia.agent_work, generate_series(1, 44) WHERE id = (SELECT max(id) FROM sepia.agent_work WHERE asked_by = 'dana')", &[]).unwrap();
+    f.client().execute("INSERT INTO sepia.work_items (kind, owner_kind, owner, object, reason, asked_by, comment_id, state, due_at) SELECT 'agent_run', 'agent', owner, object, reason, asked_by, comment_id, 'done', now() FROM sepia.work_items, generate_series(1, 44) WHERE id = (SELECT max(id) FROM sepia.work_items WHERE kind = 'agent_run' AND asked_by = 'dana')", &[]).unwrap();
     assert_eq!(ask(&mut e, &dana)["error"], "too_many_questions");
-    f.client().execute("UPDATE sepia.agent_work SET created_at = created_at - interval '1 day' WHERE asked_by = 'dana'", &[]).unwrap();
+    f.client().execute("UPDATE sepia.work_items SET created_at = created_at - interval '1 day' WHERE kind = 'agent_run' AND asked_by = 'dana'", &[]).unwrap();
     assert_eq!(ask(&mut e, &dana)["asked"], json!(["watcher"]), "the next day it starts again");
 }
 
@@ -320,7 +320,7 @@ fn guard_an_agent_that_couldnt_answer_isnt_mentioned() {
     assert_eq!(refusals[0]["error"], "cant_mention", "{:?}", refusals[0]);
     assert!(refusals.iter().all(|r| *r == refusals[0]), "{refusals:?}");
     assert_eq!(f.count("SELECT count(*) FROM sepia.comments"), before);
-    assert_eq!(f.count("SELECT count(*) FROM sepia.agent_work"), 0);
+    assert_eq!(f.count("SELECT count(*) FROM sepia.work_items WHERE kind = 'agent_run'"), 0);
 
     // The @ suggestions name only who could read the record, and agents that could answer the person asking.
     let ids = |e: &mut Engine<'_>, who: &Actor, object: &str| -> Vec<String> {

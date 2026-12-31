@@ -119,15 +119,15 @@ fn summary(engine: &mut Engine<'_>, agent: &Actor, row: &postgres::Row) -> Value
         .client
         .query_one(
             "SELECT (SELECT count(*) FROM sepia.runs WHERE actor_id = $1 AND approvals_needed = 0 AND created_at > now() - interval '1 day'),
-                    (SELECT count(*) FROM sepia.agent_work WHERE agent = $1 AND reason = 'check_again' AND state = 'due'),
-                    (SELECT min(due_at)::text FROM sepia.agent_work WHERE agent = $1 AND reason = 'check_again' AND state = 'due')",
+                    (SELECT count(*) FROM sepia.work_items WHERE kind = 'agent_run' AND owner = $1 AND reason = 'check_again' AND state = 'due'),
+                    (SELECT min(due_at)::text FROM sepia.work_items WHERE kind = 'agent_run' AND owner = $1 AND reason = 'check_again' AND state = 'due')",
             &[&agent.id],
         )
         .ok();
     let count = |r: &Option<postgres::Row>, i: usize| r.as_ref().map(|r| r.get::<_, i64>(i));
     let goal_runs_today = engine
         .client
-        .query_one("SELECT count(*) FROM sepia.agent_work WHERE agent = $1 AND reason = 'goal' AND created_at > now() - interval '1 day'", &[&agent.id])
+        .query_one("SELECT count(*) FROM sepia.work_items WHERE kind = 'agent_run' AND owner = $1 AND reason = 'goal' AND created_at > now() - interval '1 day'", &[&agent.id])
         .map(|r| r.get::<_, i64>(0))
         .ok();
     let spend = crate::spend::of_agent(&mut engine.client, &agent.id);
@@ -212,7 +212,7 @@ pub fn read(engine: &mut Engine<'_>, person: &Actor, id: &str) -> Value {
         "SELECT s.id, s.state, s.answer->>'text', s.problem, s.started_at::text, f.object_type, f.object_id, f.rule,
                 (SELECT count(*) FROM sepia.session_steps st WHERE st.session_id = s.id AND st.tool IS NOT NULL),
                 s.level_cap, s.compartments, w.object, w.reason, w.id
-         FROM sepia.sessions s LEFT JOIN sepia.flags f ON f.id = s.flag_id LEFT JOIN sepia.agent_work w ON w.id = s.work_id
+         FROM sepia.sessions s LEFT JOIN sepia.flags f ON f.id = s.flag_id LEFT JOIN sepia.work_items w ON w.id = s.work_id AND w.kind = 'agent_run'
          WHERE s.actor_id = $1 AND s.kind = 'agent' AND NOT s.preview ORDER BY s.id DESC LIMIT 30",
         &[&id],
     );
@@ -270,7 +270,7 @@ pub fn read(engine: &mut Engine<'_>, person: &Actor, id: &str) -> Value {
     let held: Vec<String> = person.clearance.compartments.iter().cloned().collect();
     let work = engine.client.query(
         "SELECT id, object, reason, state, due_at::text, session_id, asked_in, CASE WHEN level IS NULL OR (level <= $2 AND compartments <@ $3) THEN why END, why IS NOT NULL, flag_id, item_id
-         FROM sepia.agent_work WHERE agent = $1 ORDER BY (state = 'due') DESC, due_at DESC, id DESC LIMIT 50",
+         FROM sepia.work_items WHERE kind = 'agent_run' AND owner = $1 ORDER BY (state = 'due') DESC, due_at DESC, id DESC LIMIT 50",
         &[&id, &level, &held],
     );
     out["work"] = json!(work.map(|rows| rows.iter().map(|r| {

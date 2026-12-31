@@ -121,7 +121,7 @@ pub fn run_round(
         .query(
             &format!(
                 "SELECT e.id, e.item_id, e.actor, w.owner_kind, w.owner FROM sepia.work_events e JOIN sepia.work_items w ON w.id = e.item_id
-                 WHERE e.id > $1 AND e.id <= $2 AND w.state IN {OPEN_STATES} AND w.owner_kind IN ('person', 'team')
+                 WHERE e.id > $1 AND e.id <= $2 AND w.kind = 'item' AND w.state IN {OPEN_STATES} AND w.owner_kind IN ('person', 'team')
                    AND (e.kind = 'opened' OR (e.kind = 'assigned' AND e.text = w.owner_kind || ':' || w.owner)) ORDER BY e.id"
             ),
             &[&from_event, &last_event],
@@ -159,7 +159,7 @@ pub fn run_round(
         .query(
             &format!(
                 "SELECT id, owner_kind, owner, extract(epoch FROM due_at)::bigint FROM sepia.work_items
-                 WHERE state IN {OPEN_STATES} AND owner_kind IN ('person', 'team') AND due_at IS NOT NULL AND due_at >= now() AND due_at < now() + make_interval(hours => $1::int)
+                 WHERE kind = 'item' AND state IN {OPEN_STATES} AND owner_kind IN ('person', 'team') AND due_at IS NOT NULL AND due_at >= now() AND due_at < now() + make_interval(hours => $1::int)
                  ORDER BY due_at LIMIT 1000"
             ),
             &[&(near_due_hours as i32)],

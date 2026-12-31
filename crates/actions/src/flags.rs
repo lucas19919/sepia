@@ -297,7 +297,7 @@ fn explain_open<C: GenericClient>(client: &mut C, compiled: &Compiled, checker: 
             .execute("UPDATE sepia.flags SET level = $2, compartments = $3, evidence = $4 WHERE id = $1", &[&flag, &level, &compartments, &evidence])
             .map_err(|e| e.to_string())?;
         client
-            .execute("UPDATE sepia.work_items SET level = $2, compartments = $3 WHERE flag_id = $1 AND origin = 'rule'", &[&flag, &level, &compartments])
+            .execute("UPDATE sepia.work_items SET level = $2, compartments = $3 WHERE kind = 'item' AND flag_id = $1 AND origin = 'rule'", &[&flag, &level, &compartments])
             .map_err(|e| e.to_string())?;
     }
     Ok(())
@@ -427,7 +427,7 @@ fn work_from_flags<C: GenericClient>(client: &mut C, only: Option<(&str, &[Strin
              FROM sepia.flags f
              WHERE f.kind = 'rule' AND f.closed_at IS NULL AND f.rule <> $3
                AND ($1::text IS NULL OR f.object_type = $1) AND ($2::text[] IS NULL OR f.object_id = ANY($2))
-               AND NOT EXISTS (SELECT 1 FROM sepia.work_items w WHERE w.flag_id = f.id)
+               AND NOT EXISTS (SELECT 1 FROM sepia.work_items w WHERE w.kind = 'item' AND w.flag_id = f.id)
          ),
          made AS (
              INSERT INTO sepia.work_items (object, flag_id, title, origin, made_by, owner_kind, owner, due_at, level, compartments)
@@ -445,14 +445,14 @@ fn work_from_flags<C: GenericClient>(client: &mut C, only: Option<(&str, &[Strin
                  WHERE a.enabled AND x.disabled_at IS NULL AND (n.key = ANY(a.handles) OR COALESCE(a.trigger -> 'flags', '[]'::jsonb) ? n.key)
                  ORDER BY a.id LIMIT 1
              ) ag ON true
-             ON CONFLICT (flag_id) WHERE flag_id IS NOT NULL DO NOTHING
+             ON CONFLICT (flag_id) WHERE kind = 'item' AND flag_id IS NOT NULL DO NOTHING
              RETURNING id
          ),
          noted AS (INSERT INTO sepia.work_events (item_id, actor, kind) SELECT id, 'rule', 'opened' FROM made RETURNING 1),
          resolved AS (
              UPDATE sepia.work_items w SET state = 'resolved', closed_at = now(), outcome = 'Resolved by the data.', outcome_level = 0, outcome_compartments = '{}'
              FROM sepia.flags f
-             WHERE f.id = w.flag_id AND f.closed_at IS NOT NULL AND w.state IN ('open', 'in_progress', 'waiting')
+             WHERE f.id = w.flag_id AND w.kind = 'item' AND f.closed_at IS NOT NULL AND w.state IN ('open', 'in_progress', 'waiting')
                AND ($1::text IS NULL OR f.object_type = $1) AND ($2::text[] IS NULL OR f.object_id = ANY($2))
              RETURNING w.id
          ),

@@ -266,7 +266,7 @@ fn set_routing(engine: &mut Engine<'_>, body: &Value) -> Result<Value, String> {
             "UPDATE sepia.work_items w SET owner_kind = $3, owner = $4,
                     due_at = COALESCE(w.due_at, CASE WHEN $5::int IS NULL THEN NULL ELSE w.created_at + make_interval(days => $5) END)
              FROM sepia.flags f
-             WHERE f.id = w.flag_id AND f.object_type = $1 AND f.rule = $2 AND w.owner IS NULL AND w.state IN ('open', 'in_progress', 'waiting')
+             WHERE f.id = w.flag_id AND w.kind = 'item' AND f.object_type = $1 AND f.rule = $2 AND w.owner IS NULL AND w.state IN ('open', 'in_progress', 'waiting')
              RETURNING w.id",
             &[&ty, &name, &kind, &owner, &due_days],
         )

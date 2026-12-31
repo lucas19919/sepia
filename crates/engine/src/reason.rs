@@ -776,7 +776,7 @@ pub fn run(engine: &mut Engine<'_>, job: Job<'_>) -> Value {
         }
     }
     let asked_by = job.work.and_then(|work| {
-        engine.client.query_opt("SELECT asked_by FROM sepia.agent_work WHERE id = $1 AND comment_id IS NOT NULL", &[&work]).ok().flatten().and_then(|r| r.get::<_, Option<String>>(0))
+        engine.client.query_opt("SELECT asked_by FROM sepia.work_items WHERE id = $1 AND kind = 'agent_run' AND comment_id IS NOT NULL", &[&work]).ok().flatten().and_then(|r| r.get::<_, Option<String>>(0))
     });
     let turn_from = calls.len();
     let mut state = Loop { engine, session, key_base, next_step, allowed, known, keeps, copilot, actor: session_actor, calls, changes: 0, capped_at, on_screen_withheld: false, messages, conversation_bytes, preview: job.preview, asked_by, build, turn_from, model: job.endpoint.model.clone() };

@@ -94,7 +94,7 @@ impl Engine<'_> {
         let held: Vec<String> = call.actor.clearance.compartments.iter().map(|c| text(c)).collect();
         let rules: Vec<String> = readable.iter().map(|r| text(r)).collect();
         Ok(format!(
-            "w.object LIKE {prefix} AND (r._level <= {level} OR (r._id IS NULL AND w.object LIKE {group} AND f.id IS NOT NULL))
+            "w.kind = 'item' AND w.object LIKE {prefix} AND (r._level <= {level} OR (r._id IS NULL AND w.object LIKE {group} AND f.id IS NOT NULL))
              AND w.level <= {level} AND w.compartments <@ ARRAY[{held}]::text[]
              AND (w.flag_id IS NULL OR (f.rule = ANY(ARRAY[{rules}]::text[]){hidden}))",
             prefix = text(&format!("{ty}/%")),
@@ -125,7 +125,7 @@ impl Engine<'_> {
 
     /// An item the actor may see, as stored.
     fn seen_item(&mut self, call: &mut Call<'_>, id: i64) -> Result<Item, Refusal> {
-        let rows = self.rows("SELECT object FROM sepia.work_items WHERE id = $1", &[&id])?;
+        let rows = self.rows("SELECT object FROM sepia.work_items WHERE id = $1 AND kind = 'item'", &[&id])?;
         let object: String = rows.first().ok_or_else(missing)?.get(0);
         let ty = object.split_once('/').map(|(t, _)| t.to_string()).ok_or_else(missing)?;
         if !self.can_read_type(call.actor, &ty) {
@@ -329,7 +329,7 @@ impl Engine<'_> {
         };
         let place = only.as_ref().map(|o| format!(" AND w.object = {}", text(o))).unwrap_or_default();
         let compiled = self.compiled;
-        let with = self.types_of(&format!("SELECT DISTINCT split_part(w.object, '/', 1) FROM sepia.work_items w WHERE {states}"), &[])?;
+        let with = self.types_of(&format!("SELECT DISTINCT split_part(w.object, '/', 1) FROM sepia.work_items w WHERE w.kind = 'item' AND {states}"), &[])?;
         let mut found: Vec<(bool, Option<String>, i64, Value)> = Vec::new();
         let mut total = 0i64;
         let mut overdue = 0i64;
@@ -379,7 +379,7 @@ impl Engine<'_> {
         );
         let compiled = self.compiled;
         let (mut out, mut more) = (Vec::new(), false);
-        let with = self.types_of("SELECT DISTINCT split_part(object, '/', 1) FROM sepia.work_items WHERE state IN ('open', 'in_progress', 'waiting')", &[])?;
+        let with = self.types_of("SELECT DISTINCT split_part(object, '/', 1) FROM sepia.work_items WHERE kind = 'item' AND state IN ('open', 'in_progress', 'waiting')", &[])?;
         for ty in compiled.ontology.object_types.keys() {
             if !with.contains(ty) || !self.can_read_type(call.actor, ty) {
                 continue;
@@ -455,7 +455,7 @@ impl Engine<'_> {
         let (level, compartments) = if evidence.is_some() { (record_level.max(writer_level), writer_compartments.clone()) } else { (record_level, Vec::new()) };
         if call.actor.kind == "agent" {
             let open = self.rows(
-                "SELECT id FROM sepia.work_items WHERE made_by = $1 AND object = $2 AND title = $3 AND state IN ('open', 'in_progress', 'waiting')",
+                "SELECT id FROM sepia.work_items WHERE kind = 'item' AND made_by = $1 AND object = $2 AND title = $3 AND state IN ('open', 'in_progress', 'waiting')",
                 &[&call.actor.id, &object, &title],
             )?;
             if let Some(row) = open.first() {

@@ -15,7 +15,7 @@ const SHORTEST: usize = 5;
 
 /// What's cleared because it's about a record erased: a table, which of its rows, and what's set. `g.objects` is each
 /// record as `Type/id`, and `g.runs` the runs that changed one.
-const ABOUT: [(&str, &str, &str); 17] = [
+const ABOUT: &[(&str, &str, &str)] = &[
     ("runs", "t.id = ANY(g.runs)", "reason = '', message = NULL, settle_note = NULL, evidence = NULL, result = NULL, undo_params = NULL"),
     ("approvals", "t.run_id = ANY(g.runs)", "note = NULL"),
     ("outbox", "t.run_id = ANY(g.runs)", "params = '{}'"),
@@ -24,8 +24,7 @@ const ABOUT: [(&str, &str, &str); 17] = [
     ("flags", "t.object_type || '/' || t.object_id = ANY(g.objects)", "message = NULL, evidence = NULL, closing_note = NULL"),
     ("work_events", "t.item_id IN (SELECT i.id FROM sepia.work_items i, g WHERE i.object = ANY(g.objects))", "text = NULL"),
     ("questions", "t.item_id IN (SELECT i.id FROM sepia.work_items i, g WHERE i.object = ANY(g.objects))", "text = 'Erased', facts = '[]', names = '{}', answer = NULL"),
-    ("work_items", "t.object = ANY(g.objects)", "title = 'Erased', evidence = NULL, outcome = NULL"),
-    ("agent_work", "t.object = ANY(g.objects)", "why = NULL"),
+    ("work_items", "t.object = ANY(g.objects)", "title = 'Erased', evidence = NULL, outcome = NULL, why = NULL"),
     ("agent_notes", "t.object = ANY(g.objects)", "text = 'Erased'"),
     ("public_messages", "t.link_id IN (SELECT l.id FROM sepia.public_links l, g WHERE l.object_type || '/' || l.object_id = ANY(g.objects))", "subject = '', body = ''"),
     (
@@ -46,10 +45,9 @@ const WRITTEN: &[(&str, &[&str])] = &[
     ("runs", &["reason", "message", "settle_note", "evidence:j"]),
     ("approvals", &["note"]),
     ("flags", &["message", "evidence:j", "closing_note"]),
-    ("work_items", &["title", "evidence:j", "outcome"]),
+    ("work_items", &["title", "evidence:j", "outcome", "why"]),
     ("work_events", &["text"]),
     ("questions", &["text", "facts:j", "answer"]),
-    ("agent_work", &["why"]),
     ("agent_notes", &["text"]),
     ("sessions", &["answer:j", "problem"]),
     ("session_turns", &["question", "answer:j", "problem"]),
@@ -62,8 +60,6 @@ const WRITTEN: &[(&str, &[&str])] = &[
     ("mail_messages", &["subject", "body"]),
     ("channel_messages", &["body:j"]),
     ("gaps", &["what", "why"]),
-    ("investigations", &["question", "canvas:j", "ended:j"]),
-    ("case_items", &["body:j"]),
     ("views", &["title", "spec:j"]),
     ("dashboards", &["title"]),
     ("widgets", &["title", "source:j"]),
@@ -283,13 +279,13 @@ impl Engine<'_> {
             let given = "WITH g AS (SELECT $1::text[] AS objects, $2::bigint[] AS runs)";
             // The runs themselves are counted by the caller, which blanks what they were given.
             if !really {
-                if !matches!(name, "runs" | "outbox" | "approvals" | "run_quotes" | "work_events") {
+                if !matches!(*name, "runs" | "outbox" | "approvals" | "run_quotes" | "work_events") {
                     out.about += self.rows(&format!("{given} SELECT count(*) FROM sepia.{name} t, g WHERE {which}"), &[&objects, &runs])?[0].get::<_, i64>(0) as u64;
                 }
                 continue;
             }
             let changed = self.client.execute(&format!("{given} UPDATE sepia.{name} t SET {set} FROM g WHERE {which}"), &[&objects, &runs])?;
-            if !matches!(name, "runs" | "outbox" | "approvals" | "run_quotes" | "work_events") {
+            if !matches!(*name, "runs" | "outbox" | "approvals" | "run_quotes" | "work_events") {
                 out.about += changed;
             }
         }

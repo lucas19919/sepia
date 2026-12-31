@@ -89,7 +89,7 @@ impl Fixture {
         agents::set(&mut self.client(), "chaser", TASK, &["Invoice.overdue".to_string()], Some(8)).unwrap();
         self.client().execute("UPDATE sepia.agents SET most_runs_per_day = 20 WHERE id = 'chaser'", &[]).unwrap();
         self.client()
-            .batch_execute("INSERT INTO sepia.agent_work (agent, object, reason, flag_id) SELECT 'chaser', 'Invoice/' || object_id, 'flag', id FROM sepia.flags")
+            .batch_execute("INSERT INTO sepia.work_items (kind, owner_kind, owner, object, reason, flag_id, state, due_at) SELECT 'agent_run', 'agent', 'chaser', 'Invoice/' || object_id, 'flag', id, 'due', now() FROM sepia.flags")
             .unwrap();
         sepia_gateway::assign(&mut self.client(), "agent:chaser", "main").unwrap();
         e.authenticate(&token).unwrap()
