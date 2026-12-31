@@ -556,15 +556,17 @@ pub fn verify(client: &mut Client) -> Result<Verified, postgres::Error> {
 
 // Out: the export and the sink
 
-/// The columns an entry goes out with, in `event`'s order, and where they come from. `seq`, `prev_hash` and `chain_hash`
-/// are its seal's, and missing until it's sealed.
+/// The columns an entry goes out with, in `event`'s order, and where they come from. Pre-seal entries keep their own
+/// `a.prev_hash`; entries written after seals use `s.prev_hash`, `s.seq` and `s.chain_hash` (missing until sealed).
 pub const EVENT_COLUMNS: &str = "a.id, to_char(a.at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"'), a.actor_id, a.level, a.compartments, a.model_version, a.tool, a.args,
-    a.outcome, a.records, a.withheld, a.millis, a.via, a.through, a.disclosed, s.prev_hash, a.entry_hash, s.seq, s.chain_hash";
+    a.outcome, a.records, a.withheld, a.millis, a.via, a.through, a.disclosed, s.prev_hash, a.entry_hash, s.seq, s.chain_hash, a.prev_hash";
 pub const EVENTS_FROM: &str = "sepia.audit a LEFT JOIN sepia.audit_seals s ON s.audit_id = a.id";
 
-/// One entry as it goes out of Sepia, as JSON.
+/// One entry as it goes out of Sepia, as JSON. Pre-seal entries export in their original shape so an upgrade never
+/// alters exported history.
 pub fn event(row: &postgres::Row) -> Value {
-    json!({
+    let legacy_prev: Option<String> = row.get(19);
+    let mut out = json!({
         "id": row.get::<_, i64>(0),
         "at": row.get::<_, String>(1),
         "actor": row.get::<_, String>(2),
@@ -580,11 +582,16 @@ pub fn event(row: &postgres::Row) -> Value {
         "via": row.get::<_, Option<String>>(12),
         "through": row.get::<_, Option<String>>(13),
         "disclosed": row.get::<_, Option<Value>>(14),
-        "prev_hash": row.get::<_, Option<String>>(15),
+        "prev_hash": legacy_prev.clone().or_else(|| row.get::<_, Option<String>>(15)),
         "entry_hash": row.get::<_, Option<String>>(16),
-        "seq": row.get::<_, Option<i64>>(17),
-        "chain_hash": row.get::<_, Option<String>>(18),
-    })
+    });
+    if legacy_prev.is_none()
+        && let Some(obj) = out.as_object_mut()
+    {
+        obj.insert("seq".to_string(), json!(row.get::<_, Option<i64>>(17)));
+        obj.insert("chain_hash".to_string(), json!(row.get::<_, Option<String>>(18)));
+    }
+    out
 }
 
 /// The slot a sink's token is sealed in, named like the variable that wins over it.
