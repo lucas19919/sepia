@@ -87,6 +87,28 @@ pub const MIGRATIONS: &[Migration] = &[
     },
 ];
 
+/// Before the baseline there were 78 migrations. A store from v0.1.0 has run the first 67, which this is the SHA-256 of,
+/// as the store recorded them.
+const RELEASED: i32 = 67;
+const RELEASED_SHA256: &str = "c16dc78f7c26796dd6a7e8c19960dda66155efe9b1103251c2ad1718aa5f24c2";
+/// The first one's name, by which a store from before the baseline is known.
+const FIRST_BEFORE_BASELINE: &str = "system_tables";
+/// The ones after v0.1.0, run on a store that hasn't before it's turned into the baseline's.
+const AFTER_RELEASE: &[Migration] = &[
+    Migration { number: 68, name: "passage_search", sql: include_str!("../upgrade/0068_passage_search.sql") },
+    Migration { number: 69, name: "files_read", sql: include_str!("../upgrade/0069_files_read.sql") },
+    Migration { number: 70, name: "document_records", sql: include_str!("../upgrade/0070_document_records.sql") },
+    Migration { number: 71, name: "sign_ins_asked", sql: include_str!("../upgrade/0071_sign_ins_asked.sql") },
+    Migration { number: 72, name: "scans", sql: include_str!("../upgrade/0072_scans.sql") },
+    Migration { number: 73, name: "facts", sql: include_str!("../upgrade/0073_facts.sql") },
+    Migration { number: 74, name: "app_files", sql: include_str!("../upgrade/0074_app_files.sql") },
+    Migration { number: 75, name: "joined_changes", sql: include_str!("../upgrade/0075_joined_changes.sql") },
+    Migration { number: 76, name: "quick_reads", sql: include_str!("../upgrade/0076_quick_reads.sql") },
+    Migration { number: 77, name: "role_clearance", sql: include_str!("../upgrade/0077_role_clearance.sql") },
+    Migration { number: 78, name: "links_back", sql: include_str!("../upgrade/0078_links_back.sql") },
+];
+const TO_BASELINE: &str = include_str!("../upgrade/to_baseline.sql");
+
 /// Two processes starting at once take this lock before migrating, so only one of them runs each migration.
 pub const MIGRATION_LOCK: i64 = 7364922;
 
@@ -250,6 +272,39 @@ fn matches(ran: &Ran, migrations: &[Migration]) -> Result<(), UpgradeError> {
     Ok(())
 }
 
+/// Whether the store ran the migrations from before the baseline, which `to_baseline` turns into the baseline's.
+fn before_baseline(done: &[Ran], migrations: &[Migration]) -> bool {
+    migrations.first().is_some_and(|m| m.name == MIGRATIONS[0].name) && done.first().is_some_and(|r| r.name == FIRST_BEFORE_BASELINE)
+}
+
+/// Turns a store from before the baseline into the one the baseline makes, keeping its data, and records the baseline.
+fn to_baseline<C: GenericClient>(txn: &mut C, done: &[Ran]) -> Result<(), UpgradeError> {
+    if done.len() < RELEASED as usize {
+        return Err(UpgradeError::new(
+            format!("This store is from before Sepia v0.1.0: the last migration it ran is {}.", done.last().map_or(0, |r| r.number)),
+            "Start Sepia v0.1.0 on it once, then this version again.",
+        ));
+    }
+    let (released, later) = done.split_at(RELEASED as usize);
+    let said: String = released.iter().map(|r| format!("{} {} {}\n", r.number, r.name, r.sha256)).collect();
+    if format!("{:x}", Sha256::digest(said.as_bytes())) != RELEASED_SHA256 {
+        return Err(UpgradeError::new("The migrations this store ran aren't the ones Sepia v0.1.0 has.".to_string(), MAKE_IT_AGAIN));
+    }
+    for r in later {
+        matches(r, AFTER_RELEASE)?;
+    }
+    for m in &AFTER_RELEASE[later.len()..] {
+        txn.batch_execute(m.sql).map_err(|e| failed(m, &e))?;
+    }
+    let baseline = &MIGRATIONS[0];
+    let turn = Migration { number: baseline.number, name: "to_baseline", sql: TO_BASELINE };
+    txn.batch_execute(turn.sql).map_err(|e| failed(&turn, &e))?;
+    txn.execute("DELETE FROM sepia.migrations", &[]).map_err(|e| failed(&turn, &e))?;
+    txn.execute("INSERT INTO sepia.migrations (number, name, sha256) VALUES ($1, $2, $3)", &[&baseline.number, &baseline.name, &baseline.sha256()])
+        .map_err(|e| failed(&turn, &e))?;
+    Ok(())
+}
+
 /// Why a program couldn't connect to the store, and what to do about it.
 #[derive(Debug)]
 pub struct ConnectError {
@@ -328,10 +383,13 @@ pub fn ensure_system_tables<C: GenericClient>(client: &mut C) -> Result<(), Upgr
 pub fn migrate<C: GenericClient>(client: &mut C, migrations: &[Migration]) -> Result<(), UpgradeError> {
     let latest = migrations.last().map_or(0, |m| m.number);
     let already = ran(client).map_err(|e| unreadable(&e))?;
-    for r in &already {
-        matches(r, migrations)?;
+    let old = before_baseline(&already, migrations);
+    if !old {
+        for r in &already {
+            matches(r, migrations)?;
+        }
     }
-    if already.last().map_or(0, |r| r.number) >= latest {
+    if !old && already.last().map_or(0, |r| r.number) >= latest {
         return Ok(());
     }
     loop {
@@ -358,12 +416,18 @@ pub fn migrate<C: GenericClient>(client: &mut C, migrations: &[Migration]) -> Re
         txn.execute("SELECT pg_advisory_xact_lock($1)", &[&MIGRATION_LOCK]).map_err(start)?;
         txn.batch_execute(&format!("SET LOCAL lock_timeout = '{LOCK_WAIT_SECONDS}s'; {MIGRATIONS_TABLE}")).map_err(start)?;
         let done = ran(&mut txn).map_err(|e| unreadable(&e))?;
-        for r in &done {
-            matches(r, migrations)?;
+        let old = before_baseline(&done, migrations);
+        if old {
+            to_baseline(&mut txn, &done)?;
+        } else {
+            for r in &done {
+                matches(r, migrations)?;
+            }
         }
-        let last = done.last().map_or(0, |r| r.number);
+        let last = if old { 0 } else { done.last().map_or(0, |r| r.number) };
+        // The baseline has just been recorded for one that was turned into it.
         let next = migrations.iter().find(|m| m.number > last);
-        if let Some(next) = next {
+        if let Some(next) = next.filter(|_| !old) {
             txn.batch_execute(next.sql).map_err(|e| failed(next, &e))?;
             txn.execute("INSERT INTO sepia.migrations (number, name, sha256) VALUES ($1, $2, $3)", &[&next.number, &next.name, &next.sha256()])
                 .map_err(|e| failed(next, &e))?;

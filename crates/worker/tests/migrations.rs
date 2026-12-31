@@ -65,7 +65,7 @@ INSERT INTO sepia.audit (actor_id, level, compartments, model_version, tool, arg
 /// The hash of every migration. A new migration adds its line here, and once it's merged the line never changes, because
 /// stores that ran it won't run it again.
 const PINNED: &[(i32, &str)] = &[
-    (1, "c4f063e50a4bad99bf7b25482100d01b18b704625bf120194dd6d0b15540e866"),
+    (1, "e3a647a0856dcedc870bf694768c86d5d446ccff8bf5c553e4e9b2408e0add9d"),
 ];
 
 /// A migration's statements, each as its words in upper case with its commas and brackets, leaving out comments, string literals, quoted names and
@@ -692,4 +692,129 @@ fn a_store_that_refuses_the_login_says_so() {
     let error = sepia_engine::connect_store(&store::dsn("postgres").replace("password=sepia-dev", "password=wrong")).err().unwrap().to_string();
     assert!(error.contains("password authentication failed"), "{error}");
     assert!(error.contains("SEPIA_STORE") && !error.contains("wrong"), "{error}");
+}
+
+/// A store as Sepia v0.1.0 made it, with the 67 migrations it ran.
+const V0_1_0: &str = include_str!("stores/v0.1.0.sql");
+/// Rows for every table the baseline replaced, written before the upgrade.
+const OLD_ROWS_OF_EACH: &str = include_str!("stores/old_rows.sql");
+
+/// Everything that makes up the store's tables: columns, constraints, indexes, triggers and sequences.
+fn shape(client: &mut Client) -> Vec<String> {
+    client
+        .query(
+            "SELECT format('%s.%s %s %s %s %s', table_name, column_name, udt_name, is_nullable, column_default, is_identity) AS s
+               FROM information_schema.columns WHERE table_schema = 'sepia'
+             UNION ALL SELECT format('%s %s %s', conrelid::regclass, conname, pg_get_constraintdef(oid)) FROM pg_constraint WHERE connamespace = 'sepia'::regnamespace
+             UNION ALL SELECT indexdef FROM pg_indexes WHERE schemaname = 'sepia'
+             UNION ALL SELECT pg_get_triggerdef(t.oid) FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid WHERE c.relnamespace = 'sepia'::regnamespace AND NOT tgisinternal
+             UNION ALL SELECT 'sequence ' || relname FROM pg_class WHERE relnamespace = 'sepia'::regnamespace AND relkind = 'S'
+             ORDER BY 1",
+            &[],
+        )
+        .unwrap()
+        .iter()
+        .map(|r| r.get(0))
+        .collect()
+}
+
+/// Runs the migrations between v0.1.0 and the baseline as the version before did, and records them.
+fn run_the_rest(client: &mut Client) {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../schema/upgrade");
+    let mut files: Vec<_> = std::fs::read_dir(dir).unwrap().map(|f| f.unwrap().path()).filter(|p| !p.ends_with("to_baseline.sql")).collect();
+    files.sort();
+    assert_eq!(files.len(), 11);
+    for (i, file) in files.iter().enumerate() {
+        let sql: &'static str = Box::leak(std::fs::read_to_string(file).unwrap().into_boxed_str());
+        let name = file.file_stem().unwrap().to_str().unwrap().split_once('_').unwrap().1;
+        client.batch_execute(sql).unwrap();
+        let sha = Migration { number: 0, name: "", sql }.sha256();
+        client.execute("INSERT INTO sepia.migrations (number, name, sha256) VALUES ($1, $2, $3)", &[&(68 + i as i32), &name, &sha]).unwrap();
+    }
+}
+
+#[test]
+fn a_v0_1_0_store_becomes_the_same_as_a_new_one() {
+    let (old, new) = (Store::new(), Store::new());
+    let (mut upgraded, mut fresh) = (old.client(), new.client());
+    upgraded.batch_execute(V0_1_0).unwrap();
+    ensure_system_tables(&mut upgraded).unwrap_or_else(|e| panic!("{}", e.message()));
+    ensure_system_tables(&mut fresh).unwrap();
+    assert_eq!(recorded(&mut upgraded), every_migration());
+    let (is, should) = (shape(&mut upgraded), shape(&mut fresh));
+    assert_eq!(is.iter().filter(|l| !should.contains(l)).collect::<Vec<_>>(), Vec::<&String>::new(), "only in the upgraded one");
+    assert_eq!(should.iter().filter(|l| !is.contains(l)).collect::<Vec<_>>(), Vec::<&String>::new(), "only in the new one");
+    ensure_system_tables(&mut upgraded).unwrap();
+}
+
+#[test]
+fn a_store_from_before_the_baseline_keeps_its_rows() {
+    use sepia_core::audit;
+    let store = Store::new();
+    let mut client = store.client();
+    client.batch_execute(V0_1_0).unwrap();
+    run_the_rest(&mut client);
+    client.batch_execute(OLD_ROWS_OF_EACH).unwrap();
+    // Two entries of the audit log, chained the old way.
+    let entry = audit::Entry { actor_id: "ana", level: 1, model_version: "v1", tool: "get_object", outcome: "ok", ..Default::default() };
+    let mut prev = "0".repeat(64);
+    for id in 1..=2i64 {
+        let hash = audit::chained_hash(id, 1_000_000 * id, &entry, &prev);
+        client
+            .execute(
+                "INSERT INTO sepia.audit (id, at, actor_id, level, compartments, model_version, tool, args, outcome, records, withheld, millis, prev_hash, entry_hash)
+                 VALUES ($1::bigint, to_timestamp($1::bigint), 'ana', 1, '{}', 'v1', 'get_object', $4, 'ok', '{}', '{}', 0, $2, $3)",
+                &[&id, &prev, &hash, &entry.args],
+            )
+            .unwrap();
+        prev = hash;
+    }
+    client.execute("INSERT INTO sepia.audit_chain (one, last_id, last_hash) VALUES (true, 2, $1)", &[&prev]).unwrap();
+    client.batch_execute("INSERT INTO sepia.audit_sink (one, sent_id) VALUES (true, 1)").unwrap();
+
+    ensure_system_tables(&mut client).unwrap_or_else(|e| panic!("{}", e.message()));
+
+    // Each query gives the row back from where it's kept now.
+    for (what, sql) in [
+        ("mail address", "SELECT mail_address = 'Ana@firm.example' AND mail_digest AND prefs->'mail'->>'set_by' = 'ben' FROM sepia.actors WHERE id = 'ana'"),
+        ("choices", "SELECT prefs->>'language' = 'de' AND prefs->>'chat_carrier' = 'slack' AND prefs->'pings'->'mention'->>'place' = 'email' AND prefs->'mail_image_senders' ? 'shop@x.example' FROM sepia.actors WHERE id = 'ana'"),
+        ("last visit", "SELECT (prefs->'visit'->>'previous')::timestamptz = '2026-12-01' FROM sepia.actors WHERE id = 'ana'"),
+        ("known types", "SELECT (prefs->'known_types'->'Invoice'->>'uses')::int = 3 FROM sepia.actors WHERE id = 'chaser'"),
+        ("prices", "SELECT input_per_million = 2 AND output_per_million = 8 AND tier_jobs = '{draft,summary}' FROM sepia.ai_endpoints"),
+        ("read marks", "SELECT array_agg(cursor ORDER BY entity) = '{9,42}' FROM sepia.sync_cursors WHERE source = 'erp'"),
+        ("inbox", "SELECT validity = 7 AND last_uid = 120 FROM sepia.sync_cursors WHERE source = 'post' AND entity = '_mail_inbox'"),
+        ("messages", "SELECT array_agg(kind ORDER BY id) = '{thread,reply,notice}' FROM sepia.messages"),
+        ("a reply's file", "SELECT r.body = 'On its way' AND d.bytes = '\\x0102' FROM sepia.documents d JOIN sepia.messages r ON r.id = d.reply_id AND r.kind = 'reply'"),
+        ("passages", "SELECT array_agg(about ORDER BY about) = '{Contract 9,Order 7}' FROM sepia.passages WHERE words @@ to_tsquery('simple', 'pay | where')"),
+        ("chat links", "SELECT array_agg(provider || ' ' || person || ' ' || external_user ORDER BY provider, person, external_user) = '{discord ana D1,slack ana U1,slack ana U2,slack ben U1,teams ana A1}' FROM sepia.channel_links"),
+        ("a link asked for", "SELECT NOT confirmed FROM sepia.channel_links WHERE external_user = 'U2'"),
+        ("chat messages", "SELECT array_agg(external_id ORDER BY external_id) = '{17.1,act1,m1}' FROM sepia.channel_messages WHERE key = 'question-1'"),
+        ("chat edits", "SELECT count(*) = 2 FROM sepia.channel_messages WHERE replaces = 'question-0'"),
+        ("agent work", "SELECT w.kind = 'agent_run' AND w.owner = 'chaser' AND i.title = 'Late' FROM sepia.sessions s JOIN sepia.work_items w ON w.id = s.work_id JOIN sepia.work_items i ON i.id = w.item_id AND i.kind = 'item'"),
+        ("jobs", "SELECT array_agg(kind || ' ' || state ORDER BY kind) = '{file_read failed,filing filed,scan waiting}' FROM sepia.jobs"),
+        ("evals", "SELECT array_agg(r.kind || ' ' || e.total ORDER BY r.kind) = '{agent 3,copilot 1}' FROM sepia.eval_results r JOIN sepia.eval_runs e ON e.id = r.run_id AND e.kind = r.kind AND r.passed"),
+        ("widgets", "SELECT array_agg(result ORDER BY day NULLS FIRST) = ARRAY['1', '5']::jsonb[] FROM sepia.widget_cache"),
+        ("backups", "SELECT value->>'recipient' = 'age1x' AND value->>'keep_daily' = '9' AND value->>'hour' = '4' AND (value->>'started')::bool FROM sepia.settings WHERE key = 'backups'"),
+        ("sent audit", "SELECT sent_seq = 1 FROM sepia.audit_sink"),
+    ] {
+        assert_eq!(client.query_one(sql, &[]).unwrap_or_else(|e| panic!("{what}: {e:?}")).get::<_, Option<bool>>(0), Some(true), "{what}");
+    }
+
+    let before = audit::verify(&mut client).unwrap();
+    assert!(before.holds() && before.unsealed == 2, "{:?}", before.breaks);
+    assert_eq!(audit::seal_pending(&mut client).unwrap(), 2);
+    assert!(audit::verify(&mut client).unwrap().holds());
+    // The next rows get ids of their own.
+    client.batch_execute("INSERT INTO sepia.work_items (object, level, compartments) VALUES ('Invoice/2', 1, '{}'); INSERT INTO sepia.messages (system, message_key) VALUES ('post', '<2@x>')").unwrap();
+}
+
+#[test]
+fn a_store_from_before_v0_1_0_says_what_to_start_first() {
+    let store = Store::new();
+    let mut client = store.client();
+    client.batch_execute(V0_1_0).unwrap();
+    client.batch_execute("DELETE FROM sepia.migrations WHERE number > 60").unwrap();
+    let error = ensure_system_tables(&mut client).unwrap_err();
+    assert_eq!((error.message(), error.fix()), ("This store is from before Sepia v0.1.0: the last migration it ran is 60.", "Start Sepia v0.1.0 on it once, then this version again."));
+    assert!(exists(&mut client, "agent_work"));
 }

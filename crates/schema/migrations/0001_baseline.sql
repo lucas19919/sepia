@@ -176,8 +176,12 @@ CREATE TABLE sepia.audit (
     through text,
     disclosed jsonb,
     prev_hash text,
-    entry_hash text,
-    txid xid8 DEFAULT pg_current_xact_id() NOT NULL
+    entry_hash text
+);
+
+-- Entries not sealed yet, each written with its entry, so one that commits late is still found.
+CREATE TABLE sepia.audit_waiting (
+    audit_id bigint NOT NULL PRIMARY KEY
 );
 
 CREATE TABLE sepia.audit_chain (
@@ -196,8 +200,6 @@ CREATE TABLE sepia.audit_seals (
     sealed_at timestamp with time zone DEFAULT now() NOT NULL
 );
 
-CREATE INDEX audit_seals_sealed_at ON sepia.audit_seals USING btree (sealed_at);
-
 CREATE SEQUENCE sepia.audit_id_seq
     START WITH 1
     INCREMENT BY 1
@@ -210,6 +212,7 @@ ALTER SEQUENCE sepia.audit_id_seq OWNED BY sepia.audit.id;
 CREATE TABLE sepia.audit_sink (
     one boolean DEFAULT true NOT NULL,
     sent_id bigint DEFAULT 0 NOT NULL,
+    sent_seq bigint DEFAULT 0 NOT NULL,
     sent_at timestamp with time zone,
     tried_at timestamp with time zone,
     problem text,
@@ -2684,7 +2687,7 @@ CREATE TABLE sepia.channel_links (
     PRIMARY KEY (provider, person, confirmed)
 );
 
-CREATE UNIQUE INDEX channel_links_external_user ON sepia.channel_links USING btree (provider, external_user) WHERE confirmed;
+CREATE UNIQUE INDEX channel_links_external_user ON sepia.channel_links USING btree (provider, team, external_user) WHERE confirmed;
 
 CREATE TABLE sepia.channel_codes (
     provider text NOT NULL,

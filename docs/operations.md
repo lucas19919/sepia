@@ -852,8 +852,8 @@ a link that lasts 15 minutes and works once, where a person signed in to Sepia t
 
 ## Checking the audit log
 
-Every call an actor makes is in `sepia.audit`, which can only be added to. Each entry is chained to the one before it
-with a SHA-256 hash.
+Every call an actor makes is in `sepia.audit`, which can only be added to. Each entry keeps a SHA-256
+hash of what it says, and within seconds it's sealed into a chain, where each seal's hash covers the one before it.
 
 ```bash
 sepia-engine audit verify --store "host=... dbname=sepia"   # add --json for a line of JSON
@@ -868,7 +868,7 @@ the copy that proves the log is the one that left:
   `GET /api/audit/export?from=2026-12-01&to=2026-12-16` (`to` not included), for whoever may manage.
 - **A SIEM,** set up on the same page with its https address and a bearer token or an HMAC key. The outbox worker sends
   the log there from the first entry on, 500 entries a batch, as
-  `{"source": "sepia", "form": "sepia.audit/1", "events": [...]}`. With HMAC, each batch carries `X-Sepia-Timestamp` and
+  `{"source": "sepia", "form": "sepia.audit/2", "events": [...]}`. With HMAC, each batch carries `X-Sepia-Timestamp` and
   `X-Sepia-Signature: sha256=HEX` over `TIMESTAMP.BODY`. A batch that isn't taken is tried again after half a minute.
 
 ## Erasing a person

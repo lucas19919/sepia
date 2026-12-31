@@ -181,7 +181,7 @@ fn the_chain_holds_on_a_clean_log_on_two_models() {
 }
 
 /// Lock-free inserts never block on `sepia.audit_chain` when another transaction holds an open audit insert,
-/// and `seal_pending` uses `pg_snapshot_xmin` so out-of-order commits are never skipped or broken.
+/// and one that commits late is still sealed, and sent to a SIEM, after the ones that overtook it.
 #[test]
 fn concurrent_inserts_never_block_on_chain_and_out_of_order_commits_seal_cleanly() {
     let f = Fixture::new(LEDGER);
@@ -201,7 +201,8 @@ fn concurrent_inserts_never_block_on_chain_and_out_of_order_commits_seal_cleanly
     f.seal();
     assert!(f.verify().holds(), "{:?}", f.verify().breaks);
 
-    // Once `slow_txn` commits, sealing picks it up and the complete chain holds with zero unsealed rows.
+    // Once `slow_txn` commits, sealing picks it up however long ago the one after it was sealed.
+    f.client().batch_execute("ALTER TABLE sepia.audit_seals DISABLE TRIGGER USER; UPDATE sepia.audit_seals SET sealed_at = now() - interval '1 day'; ALTER TABLE sepia.audit_seals ENABLE TRIGGER USER;").unwrap();
     slow_txn.commit().unwrap();
     f.seal();
     let verified = f.verify();
@@ -543,6 +544,30 @@ fn the_sink_takes_the_log_in_batches_with_the_token_only_in_its_header() {
     assert!(audit::send_to_sink(&mut client).unwrap().is_null());
     // Everything this did is on the log, and the chain still holds.
     assert!(f.verify().holds());
+}
+
+/// An entry whose transaction commits after a later one was sent still reaches the SIEM, once.
+#[test]
+fn the_sink_never_passes_over_an_entry_that_commits_late() {
+    let f = Fixture::new(LEDGER);
+    let mut e = f.engine();
+    let dana = f.manager(&mut e);
+    let siem = Siem::start();
+    let on = setups::change(&mut e, &dana, &json!({ "do": "turn_on", "setup": "siem", "fields": { "url": siem.url, "auth": "bearer", "token": TOKEN } }));
+    assert_eq!(on["on"], "siem", "{on}");
+    let entry = |tool| audit::Entry { actor_id: "dana", level: 1, model_version: "v", tool, outcome: "ok", ..Default::default() };
+    let mut slow = f.client();
+    let mut slow_txn = slow.transaction().unwrap();
+    let slow_id = audit::append(&mut slow_txn, &entry("test.slow")).unwrap();
+    let mut client = f.client();
+    let fast_id = audit::write(&mut client, &entry("test.fast")).unwrap();
+    assert!(fast_id > slow_id);
+    assert_eq!(audit::send_to_sink(&mut client).unwrap()["up_to"], fast_id);
+    slow_txn.commit().unwrap();
+    let sent = audit::send_to_sink(&mut client).unwrap();
+    assert_eq!((sent["sent"].as_u64(), sent["up_to"].as_i64()), (Some(1), Some(slow_id)), "{sent}");
+    assert!(audit::send_to_sink(&mut client).unwrap().is_null());
+    assert!(f.verify().holds(), "{:?}", f.verify().breaks);
 }
 
 /// Every line on the log is chained, so nothing in Sepia writes one but `audit.rs`: a plain INSERT would leave an entry

@@ -49,10 +49,10 @@ pub fn export_of(engine: &mut Engine<'_>, actor: &Actor, from: Option<&str>, to:
         let rows = txn
             .query(
                 &format!(
-                    "SELECT {EVENT_COLUMNS} FROM sepia.audit
-                     WHERE id > $1 AND ($2::text IS NULL OR at >= $2::text::timestamptz) AND ($3::text IS NULL OR at < $3::text::timestamptz)
-                       AND ($5::text IS NULL OR actor_id = $5)
-                     ORDER BY id LIMIT $4"
+                    "SELECT {EVENT_COLUMNS} FROM {EVENTS_FROM}
+                     WHERE a.id > $1 AND ($2::text IS NULL OR a.at >= $2::text::timestamptz) AND ($3::text IS NULL OR a.at < $3::text::timestamptz)
+                       AND ($5::text IS NULL OR a.actor_id = $5)
+                     ORDER BY a.id LIMIT $4"
                 ),
                 &[&after, &from, &to, &PAGE, &of],
             )

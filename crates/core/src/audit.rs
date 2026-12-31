@@ -1,12 +1,10 @@
-//! The audit log: lock-free synchronous fail-closed inserts into `sepia.audit` with a per-entry SHA-256 content hash,
-//! paired with batched snapshot-safe hash-chain sealing into `sepia.audit_seals`, `verify` that walks both the content
-//! hashes and the seal chain, an export, and a SIEM sink. An entry never holds a secret.
+//! The audit log: writing an entry, sealing entries into a chain, `verify`, and sending them to a SIEM. An entry never
+//! holds a secret.
 //!
-//! Each row in `sepia.audit` hashes its own canonical fields (`sepia.audit/2\n`, id, microseconds since 1970 UTC,
-//! actor, level, compartments, model version, tool, arguments, outcome, records, withheld, milliseconds, `via`,
-//! `through`, disclosed) with zero cross-row locks. `seal_pending` then chains committed entries (`txid <
-//! pg_snapshot_xmin(pg_current_snapshot())`) in batches into `sepia.audit_seals`:
-//! `chain_hash = hex(SHA-256("sepia.audit_seal/1\n" + seq + audit_id + entry_hash + prev_hash))`, starting from 64 zeros.
+//! Writing an entry takes no lock another entry waits for. It keeps the SHA-256 of its own fields (see [`canonical`]) and
+//! puts its id in `sepia.audit_waiting`, in one statement. `seal_pending` then takes what has committed off that list and
+//! chains it in `sepia.audit_seals`, where each seal's hash covers the one before it. So entries are sealed in the order
+//! they became visible, not the order of their ids, and one from a long transaction is sealed once it commits.
 
 use postgres::{Client, GenericClient, IsolationLevel, SimpleQueryMessage};
 use sepia_gateway::hosts;
@@ -19,9 +17,11 @@ use std::time::Duration;
 
 /// The canonical form's name, written first in every entry's content hash.
 const FORM: &str = "sepia.audit/2";
+/// The form of an entry from before seals, whose hash also covered the entry before it.
+const CHAINED_FORM: &str = "sepia.audit/1";
 /// The canonical form's name for each batched chain seal in `sepia.audit_seals`.
 const SEAL_FORM: &str = "sepia.audit_seal/1";
-/// Advisory lock id used ONLY between concurrent `seal_pending` calls, never by audit readers or writers.
+/// The advisory lock sealers take, so one seals at a time. Nothing else takes it.
 const SEAL_LOCK: i64 = 7364940;
 /// The `prev_hash` of the first seal in the chain.
 pub const GENESIS: &str = "0000000000000000000000000000000000000000000000000000000000000000";
@@ -163,6 +163,18 @@ pub fn entry_hash(id: i64, at_micros: i64, entry: &Entry<'_>) -> String {
     hex(&Sha256::digest(canonical(id, at_micros, entry)))
 }
 
+/// The hash of an entry from before seals: its fields, then the hash of the entry before it.
+pub fn chained_hash(id: i64, at_micros: i64, entry: &Entry<'_>, prev_hash: &str) -> String {
+    let mut out = Vec::with_capacity(512);
+    out.extend_from_slice(CHAINED_FORM.as_bytes());
+    out.push(b'\n');
+    put(&mut out, Some(id.to_string().as_bytes()));
+    put(&mut out, Some(at_micros.to_string().as_bytes()));
+    out.extend_from_slice(&body(entry));
+    put(&mut out, Some(prev_hash.as_bytes()));
+    hex(&Sha256::digest(out))
+}
+
 /// A chain seal's hash, binding `(seq, audit_id, entry_hash)` to the previous seal's `chain_hash`.
 pub fn seal_hash(seq: i64, audit_id: i64, entry_hash: &str, prev_hash: &str) -> String {
     let mut out = Vec::with_capacity(256);
@@ -188,14 +200,11 @@ pub fn append_line<C: GenericClient>(txn: &mut C, line: &str) -> Result<i64, pos
 
 /// Appends an entry onto the log in a transaction of its own, lock-free with respect to other callers.
 pub fn write(client: &mut Client, entry: &Entry<'_>) -> Result<i64, postgres::Error> {
-    match client.simple_query(&line(entry)) {
-        Ok(said) => Ok(added(&said).expect("lock-free audit insert returns its id")),
-        Err(e) => Err(e),
-    }
+    append_line(client, &line(entry))
 }
 
-/// The lock-free statement that inserts an entry and computes its content hash inside Postgres. No row in
-/// `sepia.audit_chain` is locked or updated here, so concurrent reads and writes never contend on a global head.
+/// The statement that writes an entry, hashes it in Postgres and puts it on the list to be sealed. What the entry says
+/// goes over as hexadecimal, so none of it can be read as SQL.
 pub fn line(entry: &Entry<'_>) -> String {
     let mut says = json!({
         "actor": entry.actor_id, "level": entry.level, "compartments": entry.compartments, "version": entry.model_version,
@@ -211,13 +220,14 @@ pub fn line(entry: &Entry<'_>) -> String {
             SELECT nextval(pg_get_serial_sequence('sepia.audit', 'id')) AS id,
                    (extract(epoch FROM now()) * 1000000)::bigint AS at,
                    convert_from('\\x{says}'::bytea, 'UTF8')::jsonb AS e
-         )
-         INSERT INTO sepia.audit (id, actor_id, level, compartments, model_version, tool, args, outcome, records, withheld, millis, via, through, disclosed, entry_hash)
+         ), added AS (INSERT INTO sepia.audit (id, actor_id, level, compartments, model_version, tool, args, outcome, records, withheld, millis, via, through, disclosed, entry_hash)
          SELECT id, e->>'actor', (e->>'level')::int, {compartments}, e->>'version', e->>'tool', e->'args', e->>'outcome', {records}, {withheld},
                 (e->>'millis')::int, e->>'via', e->>'through', e->'disclosed',
                 encode(sha256(convert_to(concat('{FORM}', chr(10), length(id::text), ':', id, chr(10), length(at::text), ':', at, chr(10)), 'UTF8')
                     || '\\x{body}'::bytea), 'hex')
-         FROM row_data RETURNING id",
+         FROM row_data RETURNING id
+         ), waits AS (INSERT INTO sepia.audit_waiting (audit_id) SELECT id FROM added)
+         SELECT id FROM added",
         says = hex(says.to_string().as_bytes()),
         body = hex(&body(entry)),
         compartments = list("compartments"),
@@ -234,9 +244,8 @@ fn added(said: &[SimpleQueryMessage]) -> Option<i64> {
     })
 }
 
-/// Seals committed, unsealed audit entries into `sepia.audit_seals` in batches of up to 500 rows, using
-/// `a.txid < pg_snapshot_xmin(pg_current_snapshot())` so in-flight transactions are never skipped or raced.
-/// Takes an advisory lock only against other sealers, never blocking audit inserts. Returns how many entries were sealed.
+/// Seals every committed entry that waits, up to 500 in each transaction, and says how many it sealed. Only sealers wait
+/// for each other.
 pub fn seal_pending(client: &mut Client) -> Result<u64, postgres::Error> {
     let mut total = 0u64;
     loop {
@@ -253,13 +262,8 @@ pub fn seal_pending(client: &mut Client) -> Result<u64, postgres::Error> {
         let head = txn.query_one("SELECT COALESCE(last_seq, 0), COALESCE(last_hash, $1) FROM sepia.audit_chain WHERE one", &[&GENESIS])?;
         let (mut seq, mut prev): (i64, String) = (head.get(0), head.get(1));
         let rows = txn.query(
-            "SELECT a.id, a.entry_hash
-             FROM sepia.audit a
-             WHERE a.id > COALESCE((SELECT max(audit_id) FROM sepia.audit_seals WHERE sealed_at < now() - interval '2 minutes'), 0)
-               AND a.entry_hash IS NOT NULL
-               AND NOT EXISTS (SELECT 1 FROM sepia.audit_seals s WHERE s.audit_id = a.id)
-             ORDER BY a.id
-             LIMIT $1",
+            "SELECT a.id, a.entry_hash FROM sepia.audit_waiting w JOIN sepia.audit a ON a.id = w.audit_id
+             WHERE a.entry_hash IS NOT NULL ORDER BY a.id LIMIT $1",
             &[&BATCH],
         )?;
         if rows.is_empty() {
@@ -286,6 +290,7 @@ pub fn seal_pending(client: &mut Client) -> Result<u64, postgres::Error> {
              SELECT * FROM unnest($1::bigint[], $2::bigint[], $3::text[], $4::text[])",
             &[&seqs, &ids, &prevs, &chains],
         )?;
+        txn.execute("DELETE FROM sepia.audit_waiting WHERE audit_id = ANY($1)", &[&ids])?;
         txn.execute(
             "UPDATE sepia.audit_chain SET last_seq = $1, last_id = $2, last_hash = $3 WHERE one",
             &[&seq, &last_id, &prev],
@@ -336,7 +341,7 @@ impl Break {
 pub struct Verified {
     /// How many entries are chained in `sepia.audit_seals`.
     pub chained: u64,
-    /// How many committed entries have valid content hashes but are waiting for the next seal batch.
+    /// How many entries are written and wait to be sealed.
     pub unsealed: u64,
     pub first: Option<i64>,
     pub last: Option<i64>,
@@ -406,7 +411,6 @@ pub fn verify(client: &mut Client) -> Result<Verified, postgres::Error> {
     let mut last_audit_id: Option<i64> = None;
     let mut last_hash: Option<String> = None;
     let mut from_seq = 1i64;
-    let mut missing_from_audit: Vec<(Option<i64>, i64)> = Vec::new();
     let mut prev_present_id: Option<i64> = None;
     let mut pending_missing_after: Option<Option<i64>> = None;
     loop {
@@ -435,7 +439,6 @@ pub fn verify(client: &mut Client) -> Result<Verified, postgres::Error> {
                     if pending_missing_after.is_none() {
                         pending_missing_after = Some(prev_present_id);
                     }
-                    missing_from_audit.push((prev_present_id, audit_id));
                 }
                 Some(ehash) => {
                     if let Some(after) = pending_missing_after.take() {
@@ -474,13 +477,17 @@ pub fn verify(client: &mut Client) -> Result<Verified, postgres::Error> {
 
     // 2. Walk every row in `sepia.audit` from `first` onward: verify its content hash matches its columns, detect
     //    any row slipped in without an `entry_hash` (`Unchained`), and count any committed rows still awaiting sealing.
+    //    An entry is either sealed or waiting: anything else was put there around Sepia.
     let mut from_id = first;
+    let mut chained_to = GENESIS.to_string();
+    let mut chained_last: Option<i64> = None;
     loop {
         let rows = txn.query(
             "SELECT a.id, (extract(epoch FROM a.at) * 1000000)::bigint, a.actor_id, a.level, a.compartments, a.model_version, a.tool, a.args, a.outcome, a.records,
-                    a.withheld, a.millis, a.via, a.through, a.disclosed, a.entry_hash, (s.audit_id IS NOT NULL)
+                    a.withheld, a.millis, a.via, a.through, a.disclosed, a.entry_hash, (s.audit_id IS NOT NULL), a.prev_hash, (w.audit_id IS NOT NULL)
              FROM sepia.audit a
              LEFT JOIN sepia.audit_seals s ON s.audit_id = a.id
+             LEFT JOIN sepia.audit_waiting w ON w.audit_id = a.id
              WHERE a.id >= $1 ORDER BY a.id LIMIT $2",
             &[&from_id, &PAGE],
         )?;
@@ -515,24 +522,46 @@ pub fn verify(client: &mut Client) -> Result<Verified, postgres::Error> {
                 through: through.as_deref(),
                 disclosed: disclosed.as_ref(),
             };
-            if entry_hash(id, row.get(1), &entry) != stored && !found.breaks.contains(&Break::Changed { id }) {
+            // One from before seals is chained to the entry before it too.
+            let hashed = match row.get::<_, Option<String>>(17) {
+                Some(prev) => {
+                    if prev != chained_to {
+                        note(&mut found, Break::Missing { after: chained_last, before: id });
+                    }
+                    chained_to = stored.clone();
+                    chained_last = Some(id);
+                    chained_hash(id, row.get(1), &entry, &prev)
+                }
+                None => entry_hash(id, row.get(1), &entry),
+            };
+            if hashed != stored && !found.breaks.contains(&Break::Changed { id }) {
                 note(&mut found, Break::Changed { id });
             }
             if !is_sealed {
-                found.unsealed += 1;
+                if row.get(18) {
+                    found.unsealed += 1;
+                } else {
+                    note(&mut found, Break::Unchained { id });
+                }
             }
         }
     }
-    let _ = missing_from_audit;
+    // One that waits but isn't on the log was deleted before it was sealed.
+    if let Some(gone) = txn.query_opt("SELECT w.audit_id FROM sepia.audit_waiting w WHERE NOT EXISTS (SELECT 1 FROM sepia.audit a WHERE a.id = w.audit_id) ORDER BY w.audit_id LIMIT 1", &[])? {
+        let last = found.last;
+        note(&mut found, Break::CutOff { last, head: gone.get(0) });
+    }
     txn.commit()?;
     Ok(found)
 }
 
 // Out: the export and the sink
 
-/// The columns an entry goes out with, in `event`'s order.
-pub const EVENT_COLUMNS: &str = "id, to_char(at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"'), actor_id, level, compartments, model_version, tool, args,
-    outcome, records, withheld, millis, via, through, disclosed, prev_hash, entry_hash";
+/// The columns an entry goes out with, in `event`'s order, and where they come from. `seq`, `prev_hash` and `chain_hash`
+/// are its seal's, and missing until it's sealed.
+pub const EVENT_COLUMNS: &str = "a.id, to_char(a.at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"'), a.actor_id, a.level, a.compartments, a.model_version, a.tool, a.args,
+    a.outcome, a.records, a.withheld, a.millis, a.via, a.through, a.disclosed, s.prev_hash, a.entry_hash, s.seq, s.chain_hash";
+pub const EVENTS_FROM: &str = "sepia.audit a LEFT JOIN sepia.audit_seals s ON s.audit_id = a.id";
 
 /// One entry as it goes out of Sepia, as JSON.
 pub fn event(row: &postgres::Row) -> Value {
@@ -554,6 +583,8 @@ pub fn event(row: &postgres::Row) -> Value {
         "disclosed": row.get::<_, Option<Value>>(14),
         "prev_hash": row.get::<_, Option<String>>(15),
         "entry_hash": row.get::<_, Option<String>>(16),
+        "seq": row.get::<_, Option<i64>>(17),
+        "chain_hash": row.get::<_, Option<String>>(18),
     })
 }
 
@@ -726,9 +757,9 @@ pub fn batch_body(events: &[Value]) -> Vec<u8> {
 /// when there's no sink or nothing new. A batch the SIEM doesn't take is tried again, from the same place, after a
 /// pause, and what went wrong is kept as a plain code for Settings.
 pub fn send_to_sink(client: &mut Client) -> Result<Value, postgres::Error> {
-    let _ = seal_pending(client);
     let Some(sink) = sink(client) else { return Ok(Value::Null) };
-    let state = client.query_opt("SELECT sent_id, problem IS NOT NULL AND tried_at > now() - make_interval(secs => $1) FROM sepia.audit_sink WHERE one", &[&WAIT_AFTER_A_PROBLEM_SECONDS])?;
+    seal_pending(client)?;
+    let state = client.query_opt("SELECT sent_seq, problem IS NOT NULL AND tried_at > now() - make_interval(secs => $1) FROM sepia.audit_sink WHERE one", &[&WAIT_AFTER_A_PROBLEM_SECONDS])?;
     let (sent, waiting): (i64, bool) = match state {
         Some(row) => (row.get(0), row.get::<_, Option<bool>>(1).unwrap_or(false)),
         // The first round with a sink set up makes the row it keeps its place in.
@@ -740,8 +771,9 @@ pub fn send_to_sink(client: &mut Client) -> Result<Value, postgres::Error> {
     if waiting {
         return Ok(Value::Null);
     }
-    let rows = client.query(&format!("SELECT {EVENT_COLUMNS} FROM sepia.audit WHERE id > $1 ORDER BY id LIMIT $2"), &[&sent, &BATCH])?;
-    let Some(last) = rows.last().map(|r| r.get::<_, i64>(0)) else { return Ok(Value::Null) };
+    // In the order they were sealed, which has no gaps, so an entry that committed late is never passed over.
+    let rows = client.query(&format!("SELECT {EVENT_COLUMNS} FROM {EVENTS_FROM} WHERE s.seq > $1 ORDER BY s.seq LIMIT $2"), &[&sent, &BATCH])?;
+    let Some((last, last_seq)) = rows.last().map(|r| (r.get::<_, i64>(0), r.get::<_, i64>(17))) else { return Ok(Value::Null) };
     let outcome = match sink_token(client, &sink) {
         None => Err("no_token"),
         Some(token) => {
@@ -755,7 +787,7 @@ pub fn send_to_sink(client: &mut Client) -> Result<Value, postgres::Error> {
     };
     match outcome {
         Ok(()) => {
-            client.execute("UPDATE sepia.audit_sink SET sent_id = $1, sent_at = now(), tried_at = now(), problem = NULL WHERE one AND sent_id = $2", &[&last, &sent])?;
+            client.execute("UPDATE sepia.audit_sink SET sent_id = $1, sent_seq = $2, sent_at = now(), tried_at = now(), problem = NULL WHERE one AND sent_seq = $3", &[&last, &last_seq, &sent])?;
             Ok(json!({ "sent": rows.len(), "up_to": last }))
         }
         Err(code) => {

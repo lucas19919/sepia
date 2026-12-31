@@ -118,10 +118,10 @@ pub(super) fn siem_state(engine: &mut Engine<'_>) -> Value {
     let Some(sink) = crate::audit::sink(&mut engine.client) else {
         return json!({ "on": false, "given": { "token": given(engine, crate::audit::SINK_SLOT, "") } });
     };
-    let state = engine.client.query_opt("SELECT sent_id, problem FROM sepia.audit_sink WHERE one", &[]).ok().flatten();
-    let (sent, problem): (i64, Option<String>) = state.map(|r| (r.get(0), r.get(1))).unwrap_or((0, None));
+    let state = engine.client.query_opt("SELECT sent_id, problem, sent_seq = (SELECT coalesce(max(seq), 0) FROM sepia.audit_seals) AND NOT EXISTS (SELECT 1 FROM sepia.audit_waiting) FROM sepia.audit_sink WHERE one", &[]).ok().flatten();
+    let (sent, problem, all): (i64, Option<String>, bool) = state.map(|r| (r.get(0), r.get(1), r.get(2))).unwrap_or((0, None, false));
     let last: i64 = engine.client.query_one("SELECT coalesce(max(id), 0) FROM sepia.audit", &[]).map(|r| r.get(0)).unwrap_or(0);
-    let sent_line = if sent == 0 { "Nothing yet".to_string() } else if sent >= last { format!("Every entry, up to #{sent}") } else { format!("Up to #{sent}, of #{last}") };
+    let sent_line = if sent == 0 { "Nothing yet".to_string() } else if all { format!("Every entry, up to #{sent}") } else { format!("Up to #{sent}, of #{last}") };
     let proof = match sink.auth {
         crate::audit::Auth::Bearer => "A bearer token",
         crate::audit::Auth::Hmac => "An HMAC signature",
