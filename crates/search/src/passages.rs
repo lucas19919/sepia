@@ -136,14 +136,14 @@ fn cut(body: &str) -> Vec<(usize, usize)> {
 fn cut_messages(client: &mut Client, compiled: &Compiled, checker: &Checker<'_>) -> Result<(), postgres::Error> {
     let insert = format!(
         "INSERT INTO sepia.message_passages (message_id, part, char_start, char_end, words)
-         SELECT m.id, $2, $3, $4, {} FROM (SELECT id, substr(body, $3 + 1, $4 - $3) AS said FROM sepia.email_messages WHERE id = $1) m
+         SELECT m.id, $2, $3, $4, {} FROM (SELECT id, substr(body, $3 + 1, $4 - $3) AS said FROM sepia.messages WHERE id = $1 AND kind = 'thread') m
          ON CONFLICT (message_id, part) DO NOTHING",
         words("m.said"),
     );
     loop {
         let rows = client.query(
-            "SELECT m.id, m.body FROM sepia.email_messages m
-             WHERE m.body <> '' AND NOT EXISTS (SELECT 1 FROM sepia.message_passages p WHERE p.message_id = m.id) ORDER BY m.id LIMIT 200",
+            "SELECT m.id, m.body FROM sepia.messages m
+             WHERE m.kind = 'thread' AND COALESCE(m.body, '') <> '' AND NOT EXISTS (SELECT 1 FROM sepia.message_passages p WHERE p.message_id = m.id) ORDER BY m.id LIMIT 200",
             &[],
         )?;
         if rows.is_empty() {
@@ -165,7 +165,7 @@ fn cut_messages(client: &mut Client, compiled: &Compiled, checker: &Checker<'_>)
         &format!(
             "UPDATE sepia.message_passages p SET about = n.about, about_words = {}, embedding = NULL, embedded_with = NULL
              FROM (SELECT p.id, CASE WHEN m.thread_type = ANY($1) THEN NULLIF(btrim(m.subject), '') END AS about
-                   FROM sepia.message_passages p JOIN sepia.email_messages m ON m.id = p.message_id) n
+                   FROM sepia.message_passages p JOIN sepia.messages m ON m.id = p.message_id WHERE m.kind = 'thread') n
              WHERE p.id = n.id AND p.about IS DISTINCT FROM n.about",
             words("n.about"),
         ),
@@ -183,7 +183,7 @@ pub fn lay_out(client: &mut Client, compiled: &Compiled, checker: &Checker<'_>) 
 /// The types documents are linked to now.
 pub const LINKED_TYPES: &str = "SELECT DISTINCT object_type FROM sepia.document_links";
 /// The types messages are filed into now.
-pub const THREAD_TYPES: &str = "SELECT DISTINCT thread_type FROM sepia.email_messages";
+pub const THREAD_TYPES: &str = "SELECT DISTINCT thread_type FROM sepia.messages WHERE kind = 'thread' AND thread_type IS NOT NULL";
 
 /// SQL for whether every record a document `d` is linked to may be read now, by someone who may read these `types` and
 /// records up to `level`. A link to any other type hides it. The document's own level and compartments are for the
@@ -250,8 +250,8 @@ fn waiting(client: &mut Client, compiled: &Compiled, checker: &Checker<'_>, embe
         ),
         format!(
             "SELECT concat_ws(E'\\n', p.about, substr(m.body, p.char_start + 1, p.char_end - p.char_start)), p.id::text, '', ''
-             FROM sepia.message_passages p JOIN sepia.email_messages m ON m.id = p.message_id
-             WHERE p.embedding IS NULL AND {}",
+             FROM sepia.message_passages p JOIN sepia.messages m ON m.id = p.message_id
+             WHERE m.kind = 'thread' AND p.embedding IS NULL AND {}",
             messages_within(&threads, level)
         ),
     ])

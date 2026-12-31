@@ -1,6 +1,6 @@
 //! What changed since a person was last on Home. Each part is read as them, on the same conditions as the call that
 //! lists it in full, so nothing here shows or counts what they couldn't find there. "Since" counts from the end of the
-//! visit before (`sepia.visits`), or a day back on a first visit.
+//! visit before (`actors.prefs->'visit'`), or a day back on a first visit.
 
 use crate::tools::{Tool, Who};
 use crate::engine::{Call, Engine, Refusal, untrusted, withheld};
@@ -52,12 +52,16 @@ impl Engine<'_> {
     fn visit(&mut self, call: &Call<'_>) -> Result<(Option<String>, String), Refusal> {
         let rows = self.rows(
             &format!(
-                "INSERT INTO sepia.visits (actor, began, latest) VALUES ($1, now(), now())
-                 ON CONFLICT (actor) DO UPDATE SET
-                   previous = CASE WHEN sepia.visits.latest < now() - interval '{VISIT_GAP_MINUTES} minutes' THEN sepia.visits.latest ELSE sepia.visits.previous END,
-                   began = CASE WHEN sepia.visits.latest < now() - interval '{VISIT_GAP_MINUTES} minutes' THEN now() ELSE sepia.visits.began END,
-                   latest = now()
-                 RETURNING previous::text, began::text"
+                "UPDATE sepia.actors SET prefs = jsonb_set(
+                   prefs, '{{visit}}',
+                   CASE
+                     WHEN prefs->'visit' IS NULL THEN jsonb_build_object('began', now()::text, 'latest', now()::text, 'previous', NULL)
+                     WHEN (prefs->'visit'->>'latest')::timestamptz < now() - interval '{VISIT_GAP_MINUTES} minutes'
+                       THEN jsonb_build_object('began', now()::text, 'latest', now()::text, 'previous', prefs->'visit'->>'latest')
+                     ELSE jsonb_build_object('began', prefs->'visit'->>'began', 'latest', now()::text, 'previous', prefs->'visit'->>'previous')
+                   END
+                 ) WHERE id = $1
+                 RETURNING prefs->'visit'->>'previous', prefs->'visit'->>'began'"
             ),
             &[&call.actor.id],
         )?;
@@ -66,7 +70,7 @@ impl Engine<'_> {
 
     /// The same, read without recording an open.
     fn last_visit(&mut self, call: &Call<'_>) -> Result<(Option<String>, String), Refusal> {
-        let rows = self.rows("SELECT previous::text, began::text FROM sepia.visits WHERE actor = $1", &[&call.actor.id])?;
+        let rows = self.rows("SELECT prefs->'visit'->>'previous', prefs->'visit'->>'began' FROM sepia.actors WHERE id = $1 AND prefs ? 'visit'", &[&call.actor.id])?;
         match rows.first() {
             Some(row) => Ok((row.get(0), row.get(1))),
             None => Ok((None, self.rows("SELECT now()::text", &[])?[0].get(0))),

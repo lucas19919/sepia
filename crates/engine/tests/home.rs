@@ -215,13 +215,16 @@ fn work_on(e: &mut Engine<'_>, rosa: &Actor, object: &str) -> i64 {
 /// A person's last visit, as if it ended this long ago.
 fn last_here(f: &Fixture, who: &str, ago: &str) {
     f.execute(&format!(
-        "INSERT INTO sepia.visits (actor, began, latest, previous) VALUES ('{who}', now(), now(), now() - interval '{ago}')
-         ON CONFLICT (actor) DO UPDATE SET previous = now() - interval '{ago}'"
+        "UPDATE sepia.actors SET prefs = jsonb_set(prefs, '{{visit}}', jsonb_build_object(
+           'began', COALESCE(prefs->'visit'->>'began', now()::text),
+           'latest', COALESCE(prefs->'visit'->>'latest', now()::text),
+           'previous', (now() - interval '{ago}')::text
+         )) WHERE id = '{who}'"
     ));
 }
 
 fn latest(f: &Fixture, who: &str) -> String {
-    f.client().query_one("SELECT latest::text FROM sepia.visits WHERE actor = $1", &[&who]).unwrap().get(0)
+    f.client().query_one("SELECT prefs->'visit'->>'latest' FROM sepia.actors WHERE id = $1", &[&who]).unwrap().get(0)
 }
 
 /// A first visit looks back a day. Opens close together are one visit, and the next visit counts from the end of the
@@ -239,7 +242,7 @@ fn since_last_time_counts_from_the_end_of_the_visit_before() {
     // Opened again at once: the same visit, still the first.
     assert_eq!(changed(&mut e, &p.dana, json!({ "visit": true }))["since"], first["since"]);
     // Two hours away, and back: since counts from when the last visit ended.
-    f.execute("UPDATE sepia.visits SET latest = now() - interval '2 hours', began = now() - interval '3 hours' WHERE actor = 'dana'");
+    f.execute("UPDATE sepia.actors SET prefs = jsonb_set(prefs, '{visit}', jsonb_build_object('began', (now() - interval '3 hours')::text, 'latest', (now() - interval '2 hours')::text, 'previous', prefs->'visit'->>'previous')) WHERE id = 'dana'");
     let ended = latest(&f, "dana");
     let again = changed(&mut e, &p.dana, json!({ "visit": true }));
     assert_eq!(again["first_visit"], false, "{again}");
@@ -382,7 +385,7 @@ fn a_change_or_decision_on_a_hidden_record_is_never_listed_or_counted() {
     names_nothing_of(&after, &["I3", "I-3", "Payslip", "P1", "Ida", "secret", "Settled", "audit", "correct"]);
     assert!(after.get("data").is_none(), "data problems aren't hers: {after}");
     // What's told of the week before, when nothing is new, leaves out the same.
-    f.execute("UPDATE sepia.visits SET previous = now() WHERE actor = 'dana'");
+    f.execute("UPDATE sepia.actors SET prefs = jsonb_set(prefs, '{visit,previous}', to_jsonb(now()::text)) WHERE id = 'dana'");
     let quiet = changed(&mut e, &p.dana, json!({}));
     assert_eq!(decided(&quiet["earlier"]), ["declined rosa Invoice remind x1"], "{quiet}");
     names_nothing_of(&quiet, &["I3", "I-3", "Payslip", "P1", "Ida", "secret", "Settled", "audit", "correct"]);

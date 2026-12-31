@@ -97,7 +97,7 @@ pub fn read(engine: &mut Engine<'_>, actor: &Actor) -> Value {
         return refused("failed", "This couldn't be put on the record, so it isn't shown.");
     }
     let cfg = config(&mut engine.client);
-    let mine = engine.client.query_opt("SELECT address, digest FROM sepia.mail_people WHERE person = $1", &[&actor.id]).ok().flatten();
+    let mine = engine.client.query_opt("SELECT mail_address, mail_digest FROM sepia.actors WHERE id = $1 AND mail_address IS NOT NULL", &[&actor.id]).ok().flatten();
     let mut out = json!({
         "configured": cfg.is_some(),
         "digest_hour": cfg.as_ref().map(|c| c.digest_hour),
@@ -113,12 +113,12 @@ pub fn read(engine: &mut Engine<'_>, actor: &Actor) -> Value {
         })));
         // The compartments a manager may name for mail.
         out["compartments"] = json!(engine.compiled.ontology.compartments);
-        let people = engine.client.query("SELECT person, address, digest, set_by, set_at::text FROM sepia.mail_people ORDER BY person", &[]).unwrap_or_default();
+        let people = engine.client.query("SELECT id, mail_address, mail_digest, COALESCE(prefs->'mail'->>'set_by', ''), COALESCE(prefs->'mail'->>'set_at', '') FROM sepia.actors WHERE mail_address IS NOT NULL ORDER BY id", &[]).unwrap_or_default();
         out["people"] = json!(people
             .iter()
             .map(|r| json!({ "person": r.get::<_, String>(0), "address": r.get::<_, String>(1), "digest": r.get::<_, bool>(2), "set_by": r.get::<_, String>(3), "set_at": r.get::<_, String>(4) }))
             .collect::<Vec<_>>());
-        let counts = engine.client.query("SELECT state, count(*) FROM sepia.mail_messages GROUP BY state", &[]).unwrap_or_default();
+        let counts = engine.client.query("SELECT state, count(*) FROM sepia.messages WHERE kind = 'notice' GROUP BY state", &[]).unwrap_or_default();
         out["messages"] = Value::Object(counts.iter().map(|r| (r.get::<_, String>(0), json!(r.get::<_, i64>(1)))).collect());
         let (inbox, held) = replies_held(engine, actor);
         out["inbox"] = inbox;
@@ -130,12 +130,12 @@ pub fn read(engine: &mut Engine<'_>, actor: &Actor) -> Value {
 /// How reading replies is going, for each mail system, and the replies that named nothing Sepia sent, newest first.
 /// A held reply is at its mail system's level, so a manager cleared for less sees only that it's there.
 fn replies_held(engine: &mut Engine<'_>, actor: &Actor) -> (Value, Value) {
-    let inbox = engine.client.query("SELECT system, read_at::text, problem FROM sepia.mail_inbox ORDER BY system", &[]).unwrap_or_default();
+    let inbox = engine.client.query("SELECT source, read_at::text, problem FROM sepia.sync_cursors WHERE entity = '_mail_inbox' ORDER BY source", &[]).unwrap_or_default();
     let inbox: Vec<Value> = inbox.iter().map(|r| json!({ "system": r.get::<_, String>(0), "read_at": r.get::<_, Option<String>>(1), "problem": r.get::<_, Option<String>>(2) })).collect();
     let rows = engine
         .client
         .query(
-            "SELECT id, system, sender, subject, body, automatic, received_at::text, level FROM sepia.mail_replies WHERE state = 'held' ORDER BY id DESC LIMIT $1",
+            "SELECT id, system, sender, subject, body, automatic, created_at::text, level FROM sepia.messages WHERE kind = 'reply' AND state = 'held' ORDER BY id DESC LIMIT $1",
             &[&HELD_SHOWN],
         )
         .unwrap_or_default();
@@ -165,7 +165,7 @@ fn handle_reply(engine: &mut Engine<'_>, actor: &Actor, body: &Value, answers: b
     let level = actor.clearance.level as i32;
     let held = engine
         .client
-        .query_opt("SELECT system FROM sepia.mail_replies WHERE id = $1 AND state = 'held' AND level <= $2", &[&reply, &level])
+        .query_opt("SELECT system FROM sepia.messages WHERE id = $1 AND kind = 'reply' AND state = 'held' AND level <= $2", &[&reply, &level])
         .map_err(|e| e.to_string())?;
     // The same answer for one that isn't held as for one above the person, so trying numbers says nothing.
     let Some(held) = held else { return Err(format!("There's no held reply {reply} you may read. It may have been handled already.")) };
@@ -173,7 +173,7 @@ fn handle_reply(engine: &mut Engine<'_>, actor: &Actor, body: &Value, answers: b
     if !answers {
         engine
             .client
-            .execute("UPDATE sepia.mail_replies SET state = 'dropped', handled_by = $2, handled_at = now() WHERE id = $1", &[&reply, &actor.id])
+            .execute("UPDATE sepia.messages SET state = 'dropped', handled_by = $2, handled_at = now() WHERE id = $1 AND kind = 'reply'", &[&reply, &actor.id])
             .map_err(|e| e.to_string())?;
         return Ok(json!({ "reply": reply, "state": "dropped" }));
     }
@@ -198,7 +198,7 @@ fn handle_reply(engine: &mut Engine<'_>, actor: &Actor, body: &Value, answers: b
     engine
         .client
         .execute(
-            "UPDATE sepia.mail_replies SET state = 'answered', run_id = $2, object = $3, sent_to = $4, level = 0, handled_by = $5, handled_at = now() WHERE id = $1",
+            "UPDATE sepia.messages SET state = 'answered', run_id = $2, object = $3, sent_to = $4, level = 0, handled_by = $5, handled_at = now() WHERE id = $1 AND kind = 'reply'",
             &[&reply, &decision, &object, &sent_to, &actor.id],
         )
         .map_err(|e| e.to_string())?;
@@ -233,7 +233,11 @@ pub fn change(engine: &mut Engine<'_>, actor: &Actor, body: &Value) -> Value {
         },
         "forget" => {
             let person = body["person"].as_str().unwrap_or(&actor.id).to_string();
-            engine.client.execute("DELETE FROM sepia.mail_people WHERE person = $1", &[&person]).map(|n| json!({ "forgot": person, "found": n > 0 })).map_err(|e| e.to_string())
+            engine
+                .client
+                .execute("UPDATE sepia.actors SET mail_address = NULL, mail_digest = false, prefs = prefs - 'mail' WHERE id = $1 AND mail_address IS NOT NULL", &[&person])
+                .map(|n| json!({ "forgot": person, "found": n > 0 }))
+                .map_err(|e| e.to_string())
         }
         "set_config" => set_config(engine, &body["mail"]),
         "drop_reply" => handle_reply(engine, actor, body, false),
@@ -273,8 +277,7 @@ pub fn set_person(engine: &mut Engine<'_>, person: &str, body: &Value, by: &str)
     engine
         .client
         .execute(
-            "INSERT INTO sepia.mail_people (person, address, digest, set_by) VALUES ($1, $2, $3, $4)
-             ON CONFLICT (person) DO UPDATE SET address = EXCLUDED.address, digest = EXCLUDED.digest, set_by = EXCLUDED.set_by, set_at = now()",
+            "UPDATE sepia.actors SET mail_address = $2, mail_digest = $3, prefs = jsonb_set(prefs, '{mail}', jsonb_build_object('set_by', $4::text, 'set_at', now()::text)) WHERE id = $1",
             &[&person, &address, &digest, &by],
         )
         .map_err(|e| e.to_string())?;
@@ -563,8 +566,8 @@ fn board_digests(engine: &mut Engine<'_>, cfg: &Config, ceiling: usize) -> (i64,
     let wanting = engine
         .client
         .query(
-            "SELECT d.id, d.item, d.person, d.set_by, p.address FROM sepia.digests d JOIN sepia.mail_people p ON p.person = d.person
-             WHERE d.kind = 'board' ORDER BY d.id",
+            "SELECT d.id, d.item, d.person, d.set_by, a.mail_address FROM sepia.digests d JOIN sepia.actors a ON a.id = d.person
+             WHERE d.kind = 'board' AND a.mail_address IS NOT NULL ORDER BY d.id",
             &[],
         )
         .unwrap_or_default();
@@ -587,8 +590,8 @@ fn board_digests(engine: &mut Engine<'_>, cfg: &Config, ceiling: usize) -> (i64,
             None => ("dropped", None, None, Some("The board couldn't be read as its reader, who may no longer open it.")),
         };
         let added = engine.client.execute(
-            "INSERT INTO sepia.mail_messages (key, person, address, system, kind, subject, body, level, compartments, state, problem)
-             VALUES ($1, $2, $3, $4, 'board', $5, $6, $7, $8, $9, $10) ON CONFLICT (key) DO NOTHING",
+            "INSERT INTO sepia.messages (kind, notice_key, person, address, system, notice_kind, subject, body, level, compartments, state, problem)
+             VALUES ('notice', $1, $2, $3, $4, 'board', $5, $6, $7, $8, $9, $10) ON CONFLICT (notice_key) WHERE kind = 'notice' DO NOTHING",
             &[&key, &person, &address, &cfg.system, &subject, &body, &level, &compartments, &state, &problem],
         );
         match (added, state) {
@@ -601,7 +604,7 @@ fn board_digests(engine: &mut Engine<'_>, cfg: &Config, ceiling: usize) -> (i64,
 }
 
 fn exists(engine: &mut Engine<'_>, key: &str) -> bool {
-    engine.client.query_opt("SELECT 1 FROM sepia.mail_messages WHERE key = $1", &[&key]).ok().flatten().is_some()
+    engine.client.query_opt("SELECT 1 FROM sepia.messages WHERE kind = 'notice' AND notice_key = $1", &[&key]).ok().flatten().is_some()
 }
 
 /// One round: the day's digests, once the hour has come, each queued once by its key for the outbox worker to send.
@@ -616,7 +619,7 @@ pub fn run_once(engine: &mut Engine<'_>) -> Value {
     if hour < cfg.digest_hour {
         return json!({ "queued": 0, "waiting_for_hour": cfg.digest_hour });
     }
-    let wanting = engine.client.query("SELECT person, address FROM sepia.mail_people WHERE digest ORDER BY person", &[]).unwrap_or_default();
+    let wanting = engine.client.query("SELECT id, mail_address FROM sepia.actors WHERE mail_digest AND mail_address IS NOT NULL ORDER BY id", &[]).unwrap_or_default();
     let wanting: Vec<(String, String)> = wanting.iter().map(|r| (r.get(0), r.get(1))).collect();
     let (mut queued, mut nothing) = (0, 0);
     for (person, address) in wanting {
@@ -638,8 +641,8 @@ pub fn run_once(engine: &mut Engine<'_>) -> Value {
             None => ("dropped", None, None, Some("Nothing was waiting.")),
         };
         let added = engine.client.execute(
-            "INSERT INTO sepia.mail_messages (key, person, address, system, kind, subject, body, level, compartments, state, problem)
-             VALUES ($1, $2, $3, $4, 'digest', $5, $6, $7, $8, $9, $10) ON CONFLICT (key) DO NOTHING",
+            "INSERT INTO sepia.messages (kind, notice_key, person, address, system, notice_kind, subject, body, level, compartments, state, problem)
+             VALUES ('notice', $1, $2, $3, $4, 'digest', $5, $6, $7, $8, $9, $10) ON CONFLICT (notice_key) WHERE kind = 'notice' DO NOTHING",
             &[&key, &person, &address, &cfg.system, &subject, &body, &level, &compartments, &state, &problem],
         );
         match (added, state) {

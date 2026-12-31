@@ -490,8 +490,8 @@ const MOST_MAIL_PER_ROUND: usize = 200;
 /// says which.
 fn still_for(client: &mut Client, compiled: &Compiled, person: &str, address: &str, level: i32, compartments: &[String], kind: &str, key: &str) -> Result<bool, postgres::Error> {
     let row = client.query_opt(
-        "SELECT a.level, a.model_limit, a.compartments, p.address, p.digest FROM sepia.actors a JOIN sepia.mail_people p ON p.person = a.id
-         WHERE a.id = $1 AND a.kind = 'person' AND a.disabled_at IS NULL",
+        "SELECT level, model_limit, compartments, mail_address, mail_digest FROM sepia.actors
+         WHERE id = $1 AND kind = 'person' AND disabled_at IS NULL AND mail_address IS NOT NULL",
         &[&person],
     )?;
     let Some(row) = row else { return Ok(false) };
@@ -520,16 +520,16 @@ fn still_for(client: &mut Client, compiled: &Compiled, person: &str, address: &s
 fn send_mail(client: &mut Client, compiled: &Compiled, connectors: &Connectors) -> Result<Vec<Value>, postgres::Error> {
     // A claim older than any send can take means this stopped part way, so it may have gone out.
     client.execute(
-        "UPDATE sepia.mail_messages SET state = 'unknown', problem = 'The worker stopped while sending this, so it may have gone out. It isn''t sent again.'
-         WHERE state = 'sending' AND next_attempt < now() - interval '5 minutes'",
+        "UPDATE sepia.messages SET state = 'unknown', problem = 'The worker stopped while sending this, so it may have gone out. It isn''t sent again.'
+         WHERE kind = 'notice' AND state = 'sending' AND next_attempt < now() - interval '5 minutes'",
         &[],
     )?;
     let mut out = Vec::new();
     for _ in 0..MOST_MAIL_PER_ROUND {
         let claimed = client.query_opt(
-            "UPDATE sepia.mail_messages SET state = 'sending', attempts = attempts + 1, next_attempt = now()
-             WHERE id = (SELECT id FROM sepia.mail_messages WHERE state = 'waiting' AND next_attempt <= now() ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED)
-             RETURNING id, person, address, system, kind, subject, body, level, compartments, attempts, key",
+            "UPDATE sepia.messages SET state = 'sending', attempts = attempts + 1, next_attempt = now()
+             WHERE id = (SELECT id FROM sepia.messages WHERE kind = 'notice' AND state = 'waiting' AND next_attempt <= now() ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED)
+             RETURNING id, person, address, system, notice_kind, subject, body, level, compartments, attempts, notice_key",
             &[],
         )?;
         let Some(row) = claimed else { break };
@@ -538,7 +538,7 @@ fn send_mail(client: &mut Client, compiled: &Compiled, connectors: &Connectors) 
         let key: String = row.get(10);
         let finish = |client: &mut Client, state: &str, problem: Option<&str>, message_id: Option<&str>| {
             client.execute(
-                "UPDATE sepia.mail_messages SET state = $2, problem = $3, message_id = $4, sent_at = CASE WHEN $2 = 'sent' THEN now() END WHERE id = $1",
+                "UPDATE sepia.messages SET state = $2, problem = $3, message_key = $4, sent_at = CASE WHEN $2 = 'sent' THEN now() END WHERE id = $1",
                 &[&id, &state, &problem, &message_id],
             )
         };

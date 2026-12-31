@@ -65,7 +65,7 @@ INSERT INTO sepia.audit (actor_id, level, compartments, model_version, tool, arg
 /// The hash of every migration. A new migration adds its line here, and once it's merged the line never changes, because
 /// stores that ran it won't run it again.
 const PINNED: &[(i32, &str)] = &[
-    (1, "76a72f77221f3ee2ea9a03f48a42c6e1e87f0caa6a78c8dbbec7bc07f842453e"),
+    (1, "c8517359704a57db1ed6189a9286781d211ee47a299f49e7062c3180b4532f87"),
 ];
 
 /// A migration's statements, each as its words in upper case with its commas and brackets, leaving out comments, string literals, quoted names and

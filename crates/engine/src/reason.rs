@@ -1071,14 +1071,14 @@ mod tests {
 }
 
 /// Clearance-tiered adapter routing for shared jobs (such as `copilot`):
-/// Picks the highest-clearance tiered adapter bound to `job` in `sepia.job_tiers` that `actor`
+/// Picks the highest-clearance tiered adapter bound to `job` in `sepia.ai_endpoints.tier_jobs` that `actor`
 /// is cleared to use (`actor.clearance >= trained_level` and `trained_compartments ⊆ actor.compartments`).
 /// Falls back to the job's default untuned endpoint from `sepia_gateway::for_job` when no adapter fits.
 pub fn resolve_endpoint(engine: &mut Engine<'_>, actor: &Actor, job: &str) -> Result<Option<Endpoint>, String> {
     let levels = engine.compiled.ontology.levels.clone();
     let tier_names: Vec<String> = engine
         .client
-        .query("SELECT endpoint_name FROM sepia.job_tiers WHERE job = $1", &[&job])
+        .query("SELECT name FROM sepia.ai_endpoints WHERE $1 = ANY(tier_jobs)", &[&job])
         .unwrap_or_default()
         .into_iter()
         .map(|r| r.get(0))

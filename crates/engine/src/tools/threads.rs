@@ -42,7 +42,7 @@ impl Engine<'_> {
         if !sepia_schema::apps::is_a_thread(&self.compiled.ontology, &ty) {
             return Err(Refusal::new("not_a_thread", format!("{ty} isn't kept as threads, so it has no messages."), "Read it with `read`. A thread is a record of a type an app shows as threads, such as Email."));
         }
-        let there = self.rows("SELECT to_regclass('sepia.email_messages') IS NOT NULL", &[])?;
+        let there = self.rows("SELECT to_regclass('sepia.messages') IS NOT NULL", &[])?;
         let object = format!("{ty}/{id}");
         call.records.push(object.clone());
         let title = if held { self.held_title(call, &ty, &id)? } else { self.title_of(call, &ty, &id)? };
@@ -55,14 +55,14 @@ impl Engine<'_> {
         // An email's date is to the second and what Sepia sends is to the microsecond, so an answer that comes at once would
         // be put before what it answers.
         let rows = self.rows(
-            "SELECT id, direction, sender, recipients, subject, body, quoted, truncated, automatic, attachments, run_id, COALESCE(sent_at, read_at)::text, html, cc, files, warnings, mailbox
-             FROM sepia.email_messages WHERE thread_type = $1 AND thread_id = $2 ORDER BY date_trunc('second', COALESCE(sent_at, read_at)), id LIMIT $3",
+            "SELECT id, direction, sender, recipients, subject, body, quoted, truncated, automatic, attachments, run_id, COALESCE(sent_at, created_at)::text, html, cc, files, warnings, mailbox
+             FROM sepia.messages WHERE kind = 'thread' AND thread_type = $1 AND thread_id = $2 ORDER BY date_trunc('second', COALESCE(sent_at, created_at)), id LIMIT $3",
             &[&ty, &id, &(MOST_MESSAGES + 1)],
         )?;
         // Remote images shown this once, or always for the senders this person chose.
         let asked_images = args.get("images").and_then(Value::as_bool).unwrap_or(false);
         let always: Vec<String> = if call.actor.kind == "person" {
-            self.rows("SELECT sender FROM sepia.mail_image_senders WHERE person_id = $1", &[&call.actor.id])?.iter().map(|r| r.get(0)).collect()
+            self.rows("SELECT jsonb_object_keys(COALESCE(prefs->'mail_image_senders', '{}'::jsonb)) FROM sepia.actors WHERE id = $1", &[&call.actor.id])?.iter().map(|r| r.get(0)).collect()
         } else {
             Vec::new()
         };
@@ -150,11 +150,11 @@ impl Engine<'_> {
         }
         // The worker names an attachment's document after the message it came in (`inbox.rs`).
         let rows = self.rows(
-            "SELECT m.id, d.filename, d.id FROM sepia.email_messages m
+            "SELECT m.id, d.filename, d.id FROM sepia.messages m
              JOIN sepia.document_links l ON l.object_type = m.thread_type AND l.object_id = m.thread_id AND l.role = 'mail_attachment'
              JOIN sepia.documents d ON d.id = l.document_id
                AND d.id LIKE 'thread:' || substr(encode(sha256(convert_to(m.system || E'\\n' || m.message_key, 'UTF8')), 'hex'), 1, 16) || ':%'
-             WHERE m.thread_type = $1 AND m.thread_id = $2",
+             WHERE m.kind = 'thread' AND m.thread_type = $1 AND m.thread_id = $2",
             &[&ty, &id],
         )?;
         Ok(rows.iter().map(|r| (r.get(0), r.get(1), r.get(2))).collect())
@@ -198,7 +198,10 @@ impl Engine<'_> {
             return Err(Refusal::new("bad_sender", "That isn't an email address.", "Give the sender's address, as `thread` shows it in `from`."));
         }
         self.rows(
-            "INSERT INTO sepia.mail_image_senders (person_id, sender) VALUES ($1, $2) ON CONFLICT DO NOTHING RETURNING 1",
+            "UPDATE sepia.actors SET prefs = jsonb_set(
+               jsonb_set(prefs, '{mail_image_senders}', COALESCE(prefs->'mail_image_senders', '{}'::jsonb)),
+               ARRAY['mail_image_senders', $2], 'true'::jsonb
+             ) WHERE id = $1 RETURNING 1",
             &[&call.actor.id, &sender],
         )?;
         Ok(json!({ "ok": true, "sender": sender }))

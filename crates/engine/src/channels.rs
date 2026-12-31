@@ -458,7 +458,7 @@ pub fn linked(client: &mut postgres::Client, person: &str) -> Vec<String> {
 /// otherwise the one they linked last.
 pub fn linked_to(client: &mut postgres::Client, person: &str) -> Option<String> {
     let linked = linked(client, person);
-    let chosen: Option<String> = client.query_opt("SELECT carrier FROM sepia.chat_choices WHERE person = $1", &[&person]).ok().flatten().map(|r| r.get(0));
+    let chosen: Option<String> = client.query_opt("SELECT prefs->>'chat_carrier' FROM sepia.actors WHERE id = $1", &[&person]).ok().flatten().and_then(|r| r.get(0));
     chosen.filter(|c| linked.contains(c)).or_else(|| linked.into_iter().next())
 }
 

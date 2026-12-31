@@ -61,7 +61,7 @@ pub(super) fn check_slack(engine: &mut Engine<'_>, fields: &Value) -> Result<Val
 fn found_by_email(engine: &mut Engine<'_>, emails: &[(String, String)]) -> Vec<(String, String)> {
     let rows = engine
         .client
-        .query("SELECT m.person, lower(m.address) FROM sepia.mail_people m JOIN sepia.actors a ON a.id = m.person WHERE a.kind = 'person' AND a.disabled_at IS NULL", &[])
+        .query("SELECT id, lower(mail_address) FROM sepia.actors WHERE kind = 'person' AND disabled_at IS NULL AND mail_address IS NOT NULL", &[])
         .unwrap_or_default();
     rows.iter().filter_map(|r| {
         let address: String = r.get(1);

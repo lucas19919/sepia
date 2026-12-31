@@ -268,10 +268,9 @@ pub fn overview(engine: &mut Engine<'_>, actor: &Actor) -> Value {
     let tiers: Vec<Value> = engine
         .client
         .query(
-            "SELECT t.job, t.endpoint_name, e.trained_level, e.trained_compartments, t.added_at::text
-             FROM sepia.job_tiers t
-             JOIN sepia.ai_endpoints e ON e.name = t.endpoint_name
-             ORDER BY t.job, t.added_at DESC",
+            "SELECT j AS job, e.name, e.trained_level, e.trained_compartments, e.created_at::text
+             FROM sepia.ai_endpoints e, unnest(e.tier_jobs) AS j
+             ORDER BY j, e.created_at DESC",
             &[],
         )
         .unwrap_or_default()
@@ -817,7 +816,7 @@ fn promote(engine: &mut Engine<'_>, actor: &Actor, model_id: i64, body: &Value) 
         if engine
             .client
             .execute(
-                "INSERT INTO sepia.job_tiers (job, endpoint_name) VALUES ($1, $2) ON CONFLICT DO NOTHING",
+                "UPDATE sepia.ai_endpoints SET tier_jobs = array_append(array_remove(tier_jobs, $1), $1) WHERE name = $2",
                 &[&target_job, &endpoint_name],
             )
             .is_err()
@@ -902,7 +901,7 @@ fn roll_back(engine: &mut Engine<'_>, actor: &Actor, model_id: i64, body: &Value
     if state == "live" {
         let _ = engine
             .client
-            .execute("DELETE FROM sepia.job_tiers WHERE job = $1 AND endpoint_name = $2", &[&target_job, &endpoint_name]);
+            .execute("UPDATE sepia.ai_endpoints SET tier_jobs = array_remove(tier_jobs, $1) WHERE name = $2", &[&target_job, &endpoint_name]);
         let _ = engine
             .client
             .execute("UPDATE sepia.ft_models SET state = 'rolled_back' WHERE id = $1", &[&model_id]);
@@ -970,14 +969,14 @@ fn roll_back(engine: &mut Engine<'_>, actor: &Actor, model_id: i64, body: &Value
 }
 
 /// Clearance-tiered adapter routing for shared jobs (such as `copilot`):
-/// Picks the highest-clearance tiered adapter bound to `job` in `sepia.job_tiers` that `actor`
+/// Picks the highest-clearance tiered adapter bound to `job` in `sepia.ai_endpoints.tier_jobs` that `actor`
 /// is cleared to use (`actor.clearance >= trained_level` and `trained_compartments ⊆ actor.compartments`).
 /// Falls back to the job's default untuned endpoint from `sepia_gateway::for_job` when no adapter fits.
 pub fn resolve_endpoint(engine: &mut Engine<'_>, actor: &Actor, job: &str) -> Result<Option<Endpoint>, String> {
     let levels = engine.compiled.ontology.levels.clone();
     let tier_names: Vec<String> = engine
         .client
-        .query("SELECT endpoint_name FROM sepia.job_tiers WHERE job = $1", &[&job])
+        .query("SELECT name FROM sepia.ai_endpoints WHERE $1 = ANY(tier_jobs)", &[&job])
         .unwrap_or_default()
         .into_iter()
         .map(|r| r.get(0))

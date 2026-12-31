@@ -117,7 +117,7 @@ impl Engine<'_> {
     /// The threads of one mailbox the reader may read, newest first, as `(type, id, last, messages)`.
     fn threads_in(&mut self, call: &Call<'_>, address: &str, limit: i64) -> Result<Vec<(String, String, Option<String>, i64)>, Refusal> {
         let rows = self.rows(
-            "SELECT thread_type, thread_id, max(COALESCE(sent_at, read_at))::text, count(*) FROM sepia.email_messages WHERE mailbox = $1
+            "SELECT thread_type, thread_id, max(COALESCE(sent_at, created_at))::text, count(*) FROM sepia.messages WHERE kind = 'thread' AND mailbox = $1
              GROUP BY 1, 2 ORDER BY 3 DESC NULLS LAST, 2 LIMIT $2",
             &[&address, &limit],
         )?;

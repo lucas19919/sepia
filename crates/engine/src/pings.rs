@@ -71,7 +71,7 @@ impl Place<'_> {
                 engine
                     .client
                     .execute(
-                        "INSERT INTO sepia.mail_messages (key, person, address, system, kind, subject, body, level, compartments) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) ON CONFLICT (key) DO NOTHING",
+                        "INSERT INTO sepia.messages (kind, notice_key, person, address, system, notice_kind, subject, body, level, compartments, state) VALUES ('notice', $1, $2, $3, $4, $5, $6, $7, $8, $9, 'waiting') ON CONFLICT (notice_key) WHERE kind = 'notice' DO NOTHING",
                         &[&key, &person, &address, &cfg.system, &kind, &posts::cut(&post.summary, 200), &body, &level, &compartments],
                     )
                     .is_ok_and(|n| n == 1)
@@ -87,7 +87,7 @@ fn place_for<'c>(engine: &mut Engine<'_>, carriers: &'c [Box<dyn Carrier>], pers
         "email" => {
             let cfg = mail::config(&mut engine.client)?;
             let ceiling = mail::ceiling(engine, &cfg.system)?;
-            let address: String = engine.client.query_opt("SELECT address FROM sepia.mail_people WHERE person = $1", &[&person]).ok().flatten()?.get(0);
+            let address: String = engine.client.query_opt("SELECT mail_address FROM sepia.actors WHERE id = $1 AND mail_address IS NOT NULL", &[&person]).ok().flatten()?.get(0);
             Some(Place::Email(cfg, ceiling, address))
         }
         _ => None,

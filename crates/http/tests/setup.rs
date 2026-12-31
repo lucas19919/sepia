@@ -349,7 +349,7 @@ fn an_invite_link_works_once_and_is_in_no_record() {
     let row = w.client().query_one("SELECT level, compartments, password_hash IS NULL FROM sepia.actors WHERE id = 'ida.berg'", &[]).unwrap();
     assert_eq!((row.get::<_, String>(0), row.get::<_, Vec<String>>(1), row.get::<_, bool>(2)), ("internal".to_string(), Vec::new(), true));
     assert_eq!(w.client().query_one("SELECT level FROM sepia.actors WHERE id = 'sam'", &[]).unwrap().get::<_, String>(0), "restricted");
-    assert_eq!(w.client().query_one("SELECT address FROM sepia.mail_people WHERE person = 'ida.berg'", &[]).unwrap().get::<_, String>(0), "Ida.Berg@firm.example");
+    assert_eq!(w.client().query_one("SELECT mail_address FROM sepia.actors WHERE id = 'ida.berg'", &[]).unwrap().get::<_, String>(0), "Ida.Berg@firm.example");
     // The same address again is refused.
     assert_eq!(w.post("/api/setup", &admin, json!({ "do": "invite", "people": [{ "email": "ida.berg@firm.example", "level": "internal" }] })).0, 400);
 

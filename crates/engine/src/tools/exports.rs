@@ -223,7 +223,7 @@ impl<'a> Engine<'a> {
         }
         let mail = crate::mail::config(&mut self.client).is_some();
         let addressed = self.rows(
-            "SELECT d.person FROM sepia.digests d JOIN sepia.mail_people p ON p.person = d.person WHERE d.kind = 'board' AND d.item = $1",
+            "SELECT d.person FROM sepia.digests d JOIN sepia.actors a ON a.id = d.person WHERE d.kind = 'board' AND d.item = $1 AND a.mail_address IS NOT NULL",
             &[&board.id],
         )?;
         let addressed: Vec<String> = addressed.iter().map(|r| r.get(0)).collect();

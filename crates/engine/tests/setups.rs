@@ -341,7 +341,7 @@ fn slack_is_set_up_from_two_pasted_tokens_and_shows_what_sepia_found_but_never_t
     let f = Fixture::new();
     let mut e = f.engine();
     let dana = f.manager(&mut e);
-    f.client().execute("INSERT INTO sepia.mail_people (person, address, set_by) VALUES ('dana', 'dana@acme.example', 'dana')", &[]).unwrap();
+    f.client().execute("UPDATE sepia.actors SET mail_address = 'dana@acme.example', prefs = jsonb_set(prefs, '{mail}', jsonb_build_object('set_by', 'dana', 'set_at', now()::text)) WHERE id = 'dana'", &[]).unwrap();
 
     // Checking the tokens finds the workspace, its channels and people by email.
     let checked = setups::change(&mut e, &dana, &json!({ "do": "check", "setup": "slack", "fields": slack_fields(&f) }));

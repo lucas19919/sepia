@@ -97,7 +97,7 @@ impl Fixture {
             .unwrap();
         client
             .execute(
-                "INSERT INTO sepia.email_messages (system, thread_type, thread_id, message_key, direction, sender, subject, body) VALUES ('mailbox', 'Email', $1, $1, 'in', 'ann@vogt.example', $2, $3)",
+                "INSERT INTO sepia.messages (kind, system, thread_type, thread_id, message_key, direction, sender, subject, body) VALUES ('thread', 'mailbox', 'Email', $1, $1, 'in', 'ann@vogt.example', $2, $3)",
                 &[&id, &subject, &body],
             )
             .unwrap();

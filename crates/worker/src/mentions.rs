@@ -321,7 +321,7 @@ pub fn look(client: &mut Client, compiled: &Compiled, over: &dyn Fn() -> bool) -
         return Ok(0);
     }
     let checker = Checker::new(&compiled.ontology, compiled.bindings.as_ref(), &compiled.profiles);
-    let threads: HashSet<String> = client.query("SELECT DISTINCT thread_type FROM sepia.email_messages", &[])?.iter().map(|r| r.get(0)).collect();
+    let threads: HashSet<String> = client.query("SELECT DISTINCT thread_type FROM sepia.messages WHERE kind = 'thread' AND thread_type IS NOT NULL", &[])?.iter().map(|r| r.get(0)).collect();
     let seeking = sought(compiled, &checker, &threads);
     if seeking.is_empty() {
         return Ok(0);

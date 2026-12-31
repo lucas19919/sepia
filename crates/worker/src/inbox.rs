@@ -84,7 +84,7 @@ pub fn read_replies(client: &mut Client, compiled: &Compiled, connectors: &Conne
         for _ in 0..MOST_READS_PER_ROUND {
             // Where the last read got to: an IMAP folder's UIDVALIDITY and last UID, or a cursor the connector gave,
             // such as a JMAP account's state.
-            let place = client.query_opt("SELECT validity, last_uid, cursor FROM sepia.mail_inbox WHERE system = $1", &[&system])?;
+            let place = client.query_opt("SELECT validity, last_uid, cursor FROM sepia.sync_cursors WHERE source = $1 AND entity = '_mail_inbox'", &[&system])?;
             let since = place.and_then(|r| match (r.get::<_, Option<i64>>(0), r.get::<_, Option<i64>>(1), r.get::<_, Option<String>>(2)) {
                 (_, _, Some(cursor)) if !cursor.is_empty() => Some(cursor),
                 (Some(validity), Some(last), _) => Some(format!("{validity}:{last}")),
@@ -109,8 +109,8 @@ pub fn read_replies(client: &mut Client, compiled: &Compiled, connectors: &Conne
                 Ok(read) => read,
                 Err(problem) => {
                     client.execute(
-                        "INSERT INTO sepia.mail_inbox (system, read_at, problem) VALUES ($1, now(), $2)
-                         ON CONFLICT (system) DO UPDATE SET read_at = now(), problem = EXCLUDED.problem",
+                        "INSERT INTO sepia.sync_cursors (source, entity, track, read_at, problem) VALUES ($1, '_mail_inbox', 'inbox', now(), $2)
+                         ON CONFLICT (source, entity) DO UPDATE SET read_at = now(), problem = EXCLUDED.problem",
                         &[&system, &problem],
                     )?;
                     found["problem"] = json!(problem);
@@ -198,8 +198,8 @@ fn mailbox_floor(txn: &mut postgres::Transaction<'_>, ty: &str, id: &str, mailbo
 fn known_domains(txn: &mut postgres::Transaction<'_>, compiled: &Compiled, system: &str) -> Result<Vec<String>, postgres::Error> {
     let mut known: Vec<String> = txn
         .query(
-            "SELECT DISTINCT split_part(lower(a), '@', 2) FROM sepia.email_messages m, unnest(array_append(m.recipients, m.sender)) a
-             WHERE m.system = $1 AND m.direction = 'out' AND a LIKE '%@%' LIMIT 5000",
+            "SELECT DISTINCT split_part(lower(a), '@', 2) FROM sepia.messages m, unnest(array_append(m.recipients, m.sender)) a
+             WHERE m.kind = 'thread' AND m.system = $1 AND m.direction = 'out' AND a LIKE '%@%' LIMIT 5000",
             &[&system],
         )?
         .iter()
@@ -416,7 +416,7 @@ fn keep(client: &mut Client, compiled: &Compiled, checker: &Checker<'_>, system:
         if let Some(ty) = thread {
             if let Some((id, new)) = file(&mut txn, system, ty, &key, message, &written_to, &known)? {
                 if let Some(mailbox) = message["mailbox"].as_str().map(str::to_lowercase) {
-                    txn.execute("UPDATE sepia.email_messages SET mailbox = $3 WHERE system = $1 AND message_key = $2", &[&system, &key, &mailbox])?;
+                    txn.execute("UPDATE sepia.messages SET mailbox = $3 WHERE kind = 'thread' AND system = $1 AND message_key = $2", &[&system, &key, &mailbox])?;
                     mailbox_floor(&mut txn, ty, &id, &mailbox)?;
                     held_ids.push(id.clone());
                 } else {
@@ -443,9 +443,9 @@ fn keep(client: &mut Client, compiled: &Compiled, checker: &Checker<'_>, system:
         let sent_at = text("sent_at").filter(|t| !t.is_empty());
         let attachments = message["attachments"].as_i64().unwrap_or(0) as i32;
         let added = txn.query_opt(
-            "INSERT INTO sepia.mail_replies (system, message_key, run_id, object, state, sender, sent_to, subject, body, quoted, truncated, automatic, attachments, level, sent_at)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15::text::timestamptz)
-             ON CONFLICT (system, message_key) DO NOTHING RETURNING id",
+            "INSERT INTO sepia.messages (kind, system, message_key, run_id, object, state, sender, sent_to, subject, body, quoted, truncated, automatic, attachments, level, sent_at)
+             VALUES ('reply', $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15::text::timestamptz)
+             ON CONFLICT (system, message_key) WHERE kind = 'reply' DO NOTHING RETURNING id",
             &[
                 &system,
                 &key,
@@ -493,8 +493,8 @@ fn keep(client: &mut Client, compiled: &Compiled, checker: &Checker<'_>, system:
     // A Microsoft 365 delta link can be a few thousand characters, and its cursor holds one for each of two folders.
     let cursor = read["cursor"].as_str().filter(|c| c.len() <= 16_000).map(str::to_string);
     txn.execute(
-        "INSERT INTO sepia.mail_inbox (system, validity, last_uid, cursor, read_at, problem) VALUES ($1, $2, $3, $4, now(), NULL)
-         ON CONFLICT (system) DO UPDATE SET validity = EXCLUDED.validity, last_uid = EXCLUDED.last_uid, cursor = EXCLUDED.cursor, read_at = now(), problem = NULL",
+        "INSERT INTO sepia.sync_cursors (source, entity, track, validity, last_uid, cursor, read_at, problem) VALUES ($1, '_mail_inbox', 'inbox', $2, $3, $4, now(), NULL)
+         ON CONFLICT (source, entity) DO UPDATE SET validity = EXCLUDED.validity, last_uid = EXCLUDED.last_uid, cursor = EXCLUDED.cursor, read_at = now(), problem = NULL",
         &[&system, &validity, &read["last"].as_i64(), &cursor],
     )?;
     // A thread is linked to whoever wrote, its level follows what it's linked to, and its signals and search follow
@@ -508,7 +508,7 @@ fn keep(client: &mut Client, compiled: &Compiled, checker: &Checker<'_>, system:
         sepia_schema::apply_levels(&mut txn, &compiled.ontology, None)?;
         for message in read["messages"].as_array().into_iter().flatten().filter(|m| m["mailbox"].is_string()) {
             let key = message["message_id"].as_str().or(message["key"].as_str()).map(|id| id.chars().take(300).collect::<String>()).unwrap_or_default();
-            let row = txn.query_opt("SELECT thread_id FROM sepia.email_messages WHERE system = $1 AND message_key = $2 AND thread_type = $3", &[&system, &key, &ty])?;
+            let row = txn.query_opt("SELECT thread_id FROM sepia.messages WHERE kind = 'thread' AND system = $1 AND message_key = $2 AND thread_type = $3", &[&system, &key, &ty])?;
             if let Some(row) = row
                 && held_ids.contains(&row.get::<_, String>(0))
             {
@@ -585,7 +585,7 @@ fn add_link(txn: &mut postgres::Transaction<'_>, ty: &str, link: &str, id: &str,
 /// the firm's own and in no thread someone outside wrote in (`written_to`).
 fn file(txn: &mut postgres::Transaction<'_>, system: &str, ty: &str, key: &str, message: &Value, written_to: &HashSet<&str>, known: &[String]) -> Result<Option<(String, bool)>, postgres::Error> {
     let text = |name: &str| message[name].as_str().map(str::to_string);
-    let there = txn.query_opt("SELECT 1 FROM sepia.email_messages WHERE system = $1 AND message_key = $2", &[&system, &key])?;
+    let there = txn.query_opt("SELECT 1 FROM sepia.messages WHERE kind = 'thread' AND system = $1 AND message_key = $2", &[&system, &key])?;
     if there.is_some() {
         // One Sepia sent, now read back from Sent: the server's thread for it wasn't known until now, and what comes
         // next in that thread joins this one.
@@ -593,7 +593,7 @@ fn file(txn: &mut postgres::Transaction<'_>, system: &str, ty: &str, key: &str, 
             && let Some(server_thread) = text("thread").filter(|t| !t.is_empty())
         {
             let server_thread: String = server_thread.chars().take(200).collect();
-            txn.execute("UPDATE sepia.email_messages SET thread_key = $3 WHERE system = $1 AND message_key = $2 AND thread_key IS NULL", &[&system, &key, &server_thread])?;
+            txn.execute("UPDATE sepia.messages SET thread_key = $3 WHERE kind = 'thread' AND system = $1 AND message_key = $2 AND thread_key IS NULL", &[&system, &key, &server_thread])?;
         }
         return Ok(None);
     }
@@ -608,8 +608,8 @@ fn file(txn: &mut postgres::Transaction<'_>, system: &str, ty: &str, key: &str, 
     let mut joins: Option<String> = txn
         .query_opt(
             &format!(
-                "SELECT m.thread_id FROM sepia.email_messages m JOIN {} t ON t._id = m.thread_id
-                 WHERE m.system = $1 AND m.thread_type = $2 AND m.message_key = ANY($3) ORDER BY m.id DESC LIMIT 1",
+                "SELECT m.thread_id FROM sepia.messages m JOIN {} t ON t._id = m.thread_id
+                 WHERE m.kind = 'thread' AND m.system = $1 AND m.thread_type = $2 AND m.message_key = ANY($3) ORDER BY m.id DESC LIMIT 1",
                 table(ty)
             ),
             &[&system, &ty, &refers_to],
@@ -622,8 +622,8 @@ fn file(txn: &mut postgres::Transaction<'_>, system: &str, ty: &str, key: &str, 
         joins = txn
             .query_opt(
                 &format!(
-                    "SELECT m.thread_id FROM sepia.email_messages m JOIN {} t ON t._id = m.thread_id
-                     WHERE m.system = $1 AND m.thread_type = $2 AND m.thread_key = $3 ORDER BY m.id DESC LIMIT 1",
+                    "SELECT m.thread_id FROM sepia.messages m JOIN {} t ON t._id = m.thread_id
+                     WHERE m.kind = 'thread' AND m.system = $1 AND m.thread_type = $2 AND m.thread_key = $3 ORDER BY m.id DESC LIMIT 1",
                     table(ty)
                 ),
                 &[&system, &ty, server_thread],
@@ -727,8 +727,8 @@ fn file(txn: &mut postgres::Transaction<'_>, system: &str, ty: &str, key: &str, 
     };
     let direction = if own { "out" } else { "in" };
     txn.execute(
-        "INSERT INTO sepia.email_messages (system, thread_type, thread_id, message_key, refers_to, direction, sender, recipients, subject, body, quoted, truncated, automatic, attachments, sent_at, thread_key)
-         VALUES ($1, $2, $3, $4, $5, $15, $6, $7, $8, $9, $10, $11, $12, $13, $14::text::timestamptz, $16) ON CONFLICT (system, message_key) DO NOTHING",
+        "INSERT INTO sepia.messages (kind, system, thread_type, thread_id, message_key, refers_to, direction, sender, recipients, subject, body, quoted, truncated, automatic, attachments, sent_at, thread_key)
+         VALUES ('thread', $1, $2, $3, $4, $5, $15, $6, $7, $8, $9, $10, $11, $12, $13, $14::text::timestamptz, $16) ON CONFLICT (system, message_key) WHERE kind = 'thread' DO NOTHING",
         &[
             &system,
             &ty,
@@ -764,7 +764,7 @@ fn file(txn: &mut postgres::Transaction<'_>, system: &str, ty: &str, key: &str, 
         sepia_core::mailsafe::warnings(&text("subject").unwrap_or_default(), &text("text").unwrap_or_default(), html.as_deref(), sender.as_deref(), known).into_iter().map(str::to_string).collect()
     };
     txn.execute(
-        "UPDATE sepia.email_messages SET cc = $3, html = $4, files = $5, warnings = $6 WHERE system = $1 AND message_key = $2",
+        "UPDATE sepia.messages SET cc = $3, html = $4, files = $5, warnings = $6 WHERE kind = 'thread' AND system = $1 AND message_key = $2",
         &[&system, &key, &cc, &html, &json!(files), &warnings],
     )?;
     if !warnings.is_empty() {
@@ -1129,8 +1129,8 @@ pub fn file_sent(txn: &mut postgres::Transaction<'_>, compiled: &Compiled, run: 
     // A server that keeps threads says which one it went into.
     let server_thread: Option<String> = result["thread"].as_str().filter(|t| !t.is_empty()).map(|t| t.chars().take(200).collect());
     let added = txn.execute(
-        "INSERT INTO sepia.email_messages (system, thread_type, thread_id, message_key, refers_to, direction, recipients, subject, body, run_id, sent_at, thread_key)
-         VALUES ($1, $2, $3, $4, $5, 'out', $6, $7, $8, $9, now(), $10) ON CONFLICT (system, message_key) DO NOTHING",
+        "INSERT INTO sepia.messages (kind, system, thread_type, thread_id, message_key, refers_to, direction, recipients, subject, body, run_id, sent_at, thread_key)
+         VALUES ('thread', $1, $2, $3, $4, $5, 'out', $6, $7, $8, $9, now(), $10) ON CONFLICT (system, message_key) WHERE kind = 'thread' DO NOTHING",
         &[&system, &ty, &id, &key, &refers_to, &recipients, &params["subject"].as_str(), &params["text"].as_str().unwrap_or_default(), &run.id, &server_thread],
     )?;
     if added == 0 {

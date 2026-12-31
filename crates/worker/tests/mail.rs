@@ -451,7 +451,7 @@ fn digests_for(e: &mut Engine<'_>, people: &[&str]) {
 fn digest_of(world: &World, person: &str) -> Option<(String, String)> {
     world
         .client()
-        .query_opt("SELECT subject, body FROM sepia.mail_messages WHERE person = $1 AND state <> 'dropped'", &[&person])
+        .query_opt("SELECT subject, body FROM sepia.messages WHERE kind = 'notice' AND person = $1 AND state <> 'dropped'", &[&person])
         .unwrap()
         .map(|r| (r.get(0), r.get(1)))
 }
@@ -752,7 +752,7 @@ fn a_reply_is_read_back_onto_the_reminder_it_answers_and_the_mailbox_is_only_rea
     assert_eq!(world.outbox()["replies"][0]["read"], 0);
     http(world.control, "POST", "/_renumber", "");
     assert_eq!(world.outbox()["replies"][0]["answered"], 0);
-    assert_eq!(world.count("SELECT count(*) FROM sepia.mail_replies"), 1);
+    assert_eq!(world.count("SELECT count(*) FROM sepia.messages WHERE kind = 'reply'"), 1);
 
     // Nothing in the mailbox changed: the folder was opened read-only, and no message was marked read.
     let commands = world.imap_commands();
@@ -815,7 +815,7 @@ fn a_reply_that_names_nothing_sepia_sent_is_held_for_a_person_and_never_matched_
     // A folder the login names that the server doesn't have is a problem said in Settings, and holds the login back.
     let elsewhere = world.login.replace(&format!("imap={}", world.imap), &format!("imap={}&mailbox=Elsewhere", world.imap));
     world.outbox_with(Some(&elsewhere));
-    let problem = world.one("SELECT problem FROM sepia.mail_inbox WHERE system = 'mail'").unwrap();
+    let problem = world.one("SELECT problem FROM sepia.sync_cursors WHERE source = 'mail' AND entity = '_mail_inbox'").unwrap();
     assert!(problem.contains("no folder") && !problem.contains(PASSWORD), "{problem}");
     assert!(mail::read(&mut e, &manager)["inbox"][0]["problem"].as_str().unwrap().contains("no folder"));
 }

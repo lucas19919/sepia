@@ -163,7 +163,7 @@ fn on_unseen_mail_is_kept_as_threads_linked_to_crms_records_and_a_reply_goes_onl
     mailbox.receive(json!({ "from": "someone@gmail.com", "subject": "Hello", "text": "Are you hiring?", "message_id": "<g1@mail.gmail.com>" }));
     let read = mailbox_read(&round(&w, &env));
     assert_eq!((read["filed"].as_i64(), read["threads"].as_i64(), read["held"].as_i64()), (Some(4), Some(3), Some(0)), "{read}");
-    assert_eq!(w.count("SELECT count(*) FROM sepia.mail_replies WHERE system = 'mailbox'"), 0, "a thread's mail isn't held as an unanswered reply");
+    assert_eq!(w.count("SELECT count(*) FROM sepia.messages WHERE kind = 'reply' AND system = 'mailbox'"), 0, "a thread's mail isn't held as an unanswered reply");
 
     // Ann's thread is hers and her client's, found by her address, with both her messages.
     let ann = thread_of(&w, "ann@vogt.example");
@@ -351,7 +351,7 @@ fn the_mailboxs_login_never_shows_in_an_error_and_can_be_given_once_and_sealed()
     let read = mailbox_read(&round(&w, &[("SEPIA_SOURCE_MAILBOX_DSN", &wrong)]));
     let problem = read["problem"].as_str().unwrap_or_else(|| panic!("{read}")).to_string();
     assert!(!problem.contains("not-the-password-4471") && !problem.contains("sepia:"), "{problem}");
-    let kept = one(&w, "SELECT problem FROM sepia.mail_inbox WHERE system = 'mailbox'").unwrap_or_default();
+    let kept = one(&w, "SELECT problem FROM sepia.sync_cursors WHERE source = 'mailbox' AND entity = '_mail_inbox'").unwrap_or_default();
     assert!(!kept.contains("not-the-password-4471"), "{kept}");
     // Without a login it says where to set one.
     let read = mailbox_read(&round(&w, &[]));
@@ -557,8 +557,8 @@ fn over_microsoft_365_threads_hold_what_the_firm_sent_from_outlook_and_meetings_
     assert_eq!((read["filed"].as_i64(), read["threads"].as_i64(), read["answered"].as_i64()), (Some(1), Some(0), Some(1)), "{read}");
     assert_eq!(directions(&mut e, &fiona), ["out", "in", "out", "in"], "the copy in Sent Items is the reply Sepia already keeps");
     // An answer that comes within the second is still after what it answers, though its date has no fractions.
-    let same_second = "UPDATE sepia.email_messages SET sent_at = (SELECT date_trunc('second', sent_at) FROM sepia.email_messages ORDER BY id DESC LIMIT 1) + interval '0.5 seconds'
-         WHERE id = (SELECT max(id) FROM sepia.email_messages WHERE direction = 'out')";
+    let same_second = "UPDATE sepia.messages SET sent_at = (SELECT date_trunc('second', sent_at) FROM sepia.messages WHERE kind = 'thread' ORDER BY id DESC LIMIT 1) + interval '0.5 seconds'
+         WHERE id = (SELECT max(id) FROM sepia.messages WHERE kind = 'thread' AND direction = 'out')";
     assert_eq!(w.client().execute(same_second, &[]).unwrap(), 1);
     assert_eq!(directions(&mut e, &fiona), ["out", "in", "out", "in"]);
 
@@ -569,7 +569,7 @@ fn over_microsoft_365_threads_hold_what_the_firm_sent_from_outlook_and_meetings_
     post("/_receive", json!({ "from": "hello@agency.example", "to": "crew@kestrel.example", "subject": "Re: Berth for Kestrel", "text": "See you.", "in_reply_to": "<a2@kestrel.example>", "thread": "c1", "received": second }));
     post("/_event", json!({ "id": "dock", "gone": true }));
     post("/_event", event("berth", "Berth visit, moved", 6, json!({})));
-    let earlier = r#"UPDATE sepia.mail_inbox SET cursor = regexp_replace(cursor, '"calendar":"[^"]*"', '"calendar":"2026-01-01T00:00:00Z"')"#;
+    let earlier = r#"UPDATE sepia.sync_cursors SET cursor = regexp_replace(cursor, '"calendar":"[^"]*"', '"calendar":"2026-01-01T00:00:00Z"') WHERE entity = '_mail_inbox'"#;
     w.client().execute(earlier, &[]).unwrap();
     let read = mailbox_read(&round(&w, &env));
     assert_eq!(read["meetings"].as_i64(), Some(1), "{read}");

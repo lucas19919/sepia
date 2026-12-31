@@ -555,7 +555,6 @@ pub(super) fn remove_model(engine: &mut Engine<'_>, actor: &Actor, name: &str) -
     // An agent it worked for goes on with the default, if there is one, so what it earned with this one ends.
     crate::agents::end_rooms_on(&mut engine.client, name, &actor.id).map_err(failed)?;
     engine.client.execute("DELETE FROM sepia.ai_jobs WHERE endpoint = $1", &[&name]).map_err(failed)?;
-    engine.client.execute("DELETE FROM sepia.endpoint_prices WHERE endpoint = $1", &[&name]).map_err(failed)?;
     engine.client.execute("DELETE FROM sepia.ai_endpoints WHERE name = $1", &[&name]).map_err(failed)?;
     engine.client.execute("DELETE FROM sepia.settings WHERE key = $1", &[&format!("model:{name}")]).map_err(failed)?;
     if let Some(slot) = slot.filter(|s| *s == sepia_gateway::model_slot(name)) {

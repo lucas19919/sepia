@@ -376,7 +376,7 @@ fn guard_someone_cant_change_another_persons_notification_settings() {
     // Not even a manager.
     let refused = e.call(&boss, "set_notifications", &json!({ "person": "dana", "kind": "mention", "place": "sepia", "often": "now" }));
     assert_eq!(refused["error"], "only_your_own", "{refused}");
-    assert_eq!(f.count("SELECT count(*) FROM sepia.ping_choices"), 0);
+    assert_eq!(f.count("SELECT count(*) FROM sepia.actors WHERE prefs ? 'pings' AND prefs->'pings' <> '{}'::jsonb"), 0);
     // Nor an agent, which has no notices.
     assert!(e.call(&chaser, "set_notifications", &json!({ "kind": "mention", "place": "sepia", "often": "now" })).get("error").is_some());
     // Somewhere they can't be told isn't taken.
@@ -384,7 +384,7 @@ fn guard_someone_cant_change_another_persons_notification_settings() {
     assert_eq!(e.call(&dana, "set_notifications", &json!({ "kind": "mention", "place": "email", "often": "now" }))["error"], "no_address");
     // Their own is set, and naming themselves is the same.
     assert!(e.call(&dana, "set_notifications", &json!({ "person": "dana", "kind": "past_due", "place": "sepia", "often": "now" })).get("error").is_none());
-    assert_eq!(f.one("SELECT person || ':' || kind || ':' || place FROM sepia.ping_choices").as_deref(), Some("dana:past_due:sepia"));
+    assert_eq!(f.one("SELECT a.id || ':' || kv.key || ':' || (kv.value->>'place') FROM sepia.actors a, jsonb_each(a.prefs->'pings') AS kv(key, value) WHERE a.prefs ? 'pings'").as_deref(), Some("dana:past_due:sepia"));
     assert_eq!(f.count("SELECT count(*) FROM sepia.audit WHERE tool = 'set_notifications' AND outcome = 'refused'"), 5);
 }
 
@@ -396,16 +396,16 @@ fn guard_a_person_chooses_only_their_own_language() {
     let boss = f.boss(&mut e);
     // Their own is kept, and changed again.
     assert_eq!(e.call(&dana, "set_language", &json!({ "language": "de" }))["language"], "de");
-    assert_eq!(f.one("SELECT person || ':' || language FROM sepia.languages").as_deref(), Some("dana:de"));
+    assert_eq!(f.one("SELECT id || ':' || (prefs->>'language') FROM sepia.actors WHERE prefs ? 'language'").as_deref(), Some("dana:de"));
     assert_eq!(e.call(&dana, "set_language", &json!({ "person": "dana", "language": "en" }))["language"], "en");
-    assert_eq!(f.one("SELECT language FROM sepia.languages WHERE person = 'dana'").as_deref(), Some("en"));
+    assert_eq!(f.one("SELECT prefs->>'language' FROM sepia.actors WHERE id = 'dana'").as_deref(), Some("en"));
     // No one sets another's, not even a manager, nor an agent its own.
     assert_eq!(e.call(&erin, "set_language", &json!({ "person": "dana", "language": "de" }))["error"], "only_your_own");
     assert_eq!(e.call(&boss, "set_language", &json!({ "person": "dana", "language": "de" }))["error"], "only_your_own");
     assert_eq!(e.call(&chaser, "set_language", &json!({ "language": "de" }))["error"], "people_only");
     // Only a language the screens come in.
     assert_eq!(e.call(&erin, "set_language", &json!({ "language": "fr" }))["error"], "bad_language");
-    assert_eq!(f.count("SELECT count(*) FROM sepia.languages"), 1);
+    assert_eq!(f.count("SELECT count(*) FROM sepia.actors WHERE prefs ? 'language'"), 1);
     assert_eq!(f.count("SELECT count(*) FROM sepia.audit WHERE tool = 'set_language' AND outcome = 'refused'"), 4);
     assert_eq!(f.count("SELECT count(*) FROM sepia.audit WHERE tool = 'set_language' AND outcome <> 'refused'"), 2);
 }

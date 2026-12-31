@@ -341,7 +341,7 @@ fn the_supply_chain_showcase_orders_within_its_limit_chases_by_email_and_measure
     let answered: Value = serde_json::from_slice(&answered.stdout).unwrap();
     assert_eq!(answered["asked"], asked, "{answered}");
     world.outbox();
-    let replies = world.count("SELECT count(*) FROM sepia.mail_replies WHERE state = 'answered'");
+    let replies = world.count("SELECT count(*) FROM sepia.messages WHERE kind = 'reply' AND state = 'answered'");
     assert_eq!(replies, answered["answered"].as_i64().unwrap(), "every reply went on the request it answers");
     rounds(&mut e);
     approve_all(&mut e, &marta);

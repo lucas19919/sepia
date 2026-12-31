@@ -30,9 +30,9 @@ fn money(amount: f64, currency: &str) -> Value {
 fn this_month(client: &mut postgres::Client, actor: Option<&str>) -> (f64, i64) {
     client
         .query_one(
-            "SELECT COALESCE(sum((COALESCE(c.prompt_tokens, 0) * p.input_per_million + COALESCE(c.completion_tokens, 0) * p.output_per_million) / 1e6), 0)::float8,
-                    count(*) FILTER (WHERE p.endpoint IS NULL)
-             FROM sepia.model_calls c LEFT JOIN sepia.endpoint_prices p ON p.endpoint = c.endpoint
+            "SELECT COALESCE(sum((COALESCE(c.prompt_tokens, 0) * e.input_per_million + COALESCE(c.completion_tokens, 0) * e.output_per_million) / 1e6), 0)::float8,
+                    count(*) FILTER (WHERE e.input_per_million IS NULL OR e.output_per_million IS NULL)
+             FROM sepia.model_calls c LEFT JOIN sepia.ai_endpoints e ON e.name = c.endpoint
              WHERE c.at >= date_trunc('month', now()) AND ($1::text IS NULL OR c.actor_id = $1)",
             &[&actor],
         )
@@ -77,7 +77,7 @@ pub fn of_agent(client: &mut postgres::Client, agent: &str) -> Value {
 pub fn read(client: &mut postgres::Client) -> Value {
     let currency = currency(client);
     let prices: Vec<Value> = client
-        .query("SELECT endpoint, input_per_million, output_per_million FROM sepia.endpoint_prices ORDER BY endpoint", &[])
+        .query("SELECT name, input_per_million, output_per_million FROM sepia.ai_endpoints WHERE input_per_million IS NOT NULL AND output_per_million IS NOT NULL ORDER BY name", &[])
         .unwrap_or_default()
         .iter()
         .map(|r| json!({ "endpoint": r.get::<_, String>(0), "input_per_million": r.get::<_, f64>(1), "output_per_million": r.get::<_, f64>(2) }))
@@ -101,14 +101,13 @@ pub fn set_price(client: &mut postgres::Client, endpoint: &str, body: &Value) ->
     }
     match (amount(body, "input_per_million")?, amount(body, "output_per_million")?) {
         (None, None) => {
-            client.execute("DELETE FROM sepia.endpoint_prices WHERE endpoint = $1", &[&endpoint]).map_err(|e| e.to_string())?;
+            client.execute("UPDATE sepia.ai_endpoints SET input_per_million = NULL, output_per_million = NULL WHERE name = $1", &[&endpoint]).map_err(|e| e.to_string())?;
             Ok(json!({ "endpoint": endpoint, "price": null }))
         }
         (Some(input), Some(output)) => {
             client
                 .execute(
-                    "INSERT INTO sepia.endpoint_prices (endpoint, input_per_million, output_per_million) VALUES ($1, $2, $3)
-                     ON CONFLICT (endpoint) DO UPDATE SET input_per_million = $2, output_per_million = $3",
+                    "UPDATE sepia.ai_endpoints SET input_per_million = $2, output_per_million = $3 WHERE name = $1",
                     &[&endpoint, &input, &output],
                 )
                 .map_err(|e| e.to_string())?;

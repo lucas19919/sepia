@@ -98,7 +98,7 @@ fn the_email_workspace(model: &str, data: &str, crm_joins: Value, domain: &str, 
     let html = shown["messages"][0]["html"]["untrusted_text"].as_str().unwrap();
     assert!(html.contains(" src=\"https://cdn.becker-design.example/logo.png\"") && !html.contains("tracker.example"), "{html}");
     let refused = e.call(&bot, "show_images", &json!({ "sender": "jana@becker-design.example" }));
-    assert!(refused.get("error").is_some() && w.count("SELECT count(*) FROM sepia.mail_image_senders") == 0, "an agent's is no one's choice: {refused}");
+    assert!(refused.get("error").is_some() && w.count("SELECT count(*) FROM sepia.actors WHERE prefs ? 'mail_image_senders' AND prefs->'mail_image_senders' <> '{}'::jsonb") == 0, "an agent's is no one's choice: {refused}");
     assert_eq!(e.call(&clara, "show_images", &json!({ "sender": "jana@becker-design.example" }))["ok"], true);
     assert_eq!(e.call(&clara, "thread", &json!({ "object": jana }))["messages"][0]["images_shown"], true);
     assert_eq!(e.call(&fiona, "thread", &json!({ "object": jana }))["messages"][0]["images_shown"], false, "Clara's choice is hers alone");

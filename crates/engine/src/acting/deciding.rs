@@ -277,7 +277,7 @@ impl<'a> Engine<'a> {
         if !model {
             return Ok(());
         }
-        let there = self.rows("SELECT to_regclass('sepia.email_messages') IS NOT NULL", &[])?;
+        let there = self.rows("SELECT to_regclass('sepia.messages') IS NOT NULL", &[])?;
         if !there.first().is_some_and(|r| r.get::<_, bool>(0)) {
             return Ok(());
         }
@@ -298,7 +298,7 @@ impl<'a> Engine<'a> {
         let addresses: Vec<String> = given_addresses(params);
         let sends = calls_out(action).is_some();
         for (t, i) in &threads {
-            let warned = self.rows("SELECT 1 FROM sepia.email_messages WHERE thread_type = $1 AND thread_id = $2 AND cardinality(warnings) > 0 LIMIT 1", &[t, i])?;
+            let warned = self.rows("SELECT 1 FROM sepia.messages WHERE kind = 'thread' AND thread_type = $1 AND thread_id = $2 AND cardinality(warnings) > 0 LIMIT 1", &[t, i])?;
             if !warned.is_empty() && (sends || !addresses.is_empty()) {
                 return Err(Refusal::new(
                     "untrusted_instruction",
@@ -313,7 +313,7 @@ impl<'a> Engine<'a> {
             && sepia_schema::apps::is_a_thread(&self.compiled.ontology, ty)
         {
             let rows = self.rows(
-                "SELECT DISTINCT lower(a) FROM sepia.email_messages m, unnest(array_append(m.recipients || m.cc, m.sender)) a WHERE m.thread_type = $1 AND m.thread_id = $2 AND a IS NOT NULL",
+                "SELECT DISTINCT lower(a) FROM sepia.messages m, unnest(array_append(m.recipients || m.cc, m.sender)) a WHERE m.kind = 'thread' AND m.thread_type = $1 AND m.thread_id = $2 AND a IS NOT NULL",
                 &[&ty, &id],
             )?;
             let on_thread: Vec<String> = rows.iter().map(|r| r.get(0)).collect();

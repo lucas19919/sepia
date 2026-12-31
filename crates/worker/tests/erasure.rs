@@ -46,13 +46,13 @@ fn traces(w: &World, types: &[&str]) -> Vec<(String, i64)> {
         ("runs", "SELECT count(*) FROM sepia.runs WHERE params::text ILIKE '%Becker%'"),
         ("notes", "SELECT count(*) FROM sepia.comments WHERE text ~* 'Becker(?!hoff)'"),
         ("quarantine", "SELECT count(*) FROM sepia.quarantine WHERE source_row::text ILIKE '%Becker%'"),
-        ("email", "SELECT count(*) FROM sepia.email_messages WHERE concat_ws(' ', sender, recipients::text, cc::text, subject, body, html) ILIKE '%Becker%'"),
+        ("email", "SELECT count(*) FROM sepia.messages WHERE kind = 'thread' AND concat_ws(' ', sender, recipients::text, cc::text, subject, body, html) ILIKE '%Becker%'"),
         ("email search", "SELECT count(*) FROM sepia.message_passages WHERE concat_ws(' ', about, words::text) ILIKE '%Becker%'"),
         ("conversations", "SELECT (SELECT count(*) FROM sepia.session_steps WHERE concat(message, args, result) ILIKE '%Becker%') + (SELECT count(*) FROM sepia.session_turns WHERE concat(question, answer) ILIKE '%Becker%')"),
         ("signals", "SELECT count(*) FROM sepia.flags WHERE concat(message, evidence, closing_note) ILIKE '%Becker%'"),
         ("tasks", "SELECT (SELECT count(*) FROM sepia.work_items WHERE concat(title, evidence) ILIKE '%Becker%') + (SELECT count(*) FROM sepia.work_events WHERE text ILIKE '%Becker%')"),
         ("why runs were asked for", "SELECT count(*) FROM sepia.runs WHERE concat(reason, message, settle_note, evidence, result, undo_params) ILIKE '%Becker%'"),
-        ("mail to the firm's people", "SELECT count(*) FROM sepia.mail_messages WHERE concat(subject, body) ILIKE '%Becker%'"),
+        ("mail to the firm's people", "SELECT count(*) FROM sepia.messages WHERE kind = 'notice' AND concat(subject, body) ILIKE '%Becker%'"),
         ("saved views and boards", "SELECT (SELECT count(*) FROM sepia.views WHERE concat(title, spec) ILIKE '%Becker%') + (SELECT count(*) FROM sepia.dashboards WHERE title ILIKE '%Becker%') + (SELECT count(*) FROM sepia.widgets WHERE concat(title, source) ILIKE '%Becker%')"),
         ("watches", "SELECT count(*) FROM sepia.watches WHERE concat(said, about) ILIKE '%Becker%'"),
         ("training data", "SELECT count(*) FROM sepia.ft_datasets WHERE jsonl ILIKE '%Becker%'"),
@@ -134,12 +134,12 @@ fn spread(w: &World, client: &str) -> Spread {
     w.client()
         .batch_execute(&format!(
             "{thread}
-             INSERT INTO sepia.email_messages (system, thread_type, thread_id, message_key, direction, sender, recipients, cc, subject, body, html) VALUES
-                 ('mailbox', 'Email', 'hers', 'm1', 'in', 'jana@becker-design.example', '{{studio@firm.example}}', '{{}}', 'Boxes for Becker', 'Jana Becker here, about the boxes.', '<p>Jana Becker</p>'),
-                 ('mailbox', 'Email', 'hers', 'm2', 'out', NULL, '{{jana@becker-design.example}}', '{{}}', 'Re: Boxes for Becker', 'Dear Ms Becker', NULL),
-                 ('mailbox', 'Email', 'other', 'm3', 'in', 'jana@becker-design.example', '{{mia@werk.example}}', '{{}}', 'Lunch', 'Becker joins too.', NULL),
-                 ('mailbox', 'Email', 'other', 'm4', 'in', 'mia@werk.example', '{{mia@werk.example,jana@becker-design.example}}', '{{}}', 'Lunch', 'Becker Design wrote to us.', NULL);
-             INSERT INTO sepia.message_passages (message_id, part, char_start, char_end, words, about) SELECT id, 0, 0, 5, to_tsvector('simple', body), subject FROM sepia.email_messages;
+             INSERT INTO sepia.messages (kind, system, thread_type, thread_id, message_key, direction, sender, recipients, cc, subject, body, html) VALUES
+                 ('thread', 'mailbox', 'Email', 'hers', 'm1', 'in', 'jana@becker-design.example', '{{studio@firm.example}}', '{{}}', 'Boxes for Becker', 'Jana Becker here, about the boxes.', '<p>Jana Becker</p>'),
+                 ('thread', 'mailbox', 'Email', 'hers', 'm2', 'out', NULL, '{{jana@becker-design.example}}', '{{}}', 'Re: Boxes for Becker', 'Dear Ms Becker', NULL),
+                 ('thread', 'mailbox', 'Email', 'other', 'm3', 'in', 'jana@becker-design.example', '{{mia@werk.example}}', '{{}}', 'Lunch', 'Becker joins too.', NULL),
+                 ('thread', 'mailbox', 'Email', 'other', 'm4', 'in', 'mia@werk.example', '{{mia@werk.example,jana@becker-design.example}}', '{{}}', 'Lunch', 'Becker Design wrote to us.', NULL);
+             INSERT INTO sepia.message_passages (message_id, part, char_start, char_end, words, about) SELECT id, 0, 0, 5, to_tsvector('simple', body), subject FROM sepia.messages WHERE kind = 'thread';
              INSERT INTO sepia.sessions (id, kind, actor_id, endpoint, level_cap, compartments, state, answer) VALUES (901, 'copilot', 'fiona', 'x', 1, '{{}}', 'answered', '{{\"text\": \"Jana Becker owes nothing.\"}}');
              INSERT INTO sepia.session_turns (session_id, n, question, answer) VALUES (901, 0, 'What does Becker owe?', '{{\"text\": \"Jana Becker owes nothing.\"}}');
              INSERT INTO sepia.session_steps (session_id, n, message, tool, result) VALUES (901, 0, '{{\"role\": \"user\", \"content\": \"What does Becker owe?\"}}', NULL, NULL), (901, 1, '{{}}', 'read', '{{\"title\": \"Jana Becker\"}}');
@@ -163,7 +163,7 @@ fn spread(w: &World, client: &str) -> Spread {
              INSERT INTO sepia.runs (object_type, object_id, action, model_version, actor_id, run_key, params, reason, writer_level, writer_compartments, approvals_needed, state)
                  VALUES ('{ty}', '{id}', 'edit', 'v', 'fiona', 'waiting', '{{\"name\": \"Becker GmbH\"}}', 'Becker asked for it', 1, '{{}}', 1, 'waiting');
              INSERT INTO sepia.quarantine (object_type, object_id, reasons, source_row, first_sync, last_sync) SELECT '{ty}', '{id}', '[]', '{{\"nm1\": \"Jana Becker\"}}', max(id), max(id) FROM sepia.syncs;
-             INSERT INTO sepia.mail_messages (key, person, address, system, kind, subject, body, state) VALUES ('d1', 'fiona', 'fiona@firm.example', 'mailbox', 'digest', 'Today', 'Becker Design is new. It was Becker Grafik and Becker Papier.', 'sent');
+             INSERT INTO sepia.messages (kind, notice_key, person, address, system, notice_kind, subject, body, state) VALUES ('notice', 'd1', 'fiona', 'fiona@firm.example', 'mailbox', 'digest', 'Today', 'Becker Design is new. It was Becker Grafik and Becker Papier.', 'sent');
              INSERT INTO sepia.comments (object, author, text) VALUES ('Other/1', 'fiona', 'Ask Becker Design about the boxes, not Jana Beckerhoff.');"
         ))
         .unwrap();
@@ -304,7 +304,7 @@ fn erase(w: &mut World, invoice_type: &str, invoice_link: &str, client: Option<&
     // What somebody else wrote stays, without the name, and so does what's about somebody else of a longer name.
     let kept: Vec<String> = w.client().query("SELECT text FROM sepia.comments WHERE object = 'Other/1' ORDER BY id", &[]).unwrap().iter().map(|r| r.get(0)).collect();
     assert_eq!(kept, ["Ask Erased about the boxes, not Jana Beckerhoff."]);
-    let theirs: Vec<(String, String)> = w.client().query("SELECT body, recipients::text FROM sepia.email_messages WHERE thread_id = 'other' ORDER BY id", &[]).unwrap().iter().map(|r| (r.get(0), r.get(1))).collect();
+    let theirs: Vec<(String, String)> = w.client().query("SELECT body, recipients::text FROM sepia.messages WHERE kind = 'thread' AND thread_id = 'other' ORDER BY id", &[]).unwrap().iter().map(|r| (r.get(0), r.get(1))).collect();
     assert_eq!(theirs, [(String::new(), "{}".to_string()), ("Erased wrote to us.".to_string(), "{mia@werk.example}".to_string())]);
     // The message that lost her name is cut into passages again, by the worker, and nothing else is.
     assert_eq!(w.count("SELECT count(*) FROM sepia.message_passages"), 0);

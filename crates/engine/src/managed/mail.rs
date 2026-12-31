@@ -486,7 +486,7 @@ fn reconcile(engine: &mut Engine<'_>, by: &Actor) -> Value {
     let people = engine
         .client
         .query(
-            "SELECT a.id, a.disabled_at IS NOT NULL, m.address FROM sepia.actors a LEFT JOIN sepia.mail_people m ON m.person = a.id WHERE a.kind = 'person' ORDER BY a.id",
+            "SELECT id, disabled_at IS NOT NULL, mail_address FROM sepia.actors WHERE kind = 'person' ORDER BY id",
             &[],
         )
         .unwrap_or_default();

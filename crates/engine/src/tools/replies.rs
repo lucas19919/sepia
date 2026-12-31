@@ -42,9 +42,9 @@ impl Engine<'_> {
         }
         let ids: Vec<i64> = runs.iter().map(|(run, _, _)| *run).collect();
         let rows = self.rows(
-            "SELECT id, run_id, sender, sent_to, subject, body, quoted, truncated, automatic, attachments, received_at::text,
-                    (extract(epoch FROM received_at) * 1000000)::bigint, sent_at::text
-             FROM sepia.mail_replies WHERE run_id = ANY($1) AND state = 'answered' ORDER BY received_at, id",
+            "SELECT id, run_id, sender, sent_to, subject, body, quoted, truncated, automatic, attachments, created_at::text,
+                    (extract(epoch FROM created_at) * 1000000)::bigint, sent_at::text
+             FROM sepia.messages WHERE kind = 'reply' AND run_id = ANY($1) AND state = 'answered' ORDER BY created_at, id",
             &[&ids],
         )?;
         let mut needs: HashMap<i64, Option<Need>> = HashMap::new();

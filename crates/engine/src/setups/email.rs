@@ -470,7 +470,7 @@ pub(super) fn email_state(engine: &mut Engine<'_>) -> Value {
     let v = stored(engine, "mail");
     let cfg = mail::config(&mut engine.client);
     let system = mail_system(engine);
-    let waiting: i64 = engine.client.query_one("SELECT count(*) FROM sepia.mail_replies WHERE state = 'held'", &[]).map(|r| r.get(0)).unwrap_or(0);
+    let waiting: i64 = engine.client.query_one("SELECT count(*) FROM sepia.messages WHERE kind = 'reply' AND state = 'held'", &[]).map(|r| r.get(0)).unwrap_or(0);
     let pairs = cfg.as_ref().map(|c| {
         let level = system.as_ref().map(|(_, l)| l.clone()).unwrap_or_default();
         let carry = if c.compartments.is_empty() { format!("Up to {level}") } else { format!("Up to {level} · {}", c.compartments.iter().cloned().collect::<Vec<_>>().join(", ")) };
