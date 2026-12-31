@@ -467,6 +467,8 @@ pub fn listen(hub: &Hub, live: &Live, store: &str, stop: &AtomicBool) {
             if broken || engine.client.is_closed() || !Arc::ptr_eq(&compiled, &live.current()) {
                 break;
             }
+            // Seal any newly committed audit rows in batches off the request path.
+            let _ = crate::audit::seal_pending(&mut engine.client);
             if checked.elapsed() >= HEARTBEAT {
                 checked = Instant::now();
                 hub.check_again(&mut engine);

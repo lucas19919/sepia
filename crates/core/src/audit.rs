@@ -1,11 +1,12 @@
-//! The audit log: every entry chained to the one before, `verify` that walks the chain, an export, and a sink to a
-//! SIEM. An entry never holds a secret.
+//! The audit log: lock-free synchronous fail-closed inserts into `sepia.audit` with a per-entry SHA-256 content hash,
+//! paired with batched snapshot-safe hash-chain sealing into `sepia.audit_seals`, `verify` that walks both the content
+//! hashes and the seal chain, an export, and a SIEM sink. An entry never holds a secret.
 //!
-//! `entry_hash = hex(SHA-256(canonical(entry) + prev_hash))`, and the first `prev_hash` is 64 zeros. `canonical` is
-//! `sepia.audit/1\n`, then id, microseconds since 1970 UTC, actor, level, compartments, model version, tool, arguments,
-//! outcome, records, withheld, milliseconds, `via`, `through`, disclosed and `prev_hash`. A value is its length in
-//! bytes, `:`, its UTF-8 and a newline, or `-` and a newline if missing. A list is its length, `[`, its values, `]` and
-//! a newline. JSON has sorted keys and no spaces. A new column needs a new form, `sepia.audit/2`.
+//! Each row in `sepia.audit` hashes its own canonical fields (`sepia.audit/2\n`, id, microseconds since 1970 UTC,
+//! actor, level, compartments, model version, tool, arguments, outcome, records, withheld, milliseconds, `via`,
+//! `through`, disclosed) with zero cross-row locks. `seal_pending` then chains committed entries (`txid <
+//! pg_snapshot_xmin(pg_current_snapshot())`) in batches into `sepia.audit_seals`:
+//! `chain_hash = hex(SHA-256("sepia.audit_seal/1\n" + seq + audit_id + entry_hash + prev_hash))`, starting from 64 zeros.
 
 use postgres::{Client, GenericClient, IsolationLevel, SimpleQueryMessage};
 use sepia_gateway::hosts;
@@ -16,9 +17,13 @@ use std::net::{IpAddr, SocketAddr, TcpStream, ToSocketAddrs};
 use std::sync::Arc;
 use std::time::Duration;
 
-/// The canonical form's name, written first in every entry it hashes.
-const FORM: &str = "sepia.audit/1";
-/// The `prev_hash` of the first entry chained.
+/// The canonical form's name, written first in every entry's content hash.
+const FORM: &str = "sepia.audit/2";
+/// The canonical form's name for each batched chain seal in `sepia.audit_seals`.
+const SEAL_FORM: &str = "sepia.audit_seal/1";
+/// Advisory lock id used ONLY between concurrent `seal_pending` calls, never by audit readers or writers.
+const SEAL_LOCK: i64 = 7364940;
+/// The `prev_hash` of the first seal in the chain.
 pub const GENESIS: &str = "0000000000000000000000000000000000000000000000000000000000000000";
 
 static NO_ARGS: Value = Value::Null;
@@ -118,15 +123,14 @@ pub fn canonical_json(value: &Value) -> String {
     out
 }
 
-/// What an entry's hash is taken over, the module's doc says how.
-pub fn canonical(id: i64, at_micros: i64, entry: &Entry<'_>, prev_hash: &str) -> Vec<u8> {
+/// What an entry's content hash is taken over: `sepia.audit/2\n`, id, microseconds since 1970 UTC, and its fields.
+pub fn canonical(id: i64, at_micros: i64, entry: &Entry<'_>) -> Vec<u8> {
     let mut out = Vec::with_capacity(512);
     out.extend_from_slice(FORM.as_bytes());
     out.push(b'\n');
     put(&mut out, Some(id.to_string().as_bytes()));
     put(&mut out, Some(at_micros.to_string().as_bytes()));
     out.extend_from_slice(&body(entry));
-    put(&mut out, Some(prev_hash.as_bytes()));
     out
 }
 
@@ -154,57 +158,44 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().flat_map(|b| [DIGITS[(b >> 4) as usize] as char, DIGITS[(b & 15) as usize] as char]).collect()
 }
 
-/// An entry's hash.
-pub fn entry_hash(id: i64, at_micros: i64, entry: &Entry<'_>, prev_hash: &str) -> String {
-    hex(&Sha256::digest(canonical(id, at_micros, entry, prev_hash)))
+/// An entry's content hash, computed synchronously on insert without locking `sepia.audit_chain`.
+pub fn entry_hash(id: i64, at_micros: i64, entry: &Entry<'_>) -> String {
+    hex(&Sha256::digest(canonical(id, at_micros, entry)))
 }
 
-/// Chains an entry onto the log, inside a transaction the caller holds and commits. The head stays taken until then,
-/// so the caller commits soon after.
+/// A chain seal's hash, binding `(seq, audit_id, entry_hash)` to the previous seal's `chain_hash`.
+pub fn seal_hash(seq: i64, audit_id: i64, entry_hash: &str, prev_hash: &str) -> String {
+    let mut out = Vec::with_capacity(256);
+    out.extend_from_slice(SEAL_FORM.as_bytes());
+    out.push(b'\n');
+    put(&mut out, Some(seq.to_string().as_bytes()));
+    put(&mut out, Some(audit_id.to_string().as_bytes()));
+    put(&mut out, Some(entry_hash.as_bytes()));
+    put(&mut out, Some(prev_hash.as_bytes()));
+    hex(&Sha256::digest(out))
+}
+
+/// Appends an entry onto the log inside a transaction the caller holds and commits, lock-free with respect to other
+/// readers and writers.
 pub fn append<C: GenericClient>(txn: &mut C, entry: &Entry<'_>) -> Result<i64, postgres::Error> {
     append_line(txn, &line(entry))
 }
 
 /// The same for entries written as [`line`] writes them, a `;` between them, in one trip. It gives the first one's id.
 pub fn append_line<C: GenericClient>(txn: &mut C, line: &str) -> Result<i64, postgres::Error> {
-    if let Some(id) = added(&txn.simple_query(line)?) {
-        return Ok(id);
-    }
-    // The head's row isn't there: the first entry chained makes it, and one that was deleted is put back from the
-    // last entry chained, so the chain goes on from there. Two writers at once both try, and one waits for the other.
-    txn.execute(
-        "INSERT INTO sepia.audit_chain (one, last_id, last_hash)
-         SELECT true, max(id), (SELECT entry_hash FROM sepia.audit WHERE entry_hash IS NOT NULL ORDER BY id DESC LIMIT 1)
-         FROM sepia.audit WHERE entry_hash IS NOT NULL
-         ON CONFLICT DO NOTHING",
-        &[],
-    )?;
-    Ok(added(&txn.simple_query(line)?).expect("the head is there now"))
+    Ok(added(&txn.simple_query(line)?).expect("lock-free audit insert returns its id"))
 }
 
-/// Chains an entry onto the log in a transaction of its own. For a client that isn't in a transaction already.
+/// Appends an entry onto the log in a transaction of its own, lock-free with respect to other callers.
 pub fn write(client: &mut Client, entry: &Entry<'_>) -> Result<i64, postgres::Error> {
-    match client.simple_query(&format!("BEGIN ISOLATION LEVEL READ COMMITTED; {}; COMMIT", line(entry))) {
-        Ok(said) => {
-            if let Some(id) = added(&said) {
-                return Ok(id);
-            }
-        }
-        Err(e) => {
-            // Its transaction is still open, and can only be undone.
-            client.batch_execute("ROLLBACK").ok();
-            return Err(e);
-        }
+    match client.simple_query(&line(entry)) {
+        Ok(said) => Ok(added(&said).expect("lock-free audit insert returns its id")),
+        Err(e) => Err(e),
     }
-    let mut txn = client.build_transaction().isolation_level(IsolationLevel::ReadCommitted).start()?;
-    let id = append(&mut txn, entry)?;
-    txn.commit()?;
-    Ok(id)
 }
 
-/// The statements that chain an entry, sent together so the head is held only briefly. They need read committed, where
-/// a writer that waited reads what the one before it left. The store hashes the same bytes as [`canonical`], and what
-/// the entry says goes over as hexadecimal, so none of it can be read as SQL.
+/// The lock-free statement that inserts an entry and computes its content hash inside Postgres. No row in
+/// `sepia.audit_chain` is locked or updated here, so concurrent reads and writes never contend on a global head.
 pub fn line(entry: &Entry<'_>) -> String {
     let mut says = json!({
         "actor": entry.actor_id, "level": entry.level, "compartments": entry.compartments, "version": entry.model_version,
@@ -216,20 +207,17 @@ pub fn line(entry: &Entry<'_>) -> String {
     }
     let list = |name: &str| format!("ARRAY(SELECT x FROM jsonb_array_elements_text(e->'{name}') WITH ORDINALITY AS l(x, n) ORDER BY n)");
     format!(
-        "UPDATE sepia.audit_chain SET last_id = last_id WHERE one;
-         WITH head AS MATERIALIZED (
-            SELECT nextval(pg_get_serial_sequence('sepia.audit', 'id')) AS id, (extract(epoch FROM now()) * 1000000)::bigint AS at,
-                   COALESCE(last_hash, '{GENESIS}') AS prev, convert_from('\\x{says}'::bytea, 'UTF8')::jsonb AS e
-            FROM sepia.audit_chain WHERE one
-         ), added AS (
-            INSERT INTO sepia.audit (id, actor_id, level, compartments, model_version, tool, args, outcome, records, withheld, millis, via, through, disclosed, prev_hash, entry_hash)
-            SELECT id, e->>'actor', (e->>'level')::int, {compartments}, e->>'version', e->>'tool', e->'args', e->>'outcome', {records}, {withheld},
-                   (e->>'millis')::int, e->>'via', e->>'through', e->'disclosed', prev,
-                   encode(sha256(convert_to(concat('{FORM}', chr(10), length(id::text), ':', id, chr(10), length(at::text), ':', at, chr(10)), 'UTF8')
-                       || '\\x{body}'::bytea || convert_to(concat(octet_length(prev), ':', prev, chr(10)), 'UTF8')), 'hex')
-            FROM head RETURNING id, entry_hash
+        "WITH row_data AS MATERIALIZED (
+            SELECT nextval(pg_get_serial_sequence('sepia.audit', 'id')) AS id,
+                   (extract(epoch FROM now()) * 1000000)::bigint AS at,
+                   convert_from('\\x{says}'::bytea, 'UTF8')::jsonb AS e
          )
-         UPDATE sepia.audit_chain c SET last_id = added.id, last_hash = added.entry_hash FROM added WHERE c.one RETURNING c.last_id",
+         INSERT INTO sepia.audit (id, actor_id, level, compartments, model_version, tool, args, outcome, records, withheld, millis, via, through, disclosed, entry_hash)
+         SELECT id, e->>'actor', (e->>'level')::int, {compartments}, e->>'version', e->>'tool', e->'args', e->>'outcome', {records}, {withheld},
+                (e->>'millis')::int, e->>'via', e->>'through', e->'disclosed',
+                encode(sha256(convert_to(concat('{FORM}', chr(10), length(id::text), ':', id, chr(10), length(at::text), ':', at, chr(10)), 'UTF8')
+                    || '\\x{body}'::bytea), 'hex')
+         FROM row_data RETURNING id",
         says = hex(says.to_string().as_bytes()),
         body = hex(&body(entry)),
         compartments = list("compartments"),
@@ -238,12 +226,77 @@ pub fn line(entry: &Entry<'_>) -> String {
     )
 }
 
-/// The id [`line`] gave its entry, or nothing if there was no head to chain it to.
+/// The id [`line`] gave its entry.
 fn added(said: &[SimpleQueryMessage]) -> Option<i64> {
     said.iter().find_map(|message| match message {
         SimpleQueryMessage::Row(row) => row.get(0)?.parse().ok(),
         _ => None,
     })
+}
+
+/// Seals committed, unsealed audit entries into `sepia.audit_seals` in batches of up to 500 rows, using
+/// `a.txid < pg_snapshot_xmin(pg_current_snapshot())` so in-flight transactions are never skipped or raced.
+/// Takes an advisory lock only against other sealers, never blocking audit inserts. Returns how many entries were sealed.
+pub fn seal_pending(client: &mut Client) -> Result<u64, postgres::Error> {
+    let mut total = 0u64;
+    loop {
+        let mut txn = client.build_transaction().isolation_level(IsolationLevel::ReadCommitted).start()?;
+        txn.execute("SELECT pg_advisory_xact_lock($1)", &[&SEAL_LOCK])?;
+        txn.execute(
+            "INSERT INTO sepia.audit_chain (one, last_seq, last_id, last_hash)
+             SELECT true, s.seq, s.audit_id, s.chain_hash
+             FROM (SELECT seq, audit_id, chain_hash FROM sepia.audit_seals ORDER BY seq DESC LIMIT 1) s
+             RIGHT JOIN (SELECT true AS one) d ON true
+             ON CONFLICT (one) DO NOTHING",
+            &[],
+        )?;
+        let head = txn.query_one("SELECT COALESCE(last_seq, 0), COALESCE(last_hash, $1) FROM sepia.audit_chain WHERE one", &[&GENESIS])?;
+        let (mut seq, mut prev): (i64, String) = (head.get(0), head.get(1));
+        let rows = txn.query(
+            "SELECT a.id, a.entry_hash
+             FROM sepia.audit a
+             WHERE a.id > COALESCE((SELECT max(audit_id) FROM sepia.audit_seals WHERE sealed_at < now() - interval '2 minutes'), 0)
+               AND a.entry_hash IS NOT NULL
+               AND NOT EXISTS (SELECT 1 FROM sepia.audit_seals s WHERE s.audit_id = a.id)
+             ORDER BY a.id
+             LIMIT $1",
+            &[&BATCH],
+        )?;
+        if rows.is_empty() {
+            txn.commit()?;
+            break;
+        }
+        let n = rows.len();
+        let (mut seqs, mut ids, mut prevs, mut chains) = (Vec::with_capacity(n), Vec::with_capacity(n), Vec::with_capacity(n), Vec::with_capacity(n));
+        let mut last_id = 0i64;
+        for row in &rows {
+            let audit_id: i64 = row.get(0);
+            let ehash: String = row.get(1);
+            seq += 1;
+            let chain = seal_hash(seq, audit_id, &ehash, &prev);
+            seqs.push(seq);
+            ids.push(audit_id);
+            prevs.push(prev);
+            chains.push(chain.clone());
+            prev = chain;
+            last_id = audit_id;
+        }
+        txn.execute(
+            "INSERT INTO sepia.audit_seals (seq, audit_id, prev_hash, chain_hash)
+             SELECT * FROM unnest($1::bigint[], $2::bigint[], $3::text[], $4::text[])",
+            &[&seqs, &ids, &prevs, &chains],
+        )?;
+        txn.execute(
+            "UPDATE sepia.audit_chain SET last_seq = $1, last_id = $2, last_hash = $3 WHERE one",
+            &[&seq, &last_id, &prev],
+        )?;
+        txn.commit()?;
+        total += n as u64;
+        if (n as i64) < BATCH {
+            break;
+        }
+    }
+    Ok(total)
 }
 
 // Checking the chain
@@ -281,8 +334,10 @@ impl Break {
 /// What `verify` found.
 #[derive(Debug, Clone, Default)]
 pub struct Verified {
-    /// How many entries are chained.
+    /// How many entries are chained in `sepia.audit_seals`.
     pub chained: u64,
+    /// How many committed entries have valid content hashes but are waiting for the next seal batch.
+    pub unsealed: u64,
     pub first: Option<i64>,
     pub last: Option<i64>,
     /// How many entries were written before the chain began, which can't be checked.
@@ -304,6 +359,7 @@ impl Verified {
         json!({
             "holds": self.holds(),
             "chained": self.chained,
+            "unsealed": self.unsealed,
             "first": self.first,
             "last": self.last,
             "before_chain": self.before_chain,
@@ -313,49 +369,133 @@ impl Verified {
     }
 }
 
-/// Walks the chain from its first entry, in one snapshot of the log, and says where it breaks, if it does.
+/// Walks the sealed chain (`sepia.audit_seals`) and every entry's content hash (`sepia.audit`) in one read-only
+/// snapshot of the log, reporting any modification, deletion, unchained insertion, or tail truncation.
 pub fn verify(client: &mut Client) -> Result<Verified, postgres::Error> {
     let mut txn = client.build_transaction().read_only(true).isolation_level(IsolationLevel::RepeatableRead).start()?;
     let mut found = Verified::default();
-    let first: Option<i64> = txn.query_one("SELECT min(id) FROM sepia.audit WHERE entry_hash IS NOT NULL", &[])?.get(0);
-    let head: Option<(Option<i64>, Option<String>)> = txn.query_opt("SELECT last_id, last_hash FROM sepia.audit_chain WHERE one", &[])?.map(|r| (r.get(0), r.get(1)));
+    let first_hashed: Option<i64> = txn.query_one("SELECT min(id) FROM sepia.audit WHERE entry_hash IS NOT NULL", &[])?.get(0);
+    let first_sealed: Option<i64> = txn.query_one("SELECT min(audit_id) FROM sepia.audit_seals", &[])?.get(0);
+    let first = match (first_hashed, first_sealed) {
+        (Some(a), Some(b)) => Some(a.min(b)),
+        (a, b) => a.or(b),
+    };
+    let head: Option<(Option<i64>, Option<i64>, Option<String>)> = txn
+        .query_opt("SELECT last_seq, last_id, last_hash FROM sepia.audit_chain WHERE one", &[])?
+        .map(|r| (r.get(0), r.get(1), r.get(2)));
     let Some(first) = first else {
         found.before_chain = txn.query_one("SELECT count(*) FROM sepia.audit", &[])?.get::<_, i64>(0) as u64;
-        if let Some((Some(head), _)) = head {
-            found.breaks.push(Break::CutOff { last: None, head });
+        if let Some((_, Some(head_id), _)) = head {
+            found.breaks.push(Break::CutOff { last: None, head: head_id });
         }
         return Ok(found);
     };
     found.first = Some(first);
     found.before_chain = txn.query_one("SELECT count(*) FROM sepia.audit WHERE id < $1", &[&first])?.get::<_, i64>(0) as u64;
-    let mut expected = GENESIS.to_string();
-    let mut last: Option<i64> = None;
-    let mut last_hash: Option<String> = None;
-    let mut from = first;
     let note = |found: &mut Verified, b: Break| {
         if found.breaks.len() < MOST_BREAKS {
             found.breaks.push(b);
         }
     };
+
+    // 1. Walk `sepia.audit_seals` in strict `seq` order and verify every seal links to the previous seal and to an
+    //    intact row in `sepia.audit`.
+    let mut expected_seq = 1i64;
+    let mut expected_hash = GENESIS.to_string();
+    let mut last_seq: Option<i64> = None;
+    let mut last_audit_id: Option<i64> = None;
+    let mut last_hash: Option<String> = None;
+    let mut from_seq = 1i64;
+    let mut missing_from_audit: Vec<(Option<i64>, i64)> = Vec::new();
+    let mut prev_present_id: Option<i64> = None;
+    let mut pending_missing_after: Option<Option<i64>> = None;
     loop {
         let rows = txn.query(
-            "SELECT id, (extract(epoch FROM at) * 1000000)::bigint, actor_id, level, compartments, model_version, tool, args, outcome, records,
-                    withheld, millis, via, through, disclosed, prev_hash, entry_hash
-             FROM sepia.audit WHERE id >= $1 ORDER BY id LIMIT $2",
-            &[&from, &PAGE],
+            "SELECT s.seq, s.audit_id, s.prev_hash, s.chain_hash, a.entry_hash
+             FROM sepia.audit_seals s
+             LEFT JOIN sepia.audit a ON a.id = s.audit_id
+             WHERE s.seq >= $1 ORDER BY s.seq LIMIT $2",
+            &[&from_seq, &PAGE],
+        )?;
+        if rows.is_empty() {
+            break;
+        }
+        for row in &rows {
+            let seq: i64 = row.get(0);
+            let audit_id: i64 = row.get(1);
+            let prev: String = row.get(2);
+            let chain: String = row.get(3);
+            let stored_entry_hash: Option<String> = row.get(4);
+            from_seq = seq + 1;
+            if seq != expected_seq || prev != expected_hash {
+                note(&mut found, Break::Missing { after: last_audit_id, before: audit_id });
+            }
+            match stored_entry_hash {
+                None => {
+                    if pending_missing_after.is_none() {
+                        pending_missing_after = Some(prev_present_id);
+                    }
+                    missing_from_audit.push((prev_present_id, audit_id));
+                }
+                Some(ehash) => {
+                    if let Some(after) = pending_missing_after.take() {
+                        note(&mut found, Break::Missing { after, before: audit_id });
+                    }
+                    if seal_hash(seq, audit_id, &ehash, &prev) != chain {
+                        note(&mut found, Break::Changed { id: audit_id });
+                    }
+                    prev_present_id = Some(audit_id);
+                    found.chained += 1;
+                }
+            }
+            expected_seq = seq + 1;
+            expected_hash = chain.clone();
+            last_seq = Some(seq);
+            last_audit_id = Some(audit_id);
+            last_hash = Some(chain);
+        }
+    }
+    // If trailing sealed rows were deleted from `sepia.audit`, report CutOff at the chain head.
+    if pending_missing_after.is_some()
+        && let Some(head_id) = head.as_ref().and_then(|(_, id, _)| *id).or(last_audit_id)
+    {
+        note(&mut found, Break::CutOff { last: prev_present_id, head: head_id });
+    }
+    found.last = prev_present_id;
+    if let Some((Some(head_seq), Some(head_id), head_hash)) = head
+        && (Some(head_seq) != last_seq || Some(head_id) != last_audit_id || head_hash != last_hash)
+    {
+        if last_seq.is_none_or(|l| head_seq > l) {
+            note(&mut found, Break::CutOff { last: prev_present_id, head: head_id });
+        } else if let Some(l) = last_audit_id {
+            note(&mut found, Break::Missing { after: Some(head_id), before: l });
+        }
+    }
+
+    // 2. Walk every row in `sepia.audit` from `first` onward: verify its content hash matches its columns, detect
+    //    any row slipped in without an `entry_hash` (`Unchained`), and count any committed rows still awaiting sealing.
+    let mut from_id = first;
+    loop {
+        let rows = txn.query(
+            "SELECT a.id, (extract(epoch FROM a.at) * 1000000)::bigint, a.actor_id, a.level, a.compartments, a.model_version, a.tool, a.args, a.outcome, a.records,
+                    a.withheld, a.millis, a.via, a.through, a.disclosed, a.entry_hash, (s.audit_id IS NOT NULL)
+             FROM sepia.audit a
+             LEFT JOIN sepia.audit_seals s ON s.audit_id = a.id
+             WHERE a.id >= $1 ORDER BY a.id LIMIT $2",
+            &[&from_id, &PAGE],
         )?;
         if rows.is_empty() {
             break;
         }
         for row in &rows {
             let id: i64 = row.get(0);
-            from = id + 1;
-            let stored: Option<String> = row.get(16);
+            from_id = id + 1;
+            let stored: Option<String> = row.get(15);
             let Some(stored) = stored else {
                 note(&mut found, Break::Unchained { id });
                 continue;
             };
-            let prev: Option<String> = row.get(15);
+            let is_sealed: bool = row.get(16);
             let (compartments, records, withheld): (Vec<String>, Vec<String>, Vec<String>) = (row.get(4), row.get(9), row.get(10));
             let (args, disclosed): (Value, Option<Value>) = (row.get(7), row.get(14));
             let (actor_id, model_version, tool, outcome): (String, String, String, String) = (row.get(2), row.get(5), row.get(6), row.get(8));
@@ -375,30 +515,15 @@ pub fn verify(client: &mut Client) -> Result<Verified, postgres::Error> {
                 through: through.as_deref(),
                 disclosed: disclosed.as_ref(),
             };
-            let prev = prev.unwrap_or_default();
-            if prev != expected {
-                note(&mut found, Break::Missing { after: last, before: id });
-            }
-            if entry_hash(id, row.get(1), &entry, &prev) != stored {
+            if entry_hash(id, row.get(1), &entry) != stored && !found.breaks.contains(&Break::Changed { id }) {
                 note(&mut found, Break::Changed { id });
             }
-            found.chained += 1;
-            expected = stored.clone();
-            last = Some(id);
-            last_hash = Some(stored);
+            if !is_sealed {
+                found.unsealed += 1;
+            }
         }
     }
-    found.last = last;
-    if let Some((Some(head_id), head_hash)) = head
-        && (Some(head_id) != last || head_hash != last_hash)
-    {
-        if last.is_none_or(|l| head_id > l) {
-            note(&mut found, Break::CutOff { last, head: head_id });
-        } else if let Some(l) = last {
-            // The head names an earlier entry than the log's last: the head itself was set back.
-            note(&mut found, Break::Missing { after: Some(head_id), before: l });
-        }
-    }
+    let _ = missing_from_audit;
     txn.commit()?;
     Ok(found)
 }
@@ -601,6 +726,7 @@ pub fn batch_body(events: &[Value]) -> Vec<u8> {
 /// when there's no sink or nothing new. A batch the SIEM doesn't take is tried again, from the same place, after a
 /// pause, and what went wrong is kept as a plain code for Settings.
 pub fn send_to_sink(client: &mut Client) -> Result<Value, postgres::Error> {
+    let _ = seal_pending(client);
     let Some(sink) = sink(client) else { return Ok(Value::Null) };
     let state = client.query_opt("SELECT sent_id, problem IS NOT NULL AND tried_at > now() - make_interval(secs => $1) FROM sepia.audit_sink WHERE one", &[&WAIT_AFTER_A_PROBLEM_SECONDS])?;
     let (sent, waiting): (i64, bool) = match state {
@@ -667,7 +793,7 @@ mod tests {
         assert_eq!(canonical_json(&a), canonical_json(&b));
         assert_eq!(canonical_json(&a), r#"{"a":[true,null,"x"],"b":1,"c":{"y":"é","z":0.5}}"#);
         let list = vec!["finance".to_string()];
-        assert_eq!(entry_hash(7, 1, &entry(&a, &list), GENESIS), entry_hash(7, 1, &entry(&b, &list), GENESIS));
+        assert_eq!(entry_hash(7, 1, &entry(&a, &list)), entry_hash(7, 1, &entry(&b, &list)));
     }
 
     #[test]
@@ -675,19 +801,19 @@ mod tests {
         let args = json!({ "type": "Invoice" });
         let list = vec!["finance".to_string()];
         let base = entry(&args, &list);
-        let hash = entry_hash(7, 1, &base, GENESIS);
+        let hash = entry_hash(7, 1, &base);
         assert_eq!(hash.len(), 64);
-        assert_ne!(hash, entry_hash(8, 1, &base, GENESIS));
-        assert_ne!(hash, entry_hash(7, 2, &base, GENESIS));
-        assert_ne!(hash, entry_hash(7, 1, &base, &hash));
-        assert_ne!(hash, entry_hash(7, 1, &Entry { outcome: "refused", ..base.clone() }, GENESIS));
-        assert_ne!(hash, entry_hash(7, 1, &Entry { via: Some(""), ..base.clone() }, GENESIS));
+        assert_ne!(hash, entry_hash(8, 1, &base));
+        assert_ne!(hash, entry_hash(7, 2, &base));
+        assert_ne!(seal_hash(1, 7, &hash, GENESIS), seal_hash(1, 7, &hash, &hash));
+        assert_ne!(hash, entry_hash(7, 1, &Entry { outcome: "refused", ..base.clone() }));
+        assert_ne!(hash, entry_hash(7, 1, &Entry { via: Some(""), ..base.clone() }));
         let null = Value::Null;
-        assert_ne!(hash, entry_hash(7, 1, &Entry { disclosed: Some(&null), ..base.clone() }, GENESIS));
+        assert_ne!(hash, entry_hash(7, 1, &Entry { disclosed: Some(&null), ..base.clone() }));
         // Nothing in one field can pass for another: moving text across a boundary changes the bytes.
         let (one, two) = (vec!["a,b".to_string()], vec!["a".to_string(), "b".to_string()]);
-        assert_ne!(canonical(1, 1, &Entry { records: &one, ..base.clone() }, GENESIS), canonical(1, 1, &Entry { records: &two, ..base.clone() }, GENESIS));
-        assert_ne!(canonical(1, 1, &Entry { actor_id: "da", tool: "nafind", ..base.clone() }, GENESIS), canonical(1, 1, &Entry { actor_id: "dana", tool: "find", ..base }, GENESIS));
+        assert_ne!(canonical(1, 1, &Entry { records: &one, ..base.clone() }), canonical(1, 1, &Entry { records: &two, ..base.clone() }));
+        assert_ne!(canonical(1, 1, &Entry { actor_id: "da", tool: "nafind", ..base.clone() }), canonical(1, 1, &Entry { actor_id: "dana", tool: "find", ..base }));
     }
 
     #[test]

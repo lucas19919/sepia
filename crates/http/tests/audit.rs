@@ -110,6 +110,10 @@ impl Fixture {
         audit::verify(&mut self.client()).unwrap()
     }
 
+    fn seal(&self) -> u64 {
+        audit::seal_pending(&mut self.client()).unwrap()
+    }
+
     /// Runs one statement as the store's owner, with the log's append-only trigger off for it alone.
     fn tamper(&self, sql: &str) {
         let mut client = self.client();
@@ -160,18 +164,50 @@ fn the_chain_holds_on_a_clean_log_on_two_models() {
         for t in threads {
             t.join().unwrap();
         }
+        f.seal();
         let found = f.verify();
         assert!(found.holds(), "{:?}", found.breaks);
         assert_eq!(found.before_chain, 1);
+        assert_eq!(found.unsealed, 0);
         assert_eq!(found.chained, f.chained_ids().len() as u64);
         assert!(found.chained >= 63, "{}", found.chained);
-        // Every entry's prev_hash is the one before's entry_hash, in the order of the ids.
-        let rows = f.client().query("SELECT prev_hash, entry_hash FROM sepia.audit WHERE entry_hash IS NOT NULL ORDER BY id", &[]).unwrap();
+        // Every seal's prev_hash is the one before's chain_hash, in strict seq order.
+        let rows = f.client().query("SELECT prev_hash, chain_hash FROM sepia.audit_seals ORDER BY seq", &[]).unwrap();
         assert_eq!(rows[0].get::<_, String>(0), audit::GENESIS);
         for pair in rows.windows(2) {
             assert_eq!(pair[1].get::<_, String>(0), pair[0].get::<_, String>(1));
         }
     }
+}
+
+/// Lock-free inserts never block on `sepia.audit_chain` when another transaction holds an open audit insert,
+/// and `seal_pending` uses `pg_snapshot_xmin` so out-of-order commits are never skipped or broken.
+#[test]
+fn concurrent_inserts_never_block_on_chain_and_out_of_order_commits_seal_cleanly() {
+    let f = Fixture::new(LEDGER);
+    let mut slow = f.client();
+    let mut slow_txn = slow.transaction().unwrap();
+    let slow_entry = audit::Entry { actor_id: "dana", level: 1, model_version: "v", tool: "test.slow", outcome: "ok", ..Default::default() };
+    let slow_id = audit::append(&mut slow_txn, &slow_entry).unwrap();
+
+    // While `slow_txn` is still uncommitted, another connection inserts and commits immediately with zero lock wait.
+    let mut fast = f.client();
+    fast.batch_execute("SET lock_timeout = '200ms'").unwrap();
+    let fast_entry = audit::Entry { actor_id: "dana", level: 1, model_version: "v", tool: "test.fast", outcome: "ok", ..Default::default() };
+    let fast_id = audit::write(&mut fast, &fast_entry).unwrap();
+    assert!(fast_id > slow_id);
+
+    // Sealing while `slow_txn` is still open never races or breaks the chain.
+    f.seal();
+    assert!(f.verify().holds(), "{:?}", f.verify().breaks);
+
+    // Once `slow_txn` commits, sealing picks it up and the complete chain holds with zero unsealed rows.
+    slow_txn.commit().unwrap();
+    f.seal();
+    let verified = f.verify();
+    assert!(verified.holds(), "{:?}", verified.breaks);
+    assert_eq!(verified.unsealed, 0);
+    assert_eq!(verified.chained, 2);
 }
 
 /// The store hashes an entry as it's written, and the check hashes it again from what was kept, so both must see the same
@@ -188,22 +224,24 @@ fn an_entry_is_kept_and_hashed_as_it_was_said_whatever_it_says() {
             let entry = audit::Entry { actor_id: said, level: 2, compartments: &lists, model_version: said, tool: said, args: &args, outcome: said, records: &lists, withheld: &lists, millis: 7, via, through, disclosed: disclosed.as_ref() };
             let id = audit::write(&mut client, &entry).unwrap();
             let row = client
-                .query_one("SELECT actor_id, compartments, tool, args, records, withheld, via, through, disclosed, (extract(epoch FROM at) * 1000000)::bigint, prev_hash, entry_hash FROM sepia.audit WHERE id = $1", &[&id])
+                .query_one("SELECT actor_id, compartments, tool, args, records, withheld, via, through, disclosed, (extract(epoch FROM at) * 1000000)::bigint, entry_hash FROM sepia.audit WHERE id = $1", &[&id])
                 .unwrap();
             assert_eq!((row.get::<_, &str>(0), row.get::<_, &str>(2)), (said, said));
             assert_eq!((row.get::<_, Vec<String>>(1), row.get::<_, Vec<String>>(4), row.get::<_, Vec<String>>(5)), (lists.clone(), lists.clone(), lists.clone()));
             assert_eq!((row.get::<_, Value>(3), row.get::<_, Option<Value>>(8)), (args.clone(), disclosed.clone()));
             assert_eq!((row.get::<_, Option<&str>>(6), row.get::<_, Option<&str>>(7)), (via, through));
-            assert_eq!(row.get::<_, String>(11), audit::entry_hash(id, row.get(9), &entry, &row.get::<_, String>(10)), "{said:?}");
+            assert_eq!(row.get::<_, String>(10), audit::entry_hash(id, row.get(9), &entry), "{said:?}");
         }
     }
+    f.seal();
     assert!(f.verify().holds(), "{:?}", f.verify().breaks);
     // One the store can't keep isn't written, and the connection still works for the next.
     let args = json!({ "nul": "\u{0}" });
     assert!(audit::write(&mut client, &audit::Entry { actor_id: "dana", tool: "test.write", args: &args, outcome: "ok", ..Default::default() }).is_err());
-    // A head that was deleted is put back from the last entry, so the chain goes on.
+    // A head that was deleted is put back from the last seal, so the chain goes on.
     client.batch_execute("DELETE FROM sepia.audit_chain").unwrap();
     audit::write(&mut client, &audit::Entry { actor_id: "dana", tool: "test.write", outcome: "ok", ..Default::default() }).unwrap();
+    f.seal();
     assert!(f.verify().holds(), "{:?}", f.verify().breaks);
 }
 
@@ -213,6 +251,7 @@ fn verify_names_the_entry_that_was_changed() {
     let mut e = f.engine();
     let dana = f.manager(&mut e);
     f.some_entries(&mut e, &dana, 6);
+    f.seal();
     let ids = f.chained_ids();
     let target = ids[3];
     f.tamper(&format!("UPDATE sepia.audit SET outcome = 'refused' WHERE id = {target}"));
@@ -232,6 +271,7 @@ fn verify_names_where_an_entry_is_missing() {
     let mut e = f.engine();
     let dana = f.manager(&mut e);
     f.some_entries(&mut e, &dana, 6);
+    f.seal();
     let ids = f.chained_ids();
     f.tamper(&format!("DELETE FROM sepia.audit WHERE id = {}", ids[2]));
     let found = f.verify();
@@ -243,6 +283,7 @@ fn verify_names_where_an_entry_is_missing() {
     let mut e = f.engine();
     let dana = f.manager(&mut e);
     f.some_entries(&mut e, &dana, 4);
+    f.seal();
     let ids = f.chained_ids();
     let last = *ids.last().unwrap();
     f.tamper(&format!("DELETE FROM sepia.audit WHERE id = {}", ids[0]));

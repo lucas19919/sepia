@@ -570,6 +570,8 @@ fn generate_sdk(args: &[String]) -> Result<(), Box<dyn Error>> {
 /// missing. It only reads: it doesn't migrate the store, so an auditor can run it against a copy as it is.
 fn verify_audit(args: &[String]) -> Result<(), Box<dyn Error>> {
     let mut client = sepia_engine::connect_store(&store(args)?)?;
+    // Seal any newly committed entries if writable; read-only auditor connections skip sealing and still verify.
+    let _ = audit::seal_pending(&mut client);
     let found = audit::verify(&mut client).map_err(|e| {
         format!("The audit log couldn't be checked: {e}. Check the store is reachable, and that this version of Sepia has started on it once, which starts the chain.")
     })?;

@@ -282,15 +282,27 @@ CREATE TABLE sepia.audit (
     through text,
     disclosed jsonb,
     prev_hash text,
-    entry_hash text
+    entry_hash text,
+    txid xid8 DEFAULT pg_current_xact_id() NOT NULL
 );
 
 CREATE TABLE sepia.audit_chain (
     one boolean DEFAULT true NOT NULL,
+    last_seq bigint,
     last_id bigint,
     last_hash text,
     CONSTRAINT audit_chain_one_check CHECK (one)
 );
+
+CREATE TABLE sepia.audit_seals (
+    seq bigint NOT NULL PRIMARY KEY,
+    audit_id bigint NOT NULL UNIQUE,
+    prev_hash text NOT NULL,
+    chain_hash text NOT NULL,
+    sealed_at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+CREATE INDEX audit_seals_sealed_at ON sepia.audit_seals USING btree (sealed_at);
 
 CREATE SEQUENCE sepia.audit_id_seq
     START WITH 1
@@ -3535,6 +3547,10 @@ CREATE INDEX work_items_owner ON sepia.work_items USING btree (owner_kind, owner
 CREATE TRIGGER audit_append_only BEFORE DELETE OR UPDATE ON sepia.audit FOR EACH ROW EXECUTE FUNCTION sepia.audit_is_append_only();
 
 CREATE TRIGGER audit_never_truncated BEFORE TRUNCATE ON sepia.audit FOR EACH STATEMENT EXECUTE FUNCTION sepia.audit_is_append_only();
+
+CREATE TRIGGER audit_seals_append_only BEFORE DELETE OR UPDATE ON sepia.audit_seals FOR EACH ROW EXECUTE FUNCTION sepia.audit_is_append_only();
+
+CREATE TRIGGER audit_seals_never_truncated BEFORE TRUNCATE ON sepia.audit_seals FOR EACH STATEMENT EXECUTE FUNCTION sepia.audit_is_append_only();
 
 ALTER TABLE ONLY sepia.agent_eval_results
     ADD CONSTRAINT agent_eval_results_case_id_fkey FOREIGN KEY (case_id) REFERENCES sepia.eval_set_cases(id) ON DELETE CASCADE;
