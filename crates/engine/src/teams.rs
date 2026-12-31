@@ -24,7 +24,7 @@ pub use send::deliver;
 const LONGEST_BODY: u64 = 1024 * 1024;
 /// How long a code for linking yourself lasts.
 const CODE_MINUTES: i32 = 15;
-const TABLES: CarrierTables = CarrierTables { carrier: "teams", links_table: "sepia.teams_links", user_col: "aad_object_id", messages_table: "sepia.teams_messages", cursor_key: "teams_cursor" };
+const TABLES: CarrierTables = CarrierTables { carrier: "teams", cursor_key: "teams_cursor" };
 /// The channel the Bot Framework names Teams by. Anything else it sends, such as Web Chat, isn't Teams.
 const MSTEAMS: &str = "msteams";
 /// The Bot Framework's OpenID metadata, which names the keys that sign what Teams sends. It's fixed, so no setting can
@@ -125,7 +125,7 @@ impl channels::Carrier for Config {
     }
 
     fn address(&self, engine: &mut Engine<'_>, person: &str) -> Option<String> {
-        engine.client.query_opt("SELECT aad_object_id FROM sepia.teams_links WHERE person = $1 AND linked_by = person", &[&person]).ok().flatten().map(|r| r.get(0))
+        engine.client.query_opt("SELECT external_user FROM sepia.channel_links WHERE provider = 'teams' AND person = $1 AND confirmed AND linked_by = person", &[&person]).ok().flatten().map(|r| r.get(0))
     }
 
     fn queue(&self, engine: &mut Engine<'_>, key: &str, reader: &Actor, to: &str, kind: &str, post: &Post) -> bool {
@@ -216,7 +216,7 @@ pub fn linked_person(engine: &mut Engine<'_>, aad: &str) -> Option<Actor> {
     if aad.is_empty() {
         return None;
     }
-    let row = engine.client.query_opt("SELECT person FROM sepia.teams_links WHERE aad_object_id = $1 AND linked_by = person", &[&aad]).ok().flatten()?;
+    let row = engine.client.query_opt("SELECT person FROM sepia.channel_links WHERE provider = 'teams' AND external_user = $1 AND confirmed AND linked_by = person", &[&aad]).ok().flatten()?;
     let person: String = row.get(0);
     let actor = actors::current(&mut engine.client, &engine.compiled.ontology, &person).ok()?;
     (actor.kind == "person").then_some(actor)
@@ -225,9 +225,9 @@ pub fn linked_person(engine: &mut Engine<'_>, aad: &str) -> Option<Actor> {
 fn set_link(engine: &mut Engine<'_>, person: &str, aad: &str, chat: Option<(&str, &str)>, by: &str) -> Result<(), String> {
     let (teams_user, conversation) = (chat.map(|c| c.0), chat.map(|c| c.1));
     let mut txn = engine.client.transaction().map_err(|e| e.to_string())?;
-    txn.execute("DELETE FROM sepia.teams_links WHERE person = $1 OR aad_object_id = $2", &[&person, &aad]).map_err(|e| e.to_string())?;
+    txn.execute("DELETE FROM sepia.channel_links WHERE provider = 'teams' AND confirmed AND (person = $1 OR external_user = $2)", &[&person, &aad]).map_err(|e| e.to_string())?;
     txn.execute(
-        "INSERT INTO sepia.teams_links (person, aad_object_id, teams_user, conversation, linked_by) VALUES ($1, $2, $3, $4, $5)",
+        "INSERT INTO sepia.channel_links (provider, person, confirmed, external_user, carrier_user, conversation, linked_by) VALUES ('teams', $1, true, $2, $3, $4, $5)",
         &[&person, &aad, &teams_user, &conversation, &by],
     )
     .map_err(|e| e.to_string())?;
@@ -241,7 +241,7 @@ fn link_with_code(engine: &mut Engine<'_>, aad: &str, chat: Option<(&str, &str)>
     if code.is_empty() || aad.is_empty() {
         return Err(wrong.to_string());
     }
-    let row = engine.client.query_opt("DELETE FROM sepia.teams_codes WHERE code_hash = $1 RETURNING person, ends_at > now()", &[&hash(&code)]).map_err(|e| e.to_string())?;
+    let row = engine.client.query_opt("DELETE FROM sepia.channel_codes WHERE provider = 'teams' AND code_hash = $1 RETURNING person, ends_at > now()", &[&hash(&code)]).map_err(|e| e.to_string())?;
     let Some((person, true)) = row.map(|r| (r.get::<_, String>(0), r.get::<_, bool>(1))) else {
         channels::audit_line(engine, "teams", None, "link_with_code", &json!({ "aad_object_id": aad }), "refused");
         return Err(wrong.to_string());
@@ -280,7 +280,7 @@ pub fn read(engine: &mut Engine<'_>, actor: &Actor) -> Value {
         return refused("failed", "This couldn't be put on the record, so it isn't shown.");
     }
     let cfg = config(engine);
-    let mine = engine.client.query_opt("SELECT aad_object_id, digest FROM sepia.teams_links WHERE person = $1 AND linked_by = person", &[&actor.id]).ok().flatten();
+    let mine = engine.client.query_opt("SELECT external_user, digest FROM sepia.channel_links WHERE provider = 'teams' AND person = $1 AND confirmed AND linked_by = person", &[&actor.id]).ok().flatten();
     let ontology = &engine.compiled.ontology;
     let mut out = json!({
         "configured": cfg.is_some(),
@@ -307,13 +307,13 @@ pub fn read(engine: &mut Engine<'_>, actor: &Actor) -> Value {
         out["channels"] = json!(cfg.as_ref().map(|c| c.channels.iter().map(|ch| json!({
             "id": ch.id, "name": ch.name, "ceiling": ch.ceiling.to_json(ontology), "team": ch.team, "decisions": ch.decisions,
         })).collect::<Vec<_>>()).unwrap_or_default());
-        let links = engine.client.query("SELECT person, aad_object_id, conversation IS NOT NULL, digest, linked_by, linked_at::text FROM sepia.teams_links ORDER BY person", &[]).unwrap_or_default();
+        let links = engine.client.query("SELECT person, external_user, conversation IS NOT NULL, digest, linked_by, linked_at::text FROM sepia.channel_links WHERE provider = 'teams' AND confirmed ORDER BY person", &[]).unwrap_or_default();
         out["links"] = json!(links
             .iter()
             .map(|r| json!({ "person": r.get::<_, String>(0), "aad_object_id": r.get::<_, String>(1), "chat_open": r.get::<_, bool>(2), "digest": r.get::<_, bool>(3), "linked_by": r.get::<_, String>(4), "linked_at": r.get::<_, String>(5) }))
             .collect::<Vec<_>>());
         out["asks"] = json!(channels::asks(engine, "teams"));
-        let counts = engine.client.query("SELECT state, count(*) FROM sepia.teams_messages GROUP BY state", &[]).unwrap_or_default();
+        let counts = engine.client.query("SELECT state, count(*) FROM sepia.channel_messages WHERE provider = 'teams' GROUP BY state", &[]).unwrap_or_default();
         out["messages"] = Value::Object(counts.iter().map(|r| (r.get::<_, String>(0), json!(r.get::<_, i64>(1)))).collect());
     }
     out
@@ -340,16 +340,16 @@ pub fn change(engine: &mut Engine<'_>, actor: &Actor, body: &Value) -> Value {
     let done: Result<Value, String> = match what.as_str() {
         "code" => (|| {
             let code = new_code()?;
-            engine.client.execute("DELETE FROM sepia.teams_codes WHERE person = $1 OR ends_at < now()", &[&actor.id]).map_err(|e| e.to_string())?;
+            engine.client.execute("DELETE FROM sepia.channel_codes WHERE provider = 'teams' AND (person = $1 OR ends_at < now())", &[&actor.id]).map_err(|e| e.to_string())?;
             engine
                 .client
-                .execute(&format!("INSERT INTO sepia.teams_codes (code_hash, person, ends_at) VALUES ($1, $2, now() + interval '{CODE_MINUTES} minutes')"), &[&hash(&code), &actor.id])
+                .execute(&format!("INSERT INTO sepia.channel_codes (provider, code_hash, person, ends_at) VALUES ('teams', $1, $2, now() + interval '{CODE_MINUTES} minutes')"), &[&hash(&code), &actor.id])
                 .map_err(|e| e.to_string())?;
             Ok(json!({ "code": code, "minutes": CODE_MINUTES, "send": format!("link {code}") }))
         })(),
         "digest" => {
             let on = body["on"].as_bool().unwrap_or(false);
-            match engine.client.execute("UPDATE sepia.teams_links SET digest = $2 WHERE person = $1", &[&actor.id, &on]) {
+            match engine.client.execute("UPDATE sepia.channel_links SET digest = $2 WHERE provider = 'teams' AND person = $1 AND confirmed", &[&actor.id, &on]) {
                 Ok(1) => Ok(json!({ "digest": on })),
                 Ok(_) => Err("Link your Teams account first.".to_string()),
                 Err(e) => Err(e.to_string()),
@@ -358,7 +358,7 @@ pub fn change(engine: &mut Engine<'_>, actor: &Actor, body: &Value) -> Value {
         "unlink" => {
             let person = body["person"].as_str().unwrap_or(&actor.id).to_string();
             channels::drop_ask(engine, "teams", &person);
-            engine.client.execute("DELETE FROM sepia.teams_links WHERE person = $1", &[&person]).map(|n| json!({ "unlinked": person, "found": n > 0 })).map_err(|e| e.to_string())
+            engine.client.execute("DELETE FROM sepia.channel_links WHERE provider = 'teams' AND person = $1 AND confirmed", &[&person]).map(|n| json!({ "unlinked": person, "found": n > 0 })).map_err(|e| e.to_string())
         }
         "link" => (|| {
             let person = body["person"].as_str().unwrap_or_default();
@@ -540,7 +540,7 @@ pub fn inbound(engine: &mut Engine<'_>, request: &InboundRequest, places: &Place
     };
     // An activity is taken once, as Discord's interactions are. The same one again is someone sending it again.
     let first = v["id"].as_str().is_some_and(|id| !id.is_empty())
-        && engine.client.execute("INSERT INTO sepia.teams_activities (key) VALUES ($1) ON CONFLICT (key) DO NOTHING", &[&activity.key]).is_ok_and(|n| n == 1);
+        && engine.client.execute("INSERT INTO sepia.channel_events (provider, event_key) VALUES ('teams', $1) ON CONFLICT (provider, event_key) DO NOTHING", &[&activity.key]).is_ok_and(|n| n == 1);
     if !first {
         audit_refused(engine, "replayed");
         return respond(send, 401, &json!({ "error": "seen_before" }));
@@ -579,7 +579,7 @@ fn remember_chat(engine: &mut Engine<'_>, activity: &Activity<'_>) {
         return;
     }
     let _ = engine.client.execute(
-        "UPDATE sepia.teams_links SET teams_user = $2, conversation = $3 WHERE aad_object_id = $1 AND (conversation IS DISTINCT FROM $3 OR teams_user IS DISTINCT FROM $2)",
+        "UPDATE sepia.channel_links SET carrier_user = $2, conversation = $3 WHERE provider = 'teams' AND external_user = $1 AND confirmed AND (conversation IS DISTINCT FROM $3 OR carrier_user IS DISTINCT FROM $2)",
         &[&activity.aad, &activity.user, &activity.conversation],
     );
 }
@@ -601,7 +601,7 @@ fn question_sent(engine: &mut Engine<'_>, aad: &str, activity: &str) -> Option<i
     if activity.is_empty() || aad.is_empty() {
         return None;
     }
-    let row = engine.client.query_opt("SELECT key FROM sepia.teams_messages WHERE activity = $1 AND to_user = $2 AND kind = 'question' AND state = 'sent'", &[&activity, &aad]).ok().flatten()?;
+    let row = engine.client.query_opt("SELECT key FROM sepia.channel_messages WHERE provider = 'teams' AND external_id = $1 AND external_user = $2 AND kind = 'question' AND state = 'sent'", &[&activity, &aad]).ok().flatten()?;
     channels::question_of(&row.get::<_, String>(0))
 }
 
@@ -790,7 +790,7 @@ pub fn run_once(engine: &mut Engine<'_>) -> Value {
     if !cfg.can_post() {
         return json!({ "teams": "no_app" });
     }
-    let _ = engine.client.execute("DELETE FROM sepia.teams_activities WHERE seen_at < now() - interval '1 day'", &[]);
+    let _ = engine.client.execute("DELETE FROM sepia.channel_events WHERE provider = 'teams' AND seen_at < now() - interval '1 day'", &[]);
     let setup = cfg.setup();
     let queued = match common::run_round(
         engine,

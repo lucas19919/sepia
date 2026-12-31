@@ -25,7 +25,7 @@ const FRESH_SECONDS: i64 = 300;
 const LONGEST_BODY: u64 = 1024 * 1024;
 /// How long a code for linking yourself lasts.
 const CODE_MINUTES: i32 = 15;
-const TABLES: CarrierTables = CarrierTables { carrier: "discord", links_table: "sepia.discord_links", user_col: "discord_user", messages_table: "sepia.discord_messages", cursor_key: "discord_cursor" };
+const TABLES: CarrierTables = CarrierTables { carrier: "discord", cursor_key: "discord_cursor" };
 /// How long a question's replies are looked for.
 const REPLIES_FOR_DAYS: i32 = 14;
 pub(crate) const DEFAULT_API: &str = "https://discord.com/api/v10";
@@ -122,7 +122,7 @@ impl channels::Carrier for Config {
     }
 
     fn address(&self, engine: &mut Engine<'_>, person: &str) -> Option<String> {
-        engine.client.query_opt("SELECT discord_user FROM sepia.discord_links WHERE person = $1 AND linked_by = person", &[&person]).ok().flatten().map(|r| r.get(0))
+        engine.client.query_opt("SELECT external_user FROM sepia.channel_links WHERE provider = 'discord' AND person = $1 AND confirmed AND linked_by = person", &[&person]).ok().flatten().map(|r| r.get(0))
     }
 
     fn queue(&self, engine: &mut Engine<'_>, key: &str, reader: &Actor, to: &str, kind: &str, post: &Post) -> bool {
@@ -203,7 +203,7 @@ pub fn signed_by_discord(public_key: &str, timestamp: &str, body: &str, signatur
 /// is as good as unlinked. So is a link the person didn't make themselves with a code, everywhere Sepia acts as them or
 /// posts to them.
 pub fn linked_person(engine: &mut Engine<'_>, user: &str) -> Option<Actor> {
-    let row = engine.client.query_opt("SELECT person FROM sepia.discord_links WHERE discord_user = $1 AND linked_by = person", &[&user]).ok().flatten()?;
+    let row = engine.client.query_opt("SELECT person FROM sepia.channel_links WHERE provider = 'discord' AND external_user = $1 AND confirmed AND linked_by = person", &[&user]).ok().flatten()?;
     let person: String = row.get(0);
     let actor = actors::current(&mut engine.client, &engine.compiled.ontology, &person).ok()?;
     (actor.kind == "person").then_some(actor)
@@ -211,8 +211,8 @@ pub fn linked_person(engine: &mut Engine<'_>, user: &str) -> Option<Actor> {
 
 fn set_link(engine: &mut Engine<'_>, person: &str, user: &str, by: &str) -> Result<(), String> {
     let mut txn = engine.client.transaction().map_err(|e| e.to_string())?;
-    txn.execute("DELETE FROM sepia.discord_links WHERE person = $1 OR discord_user = $2", &[&person, &user]).map_err(|e| e.to_string())?;
-    txn.execute("INSERT INTO sepia.discord_links (person, discord_user, linked_by) VALUES ($1, $2, $3)", &[&person, &user, &by]).map_err(|e| e.to_string())?;
+    txn.execute("DELETE FROM sepia.channel_links WHERE provider = 'discord' AND confirmed AND (person = $1 OR external_user = $2)", &[&person, &user]).map_err(|e| e.to_string())?;
+    txn.execute("INSERT INTO sepia.channel_links (provider, person, confirmed, external_user, linked_by) VALUES ('discord', $1, true, $2, $3)", &[&person, &user, &by]).map_err(|e| e.to_string())?;
     txn.commit().map_err(|e| e.to_string())
 }
 
@@ -225,7 +225,7 @@ fn link_with_code(engine: &mut Engine<'_>, user: &str, code: &str) -> Result<Str
     }
     let row = engine
         .client
-        .query_opt("DELETE FROM sepia.discord_codes WHERE code_hash = $1 RETURNING person, ends_at > now()", &[&hash(&code)])
+        .query_opt("DELETE FROM sepia.channel_codes WHERE provider = 'discord' AND code_hash = $1 RETURNING person, ends_at > now()", &[&hash(&code)])
         .map_err(|e| e.to_string())?;
     let Some((person, true)) = row.map(|r| (r.get::<_, String>(0), r.get::<_, bool>(1))) else {
         channels::audit_line(engine, "discord", None, "link_with_code", &json!({ "discord_user": user }), "refused");
@@ -264,7 +264,7 @@ pub fn read(engine: &mut Engine<'_>, actor: &Actor) -> Value {
         return refused("failed", "This couldn't be put on the record, so it isn't shown.");
     }
     let cfg = config(engine);
-    let mine = engine.client.query_opt("SELECT discord_user, digest FROM sepia.discord_links WHERE person = $1 AND linked_by = person", &[&actor.id]).ok().flatten();
+    let mine = engine.client.query_opt("SELECT external_user, digest FROM sepia.channel_links WHERE provider = 'discord' AND person = $1 AND confirmed AND linked_by = person", &[&actor.id]).ok().flatten();
     let ontology = &engine.compiled.ontology;
     let mut out = json!({
         "configured": cfg.is_some(),
@@ -289,13 +289,13 @@ pub fn read(engine: &mut Engine<'_>, actor: &Actor) -> Value {
         out["channels"] = json!(cfg.as_ref().map(|c| c.channels.iter().map(|ch| json!({
             "id": ch.id, "name": ch.name, "ceiling": ch.ceiling.to_json(ontology), "team": ch.team, "decisions": ch.decisions,
         })).collect::<Vec<_>>()).unwrap_or_default());
-        let links = engine.client.query("SELECT person, discord_user, digest, linked_by, linked_at::text FROM sepia.discord_links ORDER BY person", &[]).unwrap_or_default();
+        let links = engine.client.query("SELECT person, external_user, digest, linked_by, linked_at::text FROM sepia.channel_links WHERE provider = 'discord' AND confirmed ORDER BY person", &[]).unwrap_or_default();
         out["links"] = json!(links
             .iter()
             .map(|r| json!({ "person": r.get::<_, String>(0), "discord_user": r.get::<_, String>(1), "digest": r.get::<_, bool>(2), "linked_by": r.get::<_, String>(3), "linked_at": r.get::<_, String>(4) }))
             .collect::<Vec<_>>());
         out["asks"] = json!(channels::asks(engine, "discord"));
-        let counts = engine.client.query("SELECT state, count(*) FROM sepia.discord_messages GROUP BY state", &[]).unwrap_or_default();
+        let counts = engine.client.query("SELECT state, count(*) FROM sepia.channel_messages WHERE provider = 'discord' GROUP BY state", &[]).unwrap_or_default();
         out["messages"] = Value::Object(counts.iter().map(|r| (r.get::<_, String>(0), json!(r.get::<_, i64>(1)))).collect());
     }
     out
@@ -322,16 +322,16 @@ pub fn change(engine: &mut Engine<'_>, actor: &Actor, body: &Value) -> Value {
     let done: Result<Value, String> = match what.as_str() {
         "code" => (|| {
             let code = new_code()?;
-            engine.client.execute("DELETE FROM sepia.discord_codes WHERE person = $1 OR ends_at < now()", &[&actor.id]).map_err(|e| e.to_string())?;
+            engine.client.execute("DELETE FROM sepia.channel_codes WHERE provider = 'discord' AND (person = $1 OR ends_at < now())", &[&actor.id]).map_err(|e| e.to_string())?;
             engine
                 .client
-                .execute(&format!("INSERT INTO sepia.discord_codes (code_hash, person, ends_at) VALUES ($1, $2, now() + interval '{CODE_MINUTES} minutes')"), &[&hash(&code), &actor.id])
+                .execute(&format!("INSERT INTO sepia.channel_codes (provider, code_hash, person, ends_at) VALUES ('discord', $1, $2, now() + interval '{CODE_MINUTES} minutes')"), &[&hash(&code), &actor.id])
                 .map_err(|e| e.to_string())?;
             Ok(json!({ "code": code, "minutes": CODE_MINUTES, "send": format!("/sepia link {code}") }))
         })(),
         "digest" => {
             let on = body["on"].as_bool().unwrap_or(false);
-            match engine.client.execute("UPDATE sepia.discord_links SET digest = $2 WHERE person = $1", &[&actor.id, &on]) {
+            match engine.client.execute("UPDATE sepia.channel_links SET digest = $2 WHERE provider = 'discord' AND person = $1 AND confirmed", &[&actor.id, &on]) {
                 Ok(1) => Ok(json!({ "digest": on })),
                 Ok(_) => Err("Link your Discord account first.".to_string()),
                 Err(e) => Err(e.to_string()),
@@ -340,7 +340,7 @@ pub fn change(engine: &mut Engine<'_>, actor: &Actor, body: &Value) -> Value {
         "unlink" => {
             let person = body["person"].as_str().unwrap_or(&actor.id).to_string();
             channels::drop_ask(engine, "discord", &person);
-            engine.client.execute("DELETE FROM sepia.discord_links WHERE person = $1", &[&person]).map(|n| json!({ "unlinked": person, "found": n > 0 })).map_err(|e| e.to_string())
+            engine.client.execute("DELETE FROM sepia.channel_links WHERE provider = 'discord' AND person = $1 AND confirmed", &[&person]).map(|n| json!({ "unlinked": person, "found": n > 0 })).map_err(|e| e.to_string())
         }
         "link" => (|| {
             let person = body["person"].as_str().unwrap_or_default();
@@ -512,7 +512,7 @@ pub(crate) fn from_gateway(engine: &mut Engine<'_>, cfg: &Config, v: &Value, cal
 fn interaction(engine: &mut Engine<'_>, request: Answer<'_>, cfg: &Config, v: &Value, places: &Places) {
     let id = v["id"].as_str().unwrap_or_default().to_string();
     // Discord sends each interaction once, so one seen before is someone sending it again.
-    let first = !id.is_empty() && engine.client.execute("INSERT INTO sepia.discord_interactions (id) VALUES ($1) ON CONFLICT (id) DO NOTHING", &[&id]).is_ok_and(|n| n == 1);
+    let first = !id.is_empty() && engine.client.execute("INSERT INTO sepia.channel_events (provider, event_key) VALUES ('discord', $1) ON CONFLICT (provider, event_key) DO NOTHING", &[&id]).is_ok_and(|n| n == 1);
     if !first {
         audit_refused(engine, "replayed");
         return respond(request, 401, &json!({ "error": "seen_before" }));
@@ -619,7 +619,7 @@ fn question_sent(engine: &mut Engine<'_>, user: &str, message: &str) -> Option<i
     if message.is_empty() {
         return None;
     }
-    let row = engine.client.query_opt("SELECT key FROM sepia.discord_messages WHERE message_id = $1 AND discord_user = $2 AND kind = 'question' AND state = 'sent'", &[&message, &user]).ok().flatten()?;
+    let row = engine.client.query_opt("SELECT key FROM sepia.channel_messages WHERE provider = 'discord' AND external_id = $1 AND external_user = $2 AND kind = 'question' AND state = 'sent'", &[&message, &user]).ok().flatten()?;
     channels::question_of(&row.get::<_, String>(0))
 }
 
@@ -802,8 +802,8 @@ pub fn replies(engine: &mut Engine<'_>) -> usize {
     let open = engine
         .client
         .query(
-            "SELECT m.discord_user, m.at_channel, m.message_id FROM sepia.discord_messages m JOIN sepia.questions q ON m.key = 'question-' || q.id
-             WHERE m.kind = 'question' AND m.state = 'sent' AND m.message_id IS NOT NULL AND m.at_channel IS NOT NULL AND q.state = 'asked'
+            "SELECT m.external_user, m.at_channel, m.external_id FROM sepia.channel_messages m JOIN sepia.questions q ON m.provider = 'discord' AND m.key = 'question-' || q.id
+             WHERE m.kind = 'question' AND m.state = 'sent' AND m.external_id IS NOT NULL AND m.at_channel IS NOT NULL AND q.state = 'asked'
                AND m.sent_at > now() - make_interval(days => $1) ORDER BY m.id LIMIT 200",
             &[&REPLIES_FOR_DAYS],
         )
@@ -843,7 +843,7 @@ pub fn run_once(engine: &mut Engine<'_>) -> Value {
     if cfg.token().is_none() {
         return json!({ "discord": "no_token" });
     }
-    let _ = engine.client.execute("DELETE FROM sepia.discord_interactions WHERE seen_at < now() - interval '1 hour'", &[]);
+    let _ = engine.client.execute("DELETE FROM sepia.channel_events WHERE provider = 'discord' AND seen_at < now() - interval '1 hour'", &[]);
     let answered = replies(engine);
     let setup = cfg.setup();
     let queued = match common::run_round(

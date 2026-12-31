@@ -202,7 +202,7 @@ impl Fixture {
     /// Links a person as if they'd sent a code from Slack. How linking works is tested in `slack`.
     fn link(&self, _e: &mut Engine<'_>, person: &str, user: &str) {
         self.client()
-            .execute("INSERT INTO sepia.slack_links (person, slack_team, slack_user, linked_by) VALUES ($1, 'T1', $2, $1)", &[&person, &user])
+            .execute("INSERT INTO sepia.channel_links (provider, person, confirmed, team, external_user, linked_by) VALUES ('slack', $1, true, 'T1', $2, $1)", &[&person, &user])
             .unwrap();
     }
 
@@ -272,7 +272,7 @@ impl Fixture {
 
     /// The `ts` Slack gave the message for this question.
     fn question_ts(&self, question: i64) -> String {
-        self.one(&format!("SELECT ts FROM sepia.slack_messages WHERE key = 'question-{question}' AND state = 'sent'")).unwrap_or_else(|| panic!("question {question} wasn't sent"))
+        self.one(&format!("SELECT external_id FROM sepia.channel_messages WHERE provider = 'slack' AND key = 'question-{question}' AND state = 'sent'")).unwrap_or_else(|| panic!("question {question} wasn't sent"))
     }
 }
 

@@ -41,7 +41,7 @@ const ABOUT: [(&str, &str, &str); 17] = [
 
 /// Where people, models and other systems write in their own words, and a name or an address is taken out: a table, and
 /// each of its columns, with `:j` for one that's JSON. docs/operations.md lists them under "Erasing a person".
-const WRITTEN: [(&str, &[&str]); 28] = [
+const WRITTEN: &[(&str, &[&str])] = &[
     ("comments", &["text", "facts:j"]),
     ("runs", &["reason", "message", "settle_note", "evidence:j"]),
     ("approvals", &["note"]),
@@ -60,9 +60,7 @@ const WRITTEN: [(&str, &[&str]); 28] = [
     ("email_messages", &["subject", "body", "html"]),
     ("mail_replies", &["sender", "subject", "body"]),
     ("mail_messages", &["subject", "body"]),
-    ("slack_messages", &["body:j"]),
-    ("discord_messages", &["body:j"]),
-    ("teams_messages", &["body:j"]),
+    ("channel_messages", &["body:j"]),
     ("gaps", &["what", "why"]),
     ("investigations", &["question", "canvas:j", "ended:j"]),
     ("case_items", &["body:j"]),
@@ -303,7 +301,7 @@ impl Engine<'_> {
             for (name, columns) in WRITTEN {
                 let said: Vec<String> = columns.iter().map(|c| c.split_once(':').map(|(c, _)| format!("t.{c}::text")).unwrap_or_else(|| format!("t.{c}"))).collect();
                 let which = said.iter().map(|c| format!("{c} ~* $1")).collect::<Vec<_>>().join(" OR ");
-                if really && name == "email_messages" {
+                if really && *name == "email_messages" {
                     // Its passages hold the words as they were. The worker cuts it again.
                     self.client.execute(&format!("DELETE FROM sepia.message_passages p USING sepia.email_messages t WHERE t.id = p.message_id AND ({which})"), &[one])?;
                 }

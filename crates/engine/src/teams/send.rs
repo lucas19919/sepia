@@ -48,8 +48,8 @@ pub fn queue(engine: &mut Engine<'_>, key: &str, reader: Option<&Reader<'_>>, to
     engine
         .client
         .execute(
-            "INSERT INTO sepia.teams_messages (key, person, to_user, channel, conversation, replaces, kind, method, body, level, compartments)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) ON CONFLICT (key) DO NOTHING",
+            "INSERT INTO sepia.channel_messages (provider, key, person, external_user, channel, conversation, replaces, kind, method, body, level, compartments)
+             VALUES ('teams', $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) ON CONFLICT (provider, key) DO NOTHING",
             &[&key, &person, &to, &channel, &into.conversation, &into.replaces, &kind, &method, body, &level, &compartments],
         )
         .is_ok_and(|n| n == 1)
@@ -61,7 +61,7 @@ pub fn hold(engine: &mut Engine<'_>, key: &str, person: &Actor, to: &str) -> boo
     engine
         .client
         .execute(
-            "INSERT INTO sepia.teams_messages (key, person, to_user, kind, method, state) VALUES ($1, $2, $3, 'answer', 'send', 'preparing') ON CONFLICT (key) DO NOTHING",
+            "INSERT INTO sepia.channel_messages (provider, key, person, external_user, kind, method, state) VALUES ('teams', $1, $2, $3, 'answer', 'send', 'preparing') ON CONFLICT (provider, key) DO NOTHING",
             &[&key, &person.id, &to],
         )
         .is_ok_and(|n| n == 1)
@@ -71,7 +71,7 @@ pub fn hold(engine: &mut Engine<'_>, key: &str, person: &Actor, to: &str) -> boo
 pub fn fill(engine: &mut Engine<'_>, key: &str, person: &Actor, body: &Value) {
     let (level, compartments) = clearance(Some(person));
     let _ = engine.client.execute(
-        "UPDATE sepia.teams_messages SET body = $2, level = $3, compartments = $4, state = 'waiting', next_attempt = now() WHERE key = $1 AND state = 'preparing'",
+        "UPDATE sepia.channel_messages SET body = $2, level = $3, compartments = $4, state = 'waiting', next_attempt = now() WHERE provider = 'teams' AND key = $1 AND state = 'preparing'",
         &[&key, body, &level, &compartments],
     );
 }
@@ -79,7 +79,7 @@ pub fn fill(engine: &mut Engine<'_>, key: &str, person: &Actor, body: &Value) {
 /// Notes that there was nothing to say, so the same key isn't looked at again.
 pub fn nothing(engine: &mut Engine<'_>, key: &str, person: &Actor, to: &str, kind: &str) {
     let _ = engine.client.execute(
-        "INSERT INTO sepia.teams_messages (key, person, to_user, kind, method, state, problem) VALUES ($1, $2, $3, $4, 'send', 'dropped', 'Nothing to say.') ON CONFLICT (key) DO NOTHING",
+        "INSERT INTO sepia.channel_messages (provider, key, person, external_user, kind, method, state, problem) VALUES ('teams', $1, $2, $3, $4, 'send', 'dropped', 'Nothing to say.') ON CONFLICT (provider, key) DO NOTHING",
         &[&key, &person.id, &to, &kind],
     );
 }
@@ -223,21 +223,21 @@ fn conversation_for(engine: &mut Engine<'_>, cfg: &Config, token: &str, row: &Ro
         return Ok(channel.clone());
     }
     let Some(person) = &row.person else { return open_chat(cfg, token, &row.to) };
-    let link = engine.client.query_opt("SELECT conversation, teams_user FROM sepia.teams_links WHERE person = $1 AND aad_object_id = $2 AND linked_by = person", &[person, &row.to]).ok().flatten();
+    let link = engine.client.query_opt("SELECT conversation, carrier_user FROM sepia.channel_links WHERE provider = 'teams' AND person = $1 AND external_user = $2 AND confirmed AND linked_by = person", &[person, &row.to]).ok().flatten();
     let Some(link) = link else { return Err(Posted::Refused("Its reader isn't linked to this Teams user any more.".to_string())) };
     let (conversation, teams_user): (Option<String>, Option<String>) = (link.get(0), link.get(1));
     if let Some(conversation) = conversation {
         return Ok(conversation);
     }
     let opened = open_chat(cfg, token, teams_user.as_deref().unwrap_or(&row.to))?;
-    let _ = engine.client.execute("UPDATE sepia.teams_links SET conversation = $3 WHERE person = $1 AND aad_object_id = $2", &[person, &row.to, &opened]);
+    let _ = engine.client.execute("UPDATE sepia.channel_links SET conversation = $3 WHERE provider = 'teams' AND person = $1 AND external_user = $2 AND confirmed", &[person, &row.to, &opened]);
     Ok(opened)
 }
 
 /// Whether the person a message was rendered for may still be shown it as this Teams user, at the tenant's ceiling as
 /// it is now.
 fn still_for(engine: &mut Engine<'_>, cfg: &Config, person: &str, user: &str, need: &Need) -> bool {
-    let linked = engine.client.query_opt("SELECT 1 FROM sepia.teams_links WHERE person = $1 AND aad_object_id = $2 AND linked_by = person", &[&person, &user]).ok().flatten().is_some();
+    let linked = engine.client.query_opt("SELECT 1 FROM sepia.channel_links WHERE provider = 'teams' AND person = $1 AND external_user = $2 AND confirmed AND linked_by = person", &[&person, &user]).ok().flatten().is_some();
     let Ok(actor) = actors::current(&mut engine.client, &engine.compiled.ontology, person) else { return false };
     linked && actor.kind == "person" && cfg.ceiling.cap(&actor).clearance.covers(need)
 }
@@ -263,11 +263,11 @@ pub fn deliver(engine: &mut Engine<'_>) -> usize {
     }
     // A claim older than any post can take means Sepia stopped part way, so it may have gone out.
     let _ = engine.client.execute(
-        "UPDATE sepia.teams_messages SET state = 'unknown', problem = 'Sepia stopped while posting this, so it may have gone out. It isn''t posted again.'
-         WHERE state = 'sending' AND next_attempt < now() - interval '2 minutes'",
+        "UPDATE sepia.channel_messages SET state = 'unknown', problem = 'Sepia stopped while posting this, so it may have gone out. It isn''t posted again.'
+         WHERE provider = 'teams' AND state = 'sending' AND next_attempt < now() - interval '2 minutes'",
         &[],
     );
-    let waiting = engine.client.query_opt("SELECT 1 FROM sepia.teams_messages WHERE state = 'waiting' AND next_attempt <= now() LIMIT 1", &[]).ok().flatten().is_some();
+    let waiting = engine.client.query_opt("SELECT 1 FROM sepia.channel_messages WHERE provider = 'teams' AND state = 'waiting' AND next_attempt <= now() LIMIT 1", &[]).ok().flatten().is_some();
     if !waiting {
         return 0;
     }
@@ -285,9 +285,9 @@ pub fn deliver(engine: &mut Engine<'_>) -> usize {
     let mut sent = 0;
     for _ in 0..MOST_PER_ROUND {
         let claimed = engine.client.query_opt(
-            "UPDATE sepia.teams_messages SET state = 'sending', attempts = attempts + 1, next_attempt = now()
-             WHERE id = (SELECT id FROM sepia.teams_messages WHERE state = 'waiting' AND next_attempt <= now() ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED)
-             RETURNING id, person, to_user, channel, conversation, replaces, method, body, level, compartments, attempts",
+            "UPDATE sepia.channel_messages SET state = 'sending', attempts = attempts + 1, next_attempt = now()
+             WHERE id = (SELECT id FROM sepia.channel_messages WHERE provider = 'teams' AND state = 'waiting' AND next_attempt <= now() ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED)
+             RETURNING id, person, external_user, channel, conversation, replaces, method, body, level, compartments, attempts",
             &[],
         );
         let Ok(Some(r)) = claimed else { break };
@@ -297,7 +297,7 @@ pub fn deliver(engine: &mut Engine<'_>) -> usize {
         let need = Need { level: level.max(0) as usize, compartments: compartments.iter().cloned().collect() };
         let finish = |engine: &mut Engine<'_>, state: &str, problem: Option<&str>, activity: Option<&str>| {
             let _ = engine.client.execute(
-                "UPDATE sepia.teams_messages SET state = $2, problem = $3, activity = $4, sent_at = CASE WHEN $2 = 'sent' THEN now() END WHERE id = $1",
+                "UPDATE sepia.channel_messages SET state = $2, problem = $3, external_id = $4, sent_at = CASE WHEN $2 = 'sent' THEN now() END WHERE id = $1",
                 &[&id, &state, &problem, &activity],
             );
         };
@@ -341,7 +341,7 @@ pub fn deliver(engine: &mut Engine<'_>) -> usize {
             Posted::Again(why, _) if attempts >= MOST_ATTEMPTS => finish(engine, "failed", Some(&format!("{why} It was tried {attempts} times.")), None),
             Posted::Again(why, wait) => {
                 let _ = engine.client.execute(
-                    "UPDATE sepia.teams_messages SET state = 'waiting', problem = $2, next_attempt = now() + make_interval(secs => $3) WHERE id = $1",
+                    "UPDATE sepia.channel_messages SET state = 'waiting', problem = $2, next_attempt = now() + make_interval(secs => $3) WHERE id = $1",
                     &[&id, &why, &(wait.as_secs_f64())],
                 );
             }

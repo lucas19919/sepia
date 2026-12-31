@@ -447,11 +447,7 @@ pub fn carriers(engine: &mut Engine<'_>) -> Vec<Box<dyn Carrier>> {
 pub fn linked(client: &mut postgres::Client, person: &str) -> Vec<String> {
     client
         .query(
-            "SELECT carrier FROM (
-                 SELECT 'slack' AS carrier, linked_at FROM sepia.slack_links WHERE person = $1 AND linked_by = person
-                 UNION ALL SELECT 'discord', linked_at FROM sepia.discord_links WHERE person = $1 AND linked_by = person
-                 UNION ALL SELECT 'teams', linked_at FROM sepia.teams_links WHERE person = $1 AND linked_by = person
-             ) l ORDER BY linked_at DESC, carrier",
+            "SELECT provider FROM sepia.channel_links WHERE person = $1 AND confirmed AND linked_by = person ORDER BY linked_at DESC, provider",
             &[&person],
         )
         .map(|rows| rows.iter().map(|r| r.get(0)).collect())
@@ -597,8 +593,8 @@ pub(crate) fn ask_to_link(engine: &mut Engine<'_>, carrier: &str, person: &str, 
     engine
         .client
         .execute(
-            "INSERT INTO sepia.channel_link_requests (carrier, person, account, team, asked_by) VALUES ($1, $2, $3, $4, $5)
-             ON CONFLICT (carrier, person) DO UPDATE SET account = $3, team = $4, asked_by = $5, asked_at = now()",
+            "INSERT INTO sepia.channel_links (provider, person, confirmed, external_user, team, linked_by) VALUES ($1, $2, false, $3, $4, $5)
+             ON CONFLICT (provider, person, confirmed) DO UPDATE SET external_user = $3, team = $4, linked_by = $5, linked_at = now()",
             &[&carrier, &person, &account, &team, &by],
         )
         .map_err(|e| e.to_string())?;
@@ -612,7 +608,7 @@ pub(crate) fn ask_to_link(engine: &mut Engine<'_>, carrier: &str, person: &str, 
 pub(crate) fn asked_of(engine: &mut Engine<'_>, carrier: &str, person: &str) -> Option<Value> {
     let row = engine
         .client
-        .query_opt("SELECT account, asked_by, asked_at::text FROM sepia.channel_link_requests WHERE carrier = $1 AND person = $2", &[&carrier, &person])
+        .query_opt("SELECT external_user, linked_by, linked_at::text FROM sepia.channel_links WHERE provider = $1 AND person = $2 AND NOT confirmed", &[&carrier, &person])
         .ok()
         .flatten()?;
     Some(json!({ "account": row.get::<_, String>(0), "asked_by": row.get::<_, String>(1), "asked_at": row.get::<_, String>(2) }))
@@ -622,7 +618,7 @@ pub(crate) fn asked_of(engine: &mut Engine<'_>, carrier: &str, person: &str) -> 
 pub(crate) fn asks(engine: &mut Engine<'_>, carrier: &str) -> Vec<Value> {
     engine
         .client
-        .query("SELECT person, account, asked_by, asked_at::text FROM sepia.channel_link_requests WHERE carrier = $1 ORDER BY person", &[&carrier])
+        .query("SELECT person, external_user, linked_by, linked_at::text FROM sepia.channel_links WHERE provider = $1 AND NOT confirmed ORDER BY person", &[&carrier])
         .unwrap_or_default()
         .iter()
         .map(|r| json!({ "person": r.get::<_, String>(0), "account": r.get::<_, String>(1), "asked_by": r.get::<_, String>(2), "asked_at": r.get::<_, String>(3) }))
@@ -634,7 +630,7 @@ pub(crate) fn asks(engine: &mut Engine<'_>, carrier: &str) -> Vec<Value> {
 pub(crate) fn linked_with_code(engine: &mut Engine<'_>, carrier: &str, person: &str, account: &str) -> Option<String> {
     let asked = engine
         .client
-        .query_opt("DELETE FROM sepia.channel_link_requests WHERE carrier = $1 AND person = $2 RETURNING account, asked_by", &[&carrier, &person])
+        .query_opt("DELETE FROM sepia.channel_links WHERE provider = $1 AND person = $2 AND NOT confirmed RETURNING external_user, linked_by", &[&carrier, &person])
         .ok()
         .flatten()
         .map(|r| (r.get::<_, String>(0), r.get::<_, String>(1)));
@@ -646,7 +642,7 @@ pub(crate) fn linked_with_code(engine: &mut Engine<'_>, carrier: &str, person: &
 
 /// Drops any ask for a person, when they're unlinked.
 pub(crate) fn drop_ask(engine: &mut Engine<'_>, carrier: &str, person: &str) {
-    let _ = engine.client.execute("DELETE FROM sepia.channel_link_requests WHERE carrier = $1 AND person = $2", &[&carrier, &person]);
+    let _ = engine.client.execute("DELETE FROM sepia.channel_links WHERE provider = $1 AND person = $2 AND NOT confirmed", &[&carrier, &person]);
 }
 
 /// A settings change as the audit log keeps it. Where a variable's name goes, anything that isn't one Sepia may read

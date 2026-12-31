@@ -204,7 +204,7 @@ impl Fixture {
     /// Links a person as if they'd sent a code from Slack. How linking works is tested on its own.
     fn link(&self, _e: &mut Engine<'_>, person: &str, user: &str) {
         self.client()
-            .execute("INSERT INTO sepia.slack_links (person, slack_team, slack_user, linked_by) VALUES ($1, 'T1', $2, $1)", &[&person, &user])
+            .execute("INSERT INTO sepia.channel_links (provider, person, confirmed, team, external_user, linked_by) VALUES ('slack', $1, true, 'T1', $2, $1)", &[&person, &user])
             .unwrap();
     }
 
@@ -373,10 +373,10 @@ fn an_unlinked_slack_user_sees_nothing_but_how_to_link() {
     let code = code["code"].as_str().unwrap_or_else(|| panic!("{code}")).to_string();
     let (_, body) = f.send("commands", command("UDANA", &format!("link {code}")), json!({}));
     assert!(body.contains("now linked to Sepia as dana"), "{body}");
-    assert_eq!(f.one("SELECT person FROM sepia.slack_links WHERE slack_user = 'UDANA'").as_deref(), Some("dana"));
+    assert_eq!(f.one("SELECT person FROM sepia.channel_links WHERE provider = 'slack' AND confirmed AND external_user = 'UDANA'").as_deref(), Some("dana"));
     let (_, body) = f.send("commands", command("USTRANGER", &format!("link {code}")), json!({}));
     assert!(body.contains("doesn't work"), "a code works once: {body}");
-    assert_eq!(f.count("SELECT count(*) FROM sepia.slack_links"), 1);
+    assert_eq!(f.count("SELECT count(*) FROM sepia.channel_links WHERE provider = 'slack' AND confirmed"), 1);
     let read = slack::read(&mut e, &dana);
     assert_eq!(read["me"]["slack_user"], "UDANA");
     assert!(read.get("setup").is_none(), "only managers see the setup: {read}");
@@ -532,7 +532,7 @@ fn a_retried_send_posts_once() {
     slack::deliver(&mut e);
     slack::run_once(&mut e);
     assert_eq!(f.posts().len(), 2, "posted once, although Sepia couldn't tell");
-    assert_eq!(f.count("SELECT count(*) FROM sepia.slack_messages WHERE state = 'unknown'"), 1);
+    assert_eq!(f.count("SELECT count(*) FROM sepia.channel_messages WHERE state = 'unknown'"), 1);
 
     // Asked to slow down, it isn't posted, so it's tried again, and posted once.
     f.fail_next(json!([{ "status": 429, "retry_after": 0 }]));
@@ -541,7 +541,7 @@ fn a_retried_send_posts_once() {
     let posts = f.posts();
     assert_eq!(posts.len(), 3);
     assert!(text_of(&posts[2]).contains("Third"));
-    assert_eq!(f.one("SELECT state || ' ' || attempts FROM sepia.slack_messages WHERE body::text LIKE '%Third%'").as_deref(), Some("sent 2"));
+    assert_eq!(f.one("SELECT state || ' ' || attempts FROM sepia.channel_messages WHERE body::text LIKE '%Third%'").as_deref(), Some("sent 2"));
 
     // Refused outright, it isn't tried again.
     f.fail_next(json!([{ "error": "channel_not_found" }]));
@@ -549,7 +549,7 @@ fn a_retried_send_posts_once() {
     slack::run_once(&mut e);
     slack::run_once(&mut e);
     assert_eq!(f.posts().len(), 3);
-    assert_eq!(f.one("SELECT state FROM sepia.slack_messages WHERE body::text LIKE '%Fourth%'").as_deref(), Some("failed"));
+    assert_eq!(f.one("SELECT state FROM sepia.channel_messages WHERE body::text LIKE '%Fourth%'").as_deref(), Some("failed"));
 
     // Every post carries its key, so Slack's side can be checked.
     assert!(f.posts()[0]["body"]["metadata"]["event_payload"]["key"].as_str().unwrap().starts_with("assigned-"));
@@ -710,13 +710,13 @@ fn guard_nothing_above_the_workspace_ceiling_is_posted_even_to_someone_cleared_f
     f.fail_next(json!([{ "status": 429, "retry_after": 600 }]));
     e.call(&boss, "open_work", &json!({ "object": "Order/O4", "title": "Look again", "owner_kind": "person", "owner": "dana" }));
     slack::run_once(&mut e);
-    assert_eq!(f.count("SELECT count(*) FROM sepia.slack_messages WHERE state = 'waiting'"), 1);
+    assert_eq!(f.count("SELECT count(*) FROM sepia.channel_messages WHERE state = 'waiting'"), 1);
     f.set(&mut e, json!({ "ceiling": { "level": "public", "compartments": [] } }));
-    f.client().batch_execute("UPDATE sepia.slack_messages SET next_attempt = now() WHERE state = 'waiting'").unwrap();
+    f.client().batch_execute("UPDATE sepia.channel_messages SET next_attempt = now() WHERE state = 'waiting'").unwrap();
     let before = f.posts().len();
     slack::deliver(&mut e);
     assert_eq!(f.posts().len(), before, "not posted");
-    assert_eq!(f.count("SELECT count(*) FROM sepia.slack_messages WHERE state = 'dropped' AND problem LIKE '%may no longer read it here%'"), 1);
+    assert_eq!(f.count("SELECT count(*) FROM sepia.channel_messages WHERE state = 'dropped' AND problem LIKE '%may no longer read it here%'"), 1);
 }
 
 #[test]
@@ -810,14 +810,14 @@ fn guard_a_shared_channel_is_shown_only_what_its_ceiling_covers() {
 
     // A channel taken out stops what's queued for it.
     f.fail_next(json!([{ "status": 429, "retry_after": 600 }]));
-    f.client().batch_execute("DELETE FROM sepia.slack_links WHERE person IN ('dana', 'erin')").unwrap();
+    f.client().batch_execute("DELETE FROM sepia.channel_links WHERE provider = 'slack' AND confirmed AND person IN ('dana', 'erin')").unwrap();
     e.call(&boss, "open_work", &json!({ "object": "Order/O4", "title": "Look again", "owner_kind": "team", "owner": "buyers" }));
     slack::run_once(&mut e);
-    assert_eq!(f.count("SELECT count(*) FROM sepia.slack_messages WHERE state = 'waiting' AND channel = 'CBUYERS'"), 1);
+    assert_eq!(f.count("SELECT count(*) FROM sepia.channel_messages WHERE state = 'waiting' AND channel = 'CBUYERS'"), 1);
     slack::change(&mut e, &boss, &json!({ "do": "remove_channel", "id": "CBUYERS" }));
-    f.client().batch_execute("UPDATE sepia.slack_messages SET next_attempt = now() WHERE state = 'waiting'").unwrap();
+    f.client().batch_execute("UPDATE sepia.channel_messages SET next_attempt = now() WHERE state = 'waiting'").unwrap();
     slack::deliver(&mut e);
-    assert_eq!(f.count("SELECT count(*) FROM sepia.slack_messages WHERE state = 'dropped' AND channel = 'CBUYERS'"), 1);
+    assert_eq!(f.count("SELECT count(*) FROM sepia.channel_messages WHERE state = 'dropped' AND channel = 'CBUYERS'"), 1);
 }
 
 /// A number an agent cites, as the reasoning loop keeps it.
@@ -990,7 +990,7 @@ fn guard_a_link_a_manager_asks_for_waits_until_the_person_confirms_it() {
     // The boss asks to link Dana to the boss's own Slack account. Nothing is linked.
     let asked = slack::change(&mut e, &boss, &json!({ "do": "link", "person": "dana", "slack_user": "UBOSS", "slack_team": "T1" }));
     assert_eq!((asked["asked"].clone(), asked["linked"].clone()), (json!("dana"), json!(false)), "{asked}");
-    assert_eq!(f.count("SELECT count(*) FROM sepia.slack_links"), 0);
+    assert_eq!(f.count("SELECT count(*) FROM sepia.channel_links WHERE provider = 'slack' AND confirmed"), 0);
     assert_eq!(f.count("SELECT count(*) FROM sepia.audit WHERE actor_id = 'boss' AND tool = 'slack.link' AND args->>'person' = 'dana' AND args->>'slack_user' = 'UBOSS'"), 1, "who asked is on the record");
     // So pressing approve from that account decides nothing as Dana, and it's on the record as a press from someone
     // who isn't linked.
@@ -1012,8 +1012,8 @@ fn guard_a_link_a_manager_asks_for_waits_until_the_person_confirms_it() {
     let code = slack::change(&mut e, &dana, &json!({ "do": "code" }))["code"].as_str().unwrap().to_string();
     let (_, body) = f.send("commands", command("UDANA", &format!("link {code}")), json!({}));
     assert!(body.contains("now linked to Sepia as dana"), "{body}");
-    assert_eq!(f.one("SELECT slack_user || ' by ' || linked_by FROM sepia.slack_links WHERE person = 'dana'").as_deref(), Some("UDANA by dana"));
-    assert_eq!(f.count("SELECT count(*) FROM sepia.channel_link_requests"), 0, "her code settles the ask");
+    assert_eq!(f.one("SELECT external_user || ' by ' || linked_by FROM sepia.channel_links WHERE provider = 'slack' AND confirmed AND person = 'dana'").as_deref(), Some("UDANA by dana"));
+    assert_eq!(f.count("SELECT count(*) FROM sepia.channel_links WHERE NOT confirmed"), 0, "her code settles the ask");
     assert_eq!(f.count("SELECT count(*) FROM sepia.audit WHERE actor_id = 'dana' AND tool = 'slack.linked_with_code' AND args->>'account' = 'UDANA' AND args->>'asked_by' = 'boss'"), 1);
     f.send("interactivity", press("UBOSS", "approve", run, None), json!({}));
     assert_eq!(run_state(&f, run), "waiting", "the boss's account still isn't Dana");
@@ -1028,7 +1028,7 @@ fn guard_a_link_a_manager_asks_for_waits_until_the_person_confirms_it() {
 
     // A link someone else made before links waited for a code counts for nothing: no press acts as Erin through it,
     // and nothing is posted to it.
-    f.client().execute("INSERT INTO sepia.slack_links (person, slack_team, slack_user, linked_by) VALUES ('erin', 'T1', 'UOLD', 'boss')", &[]).unwrap();
+    f.client().execute("INSERT INTO sepia.channel_links (provider, person, confirmed, team, external_user, linked_by) VALUES ('slack', 'erin', true, 'T1', 'UOLD', 'boss')", &[]).unwrap();
     let second = propose_note(&mut e, &dana, "Order/O4", "k2");
     f.send("interactivity", press("UOLD", "approve", second, None), json!({}));
     assert_eq!(run_state(&f, second), "waiting");

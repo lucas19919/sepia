@@ -126,7 +126,7 @@ fn ask_found(engine: &mut Engine<'_>, actor: &Actor, carrier: &str, found: &Valu
         .collect();
     let team = found["team"].as_str().unwrap_or_default().to_string();
     for (person, user) in found_by_email(engine, &emails) {
-        let linked = engine.client.query_opt("SELECT 1 FROM sepia.slack_links WHERE person = $1", &[&person]).ok().flatten().is_some();
+        let linked = engine.client.query_opt("SELECT 1 FROM sepia.channel_links WHERE provider = 'slack' AND person = $1 AND confirmed", &[&person]).ok().flatten().is_some();
         if !linked && channels::asked_of(engine, carrier, &person).is_none() {
             let _ = channels::ask_to_link(engine, carrier, &person, &user, &team, &actor.id);
         }

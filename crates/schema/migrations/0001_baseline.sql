@@ -427,15 +427,6 @@ CREATE SEQUENCE sepia.case_items_id_seq
 
 ALTER SEQUENCE sepia.case_items_id_seq OWNED BY sepia.case_items.id;
 
-CREATE TABLE sepia.channel_link_requests (
-    carrier text NOT NULL,
-    person text NOT NULL,
-    account text NOT NULL,
-    team text DEFAULT ''::text NOT NULL,
-    asked_by text NOT NULL,
-    asked_at timestamp with time zone DEFAULT now() NOT NULL
-);
-
 CREATE TABLE sepia.chat_choices (
     person text NOT NULL,
     carrier text NOT NULL,
@@ -554,58 +545,6 @@ CREATE TABLE sepia.directory_people (
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     modified_at timestamp with time zone DEFAULT now() NOT NULL
 );
-
-CREATE TABLE sepia.discord_codes (
-    code_hash text NOT NULL,
-    person text NOT NULL,
-    ends_at timestamp with time zone NOT NULL
-);
-
-CREATE TABLE sepia.discord_interactions (
-    id text NOT NULL,
-    seen_at timestamp with time zone DEFAULT now() NOT NULL
-);
-
-CREATE TABLE sepia.discord_links (
-    person text NOT NULL,
-    discord_user text NOT NULL,
-    digest boolean DEFAULT false NOT NULL,
-    linked_by text NOT NULL,
-    linked_at timestamp with time zone DEFAULT now() NOT NULL
-);
-
-CREATE TABLE sepia.discord_messages (
-    id bigint NOT NULL,
-    key text NOT NULL,
-    person text,
-    discord_user text NOT NULL,
-    channel text,
-    kind text NOT NULL,
-    method text NOT NULL,
-    body jsonb,
-    level integer DEFAULT 0 NOT NULL,
-    compartments text[] DEFAULT '{}'::text[] NOT NULL,
-    state text DEFAULT 'waiting'::text NOT NULL,
-    attempts integer DEFAULT 0 NOT NULL,
-    next_attempt timestamp with time zone DEFAULT now() NOT NULL,
-    edits text,
-    at_channel text,
-    message_id text,
-    problem text,
-    created_at timestamp with time zone DEFAULT now() NOT NULL,
-    sent_at timestamp with time zone,
-    CONSTRAINT discord_messages_method_check CHECK ((method = ANY (ARRAY['create'::text, 'edit'::text]))),
-    CONSTRAINT discord_messages_state_check CHECK ((state = ANY (ARRAY['preparing'::text, 'waiting'::text, 'sending'::text, 'sent'::text, 'failed'::text, 'unknown'::text, 'dropped'::text])))
-);
-
-CREATE SEQUENCE sepia.discord_messages_id_seq
-    START WITH 1
-    INCREMENT BY 1
-    NO MINVALUE
-    NO MAXVALUE
-    CACHE 1;
-
-ALTER SEQUENCE sepia.discord_messages_id_seq OWNED BY sepia.discord_messages.id;
 
 CREATE TABLE sepia.document_chunks (
     id bigint NOT NULL,
@@ -2224,57 +2163,6 @@ CREATE TABLE sepia.sign_in_groups (
     seen_at timestamp with time zone DEFAULT now() NOT NULL
 );
 
-CREATE TABLE sepia.slack_codes (
-    code_hash text NOT NULL,
-    person text NOT NULL,
-    ends_at timestamp with time zone NOT NULL
-);
-
-CREATE TABLE sepia.slack_links (
-    person text NOT NULL,
-    slack_team text DEFAULT ''::text NOT NULL,
-    slack_user text NOT NULL,
-    digest boolean DEFAULT false NOT NULL,
-    linked_by text NOT NULL,
-    linked_at timestamp with time zone DEFAULT now() NOT NULL
-);
-
-CREATE TABLE sepia.slack_messages (
-    id bigint NOT NULL,
-    key text NOT NULL,
-    person text,
-    slack_user text NOT NULL,
-    kind text NOT NULL,
-    method text NOT NULL,
-    body jsonb,
-    level integer DEFAULT 0 NOT NULL,
-    compartments text[] DEFAULT '{}'::text[] NOT NULL,
-    state text DEFAULT 'waiting'::text NOT NULL,
-    attempts integer DEFAULT 0 NOT NULL,
-    next_attempt timestamp with time zone DEFAULT now() NOT NULL,
-    ts text,
-    problem text,
-    created_at timestamp with time zone DEFAULT now() NOT NULL,
-    sent_at timestamp with time zone,
-    channel text,
-    CONSTRAINT slack_messages_method_check CHECK ((method = ANY (ARRAY['chat.postMessage'::text, 'chat.update'::text]))),
-    CONSTRAINT slack_messages_state_check CHECK ((state = ANY (ARRAY['preparing'::text, 'waiting'::text, 'sending'::text, 'sent'::text, 'failed'::text, 'unknown'::text, 'dropped'::text])))
-);
-
-CREATE SEQUENCE sepia.slack_messages_id_seq
-    START WITH 1
-    INCREMENT BY 1
-    NO MINVALUE
-    NO MAXVALUE
-    CACHE 1;
-
-ALTER SEQUENCE sepia.slack_messages_id_seq OWNED BY sepia.slack_messages.id;
-
-CREATE TABLE sepia.slack_requests (
-    signature text NOT NULL,
-    seen_at timestamp with time zone DEFAULT now() NOT NULL
-);
-
 CREATE TABLE sepia.source_checks (
     id bigint NOT NULL,
     source text NOT NULL,
@@ -2363,60 +2251,6 @@ CREATE TABLE sepia.teams (
     name text NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL
 );
-
-CREATE TABLE sepia.teams_activities (
-    key text NOT NULL,
-    seen_at timestamp with time zone DEFAULT now() NOT NULL
-);
-
-CREATE TABLE sepia.teams_codes (
-    code_hash text NOT NULL,
-    person text NOT NULL,
-    ends_at timestamp with time zone NOT NULL
-);
-
-CREATE TABLE sepia.teams_links (
-    person text NOT NULL,
-    aad_object_id text NOT NULL,
-    teams_user text,
-    conversation text,
-    digest boolean DEFAULT false NOT NULL,
-    linked_by text NOT NULL,
-    linked_at timestamp with time zone DEFAULT now() NOT NULL
-);
-
-CREATE TABLE sepia.teams_messages (
-    id bigint NOT NULL,
-    key text NOT NULL,
-    person text,
-    to_user text NOT NULL,
-    channel text,
-    conversation text,
-    replaces text,
-    kind text NOT NULL,
-    method text NOT NULL,
-    body jsonb,
-    level integer DEFAULT 0 NOT NULL,
-    compartments text[] DEFAULT '{}'::text[] NOT NULL,
-    state text DEFAULT 'waiting'::text NOT NULL,
-    attempts integer DEFAULT 0 NOT NULL,
-    next_attempt timestamp with time zone DEFAULT now() NOT NULL,
-    activity text,
-    problem text,
-    created_at timestamp with time zone DEFAULT now() NOT NULL,
-    sent_at timestamp with time zone,
-    CONSTRAINT teams_messages_method_check CHECK ((method = ANY (ARRAY['send'::text, 'update'::text]))),
-    CONSTRAINT teams_messages_state_check CHECK ((state = ANY (ARRAY['preparing'::text, 'waiting'::text, 'sending'::text, 'sent'::text, 'failed'::text, 'unknown'::text, 'dropped'::text])))
-);
-
-CREATE SEQUENCE sepia.teams_messages_id_seq
-    START WITH 1
-    INCREMENT BY 1
-    NO MINVALUE
-    NO MAXVALUE
-    CACHE 1;
-
-ALTER SEQUENCE sepia.teams_messages_id_seq OWNED BY sepia.teams_messages.id;
 
 CREATE TABLE sepia.transform_runs (
     id bigint NOT NULL,
@@ -2631,7 +2465,6 @@ ALTER TABLE ONLY sepia.dashboards ALTER COLUMN id SET DEFAULT nextval('sepia.das
 
 ALTER TABLE ONLY sepia.digests ALTER COLUMN id SET DEFAULT nextval('sepia.digests_id_seq'::regclass);
 
-ALTER TABLE ONLY sepia.discord_messages ALTER COLUMN id SET DEFAULT nextval('sepia.discord_messages_id_seq'::regclass);
 
 ALTER TABLE ONLY sepia.document_chunks ALTER COLUMN id SET DEFAULT nextval('sepia.document_chunks_id_seq'::regclass);
 
@@ -2717,13 +2550,11 @@ ALTER TABLE ONLY sepia.sets_seen ALTER COLUMN id SET DEFAULT nextval('sepia.sets
 
 ALTER TABLE ONLY sepia.shares ALTER COLUMN id SET DEFAULT nextval('sepia.shares_id_seq'::regclass);
 
-ALTER TABLE ONLY sepia.slack_messages ALTER COLUMN id SET DEFAULT nextval('sepia.slack_messages_id_seq'::regclass);
 
 ALTER TABLE ONLY sepia.source_checks ALTER COLUMN id SET DEFAULT nextval('sepia.source_checks_id_seq'::regclass);
 
 ALTER TABLE ONLY sepia.syncs ALTER COLUMN id SET DEFAULT nextval('sepia.syncs_id_seq'::regclass);
 
-ALTER TABLE ONLY sepia.teams_messages ALTER COLUMN id SET DEFAULT nextval('sepia.teams_messages_id_seq'::regclass);
 
 ALTER TABLE ONLY sepia.transform_runs ALTER COLUMN id SET DEFAULT nextval('sepia.transform_runs_id_seq'::regclass);
 
@@ -2809,9 +2640,6 @@ ALTER TABLE ONLY sepia.backups
 ALTER TABLE ONLY sepia.case_items
     ADD CONSTRAINT case_items_pkey PRIMARY KEY (id);
 
-ALTER TABLE ONLY sepia.channel_link_requests
-    ADD CONSTRAINT channel_link_requests_pkey PRIMARY KEY (carrier, person);
-
 ALTER TABLE ONLY sepia.chat_choices
     ADD CONSTRAINT chat_choices_pkey PRIMARY KEY (person);
 
@@ -2838,24 +2666,6 @@ ALTER TABLE ONLY sepia.directory_members
 
 ALTER TABLE ONLY sepia.directory_people
     ADD CONSTRAINT directory_people_pkey PRIMARY KEY (actor_id);
-
-ALTER TABLE ONLY sepia.discord_codes
-    ADD CONSTRAINT discord_codes_pkey PRIMARY KEY (code_hash);
-
-ALTER TABLE ONLY sepia.discord_interactions
-    ADD CONSTRAINT discord_interactions_pkey PRIMARY KEY (id);
-
-ALTER TABLE ONLY sepia.discord_links
-    ADD CONSTRAINT discord_links_discord_user_key UNIQUE (discord_user);
-
-ALTER TABLE ONLY sepia.discord_links
-    ADD CONSTRAINT discord_links_pkey PRIMARY KEY (person);
-
-ALTER TABLE ONLY sepia.discord_messages
-    ADD CONSTRAINT discord_messages_key_key UNIQUE (key);
-
-ALTER TABLE ONLY sepia.discord_messages
-    ADD CONSTRAINT discord_messages_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY sepia.document_chunks
     ADD CONSTRAINT document_chunks_pkey PRIMARY KEY (id);
@@ -3166,24 +2976,6 @@ ALTER TABLE ONLY sepia.shares
 ALTER TABLE ONLY sepia.sign_in_groups
     ADD CONSTRAINT sign_in_groups_pkey PRIMARY KEY (actor_id);
 
-ALTER TABLE ONLY sepia.slack_codes
-    ADD CONSTRAINT slack_codes_pkey PRIMARY KEY (code_hash);
-
-ALTER TABLE ONLY sepia.slack_links
-    ADD CONSTRAINT slack_links_pkey PRIMARY KEY (person);
-
-ALTER TABLE ONLY sepia.slack_links
-    ADD CONSTRAINT slack_links_slack_team_slack_user_key UNIQUE (slack_team, slack_user);
-
-ALTER TABLE ONLY sepia.slack_messages
-    ADD CONSTRAINT slack_messages_key_key UNIQUE (key);
-
-ALTER TABLE ONLY sepia.slack_messages
-    ADD CONSTRAINT slack_messages_pkey PRIMARY KEY (id);
-
-ALTER TABLE ONLY sepia.slack_requests
-    ADD CONSTRAINT slack_requests_pkey PRIMARY KEY (signature);
-
 ALTER TABLE ONLY sepia.source_checks
     ADD CONSTRAINT source_checks_pkey PRIMARY KEY (id);
 
@@ -3204,24 +2996,6 @@ ALTER TABLE ONLY sepia.syncs
 
 ALTER TABLE ONLY sepia.team_members
     ADD CONSTRAINT team_members_pkey PRIMARY KEY (team_id, person);
-
-ALTER TABLE ONLY sepia.teams_activities
-    ADD CONSTRAINT teams_activities_pkey PRIMARY KEY (key);
-
-ALTER TABLE ONLY sepia.teams_codes
-    ADD CONSTRAINT teams_codes_pkey PRIMARY KEY (code_hash);
-
-ALTER TABLE ONLY sepia.teams_links
-    ADD CONSTRAINT teams_links_aad_object_id_key UNIQUE (aad_object_id);
-
-ALTER TABLE ONLY sepia.teams_links
-    ADD CONSTRAINT teams_links_pkey PRIMARY KEY (person);
-
-ALTER TABLE ONLY sepia.teams_messages
-    ADD CONSTRAINT teams_messages_key_key UNIQUE (key);
-
-ALTER TABLE ONLY sepia.teams_messages
-    ADD CONSTRAINT teams_messages_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY sepia.teams
     ADD CONSTRAINT teams_pkey PRIMARY KEY (id);
@@ -3305,10 +3079,6 @@ CREATE UNIQUE INDEX dashboards_one_home ON sepia.dashboards USING btree (owner) 
 CREATE INDEX digests_item ON sepia.digests USING btree (kind, item);
 
 CREATE INDEX directory_members_by_person ON sepia.directory_members USING btree (actor_id);
-
-CREATE INDEX discord_messages_sent ON sepia.discord_messages USING btree (message_id) WHERE (state = 'sent'::text);
-
-CREATE INDEX discord_messages_waiting ON sepia.discord_messages USING btree (next_attempt) WHERE (state = 'waiting'::text);
 
 CREATE INDEX document_chunks_about_words ON sepia.document_chunks USING gin (about_words);
 
@@ -3512,17 +3282,7 @@ CREATE INDEX sign_in_failures_name ON sepia.sign_in_failures USING btree (name, 
 
 CREATE INDEX sign_in_failures_source ON sepia.sign_in_failures USING btree (name, source, at);
 
-CREATE INDEX slack_messages_waiting ON sepia.slack_messages USING btree (next_attempt) WHERE (state = 'waiting'::text);
-
-CREATE INDEX slack_requests_seen ON sepia.slack_requests USING btree (seen_at);
-
 CREATE INDEX source_checks_source ON sepia.source_checks USING btree (source, id);
-
-CREATE INDEX teams_activities_seen ON sepia.teams_activities USING btree (seen_at);
-
-CREATE INDEX teams_messages_activity ON sepia.teams_messages USING btree (activity, to_user);
-
-CREATE INDEX teams_messages_waiting ON sepia.teams_messages USING btree (next_attempt) WHERE (state = 'waiting'::text);
 
 CREATE INDEX transform_runs_by_step ON sepia.transform_runs USING btree (step, id DESC);
 
@@ -3543,6 +3303,70 @@ CREATE UNIQUE INDEX work_items_flag ON sepia.work_items USING btree (flag_id) WH
 CREATE INDEX work_items_object ON sepia.work_items USING btree (object);
 
 CREATE INDEX work_items_owner ON sepia.work_items USING btree (owner_kind, owner, state);
+
+CREATE TABLE sepia.channel_links (
+    provider text NOT NULL,
+    person text NOT NULL REFERENCES sepia.actors(id) ON DELETE CASCADE,
+    confirmed boolean DEFAULT true NOT NULL,
+    external_user text NOT NULL,
+    team text DEFAULT ''::text NOT NULL,
+    carrier_user text,
+    conversation text,
+    digest boolean DEFAULT false NOT NULL,
+    linked_by text NOT NULL,
+    linked_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT channel_links_provider_check CHECK ((provider = ANY (ARRAY['slack'::text, 'discord'::text, 'teams'::text]))),
+    PRIMARY KEY (provider, person, confirmed)
+);
+
+CREATE UNIQUE INDEX channel_links_external_user ON sepia.channel_links USING btree (provider, external_user) WHERE confirmed;
+
+CREATE TABLE sepia.channel_codes (
+    provider text NOT NULL,
+    code_hash text NOT NULL,
+    person text NOT NULL REFERENCES sepia.actors(id) ON DELETE CASCADE,
+    ends_at timestamp with time zone NOT NULL,
+    CONSTRAINT channel_codes_provider_check CHECK ((provider = ANY (ARRAY['slack'::text, 'discord'::text, 'teams'::text]))),
+    PRIMARY KEY (provider, code_hash)
+);
+
+CREATE TABLE sepia.channel_messages (
+    id bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+    provider text NOT NULL,
+    key text NOT NULL,
+    person text,
+    external_user text NOT NULL,
+    channel text,
+    conversation text,
+    replaces text,
+    at_channel text,
+    kind text NOT NULL,
+    method text NOT NULL,
+    body jsonb,
+    level integer DEFAULT 0 NOT NULL,
+    compartments text[] DEFAULT '{}'::text[] NOT NULL,
+    state text DEFAULT 'waiting'::text NOT NULL,
+    attempts integer DEFAULT 0 NOT NULL,
+    next_attempt timestamp with time zone DEFAULT now() NOT NULL,
+    external_id text,
+    problem text,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    sent_at timestamp with time zone,
+    CONSTRAINT channel_messages_provider_check CHECK ((provider = ANY (ARRAY['slack'::text, 'discord'::text, 'teams'::text]))),
+    CONSTRAINT channel_messages_state_check CHECK ((state = ANY (ARRAY['preparing'::text, 'waiting'::text, 'sending'::text, 'sent'::text, 'failed'::text, 'unknown'::text, 'dropped'::text]))),
+    UNIQUE (provider, key)
+);
+
+CREATE INDEX channel_messages_waiting ON sepia.channel_messages USING btree (provider, next_attempt) WHERE (state = 'waiting'::text);
+CREATE INDEX channel_messages_external ON sepia.channel_messages USING btree (provider, external_user, external_id) WHERE (external_id IS NOT NULL);
+
+CREATE TABLE sepia.channel_events (
+    provider text NOT NULL,
+    event_key text NOT NULL,
+    seen_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT channel_events_provider_check CHECK ((provider = ANY (ARRAY['slack'::text, 'discord'::text, 'teams'::text]))),
+    PRIMARY KEY (provider, event_key)
+);
 
 CREATE TRIGGER audit_append_only BEFORE DELETE OR UPDATE ON sepia.audit FOR EACH ROW EXECUTE FUNCTION sepia.audit_is_append_only();
 
@@ -3579,9 +3403,6 @@ ALTER TABLE ONLY sepia.approvals
 ALTER TABLE ONLY sepia.attachment_files
     ADD CONSTRAINT attachment_files_document_id_fkey FOREIGN KEY (document_id) REFERENCES sepia.documents(id) ON DELETE CASCADE;
 
-ALTER TABLE ONLY sepia.channel_link_requests
-    ADD CONSTRAINT channel_link_requests_person_fkey FOREIGN KEY (person) REFERENCES sepia.actors(id) ON DELETE CASCADE;
-
 ALTER TABLE ONLY sepia.chat_choices
     ADD CONSTRAINT chat_choices_person_fkey FOREIGN KEY (person) REFERENCES sepia.actors(id) ON DELETE CASCADE;
 
@@ -3608,12 +3429,6 @@ ALTER TABLE ONLY sepia.directory_members
 
 ALTER TABLE ONLY sepia.directory_people
     ADD CONSTRAINT directory_people_actor_id_fkey FOREIGN KEY (actor_id) REFERENCES sepia.actors(id);
-
-ALTER TABLE ONLY sepia.discord_codes
-    ADD CONSTRAINT discord_codes_person_fkey FOREIGN KEY (person) REFERENCES sepia.actors(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY sepia.discord_links
-    ADD CONSTRAINT discord_links_person_fkey FOREIGN KEY (person) REFERENCES sepia.actors(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY sepia.document_chunks
     ADD CONSTRAINT document_chunks_document_id_fkey FOREIGN KEY (document_id) REFERENCES sepia.documents(id) ON DELETE CASCADE;
@@ -3723,12 +3538,6 @@ ALTER TABLE ONLY sepia.shares
 ALTER TABLE ONLY sepia.sign_in_groups
     ADD CONSTRAINT sign_in_groups_actor_id_fkey FOREIGN KEY (actor_id) REFERENCES sepia.actors(id);
 
-ALTER TABLE ONLY sepia.slack_codes
-    ADD CONSTRAINT slack_codes_person_fkey FOREIGN KEY (person) REFERENCES sepia.actors(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY sepia.slack_links
-    ADD CONSTRAINT slack_links_person_fkey FOREIGN KEY (person) REFERENCES sepia.actors(id) ON DELETE CASCADE;
-
 ALTER TABLE ONLY sepia.syncs
     ADD CONSTRAINT syncs_version_fkey FOREIGN KEY (version) REFERENCES sepia.model_versions(version);
 
@@ -3737,12 +3546,6 @@ ALTER TABLE ONLY sepia.team_members
 
 ALTER TABLE ONLY sepia.team_members
     ADD CONSTRAINT team_members_team_id_fkey FOREIGN KEY (team_id) REFERENCES sepia.teams(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY sepia.teams_codes
-    ADD CONSTRAINT teams_codes_person_fkey FOREIGN KEY (person) REFERENCES sepia.actors(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY sepia.teams_links
-    ADD CONSTRAINT teams_links_person_fkey FOREIGN KEY (person) REFERENCES sepia.actors(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY sepia.transform_runs
     ADD CONSTRAINT transform_runs_sync_id_fkey FOREIGN KEY (sync_id) REFERENCES sepia.syncs(id);

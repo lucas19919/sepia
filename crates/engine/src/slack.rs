@@ -28,7 +28,7 @@ pub(crate) const DEFAULT_API: &str = "https://slack.com/api";
 const LONGEST_BODY: u64 = 1024 * 1024;
 /// How long a code for linking yourself lasts.
 const CODE_MINUTES: i32 = 15;
-const TABLES: CarrierTables = CarrierTables { carrier: "slack", links_table: "sepia.slack_links", user_col: "slack_user", messages_table: "sepia.slack_messages", cursor_key: "slack_cursor" };
+const TABLES: CarrierTables = CarrierTables { carrier: "slack", cursor_key: "slack_cursor" };
 
 /// How a firm's Slack is set up. The tokens and secret are only named, by the variables that hold them, or by the slots
 /// they're sealed in when pasted in Settings (`sepia_gateway::keys`), which the variables win over.
@@ -125,7 +125,7 @@ impl channels::Carrier for Config {
     }
 
     fn address(&self, engine: &mut Engine<'_>, person: &str) -> Option<String> {
-        engine.client.query_opt("SELECT slack_user FROM sepia.slack_links WHERE person = $1 AND linked_by = person", &[&person]).ok().flatten().map(|r| r.get(0))
+        engine.client.query_opt("SELECT external_user FROM sepia.channel_links WHERE provider = 'slack' AND person = $1 AND confirmed AND linked_by = person", &[&person]).ok().flatten().map(|r| r.get(0))
     }
 
     fn queue(&self, engine: &mut Engine<'_>, key: &str, reader: &Actor, to: &str, kind: &str, post: &Post) -> bool {
@@ -150,7 +150,7 @@ fn question_sent(engine: &mut Engine<'_>, user: &str, ts: &str) -> Option<i64> {
     if ts.is_empty() {
         return None;
     }
-    let row = engine.client.query_opt("SELECT key FROM sepia.slack_messages WHERE ts = $1 AND slack_user = $2 AND kind = 'question' AND state = 'sent'", &[&ts, &user]).ok().flatten()?;
+    let row = engine.client.query_opt("SELECT key FROM sepia.channel_messages WHERE provider = 'slack' AND external_id = $1 AND external_user = $2 AND kind = 'question' AND state = 'sent'", &[&ts, &user]).ok().flatten()?;
     channels::question_of(&row.get::<_, String>(0))
 }
 
@@ -265,7 +265,7 @@ fn form(body: &str) -> serde_json::Map<String, Value> {
 pub fn linked_person(engine: &mut Engine<'_>, team: &str, user: &str) -> Option<Actor> {
     let row = engine
         .client
-        .query_opt("SELECT person FROM sepia.slack_links WHERE slack_user = $2 AND (slack_team = $1 OR slack_team = '') AND linked_by = person", &[&team, &user])
+        .query_opt("SELECT person FROM sepia.channel_links WHERE provider = 'slack' AND external_user = $2 AND (team = $1 OR team = '') AND confirmed AND linked_by = person", &[&team, &user])
         .ok()
         .flatten()?;
     let person: String = row.get(0);
@@ -275,8 +275,8 @@ pub fn linked_person(engine: &mut Engine<'_>, team: &str, user: &str) -> Option<
 
 fn set_link(engine: &mut Engine<'_>, person: &str, team: &str, user: &str, by: &str) -> Result<(), String> {
     let mut txn = engine.client.transaction().map_err(|e| e.to_string())?;
-    txn.execute("DELETE FROM sepia.slack_links WHERE person = $1 OR (slack_user = $3 AND slack_team IN ($2, ''))", &[&person, &team, &user]).map_err(|e| e.to_string())?;
-    txn.execute("INSERT INTO sepia.slack_links (person, slack_team, slack_user, linked_by) VALUES ($1, $2, $3, $4)", &[&person, &team, &user, &by]).map_err(|e| e.to_string())?;
+    txn.execute("DELETE FROM sepia.channel_links WHERE provider = 'slack' AND confirmed AND (person = $1 OR (external_user = $3 AND team IN ($2, '')))", &[&person, &team, &user]).map_err(|e| e.to_string())?;
+    txn.execute("INSERT INTO sepia.channel_links (provider, person, confirmed, team, external_user, linked_by) VALUES ('slack', $1, true, $2, $3, $4)", &[&person, &team, &user, &by]).map_err(|e| e.to_string())?;
     txn.commit().map_err(|e| e.to_string())
 }
 
@@ -289,7 +289,7 @@ fn link_with_code(engine: &mut Engine<'_>, team: &str, user: &str, code: &str) -
     }
     let row = engine
         .client
-        .query_opt("DELETE FROM sepia.slack_codes WHERE code_hash = $1 RETURNING person, ends_at > now()", &[&hash(&code)])
+        .query_opt("DELETE FROM sepia.channel_codes WHERE provider = 'slack' AND code_hash = $1 RETURNING person, ends_at > now()", &[&hash(&code)])
         .map_err(|e| e.to_string())?;
     let Some((person, true)) = row.map(|r| (r.get::<_, String>(0), r.get::<_, bool>(1))) else {
         channels::audit_line(engine, "slack", None, "link_with_code", &json!({ "slack_user": user, "slack_team": team }), "refused");
@@ -321,7 +321,7 @@ pub fn read(engine: &mut Engine<'_>, actor: &Actor) -> Value {
         return refused("failed", "This couldn't be put on the record, so it isn't shown.");
     }
     let cfg = config(engine);
-    let mine = engine.client.query_opt("SELECT slack_user, slack_team, digest FROM sepia.slack_links WHERE person = $1 AND linked_by = person", &[&actor.id]).ok().flatten();
+    let mine = engine.client.query_opt("SELECT external_user, team, digest FROM sepia.channel_links WHERE provider = 'slack' AND person = $1 AND confirmed AND linked_by = person", &[&actor.id]).ok().flatten();
     let ontology = &engine.compiled.ontology;
     let mut out = json!({
         "configured": cfg.is_some(),
@@ -347,13 +347,13 @@ pub fn read(engine: &mut Engine<'_>, actor: &Actor) -> Value {
         out["channels"] = json!(cfg.as_ref().map(|c| c.channels.iter().map(|ch| json!({
             "id": ch.id, "name": ch.name, "ceiling": ch.ceiling.to_json(ontology), "team": ch.team, "decisions": ch.decisions,
         })).collect::<Vec<_>>()).unwrap_or_default());
-        let links = engine.client.query("SELECT person, slack_user, slack_team, digest, linked_by, linked_at::text FROM sepia.slack_links ORDER BY person", &[]).unwrap_or_default();
+        let links = engine.client.query("SELECT person, external_user, team, digest, linked_by, linked_at::text FROM sepia.channel_links WHERE provider = 'slack' AND confirmed ORDER BY person", &[]).unwrap_or_default();
         out["links"] = json!(links
             .iter()
             .map(|r| json!({ "person": r.get::<_, String>(0), "slack_user": r.get::<_, String>(1), "slack_team": r.get::<_, String>(2), "digest": r.get::<_, bool>(3), "linked_by": r.get::<_, String>(4), "linked_at": r.get::<_, String>(5) }))
             .collect::<Vec<_>>());
         out["asks"] = json!(channels::asks(engine, "slack"));
-        let counts = engine.client.query("SELECT state, count(*) FROM sepia.slack_messages GROUP BY state", &[]).unwrap_or_default();
+        let counts = engine.client.query("SELECT state, count(*) FROM sepia.channel_messages WHERE provider = 'slack' GROUP BY state", &[]).unwrap_or_default();
         out["messages"] = Value::Object(counts.iter().map(|r| (r.get::<_, String>(0), json!(r.get::<_, i64>(1)))).collect());
     }
     out
@@ -380,16 +380,16 @@ pub fn change(engine: &mut Engine<'_>, actor: &Actor, body: &Value) -> Value {
     let done: Result<Value, String> = match what.as_str() {
         "code" => (|| {
             let code = new_code()?;
-            engine.client.execute("DELETE FROM sepia.slack_codes WHERE person = $1 OR ends_at < now()", &[&actor.id]).map_err(|e| e.to_string())?;
+            engine.client.execute("DELETE FROM sepia.channel_codes WHERE provider = 'slack' AND (person = $1 OR ends_at < now())", &[&actor.id]).map_err(|e| e.to_string())?;
             engine
                 .client
-                .execute(&format!("INSERT INTO sepia.slack_codes (code_hash, person, ends_at) VALUES ($1, $2, now() + interval '{CODE_MINUTES} minutes')"), &[&hash(&code), &actor.id])
+                .execute(&format!("INSERT INTO sepia.channel_codes (provider, code_hash, person, ends_at) VALUES ('slack', $1, $2, now() + interval '{CODE_MINUTES} minutes')"), &[&hash(&code), &actor.id])
                 .map_err(|e| e.to_string())?;
             Ok(json!({ "code": code, "minutes": CODE_MINUTES, "send": format!("/sepia link {code}") }))
         })(),
         "digest" => {
             let on = body["on"].as_bool().unwrap_or(false);
-            match engine.client.execute("UPDATE sepia.slack_links SET digest = $2 WHERE person = $1", &[&actor.id, &on]) {
+            match engine.client.execute("UPDATE sepia.channel_links SET digest = $2 WHERE provider = 'slack' AND person = $1 AND confirmed", &[&actor.id, &on]) {
                 Ok(1) => Ok(json!({ "digest": on })),
                 Ok(_) => Err("Link your Slack account first.".to_string()),
                 Err(e) => Err(e.to_string()),
@@ -398,7 +398,7 @@ pub fn change(engine: &mut Engine<'_>, actor: &Actor, body: &Value) -> Value {
         "unlink" => {
             let person = body["person"].as_str().unwrap_or(&actor.id).to_string();
             channels::drop_ask(engine, "slack", &person);
-            engine.client.execute("DELETE FROM sepia.slack_links WHERE person = $1", &[&person]).map(|n| json!({ "unlinked": person, "found": n > 0 })).map_err(|e| e.to_string())
+            engine.client.execute("DELETE FROM sepia.channel_links WHERE provider = 'slack' AND person = $1 AND confirmed", &[&person]).map(|n| json!({ "unlinked": person, "found": n > 0 })).map_err(|e| e.to_string())
         }
         "link" => (|| {
             let person = body["person"].as_str().unwrap_or_default();
@@ -535,7 +535,7 @@ pub fn inbound(engine: &mut Engine<'_>, http: &InboundRequest, which: &str, plac
     }
     // A request is taken once. Slack signs each one over its own timestamp, so the same signature again is someone
     // sending it again within its five minutes. Slack's own retries come with a new timestamp.
-    let first = engine.client.execute("INSERT INTO sepia.slack_requests (signature) VALUES ($1) ON CONFLICT (signature) DO NOTHING", &[&hash(signature)]).is_ok_and(|n| n == 1);
+    let first = engine.client.execute("INSERT INTO sepia.channel_events (provider, event_key) VALUES ('slack', $1) ON CONFLICT (provider, event_key) DO NOTHING", &[&hash(signature)]).is_ok_and(|n| n == 1);
     if !first {
         audit_refused(engine, which, "replayed");
         return respond(request, 401, &json!({ "error": "seen_before" }));
@@ -556,7 +556,7 @@ pub fn inbound(engine: &mut Engine<'_>, http: &InboundRequest, which: &str, plac
 pub(crate) fn from_socket(engine: &mut Engine<'_>, cfg: &Config, envelope: &Value, ack: &mut dyn FnMut(&Value), places: &Places) {
     let id = envelope["envelope_id"].as_str().unwrap_or_default();
     let kind = envelope["type"].as_str().unwrap_or_default();
-    let first = !id.is_empty() && engine.client.execute("INSERT INTO sepia.slack_requests (signature) VALUES ($1) ON CONFLICT (signature) DO NOTHING", &[&hash(&format!("socket {id}"))]).is_ok_and(|n| n == 1);
+    let first = !id.is_empty() && engine.client.execute("INSERT INTO sepia.channel_events (provider, event_key) VALUES ('slack', $1) ON CONFLICT (provider, event_key) DO NOTHING", &[&hash(&format!("socket {id}"))]).is_ok_and(|n| n == 1);
     if !first {
         if !id.is_empty() {
             audit_refused(engine, kind, "replayed");
@@ -847,7 +847,7 @@ pub fn run_once(engine: &mut Engine<'_>) -> Value {
     if cfg.token().is_none() {
         return json!({ "slack": "no_token" });
     }
-    let _ = engine.client.execute("DELETE FROM sepia.slack_requests WHERE seen_at < now() - interval '1 hour'", &[]);
+    let _ = engine.client.execute("DELETE FROM sepia.channel_events WHERE provider = 'slack' AND seen_at < now() - interval '1 hour'", &[]);
     let setup = cfg.setup();
     let queued = match common::run_round(
         engine,

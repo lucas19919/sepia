@@ -12,13 +12,10 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 pub const OPEN_STATES: &str = "('open', 'in_progress', 'waiting')";
 
-/// Carrier-specific table and column names for the shared notification loop.
+/// Carrier identity and settings cursor for the shared notification loop over unified `channel_*` tables.
 #[derive(Clone, Copy)]
 pub struct CarrierTables {
     pub carrier: &'static str,
-    pub links_table: &'static str,
-    pub user_col: &'static str,
-    pub messages_table: &'static str,
     pub cursor_key: &'static str,
 }
 
@@ -66,8 +63,10 @@ pub fn recipients(engine: &mut Engine<'_>, kind: &str, owner: &str) -> Vec<Strin
 /// The linked people among `people`, as their accounts stand now and capped at `ceiling`, with their carrier user id
 /// and whether they want a daily digest.
 pub fn linked(engine: &mut Engine<'_>, tables: CarrierTables, ceiling: &Ceiling, people: &[String]) -> Vec<(Actor, String, bool)> {
-    let sql = format!("SELECT person, {}, digest FROM {} WHERE person = ANY($1) AND linked_by = person ORDER BY person", tables.user_col, tables.links_table);
-    let rows = engine.client.query(&sql, &[&people]).unwrap_or_default();
+    let rows = engine
+        .client
+        .query("SELECT person, external_user, digest FROM sepia.channel_links WHERE provider = $1 AND person = ANY($2) AND confirmed AND linked_by = person ORDER BY person", &[&tables.carrier, &people])
+        .unwrap_or_default();
     let mut out = Vec::new();
     for row in rows {
         let person: String = row.get(0);
@@ -81,8 +80,7 @@ pub fn linked(engine: &mut Engine<'_>, tables: CarrierTables, ceiling: &Ceiling,
 }
 
 pub fn exists(engine: &mut Engine<'_>, tables: CarrierTables, key: &str) -> bool {
-    let sql = format!("SELECT 1 FROM {} WHERE key = $1", tables.messages_table);
-    engine.client.query_opt(&sql, &[&key]).ok().flatten().is_some()
+    engine.client.query_opt("SELECT 1 FROM sepia.channel_messages WHERE provider = $1 AND key = $2", &[&tables.carrier, &key]).ok().flatten().is_some()
 }
 
 /// One round of notices on any carrier: assigned work, work that's nearly due, daily digests and waiting decisions,
@@ -187,8 +185,11 @@ pub fn run_round(
         && today.get::<_, i64>(1) >= digest_hour
     {
         let date: String = today.get(0);
-        let wanting_sql = format!("SELECT person FROM {} WHERE digest", tables.links_table);
-        let wanting: Vec<String> = engine.client.query(&wanting_sql, &[]).map(|rows| rows.iter().map(|r| r.get(0)).collect()).unwrap_or_default();
+        let wanting: Vec<String> = engine
+            .client
+            .query("SELECT person FROM sepia.channel_links WHERE provider = $1 AND confirmed AND digest", &[&tables.carrier])
+            .map(|rows| rows.iter().map(|r| r.get(0)).collect())
+            .unwrap_or_default();
         for (person, user, _) in linked(engine, tables, ceiling, &wanting) {
             let key = format!("digest-{date}-{}", person.id);
             if exists(engine, tables, &key) {
@@ -209,8 +210,11 @@ pub fn run_round(
         .map(|rows| rows.iter().map(|r| r.get(0)).collect())
         .unwrap_or_default();
     if !runs.is_empty() {
-        let everyone_sql = format!("SELECT person FROM {}", tables.links_table);
-        let everyone: Vec<String> = engine.client.query(&everyone_sql, &[]).map(|rows| rows.iter().map(|r| r.get(0)).collect()).unwrap_or_default();
+        let everyone: Vec<String> = engine
+            .client
+            .query("SELECT person FROM sepia.channel_links WHERE provider = $1 AND confirmed", &[&tables.carrier])
+            .map(|rows| rows.iter().map(|r| r.get(0)).collect())
+            .unwrap_or_default();
         let people = linked(engine, tables, ceiling, &everyone);
         for run in runs {
             for (person, user, _) in &people {

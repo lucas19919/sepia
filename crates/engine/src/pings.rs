@@ -214,9 +214,7 @@ fn notices(engine: &mut Engine<'_>, carriers: &[Box<dyn Carrier>], found: Vec<Fo
                 .client
                 .query_opt(
                     "SELECT bool_or(digest) FROM (
-                         SELECT digest FROM sepia.slack_links WHERE person = $1 AND linked_by = person
-                         UNION ALL SELECT digest FROM sepia.discord_links WHERE person = $1 AND linked_by = person
-                         UNION ALL SELECT digest FROM sepia.teams_links WHERE person = $1 AND linked_by = person
+                         SELECT digest FROM sepia.channel_links WHERE person = $1 AND confirmed AND linked_by = person
                      ) d",
                     &[&f.person],
                 )
