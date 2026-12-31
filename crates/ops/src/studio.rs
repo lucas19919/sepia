@@ -916,7 +916,7 @@ fn roll_back(engine: &mut Engine<'_>, actor: &Actor, model_id: i64, body: &Value
         .unwrap_or("copilot")
         .to_string();
 
-    // If this model is currently live and the caller rolls it back, remove from job_tiers and restore
+    // If this model is currently live and the caller rolls it back, remove from ai_endpoints.jobs and restore
     // the most recent retired model on that job (if any).
     if state == "live" {
         let _ = engine

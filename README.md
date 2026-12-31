@@ -76,9 +76,11 @@ Sepia is a Rust engine and sync worker, a React app and Python connectors, on on
 | Path | What it is |
 |---|---|
 | `crates/ontology` | The ontology language: its [specification](crates/ontology/SPEC.md) and compiler |
-| `crates/engine`, `crates/http` | The [engine](crates/engine/README.md), and the server that runs it |
+| `crates/core` | Shared primitives: documents, sheets, connectors, audit sealing and text helpers |
+| `crates/engine`, `crates/http` | The [engine](crates/engine/README.md), and the async server that runs it |
 | `crates/chat` | Slack, Discord and Teams |
-| `crates/worker` | Syncs, imports and the outbox that writes to other systems |
+| `crates/ops` | Managed services, encrypted backups, and fine-tuning studio |
+| `crates/worker` | Syncs, imports, OCR and the outbox that writes to other systems |
 | `app` | The web app |
 | `connectors` | The connectors |
 | `samples` | Sample companies, and the app packs in `samples/apps` |

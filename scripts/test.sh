@@ -46,7 +46,7 @@ quick() {
   # shellcheck disable=SC2086
   if [ -n "$worker" ]; then cargo test -p sepia-worker --test all -- $worker; fi
   # shellcheck disable=SC2086
-  if [ -n "$other" ]; then cargo test -p sepia-core -p sepia-chat -p sepia-engine -p sepia-http -p sepia-worker -- $other; fi
+  if [ -n "$other" ]; then cargo test -p sepia-core -p sepia-chat -p sepia-ops -p sepia-engine -p sepia-http -p sepia-worker -- $other; fi
 }
 
 # Serves the samples named, runs the browser tests on them, and stops the samples again.
