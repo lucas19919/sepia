@@ -575,6 +575,7 @@ fn on_crm_six_hundred_and_sixty_five_rows_import_as_one_import_and_decisions_and
     assert_eq!(w.count("SELECT count(*) FROM sepia.runs WHERE run_key LIKE 'import:prospects-1:%'"), 665);
     // They were written together, in as few transactions as their chunks. A row that goes alone has one of its own.
     assert_eq!(w.count("SELECT count(DISTINCT xmin::text) FROM objects.\"Prospect\""), 3);
+    sepia_engine::audit::seal_pending(&mut w.client()).unwrap();
     let chain = sepia_engine::audit::verify(&mut w.client()).unwrap();
     assert!(chain.holds() && chain.chained >= 665, "{chain:?}");
     // But the import isn't 665 decisions.

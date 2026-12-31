@@ -266,7 +266,7 @@ fn set_routing(engine: &mut Engine<'_>, body: &Value) -> Result<Value, String> {
             "UPDATE sepia.work_items w SET owner_kind = $3, owner = $4,
                     due_at = COALESCE(w.due_at, CASE WHEN $5::int IS NULL THEN NULL ELSE w.created_at + make_interval(days => $5) END)
              FROM sepia.flags f
-             WHERE f.id = w.flag_id AND f.object_type = $1 AND f.rule = $2 AND w.owner IS NULL AND w.state IN ('open', 'in_progress', 'waiting')
+             WHERE f.id = w.flag_id AND w.kind = 'item' AND f.object_type = $1 AND f.rule = $2 AND w.owner IS NULL AND w.state IN ('open', 'in_progress', 'waiting')
              RETURNING w.id",
             &[&ty, &name, &kind, &owner, &due_days],
         )
@@ -356,7 +356,7 @@ fn tried(engine: &mut Engine<'_>, what: &str, body: &Value, actor: &Actor) -> Va
             }
             let link = if body["invite"] == true { Some(crate::setup::link_in(&mut txn, &id, &actor.id).map_err(store_failed)?) } else { None };
             txn.commit().map_err(store_failed)?;
-            crate::managed::mail::person_changed(engine, actor);
+            crate::ops_hooks::person_changed(engine, actor);
             Ok(match link {
                 Some(link) => json!({ "added": id, "link": link, "days": crate::setup::INVITE_DAYS }),
                 None => json!({ "added": id }),
@@ -479,7 +479,7 @@ fn tried(engine: &mut Engine<'_>, what: &str, body: &Value, actor: &Actor) -> Va
             txn.commit().map_err(store_failed)?;
             // Their mailbox follows at once, when Sepia runs the firm's mail: suspended as they're disabled, and back
             // as they're enabled, or as their role or level changes who reads a shared mailbox.
-            crate::managed::mail::person_changed(engine, actor);
+            crate::ops_hooks::person_changed(engine, actor);
             // Their live updates end too, here and on any other server, rather than at the next check.
             if body["disabled"] == true {
                 if let Some(hub) = engine.events.clone() {

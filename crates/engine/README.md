@@ -328,10 +328,10 @@ depends only on the model: `crates/http/tests/snapshots/sdk` keeps crm's and mar
 | `tools.rs`, `tools/`, `toolset.rs` | The tools, one file for each kind, and which ones an actor is shown |
 | `acting.rs`, `waits.rs`, `queue.rs`, `batch.rs` | Actions and approvals, undo windows, and the decisions queue |
 | `reason.rs`, `agents.rs`, `known.rs`, `llm/`, `evals.rs` | The reasoning loop, agents, what they know, and testing them |
-| `channels.rs`, `slack.rs`, `discord.rs`, `teams.rs`, `mail.rs` | [Chat](../../docs/operations.md#chat) and email to people |
-| `manager.rs`, `sources.rs`, `connectors.rs`, `logins.rs` | Sources and their logins, and changes to the model |
+| `channels.rs`, `mail.rs` | [Chat](../../docs/operations.md#chat) (providers live in `crates/chat`) and email to people |
+| `manager/`, `sources.rs`, `connectors.rs`, `logins.rs` | Sources and their logins, and changes to the model |
 | `settings.rs`, `setups.rs`, `directory.rs`, `oidc.rs`, `first_run.rs` | Settings, sign-in, and a new install's first admin |
-| `facts.rs`, `paper.rs`, `mailsafe.rs`, `erasure.rs` | What documents say, email made safe to show, and [erasing a person](../../docs/operations.md#erasing-a-person) |
+| `erasure.rs`, `ops_hooks.rs` | [Erasing a person](../../docs/operations.md#erasing-a-person), and hooks into `crates/ops` (managed services, backups, studio) |
 
 ## Tests
 

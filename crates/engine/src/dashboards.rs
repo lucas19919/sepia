@@ -533,13 +533,13 @@ fn with_change(engine: &mut Engine<'_>, actor: &Actor, widget: i64, result: &mut
         return;
     }
     let _ = engine.client.execute(
-        "INSERT INTO sepia.widget_values (widget_id, viewer, day, value) VALUES ($1, $2, current_date, $3) ON CONFLICT DO NOTHING",
+        "INSERT INTO sepia.widget_cache (widget_id, viewer, day, result) VALUES ($1, $2, current_date, $3) ON CONFLICT (widget_id, viewer, day) WHERE day IS NOT NULL DO NOTHING",
         &[&widget, &actor.id, &value],
     );
     for days in [30_i32, 7] {
         if let Ok(Some(row)) = engine.client.query_opt(
-            "SELECT value, current_date - day FROM sepia.widget_values
-             WHERE widget_id = $1 AND viewer = $2 AND day <= current_date - $3 ORDER BY day DESC LIMIT 1",
+            "SELECT result, current_date - day FROM sepia.widget_cache
+             WHERE widget_id = $1 AND viewer = $2 AND day IS NOT NULL AND day <= current_date - $3 ORDER BY day DESC LIMIT 1",
             &[&widget, &actor.id, &days],
         ) {
             result["earlier"] = json!({ "value": row.get::<_, Value>(0), "days": row.get::<_, i32>(1) });
@@ -589,7 +589,7 @@ pub fn widget(engine: &mut Engine<'_>, actor: &Actor, widget: i64, about: Option
     let kept = stamp.as_ref().and_then(|stamp| {
         engine
             .client
-            .query_opt("SELECT result FROM sepia.widget_cache WHERE widget_id = $1 AND viewer = $2 AND about = $3 AND stamp = $4", &[&widget, &viewer, &place, stamp])
+            .query_opt("SELECT result FROM sepia.widget_cache WHERE widget_id = $1 AND viewer = $2 AND about = $3 AND day IS NULL AND stamp = $4", &[&widget, &viewer, &place, stamp])
             .ok()
             .flatten()
             .map(|r| r.get::<_, Value>(0))
@@ -608,7 +608,7 @@ pub fn widget(engine: &mut Engine<'_>, actor: &Actor, widget: i64, about: Option
             if let (Some(stamp), None) = (&stamp, fresh.get("error")) {
                 let _ = engine.client.execute(
                     "INSERT INTO sepia.widget_cache (widget_id, viewer, about, stamp, result) VALUES ($1, $2, $3, $4, $5)
-                     ON CONFLICT (widget_id, viewer, about) DO UPDATE SET stamp = EXCLUDED.stamp, result = EXCLUDED.result, made_at = now()",
+                     ON CONFLICT (widget_id, viewer, about) WHERE day IS NULL DO UPDATE SET stamp = EXCLUDED.stamp, result = EXCLUDED.result, made_at = now()",
                     &[&widget, &viewer, &place, stamp, &fresh],
                 );
             }

@@ -7,7 +7,26 @@ use super::sign_in::{audit, login_cookie};
 use sepia_engine::places::Places;
 use sepia_engine::Engine;
 use serde_json::{Value, json};
-use tiny_http::{Method, Request, Response};
+
+/// Hands a chat's request to `handle`, with a way to answer it before the work it asks for is done.
+fn webhook(mut request: Request, handle: impl FnOnce(&sepia_core::webhook::InboundRequest, &mut dyn FnMut(u16, &Value))) {
+    use std::io::Read;
+    let mut body = String::new();
+    let read = request.as_reader().take(sepia_core::webhook::LONGEST_BODY + 1).read_to_string(&mut body);
+    let headers = request.headers().to_vec();
+    if read.is_err() {
+        let _ = request.respond(Response::from_string(json!({ "error": "bad_request" }).to_string()).with_status_code(400).with_header(header("Content-Type", "application/json")));
+        return;
+    }
+    let inbound = sepia_core::webhook::InboundRequest { body, headers };
+    let mut slot = Some(request);
+    let mut send = |status: u16, body: &Value| {
+        if let Some(req) = slot.take() {
+            let _ = req.respond(Response::from_string(body.to_string()).with_status_code(status).with_header(header("Content-Type", "application/json")));
+        }
+    };
+    handle(&inbound, &mut send);
+}
 
 /// Answers what opens without an account, or gives the request back. A chat service signs what it sends, which stands
 /// in for an account until it names a linked person.
@@ -17,11 +36,11 @@ pub(super) fn route(engine: &mut Engine<'_>, app: &App, request: Request, method
     if let Some(rest) = request.url().strip_prefix("/scim/v2/").map(str::to_string) {
         scim_route(engine, app, request, &rest);
     } else if post && let Some(which) = url.strip_prefix("/api/slack/") {
-        sepia_engine::slack::inbound(engine, request, which, places);
+        webhook(request, |req, send| sepia_chat::slack::inbound(engine, req, which, places, send));
     } else if post && url == "/api/discord/interactions" {
-        sepia_engine::discord::inbound(engine, request, places);
+        webhook(request, |req, send| sepia_chat::discord::inbound(engine, req, places, send));
     } else if post && url == "/api/teams/messages" {
-        sepia_engine::teams::inbound(engine, request, places);
+        webhook(request, |req, send| sepia_chat::teams::inbound(engine, req, places, send));
     } else if let Some(rest) = url.strip_prefix("/api/public/") {
         // A link for people outside opens one record's signing page, and a request form one form, each as itself.
         public_route(engine, app, request, method, rest);
@@ -104,9 +123,7 @@ fn public_route(engine: &mut Engine<'_>, app: &App, mut request: Request, method
     if !sepia_engine::public::LIMITER.allow_page(&reader.id) {
         return reply(request, 429, &json!({ "error": "too_many", "message": "Too many people are asking for this page just now.", "fix": "Wait a minute, then try again." }));
     }
-    engine.set_through(Some("public"));
-    let answer = engine.call(&reader, tool, &args);
-    engine.set_through(None);
+    let answer = engine.with_through(Some("public"), |engine| engine.call(&reader, tool, &args));
     if let Some(code) = answer["error"].as_str() {
         return match code {
             "not_found" => reply(request, 404, &opens_nothing()),
@@ -150,9 +167,8 @@ fn embedded_board(engine: &mut Engine<'_>, app: &App, request: Request, secret: 
     let viewer = login_cookie(&request).and_then(|login| engine.signed_in(&login).ok()).filter(|a| a.kind == "person" && a.via.is_none());
     let signed_in = viewer.is_some();
     let reader = viewer.unwrap_or_else(|| sepia_engine::tools::exports::embed_reader(embed, level, engine.compiled.ontology.levels.len()));
-    engine.set_through(Some(&format!("embed:{embed}")));
-    let mut read = engine.call(&reader, "export", &json!({ "board": board }));
-    engine.set_through(None);
+    let through_embed = format!("embed:{embed}");
+    let mut read = engine.with_through(Some(&through_embed), |engine| engine.call(&reader, "export", &json!({ "board": board })));
     if read["error"] == "not_found" {
         return reply(request, 404, &gone);
     }

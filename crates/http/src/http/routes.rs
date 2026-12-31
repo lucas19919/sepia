@@ -7,7 +7,6 @@ use super::{App, files, manage};
 use sepia_engine::places::Places;
 use sepia_engine::{Actor, Engine, reason};
 use serde_json::{Value, json};
-use tiny_http::{Method, Request};
 
 pub(super) fn route(engine: &mut Engine<'_>, app: &App, mut request: Request, method: &Method, url: &str, who: Who, places: &Places) {
     let actor = &who.actor;
@@ -15,9 +14,7 @@ pub(super) fn route(engine: &mut Engine<'_>, app: &App, mut request: Request, me
     let through = who.token.as_ref().map(|_| "api");
     // The files on a record: listing them, putting one on, and one's bytes for its preview or download.
     if let Some(rest) = url.strip_prefix("/api/records/") {
-        engine.set_through(through);
-        files::attachments_route(engine, actor, request, method, rest);
-        return engine.set_through(None);
+        return engine.with_through(through, |engine| files::attachments_route(engine, actor, request, method, rest));
     }
     if let Some(rest) = url.strip_prefix("/api/manager/") {
         return manage::route(engine, app, request, method, rest, actor, through);
@@ -44,12 +41,12 @@ pub(super) fn route(engine: &mut Engine<'_>, app: &App, mut request: Request, me
                 Err(why) => return reply(request, 400, &why),
             };
             let get = *method == Method::Get;
-            engine.set_through(through);
-            let (status, answered) = in_person(engine, actor, who.token.is_some(), get, path, &body).unwrap_or_else(|| {
-                let answered = answer(engine, actor, places, get, path, request.url(), &body);
-                (status_of(path, &answered), answered)
+            let (status, answered) = engine.with_through(through, |engine| {
+                in_person(engine, actor, who.token.is_some(), get, path, &body).unwrap_or_else(|| {
+                    let answered = answer(engine, actor, places, get, path, request.url(), &body);
+                    (status_of(path, &answered), answered)
+                })
             });
-            engine.set_through(None);
             reply(request, status, &answered);
         }
         _ => reply(request, 404, &no_route()),
@@ -74,7 +71,9 @@ fn status_of(path: &[&str], answered: &Value) -> u16 {
 
 /// The routes that take JSON and answer it.
 fn answer(engine: &mut Engine<'_>, actor: &Actor, places: &Places, get: bool, path: &[&str], url: &str, body: &Value) -> Value {
-    use sepia_engine::{agents, dashboards, directory, discord, evals, mail, settings, setup, setups, slack, studio, teams};
+    use sepia_chat::{discord, setups, slack, teams};
+    use sepia_engine::{agents, dashboards, directory, evals, mail, settings, setup};
+    use sepia_ops::studio;
     match (get, path) {
         (true, ["me"]) => me(engine, actor),
 
@@ -161,7 +160,8 @@ fn answer(engine: &mut Engine<'_>, actor: &Actor, places: &Places, get: bool, pa
 /// sign-in by giving its person a new password.
 fn in_person(engine: &mut Engine<'_>, actor: &Actor, token: bool, get: bool, path: &[&str], body: &Value) -> Option<(u16, Value)> {
     use crate::external;
-    use sepia_engine::{ai_tokens, managed::mail};
+    use sepia_engine::ai_tokens;
+    use sepia_ops::managed::mail;
     let (message, fix) = match path {
         ["me", "ai-tokens", ..] => ("Tokens for an AI are made and revoked in Sepia, signed in, never with a token.", "Open Settings, Profile, in Sepia."),
         ["me", "mail", ..] => ("App passwords are made and taken away in Sepia, signed in, never with a token.", "Open Settings, Profile, in Sepia."),
@@ -285,12 +285,7 @@ fn tool(engine: &mut Engine<'_>, mut request: Request, who: &Who, name: &str, pl
         Err(why) => return reply(request, 400, &why),
     };
     let mut call = || match &who.token {
-        Some(token) => {
-            engine.set_through(Some("api"));
-            let answered = engine.call_with_token(token, name, &args);
-            engine.set_through(None);
-            answered
-        }
+        Some(token) => engine.with_through(Some("api"), |engine| engine.call_with_token(token, name, &args)),
         None => engine.call(&who.actor, name, &args),
     };
     // Replaying an agent runs its model once for each case.
@@ -299,7 +294,7 @@ fn tool(engine: &mut Engine<'_>, mut request: Request, who: &Who, name: &str, pl
     reply(request, status, &answered);
 }
 
-/// Live updates. The stream goes to a thread of its own, so it holds none of those that answer.
+/// Live updates. An open stream holds no thread and no connection to the store.
 fn events(engine: &mut Engine<'_>, request: Request, who: Who) {
     use sepia_engine::events::{Credential, open};
     let Some(hub) = engine.events.clone() else { return reply(request, 404, &no_route()) };
@@ -308,17 +303,21 @@ fn events(engine: &mut Engine<'_>, request: Request, who: Who) {
         (None, login) => Credential::Login(login.unwrap_or_default()),
     };
     let over_https = OVER_HTTPS.with(std::cell::Cell::get);
-    if let Err((request, status, refusal)) = open(engine, &hub, &who.actor, credential, request, over_https) {
-        reply(request, status, &refusal);
+    let stream = match open(engine, &hub, &who.actor, credential) {
+        Ok(stream) => stream,
+        Err((status, refusal)) => return reply(request, status, &refusal),
+    };
+    if !request.is_http11_or_newer() {
+        stream.cancel();
+        return reply(request, 505, &json!({ "error": "old_http", "message": "Live updates need HTTP/1.1.", "fix": "Use a current browser, or a proxy that speaks HTTP/1.1 to Sepia." }));
     }
+    request.respond_sse(stream, over_https);
 }
 
 /// The typed SDK, as a file to save. Asking for it is the `sdk` tool, through the guard and on the record.
 fn sdk(engine: &mut Engine<'_>, actor: &Actor, request: Request, through: Option<&str>) {
     let lang = query_param(request.url(), "lang").unwrap_or_else(|| "ts".to_string());
-    engine.set_through(through);
-    let made = engine.call(actor, "sdk", &json!({ "lang": lang }));
-    engine.set_through(None);
+    let made = engine.with_through(through, |engine| engine.call(actor, "sdk", &json!({ "lang": lang })));
     if let Some(code) = made["error"].as_str() {
         return reply(request, if code == "not_a_model_manager" { 403 } else { 400 }, &made);
     }
@@ -351,7 +350,7 @@ fn teams_app(engine: &mut Engine<'_>, actor: &Actor, request: Request) {
         return reply(request, 403, &json!({ "error": "not_a_manager", "message": "Setups are for people who may manage." }));
     }
     let param = |name: &str| query_param(request.url(), name).unwrap_or_default();
-    match sepia_engine::setups::teams_app(&param("app_id"), &param("address")) {
+    match sepia_chat::setups::teams_app(&param("app_id"), &param("address")) {
         Ok(zipped) => download(request, "application/zip", "sepia-for-teams.zip", zipped),
         Err(why) => reply(request, 400, &json!({ "error": "refused", "message": why })),
     }
@@ -359,8 +358,7 @@ fn teams_app(engine: &mut Engine<'_>, actor: &Actor, request: Request) {
 
 /// A sealing link's page: for a person who may manage sources, signed in to Sepia, never a token.
 fn seal(engine: &mut Engine<'_>, actor: &Actor, mut request: Request, method: &Method, rest: &[&str], through: Option<&str>) {
-    engine.set_through(through);
-    let (status, answered) = match (method, rest) {
+    let (status, answered) = engine.with_through(through, |engine| match (method, rest) {
         (Method::Get, [link]) => sepia_engine::build::seal_view(engine, actor, link),
         (Method::Post, [link]) => match body_of(&mut request) {
             Ok(body) => sepia_engine::build::seal(engine, actor, link, &body),
@@ -368,7 +366,6 @@ fn seal(engine: &mut Engine<'_>, actor: &Actor, mut request: Request, method: &M
         },
         (Method::Post, [link, "cancel"]) => sepia_engine::build::cancel(engine, actor, link),
         _ => (404, no_route()),
-    };
-    engine.set_through(None);
+    });
     reply(request, status, &answered);
 }

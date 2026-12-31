@@ -230,7 +230,56 @@ fn erasures(e: &mut Engine<'_>, call: &mut Call<'_>, _waiting: &Waiting) -> Resu
 /// (`src/backups`). It names tables and counts, never a row's values.
 fn backups(e: &mut Engine<'_>, call: &mut Call<'_>, _waiting: &Waiting) -> Result<(Vec<Choice>, bool), Refusal> {
     let actor = call.actor.clone();
-    let out = crate::backups::waiting(e, &actor)
+    if !crate::manager::may_source(e, &actor) {
+        return Ok((Vec::new(), false));
+    }
+    let mut views = Vec::new();
+    let rows = e
+        .client
+        .query(
+            "SELECT k.id, k.finished_at::text, b.stamp, k.tables, k.matched, k.problem FROM sepia.backup_checks k JOIN sepia.backups b ON b.id = k.backup_id
+             WHERE k.ok = false AND k.dismissed_at IS NULL
+             ORDER BY k.id DESC LIMIT 20",
+            &[],
+        )
+        .unwrap_or_default();
+    for r in rows {
+        let id: i64 = r.get(0);
+        views.push(json!({
+            "key": format!("backup:check:{id}"),
+            "kind": "backup",
+            "title": "Restore check failed",
+            "since": r.get::<_, Option<String>>(1),
+            "backup": r.get::<_, String>(2),
+            "tables": r.get::<_, Option<i32>>(3),
+            "matched": r.get::<_, Option<i32>>(4),
+            "problem": r.get::<_, Option<String>>(5),
+            "from": { "kind": "sepia" },
+            "opens": { "backup_check": id },
+        }));
+    }
+    let failed = e
+        .client
+        .query("SELECT id, started_at::text, stamp, problem FROM sepia.backups WHERE state = 'failed' AND started_at > now() - interval '7 days' ORDER BY id DESC LIMIT 5", &[])
+        .unwrap_or_default();
+    for r in failed {
+        let id: i64 = r.get(0);
+        let settled = e.client.query_opt("SELECT 1 FROM sepia.backups WHERE id > $1 AND state = 'done'", &[&id]).ok().flatten().is_some();
+        if settled {
+            continue;
+        }
+        views.push(json!({
+            "key": format!("backup:run:{id}"),
+            "kind": "backup",
+            "title": "Backup reached no destination",
+            "since": r.get::<_, String>(1),
+            "backup": r.get::<_, String>(2),
+            "problem": r.get::<_, Option<String>>(3),
+            "from": { "kind": "sepia" },
+            "opens": { "backup_run": id },
+        }));
+    }
+    let out = views
         .into_iter()
         .map(|view| Choice { kind: "backup", object: None, due_at: None, late: false, since: view["since"].as_str().unwrap_or_default().to_string(), param_amount: None, record_stakes: false, view })
         .collect();

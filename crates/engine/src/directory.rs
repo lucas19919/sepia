@@ -226,7 +226,14 @@ pub fn end_access(engine: &mut Engine<'_>, id: &str, disable: bool) -> Result<()
     }
     // A disabled person's mailbox is suspended at once, and their app passwords stop.
     if disable {
-        crate::managed::mail::person_changed(engine, &crate::managed::mail::sepia());
+        let sepia = Actor {
+            id: "sepia".to_string(),
+            kind: "service".to_string(),
+            clearance: sepia_ontology::check::Need { level: 0, compartments: Default::default() },
+            via: None,
+            works_for: None,
+        };
+        crate::ops_hooks::person_changed(engine, &sepia);
     }
     Ok(())
 }

@@ -346,8 +346,8 @@ fn a_sent_write_reaches_an_open_stream_with_only_its_kind_and_type() {
     // The engine serves over HTTP, as it does for a browser, and someone who reads invoices has the stream open.
     let watcher = actors::add(&mut world.client(), &compiled.ontology, "watcher", "person", "internal", &["sales".to_string()], None).unwrap();
     let live: &'static sepia_engine::live::Live = Box::leak(Box::new(sepia_engine::live::Live::new(None, world.compiled())));
-    let server: &'static tiny_http::Server = Box::leak(Box::new(tiny_http::Server::http("127.0.0.1:0").unwrap()));
-    let port = server.server_addr().to_ip().unwrap().port();
+    let server: &'static sepia_http::http::HttpServer = Box::leak(Box::new(sepia_http::http::HttpServer::bind("127.0.0.1:0").unwrap()));
+    let port = server.server_addr().port();
     let stop: &'static std::sync::atomic::AtomicBool = Box::leak(Box::new(std::sync::atomic::AtomicBool::new(false)));
     let store = world.store.clone();
     std::thread::spawn(move || sepia_http::http::serve_until(server, live, &store, 2, &sepia_http::http::App { dir: None, secure_cookie: false, worker: None, forwarded_for: false }, stop));

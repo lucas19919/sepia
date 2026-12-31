@@ -484,17 +484,11 @@ pub struct Mark {
     pub reads_since_full: i64,
 }
 
-/// The cursors, by source and `schema.table`, from `sepia.sync_cursors`. A table that has no cursor there yet
-/// starts from its mark in `sepia.read_marks`, where a store from before kept it, so an upgrade doesn't read it whole.
+/// The cursors, by source and `schema.table`, from `sepia.sync_cursors`.
 pub fn read_marks(client: &mut Client) -> Result<std::collections::HashMap<(String, String), Mark>> {
     let mut out = std::collections::HashMap::new();
-    if client.query_one("SELECT to_regclass('sepia.read_marks') IS NOT NULL", &[])?.get::<_, bool>(0) {
-        for row in client.query("SELECT source, entity, column_name, high_water, reads_since_full FROM sepia.read_marks", &[])? {
-            out.insert((row.get(0), row.get(1)), Mark { column: row.get(2), high_water: row.get(3), reads_since_full: row.get::<_, i32>(4) as i64 });
-        }
-    }
     if client.query_one("SELECT to_regclass('sepia.sync_cursors') IS NOT NULL", &[])?.get::<_, bool>(0) {
-        for row in client.query("SELECT source, entity, track, cursor, reads_since_full FROM sepia.sync_cursors", &[])? {
+        for row in client.query("SELECT source, entity, track, cursor, reads_since_full FROM sepia.sync_cursors WHERE entity <> '_mail_inbox'", &[])? {
             out.insert((row.get(0), row.get(1)), Mark { column: row.get(2), high_water: row.get(3), reads_since_full: row.get::<_, i32>(4) as i64 });
         }
     }
@@ -610,6 +604,7 @@ pub fn load(store: &mut Client, db: &DuckDb, compiled: &Compiled, staged: &Stage
     });
     let stats_text = stats.to_string();
     txn.execute("UPDATE sepia.syncs SET stats = $1::text::jsonb WHERE id = $2", &[&stats_text, &sync])?;
+    sepia_schema::events::notify_model(&mut txn, &compiled.version)?;
     txn.commit()?;
     measure_new_tables(store)?;
     Ok(stats)
@@ -656,6 +651,7 @@ pub fn apply_model(store: &mut Client, compiled: &Compiled) -> Result<Value> {
     });
     let stats_text = stats.to_string();
     txn.execute("UPDATE sepia.syncs SET stats = $1::text::jsonb WHERE id = $2", &[&stats_text, &sync])?;
+    sepia_schema::events::notify_model(&mut txn, &compiled.version)?;
     txn.commit()?;
     Ok(stats)
 }

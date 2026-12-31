@@ -101,6 +101,28 @@ pub fn notify_revoked<C: GenericClient>(client: &mut C, actor: &str) -> Result<(
     Ok(())
 }
 
+/// What's sent on the channel when a sync commits a model version, so every server reloads without polling on each
+/// HTTP request: `{"model": ...}` with the version hash. Never passed to a browser.
+pub fn model_payload(version: &str) -> String {
+    json!({ "model": version }).to_string()
+}
+
+/// The model version a sync committed, if the payload is exactly that notice.
+pub fn parse_model(payload: &str) -> Option<String> {
+    let value: Value = serde_json::from_str(payload).ok()?;
+    let object = value.as_object()?;
+    if object.len() != 1 {
+        return None;
+    }
+    object.get("model")?.as_str().filter(|v| !v.is_empty() && v.len() <= 64).map(str::to_string)
+}
+
+/// Tells every server a sync committed this model version. In a transaction, it's sent only once that commits.
+pub fn notify_model<C: GenericClient>(client: &mut C, version: &str) -> Result<(), postgres::Error> {
+    client.execute("SELECT pg_notify($1, $2)", &[&CHANNEL, &model_payload(version)])?;
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -111,6 +133,9 @@ mod tests {
         assert_eq!(parse(&revoked_payload("dana")), None);
         assert_eq!(parse_revoked(&payload("records", Some("Deal"))), None);
         assert_eq!(parse_revoked(r#"{"revoked":"dana","kind":"records"}"#), None);
+        assert_eq!(parse_model(&model_payload("abc123")), Some("abc123".to_string()));
+        assert_eq!(parse(&model_payload("abc123")), None);
+        assert_eq!(parse_revoked(&model_payload("abc123")), None);
     }
 
     #[test]

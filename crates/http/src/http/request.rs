@@ -1,24 +1,163 @@
-//! Reading a request, and answering it.
+//! A request, read whole, and its answer, sent back to the task that took it.
 
 use super::App;
+use sepia_engine::events::EventStream;
 use serde_json::{Value, json};
-use std::io::Read;
-use tiny_http::{Header, Request, Response};
+use std::io::Cursor;
+use std::net::SocketAddr;
+use tokio::sync::oneshot;
 
 /// The most a request can hold. A question or a tool's arguments never need more.
-const LONGEST_BODY: u64 = 1024 * 1024;
+pub(super) const LONGEST_BODY: u64 = 1024 * 1024;
+
+/// The most a file put on a record may be sent as: 25 MB of bytes, as base64, with room for its name.
+pub(super) const LONGEST_UPLOAD: u64 = (sepia_engine::tools::attachments::MOST_BYTES as u64) / 3 * 4 + 64 * 1024;
 
 thread_local! {
-    /// Whether this thread answers over HTTPS, as `secure_cookie` says, so every answer tells the browser to keep to
-    /// it.
+    /// Whether this request answers over HTTPS, as `secure_cookie` says, so every answer tells the browser to keep to it.
     pub(super) static OVER_HTTPS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 /// How long a browser keeps to HTTPS once told to: a year.
 pub(super) const HSTS: &str = "max-age=31536000";
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) enum Method {
+    Get,
+    Post,
+    Put,
+    Patch,
+    Delete,
+    Head,
+    Options,
+    Other(String),
+}
+
+impl Method {
+    pub(super) fn from_axum(m: &axum::http::Method) -> Self {
+        match *m {
+            axum::http::Method::GET => Method::Get,
+            axum::http::Method::POST => Method::Post,
+            axum::http::Method::PUT => Method::Put,
+            axum::http::Method::PATCH => Method::Patch,
+            axum::http::Method::DELETE => Method::Delete,
+            axum::http::Method::HEAD => Method::Head,
+            axum::http::Method::OPTIONS => Method::Options,
+            _ => Method::Other(m.as_str().to_string()),
+        }
+    }
+
+    pub(super) fn as_str(&self) -> &str {
+        match self {
+            Method::Get => "GET",
+            Method::Post => "POST",
+            Method::Put => "PUT",
+            Method::Patch => "PATCH",
+            Method::Delete => "DELETE",
+            Method::Head => "HEAD",
+            Method::Options => "OPTIONS",
+            Method::Other(s) => s.as_str(),
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+pub(super) struct Header {
+    pub(super) name: String,
+    pub(super) value: String,
+}
+
 pub(super) fn header(name: &str, value: &str) -> Header {
-    Header::from_bytes(name, value).expect("these headers are valid")
+    Header { name: name.to_string(), value: value.to_string() }
+}
+
+pub(super) struct Response {
+    pub(super) status: u16,
+    pub(super) headers: Vec<Header>,
+    pub(super) body: Vec<u8>,
+}
+
+impl Response {
+    pub(super) fn from_data(data: impl Into<Vec<u8>>) -> Self {
+        Self { status: 200, headers: Vec::new(), body: data.into() }
+    }
+
+    pub(super) fn from_string(text: impl Into<String>) -> Self {
+        Self::from_data(text.into().into_bytes())
+    }
+
+    pub(super) fn with_status_code(mut self, status: u16) -> Self {
+        self.status = status;
+        self
+    }
+
+    pub(super) fn with_header(mut self, h: Header) -> Self {
+        self.headers.push(h);
+        self
+    }
+
+    pub(super) fn add_header(&mut self, h: Header) {
+        self.headers.push(h);
+    }
+}
+
+pub(super) enum HttpReply {
+    Standard(Response),
+    Sse { stream: EventStream, over_https: bool },
+}
+
+pub(super) struct Request {
+    pub(super) method: Method,
+    pub(super) url: String,
+    pub(super) headers: Vec<(String, String)>,
+    pub(super) body: Cursor<Vec<u8>>,
+    pub(super) body_len: Option<usize>,
+    pub(super) remote_addr: Option<SocketAddr>,
+    pub(super) http11: bool,
+    pub(super) responder: Option<oneshot::Sender<HttpReply>>,
+}
+
+impl Request {
+    pub(super) fn url(&self) -> &str {
+        &self.url
+    }
+
+    pub(super) fn method(&self) -> &Method {
+        &self.method
+    }
+
+    pub(super) fn headers(&self) -> &[(String, String)] {
+        &self.headers
+    }
+
+    pub(super) fn body_length(&self) -> Option<usize> {
+        self.body_len
+    }
+
+    pub(super) fn as_reader(&mut self) -> &mut Cursor<Vec<u8>> {
+        &mut self.body
+    }
+
+    pub(super) fn remote_addr(&self) -> Option<SocketAddr> {
+        self.remote_addr
+    }
+
+    pub(super) fn is_http11_or_newer(&self) -> bool {
+        self.http11
+    }
+
+    pub(super) fn respond(mut self, response: Response) -> Result<(), ()> {
+        if let Some(tx) = self.responder.take() {
+            let _ = tx.send(HttpReply::Standard(response));
+        }
+        Ok(())
+    }
+
+    pub(super) fn respond_sse(mut self, stream: EventStream, over_https: bool) {
+        if let Some(tx) = self.responder.take() {
+            let _ = tx.send(HttpReply::Sse { stream, over_https });
+        }
+    }
 }
 
 /// Whether the browser takes an answer packed this way.
@@ -57,7 +196,7 @@ pub(super) fn reply(request: Request, status: u16, body: &Value) {
 
 /// Sends an answer that isn't JSON, with what every answer says: it's never kept in a cache, never taken for another
 /// kind of file, and over HTTPS, the browser keeps to it.
-pub(super) fn send(request: Request, mut response: Response<std::io::Cursor<Vec<u8>>>, headers: Vec<Header>) {
+pub(super) fn send(request: Request, mut response: Response, headers: Vec<Header>) {
     for h in headers {
         response.add_header(h);
     }
@@ -92,7 +231,7 @@ pub(super) fn store_unavailable() -> Value {
 }
 
 pub(super) fn header_value<'r>(request: &'r Request, name: &str) -> Option<&'r str> {
-    request.headers().iter().find(|h| h.field.as_str().as_str().eq_ignore_ascii_case(name)).map(|h| h.value.as_str())
+    request.headers().iter().find(|(k, _)| k.eq_ignore_ascii_case(name)).map(|(_, v)| v.as_str())
 }
 
 pub(super) fn bearer(request: &Request) -> Option<String> {
@@ -132,23 +271,7 @@ pub(super) fn query_text(text: &str) -> String {
 
 /// A path part as it was before the browser encoded it. A broken escape is kept as it is.
 pub(super) fn percent_decoded(part: &str) -> String {
-    let bytes = part.as_bytes();
-    let mut out = Vec::with_capacity(bytes.len());
-    let mut i = 0;
-    while i < bytes.len() {
-        let hex = |b: u8| (b as char).to_digit(16);
-        match (bytes[i], bytes.get(i + 1).copied().and_then(hex), bytes.get(i + 2).copied().and_then(hex)) {
-            (b'%', Some(high), Some(low)) => {
-                out.push((high * 16 + low) as u8);
-                i += 3;
-            }
-            (b, _, _) => {
-                out.push(b);
-                i += 1;
-            }
-        }
-    }
-    String::from_utf8_lossy(&out).into_owned()
+    percent_encoding::percent_decode_str(part).decode_utf8_lossy().into_owned()
 }
 
 pub(super) fn query_param(url: &str, wanted: &str) -> Option<String> {
@@ -167,6 +290,7 @@ pub(super) fn body_of(request: &mut Request) -> Result<Value, Value> {
 
 /// A JSON body of at most `longest` bytes.
 pub(super) fn body_upto(request: &mut Request, longest: u64) -> Result<Value, Value> {
+    use std::io::Read;
     if request.body_length().is_some_and(|n| n as u64 > longest) {
         return Err(json!({ "error": "too_long", "message": "This request is too long." }));
     }
@@ -180,6 +304,3 @@ pub(super) fn body_upto(request: &mut Request, longest: u64) -> Result<Value, Va
     }
     serde_json::from_str(&text).map_err(|_| json!({ "error": "bad_request", "message": "This request isn't JSON." }))
 }
-
-/// The most a file put on a record may be sent as: 25 MB of bytes, as base64, with room for its name.
-pub(super) const LONGEST_UPLOAD: u64 = (sepia_engine::tools::attachments::MOST_BYTES as u64) / 3 * 4 + 64 * 1024;

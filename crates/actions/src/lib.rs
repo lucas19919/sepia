@@ -1211,3 +1211,75 @@ struct Breaking {
     sql: String,
     ids: BTreeSet<String>,
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use sepia_ontology::{Inputs, compile_full};
+
+    fn compiled_model() -> Compiled {
+        let yaml = r#"
+language: "0.1"
+levels: [public, internal, confidential]
+object_types:
+  Task:
+    meaning: "A work item."
+    title: title
+    properties:
+      title: { type: string, required: true, meaning: "Title." }
+      done: { type: boolean, meaning: "Finished." }
+    security:
+      read: { level: internal }
+      actions:
+        create_task: { run: { level: internal }, eyes: 0 }
+        mark_done: { run: { level: internal }, eyes: 0 }
+    actions:
+      create_task:
+        target: none
+        meaning: "Create a task."
+        use_when: "A new task is needed."
+        context: []
+        undo: irreversible
+        params:
+          title: { type: string, required: true, meaning: "Title." }
+        effects:
+          - create: Task
+            set:
+              title: params.title
+              done: "false"
+      mark_done:
+        meaning: "Mark a task done."
+        use_when: "The task is finished."
+        context: []
+        undo: irreversible
+        effects:
+          - set:
+              done: "true"
+"#;
+        compile_full(&Inputs { ontology: yaml.to_string(), bindings: None, connectors: Default::default() }).expect("valid model")
+    }
+
+    #[test]
+    fn acting_identifies_only_makes_and_writes() {
+        let compiled = compiled_model();
+        let checker = Checker::new(&compiled.ontology, None, &compiled.profiles);
+        checker.run();
+        let acting = Acting::new(&compiled, &checker);
+        let create = &compiled.ontology.object_types["Task"].actions["create_task"];
+        let mark = &compiled.ontology.object_types["Task"].actions["mark_done"];
+        assert!(acting.only_makes("Task", create));
+        assert!(!acting.only_makes("Task", mark));
+        let (members, created) = acting.writes("Task", create);
+        assert!(created.contains("Task"));
+        assert!(members.contains(&("Task".to_string(), "title".to_string())));
+        let (members_mark, created_mark) = acting.writes("Task", mark);
+        assert!(created_mark.is_empty());
+        assert!(members_mark.contains(&("Task".to_string(), "done".to_string())));
+    }
+
+    #[test]
+    fn problem_display_never_quotes_stored_values() {
+        let p = Problem::refused("frozen", "This would change a finalized record.", "Use a correction action.");
+        assert_eq!(p.to_string(), "This would change a finalized record.");
+    }
+}

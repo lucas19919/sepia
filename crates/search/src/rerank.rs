@@ -87,7 +87,10 @@ static LOADED: Held<TextRerank> = Held::new(IDLE);
 
 fn load(name: &str) -> Result<TextRerank, String> {
     let (model, tokens) = local::files(name)?;
-    TextRerank::try_new_from_user_defined(UserDefinedRerankingModel::new(OnnxSource::File(model), tokens), RerankInitOptionsUserDefined::new().with_max_length(LONGEST).with_environment(crate::scan::runtime()?))
+    let options = RerankInitOptionsUserDefined::new().with_max_length(LONGEST);
+    #[cfg(feature = "ocr")]
+    let options = options.with_environment(crate::scan::runtime()?);
+    TextRerank::try_new_from_user_defined(UserDefinedRerankingModel::new(OnnxSource::File(model), tokens), options)
         .map_err(|e| format!("The model `{name}` didn't load: {e}"))
 }
 

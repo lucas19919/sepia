@@ -259,7 +259,7 @@ fn give_answer_tool(copilot: bool) -> Value {
 /// The toolkit as a model is shown it, for what it has discovered so far: the core and its answer first, then what it
 /// gained, in the order it gained it, so the start of the list stays the same from turn to turn. The loop fills in the
 /// key, so a repeated call can't do anything twice.
-pub(crate) fn tools_for(engine: &Engine<'_>, actor: &Actor, known: &[String], copilot: bool) -> Vec<Value> {
+pub fn tools_for(engine: &Engine<'_>, actor: &Actor, known: &[String], copilot: bool) -> Vec<Value> {
     let surface = if copilot { Surface::Copilot } else { Surface::Agent };
     let listed = toolset::listed(engine, actor, known, surface);
     let core = listed.iter().take_while(|t| t["name"].as_str().is_some_and(|n| toolset::CORE.contains(&n))).count();
@@ -644,8 +644,7 @@ fn nothing_raised_since(engine: &mut Engine<'_>, via: &str, cap: i32, held: &[St
         let release = engine.client.query_opt("SELECT ontology, bindings, connectors FROM sepia.model_releases WHERE version = $1 ORDER BY number DESC LIMIT 1", &[&version]);
         let Ok(Some(release)) = release else { return false };
         let Some(then) = tools::changes::compiled_from(&release.get::<_, String>(0), &release.get::<_, String>(1), &release.get::<_, Value>(2)) else { return false };
-        let before = sepia_ontology::check::Checker::new(&then.ontology, then.bindings.as_ref(), &then.profiles);
-        before.run();
+        let before = sepia_ontology::check::Checker::from_compiled(&then);
         for (ty, t) in &then.ontology.object_types {
             let Some(current) = engine.compiled.ontology.object_types.get(ty) else { continue };
             let raised = |old: sepia_ontology::check::Need, new: sepia_ontology::check::Need| session.covers(&old) && !session.covers(&new);
@@ -664,7 +663,7 @@ fn nothing_raised_since(engine: &mut Engine<'_>, via: &str, cap: i32, held: &[St
 }
 
 /// Whether this person may read a session again: they hold what it ran at, and nothing it read has been raised since.
-pub(crate) fn may_read_again(engine: &mut Engine<'_>, person: &Actor, session: i64, cap: i32, compartments: Vec<String>) -> bool {
+pub fn may_read_again(engine: &mut Engine<'_>, person: &Actor, session: i64, cap: i32, compartments: Vec<String>) -> bool {
     let need = sepia_ontology::check::Need { level: cap as usize, compartments: compartments.iter().cloned().collect() };
     person.clearance.covers(&need) && still_readable(engine, session, cap, &compartments)
 }
@@ -777,7 +776,7 @@ pub fn run(engine: &mut Engine<'_>, job: Job<'_>) -> Value {
         }
     }
     let asked_by = job.work.and_then(|work| {
-        engine.client.query_opt("SELECT asked_by FROM sepia.agent_work WHERE id = $1 AND comment_id IS NOT NULL", &[&work]).ok().flatten().and_then(|r| r.get::<_, Option<String>>(0))
+        engine.client.query_opt("SELECT asked_by FROM sepia.work_items WHERE id = $1 AND kind = 'agent_run' AND comment_id IS NOT NULL", &[&work]).ok().flatten().and_then(|r| r.get::<_, Option<String>>(0))
     });
     let turn_from = calls.len();
     let mut state = Loop { engine, session, key_base, next_step, allowed, known, keeps, copilot, actor: session_actor, calls, changes: 0, capped_at, on_screen_withheld: false, messages, conversation_bytes, preview: job.preview, asked_by, build, turn_from, model: job.endpoint.model.clone() };
@@ -960,7 +959,7 @@ pub fn ask_about(engine: &mut Engine<'_>, person: &Actor, question: &str, follow
             let levels = engine.compiled.ontology.levels.clone();
             sepia_gateway::load(&mut engine.client, &levels, name)
         }
-        None => crate::studio::resolve_endpoint(engine, person, "copilot"),
+        None => resolve_endpoint(engine, person, "copilot"),
     };
     let endpoint = match picked {
         Ok(Some(endpoint)) => endpoint,
@@ -992,7 +991,7 @@ fn models_for(engine: &mut Engine<'_>, person: &Actor) -> Vec<Value> {
 
 /// The models a person may ask, and the one that answers when they pick none.
 pub fn models(engine: &mut Engine<'_>, person: &Actor) -> Value {
-    let own = crate::studio::resolve_endpoint(engine, person, "copilot").ok().flatten().map(|e| e.name);
+    let own = resolve_endpoint(engine, person, "copilot").ok().flatten().map(|e| e.name);
     json!({ "models": models_for(engine, person), "own": own })
 }
 
@@ -1069,4 +1068,49 @@ mod tests {
         let mut quotes = json!({ "promised_date": { "cite": "Document/m#chunk.0", "text": "2027-01-14" } });
         assert!(read_here(&refused, &mut quotes, "small-model").is_err());
     }
+}
+
+/// Clearance-tiered adapter routing for shared jobs (such as `copilot`):
+/// Picks the highest-clearance tiered adapter bound to `job` in `sepia.ai_endpoints.tier_jobs` that `actor`
+/// is cleared to use (`actor.clearance >= trained_level` and `trained_compartments ⊆ actor.compartments`).
+/// Falls back to the job's default untuned endpoint from `sepia_gateway::for_job` when no adapter fits.
+pub fn resolve_endpoint(engine: &mut Engine<'_>, actor: &Actor, job: &str) -> Result<Option<Endpoint>, String> {
+    let levels = engine.compiled.ontology.levels.clone();
+    let tier_names: Vec<String> = engine
+        .client
+        .query("SELECT name FROM sepia.ai_endpoints WHERE $1 = ANY(tier_jobs)", &[&job])
+        .unwrap_or_default()
+        .into_iter()
+        .map(|r| r.get(0))
+        .collect();
+
+    let mut best: Option<(usize, usize, Endpoint)> = None;
+    for ep_name in tier_names {
+        let Ok(Some(ep)) = sepia_gateway::load(&mut engine.client, &levels, &ep_name) else {
+            continue;
+        };
+        let level_ok = ep.trained_level.is_none_or(|min| actor.clearance.level >= min);
+        let comps_ok = ep.trained_compartments.iter().all(|c| actor.clearance.compartments.contains(c));
+        if !level_ok || !comps_ok {
+            continue;
+        }
+        let rank_level = ep.trained_level.unwrap_or(0);
+        let rank_comps = ep.trained_compartments.len();
+        let better = best
+            .as_ref()
+            .is_none_or(|(bl, bc, _)| (rank_level, rank_comps) > (*bl, *bc));
+        if better {
+            best = Some((rank_level, rank_comps, ep));
+        }
+    }
+
+    if let Some((_, _, ep)) = best {
+        return Ok(Some(ep));
+    }
+
+    let base = sepia_gateway::for_job(&mut engine.client, &levels, job)?;
+    if let Some(ep) = base {
+        return Ok(Some(ep));
+    }
+    Ok(None)
 }

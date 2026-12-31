@@ -28,14 +28,14 @@ const HELD_OUT_NOTE: &str = "Held out: I leave a share of my items alone, chosen
 fn let_go(engine: &mut Engine<'_>, agent: &str, item: Option<i64>, flag: Option<i64>) {
     let found = match (item, flag) {
         (Some(item), _) => Some(item),
-        (None, Some(flag)) => engine.client.query_opt("SELECT id FROM sepia.work_items WHERE flag_id = $1", &[&flag]).ok().flatten().map(|r| r.get::<_, i64>(0)),
+        (None, Some(flag)) => engine.client.query_opt("SELECT id FROM sepia.work_items WHERE kind = 'item' AND flag_id = $1", &[&flag]).ok().flatten().map(|r| r.get::<_, i64>(0)),
         _ => None,
     };
     let Some(item) = found else { return };
     let _ = (|| -> Result<(), postgres::Error> {
         let mut txn = engine.client.transaction()?;
         let freed = txn.execute(
-            "UPDATE sepia.work_items SET owner_kind = NULL, owner = NULL WHERE id = $1 AND owner_kind = 'agent' AND owner = $2 AND state IN ('open', 'in_progress', 'waiting')",
+            "UPDATE sepia.work_items SET owner_kind = NULL, owner = NULL WHERE id = $1 AND kind = 'item' AND owner_kind = 'agent' AND owner = $2 AND state IN ('open', 'in_progress', 'waiting')",
             &[&item, &agent],
         )?;
         if freed > 0 {
@@ -49,7 +49,7 @@ fn let_go(engine: &mut Engine<'_>, agent: &str, item: Option<i64>, flag: Option<
 /// Takes each open flag it handles once. A flag it dealt with before there was work to tie it to counts as done,
 /// and its failed tries still count.
 fn take_flag(engine: &mut Engine<'_>, agent: &str, flag: i64, object: &str) -> Result<bool, postgres::Error> {
-    if engine.client.query_opt("SELECT 1 FROM sepia.agent_work WHERE agent = $1 AND flag_id = $2", &[&agent, &flag])?.is_some() {
+    if engine.client.query_opt("SELECT 1 FROM sepia.work_items WHERE kind = 'agent_run' AND owner = $1 AND flag_id = $2", &[&agent, &flag])?.is_some() {
         return Ok(false);
     }
     let before: bool = engine
@@ -61,7 +61,7 @@ fn take_flag(engine: &mut Engine<'_>, agent: &str, flag: i64, object: &str) -> R
     let work: i64 = engine
         .client
         .query_one(
-            "INSERT INTO sepia.agent_work (agent, object, reason, flag_id, state, item_id) VALUES ($1, $2, 'flag', $3, $4, (SELECT id FROM sepia.work_items WHERE flag_id = $3)) RETURNING id",
+            "INSERT INTO sepia.work_items (kind, owner_kind, owner, object, reason, flag_id, state, due_at, item_id) VALUES ('agent_run', 'agent', $1, $2, 'flag', $3, $4, now(), (SELECT id FROM sepia.work_items WHERE kind = 'item' AND flag_id = $3)) RETURNING id",
             &[&agent, &object, &flag, &state],
         )?
         .get(0);
@@ -160,9 +160,9 @@ pub(super) fn look(engine: &mut Engine<'_>, lister: &Actor, id: &str, trigger: &
             }
             // At most so many a day, and one at a time.
             let _ = engine.client.execute(
-                "INSERT INTO sepia.agent_work (agent, object, reason) SELECT $1, NULL, 'goal'
-                 WHERE (SELECT count(*) FROM sepia.agent_work WHERE agent = $1 AND reason = 'goal' AND created_at > now() - interval '1 day') < $2
-                   AND NOT EXISTS (SELECT 1 FROM sepia.agent_work WHERE agent = $1 AND reason = 'goal' AND state IN ('due', 'running'))",
+                "INSERT INTO sepia.work_items (kind, owner_kind, owner, object, reason, state, due_at) SELECT 'agent_run', 'agent', $1, NULL, 'goal', 'due', now()
+                 WHERE (SELECT count(*) FROM sepia.work_items WHERE kind = 'agent_run' AND owner = $1 AND reason = 'goal' AND created_at > now() - interval '1 day') < $2
+                   AND NOT EXISTS (SELECT 1 FROM sepia.work_items WHERE kind = 'agent_run' AND owner = $1 AND reason = 'goal' AND state IN ('due', 'running'))",
                 &[&id, most_per_day],
             );
             let _ = engine.client.execute("UPDATE sepia.agents SET looked_at = now() WHERE id = $1", &[&id]);
@@ -177,8 +177,8 @@ fn take_owned(engine: &mut Engine<'_>, agent: &str, holdout: Option<&Holdout>) {
     if holdout.is_some() {
         let new = engine.client.query(
             "SELECT w.id, w.object, w.flag_id FROM sepia.work_items w
-             WHERE w.owner_kind = 'agent' AND w.owner = $1 AND w.state IN ('open', 'in_progress', 'waiting')
-               AND NOT EXISTS (SELECT 1 FROM sepia.agent_work a WHERE a.agent = $1 AND (a.item_id = w.id OR (w.flag_id IS NOT NULL AND a.flag_id = w.flag_id)))
+             WHERE w.kind = 'item' AND w.owner_kind = 'agent' AND w.owner = $1 AND w.state IN ('open', 'in_progress', 'waiting')
+               AND NOT EXISTS (SELECT 1 FROM sepia.work_items a WHERE a.kind = 'agent_run' AND a.owner = $1 AND (a.item_id = w.id OR (w.flag_id IS NOT NULL AND a.flag_id = w.flag_id)))
              ORDER BY w.id LIMIT $2",
             &[&agent, &(MOST_FOUND_PER_LOOK as i64)],
         );
@@ -190,12 +190,12 @@ fn take_owned(engine: &mut Engine<'_>, agent: &str, holdout: Option<&Holdout>) {
         }
     }
     let _ = engine.client.execute(
-        "INSERT INTO sepia.agent_work (agent, object, reason, flag_id, item_id)
-         SELECT $1, w.object, 'work', w.flag_id, w.id FROM sepia.work_items w
-         WHERE w.owner_kind = 'agent' AND w.owner = $1 AND w.state IN ('open', 'in_progress', 'waiting')
+        "INSERT INTO sepia.work_items (kind, owner_kind, owner, object, reason, flag_id, item_id, state, due_at)
+         SELECT 'agent_run', 'agent', $1, w.object, 'work', w.flag_id, w.id, 'due', now() FROM sepia.work_items w
+         WHERE w.kind = 'item' AND w.owner_kind = 'agent' AND w.owner = $1 AND w.state IN ('open', 'in_progress', 'waiting')
            AND NOT EXISTS (
-               SELECT 1 FROM sepia.agent_work a
-               WHERE a.agent = $1 AND (a.item_id = w.id OR (w.flag_id IS NOT NULL AND a.flag_id = w.flag_id))
+               SELECT 1 FROM sepia.work_items a
+               WHERE a.kind = 'agent_run' AND a.owner = $1 AND (a.item_id = w.id OR (w.flag_id IS NOT NULL AND a.flag_id = w.flag_id))
                  AND (a.state IN ('due', 'running')
                       OR a.created_at >= COALESCE((SELECT max(e.at) FROM sepia.work_events e WHERE e.item_id = w.id AND e.kind = 'assigned' AND e.text = 'agent:' || $1), '-infinity'))
            )
@@ -237,7 +237,7 @@ const MENTIONED: &str = "Someone mentioned you in the notes on this record and a
 pub fn mentioned_waiting(engine: &mut Engine<'_>) -> bool {
     engine
         .client
-        .query_one("SELECT EXISTS (SELECT 1 FROM sepia.agent_work WHERE comment_id IS NOT NULL AND state = 'due' AND due_at <= now())", &[])
+        .query_one("SELECT EXISTS (SELECT 1 FROM sepia.work_items WHERE kind = 'agent_run' AND comment_id IS NOT NULL AND state = 'due' AND due_at <= now())", &[])
         .is_ok_and(|r| r.get::<_, bool>(0))
 }
 
@@ -528,7 +528,7 @@ pub fn run_once(engine: &mut Engine<'_>) -> Value {
         return json!({ "handled": [], "note": "Another round is running on this store." });
     }
     let _ = engine.client.execute("UPDATE sepia.sessions SET state = 'failed', problem = 'This stopped part way through.', finished_at = now() WHERE kind = 'agent' AND state = 'running' AND NOT preview", &[]);
-    let _ = engine.client.execute("UPDATE sepia.agent_work SET state = 'due' WHERE state = 'running'", &[]);
+    let _ = engine.client.execute("UPDATE sepia.work_items SET state = 'due' WHERE kind = 'agent_run' AND state = 'running'", &[]);
     let report = round(engine);
     let _ = engine.client.query_one("SELECT pg_advisory_unlock(7364924)", &[]);
     report
@@ -537,8 +537,8 @@ pub fn run_once(engine: &mut Engine<'_>) -> Value {
 /// The work an agent may take now: due, and not failed too recently or too often.
 fn due_work(engine: &mut Engine<'_>, agent: &str) -> Vec<Work> {
     let rows = engine.client.query(
-        "SELECT w.id, w.object, w.reason, w.flag_id, w.why, w.created_at::text, w.item_id, w.level, w.compartments, w.comment_id, w.asked_by FROM sepia.agent_work w
-         WHERE w.agent = $1 AND w.state = 'due' AND w.due_at <= now()
+        "SELECT w.id, w.object, w.reason, w.flag_id, w.why, w.created_at::text, w.item_id, w.level, w.compartments, w.comment_id, w.asked_by FROM sepia.work_items w
+         WHERE w.kind = 'agent_run' AND w.owner = $1 AND w.state = 'due' AND w.due_at <= now()
            AND (SELECT count(*) FROM sepia.sessions s WHERE s.work_id = w.id AND s.state = 'failed') < $2
            AND COALESCE((SELECT EXTRACT(EPOCH FROM now() - max(s.finished_at)) / 60 FROM sepia.sessions s WHERE s.work_id = w.id AND s.state = 'failed'), 1e9)::float8 >= $3
          ORDER BY w.due_at, w.id LIMIT $4",
@@ -578,7 +578,7 @@ fn give_back(engine: &mut Engine<'_>, actor: &Actor, item: i64, why: &str, sessi
         "SELECT w.object, rt.owner_kind, rt.owner FROM sepia.work_items w
          LEFT JOIN sepia.flags f ON f.id = w.flag_id
          LEFT JOIN sepia.work_routing rt ON rt.rule = f.object_type || '.' || f.rule
-         WHERE w.id = $1 AND w.owner_kind = 'agent' AND w.owner = $2 AND w.state IN ('open', 'in_progress', 'waiting')",
+         WHERE w.id = $1 AND w.kind = 'item' AND w.owner_kind = 'agent' AND w.owner = $2 AND w.state IN ('open', 'in_progress', 'waiting')",
         &[&item, &actor.id],
     );
     let Ok(Some(row)) = row else { return Given::NotOurs };
@@ -668,7 +668,7 @@ fn round(engine: &mut Engine<'_>) -> Value {
                 Some((_, asked_by)) => match actors::current(&mut engine.client, &engine.compiled.ontology, asked_by) {
                     Ok(asker) => Some(asker),
                     Err(_) => {
-                        let _ = engine.client.execute("UPDATE sepia.agent_work SET state = 'dropped', finished_at = now() WHERE id = $1", &[&work_id]);
+                        let _ = engine.client.execute("UPDATE sepia.work_items SET state = 'dropped', closed_at = now() WHERE id = $1 AND kind = 'agent_run'", &[&work_id]);
                         continue;
                     }
                 },
@@ -682,10 +682,10 @@ fn round(engine: &mut Engine<'_>) -> Value {
             let Some(question) = question_for(engine, &lister, &id, &trigger, &work) else {
                 // The flag closed, or the record or its work went out of its reach, so there's nothing left for it to
                 // do.
-                let _ = engine.client.execute("UPDATE sepia.agent_work SET state = 'dropped', finished_at = now() WHERE id = $1", &[&work_id]);
+                let _ = engine.client.execute("UPDATE sepia.work_items SET state = 'dropped', closed_at = now() WHERE id = $1 AND kind = 'agent_run'", &[&work_id]);
                 continue;
             };
-            let _ = engine.client.execute("UPDATE sepia.agent_work SET state = 'running' WHERE id = $1", &[&work_id]);
+            let _ = engine.client.execute("UPDATE sepia.work_items SET state = 'running' WHERE id = $1 AND kind = 'agent_run'", &[&work_id]);
             let ended = reason::run(
                 engine,
                 Job {
@@ -745,7 +745,7 @@ fn round(engine: &mut Engine<'_>) -> Value {
             }
             let finished = state != "due";
             let _ = engine.client.execute(
-                "UPDATE sepia.agent_work SET state = $2, session_id = COALESCE($3, session_id), finished_at = CASE WHEN $4 THEN now() END WHERE id = $1",
+                "UPDATE sepia.work_items SET state = $2, session_id = COALESCE($3, session_id), closed_at = CASE WHEN $4 THEN now() END WHERE id = $1 AND kind = 'agent_run'",
                 &[&work_id, &state, &session, &finished],
             );
             let object = if work.reason == "goal" { Value::Null } else { json!(work.object) };

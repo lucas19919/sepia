@@ -89,7 +89,7 @@ impl Fixture {
         agents::set(&mut self.client(), "chaser", TASK, &["Invoice.overdue".to_string()], Some(8)).unwrap();
         self.client().execute("UPDATE sepia.agents SET most_runs_per_day = 20 WHERE id = 'chaser'", &[]).unwrap();
         self.client()
-            .batch_execute("INSERT INTO sepia.agent_work (agent, object, reason, flag_id) SELECT 'chaser', 'Invoice/' || object_id, 'flag', id FROM sepia.flags")
+            .batch_execute("INSERT INTO sepia.work_items (kind, owner_kind, owner, object, reason, flag_id, state, due_at) SELECT 'agent_run', 'agent', 'chaser', 'Invoice/' || object_id, 'flag', id, 'due', now() FROM sepia.flags")
             .unwrap();
         sepia_gateway::assign(&mut self.client(), "agent:chaser", "main").unwrap();
         e.authenticate(&token).unwrap()
@@ -205,7 +205,7 @@ fn a_second_run_starts_with_the_types_the_first_discovered() {
     // The first run started with the core alone.
     assert_eq!(f.offered()[0], CORE);
 
-    let kept = f.client().query("SELECT type, uses, discovered_in = last_used_in FROM sepia.known_types WHERE actor_id = 'chaser' ORDER BY discovered_at, type", &[]).unwrap();
+    let kept = f.client().query("SELECT kv.key, (kv.value->>'uses')::int, (kv.value->>'discovered_in') = (kv.value->>'last_used_in') FROM sepia.actors a, jsonb_each(COALESCE(a.prefs->'known_types', '{}'::jsonb)) AS kv(key, value) WHERE a.id = 'chaser' ORDER BY (kv.value->>'discovered_at')::timestamptz, kv.key", &[]).unwrap();
     let kept: Vec<(String, i32, bool)> = kept.iter().map(|r| (r.get(0), r.get(1), r.get(2))).collect();
     let types: Vec<&str> = kept.iter().map(|(t, _, _)| t.as_str()).collect();
     assert_eq!(types.len(), 2, "{kept:?}");
@@ -226,7 +226,7 @@ fn a_second_run_starts_with_the_types_the_first_discovered() {
     let known = oriented["you"]["known_types"].as_array().unwrap_or_else(|| panic!("{oriented}"));
     assert_eq!(known.len(), 2, "{oriented}");
     // Only Chaser's real runs keep anything.
-    assert_eq!(f.client().query_one("SELECT count(*) FROM sepia.known_types WHERE actor_id <> 'chaser'", &[]).unwrap().get::<_, i64>(0), 0);
+    assert_eq!(f.client().query_one("SELECT count(*) FROM sepia.actors WHERE id <> 'chaser' AND jsonb_typeof(prefs->'known_types') = 'object' AND prefs->'known_types' <> '{}'::jsonb", &[]).unwrap().get::<_, i64>(0), 0);
 }
 
 // Agents know themselves
@@ -285,7 +285,7 @@ fn a_known_type_the_agent_cant_read_any_more_drops_out_of_its_next_run_and_its_d
     let history = read["history"].to_string();
     assert!(!history.contains("\"type\":\"Invoice\""), "{history}");
     // The row stays, so it comes back if finance does.
-    assert_eq!(f.client().query_one("SELECT count(*) FROM sepia.known_types WHERE type = 'Invoice'", &[]).unwrap().get::<_, i64>(0), 1);
+    assert_eq!(f.client().query_one("SELECT count(*) FROM sepia.actors WHERE prefs->'known_types' ? 'Invoice'", &[]).unwrap().get::<_, i64>(0), 1);
 }
 
 #[test]

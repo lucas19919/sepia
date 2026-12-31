@@ -334,10 +334,10 @@ fn a_reader_cleared_for_less_sees_only_the_cases_they_may_read() {
     assert_eq!(lowered["total"], 2, "{lowered}");
     assert_eq!(lowered["skipped"], 1, "{lowered}");
     assert_eq!(lowered["up_to"], "internal");
-    let last_run_sessions = f.count(&format!("SELECT count(*) FROM sepia.agent_eval_results WHERE run_id = {}", lowered["run"]));
+    let last_run_sessions = f.count(&format!("SELECT count(*) FROM sepia.eval_results WHERE kind = 'agent' AND run_id = {}", lowered["run"]));
     assert_eq!(last_run_sessions, 2);
     let i3_sent_after = f.count(&format!(
-        "SELECT count(*) FROM sepia.session_turns t JOIN sepia.agent_eval_results r ON r.session_id = t.session_id WHERE r.run_id = {} AND t.question LIKE '%I3%'",
+        "SELECT count(*) FROM sepia.session_turns t JOIN sepia.eval_results r ON r.session_id = t.session_id WHERE r.kind = 'agent' AND r.run_id = {} AND t.question LIKE '%I3%'",
         lowered["run"]
     ));
     assert_eq!(i3_sent_after, 0, "I3 went to a model cleared for internal");

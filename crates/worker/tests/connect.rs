@@ -687,7 +687,7 @@ fn a_mail_server_on_a_private_network_needs_its_pin_in_production() {
 }
 
 /// Every connector speaks the verbs its manifest in the registry declares: `sepia_connectors verbs` says the same
-/// as `crates/engine/src/connectors.rs`, for each connector the registry has.
+/// as `crates/core/src/connectors.rs`, for each connector the registry has.
 #[test]
 fn every_connector_speaks_the_verbs_its_manifest_declares() {
     let py: Vec<String> = python().split_whitespace().map(str::to_string).collect();

@@ -125,7 +125,7 @@ impl<'a> Engine<'a> {
                     continue;
                 }
                 let rows = self.rows(
-                    &format!("SELECT count(*) FROM sepia.agent_work w JOIN {} r ON w.object = {} || r._id WHERE w.agent = $1 AND w.state IN ('due', 'running') AND r._level <= $2", table(ty), text(&format!("{ty}/"))),
+                    &format!("SELECT count(*) FROM sepia.work_items w JOIN {} r ON w.object = {} || r._id WHERE w.kind = 'agent_run' AND w.owner = $1 AND w.state IN ('due', 'running') AND r._level <= $2", table(ty), text(&format!("{ty}/"))),
                     &[&call.actor.id, &level],
                 )?;
                 due += rows[0].get::<_, i64>(0);

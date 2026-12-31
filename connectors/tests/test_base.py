@@ -23,7 +23,7 @@ from sepia_connectors import base
 from sepia_connectors.__main__ import CONNECTORS, _class, main
 from sepia_connectors.base import VERBS, Connector, OwnError, reach, step_of
 
-# The verbs each connector speaks, as the engine's registry (crates/engine/src/connectors.rs) declares them. The
+# The verbs each connector speaks, as the engine's registry (crates/core/src/connectors.rs) declares them. The
 # worker's `connect` suite checks the registry against `verbs` too.
 DECLARED = {
     "postgres": ["discover", "read_changes", "probe"],

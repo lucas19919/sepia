@@ -55,8 +55,8 @@ impl Served {
         let compiled: &'static Compiled = Box::leak(Box::new(sepia_engine::live::load(&dir).unwrap()));
         let code = first_run::new_code(&mut Engine::open(compiled, &dsn).unwrap()).unwrap().expect("a new install has no admin, so it gets a code");
         let live: &'static Live = Box::leak(Box::new(Live::new(Some(dir.clone()), sepia_engine::live::load(&dir).unwrap())));
-        let server: &'static tiny_http::Server = Box::leak(Box::new(tiny_http::Server::http("127.0.0.1:0").unwrap()));
-        let port = server.server_addr().to_ip().unwrap().port();
+        let server: &'static sepia_http::http::HttpServer = Box::leak(Box::new(sepia_http::http::HttpServer::bind("127.0.0.1:0").unwrap()));
+        let port = server.server_addr().port();
         let served = dsn.clone();
         std::thread::spawn(move || http::serve(server, live, &served, 2, &http::App { dir: None, secure_cookie: false, worker: None, forwarded_for: false }));
         Self { dir, compiled, name, dsn, code, port }
@@ -349,7 +349,7 @@ fn an_invite_link_works_once_and_is_in_no_record() {
     let row = w.client().query_one("SELECT level, compartments, password_hash IS NULL FROM sepia.actors WHERE id = 'ida.berg'", &[]).unwrap();
     assert_eq!((row.get::<_, String>(0), row.get::<_, Vec<String>>(1), row.get::<_, bool>(2)), ("internal".to_string(), Vec::new(), true));
     assert_eq!(w.client().query_one("SELECT level FROM sepia.actors WHERE id = 'sam'", &[]).unwrap().get::<_, String>(0), "restricted");
-    assert_eq!(w.client().query_one("SELECT address FROM sepia.mail_people WHERE person = 'ida.berg'", &[]).unwrap().get::<_, String>(0), "Ida.Berg@firm.example");
+    assert_eq!(w.client().query_one("SELECT mail_address FROM sepia.actors WHERE id = 'ida.berg'", &[]).unwrap().get::<_, String>(0), "Ida.Berg@firm.example");
     // The same address again is refused.
     assert_eq!(w.post("/api/setup", &admin, json!({ "do": "invite", "people": [{ "email": "ida.berg@firm.example", "level": "internal" }] })).0, 400);
 
@@ -549,4 +549,26 @@ fn guard_a_name_is_only_shown_to_readers_who_may_see_that_person_today() {
     let refused = tool(&w, &ida, "set_name", json!({ "name": format!("Ida {}", "x".repeat(100)) }));
     assert_eq!(refused["error"], "bad_name");
     assert!(!refused.to_string().contains("xxxx"), "{refused}");
+}
+
+#[test]
+fn the_first_request_after_a_sync_is_answered_with_its_model() {
+    let w = Served::start(None);
+    assert_eq!(w.get("/api/first-run", "").1["setup"], true);
+    std::fs::write(w.dir.join("ontology.yaml"), WITH_TYPES).unwrap();
+    let next = sepia_engine::live::load(&w.dir).unwrap().version;
+    // No notice is sent of it, as when a server's connection for notices is down.
+    w.client()
+        .batch_execute(&format!("INSERT INTO sepia.model_versions (version, language, model) VALUES ('{next}', '0.1', '{{}}'); INSERT INTO sepia.syncs (version) VALUES ('{next}');"))
+        .unwrap();
+    assert_eq!(w.get("/api/first-run", "").1["setup"], false);
+}
+
+#[test]
+fn only_a_file_may_be_long() {
+    let w = Served::start(Some(WITH_TYPES));
+    let long = json!({ "name": "x".repeat(1024 * 1024) });
+    let (status, said) = w.post("/api/sign-in", "", long.clone());
+    assert_eq!((status, &said["error"]), (413, &json!("too_long")), "{said}");
+    assert_eq!(w.post("/tools/import", "", long).0, 401, "one that may be long still needs an account");
 }

@@ -6,7 +6,8 @@ use crate::fake_model::FakeModel;
 use crate::store;
 use postgres::{Client, NoTls};
 use sepia_engine::live::Live;
-use sepia_engine::{Actor, Engine, actors, agents, pings, teams};
+use sepia_chat::{pings, teams};
+use sepia_engine::{Actor, Engine, actors, agents};
 use sepia_http::http;
 use sepia_gateway::NewEndpoint;
 use sepia_ontology::{Compiled, Inputs, compile_full};
@@ -218,8 +219,8 @@ impl Fixture {
         sepia_gateway::assign(&mut Client::connect(&dsn, NoTls).unwrap(), "copilot", "main").unwrap();
 
         let live: &'static Live = Box::leak(Box::new(Live::new(None, compile_full(&inputs).unwrap())));
-        let server: &'static tiny_http::Server = Box::leak(Box::new(tiny_http::Server::http("127.0.0.1:0").unwrap()));
-        let port = server.server_addr().to_ip().unwrap().port() as u64;
+        let server: &'static sepia_http::http::HttpServer = Box::leak(Box::new(sepia_http::http::HttpServer::bind("127.0.0.1:0").unwrap()));
+        let port = server.server_addr().port() as u64;
         let served = dsn.clone();
         std::thread::spawn(move || http::serve(server, live, &served, 2, &http::App { dir: None, secure_cookie: false, worker: None, forwarded_for: false }));
 
@@ -286,7 +287,7 @@ impl Fixture {
     /// Links a person as if they'd sent a code from Teams, before they've opened a chat with Sepia. How linking works
     /// is tested on its own.
     fn link(&self, _e: &mut Engine<'_>, person: &str, aad: &str) {
-        self.client().execute("INSERT INTO sepia.teams_links (person, aad_object_id, linked_by) VALUES ($1, $2, $1)", &[&person, &aad.to_lowercase()]).unwrap();
+        self.client().execute("INSERT INTO sepia.channel_links (provider, person, confirmed, external_user, linked_by) VALUES ('teams', $1, true, $2, $1)", &[&person, &aad.to_lowercase()]).unwrap();
     }
 
     fn set(&self, e: &mut Engine<'_>, teams: Value) {
@@ -372,7 +373,7 @@ impl Fixture {
 
     /// The id Teams gave the message for this question.
     fn question_card(&self, question: i64) -> String {
-        self.one(&format!("SELECT activity FROM sepia.teams_messages WHERE key = 'question-{question}' AND state = 'sent'")).unwrap_or_else(|| panic!("question {question} wasn't sent"))
+        self.one(&format!("SELECT external_id FROM sepia.channel_messages WHERE provider = 'teams' AND key = 'question-{question}' AND state = 'sent'")).unwrap_or_else(|| panic!("question {question} wasn't sent"))
     }
 
     fn wait_until(&self, sql: &str, want: &str) {
@@ -494,11 +495,11 @@ fn an_unlinked_teams_user_sees_nothing_but_how_to_link() {
     f.send(said(DANA, &format!("link {code}")), json!({}));
     let posts = f.wait_for_posts(3);
     assert!(text_of(posts.last().unwrap()).contains("now linked to Sepia as dana"), "{posts:?}");
-    assert_eq!(f.one(&format!("SELECT person || ' ' || conversation FROM sepia.teams_links WHERE aad_object_id = '{DANA}'")), Some(format!("dana {}", chat(DANA))));
+    assert_eq!(f.one(&format!("SELECT person || ' ' || conversation FROM sepia.channel_links WHERE provider = 'teams' AND confirmed AND external_user = '{DANA}'")), Some(format!("dana {}", chat(DANA))));
     f.send(said(STRANGER, &format!("link {code}")), json!({}));
     let posts = f.wait_for_posts(4);
     assert!(text_of(posts.last().unwrap()).contains("doesn't work"), "a code works once: {posts:?}");
-    assert_eq!(f.count("SELECT count(*) FROM sepia.teams_links"), 1);
+    assert_eq!(f.count("SELECT count(*) FROM sepia.channel_links WHERE provider = 'teams' AND confirmed"), 1);
     let read = teams::read(&mut e, &dana);
     assert_eq!(read["me"]["aad_object_id"], DANA);
     assert!(read.get("setup").is_none(), "only managers see the setup: {read}");
@@ -724,13 +725,13 @@ fn guard_nothing_above_the_tenant_ceiling_is_posted_even_to_someone_cleared_for_
     f.fail_next(json!([{ "status": 429, "retry_after": 600 }]));
     e.call(&boss, "open_work", &json!({ "object": "Order/O4", "title": "Look again", "owner_kind": "person", "owner": "dana" }));
     teams::run_once(&mut e);
-    assert_eq!(f.count("SELECT count(*) FROM sepia.teams_messages WHERE state = 'waiting'"), 1);
+    assert_eq!(f.count("SELECT count(*) FROM sepia.channel_messages WHERE state = 'waiting'"), 1);
     f.set(&mut e, json!({ "ceiling": { "level": "public", "compartments": [] } }));
-    f.client().batch_execute("UPDATE sepia.teams_messages SET next_attempt = now() WHERE state = 'waiting'").unwrap();
+    f.client().batch_execute("UPDATE sepia.channel_messages SET next_attempt = now() WHERE state = 'waiting'").unwrap();
     let before = f.posts().len();
     teams::deliver(&mut e);
     assert_eq!(f.posts().len(), before, "not posted");
-    assert_eq!(f.count("SELECT count(*) FROM sepia.teams_messages WHERE state = 'dropped' AND problem LIKE '%may no longer read it here%'"), 1);
+    assert_eq!(f.count("SELECT count(*) FROM sepia.channel_messages WHERE state = 'dropped' AND problem LIKE '%may no longer read it here%'"), 1);
 }
 
 #[test]
@@ -815,14 +816,14 @@ fn guard_a_shared_channel_is_shown_only_what_its_ceiling_covers() {
 
     // A channel taken out stops what's queued for it.
     f.fail_next(json!([{ "status": 429, "retry_after": 600 }]));
-    f.client().batch_execute("DELETE FROM sepia.teams_links WHERE person IN ('dana', 'erin')").unwrap();
+    f.client().batch_execute("DELETE FROM sepia.channel_links WHERE provider = 'teams' AND confirmed AND person IN ('dana', 'erin')").unwrap();
     e.call(&boss, "open_work", &json!({ "object": "Order/O4", "title": "Look again", "owner_kind": "team", "owner": "buyers" }));
     teams::run_once(&mut e);
-    assert_eq!(f.count(&format!("SELECT count(*) FROM sepia.teams_messages WHERE state = 'waiting' AND channel = '{CHANNEL}'")), 1);
+    assert_eq!(f.count(&format!("SELECT count(*) FROM sepia.channel_messages WHERE state = 'waiting' AND channel = '{CHANNEL}'")), 1);
     teams::change(&mut e, &boss, &json!({ "do": "remove_channel", "id": CHANNEL }));
-    f.client().batch_execute("UPDATE sepia.teams_messages SET next_attempt = now() WHERE state = 'waiting'").unwrap();
+    f.client().batch_execute("UPDATE sepia.channel_messages SET next_attempt = now() WHERE state = 'waiting'").unwrap();
     teams::deliver(&mut e);
-    assert_eq!(f.count(&format!("SELECT count(*) FROM sepia.teams_messages WHERE state = 'dropped' AND channel = '{CHANNEL}'")), 1);
+    assert_eq!(f.count(&format!("SELECT count(*) FROM sepia.channel_messages WHERE state = 'dropped' AND channel = '{CHANNEL}'")), 1);
 }
 
 // Sending once, and the app's secrets
@@ -846,7 +847,7 @@ fn a_retried_send_posts_once_and_a_secret_never_shows() {
     teams::deliver(&mut e);
     teams::run_once(&mut e);
     assert_eq!(f.posts().len(), 2, "posted once, although Sepia couldn't tell");
-    assert_eq!(f.count("SELECT count(*) FROM sepia.teams_messages WHERE state = 'unknown'"), 1);
+    assert_eq!(f.count("SELECT count(*) FROM sepia.channel_messages WHERE state = 'unknown'"), 1);
 
     // Asked to slow down, it isn't posted, so it's tried again, and posted once.
     f.fail_next(json!([{ "status": 429, "retry_after": 0 }]));
@@ -855,7 +856,7 @@ fn a_retried_send_posts_once_and_a_secret_never_shows() {
     let posts = f.posts();
     assert_eq!(posts.len(), 3);
     assert!(text_of(&posts[2]).contains("Third"));
-    assert_eq!(f.one("SELECT state || ' ' || attempts FROM sepia.teams_messages WHERE body::text LIKE '%Third%'").as_deref(), Some("sent 2"));
+    assert_eq!(f.one("SELECT state || ' ' || attempts FROM sepia.channel_messages WHERE body::text LIKE '%Third%'").as_deref(), Some("sent 2"));
 
     // Refused outright, it isn't tried again.
     f.fail_next(json!([{ "status": 403, "code": "BotNotInConversationRoster" }]));
@@ -863,7 +864,7 @@ fn a_retried_send_posts_once_and_a_secret_never_shows() {
     teams::run_once(&mut e);
     teams::run_once(&mut e);
     assert_eq!(f.posts().len(), 3);
-    assert_eq!(f.one("SELECT state || ': ' || problem FROM sepia.teams_messages WHERE body::text LIKE '%Fourth%'").as_deref(), Some("failed: Teams said 403 (BotNotInConversationRoster)."));
+    assert_eq!(f.one("SELECT state || ': ' || problem FROM sepia.channel_messages WHERE body::text LIKE '%Fourth%'").as_deref(), Some("failed: Teams said 403 (BotNotInConversationRoster)."));
 
     // An activity Teams sends again is acted on once.
     let again = merge(said(ERIN, "queue"), json!({ "id": "same-activity" }));
@@ -879,7 +880,7 @@ fn a_retried_send_posts_once_and_a_secret_never_shows() {
     e.call(&erin, "open_work", &json!({ "object": "Order/O4", "title": "Fifth", "owner_kind": "person", "owner": "dana" }));
     teams::run_once(&mut e);
     assert_eq!(f.posts().len(), 4);
-    assert_eq!(f.one("SELECT state FROM sepia.teams_messages WHERE body::text LIKE '%Fifth%'").as_deref(), Some("waiting"));
+    assert_eq!(f.one("SELECT state FROM sepia.channel_messages WHERE body::text LIKE '%Fifth%'").as_deref(), Some("waiting"));
     let boss = f.boss(&mut e);
     let read = teams::read(&mut e, &boss);
     let shown = read.to_string();
@@ -1094,7 +1095,7 @@ fn guard_a_link_a_manager_asks_for_waits_until_the_person_confirms_it() {
     // The boss asks to link Dana to the boss's own Teams account. Nothing is linked, and a press from it does nothing.
     let asked = teams::change(&mut e, &boss, &json!({ "do": "link", "person": "dana", "aad_object_id": BOSS }));
     assert_eq!((asked["asked"].clone(), asked["linked"].clone()), (json!("dana"), json!(false)), "{asked}");
-    assert_eq!(f.count("SELECT count(*) FROM sepia.teams_links"), 0);
+    assert_eq!(f.count("SELECT count(*) FROM sepia.channel_links WHERE provider = 'teams' AND confirmed"), 0);
     assert_eq!(f.count(&format!("SELECT count(*) FROM sepia.audit WHERE actor_id = 'boss' AND tool = 'teams.link' AND args->>'person' = 'dana' AND args->>'aad_object_id' = '{BOSS}'")), 1);
     let (status, _) = f.send(press(BOSS, "approve", &run.to_string(), "1001", None), json!({}));
     assert_eq!(status, 200);
@@ -1107,9 +1108,9 @@ fn guard_a_link_a_manager_asks_for_waits_until_the_person_confirms_it() {
     let code = teams::change(&mut e, &dana, &json!({ "do": "code" }))["code"].as_str().unwrap().to_string();
     f.send(said(DANA, &format!("link {code}")), json!({}));
     // Teams gets its answer before the code is used, so the reply that follows says when it has been.
-    f.wait_until(&format!("SELECT person FROM sepia.teams_messages WHERE kind = 'link' AND to_user = '{DANA}'"), "dana");
-    assert_eq!(f.one("SELECT person FROM sepia.teams_links WHERE linked_by = 'dana'").as_deref(), Some("dana"));
-    assert_eq!(f.count("SELECT count(*) FROM sepia.channel_link_requests"), 0);
+    f.wait_until(&format!("SELECT person FROM sepia.channel_messages WHERE provider = 'teams' AND kind = 'link' AND external_user = '{DANA}'"), "dana");
+    assert_eq!(f.one("SELECT person FROM sepia.channel_links WHERE provider = 'teams' AND confirmed AND linked_by = 'dana'").as_deref(), Some("dana"));
+    assert_eq!(f.count("SELECT count(*) FROM sepia.channel_links WHERE NOT confirmed"), 0);
     assert_eq!(f.count(&format!("SELECT count(*) FROM sepia.audit WHERE actor_id = 'dana' AND tool = 'teams.linked_with_code' AND args->>'account' = '{DANA}' AND args->>'asked_by' = 'boss'")), 1);
     f.send(press(BOSS, "approve", &run.to_string(), "1001", None), json!({}));
     assert_eq!(run_state(&f, run), "waiting");

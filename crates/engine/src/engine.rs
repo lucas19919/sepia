@@ -188,6 +188,20 @@ pub(crate) struct Audited<'x> {
 /// What the audit log's `through` says of a tool called over MCP (`sepia_http::mcp`).
 pub const MCP: &str = "mcp";
 
+/// Request-scoped ambient context carried by `Engine::with_context` / `Engine::with_through` and always restored on
+/// return or unwind so one request can never leak `through`, `evidence_seen`, or `client_name` into the next.
+#[derive(Debug, Clone, Default)]
+pub struct CallContext {
+    /// The channel the calls being made now came through, such as `slack`, when it isn't Sepia's own screens or API.
+    pub through: Option<String>,
+    /// What Sepia saw the caller read before this call, such as the parts an MCP client read on its connection. An
+    /// action it runs keeps this as its evidence.
+    pub evidence_seen: Option<Value>,
+    /// The name a person gave the AI token calls are coming from, such as "Claude Code on the PC", set while an MCP
+    /// connection with one is served, so a change it drafts and a link it asks for say which AI.
+    pub client_name: Option<String>,
+}
+
 pub struct Engine<'a> {
     pub compiled: &'a Compiled,
     pub checker: Checker<'a>,
@@ -284,14 +298,8 @@ impl<'a> Engine<'a> {
         Self::with(compiled, connect_store(store)?)
     }
 
-    fn with(compiled: &'a Compiled, mut client: Client) -> Result<Self, Box<dyn Error>> {
-        // Sepia's own things are types in every model, so a model can't take their names.
-        if let Some(name) = crate::tools::reserved_type_names().into_iter().find(|n| compiled.ontology.object_types.contains_key(*n)) {
-            return Err(format!("The model has a type called {name}, a name Sepia keeps for its own {name} records. Rename that type in the model, then sync again.").into());
-        }
-        // Dates are compared in UTC, as the spec says, and a runaway filter can't hold the store. Postgres doesn't
-        // plan a statement that's kept prepared once for everyone, since what's quick for one person's level isn't for
-        // the next.
+    /// Configures a newly opened Postgres connection once for Sepia (UTC timezone, statement timeout, pgvector, custom plans).
+    pub fn configure_client(client: &mut Client) -> Result<(), Box<dyn Error>> {
         client
             .batch_execute(&format!("SET TIME ZONE 'UTC'; SET statement_timeout = '{STATEMENT_TIMEOUT}'; SET standard_conforming_strings = on; SET hnsw.iterative_scan = strict_order; SET plan_cache_mode = force_custom_plan;"))
             .map_err(|e| match e.as_db_error() {
@@ -303,11 +311,28 @@ impl<'a> Engine<'a> {
                 ),
                 None => format!("The connection to the store broke while it was being set up: {e}. Check Postgres is running, then try again."),
             })?;
-        let checker = Checker::new(&compiled.ontology, compiled.bindings.as_ref(), &compiled.profiles);
-        checker.run();
-        *checker.diags.borrow_mut() = Default::default();
+        Ok(())
+    }
+
+    /// An engine on a connection `configure_client` has set up, so one can be used again and again.
+    pub fn from_pooled(compiled: &'a Compiled, client: Client) -> Result<Self, Box<dyn Error>> {
+        // Sepia's own things are types in every model, so a model can't take their names.
+        if let Some(name) = crate::tools::reserved_type_names().into_iter().find(|n| compiled.ontology.object_types.contains_key(*n)) {
+            return Err(format!("The model has a type called {name}, a name Sepia keeps for its own {name} records. Rename that type in the model, then sync again.").into());
+        }
+        let checker = Checker::from_compiled(compiled);
         let owned = sepia_schema::owned_types(&compiled.ontology, compiled.bindings.as_ref());
         Ok(Self { compiled, checker, client, next: Cell::new(0), through: None, evidence_seen: None, owned, worker: None, events: None, client_name: None, in_txn: false, chunk: None, importing: None, accepted: None, prepared: HashMap::new(), kept: HashMap::new(), asked: std::collections::HashSet::new() })
+    }
+
+    /// Releases the underlying Postgres connection back to the pool.
+    pub fn into_client(self) -> Client {
+        self.client
+    }
+
+    fn with(compiled: &'a Compiled, mut client: Client) -> Result<Self, Box<dyn Error>> {
+        Self::configure_client(&mut client)?;
+        Self::from_pooled(compiled, client)
     }
 
     /// What an actor needs for an action to exist for it: what the model's `run` says, and, where the action writes a
@@ -367,13 +392,42 @@ impl<'a> Engine<'a> {
         }
     }
 
+    /// Runs `f` with a scoped `CallContext`, restoring the previous context on normal return or unwind.
+    pub fn with_context<R>(&mut self, ctx: CallContext, f: impl FnOnce(&mut Self) -> R) -> R {
+        struct Guard<'e, 'a> {
+            engine: &'e mut Engine<'a>,
+            prev: CallContext,
+        }
+        impl Drop for Guard<'_, '_> {
+            fn drop(&mut self) {
+                self.engine.through = self.prev.through.take();
+                self.engine.evidence_seen = self.prev.evidence_seen.take();
+                self.engine.client_name = self.prev.client_name.take();
+            }
+        }
+        let prev = CallContext {
+            through: std::mem::replace(&mut self.through, ctx.through),
+            evidence_seen: std::mem::replace(&mut self.evidence_seen, ctx.evidence_seen),
+            client_name: std::mem::replace(&mut self.client_name, ctx.client_name),
+        };
+        let guard = Guard { engine: self, prev };
+        f(guard.engine)
+    }
+
+    /// Runs `f` with `through` set for the duration of the closure, restoring the previous value on return or unwind.
+    pub fn with_through<R>(&mut self, through: Option<&str>, f: impl FnOnce(&mut Self) -> R) -> R {
+        let ctx = CallContext {
+            through: through.map(str::to_string),
+            evidence_seen: self.evidence_seen.clone(),
+            client_name: self.client_name.clone(),
+        };
+        self.with_context(ctx, f)
+    }
+
     /// A call a person made through another channel, such as a button in Slack. It's the same call, under the same
     /// guard, and the audit log says where it came from.
     pub fn call_through(&mut self, actor: &Actor, through: &str, tool: &str, args: &Value) -> Value {
-        self.through = Some(through.to_string());
-        let value = self.call(actor, tool, args);
-        self.through = None;
-        value
+        self.with_through(Some(through), |engine| engine.call(actor, tool, args))
     }
 
     /// Whether this call came from an AI over MCP, which acts as the person whose token it has.
@@ -560,7 +614,7 @@ impl<'a> Engine<'a> {
 
     /// Puts something done outside `call` on the audit log, written as [`Self::finish`] writes a call's line: who, at
     /// what clearance, for whom, through what, and how it went.
-    pub(crate) fn log_line(&mut self, actor: &Actor, tool: &str, args: &Value, outcome: &str) -> Result<(), postgres::Error> {
+    pub fn log_line(&mut self, actor: &Actor, tool: &str, args: &Value, outcome: &str) -> Result<(), postgres::Error> {
         let compartments: Vec<String> = actor.clearance.compartments.iter().cloned().collect();
         let (version, through) = (self.compiled.version.clone(), self.through.clone());
         let args = on_record(args);
@@ -581,7 +635,7 @@ impl<'a> Engine<'a> {
     }
 
     /// What an answer that couldn't be put on the record is replaced with.
-    pub(crate) fn not_recorded() -> Value {
+    pub fn not_recorded() -> Value {
         json!({
             "error": "audit_failed",
             "message": "This couldn't be put on the record, so it wasn't done and isn't shown.",
@@ -592,7 +646,7 @@ impl<'a> Engine<'a> {
     /// Runs `change`, which writes its own line on the audit log, in one transaction, and keeps what it did only if its
     /// answer has no `error`. It gives [`Self::not_recorded`] when its line can't be written. Like `logged_change`'s, it
     /// must not make calls of its own.
-    pub(crate) fn recorded(&mut self, change: impl FnOnce(&mut Self) -> Value) -> Value {
+    pub fn recorded(&mut self, change: impl FnOnce(&mut Self) -> Value) -> Value {
         if self.begin("BEGIN").is_err() {
             return Self::not_recorded();
         }

@@ -6,7 +6,8 @@ use crate::fake_model::FakeModel;
 use crate::store;
 use postgres::{Client, NoTls};
 use sepia_engine::live::Live;
-use sepia_engine::{Actor, Engine, actors, agents, pings, slack};
+use sepia_chat::{pings, slack};
+use sepia_engine::{Actor, Engine, actors, agents};
 use sepia_http::http;
 use sepia_gateway::NewEndpoint;
 use sepia_ontology::{Compiled, Inputs, compile_full};
@@ -145,8 +146,8 @@ impl Fixture {
         sepia_gateway::add(&mut Client::connect(&dsn, NoTls).unwrap(), &compiled.ontology.levels, &endpoint).unwrap();
 
         let live: &'static Live = Box::leak(Box::new(Live::new(None, compile_full(&inputs).unwrap())));
-        let server: &'static tiny_http::Server = Box::leak(Box::new(tiny_http::Server::http("127.0.0.1:0").unwrap()));
-        let port = server.server_addr().to_ip().unwrap().port() as u64;
+        let server: &'static sepia_http::http::HttpServer = Box::leak(Box::new(sepia_http::http::HttpServer::bind("127.0.0.1:0").unwrap()));
+        let port = server.server_addr().port() as u64;
         let served = dsn.clone();
         std::thread::spawn(move || http::serve(server, live, &served, 2, &http::App { dir: None, secure_cookie: false, worker: None, forwarded_for: false }));
 
@@ -202,7 +203,7 @@ impl Fixture {
     /// Links a person as if they'd sent a code from Slack. How linking works is tested in `slack`.
     fn link(&self, _e: &mut Engine<'_>, person: &str, user: &str) {
         self.client()
-            .execute("INSERT INTO sepia.slack_links (person, slack_team, slack_user, linked_by) VALUES ($1, 'T1', $2, $1)", &[&person, &user])
+            .execute("INSERT INTO sepia.channel_links (provider, person, confirmed, team, external_user, linked_by) VALUES ('slack', $1, true, 'T1', $2, $1)", &[&person, &user])
             .unwrap();
     }
 
@@ -272,7 +273,7 @@ impl Fixture {
 
     /// The `ts` Slack gave the message for this question.
     fn question_ts(&self, question: i64) -> String {
-        self.one(&format!("SELECT ts FROM sepia.slack_messages WHERE key = 'question-{question}' AND state = 'sent'")).unwrap_or_else(|| panic!("question {question} wasn't sent"))
+        self.one(&format!("SELECT external_id FROM sepia.channel_messages WHERE provider = 'slack' AND key = 'question-{question}' AND state = 'sent'")).unwrap_or_else(|| panic!("question {question} wasn't sent"))
     }
 }
 
@@ -352,7 +353,7 @@ fn an_agent_asks_in_a_direct_message_and_the_answer_comes_back_onto_its_work() {
     assert!(thread.contains("Asked erin") && thread.contains("ship Friday"), "{thread}");
 
     // The agent is given its work again, with the answer marked as the person's words.
-    assert_eq!(f.count(&format!("SELECT count(*) FROM sepia.agent_work WHERE agent = 'chaser' AND item_id = {item} AND reason = 'work' AND why = 'answered' AND state = 'due'")), 1);
+    assert_eq!(f.count(&format!("SELECT count(*) FROM sepia.work_items WHERE kind = 'agent_run' AND owner = 'chaser' AND item_id = {item} AND reason = 'work' AND why = 'answered' AND state = 'due'")), 1);
     f.script(json!([{ "text": "Erin says they ship Friday, so there's nothing to chase yet." }]));
     agents::run_once(&mut e);
     let sent = f.sent_to_model();
@@ -376,7 +377,7 @@ fn guard_someone_cant_change_another_persons_notification_settings() {
     // Not even a manager.
     let refused = e.call(&boss, "set_notifications", &json!({ "person": "dana", "kind": "mention", "place": "sepia", "often": "now" }));
     assert_eq!(refused["error"], "only_your_own", "{refused}");
-    assert_eq!(f.count("SELECT count(*) FROM sepia.ping_choices"), 0);
+    assert_eq!(f.count("SELECT count(*) FROM sepia.actors WHERE prefs ? 'pings' AND prefs->'pings' <> '{}'::jsonb"), 0);
     // Nor an agent, which has no notices.
     assert!(e.call(&chaser, "set_notifications", &json!({ "kind": "mention", "place": "sepia", "often": "now" })).get("error").is_some());
     // Somewhere they can't be told isn't taken.
@@ -384,7 +385,7 @@ fn guard_someone_cant_change_another_persons_notification_settings() {
     assert_eq!(e.call(&dana, "set_notifications", &json!({ "kind": "mention", "place": "email", "often": "now" }))["error"], "no_address");
     // Their own is set, and naming themselves is the same.
     assert!(e.call(&dana, "set_notifications", &json!({ "person": "dana", "kind": "past_due", "place": "sepia", "often": "now" })).get("error").is_none());
-    assert_eq!(f.one("SELECT person || ':' || kind || ':' || place FROM sepia.ping_choices").as_deref(), Some("dana:past_due:sepia"));
+    assert_eq!(f.one("SELECT a.id || ':' || kv.key || ':' || (kv.value->>'place') FROM sepia.actors a, jsonb_each(a.prefs->'pings') AS kv(key, value) WHERE a.prefs ? 'pings'").as_deref(), Some("dana:past_due:sepia"));
     assert_eq!(f.count("SELECT count(*) FROM sepia.audit WHERE tool = 'set_notifications' AND outcome = 'refused'"), 5);
 }
 
@@ -396,16 +397,16 @@ fn guard_a_person_chooses_only_their_own_language() {
     let boss = f.boss(&mut e);
     // Their own is kept, and changed again.
     assert_eq!(e.call(&dana, "set_language", &json!({ "language": "de" }))["language"], "de");
-    assert_eq!(f.one("SELECT person || ':' || language FROM sepia.languages").as_deref(), Some("dana:de"));
+    assert_eq!(f.one("SELECT id || ':' || (prefs->>'language') FROM sepia.actors WHERE prefs ? 'language'").as_deref(), Some("dana:de"));
     assert_eq!(e.call(&dana, "set_language", &json!({ "person": "dana", "language": "en" }))["language"], "en");
-    assert_eq!(f.one("SELECT language FROM sepia.languages WHERE person = 'dana'").as_deref(), Some("en"));
+    assert_eq!(f.one("SELECT prefs->>'language' FROM sepia.actors WHERE id = 'dana'").as_deref(), Some("en"));
     // No one sets another's, not even a manager, nor an agent its own.
     assert_eq!(e.call(&erin, "set_language", &json!({ "person": "dana", "language": "de" }))["error"], "only_your_own");
     assert_eq!(e.call(&boss, "set_language", &json!({ "person": "dana", "language": "de" }))["error"], "only_your_own");
     assert_eq!(e.call(&chaser, "set_language", &json!({ "language": "de" }))["error"], "people_only");
     // Only a language the screens come in.
     assert_eq!(e.call(&erin, "set_language", &json!({ "language": "fr" }))["error"], "bad_language");
-    assert_eq!(f.count("SELECT count(*) FROM sepia.languages"), 1);
+    assert_eq!(f.count("SELECT count(*) FROM sepia.actors WHERE prefs ? 'language'"), 1);
     assert_eq!(f.count("SELECT count(*) FROM sepia.audit WHERE tool = 'set_language' AND outcome = 'refused'"), 4);
     assert_eq!(f.count("SELECT count(*) FROM sepia.audit WHERE tool = 'set_language' AND outcome <> 'refused'"), 2);
 }

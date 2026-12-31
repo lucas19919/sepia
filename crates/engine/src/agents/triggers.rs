@@ -125,8 +125,8 @@ pub(super) fn add_work(engine: &mut Engine<'_>, agent: &str, object: &str, reaso
     engine
         .client
         .execute(
-            "INSERT INTO sepia.agent_work (agent, object, reason) SELECT $1, $2, $3
-             WHERE NOT EXISTS (SELECT 1 FROM sepia.agent_work WHERE agent = $1 AND object = $2 AND state IN ('due', 'running'))",
+            "INSERT INTO sepia.work_items (kind, owner_kind, owner, object, reason, state, due_at) SELECT 'agent_run', 'agent', $1, $2, $3, 'due', now()
+             WHERE NOT EXISTS (SELECT 1 FROM sepia.work_items WHERE kind = 'agent_run' AND owner = $1 AND object = $2 AND state IN ('due', 'running'))",
             &[&agent, &object, &reason],
         )
         .is_ok_and(|n| n > 0)

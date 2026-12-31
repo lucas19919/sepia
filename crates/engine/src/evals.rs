@@ -57,7 +57,7 @@ fn used_expected_parts(engine: &mut Engine<'_>, session_id: i64, owner_type: &st
 }
 
 /// Runs the model's declared `tests` suite against `endpoint` in preview mode and records the
-/// pass rate in `sepia.eval_runs` and `sepia.eval_cases`.
+/// pass rate in `sepia.eval_runs` and `sepia.eval_results`.
 pub fn run_suite(engine: &mut Engine<'_>, actor: &Actor, body: &Value) -> Value {
     if actor.kind != "person" || actor.via.is_some() {
         return refused("people_only", "Only a person can run an eval suite.");
@@ -170,8 +170,8 @@ pub fn run_suite(engine: &mut Engine<'_>, actor: &Actor, body: &Value) -> Value 
     let version = engine.compiled.version.clone();
 
     let Ok(run_row) = engine.client.query_one(
-        "INSERT INTO sepia.eval_runs (endpoint, model, model_version, actor_id, level_cap, compartments, total, passed, pass_rate, min_pass_rate, ok)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING id, finished_at::text",
+        "INSERT INTO sepia.eval_runs (kind, endpoint, model, model_version, actor_id, level_cap, compartments, total, passed, pass_rate, min_pass_rate, ok, finished_at)
+         VALUES ('copilot', $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, now()) RETURNING id, finished_at::text",
         &[&endpoint.name, &endpoint.model, &version, &actor.id, &eff_level_i32, &eff_comps_vec, &total, &passed_count, &pass_rate, &min_pass_rate, &ok],
     ) else {
         return refused("store_failed", "The eval run couldn't be recorded.");
@@ -182,8 +182,8 @@ pub fn run_suite(engine: &mut Engine<'_>, actor: &Actor, body: &Value) -> Value 
     let mut cases_json = Vec::with_capacity(results.len());
     for (ty_name, question, uses, session_id, passed, grounded, used, problem) in results {
         let _ = engine.client.execute(
-            "INSERT INTO sepia.eval_cases (eval_run_id, object_type, question, expected_uses, session_id, passed, grounded, used_expected, problem)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
+            "INSERT INTO sepia.eval_results (kind, run_id, object_type, question, expected_uses, session_id, passed, grounded, used_expected, problem)
+             VALUES ('copilot', $1, $2, $3, $4, $5, $6, $7, $8, $9)",
             &[&eval_run_id, &ty_name, &question, &uses, &session_id, &passed, &grounded, &used, &problem],
         );
         cases_json.push(json!({
@@ -229,7 +229,7 @@ pub fn list(engine: &mut Engine<'_>, actor: &Actor, endpoint: Option<&str>, limi
             .query(
                 "SELECT id, endpoint, model, model_version, actor_id, total, passed, pass_rate, min_pass_rate, ok, finished_at::text
                  FROM sepia.eval_runs
-                 WHERE endpoint = $1 AND level_cap <= $2 AND compartments <@ $3
+                 WHERE kind = 'copilot' AND endpoint = $1 AND level_cap <= $2 AND compartments <@ $3
                  ORDER BY finished_at DESC, id DESC LIMIT $4",
                 &[&ep, &level, &comps, &limit],
             )
@@ -239,7 +239,7 @@ pub fn list(engine: &mut Engine<'_>, actor: &Actor, endpoint: Option<&str>, limi
             .query(
                 "SELECT id, endpoint, model, model_version, actor_id, total, passed, pass_rate, min_pass_rate, ok, finished_at::text
                  FROM sepia.eval_runs
-                 WHERE level_cap <= $1 AND compartments <@ $2
+                 WHERE kind = 'copilot' AND level_cap <= $1 AND compartments <@ $2
                  ORDER BY finished_at DESC, id DESC LIMIT $3",
                 &[&level, &comps, &limit],
             )
@@ -277,7 +277,7 @@ pub fn latest_for_endpoint(engine: &mut Engine<'_>, actor: &Actor, endpoint: &st
         .query_opt(
             "SELECT id, total, passed, pass_rate, ok, finished_at::text
              FROM sepia.eval_runs
-             WHERE endpoint = $1 AND model_version = $2 AND level_cap <= $3 AND compartments <@ $4
+             WHERE kind = 'copilot' AND endpoint = $1 AND model_version = $2 AND level_cap <= $3 AND compartments <@ $4
              ORDER BY finished_at DESC, id DESC LIMIT 1",
             &[&endpoint, &version, &level, &comps],
         )
@@ -298,7 +298,7 @@ pub fn has_passing_eval(engine: &mut Engine<'_>, endpoint: &str) -> bool {
     engine
         .client
         .query_opt(
-            "SELECT ok FROM sepia.eval_runs WHERE endpoint = $1 AND model_version = $2 ORDER BY finished_at DESC, id DESC LIMIT 1",
+            "SELECT ok FROM sepia.eval_runs WHERE kind = 'copilot' AND endpoint = $1 AND model_version = $2 ORDER BY finished_at DESC, id DESC LIMIT 1",
             &[&endpoint, &version],
         )
         .ok()

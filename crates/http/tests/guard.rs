@@ -3165,8 +3165,8 @@ fn a_threads_messages_withhold_a_subject_the_reader_cant_read() {
          INSERT INTO sepia.syncs (version) VALUES ('{v}');
          INSERT INTO objects.\"Email\" (_id, _level, _first_sync, _last_change, subject, correspondent, state, message_count)
              VALUES ('mail-1', 1, 1, 1, 'Selling the firm to Bolt', 'ann@vogt.example', 'waiting_on_us', 1);
-         INSERT INTO sepia.email_messages (system, thread_type, thread_id, message_key, direction, sender, subject, body)
-             VALUES ('mailbox', 'Email', 'mail-1', 'a1@vogt.example', 'in', 'ann@vogt.example', 'Re: Selling the firm to Bolt', 'Shall we meet on Monday?');",
+         INSERT INTO sepia.messages (kind, system, thread_type, thread_id, message_key, direction, sender, subject, body)
+             VALUES ('thread', 'mailbox', 'Email', 'mail-1', 'a1@vogt.example', 'in', 'ann@vogt.example', 'Re: Selling the firm to Bolt', 'Shall we meet on Monday?');",
         v = compiled.version
     );
     let (name, dsn) = store::seeded("guard", &compiled.ontology, &data);

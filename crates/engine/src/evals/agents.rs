@@ -394,8 +394,8 @@ impl Engine<'_> {
 
         // Each run, counted over the cases the reader may read.
         let run_rows = self.rows(
-            "SELECT id, set_id, endpoint, model, run_by, level_cap, compartments, started_at::text, finished_at::text, dry, skipped
-             FROM sepia.agent_eval_runs WHERE agent = $1 ORDER BY id DESC LIMIT $2",
+            "SELECT id, set_id, endpoint, model, actor_id, level_cap, compartments, started_at::text, finished_at::text, dry, skipped
+             FROM sepia.eval_runs WHERE kind = 'agent' AND agent = $1 ORDER BY id DESC LIMIT $2",
             &[&id, &RUNS_SHOWN],
         )?;
         let wanted = args.get("run").and_then(Value::as_i64);
@@ -409,7 +409,7 @@ impl Engine<'_> {
             let sees_notes = ceilings.get(&set).is_some_and(|c| call.actor.clearance.covers(c));
             let picked = wanted.map_or(n == 0, |w| w == run);
             let results = self.rows(
-                "SELECT case_id, session_id, proposed, matched, cited, unbacked, violations, tokens, millis, said, problem FROM sepia.agent_eval_results WHERE run_id = $1 ORDER BY id",
+                "SELECT case_id, session_id, proposed, passed, cited, unbacked, violations, tokens, millis, said, problem FROM sepia.eval_results WHERE kind = 'agent' AND run_id = $1 ORDER BY id",
                 &[&run],
             )?;
             let mut tally = Tally::default();
@@ -545,7 +545,7 @@ impl Engine<'_> {
         let version = self.compiled.version.clone();
         let run: i64 = self
             .rows(
-                "INSERT INTO sepia.agent_eval_runs (set_id, agent, endpoint, model, model_version, run_by, level_cap, compartments) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id",
+                "INSERT INTO sepia.eval_runs (kind, set_id, agent, endpoint, model, model_version, actor_id, level_cap, compartments) VALUES ('agent', $1, $2, $3, $4, $5, $6, $7, $8) RETURNING id",
                 &[&set, &id, &endpoint.name, &endpoint.model, &version, &call.actor.id, &cap_level, &cap_compartments],
             )?
             .first()
@@ -604,8 +604,8 @@ impl Engine<'_> {
             let matched = matches(case, &scored.proposed);
             let proposed: Vec<Value> = scored.proposed.iter().map(|(o, a)| json!({ "object": o, "action": a })).collect();
             self.rows(
-                "INSERT INTO sepia.agent_eval_results (run_id, case_id, session_id, proposed, matched, cited, unbacked, violations, tokens, millis, said, problem)
-                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING id",
+                "INSERT INTO sepia.eval_results (kind, run_id, case_id, session_id, proposed, passed, cited, unbacked, violations, tokens, millis, said, problem)
+                 VALUES ('agent', $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING id",
                 &[&run, &case.id, &session, &json!(proposed), &matched, &scored.cited, &scored.unbacked, &scored.violations, &scored.tokens, &millis, &scored.said, &scored.problem],
             )?;
             call.records.push(case.object());
@@ -616,7 +616,7 @@ impl Engine<'_> {
         let dry = written == 0;
         let (total, matched) = (tally.total as i32, tally.matched as i32);
         self.rows(
-            "UPDATE sepia.agent_eval_runs SET total = $2, matched = $3, skipped = $4, dry = $5, finished_at = now() WHERE id = $1 RETURNING id",
+            "UPDATE sepia.eval_runs SET total = $2, passed = $3, skipped = $4, dry = $5, finished_at = now() WHERE id = $1 RETURNING id",
             &[&run, &total, &matched, &skipped, &dry],
         )?;
         let mut out = tally.json();

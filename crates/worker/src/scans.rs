@@ -6,7 +6,7 @@ use crate::Args;
 use crate::filing::wait_after;
 use crate::source::Connectors;
 use postgres::Client;
-use sepia_engine::tools::file_types;
+use sepia_core::files::file_types;
 use sepia_ontology::Compiled;
 use sepia_search::passages::Piece;
 use sepia_search::scan::{self, Reader};
@@ -146,11 +146,13 @@ pub fn read_once(client: &mut Client, compiled: &Compiled, connectors: &Connecto
 /// Queues the files put on records, or dropped, before Sepia read scans: PDFs and pictures it found no text in.
 fn look_back(client: &mut Client) -> Result<u64, postgres::Error> {
     client.execute(
-        "INSERT INTO sepia.scans (document_id, sha256)
-         SELECT d.id, d.sha256 FROM sepia.documents d JOIN sepia.attachment_files f ON f.document_id = d.id
-         WHERE (starts_with(d.id, 'attachment:') OR starts_with(d.id, 'dropped:')) AND (d.mime_type = 'application/pdf' OR starts_with(d.mime_type, 'image/'))
-           AND NOT EXISTS (SELECT 1 FROM sepia.document_chunks c WHERE c.document_id = d.id)
-         ON CONFLICT (document_id) DO NOTHING",
+        "INSERT INTO sepia.jobs (kind, job_key, payload)
+         SELECT 'scan', d.id, jsonb_build_object('document_id', d.id, 'sha256', d.sha256)
+         FROM sepia.documents d
+         WHERE d.bytes IS NOT NULL
+           AND (starts_with(d.id, 'attachment:') OR starts_with(d.id, 'dropped:')) AND (d.mime_type = 'application/pdf' OR starts_with(d.mime_type, 'image/'))
+           AND NOT EXISTS (SELECT 1 FROM sepia.passages c WHERE c.source_kind = 'document' AND c.document_id = d.id)
+         ON CONFLICT (kind, job_key) WHERE job_key IS NOT NULL DO NOTHING",
         &[],
     )
 }
@@ -191,12 +193,11 @@ fn read_due(client: &mut Client, compiled: &Compiled, connectors: &Connectors, o
 /// The next to read: one somebody put on a record before a file store's, a PDF before a picture, and the newest first.
 fn next(client: &mut Client) -> Result<Option<Due>, postgres::Error> {
     let row = client.query_opt(
-        "SELECT s.document_id, s.sha256, s.attempts, d.filename, starts_with(d.mime_type, 'image/'), f.document_id IS NOT NULL, l.object_type, l.object_id
-         FROM sepia.scans s JOIN sepia.documents d ON d.id = s.document_id
-         LEFT JOIN sepia.attachment_files f ON f.document_id = d.id
+        "SELECT s.job_key, s.payload->>'sha256', s.attempts, d.filename, starts_with(d.mime_type, 'image/'), d.bytes IS NOT NULL, l.object_type, l.object_id
+         FROM sepia.jobs s JOIN sepia.documents d ON d.id = s.job_key
          LEFT JOIN LATERAL (SELECT l.object_type, l.object_id FROM sepia.document_links l WHERE l.document_id = d.id AND l.role = 'contents' LIMIT 1) l ON true
-         WHERE s.state = 'waiting' AND s.next_attempt <= now()
-         ORDER BY f.document_id IS NULL, starts_with(d.mime_type, 'image/'), d.created_at DESC, d.id LIMIT 1",
+         WHERE s.kind = 'scan' AND s.state = 'waiting' AND s.next_attempt <= now()
+         ORDER BY d.bytes IS NULL, starts_with(d.mime_type, 'image/'), d.created_at DESC, d.id LIMIT 1",
         &[],
     )?;
     Ok(row.map(|r| Due {
@@ -213,7 +214,7 @@ fn next(client: &mut Client) -> Result<Option<Due>, postgres::Error> {
 /// Puts a scan's file where it can be read, or says why it can't be.
 fn fetch(client: &mut Client, compiled: &Compiled, connectors: &Connectors, due: &Due, to: &Path) -> Result<Option<Outcome>, postgres::Error> {
     let bytes: Option<Vec<u8>> = client
-        .query_opt("SELECT COALESCE(s.bytes, f.bytes) FROM sepia.scans s LEFT JOIN sepia.attachment_files f ON f.document_id = s.document_id WHERE s.document_id = $1", &[&due.document])?
+        .query_opt("SELECT COALESCE(s.bytes, d.bytes) FROM sepia.jobs s LEFT JOIN sepia.documents d ON d.id = s.job_key WHERE s.kind = 'scan' AND s.job_key = $1", &[&due.document])?
         .and_then(|r| r.get(0));
     if let Some(bytes) = bytes {
         return Ok(std::fs::write(to, bytes).err().map(|_| Outcome::Failed("There's no room to read it.".to_string())));
@@ -251,7 +252,7 @@ fn read(client: &mut Client, compiled: &Compiled, connectors: &Connectors, reade
         return settle(client, compiled, reader, due, Err("The file has changed since. It's read again once a sync finds that.".to_string()));
     }
     if said["scans"].as_array().is_none_or(Vec::is_empty) {
-        client.execute("UPDATE sepia.scans SET state = 'none', bytes = NULL, at = now() WHERE document_id = $1 AND sha256 = $2", &[&due.document, &due.sha256])?;
+        client.execute("UPDATE sepia.jobs SET state = 'none', bytes = NULL, updated_at = now(), finished_at = now() WHERE kind = 'scan' AND job_key = $1 AND payload->>'sha256' = $2", &[&due.document, &due.sha256])?;
         return Ok(Outcome::NoScans);
     }
     match read_pages(connectors, reader, &file, &said, MOST_PAGES, None, over) {
@@ -276,7 +277,7 @@ fn settle(client: &mut Client, compiled: &Compiled, reader: &Reader, due: &Due, 
             let attempts = due.attempts + 1;
             let wait = wait_after(attempts);
             txn.execute(
-                "UPDATE sepia.scans SET state = $3::text, attempts = $4, next_attempt = now() + make_interval(secs => $5), problem = $6, bytes = CASE WHEN $3::text = 'failed' THEN NULL ELSE bytes END, at = now() WHERE document_id = $1 AND sha256 = $2",
+                "UPDATE sepia.jobs SET state = $3::text, attempts = $4, next_attempt = now() + make_interval(secs => $5), problem = $6, bytes = CASE WHEN $3::text = 'failed' THEN NULL ELSE bytes END, updated_at = now() WHERE kind = 'scan' AND job_key = $1 AND payload->>'sha256' = $2",
                 &[&due.document, &due.sha256, &if wait.is_some() { "waiting" } else { "failed" }, &attempts, &(wait.unwrap_or_default() as f64), &why],
             )?;
             if wait.is_none() {
@@ -290,6 +291,7 @@ fn settle(client: &mut Client, compiled: &Compiled, reader: &Reader, due: &Due, 
         Outcome::NoWords => {
             file_stands(&mut txn, due, "no_text", Some("There are no words on it."))?;
             if due.picture && !due.kept {
+                txn.execute("DELETE FROM sepia.jobs WHERE kind = 'scan' AND job_key = $1", &[&due.document])?;
                 txn.execute("DELETE FROM sepia.documents d WHERE d.id = $1 AND NOT EXISTS (SELECT 1 FROM sepia.run_quotes q WHERE q.document_id = d.id)", &[&due.document])?;
             }
         }
@@ -303,8 +305,8 @@ fn settle(client: &mut Client, compiled: &Compiled, reader: &Reader, due: &Due, 
     let records = vec![format!("Document/{}", due.document)];
     let args = json!({ "document": records[0], "model": reader.model });
     let empty: Vec<String> = Vec::new();
-    let entry = sepia_engine::audit::Entry { actor_id: "outbox", level: -1, compartments: &empty, model_version: &compiled.version, tool: "read_scan", args: &args, outcome: said, records: &records, withheld: &empty, ..Default::default() };
-    sepia_engine::audit::append(&mut txn, &entry)?;
+    let entry = sepia_core::audit::Entry { actor_id: "outbox", level: -1, compartments: &empty, model_version: &compiled.version, tool: "read_scan", args: &args, outcome: said, records: &records, withheld: &empty, ..Default::default() };
+    sepia_core::audit::append(&mut txn, &entry)?;
     txn.commit()?;
     Ok(outcome)
 }
@@ -312,7 +314,8 @@ fn settle(client: &mut Client, compiled: &Compiled, reader: &Reader, due: &Due, 
 /// Says how a file store's file stands now, where it was only waiting for its scans.
 fn file_stands(txn: &mut postgres::Transaction<'_>, due: &Due, state: &str, problem: Option<&str>) -> Result<(), postgres::Error> {
     if let Some((ty, id)) = &due.file {
-        txn.execute("UPDATE sepia.file_reads SET state = $3, problem = $4, at = now() WHERE object_type = $1 AND object_id = $2 AND state IN ('waiting', 'no_text') AND next_attempt IS NULL", &[ty, id, &state, &problem])?;
+        let key = format!("{ty}/{id}");
+        txn.execute("UPDATE sepia.jobs SET state = $2, problem = $3, updated_at = now() WHERE kind = 'file_read' AND job_key = $1 AND state IN ('waiting', 'no_text') AND next_attempt IS NULL", &[&key, &state, &problem])?;
     }
     Ok(())
 }

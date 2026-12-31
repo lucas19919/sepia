@@ -451,7 +451,7 @@ fn digests_for(e: &mut Engine<'_>, people: &[&str]) {
 fn digest_of(world: &World, person: &str) -> Option<(String, String)> {
     world
         .client()
-        .query_opt("SELECT subject, body FROM sepia.mail_messages WHERE person = $1 AND state <> 'dropped'", &[&person])
+        .query_opt("SELECT subject, body FROM sepia.messages WHERE kind = 'notice' AND person = $1 AND state <> 'dropped'", &[&person])
         .unwrap()
         .map(|r| (r.get(0), r.get(1)))
 }
@@ -631,7 +631,7 @@ fn an_agent_drafting_a_reminder_shows_its_model_nothing_it_isnt_cleared_for() {
     let endpoint = sepia_gateway::NewEndpoint { name: "main", url: &url, model: "fake-model", runs: "inside", highest_level: "internal", compartments: &compiled.ontology.compartments, key_env: None, dimensions: None, closest_distance: None };
     sepia_gateway::add(&mut world.client(), &compiled.ontology.levels, &endpoint).unwrap();
     sepia_gateway::assign(&mut world.client(), "agent:collector", "main").unwrap();
-    world.client().execute("INSERT INTO sepia.agent_work (agent, object, reason) VALUES ('collector', $1, 'check_again')", &[&invoice]).unwrap();
+    world.client().execute("INSERT INTO sepia.work_items (kind, owner_kind, owner, object, reason, state, due_at) VALUES ('agent_run', 'agent', 'collector', $1, 'check_again', 'due', now())", &[&invoice]).unwrap();
     let round = agents::run_once(&mut e);
     assert_eq!(world.count("SELECT count(*) FROM sepia.runs WHERE action = 'send_reminder' AND state = 'pending'"), 1, "{round}");
 
@@ -666,7 +666,7 @@ fn a_number_an_agent_typed_into_a_reminder_never_leaves() {
     let endpoint = sepia_gateway::NewEndpoint { name: "main", url: &url, model: "fake-model", runs: "inside", highest_level: "internal", compartments: &compiled.ontology.compartments, key_env: None, dimensions: None, closest_distance: None };
     sepia_gateway::add(&mut world.client(), &compiled.ontology.levels, &endpoint).unwrap();
     sepia_gateway::assign(&mut world.client(), "agent:collector", "main").unwrap();
-    world.client().execute("INSERT INTO sepia.agent_work (agent, object, reason) VALUES ('collector', $1, 'check_again')", &[&invoice]).unwrap();
+    world.client().execute("INSERT INTO sepia.work_items (kind, owner_kind, owner, object, reason, state, due_at) VALUES ('agent_run', 'agent', 'collector', $1, 'check_again', 'due', now())", &[&invoice]).unwrap();
     agents::run_once(&mut e);
     assert_eq!(world.count("SELECT count(*) FROM sepia.runs WHERE action = 'send_reminder'"), 0, "a typed number is refused, and nothing is sent");
     assert!(heard(&model).contains("In `note`"), "the model is told which text to fix");
@@ -752,7 +752,7 @@ fn a_reply_is_read_back_onto_the_reminder_it_answers_and_the_mailbox_is_only_rea
     assert_eq!(world.outbox()["replies"][0]["read"], 0);
     http(world.control, "POST", "/_renumber", "");
     assert_eq!(world.outbox()["replies"][0]["answered"], 0);
-    assert_eq!(world.count("SELECT count(*) FROM sepia.mail_replies"), 1);
+    assert_eq!(world.count("SELECT count(*) FROM sepia.messages WHERE kind = 'reply'"), 1);
 
     // Nothing in the mailbox changed: the folder was opened read-only, and no message was marked read.
     let commands = world.imap_commands();
@@ -815,7 +815,7 @@ fn a_reply_that_names_nothing_sepia_sent_is_held_for_a_person_and_never_matched_
     // A folder the login names that the server doesn't have is a problem said in Settings, and holds the login back.
     let elsewhere = world.login.replace(&format!("imap={}", world.imap), &format!("imap={}&mailbox=Elsewhere", world.imap));
     world.outbox_with(Some(&elsewhere));
-    let problem = world.one("SELECT problem FROM sepia.mail_inbox WHERE system = 'mail'").unwrap();
+    let problem = world.one("SELECT problem FROM sepia.sync_cursors WHERE source = 'mail' AND entity = '_mail_inbox'").unwrap();
     assert!(problem.contains("no folder") && !problem.contains(PASSWORD), "{problem}");
     assert!(mail::read(&mut e, &manager)["inbox"][0]["problem"].as_str().unwrap().contains("no folder"));
 }
@@ -877,7 +877,7 @@ fn a_replys_text_reaches_a_model_only_when_the_model_is_cleared_for_the_work_and
     world.client().execute(&format!("UPDATE objects.\"Invoice\" SET _level = 2 WHERE 'Invoice/' || _id = '{above}'"), &[]).unwrap();
 
     // The reply to the agent's own reminder puts the invoice back on its list, saying why in Sepia's words.
-    let why = world.one(&format!("SELECT why FROM sepia.agent_work WHERE agent = 'collector' AND object = '{mine}' AND reason = 'changed' AND state = 'due'")).unwrap();
+    let why = world.one(&format!("SELECT why FROM sepia.work_items WHERE kind = 'agent_run' AND owner = 'collector' AND object = '{mine}' AND reason = 'changed' AND state = 'due'")).unwrap();
     assert!(why.contains("email came back") && !why.contains("MODEL-SEES-31"), "{why}");
 
     let model = fake_model(json!([

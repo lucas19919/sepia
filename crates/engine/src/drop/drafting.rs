@@ -34,40 +34,6 @@ pub(super) fn keep_worded(key: String, said: &Value) {
     kept.push((Instant::now(), key, said.clone()));
 }
 
-/// The JSON object in a model's answer, which may come wrapped in words or a code fence.
-pub(crate) fn json_in(text: &str) -> Option<Value> {
-    let start = text.find('{')?;
-    let end = text.rfind('}')?;
-    serde_json::from_str(text.get(start..=end)?).ok().filter(Value::is_object)
-}
-
-/// A type's name from what a person typed, as each word capitalized: "open lead" is `OpenLead`, and so is `OpenLead`.
-/// Words that can't be written in Latin letters give a neutral name, and stay what people read (`type_label`).
-pub fn pascal(text: &str) -> String {
-    let text = crate::text::clean(text.trim());
-    if crate::text::cant_be_latin(&text) {
-        return format!("Record{}", neutral(&text));
-    }
-    // Each word starts with a capital, and the capitals typed inside one stay, so "sales lead" and "SalesLead" are both
-    // `SalesLead`.
-    let mut out = String::new();
-    for word in text.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()) {
-        let mut starts = true;
-        for c in word.chars() {
-            let written = if c.is_ascii() { c.to_string() } else { crate::text::romanised(&c.to_string()) };
-            let mut letters = written.chars().filter(char::is_ascii_alphanumeric);
-            if (starts || (c.is_uppercase() && !c.is_ascii() && word.chars().any(char::is_lowercase)))
-                && let Some(first) = letters.next()
-            {
-                out.push(first.to_ascii_uppercase());
-                starts = false;
-            }
-            out.extend(letters);
-        }
-    }
-    out
-}
-
 /// A field as the person left it in the draft: its column, its name in words, its kind, and for a link, its type.
 pub(super) struct Given {
     column: String,

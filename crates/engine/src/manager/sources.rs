@@ -12,9 +12,7 @@ fn with_reads(engine: &mut Engine<'_>, mut sources: Vec<Value>) -> Vec<Value> {
     let marks: Vec<(String, String, Option<String>)> = engine
         .client
         .query(
-            "SELECT source, entity, cursor FROM sepia.sync_cursors
-             UNION ALL SELECT m.source, m.entity, m.high_water FROM sepia.read_marks m
-               WHERE NOT EXISTS (SELECT 1 FROM sepia.sync_cursors c WHERE c.source = m.source AND c.entity = m.entity)",
+            "SELECT source, entity, cursor FROM sepia.sync_cursors WHERE entity <> '_mail_inbox'",
             &[],
         )
         .map(|rows| rows.iter().map(|r| (r.get(0), r.get(1), r.get(2))).collect())

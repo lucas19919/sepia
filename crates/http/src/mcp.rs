@@ -141,12 +141,14 @@ fn handle(engine: &mut Engine<'_>, token: &str, method: &str, params: &Value, co
             let name = params.get("name").and_then(Value::as_str).ok_or((-32602, "`name` is required".to_string()))?;
             let empty = json!({});
             let args = params.get("arguments").unwrap_or(&empty);
-            engine.set_evidence_seen(connection.read.evidence(args.get("object").and_then(Value::as_str)));
+            let evidence = connection.read.evidence(args.get("object").and_then(Value::as_str));
             // Marked as through MCP, so the audit log says so, and a person's client can't act as their eyes.
-            engine.set_through(Some(THROUGH));
-            let result = engine.call_with_token(token, name, args);
-            engine.set_through(None);
-            engine.set_evidence_seen(None);
+            let ctx = sepia_engine::engine::CallContext {
+                through: Some(THROUGH.to_string()),
+                evidence_seen: evidence,
+                client_name: engine.client_name.clone(),
+            };
+            let result = engine.with_context(ctx, |engine| engine.call_with_token(token, name, args));
             if name == "read" {
                 connection.read.note(engine, &result);
             }
@@ -433,12 +435,16 @@ pub mod http {
         };
         let empty = json!({});
         let params = message.get("params").unwrap_or(&empty);
-        engine.client_name = sepia_engine::actors::ai_token_name(&mut engine.client, token);
-        let reply = match handle(engine, token, &method, params, &mut connection) {
+        let client_name = sepia_engine::actors::ai_token_name(&mut engine.client, token);
+        let ctx = sepia_engine::engine::CallContext {
+            through: engine.through().map(str::to_string),
+            evidence_seen: None,
+            client_name,
+        };
+        let reply = engine.with_context(ctx, |engine| match handle(engine, token, &method, params, &mut connection) {
             Ok(result) => json!({ "jsonrpc": "2.0", "id": id, "result": result }),
             Err((code, message)) => json!({ "jsonrpc": "2.0", "id": id, "error": { "code": code, "message": message } }),
-        };
-        engine.client_name = None;
+        });
         let changed = std::mem::take(&mut connection.tools_changed);
         let new_session = if starting {
             sepia_engine::actors::fresh_token("mcp_session").ok()

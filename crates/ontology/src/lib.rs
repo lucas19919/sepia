@@ -51,6 +51,8 @@ pub struct Compiled {
     pub version: String,
     pub model: serde_json::Value,
     pub warnings: Vec<Diagnostic>,
+    /// Precomputed inverse links, expression reads, and inferred security needs from `compile_full`.
+    pub checked: check::Prechecked,
 }
 
 pub fn compile(inputs: &Inputs) -> Outcome {
@@ -78,7 +80,7 @@ pub fn compile_full(inputs: &Inputs) -> Result<Compiled, Outcome> {
         }
     }
     let version = version_of(inputs);
-    let model = {
+    let (model, checked) = {
         let checker = check::Checker::new(&ontology, bindings.as_ref(), &profiles);
         checker.run();
         let found = checker.diags.borrow().clone();
@@ -87,9 +89,10 @@ pub fn compile_full(inputs: &Inputs) -> Result<Compiled, Outcome> {
         if !d.errors.is_empty() {
             return Err(finish(d));
         }
-        output::model(&checker, &version)
+        let model = output::model(&checker, &version);
+        (model, checker.into_prechecked())
     };
-    Ok(Compiled { ontology, bindings, profiles, version, model, warnings: d.warnings })
+    Ok(Compiled { ontology, bindings, profiles, version, model, warnings: d.warnings, checked })
 }
 
 fn finish(d: Diags) -> Outcome {

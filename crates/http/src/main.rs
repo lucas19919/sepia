@@ -3,9 +3,12 @@
 //! `sdk generate`, which needs none.
 
 use postgres::Client;
-use sepia_engine::{Engine, actors, agents, audit, datasets, discord, first_run, live, mail, manager, pings, production, reason, sdk, slack, socket, teams, waits};
+use sepia_chat::{discord, pings, slack, socket, teams};
+use sepia_engine::{Engine, actors, agents, audit, first_run, live, mail, manager, production, reason, sdk, waits};
+use sepia_ops::datasets;
 use sepia_http::{http, mcp, wire};
 use sepia_ontology::Compiled;
+use serde_json::json;
 use std::error::Error;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -33,6 +36,8 @@ const USAGE: &str = "usage:
   sepia-engine ai list [--store DSN]
   sepia-engine ai test MODEL_DIR NAME [--embeddings|--reranking] [--store DSN]
   sepia-engine sdk generate MODEL_DIR --lang ts|py --out DIR   (a typed client for the whole model; it calls Sepia with an actor's token)
+  sepia-engine eval run MODEL_DIR --as PERSON --agent AGENT --set SET [--endpoint ENDPOINT] [--store DSN]   (replays an agent on decisions people made, writing nothing)
+  sepia-engine eval show MODEL_DIR --as PERSON --agent AGENT [--run RUN] [--store DSN]
   sepia-engine audit verify [--json] [--store DSN]             (walks the audit log's hash chain; exits 1 if it's broken)
   sepia-engine dataset export MODEL_DIR --out DIR [--actor ID] [--job all|copilot|agent|agent:ID] [--format sft|dpo] [--level LEVEL] [--compartments a,b] [--include-unrated] [--store DSN]";
 
@@ -272,7 +277,8 @@ fn serve_http(args: &[String]) -> Result<(), Box<dyn Error>> {
         eprintln!("{}", first_run::announcement(&code, production::public_url().as_deref()));
     }
     // The services Sepia runs beside itself read their keys from the folders it writes them to, before they start.
-    for said in sepia_engine::managed::write_key_files(&mut engine.client) {
+    sepia_ops::register();
+    for said in sepia_ops::managed::write_key_files(&mut engine.client) {
         eprintln!("sepia: {said}");
     }
     drop(engine);
@@ -288,7 +294,7 @@ fn serve_http(args: &[String]) -> Result<(), Box<dyn Error>> {
     // over HTTPS, and browsers are told to keep to it. --forwarded-for is for when that proxy adds X-Forwarded-For.
     let app = http::App { dir, secure_cookie: args.iter().any(|a| a == "--secure-cookies"), worker, forwarded_for: args.iter().any(|a| a == "--forwarded-for") };
     // It's only plain HTTP, so anywhere other than this machine needs something in front of it that adds TLS.
-    let server = tiny_http::Server::http(format!("{host}:{port}")).map_err(|e| e.to_string())?;
+    let server = http::HttpServer::bind(&format!("{host}:{port}"))?;
     // In a container the address it listens on isn't the one a browser opens, so the log gives both when it knows it.
     match production::public_url() {
         Some(url) => eprintln!("sepia: listening on http://{host}:{port}, which people open at {url}"),
@@ -314,13 +320,22 @@ fn serve_http(args: &[String]) -> Result<(), Box<dyn Error>> {
             }
         }
     };
+    // Sleeps in short steps so SIGTERM wakes every background loop promptly without `std::process::exit(0)`.
+    let sleep_unless_stopping = |secs: u64| -> bool {
+        for _ in 0..secs {
+            if production::STOPPING.load(std::sync::atomic::Ordering::SeqCst) {
+                return false;
+            }
+            std::thread::sleep(std::time::Duration::from_secs(1));
+        }
+        !production::STOPPING.load(std::sync::atomic::Ordering::SeqCst)
+    };
     std::thread::scope(|scope| {
         // Syncs on a schedule, if one is set in the pipeline. It looks every minute, and a sync that's due starts the
         // same way one from the pipeline does, so two never run at once.
         if let Some(worker) = scheduled {
             let (live, store) = (&live, &store);
-            scope.spawn(move || loop {
-                std::thread::sleep(std::time::Duration::from_secs(60));
+            scope.spawn(move || while sleep_unless_stopping(60) {
                 let compiled = live.current();
                 match Engine::connect(&compiled, store) {
                     Ok(mut engine) => {
@@ -328,7 +343,7 @@ fn serve_http(args: &[String]) -> Result<(), Box<dyn Error>> {
                             eprintln!("sepia: a scheduled sync {}", if started["started"] == true { "started" } else { "was due, but another is running" });
                         }
                         // Backups: the nightly one, and on its day the restore check, once each is due.
-                        if let Some(said) = sepia_engine::backups::run_due(&mut engine.client, store) {
+                        if let Some(said) = sepia_ops::backups::run_due(&mut engine.client, store) {
                             eprintln!("sepia: {said}");
                         }
                         // Then a fix is drafted for each problem with the data that a change to the model can fix.
@@ -343,8 +358,7 @@ fn serve_http(args: &[String]) -> Result<(), Box<dyn Error>> {
             });
         }
         // A new code for the first admin when the last one ends, until someone may manage Sepia.
-        scope.spawn(|| loop {
-            std::thread::sleep(std::time::Duration::from_secs(60));
+        scope.spawn(|| while sleep_unless_stopping(60) {
             let compiled = live.current();
             let Ok(mut engine) = Engine::connect(&compiled, &store) else { continue };
             if first_run::open(&mut engine).is_ok_and(|open| !open) {
@@ -358,8 +372,7 @@ fn serve_http(args: &[String]) -> Result<(), Box<dyn Error>> {
         });
         // Slack's, Discord's and Teams' notices, which do nothing until each is set up in settings, then pings: agents'
         // questions, and the notices each person chose, by their channel or by email.
-        scope.spawn(|| loop {
-            std::thread::sleep(std::time::Duration::from_secs(20));
+        scope.spawn(|| while sleep_unless_stopping(20) {
             let compiled = live.current();
             match Engine::connect(&compiled, &store) {
                 Ok(mut engine) => {
@@ -374,37 +387,33 @@ fn serve_http(args: &[String]) -> Result<(), Box<dyn Error>> {
                 Err(e) => eprintln!("sepia: couldn't open the store for Slack's and Teams' notices, so they try again in 20 seconds: {e}"),
             }
         });
-        // Slack's Socket Mode and Discord's gateway: connections Sepia opens, so neither needs Sepia's address. Each
-        // waits until its chat is set up with a token for it.
         // Governed views for BI tools over Postgres's protocol.
         if let Some((listener, options, sql_live)) = sql {
             let store = store.clone();
-            scope.spawn(move || {
+            std::thread::spawn(move || {
                 if let Err(e) = wire::serve_with(listener, sql_live, store, options) {
                     eprintln!("sepia: the SQL server for BI tools stopped: {e}");
                 }
             });
         }
-        scope.spawn(|| socket::run_slack(&live, &store));
-        scope.spawn(|| socket::run_discord(&live, &store));
+        scope.spawn(|| socket::run_slack_until(&live, &store, &production::STOPPING));
+        scope.spawn(|| socket::run_discord_until(&live, &store, &production::STOPPING));
         // The day's digests, which do nothing until mail is set up in settings. The outbox worker sends them.
-        scope.spawn(|| loop {
-            std::thread::sleep(std::time::Duration::from_secs(60));
+        scope.spawn(|| while sleep_unless_stopping(60) {
             let compiled = live.current();
             match Engine::connect(&compiled, &store) {
                 Ok(mut engine) => {
                     live.catch_up(&mut engine.client);
                     if Arc::ptr_eq(&compiled, &live.current()) {
                         mail::run_once(&mut engine);
-                        sepia_engine::managed::mail::run_once(&mut engine);
+                        sepia_ops::managed::mail::run_once(&mut engine);
                     }
                 }
                 Err(e) => eprintln!("sepia: couldn't open the store for the day's digests, so they try again in a minute: {e}"),
             }
         });
         // Runs whose undo window is over go ahead, as whoever proposed them.
-        scope.spawn(|| loop {
-            std::thread::sleep(std::time::Duration::from_secs(waits::EVERY_SECONDS));
+        scope.spawn(|| while sleep_unless_stopping(waits::EVERY_SECONDS) {
             let compiled = live.current();
             match Engine::connect(&compiled, &store) {
                 Ok(mut engine) => {
@@ -419,7 +428,7 @@ fn serve_http(args: &[String]) -> Result<(), Box<dyn Error>> {
         if with_agents {
             scope.spawn(|| {
                 let mut last = None::<std::time::Instant>;
-                loop {
+                while !production::STOPPING.load(std::sync::atomic::Ordering::SeqCst) {
                     let compiled = live.current();
                     match Engine::connect(&compiled, &store) {
                         Ok(mut engine) => {
@@ -440,16 +449,16 @@ fn serve_http(args: &[String]) -> Result<(), Box<dyn Error>> {
                         }
                         Err(e) => eprintln!("sepia: the agents couldn't open the store, so they try again in 30 seconds: {e}"),
                     }
-                    std::thread::sleep(std::time::Duration::from_secs(5));
+                    if !sleep_unless_stopping(5) {
+                        break;
+                    }
                 }
             });
         }
-        // A SIGTERM, as `docker stop` sends, lets the requests being answered finish, then ends everything here,
-        // rather than waiting for the loops above, which only ever sleep or start their next round.
+        // A SIGTERM, as `docker stop` sends, lets in-flight requests finish and wakes every scoped background loop.
         production::stop_on_sigterm();
         http::serve_until(&server, &live, &store, ANSWERING, &app, &production::STOPPING);
         eprintln!("sepia: told to stop, so the requests it was answering are finished and it has stopped");
-        std::process::exit(0);
     });
     Ok(())
 }
@@ -565,10 +574,50 @@ fn generate_sdk(args: &[String]) -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
+/// `eval run` replays an agent on one of its eval sets, in a dry run that writes nothing and puts nothing in the
+/// outbox, and `eval show` prints its Evaluations. Both are calls by the person named with `--as`, who has to be one.
+fn eval(args: &[String]) -> Result<(), Box<dyn Error>> {
+    let (command, dir) = (args.first().ok_or(USAGE)?, args.get(1).ok_or(USAGE)?);
+    let mut asked = json!({ "agent": flag(args, "--agent").ok_or(USAGE)? });
+    let number = |name: &str| flag(args, name).map(|n| n.parse::<i64>().map_err(|_| format!("`{name}` is a number. Give the one `eval show` prints."))).transpose();
+    let tool = match command.as_str() {
+        "run" => {
+            asked["set"] = json!(number("--set")?.ok_or(USAGE)?);
+            if let Some(endpoint) = flag(args, "--endpoint") {
+                asked["endpoint"] = json!(endpoint);
+            }
+            "run_agent_eval"
+        }
+        "show" => {
+            if let Some(run) = number("--run")? {
+                asked["run"] = json!(run);
+            }
+            "agent_evals"
+        }
+        _ => return Err(USAGE.into()),
+    };
+    let compiled = model(dir)?;
+    let mut engine = Engine::open(&compiled, &store(args)?)?;
+    let person = flag(args, "--as").ok_or(USAGE)?;
+    let actor = actors::current(&mut engine.client, &compiled.ontology, &person).map_err(|_| format!("There's no account called `{person}` that can be used. Give the id of a person in Settings → People."))?;
+    if actor.kind != "person" {
+        return Err("An agent is evaluated by a person. Give the id of the person it works for, or of someone who may manage.".into());
+    }
+    let answer = engine.call(&actor, tool, &asked);
+    if answer.get("error").is_some() {
+        let said = |key: &str| answer[key].as_str().unwrap_or_default().to_string();
+        return Err(format!("{} {}", said("message"), said("fix")).trim().into());
+    }
+    println!("{answer}");
+    Ok(())
+}
+
 /// Walks the audit log's chain and says whether it holds, and if not, the first entry changed or where entries are
 /// missing. It only reads: it doesn't migrate the store, so an auditor can run it against a copy as it is.
 fn verify_audit(args: &[String]) -> Result<(), Box<dyn Error>> {
     let mut client = sepia_engine::connect_store(&store(args)?)?;
+    // Seal any newly committed entries if writable; read-only auditor connections skip sealing and still verify.
+    let _ = audit::seal_pending(&mut client);
     let found = audit::verify(&mut client).map_err(|e| {
         format!("The audit log couldn't be checked: {e}. Check the store is reachable, and that this version of Sepia has started on it once, which starts the chain.")
     })?;
@@ -612,6 +661,7 @@ fn main() {
         Some("person") if args.get(1).map(String::as_str) == Some("mail") => person_mail(&args[2..]),
         Some("ai") => ai(&args[1..]),
         Some("audit") if args.get(1).map(String::as_str) == Some("verify") => verify_audit(&args[2..]),
+        Some("eval") => eval(&args[1..]),
         Some("dataset") if args.get(1).map(String::as_str) == Some("export") => export_dataset(&args[2..]),
         Some("sdk") if args.get(1).map(String::as_str) == Some("generate") => generate_sdk(&args[2..]),
         Some("agent") if args.get(1).map(String::as_str) == Some("set") => set_agent(&args[2..]),

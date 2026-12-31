@@ -14,13 +14,12 @@ indexmap = "2"
 postgres = "0.19"
 serde_json = "1"
 sepia-actions = { path = "../actions" }
-# `eval run` replays an agent through the engine's guard, as the app does.
-sepia-engine = { path = "../engine" }
+sepia-core = { path = "../core" }
 sepia-gateway = { path = "../gateway" }
 sepia-ontology = { path = "../ontology" }
 sepia-schema = { path = "../schema" }
 sepia-query = { path = "../query" }
-sepia-search = { path = "../search" }
+sepia-search = { path = "../search", features = ["ocr"] }
 serde_norway = "0.9"
 sha2 = "0.10"
 
@@ -29,10 +28,10 @@ sha2 = "0.10"
 libc = "0.2"
 
 [dev-dependencies]
+sepia-engine = { path = "../engine" }
 # MCP and the HTTP server, which some suites call the engine through.
 sepia-http = { path = "../http" }
-# For the fake model, which runs inside the tests.
-tiny_http = { path = "../tiny_http" }
+sepia-ops = { path = "../ops" }
 
 [[test]]
 name = "all"

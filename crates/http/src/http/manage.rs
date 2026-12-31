@@ -5,16 +5,15 @@ use super::request::*;
 use super::routes::signed_in_only;
 use sepia_engine::{Actor, Engine, manager};
 use serde_json::json;
-use tiny_http::{Method, Request};
 
 /// The changes that are a tool's call, which holds back what's a person's own itself, so a token may ask for them here.
 const BY_TOOL: [&str; 8] = ["sources/peer", "apps/save", "apps/review", "apps/edit-views", "mail/dns", "mail/test", "mail/turn-on", "mail/shared"];
 
 pub(super) fn route(engine: &mut Engine<'_>, app: &App, mut request: Request, method: &Method, rest: &str, actor: &Actor, through: Option<&str>) {
     if through.is_some() && *method == Method::Post && !BY_TOOL.contains(&rest) {
-        engine.set_through(through);
-        let refused = signed_in_only(engine, actor, &format!("manager/{rest}"), "Build is changed in Sepia, signed in, or with its tools, never here with a token.", "Do it in Build, or use a tool: `/tools/NAME`.");
-        engine.set_through(None);
+        let refused = engine.with_through(through, |engine| {
+            signed_in_only(engine, actor, &format!("manager/{rest}"), "Build is changed in Sepia, signed in, or with its tools, never here with a token.", "Do it in Build, or use a tool: `/tools/NAME`.")
+        });
         return reply(request, 403, &refused);
     }
     let Some(worker) = &app.worker else {
@@ -40,8 +39,7 @@ pub(super) fn route(engine: &mut Engine<'_>, app: &App, mut request: Request, me
     };
     // A bearer token is a program working for its person, which the audit log says, and which can't do what's
     // only a person's own, such as publishing a change.
-    engine.set_through(through);
-    let answered = match (method, rest) {
+    let answered = engine.with_through(through, |engine| match (method, rest) {
         (Method::Get, "ontology") => manager::ontology(engine, actor, worker),
         (Method::Get, "pipeline") => manager::pipeline(engine, actor),
         (Method::Get, path) if path.starts_with("quarantine/") => manager::quarantined(engine, actor, path.trim_start_matches("quarantine/")),
@@ -69,29 +67,29 @@ pub(super) fn route(engine: &mut Engine<'_>, app: &App, mut request: Request, me
         (Method::Post, path) if path.starts_with("onboardings/") => manager::onboarding_step(engine, actor, worker, path.trim_start_matches("onboardings/"), &body),
         // Services Sepia runs beside itself: what's there, and turning one on, off or away, which only a
         // person on Sepia's screens does.
-        (Method::Get, "managed") => sepia_engine::managed::overview(engine, actor),
+        (Method::Get, "managed") => sepia_ops::managed::overview(engine, actor),
         (Method::Post, path) if path.starts_with("managed/") => {
             let rest = path.trim_start_matches("managed/");
             match rest.split_once('/') {
-                Some((kind, "change")) => sepia_engine::managed::change(engine, actor, kind, &body),
-                Some((kind, "probe")) => sepia_engine::managed::probe(engine, actor, kind, &body),
-                None => sepia_engine::managed::turn_on(engine, actor, rest, &body),
+                Some((kind, "change")) => sepia_ops::managed::change(engine, actor, kind, &body),
+                Some((kind, "probe")) => sepia_ops::managed::probe(engine, actor, kind, &body),
+                None => sepia_ops::managed::turn_on(engine, actor, rest, &body),
                 _ => json!({ "error": "not_found", "message": "There's no such route." }),
             }
         }
         // Backups, for whoever may manage sources; anyone else is told there's nothing here.
-        (Method::Get, "backups") => sepia_engine::backups::overview(engine, actor),
-        (Method::Post, "backups/key") => sepia_engine::backups::set_key(engine, actor, &body),
-        (Method::Post, "backups/settings") => sepia_engine::backups::set(engine, actor, &body),
-        (Method::Post, "backups/destinations") => sepia_engine::backups::destinations(engine, actor, &body),
-        (Method::Post, "backups/run") => sepia_engine::backups::run_now(engine, actor, &body),
+        (Method::Get, "backups") => sepia_ops::backups::overview(engine, actor),
+        (Method::Post, "backups/key") => sepia_ops::backups::set_key(engine, actor, &body),
+        (Method::Post, "backups/settings") => sepia_ops::backups::set(engine, actor, &body),
+        (Method::Post, "backups/destinations") => sepia_ops::backups::destinations(engine, actor, &body),
+        (Method::Post, "backups/run") => sepia_ops::backups::run_now(engine, actor, &body),
         (Method::Get, path) if path.starts_with("backups/checks/") => match path.trim_start_matches("backups/checks/").parse::<i64>() {
-            Ok(id) => sepia_engine::backups::check_view(engine, actor, id),
+            Ok(id) => sepia_ops::backups::check_view(engine, actor, id),
             Err(_) => json!({ "error": "not_found", "message": "There's nothing here." }),
         },
         (Method::Post, path) if path.starts_with("backups/checks/") && path.ends_with("/dismiss") => {
             match path.trim_start_matches("backups/checks/").trim_end_matches("/dismiss").parse::<i64>() {
-                Ok(id) => sepia_engine::backups::dismiss(engine, actor, id),
+                Ok(id) => sepia_ops::backups::dismiss(engine, actor, id),
                 Err(_) => json!({ "error": "not_found", "message": "There's nothing here." }),
             }
         }
@@ -102,10 +100,9 @@ pub(super) fn route(engine: &mut Engine<'_>, app: &App, mut request: Request, me
         (Method::Post, "mail/test") => engine.call(actor, "test_mail_server", &json!({})),
         (Method::Post, "mail/turn-on") => engine.call(actor, "turn_on_mail_server", &json!({ "domain": body["domain"], "ip": body["ip"], "from": body["from"] })),
         (Method::Post, "mail/shared") => engine.call(actor, "set_shared_mailbox", &json!({ "address": body["address"], "level": body["level"], "roles": body["roles"] })),
-        (Method::Post, "mail/sending") => sepia_engine::managed::mail::set_sending(engine, actor, &body),
+        (Method::Post, "mail/sending") => sepia_ops::managed::mail::set_sending(engine, actor, &body),
         _ => json!({ "error": "not_found", "message": "There's no such route." }),
-    };
-    engine.set_through(None);
+    });
     let status = match answered["error"].as_str() {
         Some("not_found") => 404,
         Some("not_a_data_manager" | "not_an_app_manager" | "not_a_model_manager" | "people_only" | "signed_in_person_only") => 403,

@@ -81,7 +81,7 @@ struct Word {
 
 /// What the model names its records by. File records are left out, since a file's name in a document is that file.
 fn sought(compiled: &Compiled, checker: &Checker<'_>, threads: &HashSet<String>) -> Vec<Sought> {
-    let files: HashSet<String> = sepia_engine::tools::file_types(compiled).into_iter().map(|(ty, _)| ty).collect();
+    let files: HashSet<String> = sepia_core::files::file_types(compiled).into_iter().map(|(ty, _)| ty).collect();
     let mut out = Vec::new();
     for (ty, t) in &compiled.ontology.object_types {
         if files.contains(ty) || threads.contains(ty) {
@@ -321,7 +321,7 @@ pub fn look(client: &mut Client, compiled: &Compiled, over: &dyn Fn() -> bool) -
         return Ok(0);
     }
     let checker = Checker::new(&compiled.ontology, compiled.bindings.as_ref(), &compiled.profiles);
-    let threads: HashSet<String> = client.query("SELECT DISTINCT thread_type FROM sepia.email_messages", &[])?.iter().map(|r| r.get(0)).collect();
+    let threads: HashSet<String> = client.query("SELECT DISTINCT thread_type FROM sepia.messages WHERE kind = 'thread' AND thread_type IS NOT NULL", &[])?.iter().map(|r| r.get(0)).collect();
     let seeking = sought(compiled, &checker, &threads);
     if seeking.is_empty() {
         return Ok(0);
@@ -397,7 +397,7 @@ fn look_through(client: &mut Client, names: &Names, documents: &[String], only: 
     for row in client.query("SELECT id, concat_ws(E'\\n', title, regexp_replace(filename, '\\.[A-Za-z0-9]{1,5}$', '')) FROM sepia.documents WHERE id = ANY($1)", &[&documents])? {
         names.look_in(row.get(1), None, None, found.entry(row.get(0)).or_default());
     }
-    for row in client.query("SELECT document_id, chunk_index, page, text FROM sepia.document_chunks WHERE document_id = ANY($1) ORDER BY document_id, chunk_index", &[&documents])? {
+    for row in client.query("SELECT document_id, chunk_index, page, text FROM sepia.passages WHERE document_id = ANY($1) ORDER BY document_id, chunk_index", &[&documents])? {
         names.look_in(row.get(3), Some(row.get(1)), Some(row.get(2)), found.entry(row.get(0)).or_default());
     }
     let mut txn = client.transaction()?;

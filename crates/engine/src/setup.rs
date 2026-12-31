@@ -408,7 +408,7 @@ fn invite(engine: &mut Engine<'_>, actor: &Actor, body: &Value) -> Result<Value,
     let mut txn = engine.client.transaction().map_err(|_| store_failed())?;
     let mut invited = Vec::new();
     for (email, level, compartments) in asked {
-        let known = txn.query_opt("SELECT person FROM sepia.mail_people WHERE lower(address) = lower($1)", &[&email]).map_err(|_| store_failed())?;
+        let known = txn.query_opt("SELECT id FROM sepia.actors WHERE lower(mail_address) = lower($1)", &[&email]).map_err(|_| store_failed())?;
         if known.is_some() {
             return Err(no("already_invited", "Someone here has that address already.", "Leave them out, or change them in Settings → People."));
         }
@@ -418,14 +418,17 @@ fn invite(engine: &mut Engine<'_>, actor: &Actor, body: &Value) -> Result<Value,
             Some(_) => store_failed(),
             None => no("bad_level", e.to_string(), "Pick a role for each person."),
         })?;
-        txn.execute("INSERT INTO sepia.mail_people (person, address, digest, set_by) VALUES ($1, $2, false, $3)", &[&name, &email, &actor.id]).map_err(|_| store_failed())?;
+        txn.execute(
+            "UPDATE sepia.actors SET mail_address = $2, mail_digest = false, prefs = jsonb_set(prefs, '{mail}', jsonb_build_object('set_by', $3::text, 'set_at', now()::text)) WHERE id = $1",
+            &[&name, &email, &actor.id],
+        ).map_err(|_| store_failed())?;
         let link = link_in(&mut txn, &name, &actor.id).map_err(|_| store_failed())?;
         let shown_level = if compartments.is_empty() && level != top { level.clone() } else { "admin".to_string() };
         invited.push(json!({ "name": name, "email": email, "level": shown_level, "link": link }));
     }
     txn.commit().map_err(|_| store_failed())?;
     // Each gets a mailbox at once, when Sepia runs the firm's mail.
-    crate::managed::mail::person_changed(engine, actor);
+    crate::ops_hooks::person_changed(engine, actor);
     Ok(json!({ "invited": invited, "days": INVITE_DAYS }))
 }
 

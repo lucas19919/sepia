@@ -61,8 +61,7 @@ fn list_definition() -> Value {
     })
 }
 
-/// How the ids of the documents `open_file` keeps begin. Only opening the file writes one.
-pub(super) const OPENED: &str = "open:";
+pub(super) use sepia_core::files::OPENED;
 
 /// What the ids of documents Sepia keeps itself start with: an opened file's, an attachment's, a finalized record's
 /// PDF, a signed copy, and a PDF dropped to make a record from.
@@ -330,7 +329,7 @@ impl<'a> Engine<'a> {
         let rows = match (&object_filter, &types_filter, source_filter) {
             (Some((ty, oid)), _, Some(src)) => self.rows(
                 "SELECT d.id, d.source, d.filename, d.mime_type, d.page_count, d.byte_size, d.level, d.compartments, d.title, d.reply_id, d.created_at::text,
-                        (SELECT count(*) FROM sepia.document_chunks c WHERE c.document_id = d.id)
+                        (SELECT count(*) FROM sepia.passages c WHERE c.document_id = d.id)
                  FROM sepia.documents d
                  JOIN sepia.document_links l ON l.document_id = d.id
                  WHERE l.object_type = $1 AND l.object_id = $2 AND d.source = $3 AND d.level <= $4 AND d.compartments <@ $5
@@ -340,7 +339,7 @@ impl<'a> Engine<'a> {
             )?,
             (Some((ty, oid)), _, None) => self.rows(
                 "SELECT d.id, d.source, d.filename, d.mime_type, d.page_count, d.byte_size, d.level, d.compartments, d.title, d.reply_id, d.created_at::text,
-                        (SELECT count(*) FROM sepia.document_chunks c WHERE c.document_id = d.id)
+                        (SELECT count(*) FROM sepia.passages c WHERE c.document_id = d.id)
                  FROM sepia.documents d
                  JOIN sepia.document_links l ON l.document_id = d.id
                  WHERE l.object_type = $1 AND l.object_id = $2 AND d.level <= $3 AND d.compartments <@ $4
@@ -350,7 +349,7 @@ impl<'a> Engine<'a> {
             )?,
             (None, Some(tys), Some(src)) => self.rows(
                 "SELECT d.id, d.source, d.filename, d.mime_type, d.page_count, d.byte_size, d.level, d.compartments, d.title, d.reply_id, d.created_at::text,
-                        (SELECT count(*) FROM sepia.document_chunks c WHERE c.document_id = d.id)
+                        (SELECT count(*) FROM sepia.passages c WHERE c.document_id = d.id)
                  FROM sepia.documents d
                  WHERE EXISTS (SELECT 1 FROM sepia.document_links l WHERE l.document_id = d.id AND l.object_type = ANY($1))
                    AND d.source = $2 AND d.level <= $3 AND d.compartments <@ $4
@@ -360,7 +359,7 @@ impl<'a> Engine<'a> {
             )?,
             (None, Some(tys), None) => self.rows(
                 "SELECT d.id, d.source, d.filename, d.mime_type, d.page_count, d.byte_size, d.level, d.compartments, d.title, d.reply_id, d.created_at::text,
-                        (SELECT count(*) FROM sepia.document_chunks c WHERE c.document_id = d.id)
+                        (SELECT count(*) FROM sepia.passages c WHERE c.document_id = d.id)
                  FROM sepia.documents d
                  WHERE EXISTS (SELECT 1 FROM sepia.document_links l WHERE l.document_id = d.id AND l.object_type = ANY($1))
                    AND d.level <= $2 AND d.compartments <@ $3
@@ -370,7 +369,7 @@ impl<'a> Engine<'a> {
             )?,
             (None, None, Some(src)) => self.rows(
                 "SELECT d.id, d.source, d.filename, d.mime_type, d.page_count, d.byte_size, d.level, d.compartments, d.title, d.reply_id, d.created_at::text,
-                        (SELECT count(*) FROM sepia.document_chunks c WHERE c.document_id = d.id)
+                        (SELECT count(*) FROM sepia.passages c WHERE c.document_id = d.id)
                  FROM sepia.documents d
                  WHERE d.source = $1 AND d.level <= $2 AND d.compartments <@ $3
                  ORDER BY d.created_at DESC, d.id
@@ -379,7 +378,7 @@ impl<'a> Engine<'a> {
             )?,
             (None, None, None) => self.rows(
                 "SELECT d.id, d.source, d.filename, d.mime_type, d.page_count, d.byte_size, d.level, d.compartments, d.title, d.reply_id, d.created_at::text,
-                        (SELECT count(*) FROM sepia.document_chunks c WHERE c.document_id = d.id)
+                        (SELECT count(*) FROM sepia.passages c WHERE c.document_id = d.id)
                  FROM sepia.documents d
                  WHERE d.level <= $1 AND d.compartments <@ $2
                  ORDER BY d.created_at DESC, d.id
@@ -471,15 +470,15 @@ impl<'a> Engine<'a> {
 
         let chunk_rows = match (page_filter, chunk_filter) {
             (_, Some(ci)) => self.rows(
-                "SELECT chunk_index, page, char_start, char_end, text FROM sepia.document_chunks WHERE document_id = $1 AND chunk_index = $2 ORDER BY chunk_index LIMIT $3",
+                "SELECT chunk_index, page, char_start, char_end, text FROM sepia.passages WHERE document_id = $1 AND chunk_index = $2 ORDER BY chunk_index LIMIT $3",
                 &[&doc_id, &ci, &limit],
             )?,
             (Some(pg), None) => self.rows(
-                "SELECT chunk_index, page, char_start, char_end, text FROM sepia.document_chunks WHERE document_id = $1 AND page = $2 ORDER BY chunk_index LIMIT $3",
+                "SELECT chunk_index, page, char_start, char_end, text FROM sepia.passages WHERE document_id = $1 AND page = $2 ORDER BY chunk_index LIMIT $3",
                 &[&doc_id, &pg, &limit],
             )?,
             (None, None) => self.rows(
-                "SELECT chunk_index, page, char_start, char_end, text FROM sepia.document_chunks WHERE document_id = $1 ORDER BY chunk_index LIMIT $2",
+                "SELECT chunk_index, page, char_start, char_end, text FROM sepia.passages WHERE document_id = $1 ORDER BY chunk_index LIMIT $2",
                 &[&doc_id, &limit],
             )?,
         };

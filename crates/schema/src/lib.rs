@@ -82,395 +82,32 @@ impl Migration {
 pub const MIGRATIONS: &[Migration] = &[
     Migration {
         number: 1,
-        name: "system_tables",
-        sql: include_str!("../migrations/0001_system_tables.sql"),
-    },
-    Migration {
-        number: 2,
-        name: "roles",
-        sql: include_str!("../migrations/0002_roles.sql"),
-    },
-    Migration {
-        number: 3,
-        name: "saved_work",
-        sql: include_str!("../migrations/0003_saved_work.sql"),
-    },
-    Migration {
-        number: 4,
-        name: "comments",
-        sql: include_str!("../migrations/0004_comments.sql"),
-    },
-    Migration {
-        number: 5,
-        name: "step_times",
-        sql: include_str!("../migrations/0005_step_times.sql"),
-    },
-    Migration {
-        number: 6,
-        name: "visits",
-        sql: include_str!("../migrations/0006_visits.sql"),
-    },
-    Migration {
-        number: 7,
-        name: "mail",
-        sql: include_str!("../migrations/0007_mail.sql"),
-    },
-    Migration {
-        number: 8,
-        name: "view_reads",
-        sql: include_str!("../migrations/0008_view_reads.sql"),
-    },
-    Migration {
-        number: 9,
-        name: "known_world",
-        sql: include_str!("../migrations/0009_known_world.sql"),
-    },
-    Migration {
-        number: 10,
-        name: "agent_room",
-        sql: include_str!("../migrations/0010_agent_room.sql"),
-    },
-    Migration {
-        number: 11,
-        name: "mail_replies",
-        sql: include_str!("../migrations/0011_mail_replies.sql"),
-    },
-    Migration {
-        number: 12,
-        name: "channel_posts",
-        sql: include_str!("../migrations/0012_channel_posts.sql"),
-    },
-    Migration {
-        number: 13,
-        name: "investigations",
-        sql: include_str!("../migrations/0013_investigations.sql"),
-    },
-    Migration {
-        number: 14,
-        name: "model_releases",
-        sql: include_str!("../migrations/0014_model_releases.sql"),
-    },
-    Migration {
-        number: 15,
-        name: "source_checks",
-        sql: include_str!("../migrations/0015_source_checks.sql"),
-    },
-    Migration {
-        number: 16,
-        name: "first_admin",
-        sql: include_str!("../migrations/0016_first_admin.sql"),
-    },
-    Migration {
-        number: 17,
-        name: "gaps",
-        sql: include_str!("../migrations/0017_gaps.sql"),
-    },
-    Migration {
-        number: 18,
-        name: "board_shares",
-        sql: include_str!("../migrations/0018_board_shares.sql"),
-    },
-    Migration {
-        number: 19,
-        name: "watches",
-        sql: include_str!("../migrations/0019_watches.sql"),
-    },
-    Migration {
-        number: 20,
-        name: "holdouts",
-        sql: include_str!("../migrations/0020_holdouts.sql"),
-    },
-    Migration {
-        number: 21,
-        name: "exports",
-        sql: include_str!("../migrations/0021_exports.sql"),
-    },
-    Migration {
-        number: 22,
-        name: "duplicates",
-        sql: include_str!("../migrations/0022_duplicates.sql"),
-    },
-    Migration {
-        number: 23,
-        name: "pings",
-        sql: include_str!("../migrations/0023_pings.sql"),
-    },
-    Migration {
-        number: 24,
-        name: "matches",
-        sql: include_str!("../migrations/0024_matches.sql"),
-    },
-    Migration {
-        number: 25,
-        name: "discord",
-        sql: include_str!("../migrations/0025_discord.sql"),
-    },
-    Migration {
-        number: 26,
-        name: "teams",
-        sql: include_str!("../migrations/0026_teams.sql"),
-    },
-    Migration {
-        number: 27,
-        name: "sign_in_sources",
-        sql: include_str!("../migrations/0027_sign_in_sources.sql"),
-    },
-    Migration {
-        number: 28,
-        name: "channel_guards",
-        sql: include_str!("../migrations/0028_channel_guards.sql"),
-    },
-    Migration {
-        number: 29,
-        name: "written_words",
-        sql: include_str!("../migrations/0029_written_words.sql"),
-    },
-    Migration {
-        number: 30,
-        name: "endpoint_compartments",
-        sql: include_str!("../migrations/0030_endpoint_compartments.sql"),
-    },
-    Migration {
-        number: 31,
-        name: "audit_never_truncated",
-        sql: include_str!("../migrations/0031_audit_never_truncated.sql"),
-    },
-    Migration {
-        number: 32,
-        name: "chat_choices",
-        sql: include_str!("../migrations/0032_chat_choices.sql"),
-    },
-    Migration {
-        number: 33,
-        name: "source_logins",
-        sql: include_str!("../migrations/0033_source_logins.sql"),
-    },
-    Migration {
-        number: 34,
-        name: "sealed_keys",
-        sql: include_str!("../migrations/0034_sealed_keys.sql"),
-    },
-    Migration {
-        number: 35,
-        name: "documents",
-        sql: include_str!("../migrations/0035_documents.sql"),
-    },
-    Migration {
-        number: 36,
-        name: "feedback_and_trained_level",
-        sql: include_str!("../migrations/0036_feedback_and_trained_level.sql"),
-    },
-    Migration {
-        number: 37,
-        name: "evals",
-        sql: include_str!("../migrations/0037_evals.sql"),
-    },
-    Migration {
-        number: 38,
-        name: "fine_tune_studio",
-        sql: include_str!("../migrations/0038_fine_tune_studio.sql"),
-    },
-    Migration {
-        number: 39,
-        name: "languages",
-        sql: include_str!("../migrations/0039_languages.sql"),
-    },
-    Migration {
-        number: 40,
-        name: "email_threads",
-        sql: include_str!("../migrations/0040_email_threads.sql"),
-    },
-    Migration {
-        number: 41,
-        name: "custom_apps",
-        sql: include_str!("../migrations/0041_custom_apps.sql"),
-    },
-    Migration {
-        number: 42,
-        name: "attachments",
-        sql: include_str!("../migrations/0042_attachments.sql"),
-    },
-    Migration {
-        number: 43,
-        name: "app_drafts",
-        sql: include_str!("../migrations/0043_app_drafts.sql"),
-    },
-    Migration {
-        number: 44,
-        name: "finalized_documents",
-        sql: include_str!("../migrations/0044_finalized_documents.sql"),
-    },
-    Migration {
-        number: 45,
-        name: "public_links",
-        sql: include_str!("../migrations/0045_public_links.sql"),
-    },
-    Migration {
-        number: 46,
-        name: "undo_windows",
-        sql: include_str!("../migrations/0046_undo_windows.sql"),
-    },
-    Migration {
-        number: 47,
-        name: "invites",
-        sql: include_str!("../migrations/0047_invites.sql"),
-    },
-    Migration {
-        number: 48,
-        name: "sync_cursors",
-        sql: include_str!("../migrations/0048_sync_cursors.sql"),
-    },
-    Migration {
-        number: 49,
-        name: "transform_runs",
-        sql: include_str!("../migrations/0049_transform_runs.sql"),
-    },
-    Migration {
-        number: 50,
-        name: "agent_evals",
-        sql: include_str!("../migrations/0050_agent_evals.sql"),
-    },
-    Migration {
-        number: 51,
-        name: "audit_chain",
-        sql: include_str!("../migrations/0051_audit_chain.sql"),
-    },
-    Migration {
-        number: 52,
-        name: "directory",
-        sql: include_str!("../migrations/0052_directory.sql"),
-    },
-    Migration {
-        number: 53,
-        name: "erasure",
-        sql: include_str!("../migrations/0053_erasure.sql"),
-    },
-    Migration {
-        number: 54,
-        name: "packs",
-        sql: include_str!("../migrations/0054_packs.sql"),
-    },
-    Migration {
-        number: 55,
-        name: "private_peers",
-        sql: include_str!("../migrations/0055_private_peers.sql"),
-    },
-    Migration {
-        number: 56,
-        name: "build_tools",
-        sql: include_str!("../migrations/0056_build_tools.sql"),
-    },
-    Migration {
-        number: 57,
-        name: "managed",
-        sql: include_str!("../migrations/0057_managed.sql"),
-    },
-    Migration {
-        number: 58,
-        name: "managed_mail",
-        sql: include_str!("../migrations/0058_managed_mail.sql"),
-    },
-    Migration {
-        number: 59,
-        name: "email_workspace",
-        sql: include_str!("../migrations/0059_email_workspace.sql"),
-    },
-    Migration {
-        number: 60,
-        name: "service_accounts",
-        sql: include_str!("../migrations/0060_service_accounts.sql"),
-    },
-    Migration {
-        number: 61,
-        name: "run_quotes",
-        sql: include_str!("../migrations/0061_run_quotes.sql"),
-    },
-    Migration {
-        number: 62,
-        name: "person_names",
-        sql: include_str!("../migrations/0062_person_names.sql"),
-    },
-    Migration {
-        number: 63,
-        name: "imported_runs",
-        sql: include_str!("../migrations/0063_imported_runs.sql"),
-    },
-    Migration {
-        number: 64,
-        name: "dropped_files",
-        sql: include_str!("../migrations/0064_dropped_files.sql"),
-    },
-    Migration {
-        number: 65,
-        name: "search_without_accents",
-        sql: include_str!("../migrations/0065_search_without_accents.sql"),
-    },
-    Migration {
-        number: 66,
-        name: "home_layouts",
-        sql: include_str!("../migrations/0066_home_layouts.sql"),
-    },
-    Migration {
-        number: 67,
-        name: "connections_of",
-        sql: include_str!("../migrations/0067_connections_of.sql"),
-    },
-    Migration {
-        number: 68,
-        name: "passage_search",
-        sql: include_str!("../migrations/0068_passage_search.sql"),
-    },
-    Migration {
-        number: 69,
-        name: "files_read",
-        sql: include_str!("../migrations/0069_files_read.sql"),
-    },
-    Migration {
-        number: 70,
-        name: "document_records",
-        sql: include_str!("../migrations/0070_document_records.sql"),
-    },
-    Migration {
-        number: 71,
-        name: "sign_ins_asked",
-        sql: include_str!("../migrations/0071_sign_ins_asked.sql"),
-    },
-    Migration {
-        number: 72,
-        name: "scans",
-        sql: include_str!("../migrations/0072_scans.sql"),
-    },
-    Migration {
-        number: 73,
-        name: "facts",
-        sql: include_str!("../migrations/0073_facts.sql"),
-    },
-    Migration {
-        number: 74,
-        name: "app_files",
-        sql: include_str!("../migrations/0074_app_files.sql"),
-    },
-    Migration {
-        number: 75,
-        name: "joined_changes",
-        sql: include_str!("../migrations/0075_joined_changes.sql"),
-    },
-    Migration {
-        number: 76,
-        name: "quick_reads",
-        sql: include_str!("../migrations/0076_quick_reads.sql"),
-    },
-    Migration {
-        number: 77,
-        name: "role_clearance",
-        sql: include_str!("../migrations/0077_role_clearance.sql"),
-    },
-    Migration {
-        number: 78,
-        name: "links_back",
-        sql: include_str!("../migrations/0078_links_back.sql"),
+        name: "baseline",
+        sql: include_str!("../migrations/0001_baseline.sql"),
     },
 ];
+
+/// Before the baseline there were 78 migrations. A store from v0.1.0 has run the first 67, which this is the SHA-256 of,
+/// as the store recorded them.
+const RELEASED: i32 = 67;
+const RELEASED_SHA256: &str = "c16dc78f7c26796dd6a7e8c19960dda66155efe9b1103251c2ad1718aa5f24c2";
+/// The first one's name, by which a store from before the baseline is known.
+const FIRST_BEFORE_BASELINE: &str = "system_tables";
+/// The ones after v0.1.0, run on a store that hasn't before it's turned into the baseline's.
+const AFTER_RELEASE: &[Migration] = &[
+    Migration { number: 68, name: "passage_search", sql: include_str!("../upgrade/0068_passage_search.sql") },
+    Migration { number: 69, name: "files_read", sql: include_str!("../upgrade/0069_files_read.sql") },
+    Migration { number: 70, name: "document_records", sql: include_str!("../upgrade/0070_document_records.sql") },
+    Migration { number: 71, name: "sign_ins_asked", sql: include_str!("../upgrade/0071_sign_ins_asked.sql") },
+    Migration { number: 72, name: "scans", sql: include_str!("../upgrade/0072_scans.sql") },
+    Migration { number: 73, name: "facts", sql: include_str!("../upgrade/0073_facts.sql") },
+    Migration { number: 74, name: "app_files", sql: include_str!("../upgrade/0074_app_files.sql") },
+    Migration { number: 75, name: "joined_changes", sql: include_str!("../upgrade/0075_joined_changes.sql") },
+    Migration { number: 76, name: "quick_reads", sql: include_str!("../upgrade/0076_quick_reads.sql") },
+    Migration { number: 77, name: "role_clearance", sql: include_str!("../upgrade/0077_role_clearance.sql") },
+    Migration { number: 78, name: "links_back", sql: include_str!("../upgrade/0078_links_back.sql") },
+];
+const TO_BASELINE: &str = include_str!("../upgrade/to_baseline.sql");
 
 /// Two processes starting at once take this lock before migrating, so only one of them runs each migration.
 pub const MIGRATION_LOCK: i64 = 7364922;
@@ -635,6 +272,39 @@ fn matches(ran: &Ran, migrations: &[Migration]) -> Result<(), UpgradeError> {
     Ok(())
 }
 
+/// Whether the store ran the migrations from before the baseline, which `to_baseline` turns into the baseline's.
+fn before_baseline(done: &[Ran], migrations: &[Migration]) -> bool {
+    migrations.first().is_some_and(|m| m.name == MIGRATIONS[0].name) && done.first().is_some_and(|r| r.name == FIRST_BEFORE_BASELINE)
+}
+
+/// Turns a store from before the baseline into the one the baseline makes, keeping its data, and records the baseline.
+fn to_baseline<C: GenericClient>(txn: &mut C, done: &[Ran]) -> Result<(), UpgradeError> {
+    if done.len() < RELEASED as usize {
+        return Err(UpgradeError::new(
+            format!("This store is from before Sepia v0.1.0: the last migration it ran is {}.", done.last().map_or(0, |r| r.number)),
+            "Start Sepia v0.1.0 on it once, then this version again.",
+        ));
+    }
+    let (released, later) = done.split_at(RELEASED as usize);
+    let said: String = released.iter().map(|r| format!("{} {} {}\n", r.number, r.name, r.sha256)).collect();
+    if format!("{:x}", Sha256::digest(said.as_bytes())) != RELEASED_SHA256 {
+        return Err(UpgradeError::new("The migrations this store ran aren't the ones Sepia v0.1.0 has.".to_string(), MAKE_IT_AGAIN));
+    }
+    for r in later {
+        matches(r, AFTER_RELEASE)?;
+    }
+    for m in &AFTER_RELEASE[later.len()..] {
+        txn.batch_execute(m.sql).map_err(|e| failed(m, &e))?;
+    }
+    let baseline = &MIGRATIONS[0];
+    let turn = Migration { number: baseline.number, name: "to_baseline", sql: TO_BASELINE };
+    txn.batch_execute(turn.sql).map_err(|e| failed(&turn, &e))?;
+    txn.execute("DELETE FROM sepia.migrations", &[]).map_err(|e| failed(&turn, &e))?;
+    txn.execute("INSERT INTO sepia.migrations (number, name, sha256) VALUES ($1, $2, $3)", &[&baseline.number, &baseline.name, &baseline.sha256()])
+        .map_err(|e| failed(&turn, &e))?;
+    Ok(())
+}
+
 /// Why a program couldn't connect to the store, and what to do about it.
 #[derive(Debug)]
 pub struct ConnectError {
@@ -659,6 +329,16 @@ impl std::fmt::Display for ConnectError {
 }
 
 impl Error for ConnectError {}
+
+/// The same store's address with another database, whether it's written as a URL or as `host=... dbname=...`.
+pub fn with_database(store: &str, database: &str) -> String {
+    let Some((scheme, rest)) = store.split_once("://") else { return format!("{store} dbname={database}") };
+    let (place, options) = rest.split_once('?').map_or((rest, String::new()), |(place, options)| (place, format!("?{options}")));
+    // A password may hold a slash, so the database is what follows the one after the host.
+    let host = place.rfind('@').map_or(0, |at| at + 1);
+    let end = place[host..].find('/').map_or(place.len(), |at| host + at);
+    format!("{scheme}://{}/{database}{options}", &place[..end])
+}
 
 /// Connects to the store, with an error that says why it couldn't and what to check. Unless the connection string says
 /// otherwise, connecting gives up after 10 seconds, and a connection whose network goes quiet is noticed within about a
@@ -713,10 +393,13 @@ pub fn ensure_system_tables<C: GenericClient>(client: &mut C) -> Result<(), Upgr
 pub fn migrate<C: GenericClient>(client: &mut C, migrations: &[Migration]) -> Result<(), UpgradeError> {
     let latest = migrations.last().map_or(0, |m| m.number);
     let already = ran(client).map_err(|e| unreadable(&e))?;
-    for r in &already {
-        matches(r, migrations)?;
+    let old = before_baseline(&already, migrations);
+    if !old {
+        for r in &already {
+            matches(r, migrations)?;
+        }
     }
-    if already.last().map_or(0, |r| r.number) >= latest {
+    if !old && already.last().map_or(0, |r| r.number) >= latest {
         return Ok(());
     }
     loop {
@@ -743,12 +426,18 @@ pub fn migrate<C: GenericClient>(client: &mut C, migrations: &[Migration]) -> Re
         txn.execute("SELECT pg_advisory_xact_lock($1)", &[&MIGRATION_LOCK]).map_err(start)?;
         txn.batch_execute(&format!("SET LOCAL lock_timeout = '{LOCK_WAIT_SECONDS}s'; {MIGRATIONS_TABLE}")).map_err(start)?;
         let done = ran(&mut txn).map_err(|e| unreadable(&e))?;
-        for r in &done {
-            matches(r, migrations)?;
+        let old = before_baseline(&done, migrations);
+        if old {
+            to_baseline(&mut txn, &done)?;
+        } else {
+            for r in &done {
+                matches(r, migrations)?;
+            }
         }
-        let last = done.last().map_or(0, |r| r.number);
+        let last = if old { 0 } else { done.last().map_or(0, |r| r.number) };
+        // The baseline has just been recorded for one that was turned into it.
         let next = migrations.iter().find(|m| m.number > last);
-        if let Some(next) = next {
+        if let Some(next) = next.filter(|_| !old) {
             txn.batch_execute(next.sql).map_err(|e| failed(next, &e))?;
             txn.execute("INSERT INTO sepia.migrations (number, name, sha256) VALUES ($1, $2, $3)", &[&next.number, &next.name, &next.sha256()])
                 .map_err(|e| failed(next, &e))?;
@@ -1133,4 +822,16 @@ pub fn apply_levels_since<C: GenericClient>(txn: &mut C, ont: &Ontology, sync: i
     }
     let changed = apply_levels(txn, ont, Some(sync))?;
     Ok(Levels { changed: levels.changed + changed, checked: levels.checked, everything: true })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::with_database;
+
+    #[test]
+    fn the_same_store_with_another_database() {
+        assert_eq!(with_database("postgres://a:b/c@host:5432/sepia?sslmode=require", "t"), "postgres://a:b/c@host:5432/t?sslmode=require");
+        assert_eq!(with_database("postgresql://host", "t"), "postgresql://host/t");
+        assert_eq!(with_database("host=localhost dbname=sepia", "t"), "host=localhost dbname=sepia dbname=t");
+    }
 }

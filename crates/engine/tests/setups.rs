@@ -5,7 +5,8 @@
 use crate::store;
 use postgres::{Client, NoTls};
 use sepia_engine::live::Live;
-use sepia_engine::{Actor, Engine, actors, setups, socket};
+use sepia_chat::{setups, socket};
+use sepia_engine::{Actor, Engine, actors};
 use sepia_gateway::keys;
 use sepia_gateway::sealed;
 use sepia_ontology::{Compiled, Inputs, compile_full};
@@ -284,7 +285,7 @@ impl Fixture {
     fn kept(&self) -> String {
         let mut client = self.client();
         let mut all = String::new();
-        for query in ["SELECT to_jsonb(s)::text FROM sepia.settings s", "SELECT to_jsonb(a)::text FROM sepia.audit a", "SELECT to_jsonb(e)::text FROM sepia.ai_endpoints e", "SELECT slot || used_by || encode(nonce, 'escape') || encode(sealed, 'escape') FROM sepia.sealed_keys", "SELECT to_jsonb(r)::text FROM sepia.channel_link_requests r", "SELECT to_jsonb(m)::text FROM sepia.model_calls m"] {
+        for query in ["SELECT to_jsonb(s)::text FROM sepia.settings s", "SELECT to_jsonb(a)::text FROM sepia.audit a", "SELECT to_jsonb(e)::text FROM sepia.ai_endpoints e", "SELECT slot || used_by || encode(nonce, 'escape') || encode(sealed, 'escape') FROM sepia.sealed_keys", "SELECT to_jsonb(r)::text FROM sepia.channel_links r", "SELECT to_jsonb(m)::text FROM sepia.model_calls m"] {
             for row in client.query(query, &[]).unwrap() {
                 all.push_str(&row.get::<_, String>(0));
                 all.push('\n');
@@ -341,7 +342,7 @@ fn slack_is_set_up_from_two_pasted_tokens_and_shows_what_sepia_found_but_never_t
     let f = Fixture::new();
     let mut e = f.engine();
     let dana = f.manager(&mut e);
-    f.client().execute("INSERT INTO sepia.mail_people (person, address, set_by) VALUES ('dana', 'dana@acme.example', 'dana')", &[]).unwrap();
+    f.client().execute("UPDATE sepia.actors SET mail_address = 'dana@acme.example', prefs = jsonb_set(prefs, '{mail}', jsonb_build_object('set_by', 'dana', 'set_at', now()::text)) WHERE id = 'dana'", &[]).unwrap();
 
     // Checking the tokens finds the workspace, its channels and people by email.
     let checked = setups::change(&mut e, &dana, &json!({ "do": "check", "setup": "slack", "fields": slack_fields(&f) }));
@@ -360,13 +361,13 @@ fn slack_is_set_up_from_two_pasted_tokens_and_shows_what_sepia_found_but_never_t
     let on = setups::change(&mut e, &dana, &json!({ "do": "turn_on", "setup": "slack", "origin": ORIGIN, "fields": slack_fields(&f), "choices": { "ceiling": ceiling("internal"), "places": ["C1"], "approve": true } }));
     assert_eq!(on["on"], "slack", "{on}");
     assert_eq!(f.sealed_slots(), vec![("SEPIA_KEY_SLACK_APP_TOKEN".to_string(), "slack".to_string()), ("SEPIA_KEY_SLACK_BOT_TOKEN".to_string(), "slack".to_string())]);
-    let cfg = sepia_engine::slack::config(&mut e).unwrap();
+    let cfg = sepia_chat::slack::config(&mut e).unwrap();
     assert!(cfg.can_post());
     assert!(cfg.approve_from_slack, "approving from Slack was chosen");
     assert_eq!(cfg.channels.len(), 1);
     assert_eq!(cfg.channels[0].name, "#receivables");
     // Dana was found by email, so a link waits for her to confirm from her own Slack account.
-    let asked: i64 = f.client().query_one("SELECT count(*) FROM sepia.channel_link_requests WHERE carrier = 'slack' AND person = 'dana' AND account = 'U1'", &[]).unwrap().get(0);
+    let asked: i64 = f.client().query_one("SELECT count(*) FROM sepia.channel_links WHERE provider = 'slack' AND NOT confirmed AND person = 'dana' AND external_user = 'U1'", &[]).unwrap().get(0);
     assert_eq!(asked, 1);
 
     // The tile shows it on, with what was found, and where each token comes from, never the token.
@@ -390,7 +391,7 @@ fn slack_is_set_up_from_two_pasted_tokens_and_shows_what_sepia_found_but_never_t
     let off = setups::change(&mut e, &dana, &json!({ "do": "turn_off", "setup": "slack" }));
     assert_eq!(off["off"], "slack", "{off}");
     assert!(f.sealed_slots().is_empty());
-    assert!(sepia_engine::slack::config(&mut e).is_none());
+    assert!(sepia_chat::slack::config(&mut e).is_none());
 }
 
 #[test]
@@ -516,7 +517,7 @@ fn teams_finds_its_tenant_from_the_domain_and_checks_sepias_public_address() {
     let on = setups::change(&mut e, &dana, &json!({ "do": "turn_on", "setup": "teams", "origin": ORIGIN, "fields": fields, "choices": { "ceiling": ceiling("public") } }));
     assert_eq!(on["on"], "teams", "{on}");
     assert_eq!(f.sealed_slots().len(), 3);
-    let cfg = sepia_engine::teams::config(&mut e).unwrap();
+    let cfg = sepia_chat::teams::config(&mut e).unwrap();
     assert_eq!(cfg.tenant().as_deref(), Some(TENANT));
     says_nothing_secret("the store", &f.kept());
 }

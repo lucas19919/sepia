@@ -33,8 +33,7 @@ fn problem(code: &str, message: String, fix: &str) -> Vec<Failure> {
 /// Checks every flag, or only those that `changes` could have moved. What was loaded or done stands either way, so a
 /// failure here is only reported, and the next round catches up.
 pub fn refresh_flags(client: &mut Client, compiled: &Compiled, changes: Option<&Changes>) -> Value {
-    let checker = Checker::new(&compiled.ontology, compiled.bindings.as_ref(), &compiled.profiles);
-    checker.run();
+    let checker = Checker::from_compiled(&compiled);
     match flags::refresh_for(client, compiled, &checker, changes) {
         Ok(result) => result,
         Err(e) => json!({ "problem": format!("The flags weren't checked: {e}") }),
@@ -140,8 +139,7 @@ fn moved_to(args: &Args, rounds: &mut Rounds, latest: &str) -> Option<Box<Compil
 /// Sends with one model, round after round, until `--once` is done or the store moves to another model.
 fn serve(client: &mut Client, args: &Args, compiled: &Compiled, connectors: &Connectors, rounds: &mut Rounds) -> Result<Served, Vec<Failure>> {
     let failed = |e: &dyn std::fmt::Display| problem("worker_failed", format!("The worker failed: {e}"), "This is a bug in the worker. Report it.");
-    let checker = Checker::new(&compiled.ontology, compiled.bindings.as_ref(), &compiled.profiles);
-    checker.run();
+    let checker = Checker::from_compiled(&compiled);
     *checker.diags.borrow_mut() = Default::default();
     let acting = Acting::new(compiled, &checker);
     loop {
@@ -220,7 +218,7 @@ fn serve(client: &mut Client, args: &Args, compiled: &Compiled, connectors: &Con
         // Documents queued to be filed into the firm's file store, each tried again on its own if it fails.
         let filed = crate::filing::file_due(client, compiled, connectors).map_err(|e| failed(&e))?;
         // The audit log, in batches, to the firm's SIEM, where one is set up in Settings.
-        let siem = sepia_engine::audit::send_to_sink(client).map_err(|e| failed(&e))?;
+        let siem = sepia_core::audit::send_to_sink(client).map_err(|e| failed(&e))?;
         // Mail the server pushed is read at once, rather than at the next half minute.
         let replies = if crate::push::pushed() || rounds.inbox_read.is_none_or(|at| at.elapsed() >= READ_INBOX_EVERY) {
             rounds.inbox_read = Some(Instant::now());
@@ -413,13 +411,12 @@ fn with_finalized(txn: &mut postgres::Transaction<'_>, compiled: &Compiled, run:
     let store = |_: postgres::Error| "Sepia couldn't read its document. Try again in a minute.".to_string();
     let row = txn
         .query_opt(
-            "SELECT d.filename, d.mime_type, d.level, d.compartments, a.bytes, r.writer_level, r.writer_compartments
+            "SELECT d.filename, d.mime_type, d.level, d.compartments, d.bytes, r.writer_level, r.writer_compartments
              FROM sepia.frozen_records f
              JOIN sepia.documents d ON d.id = f.document_id
              JOIN sepia.document_links l ON l.document_id = d.id AND l.object_type = f.object_type AND l.object_id = f.object_id
-             JOIN sepia.attachment_files a ON a.document_id = d.id
              JOIN sepia.runs r ON r.id = $3
-             WHERE f.object_type = $1 AND f.object_id = $2 AND f.part_of_id IS NULL",
+             WHERE f.object_type = $1 AND f.object_id = $2 AND f.part_of_id IS NULL AND d.bytes IS NOT NULL",
             &[&run.ty, object, &run.id],
         )
         .map_err(store)?;
@@ -467,8 +464,8 @@ fn log_send(txn: &mut postgres::Transaction<'_>, compiled: &Compiled, run: &Run,
     let args = json!({ "run": run.id, "system": system, "operation": operation, "params": params, "attempt": attempt });
     let records: Vec<String> = run.object_id.iter().map(|id| format!("{}/{id}", run.ty)).collect();
     let empty: Vec<String> = Vec::new();
-    let entry = sepia_engine::audit::Entry { actor_id: "outbox", level: -1, compartments: &empty, model_version: &compiled.version, tool: "outbox", args: &args, outcome, records: &records, withheld: &empty, ..Default::default() };
-    sepia_engine::audit::append(txn, &entry)?;
+    let entry = sepia_core::audit::Entry { actor_id: "outbox", level: -1, compartments: &empty, model_version: &compiled.version, tool: "outbox", args: &args, outcome, records: &records, withheld: &empty, ..Default::default() };
+    sepia_core::audit::append(txn, &entry)?;
     Ok(())
 }
 
@@ -492,8 +489,8 @@ const MOST_MAIL_PER_ROUND: usize = 200;
 /// says which.
 fn still_for(client: &mut Client, compiled: &Compiled, person: &str, address: &str, level: i32, compartments: &[String], kind: &str, key: &str) -> Result<bool, postgres::Error> {
     let row = client.query_opt(
-        "SELECT a.level, a.model_limit, a.compartments, p.address, p.digest FROM sepia.actors a JOIN sepia.mail_people p ON p.person = a.id
-         WHERE a.id = $1 AND a.kind = 'person' AND a.disabled_at IS NULL",
+        "SELECT level, model_limit, compartments, mail_address, mail_digest FROM sepia.actors
+         WHERE id = $1 AND kind = 'person' AND disabled_at IS NULL AND mail_address IS NOT NULL",
         &[&person],
     )?;
     let Some(row) = row else { return Ok(false) };
@@ -522,16 +519,16 @@ fn still_for(client: &mut Client, compiled: &Compiled, person: &str, address: &s
 fn send_mail(client: &mut Client, compiled: &Compiled, connectors: &Connectors) -> Result<Vec<Value>, postgres::Error> {
     // A claim older than any send can take means this stopped part way, so it may have gone out.
     client.execute(
-        "UPDATE sepia.mail_messages SET state = 'unknown', problem = 'The worker stopped while sending this, so it may have gone out. It isn''t sent again.'
-         WHERE state = 'sending' AND next_attempt < now() - interval '5 minutes'",
+        "UPDATE sepia.messages SET state = 'unknown', problem = 'The worker stopped while sending this, so it may have gone out. It isn''t sent again.'
+         WHERE kind = 'notice' AND state = 'sending' AND next_attempt < now() - interval '5 minutes'",
         &[],
     )?;
     let mut out = Vec::new();
     for _ in 0..MOST_MAIL_PER_ROUND {
         let claimed = client.query_opt(
-            "UPDATE sepia.mail_messages SET state = 'sending', attempts = attempts + 1, next_attempt = now()
-             WHERE id = (SELECT id FROM sepia.mail_messages WHERE state = 'waiting' AND next_attempt <= now() ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED)
-             RETURNING id, person, address, system, kind, subject, body, level, compartments, attempts, key",
+            "UPDATE sepia.messages SET state = 'sending', attempts = attempts + 1, next_attempt = now()
+             WHERE id = (SELECT id FROM sepia.messages WHERE kind = 'notice' AND state = 'waiting' AND next_attempt <= now() ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED)
+             RETURNING id, person, address, system, notice_kind, subject, body, level, compartments, attempts, notice_key",
             &[],
         )?;
         let Some(row) = claimed else { break };
@@ -540,7 +537,7 @@ fn send_mail(client: &mut Client, compiled: &Compiled, connectors: &Connectors) 
         let key: String = row.get(10);
         let finish = |client: &mut Client, state: &str, problem: Option<&str>, message_id: Option<&str>| {
             client.execute(
-                "UPDATE sepia.mail_messages SET state = $2, problem = $3, message_id = $4, sent_at = CASE WHEN $2 = 'sent' THEN now() END WHERE id = $1",
+                "UPDATE sepia.messages SET state = $2, problem = $3, message_key = $4, sent_at = CASE WHEN $2 = 'sent' THEN now() END WHERE id = $1",
                 &[&id, &state, &problem, &message_id],
             )
         };
@@ -558,8 +555,8 @@ fn send_mail(client: &mut Client, compiled: &Compiled, connectors: &Connectors) 
         let logged = |client: &mut Client, outcome: &str| {
             let args = json!({ "mail": id, "kind": kind, "system": system, "operation": "send", "person": person, "attempt": attempts });
             let empty: Vec<String> = Vec::new();
-            let entry = sepia_engine::audit::Entry { actor_id: "outbox", level: -1, compartments: &empty, model_version: &compiled.version, tool: "outbox", args: &args, outcome, records: &empty, withheld: &empty, ..Default::default() };
-            sepia_engine::audit::write(client, &entry)
+            let entry = sepia_core::audit::Entry { actor_id: "outbox", level: -1, compartments: &empty, model_version: &compiled.version, tool: "outbox", args: &args, outcome, records: &empty, withheld: &empty, ..Default::default() };
+            sepia_core::audit::write(client, &entry)
         };
         logged(client, "sending")?;
         let params = json!({ "to": address, "subject": subject, "text": body });

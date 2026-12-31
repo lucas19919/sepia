@@ -5,7 +5,8 @@
 use crate::fake_model::FakeModel;
 use crate::store;
 use postgres::{Client, NoTls};
-use sepia_engine::{Actor, Engine, actors, agents, dashboards, datasets};
+use sepia_engine::{Actor, Engine, actors, agents, dashboards};
+use sepia_ops::datasets;
 use sepia_gateway::NewEndpoint;
 use sepia_ontology::{Compiled, Inputs, compile_full};
 use serde_json::{Value, json};

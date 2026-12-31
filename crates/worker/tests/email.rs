@@ -163,7 +163,7 @@ fn on_unseen_mail_is_kept_as_threads_linked_to_crms_records_and_a_reply_goes_onl
     mailbox.receive(json!({ "from": "someone@gmail.com", "subject": "Hello", "text": "Are you hiring?", "message_id": "<g1@mail.gmail.com>" }));
     let read = mailbox_read(&round(&w, &env));
     assert_eq!((read["filed"].as_i64(), read["threads"].as_i64(), read["held"].as_i64()), (Some(4), Some(3), Some(0)), "{read}");
-    assert_eq!(w.count("SELECT count(*) FROM sepia.mail_replies WHERE system = 'mailbox'"), 0, "a thread's mail isn't held as an unanswered reply");
+    assert_eq!(w.count("SELECT count(*) FROM sepia.messages WHERE kind = 'reply' AND system = 'mailbox'"), 0, "a thread's mail isn't held as an unanswered reply");
 
     // Ann's thread is hers and her client's, found by her address, with both her messages.
     let ann = thread_of(&w, "ann@vogt.example");
@@ -316,7 +316,7 @@ fn on_crm_a_thread_linked_to_a_record_above_someones_clearance_is_never_listed_c
     agents::set(&mut w.client(), "replier", "You answer the firm's mail.", &[], None).unwrap();
     let _ = replier;
     w.client()
-        .execute("INSERT INTO sepia.agent_work (agent, object, reason, why) VALUES ('replier', $1, 'changed', 'Someone wrote.')", &[&acme])
+        .execute("INSERT INTO sepia.work_items (kind, owner_kind, owner, object, reason, why, state, due_at) VALUES ('agent_run', 'agent', 'replier', $1, 'changed', 'Someone wrote.', 'due', now())", &[&acme])
         .unwrap();
     let model = FakeModel::start();
     // It reads the thread's record first, as an agent does, which gives it `thread`.
@@ -351,7 +351,7 @@ fn the_mailboxs_login_never_shows_in_an_error_and_can_be_given_once_and_sealed()
     let read = mailbox_read(&round(&w, &[("SEPIA_SOURCE_MAILBOX_DSN", &wrong)]));
     let problem = read["problem"].as_str().unwrap_or_else(|| panic!("{read}")).to_string();
     assert!(!problem.contains("not-the-password-4471") && !problem.contains("sepia:"), "{problem}");
-    let kept = one(&w, "SELECT problem FROM sepia.mail_inbox WHERE system = 'mailbox'").unwrap_or_default();
+    let kept = one(&w, "SELECT problem FROM sepia.sync_cursors WHERE source = 'mailbox' AND entity = '_mail_inbox'").unwrap_or_default();
     assert!(!kept.contains("not-the-password-4471"), "{kept}");
     // Without a login it says where to set one.
     let read = mailbox_read(&round(&w, &[]));
@@ -371,12 +371,12 @@ fn the_mailboxs_login_never_shows_in_an_error_and_can_be_given_once_and_sealed()
     let fields = |password: &str| {
         json!({ "address": "hello@agency.example", "user": "sepia", "password": password, "server": format!("127.0.0.1:{}", mailbox.smtp), "imap_server": format!("127.0.0.1:{}", mailbox.imap) })
     };
-    let refused = setups::change(&mut e, &rosa, &json!({ "do": "turn_on", "setup": "mailbox", "fields": fields("typed-wrong-5520") }));
+    let refused = setups::change(&mut e, &rosa, &json!({ "do": "turn_on", "setup": "mailbox", "fields": fields("typed-wrong-5520") }), &[]);
     assert!(refused.get("error").is_some(), "{refused}");
     assert!(!refused.to_string().contains("typed-wrong-5520"), "{refused}");
-    let on = setups::change(&mut e, &rosa, &json!({ "do": "turn_on", "setup": "mailbox", "fields": fields(PASSWORD) }));
+    let on = setups::change(&mut e, &rosa, &json!({ "do": "turn_on", "setup": "mailbox", "fields": fields(PASSWORD) }), &[]);
     assert_eq!((on["on"].as_str(), on["system"].as_str()), (Some("mailbox"), Some("mailbox")), "{on}");
-    let settings = setups::read(&mut e, &rosa);
+    let settings = setups::read(&mut e, &rosa, &[]);
     assert_eq!(settings["mailbox"]["system"], "mailbox", "{settings}");
     assert!(!settings.to_string().contains(PASSWORD), "a sealed login is never shown again: {settings}");
     // Its sheet shows the mailbox and where it was found, from what the check found.
@@ -384,9 +384,9 @@ fn the_mailboxs_login_never_shows_in_an_error_and_can_be_given_once_and_sealed()
     assert_eq!(settings["mailbox"]["pairs"][0], json!(["Mailbox", "hello@agency.example"]), "{settings}");
     // Someone who may not manage neither sees the mailbox's setup nor gives it.
     let clara = w.person(&mut e, "clara");
-    let hers = setups::read(&mut e, &clara);
+    let hers = setups::read(&mut e, &clara, &[]);
     assert_eq!(hers["error"], "not_a_manager", "{hers}");
-    let theirs = setups::change(&mut e, &clara, &json!({ "do": "turn_on", "setup": "mailbox", "fields": fields("clara-typed-6631") }));
+    let theirs = setups::change(&mut e, &clara, &json!({ "do": "turn_on", "setup": "mailbox", "fields": fields("clara-typed-6631") }), &[]);
     assert_eq!(theirs["error"], "not_a_manager", "{theirs}");
     assert!(!format!("{hers}{theirs}").contains("clara-typed-6631") && !format!("{hers}{theirs}").contains("hello@agency"), "{hers} {theirs}");
     assert_eq!(w.count("SELECT count(*) FROM sepia.source_logins WHERE source = 'mailbox' AND given_by = 'clara'"), 0);
@@ -395,10 +395,10 @@ fn the_mailboxs_login_never_shows_in_an_error_and_can_be_given_once_and_sealed()
     let logged = one(&w, "SELECT string_agg(args::text, ' ') FROM sepia.audit").unwrap_or_default();
     assert!(!logged.contains(PASSWORD) && !logged.contains("typed-wrong-5520") && !logged.contains("not-the-password-4471"), "the audit log holds no login");
     // Turned off, the sealed login is gone.
-    let off = setups::change(&mut e, &rosa, &json!({ "do": "turn_off", "setup": "mailbox" }));
+    let off = setups::change(&mut e, &rosa, &json!({ "do": "turn_off", "setup": "mailbox" }), &[]);
     assert!(off.get("error").is_none(), "{off}");
     assert_eq!(w.count("SELECT count(*) FROM sepia.source_logins WHERE source = 'mailbox'"), 0);
-    assert_eq!(setups::read(&mut e, &rosa)["mailbox"]["pairs"], json!([]), "what was found goes with it");
+    assert_eq!(setups::read(&mut e, &rosa, &[])["mailbox"]["pairs"], json!([]), "what was found goes with it");
     let logged = one(&w, "SELECT string_agg(args::text, ' ') FROM sepia.audit").unwrap_or_default();
     assert!(!logged.contains("clara-typed-6631"), "the audit log holds no login");
 }
@@ -478,12 +478,12 @@ fn over_jmap_stalwarts_mail_is_kept_as_threads_and_an_approved_reply_is_submitte
         std::env::set_var("SEPIA_ALLOW_LOCAL_SERVICES", "1");
     }
     let fields = |password: &str| json!({ "address": "hello@agency.example", "user": "sepia", "password": password, "server": format!("127.0.0.1:{}", stalwart.port) });
-    let checked = setups::change(&mut e, &rosa, &json!({ "do": "check", "setup": "mailbox", "fields": fields(PASSWORD) }));
+    let checked = setups::change(&mut e, &rosa, &json!({ "do": "check", "setup": "mailbox", "fields": fields(PASSWORD) }), &[]);
     assert_eq!(checked["kind"], "jmap", "{checked}");
-    let refused = setups::change(&mut e, &rosa, &json!({ "do": "turn_on", "setup": "mailbox", "fields": fields("typed-wrong-5520") }));
+    let refused = setups::change(&mut e, &rosa, &json!({ "do": "turn_on", "setup": "mailbox", "fields": fields("typed-wrong-5520") }), &[]);
     assert_eq!(refused["error"], "refused", "{refused}");
     assert!(!refused.to_string().contains("typed-wrong-5520"), "{refused}");
-    let on = setups::change(&mut e, &rosa, &json!({ "do": "turn_on", "setup": "mailbox", "fields": fields(PASSWORD) }));
+    let on = setups::change(&mut e, &rosa, &json!({ "do": "turn_on", "setup": "mailbox", "fields": fields(PASSWORD) }), &[]);
     assert_eq!(on["on"], "mailbox", "{on}");
     stalwart.receive(json!({ "from": "crew@kestrel.example", "subject": "Re: Berth for Kestrel", "text": "Thanks.", "message_id": "<a4@kestrel.example>", "in_reply_to": "<o2@agency.example>" }));
     let read = mailbox_read(&round(&w, &[(sepia_gateway::sealed::KEY_ENV, key), ("SEPIA_ALLOW_LOCAL_SERVICES", "1")]));
@@ -557,8 +557,8 @@ fn over_microsoft_365_threads_hold_what_the_firm_sent_from_outlook_and_meetings_
     assert_eq!((read["filed"].as_i64(), read["threads"].as_i64(), read["answered"].as_i64()), (Some(1), Some(0), Some(1)), "{read}");
     assert_eq!(directions(&mut e, &fiona), ["out", "in", "out", "in"], "the copy in Sent Items is the reply Sepia already keeps");
     // An answer that comes within the second is still after what it answers, though its date has no fractions.
-    let same_second = "UPDATE sepia.email_messages SET sent_at = (SELECT date_trunc('second', sent_at) FROM sepia.email_messages ORDER BY id DESC LIMIT 1) + interval '0.5 seconds'
-         WHERE id = (SELECT max(id) FROM sepia.email_messages WHERE direction = 'out')";
+    let same_second = "UPDATE sepia.messages SET sent_at = (SELECT date_trunc('second', sent_at) FROM sepia.messages WHERE kind = 'thread' ORDER BY id DESC LIMIT 1) + interval '0.5 seconds'
+         WHERE id = (SELECT max(id) FROM sepia.messages WHERE kind = 'thread' AND direction = 'out')";
     assert_eq!(w.client().execute(same_second, &[]).unwrap(), 1);
     assert_eq!(directions(&mut e, &fiona), ["out", "in", "out", "in"]);
 
@@ -569,7 +569,7 @@ fn over_microsoft_365_threads_hold_what_the_firm_sent_from_outlook_and_meetings_
     post("/_receive", json!({ "from": "hello@agency.example", "to": "crew@kestrel.example", "subject": "Re: Berth for Kestrel", "text": "See you.", "in_reply_to": "<a2@kestrel.example>", "thread": "c1", "received": second }));
     post("/_event", json!({ "id": "dock", "gone": true }));
     post("/_event", event("berth", "Berth visit, moved", 6, json!({})));
-    let earlier = r#"UPDATE sepia.mail_inbox SET cursor = regexp_replace(cursor, '"calendar":"[^"]*"', '"calendar":"2026-01-01T00:00:00Z"')"#;
+    let earlier = r#"UPDATE sepia.sync_cursors SET cursor = regexp_replace(cursor, '"calendar":"[^"]*"', '"calendar":"2026-01-01T00:00:00Z"') WHERE entity = '_mail_inbox'"#;
     w.client().execute(earlier, &[]).unwrap();
     let read = mailbox_read(&round(&w, &env));
     assert_eq!(read["meetings"].as_i64(), Some(1), "{read}");

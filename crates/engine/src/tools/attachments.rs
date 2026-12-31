@@ -176,7 +176,7 @@ impl<'a> Engine<'a> {
             false,
         )?;
         self.client.execute(
-            "INSERT INTO sepia.attachment_files (document_id, bytes) VALUES ($1, $2) ON CONFLICT (document_id) DO UPDATE SET bytes = EXCLUDED.bytes",
+            "UPDATE sepia.documents SET bytes = $2 WHERE id = $1",
             &[&doc_id, &bytes],
         )?;
         if let Ok(document) = &read {
@@ -220,7 +220,7 @@ impl<'a> Engine<'a> {
         if !sepia_search::scan::was_read(&mut self.client, doc_id, document["sha256"].as_str().unwrap_or_default())? {
             return Ok(document.get("chunks").cloned().unwrap_or_else(|| json!([])));
         }
-        let rows = self.rows("SELECT chunk_index, page, char_start, char_end, text, section FROM sepia.document_chunks WHERE document_id = $1 ORDER BY chunk_index", &[&doc_id])?;
+        let rows = self.rows("SELECT chunk_index, page, char_start, char_end, text, section FROM sepia.passages WHERE document_id = $1 ORDER BY chunk_index", &[&doc_id])?;
         Ok(rows
             .iter()
             .map(|r| json!({ "chunk_index": r.get::<_, i32>(0), "page": r.get::<_, i32>(1), "char_start": r.get::<_, i32>(2), "char_end": r.get::<_, i32>(3), "text": r.get::<_, String>(4), "section": r.get::<_, Option<String>>(5) }))
@@ -266,9 +266,10 @@ impl<'a> Engine<'a> {
         }
         let title = self.title_of(call, ty, id).ok().as_ref().and_then(title_text).filter(|t| !t.trim().is_empty()).unwrap_or_else(|| id.to_string());
         let folder = folder_for(&pattern, ty, id, &title);
+        let payload = json!({ "document_id": document, "object_type": ty, "object_id": id, "system": system, "folder": folder, "name": name });
         let row = self.rows(
-            "INSERT INTO sepia.filings (document_id, object_type, object_id, system, folder, name, created_by) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id",
-            &[&document, &ty, &id, &system, &folder, &name, &call.actor.id],
+            "INSERT INTO sepia.jobs (kind, payload, created_by) VALUES ('filing', $1, $2) RETURNING id",
+            &[&payload, &call.actor.id],
         )?;
         let filing: i64 = row[0].get(0);
         Ok(json!({ "id": filing, "state": "waiting", "folder": folder }))
@@ -282,8 +283,8 @@ impl<'a> Engine<'a> {
         let compartments: Vec<String> = call.actor.clearance.compartments.iter().cloned().collect();
         let rows = self.rows(
             "SELECT d.id, d.source, d.filename, d.mime_type, d.page_count, d.byte_size, d.level, d.compartments, d.title, d.created_at::text, d.created_by,
-                    (SELECT count(*) FROM sepia.document_chunks c WHERE c.document_id = d.id),
-                    EXISTS (SELECT 1 FROM sepia.attachment_files f WHERE f.document_id = d.id),
+                    (SELECT count(*) FROM sepia.passages c WHERE c.source_kind = 'document' AND c.document_id = d.id),
+                    d.bytes IS NOT NULL,
                     l.role
              FROM sepia.documents d JOIN sepia.document_links l ON l.document_id = d.id
              WHERE l.object_type = $1 AND l.object_id = $2 AND d.level <= $3 AND d.compartments <@ $4
@@ -302,7 +303,7 @@ impl<'a> Engine<'a> {
                 continue;
             }
             let filing = self
-                .rows("SELECT state, folder, path, attempts, problem, next_attempt::text FROM sepia.filings WHERE document_id = $1 ORDER BY id DESC LIMIT 1", &[&doc])?
+                .rows("SELECT state, payload->>'folder', payload->>'path', attempts, problem, next_attempt::text FROM sepia.jobs WHERE kind = 'filing' AND payload->>'document_id' = $1 ORDER BY id DESC LIMIT 1", &[&doc])?
                 .first()
                 .map(|f| {
                     let (folder, path) = if sees_title { (json!(f.get::<_, String>(1)), json!(f.get::<_, Option<String>>(2))) } else { (withheld(), withheld()) };
@@ -339,11 +340,10 @@ impl<'a> Engine<'a> {
         let doc = string_arg(args, "document")?;
         let doc = doc.strip_prefix("Document/").unwrap_or(doc);
         let rows = self.rows(
-            "SELECT d.filename, d.mime_type, d.level, d.compartments, f.bytes
+            "SELECT d.filename, d.mime_type, d.level, d.compartments, d.bytes
              FROM sepia.documents d
              JOIN sepia.document_links l ON l.document_id = d.id AND l.object_type = $2 AND l.object_id = $3
-             JOIN sepia.attachment_files f ON f.document_id = d.id
-             WHERE d.id = $1",
+             WHERE d.id = $1 AND d.bytes IS NOT NULL",
             &[&doc, &ty, &id],
         )?;
         let Some(row) = rows.first() else { return Err(no_such_file()) };
@@ -371,9 +371,9 @@ impl<'a> Engine<'a> {
         }
         let setting = self.rows("SELECT value FROM sepia.settings WHERE key = $1", &[&FILING])?.first().map(|r| r.get::<_, Value>(0)).unwrap_or_else(|| json!({}));
         let rows = self.rows(
-            "SELECT f.id, f.document_id, f.object_type, f.object_id, f.folder, f.name, f.state, f.attempts, f.problem, f.next_attempt::text, f.path, f.created_at::text, d.level, d.compartments
-             FROM sepia.filings f JOIN sepia.documents d ON d.id = f.document_id
-             WHERE f.state <> 'filed' OR f.filed_at > now() - interval '7 days'
+            "SELECT f.id, f.payload->>'document_id', f.payload->>'object_type', f.payload->>'object_id', f.payload->>'folder', f.payload->>'name', f.state, f.attempts, f.problem, f.next_attempt::text, f.payload->>'path', f.created_at::text, d.level, d.compartments
+             FROM sepia.jobs f JOIN sepia.documents d ON d.id = f.payload->>'document_id'
+             WHERE f.kind = 'filing' AND (f.state <> 'filed' OR f.finished_at > now() - interval '7 days')
              ORDER BY (f.state = 'failed') DESC, f.id DESC
              LIMIT 100",
             &[],
@@ -416,7 +416,7 @@ impl<'a> Engine<'a> {
             let rows = self.rows(
                 &format!(
                     "SELECT count(*) FILTER (WHERE r.state = 'read'), count(*) FILTER (WHERE r.state IS NULL OR r.state = 'waiting'), count(*) FILTER (WHERE r.state = 'failed'), count(*) FILTER (WHERE r.state IN ('no_text', 'too_big'))
-                     FROM {} t LEFT JOIN sepia.file_reads r ON r.object_type = $1 AND r.object_id = t._id WHERE NOT t._source_missing",
+                     FROM {} t LEFT JOIN sepia.jobs r ON r.kind = 'file_read' AND r.job_key = $1 || '/' || t._id WHERE NOT t._source_missing",
                     table(ty)
                 ),
                 &[ty],
@@ -473,7 +473,7 @@ impl<'a> Engine<'a> {
             return Err(Refusal::new("not_a_manager", "Filing is for whoever may manage Sepia.", "Ask whoever manages Sepia."));
         }
         let id = args.get("id").and_then(Value::as_i64).ok_or_else(|| Refusal::new("missing_argument", "`id` is required, as a number.", "Give the filing's `id` from `filings`."))?;
-        let changed = self.client.execute("UPDATE sepia.filings SET state = 'waiting', attempts = 0, next_attempt = now(), problem = NULL WHERE id = $1 AND state = 'failed'", &[&id])?;
+        let changed = self.client.execute("UPDATE sepia.jobs SET state = 'waiting', attempts = 0, next_attempt = now(), problem = NULL, updated_at = now() WHERE id = $1 AND kind = 'filing' AND state = 'failed'", &[&id])?;
         if changed == 0 {
             return Err(Refusal::new("not_failed", "That filing hasn't failed, so there's nothing to try again.", "Use `filings` to see which have failed."));
         }

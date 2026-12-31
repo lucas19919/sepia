@@ -336,7 +336,7 @@ fn nobody_can_put_other_words_in_place_of_what_a_file_says() {
     assert!(read.to_string().contains("secret salary") && !read.to_string().contains(planted), "{read}");
     let read = e.call(&clara, "read_document", &json!({ "id": offer["document"] }));
     assert!(read.to_string().contains("blue widgets") && !read.to_string().contains(planted), "{read}");
-    assert_eq!(w.count(&format!("SELECT count(*) FROM sepia.document_chunks WHERE text LIKE '%clara@outside%'")), 0);
+    assert_eq!(w.count(&format!("SELECT count(*) FROM sepia.passages WHERE source_kind = 'document' AND text LIKE '%clara@outside%'")), 0);
 }
 
 #[test]
@@ -607,7 +607,7 @@ fn files_are_read_for_search_at_their_own_level_and_whoever_may_not_read_one_nev
     w.sync();
     assert_eq!(read_in(&w.outbox()), [("fiona/payroll.txt".to_string(), "gone".to_string())]);
     assert!(!found(&mut e, &fiona, "secret salary").contains("99999"));
-    assert_eq!(w.count("SELECT count(*) FROM sepia.document_chunks WHERE text LIKE '%99999%'"), 0);
+    assert_eq!(w.count("SELECT count(*) FROM sepia.passages WHERE source_kind = 'document' AND text LIKE '%99999%'"), 0);
     assert_eq!(read_in(&w.outbox()), []);
 
     // How it stands is for whoever manages Sepia, who can turn it off. Then a file is read only when it's opened.
@@ -651,7 +651,7 @@ fn guard_what_a_scan_says_is_only_for_who_may_open_it() {
         http(w.port, "POST", "/_put", &json!({ "path": path, "base64": scanned(kind, lines), "kind": if kind == "pdf" { "application/pdf" } else { "image/png" } }).to_string());
     };
     let stands = |path: &str| -> (String, Option<String>) {
-        let row = w.client().query_one("SELECT state, problem FROM sepia.file_reads WHERE object_id = $1", &[&format!("lake:{path}")]).unwrap();
+        let row = w.client().query_one("SELECT state, problem FROM sepia.jobs WHERE kind = 'file_read' AND payload->>'object_id' = $1", &[&format!("lake:{path}")]).unwrap();
         (row.get(0), row.get(1))
     };
 
@@ -675,7 +675,7 @@ fn guard_what_a_scan_says_is_only_for_who_may_open_it() {
         assert_eq!(w.outbox()["scans"], json!([]), "a scan is read once");
         assert_eq!(w.count("SELECT count(*) FROM sepia.audit WHERE tool = 'read_scan' AND actor_id = 'outbox' AND outcome = 'read'"), 2);
     } else {
-        let sha: String = w.client().query_one("SELECT sha256 FROM sepia.scans WHERE document_id = $1", &[&document]).unwrap().get(0);
+        let sha: String = w.client().query_one("SELECT payload->>'sha256' FROM sepia.jobs WHERE kind = 'scan' AND job_key = $1", &[&document]).unwrap().get(0);
         let text = "Contract with Tannbrueck\nThe rent is 48210 a month".to_string();
         assert!(scan::keep_read(&mut w.client(), &document, &sha, "by hand", &[Piece { index: 0, page: 1, start: 0, end: 51, text, section: None }]).unwrap());
     }
@@ -698,7 +698,7 @@ fn guard_what_a_scan_says_is_only_for_who_may_open_it() {
 
     // Opening the file again, or reading it again, keeps what was read of it.
     assert!(e.call(&fiona, "open_file", &json!({ "object": object })).to_string().contains("48210"));
-    w.client().execute("UPDATE sepia.file_reads SET seen = -1", &[]).unwrap();
+    w.client().execute("UPDATE sepia.jobs SET payload = jsonb_set(payload, '{seen}', '-1'::jsonb) WHERE kind = 'file_read'", &[]).unwrap();
     w.outbox();
     assert!(e.call(&fiona, "read_document", &json!({ "id": document })).to_string().contains("48210"));
 
@@ -709,7 +709,7 @@ fn guard_what_a_scan_says_is_only_for_who_may_open_it() {
     let attached = e.call(&clara, "attach", &letter);
     assert_eq!((attached["text"].as_bool(), attached["no_text"].as_str()), (Some(false), Some("Its pages are scans, and Sepia isn't reading scans.")), "{attached}");
     let on_record = attached["id"].as_str().unwrap_or_else(|| panic!("{attached}")).to_string();
-    assert_eq!(w.count(&format!("SELECT count(*) FROM sepia.scans WHERE document_id = '{on_record}' AND state = 'waiting'")), 1);
+    assert_eq!(w.count(&format!("SELECT count(*) FROM sepia.jobs WHERE kind = 'scan' AND job_key = '{on_record}' AND state = 'waiting'")), 1);
     if reads_scans() {
         local::unassign(&mut w.client(), "scans").unwrap();
         w.outbox();
@@ -718,9 +718,9 @@ fn guard_what_a_scan_says_is_only_for_who_may_open_it() {
         assert_eq!((again["text"].as_bool(), again["no_text"].as_str()), (Some(true), None), "{again}");
         assert!(e.call(&clara, "search_documents", &json!({ "query": "lanterns" })).to_string().contains("ninety lanterns"));
         // One that can't be read the fifth time is left, and a file kept only to read it isn't kept any longer.
-        w.client().execute("UPDATE sepia.scans SET state = 'waiting', attempts = 4, next_attempt = now(), bytes = 'damaged' WHERE document_id = $1", &[&on_record]).unwrap();
+        w.client().execute("UPDATE sepia.jobs SET state = 'waiting', attempts = 4, next_attempt = now(), bytes = 'damaged' WHERE kind = 'scan' AND job_key = $1", &[&on_record]).unwrap();
         w.outbox();
-        assert_eq!(w.count(&format!("SELECT count(*) FROM sepia.scans WHERE document_id = '{on_record}' AND state = 'failed' AND bytes IS NULL")), 1);
+        assert_eq!(w.count(&format!("SELECT count(*) FROM sepia.jobs WHERE kind = 'scan' AND job_key = '{on_record}' AND state = 'failed' AND bytes IS NULL")), 1);
         assert_eq!(w.count("SELECT count(*) FROM sepia.audit WHERE tool = 'read_scan' AND outcome = 'failed'"), 1);
     }
 
@@ -729,17 +729,17 @@ fn guard_what_a_scan_says_is_only_for_who_may_open_it() {
     put("fiona/contract.pdf", "pdf", &["Another contract altogether"]);
     w.sync();
     w.outbox();
-    assert_eq!(w.count("SELECT count(*) FROM sepia.document_chunks WHERE text LIKE '%48210%'"), 0);
+    assert_eq!(w.count("SELECT count(*) FROM sepia.passages WHERE source_kind = 'document' AND text LIKE '%48210%'"), 0);
     http(w.port, "POST", "/_drop", &json!({ "path": "fiona/contract.pdf" }).to_string());
     w.sync();
     w.outbox();
-    assert_eq!(w.client().query_one("SELECT count(*) FROM sepia.scans WHERE document_id = $1", &[&document]).unwrap().get::<_, i64>(0), 0);
+    assert_eq!(w.client().query_one("SELECT count(*) FROM sepia.jobs WHERE kind = 'scan' AND job_key = $1", &[&document]).unwrap().get::<_, i64>(0), 0);
 }
 
 #[test]
 fn a_store_that_stops_answering_is_left_alone_and_its_files_are_read_later() {
     let w = World::new("readfail");
-    let state = |w: &World| -> Vec<(String, i32)> { w.client().query("SELECT state, attempts FROM sepia.file_reads ORDER BY state, object_id", &[]).unwrap().iter().map(|r| (r.get(0), r.get(1))).collect() };
+    let state = |w: &World| -> Vec<(String, i32)> { w.client().query("SELECT state, attempts FROM sepia.jobs WHERE kind = 'file_read' ORDER BY state, payload->>'object_id'", &[]).unwrap().iter().map(|r| (r.get(0), r.get(1))).collect() };
     // After three files in a row that don't come, the rest aren't asked for.
     http(w.port, "POST", "/_fail", &json!({ "times": 3, "reads": true }).to_string());
     let round = w.outbox();
@@ -748,7 +748,7 @@ fn a_store_that_stops_answering_is_left_alone_and_its_files_are_read_later() {
     // The next round reads the one that wasn't, and leaves the others until their time.
     assert_eq!(w.outbox()["read"].as_array().unwrap().len(), 1);
     assert_eq!(w.outbox()["read"], json!([]));
-    w.client().execute("UPDATE sepia.file_reads SET next_attempt = now() WHERE state = 'waiting'", &[]).unwrap();
+    w.client().execute("UPDATE sepia.jobs SET next_attempt = now() WHERE kind = 'file_read' AND state = 'waiting'", &[]).unwrap();
     assert_eq!(w.outbox()["read"].as_array().unwrap().len(), 3);
     assert_eq!(state(&w).iter().filter(|s| s.0 == "read").count(), 4);
     assert_eq!(w.count("SELECT count(*) FROM sepia.audit WHERE tool = 'read_file' AND outcome = 'waiting'"), 3);
@@ -876,11 +876,11 @@ fn a_file_put_on_a_record_is_filed_through_the_outbox_and_retried_with_backoff()
 
     // The store doesn't answer, each time: each try waits longer than the one before, and the fifth is the last.
     let waited = |w: &World| -> (String, i32, f64) {
-        let row = w.client().query_one("SELECT state, attempts, extract(epoch FROM next_attempt - now())::float8 FROM sepia.filings WHERE id = $1", &[&id]).unwrap();
+        let row = w.client().query_one("SELECT state, attempts, extract(epoch FROM next_attempt - now())::float8 FROM sepia.jobs WHERE id = $1 AND kind = 'filing'", &[&id]).unwrap();
         (row.get(0), row.get(1), row.get(2))
     };
     for (attempt, wait) in [(1, 60.0), (2, 300.0), (3, 900.0), (4, 3600.0)] {
-        w.client().execute("UPDATE sepia.filings SET next_attempt = now() WHERE id = $1", &[&id]).unwrap();
+        w.client().execute("UPDATE sepia.jobs SET next_attempt = now() WHERE id = $1 AND kind = 'filing'", &[&id]).unwrap();
         http(w.port, "POST", "/_fail", &json!({ "times": 1 }).to_string());
         let round = w.outbox();
         assert_eq!(round["filed"][0]["state"], "waiting", "{round}");
@@ -890,7 +890,7 @@ fn a_file_put_on_a_record_is_filed_through_the_outbox_and_retried_with_backoff()
         // Nothing is tried before its time.
         assert_eq!(w.outbox()["filed"], json!([]), "try {attempt} waits its turn");
     }
-    w.client().execute("UPDATE sepia.filings SET next_attempt = now() WHERE id = $1", &[&id]).unwrap();
+    w.client().execute("UPDATE sepia.jobs SET next_attempt = now() WHERE id = $1 AND kind = 'filing'", &[&id]).unwrap();
     http(w.port, "POST", "/_fail", &json!({ "times": 1 }).to_string());
     assert_eq!(w.outbox()["filed"][0]["state"], "failed");
     assert_eq!(waited(&w).0, "failed");

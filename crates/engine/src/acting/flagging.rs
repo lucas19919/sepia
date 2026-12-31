@@ -140,14 +140,14 @@ impl Engine<'_> {
         let held: Vec<String> = call.actor.clearance.compartments.iter().cloned().collect();
         // One follow-up per record: asking again moves it.
         let moved = self.rows(
-            "UPDATE sepia.agent_work SET due_at = now() + make_interval(secs => $3), why = $4, asked_in = $5, level = $6, compartments = $7
-             WHERE agent = $1 AND object = $2 AND reason = 'check_again' AND state = 'due' RETURNING id, due_at::text",
+            "UPDATE sepia.work_items SET due_at = now() + make_interval(secs => $3), why = $4, asked_in = $5, level = $6, compartments = $7
+             WHERE kind = 'agent_run' AND owner = $1 AND object = $2 AND reason = 'check_again' AND state = 'due' RETURNING id, due_at::text",
             &[&call.actor.id, &object, &(days * 86400.0), &why, &session, &level, &held],
         )?;
         let row = match moved.first() {
             Some(row) => row.clone(),
             None => self.rows(
-                "INSERT INTO sepia.agent_work (agent, object, reason, why, due_at, asked_in, level, compartments) VALUES ($1, $2, 'check_again', $4, now() + make_interval(secs => $3), $5, $6, $7) RETURNING id, due_at::text",
+                "INSERT INTO sepia.work_items (kind, owner_kind, owner, object, reason, why, state, due_at, asked_in, level, compartments) VALUES ('agent_run', 'agent', $1, $2, 'check_again', $4, 'due', now() + make_interval(secs => $3), $5, $6, $7) RETURNING id, due_at::text",
                 &[&call.actor.id, &object, &(days * 86400.0), &why, &session, &level, &held],
             )?[0]
                 .clone(),

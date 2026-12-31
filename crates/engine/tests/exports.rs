@@ -174,7 +174,7 @@ fn the_same_digest_gives_two_recipients_at_different_clearances_their_own_number
         )
         .unwrap();
         for (person, address) in [("ida", "ida@firm.example"), ("dana", "dana@firm.example"), ("eve", "eve@firm.example")] {
-            c.execute("INSERT INTO sepia.mail_people (person, address, digest, set_by) VALUES ($1, $2, false, $1)", &[&person, &address]).unwrap();
+            c.execute("UPDATE sepia.actors SET mail_address = $2, mail_digest = false, prefs = jsonb_set(prefs, '{mail}', jsonb_build_object('set_by', $1::text, 'set_at', now()::text)) WHERE id = $1", &[&person, &address]).unwrap();
         }
     }
 
@@ -193,7 +193,7 @@ fn the_same_digest_gives_two_recipients_at_different_clearances_their_own_number
     let body = |person: &str| -> (String, i32) {
         let row = f
             .client()
-            .query_one("SELECT body, level FROM sepia.mail_messages WHERE kind = 'board' AND person = $1 AND state = 'waiting'", &[&person])
+            .query_one("SELECT body, level FROM sepia.messages WHERE kind = 'notice' AND notice_kind = 'board' AND person = $1 AND state = 'waiting'", &[&person])
             .unwrap_or_else(|e| panic!("no digest for {person}: {e}"));
         (row.get(0), row.get(1))
     };

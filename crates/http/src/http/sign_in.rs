@@ -5,7 +5,6 @@ use super::App;
 use super::request::*;
 use sepia_engine::{Actor, Engine};
 use serde_json::{Value, json};
-use tiny_http::{Header, Method, Request, Response};
 
 const COOKIE: &str = "sepia_login";
 

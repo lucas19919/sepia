@@ -64,7 +64,7 @@ impl Fixture {
         let (ty, id) = object.split_once('/').unwrap();
         let mut c = self.client();
         c.execute("INSERT INTO sepia.documents (id, source, filename, sha256, level, title, kind) VALUES ($1, 'files', $1, $1, $2, $1, 'contract') ON CONFLICT DO NOTHING", &[&document, &level]).unwrap();
-        c.execute("INSERT INTO sepia.document_chunks (document_id, chunk_index, page, text) VALUES ($1, 0, 1, $2) ON CONFLICT DO NOTHING", &[&document, &format!("It says: {words}. That is all.")]).unwrap();
+        c.execute("INSERT INTO sepia.passages (source_kind, document_id, chunk_index, page, text) VALUES ('document', $1, 0, 1, $2) ON CONFLICT (document_id, chunk_index) WHERE source_kind = 'document' DO NOTHING", &[&document, &format!("It says: {words}. That is all.")]).unwrap();
         if filed {
             c.execute("INSERT INTO sepia.document_links (document_id, object_type, object_id, role) VALUES ($1, $2, $3, 'attachment') ON CONFLICT DO NOTHING", &[&document, &ty, &id]).unwrap();
         } else {

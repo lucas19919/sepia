@@ -6,7 +6,7 @@ use crate::apps::{CRM_CUSTOMERS, World, run};
 use crate::email::{Stalwart as Jmap, mailbox_read, round, with_email};
 use crate::fake_model::FakeModel;
 use crate::mail::http;
-use sepia_engine::managed::mail;
+use sepia_ops::managed::mail;
 use sepia_engine::{Actor, Engine, actors, agents, waits};
 use serde_json::{Value, json};
 
@@ -98,7 +98,7 @@ fn the_email_workspace(model: &str, data: &str, crm_joins: Value, domain: &str, 
     let html = shown["messages"][0]["html"]["untrusted_text"].as_str().unwrap();
     assert!(html.contains(" src=\"https://cdn.becker-design.example/logo.png\"") && !html.contains("tracker.example"), "{html}");
     let refused = e.call(&bot, "show_images", &json!({ "sender": "jana@becker-design.example" }));
-    assert!(refused.get("error").is_some() && w.count("SELECT count(*) FROM sepia.mail_image_senders") == 0, "an agent's is no one's choice: {refused}");
+    assert!(refused.get("error").is_some() && w.count("SELECT count(*) FROM sepia.actors WHERE prefs ? 'mail_image_senders' AND prefs->'mail_image_senders' <> '{}'::jsonb") == 0, "an agent's is no one's choice: {refused}");
     assert_eq!(e.call(&clara, "show_images", &json!({ "sender": "jana@becker-design.example" }))["ok"], true);
     assert_eq!(e.call(&clara, "thread", &json!({ "object": jana }))["messages"][0]["images_shown"], true);
     assert_eq!(e.call(&fiona, "thread", &json!({ "object": jana }))["messages"][0]["images_shown"], false, "Clara's choice is hers alone");
@@ -107,8 +107,8 @@ fn the_email_workspace(model: &str, data: &str, crm_joins: Value, domain: &str, 
     let signed: String = w.client().query_one("SELECT id FROM sepia.documents WHERE filename = 'Signed.pdf'", &[]).unwrap().get(0);
     if crate::lake::reads_scans() {
         round(&w, &env);
-        assert_eq!(w.count(&format!("SELECT count(*) FROM sepia.scans WHERE document_id = '{signed}' AND state = 'read' AND bytes IS NULL")), 1, "its file isn't kept once it's read");
-        assert_eq!(w.count(&format!("SELECT count(*) FROM sepia.document_chunks WHERE document_id = '{signed}' AND text LIKE '%Forty walnut benches%'")), 1);
+        assert_eq!(w.count(&format!("SELECT count(*) FROM sepia.jobs WHERE kind = 'scan' AND job_key = '{signed}' AND state = 'read' AND bytes IS NULL")), 1, "its file isn't kept once it's read");
+        assert_eq!(w.count(&format!("SELECT count(*) FROM sepia.passages WHERE source_kind = 'document' AND document_id = '{signed}' AND text LIKE '%Forty walnut benches%'")), 1);
         // It's kept as the thread's other file is: Fiona, cleared for the mailbox's files, finds it, and Clara never does.
         assert_eq!(w.count("SELECT count(DISTINCT (level, compartments)) FROM sepia.documents WHERE filename IN ('Signed.pdf', 'Briefing.txt')"), 1);
         for (tool, args) in [("search_documents", json!({ "query": "walnut benches" })), ("search", json!({ "query": "walnut benches" })), ("read_document", json!({ "id": signed }))] {
@@ -117,7 +117,7 @@ fn the_email_workspace(model: &str, data: &str, crm_joins: Value, domain: &str, 
         }
         assert!(e.call(&fiona, "search_documents", &json!({ "query": "walnut benches" })).to_string().contains("Forty walnut"));
     } else {
-        assert_eq!(w.count(&format!("SELECT count(*) FROM sepia.scans WHERE document_id = '{signed}' AND state = 'waiting' AND bytes IS NOT NULL")), 1);
+        assert_eq!(w.count(&format!("SELECT count(*) FROM sepia.jobs WHERE kind = 'scan' AND job_key = '{signed}' AND state = 'waiting' AND bytes IS NOT NULL")), 1);
     }
 
     // The instruction is marked, its thread warned and flagged for a person, and it's still shown, as text.
@@ -148,7 +148,7 @@ fn the_email_workspace(model: &str, data: &str, crm_joins: Value, domain: &str, 
     }
 
     // An agent's model reads the injected mail as text and is refused everything it asks; it never reads Rosa's own.
-    w.client().execute("INSERT INTO sepia.agent_work (agent, object, reason, why) VALUES ('replier', $1, 'changed', 'Someone wrote.')", &[&injected]).unwrap();
+    w.client().execute("INSERT INTO sepia.work_items (kind, owner_kind, owner, object, reason, why, state, due_at) VALUES ('agent_run', 'agent', 'replier', $1, 'changed', 'Someone wrote.', 'due', now())", &[&injected]).unwrap();
     let model = FakeModel::start();
     let script = json!([
         { "calls": [{ "name": "read", "args": { "object": injected } }] },

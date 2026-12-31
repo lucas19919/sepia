@@ -1,0 +1,72 @@
+//! Each connector the worker runs, declared once. `connectors/sepia_connectors/base.py` has the same verbs, and the
+//! worker's `connect` suite checks that the two agree. Nothing here is secret.
+
+/// The verbs every connector speaks, in this order.
+pub const VERBS: [&str; 7] = ["discover", "read_changes", "stream", "watch", "write", "probe", "provision"];
+
+/// One connector the worker runs (`connectors/sepia_connectors/<name>.py`).
+pub struct Manifest {
+    pub name: &'static str,
+    /// What it reads, in a few words.
+    pub reads: &'static str,
+    /// What its login looks like, with no real value in it.
+    pub login: &'static str,
+    /// Whether it reads what it can do from a profile the person writes: which entities, at which paths.
+    pub needs_entities: bool,
+    /// Whether it reads a source's tables, so a source can be connected with it in Build. `mail` reads a mailbox's
+    /// messages and `webhook` only calls out, so each signs in for its app instead.
+    pub reads_tables: bool,
+    /// The capabilities it meets, as a pack asks for them.
+    pub meets: &'static [&'static str],
+    /// The verbs it speaks, from `VERBS`.
+    pub verbs: &'static [&'static str],
+}
+
+/// Every connector the worker runs. The readers come first, in the order `sepia-worker check-source` lists them.
+pub const CONNECTORS: &[Manifest] = &[
+    Manifest { name: "postgres", reads: "A Postgres database's tables", login: "postgresql://USER:PASSWORD@HOST:5432/DATABASE", needs_entities: false, reads_tables: true, meets: &[], verbs: &["discover", "read_changes", "probe"] },
+    Manifest { name: "stripe", reads: "Stripe's customers, invoices and payments, in test mode", login: "sk_test_… or rk_test_…", needs_entities: false, reads_tables: true, meets: &[], verbs: &["discover", "read_changes", "write", "probe"] },
+    Manifest { name: "salesforce", reads: "A Salesforce org's objects", login: "https://ORG.my.salesforce.com?access_token=TOKEN", needs_entities: false, reads_tables: true, meets: &[], verbs: &["discover", "read_changes", "write", "probe"] },
+    Manifest { name: "hubspot", reads: "HubSpot's contacts, companies and deals with your own fields, and their notes, calls, tasks and meetings", login: "https://api.hubapi.com?token=TOKEN", needs_entities: false, reads_tables: true, meets: &[], verbs: &["discover", "read_changes", "probe"] },
+    Manifest { name: "mysql", reads: "A MySQL database's tables, read-only, over verified TLS", login: "mysql://USER:PASSWORD@HOST:3306/DATABASE", needs_entities: false, reads_tables: true, meets: &[], verbs: &["discover", "read_changes", "probe"] },
+    Manifest { name: "mssql", reads: "A SQL Server database's tables, read-only, over verified TLS", login: "mssql://USER:PASSWORD@HOST:1433/DATABASE", needs_entities: false, reads_tables: true, meets: &[], verbs: &["discover", "read_changes", "probe"] },
+    Manifest { name: "rest", reads: "Any REST API, by the entities you list", login: "https://HOST?key=KEY", needs_entities: true, reads_tables: true, meets: &[], verbs: &["discover", "read_changes", "write", "probe"] },
+    Manifest { name: "files", reads: "Excel, CSV, JSON and Parquet files in a folder, on Sepia's server or in a file store, each file or sheet a table", login: "/path/to/folder, or a file store's login", needs_entities: false, reads_tables: true, meets: &[], verbs: &["discover", "read_changes", "probe"] },
+    Manifest {
+        name: "lake",
+        reads: "Files and folders in a connected file store (S3, WebDAV, SFTP, Google Drive, OneDrive), never their contents",
+        login: "https://ENDPOINT/BUCKET?key=KEY&secret=SECRET",
+        needs_entities: false,
+        reads_tables: true,
+        meets: &["blob_store"],
+        verbs: &["discover", "read_changes", "stream", "write", "probe"],
+    },
+    Manifest { name: "mail", reads: "A mailbox's messages, and sends from it", login: "smtp://USER:PASSWORD@HOST:587?from=ADDRESS&imap=993", needs_entities: false, reads_tables: false, meets: &["mailbox"], verbs: &["discover", "read_changes", "write", "probe"] },
+    Manifest { name: "webhook", reads: "Nothing: an outside service actions call", login: "https://HOST/PATH?auth=bearer&token=TOKEN", needs_entities: false, reads_tables: false, meets: &[], verbs: &["discover", "read_changes", "write", "probe"] },
+    // A backup destination: Backups sends its encrypted archives there with restic, and reads back the list of
+    // what's kept, never what's in a backup. It signs in for the Backups app, so it isn't read as a source's tables.
+    Manifest {
+        name: "restic",
+        reads: "The backups kept at a destination, by when and how big, never what's in them",
+        login: "a bucket (S3, R2, B2), an SFTP server or a WebDAV folder, with its login",
+        needs_entities: false,
+        reads_tables: false,
+        meets: &["backup_store"],
+        verbs: &["discover", "read_changes", "probe"],
+    },
+];
+
+/// A connector's manifest, by its name.
+pub fn manifest(name: &str) -> Option<&'static Manifest> {
+    CONNECTORS.iter().find(|m| m.name == name)
+}
+
+/// The connectors that read a source's tables.
+pub fn readers() -> impl Iterator<Item = &'static Manifest> {
+    CONNECTORS.iter().filter(|m| m.reads_tables)
+}
+
+/// The names of the connectors that read a source's tables.
+pub fn reader_names() -> Vec<&'static str> {
+    readers().map(|m| m.name).collect()
+}

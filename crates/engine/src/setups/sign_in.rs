@@ -3,7 +3,7 @@
 use super::*;
 use crate::actors::Actor;
 use crate::engine::Engine;
-use crate::{oidc, teams};
+use crate::oidc;
 use sepia_gateway::{hosts, keys};
 use serde_json::{Value, json};
 
@@ -23,7 +23,7 @@ fn sign_in_name(id: &str) -> &'static str {
 pub(super) fn issuer(id: &str, fields: &Value) -> Result<String, Value> {
     match id {
         "entra" => {
-            let login = api_base(fields, "login_url", teams::DEFAULT_LOGIN, teams::LOGIN_HOSTS)?;
+            let login = api_base(fields, "login_url", oidc::MICROSOFT_LOGIN, oidc::MICROSOFT_HOSTS)?;
             let domain = typed(fields, "domain", "Microsoft domain")?.ok_or_else(|| no("missing_field", "Give the firm's Microsoft domain.", "It's the domain in the firm's email addresses, such as acme.example."))?;
             let tenant = tenant_of(&login, &domain.to_lowercase())?;
             Ok(format!("{login}/{tenant}/v2.0"))
@@ -118,10 +118,10 @@ pub(super) fn siem_state(engine: &mut Engine<'_>) -> Value {
     let Some(sink) = crate::audit::sink(&mut engine.client) else {
         return json!({ "on": false, "given": { "token": given(engine, crate::audit::SINK_SLOT, "") } });
     };
-    let state = engine.client.query_opt("SELECT sent_id, problem FROM sepia.audit_sink WHERE one", &[]).ok().flatten();
-    let (sent, problem): (i64, Option<String>) = state.map(|r| (r.get(0), r.get(1))).unwrap_or((0, None));
+    let state = engine.client.query_opt("SELECT sent_id, problem, sent_seq = (SELECT coalesce(max(seq), 0) FROM sepia.audit_seals) AND NOT EXISTS (SELECT 1 FROM sepia.audit_waiting) FROM sepia.audit_sink WHERE one", &[]).ok().flatten();
+    let (sent, problem, all): (i64, Option<String>, bool) = state.map(|r| (r.get(0), r.get(1), r.get(2))).unwrap_or((0, None, false));
     let last: i64 = engine.client.query_one("SELECT coalesce(max(id), 0) FROM sepia.audit", &[]).map(|r| r.get(0)).unwrap_or(0);
-    let sent_line = if sent == 0 { "Nothing yet".to_string() } else if sent >= last { format!("Every entry, up to #{sent}") } else { format!("Up to #{sent}, of #{last}") };
+    let sent_line = if sent == 0 { "Nothing yet".to_string() } else if all { format!("Every entry, up to #{sent}") } else { format!("Up to #{sent}, of #{last}") };
     let proof = match sink.auth {
         crate::audit::Auth::Bearer => "A bearer token",
         crate::audit::Auth::Hmac => "An HMAC signature",
@@ -136,4 +136,18 @@ pub(super) fn siem_state(engine: &mut Engine<'_>) -> Value {
         "problem": problem.is_some(),
         "given": { "token": given(engine, crate::audit::SINK_SLOT, &crate::audit::sink_use(&sink.host)) },
     })
+}
+
+/// The tenant of a firm's Microsoft domain, from Microsoft's own description of it.
+pub fn tenant_of(login: &str, domain: &str) -> Result<String, Value> {
+    if domain.is_empty() || !domain.contains('.') || !domain.chars().all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-') {
+        return Err(no("bad_field", "That isn't a domain.", "Give the firm's Microsoft domain, such as acme.example, as in its email addresses."));
+    }
+    let meta = call("GET", &format!("{login}/{domain}/v2.0/.well-known/openid-configuration"), &[], None, "Microsoft's sign-in")?;
+    let issuer = meta.body["issuer"].as_str().unwrap_or_default();
+    let tenant = issuer.trim_end_matches('/').trim_end_matches("/v2.0").rsplit('/').next().unwrap_or_default().to_string();
+    if !meta.ok() || tenant.len() != 36 || !tenant.chars().all(|c| c.is_ascii_hexdigit() || c == '-') {
+        return Err(no("no_tenant", format!("Microsoft doesn't know {domain}."), "Check the domain is the one in the firm's Microsoft 365 email addresses."));
+    }
+    Ok(tenant)
 }

@@ -7,7 +7,7 @@ use super::*;
 use crate::actors::Actor;
 use crate::engine::Audited;
 use crate::import::{Reading, value_of};
-use crate::paper::{self, At, Mark, Page, Passage, Said};
+use crate::paper::{self, At, Mark, Page, Passage, Said, value_given, value_said};
 use crate::quotes::Quote;
 use crate::sheets::{Cell, Table};
 use base64::Engine as _;
@@ -34,9 +34,6 @@ const SCANS_NOW: usize = 20;
 /// The most lines of a document looked up as titles of records, and the longest one that could be a title.
 const MOST_NAMES: usize = 150;
 const LONGEST_NAME: usize = 120;
-
-/// The longest value of text a model may fill a field with, in characters.
-const LONGEST_TEXT: usize = 4000;
 
 /// The most files one list or card shows.
 const MOST_FILES: i64 = 200;
@@ -162,47 +159,6 @@ fn may_read(endpoint: &Endpoint, need: &Need, actor: &Actor) -> bool {
     cleared.covers(need) && endpoint.trained_level.is_none_or(|l| l <= actor.clearance.level) && endpoint.trained_compartments.iter().all(|c| actor.clearance.compartments.contains(c))
 }
 
-/// A labelled value as a value of an input's kind, and whether it could be read another way.
-pub(crate) fn value_said(text: &str, ty: &str, values: &[String], reading: Reading<'_>, currency: Option<&str>) -> Option<(Value, bool)> {
-    if let Some(day) = paper::day_in_words(text) {
-        match ty {
-            "date" => return Some((json!(day), false)),
-            "timestamp" => return Some((json!(format!("{day}T00:00:00Z")), false)),
-            _ => {}
-        }
-    }
-    let cell = Cell::Text(text.to_string());
-    let unclear = matches!(ty, "integer" | "decimal" | "money") && paper::unclear_number(text);
-    match value_of(&cell, ty, values, reading) {
-        Ok(Some(v)) => Some((v, unclear)),
-        // A value of a list said in other words, or an amount whose currency is only said elsewhere, is for a person to check.
-        _ if ty == "enum" => crate::drop::value_meant(text, values).map(|v| (json!(v), true)),
-        _ if ty == "money" && currency.is_some() => value_of(&cell, ty, values, Reading { currency, ..reading }).ok().flatten().map(|v| (v, true)),
-        _ => None,
-    }
-}
-
-/// A value a model gave, as a value of the input's kind, or nothing when it isn't one.
-pub(crate) fn value_given(given: &Value, ty: &str, values: &[String], currency: Option<&str>) -> Option<Value> {
-    let cell = match given {
-        Value::Number(n) if !matches!(ty, "date" | "timestamp" | "money" | "enum") => Cell::Number(n.as_f64()?),
-        Value::Number(n) => Cell::Text(n.to_string()),
-        Value::Bool(b) => Cell::Bool(*b),
-        Value::Object(m) if ty == "money" => {
-            let amount = m.get("amount").and_then(|a| a.as_str().map(str::to_string).or_else(|| a.as_f64().map(|n| n.to_string())))?;
-            Cell::Text(format!("{amount} {}", m.get("currency").and_then(Value::as_str).unwrap_or_default()))
-        }
-        Value::String(s) => Cell::Text(s.trim().to_string()),
-        _ => return None,
-    };
-    if matches!(ty, "string" | "text") {
-        let text = cell.text();
-        let most = if ty == "string" { LONGEST_TEXT / 8 } else { LONGEST_TEXT };
-        return (!text.is_empty() && text.chars().count() <= most && !text.chars().any(|c| c.is_control() && c != '\n')).then(|| json!(text));
-    }
-    value_said(&cell.text(), ty, values, Reading { currency, ..Reading::default() }, currency).map(|(v, _)| v).or_else(|| value_of(&cell, ty, values, Reading::default()).ok().flatten())
-}
-
 impl<'a> Engine<'a> {
     /// A dropped file is a person's own: not for an agent, or for a model or a client over MCP working for them.
     fn a_person(&self, actor: &Actor) -> Result<(), Refusal> {
@@ -323,7 +279,7 @@ impl<'a> Engine<'a> {
     }
 
     fn passages_of(&mut self, document: &str) -> Result<Vec<Passage>, Refusal> {
-        let rows = self.rows("SELECT chunk_index, page, char_start, char_end, text FROM sepia.document_chunks WHERE document_id = $1 ORDER BY chunk_index", &[&document])?;
+        let rows = self.rows("SELECT chunk_index, page, char_start, char_end, text FROM sepia.passages WHERE document_id = $1 ORDER BY chunk_index", &[&document])?;
         Ok(rows.iter().map(|r| Passage { index: r.get(0), page: r.get(1), start: r.get::<_, i32>(2).max(0) as usize, end: r.get::<_, i32>(3).max(0) as usize, text: r.get(4) }).collect())
     }
 
@@ -342,7 +298,7 @@ impl<'a> Engine<'a> {
             let (f, passages) = self.own_file(actor, id)?;
             let pages = paper::pages(&passages);
             let here = self.read_here(actor, &f.name, &pages, f.on.as_deref(), named.as_deref())?;
-            let scanned = !self.rows("SELECT 1 FROM sepia.scans WHERE document_id = $1 AND state <> 'none'", &[&f.document])?.is_empty();
+            let scanned = !self.rows("SELECT 1 FROM sepia.jobs WHERE kind = 'scan' AND job_key = $1 AND state <> 'none'", &[&f.document])?.is_empty();
             let mark = paper::marked(&pages, &f.name, &self.compiled.ontology.levels).on_a_scan(scanned);
             let found = f.ty.as_deref().filter(|_| f.on.is_some() && named.is_none());
             let need = self.level_for(actor, &[f.on.as_deref(), here.ty.as_ref().map(|(t, _)| t.as_str()), found], mark)?;
@@ -414,7 +370,7 @@ impl<'a> Engine<'a> {
             }),
             false,
         )?;
-        self.client.execute("INSERT INTO sepia.attachment_files (document_id, bytes) VALUES ($1, $2)", &[&doc_id, &bytes])?;
+        self.client.execute("UPDATE sepia.documents SET bytes = $2 WHERE id = $1", &[&doc_id, &bytes])?;
         sepia_search::scan::note(&mut self.client, doc_id, document, None)?;
         let row = self.rows("INSERT INTO sepia.dropped_files (document_id, dropped_by, dropped_on) VALUES ($1, $2, $3) RETURNING id", &[&doc_id, &actor.id, &on])?;
         Ok(row[0].get(0))
@@ -727,7 +683,7 @@ impl<'a> Engine<'a> {
         let called = paper::says_it_is(&pages).unwrap_or_else(|| f.name.clone());
         let mut draft = self.draft_type(actor, &called, &table, Self::written(&pages), may_word)?;
         // A file that marks itself starts its type no lower, nor lower than the file when the mark isn't clear.
-        let scanned = !self.rows("SELECT 1 FROM sepia.scans WHERE document_id = $1 AND state <> 'none'", &[&f.document])?.is_empty();
+        let scanned = !self.rows("SELECT 1 FROM sepia.jobs WHERE kind = 'scan' AND job_key = $1 AND state <> 'none'", &[&f.document])?.is_empty();
         let mark = paper::marked(&pages, &f.name, &levels).on_a_scan(scanned);
         if let Some(level) = if mark.unclear { Some(f.need().level) } else { mark.level }
             && draft["level"].as_str().and_then(|l| levels.iter().position(|x| x == l)).is_none_or(|now| now < level)
@@ -905,6 +861,7 @@ impl<'a> Engine<'a> {
         if f.by != call.actor.id || f.object.is_some() || f.run.is_some() {
             return Err(refused("cant_remove", "Only whoever dropped a file may take it off, and only before it's a record.", "Open the record if you want to change what's on it."));
         }
+        self.rows("DELETE FROM sepia.jobs WHERE kind IN ('scan', 'filing') AND (job_key = $1 OR payload->>'document_id' = $1) RETURNING 1", &[&f.document])?;
         self.rows("DELETE FROM sepia.documents WHERE id = $1 RETURNING 1", &[&f.document])?;
         Ok(json!({ "removed": f.id }))
     }

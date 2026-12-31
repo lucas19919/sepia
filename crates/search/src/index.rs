@@ -298,8 +298,8 @@ pub(crate) fn embed_missing(client: &mut Client, embedder: &Embedder, select: &s
 }
 
 /// The tables that hold vectors, and the index over each. The model's catalog is small enough to go without one.
-const VECTORS: [(&str, Option<&str>); 4] =
-    [("search", Some("search_embedding")), ("model_search", None), ("document_chunks", Some("document_chunks_embedding")), ("message_passages", Some("message_passages_embedding"))];
+const VECTORS: &[(&str, Option<&str>)] =
+    &[("search", Some("search_embedding")), ("model_search", None), ("passages", Some("passages_embedding"))];
 
 /// How long a table's vectors are now.
 fn column_length(client: &mut Client, held_in: &str) -> Result<i32, Box<dyn Error>> {
@@ -407,8 +407,7 @@ pub fn update(client: &mut Client, compiled: &Compiled) -> Result<Value, Box<dyn
 
 /// Brings the index up to date with `changes`, for one that was up to date before them, or with everything.
 pub fn update_for(client: &mut Client, compiled: &Compiled, changes: Option<&Changes>) -> Result<Value, Box<dyn Error>> {
-    let checker = Checker::new(&compiled.ontology, compiled.bindings.as_ref(), &compiled.profiles);
-    checker.run();
+    let checker = Checker::from_compiled(&compiled);
     let (changed, removed) = update_entries(client, compiled, &checker, changes)?;
     update_catalog(client, compiled)?;
     crate::passages::lay_out(client, compiled, &checker)?;

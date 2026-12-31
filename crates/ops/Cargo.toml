@@ -1,0 +1,20 @@
+[package]
+name = "sepia-ops"
+version = "0.1.0"
+edition.workspace = true
+publish.workspace = true
+description = "Operational subsystems: managed services (Stalwart, Garage, DNS), encrypted backups, LoRA fine-tuning studio, and dataset exports"
+
+[dependencies]
+argon2 = "0.5"
+base64 = "0.22"
+getrandom = "0.3"
+postgres = { version = "0.19", features = ["with-serde_json-1"] }
+sepia-core = { path = "../core" }
+sepia-engine = { path = "../engine" }
+sepia-gateway = { path = "../gateway" }
+sepia-ontology = { path = "../ontology" }
+sepia-schema = { path = "../schema" }
+serde_json = "1"
+sha2 = "0.10"
+ureq = "3"

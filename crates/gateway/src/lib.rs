@@ -602,6 +602,16 @@ fn rerank_with(endpoint: &Endpoint, question: &str, passages: &[String], said: S
     }
 }
 
+/// Asks a model, with the conversation so far and the tools it may call, and puts the exchange on the record. A call
+/// that can't be logged gives nothing back, and a model's failure is said in Sepia's words, never as an answer.
+pub fn chat_on_record<C: GenericClient>(client: &mut C, purpose: &Purpose, endpoint: &Endpoint, messages: &[Value], tools: &[Value]) -> Result<Reply, String> {
+    let (reply, exchange) = chat(endpoint, messages, tools);
+    if log(client, purpose, &exchange).is_err() {
+        return Err("A call to the model couldn't be logged, so the session stopped.".to_string());
+    }
+    reply
+}
+
 /// Puts a call on the record.
 pub fn log<C: GenericClient>(client: &mut C, purpose: &Purpose, exchange: &Exchange) -> Result<(), postgres::Error> {
     client.execute(

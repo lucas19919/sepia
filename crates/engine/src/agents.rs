@@ -1,5 +1,5 @@
 //! Internal agents: accounts that run on Sepia's own loop, at their own clearance, capped at what their model may
-//! receive. Work comes one piece at a time from `agent_work`. What an agent can't finish goes to a person, and no run
+//! receive. Work comes one piece at a time from `work_items` (`kind = 'agent_run'`). What an agent can't finish goes to a person, and no run
 //! starts once a month's spending cap is reached (see `spend`).
 
 mod managing;

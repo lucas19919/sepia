@@ -386,7 +386,7 @@ fn set_active(engine: &mut Engine<'_>, id: &str, was: bool, now: bool) -> Result
     }
     if now {
         engine.client.execute("UPDATE sepia.actors SET disabled_at = NULL WHERE id = $1", &[&id]).map_err(|e| failed(store_failed(e)))?;
-        sepia_engine::managed::mail::person_changed(engine, &sepia_engine::managed::mail::sepia());
+        sepia_ops::managed::mail::person_changed(engine, &sepia_ops::managed::mail::sepia());
         return Ok(());
     }
     last_manager_refused(engine, id)?;
@@ -446,7 +446,7 @@ fn create_user(engine: &mut Engine<'_>, body: &Value) -> Answer {
     if let Err(why) = directory::sync_person(engine, &p.id) {
         return failed(why);
     }
-    sepia_engine::managed::mail::person_changed(engine, &sepia_engine::managed::mail::sepia());
+    sepia_ops::managed::mail::person_changed(engine, &sepia_ops::managed::mail::sepia());
     match get_user(engine, &p.id) {
         (200, user) => (201, user),
         other => other,

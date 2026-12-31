@@ -6,6 +6,7 @@ mod apps;
 mod changes;
 mod runs;
 mod sources;
+pub mod tryout;
 
 pub use apps::*;
 pub use changes::*;
@@ -151,7 +152,7 @@ pub fn may_source(engine: &mut Engine<'_>, actor: &Actor) -> bool {
 }
 
 /// Checks the person may add or change a source, and logs the step, before anything is done.
-pub(crate) fn sourcing(engine: &mut Engine<'_>, actor: &Actor, what: &str, args: &Value) -> Result<(), Value> {
+pub fn sourcing(engine: &mut Engine<'_>, actor: &Actor, what: &str, args: &Value) -> Result<(), Value> {
     if !may_source(engine, actor) {
         audit(engine, actor, what, args, "refused");
         return Err(refused_with_fix(

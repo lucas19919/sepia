@@ -15,17 +15,16 @@ const SHORTEST: usize = 5;
 
 /// What's cleared because it's about a record erased: a table, which of its rows, and what's set. `g.objects` is each
 /// record as `Type/id`, and `g.runs` the runs that changed one.
-const ABOUT: [(&str, &str, &str); 17] = [
+const ABOUT: &[(&str, &str, &str)] = &[
     ("runs", "t.id = ANY(g.runs)", "reason = '', message = NULL, settle_note = NULL, evidence = NULL, result = NULL, undo_params = NULL"),
     ("approvals", "t.run_id = ANY(g.runs)", "note = NULL"),
     ("outbox", "t.run_id = ANY(g.runs)", "params = '{}'"),
     ("run_quotes", "t.run_id = ANY(g.runs)", "read_value = NULL, passage = NULL"),
-    ("mail_replies", "t.run_id = ANY(g.runs) OR t.object = ANY(g.objects)", "sender = NULL, sent_to = NULL, subject = NULL, body = ''"),
+    ("messages", "t.kind = 'reply' AND (t.run_id = ANY(g.runs) OR t.object = ANY(g.objects))", "sender = NULL, sent_to = NULL, subject = NULL, body = ''"),
     ("flags", "t.object_type || '/' || t.object_id = ANY(g.objects)", "message = NULL, evidence = NULL, closing_note = NULL"),
     ("work_events", "t.item_id IN (SELECT i.id FROM sepia.work_items i, g WHERE i.object = ANY(g.objects))", "text = NULL"),
     ("questions", "t.item_id IN (SELECT i.id FROM sepia.work_items i, g WHERE i.object = ANY(g.objects))", "text = 'Erased', facts = '[]', names = '{}', answer = NULL"),
-    ("work_items", "t.object = ANY(g.objects)", "title = 'Erased', evidence = NULL, outcome = NULL"),
-    ("agent_work", "t.object = ANY(g.objects)", "why = NULL"),
+    ("work_items", "t.object = ANY(g.objects)", "title = 'Erased', evidence = NULL, outcome = NULL, why = NULL"),
     ("agent_notes", "t.object = ANY(g.objects)", "text = 'Erased'"),
     ("public_messages", "t.link_id IN (SELECT l.id FROM sepia.public_links l, g WHERE l.object_type || '/' || l.object_id = ANY(g.objects))", "subject = '', body = ''"),
     (
@@ -41,31 +40,23 @@ const ABOUT: [(&str, &str, &str); 17] = [
 
 /// Where people, models and other systems write in their own words, and a name or an address is taken out: a table, and
 /// each of its columns, with `:j` for one that's JSON. docs/operations.md lists them under "Erasing a person".
-const WRITTEN: [(&str, &[&str]); 28] = [
+const WRITTEN: &[(&str, &[&str])] = &[
     ("comments", &["text", "facts:j"]),
     ("runs", &["reason", "message", "settle_note", "evidence:j"]),
     ("approvals", &["note"]),
     ("flags", &["message", "evidence:j", "closing_note"]),
-    ("work_items", &["title", "evidence:j", "outcome"]),
+    ("work_items", &["title", "evidence:j", "outcome", "why"]),
     ("work_events", &["text"]),
     ("questions", &["text", "facts:j", "answer"]),
-    ("agent_work", &["why"]),
     ("agent_notes", &["text"]),
     ("sessions", &["answer:j", "problem"]),
     ("session_turns", &["question", "answer:j", "problem"]),
     ("session_steps", &["message:j", "args:j", "result:j"]),
     ("session_feedback", &["note"]),
-    ("agent_eval_results", &["said", "proposed:j"]),
-    ("eval_cases", &["question"]),
-    ("email_messages", &["subject", "body", "html"]),
-    ("mail_replies", &["sender", "subject", "body"]),
-    ("mail_messages", &["subject", "body"]),
-    ("slack_messages", &["body:j"]),
-    ("discord_messages", &["body:j"]),
-    ("teams_messages", &["body:j"]),
+    ("eval_results", &["question", "said", "proposed:j"]),
+    ("messages", &["sender", "subject", "body", "html"]),
+    ("channel_messages", &["body:j"]),
     ("gaps", &["what", "why"]),
-    ("investigations", &["question", "canvas:j", "ended:j"]),
-    ("case_items", &["body:j"]),
     ("views", &["title", "spec:j"]),
     ("dashboards", &["title"]),
     ("widgets", &["title", "source:j"]),
@@ -194,7 +185,7 @@ impl Engine<'_> {
             }
         }
         // The firm's own mailboxes and people aren't the person's, whatever a record of theirs says.
-        let own = self.rows("SELECT lower(address) FROM sepia.mail_people UNION SELECT lower(mailbox) FROM sepia.email_messages WHERE mailbox IS NOT NULL", &[])?;
+        let own = self.rows("SELECT lower(mail_address) FROM sepia.actors WHERE mail_address IS NOT NULL UNION SELECT lower(mailbox) FROM sepia.messages WHERE kind = 'thread' AND mailbox IS NOT NULL", &[])?;
         for r in &own {
             emails.remove(&r.get::<_, String>(0));
         }
@@ -236,9 +227,9 @@ impl Engine<'_> {
         let (types, ids): (Vec<String>, Vec<String>) = records.iter().cloned().unzip();
         // Their messages: every one in a thread of theirs, which is one only they wrote to us in even where the model no
         // longer has threads, and the ones they sent in another.
-        let theirs = "(m.thread_type, m.thread_id) IN (SELECT * FROM unnest($1::text[], $2::text[])) OR lower(m.sender) = ANY($3)
-            OR (m.thread_type, m.thread_id) IN (SELECT o.thread_type, o.thread_id FROM sepia.email_messages o WHERE o.direction = 'in' GROUP BY 1, 2 HAVING bool_and(lower(o.sender) = ANY($3)))";
-        out.emails = self.rows(&format!("SELECT count(*) FROM sepia.email_messages m WHERE ({theirs}) AND (m.sender IS NOT NULL OR m.body <> '' OR m.subject IS NOT NULL)"), &[&types, &ids, &known.emails])?[0].get::<_, i64>(0) as u64;
+        let theirs = "m.kind = 'thread' AND ((m.thread_type, m.thread_id) IN (SELECT * FROM unnest($1::text[], $2::text[])) OR lower(m.sender) = ANY($3)
+            OR (m.thread_type, m.thread_id) IN (SELECT o.thread_type, o.thread_id FROM sepia.messages o WHERE o.kind = 'thread' AND o.direction = 'in' GROUP BY 1, 2 HAVING bool_and(lower(o.sender) = ANY($3))))";
+        out.emails = self.rows(&format!("SELECT count(*) FROM sepia.messages m WHERE ({theirs}) AND (m.sender IS NOT NULL OR COALESCE(m.body, '') <> '' OR m.subject IS NOT NULL)"), &[&types, &ids, &known.emails])?[0].get::<_, i64>(0) as u64;
         // The conversations that read a record of theirs, from the audit log, which says what each call read.
         let sessions: Vec<i64> = self
             .rows("SELECT s.id FROM sepia.sessions s WHERE s.id IN (SELECT substr(a.via, 9)::bigint FROM sepia.audit a WHERE a.via ~ '^session:[0-9]+$' AND a.records && $1) AND EXISTS (SELECT 1 FROM sepia.session_steps t WHERE t.session_id = s.id)", &[&objects])?
@@ -258,17 +249,23 @@ impl Engine<'_> {
             self.rows(&format!("SELECT count(*) FROM sepia.ft_datasets d WHERE {TRAINED_ON}"), &[&ever, &known.patterns])?[0].get::<_, i64>(0) as u64
         };
         if really {
-            self.rows(&format!("DELETE FROM sepia.message_passages p USING sepia.email_messages m WHERE m.id = p.message_id AND ({theirs})"), &[&types, &ids, &known.emails])?;
+            self.rows(&format!("DELETE FROM sepia.passages p USING sepia.messages m WHERE p.source_kind = 'message' AND m.id = p.message_id AND ({theirs})"), &[&types, &ids, &known.emails])?;
             self.rows(
-                &format!("UPDATE sepia.email_messages m SET sender = NULL, recipients = '{{}}', cc = '{{}}', subject = NULL, body = '', html = NULL, files = '[]', warnings = '{{}}' WHERE {theirs}"),
+                &format!("UPDATE sepia.messages m SET sender = NULL, recipients = '{{}}', cc = '{{}}', subject = NULL, body = '', html = NULL, files = '[]', warnings = '{{}}' WHERE {theirs}"),
                 &[&types, &ids, &known.emails],
             )?;
             self.rows(
-                "UPDATE sepia.email_messages SET recipients = ARRAY(SELECT a FROM unnest(recipients) a WHERE lower(a) <> ALL($1)), cc = ARRAY(SELECT a FROM unnest(cc) a WHERE lower(a) <> ALL($1))
-                 WHERE EXISTS (SELECT 1 FROM unnest(recipients || cc) a WHERE lower(a) = ANY($1))",
+                "UPDATE sepia.messages SET recipients = ARRAY(SELECT a FROM unnest(recipients) a WHERE lower(a) <> ALL($1)), cc = ARRAY(SELECT a FROM unnest(cc) a WHERE lower(a) <> ALL($1))
+                 WHERE kind = 'thread' AND EXISTS (SELECT 1 FROM unnest(recipients || cc) a WHERE lower(a) = ANY($1))",
                 &[&known.emails],
             )?;
-            self.rows("DELETE FROM sepia.mail_image_senders WHERE lower(sender) = ANY($1)", &[&known.emails])?;
+            self.rows(
+                "UPDATE sepia.actors SET prefs = jsonb_set(
+                   prefs, '{mail_image_senders}',
+                   COALESCE((SELECT jsonb_object_agg(k, v) FROM jsonb_each(prefs->'mail_image_senders') AS kv(k, v) WHERE lower(k) <> ALL($1)), '{}'::jsonb)
+                 ) WHERE prefs ? 'mail_image_senders' RETURNING 1",
+                &[&known.emails],
+            )?;
             for sql in [
                 "DELETE FROM sepia.session_steps WHERE session_id = ANY($1)",
                 "DELETE FROM sepia.session_turns WHERE session_id = ANY($1)",
@@ -279,19 +276,19 @@ impl Engine<'_> {
             }
             // Nobody decides on what's gone, and cached widget results recompute on the next read.
             self.rows("UPDATE sepia.runs SET state = 'withdrawn', finished_at = now(), stopped_at = now() WHERE id = ANY($1) AND state = 'waiting'", &[&runs])?;
-            self.client.execute("DELETE FROM sepia.widget_cache", &[])?;
+            self.client.execute("DELETE FROM sepia.widget_cache WHERE day IS NULL", &[])?;
         }
         for (name, which, set) in ABOUT {
             let given = "WITH g AS (SELECT $1::text[] AS objects, $2::bigint[] AS runs)";
             // The runs themselves are counted by the caller, which blanks what they were given.
             if !really {
-                if !matches!(name, "runs" | "outbox" | "approvals" | "run_quotes" | "work_events") {
+                if !matches!(*name, "runs" | "outbox" | "approvals" | "run_quotes" | "work_events") {
                     out.about += self.rows(&format!("{given} SELECT count(*) FROM sepia.{name} t, g WHERE {which}"), &[&objects, &runs])?[0].get::<_, i64>(0) as u64;
                 }
                 continue;
             }
             let changed = self.client.execute(&format!("{given} UPDATE sepia.{name} t SET {set} FROM g WHERE {which}"), &[&objects, &runs])?;
-            if !matches!(name, "runs" | "outbox" | "approvals" | "run_quotes" | "work_events") {
+            if !matches!(*name, "runs" | "outbox" | "approvals" | "run_quotes" | "work_events") {
                 out.about += changed;
             }
         }
@@ -303,9 +300,9 @@ impl Engine<'_> {
             for (name, columns) in WRITTEN {
                 let said: Vec<String> = columns.iter().map(|c| c.split_once(':').map(|(c, _)| format!("t.{c}::text")).unwrap_or_else(|| format!("t.{c}"))).collect();
                 let which = said.iter().map(|c| format!("{c} ~* $1")).collect::<Vec<_>>().join(" OR ");
-                if really && name == "email_messages" {
+                if really && *name == "messages" {
                     // Its passages hold the words as they were. The worker cuts it again.
-                    self.client.execute(&format!("DELETE FROM sepia.message_passages p USING sepia.email_messages t WHERE t.id = p.message_id AND ({which})"), &[one])?;
+                    self.client.execute(&format!("DELETE FROM sepia.passages p USING sepia.messages t WHERE p.source_kind = 'message' AND t.id = p.message_id AND t.kind = 'thread' AND ({which})"), &[one])?;
                 }
                 let changed = if really {
                     let set: Vec<String> = columns.iter().zip(&said).map(|(c, said)| match c.split_once(':') {

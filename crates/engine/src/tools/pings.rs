@@ -25,10 +25,10 @@ pub const LANGUAGES: [&str; 2] = ["en", "de"];
 /// or English if neither is set, or if it can't be read.
 pub fn language(client: &mut postgres::Client, person: &str) -> String {
     client
-        .query_opt("SELECT language FROM sepia.languages WHERE person = $1", &[&person])
+        .query_opt("SELECT prefs->>'language' FROM sepia.actors WHERE id = $1", &[&person])
         .ok()
         .flatten()
-        .map(|row| row.get::<_, String>(0))
+        .and_then(|row| row.get::<_, Option<String>>(0))
         .or_else(|| crate::setup::language(client))
         .filter(|l| LANGUAGES.contains(&l.as_str()))
         .unwrap_or_else(|| LANGUAGES[0].to_string())
@@ -364,10 +364,10 @@ impl Engine<'_> {
         // The agent is given its work again, if it's still its own, with the answer.
         let object: String = self.rows("SELECT object FROM sepia.work_items WHERE id = $1", &[&item])?[0].get(0);
         self.rows(
-            "INSERT INTO sepia.agent_work (agent, object, reason, item_id, why)
-             SELECT $1, $2, 'work', $3, 'answered' FROM sepia.work_items w
-             WHERE w.id = $3 AND w.owner_kind = 'agent' AND w.owner = $1 AND w.state IN ('open', 'in_progress', 'waiting')
-               AND NOT EXISTS (SELECT 1 FROM sepia.agent_work a WHERE a.agent = $1 AND a.item_id = $3 AND a.state = 'due')
+            "INSERT INTO sepia.work_items (kind, owner_kind, owner, object, reason, item_id, why, state, due_at)
+             SELECT 'agent_run', 'agent', $1, $2, 'work', $3, 'answered', 'due', now() FROM sepia.work_items w
+             WHERE w.id = $3 AND w.kind = 'item' AND w.owner_kind = 'agent' AND w.owner = $1 AND w.state IN ('open', 'in_progress', 'waiting')
+               AND NOT EXISTS (SELECT 1 FROM sepia.work_items a WHERE a.kind = 'agent_run' AND a.owner = $1 AND a.item_id = $3 AND a.state = 'due')
              RETURNING 1",
             &[&agent, &object, &item],
         )?;
@@ -381,10 +381,10 @@ impl Engine<'_> {
         let person = call.actor.id.clone();
         let channel = crate::channels::linked_to(&mut self.client, &person);
         let chats = crate::channels::linked(&mut self.client, &person);
-        let email = self.rows("SELECT address FROM sepia.mail_people WHERE person = $1", &[&person])?.first().map(|r| r.get::<_, String>(0));
+        let email = self.rows("SELECT mail_address FROM sepia.actors WHERE id = $1 AND mail_address IS NOT NULL", &[&person])?.first().map(|r| r.get::<_, String>(0));
         let mail_set_up = !self.rows("SELECT 1 FROM sepia.settings WHERE key = 'mail'", &[])?.is_empty();
         // The chat the firm set up, so someone not linked yet is told which to link.
-        let set_up = crate::channels::carriers(self).first().map(|c| c.shape().through.to_string());
+        let set_up = crate::channels::set_up(&mut self.client);
         let mut choices = Vec::new();
         for kind in KINDS {
             let (place, often, chosen) = choice(&mut self.client, &person, kind, channel.is_some());
@@ -417,8 +417,7 @@ impl Engine<'_> {
                 return Err(Refusal::new("not_linked", format!("You aren't linked to `{chat}`, so it can't be your chat."), fix));
             }
             self.rows(
-                "INSERT INTO sepia.chat_choices (person, carrier) VALUES ($1, $2)
-                 ON CONFLICT (person) DO UPDATE SET carrier = EXCLUDED.carrier, set_at = now() RETURNING 1",
+                "UPDATE sepia.actors SET prefs = jsonb_set(prefs, '{chat_carrier}', to_jsonb($2::text)) WHERE id = $1 RETURNING 1",
                 &[&person, &chat],
             )?;
             if args.get("kind").is_none() {
@@ -438,12 +437,15 @@ impl Engine<'_> {
         if place == "channel" && crate::channels::linked_to(&mut self.client, &person).is_none() {
             return Err(Refusal::new("not_linked", "You aren't linked to a chat yet, so notices can't go there.", "Link it in Settings first, under the chat your firm set up."));
         }
-        if place == "email" && self.rows("SELECT 1 FROM sepia.mail_people WHERE person = $1", &[&person])?.is_empty() {
+        if place == "email" && self.rows("SELECT 1 FROM sepia.actors WHERE id = $1 AND mail_address IS NOT NULL", &[&person])?.is_empty() {
             return Err(Refusal::new("no_address", "Sepia has no email address for you yet, so notices can't go there.", "Give your address in Settings, under Mail, first."));
         }
         self.rows(
-            "INSERT INTO sepia.ping_choices (person, kind, place, often) VALUES ($1, $2, $3, $4)
-             ON CONFLICT (person, kind) DO UPDATE SET place = EXCLUDED.place, often = EXCLUDED.often, set_at = now() RETURNING 1",
+            "UPDATE sepia.actors SET prefs = jsonb_set(
+               jsonb_set(prefs, '{pings}', COALESCE(prefs->'pings', '{}'::jsonb)),
+               ARRAY['pings', $2],
+               jsonb_build_object('place', $3::text, 'often', $4::text)
+             ) WHERE id = $1 RETURNING 1",
             &[&person, &kind, &place, &often],
         )?;
         self.notifications(call, args)
@@ -463,8 +465,7 @@ impl Engine<'_> {
         }
         let person = call.actor.id.clone();
         self.rows(
-            "INSERT INTO sepia.languages (person, language) VALUES ($1, $2)
-             ON CONFLICT (person) DO UPDATE SET language = EXCLUDED.language, set_at = now() RETURNING 1",
+            "UPDATE sepia.actors SET prefs = jsonb_set(prefs, '{language}', to_jsonb($2::text)) WHERE id = $1 RETURNING 1",
             &[&person, &language],
         )?;
         Ok(json!({ "language": language }))
@@ -474,7 +475,10 @@ impl Engine<'_> {
 /// Where and how often a person wants one kind of notice, and whether they chose it. With no choice, it's their channel
 /// at once if they're linked to one, and otherwise only in Sepia.
 pub fn choice(client: &mut postgres::Client, person: &str, kind: &str, linked: bool) -> (String, String, bool) {
-    let row = client.query_opt("SELECT place, often FROM sepia.ping_choices WHERE person = $1 AND kind = $2", &[&person, &kind]).ok().flatten();
+    let row = client
+        .query_opt("SELECT prefs->'pings'->$2->>'place', prefs->'pings'->$2->>'often' FROM sepia.actors WHERE id = $1 AND prefs->'pings' ? $2", &[&person, &kind])
+        .ok()
+        .flatten();
     match row {
         Some(row) => (row.get(0), row.get(1), true),
         None if linked => ("channel".to_string(), "now".to_string(), false),

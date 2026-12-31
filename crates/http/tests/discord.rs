@@ -7,7 +7,8 @@ use crate::store;
 use postgres::{Client, NoTls};
 use ring::signature::{Ed25519KeyPair, KeyPair};
 use sepia_engine::live::Live;
-use sepia_engine::{Actor, Engine, actors, agents, discord, pings};
+use sepia_chat::{discord, pings};
+use sepia_engine::{Actor, Engine, actors, agents};
 use sepia_http::http;
 use sepia_gateway::NewEndpoint;
 use sepia_ontology::{Compiled, Inputs, compile_full};
@@ -188,8 +189,8 @@ impl Fixture {
         sepia_gateway::assign(&mut Client::connect(&dsn, NoTls).unwrap(), "copilot", "main").unwrap();
 
         let live: &'static Live = Box::leak(Box::new(Live::new(None, compile_full(&inputs).unwrap())));
-        let server: &'static tiny_http::Server = Box::leak(Box::new(tiny_http::Server::http("127.0.0.1:0").unwrap()));
-        let port = server.server_addr().to_ip().unwrap().port() as u64;
+        let server: &'static sepia_http::http::HttpServer = Box::leak(Box::new(sepia_http::http::HttpServer::bind("127.0.0.1:0").unwrap()));
+        let port = server.server_addr().port() as u64;
         let served = dsn.clone();
         std::thread::spawn(move || http::serve(server, live, &served, 2, &http::App { dir: None, secure_cookie: false, worker: None, forwarded_for: false }));
 
@@ -249,7 +250,7 @@ impl Fixture {
 
     /// Links a person as if they'd sent a code from Discord. How linking works is tested on its own.
     fn link(&self, _e: &mut Engine<'_>, person: &str, user: &str) {
-        self.client().execute("INSERT INTO sepia.discord_links (person, discord_user, linked_by) VALUES ($1, $2, $1)", &[&person, &user]).unwrap();
+        self.client().execute("INSERT INTO sepia.channel_links (provider, person, confirmed, external_user, linked_by) VALUES ('discord', $1, true, $2, $1)", &[&person, &user]).unwrap();
     }
 
     fn set(&self, e: &mut Engine<'_>, discord: Value) {
@@ -475,10 +476,10 @@ fn an_unlinked_discord_user_sees_nothing_but_how_to_link() {
     let code = code["code"].as_str().unwrap_or_else(|| panic!("{code}")).to_string();
     let (_, reply) = f.interact(command(DANA, &format!("link {code}")));
     assert!(reply["data"]["content"].as_str().unwrap().contains("now linked to Sepia as dana"), "{reply}");
-    assert_eq!(f.one(&format!("SELECT person FROM sepia.discord_links WHERE discord_user = '{DANA}'")).as_deref(), Some("dana"));
+    assert_eq!(f.one(&format!("SELECT person FROM sepia.channel_links WHERE provider = 'discord' AND confirmed AND external_user = '{DANA}'")).as_deref(), Some("dana"));
     let (_, reply) = f.interact(command(STRANGER, &format!("link {code}")));
     assert!(reply["data"]["content"].as_str().unwrap().contains("doesn't work"), "a code works once: {reply}");
-    assert_eq!(f.count("SELECT count(*) FROM sepia.discord_links"), 1);
+    assert_eq!(f.count("SELECT count(*) FROM sepia.channel_links WHERE provider = 'discord' AND confirmed"), 1);
     let read = discord::read(&mut e, &dana);
     assert_eq!(read["me"]["discord_user"], DANA);
     assert!(read.get("setup").is_none(), "only managers see the setup: {read}");
@@ -647,13 +648,13 @@ fn guard_nothing_above_the_server_ceiling_is_posted_even_to_someone_cleared_for_
     f.fail_next(json!([{ "status": 429, "retry_after": 600 }]));
     e.call(&boss, "open_work", &json!({ "object": "Order/O4", "title": "Look again", "owner_kind": "person", "owner": "dana" }));
     discord::run_once(&mut e);
-    assert_eq!(f.count("SELECT count(*) FROM sepia.discord_messages WHERE state = 'waiting'"), 1);
+    assert_eq!(f.count("SELECT count(*) FROM sepia.channel_messages WHERE state = 'waiting'"), 1);
     f.set(&mut e, json!({ "ceiling": { "level": "public", "compartments": [] } }));
-    f.client().batch_execute("UPDATE sepia.discord_messages SET next_attempt = now() WHERE state = 'waiting'").unwrap();
+    f.client().batch_execute("UPDATE sepia.channel_messages SET next_attempt = now() WHERE state = 'waiting'").unwrap();
     let before = f.posts().len();
     discord::deliver(&mut e);
     assert_eq!(f.posts().len(), before, "not posted");
-    assert_eq!(f.count("SELECT count(*) FROM sepia.discord_messages WHERE state = 'dropped' AND problem LIKE '%may no longer read it here%'"), 1);
+    assert_eq!(f.count("SELECT count(*) FROM sepia.channel_messages WHERE state = 'dropped' AND problem LIKE '%may no longer read it here%'"), 1);
 }
 
 #[test]
@@ -725,14 +726,14 @@ fn guard_a_shared_channel_is_shown_only_what_its_ceiling_covers() {
 
     // A channel taken out stops what's queued for it.
     f.fail_next(json!([{ "status": 429, "retry_after": 600 }]));
-    f.client().batch_execute("DELETE FROM sepia.discord_links WHERE person IN ('dana', 'erin')").unwrap();
+    f.client().batch_execute("DELETE FROM sepia.channel_links WHERE provider = 'discord' AND confirmed AND person IN ('dana', 'erin')").unwrap();
     e.call(&boss, "open_work", &json!({ "object": "Order/O4", "title": "Look again", "owner_kind": "team", "owner": "buyers" }));
     discord::run_once(&mut e);
-    assert_eq!(f.count(&format!("SELECT count(*) FROM sepia.discord_messages WHERE state = 'waiting' AND channel = '{BUYERS}'")), 1);
+    assert_eq!(f.count(&format!("SELECT count(*) FROM sepia.channel_messages WHERE state = 'waiting' AND channel = '{BUYERS}'")), 1);
     discord::change(&mut e, &boss, &json!({ "do": "remove_channel", "id": BUYERS }));
-    f.client().batch_execute("UPDATE sepia.discord_messages SET next_attempt = now() WHERE state = 'waiting'").unwrap();
+    f.client().batch_execute("UPDATE sepia.channel_messages SET next_attempt = now() WHERE state = 'waiting'").unwrap();
     discord::deliver(&mut e);
-    assert_eq!(f.count(&format!("SELECT count(*) FROM sepia.discord_messages WHERE state = 'dropped' AND channel = '{BUYERS}'")), 1);
+    assert_eq!(f.count(&format!("SELECT count(*) FROM sepia.channel_messages WHERE state = 'dropped' AND channel = '{BUYERS}'")), 1);
 }
 
 // Pings
@@ -764,7 +765,7 @@ fn ask(f: &Fixture, e: &mut Engine<'_>, item: i64, object: &str, person: &str, q
 
 /// The message Discord was sent for this question.
 fn question_post(f: &Fixture, question: i64) -> Value {
-    let id = f.one(&format!("SELECT message_id FROM sepia.discord_messages WHERE key = 'question-{question}' AND state = 'sent'")).unwrap_or_else(|| panic!("question {question} wasn't sent"));
+    let id = f.one(&format!("SELECT external_id FROM sepia.channel_messages WHERE provider = 'discord' AND key = 'question-{question}' AND state = 'sent'")).unwrap_or_else(|| panic!("question {question} wasn't sent"));
     f.posts().into_iter().find(|p| p["method"] == "create" && p["id"] == json!(id)).unwrap()
 }
 
@@ -911,7 +912,7 @@ fn guard_a_link_a_manager_asks_for_waits_until_the_person_confirms_it() {
     // The boss asks to link Dana to the boss's own Discord account. Nothing is linked, and a press from it does nothing.
     let asked = discord::change(&mut e, &boss, &json!({ "do": "link", "person": "dana", "discord_user": BOSS }));
     assert_eq!((asked["asked"].clone(), asked["linked"].clone()), (json!("dana"), json!(false)), "{asked}");
-    assert_eq!(f.count("SELECT count(*) FROM sepia.discord_links"), 0);
+    assert_eq!(f.count("SELECT count(*) FROM sepia.channel_links WHERE provider = 'discord' AND confirmed"), 0);
     assert_eq!(f.count(&format!("SELECT count(*) FROM sepia.audit WHERE actor_id = 'boss' AND tool = 'discord.link' AND args->>'person' = 'dana' AND args->>'discord_user' = '{BOSS}'")), 1);
     let (_, reply) = f.interact(submit(BOSS, &format!("approve:{run}"), "", None));
     assert!(reply.to_string().contains("isn't linked to Sepia"), "{reply}");
@@ -924,7 +925,7 @@ fn guard_a_link_a_manager_asks_for_waits_until_the_person_confirms_it() {
     let code = discord::change(&mut e, &dana, &json!({ "do": "code" }))["code"].as_str().unwrap().to_string();
     let (_, reply) = f.interact(command(DANA, &format!("link {code}")));
     assert!(reply.to_string().contains("now linked to Sepia as dana"), "{reply}");
-    assert_eq!(f.count("SELECT count(*) FROM sepia.channel_link_requests"), 0);
+    assert_eq!(f.count("SELECT count(*) FROM sepia.channel_links WHERE NOT confirmed"), 0);
     assert_eq!(f.count(&format!("SELECT count(*) FROM sepia.audit WHERE actor_id = 'dana' AND tool = 'discord.linked_with_code' AND args->>'account' = '{DANA}' AND args->>'asked_by' = 'boss'")), 1);
     f.interact(submit(BOSS, &format!("approve:{run}"), "", None));
     assert_eq!(run_state(&f, run), "waiting");

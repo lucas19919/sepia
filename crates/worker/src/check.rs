@@ -14,7 +14,7 @@ pub const USAGE: &str = "  sepia-worker check-source NAME --connector CONNECTOR 
 /// The connectors that read a source's tables, from the connector registry. `mail` reads a mailbox and `webhook` only
 /// calls out, so each signs in for its app instead.
 pub fn readers() -> Vec<&'static str> {
-    sepia_engine::connectors::reader_names()
+    sepia_core::connectors::reader_names()
 }
 
 /// Things a connector says in its own words that are worth telling apart, each with its code and what to fix. Only the

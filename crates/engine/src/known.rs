@@ -32,10 +32,11 @@ fn session_of(actor: &Actor) -> Option<i64> {
 pub fn world(engine: &mut Engine<'_>, agent: &str, reader: &Actor) -> Vec<Known> {
     let current = session_of(reader);
     let rows = engine.client.query(
-        "SELECT k.type, k.discovered_at::text, k.last_used_at::text, k.uses,
-                (SELECT count(*) FROM sepia.sessions s WHERE s.actor_id = k.actor_id AND s.kind = 'agent' AND NOT s.preview
-                   AND s.id > COALESCE(k.last_used_in, 0) AND s.id IS DISTINCT FROM $2)
-         FROM sepia.known_types k WHERE k.actor_id = $1 ORDER BY k.discovered_at, k.type",
+        "SELECT kv.key, kv.value->>'discovered_at', kv.value->>'last_used_at', COALESCE((kv.value->>'uses')::int, 0),
+                (SELECT count(*) FROM sepia.sessions s WHERE s.actor_id = a.id AND s.kind = 'agent' AND NOT s.preview
+                   AND s.id > COALESCE((kv.value->>'last_used_in')::bigint, 0) AND s.id IS DISTINCT FROM $2)
+         FROM sepia.actors a, jsonb_each(COALESCE(a.prefs->'known_types', '{}'::jsonb)) AS kv(key, value)
+         WHERE a.id = $1 ORDER BY (kv.value->>'discovered_at')::timestamptz, kv.key",
         &[&agent, &current],
     );
     let Ok(rows) = rows else { return Vec::new() };
@@ -59,8 +60,17 @@ pub fn starting(engine: &mut Engine<'_>, actor: &Actor) -> Vec<String> {
 pub fn used(engine: &mut Engine<'_>, agent: &str, session: i64, types: &[String]) {
     for ty in types {
         let _ = engine.client.execute(
-            "INSERT INTO sepia.known_types (actor_id, type, discovered_in, last_used_in, uses) VALUES ($1, $2, $3, $3, 1)
-             ON CONFLICT (actor_id, type) DO UPDATE SET last_used_at = now(), last_used_in = $3, uses = sepia.known_types.uses + 1",
+            "UPDATE sepia.actors SET prefs = jsonb_set(
+               jsonb_set(prefs, '{known_types}', COALESCE(prefs->'known_types', '{}'::jsonb)),
+               ARRAY['known_types', $2],
+               jsonb_build_object(
+                 'discovered_at', COALESCE(prefs->'known_types'->$2->>'discovered_at', now()::text),
+                 'discovered_in', COALESCE((prefs->'known_types'->$2->>'discovered_in')::bigint, $3),
+                 'last_used_at', now()::text,
+                 'last_used_in', $3,
+                 'uses', COALESCE((prefs->'known_types'->$2->>'uses')::int, 0) + 1
+               )
+             ) WHERE id = $1",
             &[&agent, ty, &session],
         );
     }
