@@ -3,7 +3,7 @@ name = "sepia-core"
 version = "0.1.0"
 edition.workspace = true
 publish.workspace = true
-description = "Shared domainless primitives used by sepia-engine, sepia-worker, sepia-channels, sepia-ops, and sepia-http"
+description = "Shared domainless primitives used by the engine, the worker, chat, operations and the server"
 
 [dependencies]
 base64 = "0.22"

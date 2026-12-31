@@ -1,8 +1,7 @@
 //! What kind of thing each column holds, by its values and its heading.
 
 use super::*;
-use crate::engine::Refusal;
-use crate::import::{Order, Reading, is_nothing, parse_number, read_date};
+use crate::values::{Order, Reading, is_nothing, parse_number, read_date};
 use crate::lexicon;
 use crate::sheets::{Cell, Table};
 use std::collections::BTreeSet;
@@ -13,7 +12,7 @@ fn is_email(text: &str) -> bool {
 }
 
 fn has_currency(text: &str) -> bool {
-    crate::import::has_a_sign(text) || text.split_whitespace().any(|w| w.len() == 3 && w.chars().all(|c| c.is_ascii_uppercase()) && w.chars().all(|c| c.is_ascii_alphabetic()))
+    crate::values::has_a_sign(text) || text.split_whitespace().any(|w| w.len() == 3 && w.chars().all(|c| c.is_ascii_uppercase()) && w.chars().all(|c| c.is_ascii_alphabetic()))
 }
 
 /// Whether a column's name says it holds days, so whole numbers in it are Excel's dates.
@@ -44,7 +43,7 @@ fn names_codes(header: &str) -> bool {
 }
 
 /// Whether a column's header says it holds the name of a person or a firm.
-pub(crate) fn is_a_name(header: &str) -> bool {
+pub fn is_a_name(header: &str) -> bool {
     matches!(meant(header), Some(("name" | "first_name" | "last_name" | "company", _)))
 }
 
@@ -66,7 +65,7 @@ pub fn kind_of(name: &str, cells: &[&Cell], reading: Reading<'_>) -> String {
     if names_a_day(name) && all(&|c, _| matches!(c, Cell::Number(n) if n.fract() == 0.0 && (1.0..80_000.0).contains(n))) {
         return "date".to_string();
     }
-    if all(&|c, t| !matches!(c, Cell::Number(_)) && has_currency(t) && crate::import::value_of(c, "money", &[], reading).is_ok()) {
+    if all(&|c, t| !matches!(c, Cell::Number(_)) && has_currency(t) && crate::values::value_of(c, "money", &[], reading).is_ok()) {
         return "money".to_string();
     }
     // A code written with a leading zero, such as a postcode, is text, or the zero would be lost. So are a number with
@@ -139,8 +138,8 @@ pub fn profile(table: &Table, reading: Reading<'_>) -> Vec<Column> {
             };
             let few = distinct.len() <= FEW_VALUES;
             let either = match kind.as_str() {
-                "date" => match crate::import::dates_in(cells.iter().filter_map(|c| if let Cell::Text(t) = c { Some(t.as_str()) } else { None })) {
-                    crate::import::Dates::Either(example) => Some(example),
+                "date" => match crate::values::dates_in(cells.iter().filter_map(|c| if let Cell::Text(t) = c { Some(t.as_str()) } else { None })) {
+                    crate::values::Dates::Either(example) => Some(example),
                     _ => None,
                 },
                 _ => None,
@@ -170,7 +169,7 @@ pub fn profile(table: &Table, reading: Reading<'_>) -> Vec<Column> {
 }
 
 /// A column's different values, as the file has them, up to `most`.
-pub(super) fn distinct_values(table: &Table, column: &str, most: usize) -> Vec<String> {
+pub fn distinct_values(table: &Table, column: &str, most: usize) -> Vec<String> {
     let Some(at) = table.headers.iter().position(|h| h == column) else { return Vec::new() };
     let mut out: Vec<String> = Vec::new();
     for (_, cells) in &table.rows {
@@ -186,7 +185,7 @@ pub(super) fn distinct_values(table: &Table, column: &str, most: usize) -> Vec<S
 }
 
 /// A value as CEL writes it in single quotes.
-pub(crate) fn quoted(text: &str) -> String {
+pub fn quoted(text: &str) -> String {
     let mut out = String::from("'");
     for c in text.chars() {
         match c {
@@ -199,8 +198,4 @@ pub(crate) fn quoted(text: &str) -> String {
     }
     out.push('\'');
     out
-}
-
-pub(super) fn refused(code: &str, message: impl Into<String>, fix: impl Into<String>) -> Refusal {
-    Refusal::new(code, message, fix)
 }

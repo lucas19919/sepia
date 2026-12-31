@@ -3,10 +3,10 @@
 //! page labels it as that field and it can be read one way.
 
 use crate::drop::{self, Column};
-use crate::import::{Reading, parse_date, squashed};
+use crate::values::{Reading, parse_date, squashed, value_of};
 use crate::sheets::Cell;
 use sepia_ontology::model::{Action, ObjectType, Ontology};
-use serde_json::Value;
+use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// The longest a label and a labelled value may be, in characters.
@@ -369,7 +369,7 @@ fn shares_a_start(label: &str, name: &str) -> Option<String> {
 
 /// What a label or a field's name says it holds: its own words without the type's, so `Invoice number` and
 /// `Rechnungsnummer` on an invoice are its number, as the lists of words name it, in English or German.
-pub(crate) fn concepts(name: &str, own: &BTreeSet<String>) -> BTreeSet<String> {
+pub fn concepts(name: &str, own: &BTreeSet<String>) -> BTreeSet<String> {
     let mut words: Vec<String> = drop::snake(name).split('_').filter(|w| !w.is_empty()).map(str::to_string).collect();
     // The type's own words say nothing of which of its fields it is.
     if words.iter().any(|w| BEFORE_TAX.contains(&w.as_str())) {
@@ -408,7 +408,7 @@ pub(crate) fn concepts(name: &str, own: &BTreeSet<String>) -> BTreeSet<String> {
 
 /// The words a type goes by, as a label could start with them: its name, its aliases, and the same in the other
 /// language.
-pub(crate) fn own_words(ty: &str, t: &ObjectType) -> BTreeSet<String> {
+pub fn own_words(ty: &str, t: &ObjectType) -> BTreeSet<String> {
     let mut out: BTreeSet<String> = std::iter::once(ty).chain(t.aliases.iter().map(String::as_str)).map(squashed).collect();
     for name in out.clone() {
         out.extend(drop::other_names(&name));
@@ -590,6 +590,50 @@ pub fn marked(pages: &[Page], file: &str, levels: &[String]) -> Mark {
     let stem = file.rsplit_once('.').map(|(s, _)| s).unwrap_or(file);
     let unread = !pages.iter().any(|p| p.text.iter().any(|c| !c.is_whitespace()));
     lines(pages).iter().map(|(line, _)| read(line)).chain([read(stem)]).fold(Mark { level: None, unclear: unread }, |a, b| Mark { level: a.level.max(b.level), unclear: a.unclear || b.unclear })
+}
+
+/// The longest value of text a model may fill a field with, in characters.
+const LONGEST_TEXT: usize = 4000;
+
+/// A labelled value as a value of an input's kind, and whether it could be read another way.
+pub fn value_said(text: &str, ty: &str, values: &[String], reading: Reading<'_>, currency: Option<&str>) -> Option<(Value, bool)> {
+    if let Some(day) = day_in_words(text) {
+        match ty {
+            "date" => return Some((json!(day), false)),
+            "timestamp" => return Some((json!(format!("{day}T00:00:00Z")), false)),
+            _ => {}
+        }
+    }
+    let cell = Cell::Text(text.to_string());
+    let unclear = matches!(ty, "integer" | "decimal" | "money") && unclear_number(text);
+    match value_of(&cell, ty, values, reading) {
+        Ok(Some(v)) => Some((v, unclear)),
+        // A value of a list said in other words, or an amount whose currency is only said elsewhere, is for a person to check.
+        _ if ty == "enum" => drop::value_meant(text, values).map(|v| (json!(v), true)),
+        _ if ty == "money" && currency.is_some() => value_of(&cell, ty, values, Reading { currency, ..reading }).ok().flatten().map(|v| (v, true)),
+        _ => None,
+    }
+}
+
+/// A value a model gave, as a value of the input's kind, or nothing when it isn't one.
+pub fn value_given(given: &Value, ty: &str, values: &[String], currency: Option<&str>) -> Option<Value> {
+    let cell = match given {
+        Value::Number(n) if !matches!(ty, "date" | "timestamp" | "money" | "enum") => Cell::Number(n.as_f64()?),
+        Value::Number(n) => Cell::Text(n.to_string()),
+        Value::Bool(b) => Cell::Bool(*b),
+        Value::Object(m) if ty == "money" => {
+            let amount = m.get("amount").and_then(|a| a.as_str().map(str::to_string).or_else(|| a.as_f64().map(|n| n.to_string())))?;
+            Cell::Text(format!("{amount} {}", m.get("currency").and_then(Value::as_str).unwrap_or_default()))
+        }
+        Value::String(s) => Cell::Text(s.trim().to_string()),
+        _ => return None,
+    };
+    if matches!(ty, "string" | "text") {
+        let text = cell.text();
+        let most = if ty == "string" { LONGEST_TEXT / 8 } else { LONGEST_TEXT };
+        return (!text.is_empty() && text.chars().count() <= most && !text.chars().any(|c| c.is_control() && c != '\n')).then(|| json!(text));
+    }
+    value_said(&cell.text(), ty, values, Reading { currency, ..Reading::default() }, currency).map(|(v, _)| v).or_else(|| value_of(&cell, ty, values, Reading::default()).ok().flatten())
 }
 
 #[cfg(test)]

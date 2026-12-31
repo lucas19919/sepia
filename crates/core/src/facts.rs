@@ -3,9 +3,8 @@
 //! one. A model's reading must quote words the document holds. Nothing found is written to a record by itself.
 
 use crate::drop;
-use crate::import::{Reading, parse_number, read_date};
-use crate::paper::{self, At, Passage, Said};
-use crate::tools::pdfs::{value_given, value_said};
+use crate::values::{Reading, parse_number, read_date};
+use crate::paper::{self, At, Passage, Said, value_given, value_said};
 use sepia_ontology::model::{ObjectType, Ontology, Property};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
@@ -343,10 +342,10 @@ pub fn read(ontology: &Ontology, subjects: &[Subject], passages: &[Passage]) -> 
     let fields = fields(ontology, &types);
     let own: BTreeMap<&str, BTreeSet<String>> = types.iter().filter_map(|ty| ontology.object_types.get(*ty).map(|t| (*ty, paper::own_words(ty, t)))).collect();
     let days_said = |label: &str| {
-        let squashed = crate::import::squashed(&drop::snake(label));
+        let squashed = crate::values::squashed(&drop::snake(label));
         FROM_LABELS.contains(&squashed.as_str()) || TO_LABELS.contains(&squashed.as_str()) || ON_LABELS.contains(&squashed.as_str())
     };
-    let called = |label: &str, f: &Field<'_>| !f.called.is_disjoint(&paper::concepts(label, &own[f.ty])) || f.called.contains(&crate::import::squashed(&drop::snake(label)));
+    let called = |label: &str, f: &Field<'_>| !f.called.is_disjoint(&paper::concepts(label, &own[f.ty])) || f.called.contains(&crate::values::squashed(&drop::snake(label)));
     let said = paper::labelled(&pages, &|label: &str| days_said(label) || fields.iter().any(|f| called(label, f)));
     let reading = Reading { decimal_comma: paper::decimal_comma(&pages), ..Reading::default() };
     let currency = paper::only_currency(&pages);
@@ -355,7 +354,7 @@ pub fn read(ontology: &Ontology, subjects: &[Subject], passages: &[Passage]) -> 
     let mut found: BTreeMap<(String, String), Option<Fact>> = BTreeMap::new();
     let mut without: Vec<&Said> = Vec::new();
     for s in &said {
-        let squashed = crate::import::squashed(&drop::snake(&s.label));
+        let squashed = crate::values::squashed(&drop::snake(&s.label));
         let day = || paper::day_in_words(&s.value).or_else(|| read_date(&s.value, None).ok());
         if FROM_LABELS.contains(&squashed.as_str()) {
             out.from = out.from.or_else(day);

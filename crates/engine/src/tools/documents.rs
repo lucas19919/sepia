@@ -61,8 +61,7 @@ fn list_definition() -> Value {
     })
 }
 
-/// How the ids of the documents `open_file` keeps begin. Only opening the file writes one.
-pub(super) const OPENED: &str = "open:";
+pub(super) use sepia_core::files::OPENED;
 
 /// What the ids of documents Sepia keeps itself start with: an opened file's, an attachment's, a finalized record's
 /// PDF, a signed copy, and a PDF dropped to make a record from.

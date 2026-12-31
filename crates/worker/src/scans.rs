@@ -6,7 +6,7 @@ use crate::Args;
 use crate::filing::wait_after;
 use crate::source::Connectors;
 use postgres::Client;
-use sepia_engine::tools::file_types;
+use sepia_core::files::file_types;
 use sepia_ontology::Compiled;
 use sepia_search::passages::Piece;
 use sepia_search::scan::{self, Reader};

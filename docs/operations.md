@@ -80,7 +80,10 @@ The image has none of the programs the Backups app runs, such as `pg_dump`, `age
 `docker compose pull`, then `docker compose up`, moves to the latest release and keeps your data. Update the checkout to
 match with `git pull`.
 
-**From 0.1.0:** when the new version first starts, it sends what was approved in the last 7 days and still applies.
+**From 0.1.0:** back it up first. The new version keeps its data in fewer tables, and its first start moves what's there
+into them, in one step that either finishes or changes nothing. 0.1.0 doesn't start on it afterwards.
+
+When the new version first starts, it sends what was approved in the last 7 days and still applies.
 Anything approved before that isn't sent: its record says so, and you ask for it again if it's still needed.
 
 `scripts/update_test.py` updates a whole install of the last release and checks that nothing in it is lost. GitHub runs
@@ -478,6 +481,7 @@ Every command but `sdk generate` takes `--store DSN`, or reads `SEPIA_STORE`. Ru
 | `mail setup MODEL_DIR --system SYSTEM --app-url URL [--digest-hour HOUR]` | Names the system the daily digests go through |
 | `mail MODEL_DIR [--once]`, `slack MODEL_DIR [--once]` | Queues digests, and posts chat notices, which `http` does by itself |
 | `sdk generate MODEL_DIR --lang ts\|py --out DIR` | Writes the [typed client](#the-typed-sdk) |
+| `eval run MODEL_DIR --as PERSON --agent AGENT --set SET [--endpoint ENDPOINT]` | Replays an agent on decisions people already made, writing nothing. `eval show` prints the results |
 | `audit verify [--json]` | [Checks the audit log](#checking-the-audit-log) |
 | `dataset export MODEL_DIR --out DIR` | Exports copilot and agent sessions for fine-tuning, as `sft` or `dpo` |
 
@@ -489,7 +493,6 @@ Every command but `sdk generate` takes `--store DSN`, or reads `SEPIA_STORE`. Ru
 | `outbox MODEL_DIR --store CONNECTION` | Sends what actions call out for, and reads mail, until it's stopped. `--once` does what's due |
 | `onboard COMMAND NAME` | [Onboarding](#onboarding-from-a-source-to-a-model) |
 | `check-source NAME --connector CONNECTOR` | Says whether a source answers with its login |
-| `eval run MODEL_DIR --store ... --as PERSON --agent AGENT --set SET [--endpoint ENDPOINT]` | Replays an agent on decisions people already made, writing nothing. `eval show` prints the results |
 
 `sepia-engine http` runs syncs on the schedules set in Build, with the worker beside it: every 5, 15, 30, 60, 180, 360,
 720 or 1440 minutes, for all sources or each one.
@@ -609,7 +612,7 @@ touches them. A rollback that takes such a type out keeps its table and rows in 
 
 ## Connectors
 
-A login is `SEPIA_SOURCE_<SOURCE>_DSN` or given in Connect. The registry in `crates/engine/src/connectors.rs` declares
+A login is `SEPIA_SOURCE_<SOURCE>_DSN` or given in Connect. The registry in `crates/core/src/connectors.rs` declares
 each connector, and every system on Build's Connect.
 
 | Connector | Reads | Login |
@@ -703,7 +706,7 @@ the login.
 A spreadsheet is imported from Build's Data, or by dropping it on a type's list, through the type's own create
 action. A type a source fills can't be imported into, since its next sync would disagree. The limits are 25 MB a file,
 50,000 rows and 200 columns, as CSV or `.xlsx`, not `.xls`. Columns are recognised in the nine languages of
-`crates/engine/src/lexicon.txt`, where another can be added.
+`crates/core/src/lexicon.txt`, where another can be added.
 
 A PDF is read on this machine first, then by the model set for `documents`, or for modelling when none is. **Its level
 is settled before any model is asked:** the higher of the list's type and the type its wording matches, raised by a mark

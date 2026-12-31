@@ -8,6 +8,7 @@ use sepia_engine::{Engine, actors, agents, audit, first_run, live, mail, manager
 use sepia_ops::datasets;
 use sepia_http::{http, mcp, wire};
 use sepia_ontology::Compiled;
+use serde_json::json;
 use std::error::Error;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -35,6 +36,8 @@ const USAGE: &str = "usage:
   sepia-engine ai list [--store DSN]
   sepia-engine ai test MODEL_DIR NAME [--embeddings|--reranking] [--store DSN]
   sepia-engine sdk generate MODEL_DIR --lang ts|py --out DIR   (a typed client for the whole model; it calls Sepia with an actor's token)
+  sepia-engine eval run MODEL_DIR --as PERSON --agent AGENT --set SET [--endpoint ENDPOINT] [--store DSN]   (replays an agent on decisions people made, writing nothing)
+  sepia-engine eval show MODEL_DIR --as PERSON --agent AGENT [--run RUN] [--store DSN]
   sepia-engine audit verify [--json] [--store DSN]             (walks the audit log's hash chain; exits 1 if it's broken)
   sepia-engine dataset export MODEL_DIR --out DIR [--actor ID] [--job all|copilot|agent|agent:ID] [--format sft|dpo] [--level LEVEL] [--compartments a,b] [--include-unrated] [--store DSN]";
 
@@ -570,6 +573,44 @@ fn generate_sdk(args: &[String]) -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
+/// `eval run` replays an agent on one of its eval sets, in a dry run that writes nothing and puts nothing in the
+/// outbox, and `eval show` prints its Evaluations. Both are calls by the person named with `--as`, who has to be one.
+fn eval(args: &[String]) -> Result<(), Box<dyn Error>> {
+    let (command, dir) = (args.first().ok_or(USAGE)?, args.get(1).ok_or(USAGE)?);
+    let mut asked = json!({ "agent": flag(args, "--agent").ok_or(USAGE)? });
+    let number = |name: &str| flag(args, name).map(|n| n.parse::<i64>().map_err(|_| format!("`{name}` is a number. Give the one `eval show` prints."))).transpose();
+    let tool = match command.as_str() {
+        "run" => {
+            asked["set"] = json!(number("--set")?.ok_or(USAGE)?);
+            if let Some(endpoint) = flag(args, "--endpoint") {
+                asked["endpoint"] = json!(endpoint);
+            }
+            "run_agent_eval"
+        }
+        "show" => {
+            if let Some(run) = number("--run")? {
+                asked["run"] = json!(run);
+            }
+            "agent_evals"
+        }
+        _ => return Err(USAGE.into()),
+    };
+    let compiled = model(dir)?;
+    let mut engine = Engine::open(&compiled, &store(args)?)?;
+    let person = flag(args, "--as").ok_or(USAGE)?;
+    let actor = actors::current(&mut engine.client, &compiled.ontology, &person).map_err(|_| format!("There's no account called `{person}` that can be used. Give the id of a person in Settings → People."))?;
+    if actor.kind != "person" {
+        return Err("An agent is evaluated by a person. Give the id of the person it works for, or of someone who may manage.".into());
+    }
+    let answer = engine.call(&actor, tool, &asked);
+    if answer.get("error").is_some() {
+        let said = |key: &str| answer[key].as_str().unwrap_or_default().to_string();
+        return Err(format!("{} {}", said("message"), said("fix")).trim().into());
+    }
+    println!("{answer}");
+    Ok(())
+}
+
 /// Walks the audit log's chain and says whether it holds, and if not, the first entry changed or where entries are
 /// missing. It only reads: it doesn't migrate the store, so an auditor can run it against a copy as it is.
 fn verify_audit(args: &[String]) -> Result<(), Box<dyn Error>> {
@@ -619,6 +660,7 @@ fn main() {
         Some("person") if args.get(1).map(String::as_str) == Some("mail") => person_mail(&args[2..]),
         Some("ai") => ai(&args[1..]),
         Some("audit") if args.get(1).map(String::as_str) == Some("verify") => verify_audit(&args[2..]),
+        Some("eval") => eval(&args[1..]),
         Some("dataset") if args.get(1).map(String::as_str) == Some("export") => export_dataset(&args[2..]),
         Some("sdk") if args.get(1).map(String::as_str) == Some("generate") => generate_sdk(&args[2..]),
         Some("agent") if args.get(1).map(String::as_str) == Some("set") => set_agent(&args[2..]),

@@ -2,7 +2,7 @@
 //! them.
 
 use super::*;
-use crate::import::squashed;
+use crate::values::squashed;
 use crate::lexicon::{self, Part};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -12,7 +12,7 @@ use std::collections::{BTreeMap, BTreeSet};
 type Words = (&'static str, &'static [&'static str], &'static [&'static str]);
 
 /// What a column holds.
-pub(super) const FIELD_WORDS: &[Words] = &[
+pub const FIELD_WORDS: &[Words] = &[
     ("name", &["name", "fullname", "contactname", "contactperson", "person"], &["vollername", "kontaktname", "ansprechpartner", "ansprechperson", "kontaktperson"]),
     ("first_name", &["firstname", "givenname", "forename"], &["vorname"]),
     ("last_name", &["lastname", "surname", "familyname"], &["nachname", "familienname", "zuname"]),
@@ -61,7 +61,7 @@ pub(super) const FIELD_WORDS: &[Words] = &[
 ];
 
 /// Fields that are close, though not the same: a file's `Status` fills a type's `stage` when it has no status.
-pub(super) const NEAR_FIELDS: [(&str, &str); 2] = [("stage", "status"), ("notes", "description")];
+pub const NEAR_FIELDS: [(&str, &str); 2] = [("stage", "status"), ("notes", "description")];
 
 /// What a file holds one of, as its name says it.
 const TYPE_WORDS: &[Words] = &[
@@ -137,7 +137,7 @@ fn known(part: Part, word: &str, whole: bool) -> Option<&'static str> {
     english_of(words, word).map(|(key, _)| key).or_else(|| lexicon::find(part, word, whole))
 }
 
-pub(super) fn english_of(words: &[Words], word: &str) -> Option<(&'static str, bool)> {
+pub fn english_of(words: &[Words], word: &str) -> Option<(&'static str, bool)> {
     words.iter().find_map(|(key, english, german)| {
         if *key == word || squashed(key) == word || english.contains(&word) {
             Some((*key, true))
@@ -150,12 +150,12 @@ pub(super) fn english_of(words: &[Words], word: &str) -> Option<(&'static str, b
 }
 
 /// The type a word names, as [`TYPE_WORDS`] names it: `rechnung` is an invoice.
-pub(crate) fn kind_named(word: &str) -> Option<&'static str> {
+pub fn kind_named(word: &str) -> Option<&'static str> {
     english_of(TYPE_WORDS, word).map(|(key, _)| key)
 }
 
 /// The other words for the type a word names, in English and German.
-pub(crate) fn other_names(word: &str) -> Vec<String> {
+pub fn other_names(word: &str) -> Vec<String> {
     let Some(key) = kind_named(word) else { return Vec::new() };
     let (_, english, german) = TYPE_WORDS.iter().find(|(k, _, _)| *k == key).expect("it was found by its key");
     std::iter::once(key).chain(english.iter().copied()).chain(german.iter().copied()).map(str::to_string).collect()
@@ -329,7 +329,7 @@ pub fn snake(text: &str) -> String {
 
 /// The end of a name for words that can't be written in Latin letters: always the same for the same words, so a file
 /// brought in again finds what it made, and different for different ones. The person reads the words, never this.
-pub(super) fn neutral(text: &str) -> String {
+pub fn neutral(text: &str) -> String {
     use sha2::Digest as _;
     sha2::Sha256::digest(crate::text::compared(text).as_bytes()).iter().take(3).map(|b| format!("{b:02x}")).collect()
 }
@@ -371,7 +371,7 @@ pub fn type_label<'a>(ty: &str, aliases: &'a [String]) -> Option<&'a str> {
 }
 
 /// Where a field's meaning says the words its values stand for, for people and agents to read them by.
-pub(super) const VALUES_SAID: &str = " Its values: ";
+pub const VALUES_SAID: &str = " Its values: ";
 
 /// What people read for each value of a list whose name can't say it, as its field's meaning says: `Новый (novyy)`.
 pub fn value_labels(meaning: &str, values: &[String]) -> BTreeMap<String, String> {
@@ -474,13 +474,40 @@ pub fn plural_words(ty: &str) -> String {
     }
 }
 
-pub(super) fn split_camel(ty: &str) -> String {
+pub fn split_camel(ty: &str) -> String {
     let mut out = String::new();
     for (i, c) in ty.chars().enumerate() {
         if i > 0 && c.is_ascii_uppercase() {
             out.push(' ');
         }
         out.push(c);
+    }
+    out
+}
+
+/// A type's name from what a person typed, as each word capitalized: "open lead" is `OpenLead`, and so is `OpenLead`.
+/// Words that can't be written in Latin letters give a neutral name, and stay what people read (`type_label`).
+pub fn pascal(text: &str) -> String {
+    let text = crate::text::clean(text.trim());
+    if crate::text::cant_be_latin(&text) {
+        return format!("Record{}", neutral(&text));
+    }
+    // Each word starts with a capital, and the capitals typed inside one stay, so "sales lead" and "SalesLead" are both
+    // `SalesLead`.
+    let mut out = String::new();
+    for word in text.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()) {
+        let mut starts = true;
+        for c in word.chars() {
+            let written = if c.is_ascii() { c.to_string() } else { crate::text::romanised(&c.to_string()) };
+            let mut letters = written.chars().filter(char::is_ascii_alphanumeric);
+            if (starts || (c.is_uppercase() && !c.is_ascii() && word.chars().any(char::is_lowercase)))
+                && let Some(first) = letters.next()
+            {
+                out.push(first.to_ascii_uppercase());
+                starts = false;
+            }
+            out.extend(letters);
+        }
     }
     out
 }

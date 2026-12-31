@@ -1,5 +1,5 @@
 //! Runs the Python connectors, which write each source table to Parquet and speak the same verbs
-//! (`sepia_engine::connectors::VERBS`). Each source has one Python process of its own, kept between calls
+//! (`sepia_core::connectors::VERBS`). Each source has one Python process of its own, kept between calls
 //! ([`Served`]). One that goes too long without a word is ended (`longest_silence`), so it never holds up the others.
 
 use crate::{Problem, Stamp};

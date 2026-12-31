@@ -3,14 +3,8 @@
 //! an untrusted document at the record's level and compartments.
 
 use super::*;
-use sha2::{Digest, Sha256};
+pub use sepia_core::files::{READING, document_of, file_types};
 
-/// The connector that reads a lake, whose records have files to open.
-const LAKE: &str = "lake";
-/// The lake connector's table of files, as a binding reads it. Its folders are records too, but have nothing to open.
-const FILES: &str = "lake.files";
-/// The setting that says whether the worker reads files before anyone opens them: `{ "on": false }` turns it off.
-pub const READING: &str = "reading";
 /// The most passages one opening shows; the rest are read with `read_document`.
 const MOST_CHUNKS: usize = 20;
 
@@ -27,27 +21,6 @@ pub fn definition() -> Value {
             "required": ["object"]
         }
     })
-}
-
-/// The types whose records are files of a file store, each with the source that lists them: a binding filled from the
-/// lake connector's table of files, by its path.
-pub fn file_types(compiled: &sepia_ontology::Compiled) -> Vec<(String, String)> {
-    let Some(bindings) = compiled.bindings.as_ref() else { return Vec::new() };
-    bindings
-        .bindings
-        .iter()
-        .filter(|b| b.source_key.len() == 1)
-        .filter_map(|b| {
-            let source = b.record_source();
-            let lists = b.from.as_deref() == Some(&format!("{source}.{FILES}")) && bindings.sources.get(&source).is_some_and(|s| s.connector == LAKE);
-            lists.then(|| (b.object_type.clone(), source))
-        })
-        .collect()
-}
-
-/// The document a file's text is kept as, by the file's record, so reading a file again keeps it in the same place.
-pub fn document_of(object: &str) -> String {
-    format!("{}{}", super::documents::OPENED, &format!("{:x}", Sha256::digest(object.as_bytes()))[..20])
 }
 
 fn cant_open(message: impl Into<String>, fix: impl Into<String>) -> Refusal {

@@ -330,6 +330,16 @@ impl std::fmt::Display for ConnectError {
 
 impl Error for ConnectError {}
 
+/// The same store's address with another database, whether it's written as a URL or as `host=... dbname=...`.
+pub fn with_database(store: &str, database: &str) -> String {
+    let Some((scheme, rest)) = store.split_once("://") else { return format!("{store} dbname={database}") };
+    let (place, options) = rest.split_once('?').map_or((rest, String::new()), |(place, options)| (place, format!("?{options}")));
+    // A password may hold a slash, so the database is what follows the one after the host.
+    let host = place.rfind('@').map_or(0, |at| at + 1);
+    let end = place[host..].find('/').map_or(place.len(), |at| host + at);
+    format!("{scheme}://{}/{database}{options}", &place[..end])
+}
+
 /// Connects to the store, with an error that says why it couldn't and what to check. Unless the connection string says
 /// otherwise, connecting gives up after 10 seconds, and a connection whose network goes quiet is noticed within about a
 /// minute rather than the quarter of an hour TCP takes on its own.
@@ -812,4 +822,16 @@ pub fn apply_levels_since<C: GenericClient>(txn: &mut C, ont: &Ontology, sync: i
     }
     let changed = apply_levels(txn, ont, Some(sync))?;
     Ok(Levels { changed: levels.changed + changed, checked: levels.checked, everything: true })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::with_database;
+
+    #[test]
+    fn the_same_store_with_another_database() {
+        assert_eq!(with_database("postgres://a:b/c@host:5432/sepia?sslmode=require", "t"), "postgres://a:b/c@host:5432/t?sslmode=require");
+        assert_eq!(with_database("postgresql://host", "t"), "postgresql://host/t");
+        assert_eq!(with_database("host=localhost dbname=sepia", "t"), "host=localhost dbname=sepia dbname=t");
+    }
 }

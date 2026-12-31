@@ -2882,6 +2882,7 @@ dependencies = [
  "serde_norway",
  "sha2 0.10.9",
  "tokio",
+ "tungstenite",
  "unicode-normalization",
  "ureq",
  "webpki-roots",

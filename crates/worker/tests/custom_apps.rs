@@ -682,7 +682,7 @@ object_types:
             .unwrap();
         let said: Value = serde_json::from_slice(&out.stdout).unwrap_or_else(|_| panic!("{}", String::from_utf8_lossy(&out.stderr)));
         assert_eq!(said["ok"], true, "{said}");
-        said["onboard"].clone()
+        sepia_engine::manager::tryout::finish(&mut w.client(), &w.store, said["onboard"].clone())
     };
     let customers = w.count("SELECT count(*) FROM objects.\"Customer\"");
     let good = tried("ort");

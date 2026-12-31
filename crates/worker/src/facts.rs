@@ -3,8 +3,8 @@
 //! the document and every record it's filed on, and is told no record's name or value.
 
 use postgres::{Client, GenericClient, IsolationLevel, Transaction};
-use sepia_engine::facts::{self, Fact, Says, Subject, stands};
-use sepia_engine::paper::{Passage, passage_at};
+use sepia_core::facts::{self, Fact, Says, Subject, stands};
+use sepia_core::paper::{Passage, passage_at};
 use sepia_gateway::{Endpoint, Purpose};
 use sepia_ontology::Compiled;
 use sepia_ontology::check::{Checker, Need};
@@ -26,7 +26,7 @@ const MOST_ASKED: usize = 5;
 /// documents it read, and whether a model has more to read.
 pub fn look(client: &mut Client, compiled: &Compiled, over: &dyn Fn() -> bool) -> Result<(u64, bool), postgres::Error> {
     let checker = Checker::new(&compiled.ontology, compiled.bindings.as_ref(), &compiled.profiles);
-    let not_about: Vec<String> = sepia_engine::tools::file_types(compiled).into_iter().map(|(ty, _)| ty).collect();
+    let not_about: Vec<String> = sepia_core::files::file_types(compiled).into_iter().map(|(ty, _)| ty).collect();
     let (sync, through): (i64, i64) = {
         let row = client.query_one("SELECT COALESCE((SELECT max(id) FROM sepia.syncs), 0)::bigint, COALESCE((SELECT max(id) FROM sepia.history), 0)::bigint", &[])?;
         (row.get(0), row.get(1))
@@ -207,7 +207,7 @@ fn ask_model(client: &mut Client, compiled: &Compiled, checker: &Checker<'_>, no
         let mut says = None;
         if let Some(messages) = facts::ask(&compiled.ontology, &on, &pieces, &known, &may) {
             let purpose = Purpose { job: "documents".to_string(), actor_id: None, session_id: None, level_cap: Some(need.level as i32) };
-            match sepia_engine::llm::chat(client, &purpose, &endpoint, &messages, &[]) {
+            match sepia_gateway::chat_on_record(client, &purpose, &endpoint, &messages, &[]) {
                 Ok(reply) => says = reply.content.as_deref().and_then(|r| facts::answered(&compiled.ontology, &on, &pieces, &known, &may, r)),
                 // The model isn't answering, or there's nothing left to spend. It's asked again in the next round.
                 Err(_) => return Ok(false),
@@ -302,7 +302,7 @@ fn missing(client: &mut Client, compiled: &Compiled, checker: &Checker<'_>) -> R
     // By type, kind and name: the documents that say it, and what the first of them says.
     let mut said: BTreeMap<(String, String, String), (BTreeSet<String>, String)> = BTreeMap::new();
     for r in rows.iter().filter(|r| behind.contains_key(r.get::<_, &str>(4))) {
-        let (ty, kind, name): (String, String, String) = (r.get(0), r.get(1), sepia_engine::drop::snake(r.get(2)));
+        let (ty, kind, name): (String, String, String) = (r.get(0), r.get(1), sepia_core::drop::snake(r.get(2)));
         let named = name.len() <= 64 && name.starts_with(|c: char| c.is_ascii_lowercase()) && name.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_');
         if !named || !compiled.ontology.object_types.contains_key(&ty) {
             continue;
@@ -362,7 +362,7 @@ fn missing(client: &mut Client, compiled: &Compiled, checker: &Checker<'_>) -> R
 /// What's kept of a document already, so a model is asked only for the rest.
 fn known(txn: &mut Transaction<'_>, document: &str) -> Result<Says, postgres::Error> {
     let rows = txn.query("SELECT object_type, object_id, property, label, value FROM sepia.facts WHERE document_id = $1 AND property IS NOT NULL", &[&document])?;
-    let at = sepia_engine::paper::At { page: 1, start: 0, end: 0 };
+    let at = sepia_core::paper::At { page: 1, start: 0, end: 0 };
     let facts = rows.iter().map(|r| Fact { ty: r.get(0), id: r.get(1), property: r.get(2), label: r.get(3), value: r.get(4), said: String::new(), at, sure: None }).collect();
     Ok(Says { facts, ..Says::default() })
 }

@@ -4,8 +4,8 @@
 
 use super::own::{MOST_OWN, Own};
 use super::*;
-use postgres::GenericClient;
-use sepia_ontology::Compiled;
+pub use sepia_core::files::settle_kind;
+use sepia_core::files::give_kind;
 use sepia_search::passages::{LINKED_TYPES, documents_within};
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 
@@ -35,43 +35,6 @@ pub(super) fn format_of(mime: &str, filename: &str) -> &'static str {
         _ if mime.starts_with("text/") => "text",
         _ => "other",
     }
-}
-
-/// Gives a document the kind its own name says it is, if it says one of the model's kinds and only one, and raises what
-/// it needs to what its kind needs. A kind a person gave it stays. Every place that keeps a document calls this in the
-/// same transaction, so a document is never there without what its kind needs.
-pub fn settle_kind<C: GenericClient>(client: &mut C, compiled: &Compiled, document: &str) -> Result<(), postgres::Error> {
-    let kinds = &compiled.ontology.documents;
-    if kinds.is_empty() {
-        return Ok(());
-    }
-    let Some(row) = client.query_opt("SELECT filename, title, kind FROM sepia.documents WHERE id = $1", &[&document])? else { return Ok(()) };
-    let (filename, title, kept): (String, String, Option<String>) = (row.get(0), row.get(1), row.get(2));
-    let kind = match kept.filter(|k| kinds.contains_key(k)) {
-        Some(kind) => kind,
-        None => {
-            let mut said = kinds.keys().filter(|k| crate::drop::named_for(&filename, k, &[]) || crate::drop::named_for(&title, k, &[]));
-            match (said.next(), said.next()) {
-                (Some(one), None) => one.clone(),
-                _ => return Ok(()),
-            }
-        }
-    };
-    give_kind(client, compiled, document, &kind, None)
-}
-
-/// Gives a document a kind, by a person or by its own name, and raises what it needs to what the kind needs.
-fn give_kind<C: GenericClient>(client: &mut C, compiled: &Compiled, document: &str, kind: &str, by: Option<&str>) -> Result<(), postgres::Error> {
-    let Some(read) = compiled.ontology.documents.get(kind).map(|k| &k.read) else { return Ok(()) };
-    let level = compiled.ontology.levels.iter().position(|l| *l == read.level).unwrap_or(0) as i32;
-    let compartments: Vec<String> = read.compartments.iter().cloned().collect();
-    client.execute(
-        "UPDATE sepia.documents SET kind = $2, kind_by = COALESCE($3, kind_by, 'sepia'), level = GREATEST(level, $4),
-                compartments = ARRAY(SELECT DISTINCT unnest(compartments || $5::text[]) ORDER BY 1)
-         WHERE id = $1",
-        &[&document, &kind, &by, &level, &compartments],
-    )?;
-    Ok(())
 }
 
 impl Engine<'_> {

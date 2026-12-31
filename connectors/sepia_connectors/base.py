@@ -1,5 +1,5 @@
 """The contract every connector follows, and what those that call a web API share: backoff, OAuth refresh, cursors, and
-where a source's connector may reach. The engine's registry, `crates/engine/src/connectors.rs`, says which of `VERBS`
+where a source's connector may reach. The engine's registry, `crates/core/src/connectors.rs`, says which of `VERBS`
 each connector speaks."""
 
 import contextlib

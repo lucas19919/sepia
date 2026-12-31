@@ -112,7 +112,7 @@ pub fn test_pack(engine: &mut Engine<'_>, actor: &Actor, worker: &Worker, body: 
         Some(_) => return refused_with_fix("bad_joins", "`joins` says how each of the app's types joins the model.", "Send a map such as { \"Client\": { \"link\": \"Customer\" } }, or leave it out."),
         None => {}
     }
-    answer(worker.run(&args), "onboard")
+    super::tryout::run(engine, worker, &args)
 }
 
 /// Whether the workspace, or an AI, saved an app of this name in Sepia.

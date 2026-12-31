@@ -50,6 +50,7 @@ aws-lc-rs = { version = "1", default-features = false, features = ["prebuilt-nas
 
 [dev-dependencies]
 sepia-chat = { path = "../chat" }
+tungstenite = { version = "0.24", default-features = false, features = ["handshake"] }
 sepia-ops = { path = "../ops" }
 tokio = { version = "1", features = ["rt", "sync", "time"] }
 

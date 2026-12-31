@@ -4,7 +4,6 @@
 
 mod check;
 mod duplicates;
-mod evals;
 mod filing;
 mod matches;
 mod facts;
@@ -553,19 +552,6 @@ fn main() -> ExitCode {
             }
         };
     }
-    if std::env::args().nth(1).as_deref() == Some("eval") {
-        return match evals::cli(std::env::args().skip(2).collect()) {
-            Some(Ok(result)) => {
-                println!("{}", json!({ "ok": true, "eval": result }));
-                ExitCode::SUCCESS
-            }
-            Some(Err(problems)) => failed(&problems),
-            None => {
-                eprintln!("{}", evals::USAGE);
-                ExitCode::from(2)
-            }
-        };
-    }
     if std::env::args().nth(1).as_deref() == Some("open-file") {
         return match lake::cli(std::env::args().skip(2).collect()) {
             Some(Ok(result)) => {
@@ -586,8 +572,7 @@ fn main() -> ExitCode {
 {}
 {}
 {}
-{}
-{}", onboard::USAGE, check::USAGE, lake::USAGE, filing::USAGE, evals::USAGE);
+{}", onboard::USAGE, check::USAGE, lake::USAGE, filing::USAGE);
         return ExitCode::from(2);
     };
     logins::use_store(&args.store);

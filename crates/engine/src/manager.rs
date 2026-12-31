@@ -6,6 +6,7 @@ mod apps;
 mod changes;
 mod runs;
 mod sources;
+pub mod tryout;
 
 pub use apps::*;
 pub use changes::*;

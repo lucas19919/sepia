@@ -81,7 +81,7 @@ struct Word {
 
 /// What the model names its records by. File records are left out, since a file's name in a document is that file.
 fn sought(compiled: &Compiled, checker: &Checker<'_>, threads: &HashSet<String>) -> Vec<Sought> {
-    let files: HashSet<String> = sepia_engine::tools::file_types(compiled).into_iter().map(|(ty, _)| ty).collect();
+    let files: HashSet<String> = sepia_core::files::file_types(compiled).into_iter().map(|(ty, _)| ty).collect();
     let mut out = Vec::new();
     for (ty, t) in &compiled.ontology.object_types {
         if files.contains(ty) || threads.contains(ty) {

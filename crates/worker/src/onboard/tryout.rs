@@ -1,6 +1,6 @@
-//! A test run of an app before it's installed: what it reads is copied into a throwaway database, its own types are read
-//! from their sources there, and each formula, rule and screen is worked out and timed. Nothing in the live store
-//! changes and no action runs. It says counts and times by the model's own names, never a value a source holds.
+//! What a test run of an app reads, before it's installed: what's in the store is copied into a throwaway database, and
+//! its own types are read from their sources there. The engine, which asked for it, works out each formula there and
+//! drops the database. Nothing in the live store changes. It says counts by the model's own names, never a value.
 
 use super::draft::{reason_for_a_model, sweep_trials};
 use super::{Flags, Place, store_problem};
@@ -8,31 +8,23 @@ use crate::source;
 use crate::{Problem, Stamp};
 use indexmap::IndexMap;
 use postgres::Client;
-use sepia_engine::Engine;
-use sepia_engine::actors::Actor;
-use sepia_ontology::check::{Checker, Need};
+use sepia_ontology::check::Checker;
 use sepia_ontology::infer::Read;
 use sepia_ontology::model::{Bindings, Ontology};
 use sepia_ontology::{Compiled, Inputs, compile_full, read_dir};
 use sepia_schema::apps::{Installed, Pack};
-use sepia_schema::{ident, table, text};
+use sepia_schema::{ident, table, text, with_database};
 use serde_json::{Map, Value, json};
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::Path;
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 /// The most a test run copies of what the app reads, in bytes.
 const MOST_COPIED: i64 = 1 << 30;
-/// How many records each formula is worked out on, as many as a table shows at once.
-const TRIED: i64 = 50;
 /// How many records are made up of a type Sepia keeps that has none yet.
 const MADE_UP: i64 = 5;
-/// What takes longer than this is said to be slow.
-const SLOW: Duration = Duration::from_secs(2);
-/// Nothing more is worked out after this long, and what's left is named.
-const LONGEST: Duration = Duration::from_secs(30);
-
-/// Tests the app saved as `app` over the live model in `dir`.
+/// Reads what the app saved as `app` would, over the live model in `dir`, and says which database it's in, for the
+/// engine to work out its formulas on. The database is gone if nothing could be read.
 pub(super) fn try_app(client: &mut Client, place: Place, app: &str, flags: &Flags, dir: &Path) -> Result<Value, String> {
     let inputs = read_dir(dir).map_err(|e| format!("Can't read the live model in {}: {e}", dir.display()))?;
     let live_transforms = std::fs::read_to_string(dir.join(sepia_schema::transforms::FILE)).ok().filter(|t| !t.trim().is_empty());
@@ -46,10 +38,6 @@ pub(super) fn try_app(client: &mut Client, place: Place, app: &str, flags: &Flag
         said.truncate(5);
         format!("With the app installed, the model doesn't compile: {}", said.join(" "))
     })?;
-    let free: bool = client.query_one("SELECT pg_try_advisory_lock(7364931)", &[]).map_err(store_problem)?.get(0);
-    if !free {
-        return Err("Another test run is going. Try again once it's done, in a minute.".to_string());
-    }
     let millis = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0);
     sweep_trials(client, millis);
     let database = format!("sepia_trial_{}_{millis}", std::process::id());
@@ -60,9 +48,10 @@ pub(super) fn try_app(client: &mut Client, place: Place, app: &str, flags: &Flag
     let files = place.work.join(format!("{database}.files"));
     let run = TestRun { place, compiled, installed, transforms: transforms.filter(|_| pack.transforms.is_some()), files: files.clone(), database: database.clone() };
     let report = run.report(client);
-    let _ = client.batch_execute(&format!("DROP DATABASE IF EXISTS {database} WITH (FORCE)"));
     let _ = std::fs::remove_dir_all(&files);
-    let _ = client.execute("SELECT pg_advisory_unlock(7364931)", &[]);
+    if !report.as_ref().is_ok_and(|r| r["read"] == true) {
+        let _ = client.batch_execute(&format!("DROP DATABASE IF EXISTS {database} WITH (FORCE)"));
+    }
     let mut report = report?;
     report["tested"] = json!(app);
     Ok(report)
@@ -108,13 +97,6 @@ struct TestRun {
     database: String,
 }
 
-/// What's found as it goes.
-#[derive(Default)]
-struct Found {
-    warnings: Vec<String>,
-    not_tried: Vec<String>,
-}
-
 impl TestRun {
     fn ontology(&self) -> &Ontology {
         &self.compiled.ontology
@@ -143,7 +125,7 @@ impl TestRun {
         let bound: BTreeSet<String> = bindings.iter().flat_map(|b| &b.bindings).map(|b| b.object_type.clone()).collect();
         let copied: Vec<String> = self.reaches(&types).into_iter().filter(|t| !bound.contains(t)).collect();
         copy(client, &mut trial, &copied)?;
-        let mut found = Found::default();
+        let mut found: Vec<String> = Vec::new();
         let mut records = Map::new();
         if let Some(bindings) = bindings.filter(|b| !b.bindings.is_empty()) {
             let stats = match self.read(&mut trial, &bindings, &copied) {
@@ -180,16 +162,12 @@ impl TestRun {
             )
             .map_err(|e| failed(&e))?;
         trial.batch_execute("ANALYZE;").map_err(|e| failed(&e))?;
-        drop(trial);
-        let tried = self.work_out(&store, &types, &records, &mut found).map_err(|e| failed(&e))?;
-        let next = if found.warnings.is_empty() {
-            "Nothing looks wrong. install_pack drafts it for a person to publish."
-        } else {
-            "Look at each warning, change the pack with save_pack, and test it again."
-        };
         Ok(json!({
-            "ok": found.warnings.is_empty(), "read": true, "records": records, "formulas": tried["formulas"], "rules": tried["rules"], "screens": tried["screens"],
-            "warnings": found.warnings, "not_tried": found.not_tried, "next": next,
+            "read": true, "records": records, "warnings": found,
+            "trial": {
+                "database": self.database, "types": types, "record": self.installed.record,
+                "ontology": self.installed.ontology, "bindings": self.installed.bindings, "connectors": self.installed.connectors,
+            },
         }))
     }
 
@@ -265,12 +243,12 @@ impl TestRun {
     }
 
     /// How many records of a type were read, with what was left out of it and links that lead nowhere.
-    fn loaded(&self, trial: &mut Client, ty: &str, stats: &Value, found: &mut Found) -> Result<Value, postgres::Error> {
+    fn loaded(&self, trial: &mut Client, ty: &str, stats: &Value, found: &mut Vec<String>) -> Result<Value, postgres::Error> {
         let t = &self.ontology().object_types[ty];
         let records: i64 = trial.query_one(&format!("SELECT count(*) FROM {}", table(ty)), &[])?.get(0);
         let left_out = stats["types"][ty]["quarantined"].as_i64().unwrap_or(0);
         if records == 0 {
-            found.warnings.push(format!("{ty} has no records: {}", if left_out > 0 { "every row its source gave was left out." } else { "its source gave none. Check the table and `where` in bindings.yaml." }));
+            found.push(format!("{ty} has no records: {}", if left_out > 0 { "every row its source gave was left out." } else { "its source gave none. Check the table and `where` in bindings.yaml." }));
         }
         let mut out = json!({ "records": records });
         if left_out > 0 {
@@ -285,7 +263,7 @@ impl TestRun {
                 *why.entry(reason_for_a_model(row.get(0), Some(&all))).or_default() += row.get::<_, i64>(1);
             }
             let said: Vec<String> = why.iter().take(5).map(|(reason, rows)| format!("{reason} ({rows})")).collect();
-            found.warnings.push(format!("{left_out} rows of {ty} are left out, because they don't fit it: {}", said.join(" ")));
+            found.push(format!("{left_out} rows of {ty} are left out, because they don't fit it: {}", said.join(" ")));
             out["left_out"] = json!(left_out);
         }
         let columns: Vec<(&String, String)> =
@@ -294,7 +272,7 @@ impl TestRun {
             let row = trial.query_one(&format!("SELECT {} FROM {}", columns.iter().map(|(_, c)| c.clone()).collect::<Vec<_>>().join(", "), table(ty)), &[])?;
             let empty: Vec<&str> = columns.iter().enumerate().filter(|(i, _)| row.get::<_, i64>(*i) == 0).map(|(_, (name, _))| name.as_str()).collect();
             if !empty.is_empty() {
-                found.warnings.push(format!("{ty}'s {} {} empty on every record: check the columns bindings.yaml reads.", empty.join(", "), if empty.len() == 1 { "is" } else { "are" }));
+                found.push(format!("{ty}'s {} {} empty on every record: check the columns bindings.yaml reads.", empty.join(", "), if empty.len() == 1 { "is" } else { "are" }));
             }
         }
         for (name, link) in &t.links {
@@ -308,9 +286,9 @@ impl TestRun {
             let with: i64 = trial.query_one("SELECT count(DISTINCT from_id) FROM sepia.links WHERE from_type = $1 AND link = $2", &[&ty, name])?.get(0);
             out["links"][name] = json!(with);
             if records > 0 && with == 0 {
-                found.warnings.push(format!("{ty}'s `{name}` finds no {}: check that its column in bindings.yaml holds the {}'s key.", link.to, link.to));
+                found.push(format!("{ty}'s `{name}` finds no {}: check that its column in bindings.yaml holds the {}'s key.", link.to, link.to));
             } else if nowhere > 0 {
-                found.warnings.push(format!("{ty}'s `{name}` leads to a {} that isn't there on {nowhere} of {records} records.", link.to));
+                found.push(format!("{ty}'s `{name}` leads to a {} that isn't there on {nowhere} of {records} records.", link.to));
             }
         }
         Ok(out)
@@ -353,108 +331,6 @@ impl TestRun {
         }
         Ok(MADE_UP)
     }
-
-    /// Works out each formula, rule and screen as the app would ask for it, and times it.
-    fn work_out(&self, store: &str, types: &[String], records: &Map<String, Value>, found: &mut Found) -> Result<Value, Box<dyn std::error::Error>> {
-        let ont = self.ontology();
-        let mut engine = Engine::connect(&self.compiled, store)?;
-        let all = Need { level: ont.levels.len().saturating_sub(1), compartments: ont.compartments.iter().cloned().collect() };
-        let actor = Actor { id: "test-run".to_string(), kind: "person".to_string(), works_for: None, via: None, clearance: all };
-        let started = Instant::now();
-        let mut ask = |found: &mut Found, what: &str, tool: &str, args: Value| -> Option<(Value, u128)> {
-            if started.elapsed() > LONGEST {
-                found.not_tried.push(what.to_string());
-                return None;
-            }
-            let at = Instant::now();
-            let answer = engine.call(&actor, tool, &args);
-            let took = at.elapsed();
-            if let Some(why) = answer.get("error").and(answer["message"].as_str()) {
-                found.warnings.push(format!("{what} can't be worked out: {why}"));
-                return None;
-            }
-            if took > SLOW {
-                found.warnings.push(format!(
-                    "{what} is slow: {:.1} s. Follow fewer links in it, or keep it to a record's own page rather than a table, a sort or a filter.",
-                    took.as_secs_f64()
-                ));
-            }
-            Some((answer, took.as_millis()))
-        };
-        let (mut formulas, mut rules, mut screens) = (Vec::new(), Vec::new(), Vec::new());
-        for ty in types {
-            let (count, made_up) = (records[ty]["records"].as_i64().unwrap_or(0), records[ty]["made_up"] == true);
-            if count == 0 {
-                found.not_tried.push(format!("{ty}'s formulas and rules, because it has no records"));
-                continue;
-            }
-            for (name, f) in &ont.object_types[ty].functions {
-                let what = format!("{ty}.{name}");
-                if f.over == "set" {
-                    if let Some((answer, ms)) = ask(found, &what, "analysis", json!({ "measure": what })) {
-                        let empty = answer["value"].is_null() && answer["total"].is_null();
-                        if empty && !made_up {
-                            found.warnings.push(format!("{what} is empty over every record."));
-                        }
-                        formulas.push(json!({ "name": what, "ms": ms }));
-                    }
-                    continue;
-                }
-                let Some((answer, ms)) = ask(found, &what, "query", json!({ "type": ty, "fields": [name], "limit": TRIED })) else { continue };
-                let values: Vec<String> =
-                    answer["records"].as_array().into_iter().flatten().map(|r| &r["fields"][name.as_str()]).filter(|v| !v.is_null() && **v != json!([])).map(Value::to_string).collect();
-                let of = answer["records"].as_array().map_or(0, Vec::len);
-                formulas.push(json!({ "name": what, "ms": ms, "filled": values.len(), "of": of }));
-                if made_up || of == 0 {
-                    continue;
-                }
-                if values.is_empty() {
-                    found.warnings.push(format!("{what} is empty on all {of} records it was tried on."));
-                } else if of >= 10 && values.len() == of && values.iter().all(|v| *v == values[0]) {
-                    found.warnings.push(format!("{what} comes out the same on all {of} records it was tried on."));
-                }
-            }
-            for (name, rule) in &ont.object_types[ty].rules {
-                let Some(when) = &rule.when else { continue };
-                let what = format!("{ty}'s rule {name}");
-                if let Some((answer, ms)) = ask(found, &what, "query", json!({ "type": ty, "filter": when, "limit": 1 })) {
-                    let matches = answer["total"].as_i64().unwrap_or(0);
-                    rules.push(json!({ "name": format!("{ty}.{name}"), "ms": ms, "matches": matches, "of": count }));
-                    if matches == count && count >= 10 && !made_up {
-                        found.warnings.push(format!("{what} flags every one of the {count} records."));
-                    }
-                }
-            }
-        }
-        for entry in self.installed.record["entries"].as_array().into_iter().flatten() {
-            let name = entry["name"].as_str().unwrap_or_default();
-            let what = format!("The tab {}", entry["label"].as_str().unwrap_or(name));
-            let asked = if entry["view"] == "overview" {
-                ask(found, &what, "overview", json!({ "app": self.installed.record["app"], "entry": name }))
-            } else if let Some(ty) = entry["type"].as_str() {
-                let columns: Vec<&str> = entry["columns"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
-                let mut args = json!({ "type": ty, "limit": TRIED });
-                if !columns.is_empty() {
-                    args["fields"] = json!(columns);
-                }
-                if let Some(by) = entry["sort"]["by"].as_str() {
-                    args["sort"] = json!(by);
-                    args["descending"] = json!(entry["sort"]["descending"] == true);
-                }
-                ask(found, &what, "query", args)
-            } else {
-                None
-            };
-            let Some((answer, ms)) = asked else { continue };
-            for widget in answer["widgets"].as_array().into_iter().flatten() {
-                if let Some(why) = widget["result"]["message"].as_str().filter(|_| widget["result"].get("error").is_some()) {
-                    found.warnings.push(format!("{what}: {} can't be worked out: {why}", widget["label"].as_str().unwrap_or("a widget")));
-                }
-            }
-            screens.push(json!({ "name": name, "ms": ms }));
-        }
-        Ok(json!({ "formulas": formulas, "rules": rules, "screens": screens }))
-    }
 }
 
 /// Copies these types' records, and the links between them, from the store into the test run's database.
@@ -495,26 +371,4 @@ fn copy_table(client: &mut Client, trial: &mut Client, schema: &str, name: &str,
     let mut to = trial.copy_in(&format!("COPY {full} ({both}) FROM STDIN (FORMAT binary)")).map_err(store_problem)?;
     std::io::copy(&mut from, &mut to).map_err(store_problem)?;
     to.finish().map(|_| ()).map_err(store_problem)
-}
-
-/// The same store's address with another database, whether it's written as a URL or as `host=... dbname=...`.
-fn with_database(store: &str, database: &str) -> String {
-    let Some((scheme, rest)) = store.split_once("://") else { return format!("{store} dbname={database}") };
-    let (place, options) = rest.split_once('?').map_or((rest, String::new()), |(place, options)| (place, format!("?{options}")));
-    // A password may hold a slash, so the database is what follows the one after the host.
-    let host = place.rfind('@').map_or(0, |at| at + 1);
-    let end = place[host..].find('/').map_or(place.len(), |at| host + at);
-    format!("{scheme}://{}/{database}{options}", &place[..end])
-}
-
-#[cfg(test)]
-mod tests {
-    use super::with_database;
-
-    #[test]
-    fn the_same_store_with_another_database() {
-        assert_eq!(with_database("postgres://a:b/c@host:5432/sepia?sslmode=require", "t"), "postgres://a:b/c@host:5432/t?sslmode=require");
-        assert_eq!(with_database("postgresql://host", "t"), "postgresql://host/t");
-        assert_eq!(with_database("host=localhost dbname=sepia", "t"), "host=localhost dbname=sepia dbname=t");
-    }
 }

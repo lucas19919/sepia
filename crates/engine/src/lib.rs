@@ -19,7 +19,6 @@ mod erased_words;
 pub mod erasure;
 pub mod evals;
 pub mod events;
-pub mod facts;
 pub mod first_run;
 pub mod health;
 pub mod home;
@@ -31,7 +30,6 @@ pub mod mail;
 pub mod managed;
 pub mod manager;
 pub mod oidc;
-pub mod paper;
 pub mod peers;
 pub mod people;
 pub mod public;
@@ -50,7 +48,7 @@ pub mod waits;
 pub mod work;
 pub mod working;
 
-pub use sepia_core::{conn, firm, lexicon, live, mailsafe, places, production, sheets, spend, text, webhook};
+pub use sepia_core::{conn, facts, firm, lexicon, live, mailsafe, paper, places, production, sheets, spend, text, webhook};
 pub use sepia_query as sql;
 
 pub use actors::Actor;

@@ -6,7 +6,7 @@ use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use crate::source::Connectors;
 use postgres::Client;
-use sepia_engine::tools::document_records::settle_kind;
+use sepia_core::files::settle_kind;
 use sepia_ontology::Compiled;
 use sepia_ontology::check::Checker;
 use sepia_ontology::model::Effect;
