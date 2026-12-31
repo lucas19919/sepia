@@ -356,7 +356,7 @@ fn tried(engine: &mut Engine<'_>, what: &str, body: &Value, actor: &Actor) -> Va
             }
             let link = if body["invite"] == true { Some(crate::setup::link_in(&mut txn, &id, &actor.id).map_err(store_failed)?) } else { None };
             txn.commit().map_err(store_failed)?;
-            crate::managed::mail::person_changed(engine, actor);
+            crate::ops_hooks::person_changed(engine, actor);
             Ok(match link {
                 Some(link) => json!({ "added": id, "link": link, "days": crate::setup::INVITE_DAYS }),
                 None => json!({ "added": id }),
@@ -479,7 +479,7 @@ fn tried(engine: &mut Engine<'_>, what: &str, body: &Value, actor: &Actor) -> Va
             txn.commit().map_err(store_failed)?;
             // Their mailbox follows at once, when Sepia runs the firm's mail: suspended as they're disabled, and back
             // as they're enabled, or as their role or level changes who reads a shared mailbox.
-            crate::managed::mail::person_changed(engine, actor);
+            crate::ops_hooks::person_changed(engine, actor);
             // Their live updates end too, here and on any other server, rather than at the next check.
             if body["disabled"] == true {
                 if let Some(hub) = engine.events.clone() {

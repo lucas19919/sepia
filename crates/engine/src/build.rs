@@ -493,29 +493,41 @@ impl Engine<'_> {
             "publish_change" => self.publish_change(&person, &worker, args),
             "pin_private_host" => crate::peers::pin(self, &person, &json!({ "name": args["source"], "host": args["host"], "port": args["port"] })),
             "review_pack_writes" => manager::review_operations(self, &person, &json!({ "id": args["app"], "operations": args["operations"] })),
-            "managed_services" => crate::managed::overview(self, &person),
-            "turn_on_storage" => crate::managed::turn_on(self, &person, "garage", &json!({ "name": "files", "capability": "blob_store", "settings": { "gigabytes": args["gigabytes"] } })),
-            "backup_status" => crate::backups::overview(self, &person),
             "add_backup_destination" => {
                 let kind = args["kind"].as_str().unwrap_or_default();
                 if kind == "here" {
-                    crate::backups::here_by_ai(self, &person)
+                    crate::ops_hooks::build_tool(self, actor, &person, tool, args, drafting.as_deref())
+                        .unwrap_or_else(|| no("not_available", "Backups aren't wired into this process.", "Start Sepia through sepia-http."))
                 } else if !["s3", "sftp", "storagebox", "webdav"].contains(&kind) {
                     no("bad_kind", format!("`{kind}` isn't a kind of destination."), "Use s3, sftp, storagebox, webdav, or here for the storage on this server.")
                 } else {
-                    let source = crate::backups::next_source(&mut self.client);
+                    let existing: Vec<String> = self
+                        .client
+                        .query("SELECT source FROM sepia.backup_destinations", &[])
+                        .unwrap_or_default()
+                        .into_iter()
+                        .map(|r| r.get(0))
+                        .collect();
+                    let source = (1..)
+                        .map(|n| format!("backup_{n}"))
+                        .find(|name| !existing.contains(name))
+                        .unwrap_or_else(|| "backup_1".to_string());
                     self.start_connect(&person, &json!({ "system": format!("backup_{kind}"), "source": source }), drafting.as_deref())
                 }
             }
-            "back_up_now" => crate::backups::run_now(self, &person, &json!({ "do": "backup" })),
-            "check_restore" => crate::backups::run_now(self, &person, &json!({ "do": "check" })),
-            "set_backup_retention" => crate::backups::set(self, &person, args),
-            "mail_server_status" => crate::managed::mail::status(self, actor),
-            "check_mail_dns" => crate::managed::mail::check_dns(self, actor),
-            "test_mail_server" => crate::managed::mail::test(self, actor),
-            "set_shared_mailbox" => crate::managed::mail::set_shared(self, actor, args),
-            "turn_on_mail_server" => crate::managed::mail::turn_on(self, actor, args),
-            "set_mail_sending" => crate::managed::mail::set_sending(self, actor, &json!({ "relay": args["relay"] })),
+            "managed_services"
+            | "turn_on_storage"
+            | "backup_status"
+            | "back_up_now"
+            | "check_restore"
+            | "set_backup_retention"
+            | "mail_server_status"
+            | "check_mail_dns"
+            | "test_mail_server"
+            | "set_shared_mailbox"
+            | "turn_on_mail_server"
+            | "set_mail_sending" => crate::ops_hooks::build_tool(self, actor, &person, tool, args, drafting.as_deref())
+                .unwrap_or_else(|| no("not_available", "Operational tools aren't wired into this process.", "Start Sepia through sepia-http.")),
             _ => no("unknown_tool", format!("There's no Build tool `{tool}`."), "Use one of the tools listed."),
         };
         // A change an AI drafted says which one, beside who started it.

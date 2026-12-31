@@ -7,8 +7,16 @@ publish.workspace = true
 autotests = false
 description = "Answers reads and runs actions through the security guard, and runs the reasoning loop. sepia-http serves it, and is the sepia-engine program"
 
+[features]
+default = []
+ocr = ["sepia-search/ocr"]
+
 [lib]
 path = "src/lib.rs"
+
+[[example]]
+name = "read_folder"
+required-features = ["ocr"]
 
 [dependencies]
 argon2 = "0.5"

@@ -2,43 +2,62 @@
 //! read. The model's folder has `lines.onnx`, which finds the lines, `model.onnx`, which reads one, and `letters.yml`,
 //! the letters it knows. What's read becomes passages of the document, at the document's own level.
 
-use crate::local::{Does, chosen, found, lacks};
+use crate::local::{Does, chosen};
+#[cfg(feature = "ocr")]
+use crate::local::{found, lacks};
 use crate::passages::{Piece, keep};
+#[cfg(feature = "ocr")]
 use image::RgbImage;
+#[cfg(feature = "ocr")]
 use oar_ocr::core::config::OrtSessionConfig;
+#[cfg(feature = "ocr")]
 use oar_ocr::core::inference::initialize_ort_environment;
+#[cfg(feature = "ocr")]
 use oar_ocr::domain::TextRegion;
+#[cfg(feature = "ocr")]
 use oar_ocr::oarocr::{OAROCR, OAROCRBuilder, PageOrientation, ReadingOrder};
+#[cfg(feature = "ocr")]
 use oar_ocr::predictors::TextDetectionConfig;
+#[cfg(feature = "ocr")]
 use oar_ocr::processors::LimitType;
+#[cfg(feature = "ocr")]
 use ort::environment::Environment;
 use postgres::GenericClient;
 use serde_json::Value;
+#[cfg(feature = "ocr")]
 use std::path::Path;
 
 /// A line the model is less sure of than this isn't kept: it's a stain, a signature or a picture.
+#[cfg(feature = "ocr")]
 const SURE: f32 = 0.6;
 /// The size a page is looked at to find its lines, as its longest side in dots.
+#[cfg(feature = "ocr")]
 const LOOKED_AT: u32 = 1600;
 /// A gap between two parts of a row, in heights of the line, that makes them cells of a table rather than words.
+#[cfg(feature = "ocr")]
 const GAP: f32 = 1.0;
 /// How the cells of a row are kept apart, as the connectors keep a table's.
+#[cfg(feature = "ocr")]
 const CELL: &str = " | ";
 /// Fewer letters and digits than this on a page are no text: a house number in a photograph, or a logo.
+#[cfg(feature = "ocr")]
 const LEAST: usize = 10;
 
 /// What runs every model on this machine. A process may have one, so the models that search and sort share the one the
 /// models for scans start, whichever is loaded first.
+#[cfg(feature = "ocr")]
 pub(crate) fn runtime() -> Result<Environment, String> {
     initialize_ort_environment().map_err(|e| format!("The models on this machine couldn't be started: {e}"))
 }
 
 /// A model that reads scans, ready to read.
+#[cfg(feature = "ocr")]
 pub struct Reader {
     ocr: OAROCR,
     pub model: String,
 }
 
+#[cfg(feature = "ocr")]
 impl Reader {
     /// Loads a model for scans. It uses half the machine's cores, since it runs beside everything else.
     pub fn open(name: &str) -> Result<Self, String> {
@@ -85,6 +104,7 @@ impl Reader {
 }
 
 /// The parts of a page put together: a line for each row, and a table's cells kept apart.
+#[cfg(feature = "ocr")]
 fn rows(parts: &[TextRegion], rows: &[usize]) -> String {
     let mut out = String::new();
     let mut last: Option<(usize, &TextRegion)> = None;
@@ -100,6 +120,7 @@ fn rows(parts: &[TextRegion], rows: &[usize]) -> String {
 }
 
 /// Whether there's room between two parts of a row, whichever way up the page was scanned.
+#[cfg(feature = "ocr")]
 fn apart(a: &TextRegion, b: &TextRegion) -> bool {
     let of = |r: &TextRegion| {
         let (w, h) = (r.bounding_box.x_max() - r.bounding_box.x_min(), r.bounding_box.y_max() - r.bounding_box.y_min());
@@ -112,6 +133,7 @@ fn apart(a: &TextRegion, b: &TextRegion) -> bool {
 }
 
 /// The letters a model knows, one a line and in its order, from the list `character_dict` in its settings.
+#[cfg(feature = "ocr")]
 fn letters(yml: &str) -> String {
     let mut out = String::new();
     for line in yml.lines().skip_while(|l| l.trim() != "character_dict:").skip(1) {
@@ -176,7 +198,7 @@ pub fn keep_read<C: GenericClient>(client: &mut C, document: &str, sha256: &str,
     Ok(true)
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "ocr"))]
 mod tests {
     use super::*;
     use oar_ocr::processors::{BoundingBox, Point};

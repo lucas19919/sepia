@@ -5,14 +5,19 @@ edition.workspace = true
 publish.workspace = true
 description = "The search index, and the models kept on this machine that search by meaning, sort what's found and read scans"
 
+[features]
+default = []
+# Local OCR scanning (`oar-ocr` + `image`), enabled only on `sepia-worker` so `sepia-engine` and `sepia-http` never link it.
+ocr = ["dep:image", "dep:oar-ocr", "dep:ort"]
+
 [dependencies]
 fastembed = { version = "7", default-features = false, features = ["onnx", "ort-download-binaries-native-tls"] }
 # To take a drawn page from the connectors, and hand it to what reads scans.
-image = { version = "0.25", default-features = false, features = ["png"] }
+image = { version = "0.25", default-features = false, features = ["png"], optional = true }
 # Runs the models that read scans, on the same runtime as fastembed.
-oar-ocr = { version = "0.12", default-features = false, features = ["simd"] }
+oar-ocr = { version = "0.12", default-features = false, features = ["simd"], optional = true }
 # The runtime itself, in the version both take, to name what they share.
-ort = { version = "=2.0.0-rc.15", default-features = false }
+ort = { version = "=2.0.0-rc.15", default-features = false, optional = true }
 postgres = "0.19"
 sepia-gateway = { path = "../gateway" }
 sepia-ontology = { path = "../ontology" }

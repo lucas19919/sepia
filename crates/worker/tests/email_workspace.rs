@@ -6,7 +6,7 @@ use crate::apps::{CRM_CUSTOMERS, World, run};
 use crate::email::{Stalwart as Jmap, mailbox_read, round, with_email};
 use crate::fake_model::FakeModel;
 use crate::mail::http;
-use sepia_engine::managed::mail;
+use sepia_ops::managed::mail;
 use sepia_engine::{Actor, Engine, actors, agents, waits};
 use serde_json::{Value, json};
 

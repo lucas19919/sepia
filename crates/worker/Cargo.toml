@@ -19,7 +19,7 @@ sepia-gateway = { path = "../gateway" }
 sepia-ontology = { path = "../ontology" }
 sepia-schema = { path = "../schema" }
 sepia-query = { path = "../query" }
-sepia-search = { path = "../search" }
+sepia-search = { path = "../search", features = ["ocr"] }
 serde_norway = "0.9"
 sha2 = "0.10"
 

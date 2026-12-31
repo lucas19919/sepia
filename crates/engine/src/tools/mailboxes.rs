@@ -51,7 +51,7 @@ impl Engine<'_> {
         Ok(rows
             .iter()
             .map(|r| Mailbox { address: r.get(0), kind: r.get(1), owner: r.get(2), level: r.get(3), roles: r.get(4), shared_with: r.get(5) })
-            .filter(|m| crate::managed::mail::may_open(call.actor, role.as_deref(), &m.kind, m.owner.as_deref(), m.level, &m.roles, &m.shared_with))
+            .filter(|m| crate::ops_hooks::may_open_mailbox(call.actor, role.as_deref(), &m.kind, m.owner.as_deref(), m.level, &m.roles, &m.shared_with))
             .collect())
     }
 

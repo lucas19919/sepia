@@ -428,7 +428,7 @@ fn invite(engine: &mut Engine<'_>, actor: &Actor, body: &Value) -> Result<Value,
     }
     txn.commit().map_err(|_| store_failed())?;
     // Each gets a mailbox at once, when Sepia runs the firm's mail.
-    crate::managed::mail::person_changed(engine, actor);
+    crate::ops_hooks::person_changed(engine, actor);
     Ok(json!({ "invited": invited, "days": INVITE_DAYS }))
 }
 

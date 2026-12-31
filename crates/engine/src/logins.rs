@@ -484,7 +484,7 @@ fn keep(engine: &mut Engine<'_>, actor: &Actor, name: &str, connector: &str, how
 
 /// Seals a login for a system that isn't read as a source, such as the mailbox Settings' Email sends from. A mailbox
 /// somebody typed is checked against the source's pin. The mail server Sepia runs is pinned as it's turned on.
-pub(crate) fn seal_login(engine: &mut Engine<'_>, actor: &Actor, name: &str, connector: &str, how: &str, login: &str) -> Result<(), Value> {
+pub fn seal_login(engine: &mut Engine<'_>, actor: &Actor, name: &str, connector: &str, how: &str, login: &str) -> Result<(), Value> {
     if connector == "mail" && how == "typed" {
         mail_refused(engine, name, login)?;
     }
@@ -561,7 +561,7 @@ pub fn give(engine: &mut Engine<'_>, actor: &Actor, worker: &Worker, body: &Valu
     }
     // A backup destination is checked by Backups' own steps, reach, sign in, write, read and delete, and is used
     // from the next backup once it's sealed. Its host is checked against the source's pin first, in production.
-    if body["connector"].as_str().map(str::trim) == Some(crate::backups::CONNECTOR) {
+    if body["connector"].as_str().map(str::trim) == Some("restic") {
         let name = body["name"].as_str().unwrap_or_default().trim();
         if !crate::sources::is_a_plain_name(name) {
             return no("bad_source", "A destination's name is lowercase letters, digits and underscores, starting with a letter.", "Choose a name such as backup_nas.");
@@ -573,7 +573,7 @@ pub fn give(engine: &mut Engine<'_>, actor: &Actor, worker: &Worker, body: &Valu
             return no("no_secrets_key", why.message(), sealed::HOW_TO_SET);
         }
         let kind = body["preset"].as_str().unwrap_or("s3");
-        return crate::backups::seal_destination(engine, actor, name, kind, body["label"].as_str().unwrap_or_default(), &body["login"], true);
+        return crate::ops_hooks::seal_backup_destination(engine, actor, name, kind, body["label"].as_str().unwrap_or_default(), &body["login"], true);
     }
     let lowest = engine.compiled.ontology.levels.first().cloned().unwrap_or_else(|| "public".to_string());
     let source = match crate::sources::given(body, &lowest) {

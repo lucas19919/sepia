@@ -160,7 +160,8 @@ fn answer(engine: &mut Engine<'_>, actor: &Actor, places: &Places, get: bool, pa
 /// sign-in by giving its person a new password.
 fn in_person(engine: &mut Engine<'_>, actor: &Actor, token: bool, get: bool, path: &[&str], body: &Value) -> Option<(u16, Value)> {
     use crate::external;
-    use sepia_engine::{ai_tokens, managed::mail};
+    use sepia_engine::ai_tokens;
+    use sepia_ops::managed::mail;
     let (message, fix) = match path {
         ["me", "ai-tokens", ..] => ("Tokens for an AI are made and revoked in Sepia, signed in, never with a token.", "Open Settings, Profile, in Sepia."),
         ["me", "mail", ..] => ("App passwords are made and taken away in Sepia, signed in, never with a token.", "Open Settings, Profile, in Sepia."),

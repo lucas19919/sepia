@@ -6,8 +6,8 @@ use crate::apps::{CRM_CUSTOMERS, World};
 use crate::email::{Stalwart as Jmap, mailbox_read, round, with_email};
 use base64::Engine as _;
 use postgres::fallible_iterator::FallibleIterator;
-use sepia_engine::{Actor, Engine, build, directory, managed, settings};
-use sepia_engine::managed::mail;
+use sepia_engine::{Actor, Engine, build, directory, settings};
+use sepia_ops::managed::{self, mail};
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Write};
@@ -254,6 +254,7 @@ fn relay() -> u16 {
 }
 
 pub(crate) fn fakes() -> &'static Fakes {
+    sepia_ops::register();
     static FAKES: OnceLock<Fakes> = OnceLock::new();
     FAKES.get_or_init(|| {
         let admin = Arc::new(Mutex::new(Admin::default()));

@@ -2944,10 +2944,15 @@ dependencies = [
 name = "sepia-ops"
 version = "0.1.0"
 dependencies = [
+ "argon2",
+ "base64 0.22.1",
+ "getrandom 0.3.4",
+ "postgres",
  "sepia-core",
  "sepia-engine",
  "sepia-gateway",
  "sepia-ontology",
+ "sepia-schema",
  "serde_json",
  "sha2 0.10.9",
  "ureq",

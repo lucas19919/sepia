@@ -7,9 +7,9 @@ pub mod garage;
 pub mod mail;
 pub mod stalwart;
 
-use crate::Engine;
-use crate::actors::Actor;
-use crate::manager;
+use sepia_engine::Engine;
+use sepia_engine::actors::Actor;
+use sepia_engine::manager;
 use sepia_gateway::sealed::{self, Key, Sealed};
 use serde_json::{Value, json};
 use std::path::PathBuf;
@@ -421,7 +421,7 @@ fn asked(kind: &str, name: &str, body: &Value) -> Value {
 
 /// Seals a provisioner's login for its source and pins its host, as a person giving it in Connect would.
 fn seal(engine: &mut Engine<'_>, actor: &Actor, login: &Login) -> Result<(), Value> {
-    crate::logins::seal_login(engine, actor, &login.source, login.connector, &login.how, login.login.expose())?;
+    sepia_engine::logins::seal_login(engine, actor, &login.source, login.connector, &login.how, login.login.expose())?;
     if let Some((host, port)) = &login.pin {
         let port = i32::from(*port);
         engine
@@ -439,6 +439,7 @@ fn seal(engine: &mut Engine<'_>, actor: &Actor, login: &Login) -> Result<(), Val
 /// `POST /api/manager/managed/<kind>`: `{ "name", "capability", "settings" }` provisions a resource, or brings a
 /// suspended one back, and seals the login Sepia reads it with. A person's own, on Sepia's screens.
 pub fn turn_on(engine: &mut Engine<'_>, actor: &Actor, kind: &str, body: &Value) -> Value {
+    crate::register();
     let name = body["name"].as_str().unwrap_or_default().trim().to_string();
     if let Err(no) = changing(engine, actor, "managed.provision", &asked(kind, &name, body)) {
         return no;
@@ -467,7 +468,7 @@ pub(crate) fn backups_bucket(engine: &mut Engine<'_>, actor: &Actor) -> Value {
 /// Provisions a resource, or brings a suspended one back, once who's asking has been checked.
 fn provision(engine: &mut Engine<'_>, actor: &Actor, kind: &str, name: &str, body: &Value) -> Value {
     let name = name.to_string();
-    if !crate::sources::is_a_plain_name(&name) {
+    if !sepia_engine::sources::is_a_plain_name(&name) {
         return no("bad_name", "A resource's name is lowercase letters, digits and underscores, starting with a letter.", "Use a name such as files or backups.");
     }
     let (provisioner, admin) = match admin(engine, kind) {
@@ -544,7 +545,11 @@ pub fn change(engine: &mut Engine<'_>, actor: &Actor, kind: &str, body: &Value) 
 
 /// `GET /api/manager/managed`: every kind of managed service, whether Sepia can reach it, and the resources made in it
 /// with how each is now. For whoever may manage sources; it names no secret.
+/// A managed service provisioner (Stalwart, Garage, DNS, etc.).
+pub use Provisioner as ManagedService;
+
 pub fn overview(engine: &mut Engine<'_>, actor: &Actor) -> Value {
+    crate::register();
     if !manager::may_source(engine, actor) {
         engine.log_helper(actor, "managed.list", &json!({}), "refused");
         return no("not_a_data_manager", "Services Sepia runs are for whoever may manage sources and has Build.", "Ask whoever manages Sepia.");

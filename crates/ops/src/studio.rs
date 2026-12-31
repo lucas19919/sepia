@@ -606,6 +606,18 @@ pub fn start_job(engine: &mut Engine<'_>, actor: &Actor, body: &Value) -> Value 
     let job_id: i64 = row.get(0);
     let created_at: String = row.get(1);
 
+    let _ = engine.client.execute(
+        "INSERT INTO sepia.jobs (kind, job_key, state, payload, created_by)
+         VALUES ('lora_train', $1, $2, $3, $4)
+         ON CONFLICT (kind, job_key) WHERE job_key IS NOT NULL DO UPDATE SET state = EXCLUDED.state, updated_at = now()",
+        &[
+            &format!("ft-{job_id}"),
+            &state,
+            &json!({ "ft_job_id": job_id, "dataset_id": dataset_id, "runner": runner_name, "base_model": base_model, "method": method }),
+            &actor.id,
+        ],
+    );
+
     let started = json!({ "job_id": job_id, "dataset_id": dataset_id, "runner": runner_name, "base_model": base_model, "method": method });
     if engine.log_line(actor, "start_ft_job", &started, "ok").is_err() {
         return refused("audit_failed", "The training job was started, but that couldn't be put on the record. Reload Training to see it.");
@@ -757,6 +769,14 @@ pub fn sync_job(engine: &mut Engine<'_>, actor: &Actor, job_id: i64) -> Value {
              finished_at = CASE WHEN $2 IN ('done', 'failed') THEN COALESCE(finished_at, now()) ELSE finished_at END
          WHERE id = $1",
         &[&job_id, &state, &progress, &artifact, &err_msg],
+    );
+    let _ = engine.client.execute(
+        "UPDATE sepia.jobs
+         SET state = $2, result = CASE WHEN $3::text IS NOT NULL THEN jsonb_build_object('artifact', $3::text) ELSE result END,
+             problem = $4, updated_at = now(),
+             finished_at = CASE WHEN $2 IN ('done', 'failed') THEN COALESCE(finished_at, now()) ELSE finished_at END
+         WHERE kind = 'lora_train' AND job_key = $1",
+        &[&format!("ft-{job_id}"), &state, &artifact, &err_msg],
     );
 
     json!({

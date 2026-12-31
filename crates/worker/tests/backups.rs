@@ -4,8 +4,9 @@
 
 use crate::apps::{CRM_CUSTOMERS, World};
 use crate::connect::TEST_KEY;
-use sepia_engine::backups::{self, tools};
-use sepia_engine::{Engine, managed};
+use sepia_engine::Engine;
+use sepia_ops::backups::{self, tools};
+use sepia_ops::managed;
 use sepia_gateway::sealed;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -19,6 +20,7 @@ const HOST_KEY: &str = "SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
 pub(crate) static FAKE: LazyLock<tools::Fake> = LazyLock::new(tools::Fake::default);
 
 pub(crate) fn setup() {
+    sepia_ops::register();
     unsafe {
         std::env::set_var(sealed::KEY_ENV, TEST_KEY);
     }

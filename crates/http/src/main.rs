@@ -277,7 +277,8 @@ fn serve_http(args: &[String]) -> Result<(), Box<dyn Error>> {
         eprintln!("{}", first_run::announcement(&code, production::public_url().as_deref()));
     }
     // The services Sepia runs beside itself read their keys from the folders it writes them to, before they start.
-    for said in sepia_engine::managed::write_key_files(&mut engine.client) {
+    sepia_ops::register();
+    for said in sepia_ops::managed::write_key_files(&mut engine.client) {
         eprintln!("sepia: {said}");
     }
     drop(engine);
@@ -342,7 +343,7 @@ fn serve_http(args: &[String]) -> Result<(), Box<dyn Error>> {
                             eprintln!("sepia: a scheduled sync {}", if started["started"] == true { "started" } else { "was due, but another is running" });
                         }
                         // Backups: the nightly one, and on its day the restore check, once each is due.
-                        if let Some(said) = sepia_engine::backups::run_due(&mut engine.client, store) {
+                        if let Some(said) = sepia_ops::backups::run_due(&mut engine.client, store) {
                             eprintln!("sepia: {said}");
                         }
                         // Then a fix is drafted for each problem with the data that a change to the model can fix.
@@ -405,7 +406,7 @@ fn serve_http(args: &[String]) -> Result<(), Box<dyn Error>> {
                     live.catch_up(&mut engine.client);
                     if Arc::ptr_eq(&compiled, &live.current()) {
                         mail::run_once(&mut engine);
-                        sepia_engine::managed::mail::run_once(&mut engine);
+                        sepia_ops::managed::mail::run_once(&mut engine);
                     }
                 }
                 Err(e) => eprintln!("sepia: couldn't open the store for the day's digests, so they try again in a minute: {e}"),

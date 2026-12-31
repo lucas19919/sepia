@@ -4,9 +4,9 @@
 
 use super::stalwart::{self, Api, Relay};
 use super::{Problem, Resource};
-use crate::actors::Actor;
-use crate::engine::Engine;
-use crate::manager;
+use sepia_engine::actors::Actor;
+use sepia_engine::Engine;
+use sepia_engine::manager;
 use crate::managed::dns::{self, Answer};
 use sepia_gateway::{keys, sealed};
 use serde_json::{Value, json};
@@ -77,7 +77,7 @@ fn public_ip(resource: &Resource) -> Option<IpAddr> {
     if let Some(ip) = resource.settings["ip"].as_str().and_then(|v| v.trim().parse().ok()) {
         return Some(ip);
     }
-    let public = std::env::var(crate::production::PUBLIC_URL_ENV).ok()?;
+    let public = std::env::var(sepia_core::production::PUBLIC_URL_ENV).ok()?;
     let host = public.split("://").nth(1)?.split(['/', ':']).next()?.to_string();
     if let Ok(ip) = host.parse() {
         return Some(ip);
@@ -369,6 +369,7 @@ fn person_only(engine: &mut Engine<'_>, actor: &Actor, step: &str, recorded: &Va
 /// Turns the mail server on for the firm's domain: the domain and its DKIM key on the server, and the login Email reads
 /// it with, sealed. Then every person in Access gets a mailbox. A person's own, on Sepia's screens.
 pub fn turn_on(engine: &mut Engine<'_>, actor: &Actor, body: &Value) -> Value {
+    crate::register();
     let domain = body["domain"].as_str().and_then(stalwart::plain_domain);
     let recorded = json!({ "domain": domain });
     if let Err(no) = person_only(engine, actor, "mail.turn_on", &recorded) {
@@ -460,8 +461,8 @@ fn check_relay(relay: &Relay, user: &str, password: &str) -> Result<(), String> 
         }
         None => (relay.host.to_string(), relay.port, "starttls"),
     };
-    let server = crate::setups::MailServer { provider: relay.name.to_string(), host, port, security: security.to_string(), found: String::new() };
-    crate::setups::smtp_check(&server, user, password).map_err(|_| format!("{} didn't take the key.", relay.name))
+    let server = sepia_engine::setups::MailServer { provider: relay.name.to_string(), host, port, security: security.to_string(), found: String::new() };
+    sepia_engine::setups::smtp_check(&server, user, password).map_err(|_| format!("{} didn't take the key.", relay.name))
 }
 
 // ---------- Mailboxes ----------
@@ -764,7 +765,7 @@ pub fn make_app_password(engine: &mut Engine<'_>, actor: &Actor, body: &Value) -
         Ok(m) => m,
         Err(p) => return (500, p.json()),
     };
-    let id = match crate::actors::fresh_token("app") {
+    let id = match sepia_engine::actors::fresh_token("app") {
         Ok(t) => t.chars().filter(char::is_ascii_alphanumeric).take(16).collect::<String>(),
         Err(_) => return (500, no("failed", "No id could be made.", "Try again.")),
     };

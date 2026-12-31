@@ -5,10 +5,10 @@
 pub mod dest;
 pub mod tools;
 
-use crate::Engine;
-use crate::actors::Actor;
+use sepia_engine::Engine;
+use sepia_engine::actors::Actor;
 use crate::managed::{self, Problem, Secret, Step};
-use crate::manager;
+use sepia_engine::manager;
 use dest::Dest;
 use sepia_gateway::sealed::{self, Key, Sealed};
 use serde_json::{Value, json};
@@ -210,7 +210,7 @@ fn refused(client: &mut postgres::Client, source: &str, dest: &Dest) -> Option<P
 /// The same, in production or not as `production` says, which a test can't set for the whole process.
 pub fn refused_in(client: &mut postgres::Client, source: &str, dest: &Dest, production: bool) -> Option<Problem> {
     let (host, port) = dest.host_port();
-    crate::peers::refused_in(client, source, &host, port, production).map(|why| {
+    sepia_engine::peers::refused_in(client, source, &host, port, production).map(|why| {
         Problem::new(
             "private_not_pinned",
             format!("This destination can't be used: {why}."),
@@ -276,7 +276,7 @@ pub fn seal_destination(engine: &mut Engine<'_>, actor: &Actor, source: &str, ki
     if !ok {
         return json!({ "ok": false, "steps": shown, "source": source });
     }
-    if let Err(no) = crate::logins::seal_login(engine, actor, source, CONNECTOR, kind, &dest.sealed_text()) {
+    if let Err(no) = sepia_engine::logins::seal_login(engine, actor, source, CONNECTOR, kind, &dest.sealed_text()) {
         return no;
     }
     let label = if label.trim().is_empty() { dest.line() } else { label.trim().chars().take(80).collect() };
@@ -306,7 +306,7 @@ pub fn destinations(engine: &mut Engine<'_>, actor: &Actor, body: &Value) -> Val
             if kind == "here" || !dest::KINDS.contains(&kind) {
                 return no("bad_kind", format!("`{kind}` isn't a kind of destination to sign in to."), "Use s3, sftp, storagebox or webdav, or do: here for the storage on this server.");
             }
-            let source = body["source"].as_str().filter(|s| s.starts_with("backup_") && crate::sources::is_a_plain_name(s)).map(str::to_string).unwrap_or_else(|| next_source(&mut engine.client));
+            let source = body["source"].as_str().filter(|s| s.starts_with("backup_") && sepia_engine::sources::is_a_plain_name(s)).map(str::to_string).unwrap_or_else(|| next_source(&mut engine.client));
             seal_destination(engine, actor, &source, kind, body["label"].as_str().unwrap_or_default(), &body["login"], false)
         }
         "add" | "remove" => {
@@ -400,7 +400,7 @@ pub fn overview(engine: &mut Engine<'_>, actor: &Actor) -> Value {
         if let Ok(dest) = open_dest(c, &source) {
             d["line"] = json!(dest.line());
         }
-        d["pinned"] = crate::peers::line(c, &source);
+        d["pinned"] = sepia_engine::peers::line(c, &source);
     }
     let last_check = c
         .query_opt("SELECT k.ok, k.finished_at::text, k.tables, k.matched, b.stamp FROM sepia.backup_checks k JOIN sepia.backups b ON b.id = k.backup_id WHERE k.finished_at IS NOT NULL ORDER BY k.id DESC LIMIT 1", &[])
@@ -832,6 +832,26 @@ pub fn due(client: &mut postgres::Client) -> Option<&'static str> {
 
 /// Runs what's due, as the server's schedule thread does every minute.
 pub fn run_due(client: &mut postgres::Client, store: &str) -> Option<String> {
+    // First drain any manually queued backup/check job in `sepia.jobs`.
+    if let Ok(Some(row)) = client.query_opt(
+        "UPDATE sepia.jobs SET state = 'running', attempts = attempts + 1, updated_at = now()
+         WHERE id = (SELECT id FROM sepia.jobs WHERE kind = 'backup' AND state = 'waiting' AND next_attempt <= now() ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED)
+         RETURNING id, payload->>'do', created_by",
+        &[],
+    ) {
+        let (job_id, what, by): (i64, String, Option<String>) = (row.get(0), row.get::<_, Option<String>>(1).unwrap_or_else(|| "backup".to_string()), row.get(2));
+        let done = if what == "check" { check(client, store, by.as_deref()) } else { back_up(client, store, by.as_deref()) };
+        return Some(match done {
+            Ok(id) => {
+                let _ = client.execute("UPDATE sepia.jobs SET state = 'done', result = $2, updated_at = now(), finished_at = now() WHERE id = $1", &[&job_id, &json!({ "id": id })]);
+                if what == "check" { format!("restore check {id} done") } else { format!("backup {id} made") }
+            }
+            Err(p) => {
+                let _ = client.execute("UPDATE sepia.jobs SET state = 'failed', problem = $2, updated_at = now(), finished_at = now() WHERE id = $1", &[&job_id, &p.message]);
+                if what == "check" { format!("a restore check couldn't run: {}", p.message) } else { format!("a backup didn't go out: {}", p.message) }
+            }
+        });
+    }
     match due(client)? {
         "backup" => Some(match back_up(client, store, None) {
             Ok(id) => format!("backup {id} made"),
@@ -847,6 +867,7 @@ pub fn run_due(client: &mut postgres::Client, store: &str) -> Option<String> {
 /// `POST /api/backups/run`: `{ "do": "backup" }` or `{ "do": "check" }`, now, in the background. A person's own, on
 /// Sepia's screens.
 pub fn run_now(engine: &mut Engine<'_>, actor: &Actor, body: &Value) -> Value {
+    crate::register();
     let what = body["do"].as_str().unwrap_or("backup").to_string();
     if let Err(no) = changing(engine, actor, if what == "check" { "backups.check" } else { "backups.run" }, &json!({ "do": what })) {
         return no;
@@ -866,12 +887,31 @@ pub fn run_now(engine: &mut Engine<'_>, actor: &Actor, body: &Value) -> Value {
     };
     let by = actor.id.clone();
     let wait = body["wait"] == true;
+    let job_row_id: Option<i64> = engine
+        .client
+        .query_opt(
+            "INSERT INTO sepia.jobs (kind, state, payload, created_by) VALUES ('backup', 'running', $1, $2) RETURNING id",
+            &[&json!({ "do": what }), &by],
+        )
+        .ok()
+        .flatten()
+        .map(|r| r.get(0));
     let job = move || {
-        let Ok(mut client) = crate::connect_store(&store) else { return Value::Null };
+        let Ok(mut client) = sepia_engine::connect_store(&store) else { return Value::Null };
         let done = if what == "check" { check(&mut client, &store, Some(&by)) } else { back_up(&mut client, &store, Some(&by)) };
         match done {
-            Ok(id) => json!({ "ok": true, "id": id }),
-            Err(p) => p.json(),
+            Ok(id) => {
+                if let Some(jid) = job_row_id {
+                    let _ = client.execute("UPDATE sepia.jobs SET state = 'done', result = $2, updated_at = now(), finished_at = now() WHERE id = $1", &[&jid, &json!({ "id": id })]);
+                }
+                json!({ "ok": true, "id": id })
+            }
+            Err(p) => {
+                if let Some(jid) = job_row_id {
+                    let _ = client.execute("UPDATE sepia.jobs SET state = 'failed', problem = $2, updated_at = now(), finished_at = now() WHERE id = $1", &[&jid, &p.message]);
+                }
+                p.json()
+            }
         }
     };
     if wait {

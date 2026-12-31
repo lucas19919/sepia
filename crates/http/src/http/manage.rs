@@ -67,29 +67,29 @@ pub(super) fn route(engine: &mut Engine<'_>, app: &App, mut request: Request, me
         (Method::Post, path) if path.starts_with("onboardings/") => manager::onboarding_step(engine, actor, worker, path.trim_start_matches("onboardings/"), &body),
         // Services Sepia runs beside itself: what's there, and turning one on, off or away, which only a
         // person on Sepia's screens does.
-        (Method::Get, "managed") => sepia_engine::managed::overview(engine, actor),
+        (Method::Get, "managed") => sepia_ops::managed::overview(engine, actor),
         (Method::Post, path) if path.starts_with("managed/") => {
             let rest = path.trim_start_matches("managed/");
             match rest.split_once('/') {
-                Some((kind, "change")) => sepia_engine::managed::change(engine, actor, kind, &body),
-                Some((kind, "probe")) => sepia_engine::managed::probe(engine, actor, kind, &body),
-                None => sepia_engine::managed::turn_on(engine, actor, rest, &body),
+                Some((kind, "change")) => sepia_ops::managed::change(engine, actor, kind, &body),
+                Some((kind, "probe")) => sepia_ops::managed::probe(engine, actor, kind, &body),
+                None => sepia_ops::managed::turn_on(engine, actor, rest, &body),
                 _ => json!({ "error": "not_found", "message": "There's no such route." }),
             }
         }
         // Backups, for whoever may manage sources; anyone else is told there's nothing here.
-        (Method::Get, "backups") => sepia_engine::backups::overview(engine, actor),
-        (Method::Post, "backups/key") => sepia_engine::backups::set_key(engine, actor, &body),
-        (Method::Post, "backups/settings") => sepia_engine::backups::set(engine, actor, &body),
-        (Method::Post, "backups/destinations") => sepia_engine::backups::destinations(engine, actor, &body),
-        (Method::Post, "backups/run") => sepia_engine::backups::run_now(engine, actor, &body),
+        (Method::Get, "backups") => sepia_ops::backups::overview(engine, actor),
+        (Method::Post, "backups/key") => sepia_ops::backups::set_key(engine, actor, &body),
+        (Method::Post, "backups/settings") => sepia_ops::backups::set(engine, actor, &body),
+        (Method::Post, "backups/destinations") => sepia_ops::backups::destinations(engine, actor, &body),
+        (Method::Post, "backups/run") => sepia_ops::backups::run_now(engine, actor, &body),
         (Method::Get, path) if path.starts_with("backups/checks/") => match path.trim_start_matches("backups/checks/").parse::<i64>() {
-            Ok(id) => sepia_engine::backups::check_view(engine, actor, id),
+            Ok(id) => sepia_ops::backups::check_view(engine, actor, id),
             Err(_) => json!({ "error": "not_found", "message": "There's nothing here." }),
         },
         (Method::Post, path) if path.starts_with("backups/checks/") && path.ends_with("/dismiss") => {
             match path.trim_start_matches("backups/checks/").trim_end_matches("/dismiss").parse::<i64>() {
-                Ok(id) => sepia_engine::backups::dismiss(engine, actor, id),
+                Ok(id) => sepia_ops::backups::dismiss(engine, actor, id),
                 Err(_) => json!({ "error": "not_found", "message": "There's nothing here." }),
             }
         }
@@ -100,7 +100,7 @@ pub(super) fn route(engine: &mut Engine<'_>, app: &App, mut request: Request, me
         (Method::Post, "mail/test") => engine.call(actor, "test_mail_server", &json!({})),
         (Method::Post, "mail/turn-on") => engine.call(actor, "turn_on_mail_server", &json!({ "domain": body["domain"], "ip": body["ip"], "from": body["from"] })),
         (Method::Post, "mail/shared") => engine.call(actor, "set_shared_mailbox", &json!({ "address": body["address"], "level": body["level"], "roles": body["roles"] })),
-        (Method::Post, "mail/sending") => sepia_engine::managed::mail::set_sending(engine, actor, &body),
+        (Method::Post, "mail/sending") => sepia_ops::managed::mail::set_sending(engine, actor, &body),
         _ => json!({ "error": "not_found", "message": "There's no such route." }),
     });
     let status = match answered["error"].as_str() {
