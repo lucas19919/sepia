@@ -293,7 +293,7 @@ fn tool(engine: &mut Engine<'_>, mut request: Request, who: &Who, name: &str, pl
     reply(request, status, &answered);
 }
 
-/// Live updates: streamed asynchronously on Tokio with zero OS threads per subscriber.
+/// Live updates. An open stream holds no thread and no connection to the store.
 fn events(engine: &mut Engine<'_>, request: Request, who: Who) {
     use sepia_engine::events::{Credential, open};
     let Some(hub) = engine.events.clone() else { return reply(request, 404, &no_route()) };

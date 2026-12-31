@@ -8,7 +8,7 @@ use sepia_engine::places::Places;
 use sepia_engine::Engine;
 use serde_json::{Value, json};
 
-/// Reads a chat webhook's body (up to `LONGEST_BODY + 1`) and headers, and passes an early-ACK responder.
+/// Hands a chat's request to `handle`, with a way to answer it before the work it asks for is done.
 fn webhook(mut request: Request, handle: impl FnOnce(&sepia_core::webhook::InboundRequest, &mut dyn FnMut(u16, &Value))) {
     use std::io::Read;
     let mut body = String::new();

@@ -49,7 +49,7 @@ pub fn finish(client: &mut postgres::Client, store: &str, mut report: Value) -> 
 fn tried(store: &str, trial: &Value, read: &Value) -> Value {
     let said = |v: &Value| v.as_str().unwrap_or_default().to_string();
     let texts = |v: &Value| v.as_array().into_iter().flatten().map(said).collect::<Vec<_>>();
-    let connectors = trial["connectors"].as_object().into_iter().flatten().map(|(name, profile)| (name.clone(), said(profile))).collect();
+    let connectors = trial["connectors"].as_array().into_iter().flatten().map(|c| (said(&c[0]), said(&c[1]))).collect();
     let model = Inputs { ontology: said(&trial["ontology"]), bindings: Some(said(&trial["bindings"])), connectors };
     let mut found = Found { warnings: texts(&read["warnings"]), ..Found::default() };
     let worked = compile_full(&model).map_err(|_| "the model with the app in it doesn't compile".into()).and_then(|compiled| {
