@@ -1656,7 +1656,7 @@ fn a_widget_shows_its_kept_result_until_the_data_changes() {
     let pinned = dashboards::pin(&mut e, &dana, &json!({ "kind": "number", "title": "Orders", "source": { "tool": "query", "args": { "type": "Order", "limit": 1, "fields": [] } } }));
     let widget = pinned["pinned"].as_i64().unwrap_or_else(|| panic!("{pinned}"));
     let first = dashboards::widget(&mut e, &dana, widget, None)["result"]["total"].clone();
-    assert_eq!(f.count(&format!("SELECT count(*) FROM sepia.widget_cache WHERE widget_id = {widget}")), 1);
+    assert_eq!(f.count(&format!("SELECT count(*) FROM sepia.widget_cache WHERE widget_id = {widget} AND day IS NULL")), 1);
     // A change no sync or action made isn't seen while the kept result is good, which is the point of keeping it.
     f.client().batch_execute(r#"UPDATE objects."Order" SET _level = 99 WHERE _id = (SELECT min(_id) FROM objects."Order")"#).unwrap();
     assert_eq!(dashboards::widget(&mut e, &dana, widget, None)["result"]["total"], first);
@@ -1706,7 +1706,7 @@ fn a_shared_board_shows_each_viewer_only_what_they_may_read() {
     assert_eq!(dashboards::arrange(&mut e, &ivan, chart, &json!({ "width": 12 }))["arranged"], chart);
     assert_eq!(dashboards::share(&mut e, &ivan, &board, &json!({ "person": "erin" }))["error"], "not_found");
     // A number's past values are kept per viewer, so his never come from hers.
-    assert_eq!(f.count(&format!("SELECT count(DISTINCT viewer) FROM sepia.widget_values WHERE widget_id = {chart}")), 2);
+    assert_eq!(f.count(&format!("SELECT count(DISTINCT viewer) FROM sepia.widget_cache WHERE widget_id = {chart} AND day IS NOT NULL")), 2);
     // Through a team works the same.
     f.client().batch_execute("INSERT INTO sepia.teams (id, name) VALUES ('buyers', 'Buyers')").unwrap();
     let erin = f.person(&mut e, "erin");
@@ -2917,7 +2917,7 @@ fn embeddings_can_go_to_an_endpoint_and_nothing_above_its_limit_is_sent() {
     assert!(embedded.contains("Acme"), "{embedded}");
     assert!(!embedded.contains("Bolt"), "{embedded}");
     assert!(embedded.contains("Forty crates") && !embedded.contains("insolvent"), "{embedded}");
-    assert_eq!(f.count("SELECT count(*) FROM sepia.document_chunks WHERE embedding IS NOT NULL"), 1);
+    assert_eq!(f.count("SELECT count(*) FROM sepia.passages WHERE source_kind = 'document' AND embedding IS NOT NULL"), 1);
     let column: i32 = f.client().query_one("SELECT atttypmod FROM pg_attribute WHERE attrelid = 'sepia.search'::regclass AND attname = 'embedding'", &[]).unwrap().get(0);
     assert_eq!(column, 16, "the column follows the model");
     assert_eq!(f.count("SELECT count(*) FROM sepia.search WHERE object_id = 'S2' AND embedding IS NOT NULL"), 0);
@@ -2949,7 +2949,7 @@ fn embeddings_can_go_to_an_endpoint_and_nothing_above_its_limit_is_sent() {
     let column: i32 = f.client().query_one("SELECT atttypmod FROM pg_attribute WHERE attrelid = 'sepia.search'::regclass AND attname = 'embedding'", &[]).unwrap().get(0);
     assert_eq!(column, 384);
     assert_eq!(f.count("SELECT count(*) FROM sepia.search WHERE object_id = 'S2' AND embedding IS NOT NULL"), 1);
-    assert_eq!(f.count("SELECT count(*) FROM sepia.document_chunks WHERE embedded_with = 'paraphrase-multilingual-MiniLM-L12-v2'"), 2);
+    assert_eq!(f.count("SELECT count(*) FROM sepia.passages WHERE source_kind = 'document' AND embedded_with = 'paraphrase-multilingual-MiniLM-L12-v2'"), 2);
 }
 
 #[test]
@@ -3087,7 +3087,7 @@ fn another_model_for_search_is_worked_through_without_a_sync() {
     let senior = f.actor(&mut e, "senior", "agent", "confidential", &["procurement", "finance"]);
     three_documents(&f, &mut e, &senior);
     compiled_index(&f);
-    let made_by = |name: &str| f.count(&format!("SELECT (SELECT count(*) FROM sepia.search WHERE embedded_with = '{name}') + (SELECT count(*) FROM sepia.document_chunks WHERE embedded_with = '{name}')"));
+    let made_by = |name: &str| f.count(&format!("SELECT (SELECT count(*) FROM sepia.search WHERE embedded_with = '{name}') + (SELECT count(*) FROM sepia.passages WHERE source_kind = 'document' AND embedded_with = '{name}')"));
     let (own, all) = ("paraphrase-multilingual-MiniLM-L12-v2", made_by("paraphrase-multilingual-MiniLM-L12-v2"));
     assert!(all > 3);
     f.add_endpoint("embedder", "restricted");

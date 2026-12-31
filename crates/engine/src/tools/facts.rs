@@ -310,7 +310,7 @@ impl<'a> Engine<'a> {
         out["said_on"] = json!(f.on);
         out["read_by"] = if f.by == "sepia" { json!({ "kind": "rule" }) } else { json!({ "kind": "model", "model": f.by, "confidence": f.sure }) };
         if let Some((chunk, start, end)) = f.at {
-            let words = self.rows("SELECT text FROM sepia.document_chunks WHERE document_id = $1 AND chunk_index = $2", &[&f.document, &chunk])?;
+            let words = self.rows("SELECT text FROM sepia.passages WHERE document_id = $1 AND chunk_index = $2", &[&f.document, &chunk])?;
             if let Some(passage) = self.passage_for(call, &f.document, chunk, Some((start, end)), None)? {
                 out["passage"] = passage;
                 out["passage"]["text"] = untrusted(json!(words.first().map(|r| r.get::<_, String>(0)).unwrap_or_default()));

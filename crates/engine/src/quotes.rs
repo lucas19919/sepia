@@ -140,7 +140,7 @@ impl Engine<'_> {
             if self.document_visible_links(call, &document, level, &compartments)?.is_none() {
                 return Err(no_such_passage());
             }
-            let chunks = self.rows("SELECT text FROM sepia.document_chunks WHERE document_id = $1 AND chunk_index = $2", &[&document, &chunk])?;
+            let chunks = self.rows("SELECT text FROM sepia.passages WHERE document_id = $1 AND chunk_index = $2", &[&document, &chunk])?;
             let Some(row) = chunks.first() else { return Err(no_such_passage()) };
             let passage: String = row.get(0);
             let at = passage.find(text).ok_or_else(|| {
@@ -214,7 +214,7 @@ impl Engine<'_> {
     pub(crate) fn passage_for(&mut self, call: &mut Call<'_>, document: &str, chunk: i32, span: Option<(i32, i32)>, was: Option<(String, i32)>) -> Result<Option<Value>, Refusal> {
         let rows = self.rows(
             "SELECT d.level, d.compartments, d.title, d.filename, d.mime_type, d.source, d.page_count, d.created_at::text, c.page
-             FROM sepia.documents d LEFT JOIN sepia.document_chunks c ON c.document_id = d.id AND c.chunk_index = $2 WHERE d.id = $1",
+             FROM sepia.documents d LEFT JOIN sepia.passages c ON c.document_id = d.id AND c.chunk_index = $2 WHERE d.id = $1",
             &[&document, &chunk],
         )?;
         let Some(row) = rows.first() else { return Ok(None) };

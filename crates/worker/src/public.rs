@@ -83,7 +83,7 @@ pub fn send_due(client: &mut Client, compiled: &Compiled, connectors: &Connector
         let mut params = json!({ "to": address, "subject": subject, "text": text });
         if let Some(document) = &document {
             let file = client.query_opt(
-                "SELECT d.filename, f.bytes FROM sepia.documents d JOIN sepia.attachment_files f ON f.document_id = d.id WHERE d.id = $1",
+                "SELECT filename, bytes FROM sepia.documents WHERE id = $1 AND bytes IS NOT NULL",
                 &[document],
             )?;
             if let Some(file) = file {

@@ -138,7 +138,7 @@ impl Engine<'_> {
         let rows = self.rows(
             &format!(
                 "SELECT d.id, d.title, d.filename, d.source, d.mime_type, d.page_count, d.level, d.kind, d.created_at::text,
-                        EXISTS (SELECT 1 FROM sepia.document_chunks c WHERE c.document_id = d.id)
+                        EXISTS (SELECT 1 FROM sepia.passages c WHERE c.document_id = d.id)
                  FROM sepia.documents d WHERE {wheres} ORDER BY d.created_at DESC, d.id LIMIT {limit} OFFSET {offset}"
             ),
             &[],
@@ -286,7 +286,7 @@ impl Engine<'_> {
                 "SELECT d.id, COALESCE(NULLIF(d.title, ''), d.filename), d.kind, d.created_at::text, m.said, m.chunk_index, c.text, m.state
                  FROM sepia.document_mentions m JOIN sepia.documents d ON d.id = m.document_id
                  LEFT JOIN sepia.merges g ON g.object_type = m.object_type AND g.from_id = m.object_id
-                 LEFT JOIN sepia.document_chunks c ON c.document_id = m.document_id AND c.chunk_index = m.chunk_index
+                 LEFT JOIN sepia.passages c ON c.document_id = m.document_id AND c.chunk_index = m.chunk_index
                  WHERE m.object_type = $1 AND COALESCE(g.into_id, m.object_id) = $2 AND m.state <> 'rejected' AND {seen} AND d.id NOT IN ({filed})
                  ORDER BY d.created_at DESC, d.id, m.object_id LIMIT {}",
                 MOST_NAMING + 1

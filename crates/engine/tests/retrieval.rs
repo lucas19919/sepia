@@ -277,7 +277,7 @@ fn email_is_found_only_by_who_may_read_its_thread() {
     assert!(monday["passages"][0]["text"]["untrusted_text"].as_str().unwrap().contains("Monday"), "{monday}");
     // Its subject needs more than the thread does, so it's neither shown nor searched.
     assert_eq!(monday["passages"][0]["title"], json!({ "withheld": true }), "{monday}");
-    assert_eq!(f.client().query_one("SELECT count(*) FROM sepia.message_passages WHERE about IS NOT NULL", &[]).unwrap().get::<_, i64>(0), 0);
+    assert_eq!(f.client().query_one("SELECT count(*) FROM sepia.passages WHERE source_kind = 'message' AND about IS NOT NULL", &[]).unwrap().get::<_, i64>(0), 0);
     for query in ["Bolt", "selling the firm"] {
         assert!(!e.call(&buyer, "search", &json!({ "query": query })).to_string().contains("\"words\""), "{query}");
         assert!(!e.call(&buyer, "find", &json!({ "text": query })).to_string().contains("Email/open"), "{query}");

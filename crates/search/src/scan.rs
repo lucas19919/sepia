@@ -140,36 +140,39 @@ pub fn model<C: GenericClient>(client: &mut C) -> Result<Option<String>, String>
 /// until it's read. The same file again changes nothing, so what was read of it stays read.
 pub fn note<C: GenericClient>(client: &mut C, document: &str, said: &Value, bytes: Option<&[u8]>) -> Result<bool, postgres::Error> {
     if said["scans"].as_array().is_none_or(Vec::is_empty) {
-        client.execute("DELETE FROM sepia.scans WHERE document_id = $1", &[&document])?;
+        client.execute("DELETE FROM sepia.jobs WHERE kind = 'scan' AND job_key = $1", &[&document])?;
         return Ok(false);
     }
     let state = if said["scans_read"] == true { "read" } else { "waiting" };
+    let sha = said["sha256"].as_str().unwrap_or_default();
+    let payload = serde_json::json!({ "document_id": document, "sha256": sha });
     let row = client.query_one(
-        "INSERT INTO sepia.scans (document_id, sha256, state, bytes) VALUES ($1, $2, $3, $4)
-         ON CONFLICT (document_id) DO UPDATE SET
-           sha256 = EXCLUDED.sha256,
-           state = CASE WHEN sepia.scans.sha256 = EXCLUDED.sha256 AND EXCLUDED.state = 'waiting' THEN sepia.scans.state ELSE EXCLUDED.state END,
-           bytes = CASE WHEN sepia.scans.sha256 = EXCLUDED.sha256 THEN sepia.scans.bytes ELSE EXCLUDED.bytes END,
-           attempts = CASE WHEN sepia.scans.sha256 = EXCLUDED.sha256 THEN sepia.scans.attempts ELSE 0 END,
-           next_attempt = CASE WHEN sepia.scans.sha256 = EXCLUDED.sha256 THEN sepia.scans.next_attempt ELSE now() END
+        "INSERT INTO sepia.jobs (kind, job_key, state, payload, bytes) VALUES ('scan', $1, $2, $3, $4)
+         ON CONFLICT (kind, job_key) WHERE job_key IS NOT NULL DO UPDATE SET
+           payload = CASE WHEN sepia.jobs.payload->>'sha256' = EXCLUDED.payload->>'sha256' THEN sepia.jobs.payload ELSE EXCLUDED.payload END,
+           state = CASE WHEN sepia.jobs.payload->>'sha256' = EXCLUDED.payload->>'sha256' AND EXCLUDED.state = 'waiting' THEN sepia.jobs.state ELSE EXCLUDED.state END,
+           bytes = CASE WHEN sepia.jobs.payload->>'sha256' = EXCLUDED.payload->>'sha256' THEN sepia.jobs.bytes ELSE EXCLUDED.bytes END,
+           attempts = CASE WHEN sepia.jobs.payload->>'sha256' = EXCLUDED.payload->>'sha256' THEN sepia.jobs.attempts ELSE 0 END,
+           next_attempt = CASE WHEN sepia.jobs.payload->>'sha256' = EXCLUDED.payload->>'sha256' THEN sepia.jobs.next_attempt ELSE now() END,
+           updated_at = now()
          RETURNING state",
-        &[&document, &said["sha256"].as_str().unwrap_or_default(), &state, &bytes],
+        &[&document, &state, &payload, &bytes],
     )?;
     Ok(row.get::<_, String>(0) == "waiting")
 }
 
 /// Whether a document's scanned pages have been read, of the same file, so its passages say more than the file does.
 pub fn was_read<C: GenericClient>(client: &mut C, document: &str, sha256: &str) -> Result<bool, postgres::Error> {
-    Ok(client.query_one("SELECT EXISTS (SELECT 1 FROM sepia.scans WHERE document_id = $1 AND sha256 = $2 AND state = 'read')", &[&document, &sha256])?.get(0))
+    Ok(client.query_one("SELECT EXISTS (SELECT 1 FROM sepia.jobs WHERE kind = 'scan' AND job_key = $1 AND payload->>'sha256' = $2 AND state = 'read')", &[&document, &sha256])?.get(0))
 }
 
 /// Keeps what was read of a document's scans, unless the document has gone or is of another file by now.
 pub fn keep_read<C: GenericClient>(client: &mut C, document: &str, sha256: &str, model: &str, pieces: &[Piece]) -> Result<bool, postgres::Error> {
-    if client.query_opt("SELECT 1 FROM sepia.scans WHERE document_id = $1 AND sha256 = $2 AND state <> 'read' FOR UPDATE", &[&document, &sha256])?.is_none() {
+    if client.query_opt("SELECT 1 FROM sepia.jobs WHERE kind = 'scan' AND job_key = $1 AND payload->>'sha256' = $2 AND state <> 'read' FOR UPDATE", &[&document, &sha256])?.is_none() {
         return Ok(false);
     }
     keep(client, document, pieces)?;
-    client.execute("UPDATE sepia.scans SET state = 'read', bytes = NULL, model = $2, attempts = 0, problem = NULL, at = now() WHERE document_id = $1", &[&document, &model])?;
+    client.execute("UPDATE sepia.jobs SET state = 'read', bytes = NULL, payload = jsonb_set(payload, '{model}', to_jsonb($2::text)), attempts = 0, problem = NULL, updated_at = now(), finished_at = now() WHERE kind = 'scan' AND job_key = $1", &[&document, &model])?;
     Ok(true)
 }
 

@@ -55,7 +55,7 @@ impl Fixture {
         let mut client = self.client();
         client.execute("INSERT INTO sepia.documents (id, source, filename, sha256, level, title) VALUES ($1, 'files', $1, $1, $2, $1)", &[&id, &level]).unwrap();
         for (n, said) in says.iter().enumerate() {
-            client.execute("INSERT INTO sepia.document_chunks (document_id, chunk_index, page, text) VALUES ($1, $2, $3, $4)", &[&id, &(n as i32), &(n as i32 + 1), said]).unwrap();
+            client.execute("INSERT INTO sepia.passages (source_kind, document_id, chunk_index, page, text) VALUES ('document', $1, $2, $3, $4)", &[&id, &(n as i32), &(n as i32 + 1), said]).unwrap();
         }
         for object in on {
             let (ty, record) = object.split_once('/').unwrap();

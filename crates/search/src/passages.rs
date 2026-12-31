@@ -58,18 +58,18 @@ fn words(expr: &str) -> String {
 pub fn keep<C: GenericClient>(client: &mut C, document: &str, pieces: &[Piece]) -> Result<(), postgres::Error> {
     let (places, texts): (Vec<i32>, Vec<&str>) = pieces.iter().map(|p| (p.index, p.text.as_str())).unzip();
     client.execute(
-        "UPDATE sepia.run_quotes q SET passage = c.text, passage_page = c.page FROM sepia.document_chunks c
-         WHERE q.document_id = $1 AND q.passage IS NULL AND c.document_id = $1 AND c.chunk_index = q.chunk_index
+        "UPDATE sepia.run_quotes q SET passage = c.text, passage_page = c.page FROM sepia.passages c
+         WHERE q.document_id = $1 AND q.passage IS NULL AND c.source_kind = 'document' AND c.document_id = $1 AND c.chunk_index = q.chunk_index
            AND NOT EXISTS (SELECT 1 FROM unnest($2::int[], $3::text[]) AS n (place, said) WHERE n.place = c.chunk_index AND n.said = c.text)",
         &[&document, &places, &texts],
     )?;
-    client.execute("DELETE FROM sepia.document_chunks WHERE document_id = $1", &[&document])?;
+    client.execute("DELETE FROM sepia.passages WHERE source_kind = 'document' AND document_id = $1", &[&document])?;
     // The records it names are looked for again, and what it says is read again.
     client.execute("UPDATE sepia.documents SET named_at = NULL, facts_at = NULL, facts_model = NULL WHERE id = $1", &[&document])?;
     client.execute("DELETE FROM sepia.facts WHERE document_id = $1 AND state = 'found'", &[&document])?;
     for p in pieces {
         client.execute(
-            "INSERT INTO sepia.document_chunks (document_id, chunk_index, page, char_start, char_end, text, section) VALUES ($1, $2, $3, $4, $5, $6, $7)",
+            "INSERT INTO sepia.passages (source_kind, document_id, chunk_index, page, char_start, char_end, text, section) VALUES ('document', $1, $2, $3, $4, $5, $6, $7)",
             &[&document, &p.index, &p.page, &p.start, &p.end, &p.text, &p.section],
         )?;
     }
@@ -81,14 +81,14 @@ pub fn keep<C: GenericClient>(client: &mut C, document: &str, pieces: &[Piece]) 
 fn name<C: GenericClient>(client: &mut C, only: Option<&str>) -> Result<u64, postgres::Error> {
     client.execute(
         &format!(
-            "UPDATE sepia.document_chunks c SET about = n.about, about_words = {}
+            "UPDATE sepia.passages c SET about = n.about, about_words = {}
              FROM (
                  SELECT c.id, d.filename, concat_ws(' | ', CASE WHEN d.title NOT IN ('', d.filename, f.stem) THEN d.title END, NULLIF(f.stem, ''), NULLIF(o.opening, ''), c.section) AS about
-                 FROM sepia.document_chunks c
+                 FROM sepia.passages c
                  JOIN sepia.documents d ON d.id = c.document_id
                  CROSS JOIN LATERAL (SELECT translate(regexp_replace(d.filename, '\\.[A-Za-z0-9]{{1,5}}$', ''), '_', ' ') AS stem) f
-                 CROSS JOIN LATERAL (SELECT left(btrim(regexp_replace(p.text, '\\s+', ' ', 'g')), 240) AS opening FROM sepia.document_chunks p WHERE p.document_id = d.id ORDER BY p.chunk_index LIMIT 1) o
-                 WHERE c.about IS NULL AND ($1::text IS NULL OR c.document_id = $1)
+                 CROSS JOIN LATERAL (SELECT left(btrim(regexp_replace(p.text, '\\s+', ' ', 'g')), 240) AS opening FROM sepia.passages p WHERE p.source_kind = 'document' AND p.document_id = d.id ORDER BY p.chunk_index LIMIT 1) o
+                 WHERE c.source_kind = 'document' AND c.about IS NULL AND ($1::text IS NULL OR c.document_id = $1)
              ) n
              WHERE c.id = n.id",
             words("(n.about || ' ' || n.filename)"),
@@ -135,15 +135,15 @@ fn cut(body: &str) -> Vec<(usize, usize)> {
 /// Cuts the messages that have no passages yet, and brings what each passage is about in line with the model.
 fn cut_messages(client: &mut Client, compiled: &Compiled, checker: &Checker<'_>) -> Result<(), postgres::Error> {
     let insert = format!(
-        "INSERT INTO sepia.message_passages (message_id, part, char_start, char_end, words)
-         SELECT m.id, $2, $3, $4, {} FROM (SELECT id, substr(body, $3 + 1, $4 - $3) AS said FROM sepia.messages WHERE id = $1 AND kind = 'thread') m
-         ON CONFLICT (message_id, part) DO NOTHING",
+        "INSERT INTO sepia.passages (source_kind, message_id, chunk_index, char_start, char_end, words)
+         SELECT 'message', m.id, $2, $3, $4, {} FROM (SELECT id, substr(body, $3 + 1, $4 - $3) AS said FROM sepia.messages WHERE id = $1 AND kind = 'thread') m
+         ON CONFLICT (message_id, chunk_index) WHERE source_kind = 'message' DO NOTHING",
         words("m.said"),
     );
     loop {
         let rows = client.query(
             "SELECT m.id, m.body FROM sepia.messages m
-             WHERE m.kind = 'thread' AND COALESCE(m.body, '') <> '' AND NOT EXISTS (SELECT 1 FROM sepia.message_passages p WHERE p.message_id = m.id) ORDER BY m.id LIMIT 200",
+             WHERE m.kind = 'thread' AND COALESCE(m.body, '') <> '' AND NOT EXISTS (SELECT 1 FROM sepia.passages p WHERE p.source_kind = 'message' AND p.message_id = m.id) ORDER BY m.id LIMIT 200",
             &[],
         )?;
         if rows.is_empty() {
@@ -163,9 +163,9 @@ fn cut_messages(client: &mut Client, compiled: &Compiled, checker: &Checker<'_>)
         compiled.ontology.object_types.keys().filter(|ty| checker.read_need(ty).covers(&checker.member_need(ty, "subject"))).cloned().collect();
     client.execute(
         &format!(
-            "UPDATE sepia.message_passages p SET about = n.about, about_words = {}, embedding = NULL, embedded_with = NULL
+            "UPDATE sepia.passages p SET about = n.about, about_words = {}, embedding = NULL, embedded_with = NULL
              FROM (SELECT p.id, CASE WHEN m.thread_type = ANY($1) THEN NULLIF(btrim(m.subject), '') END AS about
-                   FROM sepia.message_passages p JOIN sepia.messages m ON m.id = p.message_id WHERE m.kind = 'thread') n
+                   FROM sepia.passages p JOIN sepia.messages m ON m.id = p.message_id WHERE p.source_kind = 'message' AND m.kind = 'thread') n
              WHERE p.id = n.id AND p.about IS DISTINCT FROM n.about",
             words("n.about"),
         ),
@@ -244,14 +244,14 @@ fn waiting(client: &mut Client, compiled: &Compiled, checker: &Checker<'_>, embe
     let threads = types_for(client, compiled, checker, THREAD_TYPES, level, embedder.compartments())?;
     Ok([
         format!(
-            "SELECT concat_ws(E'\\n', c.about, c.text), c.id::text, '', '' FROM sepia.document_chunks c JOIN sepia.documents d ON d.id = c.document_id
-             WHERE c.embedding IS NULL AND {}",
+            "SELECT concat_ws(E'\\n', c.about, c.text), c.id::text, '', '' FROM sepia.passages c JOIN sepia.documents d ON d.id = c.document_id
+             WHERE c.source_kind = 'document' AND c.embedding IS NULL AND {}",
             documents_for(client, compiled, checker, level, embedder.compartments())?
         ),
         format!(
             "SELECT concat_ws(E'\\n', p.about, substr(m.body, p.char_start + 1, p.char_end - p.char_start)), p.id::text, '', ''
-             FROM sepia.message_passages p JOIN sepia.messages m ON m.id = p.message_id
-             WHERE m.kind = 'thread' AND p.embedding IS NULL AND {}",
+             FROM sepia.passages p JOIN sepia.messages m ON m.id = p.message_id
+             WHERE p.source_kind = 'message' AND m.kind = 'thread' AND p.embedding IS NULL AND {}",
             messages_within(&threads, level)
         ),
     ])
@@ -259,12 +259,12 @@ fn waiting(client: &mut Client, compiled: &Compiled, checker: &Checker<'_>, embe
 
 /// Embeds the passages this embedder may receive that have no vector, up to `most` of each kind.
 pub(crate) fn embed(client: &mut Client, compiled: &Compiled, checker: &Checker<'_>, embedder: &Embedder, most: u64) -> Result<u64, Box<dyn Error>> {
+    // A vector from another model is useless now.
+    client.execute("UPDATE sepia.passages SET embedding = NULL, embedded_with = NULL WHERE embedding IS NOT NULL AND embedded_with IS DISTINCT FROM $1", &[&embedder.name()])?;
     let mut embedded = 0;
-    for (kept, select) in ["document_chunks", "message_passages"].iter().zip(waiting(client, compiled, checker, embedder)?) {
-        // A vector from another model is useless now.
-        client.execute(&format!("UPDATE sepia.{kept} SET embedding = NULL, embedded_with = NULL WHERE embedding IS NOT NULL AND embedded_with IS DISTINCT FROM $1"), &[&embedder.name()])?;
-        let update = format!("UPDATE sepia.{kept} SET embedding = $1::text::vector, embedded_with = $2 WHERE id = $3::text::bigint AND $4 = '' AND $5 = ''");
-        embedded += embed_missing(client, embedder, &select, &update, most)?;
+    let update = "UPDATE sepia.passages SET embedding = $1::text::vector, embedded_with = $2 WHERE id = $3::text::bigint AND $4 = '' AND $5 = ''";
+    for select in waiting(client, compiled, checker, embedder)? {
+        embedded += embed_missing(client, embedder, &select, update, most)?;
     }
     Ok(embedded)
 }

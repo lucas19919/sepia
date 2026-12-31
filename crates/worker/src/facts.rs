@@ -96,7 +96,7 @@ fn subjects(txn: &mut Transaction<'_>, compiled: &Compiled, not_about: &[String]
 }
 
 fn passages(txn: &mut Transaction<'_>, document: &str) -> Result<Vec<Passage>, postgres::Error> {
-    let rows = txn.query("SELECT chunk_index, page, char_start, char_end, text FROM sepia.document_chunks WHERE document_id = $1 ORDER BY chunk_index", &[&document])?;
+    let rows = txn.query("SELECT chunk_index, page, char_start, char_end, text FROM sepia.passages WHERE document_id = $1 ORDER BY chunk_index", &[&document])?;
     Ok(rows
         .iter()
         .map(|r| {
@@ -178,7 +178,7 @@ fn ask_model(client: &mut Client, compiled: &Compiled, checker: &Checker<'_>, no
              WHERE d.facts_model IS NULL AND d.facts_at IS NOT NULL AND {may_go} AND d.id NOT LIKE 'dropped:%'
                AND (d.kind = ANY($1) OR EXISTS (SELECT 1 FROM sepia.document_links l WHERE l.document_id = d.id AND l.object_type <> ALL($2)))
                AND NOT EXISTS (SELECT 1 FROM sepia.frozen_records f WHERE f.document_id = d.id)
-               AND EXISTS (SELECT 1 FROM sepia.document_chunks c WHERE c.document_id = d.id)
+               AND EXISTS (SELECT 1 FROM sepia.passages c WHERE c.document_id = d.id)
              ORDER BY d.created_at DESC, d.id LIMIT {}",
             MOST_ASKED + 1
         ),

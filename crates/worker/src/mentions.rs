@@ -397,7 +397,7 @@ fn look_through(client: &mut Client, names: &Names, documents: &[String], only: 
     for row in client.query("SELECT id, concat_ws(E'\\n', title, regexp_replace(filename, '\\.[A-Za-z0-9]{1,5}$', '')) FROM sepia.documents WHERE id = ANY($1)", &[&documents])? {
         names.look_in(row.get(1), None, None, found.entry(row.get(0)).or_default());
     }
-    for row in client.query("SELECT document_id, chunk_index, page, text FROM sepia.document_chunks WHERE document_id = ANY($1) ORDER BY document_id, chunk_index", &[&documents])? {
+    for row in client.query("SELECT document_id, chunk_index, page, text FROM sepia.passages WHERE document_id = ANY($1) ORDER BY document_id, chunk_index", &[&documents])? {
         names.look_in(row.get(3), Some(row.get(1)), Some(row.get(2)), found.entry(row.get(0)).or_default());
     }
     let mut txn = client.transaction()?;

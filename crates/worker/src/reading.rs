@@ -195,10 +195,10 @@ fn state_of(outcome: &Outcome) -> &'static str {
 fn due(client: &mut Client, ty: &str, source: &str) -> Result<Vec<Due>, postgres::Error> {
     let rows = client.query(
         &format!(
-            "SELECT t._id, t._last_change, CASE WHEN r.seen = t._last_change THEN r.attempts ELSE 0 END, r.object_id IS NOT NULL
-             FROM {} t LEFT JOIN sepia.file_reads r ON r.object_type = $1 AND r.object_id = t._id
+            "SELECT t._id, t._last_change, CASE WHEN (r.payload->>'seen')::bigint = t._last_change THEN r.attempts ELSE 0 END, r.id IS NOT NULL
+             FROM {} t LEFT JOIN sepia.jobs r ON r.kind = 'file_read' AND r.job_key = $1 || '/' || t._id
              WHERE NOT t._source_missing AND starts_with(t._id, $2)
-               AND (r.object_id IS NULL OR r.seen <> t._last_change OR (r.state IN ('waiting', 'failed') AND r.next_attempt <= now()))
+               AND (r.id IS NULL OR (r.payload->>'seen')::bigint <> t._last_change OR (r.state IN ('waiting', 'failed') AND r.next_attempt <= now()))
              ORDER BY t._last_change DESC, t._id LIMIT {A_ROUND}",
             table(ty)
         ),
@@ -212,7 +212,7 @@ fn due(client: &mut Client, ty: &str, source: &str) -> Result<Vec<Due>, postgres
 fn pass_over(client: &mut Client, ty: &str, source: &str, scans: bool) -> Result<(), postgres::Error> {
     passed(client, ty, source, &NOT_READ, "Sepia doesn't read text from this kind of file.")?;
     if scans {
-        client.execute("DELETE FROM sepia.file_reads WHERE object_type = $1 AND starts_with(object_id, $2) AND state = 'no_text' AND problem = $3", &[&ty, &format!("{source}:"), &PASSED])?;
+        client.execute("DELETE FROM sepia.jobs WHERE kind = 'file_read' AND starts_with(job_key, $1) AND state = 'no_text' AND problem = $2", &[&format!("{ty}/{source}:"), &PASSED])?;
     } else {
         passed(client, ty, source, &PICTURES, PASSED)?;
     }
@@ -222,11 +222,11 @@ fn pass_over(client: &mut Client, ty: &str, source: &str, scans: bool) -> Result
 fn passed(client: &mut Client, ty: &str, source: &str, kinds: &[&str], why: &str) -> Result<u64, postgres::Error> {
     client.execute(
         &format!(
-            "INSERT INTO sepia.file_reads (object_type, object_id, seen, state, problem)
-             SELECT $1, t._id, t._last_change, 'no_text', $4
-             FROM {} t LEFT JOIN sepia.file_reads r ON r.object_type = $1 AND r.object_id = t._id
-             WHERE NOT t._source_missing AND starts_with(t._id, $2) AND lower(substring(t._id FROM '\\.([A-Za-z0-9]+)$')) = ANY($3) AND r.seen IS DISTINCT FROM t._last_change
-             ON CONFLICT (object_type, object_id) DO UPDATE SET seen = EXCLUDED.seen, state = EXCLUDED.state, problem = EXCLUDED.problem, attempts = 0, next_attempt = NULL, at = now()",
+            "INSERT INTO sepia.jobs (kind, job_key, payload, state, problem, next_attempt)
+             SELECT 'file_read', $1 || '/' || t._id, jsonb_build_object('object_type', $1::text, 'object_id', t._id, 'seen', t._last_change), 'no_text', $4, NULL
+             FROM {} t LEFT JOIN sepia.jobs r ON r.kind = 'file_read' AND r.job_key = $1 || '/' || t._id
+             WHERE NOT t._source_missing AND starts_with(t._id, $2) AND lower(substring(t._id FROM '\\.([A-Za-z0-9]+)$')) = ANY($3) AND (r.payload->>'seen')::bigint IS DISTINCT FROM t._last_change
+             ON CONFLICT (kind, job_key) WHERE job_key IS NOT NULL DO UPDATE SET payload = EXCLUDED.payload, state = EXCLUDED.state, problem = EXCLUDED.problem, attempts = 0, next_attempt = NULL, updated_at = now()",
             table(ty)
         ),
         &[&ty, &format!("{source}:"), &kinds, &why],
@@ -274,11 +274,13 @@ fn read(client: &mut Client, compiled: &Compiled, connectors: &Connectors, file:
 }
 
 fn mark(txn: &mut Transaction<'_>, file: &Due, state: &str, attempts: i32, wait: Option<i64>, problem: Option<&str>) -> Result<(), postgres::Error> {
+    let key = format!("{}/{}", file.ty, file.id);
+    let payload = json!({ "object_type": file.ty, "object_id": file.id, "seen": file.seen });
     txn.execute(
-        "INSERT INTO sepia.file_reads (object_type, object_id, seen, state, attempts, next_attempt, problem) VALUES ($1, $2, $3, $4, $5, now() + make_interval(secs => $6), $7)
-         ON CONFLICT (object_type, object_id) DO UPDATE SET
-           seen = EXCLUDED.seen, state = EXCLUDED.state, attempts = EXCLUDED.attempts, next_attempt = EXCLUDED.next_attempt, problem = EXCLUDED.problem, at = now()",
-        &[&file.ty, &file.id, &file.seen, &state, &attempts, &wait.map(|s| s as f64), &problem],
+        "INSERT INTO sepia.jobs (kind, job_key, payload, state, attempts, next_attempt, problem) VALUES ('file_read', $1, $2, $3, $4, now() + make_interval(secs => $5), $6)
+         ON CONFLICT (kind, job_key) WHERE job_key IS NOT NULL DO UPDATE SET
+           payload = EXCLUDED.payload, state = EXCLUDED.state, attempts = EXCLUDED.attempts, next_attempt = EXCLUDED.next_attempt, problem = EXCLUDED.problem, updated_at = now()",
+        &[&key, &payload, &state, &attempts, &wait.map(|s| s as f64), &problem],
     )?;
     Ok(())
 }
@@ -311,7 +313,7 @@ fn keep_text(txn: &mut Transaction<'_>, compiled: &Compiled, file: &Due, answer:
     let was_read = scan::was_read(txn, &document, sha256)?;
     let same: bool = (was_read || file.known && !pieces.is_empty())
         && txn
-            .query_one("SELECT EXISTS (SELECT 1 FROM sepia.documents d WHERE d.id = $1 AND d.sha256 = $2 AND EXISTS (SELECT 1 FROM sepia.document_chunks c WHERE c.document_id = d.id))", &[&document, &sha256])?
+            .query_one("SELECT EXISTS (SELECT 1 FROM sepia.documents d WHERE d.id = $1 AND d.sha256 = $2 AND EXISTS (SELECT 1 FROM sepia.passages c WHERE c.document_id = d.id))", &[&document, &sha256])?
             .get::<_, bool>(0);
     txn.execute(
         "INSERT INTO sepia.documents (id, source, filename, mime_type, sha256, page_count, byte_size, level, compartments, title, metadata, created_by)
@@ -358,9 +360,9 @@ fn keep_text(txn: &mut Transaction<'_>, compiled: &Compiled, file: &Due, answer:
 fn forget_gone(client: &mut Client, compiled: &Compiled, ty: &str) -> Result<Vec<Value>, postgres::Error> {
     let rows = client.query(
         &format!(
-            "SELECT t._id, t._last_change FROM {} t LEFT JOIN sepia.file_reads r ON r.object_type = $1 AND r.object_id = t._id
+            "SELECT t._id, t._last_change FROM {} t LEFT JOIN sepia.jobs r ON r.kind = 'file_read' AND r.job_key = $1 || '/' || t._id
              WHERE t._source_missing AND r.state IS DISTINCT FROM 'gone'
-               AND (r.object_id IS NOT NULL OR EXISTS (SELECT 1 FROM sepia.document_links l WHERE l.object_type = {} AND l.object_id = t._id AND l.role = 'contents'))
+               AND (r.id IS NOT NULL OR EXISTS (SELECT 1 FROM sepia.document_links l WHERE l.object_type = {} AND l.object_id = t._id AND l.role = 'contents'))
              ORDER BY t._id",
             table(ty),
             text(ty)
@@ -374,7 +376,7 @@ fn forget_gone(client: &mut Client, compiled: &Compiled, ty: &str) -> Result<Vec
         let mut txn = client.transaction()?;
         let document = document_of(&object);
         keep(&mut txn, &document, &[])?;
-        txn.execute("DELETE FROM sepia.scans WHERE document_id = $1", &[&document])?;
+        txn.execute("DELETE FROM sepia.jobs WHERE kind = 'scan' AND job_key = $1", &[&document])?;
         txn.execute("DELETE FROM sepia.documents d WHERE d.id = $1 AND NOT EXISTS (SELECT 1 FROM sepia.run_quotes q WHERE q.document_id = d.id)", &[&document])?;
         mark(&mut txn, &file, "gone", 0, None, None)?;
         log(&mut txn, compiled, &object, "gone", std::slice::from_ref(&object))?;

@@ -323,7 +323,7 @@ impl<'a> Engine<'a> {
             }),
             false,
         )?;
-        self.client.execute("INSERT INTO sepia.attachment_files (document_id, bytes) VALUES ($1, $2)", &[&doc_id, &bytes])?;
+        self.client.execute("UPDATE sepia.documents SET bytes = $2 WHERE id = $1", &[&doc_id, &bytes])?;
         self.client.execute(
             "INSERT INTO sepia.frozen_records (object_type, object_id, number, frozen_at, frozen_by, run_id, frozen_sha256, snapshot, document_id, document_sha256)
              VALUES ($1, $2, $3, $4::text::timestamptz, $5, $6, $7, $8, $9, $10)",

@@ -676,7 +676,7 @@ impl<'a> Engine<'a> {
         }
         .ok_or_else(nothing)?;
         let kept = if Some(document.as_str()) == link.document_id.as_deref() { link.document_sha256.clone() } else { link.signed_document_sha256.clone() };
-        let rows = self.rows("SELECT d.filename, f.bytes FROM sepia.documents d JOIN sepia.attachment_files f ON f.document_id = d.id WHERE d.id = $1", &[&document])?;
+        let rows = self.rows("SELECT filename, bytes FROM sepia.documents WHERE id = $1 AND bytes IS NOT NULL", &[&document])?;
         let row = rows.first().ok_or_else(nothing)?;
         let bytes: Vec<u8> = row.get(1);
         // Only the very PDF that was frozen, or signed, is shown: one whose bytes no longer match its hash isn't.
@@ -779,7 +779,7 @@ impl<'a> Engine<'a> {
         // The signed PDF: the frozen one as it was shown, with the protocol page after it.
         let signed_at: String = self.rows(&format!("SELECT {}", stamp("now()")), &[])?[0].get(0);
         let document_id = link.document_id.clone().ok_or_else(nothing)?;
-        let rows = self.rows("SELECT d.filename, f.bytes FROM sepia.documents d JOIN sepia.attachment_files f ON f.document_id = d.id WHERE d.id = $1", &[&document_id])?;
+        let rows = self.rows("SELECT filename, bytes FROM sepia.documents WHERE id = $1 AND bytes IS NOT NULL", &[&document_id])?;
         let row = rows.first().ok_or_else(nothing)?;
         let (file_name, bytes): (String, Vec<u8>) = (row.get(0), row.get(1));
         // What's signed is the PDF the link was sent for, byte for byte, or nothing is.
@@ -852,7 +852,7 @@ impl<'a> Engine<'a> {
             }),
             false,
         )?;
-        self.client.execute("INSERT INTO sepia.attachment_files (document_id, bytes) VALUES ($1, $2)", &[&signed_id, &signed])?;
+        self.client.execute("UPDATE sepia.documents SET bytes = $2 WHERE id = $1", &[&signed_id, &signed])?;
         let spec = self.document_spec(&link.ty)?.map(|(s, _)| s);
         if spec.is_some_and(|s| s.file) {
             self.file_to_drive(call, &signed_id, &link.ty, &link.object_id, &signed_name)?;

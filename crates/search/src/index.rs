@@ -298,8 +298,8 @@ pub(crate) fn embed_missing(client: &mut Client, embedder: &Embedder, select: &s
 }
 
 /// The tables that hold vectors, and the index over each. The model's catalog is small enough to go without one.
-const VECTORS: [(&str, Option<&str>); 4] =
-    [("search", Some("search_embedding")), ("model_search", None), ("document_chunks", Some("document_chunks_embedding")), ("message_passages", Some("message_passages_embedding"))];
+const VECTORS: &[(&str, Option<&str>)] =
+    &[("search", Some("search_embedding")), ("model_search", None), ("passages", Some("passages_embedding"))];
 
 /// How long a table's vectors are now.
 fn column_length(client: &mut Client, held_in: &str) -> Result<i32, Box<dyn Error>> {

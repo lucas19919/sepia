@@ -47,7 +47,7 @@ fn traces(w: &World, types: &[&str]) -> Vec<(String, i64)> {
         ("notes", "SELECT count(*) FROM sepia.comments WHERE text ~* 'Becker(?!hoff)'"),
         ("quarantine", "SELECT count(*) FROM sepia.quarantine WHERE source_row::text ILIKE '%Becker%'"),
         ("email", "SELECT count(*) FROM sepia.messages WHERE kind = 'thread' AND concat_ws(' ', sender, recipients::text, cc::text, subject, body, html) ILIKE '%Becker%'"),
-        ("email search", "SELECT count(*) FROM sepia.message_passages WHERE concat_ws(' ', about, words::text) ILIKE '%Becker%'"),
+        ("email search", "SELECT count(*) FROM sepia.passages WHERE source_kind = 'message' AND concat_ws(' ', about, words::text) ILIKE '%Becker%'"),
         ("conversations", "SELECT (SELECT count(*) FROM sepia.session_steps WHERE concat(message, args, result) ILIKE '%Becker%') + (SELECT count(*) FROM sepia.session_turns WHERE concat(question, answer) ILIKE '%Becker%')"),
         ("signals", "SELECT count(*) FROM sepia.flags WHERE concat(message, evidence, closing_note) ILIKE '%Becker%'"),
         ("tasks", "SELECT (SELECT count(*) FROM sepia.work_items WHERE concat(title, evidence) ILIKE '%Becker%') + (SELECT count(*) FROM sepia.work_events WHERE text ILIKE '%Becker%')"),
@@ -61,7 +61,7 @@ fn traces(w: &World, types: &[&str]) -> Vec<(String, i64)> {
         ("search", "SELECT count(*) FROM sepia.search WHERE concat(text, about) ILIKE '%Becker%'"),
         ("documents", "SELECT count(*) FROM sepia.documents WHERE filename ILIKE '%Becker%' OR title ILIKE '%Becker%'"),
         // The finalized invoice's PDF, and its passages, are kept by law.
-        ("passages", "SELECT count(*) FROM sepia.document_chunks c WHERE text ILIKE '%Becker%' AND NOT EXISTS (SELECT 1 FROM sepia.frozen_records f WHERE f.document_id = c.document_id)"),
+        ("passages", "SELECT count(*) FROM sepia.passages c WHERE c.source_kind = 'document' AND text ILIKE '%Becker%' AND NOT EXISTS (SELECT 1 FROM sepia.frozen_records f WHERE f.document_id = c.document_id)"),
     ] {
         places.push((place.to_string(), sql.to_string()));
     }
@@ -139,7 +139,7 @@ fn spread(w: &World, client: &str) -> Spread {
                  ('thread', 'mailbox', 'Email', 'hers', 'm2', 'out', NULL, '{{jana@becker-design.example}}', '{{}}', 'Re: Boxes for Becker', 'Dear Ms Becker', NULL),
                  ('thread', 'mailbox', 'Email', 'other', 'm3', 'in', 'jana@becker-design.example', '{{mia@werk.example}}', '{{}}', 'Lunch', 'Becker joins too.', NULL),
                  ('thread', 'mailbox', 'Email', 'other', 'm4', 'in', 'mia@werk.example', '{{mia@werk.example,jana@becker-design.example}}', '{{}}', 'Lunch', 'Becker Design wrote to us.', NULL);
-             INSERT INTO sepia.message_passages (message_id, part, char_start, char_end, words, about) SELECT id, 0, 0, 5, to_tsvector('simple', body), subject FROM sepia.messages WHERE kind = 'thread';
+             INSERT INTO sepia.passages (source_kind, message_id, chunk_index, char_start, char_end, words, about) SELECT 'message', id, 0, 0, 5, to_tsvector('simple', body), subject FROM sepia.messages WHERE kind = 'thread';
              INSERT INTO sepia.sessions (id, kind, actor_id, endpoint, level_cap, compartments, state, answer) VALUES (901, 'copilot', 'fiona', 'x', 1, '{{}}', 'answered', '{{\"text\": \"Jana Becker owes nothing.\"}}');
              INSERT INTO sepia.session_turns (session_id, n, question, answer) VALUES (901, 0, 'What does Becker owe?', '{{\"text\": \"Jana Becker owes nothing.\"}}');
              INSERT INTO sepia.session_steps (session_id, n, message, tool, result) VALUES (901, 0, '{{\"role\": \"user\", \"content\": \"What does Becker owe?\"}}', NULL, NULL), (901, 1, '{{}}', 'read', '{{\"title\": \"Jana Becker\"}}');
@@ -207,7 +207,7 @@ fn erase(w: &mut World, invoice_type: &str, invoice_link: &str, client: Option<&
     let (invoice, document) = finalized(&mut e, &fiona, invoice_type, (invoice_link, &client));
     let before_pdf = pdf(&mut e, &fiona, &invoice, &document);
     let frozen = |w: &World| -> (String, String) {
-        let row = w.client().query_one("SELECT to_jsonb(f)::text, (SELECT encode(sha256(bytes), 'hex') FROM sepia.attachment_files a WHERE a.document_id = f.document_id) FROM sepia.frozen_records f WHERE f.object_id = $1", &[&invoice.split_once('/').unwrap().1]).unwrap();
+        let row = w.client().query_one("SELECT to_jsonb(f)::text, (SELECT encode(sha256(bytes), 'hex') FROM sepia.documents d WHERE d.id = f.document_id) FROM sepia.frozen_records f WHERE f.object_id = $1", &[&invoice.split_once('/').unwrap().1]).unwrap();
         (row.get(0), row.get::<_, Option<String>>(1).unwrap_or_default())
     };
     let frozen_before = frozen(w);
@@ -307,7 +307,7 @@ fn erase(w: &mut World, invoice_type: &str, invoice_link: &str, client: Option<&
     let theirs: Vec<(String, String)> = w.client().query("SELECT body, recipients::text FROM sepia.messages WHERE kind = 'thread' AND thread_id = 'other' ORDER BY id", &[]).unwrap().iter().map(|r| (r.get(0), r.get(1))).collect();
     assert_eq!(theirs, [(String::new(), "{}".to_string()), ("Erased wrote to us.".to_string(), "{mia@werk.example}".to_string())]);
     // The message that lost her name is cut into passages again, by the worker, and nothing else is.
-    assert_eq!(w.count("SELECT count(*) FROM sepia.message_passages"), 0);
+    assert_eq!(w.count("SELECT count(*) FROM sepia.passages WHERE source_kind = 'message'"), 0);
     // Training data that held her can't be sent to a training server any more. Somebody else's still could be.
     let train = |e: &mut Engine<'_>, dataset: i64| sepia_ops::studio::start_job(e, &rosa, &json!({ "dataset_id": dataset, "runner": "none", "base_model": "x" }))["error"].clone();
     assert_eq!([901, 902, 903, 904].map(|d| train(&mut e, d)), ["erased", "erased", "erased", "unknown_runner"]);
@@ -351,7 +351,7 @@ fn erase(w: &mut World, invoice_type: &str, invoice_link: &str, client: Option<&
     assert_eq!(gone["kept_erased"], true, "{gone}");
     assert_eq!(w.count(&format!("SELECT count(*) FROM sepia.frozen_records WHERE object_id = '{}' AND snapshot IS NULL AND document_id IS NULL", invoice.split_once('/').unwrap().1)), 1);
     assert_eq!(w.count("SELECT count(*) FROM sepia.frozen_records WHERE snapshot::text ILIKE '%Becker%'"), 0);
-    assert_eq!(w.count("SELECT count(*) FROM sepia.document_chunks WHERE text ILIKE '%Becker%'"), 0, "the invoice's passages outlived it");
+    assert_eq!(w.count("SELECT count(*) FROM sepia.passages WHERE source_kind = 'document' AND text ILIKE '%Becker%'"), 0, "the invoice's passages outlived it");
     let file = e.call(&fiona, "attachment_file", &json!({ "object": invoice, "document": document }));
     assert_eq!(file["error"], "not_found", "{file}");
     assert_eq!(e.call(&rosa, "decisions", &json!({ "kind": "erasure" }))["choices"], json!([]));

@@ -70,11 +70,38 @@ pub struct Settings {
 }
 
 pub fn settings(client: &mut postgres::Client) -> Settings {
-    let _ = client.execute("INSERT INTO sepia.backup_settings (id) VALUES (1) ON CONFLICT (id) DO NOTHING", &[]);
-    match client.query_opt("SELECT recipient, keep_daily, keep_weekly, keep_monthly, hour, check_weekday, started FROM sepia.backup_settings WHERE id = 1", &[]) {
-        Ok(Some(r)) => Settings { recipient: r.get(0), daily: r.get(1), weekly: r.get(2), monthly: r.get(3), hour: r.get(4), check_weekday: r.get(5), started: r.get(6) },
-        _ => Settings { recipient: None, daily: 14, weekly: 8, monthly: 12, hour: 3, check_weekday: 0, started: false },
+    let val = client
+        .query_opt("SELECT value FROM sepia.settings WHERE key = 'backups'", &[])
+        .ok()
+        .flatten()
+        .map(|r| r.get::<_, Value>(0))
+        .unwrap_or_else(|| json!({}));
+    Settings {
+        recipient: val["recipient"].as_str().map(str::to_string),
+        daily: val["keep_daily"].as_i64().unwrap_or(14) as i32,
+        weekly: val["keep_weekly"].as_i64().unwrap_or(8) as i32,
+        monthly: val["keep_monthly"].as_i64().unwrap_or(12) as i32,
+        hour: val["hour"].as_i64().unwrap_or(3) as i32,
+        check_weekday: val["check_weekday"].as_i64().unwrap_or(0) as i32,
+        started: val["started"].as_bool().unwrap_or(false),
     }
+}
+
+fn save_settings(client: &mut postgres::Client, s: &Settings, by: &str) -> Result<u64, postgres::Error> {
+    let val = json!({
+        "recipient": s.recipient,
+        "keep_daily": s.daily,
+        "keep_weekly": s.weekly,
+        "keep_monthly": s.monthly,
+        "hour": s.hour,
+        "check_weekday": s.check_weekday,
+        "started": s.started,
+        "changed_by": by,
+    });
+    client.execute(
+        "INSERT INTO sepia.settings (key, value) VALUES ('backups', $1) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value",
+        &[&val],
+    )
 }
 
 /// Checks a step that changes backups: a person on Sepia's screens who may manage sources. Logs it either way.
@@ -114,8 +141,9 @@ pub fn set_key(engine: &mut Engine<'_>, actor: &Actor, body: &Value) -> Value {
     if !dest::is_age_recipient(&recipient) {
         return no("bad_recipient", "That isn't an age public key.", "Give the line from the key file that starts with age1, 62 characters long.");
     }
-    let _ = settings(&mut engine.client);
-    match engine.client.execute("UPDATE sepia.backup_settings SET recipient = $1, recipient_set_by = $2, recipient_set_at = now(), changed_by = $2, changed_at = now() WHERE id = 1", &[&recipient, &actor.id]) {
+    let mut s = settings(&mut engine.client);
+    s.recipient = Some(recipient.clone());
+    match save_settings(&mut engine.client, &s, &actor.id) {
         Ok(_) => json!({ "ok": true, "recipient": recipient }),
         Err(_) => no("not_kept", "The key couldn't be kept.", "Try again in a minute."),
     }
@@ -143,10 +171,12 @@ pub fn set(engine: &mut Engine<'_>, actor: &Actor, body: &Value) -> Value {
     if start && active(&mut engine.client).is_empty() {
         return no("no_destination", "Backups can't start without somewhere to go.", "Add a destination in Backups first.");
     }
-    match engine.client.execute(
-        "UPDATE sepia.backup_settings SET keep_daily = $1, keep_weekly = $2, keep_monthly = $3, started = $4, changed_by = $5, changed_at = now() WHERE id = 1",
-        &[&daily, &weekly, &monthly, &start, &actor.id],
-    ) {
+    let mut s = settings(&mut engine.client);
+    s.daily = daily;
+    s.weekly = weekly;
+    s.monthly = monthly;
+    s.started = start;
+    match save_settings(&mut engine.client, &s, &actor.id) {
         Ok(_) => json!({ "ok": true, "started": start, "keep": { "daily": daily, "weekly": weekly, "monthly": monthly } }),
         Err(_) => no("not_kept", "The change couldn't be kept.", "Try again in a minute."),
     }

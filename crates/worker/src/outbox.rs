@@ -411,13 +411,12 @@ fn with_finalized(txn: &mut postgres::Transaction<'_>, compiled: &Compiled, run:
     let store = |_: postgres::Error| "Sepia couldn't read its document. Try again in a minute.".to_string();
     let row = txn
         .query_opt(
-            "SELECT d.filename, d.mime_type, d.level, d.compartments, a.bytes, r.writer_level, r.writer_compartments
+            "SELECT d.filename, d.mime_type, d.level, d.compartments, d.bytes, r.writer_level, r.writer_compartments
              FROM sepia.frozen_records f
              JOIN sepia.documents d ON d.id = f.document_id
              JOIN sepia.document_links l ON l.document_id = d.id AND l.object_type = f.object_type AND l.object_id = f.object_id
-             JOIN sepia.attachment_files a ON a.document_id = d.id
              JOIN sepia.runs r ON r.id = $3
-             WHERE f.object_type = $1 AND f.object_id = $2 AND f.part_of_id IS NULL",
+             WHERE f.object_type = $1 AND f.object_id = $2 AND f.part_of_id IS NULL AND d.bytes IS NOT NULL",
             &[&run.ty, object, &run.id],
         )
         .map_err(store)?;

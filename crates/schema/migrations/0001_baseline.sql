@@ -30,58 +30,6 @@ CREATE TABLE sepia.actors (
     prefs jsonb DEFAULT '{}'::jsonb NOT NULL
 );
 
-CREATE TABLE sepia.agent_eval_results (
-    id bigint NOT NULL,
-    run_id bigint NOT NULL,
-    case_id bigint NOT NULL,
-    session_id bigint,
-    proposed jsonb DEFAULT '[]'::jsonb NOT NULL,
-    matched boolean NOT NULL,
-    cited integer DEFAULT 0 NOT NULL,
-    unbacked integer DEFAULT 0 NOT NULL,
-    violations integer DEFAULT 0 NOT NULL,
-    tokens integer DEFAULT 0 NOT NULL,
-    millis integer DEFAULT 0 NOT NULL,
-    said text,
-    problem text
-);
-
-CREATE SEQUENCE sepia.agent_eval_results_id_seq
-    START WITH 1
-    INCREMENT BY 1
-    NO MINVALUE
-    NO MAXVALUE
-    CACHE 1;
-
-ALTER SEQUENCE sepia.agent_eval_results_id_seq OWNED BY sepia.agent_eval_results.id;
-
-CREATE TABLE sepia.agent_eval_runs (
-    id bigint NOT NULL,
-    set_id bigint NOT NULL,
-    agent text NOT NULL,
-    endpoint text NOT NULL,
-    model text NOT NULL,
-    model_version text NOT NULL,
-    run_by text NOT NULL,
-    level_cap integer NOT NULL,
-    compartments text[] DEFAULT '{}'::text[] NOT NULL,
-    total integer DEFAULT 0 NOT NULL,
-    matched integer DEFAULT 0 NOT NULL,
-    skipped integer DEFAULT 0 NOT NULL,
-    dry boolean DEFAULT true NOT NULL,
-    started_at timestamp with time zone DEFAULT now() NOT NULL,
-    finished_at timestamp with time zone
-);
-
-CREATE SEQUENCE sepia.agent_eval_runs_id_seq
-    START WITH 1
-    INCREMENT BY 1
-    NO MINVALUE
-    NO MAXVALUE
-    CACHE 1;
-
-ALTER SEQUENCE sepia.agent_eval_runs_id_seq OWNED BY sepia.agent_eval_runs.id;
-
 CREATE TABLE sepia.agent_notes (
     id bigint NOT NULL,
     agent text NOT NULL,
@@ -211,12 +159,6 @@ CREATE TABLE sepia.approvals (
     CONSTRAINT approvals_decision_check CHECK ((decision = ANY (ARRAY['approved'::text, 'declined'::text])))
 );
 
-CREATE TABLE sepia.attachment_files (
-    document_id text NOT NULL,
-    bytes bytea NOT NULL,
-    created_at timestamp with time zone DEFAULT now() NOT NULL
-);
-
 CREATE TABLE sepia.audit (
     id bigint NOT NULL,
     at timestamp with time zone DEFAULT now() NOT NULL,
@@ -311,21 +253,6 @@ CREATE TABLE sepia.backup_destinations (
     last_error text,
     used_bytes bigint,
     removed_at timestamp with time zone
-);
-
-CREATE TABLE sepia.backup_settings (
-    id integer NOT NULL,
-    recipient text,
-    recipient_set_by text,
-    recipient_set_at timestamp with time zone,
-    keep_daily integer DEFAULT 14 NOT NULL,
-    keep_weekly integer DEFAULT 8 NOT NULL,
-    keep_monthly integer DEFAULT 12 NOT NULL,
-    hour integer DEFAULT 3 NOT NULL,
-    check_weekday integer DEFAULT 0 NOT NULL,
-    started boolean DEFAULT false NOT NULL,
-    changed_by text,
-    changed_at timestamp with time zone DEFAULT now() NOT NULL
 );
 
 CREATE TABLE sepia.backups (
@@ -442,31 +369,6 @@ CREATE TABLE sepia.directory_people (
     modified_at timestamp with time zone DEFAULT now() NOT NULL
 );
 
-CREATE TABLE sepia.document_chunks (
-    id bigint NOT NULL,
-    document_id text NOT NULL,
-    chunk_index integer NOT NULL,
-    page integer DEFAULT 1 NOT NULL,
-    char_start integer DEFAULT 0 NOT NULL,
-    char_end integer DEFAULT 0 NOT NULL,
-    text text NOT NULL,
-    words tsvector GENERATED ALWAYS AS (((to_tsvector('simple'::regconfig, text) || to_tsvector('english'::regconfig, text)) || to_tsvector('german'::regconfig, text))) STORED,
-    embedding vector(384),
-    embedded_with text,
-    section text,
-    about text,
-    about_words tsvector
-);
-
-CREATE SEQUENCE sepia.document_chunks_id_seq
-    START WITH 1
-    INCREMENT BY 1
-    NO MINVALUE
-    NO MAXVALUE
-    CACHE 1;
-
-ALTER SEQUENCE sepia.document_chunks_id_seq OWNED BY sepia.document_chunks.id;
-
 CREATE TABLE sepia.document_links (
     document_id text NOT NULL,
     object_type text NOT NULL,
@@ -509,7 +411,8 @@ CREATE TABLE sepia.documents (
     kind_by text,
     named_at timestamp with time zone,
     facts_at timestamp with time zone,
-    facts_model text
+    facts_model text,
+    bytes bytea
 );
 
 CREATE TABLE sepia.dropped_files (
@@ -622,54 +525,6 @@ CREATE SEQUENCE sepia.erasure_requests_id_seq
 
 ALTER SEQUENCE sepia.erasure_requests_id_seq OWNED BY sepia.erasure_requests.id;
 
-CREATE TABLE sepia.eval_cases (
-    id bigint NOT NULL,
-    eval_run_id bigint NOT NULL,
-    object_type text NOT NULL,
-    question text NOT NULL,
-    expected_uses text[] DEFAULT '{}'::text[] NOT NULL,
-    session_id bigint,
-    passed boolean NOT NULL,
-    grounded boolean NOT NULL,
-    used_expected boolean NOT NULL,
-    problem text
-);
-
-CREATE SEQUENCE sepia.eval_cases_id_seq
-    START WITH 1
-    INCREMENT BY 1
-    NO MINVALUE
-    NO MAXVALUE
-    CACHE 1;
-
-ALTER SEQUENCE sepia.eval_cases_id_seq OWNED BY sepia.eval_cases.id;
-
-CREATE TABLE sepia.eval_runs (
-    id bigint NOT NULL,
-    endpoint text NOT NULL,
-    model text NOT NULL,
-    model_version text NOT NULL,
-    actor_id text NOT NULL,
-    level_cap integer DEFAULT 0 NOT NULL,
-    compartments text[] DEFAULT '{}'::text[] NOT NULL,
-    total integer NOT NULL,
-    passed integer NOT NULL,
-    pass_rate double precision NOT NULL,
-    min_pass_rate double precision DEFAULT 0.8 NOT NULL,
-    ok boolean NOT NULL,
-    started_at timestamp with time zone DEFAULT now() NOT NULL,
-    finished_at timestamp with time zone DEFAULT now() NOT NULL
-);
-
-CREATE SEQUENCE sepia.eval_runs_id_seq
-    START WITH 1
-    INCREMENT BY 1
-    NO MINVALUE
-    NO MAXVALUE
-    CACHE 1;
-
-ALTER SEQUENCE sepia.eval_runs_id_seq OWNED BY sepia.eval_runs.id;
-
 CREATE TABLE sepia.eval_set_cases (
     id bigint NOT NULL,
     set_id bigint NOT NULL,
@@ -749,44 +604,6 @@ CREATE SEQUENCE sepia.facts_id_seq
     CACHE 1;
 
 ALTER SEQUENCE sepia.facts_id_seq OWNED BY sepia.facts.id;
-
-CREATE TABLE sepia.file_reads (
-    object_type text NOT NULL,
-    object_id text NOT NULL,
-    seen bigint NOT NULL,
-    state text NOT NULL,
-    attempts integer DEFAULT 0 NOT NULL,
-    next_attempt timestamp with time zone,
-    problem text,
-    at timestamp with time zone DEFAULT now() NOT NULL
-);
-
-CREATE TABLE sepia.filings (
-    id bigint NOT NULL,
-    document_id text NOT NULL,
-    object_type text NOT NULL,
-    object_id text NOT NULL,
-    system text NOT NULL,
-    folder text NOT NULL,
-    name text NOT NULL,
-    state text DEFAULT 'waiting'::text NOT NULL,
-    attempts integer DEFAULT 0 NOT NULL,
-    next_attempt timestamp with time zone DEFAULT now() NOT NULL,
-    problem text,
-    path text,
-    created_by text NOT NULL,
-    created_at timestamp with time zone DEFAULT now() NOT NULL,
-    filed_at timestamp with time zone
-);
-
-CREATE SEQUENCE sepia.filings_id_seq
-    START WITH 1
-    INCREMENT BY 1
-    NO MINVALUE
-    NO MAXVALUE
-    CACHE 1;
-
-ALTER SEQUENCE sepia.filings_id_seq OWNED BY sepia.filings.id;
 
 CREATE TABLE sepia.first_admin_codes (
     id bigint NOT NULL,
@@ -1266,28 +1083,6 @@ CREATE SEQUENCE sepia.messages_id_seq
 
 ALTER SEQUENCE sepia.messages_id_seq OWNED BY sepia.messages.id;
 
-CREATE TABLE sepia.message_passages (
-    id bigint NOT NULL,
-    message_id bigint NOT NULL,
-    part integer NOT NULL,
-    char_start integer NOT NULL,
-    char_end integer NOT NULL,
-    words tsvector NOT NULL,
-    about text,
-    about_words tsvector,
-    embedding vector(384),
-    embedded_with text
-);
-
-CREATE SEQUENCE sepia.message_passages_id_seq
-    START WITH 1
-    INCREMENT BY 1
-    NO MINVALUE
-    NO MAXVALUE
-    CACHE 1;
-
-ALTER SEQUENCE sepia.message_passages_id_seq OWNED BY sepia.message_passages.id;
-
 CREATE TABLE sepia.model_calls (
     id bigint NOT NULL,
     at timestamp with time zone DEFAULT now() NOT NULL,
@@ -1722,18 +1517,6 @@ CREATE SEQUENCE sepia.runs_id_seq
 
 ALTER SEQUENCE sepia.runs_id_seq OWNED BY sepia.runs.id;
 
-CREATE TABLE sepia.scans (
-    document_id text NOT NULL,
-    sha256 text NOT NULL,
-    state text DEFAULT 'waiting'::text NOT NULL,
-    bytes bytea,
-    model text,
-    attempts integer DEFAULT 0 NOT NULL,
-    next_attempt timestamp with time zone DEFAULT now() NOT NULL,
-    problem text,
-    at timestamp with time zone DEFAULT now() NOT NULL
-);
-
 CREATE TABLE sepia.seal_links (
     token_hash text NOT NULL,
     source text NOT NULL,
@@ -2076,22 +1859,6 @@ CREATE SEQUENCE sepia.watches_id_seq
 
 ALTER SEQUENCE sepia.watches_id_seq OWNED BY sepia.watches.id;
 
-CREATE TABLE sepia.widget_cache (
-    widget_id bigint NOT NULL,
-    viewer text NOT NULL,
-    about text DEFAULT ''::text NOT NULL,
-    stamp text NOT NULL,
-    result jsonb NOT NULL,
-    made_at timestamp with time zone DEFAULT now() NOT NULL
-);
-
-CREATE TABLE sepia.widget_values (
-    widget_id bigint NOT NULL,
-    viewer text NOT NULL,
-    day date NOT NULL,
-    value jsonb NOT NULL
-);
-
 CREATE TABLE sepia.widgets (
     id bigint NOT NULL,
     dashboard_id bigint NOT NULL,
@@ -2200,10 +1967,6 @@ CREATE TABLE sepia.work_routing (
     CONSTRAINT work_routing_owner_kind_check CHECK ((owner_kind = ANY (ARRAY['person'::text, 'team'::text, 'agent'::text])))
 );
 
-ALTER TABLE ONLY sepia.agent_eval_results ALTER COLUMN id SET DEFAULT nextval('sepia.agent_eval_results_id_seq'::regclass);
-
-ALTER TABLE ONLY sepia.agent_eval_runs ALTER COLUMN id SET DEFAULT nextval('sepia.agent_eval_runs_id_seq'::regclass);
-
 ALTER TABLE ONLY sepia.agent_notes ALTER COLUMN id SET DEFAULT nextval('sepia.agent_notes_id_seq'::regclass);
 
 ALTER TABLE ONLY sepia.agent_room ALTER COLUMN id SET DEFAULT nextval('sepia.agent_room_id_seq'::regclass);
@@ -2223,8 +1986,6 @@ ALTER TABLE ONLY sepia.dashboards ALTER COLUMN id SET DEFAULT nextval('sepia.das
 ALTER TABLE ONLY sepia.digests ALTER COLUMN id SET DEFAULT nextval('sepia.digests_id_seq'::regclass);
 
 
-ALTER TABLE ONLY sepia.document_chunks ALTER COLUMN id SET DEFAULT nextval('sepia.document_chunks_id_seq'::regclass);
-
 ALTER TABLE ONLY sepia.dropped_files ALTER COLUMN id SET DEFAULT nextval('sepia.dropped_files_id_seq'::regclass);
 
 ALTER TABLE ONLY sepia.duplicates ALTER COLUMN id SET DEFAULT nextval('sepia.duplicates_id_seq'::regclass);
@@ -2233,17 +1994,11 @@ ALTER TABLE ONLY sepia.embeds ALTER COLUMN id SET DEFAULT nextval('sepia.embeds_
 
 ALTER TABLE ONLY sepia.erasure_requests ALTER COLUMN id SET DEFAULT nextval('sepia.erasure_requests_id_seq'::regclass);
 
-ALTER TABLE ONLY sepia.eval_cases ALTER COLUMN id SET DEFAULT nextval('sepia.eval_cases_id_seq'::regclass);
-
-ALTER TABLE ONLY sepia.eval_runs ALTER COLUMN id SET DEFAULT nextval('sepia.eval_runs_id_seq'::regclass);
-
 ALTER TABLE ONLY sepia.eval_set_cases ALTER COLUMN id SET DEFAULT nextval('sepia.eval_set_cases_id_seq'::regclass);
 
 ALTER TABLE ONLY sepia.eval_sets ALTER COLUMN id SET DEFAULT nextval('sepia.eval_sets_id_seq'::regclass);
 
 ALTER TABLE ONLY sepia.facts ALTER COLUMN id SET DEFAULT nextval('sepia.facts_id_seq'::regclass);
-
-ALTER TABLE ONLY sepia.filings ALTER COLUMN id SET DEFAULT nextval('sepia.filings_id_seq'::regclass);
 
 ALTER TABLE ONLY sepia.first_admin_codes ALTER COLUMN id SET DEFAULT nextval('sepia.first_admin_codes_id_seq'::regclass);
 
@@ -2270,8 +2025,6 @@ ALTER TABLE ONLY sepia.managed_resources ALTER COLUMN id SET DEFAULT nextval('se
 ALTER TABLE ONLY sepia.matches ALTER COLUMN id SET DEFAULT nextval('sepia.matches_id_seq'::regclass);
 
 ALTER TABLE ONLY sepia.messages ALTER COLUMN id SET DEFAULT nextval('sepia.messages_id_seq'::regclass);
-
-ALTER TABLE ONLY sepia.message_passages ALTER COLUMN id SET DEFAULT nextval('sepia.message_passages_id_seq'::regclass);
 
 ALTER TABLE ONLY sepia.model_calls ALTER COLUMN id SET DEFAULT nextval('sepia.model_calls_id_seq'::regclass);
 
@@ -2325,12 +2078,6 @@ ALTER TABLE ONLY sepia.actors
 ALTER TABLE ONLY sepia.actors
     ADD CONSTRAINT actors_token_hash_key UNIQUE (token_hash);
 
-ALTER TABLE ONLY sepia.agent_eval_results
-    ADD CONSTRAINT agent_eval_results_pkey PRIMARY KEY (id);
-
-ALTER TABLE ONLY sepia.agent_eval_runs
-    ADD CONSTRAINT agent_eval_runs_pkey PRIMARY KEY (id);
-
 ALTER TABLE ONLY sepia.agent_notes
     ADD CONSTRAINT agent_notes_pkey PRIMARY KEY (id);
 
@@ -2358,9 +2105,6 @@ ALTER TABLE ONLY sepia.app_files
 ALTER TABLE ONLY sepia.approvals
     ADD CONSTRAINT approvals_pkey PRIMARY KEY (run_id, person_id);
 
-ALTER TABLE ONLY sepia.attachment_files
-    ADD CONSTRAINT attachment_files_pkey PRIMARY KEY (document_id);
-
 ALTER TABLE ONLY sepia.audit_chain
     ADD CONSTRAINT audit_chain_pkey PRIMARY KEY (one);
 
@@ -2375,9 +2119,6 @@ ALTER TABLE ONLY sepia.backup_checks
 
 ALTER TABLE ONLY sepia.backup_destinations
     ADD CONSTRAINT backup_destinations_pkey PRIMARY KEY (source);
-
-ALTER TABLE ONLY sepia.backup_settings
-    ADD CONSTRAINT backup_settings_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY sepia.backups
     ADD CONSTRAINT backups_pkey PRIMARY KEY (id);
@@ -2399,9 +2140,6 @@ ALTER TABLE ONLY sepia.directory_members
 
 ALTER TABLE ONLY sepia.directory_people
     ADD CONSTRAINT directory_people_pkey PRIMARY KEY (actor_id);
-
-ALTER TABLE ONLY sepia.document_chunks
-    ADD CONSTRAINT document_chunks_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY sepia.document_links
     ADD CONSTRAINT document_links_pkey PRIMARY KEY (document_id, object_type, object_id);
@@ -2436,12 +2174,6 @@ ALTER TABLE ONLY sepia.erased_records
 ALTER TABLE ONLY sepia.erasure_requests
     ADD CONSTRAINT erasure_requests_pkey PRIMARY KEY (id);
 
-ALTER TABLE ONLY sepia.eval_cases
-    ADD CONSTRAINT eval_cases_pkey PRIMARY KEY (id);
-
-ALTER TABLE ONLY sepia.eval_runs
-    ADD CONSTRAINT eval_runs_pkey PRIMARY KEY (id);
-
 ALTER TABLE ONLY sepia.eval_set_cases
     ADD CONSTRAINT eval_set_cases_pkey PRIMARY KEY (id);
 
@@ -2450,12 +2182,6 @@ ALTER TABLE ONLY sepia.eval_sets
 
 ALTER TABLE ONLY sepia.facts
     ADD CONSTRAINT facts_pkey PRIMARY KEY (id);
-
-ALTER TABLE ONLY sepia.file_reads
-    ADD CONSTRAINT file_reads_pkey PRIMARY KEY (object_type, object_id);
-
-ALTER TABLE ONLY sepia.filings
-    ADD CONSTRAINT filings_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY sepia.first_admin_codes
     ADD CONSTRAINT first_admin_codes_pkey PRIMARY KEY (id);
@@ -2538,12 +2264,6 @@ ALTER TABLE ONLY sepia.merges
 ALTER TABLE ONLY sepia.messages
     ADD CONSTRAINT messages_pkey PRIMARY KEY (id);
 
-ALTER TABLE ONLY sepia.message_passages
-    ADD CONSTRAINT message_passages_message_id_part_key UNIQUE (message_id, part);
-
-ALTER TABLE ONLY sepia.message_passages
-    ADD CONSTRAINT message_passages_pkey PRIMARY KEY (id);
-
 ALTER TABLE ONLY sepia.model_calls
     ADD CONSTRAINT model_calls_pkey PRIMARY KEY (id);
 
@@ -2619,9 +2339,6 @@ ALTER TABLE ONLY sepia.runs
 ALTER TABLE ONLY sepia.runs
     ADD CONSTRAINT runs_pkey PRIMARY KEY (id);
 
-ALTER TABLE ONLY sepia.scans
-    ADD CONSTRAINT scans_pkey PRIMARY KEY (document_id);
-
 ALTER TABLE ONLY sepia.seal_links
     ADD CONSTRAINT seal_links_pkey PRIMARY KEY (token_hash);
 
@@ -2694,12 +2411,6 @@ ALTER TABLE ONLY sepia.views
 ALTER TABLE ONLY sepia.watches
     ADD CONSTRAINT watches_pkey PRIMARY KEY (id);
 
-ALTER TABLE ONLY sepia.widget_cache
-    ADD CONSTRAINT widget_cache_pkey PRIMARY KEY (widget_id, viewer, about);
-
-ALTER TABLE ONLY sepia.widget_values
-    ADD CONSTRAINT widget_values_pkey PRIMARY KEY (widget_id, viewer, day);
-
 ALTER TABLE ONLY sepia.widgets
     ADD CONSTRAINT widgets_pkey PRIMARY KEY (id);
 
@@ -2715,10 +2426,6 @@ ALTER TABLE ONLY sepia.work_routing
 CREATE UNIQUE INDEX actors_external_id ON sepia.actors USING btree (external_id) WHERE (external_id IS NOT NULL);
 
 CREATE INDEX actors_mail_address ON sepia.actors USING btree (lower(mail_address)) WHERE (mail_address IS NOT NULL);
-
-CREATE INDEX agent_eval_results_by_run ON sepia.agent_eval_results USING btree (run_id, id);
-
-CREATE INDEX agent_eval_runs_by_agent ON sepia.agent_eval_runs USING btree (agent, id DESC);
 
 CREATE INDEX agent_notes_object ON sepia.agent_notes USING btree (agent, object);
 
@@ -2750,14 +2457,6 @@ CREATE INDEX digests_item ON sepia.digests USING btree (kind, item);
 
 CREATE INDEX directory_members_by_person ON sepia.directory_members USING btree (actor_id);
 
-CREATE INDEX document_chunks_about_words ON sepia.document_chunks USING gin (about_words);
-
-CREATE INDEX document_chunks_by_doc ON sepia.document_chunks USING btree (document_id, chunk_index);
-
-CREATE INDEX document_chunks_embedding ON sepia.document_chunks USING hnsw (embedding vector_cosine_ops);
-
-CREATE INDEX document_chunks_words ON sepia.document_chunks USING gin (words);
-
 CREATE INDEX document_links_by_object ON sepia.document_links USING btree (object_type, object_id);
 
 CREATE INDEX document_mentions_by_object ON sepia.document_mentions USING btree (object_type, object_id);
@@ -2786,10 +2485,6 @@ CREATE INDEX erasure_requests_by_object ON sepia.erasure_requests USING btree (o
 
 CREATE INDEX erasure_requests_waiting ON sepia.erasure_requests USING btree (state) WHERE (state = 'asked'::text);
 
-CREATE INDEX eval_cases_by_run ON sepia.eval_cases USING btree (eval_run_id);
-
-CREATE INDEX eval_runs_by_endpoint ON sepia.eval_runs USING btree (endpoint, finished_at DESC);
-
 CREATE INDEX eval_set_cases_by_set ON sepia.eval_set_cases USING btree (set_id, id);
 
 CREATE INDEX eval_sets_by_agent ON sepia.eval_sets USING btree (agent, id DESC);
@@ -2801,10 +2496,6 @@ CREATE INDEX facts_by_object ON sepia.facts USING btree (object_type, object_id,
 CREATE INDEX facts_to_decide ON sepia.facts USING btree (found_at) WHERE ((state = 'found'::text) AND (stands = ANY (ARRAY['differs'::text, 'new'::text])));
 
 CREATE INDEX facts_without_a_place ON sepia.facts USING btree (object_type, label) WHERE (property IS NULL);
-
-CREATE INDEX filings_by_document ON sepia.filings USING btree (document_id);
-
-CREATE INDEX filings_due ON sepia.filings USING btree (next_attempt) WHERE (state = 'waiting'::text);
 
 CREATE INDEX flags_by_time ON sepia.flags USING btree (opened_at);
 
@@ -2880,12 +2571,6 @@ CREATE INDEX messages_held ON sepia.messages USING btree (system, id) WHERE (kin
 
 CREATE INDEX messages_run ON sepia.messages USING btree (run_id) WHERE (run_id IS NOT NULL);
 
-CREATE INDEX message_passages_about_words ON sepia.message_passages USING gin (about_words);
-
-CREATE INDEX message_passages_embedding ON sepia.message_passages USING hnsw (embedding vector_cosine_ops);
-
-CREATE INDEX message_passages_words ON sepia.message_passages USING gin (words);
-
 CREATE INDEX model_calls_session ON sepia.model_calls USING btree (session_id);
 
 CREATE INDEX model_releases_version ON sepia.model_releases USING btree (version);
@@ -2925,8 +2610,6 @@ CREATE INDEX runs_live ON sepia.runs USING btree (state) WHERE (state = ANY (ARR
 CREATE INDEX runs_on_a_record ON sepia.runs USING btree (object_type, object_id, id);
 
 CREATE UNIQUE INDEX runs_one_at_a_time ON sepia.runs USING btree (object_type, object_id, action) WHERE (state = ANY (ARRAY['waiting'::text, 'pending'::text, 'unknown'::text]));
-
-CREATE INDEX scans_waiting ON sepia.scans USING btree (next_attempt) WHERE (state = 'waiting'::text);
 
 CREATE INDEX seal_links_asked_by ON sepia.seal_links USING btree (asked_by, made_at DESC);
 
@@ -3058,15 +2741,6 @@ CREATE TRIGGER audit_seals_append_only BEFORE DELETE OR UPDATE ON sepia.audit_se
 
 CREATE TRIGGER audit_seals_never_truncated BEFORE TRUNCATE ON sepia.audit_seals FOR EACH STATEMENT EXECUTE FUNCTION sepia.audit_is_append_only();
 
-ALTER TABLE ONLY sepia.agent_eval_results
-    ADD CONSTRAINT agent_eval_results_case_id_fkey FOREIGN KEY (case_id) REFERENCES sepia.eval_set_cases(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY sepia.agent_eval_results
-    ADD CONSTRAINT agent_eval_results_run_id_fkey FOREIGN KEY (run_id) REFERENCES sepia.agent_eval_runs(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY sepia.agent_eval_runs
-    ADD CONSTRAINT agent_eval_runs_set_id_fkey FOREIGN KEY (set_id) REFERENCES sepia.eval_sets(id) ON DELETE CASCADE;
-
 ALTER TABLE ONLY sepia.agent_notes
     ADD CONSTRAINT agent_notes_agent_fkey FOREIGN KEY (agent) REFERENCES sepia.agents(id);
 
@@ -3078,9 +2752,6 @@ ALTER TABLE ONLY sepia.ai_jobs
 
 ALTER TABLE ONLY sepia.approvals
     ADD CONSTRAINT approvals_run_id_fkey FOREIGN KEY (run_id) REFERENCES sepia.runs(id);
-
-ALTER TABLE ONLY sepia.attachment_files
-    ADD CONSTRAINT attachment_files_document_id_fkey FOREIGN KEY (document_id) REFERENCES sepia.documents(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY sepia.dashboards
     ADD CONSTRAINT dashboards_owner_fkey FOREIGN KEY (owner) REFERENCES sepia.actors(id);
@@ -3097,9 +2768,6 @@ ALTER TABLE ONLY sepia.directory_members
 ALTER TABLE ONLY sepia.directory_people
     ADD CONSTRAINT directory_people_actor_id_fkey FOREIGN KEY (actor_id) REFERENCES sepia.actors(id);
 
-ALTER TABLE ONLY sepia.document_chunks
-    ADD CONSTRAINT document_chunks_document_id_fkey FOREIGN KEY (document_id) REFERENCES sepia.documents(id) ON DELETE CASCADE;
-
 ALTER TABLE ONLY sepia.document_links
     ADD CONSTRAINT document_links_document_id_fkey FOREIGN KEY (document_id) REFERENCES sepia.documents(id) ON DELETE CASCADE;
 
@@ -3112,26 +2780,17 @@ ALTER TABLE ONLY sepia.dropped_files
 ALTER TABLE ONLY sepia.erased_records
     ADD CONSTRAINT erased_records_request_id_fkey FOREIGN KEY (request_id) REFERENCES sepia.erasure_requests(id);
 
-ALTER TABLE ONLY sepia.eval_cases
-    ADD CONSTRAINT eval_cases_eval_run_id_fkey FOREIGN KEY (eval_run_id) REFERENCES sepia.eval_runs(id) ON DELETE CASCADE;
-
 ALTER TABLE ONLY sepia.eval_set_cases
     ADD CONSTRAINT eval_set_cases_set_id_fkey FOREIGN KEY (set_id) REFERENCES sepia.eval_sets(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY sepia.facts
     ADD CONSTRAINT facts_document_id_fkey FOREIGN KEY (document_id) REFERENCES sepia.documents(id) ON DELETE CASCADE;
 
-ALTER TABLE ONLY sepia.filings
-    ADD CONSTRAINT filings_document_id_fkey FOREIGN KEY (document_id) REFERENCES sepia.documents(id) ON DELETE CASCADE;
-
 ALTER TABLE ONLY sepia.ft_jobs
     ADD CONSTRAINT ft_jobs_dataset_id_fkey FOREIGN KEY (dataset_id) REFERENCES sepia.ft_datasets(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY sepia.ft_jobs
     ADD CONSTRAINT ft_jobs_runner_name_fkey FOREIGN KEY (runner_name) REFERENCES sepia.ft_runners(name) ON DELETE RESTRICT;
-
-ALTER TABLE ONLY sepia.ft_models
-    ADD CONSTRAINT ft_models_eval_run_id_fkey FOREIGN KEY (eval_run_id) REFERENCES sepia.eval_runs(id) ON DELETE SET NULL;
 
 ALTER TABLE ONLY sepia.ft_models
     ADD CONSTRAINT ft_models_job_id_fkey FOREIGN KEY (job_id) REFERENCES sepia.ft_jobs(id) ON DELETE SET NULL;
@@ -3141,9 +2800,6 @@ ALTER TABLE ONLY sepia.history
 
 ALTER TABLE ONLY sepia.logins
     ADD CONSTRAINT logins_actor_id_fkey FOREIGN KEY (actor_id) REFERENCES sepia.actors(id);
-
-ALTER TABLE ONLY sepia.message_passages
-    ADD CONSTRAINT message_passages_message_id_fkey FOREIGN KEY (message_id) REFERENCES sepia.messages(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY sepia.onboarding_reviews
     ADD CONSTRAINT onboarding_reviews_name_fkey FOREIGN KEY (name) REFERENCES sepia.onboardings(name);
@@ -3165,9 +2821,6 @@ ALTER TABLE ONLY sepia.quarantine
 
 ALTER TABLE ONLY sepia.questions
     ADD CONSTRAINT questions_item_id_fkey FOREIGN KEY (item_id) REFERENCES sepia.work_items(id);
-
-ALTER TABLE ONLY sepia.scans
-    ADD CONSTRAINT scans_document_id_fkey FOREIGN KEY (document_id) REFERENCES sepia.documents(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY sepia.session_feedback
     ADD CONSTRAINT session_feedback_session_id_fkey FOREIGN KEY (session_id) REFERENCES sepia.sessions(id) ON DELETE CASCADE;
@@ -3202,14 +2855,227 @@ ALTER TABLE ONLY sepia.transform_runs
 ALTER TABLE ONLY sepia.views
     ADD CONSTRAINT views_owner_fkey FOREIGN KEY (owner) REFERENCES sepia.actors(id);
 
-ALTER TABLE ONLY sepia.widget_cache
-    ADD CONSTRAINT widget_cache_widget_id_fkey FOREIGN KEY (widget_id) REFERENCES sepia.widgets(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY sepia.widget_values
-    ADD CONSTRAINT widget_values_widget_id_fkey FOREIGN KEY (widget_id) REFERENCES sepia.widgets(id) ON DELETE CASCADE;
-
 ALTER TABLE ONLY sepia.widgets
     ADD CONSTRAINT widgets_dashboard_id_fkey FOREIGN KEY (dashboard_id) REFERENCES sepia.dashboards(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY sepia.work_events
     ADD CONSTRAINT work_events_item_id_fkey FOREIGN KEY (item_id) REFERENCES sepia.work_items(id);
+CREATE FUNCTION sepia.passages_fill_words() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+BEGIN
+    IF NEW.source_kind = 'document' THEN
+        NEW.words := (to_tsvector('simple'::regconfig, COALESCE(NEW.text, '')) || to_tsvector('english'::regconfig, COALESCE(NEW.text, ''))) || to_tsvector('german'::regconfig, COALESCE(NEW.text, ''));
+    END IF;
+    RETURN NEW;
+END;
+$$;
+
+CREATE TABLE sepia.passages (
+    id bigint NOT NULL,
+    source_kind text DEFAULT 'document'::text NOT NULL,
+    document_id text,
+    message_id bigint,
+    chunk_index integer NOT NULL,
+    page integer DEFAULT 1 NOT NULL,
+    char_start integer DEFAULT 0 NOT NULL,
+    char_end integer DEFAULT 0 NOT NULL,
+    text text DEFAULT ''::text NOT NULL,
+    words tsvector DEFAULT ''::tsvector NOT NULL,
+    embedding vector(384),
+    embedded_with text,
+    section text,
+    about text,
+    about_words tsvector,
+    CONSTRAINT passages_kind_check CHECK ((source_kind = ANY (ARRAY['document'::text, 'message'::text]))),
+    CONSTRAINT passages_owner_check CHECK (((source_kind = 'document'::text AND document_id IS NOT NULL) OR (source_kind = 'message'::text AND message_id IS NOT NULL)))
+);
+
+CREATE SEQUENCE sepia.passages_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+ALTER SEQUENCE sepia.passages_id_seq OWNED BY sepia.passages.id;
+
+ALTER TABLE ONLY sepia.passages ALTER COLUMN id SET DEFAULT nextval('sepia.passages_id_seq'::regclass);
+
+ALTER TABLE ONLY sepia.passages
+    ADD CONSTRAINT passages_pkey PRIMARY KEY (id);
+
+CREATE UNIQUE INDEX passages_document_chunk ON sepia.passages USING btree (document_id, chunk_index) WHERE (source_kind = 'document'::text);
+
+CREATE UNIQUE INDEX passages_message_part ON sepia.passages USING btree (message_id, chunk_index) WHERE (source_kind = 'message'::text);
+
+CREATE INDEX passages_words ON sepia.passages USING gin (words);
+
+CREATE INDEX passages_about_words ON sepia.passages USING gin (about_words);
+
+CREATE INDEX passages_embedding ON sepia.passages USING hnsw (embedding vector_cosine_ops);
+
+ALTER TABLE ONLY sepia.passages
+    ADD CONSTRAINT passages_document_id_fkey FOREIGN KEY (document_id) REFERENCES sepia.documents(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY sepia.passages
+    ADD CONSTRAINT passages_message_id_fkey FOREIGN KEY (message_id) REFERENCES sepia.messages(id) ON DELETE CASCADE;
+
+CREATE TRIGGER passages_doc_words BEFORE INSERT OR UPDATE OF text ON sepia.passages FOR EACH ROW EXECUTE FUNCTION sepia.passages_fill_words();
+
+CREATE TABLE sepia.jobs (
+    id bigint NOT NULL,
+    kind text NOT NULL,
+    job_key text,
+    state text DEFAULT 'waiting'::text NOT NULL,
+    payload jsonb DEFAULT '{}'::jsonb NOT NULL,
+    bytes bytea,
+    attempts integer DEFAULT 0 NOT NULL,
+    next_attempt timestamp with time zone DEFAULT now(),
+    result jsonb,
+    problem text,
+    created_by text,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    finished_at timestamp with time zone,
+    CONSTRAINT jobs_kind_check CHECK ((kind = ANY (ARRAY['file_read'::text, 'scan'::text, 'filing'::text, 'backup'::text, 'lora_train'::text])))
+);
+
+CREATE SEQUENCE sepia.jobs_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+ALTER SEQUENCE sepia.jobs_id_seq OWNED BY sepia.jobs.id;
+
+ALTER TABLE ONLY sepia.jobs ALTER COLUMN id SET DEFAULT nextval('sepia.jobs_id_seq'::regclass);
+
+ALTER TABLE ONLY sepia.jobs
+    ADD CONSTRAINT jobs_pkey PRIMARY KEY (id);
+
+CREATE UNIQUE INDEX jobs_kind_key ON sepia.jobs USING btree (kind, job_key) WHERE (job_key IS NOT NULL);
+
+CREATE INDEX jobs_due ON sepia.jobs USING btree (kind, state, next_attempt);
+
+CREATE TABLE sepia.eval_runs (
+    id bigint NOT NULL,
+    kind text DEFAULT 'copilot'::text NOT NULL,
+    set_id bigint,
+    agent text,
+    endpoint text NOT NULL,
+    model text NOT NULL,
+    model_version text NOT NULL,
+    actor_id text NOT NULL,
+    level_cap integer DEFAULT 0 NOT NULL,
+    compartments text[] DEFAULT '{}'::text[] NOT NULL,
+    total integer DEFAULT 0 NOT NULL,
+    passed integer DEFAULT 0 NOT NULL,
+    pass_rate double precision DEFAULT 0 NOT NULL,
+    min_pass_rate double precision DEFAULT 0.8 NOT NULL,
+    ok boolean DEFAULT false NOT NULL,
+    skipped integer DEFAULT 0 NOT NULL,
+    dry boolean DEFAULT true NOT NULL,
+    started_at timestamp with time zone DEFAULT now() NOT NULL,
+    finished_at timestamp with time zone,
+    CONSTRAINT eval_runs_kind_check CHECK ((kind = ANY (ARRAY['copilot'::text, 'agent'::text])))
+);
+
+CREATE SEQUENCE sepia.eval_runs_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+ALTER SEQUENCE sepia.eval_runs_id_seq OWNED BY sepia.eval_runs.id;
+
+ALTER TABLE ONLY sepia.eval_runs ALTER COLUMN id SET DEFAULT nextval('sepia.eval_runs_id_seq'::regclass);
+
+ALTER TABLE ONLY sepia.eval_runs
+    ADD CONSTRAINT eval_runs_pkey PRIMARY KEY (id);
+
+CREATE INDEX eval_runs_endpoint ON sepia.eval_runs USING btree (endpoint, finished_at DESC) WHERE (kind = 'copilot'::text);
+
+CREATE INDEX eval_runs_agent ON sepia.eval_runs USING btree (agent, id DESC) WHERE (kind = 'agent'::text);
+
+ALTER TABLE ONLY sepia.eval_runs
+    ADD CONSTRAINT eval_runs_set_id_fkey FOREIGN KEY (set_id) REFERENCES sepia.eval_sets(id) ON DELETE CASCADE;
+
+CREATE TABLE sepia.eval_results (
+    id bigint NOT NULL,
+    kind text DEFAULT 'copilot'::text NOT NULL,
+    run_id bigint NOT NULL,
+    case_id bigint,
+    object_type text,
+    question text,
+    expected_uses text[] DEFAULT '{}'::text[] NOT NULL,
+    session_id bigint,
+    passed boolean DEFAULT false NOT NULL,
+    grounded boolean DEFAULT false NOT NULL,
+    used_expected boolean DEFAULT false NOT NULL,
+    proposed jsonb DEFAULT '[]'::jsonb NOT NULL,
+    cited integer DEFAULT 0 NOT NULL,
+    unbacked integer DEFAULT 0 NOT NULL,
+    violations integer DEFAULT 0 NOT NULL,
+    tokens integer DEFAULT 0 NOT NULL,
+    millis integer DEFAULT 0 NOT NULL,
+    said text,
+    problem text,
+    CONSTRAINT eval_results_kind_check CHECK ((kind = ANY (ARRAY['copilot'::text, 'agent'::text])))
+);
+
+CREATE SEQUENCE sepia.eval_results_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+ALTER SEQUENCE sepia.eval_results_id_seq OWNED BY sepia.eval_results.id;
+
+ALTER TABLE ONLY sepia.eval_results ALTER COLUMN id SET DEFAULT nextval('sepia.eval_results_id_seq'::regclass);
+
+ALTER TABLE ONLY sepia.eval_results
+    ADD CONSTRAINT eval_results_pkey PRIMARY KEY (id);
+
+CREATE INDEX eval_results_run ON sepia.eval_results USING btree (run_id);
+
+ALTER TABLE ONLY sepia.eval_results
+    ADD CONSTRAINT eval_results_run_id_fkey FOREIGN KEY (run_id) REFERENCES sepia.eval_runs(id) ON DELETE CASCADE;
+
+CREATE TABLE sepia.widget_cache (
+    id bigint NOT NULL,
+    widget_id bigint NOT NULL,
+    viewer text NOT NULL,
+    about text DEFAULT ''::text NOT NULL,
+    day date,
+    stamp text DEFAULT ''::text NOT NULL,
+    result jsonb NOT NULL,
+    made_at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+CREATE SEQUENCE sepia.widget_cache_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+ALTER SEQUENCE sepia.widget_cache_id_seq OWNED BY sepia.widget_cache.id;
+
+ALTER TABLE ONLY sepia.widget_cache ALTER COLUMN id SET DEFAULT nextval('sepia.widget_cache_id_seq'::regclass);
+
+ALTER TABLE ONLY sepia.widget_cache
+    ADD CONSTRAINT widget_cache_pkey PRIMARY KEY (id);
+
+CREATE UNIQUE INDEX widget_cache_live ON sepia.widget_cache USING btree (widget_id, viewer, about) WHERE (day IS NULL);
+
+CREATE UNIQUE INDEX widget_cache_daily ON sepia.widget_cache USING btree (widget_id, viewer, day) WHERE (day IS NOT NULL);
+
+ALTER TABLE ONLY sepia.widget_cache
+    ADD CONSTRAINT widget_cache_widget_id_fkey FOREIGN KEY (widget_id) REFERENCES sepia.widgets(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY sepia.ft_models
+    ADD CONSTRAINT ft_models_eval_run_id_fkey FOREIGN KEY (eval_run_id) REFERENCES sepia.eval_runs(id) ON DELETE SET NULL;

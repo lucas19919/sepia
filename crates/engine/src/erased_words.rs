@@ -53,8 +53,7 @@ const WRITTEN: &[(&str, &[&str])] = &[
     ("session_turns", &["question", "answer:j", "problem"]),
     ("session_steps", &["message:j", "args:j", "result:j"]),
     ("session_feedback", &["note"]),
-    ("agent_eval_results", &["said", "proposed:j"]),
-    ("eval_cases", &["question"]),
+    ("eval_results", &["question", "said", "proposed:j"]),
     ("messages", &["sender", "subject", "body", "html"]),
     ("channel_messages", &["body:j"]),
     ("gaps", &["what", "why"]),
@@ -250,7 +249,7 @@ impl Engine<'_> {
             self.rows(&format!("SELECT count(*) FROM sepia.ft_datasets d WHERE {TRAINED_ON}"), &[&ever, &known.patterns])?[0].get::<_, i64>(0) as u64
         };
         if really {
-            self.rows(&format!("DELETE FROM sepia.message_passages p USING sepia.messages m WHERE m.id = p.message_id AND ({theirs})"), &[&types, &ids, &known.emails])?;
+            self.rows(&format!("DELETE FROM sepia.passages p USING sepia.messages m WHERE p.source_kind = 'message' AND m.id = p.message_id AND ({theirs})"), &[&types, &ids, &known.emails])?;
             self.rows(
                 &format!("UPDATE sepia.messages m SET sender = NULL, recipients = '{{}}', cc = '{{}}', subject = NULL, body = '', html = NULL, files = '[]', warnings = '{{}}' WHERE {theirs}"),
                 &[&types, &ids, &known.emails],
@@ -277,7 +276,7 @@ impl Engine<'_> {
             }
             // Nobody decides on what's gone, and cached widget results recompute on the next read.
             self.rows("UPDATE sepia.runs SET state = 'withdrawn', finished_at = now(), stopped_at = now() WHERE id = ANY($1) AND state = 'waiting'", &[&runs])?;
-            self.client.execute("DELETE FROM sepia.widget_cache", &[])?;
+            self.client.execute("DELETE FROM sepia.widget_cache WHERE day IS NULL", &[])?;
         }
         for (name, which, set) in ABOUT {
             let given = "WITH g AS (SELECT $1::text[] AS objects, $2::bigint[] AS runs)";
@@ -303,7 +302,7 @@ impl Engine<'_> {
                 let which = said.iter().map(|c| format!("{c} ~* $1")).collect::<Vec<_>>().join(" OR ");
                 if really && *name == "messages" {
                     // Its passages hold the words as they were. The worker cuts it again.
-                    self.client.execute(&format!("DELETE FROM sepia.message_passages p USING sepia.messages t WHERE t.id = p.message_id AND t.kind = 'thread' AND ({which})"), &[one])?;
+                    self.client.execute(&format!("DELETE FROM sepia.passages p USING sepia.messages t WHERE p.source_kind = 'message' AND t.id = p.message_id AND t.kind = 'thread' AND ({which})"), &[one])?;
                 }
                 let changed = if really {
                     let set: Vec<String> = columns.iter().zip(&said).map(|(c, said)| match c.split_once(':') {

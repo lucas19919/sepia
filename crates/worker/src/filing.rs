@@ -1,4 +1,4 @@
-//! Files documents the engine queued in `sepia.filings` into the firm's file store, through the store's own `upload`.
+//! Files documents the engine queued in `sepia.jobs` (`kind = 'filing'`) into the firm's file store, through the store's own `upload`.
 //! That refuses a path that's taken, so one that may have gone is safe to try again. Also reads the text of a file put
 //! on a record (`sepia-worker extract-file FILE`), on this machine.
 
@@ -27,13 +27,13 @@ pub fn wait_after(attempts: i32) -> Option<i64> {
 /// Files what's due, and says what became of each.
 pub fn file_due(client: &mut Client, compiled: &Compiled, connectors: &Connectors) -> Result<Vec<Value>, postgres::Error> {
     // A try that stopped part way, as when the worker was stopped, is tried again: it can't have written over anything.
-    client.execute("UPDATE sepia.filings SET state = 'waiting' WHERE state = 'sending' AND next_attempt < now() - interval '10 minutes'", &[])?;
+    client.execute("UPDATE sepia.jobs SET state = 'waiting', updated_at = now() WHERE kind = 'filing' AND state = 'sending' AND next_attempt < now() - interval '10 minutes'", &[])?;
     let mut out = Vec::new();
     for _ in 0..MOST_PER_ROUND {
         let claimed = client.query_opt(
-            "UPDATE sepia.filings SET state = 'sending', attempts = attempts + 1, next_attempt = now()
-             WHERE id = (SELECT id FROM sepia.filings WHERE state = 'waiting' AND next_attempt <= now() ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED)
-             RETURNING id, document_id, object_type, object_id, system, folder, name, attempts",
+            "UPDATE sepia.jobs SET state = 'sending', attempts = attempts + 1, next_attempt = now(), updated_at = now()
+             WHERE id = (SELECT id FROM sepia.jobs WHERE kind = 'filing' AND state = 'waiting' AND next_attempt <= now() ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED)
+             RETURNING id, payload->>'document_id', payload->>'object_type', payload->>'object_id', payload->>'system', payload->>'folder', payload->>'name', attempts",
             &[],
         )?;
         let Some(row) = claimed else { break };
@@ -49,13 +49,15 @@ pub fn file_due(client: &mut Client, compiled: &Compiled, connectors: &Connector
         };
         let stop = |client: &mut Client, state: &str, problem: Option<&str>, path: Option<&str>| {
             client.execute(
-                "UPDATE sepia.filings SET state = $2, problem = $3, path = $4, filed_at = CASE WHEN $2 = 'filed' THEN now() END WHERE id = $1",
+                "UPDATE sepia.jobs SET state = $2, problem = $3,
+                   payload = CASE WHEN $4::text IS NOT NULL THEN jsonb_set(payload, '{path}', to_jsonb($4::text)) ELSE payload END,
+                   updated_at = now(), finished_at = CASE WHEN $2 = 'filed' THEN now() END WHERE id = $1",
                 &[&id, &state, &problem, &path],
             )
         };
 
         let Some(found) = client.query_opt(
-            "SELECT d.level, d.mime_type, f.bytes FROM sepia.documents d JOIN sepia.attachment_files f ON f.document_id = d.id WHERE d.id = $1",
+            "SELECT level, mime_type, bytes FROM sepia.documents WHERE id = $1 AND bytes IS NOT NULL",
             &[&document],
         )?
         else {
@@ -96,7 +98,7 @@ pub fn file_due(client: &mut Client, compiled: &Compiled, connectors: &Connector
             Written::Rejected(why) | Written::Unsure(why) => match wait_after(attempts) {
                 Some(wait) => {
                     client.execute(
-                        "UPDATE sepia.filings SET state = 'waiting', problem = $2, next_attempt = now() + make_interval(secs => $3) WHERE id = $1",
+                        "UPDATE sepia.jobs SET state = 'waiting', problem = $2, next_attempt = now() + make_interval(secs => $3), updated_at = now() WHERE id = $1",
                         &[&id, &why, &(wait as f64)],
                     )?;
                     "waiting"

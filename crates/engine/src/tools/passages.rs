@@ -80,14 +80,14 @@ impl Engine<'_> {
                     of.push_str(&format!(" AND d.id = {}", text(document)));
                 }
                 let from = format!(
-                    "sepia.document_chunks p JOIN sepia.documents d ON d.id = p.document_id WHERE {}{of}",
+                    "sepia.passages p JOIN sepia.documents d ON d.id = p.document_id WHERE p.source_kind = 'document' AND {}{of}",
                     self.documents_seen(call)?,
                 );
                 (from, "p.text")
             }
             Shelf::Messages => {
                 let types = self.readable_of(call, THREAD_TYPES)?;
-                let from = format!("sepia.message_passages p JOIN sepia.messages m ON m.id = p.message_id WHERE m.kind = 'thread' AND {}", messages_within(&types, level));
+                let from = format!("sepia.passages p JOIN sepia.messages m ON m.id = p.message_id WHERE p.source_kind = 'message' AND m.kind = 'thread' AND {}", messages_within(&types, level));
                 (from, "substr(m.body, p.char_start + 1, p.char_end - p.char_start)")
             }
         })
@@ -247,7 +247,7 @@ impl Engine<'_> {
     fn document_passage(&mut self, call: &mut Call<'_>, id: i64) -> Result<Option<Value>, Refusal> {
         let rows = self.rows(
             "SELECT d.id, d.filename, d.title, d.source, d.level, d.compartments, p.chunk_index, p.page, p.char_start, p.char_end, p.text, p.section, d.page_count
-             FROM sepia.document_chunks p JOIN sepia.documents d ON d.id = p.document_id WHERE p.id = $1",
+             FROM sepia.passages p JOIN sepia.documents d ON d.id = p.document_id WHERE p.id = $1 AND p.source_kind = 'document'",
             &[&id],
         )?;
         let Some(row) = rows.first() else { return Ok(None) };
@@ -283,7 +283,7 @@ impl Engine<'_> {
     fn message_passage(&mut self, call: &mut Call<'_>, id: i64) -> Result<Option<Value>, Refusal> {
         let rows = self.rows(
             "SELECT m.thread_type, m.thread_id, m.id, m.direction, COALESCE(m.sent_at, m.created_at)::text, m.warnings, substr(m.body, p.char_start + 1, p.char_end - p.char_start)
-             FROM sepia.message_passages p JOIN sepia.messages m ON m.id = p.message_id WHERE p.id = $1 AND m.kind = 'thread'",
+             FROM sepia.passages p JOIN sepia.messages m ON m.id = p.message_id WHERE p.id = $1 AND p.source_kind = 'message' AND m.kind = 'thread'",
             &[&id],
         )?;
         let Some(row) = rows.first() else { return Ok(None) };

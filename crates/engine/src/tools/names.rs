@@ -60,7 +60,7 @@ impl Engine<'_> {
         }
         // Documents that say it are looked through again, for every record they name.
         self.client.execute(
-            "UPDATE sepia.documents d SET named_at = NULL WHERE d.title ILIKE $1 OR d.filename ILIKE $1 OR EXISTS (SELECT 1 FROM sepia.document_chunks c WHERE c.document_id = d.id AND c.text ILIKE $1)",
+            "UPDATE sepia.documents d SET named_at = NULL WHERE d.title ILIKE $1 OR d.filename ILIKE $1 OR EXISTS (SELECT 1 FROM sepia.passages c WHERE c.document_id = d.id AND c.text ILIKE $1)",
             &[&like],
         )?;
         let compiled = self.compiled;

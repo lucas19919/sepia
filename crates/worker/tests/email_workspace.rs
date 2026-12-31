@@ -107,8 +107,8 @@ fn the_email_workspace(model: &str, data: &str, crm_joins: Value, domain: &str, 
     let signed: String = w.client().query_one("SELECT id FROM sepia.documents WHERE filename = 'Signed.pdf'", &[]).unwrap().get(0);
     if crate::lake::reads_scans() {
         round(&w, &env);
-        assert_eq!(w.count(&format!("SELECT count(*) FROM sepia.scans WHERE document_id = '{signed}' AND state = 'read' AND bytes IS NULL")), 1, "its file isn't kept once it's read");
-        assert_eq!(w.count(&format!("SELECT count(*) FROM sepia.document_chunks WHERE document_id = '{signed}' AND text LIKE '%Forty walnut benches%'")), 1);
+        assert_eq!(w.count(&format!("SELECT count(*) FROM sepia.jobs WHERE kind = 'scan' AND job_key = '{signed}' AND state = 'read' AND bytes IS NULL")), 1, "its file isn't kept once it's read");
+        assert_eq!(w.count(&format!("SELECT count(*) FROM sepia.passages WHERE source_kind = 'document' AND document_id = '{signed}' AND text LIKE '%Forty walnut benches%'")), 1);
         // It's kept as the thread's other file is: Fiona, cleared for the mailbox's files, finds it, and Clara never does.
         assert_eq!(w.count("SELECT count(DISTINCT (level, compartments)) FROM sepia.documents WHERE filename IN ('Signed.pdf', 'Briefing.txt')"), 1);
         for (tool, args) in [("search_documents", json!({ "query": "walnut benches" })), ("search", json!({ "query": "walnut benches" })), ("read_document", json!({ "id": signed }))] {
@@ -117,7 +117,7 @@ fn the_email_workspace(model: &str, data: &str, crm_joins: Value, domain: &str, 
         }
         assert!(e.call(&fiona, "search_documents", &json!({ "query": "walnut benches" })).to_string().contains("Forty walnut"));
     } else {
-        assert_eq!(w.count(&format!("SELECT count(*) FROM sepia.scans WHERE document_id = '{signed}' AND state = 'waiting' AND bytes IS NOT NULL")), 1);
+        assert_eq!(w.count(&format!("SELECT count(*) FROM sepia.jobs WHERE kind = 'scan' AND job_key = '{signed}' AND state = 'waiting' AND bytes IS NOT NULL")), 1);
     }
 
     // The instruction is marked, its thread warned and flagged for a person, and it's still shown, as text.

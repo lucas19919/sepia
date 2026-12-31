@@ -226,7 +226,7 @@ impl<'a> Engine<'a> {
         let (about, about_ids) = columns(&plan.about());
         let notes = self.notes_on(plan)?;
         let files = self.rows(
-            "SELECT d.id, d.filename, d.byte_size, EXISTS (SELECT 1 FROM sepia.filings f WHERE f.document_id = d.id AND f.state = 'filed')
+            "SELECT d.id, d.filename, d.byte_size, EXISTS (SELECT 1 FROM sepia.jobs f WHERE f.kind = 'filing' AND f.payload->>'document_id' = d.id AND f.state = 'filed')
              FROM sepia.documents d
              WHERE d.id IN (SELECT l.document_id FROM sepia.document_links l JOIN unnest($1::text[], $2::text[]) AS r (t, i) ON l.object_type = r.t AND l.object_id = r.i)
                AND d.id NOT IN (SELECT document_id FROM sepia.frozen_records WHERE document_id IS NOT NULL)
@@ -601,11 +601,15 @@ impl<'a> Engine<'a> {
             &format!(
                 "DELETE FROM sepia.documents d
                  WHERE d.id IN (SELECT l.document_id FROM sepia.document_links l JOIN unnest($1::text[], $2::text[]) AS r (t, i) ON l.object_type = r.t AND l.object_id = r.i){keep}
-                 RETURNING d.byte_size"
+                 RETURNING d.id, d.byte_size"
             ),
             &[&types, &ids],
         )?;
-        Ok((rows.len() as u64, rows.iter().map(|r| r.get::<_, i64>(0)).sum()))
+        let gone: Vec<String> = rows.iter().map(|r| r.get(0)).collect();
+        if !gone.is_empty() {
+            self.client.execute("DELETE FROM sepia.jobs WHERE kind IN ('scan', 'filing') AND (job_key = ANY($1) OR payload->>'document_id' = ANY($1))", &[&gone])?;
+        }
+        Ok((rows.len() as u64, rows.iter().map(|r| r.get::<_, i64>(1)).sum()))
     }
 
     /// Deletes which documents name these records, what documents say of them, and the other names they went by. None of it
