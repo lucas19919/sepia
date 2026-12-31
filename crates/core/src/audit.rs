@@ -154,8 +154,7 @@ fn body(entry: &Entry<'_>) -> Vec<u8> {
 }
 
 fn hex(bytes: &[u8]) -> String {
-    const DIGITS: &[u8; 16] = b"0123456789abcdef";
-    bytes.iter().flat_map(|b| [DIGITS[(b >> 4) as usize] as char, DIGITS[(b & 15) as usize] as char]).collect()
+    crate::text::hex_encode(bytes)
 }
 
 /// An entry's content hash, computed synchronously on insert without locking `sepia.audit_chain`.

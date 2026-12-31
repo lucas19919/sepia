@@ -1,9 +1,10 @@
-//! Reads a CSV, or a sheet of an XLSX, as a header row and the rows under it. An XLSX is read here without a
-//! spreadsheet library. Its XML reader knows only the five named entities and character references, so a file can't
-//! make it fetch or expand anything, and every part is capped, so a small file can't unpack into a large one.
+//! Reads a CSV, or a sheet of an XLSX, as a header row and the rows under it. An XLSX is validated first against
+//! password encryption, zip bombs (`MOST_UNPACKED`), and XML DOCTYPE declarations, then streamed cell-by-cell with
+//! `calamine` so huge sheets never materialize in memory.
 
-use std::collections::HashMap;
-use std::io::Read;
+use calamine::{DataRef, Reader, Xlsx};
+use std::borrow::Cow;
+use std::io::{Cursor, Read, Write};
 
 /// The most rows an import reads, not counting the header. More than this in one file is said before anything is made.
 pub const MOST_ROWS: usize = 50_000;
@@ -435,382 +436,164 @@ pub fn csv(text: &str, how: &How<'_>) -> Result<Table, String> {
 
 // --- XLSX -----------------------------------------------------------------------------------------------------------
 
-fn u16_at(b: &[u8], at: usize) -> Option<usize> {
-    Some(u16::from_le_bytes(b.get(at..at + 2)?.try_into().ok()?) as usize)
-}
-
-fn u32_at(b: &[u8], at: usize) -> Option<usize> {
-    Some(u32::from_le_bytes(b.get(at..at + 4)?.try_into().ok()?) as usize)
-}
-
-/// A zip's entries by name: where each one's data starts, how it's stored, and its packed length.
-struct Zip<'b> {
-    bytes: &'b [u8],
-    entries: HashMap<String, (usize, usize, usize)>,
-}
-
 const NOT_A_WORKBOOK: &str = "This XLSX couldn't be read: it isn't a whole workbook. Open it in your spreadsheet and save it again as .xlsx, or as .csv.";
 
-impl<'b> Zip<'b> {
-    fn open(bytes: &'b [u8]) -> Result<Self, String> {
-        let bad = || NOT_A_WORKBOOK.to_string();
-        // The end of the central directory is in the last 64 KB, after any comment.
-        let from = bytes.len().saturating_sub(22 + 65_535);
-        let end = (from..bytes.len().saturating_sub(21)).rev().find(|&i| bytes[i..].starts_with(&[0x50, 0x4B, 0x05, 0x06])).ok_or_else(bad)?;
-        let count = u16_at(bytes, end + 10).ok_or_else(bad)?;
-        let mut at = u32_at(bytes, end + 16).ok_or_else(bad)?;
-        if count == 0xFFFF || at == 0xFFFF_FFFF {
-            return Err("This XLSX is too large to import. Save the sheet as .csv, or split it into smaller files.".to_string());
-        }
-        let mut entries = HashMap::new();
-        for _ in 0..count {
-            if !bytes.get(at..).is_some_and(|b| b.starts_with(&[0x50, 0x4B, 0x01, 0x02])) {
-                return Err(bad());
-            }
-            let flags = u16_at(bytes, at + 8).ok_or_else(bad)?;
-            let method = u16_at(bytes, at + 10).ok_or_else(bad)?;
-            let packed = u32_at(bytes, at + 20).ok_or_else(bad)?;
-            let (name_len, extra_len, comment_len) = (u16_at(bytes, at + 28).ok_or_else(bad)?, u16_at(bytes, at + 30).ok_or_else(bad)?, u16_at(bytes, at + 32).ok_or_else(bad)?);
-            let local = u32_at(bytes, at + 42).ok_or_else(bad)?;
-            let name = String::from_utf8_lossy(bytes.get(at + 46..at + 46 + name_len).ok_or_else(bad)?).to_string();
-            if flags & 1 == 1 {
+const DEFAULT_PACKAGE_RELS: &[u8] = br#"<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>"#;
+
+/// Pre-validates the XLSX zip archive before handing it to `calamine`: refuses encrypted parts,
+/// enforces [`MOST_UNPACKED`] per unpacked entry (defending against zip bombs even with forged headers),
+/// and refuses XML DOCTYPE / entity declarations. Also returns whether `workbookPr` uses the 1904 date system
+/// and a zip buffer that includes `_rels/.rels` when a minimal generator omitted it.
+fn validate_xlsx_zip<'a>(bytes: &'a [u8]) -> Result<(bool, Cow<'a, [u8]>), String> {
+    let mut archive = zip::ZipArchive::new(Cursor::new(bytes)).map_err(|_| NOT_A_WORKBOOK.to_string())?;
+    let mut from_1904 = false;
+    let mut has_package_rels = false;
+    let mut has_workbook = false;
+    let mut buf = Vec::new();
+    for i in 0..archive.len() {
+        let entry = match archive.by_index(i) {
+            Ok(f) => f,
+            Err(zip::result::ZipError::UnsupportedArchive(msg)) if msg.contains("Password") || msg.contains("encrypted") => {
                 return Err("This XLSX is protected with a password. Open it in your spreadsheet, save it without one, and import that.".to_string());
             }
-            if !bytes.get(local..).is_some_and(|b| b.starts_with(&[0x50, 0x4B, 0x03, 0x04])) {
-                return Err(bad());
-            }
-            let data = local + 30 + u16_at(bytes, local + 26).ok_or_else(bad)? + u16_at(bytes, local + 28).ok_or_else(bad)?;
-            entries.insert(name, (data, method, packed));
-            at += 46 + name_len + extra_len + comment_len;
+            Err(_) => return Err(NOT_A_WORKBOOK.to_string()),
+        };
+        if entry.encrypted() {
+            return Err("This XLSX is protected with a password. Open it in your spreadsheet, save it without one, and import that.".to_string());
         }
-        Ok(Self { bytes, entries })
-    }
-
-    /// One part's text, unpacked up to [`MOST_UNPACKED`]. `None` if there's no such part.
-    fn text(&self, name: &str) -> Result<Option<String>, String> {
-        let Some(&(data, method, packed)) = self.entries.get(name).or_else(|| self.entries.get(name.trim_start_matches('/'))) else { return Ok(None) };
-        let raw = self.bytes.get(data..data.checked_add(packed).ok_or(NOT_A_WORKBOOK)?).ok_or(NOT_A_WORKBOOK)?;
-        let mut out = Vec::new();
-        match method {
-            0 => out.extend_from_slice(raw),
-            8 => {
-                flate2::read::DeflateDecoder::new(raw).take(MOST_UNPACKED + 1).read_to_end(&mut out).map_err(|_| NOT_A_WORKBOOK.to_string())?;
-            }
-            _ => return Err("This XLSX is packed in a way Sepia doesn't read. Open it in your spreadsheet and save it again as .xlsx, or as .csv.".to_string()),
-        }
-        if out.len() as u64 > MOST_UNPACKED {
+        if entry.size() > MOST_UNPACKED {
             return Err("This XLSX unpacks to more than 100 MB. Save the sheet as .csv, or split it into smaller files.".to_string());
         }
-        Ok(Some(String::from_utf8_lossy(&out).into_owned()))
-    }
-}
-
-/// One thing in an XML part: a tag opening (and whether it closes at once), a tag closing, or text.
-#[derive(Debug)]
-enum Xml {
-    Open { name: String, attrs: Vec<(String, String)>, empty: bool },
-    Close(String),
-    Text(String),
-}
-
-/// A name without its namespace's prefix.
-fn local(name: &str) -> &str {
-    name.rsplit(':').next().unwrap_or(name)
-}
-
-/// Text with XML's five named entities and character references written out. Anything else is left as it is.
-fn unescape(s: &str) -> String {
-    if !s.contains('&') {
-        return s.to_string();
-    }
-    let mut out = String::with_capacity(s.len());
-    let mut rest = s;
-    while let Some(at) = rest.find('&') {
-        out.push_str(&rest[..at]);
-        rest = &rest[at..];
-        let Some(end) = rest.find(';').filter(|e| *e <= 10) else {
-            out.push('&');
-            rest = &rest[1..];
-            continue;
-        };
-        let entity = &rest[1..end];
-        let written = match entity {
-            "amp" => Some('&'),
-            "lt" => Some('<'),
-            "gt" => Some('>'),
-            "quot" => Some('"'),
-            "apos" => Some('\''),
-            _ if entity.starts_with("#x") || entity.starts_with("#X") => u32::from_str_radix(&entity[2..], 16).ok().and_then(char::from_u32),
-            _ if entity.starts_with('#') => entity[1..].parse().ok().and_then(char::from_u32),
-            _ => None,
-        };
-        match written {
-            Some(c) => {
-                out.push(c);
-                rest = &rest[end + 1..];
+        let name = entry.name().map_err(|_| NOT_A_WORKBOOK.to_string())?.into_owned();
+        let trimmed = name.trim_start_matches('/');
+        if trimmed.eq_ignore_ascii_case("_rels/.rels") {
+            has_package_rels = true;
+        } else if trimmed.eq_ignore_ascii_case("xl/workbook.xml") {
+            has_workbook = true;
+        }
+        if name.ends_with(".xml") || name.ends_with(".rels") {
+            buf.clear();
+            entry
+                .take(MOST_UNPACKED + 1)
+                .read_to_end(&mut buf)
+                .map_err(|_| NOT_A_WORKBOOK.to_string())?;
+            if buf.len() as u64 > MOST_UNPACKED {
+                return Err("This XLSX unpacks to more than 100 MB. Save the sheet as .csv, or split it into smaller files.".to_string());
             }
-            None => {
-                out.push('&');
-                rest = &rest[1..];
+            if contains_doctype(&buf) {
+                return Err(NOT_A_WORKBOOK.to_string());
+            }
+            if trimmed.eq_ignore_ascii_case("xl/workbook.xml") {
+                let text = String::from_utf8_lossy(&buf);
+                from_1904 = text.contains("date1904=\"1\"") || text.contains("date1904=\"true\"") || text.contains("date1904='1'") || text.contains("date1904='true'");
             }
         }
     }
-    out.push_str(rest);
-    out
-}
-
-/// Reads an XML part's tags and text one after another, so a part of many small tags is never all held at once.
-/// Comments, processing instructions and declarations are passed over; a document type is refused, since a workbook
-/// never has one.
-fn xml(text: &str) -> impl Iterator<Item = Result<Xml, String>> + '_ {
-    let mut rest = text;
-    std::iter::from_fn(move || {
-        let next = next_xml(&mut rest).transpose();
-        if matches!(next, Some(Err(_))) {
-            rest = "";
-        }
-        next
-    })
-}
-
-/// The next tag or text of `rest`, taken off it, or none at its end.
-fn next_xml(at_rest: &mut &str) -> Result<Option<Xml>, String> {
-    let mut rest = *at_rest;
-    while !rest.is_empty() {
-        let at = rest.find('<').unwrap_or(rest.len());
-        if at > 0 {
-            *at_rest = &rest[at..];
-            return Ok(Some(Xml::Text(unescape(&rest[..at]))));
-        }
-        if let Some(after) = rest.strip_prefix("<!--") {
-            rest = after.find("-->").map(|e| &after[e + 3..]).unwrap_or("");
-            continue;
-        }
-        if let Some(after) = rest.strip_prefix("<![CDATA[") {
-            let end = after.find("]]>").unwrap_or(after.len());
-            *at_rest = after.get(end + 3..).unwrap_or("");
-            return Ok(Some(Xml::Text(after[..end].to_string())));
-        }
-        if rest.starts_with("<!") {
-            return Err(NOT_A_WORKBOOK.to_string());
-        }
-        if let Some(after) = rest.strip_prefix("<?") {
-            rest = after.find("?>").map(|e| &after[e + 2..]).unwrap_or("");
-            continue;
-        }
-        // The tag ends at the first `>` outside a quoted value.
-        let mut quote = None;
-        let end = rest
-            .char_indices()
-            .find(|&(_, c)| match (quote, c) {
-                (None, '"' | '\'') => {
-                    quote = Some(c);
-                    false
-                }
-                (Some(q), c) if c == q => {
-                    quote = None;
-                    false
-                }
-                (None, '>') => true,
-                _ => false,
-            })
-            .map(|(i, _)| i)
-            .ok_or(NOT_A_WORKBOOK)?;
-        let tag = &rest[1..end];
-        *at_rest = &rest[end + 1..];
-        if let Some(name) = tag.strip_prefix('/') {
-            return Ok(Some(Xml::Close(local(name.trim()).to_string())));
-        }
-        let empty = tag.ends_with('/');
-        let tag = tag.trim_end_matches('/');
-        let name_end = tag.find(|c: char| c.is_whitespace()).unwrap_or(tag.len());
-        let name = local(&tag[..name_end]).to_string();
-        let mut attrs = Vec::new();
-        let mut a = tag[name_end..].trim_start();
-        while let Some(eq) = a.find('=') {
-            let key = local(a[..eq].trim()).to_string();
-            let after = a[eq + 1..].trim_start();
-            let Some(q) = after.chars().next().filter(|c| *c == '"' || *c == '\'') else { break };
-            let Some(close) = after[1..].find(q) else { break };
-            attrs.push((key, unescape(&after[1..1 + close])));
-            a = after[close + 2..].trim_start();
-        }
-        return Ok(Some(Xml::Open { name, attrs, empty }));
+    if has_package_rels || !has_workbook {
+        return Ok((from_1904, Cow::Borrowed(bytes)));
     }
-    *at_rest = "";
-    Ok(None)
-}
-
-fn attr<'a>(attrs: &'a [(String, String)], name: &str) -> Option<&'a str> {
-    attrs.iter().find(|(k, _)| k == name).map(|(_, v)| v.as_str())
-}
-
-/// A cell reference's column, counted from 0: `C7` is 2.
-fn column_of(reference: &str) -> Option<usize> {
-    let letters: String = reference.chars().take_while(|c| c.is_ascii_alphabetic()).collect();
-    if letters.is_empty() || letters.len() > 3 {
-        return None;
+    // Some minimal XLSX exports omit `_rels/.rels` and place the workbook straight at `xl/workbook.xml`.
+    // Copy the existing compressed entries verbatim and add the standard package relationship for `calamine`.
+    let mut out = Cursor::new(Vec::with_capacity(bytes.len() + DEFAULT_PACKAGE_RELS.len() + 128));
+    {
+        let mut writer = zip::ZipWriter::new(&mut out);
+        for i in 0..archive.len() {
+            let entry = archive.by_index_raw(i).map_err(|_| NOT_A_WORKBOOK.to_string())?;
+            writer.raw_copy_file(entry).map_err(|_| NOT_A_WORKBOOK.to_string())?;
+        }
+        let opts = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
+        writer.start_file("_rels/.rels", opts).map_err(|_| NOT_A_WORKBOOK.to_string())?;
+        writer.write_all(DEFAULT_PACKAGE_RELS).map_err(|_| NOT_A_WORKBOOK.to_string())?;
+        writer.finish().map_err(|_| NOT_A_WORKBOOK.to_string())?;
     }
-    Some(letters.to_ascii_uppercase().bytes().fold(0usize, |n, b| n * 26 + (b - b'A' + 1) as usize) - 1)
+    Ok((from_1904, Cow::Owned(out.into_inner())))
 }
 
-/// The workbook's sheets, by name, with each one's part.
-fn sheets(zip: &Zip<'_>) -> Result<(Vec<(String, String)>, bool), String> {
-    let workbook = zip.text("xl/workbook.xml")?.ok_or(NOT_A_WORKBOOK)?;
-    let rels = zip.text("xl/_rels/workbook.xml.rels")?.unwrap_or_default();
-    let mut targets = HashMap::new();
-    for item in xml(&rels) {
-        if let Xml::Open { name, attrs, .. } = item?
-            && name == "Relationship"
-            && let (Some(id), Some(target)) = (attr(&attrs, "Id"), attr(&attrs, "Target"))
-        {
-            let path = match target.strip_prefix('/') {
-                Some(absolute) => absolute.to_string(),
-                None => format!("xl/{}", target.trim_start_matches("./")),
-            };
-            targets.insert(id.to_string(), path);
+/// Checks for `<!DOCTYPE` or `<!ENTITY` (case-insensitive) inside XML bytes.
+fn contains_doctype(bytes: &[u8]) -> bool {
+    bytes.windows(9).any(|w| w.eq_ignore_ascii_case(b"<!DOCTYPE")) || bytes.windows(8).any(|w| w.eq_ignore_ascii_case(b"<!ENTITY"))
+}
+
+/// Converts a streamed `calamine::DataRef` into our [`Cell`].
+fn cell_of(v: &DataRef<'_>) -> Cell {
+    match v {
+        DataRef::Empty => Cell::Empty,
+        DataRef::String(s) => Cell::Text(s.clone()),
+        DataRef::SharedString(s) => Cell::Text((*s).to_string()),
+        DataRef::Float(n) => Cell::Number(*n),
+        DataRef::Int(n) => Cell::Number(*n as f64),
+        DataRef::Bool(b) => Cell::Bool(*b),
+        DataRef::DateTime(dt) => Cell::Number(dt.as_f64()),
+        DataRef::DateTimeIso(s) | DataRef::DurationIso(s) => Cell::Text(s.clone()),
+        DataRef::Error(e) => {
+            let s = e.to_string();
+            if s.trim().is_empty() { Cell::Empty } else { Cell::Text(s) }
         }
     }
-    let mut found = Vec::new();
-    let mut from_1904 = false;
-    for item in xml(&workbook) {
-        if let Xml::Open { name, attrs, .. } = item? {
-            if name == "workbookPr" {
-                from_1904 = matches!(attr(&attrs, "date1904"), Some("1" | "true"));
-            }
-            if name == "sheet"
-                && let Some(sheet) = attr(&attrs, "name")
-            {
-                let part = attr(&attrs, "id").and_then(|id| targets.get(id).cloned()).unwrap_or_else(|| format!("xl/worksheets/sheet{}.xml", found.len() + 1));
-                found.push((sheet.to_string(), part));
-            }
-        }
-    }
-    if found.is_empty() {
+}
+
+/// An XLSX's sheet, the one named or the first, streamed cell-by-cell through `calamine`.
+fn xlsx(bytes: &[u8], how: &How<'_>) -> Result<Table, String> {
+    let (from_1904, archive_bytes) = validate_xlsx_zip(bytes)?;
+    let mut wb = Xlsx::new(Cursor::new(archive_bytes.as_ref())).map_err(|_| NOT_A_WORKBOOK.to_string())?;
+    let names = wb.sheet_names();
+    if names.is_empty() {
         return Err(NOT_A_WORKBOOK.to_string());
     }
-    Ok((found, from_1904))
-}
-
-/// The text of every `<si>`: its `<t>`, or its runs' `<t>`s together, leaving out phonetic hints.
-fn shared_strings(zip: &Zip<'_>) -> Result<Vec<String>, String> {
-    let Some(text) = zip.text("xl/sharedStrings.xml")? else { return Ok(Vec::new()) };
-    let mut out = Vec::new();
-    let (mut current, mut in_t, mut in_hint, mut in_si) = (String::new(), false, false, false);
-    for item in xml(&text) {
-        match item? {
-            Xml::Open { name, empty, .. } => match name.as_str() {
-                "si" if !empty => {
-                    in_si = true;
-                    current.clear();
-                }
-                "si" => out.push(String::new()),
-                "t" if !empty => in_t = true,
-                "rPh" if !empty => in_hint = true,
-                _ => {}
-            },
-            Xml::Close(name) => match name.as_str() {
-                "si" if in_si => {
-                    out.push(std::mem::take(&mut current));
-                    in_si = false;
-                }
-                "t" => in_t = false,
-                "rPh" => in_hint = false,
-                _ => {}
-            },
-            Xml::Text(t) if in_t && !in_hint => current.push_str(&t),
-            Xml::Text(_) => {}
-        }
-    }
-    Ok(out)
-}
-
-/// An XLSX's sheet, the one named or the first.
-fn xlsx(bytes: &[u8], how: &How<'_>) -> Result<Table, String> {
-    let zip = Zip::open(bytes)?;
-    let (all, from_1904) = sheets(&zip)?;
-    let names: Vec<String> = all.iter().map(|(n, _)| n.clone()).collect();
-    let (sheet, part) = match how.sheet.filter(|w| !w.is_empty()) {
-        Some(w) => all.iter().find(|(n, _)| n == w).cloned().ok_or_else(|| format!("This workbook has no sheet called `{w}`. Its sheets are: {}.", names.join(", ")))?,
-        None => all[0].clone(),
+    let sheet = match how.sheet.filter(|w| !w.is_empty()) {
+        Some(w) => names
+            .iter()
+            .find(|n| n.as_str() == w)
+            .cloned()
+            .ok_or_else(|| format!("This workbook has no sheet called `{w}`. Its sheets are: {}.", names.join(", ")))?,
+        None => names[0].clone(),
     };
-    let strings = shared_strings(&zip)?;
-    let text = zip.text(&part)?.ok_or(NOT_A_WORKBOOK)?;
+    let mut reader = wb.worksheet_cells_reader(&sheet).map_err(|_| NOT_A_WORKBOOK.to_string())?;
 
     let mut grid: Vec<(usize, Vec<Cell>)> = Vec::new();
+    let mut current_row: Option<usize> = None;
     let mut row: Vec<Cell> = Vec::new();
-    let mut row_number = 0usize;
-    // The cell being read: its column, its type, and its value's text so far.
-    let mut cell: Option<(usize, String)> = None;
-    let (mut value, mut in_value, mut in_inline_t) = (String::new(), false, false);
-    // A small file can write millions of rows, or point millions of cells at one long text, so only the rows an import
-    // could take are kept, the rest are counted, and the text of all of them together has a limit.
     let (mut past, mut held) = (0usize, 0u64);
-    for item in xml(&text) {
-        match item? {
-            Xml::Open { name, attrs, empty } => match name.as_str() {
-                "row" => {
-                    row_number = attr(&attrs, "r").and_then(|r| r.parse().ok()).unwrap_or(row_number + 1);
-                    row.clear();
-                }
-                "c" => {
-                    let column = attr(&attrs, "r").and_then(column_of).unwrap_or(row.len());
-                    let kind = attr(&attrs, "t").unwrap_or("n").to_string();
-                    value.clear();
-                    if empty {
-                        cell = None;
-                    } else {
-                        cell = Some((column, kind));
-                    }
-                }
-                "v" if !empty => in_value = true,
-                "t" if !empty && cell.is_some() => in_inline_t = true,
-                _ => {}
-            },
-            Xml::Close(name) => match name.as_str() {
-                "v" => in_value = false,
-                "t" => in_inline_t = false,
-                "c" => {
-                    if let Some((column, kind)) = cell.take() {
-                        if column >= MOST_COLUMNS {
-                            return Err(format!("This sheet has more than {MOST_COLUMNS} columns, the most an import takes. Leave out the columns that aren't imported."));
-                        }
-                        let v = std::mem::take(&mut value);
-                        let read = match kind.as_str() {
-                            "s" => v.trim().parse::<usize>().ok().and_then(|i| strings.get(i).cloned()).map(Cell::Text).unwrap_or(Cell::Empty),
-                            "b" => Cell::Bool(v.trim() == "1"),
-                            // An error such as #N/A is read as empty where it's placed, and said.
-                            "e" => if v.trim().is_empty() { Cell::Empty } else { Cell::Text(v) },
-                            "str" | "inlineStr" | "d" => Cell::Text(v),
-                            _ => v.trim().parse::<f64>().map(Cell::Number).unwrap_or(if v.trim().is_empty() { Cell::Empty } else { Cell::Text(v) }),
-                        };
-                        if row.len() <= column {
-                            row.resize(column + 1, Cell::Empty);
-                        }
-                        row[column] = read;
-                    }
-                }
-                "row" => {
-                    let cells = std::mem::take(&mut row);
-                    if cells.iter().all(Cell::is_empty) {
-                        continue;
-                    }
-                    if grid.len() >= MOST_ROWS + HEADER_WITHIN {
-                        past += 1;
-                        continue;
-                    }
-                    held += cells.iter().map(|c| if let Cell::Text(t) = c { t.len() as u64 } else { 0 }).sum::<u64>();
-                    if held > MOST_UNPACKED {
-                        return Err("This sheet holds more than 100 MB of text. Leave out the columns that aren't imported, or split it into smaller files.".to_string());
-                    }
-                    grid.push((row_number, cells));
-                }
-                _ => {}
-            },
-            Xml::Text(t) if in_value || in_inline_t => value.push_str(&t),
-            Xml::Text(_) => {}
+
+    let flush = |row_num: usize, row: &mut Vec<Cell>, grid: &mut Vec<(usize, Vec<Cell>)>, past: &mut usize, held: &mut u64| -> Result<(), String> {
+        let cells = std::mem::take(row);
+        if cells.iter().all(Cell::is_empty) {
+            return Ok(());
         }
+        if grid.len() >= MOST_ROWS + HEADER_WITHIN {
+            *past += 1;
+            return Ok(());
+        }
+        *held += cells.iter().map(|c| if let Cell::Text(t) = c { t.len() as u64 } else { 0 }).sum::<u64>();
+        if *held > MOST_UNPACKED {
+            return Err("This sheet holds more than 100 MB of text. Leave out the columns that aren't imported, or split it into smaller files.".to_string());
+        }
+        grid.push((row_num, cells));
+        Ok(())
+    };
+
+    while let Some(cell) = reader.next_cell().map_err(|_| NOT_A_WORKBOOK.to_string())? {
+        let (r, c) = cell.get_position();
+        let row_num = r as usize + 1;
+        let col = c as usize;
+        if col >= MOST_COLUMNS {
+            return Err(format!("This sheet has more than {MOST_COLUMNS} columns, the most an import takes. Leave out the columns that aren't imported."));
+        }
+        if let Some(prev) = current_row
+            && prev != row_num
+        {
+            flush(prev, &mut row, &mut grid, &mut past, &mut held)?;
+        }
+        current_row = Some(row_num);
+        if row.len() <= col {
+            row.resize(col + 1, Cell::Empty);
+        }
+        row[col] = cell_of(cell.get_value());
     }
+    if let Some(last) = current_row {
+        flush(last, &mut row, &mut grid, &mut past, &mut held)?;
+    }
+
     let read = table("xlsx", grid, how)?;
     let total = read.total + past;
     Ok(Table { sheets: names, sheet: Some(sheet), from_1904, total, more: total > MOST_ROWS, ..read })
@@ -823,49 +606,17 @@ pub(crate) mod tests {
 
     /// A zip of the parts given, deflated, as a spreadsheet saves an XLSX.
     pub(crate) fn zip(parts: &[(&str, &str)]) -> Vec<u8> {
-        let mut out = Vec::new();
-        let mut central = Vec::new();
-        for (name, text) in parts {
-            let mut packed = flate2::write::DeflateEncoder::new(Vec::new(), flate2::Compression::default());
-            packed.write_all(text.as_bytes()).unwrap();
-            let packed = packed.finish().unwrap();
-            let offset = out.len() as u32;
-            let header = |sig: &[u8], central: bool| {
-                let mut h = Vec::new();
-                h.extend_from_slice(sig);
-                if central {
-                    h.extend_from_slice(&20u16.to_le_bytes());
-                }
-                h.extend_from_slice(&20u16.to_le_bytes());
-                h.extend_from_slice(&0u16.to_le_bytes());
-                h.extend_from_slice(&8u16.to_le_bytes());
-                h.extend_from_slice(&[0; 4]);
-                h.extend_from_slice(&[0; 4]);
-                h.extend_from_slice(&(packed.len() as u32).to_le_bytes());
-                h.extend_from_slice(&(text.len() as u32).to_le_bytes());
-                h.extend_from_slice(&(name.len() as u16).to_le_bytes());
-                h.extend_from_slice(&0u16.to_le_bytes());
-                if central {
-                    // Its comment's length, disk, and inner and outer attributes, then where its local header is.
-                    h.extend_from_slice(&[0; 10]);
-                    h.extend_from_slice(&offset.to_le_bytes());
-                }
-                h.extend_from_slice(name.as_bytes());
-                h
-            };
-            out.extend(header(&[0x50, 0x4B, 0x03, 0x04], false));
-            out.extend_from_slice(&packed);
-            central.extend(header(&[0x50, 0x4B, 0x01, 0x02], true));
+        let mut cursor = Cursor::new(Vec::new());
+        {
+            let mut w = zip::ZipWriter::new(&mut cursor);
+            let opts = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
+            for (name, text) in parts {
+                w.start_file(*name, opts).unwrap();
+                w.write_all(text.as_bytes()).unwrap();
+            }
+            w.finish().unwrap();
         }
-        let at = out.len() as u32;
-        out.extend_from_slice(&central);
-        out.extend_from_slice(&[0x50, 0x4B, 0x05, 0x06, 0, 0, 0, 0]);
-        out.extend_from_slice(&(parts.len() as u16).to_le_bytes());
-        out.extend_from_slice(&(parts.len() as u16).to_le_bytes());
-        out.extend_from_slice(&(central.len() as u32).to_le_bytes());
-        out.extend_from_slice(&at.to_le_bytes());
-        out.extend_from_slice(&0u16.to_le_bytes());
-        out
+        cursor.into_inner()
     }
 
     /// An XLSX with one sheet per `(name, rows)`, each row's cells written as Excel writes them: text shared, numbers
@@ -1059,7 +810,7 @@ pub(crate) mod tests {
         let sheet = r#"<worksheet><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>A</t></is></c><c r="C1" t="inlineStr"><is><r><t>C</t></r><r><t>!</t></r></is></c></row><row r="3"><c r="C3"><v>2.5</v></c></row></sheetData></worksheet>"#;
         let bytes = zip(&[
             ("xl/workbook.xml", r#"<workbook><workbookPr date1904="1"/><sheets><sheet name="S" sheetId="1" r:id="rId1"/></sheets></workbook>"#),
-            ("xl/_rels/workbook.xml.rels", r#"<Relationships><Relationship Id="rId1" Target="/xl/worksheets/s.xml"/></Relationships>"#),
+            ("xl/_rels/workbook.xml.rels", r#"<Relationships><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="/xl/worksheets/s.xml"/></Relationships>"#),
             ("xl/worksheets/s.xml", sheet),
         ]);
         let t = read("x.xlsx", &bytes, &How::default()).unwrap();
@@ -1080,7 +831,7 @@ pub(crate) mod tests {
     fn written(rows: &str, shared: &str) -> Vec<u8> {
         zip(&[
             ("xl/workbook.xml", r#"<workbook xmlns:r="r"><sheets><sheet name="S" sheetId="1" r:id="rId1"/></sheets></workbook>"#),
-            ("xl/_rels/workbook.xml.rels", r#"<Relationships><Relationship Id="rId1" Target="worksheets/sheet1.xml"/></Relationships>"#),
+            ("xl/_rels/workbook.xml.rels", r#"<Relationships><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>"#),
             ("xl/sharedStrings.xml", &format!("<sst><si><t>{shared}</t></si></sst>")),
             ("xl/worksheets/sheet1.xml", &format!("<worksheet><sheetData>{rows}</sheetData></worksheet>")),
         ])

@@ -59,7 +59,7 @@ fn is_manager(engine: &Engine<'_>, actor: &Actor) -> bool {
 fn sha256_hex(bytes: &[u8]) -> String {
     let mut hasher = Sha256::new();
     hasher.update(bytes);
-    hasher.finalize().iter().map(|b| format!("{b:02x}")).collect()
+    sepia_core::text::hex_encode(&hasher.finalize())
 }
 
 /// Collects sensitive field names from the latest profiler metadata (`sepia.onboardings.profile`),

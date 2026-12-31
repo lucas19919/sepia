@@ -24,7 +24,7 @@ pub fn now() -> i64 {
 }
 
 pub fn hex(bytes: &[u8]) -> String {
-    bytes.iter().map(|b| format!("{b:02x}")).collect()
+    sepia_core::text::hex_encode(bytes)
 }
 
 pub fn hash(text: &str) -> String {

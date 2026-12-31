@@ -270,7 +270,7 @@ fn what(kind: &str) -> String {
 fn random_hex() -> Result<String, Problem> {
     let mut bytes = [0u8; 32];
     getrandom::fill(&mut bytes).map_err(|_| Problem::new("no_random", "The system couldn't give Sepia random bytes.", "Try again."))?;
-    Ok(bytes.iter().map(|b| format!("{b:02x}")).collect())
+    Ok(sepia_core::text::hex_encode(&bytes))
 }
 
 fn secrets_of(client: &mut postgres::Client, key: &Key, kind: &str) -> Option<serde_json::Map<String, Value>> {

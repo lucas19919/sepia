@@ -174,13 +174,6 @@ pub fn config(engine: &mut Engine<'_>) -> Option<Config> {
     })
 }
 
-fn unhex(text: &str) -> Option<Vec<u8>> {
-    if text.len() % 2 != 0 {
-        return None;
-    }
-    (0..text.len()).step_by(2).map(|i| text.get(i..i + 2).and_then(|b| u8::from_str_radix(b, 16).ok())).collect()
-}
-
 /// Whether an interaction is Discord's: signed with the application's key, Ed25519 over its timestamp and then its
 /// body, and recent, so an old one can't be sent again. (One sent again while still recent is refused by its id, in
 /// [`inbound`].)
@@ -189,7 +182,7 @@ pub fn signed_by_discord(public_key: &str, timestamp: &str, body: &str, signatur
     if (now - at).abs() > FRESH_SECONDS {
         return false;
     }
-    let (Some(key), Some(signature)) = (unhex(public_key.trim()), unhex(signature.trim())) else { return false };
+    let (Some(key), Some(signature)) = (sepia_core::text::hex_decode(public_key.trim()), sepia_core::text::hex_decode(signature.trim())) else { return false };
     if key.len() != 32 || signature.len() != 64 {
         return false;
     }
