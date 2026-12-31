@@ -169,8 +169,35 @@ struct BorrowedState {
     uploads: tokio::sync::Semaphore,
 }
 
+/// How much of a body that's too long is still taken in before the connection is closed.
+const MOST_THROWN_AWAY: u64 = 4 * LONGEST_UPLOAD;
 /// The longest a request's body may take to arrive: a file of 25 MB over a slow line.
 const SLOWEST_BODY: Duration = Duration::from_secs(600);
+
+/// The body, unless it's longer than `longest` or breaks off. The rest of a longer one is thrown away as it comes, up to
+/// a limit, since a sender cut off while sending never sees the answer that says why.
+async fn body_within(body: Body, known: Option<u64>, longest: u64) -> Option<Vec<u8>> {
+    use futures_util::StreamExt;
+    let mut parts = body.into_data_stream();
+    let mut kept = Vec::new();
+    let mut fits = known.is_none_or(|n| n <= longest);
+    let mut came = 0;
+    while let Some(part) = parts.next().await {
+        let part = part.ok()?;
+        came += part.len() as u64;
+        if came > longest {
+            fits = false;
+            kept = Vec::new();
+        }
+        if came > MOST_THROWN_AWAY {
+            break;
+        }
+        if fits {
+            kept.extend_from_slice(&part);
+        }
+    }
+    fits.then_some(kept)
+}
 
 /// Whether a request to `path` may carry a file, so it may be long: a file put on a record, an import or a dropped file.
 fn takes_a_file(path: &str) -> bool {
@@ -206,14 +233,12 @@ async fn dispatch(
     let longest = if upload { LONGEST_UPLOAD } else { LONGEST_BODY };
     let read = async {
         let _place = if upload { state.uploads.acquire().await.ok() } else { None };
-        if content_len.is_some_and(|n| n as u64 > longest) {
-            return None;
-        }
-        tokio::time::timeout(SLOWEST_BODY, axum::body::to_bytes(axum_req.into_body(), longest as usize)).await.ok()?.ok()
+        let known = content_len.map(|n| n as u64);
+        tokio::time::timeout(SLOWEST_BODY, body_within(axum_req.into_body(), known, longest)).await.ok()?
     };
     let body_bytes = tokio::select! {
         read = read => match read {
-            Some(bytes) => bytes.to_vec(),
+            Some(bytes) => bytes,
             None => {
                 let said = if upload {
                     serde_json::json!({ "error": "too_big", "message": "The file is larger than 25 MB, or took too long to arrive.", "fix": "Make it smaller, or keep it in the firm's file store." })
