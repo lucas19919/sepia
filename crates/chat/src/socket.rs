@@ -2,10 +2,10 @@
 //! The proof that it's the chat's own is the TLS connection to its hosts, in place of a signature; the guard, ceilings
 //! and audit are the same. Nothing a token holds or a chat says is printed.
 
-use crate::engine::Engine;
-use crate::live::Live;
+use sepia_engine::engine::Engine;
+use sepia_engine::live::Live;
 use crate::{discord, slack};
-use crate::places::Places;
+use sepia_engine::places::Places;
 use sepia_gateway::hosts;
 use serde_json::{Value, json};
 use std::net::{TcpStream, ToSocketAddrs};
@@ -131,19 +131,13 @@ pub fn slack_address(api_url: &str, app_token: &str) -> Result<String, String> {
         .map_err(|_| "Slack can't be reached from Sepia's server.".to_string())?;
     let answer: Value = serde_json::from_str(&response.body_mut().read_to_string().unwrap_or_default()).unwrap_or(Value::Null);
     if answer["ok"] != true {
-        return Err(format!("Slack wouldn't open Socket Mode: {}.", plain_code(answer["error"].as_str().unwrap_or("no reason"))));
+        return Err(format!("Slack wouldn't open Socket Mode: {}.", sepia_engine::setups::plain_code(&answer["error"])));
     }
     let url = answer["url"].as_str().unwrap_or_default().to_string();
     if !may_open(&url, ".slack.com") {
         return Err("Slack named a Socket Mode address that isn't its own, so Sepia didn't connect.".to_string());
     }
     Ok(url)
-}
-
-/// A word a chat said, such as `invalid_auth`, kept only if it's a plain code.
-pub fn plain_code(said: &str) -> String {
-    let code: String = said.chars().take(60).filter(|c| c.is_ascii_alphanumeric() || *c == '_').collect();
-    if code.is_empty() { "no reason".to_string() } else { code }
 }
 
 /// Slack's Socket Mode, for as long as the server runs.

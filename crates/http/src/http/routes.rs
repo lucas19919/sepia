@@ -71,7 +71,8 @@ fn status_of(path: &[&str], answered: &Value) -> u16 {
 
 /// The routes that take JSON and answer it.
 fn answer(engine: &mut Engine<'_>, actor: &Actor, places: &Places, get: bool, path: &[&str], url: &str, body: &Value) -> Value {
-    use sepia_engine::{agents, dashboards, directory, discord, evals, mail, settings, setup, setups, slack, teams};
+    use sepia_chat::{discord, setups, slack, teams};
+    use sepia_engine::{agents, dashboards, directory, evals, mail, settings, setup};
     use sepia_ops::studio;
     match (get, path) {
         (true, ["me"]) => me(engine, actor),
@@ -348,7 +349,7 @@ fn teams_app(engine: &mut Engine<'_>, actor: &Actor, request: Request) {
         return reply(request, 403, &json!({ "error": "not_a_manager", "message": "Setups are for people who may manage." }));
     }
     let param = |name: &str| query_param(request.url(), name).unwrap_or_default();
-    match sepia_engine::setups::teams_app(&param("app_id"), &param("address")) {
+    match sepia_chat::setups::teams_app(&param("app_id"), &param("address")) {
         Ok(zipped) => download(request, "application/zip", "sepia-for-teams.zip", zipped),
         Err(why) => reply(request, 400, &json!({ "error": "refused", "message": why })),
     }

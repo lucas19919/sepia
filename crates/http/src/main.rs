@@ -3,7 +3,8 @@
 //! `sdk generate`, which needs none.
 
 use postgres::Client;
-use sepia_engine::{Engine, actors, agents, audit, discord, first_run, live, mail, manager, pings, production, reason, sdk, slack, socket, teams, waits};
+use sepia_chat::{discord, pings, slack, socket, teams};
+use sepia_engine::{Engine, actors, agents, audit, first_run, live, mail, manager, production, reason, sdk, waits};
 use sepia_ops::datasets;
 use sepia_http::{http, mcp, wire};
 use sepia_ontology::Compiled;

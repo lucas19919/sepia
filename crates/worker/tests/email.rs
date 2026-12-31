@@ -371,12 +371,12 @@ fn the_mailboxs_login_never_shows_in_an_error_and_can_be_given_once_and_sealed()
     let fields = |password: &str| {
         json!({ "address": "hello@agency.example", "user": "sepia", "password": password, "server": format!("127.0.0.1:{}", mailbox.smtp), "imap_server": format!("127.0.0.1:{}", mailbox.imap) })
     };
-    let refused = setups::change(&mut e, &rosa, &json!({ "do": "turn_on", "setup": "mailbox", "fields": fields("typed-wrong-5520") }));
+    let refused = setups::change(&mut e, &rosa, &json!({ "do": "turn_on", "setup": "mailbox", "fields": fields("typed-wrong-5520") }), &[]);
     assert!(refused.get("error").is_some(), "{refused}");
     assert!(!refused.to_string().contains("typed-wrong-5520"), "{refused}");
-    let on = setups::change(&mut e, &rosa, &json!({ "do": "turn_on", "setup": "mailbox", "fields": fields(PASSWORD) }));
+    let on = setups::change(&mut e, &rosa, &json!({ "do": "turn_on", "setup": "mailbox", "fields": fields(PASSWORD) }), &[]);
     assert_eq!((on["on"].as_str(), on["system"].as_str()), (Some("mailbox"), Some("mailbox")), "{on}");
-    let settings = setups::read(&mut e, &rosa);
+    let settings = setups::read(&mut e, &rosa, &[]);
     assert_eq!(settings["mailbox"]["system"], "mailbox", "{settings}");
     assert!(!settings.to_string().contains(PASSWORD), "a sealed login is never shown again: {settings}");
     // Its sheet shows the mailbox and where it was found, from what the check found.
@@ -384,9 +384,9 @@ fn the_mailboxs_login_never_shows_in_an_error_and_can_be_given_once_and_sealed()
     assert_eq!(settings["mailbox"]["pairs"][0], json!(["Mailbox", "hello@agency.example"]), "{settings}");
     // Someone who may not manage neither sees the mailbox's setup nor gives it.
     let clara = w.person(&mut e, "clara");
-    let hers = setups::read(&mut e, &clara);
+    let hers = setups::read(&mut e, &clara, &[]);
     assert_eq!(hers["error"], "not_a_manager", "{hers}");
-    let theirs = setups::change(&mut e, &clara, &json!({ "do": "turn_on", "setup": "mailbox", "fields": fields("clara-typed-6631") }));
+    let theirs = setups::change(&mut e, &clara, &json!({ "do": "turn_on", "setup": "mailbox", "fields": fields("clara-typed-6631") }), &[]);
     assert_eq!(theirs["error"], "not_a_manager", "{theirs}");
     assert!(!format!("{hers}{theirs}").contains("clara-typed-6631") && !format!("{hers}{theirs}").contains("hello@agency"), "{hers} {theirs}");
     assert_eq!(w.count("SELECT count(*) FROM sepia.source_logins WHERE source = 'mailbox' AND given_by = 'clara'"), 0);
@@ -395,10 +395,10 @@ fn the_mailboxs_login_never_shows_in_an_error_and_can_be_given_once_and_sealed()
     let logged = one(&w, "SELECT string_agg(args::text, ' ') FROM sepia.audit").unwrap_or_default();
     assert!(!logged.contains(PASSWORD) && !logged.contains("typed-wrong-5520") && !logged.contains("not-the-password-4471"), "the audit log holds no login");
     // Turned off, the sealed login is gone.
-    let off = setups::change(&mut e, &rosa, &json!({ "do": "turn_off", "setup": "mailbox" }));
+    let off = setups::change(&mut e, &rosa, &json!({ "do": "turn_off", "setup": "mailbox" }), &[]);
     assert!(off.get("error").is_none(), "{off}");
     assert_eq!(w.count("SELECT count(*) FROM sepia.source_logins WHERE source = 'mailbox'"), 0);
-    assert_eq!(setups::read(&mut e, &rosa)["mailbox"]["pairs"], json!([]), "what was found goes with it");
+    assert_eq!(setups::read(&mut e, &rosa, &[])["mailbox"]["pairs"], json!([]), "what was found goes with it");
     let logged = one(&w, "SELECT string_agg(args::text, ' ') FROM sepia.audit").unwrap_or_default();
     assert!(!logged.contains("clara-typed-6631"), "the audit log holds no login");
 }
@@ -478,12 +478,12 @@ fn over_jmap_stalwarts_mail_is_kept_as_threads_and_an_approved_reply_is_submitte
         std::env::set_var("SEPIA_ALLOW_LOCAL_SERVICES", "1");
     }
     let fields = |password: &str| json!({ "address": "hello@agency.example", "user": "sepia", "password": password, "server": format!("127.0.0.1:{}", stalwart.port) });
-    let checked = setups::change(&mut e, &rosa, &json!({ "do": "check", "setup": "mailbox", "fields": fields(PASSWORD) }));
+    let checked = setups::change(&mut e, &rosa, &json!({ "do": "check", "setup": "mailbox", "fields": fields(PASSWORD) }), &[]);
     assert_eq!(checked["kind"], "jmap", "{checked}");
-    let refused = setups::change(&mut e, &rosa, &json!({ "do": "turn_on", "setup": "mailbox", "fields": fields("typed-wrong-5520") }));
+    let refused = setups::change(&mut e, &rosa, &json!({ "do": "turn_on", "setup": "mailbox", "fields": fields("typed-wrong-5520") }), &[]);
     assert_eq!(refused["error"], "refused", "{refused}");
     assert!(!refused.to_string().contains("typed-wrong-5520"), "{refused}");
-    let on = setups::change(&mut e, &rosa, &json!({ "do": "turn_on", "setup": "mailbox", "fields": fields(PASSWORD) }));
+    let on = setups::change(&mut e, &rosa, &json!({ "do": "turn_on", "setup": "mailbox", "fields": fields(PASSWORD) }), &[]);
     assert_eq!(on["on"], "mailbox", "{on}");
     stalwart.receive(json!({ "from": "crew@kestrel.example", "subject": "Re: Berth for Kestrel", "text": "Thanks.", "message_id": "<a4@kestrel.example>", "in_reply_to": "<o2@agency.example>" }));
     let read = mailbox_read(&round(&w, &[(sepia_gateway::sealed::KEY_ENV, key), ("SEPIA_ALLOW_LOCAL_SERVICES", "1")]));

@@ -2,12 +2,12 @@
 //! capped at the ceiling of the channel or mail system it goes to. A question that can't be shown there waits in the
 //! inbox, and a notice that can't is never written down, so nothing counts it.
 
-use crate::actors::{self, Actor};
+use sepia_engine::actors::{self, Actor};
 use crate::channels::posts::{self, Notice};
 use crate::channels::{self, Carrier, Post, Reader, Setup};
-use crate::engine::Engine;
-use crate::mail;
-use crate::tools::pings::choice;
+use sepia_engine::engine::Engine;
+use sepia_engine::mail;
+use sepia_engine::tools::pings::choice;
 use serde_json::{Value, json};
 
 /// How many questions, and notices of each kind, one round looks at, so a round's cost is bounded.

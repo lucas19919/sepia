@@ -2814,6 +2814,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "sepia-chat"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "getrandom 0.3.4",
+ "jsonwebtoken",
+ "postgres",
+ "ring",
+ "rustls",
+ "sepia-core",
+ "sepia-engine",
+ "sepia-gateway",
+ "sepia-ontology",
+ "serde_json",
+ "sha2 0.10.9",
+ "tungstenite",
+ "ureq",
+ "webpki-roots",
+]
+
+[[package]]
 name = "sepia-core"
 version = "0.1.0"
 dependencies = [
@@ -2849,6 +2870,7 @@ dependencies = [
  "ring",
  "rustls",
  "sepia-actions",
+ "sepia-chat",
  "sepia-core",
  "sepia-gateway",
  "sepia-ontology",
@@ -2860,7 +2882,6 @@ dependencies = [
  "serde_norway",
  "sha2 0.10.9",
  "tokio",
- "tungstenite",
  "unicode-normalization",
  "ureq",
  "webpki-roots",
@@ -2893,6 +2914,7 @@ dependencies = [
  "ring",
  "rustls",
  "sepia-actions",
+ "sepia-chat",
  "sepia-core",
  "sepia-engine",
  "sepia-gateway",

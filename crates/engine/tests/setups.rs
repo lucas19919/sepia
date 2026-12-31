@@ -5,7 +5,8 @@
 use crate::store;
 use postgres::{Client, NoTls};
 use sepia_engine::live::Live;
-use sepia_engine::{Actor, Engine, actors, setups, socket};
+use sepia_chat::{setups, socket};
+use sepia_engine::{Actor, Engine, actors};
 use sepia_gateway::keys;
 use sepia_gateway::sealed;
 use sepia_ontology::{Compiled, Inputs, compile_full};
@@ -360,7 +361,7 @@ fn slack_is_set_up_from_two_pasted_tokens_and_shows_what_sepia_found_but_never_t
     let on = setups::change(&mut e, &dana, &json!({ "do": "turn_on", "setup": "slack", "origin": ORIGIN, "fields": slack_fields(&f), "choices": { "ceiling": ceiling("internal"), "places": ["C1"], "approve": true } }));
     assert_eq!(on["on"], "slack", "{on}");
     assert_eq!(f.sealed_slots(), vec![("SEPIA_KEY_SLACK_APP_TOKEN".to_string(), "slack".to_string()), ("SEPIA_KEY_SLACK_BOT_TOKEN".to_string(), "slack".to_string())]);
-    let cfg = sepia_engine::slack::config(&mut e).unwrap();
+    let cfg = sepia_chat::slack::config(&mut e).unwrap();
     assert!(cfg.can_post());
     assert!(cfg.approve_from_slack, "approving from Slack was chosen");
     assert_eq!(cfg.channels.len(), 1);
@@ -390,7 +391,7 @@ fn slack_is_set_up_from_two_pasted_tokens_and_shows_what_sepia_found_but_never_t
     let off = setups::change(&mut e, &dana, &json!({ "do": "turn_off", "setup": "slack" }));
     assert_eq!(off["off"], "slack", "{off}");
     assert!(f.sealed_slots().is_empty());
-    assert!(sepia_engine::slack::config(&mut e).is_none());
+    assert!(sepia_chat::slack::config(&mut e).is_none());
 }
 
 #[test]
@@ -516,7 +517,7 @@ fn teams_finds_its_tenant_from_the_domain_and_checks_sepias_public_address() {
     let on = setups::change(&mut e, &dana, &json!({ "do": "turn_on", "setup": "teams", "origin": ORIGIN, "fields": fields, "choices": { "ceiling": ceiling("public") } }));
     assert_eq!(on["on"], "teams", "{on}");
     assert_eq!(f.sealed_slots().len(), 3);
-    let cfg = sepia_engine::teams::config(&mut e).unwrap();
+    let cfg = sepia_chat::teams::config(&mut e).unwrap();
     assert_eq!(cfg.tenant().as_deref(), Some(TENANT));
     says_nothing_secret("the store", &f.kept());
 }

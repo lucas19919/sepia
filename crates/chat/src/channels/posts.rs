@@ -4,7 +4,7 @@
 //! from the data is only ever text: each carrier escapes it as it renders.
 
 use super::*;
-use crate::engine::Engine;
+use sepia_engine::engine::Engine;
 use serde_json::{Value, json};
 
 /// How many choices of one kind the queue lists, and how many in all, so a message stays readable.
@@ -44,35 +44,6 @@ pub fn cut(text: &str, most: usize) -> String {
         return text.to_string();
     }
     format!("{}…", text.chars().take(most).collect::<String>())
-}
-
-/// A value as words. One the reader can't read is said to be withheld, and text an outsider may have written is
-/// only ever text.
-pub fn plain(value: &Value) -> String {
-    match value {
-        Value::Null => String::new(),
-        Value::String(s) => s.clone(),
-        Value::Object(m) if m.get("withheld") == Some(&json!(true)) => "(withheld)".to_string(),
-        Value::Object(m) if m.contains_key("untrusted_text") => plain(&m["untrusted_text"]),
-        Value::Object(m) if m.contains_key("amount") => format!("{} {}", plain(&m["amount"]), plain(&m["currency"])).trim().to_string(),
-        Value::Object(m) if m.contains_key("first") => plain(&m["first"]),
-        Value::Array(items) => items.iter().map(plain).collect::<Vec<_>>().join(", "),
-        other => other.to_string(),
-    }
-}
-
-fn part(text: &str) -> String {
-    text.bytes()
-        .map(|b| match b {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' => (b as char).to_string(),
-            _ => format!("%{b:02X}"),
-        })
-        .collect()
-}
-
-/// An address in Sepia, each part escaped.
-pub fn url(app_url: &str, parts: &[&str]) -> String {
-    format!("{app_url}/{}", parts.iter().map(|p| part(p)).collect::<Vec<_>>().join("/"))
 }
 
 /// The address of a record's page, from `Type/id`.

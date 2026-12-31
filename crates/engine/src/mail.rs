@@ -5,7 +5,7 @@
 use crate::actors::{self, Actor};
 use crate::engine::{Call, Engine, untrusted};
 use crate::manager::may_manage;
-use crate::channels::posts::{plain, url};
+use crate::channels::{plain, url};
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
 

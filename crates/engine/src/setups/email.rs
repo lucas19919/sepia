@@ -3,7 +3,7 @@
 use super::*;
 use crate::actors::Actor;
 use crate::engine::Engine;
-use crate::{mail, teams};
+use crate::{mail, oidc};
 use sepia_gateway::{hosts, sealed};
 use serde_json::{Value, json};
 use std::io::{Read, Write};
@@ -60,7 +60,7 @@ fn find_server(domain: &str) -> Option<MailServer> {
     if let Some(known) = known_server(domain) {
         return Some(known);
     }
-    if tenant_of(teams::DEFAULT_LOGIN, domain).is_ok() {
+    if tenant_of(oidc::MICROSOFT_LOGIN, domain).is_ok() {
         return Some(MailServer { provider: "Microsoft 365".to_string(), host: "smtp.office365.com".to_string(), port: 587, security: "starttls".to_string(), found: "Microsoft 365, found from the address".to_string() });
     }
     if let Ok(answer) = agent().get(&format!("https://autoconfig.{domain}/mail/config-v1.1.xml")).call().map(|mut r| r.body_mut().read_to_string().unwrap_or_default()) {
@@ -120,7 +120,7 @@ pub fn smtp_check(server: &MailServer, user: &str, password: &str) -> Result<(),
     }
     let tcp = TcpStream::connect_timeout(&address, Duration::from_secs(15)).map_err(|_| format!("{} can't be reached from Sepia's server.", server.host))?;
     let _ = tcp.set_read_timeout(Some(Duration::from_secs(15)));
-    let tls = |tcp: TcpStream| -> Result<crate::socket::Conn, String> {
+    let tls = |tcp: TcpStream| -> Result<crate::conn::Conn, String> {
         let roots = rustls::RootCertStore::from_iter(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
         let config = rustls::ClientConfig::builder_with_provider(Arc::new(rustls::crypto::ring::default_provider()))
             .with_safe_default_protocol_versions()
@@ -129,10 +129,10 @@ pub fn smtp_check(server: &MailServer, user: &str, password: &str) -> Result<(),
             .with_no_client_auth();
         let name = rustls::pki_types::ServerName::try_from(server.host.clone()).map_err(|_| "The server's name can't be checked.".to_string())?;
         let client = rustls::ClientConnection::new(Arc::new(config), name).map_err(|_| "TLS couldn't be set up.".to_string())?;
-        Ok(crate::socket::Conn::Tls(Box::new(rustls::StreamOwned::new(client, tcp))))
+        Ok(crate::conn::Conn::Tls(Box::new(rustls::StreamOwned::new(client, tcp))))
     };
-    let mut conn = if server.security == "tls" { tls(tcp)? } else { crate::socket::Conn::Plain(tcp) };
-    fn reply(conn: &mut crate::socket::Conn) -> Result<u16, String> {
+    let mut conn = if server.security == "tls" { tls(tcp)? } else { crate::conn::Conn::Plain(tcp) };
+    fn reply(conn: &mut crate::conn::Conn) -> Result<u16, String> {
         let mut line = Vec::new();
         loop {
             let mut byte = [0u8; 1];
@@ -152,7 +152,7 @@ pub fn smtp_check(server: &MailServer, user: &str, password: &str) -> Result<(),
             }
         }
     }
-    let say = |conn: &mut crate::socket::Conn, text: &str| -> Result<u16, String> {
+    let say = |conn: &mut crate::conn::Conn, text: &str| -> Result<u16, String> {
         conn.write_all(format!("{text}\r\n").as_bytes()).map_err(|_| "The mail server stopped answering.".to_string())?;
         conn.flush().map_err(|_| "The mail server stopped answering.".to_string())?;
         reply(conn)
@@ -167,7 +167,7 @@ pub fn smtp_check(server: &MailServer, user: &str, password: &str) -> Result<(),
         if say(&mut conn, "STARTTLS")? != 220 {
             return Err("The mail server won't use TLS, so Sepia won't send it a password.".to_string());
         }
-        let crate::socket::Conn::Plain(tcp) = conn else { return Err("TLS couldn't be set up.".to_string()) };
+        let crate::conn::Conn::Plain(tcp) = conn else { return Err("TLS couldn't be set up.".to_string()) };
         conn = tls(tcp)?;
         if say(&mut conn, "EHLO sepia")? != 250 {
             return Err("The mail server wouldn't talk to Sepia over TLS.".to_string());

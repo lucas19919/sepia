@@ -5,14 +5,14 @@
 pub(crate) mod render;
 mod send;
 
-use crate::actors::{self, Actor};
+use sepia_engine::actors::{self, Actor};
 use crate::channels::common::{self, CarrierTables, asks_for_queue, hash, hex, new_code, now, refused};
 use crate::channels::posts;
 use crate::channels::shared::{self, Carrier, Shared};
 use crate::channels::{self, Ceiling, Post, Press, Reader, Setup};
-use crate::engine::Engine;
-use crate::manager::may_manage;
-use crate::places::Places;
+use sepia_engine::engine::Engine;
+use sepia_engine::manager::may_manage;
+use sepia_engine::places::Places;
 use sepia_core::webhook::{InboundRequest, Responder};
 use sepia_gateway::{hosts, keys};
 use serde_json::{Value, json};
@@ -509,7 +509,7 @@ fn respond(answer: Answer<'_>, status: u16, body: &Value) {
 /// A request Slack can't be shown to have sent is on the record as refused, like a call with a bad token.
 fn audit_refused(engine: &mut Engine<'_>, what: &str, why: &str) {
     let (version, tool, args) = (engine.compiled.version.clone(), format!("slack.{what}"), json!({ "why": why }));
-    let entry = crate::audit::Entry { actor_id: "unknown", level: -1, model_version: &version, tool: &tool, args: &args, outcome: "refused", through: Some("slack"), ..Default::default() };
+    let entry = sepia_engine::audit::Entry { actor_id: "unknown", level: -1, model_version: &version, tool: &tool, args: &args, outcome: "refused", through: Some("slack"), ..Default::default() };
     let _ = engine.audit(&entry);
 }
 
@@ -671,7 +671,7 @@ fn ask(engine: &mut Engine<'_>, cfg: &Config, person: &Actor, user: &str, questi
         return send::fill(engine, &answer_key, &reader, &body);
     };
     engine.set_through(Some("slack"));
-    let answer = crate::reason::ask(engine, &reader, question, None);
+    let answer = sepia_engine::reason::ask(engine, &reader, question, None);
     engine.set_through(None);
     let capped = reader.clearance.level < person.clearance.level || reader.clearance.compartments.len() < person.clearance.compartments.len();
     let note = capped.then_some("Slack may only be shown part of what you can read, so this answer may know less than Sepia does.");
@@ -830,7 +830,7 @@ fn interact(engine: &mut Engine<'_>, request: Answer<'_>, cfg: &Config, payload:
 
 /// Where in Sepia decisions are made, in Slack's markup, for when deciding from Slack is off.
 fn render_link(app_url: &str) -> String {
-    format!("Open Decisions: {}", posts::url(app_url, &["decisions"]))
+    format!("Open Decisions: {}", channels::url(app_url, &["decisions"]))
 }
 
 /// The note typed beside a decision's buttons, if any.

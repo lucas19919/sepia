@@ -5,14 +5,14 @@
 pub(crate) mod render;
 mod send;
 
-use crate::actors::{self, Actor};
+use sepia_engine::actors::{self, Actor};
 use crate::channels::common::{self, CarrierTables, asks_for_queue, hash, new_code, now, refused};
 use crate::channels::posts;
 use crate::channels::shared::{self, Carrier, Shared};
 use crate::channels::{self, Ceiling, Post, Press, Reader, Setup};
-use crate::engine::Engine;
-use crate::manager::may_manage;
-use crate::places::Places;
+use sepia_engine::engine::Engine;
+use sepia_engine::manager::may_manage;
+use sepia_engine::places::Places;
 use sepia_core::webhook::{InboundRequest, Responder};
 use sepia_gateway::{hosts, keys};
 use send::Edit;
@@ -463,7 +463,7 @@ fn acknowledge(request: Answer<'_>) {
 /// bad token.
 fn audit_refused(engine: &mut Engine<'_>, why: &str) {
     let (version, args) = (engine.compiled.version.clone(), json!({ "why": why }));
-    let entry = crate::audit::Entry { actor_id: "unknown", level: -1, model_version: &version, tool: "discord.interaction", args: &args, outcome: "refused", through: Some("discord"), ..Default::default() };
+    let entry = sepia_engine::audit::Entry { actor_id: "unknown", level: -1, model_version: &version, tool: "discord.interaction", args: &args, outcome: "refused", through: Some("discord"), ..Default::default() };
     let _ = engine.audit(&entry);
 }
 
@@ -596,7 +596,7 @@ fn ask(engine: &mut Engine<'_>, cfg: &Config, person: &Actor, user: &str, questi
         return send::fill(engine, &answer_key, &reader, &body);
     };
     engine.set_through(Some("discord"));
-    let answer = crate::reason::ask(engine, &reader, question, None);
+    let answer = sepia_engine::reason::ask(engine, &reader, question, None);
     engine.set_through(None);
     let capped = reader.clearance.level < person.clearance.level || reader.clearance.compartments.len() < person.clearance.compartments.len();
     let note = capped.then_some("Discord may only be shown part of what you can read, so this answer may know less than Sepia does.");
@@ -733,7 +733,7 @@ fn unmatched(engine: &mut Engine<'_>, key: &str, user: &str, reader: &Actor) {
 #[allow(clippy::too_many_arguments)]
 fn acted(engine: &mut Engine<'_>, cfg: &Config, from: &From, reader: &Actor, press: &Press, message: &str, outcome: &str, key: &str) {
     let outcome = if outcome.starts_with("Deciding from Discord is turned off") {
-        format!("{outcome} Open Decisions: {}", posts::url(&cfg.app_url, &["decisions"]))
+        format!("{outcome} Open Decisions: {}", channels::url(&cfg.app_url, &["decisions"]))
     } else {
         outcome.to_string()
     };

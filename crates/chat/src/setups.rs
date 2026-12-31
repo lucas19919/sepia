@@ -1,17 +1,48 @@
-//! Slack, Discord and Teams.
+//! Setting up Slack, Discord and Teams in Settings, beside the setups the engine has.
 
-use super::*;
-use crate::actors::Actor;
+mod teams_app;
+
+pub use teams_app::teams_app;
+
+use sepia_engine::actors::Actor;
 use crate::channels;
-use crate::engine::Engine;
+use sepia_engine::engine::Engine;
 use crate::{discord, slack, teams};
 use sepia_gateway::hosts;
+use sepia_engine::setups::{self, MOST_LISTED, Setup, agent, api_base, call, ceiling_of, encoded, given, key, needed, no, origin, plain_code, seal_given, stored, tenant_of, typed, words};
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
 
+/// The slots each chat's keys are sealed in, named like the variables that win over them.
+const SLACK_BOT: &str = "SEPIA_KEY_SLACK_BOT_TOKEN";
+const SLACK_APP: &str = "SEPIA_KEY_SLACK_APP_TOKEN";
+const SLACK_SIGNING: &str = "SEPIA_KEY_SLACK_SIGNING_SECRET";
+const DISCORD_BOT: &str = "SEPIA_KEY_DISCORD_BOT_TOKEN";
+const DISCORD_PUBLIC: &str = "SEPIA_KEY_DISCORD_PUBLIC_KEY";
+const TEAMS_APP: &str = "SEPIA_KEY_TEAMS_APP_ID";
+const TEAMS_TENANT: &str = "SEPIA_KEY_TEAMS_TENANT_ID";
+const TEAMS_SECRET: &str = "SEPIA_KEY_TEAMS_CLIENT_SECRET";
+
+/// The chats, in the order their tiles are.
+const CHATS: [Setup; 3] = [
+    Setup::chat("slack", &[("bot_token", SLACK_BOT), ("app_token", SLACK_APP)], &[SLACK_BOT, SLACK_APP, SLACK_SIGNING], |e, _, body| check_slack(e, &body["fields"]), |e, a, _, body| on_slack(e, a, body), |e| slack::set_config(e, &Value::Null).map(drop), slack_state),
+    Setup::chat("teams", &[("app_id", TEAMS_APP), ("client_secret", TEAMS_SECRET)], &[TEAMS_APP, TEAMS_TENANT, TEAMS_SECRET], check_teams_step, |e, a, _, body| on_teams(e, a, body), |e| teams::set_config(e, &Value::Null).map(drop), teams_state),
+    Setup::chat("discord", &[("bot_token", DISCORD_BOT)], &[DISCORD_BOT, DISCORD_PUBLIC], |e, _, body| check_discord(e, &body["fields"]), |e, a, _, body| on_discord(e, a, body), |e| discord::set_config(e, &Value::Null).map(drop), discord_state),
+];
+
+/// Every setup's tile. See `sepia_engine::setups::read`.
+pub fn read(engine: &mut Engine<'_>, actor: &Actor) -> Value {
+    setups::read(engine, actor, &CHATS)
+}
+
+/// A step of a setup. See `sepia_engine::setups::change`.
+pub fn change(engine: &mut Engine<'_>, actor: &Actor, body: &Value) -> Value {
+    setups::change(engine, actor, body, &CHATS)
+}
+
 // Slack
 
-pub(super) fn check_slack(engine: &mut Engine<'_>, fields: &Value) -> Result<Value, Value> {
+fn check_slack(engine: &mut Engine<'_>, fields: &Value) -> Result<Value, Value> {
     let api = api_base(fields, "api_url", slack::DEFAULT_API, slack::HOSTS)?;
     let bot = key(engine, fields, "bot_token", "bot token", SLACK_BOT, slack::USE)?;
     let bot = needed(bot, "bot token", "It's on your app's page in Slack, under OAuth & Permissions, and starts xoxb-.")?;
@@ -75,7 +106,7 @@ fn person_count(engine: &mut Engine<'_>) -> i64 {
 
 /// Turns Slack on, over Socket Mode: the keys sealed, the workspace's ceiling, the channels it posts in, and a link
 /// asked for each person found by email, which they confirm from their own account.
-pub(super) fn on_slack(engine: &mut Engine<'_>, actor: &Actor, body: &Value) -> Result<Value, Value> {
+fn on_slack(engine: &mut Engine<'_>, actor: &Actor, body: &Value) -> Result<Value, Value> {
     let fields = &body["fields"];
     let found = check_slack(engine, fields)?;
     let origin = origin(body)?;
@@ -136,7 +167,7 @@ fn ask_found(engine: &mut Engine<'_>, actor: &Actor, carrier: &str, found: &Valu
 
 // Discord
 
-pub(super) fn check_discord(engine: &mut Engine<'_>, fields: &Value) -> Result<Value, Value> {
+fn check_discord(engine: &mut Engine<'_>, fields: &Value) -> Result<Value, Value> {
     let api = api_base(fields, "api_url", discord::DEFAULT_API, discord::HOSTS)?;
     let token = key(engine, fields, "bot_token", "bot token", DISCORD_BOT, discord::USE)?;
     let token = needed(token, "bot token", "It's in the Discord Developer Portal: your app, then Bot, then Reset Token.")?;
@@ -170,7 +201,7 @@ pub(super) fn check_discord(engine: &mut Engine<'_>, fields: &Value) -> Result<V
     }))
 }
 
-pub(super) fn on_discord(engine: &mut Engine<'_>, actor: &Actor, body: &Value) -> Result<Value, Value> {
+fn on_discord(engine: &mut Engine<'_>, actor: &Actor, body: &Value) -> Result<Value, Value> {
     let fields = &body["fields"];
     let found = check_discord(engine, fields)?;
     let Some(guild) = found["guild"]["id"].as_str().map(str::to_string) else {
@@ -205,20 +236,6 @@ pub(super) fn on_discord(engine: &mut Engine<'_>, actor: &Actor, body: &Value) -
 
 // Teams
 
-/// The tenant of a firm's Microsoft domain, from Microsoft's own description of it.
-pub(super) fn tenant_of(login: &str, domain: &str) -> Result<String, Value> {
-    if domain.is_empty() || !domain.contains('.') || !domain.chars().all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-') {
-        return Err(no("bad_field", "That isn't a domain.", "Give the firm's Microsoft domain, such as acme.example, as in its email addresses."));
-    }
-    let meta = call("GET", &format!("{login}/{domain}/v2.0/.well-known/openid-configuration"), &[], None, "Microsoft's sign-in")?;
-    let issuer = meta.body["issuer"].as_str().unwrap_or_default();
-    let tenant = issuer.trim_end_matches('/').trim_end_matches("/v2.0").rsplit('/').next().unwrap_or_default().to_string();
-    if !meta.ok() || tenant.len() != 36 || !tenant.chars().all(|c| c.is_ascii_hexdigit() || c == '-') {
-        return Err(no("no_tenant", format!("Microsoft doesn't know {domain}."), "Check the domain is the one in the firm's Microsoft 365 email addresses."));
-    }
-    Ok(tenant)
-}
-
 fn check_teams(engine: &mut Engine<'_>, fields: &Value) -> Result<Value, Value> {
     let login = api_base(fields, "login_url", teams::DEFAULT_LOGIN, teams::LOGIN_HOSTS)?;
     let domain = typed(fields, "domain", "Microsoft domain")?.map(str::to_lowercase);
@@ -241,7 +258,7 @@ fn check_teams(engine: &mut Engine<'_>, fields: &Value) -> Result<Value, Value> 
 }
 
 /// Teams' check: Sepia's public address at the `address` step, and its keys otherwise.
-pub(super) fn check_teams_step(engine: &mut Engine<'_>, _: &str, body: &Value) -> Result<Value, Value> {
+fn check_teams_step(engine: &mut Engine<'_>, _: &str, body: &Value) -> Result<Value, Value> {
     let fields = &body["fields"];
     if body["step"] == "address" { check_address(&json!({ "address": fields["address"] })) } else { check_teams(engine, fields) }
 }
@@ -264,7 +281,7 @@ fn check_address(body: &Value) -> Result<Value, Value> {
     Ok(json!({ "line": format!("{address} answers"), "address": address }))
 }
 
-pub(super) fn on_teams(engine: &mut Engine<'_>, actor: &Actor, body: &Value) -> Result<Value, Value> {
+fn on_teams(engine: &mut Engine<'_>, actor: &Actor, body: &Value) -> Result<Value, Value> {
     let fields = &body["fields"];
     let address = check_address(&json!({ "address": fields["address"] }))?;
     let found = check_teams(engine, fields)?;
@@ -293,7 +310,7 @@ fn deciding(here: bool, chat: &str) -> String {
     if here { format!("In {chat} too, as each person") } else { "In Sepia".to_string() }
 }
 
-pub(super) fn slack_state(engine: &mut Engine<'_>) -> Value {
+fn slack_state(engine: &mut Engine<'_>) -> Value {
     let v = stored(engine, "slack");
     let cfg = slack::config(engine);
     let pairs = cfg.as_ref().map(|c| {
@@ -304,7 +321,7 @@ pub(super) fn slack_state(engine: &mut Engine<'_>) -> Value {
     json!({ "id": "slack", "on": cfg.is_some(), "summary": summary, "pairs": pairs, "given": { "bot_token": given(engine, SLACK_BOT, slack::USE), "app_token": given(engine, SLACK_APP, slack::USE) }, "socket": cfg.as_ref().map(|c| c.app_token_env.is_some()) })
 }
 
-pub(super) fn discord_state(engine: &mut Engine<'_>) -> Value {
+fn discord_state(engine: &mut Engine<'_>) -> Value {
     let v = stored(engine, "discord");
     let cfg = discord::config(engine);
     let pairs = cfg.as_ref().map(|c| {
@@ -315,7 +332,7 @@ pub(super) fn discord_state(engine: &mut Engine<'_>) -> Value {
     json!({ "id": "discord", "on": cfg.is_some(), "summary": summary, "pairs": pairs, "given": { "bot_token": given(engine, DISCORD_BOT, discord::USE) } })
 }
 
-pub(super) fn teams_state(engine: &mut Engine<'_>) -> Value {
+fn teams_state(engine: &mut Engine<'_>) -> Value {
     let v = stored(engine, "teams");
     let cfg = teams::config(engine);
     let pairs = cfg.as_ref().map(|c| json!([["Connected", v["found"]["line"].as_str().unwrap_or("Teams")], ["Sepia's address", c.app_url.clone()], ["Teams may show", words(engine, &c.ceiling)], ["Deciding", deciding(c.approve_from_teams, "Teams")]]));

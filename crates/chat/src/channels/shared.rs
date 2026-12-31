@@ -2,7 +2,7 @@
 //! work it gets, and whether it gets decisions waiting.
 
 use super::Ceiling;
-use crate::engine::Engine;
+use sepia_engine::engine::Engine;
 use sepia_ontology::model::Ontology;
 use serde_json::{Value, json};
 

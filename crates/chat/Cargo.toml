@@ -1,0 +1,27 @@
+[package]
+name = "sepia-chat"
+version = "0.1.0"
+edition.workspace = true
+publish.workspace = true
+description = "Slack, Discord and Teams: linking people, posting, presses and questions, pings, and their setup"
+
+[dependencies]
+base64 = "0.22"
+getrandom = "0.3"
+# Checks Teams' tokens, with AWS-LC doing the cryptography.
+jsonwebtoken = { version = "12", features = ["aws_lc_rs"] }
+postgres = { version = "0.19", features = ["with-serde_json-1"] }
+# Already built for rustls; checks Discord's Ed25519 signatures.
+ring = "0.17"
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+sepia-core = { path = "../core" }
+sepia-engine = { path = "../engine" }
+sepia-gateway = { path = "../gateway" }
+sepia-ontology = { path = "../ontology" }
+serde_json = "1"
+sha2 = "0.10"
+# Slack's Socket Mode and Discord's gateway: a connection Sepia opens, so neither needs a public address. TLS is
+# rustls, as ureq already builds it, with the same roots.
+tungstenite = { version = "0.24", default-features = false, features = ["handshake"] }
+ureq = "3"
+webpki-roots = "1"

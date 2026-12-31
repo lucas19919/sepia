@@ -128,3 +128,19 @@ pub(super) fn zip(files: &[(&str, Vec<u8>)]) -> Vec<u8> {
     out.extend_from_slice(&0u16.to_le_bytes());
     out
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_teams_app_is_a_zip_with_its_manifest_and_icons() {
+        let zipped = teams_app("00000000-0000-0000-0000-000000000001", "https://sepia.acme.example").unwrap();
+        assert_eq!(&zipped[..4], b"PK\x03\x04");
+        let text = String::from_utf8_lossy(&zipped);
+        assert!(text.contains("manifest.json") && text.contains("color.png") && text.contains("sepia.acme.example"));
+        assert!(teams_app("not-an-id", "https://sepia.acme.example").is_err());
+        assert!(teams_app("00000000-0000-0000-0000-000000000001", "http://localhost:8787").is_err());
+        assert_eq!(&png(4, [1, 2, 3])[1..4], b"PNG");
+    }
+}

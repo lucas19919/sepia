@@ -29,6 +29,10 @@ pub struct Config {
     pub provider: String,
 }
 
+/// Microsoft's sign-in, for Entra and for Teams.
+pub const MICROSOFT_LOGIN: &str = "https://login.microsoftonline.com";
+pub const MICROSOFT_HOSTS: &[&str] = &["login.microsoftonline.com"];
+
 /// The slot a sign-in's client secret is sealed in when it's pasted in Settings.
 pub const SECRET_SLOT: &str = "SEPIA_KEY_SIGN_IN_SECRET";
 

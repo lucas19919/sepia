@@ -1,11 +1,11 @@
 //! Shared primitives and the unified notification round (`run_round`) used by Slack, Teams, and Discord so each
 //! carrier stays a thin transport/signature adapter with identical guard, ceiling, and audit guarantees.
 
-use crate::actors::{self, Actor};
+use sepia_engine::actors::{self, Actor};
 use crate::channels::posts::{self, Notice};
 use crate::channels::shared::Shared;
 use crate::channels::{Ceiling, Post, Reader, Setup};
-use crate::engine::Engine;
+use sepia_engine::engine::Engine;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::time::{SystemTime, UNIX_EPOCH};

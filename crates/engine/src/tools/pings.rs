@@ -384,7 +384,7 @@ impl Engine<'_> {
         let email = self.rows("SELECT mail_address FROM sepia.actors WHERE id = $1 AND mail_address IS NOT NULL", &[&person])?.first().map(|r| r.get::<_, String>(0));
         let mail_set_up = !self.rows("SELECT 1 FROM sepia.settings WHERE key = 'mail'", &[])?.is_empty();
         // The chat the firm set up, so someone not linked yet is told which to link.
-        let set_up = crate::channels::carriers(self).first().map(|c| c.shape().through.to_string());
+        let set_up = crate::channels::set_up(&mut self.client);
         let mut choices = Vec::new();
         for kind in KINDS {
             let (place, often, chosen) = choice(&mut self.client, &person, kind, channel.is_some());

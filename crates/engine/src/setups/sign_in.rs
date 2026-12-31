@@ -3,7 +3,7 @@
 use super::*;
 use crate::actors::Actor;
 use crate::engine::Engine;
-use crate::{oidc, teams};
+use crate::oidc;
 use sepia_gateway::{hosts, keys};
 use serde_json::{Value, json};
 
@@ -23,7 +23,7 @@ fn sign_in_name(id: &str) -> &'static str {
 pub(super) fn issuer(id: &str, fields: &Value) -> Result<String, Value> {
     match id {
         "entra" => {
-            let login = api_base(fields, "login_url", teams::DEFAULT_LOGIN, teams::LOGIN_HOSTS)?;
+            let login = api_base(fields, "login_url", oidc::MICROSOFT_LOGIN, oidc::MICROSOFT_HOSTS)?;
             let domain = typed(fields, "domain", "Microsoft domain")?.ok_or_else(|| no("missing_field", "Give the firm's Microsoft domain.", "It's the domain in the firm's email addresses, such as acme.example."))?;
             let tenant = tenant_of(&login, &domain.to_lowercase())?;
             Ok(format!("{login}/{tenant}/v2.0"))
@@ -136,4 +136,18 @@ pub(super) fn siem_state(engine: &mut Engine<'_>) -> Value {
         "problem": problem.is_some(),
         "given": { "token": given(engine, crate::audit::SINK_SLOT, &crate::audit::sink_use(&sink.host)) },
     })
+}
+
+/// The tenant of a firm's Microsoft domain, from Microsoft's own description of it.
+pub fn tenant_of(login: &str, domain: &str) -> Result<String, Value> {
+    if domain.is_empty() || !domain.contains('.') || !domain.chars().all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-') {
+        return Err(no("bad_field", "That isn't a domain.", "Give the firm's Microsoft domain, such as acme.example, as in its email addresses."));
+    }
+    let meta = call("GET", &format!("{login}/{domain}/v2.0/.well-known/openid-configuration"), &[], None, "Microsoft's sign-in")?;
+    let issuer = meta.body["issuer"].as_str().unwrap_or_default();
+    let tenant = issuer.trim_end_matches('/').trim_end_matches("/v2.0").rsplit('/').next().unwrap_or_default().to_string();
+    if !meta.ok() || tenant.len() != 36 || !tenant.chars().all(|c| c.is_ascii_hexdigit() || c == '-') {
+        return Err(no("no_tenant", format!("Microsoft doesn't know {domain}."), "Check the domain is the one in the firm's Microsoft 365 email addresses."));
+    }
+    Ok(tenant)
 }

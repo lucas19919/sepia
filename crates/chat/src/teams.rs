@@ -6,14 +6,14 @@ pub(crate) mod render;
 mod send;
 pub mod verify;
 
-use crate::actors::{self, Actor};
+use sepia_engine::actors::{self, Actor};
 use crate::channels::common::{self, CarrierTables, asks_for_queue, hash, new_code, refused};
 use crate::channels::posts;
 use crate::channels::shared::{self, Carrier, Shared};
 use crate::channels::{self, Ceiling, Post, Press, Reader, Setup};
-use crate::engine::Engine;
-use crate::manager::may_manage;
-use crate::places::Places;
+use sepia_engine::engine::Engine;
+use sepia_engine::manager::may_manage;
+use sepia_engine::places::Places;
 use sepia_core::webhook::{InboundRequest, Responder};
 use sepia_gateway::{hosts, keys};
 use send::Target;
@@ -36,8 +36,7 @@ pub const OPENID_HOSTS: &[&str] = &["login.botframework.com"];
 pub const SERVICE_HOSTS: &[&str] = &["smba.trafficmanager.net"];
 const DEFAULT_SERVICE: &str = "https://smba.trafficmanager.net/teams";
 /// Microsoft's sign-in, the only host the client secret goes to.
-pub const LOGIN_HOSTS: &[&str] = &["login.microsoftonline.com"];
-pub(crate) const DEFAULT_LOGIN: &str = "https://login.microsoftonline.com";
+pub use sepia_engine::oidc::{MICROSOFT_HOSTS as LOGIN_HOSTS, MICROSOFT_LOGIN as DEFAULT_LOGIN};
 
 /// How a firm's Teams is set up. The app id, tenant and client secret are only named, by the variables that hold them.
 #[derive(Debug, Clone)]
@@ -470,7 +469,7 @@ fn respond(send: Responder<'_>, status: u16, body: &Value) {
 /// like a call with a bad token.
 fn audit_refused(engine: &mut Engine<'_>, why: &str) {
     let (version, args) = (engine.compiled.version.clone(), json!({ "why": why }));
-    let entry = crate::audit::Entry { actor_id: "unknown", level: -1, model_version: &version, tool: "teams.messages", args: &args, outcome: "refused", through: Some("teams"), ..Default::default() };
+    let entry = sepia_engine::audit::Entry { actor_id: "unknown", level: -1, model_version: &version, tool: "teams.messages", args: &args, outcome: "refused", through: Some("teams"), ..Default::default() };
     let _ = engine.audit(&entry);
 }
 
@@ -699,7 +698,7 @@ fn ask(engine: &mut Engine<'_>, cfg: &Config, person: &Actor, aad: &str, questio
         return send::fill(engine, &answer_key, &reader, &body);
     };
     engine.set_through(Some("teams"));
-    let answer = crate::reason::ask(engine, &reader, question, None);
+    let answer = sepia_engine::reason::ask(engine, &reader, question, None);
     engine.set_through(None);
     let capped = reader.clearance.level < person.clearance.level || reader.clearance.compartments.len() < person.clearance.compartments.len();
     let note = capped.then_some("Teams may only be shown part of what you can read, so this answer may know less than Sepia does.");
@@ -749,7 +748,7 @@ fn pressed(engine: &mut Engine<'_>, cfg: &Config, activity: &Activity<'_>, name:
     }
     let note = note.map(str::trim).filter(|n| !n.is_empty()).map(str::to_string);
     let outcome = channels::press(engine, &setup, &reader, &press, note);
-    let outcome = if outcome.starts_with("Deciding from Teams is turned off") { format!("{outcome} Open Decisions: {}", posts::url(&cfg.app_url, &["decisions"])) } else { outcome };
+    let outcome = if outcome.starts_with("Deciding from Teams is turned off") { format!("{outcome} Open Decisions: {}", channels::url(&cfg.app_url, &["decisions"])) } else { outcome };
     let shown = press.shown();
     let channel = activity.v["channelData"]["channel"]["id"].as_str().unwrap_or_default();
     let shared = (activity.kind == "channel").then(|| cfg.shared(channel)).flatten();

@@ -1,47 +1,28 @@
-//! Setups in Settings: the chats, email, model and sign-in providers, and the audit log's sink. A pasted key is sealed
+//! Setups in Settings: email, model and sign-in providers, and the audit log's sink, and the chats, which
+//! `sepia-chat` brings. A pasted key is sealed
 //! for the one use it was given for, goes only to its own system's hosts, and never comes back in a read, a log or an
 //! error. A variable that's set wins, and turning a setup off deletes its keys.
 
-mod chat;
 mod email;
 mod models;
 mod sign_in;
-mod teams_app;
 
-use chat::*;
 pub use email::*;
 pub(crate) use models::*;
+pub use sign_in::tenant_of;
 use sign_in::*;
-pub use teams_app::*;
 
 use crate::actors::Actor;
 use crate::channels::{self, Ceiling};
 use crate::engine::Engine;
 use crate::manager::may_manage;
-use crate::{discord, oidc, slack, teams};
+use crate::oidc;
 use sepia_gateway::{hosts, keys, sealed};
 use serde_json::{Value, json};
 use std::time::Duration;
 
 /// The sink on Access that the audit log is sent to (`crate::audit`).
 pub const SIEM: &str = "siem";
-
-/// The slots each chat's keys are sealed in, named like the variables that win over them.
-const SLACK_BOT: &str = "SEPIA_KEY_SLACK_BOT_TOKEN";
-
-const SLACK_APP: &str = "SEPIA_KEY_SLACK_APP_TOKEN";
-
-const SLACK_SIGNING: &str = "SEPIA_KEY_SLACK_SIGNING_SECRET";
-
-const DISCORD_BOT: &str = "SEPIA_KEY_DISCORD_BOT_TOKEN";
-
-const DISCORD_PUBLIC: &str = "SEPIA_KEY_DISCORD_PUBLIC_KEY";
-
-const TEAMS_APP: &str = "SEPIA_KEY_TEAMS_APP_ID";
-
-const TEAMS_TENANT: &str = "SEPIA_KEY_TEAMS_TENANT_ID";
-
-const TEAMS_SECRET: &str = "SEPIA_KEY_TEAMS_CLIENT_SECRET";
 
 /// What kind of setup it is, which says where its tile is.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -56,7 +37,7 @@ enum Kind {
 /// One setup, described once: the keys it takes and the slots they're sealed in, and what checks it, turns it on and
 /// turns it off. `change`, `read` and turning a setup off all go by this, so a new setup is one entry in `SETUPS` and
 /// its own functions.
-struct Setup {
+pub struct Setup {
     id: &'static str,
     kind: Kind,
     /// Each key that's pasted, as `(field, slot)`. Turning it on is refused before anything is checked when one is
@@ -75,16 +56,19 @@ struct Setup {
 }
 
 /// Each is given the setup's id and the whole body: `fields`, `choices`, `origin` and Teams' `step`.
-type Check = fn(&mut Engine<'_>, &str, &Value) -> Result<Value, Value>;
+pub type Check = fn(&mut Engine<'_>, &str, &Value) -> Result<Value, Value>;
 
-type TurnOn = fn(&mut Engine<'_>, &Actor, &str, &Value) -> Result<Value, Value>;
+pub type TurnOn = fn(&mut Engine<'_>, &Actor, &str, &Value) -> Result<Value, Value>;
 
-type Clear = fn(&mut Engine<'_>) -> Result<(), String>;
+pub type Clear = fn(&mut Engine<'_>) -> Result<(), String>;
 
-type State = fn(&mut Engine<'_>) -> Value;
+pub type State = fn(&mut Engine<'_>) -> Value;
 
-const fn chat(id: &'static str, pasted: &'static [(&'static str, &'static str)], sealed: &'static [&'static str], check: Check, turn_on: TurnOn, clear: Clear, state: State) -> Setup {
-    Setup { id, kind: Kind::Chat, pasted, sealed, check, turn_on, clear: Some(clear), state: Some(state) }
+impl Setup {
+    /// A chat's: the keys pasted for it, and what checks it, turns it on and off, and says how it is.
+    pub const fn chat(id: &'static str, pasted: &'static [(&'static str, &'static str)], sealed: &'static [&'static str], check: Check, turn_on: TurnOn, clear: Clear, state: State) -> Setup {
+        Setup { id, kind: Kind::Chat, pasted, sealed, check, turn_on, clear: Some(clear), state: Some(state) }
+    }
 }
 
 const fn model(id: &'static str) -> Setup {
@@ -104,12 +88,9 @@ const fn sign_in(id: &'static str) -> Setup {
     }
 }
 
-/// Every setup, chats first, in the order their tiles are.
-const SETUPS: [Setup; 25] = [
-    chat("slack", &[("bot_token", SLACK_BOT), ("app_token", SLACK_APP)], &[SLACK_BOT, SLACK_APP, SLACK_SIGNING], |e, _, body| check_slack(e, &body["fields"]), |e, a, _, body| on_slack(e, a, body), |e| slack::set_config(e, &Value::Null).map(drop), slack_state),
-    chat("teams", &[("app_id", TEAMS_APP), ("client_secret", TEAMS_SECRET)], &[TEAMS_APP, TEAMS_TENANT, TEAMS_SECRET], check_teams_step, |e, a, _, body| on_teams(e, a, body), |e| teams::set_config(e, &Value::Null).map(drop), teams_state),
-    chat("discord", &[("bot_token", DISCORD_BOT)], &[DISCORD_BOT, DISCORD_PUBLIC], |e, _, body| check_discord(e, &body["fields"]), |e, a, _, body| on_discord(e, a, body), |e| discord::set_config(e, &Value::Null).map(drop), discord_state),
-    chat("email", &[], &[], |e, _, body| check_email(e, &body["fields"]).map(|(found, _)| found), |e, a, _, body| on_email(e, a, body), clear_email, email_state),
+/// Every setup but the chats `sepia-chat` brings, in the order their tiles are.
+const SETUPS: [Setup; 22] = [
+    Setup::chat("email", &[], &[], |e, _, body| check_email(e, &body["fields"]).map(|(found, _)| found), |e, a, _, body| on_email(e, a, body), clear_email, email_state),
     Setup {
         id: "mailbox",
         kind: Kind::Mailbox,
@@ -151,10 +132,6 @@ const SETUPS: [Setup; 25] = [
     },
 ];
 
-fn setup(id: &str) -> Option<&'static Setup> {
-    SETUPS.iter().find(|s| s.id == id)
-}
-
 /// The ids of every setup of a kind, in the order their tiles are.
 fn ids(kind: Kind) -> impl Iterator<Item = &'static str> {
     SETUPS.iter().filter(move |s| s.kind == kind).map(|s| s.id)
@@ -164,34 +141,34 @@ fn ids(kind: Kind) -> impl Iterator<Item = &'static str> {
 const LONGEST_FIELD: usize = 4000;
 
 /// How many channels or people Sepia lists from a chat at most.
-const MOST_LISTED: usize = 200;
+pub const MOST_LISTED: usize = 200;
 
 /// The most models a provider's list is read to. One that passes requests on lists hundreds.
 const MOST_MODELS: usize = 1000;
 
-fn no(code: &str, message: impl Into<String>, fix: impl Into<String>) -> Value {
+pub fn no(code: &str, message: impl Into<String>, fix: impl Into<String>) -> Value {
     json!({ "error": code, "message": message.into(), "fix": fix.into() })
 }
 
-fn agent() -> ureq::Agent {
+pub fn agent() -> ureq::Agent {
     ureq::Agent::config_builder().timeout_global(Some(Duration::from_secs(15))).http_status_as_error(false).max_redirects(0).build().into()
 }
 
 /// What a system answered: its status and its body, read as JSON where it is, and as it came.
-struct Answer {
-    status: u16,
-    body: Value,
-    text: String,
+pub struct Answer {
+    pub status: u16,
+    pub body: Value,
+    pub text: String,
 }
 
 impl Answer {
-    fn ok(&self) -> bool {
+    pub fn ok(&self) -> bool {
         (200..300).contains(&self.status)
     }
 }
 
 /// One call to a system. `what` names it in Sepia's words if it can't be reached; nothing the system says is quoted.
-fn call(method: &str, url: &str, headers: &[(&str, String)], body: Option<(&str, String)>, what: &str) -> Result<Answer, Value> {
+pub fn call(method: &str, url: &str, headers: &[(&str, String)], body: Option<(&str, String)>, what: &str) -> Result<Answer, Value> {
     let agent = agent();
     let unreachable = || no("unreachable", format!("{what} can't be reached from Sepia's server."), "Check Sepia's server can reach the internet, then try again.");
     let mut response = if method == "GET" {
@@ -214,7 +191,7 @@ fn call(method: &str, url: &str, headers: &[(&str, String)], body: Option<(&str,
 }
 
 /// Percent-encodes everything but what an address keeps as it is.
-fn encoded(text: &str) -> String {
+pub fn encoded(text: &str) -> String {
     text.bytes()
         .map(|b| match b {
             b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' => (b as char).to_string(),
@@ -224,12 +201,13 @@ fn encoded(text: &str) -> String {
 }
 
 /// A word a system said, such as `invalid_auth`, kept only if it's a plain code.
-fn plain_code(said: &Value) -> String {
-    crate::socket::plain_code(said.as_str().unwrap_or_default())
+pub fn plain_code(said: &Value) -> String {
+    let code: String = said.as_str().unwrap_or_default().chars().take(60).filter(|c| c.is_ascii_alphanumeric() || *c == '_').collect();
+    if code.is_empty() { "no reason".to_string() } else { code }
 }
 
 /// A field as pasted, trimmed, if it was. A refusal names the field, never what was in it.
-fn typed<'f>(fields: &'f Value, name: &str, label: &str) -> Result<Option<&'f str>, Value> {
+pub fn typed<'f>(fields: &'f Value, name: &str, label: &str) -> Result<Option<&'f str>, Value> {
     let text = fields[name].as_str().map(str::trim).unwrap_or_default();
     if text.is_empty() {
         return Ok(None);
@@ -241,7 +219,7 @@ fn typed<'f>(fields: &'f Value, name: &str, label: &str) -> Result<Option<&'f st
 }
 
 /// A key: pasted now, or already given (its variable, which wins, or sealed here for this use).
-fn key(engine: &mut Engine<'_>, fields: &Value, name: &str, label: &str, slot: &str, used_by: &str) -> Result<Option<String>, Value> {
+pub fn key(engine: &mut Engine<'_>, fields: &Value, name: &str, label: &str, slot: &str, used_by: &str) -> Result<Option<String>, Value> {
     if let Some(value) = keys::value(slot) {
         return Ok(Some(value));
     }
@@ -251,12 +229,12 @@ fn key(engine: &mut Engine<'_>, fields: &Value, name: &str, label: &str, slot: &
     Ok(keys::open_sealed(&mut engine.client, slot, used_by))
 }
 
-fn needed(value: Option<String>, label: &str, where_: &str) -> Result<String, Value> {
+pub fn needed(value: Option<String>, label: &str, where_: &str) -> Result<String, Value> {
     value.ok_or_else(|| no("missing_field", format!("Paste the {label}."), where_.to_string()))
 }
 
 /// A system's address for this check: its own, or a local fake given for a test where local services are allowed.
-fn api_base(fields: &Value, field: &str, default: &str, allowed: &[&str]) -> Result<String, Value> {
+pub fn api_base(fields: &Value, field: &str, default: &str, allowed: &[&str]) -> Result<String, Value> {
     match fields[field].as_str().map(str::trim).filter(|u| !u.is_empty()) {
         None => Ok(default.to_string()),
         Some(url) if hosts::allowed(url, allowed) => Ok(url.trim_end_matches('/').to_string()),
@@ -265,7 +243,7 @@ fn api_base(fields: &Value, field: &str, default: &str, allowed: &[&str]) -> Res
 }
 
 /// Sepia's own address, as the browser has it.
-fn origin(body: &Value) -> Result<String, Value> {
+pub fn origin(body: &Value) -> Result<String, Value> {
     let origin = body["origin"].as_str().unwrap_or_default().trim().trim_end_matches('/').to_string();
     if !channels::sepia_address(&origin) || origin.contains(['?', '#', '@', ' ', '<', '>', '|', '(', ')', '[', ']']) || origin.matches('/').count() != 2 {
         return Err(no("bad_origin", "Sepia's own address couldn't be read from the browser.", "Open Sepia over https, or on this machine, and try again."));
@@ -273,12 +251,12 @@ fn origin(body: &Value) -> Result<String, Value> {
     Ok(origin)
 }
 
-fn ceiling_of(engine: &Engine<'_>, choices: &Value) -> Result<Ceiling, Value> {
+pub fn ceiling_of(engine: &Engine<'_>, choices: &Value) -> Result<Ceiling, Value> {
     Ceiling::parse(&engine.compiled.ontology, &choices["ceiling"]).map_err(|why| no("bad_ceiling", format!("Choose what it may show. {why}"), "Pick a level, and any compartments."))
 }
 
 /// Seals each pasted key in its slot for its use. A key already set by its variable isn't sealed: the variable wins.
-fn seal_given(engine: &mut Engine<'_>, actor: &Actor, given: &[(&str, Option<&str>)], used_by: &str) -> Result<(), Value> {
+pub fn seal_given(engine: &mut Engine<'_>, actor: &Actor, given: &[(&str, Option<&str>)], used_by: &str) -> Result<(), Value> {
     for (slot, value) in given {
         let Some(value) = value.filter(|v| !v.is_empty()) else { continue };
         if keys::value(slot).is_some() {
@@ -311,22 +289,22 @@ fn audit(engine: &mut Engine<'_>, actor: &Actor, what: &str, args: &Value, outco
     engine.log_helper(actor, &format!("setups.{what}"), args, outcome)
 }
 
-fn words(engine: &Engine<'_>, c: &Ceiling) -> String {
+pub fn words(engine: &Engine<'_>, c: &Ceiling) -> String {
     let level = engine.compiled.ontology.levels.get(c.level).cloned().unwrap_or_default();
     if c.compartments.is_empty() { format!("Up to {level}") } else { format!("Up to {level} · {}", c.compartments.iter().cloned().collect::<Vec<_>>().join(", ")) }
 }
 
-fn given(engine: &mut Engine<'_>, slot: &str, used_by: &str) -> Value {
+pub fn given(engine: &mut Engine<'_>, slot: &str, used_by: &str) -> Value {
     json!(keys::given(&mut engine.client, slot, used_by))
 }
 
-fn stored(engine: &mut Engine<'_>, key: &str) -> Value {
+pub fn stored(engine: &mut Engine<'_>, key: &str) -> Value {
     engine.client.query_opt("SELECT value FROM sepia.settings WHERE key = $1", &[&key]).ok().flatten().map(|r| r.get(0)).unwrap_or(Value::Null)
 }
 
 /// `GET /api/setups`: every setup's tile, for whoever may manage: on or not, what it shows once on, and where each key
-/// comes from (its variable, or sealed here), never the key.
-pub fn read(engine: &mut Engine<'_>, actor: &Actor) -> Value {
+/// comes from (its variable, or sealed here), never the key. `chats` are the ones the server can post to.
+pub fn read(engine: &mut Engine<'_>, actor: &Actor, chats: &[Setup]) -> Value {
     if !may_manage(engine, actor) || actor.kind != "person" || actor.via.is_some() {
         audit(engine, actor, "read", &json!({}), "refused");
         return no("not_a_manager", "Setups are for people who may manage.", "Ask someone who may manage to set it up.");
@@ -334,7 +312,7 @@ pub fn read(engine: &mut Engine<'_>, actor: &Actor) -> Value {
     if !audit(engine, actor, "read", &json!({}), "ok") {
         return no("failed", "This couldn't be put on the record, so it isn't shown.", "Try again in a minute.");
     }
-    let chats: Vec<Value> = SETUPS.iter().filter_map(|s| s.state).map(|state| state(engine)).collect();
+    let chats: Vec<Value> = chats.iter().chain(&SETUPS).filter_map(|s| s.state).map(|state| state(engine)).collect();
     let rows = engine.client.query("SELECT e.name, e.model, e.highest_level, e.compartments, e.key_env, e.url, s.value->>'provider', e.dimensions IS NOT NULL OR e.closest_distance IS NOT NULL, s.value->>'does' FROM sepia.ai_endpoints e LEFT JOIN sepia.settings s ON s.key = 'model:' || e.name ORDER BY e.name", &[]).unwrap_or_default();
     let mut connections: Vec<(String, Value)> = Vec::new();
     let models: Vec<Value> = rows
@@ -413,7 +391,7 @@ pub fn read(engine: &mut Engine<'_>, actor: &Actor) -> Value {
 /// `POST /api/setups`. `do` is `check`, `turn_on`, `turn_off`, `try_model`, `add_model`, `remove_model`, `replace_key`
 /// or `disconnect`. A provider that's already connected is named by one of its models, in `fields.from`. The record
 /// says which setup and fields, never what they held.
-pub fn change(engine: &mut Engine<'_>, actor: &Actor, body: &Value) -> Value {
+pub fn change(engine: &mut Engine<'_>, actor: &Actor, body: &Value, chats: &[Setup]) -> Value {
     let what = body["do"].as_str().unwrap_or_default().to_string();
     let recorded = on_record(body);
     if !may_manage(engine, actor) || actor.kind != "person" || actor.via.is_some() {
@@ -421,7 +399,7 @@ pub fn change(engine: &mut Engine<'_>, actor: &Actor, body: &Value) -> Value {
         return no("not_a_manager", "Setups are for people who may manage.", "Ask someone who may manage to set it up.");
     }
     let id = body["setup"].as_str().unwrap_or_default().to_string();
-    let found = setup(&id);
+    let found = chats.iter().chain(&SETUPS).find(|s| s.id == id);
     if found.is_none() && !["remove_model", "replace_key", "disconnect"].contains(&what.as_str()) {
         audit(engine, actor, &what, &recorded, "refused");
         return no("bad_setup", "That isn't a setup Sepia has.", "Pick one of the tiles.");
@@ -521,16 +499,5 @@ mod tests {
         assert_eq!((found.host.as_str(), found.port, found.security.as_str()), ("smtp.acme.example", 465, "tls"));
         assert!(autoconfig(r#"<outgoingServer type="smtp"><hostname>evil example</hostname><port>1</port></outgoingServer>"#, "x").is_none());
         assert_eq!(base64(b"\0user\0pass"), "AHVzZXIAcGFzcw==");
-    }
-
-    #[test]
-    fn the_teams_app_is_a_zip_with_its_manifest_and_icons() {
-        let zipped = teams_app("00000000-0000-0000-0000-000000000001", "https://sepia.acme.example").unwrap();
-        assert_eq!(&zipped[..4], b"PK\x03\x04");
-        let text = String::from_utf8_lossy(&zipped);
-        assert!(text.contains("manifest.json") && text.contains("color.png") && text.contains("sepia.acme.example"));
-        assert!(teams_app("not-an-id", "https://sepia.acme.example").is_err());
-        assert!(teams_app("00000000-0000-0000-0000-000000000001", "http://localhost:8787").is_err());
-        assert_eq!(&png(4, [1, 2, 3])[1..4], b"PNG");
     }
 }

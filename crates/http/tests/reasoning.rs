@@ -3070,12 +3070,12 @@ fn the_models_for_search_are_chosen_where_every_other_one_is() {
     assert_eq!(of("scans"), None);
     assert_eq!(change(&dana, json!({ "do": "assign", "job": "scans", "id": "off" }))["error"], "not_a_manager");
     assert_eq!(change(&rosa, json!({ "do": "assign", "job": "scans", "id": "off" }))["endpoint"], "off");
-    let scans = sepia_engine::setups::read(&mut e, &rosa)["local"]["scans"].clone();
+    let scans = sepia_chat::setups::read(&mut e, &rosa)["local"]["scans"].clone();
     assert_eq!((&scans["model"], &scans["chosen"]), (&Value::Null, &json!(true)), "{scans}");
-    let chosen = sepia_engine::setups::read(&mut e, &rosa)["local"].clone();
+    let chosen = sepia_chat::setups::read(&mut e, &rosa)["local"].clone();
     assert_eq!((&chosen["reranking"]["model"], &chosen["reranking"]["chosen"], &chosen["reads"]), (&Value::Null, &json!(true), &json!(20)), "{chosen}");
     sepia_engine::settings::change(&mut e, &rosa, &json!({ "do": "unassign", "job": "reranking" }));
-    let chosen = sepia_engine::setups::read(&mut e, &rosa)["local"].clone();
+    let chosen = sepia_chat::setups::read(&mut e, &rosa)["local"].clone();
     assert_eq!((&chosen["reranking"]["chosen"], &chosen["embeddings"]["model"]), (&json!(false), &json!("paraphrase-multilingual-MiniLM-L12-v2")), "{chosen}");
 }
 

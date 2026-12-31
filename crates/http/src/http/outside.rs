@@ -36,11 +36,11 @@ pub(super) fn route(engine: &mut Engine<'_>, app: &App, request: Request, method
     if let Some(rest) = request.url().strip_prefix("/scim/v2/").map(str::to_string) {
         scim_route(engine, app, request, &rest);
     } else if post && let Some(which) = url.strip_prefix("/api/slack/") {
-        webhook(request, |req, send| sepia_engine::slack::inbound(engine, req, which, places, send));
+        webhook(request, |req, send| sepia_chat::slack::inbound(engine, req, which, places, send));
     } else if post && url == "/api/discord/interactions" {
-        webhook(request, |req, send| sepia_engine::discord::inbound(engine, req, places, send));
+        webhook(request, |req, send| sepia_chat::discord::inbound(engine, req, places, send));
     } else if post && url == "/api/teams/messages" {
-        webhook(request, |req, send| sepia_engine::teams::inbound(engine, req, places, send));
+        webhook(request, |req, send| sepia_chat::teams::inbound(engine, req, places, send));
     } else if let Some(rest) = url.strip_prefix("/api/public/") {
         // A link for people outside opens one record's signing page, and a request form one form, each as itself.
         public_route(engine, app, request, method, rest);

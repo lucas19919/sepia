@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/actions", "crates/core", "crates/engine", "crates/gateway", "crates/http", "crates/ontology", "crates/ops", "crates/query", "crates/schema", "crates/search", "crates/worker"]
+members = ["crates/actions", "crates/chat", "crates/core", "crates/engine", "crates/gateway", "crates/http", "crates/ontology", "crates/ops", "crates/query", "crates/schema", "crates/search", "crates/worker"]
 
 # Enough debug info for a backtrace's file and line, and none for dependencies, which makes the test binaries smaller
 # and quicker to link. Dependencies are optimised, since they're built once and cached and every sync and search runs in

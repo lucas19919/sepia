@@ -37,9 +37,6 @@ unicode-normalization = "0.1"
 ureq = "3"
 # Checks sign-in tokens, with AWS-LC doing the cryptography.
 jsonwebtoken = { version = "12", features = ["aws_lc_rs"] }
-# Slack's Socket Mode and Discord's gateway: a connection Sepia opens, so neither needs a public address. TLS is
-# rustls, as ureq already builds it, with the same roots.
-tungstenite = { version = "0.24", default-features = false, features = ["handshake"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 webpki-roots = "1"
 
@@ -52,6 +49,7 @@ libc = "0.2"
 aws-lc-rs = { version = "1", default-features = false, features = ["prebuilt-nasm"] }
 
 [dev-dependencies]
+sepia-chat = { path = "../chat" }
 sepia-ops = { path = "../ops" }
 tokio = { version = "1", features = ["rt", "sync", "time"] }
 

@@ -3,9 +3,9 @@
 //! checked again just before it's posted, so lowering a ceiling stops what's already queued.
 
 use super::{Config, config};
-use crate::actors::{self, Actor};
+use sepia_engine::actors::{self, Actor};
 use crate::channels::Reader;
-use crate::engine::Engine;
+use sepia_engine::engine::Engine;
 use sepia_ontology::check::Need;
 use serde_json::{Value, json};
 use std::time::Duration;
