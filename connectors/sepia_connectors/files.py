@@ -25,7 +25,7 @@ import pyarrow.csv as pcsv
 import pyarrow.parquet as pq
 
 from . import office
-from .base import TIME, Changes, Column, Connector, Entity, OwnError, still_going
+from .base import TIME, Changes, Column, Connector, Entity, OwnError, Policy, still_going
 from .lake.common import Unanswered
 
 FORMATS = {
@@ -225,6 +225,7 @@ def check_pattern(pattern: str) -> str:
 
 
 class Files(Connector):
+    policy = Policy(max_attempts=3, incremental=True)
     def __init__(self, dsn: str, profile: dict | None = None):
         # A file store's login, or a folder on this machine.
         self.store = None

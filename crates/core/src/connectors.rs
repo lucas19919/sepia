@@ -1,5 +1,7 @@
-//! Each connector the worker runs, declared once. `connectors/sepia_connectors/base.py` has the same verbs, and the
-//! worker's `connect` suite checks that the two agree. Nothing here is secret.
+//! Each connector the worker runs, declared once. `connectors/sepia_connectors/base.py` has the same verbs and
+//! contract policy, and the worker's `connect` suite checks that the two agree. Nothing here is secret.
+
+use serde_json::{Value, json};
 
 /// The verbs every connector speaks, in this order.
 pub const VERBS: [&str; 7] = ["discover", "read_changes", "stream", "watch", "write", "probe", "provision"];
@@ -20,18 +22,36 @@ pub struct Manifest {
     pub meets: &'static [&'static str],
     /// The verbs it speaks, from `VERBS`.
     pub verbs: &'static [&'static str],
+    /// Whether this connector supports watermark-based incremental reads (`read_changes`).
+    pub incremental: bool,
+    /// Client-side outbound request rate cap in requests per second, if the connector calls a rate-limited web API.
+    pub rate_per_second: Option<u32>,
+    /// Maximum retry attempts for transient connection or 429/5xx errors.
+    pub max_attempts: u32,
+}
+
+impl Manifest {
+    /// Contract summary exposed on `/api/manager/pipeline` (contains no login or stored values).
+    pub fn contract_json(&self) -> Value {
+        json!({
+            "verbs": self.verbs,
+            "incremental": self.incremental,
+            "rate_per_second": self.rate_per_second,
+            "max_attempts": self.max_attempts,
+        })
+    }
 }
 
 /// Every connector the worker runs. The readers come first, in the order `sepia-worker check-source` lists them.
 pub const CONNECTORS: &[Manifest] = &[
-    Manifest { name: "postgres", reads: "A Postgres database's tables", login: "postgresql://USER:PASSWORD@HOST:5432/DATABASE", needs_entities: false, reads_tables: true, meets: &[], verbs: &["discover", "read_changes", "probe"] },
-    Manifest { name: "stripe", reads: "Stripe's customers, invoices and payments, in test mode", login: "sk_test_… or rk_test_…", needs_entities: false, reads_tables: true, meets: &[], verbs: &["discover", "read_changes", "write", "probe"] },
-    Manifest { name: "salesforce", reads: "A Salesforce org's objects", login: "https://ORG.my.salesforce.com?access_token=TOKEN", needs_entities: false, reads_tables: true, meets: &[], verbs: &["discover", "read_changes", "write", "probe"] },
-    Manifest { name: "hubspot", reads: "HubSpot's contacts, companies and deals with your own fields, and their notes, calls, tasks and meetings", login: "https://api.hubapi.com?token=TOKEN", needs_entities: false, reads_tables: true, meets: &[], verbs: &["discover", "read_changes", "probe"] },
-    Manifest { name: "mysql", reads: "A MySQL database's tables, read-only, over verified TLS", login: "mysql://USER:PASSWORD@HOST:3306/DATABASE", needs_entities: false, reads_tables: true, meets: &[], verbs: &["discover", "read_changes", "probe"] },
-    Manifest { name: "mssql", reads: "A SQL Server database's tables, read-only, over verified TLS", login: "mssql://USER:PASSWORD@HOST:1433/DATABASE", needs_entities: false, reads_tables: true, meets: &[], verbs: &["discover", "read_changes", "probe"] },
-    Manifest { name: "rest", reads: "Any REST API, by the entities you list", login: "https://HOST?key=KEY", needs_entities: true, reads_tables: true, meets: &[], verbs: &["discover", "read_changes", "write", "probe"] },
-    Manifest { name: "files", reads: "Excel, CSV, JSON and Parquet files in a folder, on Sepia's server or in a file store, each file or sheet a table", login: "/path/to/folder, or a file store's login", needs_entities: false, reads_tables: true, meets: &[], verbs: &["discover", "read_changes", "probe"] },
+    Manifest { name: "postgres", reads: "A Postgres database's tables", login: "postgresql://USER:PASSWORD@HOST:5432/DATABASE", needs_entities: false, reads_tables: true, meets: &[], verbs: &["discover", "read_changes", "probe"], incremental: true, rate_per_second: None, max_attempts: 3 },
+    Manifest { name: "stripe", reads: "Stripe's customers, invoices and payments, in test mode", login: "sk_test_… or rk_test_…", needs_entities: false, reads_tables: true, meets: &[], verbs: &["discover", "read_changes", "write", "probe"], incremental: true, rate_per_second: Some(20), max_attempts: 5 },
+    Manifest { name: "salesforce", reads: "A Salesforce org's objects", login: "https://ORG.my.salesforce.com?access_token=TOKEN", needs_entities: false, reads_tables: true, meets: &[], verbs: &["discover", "read_changes", "write", "probe"], incremental: true, rate_per_second: Some(15), max_attempts: 5 },
+    Manifest { name: "hubspot", reads: "HubSpot's contacts, companies and deals with your own fields, and their notes, calls, tasks and meetings", login: "https://api.hubapi.com?token=TOKEN", needs_entities: false, reads_tables: true, meets: &[], verbs: &["discover", "read_changes", "probe"], incremental: true, rate_per_second: Some(8), max_attempts: 5 },
+    Manifest { name: "mysql", reads: "A MySQL database's tables, read-only, over verified TLS", login: "mysql://USER:PASSWORD@HOST:3306/DATABASE", needs_entities: false, reads_tables: true, meets: &[], verbs: &["discover", "read_changes", "probe"], incremental: true, rate_per_second: None, max_attempts: 3 },
+    Manifest { name: "mssql", reads: "A SQL Server database's tables, read-only, over verified TLS", login: "mssql://USER:PASSWORD@HOST:1433/DATABASE", needs_entities: false, reads_tables: true, meets: &[], verbs: &["discover", "read_changes", "probe"], incremental: true, rate_per_second: None, max_attempts: 3 },
+    Manifest { name: "rest", reads: "Any REST API, by the entities you list", login: "https://HOST?key=KEY", needs_entities: true, reads_tables: true, meets: &[], verbs: &["discover", "read_changes", "write", "probe"], incremental: true, rate_per_second: Some(10), max_attempts: 5 },
+    Manifest { name: "files", reads: "Excel, CSV, JSON and Parquet files in a folder, on Sepia's server or in a file store, each file or sheet a table", login: "/path/to/folder, or a file store's login", needs_entities: false, reads_tables: true, meets: &[], verbs: &["discover", "read_changes", "probe"], incremental: true, rate_per_second: None, max_attempts: 3 },
     Manifest {
         name: "lake",
         reads: "Files and folders in a connected file store (S3, WebDAV, SFTP, Google Drive, OneDrive), never their contents",
@@ -40,9 +60,12 @@ pub const CONNECTORS: &[Manifest] = &[
         reads_tables: true,
         meets: &["blob_store"],
         verbs: &["discover", "read_changes", "stream", "write", "probe"],
+        incremental: false,
+        rate_per_second: None,
+        max_attempts: 5,
     },
-    Manifest { name: "mail", reads: "A mailbox's messages, and sends from it", login: "smtp://USER:PASSWORD@HOST:587?from=ADDRESS&imap=993", needs_entities: false, reads_tables: false, meets: &["mailbox"], verbs: &["discover", "read_changes", "write", "probe"] },
-    Manifest { name: "webhook", reads: "Nothing: an outside service actions call", login: "https://HOST/PATH?auth=bearer&token=TOKEN", needs_entities: false, reads_tables: false, meets: &[], verbs: &["discover", "read_changes", "write", "probe"] },
+    Manifest { name: "mail", reads: "A mailbox's messages, and sends from it", login: "smtp://USER:PASSWORD@HOST:587?from=ADDRESS&imap=993", needs_entities: false, reads_tables: false, meets: &["mailbox"], verbs: &["discover", "read_changes", "write", "probe"], incremental: true, rate_per_second: None, max_attempts: 3 },
+    Manifest { name: "webhook", reads: "Nothing: an outside service actions call", login: "https://HOST/PATH?auth=bearer&token=TOKEN", needs_entities: false, reads_tables: false, meets: &[], verbs: &["discover", "read_changes", "write", "probe"], incremental: false, rate_per_second: None, max_attempts: 3 },
     // A backup destination: Backups sends its encrypted archives there with restic, and reads back the list of
     // what's kept, never what's in a backup. It signs in for the Backups app, so it isn't read as a source's tables.
     Manifest {
@@ -53,6 +76,9 @@ pub const CONNECTORS: &[Manifest] = &[
         reads_tables: false,
         meets: &["backup_store"],
         verbs: &["discover", "read_changes", "probe"],
+        incremental: false,
+        rate_per_second: None,
+        max_attempts: 3,
     },
 ];
 
@@ -69,4 +95,57 @@ pub fn readers() -> impl Iterator<Item = &'static Manifest> {
 /// The names of the connectors that read a source's tables.
 pub fn reader_names() -> Vec<&'static str> {
     readers().map(|m| m.name).collect()
+}
+
+/// Computes a structured schema-drift diff between a source table's previous `(column, type)` list and its current one.
+/// Reports only column names and type names (never row values). Column matching is case-insensitive.
+pub fn diff_schema(before: &[(String, String)], after: &[(String, String)]) -> Vec<Value> {
+    fn find<'a>(list: &'a [(String, String)], col: &str) -> Option<&'a (String, String)> {
+        list.iter().find(|(c, _)| c.eq_ignore_ascii_case(col))
+    }
+    let mut changes = Vec::new();
+    for (col, was_ty) in before {
+        match find(after, col) {
+            None => changes.push(json!({ "change": "removed", "column": col, "was": was_ty })),
+            Some((_, now_ty)) if !now_ty.eq_ignore_ascii_case(was_ty) => {
+                changes.push(json!({ "change": "type_changed", "column": col, "was": was_ty, "now": now_ty }));
+            }
+            Some(_) => {}
+        }
+    }
+    for (col, now_ty) in after {
+        if find(before, col).is_none() {
+            changes.push(json!({ "change": "added", "column": col, "now": now_ty }));
+        }
+    }
+    changes
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn schema_diff_detects_added_removed_and_type_changed_columns() {
+        let before = vec![
+            ("id".to_string(), "BIGINT".to_string()),
+            ("email".to_string(), "VARCHAR".to_string()),
+            ("legacy_flag".to_string(), "BOOLEAN".to_string()),
+        ];
+        let after = vec![
+            ("ID".to_string(), "bigint".to_string()),
+            ("email".to_string(), "INTEGER".to_string()),
+            ("region".to_string(), "VARCHAR".to_string()),
+        ];
+        let diff = diff_schema(&before, &after);
+        assert_eq!(
+            diff,
+            vec![
+                json!({ "change": "type_changed", "column": "email", "was": "VARCHAR", "now": "INTEGER" }),
+                json!({ "change": "removed", "column": "legacy_flag", "was": "BOOLEAN" }),
+                json!({ "change": "added", "column": "region", "now": "VARCHAR" }),
+            ]
+        );
+        assert!(diff_schema(&before, &before).is_empty());
+    }
 }

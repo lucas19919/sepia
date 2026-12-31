@@ -67,6 +67,7 @@ INSERT INTO sepia.audit (actor_id, level, compartments, model_version, tool, arg
 const PINNED: &[(i32, &str)] = &[
     (1, "e3a647a0856dcedc870bf694768c86d5d446ccff8bf5c553e4e9b2408e0add9d"),
     (2, "2dd0a134d958fb18dd225ed0d0831aab85653dd20fcca0384efb9c1d752dc1c8"),
+    (3, "9c931c6f2f463e3b1ca3f6d70f71396c0e9c9010498099e5e3f114480095ac5f"),
 ];
 
 /// A migration's statements, each as its words in upper case with its commas and brackets, leaving out comments, string literals, quoted names and

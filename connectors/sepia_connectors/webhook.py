@@ -20,7 +20,7 @@ import time
 import urllib.parse
 from pathlib import Path
 
-from .base import METADATA_NAMES, Connector, Entity, OwnError, canonical, off_limits_ip, path_part
+from .base import METADATA_NAMES, Connector, Entity, OwnError, Policy, canonical, off_limits_ip, path_part
 
 ALLOW_LOCAL = "SEPIA_ALLOW_LOCAL_SERVICES"
 CGNAT = ipaddress.ip_network("100.64.0.0/10")
@@ -102,6 +102,7 @@ def _plain_path(path: str) -> bool:
 
 
 class Webhook(Connector):
+    policy = Policy(max_attempts=3, incremental=False)
     def __init__(self, dsn: str, profile: dict | None = None):
         parts = urllib.parse.urlsplit(dsn.strip())
         if parts.scheme not in ("https", "http"):

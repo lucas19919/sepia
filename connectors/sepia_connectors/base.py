@@ -3,18 +3,21 @@ where a source's connector may reach. The engine's registry, `crates/core/src/co
 each connector speaks."""
 
 import contextlib
+import email.utils
 import ipaddress
 import json
 import os
 import random
 import socket
 import ssl
+import threading
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
 from abc import ABC, abstractmethod
 from dataclasses import asdict, dataclass, field
+from datetime import datetime, timezone
 from pathlib import Path
 
 
@@ -141,9 +144,52 @@ def step_of(error: BaseException) -> str:
     return "read"
 
 
+@dataclass(frozen=True)
+class Policy:
+    """Standard runtime contract for a connector: pacing, retry limits, and whether it supports incremental watermarks."""
+
+    rate_per_second: int | None = None
+    burst: int = 5
+    max_attempts: int = 5
+    first_wait: float = 1.0
+    longest_wait: float = 60.0
+    incremental: bool = True
+
+
+class RateLimiter:
+    """Thread-safe token bucket limiter for outbound API calls. Sleeps through `base.sleep` so tests stay fast."""
+
+    def __init__(self, rate_per_second: float, burst: int = 5):
+        self.rate = max(float(rate_per_second), 0.1)
+        self.capacity = max(float(burst), 1.0)
+        self._tokens = self.capacity
+        self._at = time.monotonic()
+        self._lock = threading.Lock()
+
+    def acquire(self) -> float:
+        wait = 0.0
+        with self._lock:
+            now = time.monotonic()
+            elapsed = max(0.0, now - self._at)
+            self._tokens = min(self.capacity, self._tokens + elapsed * self.rate)
+            self._at = now
+            if self._tokens >= 1.0:
+                self._tokens -= 1.0
+            else:
+                deficit = 1.0 - self._tokens
+                wait = deficit / self.rate
+                self._tokens = 0.0
+                self._at = now + wait
+        if wait > 0:
+            sleep(wait)
+        return wait
+
+
 class Connector(ABC):
     # Where a read stops, when it's only taking a sample.
     limit: int | None = None
+    # Default contract policy; subclasses override with their service's pacing and retry bounds.
+    policy: Policy = Policy()
 
     @classmethod
     def verbs(cls) -> list[str]:
@@ -154,6 +200,30 @@ class Connector(ABC):
             if getattr(cls, verb) is not getattr(Connector, verb):
                 spoken.add(verb)
         return [v for v in VERBS if v in spoken]
+
+    @classmethod
+    def contract(cls) -> dict:
+        """The connector's declared runtime contract, checked against `crates/core/src/connectors.rs`."""
+        p = cls.policy
+        return {
+            "verbs": cls.verbs(),
+            "incremental": p.incremental,
+            "rate_per_second": p.rate_per_second,
+            "max_attempts": p.max_attempts,
+        }
+
+    def limiter(self) -> RateLimiter | None:
+        """Per-instance token bucket from `policy.rate_per_second` (or `SEPIA_CONNECTOR_RPS` if set)."""
+        existing = getattr(self, "_rate_limiter", None)
+        if existing is not None:
+            return existing
+        env_rps = os.environ.get("SEPIA_CONNECTOR_RPS", "").strip()
+        rps = float(env_rps) if env_rps and env_rps.replace(".", "", 1).isdigit() and float(env_rps) > 0 else self.policy.rate_per_second
+        if rps is None:
+            return None
+        lim = RateLimiter(rps, self.policy.burst)
+        self._rate_limiter = lim
+        return lim
 
     # How many rows the tables read only here and there hold, about, by schema and name.
     about: dict[tuple[str, str], int]
@@ -409,17 +479,26 @@ def sleep(seconds: float):
     time.sleep(seconds)
 
 
-def backoff(attempt: int, retry_after: str | None = None) -> float:
-    """How long to wait before try `attempt + 1`: what the service asked for in `Retry-After`, in seconds, or
-    otherwise twice as long as the last time, never more than `LONGEST_WAIT`."""
-    try:
-        asked = float(retry_after) if retry_after else None
-    except ValueError:
-        asked = None
+def backoff(attempt: int, retry_after: str | None = None, *, first_wait: float = FIRST_WAIT, longest_wait: float = LONGEST_WAIT) -> float:
+    """How long to wait before try `attempt + 1`: what the service asked for in `Retry-After` (seconds or RFC 9110
+    HTTP-date), or otherwise twice as long as the last time, never more than `longest_wait`."""
+    asked = None
+    if retry_after:
+        text = retry_after.strip()
+        try:
+            asked = float(text)
+        except ValueError:
+            try:
+                when = email.utils.parsedate_to_datetime(text)
+                if when.tzinfo is None:
+                    when = when.replace(tzinfo=timezone.utc)
+                asked = max(0.0, (when - datetime.now(timezone.utc)).total_seconds())
+            except (TypeError, ValueError, OverflowError):
+                asked = None
     if asked is not None and asked >= 0:
-        return min(asked, LONGEST_WAIT)
-    wait = FIRST_WAIT * 2.0**attempt
-    return min(wait + random.uniform(0, wait / 4), LONGEST_WAIT)
+        return min(asked, longest_wait)
+    wait = first_wait * 2.0**attempt
+    return min(wait + random.uniform(0, wait / 4), longest_wait)
 
 
 class _NoRedirects(urllib.request.HTTPRedirectHandler):
@@ -465,13 +544,17 @@ class Unreachable(OwnError):
 
 
 def call(url: str, method: str = "GET", headers: dict | None = None, data: bytes | None = None, *, what: str = "the service",
-         limit: int = 16 * 1024 * 1024, timeout: float = 60) -> Reply:
-    """Asks once, and again after a wait while the service says it's busy (429 or 5xx), up to `ATTEMPTS` times. Any
+         limit: int = 16 * 1024 * 1024, timeout: float = 60, attempts: int = ATTEMPTS, first_wait: float = FIRST_WAIT,
+         longest_wait: float = LONGEST_WAIT, limiter: RateLimiter | None = None) -> Reply:
+    """Asks once, and again after a wait while the service says it's busy (429 or 5xx), up to `attempts` times. Any
     other answer comes back as it is, for the connector to read. A redirect isn't followed. The address and headers are
     never in what this raises, because they can hold a token."""
     last = ""
-    for attempt in range(ATTEMPTS):
+    tries = max(1, attempts)
+    for attempt in range(tries):
         still_going()
+        if limiter is not None:
+            limiter.acquire()
         request = urllib.request.Request(url, data=data, headers=headers or {}, method=method)
         try:
             with OPENER.open(request, timeout=timeout) as response:
@@ -489,12 +572,12 @@ def call(url: str, method: str = "GET", headers: dict | None = None, data: bytes
             if e.code not in BUSY:
                 return Reply(e.code, dict(e.headers.items()) if e.headers else {}, body)
             last = f"it answered {e.code}"
-            if attempt + 1 < ATTEMPTS:
-                sleep(backoff(attempt, e.headers.get("Retry-After") if e.headers else None))
+            if attempt + 1 < tries:
+                sleep(backoff(attempt, e.headers.get("Retry-After") if e.headers else None, first_wait=first_wait, longest_wait=longest_wait))
         except (urllib.error.URLError, OSError):
             last = "it couldn't be reached"
-            if attempt + 1 < ATTEMPTS:
-                sleep(backoff(attempt))
+            if attempt + 1 < tries:
+                sleep(backoff(attempt, first_wait=first_wait, longest_wait=longest_wait))
     raise Unreachable(f"{what} kept failing ({last}), so Sepia stopped asking. Try again later")
 
 

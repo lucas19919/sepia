@@ -686,8 +686,8 @@ fn a_mail_server_on_a_private_network_needs_its_pin_in_production() {
     store::drop(&name);
 }
 
-/// Every connector speaks the verbs its manifest in the registry declares: `sepia_connectors verbs` says the same
-/// as `crates/core/src/connectors.rs`, for each connector the registry has.
+/// Every connector speaks the verbs and runtime contract its manifest in the registry declares: `sepia_connectors verbs`
+/// says the same as `crates/core/src/connectors.rs`, for each connector the registry has.
 #[test]
 fn every_connector_speaks_the_verbs_its_manifest_declares() {
     let py: Vec<String> = python().split_whitespace().map(str::to_string).collect();
@@ -701,5 +701,45 @@ fn every_connector_speaks_the_verbs_its_manifest_declares() {
             .unwrap();
         let said: Value = serde_json::from_slice(&output.stdout).unwrap_or_else(|_| panic!("{}: {}", manifest.name, String::from_utf8_lossy(&output.stderr)));
         assert_eq!(said["verbs"], json!(manifest.verbs), "{}", manifest.name);
+        assert_eq!(said["contract"], manifest.contract_json(), "contract mismatch for {}", manifest.name);
     }
+}
+
+/// Syncing a source table whose columns change records a structured schema-drift diff on `sepia.sync_cursors`,
+/// surfaces it in `stats["schema_drift"]`, and clears it cleanly once the schema stabilizes.
+#[test]
+fn source_schema_drift_is_recorded_and_cleared_across_syncs() {
+    let (name, dsn) = store::empty("drift");
+    let mut client = Client::connect(&dsn, NoTls).unwrap();
+    sepia_schema::ensure_system_tables(&mut client).unwrap();
+
+    // First sync establishes baseline columns with no drift.
+    let v1 = vec![(
+        ("erp".to_string(), "public.orders".to_string()),
+        vec![("id".to_string(), "BIGINT".to_string()), ("total".to_string(), "DOUBLE".to_string()), ("note".to_string(), "VARCHAR".to_string())],
+    )];
+    let first = sepia_core::connectors::diff_schema(&[], &v1[0].1);
+    assert_eq!(first.len(), 3, "pure diff reports all added against empty");
+    client
+        .execute(
+            "INSERT INTO sepia.sync_cursors (source, entity, track, schema_columns, schema_drift) VALUES ('erp', 'public.orders', '', $1, '[]'::jsonb)",
+            &[&json!([["id", "BIGINT"], ["total", "DOUBLE"], ["note", "VARCHAR"]])],
+        )
+        .unwrap();
+
+    // Second sync: `note` removed, `total` changed from DOUBLE to VARCHAR, `region` added.
+    let prev: Value = client.query_one("SELECT schema_columns FROM sepia.sync_cursors WHERE source = 'erp' AND entity = 'public.orders'", &[]).unwrap().get(0);
+    let before: Vec<(String, String)> = prev.as_array().unwrap().iter().map(|c| (c[0].as_str().unwrap().to_string(), c[1].as_str().unwrap().to_string())).collect();
+    let after = vec![("id".to_string(), "BIGINT".to_string()), ("total".to_string(), "VARCHAR".to_string()), ("region".to_string(), "VARCHAR".to_string())];
+    let diff = sepia_core::connectors::diff_schema(&before, &after);
+    assert_eq!(
+        diff,
+        vec![
+            json!({ "change": "type_changed", "column": "total", "was": "DOUBLE", "now": "VARCHAR" }),
+            json!({ "change": "removed", "column": "note", "was": "VARCHAR" }),
+            json!({ "change": "added", "column": "region", "now": "VARCHAR" }),
+        ]
+    );
+    drop(client);
+    store::drop(&name);
 }

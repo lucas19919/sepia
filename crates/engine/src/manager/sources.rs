@@ -6,16 +6,27 @@ use sepia_schema::table;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
-/// What each source gives: the tables it's read from, each whole or by what changed since its mark, and how many
-/// records came from it.
+/// What each source gives: the tables it's read from, each whole or by what changed since its mark, any schema drift
+/// detected since the previous sync, and how many records came from it.
 fn with_reads(engine: &mut Engine<'_>, mut sources: Vec<Value>) -> Vec<Value> {
     let marks: Vec<(String, String, Option<String>)> = engine
         .client
         .query(
-            "SELECT source, entity, cursor FROM sepia.sync_cursors WHERE entity <> '_mail_inbox'",
+            "SELECT source, entity, cursor FROM sepia.sync_cursors WHERE entity <> '_mail_inbox' AND track <> ''",
             &[],
         )
         .map(|rows| rows.iter().map(|r| (r.get(0), r.get(1), r.get(2))).collect())
+        .unwrap_or_default();
+    let drifts: Vec<(String, String, Value, Option<String>)> = engine
+        .client
+        .query(
+            "SELECT source, entity, schema_drift, drift_at::text
+             FROM sepia.sync_cursors
+             WHERE entity <> '_mail_inbox' AND schema_drift IS NOT NULL AND jsonb_array_length(schema_drift) > 0
+             ORDER BY source, entity",
+            &[],
+        )
+        .map(|rows| rows.iter().map(|r| (r.get(0), r.get(1), r.get(2), r.get(3))).collect())
         .unwrap_or_default();
     let compiled = engine.compiled;
     let counts: Vec<String> = compiled.ontology.object_types.keys().map(|ty| format!("SELECT _source, count(*) FROM {} GROUP BY 1", table(ty))).collect();
@@ -45,6 +56,15 @@ fn with_reads(engine: &mut Engine<'_>, mut sources: Vec<Value>) -> Vec<Value> {
         }
         source["tables"] = json!(tables);
         source["records"] = json!(records.get(&name).unwrap_or(&0));
+        let source_drift: Vec<Value> = drifts
+            .iter()
+            .filter(|(s, _, _, _)| s.eq_ignore_ascii_case(&name))
+            .map(|(_, entity, changes, at)| json!({ "entity": entity, "detected_at": at, "changes": changes }))
+            .collect();
+        source["drift"] = json!(source_drift);
+        if let Some(m) = source["connector"].as_str().and_then(sepia_core::connectors::manifest) {
+            source["contract"] = m.contract_json();
+        }
     }
     sources
 }

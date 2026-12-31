@@ -12,7 +12,7 @@ import pyarrow as pa
 import pyarrow.csv as pc
 import pyarrow.parquet as pq
 
-from .base import TIME, Column, Connector, Entity, OwnError, reach, still_going
+from .base import TIME, Column, Connector, Entity, OwnError, Policy, backoff, reach, sleep, still_going
 
 BATCH_ROWS = 50_000
 # How much of a table is turned into columns at a time.
@@ -81,7 +81,15 @@ class PostgresError(OwnError):
     database said, which can quote the user or the host."""
 
 
+def _transient_pg(error: psycopg.OperationalError) -> bool:
+    """Whether a Postgres connection error is transient (network blip/reset/timeout) rather than a permanent login or SSL refusal."""
+    text = str(error).lower()
+    permanent = ("password authentication", "does not support ssl", "no pg_hba.conf", "does not exist", "permission denied", "certificate", "invalid dsn")
+    return not any(p in text for p in permanent)
+
+
 class Postgres(Connector):
+    policy = Policy(max_attempts=3, incremental=True)
     def __init__(self, dsn: str, timezone: str = "UTC"):
         self.dsn = dsn
         # In production, a private address only once it's pinned for this source. This machine, and a socket's
@@ -103,15 +111,22 @@ class Postgres(Connector):
         self.high_water: str | None = None
         self._kept: psycopg.Connection | None = None
 
+    def _connect(self) -> psycopg.Connection:
+        """Opens a Postgres connection, retrying transient network hiccups with backoff without retrying auth/SSL failures."""
+        tries = max(1, self.policy.max_attempts)
+        for attempt in range(tries):
+            try:
+                return psycopg.connect(self.dsn)
+            except psycopg.OperationalError as e:
+                if "does not support SSL" in str(e):
+                    raise PostgresError("the database doesn't take TLS, and the login asks for it") from None
+                if attempt + 1 < tries and _transient_pg(e):
+                    sleep(backoff(attempt, first_wait=self.policy.first_wait, longest_wait=self.policy.longest_wait))
+                    continue
+                raise
+
     def check(self) -> dict:
-        try:
-            conn = psycopg.connect(self.dsn)
-        except psycopg.OperationalError as e:
-            # A login typed in Build's Connect asks for TLS, and psycopg's words for a database that doesn't take it
-            # quote its address, so only which thing it was is said.
-            if "does not support SSL" in str(e):
-                raise PostgresError("the database doesn't take TLS, and the login asks for it") from None
-            raise
+        conn = self._connect()
         with conn:
             user, database, read_only = conn.execute(
                 "select current_user, current_database(), current_setting('default_transaction_read_only')"
@@ -119,7 +134,7 @@ class Postgres(Connector):
         return {"ok": True, "user": user, "database": database, "read_only": read_only == "on"}
 
     def discover(self) -> list[Entity]:
-        with psycopg.connect(self.dsn) as conn:
+        with self._connect() as conn:
             columns = conn.execute(
                 """
                 select c.table_schema, c.table_name, c.column_name, c.data_type, c.is_nullable = 'YES'
@@ -169,7 +184,7 @@ class Postgres(Connector):
 
     def sample(self, out_dir: Path, limit: int, only: set[str] | None = None) -> list[dict]:
         # One connection for all of it, since a system can have hundreds of tables.
-        with psycopg.connect(self.dsn) as conn:
+        with self._connect() as conn:
             self._kept = conn
             try:
                 return super().sample(out_dir, limit, only)
@@ -180,7 +195,7 @@ class Postgres(Connector):
     def _connected(self):
         """A connection to read with: the one a sample keeps, or one of its own."""
         if self._kept is None:
-            with psycopg.connect(self.dsn) as conn:
+            with self._connect() as conn:
                 yield conn
             return
         # Each table in its own transaction, so one that can't be read doesn't stop the rest.
@@ -188,7 +203,7 @@ class Postgres(Connector):
             yield self._kept
 
     def read(self, schema: str, name: str, out: Path) -> int:
-        with psycopg.connect(self.dsn) as conn:
+        with self._connect() as conn:
             columns = conn.execute(
                 """
                 select column_name, data_type, is_nullable = 'YES' from information_schema.columns

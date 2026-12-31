@@ -12,7 +12,7 @@ from abc import abstractmethod
 from dataclasses import dataclass
 from pathlib import Path
 
-from .base import METADATA_NAMES, Column, Connector, Entity, OwnError, off_limits_ip, reach, still_going
+from .base import METADATA_NAMES, Column, Connector, Entity, OwnError, Policy, off_limits_ip, reach, still_going
 
 ALLOW_LOCAL = "SEPIA_ALLOW_LOCAL_SERVICES"
 LOCAL = ("localhost", "127.0.0.1", "::1")
@@ -94,6 +94,7 @@ def read_login(dsn: str, scheme: str, default_port: int, what: str) -> Login:
 
 
 class SqlDatabase(Connector):
+    policy = Policy(max_attempts=3, incremental=True)
     """A database read through its own catalog. Each database says how it connects, quotes a name, lists its tables,
     reads a column of each kind, and limits a sample."""
 

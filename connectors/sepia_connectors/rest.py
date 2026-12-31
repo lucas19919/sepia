@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from datetime import date, datetime, timezone
 from pathlib import Path
 
-from .base import ATTEMPTS, OPENER, TIME_NAME, Column, Connector, Entity, OwnError, arrow_type, backoff, call, path_part, reach, sleep
+from .base import ATTEMPTS, OPENER, TIME_NAME, Column, Connector, Entity, OwnError, Policy, RateLimiter, arrow_type, backoff, call, path_part, reach, sleep
 
 BATCH_ROWS = 10_000
 
@@ -35,12 +35,14 @@ def check_base_url(url: str) -> str:
     return f"{parts.scheme}://{parts.netloc}"
 
 
-def request_json(url: str, headers: dict, params: list[tuple[str, str]] | None = None, data: bytes | None = None) -> dict:
+def request_json(url: str, headers: dict, params: list[tuple[str, str]] | None = None, data: bytes | None = None, *,
+                 limiter: RateLimiter | None = None, policy: Policy | None = None) -> dict:
     """Asks for JSON. It waits and asks again while the service is busy, with backoff (`base.call`), never follows a
     redirect, and gives up on anything else, saying what the service said."""
     if params:
         url = f"{url}?{urllib.parse.urlencode(params)}"
-    reply = call(url, "POST" if data is not None else "GET", headers, data)
+    p = policy or Policy()
+    reply = call(url, "POST" if data is not None else "GET", headers, data, attempts=p.max_attempts, first_wait=p.first_wait, longest_wait=p.longest_wait, limiter=limiter)
     if reply.status >= 300:
         raise RestError(f"{reply.status} {_said(reply.status, reply.body)}")
     try:
@@ -49,11 +51,15 @@ def request_json(url: str, headers: dict, params: list[tuple[str, str]] | None =
         raise RestError("the service answered with something that isn't JSON") from None
 
 
-def send(url: str, headers: dict, data: bytes, method: str = "POST") -> dict:
+def send(url: str, headers: dict, data: bytes, method: str = "POST", *, limiter: RateLimiter | None = None, policy: Policy | None = None) -> dict:
     """Sends one write, and says what became of it. A service that says no has changed nothing, and one that's
     busy hasn't started. Anything else may have happened, and it's for the outbox to decide what to do next."""
+    p = policy or Policy()
+    tries = max(1, p.max_attempts)
     last = ""
-    for attempt in range(ATTEMPTS):
+    for attempt in range(tries):
+        if limiter is not None:
+            limiter.acquire()
         request = urllib.request.Request(url, headers=headers, data=data, method=method)
         try:
             with OPENER.open(request, timeout=60) as response:
@@ -61,7 +67,7 @@ def send(url: str, headers: dict, data: bytes, method: str = "POST") -> dict:
         except urllib.error.HTTPError as e:
             last = f"{e.code} {_message(e)}"
             if e.code == 429:
-                sleep(min(backoff(attempt, e.headers.get("Retry-After") if e.headers else None), 30))
+                sleep(min(backoff(attempt, e.headers.get("Retry-After") if e.headers else None, first_wait=p.first_wait, longest_wait=p.longest_wait), 30))
                 continue
             if e.code in (408, 409, 425) or e.code >= 500:
                 return {"outcome": "unsure", "message": last}
@@ -195,6 +201,7 @@ def load_profile(path: str) -> dict:
 
 
 class Declared(Connector):
+    policy = Policy(rate_per_second=10, burst=5, max_attempts=5, incremental=True)
     """A REST system its own profile describes. The login is `https://HOST/base?key=...`, the key a bearer token.
     A profile's `rest: entities: <name>: { path, key, fields }` is read as `api.<name>`, by `?limit=&offset=`, from
     `{"data": [...], "has_more": true}`. An operation's `rest: { method, path }` sends its parameters as JSON, with

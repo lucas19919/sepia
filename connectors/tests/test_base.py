@@ -89,7 +89,10 @@ class Verbs(unittest.TestCase):
         printed = io.StringIO()
         with contextlib.redirect_stdout(printed):
             self.assertEqual(main(["verbs", "--connector", "lake"]), 0)
-        self.assertEqual(json.loads(printed.getvalue()), {"ok": True, "verbs": DECLARED["lake"]})
+        said = json.loads(printed.getvalue())
+        self.assertEqual((said["ok"], said["verbs"]), (True, DECLARED["lake"]))
+        self.assertEqual(said["contract"]["verbs"], DECLARED["lake"])
+        self.assertEqual(said["contract"]["incremental"], False)
 
     def test_watch_and_provision_are_declared_and_refused_until_something_runs_them(self):
         quiet = Failing(None)
@@ -211,6 +214,31 @@ class Reach(unittest.TestCase):
             for address in (held.as_uri(), "data:text/plain,hello", "ftp://127.0.0.1/held.txt"):
                 with self.subTest(address=address), self.assertRaises(urllib.error.URLError):
                     base.OPENER.open(address, timeout=5)
+
+    def test_rate_limiter_paces_burst_and_backoff_parses_http_date(self):
+        waits = []
+        with mock.patch.object(base, "sleep", side_effect=waits.append), mock.patch.object(base.time, "monotonic", return_value=100.0):
+            lim = base.RateLimiter(rate_per_second=10.0, burst=2)
+            self.assertEqual(lim.acquire(), 0.0)
+            self.assertEqual(lim.acquire(), 0.0)
+            # Third call exceeds burst of 2 and paces by 0.1s.
+            self.assertAlmostEqual(lim.acquire(), 0.1, places=5)
+        self.assertEqual(len(waits), 1)
+        self.assertAlmostEqual(waits[0], 0.1, places=5)
+
+        from datetime import datetime, timedelta, timezone
+        future_hdr = base.email.utils.format_datetime(datetime.now(timezone.utc) + timedelta(seconds=12), usegmt=True)
+        wait = base.backoff(0, future_hdr, longest_wait=60.0)
+        self.assertTrue(5.0 <= wait <= 15.0, f"expected ~12s from HTTP-date Retry-After, got {wait}")
+        self.assertEqual(base.backoff(0, "999", longest_wait=30.0), 30.0)
+
+    def test_every_connector_declares_contract(self):
+        for name, spec in CONNECTORS.items():
+            cls = _class(*spec)
+            contract = cls.contract()
+            self.assertEqual(contract["verbs"], cls.verbs(), name)
+            self.assertIsInstance(contract["incremental"], bool, name)
+            self.assertGreaterEqual(contract["max_attempts"], 1, name)
 
 
 if __name__ == "__main__":

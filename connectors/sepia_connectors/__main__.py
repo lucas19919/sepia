@@ -299,7 +299,8 @@ def main(argv: list[str] | None = None) -> int:
         if args.connector not in CONNECTORS:
             print(json.dumps({"ok": False, "error": f"there's no connector called {args.connector}"}))
             return 1
-        print(json.dumps({"ok": True, "verbs": _class(*CONNECTORS[args.connector]).verbs()}))
+        cls = _class(*CONNECTORS[args.connector])
+        print(json.dumps({"ok": True, "verbs": cls.verbs(), "contract": cls.contract()}))
         return 0
     if not args.connector or not args.dsn_env:
         print(json.dumps({"ok": False, "error": "--connector and --dsn-env are required"}))
