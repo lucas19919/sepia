@@ -40,10 +40,6 @@ jsonwebtoken = { version = "12", features = ["aws_lc_rs"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 webpki-roots = "1"
 
-# Only to be told to stop by SIGTERM, as `docker stop` does, and finish what's in hand first.
-[target.'cfg(unix)'.dependencies]
-libc = "0.2"
-
 # AWS-LC is partly assembly. On Windows this uses what it comes with, so building Sepia needs no NASM.
 [target.'cfg(windows)'.dependencies]
 aws-lc-rs = { version = "1", default-features = false, features = ["prebuilt-nasm"] }
