@@ -550,3 +550,25 @@ fn guard_a_name_is_only_shown_to_readers_who_may_see_that_person_today() {
     assert_eq!(refused["error"], "bad_name");
     assert!(!refused.to_string().contains("xxxx"), "{refused}");
 }
+
+#[test]
+fn the_first_request_after_a_sync_is_answered_with_its_model() {
+    let w = Served::start(None);
+    assert_eq!(w.get("/api/first-run", "").1["setup"], true);
+    std::fs::write(w.dir.join("ontology.yaml"), WITH_TYPES).unwrap();
+    let next = sepia_engine::live::load(&w.dir).unwrap().version;
+    // No notice is sent of it, as when a server's connection for notices is down.
+    w.client()
+        .batch_execute(&format!("INSERT INTO sepia.model_versions (version, language, model) VALUES ('{next}', '0.1', '{{}}'); INSERT INTO sepia.syncs (version) VALUES ('{next}');"))
+        .unwrap();
+    assert_eq!(w.get("/api/first-run", "").1["setup"], false);
+}
+
+#[test]
+fn only_a_file_may_be_long() {
+    let w = Served::start(Some(WITH_TYPES));
+    let long = json!({ "name": "x".repeat(1024 * 1024) });
+    let (status, said) = w.post("/api/sign-in", "", long.clone());
+    assert_eq!((status, &said["error"]), (413, &json!("too_long")), "{said}");
+    assert_eq!(w.post("/tools/import", "", long).0, 401, "one that may be long still needs an account");
+}

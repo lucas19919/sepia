@@ -1,16 +1,20 @@
-//! Bounded Postgres connection pool for the async Axum HTTP server.
-//! Connections are checked out only while a blocking handler runs DB work, never held across static file serving or
-//! idle SSE streams, and configured once (`Engine::configure_client`) when opened.
+//! The store's connections, lent to one request at a time. A file of the app's own and an open live-update stream hold
+//! none.
 
 use postgres::Client;
+use sepia_engine::live::Live;
 use sepia_engine::{Engine, connect_store};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
+
+/// How long a connection may go unused before it's tried with a limit on the wait.
+const QUIET: Duration = Duration::from_secs(30);
 
 pub(super) struct DbPool {
     store: String,
-    idle: Mutex<Vec<Client>>,
+    /// Each with when it was last used.
+    idle: Mutex<Vec<(Client, Instant)>>,
     permits: Arc<Semaphore>,
 }
 
@@ -22,55 +26,37 @@ pub(super) struct PooledClient {
 
 impl PooledClient {
     pub(super) fn take(&mut self) -> Client {
-        self.client.take().expect("pooled client already taken")
+        self.client.take().expect("a connection is taken once")
     }
 
-    pub(super) fn put_back(mut self, client: Client) {
+    pub(super) fn put_back(self, client: Client) {
         if !client.is_closed() {
-            self.pool.idle.lock().unwrap_or_else(|p| p.into_inner()).push(client);
-        }
-        self.client = None;
-    }
-}
-
-impl Drop for PooledClient {
-    fn drop(&mut self) {
-        if let Some(client) = self.client.take()
-            && !client.is_closed()
-        {
-            self.pool.idle.lock().unwrap_or_else(|p| p.into_inner()).push(client);
+            self.pool.idle.lock().unwrap_or_else(|p| p.into_inner()).push((client, Instant::now()));
         }
     }
 }
 
 impl DbPool {
-    pub(super) fn new(store: String, max_size: usize) -> Arc<Self> {
-        Arc::new(Self {
-            store,
-            idle: Mutex::new(Vec::new()),
-            permits: Arc::new(Semaphore::new(max_size.max(1))),
-        })
+    pub(super) fn new(store: String, most: usize) -> Arc<Self> {
+        Arc::new(Self { store, idle: Mutex::new(Vec::new()), permits: Arc::new(Semaphore::new(most.max(1))) })
     }
 
-    /// Acquires a permit asynchronously, then pops a live connection (or connects a new one) inside `spawn_blocking`.
-    pub(super) async fn checkout(self: &Arc<Self>, _force_check: bool) -> Result<PooledClient, String> {
-        let permit = self
-            .permits
-            .clone()
-            .acquire_owned()
-            .await
-            .map_err(|_| "pool closed".to_string())?;
+    /// A connection that works, once one is free. It asks which model the store was last loaded with and moves `live`
+    /// to it, so no request is answered with an older model's levels, and the same question finds a broken connection.
+    pub(super) async fn checkout(self: &Arc<Self>, live: &'static Live) -> Result<PooledClient, String> {
+        let permit = self.permits.clone().acquire_owned().await.map_err(|e| e.to_string())?;
         let pool = self.clone();
         tokio::task::spawn_blocking(move || {
             loop {
-                let candidate = pool.idle.lock().unwrap_or_else(|p| p.into_inner()).pop();
-                let Some(mut client) = candidate else { break };
-                if !client.is_closed() && client.is_valid(Duration::from_secs(5)).is_ok() {
+                let Some((mut client, used)) = pool.idle.lock().unwrap_or_else(|p| p.into_inner()).pop() else { break };
+                let answers = !client.is_closed() && (used.elapsed() < QUIET || client.is_valid(Duration::from_secs(5)).is_ok());
+                if answers && live.catch_up(&mut client) {
                     return Ok(PooledClient { pool, client: Some(client), _permit: permit });
                 }
             }
             let mut client = connect_store(&pool.store).map_err(|e| e.to_string())?;
             Engine::configure_client(&mut client).map_err(|e| e.to_string())?;
+            live.catch_up(&mut client);
             Ok(PooledClient { pool, client: Some(client), _permit: permit })
         })
         .await

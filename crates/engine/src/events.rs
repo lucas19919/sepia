@@ -428,14 +428,15 @@ pub fn listen(hub: &Hub, live: &Live, store: &str, stop: &AtomicBool) {
             }
             let mut heard = Vec::new();
             let mut broken = false;
-            {
+            // It waits up to a second for the first, and then takes only what has come with it.
+            for wait in [Duration::from_secs(1), Duration::ZERO] {
                 let mut notifications = engine.client.notifications();
-                let mut waiting = notifications.timeout_iter(Duration::from_secs(1));
-                loop {
+                let mut waiting = notifications.timeout_iter(wait);
+                while heard.len() < 500 {
                     match postgres::fallible_iterator::FallibleIterator::next(&mut waiting) {
                         Ok(Some(notification)) => {
                             heard.push(notification.payload().to_string());
-                            if heard.len() >= 500 {
+                            if !wait.is_zero() {
                                 break;
                             }
                         }

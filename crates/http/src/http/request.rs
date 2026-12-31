@@ -1,4 +1,4 @@
-//! Request and response types backed by `axum` + `tokio::sync::oneshot` (replacing vendored `tiny_http`).
+//! A request, read whole, and its answer, sent back to the task that took it.
 
 use super::App;
 use sepia_engine::events::EventStream;
@@ -8,7 +8,7 @@ use std::net::SocketAddr;
 use tokio::sync::oneshot;
 
 /// The most a request can hold. A question or a tool's arguments never need more.
-const LONGEST_BODY: u64 = 1024 * 1024;
+pub(super) const LONGEST_BODY: u64 = 1024 * 1024;
 
 /// The most a file put on a record may be sent as: 25 MB of bytes, as base64, with room for its name.
 pub(super) const LONGEST_UPLOAD: u64 = (sepia_engine::tools::attachments::MOST_BYTES as u64) / 3 * 4 + 64 * 1024;

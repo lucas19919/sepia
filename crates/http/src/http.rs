@@ -1,5 +1,5 @@
-//! The async HTTP API powered by `tokio` + `axum` with a bounded Postgres connection pool and zero-thread async SSE.
-//! It holds no rules of its own: every request goes through the same engine and guard as MCP. A change from a browser
+//! The HTTP API, for the app and other programs. Requests are read and answered on `tokio`, and each that needs the store
+//! borrows one of a few connections. It holds no rules of its own: every request goes through the same engine and guard as MCP. A change from a browser
 //! has to be JSON with `X-Sepia: 1`, which another site's page can't send. A link that's expired, revoked or wrong
 //! opens the same `not_found`, which names nothing.
 
@@ -19,7 +19,7 @@ use axum::routing::any;
 use bytes::Bytes;
 use futures_util::stream;
 use pool::DbPool;
-use request::{HttpReply, LONGEST_UPLOAD, Method, OVER_HTTPS, Request, reply, store_unavailable};
+use request::{HttpReply, LONGEST_BODY, LONGEST_UPLOAD, Method, OVER_HTTPS, Request, reply, store_unavailable};
 use sepia_engine::Engine;
 use sepia_engine::events::Hub;
 use sepia_engine::live::Live;
@@ -101,7 +101,6 @@ pub fn serve_until(server: &HttpServer, live: &Live, store: &str, workers: usize
         .take()
         .expect("HttpServer::serve_until called twice on the same listener");
 
-    // Share the caller's Live instance across async tasks safely via a scoped thread driving the Tokio runtime.
     let hub = Hub::new();
     let places = Arc::new(Places::new((workers / 2).max(1)));
     let pool = DbPool::new(store.to_string(), workers.max(8));
@@ -115,9 +114,8 @@ pub fn serve_until(server: &HttpServer, live: &Live, store: &str, workers: usize
     std::thread::scope(|scope| {
         scope.spawn(|| sepia_engine::events::listen(&hub, live, store, stop));
 
-        // We keep a raw-pointer-free Arc<Live> snapshot bridge by passing a lightweight static-free Arc clone of Live's
-        // current dir/model OR by spawning a tiny proxy. Better: `live` borrows for the entire `std::thread::scope`,
-        // which outlives `rt.block_on(...)`!
+        // SAFETY: a task may only hold what's `'static`, and `live` and `stop` are borrowed. Every task is on `rt`, which
+        // this closure owns: dropping it waits for the blocking ones and ends the rest, before either borrow does.
         let live_ref: &'static Live = unsafe { std::mem::transmute::<&Live, &'static Live>(live) };
         let stop_ref: &'static AtomicBool = unsafe { std::mem::transmute::<&AtomicBool, &'static AtomicBool>(stop) };
         let app_clone = app.clone();
@@ -137,6 +135,7 @@ pub fn serve_until(server: &HttpServer, live: &Live, store: &str, workers: usize
                 hub: hub_clone,
                 places: places_clone,
                 stop_notify,
+                uploads: tokio::sync::Semaphore::new(workers.max(1)),
             });
             let router = Router::new().fallback(any(dispatch)).with_state(state);
             let shutdown = async move {
@@ -152,7 +151,6 @@ pub fn serve_until(server: &HttpServer, live: &Live, store: &str, workers: usize
                 .with_graceful_shutdown(shutdown)
                 .await;
         });
-        // Drop the Tokio runtime inside the scope BEFORE `live` or `stop` can go out of scope!
         drop(rt);
     });
 
@@ -167,6 +165,16 @@ struct BorrowedState {
     hub: Arc<Hub>,
     places: Arc<Places>,
     stop_notify: Arc<tokio::sync::Notify>,
+    /// How many files are taken in at once, since each is held in memory whole.
+    uploads: tokio::sync::Semaphore,
+}
+
+/// The longest a request's body may take to arrive: a file of 25 MB over a slow line.
+const SLOWEST_BODY: Duration = Duration::from_secs(600);
+
+/// Whether a request to `path` may carry a file, so it may be long: a file put on a record, an import or a dropped file.
+fn takes_a_file(path: &str) -> bool {
+    matches!(path, "/tools/import" | "/tools/drop_file") || (path.starts_with("/api/records/") && path.ends_with("/attachments"))
 }
 
 async fn dispatch(
@@ -192,21 +200,35 @@ async fn dispatch(
         .find(|(k, _)| k.eq_ignore_ascii_case("content-length"))
         .and_then(|(_, v)| v.trim().parse::<usize>().ok());
 
-    // Stream request body up to LONGEST_UPLOAD + 1 bytes without blocking any DB connection.
-    // If shutdown begins while a slow/half-sent client hasn't finished sending its body, abort promptly.
+    // The body is read before a connection is borrowed, so a slow sender holds none. Only what may carry a file may be
+    // long, and nobody has signed in yet, so only so many of those are read at once, each for only so long.
+    let upload = method == Method::Post && takes_a_file(&path);
+    let longest = if upload { LONGEST_UPLOAD } else { LONGEST_BODY };
+    let read = async {
+        let _place = if upload { state.uploads.acquire().await.ok() } else { None };
+        if content_len.is_some_and(|n| n as u64 > longest) {
+            return None;
+        }
+        tokio::time::timeout(SLOWEST_BODY, axum::body::to_bytes(axum_req.into_body(), longest as usize)).await.ok()?.ok()
+    };
     let body_bytes = tokio::select! {
-        res = axum::body::to_bytes(axum_req.into_body(), (LONGEST_UPLOAD + 2) as usize) => match res {
-            Ok(b) => b.to_vec(),
-            Err(_) => {
+        read = read => match read {
+            Some(bytes) => bytes.to_vec(),
+            None => {
+                let said = if upload {
+                    serde_json::json!({ "error": "too_big", "message": "The file is larger than 25 MB, or took too long to arrive.", "fix": "Make it smaller, or keep it in the firm's file store." })
+                } else {
+                    serde_json::json!({ "error": "too_long", "message": "This request is too long, or took too long to arrive." })
+                };
                 return build_axum_response(
-                    request::Response::from_string(
-                        serde_json::json!({ "error": "too_big", "message": "This request is too long." }).to_string(),
-                    )
-                    .with_status_code(413)
-                    .with_header(request::header("Content-Type", "application/json")),
+                    request::Response::from_string(said.to_string())
+                        .with_status_code(413)
+                        .with_header(request::header("Content-Type", "application/json"))
+                        .with_header(request::header("Cache-Control", "no-store")),
                 );
             }
         },
+        // Sepia is stopping, so what's still arriving isn't waited for.
         _ = state.stop_notify.notified() => {
             return AxumResponse::builder()
                 .status(StatusCode::SERVICE_UNAVAILABLE)
@@ -228,7 +250,7 @@ async fn dispatch(
         responder: Some(tx),
     };
 
-    // Static app files never need a Postgres connection!
+    // The app's own files need no store.
     if method == Method::Get && !path.starts_with("/api/") && !path.starts_with("/tools/") && !path.starts_with("/scim/") {
         let app = state.app.clone();
         let path_owned = path.clone();
@@ -240,8 +262,7 @@ async fn dispatch(
         return finish_reply(rx).await;
     }
 
-    let is_health = path == "/api/health";
-    let pooled = match state.pool.checkout(is_health).await {
+    let pooled = match state.pool.checkout(state.live).await {
         Ok(p) => p,
         Err(e) => {
             eprintln!("sepia: couldn't open the store: {e}");
@@ -254,8 +275,7 @@ async fn dispatch(
     };
 
     let state_bg = state.clone();
-    // Spawn on blocking pool so early-ACK webhooks (Teams/Slack) return their HTTP response immediately while
-    // follow-up work completes in the background!
+    // A chat's webhook is answered at once and worked on after, so the answer is sent from the task, not at its end.
     tokio::task::spawn_blocking(move || {
         OVER_HTTPS.with(|over| over.set(state_bg.app.secure_cookie));
         let Some(req) = health(req, true, &state_bg.app) else { return };
@@ -277,7 +297,7 @@ async fn dispatch(
             pooled.put_back(engine.into_client());
         } else {
             eprintln!("sepia: an answer broke off, as said above. The one asking got an error, and Sepia goes on.");
-            // Drop broken connection instead of returning it to the pool.
+            // Its connection may be halfway through something, so it's closed rather than lent again.
         }
     });
 
