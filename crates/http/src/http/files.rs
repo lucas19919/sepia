@@ -6,7 +6,6 @@ use sepia_engine::{Actor, Engine};
 use serde_json::{Value, json};
 use std::io::Read;
 use std::path::Path;
-use tiny_http::{Method, Request, Response};
 
 /// The app's own files. A path that isn't a file is a screen, so it gets the app, and nothing outside the app's
 /// folder can be named.

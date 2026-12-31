@@ -7,7 +7,6 @@ use super::{App, files, manage};
 use sepia_engine::places::Places;
 use sepia_engine::{Actor, Engine, reason};
 use serde_json::{Value, json};
-use tiny_http::{Method, Request};
 
 pub(super) fn route(engine: &mut Engine<'_>, app: &App, mut request: Request, method: &Method, url: &str, who: Who, places: &Places) {
     let actor = &who.actor;
@@ -293,7 +292,7 @@ fn tool(engine: &mut Engine<'_>, mut request: Request, who: &Who, name: &str, pl
     reply(request, status, &answered);
 }
 
-/// Live updates. The stream goes to a thread of its own, so it holds none of those that answer.
+/// Live updates: streamed asynchronously on Tokio with zero OS threads per subscriber.
 fn events(engine: &mut Engine<'_>, request: Request, who: Who) {
     use sepia_engine::events::{Credential, open};
     let Some(hub) = engine.events.clone() else { return reply(request, 404, &no_route()) };
@@ -306,11 +305,11 @@ fn events(engine: &mut Engine<'_>, request: Request, who: Who) {
         Ok(stream) => stream,
         Err((status, refusal)) => return reply(request, status, &refusal),
     };
-    if request.http_version() < &tiny_http::HTTPVersion(1, 1) {
+    if !request.is_http11_or_newer() {
         stream.cancel();
         return reply(request, 505, &json!({ "error": "old_http", "message": "Live updates need HTTP/1.1.", "fix": "Use a current browser, or a proxy that speaks HTTP/1.1 to Sepia." }));
     }
-    stream.spawn_chunked(request.into_writer(), over_https);
+    request.respond_sse(stream, over_https);
 }
 
 /// The typed SDK, as a file to save. Asking for it is the `sdk` tool, through the guard and on the record.

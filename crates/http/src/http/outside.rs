@@ -7,29 +7,22 @@ use super::sign_in::{audit, login_cookie};
 use sepia_engine::places::Places;
 use sepia_engine::Engine;
 use serde_json::{Value, json};
-use tiny_http::{Method, Request, Response};
 
 /// Reads a chat webhook's body (up to `LONGEST_BODY + 1`) and headers, and passes an early-ACK responder.
 fn webhook(mut request: Request, handle: impl FnOnce(&sepia_core::webhook::InboundRequest, &mut dyn FnMut(u16, &Value))) {
     use std::io::Read;
     let mut body = String::new();
     let read = request.as_reader().take(sepia_core::webhook::LONGEST_BODY + 1).read_to_string(&mut body);
-    let headers = request
-        .headers()
-        .iter()
-        .map(|h| (h.field.as_str().as_str().to_string(), h.value.as_str().to_string()))
-        .collect();
+    let headers = request.headers().to_vec();
     if read.is_err() {
-        let json = tiny_http::Header::from_bytes("Content-Type", "application/json").expect("a valid header");
-        let _ = request.respond(Response::from_string(json!({ "error": "bad_request" }).to_string()).with_status_code(400).with_header(json));
+        let _ = request.respond(Response::from_string(json!({ "error": "bad_request" }).to_string()).with_status_code(400).with_header(header("Content-Type", "application/json")));
         return;
     }
     let inbound = sepia_core::webhook::InboundRequest { body, headers };
     let mut slot = Some(request);
     let mut send = |status: u16, body: &Value| {
         if let Some(req) = slot.take() {
-            let json = tiny_http::Header::from_bytes("Content-Type", "application/json").expect("a valid header");
-            let _ = req.respond(Response::from_string(body.to_string()).with_status_code(status).with_header(json));
+            let _ = req.respond(Response::from_string(body.to_string()).with_status_code(status).with_header(header("Content-Type", "application/json")));
         }
     };
     handle(&inbound, &mut send);

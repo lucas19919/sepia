@@ -16,8 +16,11 @@ name = "sepia-engine"
 path = "src/main.rs"
 
 [dependencies]
+axum = "0.8"
 base64 = "0.22"
+bytes = "1"
 flate2 = "1"
+futures-util = "0.3"
 getrandom = "0.3"
 postgres = { version = "0.19", features = ["with-serde_json-1"] }
 postgres-protocol = "0.6"
@@ -32,7 +35,7 @@ sepia-ontology = { path = "../ontology" }
 sepia-schema = { path = "../schema" }
 sepia-search = { path = "../search" }
 sha2 = "0.10"
-tiny_http = { path = "../tiny_http" }
+tokio = { version = "1", features = ["rt-multi-thread", "net", "sync", "time", "macros", "signal"] }
 
 # Only for the tests: signing a fake identity provider's tokens, writing the model's types to a store and indexing it.
 [dev-dependencies]

@@ -8,11 +8,10 @@ use crate::live::Live;
 use serde_json::{Value, json};
 use sepia_schema::events::{CHANNEL, payload};
 use std::collections::BTreeSet;
-use std::io::Write;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::mpsc::{Receiver, RecvTimeoutError, SyncSender, TryRecvError, sync_channel};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
+use tokio::sync::mpsc::{self, Receiver, Sender, error::TryRecvError, error::TrySendError};
 
 /// How often a stream gets a heartbeat, so a proxy doesn't close it for being quiet, and how often the sign-ins
 /// behind the streams are checked again.
@@ -45,7 +44,7 @@ struct Stream {
     id: u64,
     actor: Actor,
     credential: Credential,
-    sender: SyncSender<Frame>,
+    sender: Sender<Frame>,
     /// Set once a newer stream of the same person's has taken this one's place. It isn't sent as a frame, which a
     /// stream with too many waiting would never get.
     replaced: Arc<AtomicBool>,
@@ -91,7 +90,7 @@ impl Hub {
         if streams.len() >= MOST_STREAMS {
             return Err(Refused::TooMany);
         }
-        let (sender, receiver) = sync_channel(WAITING);
+        let (sender, receiver) = mpsc::channel(WAITING);
         let id = self.next.fetch_add(1, Ordering::SeqCst);
         let replaced = Arc::new(AtomicBool::new(false));
         streams.push(Stream { id, actor: actor.clone(), credential, sender, replaced: replaced.clone() });
@@ -113,8 +112,8 @@ impl Hub {
             }
             match stream.sender.try_send(Frame::Notice(notice.clone())) {
                 // A stream that's slow to take them has plenty to read again already.
-                Ok(()) | Err(std::sync::mpsc::TrySendError::Full(_)) => {}
-                Err(std::sync::mpsc::TrySendError::Disconnected(_)) => gone.push(stream.id),
+                Ok(()) | Err(TrySendError::Full(_)) => {}
+                Err(TrySendError::Closed(_)) => gone.push(stream.id),
             }
         }
         if !gone.is_empty() {
@@ -294,28 +293,74 @@ impl Engine<'_> {
     }
 }
 
-/// An opened live-update stream, ready for the HTTP layer to write onto a socket or SSE response body.
+/// An opened async live-update stream, driven directly on Tokio with zero OS threads per client.
 pub struct EventStream {
     id: u64,
     hub: Arc<Hub>,
     receiver: Receiver<Frame>,
     replaced: Arc<AtomicBool>,
+    opened: bool,
+    done: bool,
 }
 
 impl EventStream {
-    /// Spawns a thread writing HTTP/1.1 chunked SSE frames to `writer` until the stream ends.
-    pub fn spawn_chunked(self, writer: Box<dyn Write + Send>, over_https: bool) {
-        LIVE_STREAMS.fetch_add(1, Ordering::SeqCst);
-        std::thread::spawn(move || {
-            write_stream(writer, &self.receiver, &self.replaced, over_https);
-            self.hub.forget(self.id);
-            LIVE_STREAMS.fetch_sub(1, Ordering::SeqCst);
-        });
+    /// Yields the next formatted SSE text block (`retry: ...`, `data: ...`, `: heartbeat`, or `event: replaced`), or
+    /// `None` once the stream has ended.
+    pub async fn next_chunk(&mut self) -> Option<String> {
+        if self.done {
+            return None;
+        }
+        if !self.opened {
+            self.opened = true;
+            return Some("retry: 5000\n: open\n\n".to_string());
+        }
+        match tokio::time::timeout(HEARTBEAT, self.receiver.recv()).await {
+            Ok(Some(Frame::Notice(first))) => {
+                let mut notices = BTreeSet::from([first]);
+                let mut ended = false;
+                loop {
+                    match self.receiver.try_recv() {
+                        Ok(Frame::Notice(more)) => {
+                            notices.insert(more);
+                        }
+                        Ok(Frame::End) | Err(TryRecvError::Disconnected) => {
+                            ended = true;
+                            break;
+                        }
+                        Err(TryRecvError::Empty) => break,
+                    }
+                }
+                let mut text: String = notices.iter().map(|n| format!("data: {n}\n\n")).collect();
+                if ended {
+                    self.done = true;
+                    if self.replaced.load(Ordering::SeqCst) {
+                        text.push_str("event: replaced\ndata: {}\n\n");
+                    }
+                }
+                Some(text)
+            }
+            Err(_) => Some(": heartbeat\n\n".to_string()),
+            Ok(Some(Frame::End)) | Ok(None) => {
+                self.done = true;
+                if self.replaced.load(Ordering::SeqCst) {
+                    Some("event: replaced\ndata: {}\n\n".to_string())
+                } else {
+                    None
+                }
+            }
+        }
     }
 
     /// Cancels a stream opened before transport negotiation failed.
     pub fn cancel(self) {
+        // Drop handles hub.forget and LIVE_STREAMS decrement.
+    }
+}
+
+impl Drop for EventStream {
+    fn drop(&mut self) {
         self.hub.forget(self.id);
+        LIVE_STREAMS.fetch_sub(1, Ordering::SeqCst);
     }
 }
 
@@ -344,61 +389,8 @@ pub fn open(engine: &mut Engine<'_>, hub: &Arc<Hub>, actor: &Actor, credential: 
         let refusal = json!({ "error": "audit_failed", "message": "Live updates couldn't be put on the record, so they weren't opened.", "fix": "The page tries again on its own. If it keeps failing, tell whoever runs Sepia." });
         return Err((503, refusal));
     }
-    Ok(EventStream { id, hub: hub.clone(), receiver, replaced })
-}
-
-/// One piece of the stream, as a chunk of a chunked answer.
-fn chunk(writer: &mut dyn Write, text: &str) -> std::io::Result<()> {
-    write!(writer, "{:x}\r\n{text}\r\n", text.len())?;
-    writer.flush()
-}
-
-/// Writes a stream until it's ended, the browser goes, or it can't be written. Notices that arrive together are sent
-/// once each, together.
-fn write_stream(mut writer: Box<dyn Write + Send>, receiver: &Receiver<Frame>, replaced: &AtomicBool, over_https: bool) {
-    let hsts = if over_https { "Strict-Transport-Security: max-age=31536000\r\n" } else { "" };
-    let head = format!(
-        "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream; charset=utf-8\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nX-Accel-Buffering: no\r\n{hsts}Connection: close\r\nTransfer-Encoding: chunked\r\n\r\n"
-    );
-    if writer.write_all(head.as_bytes()).is_err() || chunk(&mut *writer, "retry: 5000\n: open\n\n").is_err() {
-        return;
-    }
-    loop {
-        let text = match receiver.recv_timeout(HEARTBEAT) {
-            Ok(Frame::Notice(first)) => {
-                let mut notices = BTreeSet::from([first]);
-                let mut ended = false;
-                loop {
-                    match receiver.try_recv() {
-                        Ok(Frame::Notice(more)) => {
-                            notices.insert(more);
-                        }
-                        Ok(Frame::End) | Err(TryRecvError::Disconnected) => {
-                            ended = true;
-                            break;
-                        }
-                        Err(TryRecvError::Empty) => break,
-                    }
-                }
-                let text: String = notices.iter().map(|n| format!("data: {n}\n\n")).collect();
-                if chunk(&mut *writer, &text).is_err() || ended {
-                    break;
-                }
-                continue;
-            }
-            Err(RecvTimeoutError::Timeout) => ": heartbeat\n\n".to_string(),
-            Ok(Frame::End) | Err(RecvTimeoutError::Disconnected) => break,
-        };
-        if chunk(&mut *writer, &text).is_err() {
-            return;
-        }
-    }
-    // A page that's told waits to be looked at again. One that isn't would connect again, and take another's place.
-    if replaced.load(Ordering::SeqCst) {
-        let _ = chunk(&mut *writer, "event: replaced\ndata: {}\n\n");
-    }
-    // The end of a chunked answer, so the browser knows the stream is over rather than broken.
-    let _ = writer.write_all(b"0\r\n\r\n").and_then(|()| writer.flush());
+    LIVE_STREAMS.fetch_add(1, Ordering::SeqCst);
+    Ok(EventStream { id, hub: hub.clone(), receiver, replaced, opened: false, done: false })
 }
 
 /// Listens on the store's channel for the notices the worker and the background loops send, passes each on, and
@@ -486,23 +478,10 @@ pub fn listen(hub: &Hub, live: &Live, store: &str, stop: &AtomicBool) {
 mod tests {
     use super::*;
 
-    /// What was written, for the test to read once the stream has ended.
-    #[derive(Clone, Default)]
-    struct Written(Arc<Mutex<Vec<u8>>>);
-
-    impl Write for Written {
-        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
-            self.0.lock().unwrap().write(bytes)
-        }
-
-        fn flush(&mut self) -> std::io::Result<()> {
-            Ok(())
-        }
-    }
-
     /// A page that isn't told connects again, and takes the place of another of the same person's.
     #[test]
     fn a_stream_whose_place_is_taken_is_told_so_however_many_notices_wait() {
+        let rt = tokio::runtime::Builder::new_current_thread().enable_time().build().unwrap();
         let lena = Actor { id: "lena".into(), kind: "person".into(), works_for: None, via: None, clearance: Default::default() };
         for waiting in [0, 1, WAITING, WAITING + 1] {
             let hub = Hub::new();
@@ -512,13 +491,18 @@ mod tests {
             }
             let newest = hub.open(&lena, Credential::Login(String::new()));
             assert!(newest.is_ok());
-            let (_, receiver, replaced) = open.remove(0);
-            let written = Written::default();
-            write_stream(Box::new(written.clone()), &receiver, &replaced, false);
-            let text = String::from_utf8(written.0.lock().unwrap().clone()).unwrap();
+            let (id, receiver, replaced) = open.remove(0);
+            LIVE_STREAMS.fetch_add(1, Ordering::SeqCst);
+            let mut stream = EventStream { id, hub: hub.clone(), receiver, replaced, opened: false, done: false };
+            let text = rt.block_on(async {
+                let mut out = String::new();
+                while let Some(chunk) = stream.next_chunk().await {
+                    out.push_str(&chunk);
+                }
+                out
+            });
             assert_eq!(text.matches("event: replaced").count(), 1, "with {waiting} waiting: {text}");
             assert_eq!(text.contains("imports"), waiting > 0, "with {waiting} waiting: {text}");
-            assert!(text.ends_with("0\r\n\r\n"), "with {waiting} waiting: {text}");
         }
     }
 }

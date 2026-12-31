@@ -145,8 +145,8 @@ impl Fixture {
         sepia_gateway::add(&mut Client::connect(&dsn, NoTls).unwrap(), &compiled.ontology.levels, &endpoint).unwrap();
 
         let live: &'static Live = Box::leak(Box::new(Live::new(None, compile_full(&inputs).unwrap())));
-        let server: &'static tiny_http::Server = Box::leak(Box::new(tiny_http::Server::http("127.0.0.1:0").unwrap()));
-        let port = server.server_addr().to_ip().unwrap().port() as u64;
+        let server: &'static sepia_http::http::HttpServer = Box::leak(Box::new(sepia_http::http::HttpServer::bind("127.0.0.1:0").unwrap()));
+        let port = server.server_addr().port() as u64;
         let served = dsn.clone();
         std::thread::spawn(move || http::serve(server, live, &served, 2, &http::App { dir: None, secure_cookie: false, worker: None, forwarded_for: false }));
 

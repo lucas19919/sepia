@@ -13,6 +13,8 @@ macro_rules! suites {
 
 suites!(audit, directory, discord, events, first_run, governed, guard, mcp, pings, production, reasoning, sdk, setup, slack, teams);
 
+#[path = "../../../tests/fakes/http_server.rs"]
+mod fake_http;
 #[path = "../../../tests/fakes/model.rs"]
 mod fake_model;
 #[path = "../../../tests/fakes/runner.rs"]

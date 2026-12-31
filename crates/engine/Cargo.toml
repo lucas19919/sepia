@@ -31,6 +31,7 @@ sepia-schema = { path = "../schema" }
 sepia-search = { path = "../search" }
 serde_norway = "0.9"
 sha2 = "0.10"
+tokio = { version = "1", features = ["sync", "time"] }
 # Joins accents to their letters, so a name written two ways is the same. Already built for ureq.
 unicode-normalization = "0.1"
 ureq = "3"
@@ -52,7 +53,7 @@ aws-lc-rs = { version = "1", default-features = false, features = ["prebuilt-nas
 
 [dev-dependencies]
 sepia-ops = { path = "../ops" }
-tiny_http = { path = "../tiny_http" }
+tokio = { version = "1", features = ["rt", "sync", "time"] }
 
 [[test]]
 name = "all"

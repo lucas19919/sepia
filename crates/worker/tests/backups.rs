@@ -258,28 +258,21 @@ pub(crate) static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
 pub(crate) fn fake_garage() -> String {
     SERVER
         .get_or_init(|| {
-            let server: &'static tiny_http::Server = Box::leak(Box::new(tiny_http::Server::http("127.0.0.1:0").unwrap()));
-            let port = server.server_addr().to_ip().unwrap().port();
-            std::thread::spawn(move || {
-                for mut request in server.incoming_requests() {
-                    let auth = request.headers().iter().find(|h| h.field.equiv("Authorization")).map(|h| h.value.to_string()).unwrap_or_default();
-                    let token = auth.strip_prefix("Bearer ").unwrap_or_default().to_string();
-                    let mut body = String::new();
-                    let _ = request.as_reader().read_to_string(&mut body);
-                    let body: Value = serde_json::from_str(&body).unwrap_or(Value::Null);
-                    let (method, url) = (request.method().to_string(), request.url().to_string());
-                    let mut garages = GARAGES.lock().unwrap();
-                    let (status, answer) = match garages.get_mut(&token) {
-                        None => (403, json!({ "message": "Forbidden" })),
-                        Some(g) => {
-                            g.calls.push(format!("{method} {url}"));
-                            answer(g, &method, &url, &body)
-                        }
-                    };
-                    drop(garages);
-                    let _ = request.respond(tiny_http::Response::from_string(answer.to_string()).with_status_code(status));
-                }
-            });
+            let server: &'static crate::fake_http::FakeServer = Box::leak(Box::new(crate::fake_http::FakeServer::start(move |request| {
+                let auth = request.header("Authorization").unwrap_or_default().to_string();
+                let token = auth.strip_prefix("Bearer ").unwrap_or_default().to_string();
+                let body: Value = serde_json::from_str(&request.body).unwrap_or(Value::Null);
+                let mut garages = GARAGES.lock().unwrap();
+                let (status, ans) = match garages.get_mut(&token) {
+                    None => (403, json!({ "message": "Forbidden" })),
+                    Some(g) => {
+                        g.calls.push(format!("{} {}", request.method, request.url));
+                        answer(g, &request.method, &request.url, &body)
+                    }
+                };
+                (status, ans.to_string())
+            })));
+            let port = server.port;
             format!("http://127.0.0.1:{port}")
         })
         .clone()

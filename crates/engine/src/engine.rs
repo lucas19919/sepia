@@ -298,14 +298,8 @@ impl<'a> Engine<'a> {
         Self::with(compiled, connect_store(store)?)
     }
 
-    fn with(compiled: &'a Compiled, mut client: Client) -> Result<Self, Box<dyn Error>> {
-        // Sepia's own things are types in every model, so a model can't take their names.
-        if let Some(name) = crate::tools::reserved_type_names().into_iter().find(|n| compiled.ontology.object_types.contains_key(*n)) {
-            return Err(format!("The model has a type called {name}, a name Sepia keeps for its own {name} records. Rename that type in the model, then sync again.").into());
-        }
-        // Dates are compared in UTC, as the spec says, and a runaway filter can't hold the store. Postgres doesn't
-        // plan a statement that's kept prepared once for everyone, since what's quick for one person's level isn't for
-        // the next.
+    /// Configures a newly opened Postgres connection once for Sepia (UTC timezone, statement timeout, pgvector, custom plans).
+    pub fn configure_client(client: &mut Client) -> Result<(), Box<dyn Error>> {
         client
             .batch_execute(&format!("SET TIME ZONE 'UTC'; SET statement_timeout = '{STATEMENT_TIMEOUT}'; SET standard_conforming_strings = on; SET hnsw.iterative_scan = strict_order; SET plan_cache_mode = force_custom_plan;"))
             .map_err(|e| match e.as_db_error() {
@@ -317,9 +311,28 @@ impl<'a> Engine<'a> {
                 ),
                 None => format!("The connection to the store broke while it was being set up: {e}. Check Postgres is running, then try again."),
             })?;
+        Ok(())
+    }
+
+    /// Creates an Engine from a pre-configured pooled Postgres connection in O(1), without re-running `SET ...` or `checker.run()`.
+    pub fn from_pooled(compiled: &'a Compiled, client: Client) -> Result<Self, Box<dyn Error>> {
+        // Sepia's own things are types in every model, so a model can't take their names.
+        if let Some(name) = crate::tools::reserved_type_names().into_iter().find(|n| compiled.ontology.object_types.contains_key(*n)) {
+            return Err(format!("The model has a type called {name}, a name Sepia keeps for its own {name} records. Rename that type in the model, then sync again.").into());
+        }
         let checker = Checker::from_compiled(compiled);
         let owned = sepia_schema::owned_types(&compiled.ontology, compiled.bindings.as_ref());
         Ok(Self { compiled, checker, client, next: Cell::new(0), through: None, evidence_seen: None, owned, worker: None, events: None, client_name: None, in_txn: false, chunk: None, importing: None, accepted: None, prepared: HashMap::new(), kept: HashMap::new(), asked: std::collections::HashSet::new() })
+    }
+
+    /// Releases the underlying Postgres connection back to the pool.
+    pub fn into_client(self) -> Client {
+        self.client
+    }
+
+    fn with(compiled: &'a Compiled, mut client: Client) -> Result<Self, Box<dyn Error>> {
+        Self::configure_client(&mut client)?;
+        Self::from_pooled(compiled, client)
     }
 
     /// What an actor needs for an action to exist for it: what the model's `run` says, and, where the action writes a

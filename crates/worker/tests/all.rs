@@ -13,6 +13,8 @@ macro_rules! suites {
 
 suites!(apps, backups, billing, build_tools, calendars, connect, cursors, custom_apps, email, email_workspace, erasure, files, finalized, hubspot, import, joined, lake, mail, managed_mail, master, mentions, merge, messy, migrations, onboard, outbox, owned, part_grids, pdfs, projects, proof, public_links, says, screening, showcase, sources, supply, sync, transforms, undo_windows, watch);
 
+#[path = "../../../tests/fakes/http_server.rs"]
+mod fake_http;
 #[path = "../../../tests/fakes/model.rs"]
 mod fake_model;
 #[path = "../../../tests/support/store.rs"]

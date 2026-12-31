@@ -1112,8 +1112,8 @@ fn the_copilot_says_when_no_model_is_set_up() {
 #[test]
 fn a_server_that_cant_reach_its_store_says_so_instead_of_holding_requests() {
     let live: &'static Live = Box::leak(Box::new(Live::new(None, compile_full(&Inputs { ontology: MODEL.to_string(), bindings: None, connectors: Vec::new() }).unwrap())));
-    let server: &'static tiny_http::Server = Box::leak(Box::new(tiny_http::Server::http("127.0.0.1:0").unwrap()));
-    let port = server.server_addr().to_ip().unwrap().port() as u64;
+    let server: &'static sepia_http::http::HttpServer = Box::leak(Box::new(sepia_http::http::HttpServer::bind("127.0.0.1:0").unwrap()));
+    let port = server.server_addr().port() as u64;
     let nowhere = store::dsn("sepia_no_such_store");
     std::thread::spawn(move || http::serve(server, live, &nowhere, 1, &http::App { dir: None, secure_cookie: false, worker: None, forwarded_for: false }));
     let started = std::time::Instant::now();
@@ -1132,8 +1132,8 @@ fn a_server_whose_connections_were_cut_makes_them_again_without_signing_anyone_o
     let token = actors::add(&mut f.client(), &f.compiled.ontology, "dana", "person", "internal", &["procurement".to_string()], None).unwrap();
     let login = actors::start_login(&mut f.client(), "dana").unwrap();
     let live: &'static Live = Box::leak(Box::new(Live::new(None, compile_full(&Inputs { ontology: MODEL.to_string(), bindings: None, connectors: Vec::new() }).unwrap())));
-    let server: &'static tiny_http::Server = Box::leak(Box::new(tiny_http::Server::http("127.0.0.1:0").unwrap()));
-    let port = server.server_addr().to_ip().unwrap().port() as u64;
+    let server: &'static sepia_http::http::HttpServer = Box::leak(Box::new(sepia_http::http::HttpServer::bind("127.0.0.1:0").unwrap()));
+    let port = server.server_addr().port() as u64;
     let dsn = f.dsn.clone();
     let threads = 2;
     std::thread::spawn(move || http::serve(server, live, &dsn, threads, &http::App { dir: None, secure_cookie: false, worker: None, forwarded_for: false }));
@@ -1167,8 +1167,8 @@ fn a_store_error_while_checking_a_sign_in_keeps_the_browser_signed_in() {
     actors::add(&mut f.client(), &f.compiled.ontology, "dana", "person", "internal", &["procurement".to_string()], None).unwrap();
     let login = actors::start_login(&mut f.client(), "dana").unwrap();
     let live: &'static Live = Box::leak(Box::new(Live::new(None, compile_full(&Inputs { ontology: MODEL.to_string(), bindings: None, connectors: Vec::new() }).unwrap())));
-    let server: &'static tiny_http::Server = Box::leak(Box::new(tiny_http::Server::http("127.0.0.1:0").unwrap()));
-    let port = server.server_addr().to_ip().unwrap().port() as u64;
+    let server: &'static sepia_http::http::HttpServer = Box::leak(Box::new(sepia_http::http::HttpServer::bind("127.0.0.1:0").unwrap()));
+    let port = server.server_addr().port() as u64;
     let dsn = f.dsn.clone();
     std::thread::spawn(move || http::serve(server, live, &dsn, 1, &http::App { dir: None, secure_cookie: false, worker: None, forwarded_for: false }));
     let cookie = format!("Cookie: sepia_login={login}\r\n");
@@ -1194,8 +1194,8 @@ fn a_running_server_keeps_answering_after_a_newer_version_migrates_the_store() {
     let newer = sepia_schema::MIGRATIONS.len() as i32 + 1;
     f.client().execute("INSERT INTO sepia.migrations (number, name, sha256) VALUES ($1, 'from_a_newer_version', 'x')", &[&newer]).unwrap();
     let live: &'static Live = Box::leak(Box::new(Live::new(None, compile_full(&Inputs { ontology: MODEL.to_string(), bindings: None, connectors: Vec::new() }).unwrap())));
-    let server: &'static tiny_http::Server = Box::leak(Box::new(tiny_http::Server::http("127.0.0.1:0").unwrap()));
-    let port = server.server_addr().to_ip().unwrap().port() as u64;
+    let server: &'static sepia_http::http::HttpServer = Box::leak(Box::new(sepia_http::http::HttpServer::bind("127.0.0.1:0").unwrap()));
+    let port = server.server_addr().port() as u64;
     let dsn = f.dsn.clone();
     std::thread::spawn(move || http::serve(server, live, &dsn, 2, &http::App { dir: None, secure_cookie: false, worker: None, forwarded_for: false }));
     let auth = format!("Authorization: Bearer {token}\r\nContent-Type: application/json\r\n");
@@ -1217,8 +1217,8 @@ fn the_api_needs_a_token_and_runs_through_the_same_guard() {
     let other = actors::add(&mut f.client(), &f.compiled.ontology, "erin", "person", "internal", &["procurement".to_string()], None).unwrap();
     let _ = &mut e;
     let live: &'static Live = Box::leak(Box::new(Live::new(None, compile_full(&Inputs { ontology: MODEL.to_string(), bindings: None, connectors: Vec::new() }).unwrap())));
-    let server: &'static tiny_http::Server = Box::leak(Box::new(tiny_http::Server::http("127.0.0.1:0").unwrap()));
-    let port = server.server_addr().to_ip().unwrap().port() as u64;
+    let server: &'static sepia_http::http::HttpServer = Box::leak(Box::new(sepia_http::http::HttpServer::bind("127.0.0.1:0").unwrap()));
+    let port = server.server_addr().port() as u64;
     let dsn = f.dsn.clone();
     std::thread::spawn(move || http::serve(server, live, &dsn, 2, &http::App { dir: None, secure_cookie: false, worker: None, forwarded_for: false }));
     let auth = |t: &str| format!("Authorization: Bearer {t}\r\nContent-Type: application/json\r\n");
@@ -1297,8 +1297,8 @@ fn a_browser_signs_in_and_reads_only_what_its_person_may() {
     std::fs::write(dir.join("assets").join("a.js.br"), "a, in brotli").unwrap();
     std::fs::write(std::env::temp_dir().join(format!("{}-secret.txt", f.name)), "the secret").unwrap();
     let live: &'static Live = Box::leak(Box::new(Live::new(None, compile_full(&Inputs { ontology: MODEL.to_string(), bindings: None, connectors: Vec::new() }).unwrap())));
-    let server: &'static tiny_http::Server = Box::leak(Box::new(tiny_http::Server::http("127.0.0.1:0").unwrap()));
-    let port = server.server_addr().to_ip().unwrap().port() as u64;
+    let server: &'static sepia_http::http::HttpServer = Box::leak(Box::new(sepia_http::http::HttpServer::bind("127.0.0.1:0").unwrap()));
+    let port = server.server_addr().port() as u64;
     let (dsn, app_dir) = (f.dsn.clone(), dir.clone());
     std::thread::spawn(move || http::serve(server, live, &dsn, 2, &http::App { dir: Some(app_dir), secure_cookie: false, worker: None, forwarded_for: false }));
 
@@ -1436,8 +1436,8 @@ fn a_role_decides_the_spaces_and_never_what_is_read() {
 
     // Over HTTP, as the browser asks.
     let live: &'static Live = Box::leak(Box::new(Live::new(None, compile_full(&Inputs { ontology: MODEL.to_string(), bindings: None, connectors: Vec::new() }).unwrap())));
-    let server: &'static tiny_http::Server = Box::leak(Box::new(tiny_http::Server::http("127.0.0.1:0").unwrap()));
-    let port = server.server_addr().to_ip().unwrap().port() as u64;
+    let server: &'static sepia_http::http::HttpServer = Box::leak(Box::new(sepia_http::http::HttpServer::bind("127.0.0.1:0").unwrap()));
+    let port = server.server_addr().port() as u64;
     let dsn = f.dsn.clone();
     std::thread::spawn(move || http::serve(server, live, &dsn, 2, &http::App { dir: None, secure_cookie: false, worker: None, forwarded_for: false }));
     let bearer = format!("Authorization: Bearer {token}\r\nContent-Type: application/json\r\n");
@@ -1556,8 +1556,8 @@ fn a_store_that_fails_while_reading_spaces_says_so_and_keeps_the_sign_in() {
     actors::add(&mut f.client(), &f.compiled.ontology, "dana", "person", "internal", &["procurement".to_string()], None).unwrap();
     let login = actors::start_login(&mut f.client(), "dana").unwrap();
     let live: &'static Live = Box::leak(Box::new(Live::new(None, compile_full(&Inputs { ontology: MODEL.to_string(), bindings: None, connectors: Vec::new() }).unwrap())));
-    let server: &'static tiny_http::Server = Box::leak(Box::new(tiny_http::Server::http("127.0.0.1:0").unwrap()));
-    let port = server.server_addr().to_ip().unwrap().port() as u64;
+    let server: &'static sepia_http::http::HttpServer = Box::leak(Box::new(sepia_http::http::HttpServer::bind("127.0.0.1:0").unwrap()));
+    let port = server.server_addr().port() as u64;
     let dsn = f.dsn.clone();
     std::thread::spawn(move || http::serve(server, live, &dsn, 1, &http::App { dir: None, secure_cookie: false, worker: None, forwarded_for: false }));
     let cookie = format!("Cookie: sepia_login={login}\r\n");
@@ -2091,31 +2091,31 @@ pub(crate) const TEST_IDP_N: &str = "r2zB_Xg7w2DMwYnOlxJRV0TT2eb315QU8NOGhWQyQnl
 /// A stand-in identity provider: it describes itself, publishes its key, and signs an ID token for whoever the test
 /// says, with the nonce the test says.
 pub(crate) fn fake_identity_provider(token_for: std::sync::Arc<std::sync::Mutex<Value>>) -> u64 {
-    let server: &'static tiny_http::Server = Box::leak(Box::new(tiny_http::Server::http("127.0.0.1:0").unwrap()));
-    let port = server.server_addr().to_ip().unwrap().port() as u64;
-    let issuer = format!("http://127.0.0.1:{port}");
-    std::thread::spawn(move || {
-        for request in server.incoming_requests() {
-            let path = request.url().split('?').next().unwrap_or_default().to_string();
-            let body = match path.as_str() {
-                "/.well-known/openid-configuration" => json!({
-                    "issuer": issuer, "authorization_endpoint": format!("{issuer}/authorize"),
-                    "token_endpoint": format!("{issuer}/token"), "jwks_uri": format!("{issuer}/jwks"),
-                }),
-                "/jwks" => json!({ "keys": [{ "kty": "RSA", "kid": "test", "alg": "RS256", "use": "sig", "n": TEST_IDP_N, "e": "AQAB" }] }),
-                "/token" => {
-                    let claims = token_for.lock().unwrap().clone();
-                    let mut header = jsonwebtoken::Header::new(jsonwebtoken::Algorithm::RS256);
-                    header.kid = Some("test".to_string());
-                    let key = jsonwebtoken::EncodingKey::from_rsa_pem(TEST_IDP_KEY.as_bytes()).unwrap();
-                    json!({ "id_token": jsonwebtoken::encode(&header, &claims, &key).unwrap(), "token_type": "Bearer" })
-                }
-                _ => json!({ "error": "not_found" }),
-            };
-            let _ = request.respond(tiny_http::Response::from_string(body.to_string()).with_header(tiny_http::Header::from_bytes("Content-Type", "application/json").unwrap()));
-        }
-    });
-    port
+    let port_slot: std::sync::Arc<std::sync::OnceLock<u16>> = std::sync::Arc::new(std::sync::OnceLock::new());
+    let port_in = port_slot.clone();
+    let server: &'static crate::fake_http::FakeServer = Box::leak(Box::new(crate::fake_http::FakeServer::start(move |request| {
+        let port = *port_in.wait();
+        let issuer = format!("http://127.0.0.1:{port}");
+        let path = request.url.split('?').next().unwrap_or_default().to_string();
+        let body = match path.as_str() {
+            "/.well-known/openid-configuration" => json!({
+                "issuer": issuer, "authorization_endpoint": format!("{issuer}/authorize"),
+                "token_endpoint": format!("{issuer}/token"), "jwks_uri": format!("{issuer}/jwks"),
+            }),
+            "/jwks" => json!({ "keys": [{ "kty": "RSA", "kid": "test", "alg": "RS256", "use": "sig", "n": TEST_IDP_N, "e": "AQAB" }] }),
+            "/token" => {
+                let claims = token_for.lock().unwrap().clone();
+                let mut header = jsonwebtoken::Header::new(jsonwebtoken::Algorithm::RS256);
+                header.kid = Some("test".to_string());
+                let key = jsonwebtoken::EncodingKey::from_rsa_pem(TEST_IDP_KEY.as_bytes()).unwrap();
+                json!({ "id_token": jsonwebtoken::encode(&header, &claims, &key).unwrap(), "token_type": "Bearer" })
+            }
+            _ => json!({ "error": "not_found" }),
+        };
+        (200, body.to_string())
+    })));
+    let _ = port_slot.set(server.port);
+    server.port as u64
 }
 
 #[test]
@@ -2127,8 +2127,8 @@ fn a_person_signs_in_with_the_firms_identity_provider_and_nobody_else_does() {
     let claims = std::sync::Arc::new(std::sync::Mutex::new(json!({})));
     let idp = fake_identity_provider(claims.clone());
     let live: &'static Live = Box::leak(Box::new(Live::new(None, compile_full(&Inputs { ontology: MODEL.to_string(), bindings: None, connectors: Vec::new() }).unwrap())));
-    let server: &'static tiny_http::Server = Box::leak(Box::new(tiny_http::Server::http("127.0.0.1:0").unwrap()));
-    let port = server.server_addr().to_ip().unwrap().port() as u64;
+    let server: &'static sepia_http::http::HttpServer = Box::leak(Box::new(sepia_http::http::HttpServer::bind("127.0.0.1:0").unwrap()));
+    let port = server.server_addr().port() as u64;
     let dsn = f.dsn.clone();
     std::thread::spawn(move || http::serve(server, live, &dsn, 2, &http::App { dir: None, secure_cookie: false, worker: None, forwarded_for: false }));
 
@@ -2262,8 +2262,8 @@ fn a_person_signs_in_with_the_firms_identity_provider_and_nobody_else_does() {
 /// A server for these tests, as `sepia-engine http` runs one, and its port.
 fn serve_here(f: &Fixture, secure_cookie: bool, forwarded_for: bool) -> u64 {
     let live: &'static Live = Box::leak(Box::new(Live::new(None, compile_full(&Inputs { ontology: MODEL.to_string(), bindings: None, connectors: Vec::new() }).unwrap())));
-    let server: &'static tiny_http::Server = Box::leak(Box::new(tiny_http::Server::http("127.0.0.1:0").unwrap()));
-    let port = server.server_addr().to_ip().unwrap().port() as u64;
+    let server: &'static sepia_http::http::HttpServer = Box::leak(Box::new(sepia_http::http::HttpServer::bind("127.0.0.1:0").unwrap()));
+    let port = server.server_addr().port() as u64;
     let dsn = f.dsn.clone();
     std::thread::spawn(move || http::serve(server, live, &dsn, 2, &http::App { dir: None, secure_cookie, worker: None, forwarded_for }));
     port

@@ -329,8 +329,8 @@ struct Served {
 impl Served {
     fn start(f: &Fixture) -> Self {
         let live: &'static Live = Box::leak(Box::new(Live::new(None, compile(f.model))));
-        let server: &'static tiny_http::Server = Box::leak(Box::new(tiny_http::Server::http("127.0.0.1:0").unwrap()));
-        let port = server.server_addr().to_ip().unwrap().port();
+        let server: &'static sepia_http::http::HttpServer = Box::leak(Box::new(sepia_http::http::HttpServer::bind("127.0.0.1:0").unwrap()));
+        let port = server.server_addr().port();
         let stop: &'static AtomicBool = Box::leak(Box::new(AtomicBool::new(false)));
         let served = f.dsn.clone();
         std::thread::spawn(move || {

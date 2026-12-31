@@ -55,8 +55,8 @@ impl Served {
         let compiled: &'static Compiled = Box::leak(Box::new(sepia_engine::live::load(&dir).unwrap()));
         let code = first_run::new_code(&mut Engine::open(compiled, &dsn).unwrap()).unwrap().expect("a new install has no admin, so it gets a code");
         let live: &'static Live = Box::leak(Box::new(Live::new(Some(dir.clone()), sepia_engine::live::load(&dir).unwrap())));
-        let server: &'static tiny_http::Server = Box::leak(Box::new(tiny_http::Server::http("127.0.0.1:0").unwrap()));
-        let port = server.server_addr().to_ip().unwrap().port();
+        let server: &'static sepia_http::http::HttpServer = Box::leak(Box::new(sepia_http::http::HttpServer::bind("127.0.0.1:0").unwrap()));
+        let port = server.server_addr().port();
         let served = dsn.clone();
         std::thread::spawn(move || http::serve(server, live, &served, 2, &http::App { dir: None, secure_cookie: false, worker: None, forwarded_for: false }));
         Self { dir, compiled, name, dsn, code, port }

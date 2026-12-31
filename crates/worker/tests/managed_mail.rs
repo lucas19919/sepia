@@ -62,19 +62,14 @@ fn decoded(text: &str) -> String {
 /// Stalwart's management API, as much of it as Sepia calls: principals, DKIM, the DNS records it says a domain needs,
 /// and settings. Any Basic login is taken; the one it was given is kept, to look for it where it mustn't be.
 fn admin_api(state: Arc<Mutex<Admin>>) -> u16 {
-    let server = tiny_http::Server::http("127.0.0.1:0").unwrap();
-    let port = server.server_addr().to_ip().unwrap().port();
-    std::thread::spawn(move || {
-        for mut request in server.incoming_requests() {
-            let mut body = String::new();
-            let _ = request.as_reader().read_to_string(&mut body);
-            let body: Value = serde_json::from_str(&body).unwrap_or(Value::Null);
-            let url = request.url().to_string();
+    let server: &'static crate::fake_http::FakeServer = Box::leak(Box::new(crate::fake_http::FakeServer::start(move |request| {
+            let body: Value = serde_json::from_str(&request.body).unwrap_or(Value::Null);
+            let url = request.url.clone();
             let path = url.split('?').next().unwrap_or_default().to_string();
-            let method = request.method().to_string();
+            let method = request.method.clone();
             let mut s = state.lock().unwrap();
-            if let Some(auth) = request.headers().iter().find(|h| h.field.equiv("Authorization")) {
-                s.authorization = Some(auth.value.to_string());
+            if let Some(auth) = request.header("Authorization") {
+                s.authorization = Some(auth.to_string());
             }
             let answer = match (method.as_str(), path.as_str()) {
                 ("GET", "/api/principal") => json!({ "data": { "items": [], "total": s.principals.len() } }),
@@ -142,17 +137,12 @@ fn admin_api(state: Arc<Mutex<Admin>>) -> u16 {
                     }
                 }
                 _ => {
-                    drop(s);
-                    let _ = request.respond(tiny_http::Response::from_string("{}").with_status_code(404));
-                    continue;
+                    return (404, "{}".to_string());
                 }
             };
-            drop(s);
-            let header = tiny_http::Header::from_bytes("Content-Type", "application/json").unwrap();
-            let _ = request.respond(tiny_http::Response::from_string(answer.to_string()).with_header(header));
-        }
-    });
-    port
+            (200, answer.to_string())
+    })));
+    server.port
 }
 
 fn labels(name: &str) -> Vec<u8> {

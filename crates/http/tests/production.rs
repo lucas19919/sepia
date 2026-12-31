@@ -173,8 +173,8 @@ impl Drop for Served {
 /// Serves the engine on a port of its own, with or without a worker beside it, until `stop` is set.
 fn serve(dsn: &str, worker: bool, workers: usize, stop: &'static AtomicBool) -> (u16, std::thread::JoinHandle<()>) {
     let live: &'static Live = Box::leak(Box::new(Live::new(None, compiled())));
-    let server: &'static tiny_http::Server = Box::leak(Box::new(tiny_http::Server::http("127.0.0.1:0").unwrap()));
-    let port = server.server_addr().to_ip().unwrap().port();
+    let server: &'static sepia_http::http::HttpServer = Box::leak(Box::new(sepia_http::http::HttpServer::bind("127.0.0.1:0").unwrap()));
+    let port = server.server_addr().port();
     let worker = worker.then(|| manager::Worker { program: std::env::current_exe().unwrap(), python: None, store: dsn.to_string(), model_dir: PathBuf::from("unused"), drafts_dir: None });
     let dsn = dsn.to_string();
     let handle = std::thread::spawn(move || http::serve_until(server, live, &dsn, workers, &App { dir: None, secure_cookie: false, worker, forwarded_for: false }, stop));

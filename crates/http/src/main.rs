@@ -289,7 +289,7 @@ fn serve_http(args: &[String]) -> Result<(), Box<dyn Error>> {
     // over HTTPS, and browsers are told to keep to it. --forwarded-for is for when that proxy adds X-Forwarded-For.
     let app = http::App { dir, secure_cookie: args.iter().any(|a| a == "--secure-cookies"), worker, forwarded_for: args.iter().any(|a| a == "--forwarded-for") };
     // It's only plain HTTP, so anywhere other than this machine needs something in front of it that adds TLS.
-    let server = tiny_http::Server::http(format!("{host}:{port}")).map_err(|e| e.to_string())?;
+    let server = http::HttpServer::bind(&format!("{host}:{port}"))?;
     // In a container the address it listens on isn't the one a browser opens, so the log gives both when it knows it.
     match production::public_url() {
         Some(url) => eprintln!("sepia: listening on http://{host}:{port}, which people open at {url}"),
@@ -315,13 +315,22 @@ fn serve_http(args: &[String]) -> Result<(), Box<dyn Error>> {
             }
         }
     };
+    // Sleeps in short steps so SIGTERM wakes every background loop promptly without `std::process::exit(0)`.
+    let sleep_unless_stopping = |secs: u64| -> bool {
+        for _ in 0..secs {
+            if production::STOPPING.load(std::sync::atomic::Ordering::SeqCst) {
+                return false;
+            }
+            std::thread::sleep(std::time::Duration::from_secs(1));
+        }
+        !production::STOPPING.load(std::sync::atomic::Ordering::SeqCst)
+    };
     std::thread::scope(|scope| {
         // Syncs on a schedule, if one is set in the pipeline. It looks every minute, and a sync that's due starts the
         // same way one from the pipeline does, so two never run at once.
         if let Some(worker) = scheduled {
             let (live, store) = (&live, &store);
-            scope.spawn(move || loop {
-                std::thread::sleep(std::time::Duration::from_secs(60));
+            scope.spawn(move || while sleep_unless_stopping(60) {
                 let compiled = live.current();
                 match Engine::connect(&compiled, store) {
                     Ok(mut engine) => {
@@ -344,8 +353,7 @@ fn serve_http(args: &[String]) -> Result<(), Box<dyn Error>> {
             });
         }
         // A new code for the first admin when the last one ends, until someone may manage Sepia.
-        scope.spawn(|| loop {
-            std::thread::sleep(std::time::Duration::from_secs(60));
+        scope.spawn(|| while sleep_unless_stopping(60) {
             let compiled = live.current();
             let Ok(mut engine) = Engine::connect(&compiled, &store) else { continue };
             if first_run::open(&mut engine).is_ok_and(|open| !open) {
@@ -359,8 +367,7 @@ fn serve_http(args: &[String]) -> Result<(), Box<dyn Error>> {
         });
         // Slack's, Discord's and Teams' notices, which do nothing until each is set up in settings, then pings: agents'
         // questions, and the notices each person chose, by their channel or by email.
-        scope.spawn(|| loop {
-            std::thread::sleep(std::time::Duration::from_secs(20));
+        scope.spawn(|| while sleep_unless_stopping(20) {
             let compiled = live.current();
             match Engine::connect(&compiled, &store) {
                 Ok(mut engine) => {
@@ -375,22 +382,19 @@ fn serve_http(args: &[String]) -> Result<(), Box<dyn Error>> {
                 Err(e) => eprintln!("sepia: couldn't open the store for Slack's and Teams' notices, so they try again in 20 seconds: {e}"),
             }
         });
-        // Slack's Socket Mode and Discord's gateway: connections Sepia opens, so neither needs Sepia's address. Each
-        // waits until its chat is set up with a token for it.
         // Governed views for BI tools over Postgres's protocol.
         if let Some((listener, options, sql_live)) = sql {
             let store = store.clone();
-            scope.spawn(move || {
+            std::thread::spawn(move || {
                 if let Err(e) = wire::serve_with(listener, sql_live, store, options) {
                     eprintln!("sepia: the SQL server for BI tools stopped: {e}");
                 }
             });
         }
-        scope.spawn(|| socket::run_slack(&live, &store));
-        scope.spawn(|| socket::run_discord(&live, &store));
+        scope.spawn(|| socket::run_slack_until(&live, &store, &production::STOPPING));
+        scope.spawn(|| socket::run_discord_until(&live, &store, &production::STOPPING));
         // The day's digests, which do nothing until mail is set up in settings. The outbox worker sends them.
-        scope.spawn(|| loop {
-            std::thread::sleep(std::time::Duration::from_secs(60));
+        scope.spawn(|| while sleep_unless_stopping(60) {
             let compiled = live.current();
             match Engine::connect(&compiled, &store) {
                 Ok(mut engine) => {
@@ -404,8 +408,7 @@ fn serve_http(args: &[String]) -> Result<(), Box<dyn Error>> {
             }
         });
         // Runs whose undo window is over go ahead, as whoever proposed them.
-        scope.spawn(|| loop {
-            std::thread::sleep(std::time::Duration::from_secs(waits::EVERY_SECONDS));
+        scope.spawn(|| while sleep_unless_stopping(waits::EVERY_SECONDS) {
             let compiled = live.current();
             match Engine::connect(&compiled, &store) {
                 Ok(mut engine) => {
@@ -420,7 +423,7 @@ fn serve_http(args: &[String]) -> Result<(), Box<dyn Error>> {
         if with_agents {
             scope.spawn(|| {
                 let mut last = None::<std::time::Instant>;
-                loop {
+                while !production::STOPPING.load(std::sync::atomic::Ordering::SeqCst) {
                     let compiled = live.current();
                     match Engine::connect(&compiled, &store) {
                         Ok(mut engine) => {
@@ -441,16 +444,16 @@ fn serve_http(args: &[String]) -> Result<(), Box<dyn Error>> {
                         }
                         Err(e) => eprintln!("sepia: the agents couldn't open the store, so they try again in 30 seconds: {e}"),
                     }
-                    std::thread::sleep(std::time::Duration::from_secs(5));
+                    if !sleep_unless_stopping(5) {
+                        break;
+                    }
                 }
             });
         }
-        // A SIGTERM, as `docker stop` sends, lets the requests being answered finish, then ends everything here,
-        // rather than waiting for the loops above, which only ever sleep or start their next round.
+        // A SIGTERM, as `docker stop` sends, lets in-flight requests finish and wakes every scoped background loop.
         production::stop_on_sigterm();
         http::serve_until(&server, &live, &store, ANSWERING, &app, &production::STOPPING);
         eprintln!("sepia: told to stop, so the requests it was answering are finished and it has stopped");
-        std::process::exit(0);
     });
     Ok(())
 }

@@ -7,6 +7,8 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
+#[path = "http_server.rs"]
+mod http_server;
 
 const KEY_NEEDED: &str = "fake-model-key";
 const LENGTH: usize = 16;
@@ -27,47 +29,26 @@ struct State {
 /// The fake model, serving on `port` until it's dropped.
 pub struct FakeModel {
     pub port: u16,
-    server: Arc<tiny_http::Server>,
+    _server: http_server::FakeServer,
 }
 
 impl FakeModel {
     pub fn start() -> Self {
-        let server = Arc::new(tiny_http::Server::http("127.0.0.1:0").expect("the fake model can't listen"));
-        let port = server.server_addr().to_ip().unwrap().port();
         let state = Arc::new(Mutex::new(State::default()));
-        let serving = server.clone();
-        std::thread::spawn(move || {
-            for request in serving.incoming_requests() {
-                let state = state.clone();
-                // Each request has a thread of its own, so a slow answer doesn't hold up the next.
-                std::thread::spawn(move || answer(request, &state));
-            }
+        let st = state.clone();
+        let server = http_server::FakeServer::start(move |req| {
+            let body: Value = if req.body.is_empty() { json!({}) } else { serde_json::from_str(&req.body).unwrap_or(json!({})) };
+            let authorization = req.header("Authorization").map(str::to_string);
+            let (status, reply) = if req.method == "GET" { get(&req.url, &st) } else { post(&req.url, body, authorization.as_deref(), &st) };
+            (status, dumps(&reply))
         });
-        Self { port, server }
+        Self { port: server.port, _server: server }
     }
 
     /// Where Sepia calls it, as an endpoint's URL.
     pub fn url(&self) -> String {
         format!("http://127.0.0.1:{}/v1", self.port)
     }
-}
-
-impl Drop for FakeModel {
-    fn drop(&mut self) {
-        self.server.unblock();
-    }
-}
-
-fn answer(mut request: tiny_http::Request, state: &Mutex<State>) {
-    let mut text = String::new();
-    let _ = request.as_reader().read_to_string(&mut text);
-    let body: Value = if text.is_empty() { json!({}) } else { serde_json::from_str(&text).unwrap_or(json!({})) };
-    let method = request.method().as_str().to_string();
-    let path = request.url().to_string();
-    let authorization = request.headers().iter().find(|h| h.field.equiv("Authorization")).map(|h| h.value.as_str().to_string());
-    let (status, reply) = if method == "GET" { get(&path, state) } else { post(&path, body, authorization.as_deref(), state) };
-    let header = tiny_http::Header::from_bytes(&b"Content-Type"[..], &b"application/json"[..]).unwrap();
-    let _ = request.respond(tiny_http::Response::from_string(dumps(&reply)).with_status_code(status).with_header(header));
 }
 
 fn error(message: &str) -> Value {
