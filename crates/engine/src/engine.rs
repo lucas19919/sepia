@@ -314,7 +314,7 @@ impl<'a> Engine<'a> {
         Ok(())
     }
 
-    /// Creates an Engine from a pre-configured pooled Postgres connection in O(1), without re-running `SET ...` or `checker.run()`.
+    /// An engine on a connection `configure_client` has set up, so one can be used again and again.
     pub fn from_pooled(compiled: &'a Compiled, client: Client) -> Result<Self, Box<dyn Error>> {
         // Sepia's own things are types in every model, so a model can't take their names.
         if let Some(name) = crate::tools::reserved_type_names().into_iter().find(|n| compiled.ontology.object_types.contains_key(*n)) {

@@ -162,7 +162,7 @@ impl<'a> Checker<'a> {
         }
     }
 
-    /// Reconstructs a `Checker` from a `Compiled` ontology's precomputed tables in O(1) without re-running `run()`.
+    /// The checker of a model that's compiled, with what `run()` found then.
     pub fn from_compiled(compiled: &'a crate::Compiled) -> Self {
         Self {
             ont: &compiled.ontology,

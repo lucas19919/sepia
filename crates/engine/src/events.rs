@@ -293,7 +293,7 @@ impl Engine<'_> {
     }
 }
 
-/// An opened async live-update stream, driven directly on Tokio with zero OS threads per client.
+/// An open live-update stream. It holds no thread while it waits.
 pub struct EventStream {
     id: u64,
     hub: Arc<Hub>,

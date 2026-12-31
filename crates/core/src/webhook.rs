@@ -1,4 +1,4 @@
-//! Transport-agnostic HTTP webhook request and early-ACK responder shared by chat carriers (Slack, Discord, Teams).
+//! A request Slack, Discord or Teams sends, whatever server took it.
 
 use serde_json::Value;
 
