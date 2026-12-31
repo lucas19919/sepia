@@ -607,10 +607,11 @@ pub fn start_job(engine: &mut Engine<'_>, actor: &Actor, body: &Value) -> Value 
     let created_at: String = row.get(1);
 
     let _ = engine.client.execute(
-        "INSERT INTO sepia.jobs (kind, job_key, state, payload, created_by)
-         VALUES ('lora_train', $1, $2, $3, $4)
+        "INSERT INTO sepia.jobs (kind, lane, source_key, job_key, state, payload, created_by, started_at)
+         VALUES ('lora_train', 'heavy', $1, $2, $3, $4, $5, now())
          ON CONFLICT (kind, job_key) WHERE job_key IS NOT NULL DO UPDATE SET state = EXCLUDED.state, updated_at = now()",
         &[
+            &runner_name,
             &format!("ft-{job_id}"),
             &state,
             &json!({ "ft_job_id": job_id, "dataset_id": dataset_id, "runner": runner_name, "base_model": base_model, "method": method }),
@@ -774,6 +775,8 @@ pub fn sync_job(engine: &mut Engine<'_>, actor: &Actor, job_id: i64) -> Value {
         "UPDATE sepia.jobs
          SET state = $2, result = CASE WHEN $3::text IS NOT NULL THEN jsonb_build_object('artifact', $3::text) ELSE result END,
              problem = $4, updated_at = now(),
+             duration_ms = CASE WHEN $2 IN ('done', 'failed') AND started_at IS NOT NULL THEN GREATEST(0, (extract(epoch FROM now() - started_at) * 1000)::int) ELSE duration_ms END,
+             dead_lettered_at = CASE WHEN $2 = 'failed' THEN COALESCE(dead_lettered_at, now()) ELSE dead_lettered_at END,
              finished_at = CASE WHEN $2 IN ('done', 'failed') THEN COALESCE(finished_at, now()) ELSE finished_at END
          WHERE kind = 'lora_train' AND job_key = $1",
         &[&format!("ft-{job_id}"), &state, &artifact, &err_msg],

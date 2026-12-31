@@ -28,6 +28,7 @@ const MOST_ONCE: usize = 100;
 
 /// A document with scans to read, and where its file is.
 struct Due {
+    id: i64,
     document: String,
     sha256: String,
     attempts: i32,
@@ -146,8 +147,8 @@ pub fn read_once(client: &mut Client, compiled: &Compiled, connectors: &Connecto
 /// Queues the files put on records, or dropped, before Sepia read scans: PDFs and pictures it found no text in.
 fn look_back(client: &mut Client) -> Result<u64, postgres::Error> {
     client.execute(
-        "INSERT INTO sepia.jobs (kind, job_key, payload)
-         SELECT 'scan', d.id, jsonb_build_object('document_id', d.id, 'sha256', d.sha256)
+        "INSERT INTO sepia.jobs (kind, lane, job_key, payload)
+         SELECT 'scan', 'heavy', d.id, jsonb_build_object('document_id', d.id, 'sha256', d.sha256)
          FROM sepia.documents d
          WHERE d.bytes IS NOT NULL
            AND (starts_with(d.id, 'attachment:') OR starts_with(d.id, 'dropped:')) AND (d.mime_type = 'application/pdf' OR starts_with(d.mime_type, 'image/'))
@@ -160,6 +161,7 @@ fn look_back(client: &mut Client) -> Result<u64, postgres::Error> {
 /// Reads what's due, at most `most` documents, and says what became of each, and how long to wait if it can't go on. Without
 /// a model for scans, they stay queued.
 fn read_due(client: &mut Client, compiled: &Compiled, connectors: &Connectors, over: &dyn Fn() -> bool, most: usize) -> Result<(Vec<Value>, Option<Duration>), Box<dyn std::error::Error>> {
+    sepia_core::jobs::reclaim_stale(client, "scan", "running", 15.0 * 60.0)?;
     let mut out = Vec::new();
     let mut reader: Option<Reader> = None;
     while out.len() < most && !over() {
@@ -170,15 +172,25 @@ fn read_due(client: &mut Client, compiled: &Compiled, connectors: &Connectors, o
             reader = match Reader::open(&model) {
                 Ok(reader) => Some(reader),
                 Err(why) => {
+                    let _ = sepia_core::jobs::release(client, due.id);
                     eprintln!("sepia: scans weren't read: {why}");
                     return Ok((out, Some(LATER)));
                 }
             };
         }
-        let Some(reader) = &reader else { break };
+        let Some(reader) = &reader else {
+            let _ = sepia_core::jobs::release(client, due.id);
+            break;
+        };
         let state = match read(client, compiled, connectors, reader, &due, over)? {
-            Outcome::Stopped => break,
-            Outcome::Refused => return Ok((out, Some(LATER))),
+            Outcome::Stopped => {
+                let _ = sepia_core::jobs::release(client, due.id);
+                break;
+            }
+            Outcome::Refused => {
+                let _ = sepia_core::jobs::release(client, due.id);
+                return Ok((out, Some(LATER)));
+            }
             Outcome::Read => "read",
             Outcome::NoWords => "no_words",
             Outcome::NoScans => "none",
@@ -190,24 +202,40 @@ fn read_due(client: &mut Client, compiled: &Compiled, connectors: &Connectors, o
     Ok((out, None))
 }
 
-/// The next to read: one somebody put on a record before a file store's, a PDF before a picture, and the newest first.
+/// Atomically claims the next scan to read using `FOR UPDATE SKIP LOCKED`: one somebody put on a record before a file
+/// store's, a PDF before a picture, and the newest first.
 fn next(client: &mut Client) -> Result<Option<Due>, postgres::Error> {
+    let cap = sepia_core::jobs::source_cap();
     let row = client.query_opt(
-        "SELECT s.job_key, s.payload->>'sha256', s.attempts, d.filename, starts_with(d.mime_type, 'image/'), d.bytes IS NOT NULL, l.object_type, l.object_id
-         FROM sepia.jobs s JOIN sepia.documents d ON d.id = s.job_key
-         LEFT JOIN LATERAL (SELECT l.object_type, l.object_id FROM sepia.document_links l WHERE l.document_id = d.id AND l.role = 'contents' LIMIT 1) l ON true
-         WHERE s.kind = 'scan' AND s.state = 'waiting' AND s.next_attempt <= now()
-         ORDER BY d.bytes IS NULL, starts_with(d.mime_type, 'image/'), d.created_at DESC, d.id LIMIT 1",
-        &[],
+        "WITH picked AS (
+             SELECT s.id
+             FROM sepia.jobs s JOIN sepia.documents d ON d.id = s.job_key
+             WHERE s.kind = 'scan' AND s.lane = 'heavy' AND s.state = 'waiting' AND s.next_attempt <= now()
+               AND (s.source_key IS NULL OR (SELECT count(*) FROM sepia.jobs a WHERE a.source_key = s.source_key AND a.state IN ('running', 'sending')) < $1)
+             ORDER BY d.bytes IS NULL, starts_with(d.mime_type, 'image/'), d.created_at DESC, d.id
+             LIMIT 1
+             FOR UPDATE OF s SKIP LOCKED
+         ), claimed AS (
+             UPDATE sepia.jobs s
+             SET state = 'running', claimed_by = 'worker:heavy', started_at = now(), updated_at = now()
+             FROM picked
+             WHERE s.id = picked.id
+             RETURNING s.id, s.job_key, s.payload->>'sha256' AS sha256, s.attempts
+         )
+         SELECT c.id, c.job_key, c.sha256, c.attempts, d.filename, starts_with(d.mime_type, 'image/'), d.bytes IS NOT NULL, l.object_type, l.object_id
+         FROM claimed c JOIN sepia.documents d ON d.id = c.job_key
+         LEFT JOIN LATERAL (SELECT l.object_type, l.object_id FROM sepia.document_links l WHERE l.document_id = d.id AND l.role = 'contents' LIMIT 1) l ON true",
+        &[&cap],
     )?;
     Ok(row.map(|r| Due {
-        document: r.get(0),
-        sha256: r.get(1),
-        attempts: r.get(2),
-        name: r.get(3),
-        picture: r.get(4),
-        kept: r.get(5),
-        file: r.get::<_, Option<String>>(6).zip(r.get::<_, Option<String>>(7)),
+        id: r.get(0),
+        document: r.get(1),
+        sha256: r.get(2),
+        attempts: r.get(3),
+        name: r.get(4),
+        picture: r.get(5),
+        kept: r.get(6),
+        file: r.get::<_, Option<String>>(7).zip(r.get::<_, Option<String>>(8)),
     }))
 }
 
@@ -252,7 +280,14 @@ fn read(client: &mut Client, compiled: &Compiled, connectors: &Connectors, reade
         return settle(client, compiled, reader, due, Err("The file has changed since. It's read again once a sync finds that.".to_string()));
     }
     if said["scans"].as_array().is_none_or(Vec::is_empty) {
-        client.execute("UPDATE sepia.jobs SET state = 'none', bytes = NULL, updated_at = now(), finished_at = now() WHERE kind = 'scan' AND job_key = $1 AND payload->>'sha256' = $2", &[&due.document, &due.sha256])?;
+        client.execute(
+            "UPDATE sepia.jobs
+             SET state = 'none', bytes = NULL, claimed_by = NULL,
+                 duration_ms = CASE WHEN started_at IS NOT NULL THEN GREATEST(0, (extract(epoch FROM now() - started_at) * 1000)::int) ELSE duration_ms END,
+                 updated_at = now(), finished_at = now()
+             WHERE kind = 'scan' AND job_key = $1 AND payload->>'sha256' = $2",
+            &[&due.document, &due.sha256],
+        )?;
         return Ok(Outcome::NoScans);
     }
     match read_pages(connectors, reader, &file, &said, MOST_PAGES, None, over) {
@@ -276,9 +311,18 @@ fn settle(client: &mut Client, compiled: &Compiled, reader: &Reader, due: &Due, 
         Err(why) => {
             let attempts = due.attempts + 1;
             let wait = wait_after(attempts);
+            let next_state = if wait.is_some() { "waiting" } else { "failed" };
             txn.execute(
-                "UPDATE sepia.jobs SET state = $3::text, attempts = $4, next_attempt = now() + make_interval(secs => $5), problem = $6, bytes = CASE WHEN $3::text = 'failed' THEN NULL ELSE bytes END, updated_at = now() WHERE kind = 'scan' AND job_key = $1 AND payload->>'sha256' = $2",
-                &[&due.document, &due.sha256, &if wait.is_some() { "waiting" } else { "failed" }, &attempts, &(wait.unwrap_or_default() as f64), &why],
+                "UPDATE sepia.jobs
+                 SET state = $3::text, attempts = $4, next_attempt = now() + make_interval(secs => $5), problem = $6,
+                     bytes = CASE WHEN $3::text = 'failed' THEN NULL ELSE bytes END,
+                     claimed_by = NULL,
+                     duration_ms = CASE WHEN started_at IS NOT NULL THEN GREATEST(0, (extract(epoch FROM now() - started_at) * 1000)::int) ELSE duration_ms END,
+                     dead_lettered_at = CASE WHEN $3::text = 'failed' THEN now() ELSE dead_lettered_at END,
+                     finished_at = CASE WHEN $3::text = 'failed' THEN now() ELSE finished_at END,
+                     updated_at = now()
+                 WHERE kind = 'scan' AND job_key = $1 AND payload->>'sha256' = $2",
+                &[&due.document, &due.sha256, &next_state, &attempts, &(wait.unwrap_or_default() as f64), &why],
             )?;
             if wait.is_none() {
                 file_stands(&mut txn, due, "failed", Some(&why))?;

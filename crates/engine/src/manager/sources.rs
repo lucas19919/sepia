@@ -112,6 +112,7 @@ pub fn pipeline(engine: &mut Engine<'_>, actor: &Actor) -> Value {
         .unwrap_or_default();
     let total = engine.client.query_one("SELECT count(*) FROM sepia.quarantine WHERE resolved_sync IS NULL", &[]).map(|r| r.get::<_, i64>(0)).unwrap_or(0);
     let last_synced = engine.client.query_one(crate::health::LAST_READ, &[]).ok().and_then(|r| r.get::<_, Option<String>>(0));
+    let jobs = sepia_core::jobs::metrics(&mut engine.client);
     json!({
         "model_version": engine.compiled.version,
         "sources": sources,
@@ -120,6 +121,7 @@ pub fn pipeline(engine: &mut Engine<'_>, actor: &Actor) -> Value {
         "quarantine": { "rows": total, "reasons": waiting },
         "last_synced": last_synced,
         "schedule": schedule(&mut engine.client),
+        "jobs": jobs,
     })
 }
 

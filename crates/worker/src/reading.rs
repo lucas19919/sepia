@@ -222,19 +222,20 @@ fn pass_over(client: &mut Client, ty: &str, source: &str, scans: bool) -> Result
 fn passed(client: &mut Client, ty: &str, source: &str, kinds: &[&str], why: &str) -> Result<u64, postgres::Error> {
     client.execute(
         &format!(
-            "INSERT INTO sepia.jobs (kind, job_key, payload, state, problem, next_attempt)
-             SELECT 'file_read', $1 || '/' || t._id, jsonb_build_object('object_type', $1::text, 'object_id', t._id, 'seen', t._last_change), 'no_text', $4, NULL
+            "INSERT INTO sepia.jobs (kind, lane, source_key, job_key, payload, state, problem, next_attempt, finished_at)
+             SELECT 'file_read', 'ingest', $5, $1 || '/' || t._id, jsonb_build_object('object_type', $1::text, 'object_id', t._id, 'seen', t._last_change), 'no_text', $4, NULL, now()
              FROM {} t LEFT JOIN sepia.jobs r ON r.kind = 'file_read' AND r.job_key = $1 || '/' || t._id
              WHERE NOT t._source_missing AND starts_with(t._id, $2) AND lower(substring(t._id FROM '\\.([A-Za-z0-9]+)$')) = ANY($3) AND (r.payload->>'seen')::bigint IS DISTINCT FROM t._last_change
-             ON CONFLICT (kind, job_key) WHERE job_key IS NOT NULL DO UPDATE SET payload = EXCLUDED.payload, state = EXCLUDED.state, problem = EXCLUDED.problem, attempts = 0, next_attempt = NULL, updated_at = now()",
+             ON CONFLICT (kind, job_key) WHERE job_key IS NOT NULL DO UPDATE SET lane = 'ingest', source_key = EXCLUDED.source_key, payload = EXCLUDED.payload, state = EXCLUDED.state, problem = EXCLUDED.problem, attempts = 0, next_attempt = NULL, finished_at = now(), updated_at = now()",
             table(ty)
         ),
-        &[&ty, &format!("{source}:"), &kinds, &why],
+        &[&ty, &format!("{source}:"), &kinds, &why, &source],
     )
 }
 
 /// Fetches one file, keeps what it says, and says how it went, with a line on the audit log.
 fn read(client: &mut Client, compiled: &Compiled, connectors: &Connectors, file: &Due, scans: bool) -> Result<Outcome, postgres::Error> {
+    let started = Instant::now();
     let connector = crate::outbox::connector_of(compiled, &file.source);
     let path = &file.id[file.source.len() + 1..];
     let opened = crate::lake::open_in(connectors, &file.source, &connector, path, None);
@@ -263,7 +264,8 @@ fn read(client: &mut Client, compiled: &Compiled, connectors: &Connectors, file:
         _ => (0, None, None),
     };
     let state = if wait == Some(DAILY) { "failed" } else { state_of(&outcome) };
-    mark(&mut txn, file, state, attempts, wait, problem)?;
+    let elapsed_ms = started.elapsed().as_millis().min(i32::MAX as u128) as i32;
+    mark(&mut txn, file, state, attempts, wait, problem, elapsed_ms)?;
     let mut records = vec![object.clone()];
     if matches!(outcome, Outcome::Read) {
         records.push(format!("Document/{}", document_of(&object)));
@@ -273,14 +275,22 @@ fn read(client: &mut Client, compiled: &Compiled, connectors: &Connectors, file:
     Ok(outcome)
 }
 
-fn mark(txn: &mut Transaction<'_>, file: &Due, state: &str, attempts: i32, wait: Option<i64>, problem: Option<&str>) -> Result<(), postgres::Error> {
+fn mark(txn: &mut Transaction<'_>, file: &Due, state: &str, attempts: i32, wait: Option<i64>, problem: Option<&str>, duration_ms: i32) -> Result<(), postgres::Error> {
     let key = format!("{}/{}", file.ty, file.id);
     let payload = json!({ "object_type": file.ty, "object_id": file.id, "seen": file.seen });
     txn.execute(
-        "INSERT INTO sepia.jobs (kind, job_key, payload, state, attempts, next_attempt, problem) VALUES ('file_read', $1, $2, $3, $4, now() + make_interval(secs => $5), $6)
+        "INSERT INTO sepia.jobs (kind, lane, source_key, job_key, payload, state, attempts, next_attempt, problem, duration_ms, dead_lettered_at, finished_at)
+         VALUES ('file_read', 'ingest', $7, $1, $2, $3, $4, now() + make_interval(secs => $5), $6, $8,
+                 CASE WHEN $3 = 'failed' THEN now() END,
+                 CASE WHEN $3 IN ('read', 'no_text', 'too_big', 'failed') THEN now() END)
          ON CONFLICT (kind, job_key) WHERE job_key IS NOT NULL DO UPDATE SET
-           payload = EXCLUDED.payload, state = EXCLUDED.state, attempts = EXCLUDED.attempts, next_attempt = EXCLUDED.next_attempt, problem = EXCLUDED.problem, updated_at = now()",
-        &[&key, &payload, &state, &attempts, &wait.map(|s| s as f64), &problem],
+           lane = 'ingest', source_key = EXCLUDED.source_key, payload = EXCLUDED.payload, state = EXCLUDED.state,
+           attempts = EXCLUDED.attempts, next_attempt = EXCLUDED.next_attempt, problem = EXCLUDED.problem,
+           duration_ms = EXCLUDED.duration_ms,
+           dead_lettered_at = CASE WHEN EXCLUDED.state = 'failed' THEN COALESCE(sepia.jobs.dead_lettered_at, now()) ELSE NULL END,
+           finished_at = CASE WHEN EXCLUDED.state IN ('read', 'no_text', 'too_big', 'failed') THEN now() ELSE NULL END,
+           updated_at = now()",
+        &[&key, &payload, &state, &attempts, &wait.map(|s| s as f64), &problem, &file.source, &duration_ms],
     )?;
     Ok(())
 }
@@ -378,7 +388,7 @@ fn forget_gone(client: &mut Client, compiled: &Compiled, ty: &str) -> Result<Vec
         keep(&mut txn, &document, &[])?;
         txn.execute("DELETE FROM sepia.jobs WHERE kind = 'scan' AND job_key = $1", &[&document])?;
         txn.execute("DELETE FROM sepia.documents d WHERE d.id = $1 AND NOT EXISTS (SELECT 1 FROM sepia.run_quotes q WHERE q.document_id = d.id)", &[&document])?;
-        mark(&mut txn, &file, "gone", 0, None, None)?;
+        mark(&mut txn, &file, "gone", 0, None, None, 0)?;
         log(&mut txn, compiled, &object, "gone", std::slice::from_ref(&object))?;
         txn.commit()?;
         out.push(json!({ "object": object, "state": "gone" }));

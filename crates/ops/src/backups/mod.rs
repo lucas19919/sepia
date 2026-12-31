@@ -832,22 +832,21 @@ pub fn due(client: &mut postgres::Client) -> Option<&'static str> {
 
 /// Runs what's due, as the server's schedule thread does every minute.
 pub fn run_due(client: &mut postgres::Client, store: &str) -> Option<String> {
-    // First drain any manually queued backup/check job in `sepia.jobs`.
-    if let Ok(Some(row)) = client.query_opt(
-        "UPDATE sepia.jobs SET state = 'running', attempts = attempts + 1, updated_at = now()
-         WHERE id = (SELECT id FROM sepia.jobs WHERE kind = 'backup' AND state = 'waiting' AND next_attempt <= now() ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED)
-         RETURNING id, payload->>'do', created_by",
-        &[],
-    ) {
-        let (job_id, what, by): (i64, String, Option<String>) = (row.get(0), row.get::<_, Option<String>>(1).unwrap_or_else(|| "backup".to_string()), row.get(2));
-        let done = if what == "check" { check(client, store, by.as_deref()) } else { back_up(client, store, by.as_deref()) };
+    // Reclaim any backup job orphaned by a crashed worker after 2 hours, then drain queued heavy-lane backup jobs.
+    let _ = sepia_core::jobs::reclaim_stale(client, "backup", "running", 2.0 * 3600.0);
+    if let Ok(Some(job)) = sepia_core::jobs::claim_next(client, sepia_core::jobs::Lane::Heavy, Some("backup"), "running", "ops:heavy", 1) {
+        let what = job.payload["do"].as_str().unwrap_or("backup").to_string();
+        let started = std::time::Instant::now();
+        let done = if what == "check" { check(client, store, job.created_by.as_deref()) } else { back_up(client, store, job.created_by.as_deref()) };
+        let elapsed_ms = started.elapsed().as_millis().min(i32::MAX as u128) as i32;
         return Some(match done {
             Ok(id) => {
-                let _ = client.execute("UPDATE sepia.jobs SET state = 'done', result = $2, updated_at = now(), finished_at = now() WHERE id = $1", &[&job_id, &json!({ "id": id })]);
+                let res = json!({ "id": id });
+                let _ = sepia_core::jobs::finish_ok(client, job.id, "done", Some(&res), elapsed_ms);
                 if what == "check" { format!("restore check {id} done") } else { format!("backup {id} made") }
             }
             Err(p) => {
-                let _ = client.execute("UPDATE sepia.jobs SET state = 'failed', problem = $2, updated_at = now(), finished_at = now() WHERE id = $1", &[&job_id, &p.message]);
+                let _ = sepia_core::jobs::retry_or_dead_letter(client, job.id, None, "failed", &p.message, elapsed_ms);
                 if what == "check" { format!("a restore check couldn't run: {}", p.message) } else { format!("a backup didn't go out: {}", p.message) }
             }
         });
@@ -890,25 +889,29 @@ pub fn run_now(engine: &mut Engine<'_>, actor: &Actor, body: &Value) -> Value {
     let job_row_id: Option<i64> = engine
         .client
         .query_opt(
-            "INSERT INTO sepia.jobs (kind, state, payload, created_by) VALUES ('backup', 'running', $1, $2) RETURNING id",
+            "INSERT INTO sepia.jobs (kind, lane, state, payload, created_by, claimed_by, started_at, attempts)
+             VALUES ('backup', 'heavy', 'running', $1, $2, 'ops:heavy', now(), 1) RETURNING id",
             &[&json!({ "do": what }), &by],
         )
         .ok()
         .flatten()
         .map(|r| r.get(0));
     let job = move || {
+        let started = std::time::Instant::now();
         let Ok(mut client) = sepia_engine::connect_store(&store) else { return Value::Null };
         let done = if what == "check" { check(&mut client, &store, Some(&by)) } else { back_up(&mut client, &store, Some(&by)) };
+        let elapsed_ms = started.elapsed().as_millis().min(i32::MAX as u128) as i32;
         match done {
             Ok(id) => {
                 if let Some(jid) = job_row_id {
-                    let _ = client.execute("UPDATE sepia.jobs SET state = 'done', result = $2, updated_at = now(), finished_at = now() WHERE id = $1", &[&jid, &json!({ "id": id })]);
+                    let res = json!({ "id": id });
+                    let _ = sepia_core::jobs::finish_ok(&mut client, jid, "done", Some(&res), elapsed_ms);
                 }
                 json!({ "ok": true, "id": id })
             }
             Err(p) => {
                 if let Some(jid) = job_row_id {
-                    let _ = client.execute("UPDATE sepia.jobs SET state = 'failed', problem = $2, updated_at = now(), finished_at = now() WHERE id = $1", &[&jid, &p.message]);
+                    let _ = sepia_core::jobs::retry_or_dead_letter(&mut client, jid, None, "failed", &p.message, elapsed_ms);
                 }
                 p.json()
             }
