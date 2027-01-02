@@ -20,6 +20,7 @@ const ENTRIES: Entry[] = [
   { place: "notices", name: k("Linked accounts"), also: "Slack Teams Discord" },
   { place: "firm", name: k("Logo"), at: "logo" },
   { place: "firm", name: k("Legal name"), at: "legal_name" },
+  { place: "firm", name: k("What you do"), at: "about" },
   { place: "firm", name: k("Address"), also: k("street postcode city country"), at: "street" },
   { place: "firm", name: k("Email"), at: "email" },
   { place: "firm", name: k("Phone"), at: "phone" },

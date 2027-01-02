@@ -200,7 +200,7 @@ export function TrainingPanel({ data: s, onChanged, starting: trainOpen, onStart
                 onChange={setDsJob}
                 options={[
                   { value: "all", label: t("All jobs") },
-                  { value: "copilot", label: t("Copilot") },
+                  { value: "copilot", label: t("Ask") },
                   { value: "agent", label: t("Agents") },
                 ]}
               />

@@ -144,10 +144,11 @@ test("what's asked for next joins the open proposal, which is drawn, approved an
     await page.goto("/build/changes");
     await expect(page.locator("[data-change]")).toHaveCount(1);
 
-    // What it changes is a table of its parts, and each tab beside it has the rest: what to check and the whole model.
+    // What it changes is a table of each thing before and after, and each tab beside it has the rest: what to check and the whole model.
     await page.goto(`/build/changes/${name}`);
     const tab = (named: RegExp) => page.getByRole("tab", { name: named });
     await expect(page.locator("[data-part]")).toHaveCount(4);
+    await expect(page.getByRole("row", { name: /^Order lines, Who can read$/ })).toBeVisible();
     await expect(page.getByRole("region", { name: "History" })).toContainText("You asked for more in it.");
     if (shots) await page.screenshot({ path: `${shots}/proposal-changes.png` });
     await tab(/^To check/).click();

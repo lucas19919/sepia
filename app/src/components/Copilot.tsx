@@ -14,10 +14,10 @@ import { usePhone } from "../phone";
 import { RecordLink } from "./Value";
 import { ActionForm, eyesText, outcomeText } from "./Actions";
 import { Button, Field, None, Problem, SheetHead, TextInput } from "../ui";
+import { AnswerSource, type Fact } from "./AnswerSource";
 import { Composer, useModelChoice } from "./Composer";
 import { DockFull, useDock } from "./Dock";
 
-type Fact = { id: number; shown: string; value: unknown; source: { tool: string; args: Record<string, unknown>; path: string; objects?: string[] } };
 type Suggested = { object: string; action: string; params: Record<string, unknown>; why: string; facts: Fact[]; eyes: number; allowed_now: unknown };
 /** One tool call of a turn. Build's calls keep what they were asked and what they gave, to be shown; others
  * keep their name only. */
@@ -36,6 +36,7 @@ function sourceText(fact: Fact): string {
     const by = typeof args.group_by === "string" ? `, ${t("by {name}", { name: lower(label(args.group_by.split(".").pop() ?? args.group_by)) })}` : "";
     return t("{name} of {things}{by}", { name: label(fn), things: lower(typePlural(type)), by });
   }
+  if (fact.source.part?.startsWith("Document/")) return t("A document");
   if (name === "query" && typeof args.type === "string") return t("{name} that match", { name: typePlural(args.type) });
   if (name === "compute" && typeof args.function === "string") return t("{name} of one record", { name: label(args.function) });
   if (name === "open" || name === "linked") return t("One record");
@@ -47,6 +48,7 @@ function sourceText(fact: Fact): string {
 
 /** A number Sepia read, written the way the rest of the app writes numbers. It's the same value either way. */
 function shownValue(fact: Fact): string {
+  if (fact.source.words) return fact.shown;
   const value = fact.value;
   if (value && typeof value === "object" && "amount" in value && "currency" in value) {
     const money = value as { amount: number | string; currency: string };
@@ -56,24 +58,30 @@ function shownValue(fact: Fact): string {
   return fact.shown;
 }
 
-/** The answer as it was written, with each number Sepia read in place of its marker. */
+/** The answer as it was written, with each number and quote Sepia read in place of its marker. Pressing one opens where
+ * it came from under the answer. */
 export function Cited({ answer }: { answer: Answer }) {
+  const [open, setOpen] = useState<number>();
   const facts = new Map(answer.facts.map((f) => [f.id, f]));
   const pieces = answer.written_as.split(/(\[\[\d+\]\])/);
+  const opened = open === undefined ? undefined : facts.get(open);
   return (
-    <p className="answer-text">
-      {pieces.map((piece, i) => {
-        const marker = piece.match(/^\[\[(\d+)\]\]$/);
-        const fact = marker ? facts.get(Number(marker[1])) : undefined;
-        if (!fact) return <span key={i}>{piece}</span>;
-        return (
-          <span key={i} className="cited" title={sourceText(fact)}>
-            {shownValue(fact)}
-            <sup>{fact.id}</sup>
-          </span>
-        );
-      })}
-    </p>
+    <>
+      <p className="answer-text">
+        {pieces.map((piece, i) => {
+          const marker = piece.match(/^\[\[(\d+)\]\]$/);
+          const fact = marker ? facts.get(Number(marker[1])) : undefined;
+          if (!fact) return <span key={i}>{piece}</span>;
+          const on = open === fact.id;
+          return (
+            <button key={i} type="button" className={on ? "cited cite-open on" : "cited cite-open"} title={sourceText(fact)} aria-expanded={on} data-cite={fact.id} onClick={() => setOpen(on ? undefined : fact.id)}>
+              {shownValue(fact)}
+            </button>
+          );
+        })}
+      </p>
+      {opened ? <AnswerSource key={opened.id} fact={opened} /> : null}
+    </>
   );
 }
 
@@ -137,7 +145,7 @@ export function Sources({ facts, session }: { facts: Fact[]; session?: number })
     <ol className="sources">
       {facts.map((fact) => (
         <li key={fact.id}>
-          <span className="source-id">{fact.id}</span>
+          <span className="source-value truncate">{shownValue(fact)}</span>
           <span className="grow">
             {sourceText(fact)}
             {typeof fact.source.args.filter === "string" ? <code className="filter">{fact.source.args.filter}</code> : null}
@@ -536,10 +544,10 @@ export function CopilotPanel({ me }: { me: Me }) {
   const building = about?.kind === "build";
   const sessions = listed.data?.sessions ?? [];
   return (
-    <aside className={`panel copilot-panel docked${dock.full ? " full" : ""}`} style={dock.full ? undefined : { width: dock.width }} aria-label={t("Copilot")} onKeyDown={leave} onClick={follow}>
+    <aside className={`panel copilot-panel docked${dock.full ? " full" : ""}`} style={dock.full ? undefined : { width: dock.width }} aria-label={t("Ask")} onKeyDown={leave} onClick={follow}>
       {dock.grip}
       <SheetHead
-        title={earlier ? t("Earlier conversations") : building && thread.turns.length === 0 ? t("Ask") : thread.turns[0]?.question ?? t("Copilot")}
+        title={earlier ? t("Earlier conversations") : thread.turns[0]?.question ?? t("Ask")}
         sub={building && !earlier ? t("Build, as {name}", { name: me.id }) : null}
         onClose={closeCopilot}
       >

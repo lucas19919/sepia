@@ -1631,6 +1631,25 @@ fn a_new_home_starts_from_the_model() {
 }
 
 #[test]
+fn a_new_homes_chart_is_grouped_as_its_question_asks_as_far_as_the_person_may_read() {
+    let asked = "    tests:\n      - { question: \"How are our suppliers rated?\", uses: [order_count, supplier, Supplier.rating] }\n    rules:\n      needs_a_look:";
+    let model = MODEL.replace("    rules:\n      needs_a_look:", asked);
+    assert!(model.contains("Supplier.rating"), "the test's model has its question");
+    let f = Fixture::with(&model, DATA, Vec::new());
+    let mut e = f.engine();
+    let dana = f.person(&mut e, "dana");
+    let ivan = f.actor(&mut e, "ivan", "person", "internal", &["procurement"]);
+    let mut grouped = |who: &Actor| {
+        let home = dashboards::layout(&mut e, who, "home", None);
+        let chart = home["charts"].as_array().unwrap().iter().find(|c| c["kind"] == "bars").unwrap_or_else(|| panic!("{home}")).clone();
+        chart["source"]["args"]["group_by"].as_str().unwrap_or_default().to_string()
+    };
+    assert_eq!(grouped(&dana), "supplier.rating");
+    // Ivan may not read a rating, so his chart stops at the supplier and never names one.
+    assert_eq!(grouped(&ivan), "supplier");
+}
+
+#[test]
 fn a_board_is_renamed_and_deleted_by_its_owner_and_a_home_stays() {
     let f = Fixture::new();
     let mut e = f.engine();
@@ -2982,6 +3001,38 @@ fn three_documents(f: &Fixture, e: &mut Engine<'_>, by: &Actor) {
 
 fn passages_of(found: &Value) -> Vec<&str> {
     found["passages"].as_array().into_iter().flatten().map(|p| p["document_id"].as_str().unwrap()).collect()
+}
+
+/// An answer quotes a document in its own words, never in words a model made up, and the quote goes with the document:
+/// once it's raised above what the conversation ran at, neither its words nor the conversation can be read again.
+#[test]
+fn guard_a_quote_is_the_documents_own_words_and_goes_when_the_document_is_raised() {
+    let f = Fixture::new();
+    let mut e = f.engine();
+    let senior = f.actor(&mut e, "senior", "agent", "confidential", &["procurement", "finance"]);
+    let dana = f.person(&mut e, "dana");
+    three_documents(&f, &mut e, &senior);
+    let quote = |words: &str| json!([{ "id": 1, "call": "c1", "path": "/chunks/0/text", "quote": words }]);
+    f.script(json!([
+        turn(vec![tool("read_document", json!({ "id": "terms" }))]),
+        answer("The terms say [[1]].", quote("pays ten euros each")),
+        answer("The terms say [[1]].", quote("pays nine euros each")),
+    ]));
+    let reply = reason::ask(&mut e, &dana, "What do lost pallets cost?", None);
+    assert_eq!(reply["text"], "The terms say “pays nine euros each”.", "{reply}");
+    assert!(f.sent()["chat"].as_array().unwrap().last().unwrap().to_string().contains("aren't in that text"));
+    // It's kept as the words and the passage they're in, and nothing else of the page.
+    let source = &reply["facts"][0]["source"];
+    assert_eq!((source["part"].as_str(), source["words"].as_str()), (Some("Document/terms#chunk.0"), Some("pays nine euros each")), "{reply}");
+    assert!(!reply.to_string().contains("Whoever loses"), "{reply}");
+    let session = reply["session"].as_i64().unwrap();
+    assert!(reason::session(&mut e, &dana, session).to_string().contains("nine euros"));
+
+    f.client().batch_execute("UPDATE sepia.documents SET level = 3 WHERE id = 'terms'").unwrap();
+    let hidden = reason::session(&mut e, &dana, session);
+    assert_eq!(hidden["error"], "not_found", "{hidden}");
+    assert!(!hidden.to_string().contains("euros") && !e.call(&dana, "read_document", &json!({ "id": "terms" })).to_string().contains("euros"));
+    assert_eq!(reason::ask(&mut e, &dana, "And now?", Some(session))["error"], "start_again");
 }
 
 #[test]

@@ -94,7 +94,7 @@ function EditAgent({ me, agent, onClose, onSaved, onSignedOut }: { me: Me; agent
         </Field>
         {percent > 0 && metrics.length ? <Field label={t("Judged by")}><Select value={measure} onChange={setMeasure} options={metrics} /></Field> : null}
         <Problem>{problem}</Problem>
-        <div className="sheet-foot"><Button type="submit" className="wide" variant="primary" disabled={busy || !changed || !task.trim()}>{busy ? t("Saving…") : t("Save")}</Button></div>
+        <div className="sheet-foot"><Button type="submit" variant="primary" disabled={busy || !changed || !task.trim()}>{busy ? t("Saving…") : t("Save")}</Button></div>
       </form>
     </SideSheet>
   );

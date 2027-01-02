@@ -72,8 +72,8 @@ function Provisioning({ r, onChanged }: { r: AccessRead; onChanged: () => void }
       <Problem>{problem}</Problem>
       {from === "env" ? null : (
         <div className="sheet-foot">
-          <Button className="wide" variant="primary" disabled={!r.sealing} onClick={() => (from ? setConfirming("rotate") : void run("rotate"))}>{from ? t("Make a new token") : t("Make a token")}</Button>
-          {from ? <Button className="wide mt-2" variant="ghost" onClick={() => setConfirming("remove")}>{t("Stop SCIM")}</Button> : null}
+          <Button variant="primary" disabled={!r.sealing} onClick={() => (from ? setConfirming("rotate") : void run("rotate"))}>{from ? t("Make a new token") : t("Make a token")}</Button>
+          {from ? <Button variant="ghost" onClick={() => setConfirming("remove")}>{t("Stop SCIM")}</Button> : null}
         </div>
       )}
       <Dialog
@@ -153,8 +153,8 @@ function GroupForm({ r, group, roles, onChanged }: { r: AccessRead; group?: stri
       </Field>
       <Problem>{problem}</Problem>
       <div className="sheet-foot">
-        <Button type="submit" className="wide" variant="primary" disabled={!name.trim()}>{was ? t("Save") : t("Map group")}</Button>
-        {was ? <Button type="button" className="wide mt-2" variant="ghost" onClick={() => void send({ do: "unmap_group", group: was.group }, (done) => t("Unmapped {group}: {lowered} lowered.", { group: was.group, lowered: done.lowered ?? 0 }))}>{t("Remove")}</Button> : null}
+        <Button type="submit" variant="primary" disabled={!name.trim()}>{was ? t("Save") : t("Map group")}</Button>
+        {was ? <Button type="button" variant="ghost" onClick={() => void send({ do: "unmap_group", group: was.group }, (done) => t("Unmapped {group}: {lowered} lowered.", { group: was.group, lowered: done.lowered ?? 0 }))}>{t("Remove")}</Button> : null}
       </div>
     </form>
   );

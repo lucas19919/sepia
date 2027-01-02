@@ -41,7 +41,7 @@ function saidText(said: Said): string {
 
 /** Who reported a gap, concisely. */
 function reporter(me: Me, r: { id: string; kind: string }): string {
-  if (r.kind === "copilot") return r.id === me.id ? t("Copilot (you)") : t("Copilot ({id})", { id: r.id });
+  if (r.kind === "copilot") return r.id === me.id ? t("Ask (you)") : t("Ask ({id})", { id: r.id });
   if (r.kind === "documents") return t("Documents");
   return r.id === me.id ? t("you") : r.id;
 }

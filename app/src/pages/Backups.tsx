@@ -3,7 +3,7 @@
 
 import { useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { IconCheck, IconCircleDot, IconDownload, IconHistory, IconLock, IconPlus, IconRefresh, IconServer, IconX } from "@tabler/icons-react";
+import { IconCheck, IconCircleDot, IconDownload, IconHistory, IconLock, IconRefresh, IconServer, IconX } from "@tabler/icons-react";
 import { backupsApi, SignedOut, type CheckStep } from "../api";
 import { describe, useEvery, useLoad, useTry } from "../load";
 import { Link } from "../router";
@@ -119,7 +119,7 @@ export function BackupsView({ at, onSignedOut }: { at: HTMLElement | null; onSig
               {data.running ? t("Running…") : t("Back up now")}
             </Button>
           ) : null}
-          <Button variant={setUp ? "primary" : "secondary"} icon={<IconPlus size={16} aria-hidden="true" />} onClick={() => setSheet("destination")} data-add-destination>
+          <Button variant={setUp ? "primary" : "secondary"} onClick={() => setSheet("destination")} data-add-destination>
             {t("Add destination")}
           </Button>
           {!setUp ? (

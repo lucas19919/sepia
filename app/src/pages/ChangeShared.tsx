@@ -10,6 +10,9 @@ type Version = { number: number; change?: string | null; title: string; kind: st
 
 export type Changes = { waiting: Waiting[]; versions: Version[]; top: string; may_start_new: boolean };
 
+/** What a row of the comparison says on one side: words, a kind with a choice's values, who may read it, or the type a link goes to. */
+export type Side = string | { kind: string; values: string[] } | { needs: string } | { link: string; many: boolean } | null;
+
 /** A line of a part's plain diff. One that adds a field also names it and its kind, and how many values a choice has. */
 type Line = {
   mark: "+" | "-" | "~";
@@ -18,6 +21,11 @@ type Line = {
   field?: { name: string; kind: string; values: number } | null;
   /** One that adds a link, a rule or a worked-out value names it, and the type a link goes to. */
   member?: { of: "link" | "rule" | "function"; name: string; to?: string | null } | null;
+  /** The same as a row of the comparison: what it's about, as it is now and with the change. `read` is where a link is read from. */
+  about?: string | { of: string };
+  was?: Side;
+  now?: Side;
+  read?: string | null;
 };
 
 export type Part = {

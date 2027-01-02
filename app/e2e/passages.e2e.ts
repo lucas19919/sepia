@@ -146,3 +146,42 @@ test("A document is listed, opened and followed like any record, and never by so
     await context.close();
   }
 });
+
+test("A number or a quote in an answer opens where it came from, and only for someone who may read it", async ({ page }) => {
+  await signIn(page);
+  const { levels, catalog } = (await me(page.request)) as { levels: string[]; catalog: { types: { name: string; builtin?: boolean }[] } };
+  const type = catalog.types.find((x) => !x.builtin)!.name;
+  const says = "Lost pallets are paid for. Whoever loses one pays\n nine euros, within 30 days.";
+  await call(page, "ingest_document", { id: "e2e-answer", source: "files", filename: "Pallet terms.pdf", mime_type: "application/pdf", level: levels[0], chunks: [{ chunk_index: 0, page: 1, text: "Contents." }, { chunk_index: 1, page: 2, text: says }] });
+  // What the engine gives for a cited quote and a cited count. What opens them is read for real.
+  const document = { tool: "read_document", args: { id: "e2e-answer" }, path: "/chunks/1/text", objects: [] };
+  const answer = {
+    written_as: "It costs [[1]], on [[2]] records. [[3]] is above you.",
+    text: "",
+    facts: [
+      { id: 1, shown: "“pays nine euros”", value: "pays nine euros", source: { ...document, part: "Document/e2e-answer#chunk.1", words: "pays nine euros" } },
+      { id: 2, shown: "12", value: 12, source: { tool: "metric", args: { name: `${type}.count` }, path: "/value", objects: [], records_behind: { tool: "query", args: { type } } } },
+      { id: 3, shown: "“the rest”", value: "the rest", source: { ...document, part: "Document/e2e-not-yours#chunk.0", words: "the rest" } },
+    ],
+  };
+  await page.route("**/api/copilot", (route) => (route.request().method() === "POST" ? route.fulfill({ json: { state: "answered", session: 1, ...answer } }) : route.continue()));
+  await page.route("**/api/copilot/models", (route) => route.fulfill({ json: { models: [{ name: "m", model: "m" }], own: "m" } }));
+  await page.goto("/explore");
+  await expect(page.locator("[data-type]").first()).toBeVisible();
+  await page.keyboard.press("Control+j");
+  const ask = page.getByRole("complementary", { name: "Ask", exact: true });
+  await ask.getByRole("textbox").fill("What does a lost pallet cost?");
+  await page.keyboard.press("Enter");
+  await ask.locator('[data-cite="1"]').click();
+  await expect(ask.locator("[data-quote]")).toHaveText("pays nine euros");
+  await expect(ask.locator('[data-source="1"]')).toContainText("within 30 days.");
+  await expect(ask.locator('[data-source="1"]')).toContainText("Pallet terms.pdf · Page 2");
+  await shoot(page, "answer-quote");
+  await ask.locator('[data-cite="2"]').click();
+  await expect(ask.locator('[data-source="2"] li')).toHaveCount(5);
+  await expect(ask.locator('[data-source="2"]').getByRole("link", { name: /^All / })).toBeVisible();
+  await shoot(page, "answer-rows");
+  await ask.locator('[data-cite="3"]').click();
+  await expect(ask.locator('[data-source="3"]').getByRole("alert")).toBeVisible();
+  await expect(ask.locator('[data-source="3"] [data-said]')).toHaveCount(0);
+});

@@ -104,8 +104,8 @@ h1, h2, h3, p { margin: 0; }
 a { color: var(--brand-ink); text-decoration: none; }
 a:hover { text-decoration: underline; }
 /* A link among words has their colour, so a line says it opens something. */
-:is(p, li) a:not([class]), .link { text-decoration: underline; text-decoration-color: var(--ink-4); text-underline-offset: 3px; }
-:is(p, li) a:not([class]):hover, .link:hover { text-decoration-color: currentcolor; }
+:is(p, li, .ui-hint) a:not([class]), .link { text-decoration: underline; text-decoration-color: var(--ink-4); text-underline-offset: 3px; }
+:is(p, li, .ui-hint) a:not([class]):hover, .link:hover { text-decoration-color: currentcolor; }
 button, input, select, textarea { font: inherit; color: inherit; }
 :focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
 [hidden] { display: none !important; }
@@ -594,6 +594,14 @@ a.row:hover, button.row:hover { background: var(--paper-2); text-decoration: non
 .list-grid tbody > tr.heading:first-child > th { height: calc(var(--line-list) + var(--s2)); padding-top: var(--s2); }
 /* A heading that acts on the rows under it has its buttons at its end. */
 .heading-row { display: flex; align-items: center; gap: var(--s2); }
+/* What a change does, as it is now and with the change, each part's state at the end of its heading. */
+.compared .list-grid table { table-layout: fixed; }
+.compared .list-grid thead th.title { width: 22%; }
+.compared .list-grid td { max-width: none; }
+.compared-head { display: flex; align-items: center; gap: var(--s2); padding-right: var(--card-pad); }
+.compared-head > button { padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.compared-head > button:hover { text-decoration: underline; }
+.list-grid tr.heading .compared-head > small, .phone-rows-part .compared-head > small { margin: 0; }
 .list-grid tr.heading small, .phone-rows-part small { margin-left: var(--s2); color: var(--ink-3); font-size: var(--t-meta); font-weight: 400; }
 /* A heading that opens and closes what stands under it. */
 .fold { display: inline-flex; align-items: center; gap: var(--s2); padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
@@ -667,6 +675,8 @@ button.head-value { width: 100%; border: 0; background: none; color: inherit; fo
 /* A signal on the page: something needs looking at. */
 .signal { display: flex; align-items: center; gap: var(--s3); padding: 10px var(--s4); border-radius: var(--r-control); background: var(--alert-wash); font-size: var(--t-text); }
 .signal::before { content: ""; width: 8px; height: 8px; border-radius: var(--r-dot); background: var(--alert); flex: none; }
+.signal.decide { background: var(--decide-wash); }
+.signal.decide::before { background: var(--decide); }
 .signal.info { background: var(--paper-2); }
 .signal.info::before { background: var(--ink-3); }
 
@@ -705,7 +715,14 @@ button.head-value { width: 100%; border: 0; background: none; color: inherit; fo
 .side-sheet, .sheet-body { display: flex; flex-direction: column; }
 .sheet-body { flex: 1; gap: var(--s5); padding-top: var(--s2); }
 .sheet-body > :not(.sheet-foot, .connect-done) { margin-top: 0; margin-bottom: 0; }
-.sheet-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--s2); margin-top: auto; padding-top: var(--s4); }
+/* What goes on is always bottom right, and the other choices are on its left. */
+.sheet-foot, .ui-dialog-foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
+:is(.sheet-foot, .ui-dialog-foot) > :is(.primary, .danger) { order: 1; margin-left: auto; }
+:is(.sheet-foot, .ui-dialog-foot) > .btn:only-child { margin-left: auto; }
+:is(.sheet-foot, .ui-dialog-foot) > .btn { min-width: 112px; }
+.sheet-foot { margin-top: auto; padding-top: var(--s4); }
+/* A foot inside a sheet's own form still ends the sheet. */
+.sheet-body :has(.sheet-foot) { display: flex; flex: 1; flex-direction: column; gap: var(--s4); }
 .side-sheet .sheet-foot { position: sticky; bottom: calc(-1 * var(--page-pad)); z-index: 2; margin: auto calc(-1 * var(--page-pad)) calc(-1 * var(--page-pad)); padding: var(--s4) var(--page-pad) var(--page-pad); background: var(--paper); }
 
 /* The values: a name column of 132, rows of 38. */
@@ -799,8 +816,6 @@ button.row { width: 100%; border-width: 0; background: none; color: inherit; fon
 
 /* Connect: every system as its logo on one board, and the sheet a tile opens. */
 .connect-filter { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3); min-height: var(--control); margin-bottom: var(--s4); }
-.connect-filter .ui-search { width: 200px; }
-.connect-find { display: flex; align-items: center; gap: var(--s2); margin-left: auto; }
 .bento { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); grid-auto-rows: minmax(116px, auto); grid-auto-flow: dense; gap: var(--gap); }
 .bento-tile { position: relative; display: flex; flex-direction: column; justify-content: space-between; align-items: flex-start; gap: var(--s2); min-width: 0; padding: var(--card-pad); border: 0; border-radius: var(--r-box); background: var(--paper); color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
 .bento-tile:hover { background: var(--paper-2); }
@@ -827,8 +842,6 @@ button.row { width: 100%; border-width: 0; background: none; color: inherit; fon
 .bento-on.quiet::before { display: none; }
 
 /* Where files are dropped onto a record: a dashed surface, washed in the brand's colour while a file is over it. */
-.dropzone { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); padding: var(--s3) var(--s4); border: 1px dashed var(--rule-2); border-radius: var(--r-surface); background: var(--paper-2); color: var(--ink-2); }
-.dropzone.over { border-color: var(--brand); background: var(--brand-wash); }
 
 /* A picture or PDF shown in a dialog: as wide as the dialog, and never taller than the window. */
 .file-preview { display: block; width: 100%; height: 70vh; background: var(--paper-2); object-fit: contain; }
@@ -852,7 +865,6 @@ button.row { width: 100%; border-width: 0; background: none; color: inherit; fon
 .connect-check { padding: var(--s2) var(--card-pad); border-top: 1px solid var(--rule); font-size: var(--t-text); }
 .connect-check:first-child { border-top: 0; }
 .connect-signed { display: flex; align-items: center; gap: var(--s2); min-height: 36px; margin: 0; padding: var(--s1) var(--s2) var(--s1) var(--s3); border-radius: var(--r-control); background: var(--paper-2); font-size: var(--t-text); }
-.btn.wide { width: 100%; justify-content: center; }
 .connect-done { display: grid; justify-items: center; gap: var(--s3); margin: auto 0; text-align: center; }
 .connect-done .h2 { margin: 0; }
 .connect-tick { display: grid; place-items: center; width: 44px; height: 44px; border-radius: var(--r-control); background: var(--paper-2); color: var(--ok); }
@@ -863,9 +875,6 @@ button.row { width: 100%; border-width: 0; background: none; color: inherit; fon
   .bento { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .bento-tile.big { grid-row: span 1; }
   .bento-tile.big .logo { height: 32px; }
-  .connect-filter .ui-search { flex: 1; width: auto; }
-  .connect-find { width: 100%; margin-left: 0; }
-  .connect-find .ui-select { flex: none; width: auto; }
 }
 
 /* The page grows past the card with what it holds. Spilling over it instead, what's scrolled to can't be clicked in
@@ -889,7 +898,7 @@ main.scroll { display: flex; flex-direction: column; }
 
 /* The question a list asks: a chip for each condition, then where to type the next. */
 .card.wide { grid-column: 1 / -1; }
-.card h2:where(:not([class])) { display: flex; align-items: center; min-height: var(--card-head); margin: 0; padding: 0 var(--card-pad); font-size: var(--t-name); font-weight: 600; }
+.card h2:where(:not([class])) { display: flex; align-items: center; min-height: var(--card-head); margin: 0; padding: var(--s3) var(--card-pad); font-size: var(--t-name); font-weight: 600; }
 .card h2:where(:not([class])) span { margin-left: auto; color: var(--ink-3); font-size: var(--t-text); font-weight: 400; }
 .card-body { padding: var(--s3) var(--card-pad) var(--card-pad); }
 

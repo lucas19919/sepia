@@ -14,6 +14,7 @@ import { Button, Chip, Dialog, LinkButton, None, Problem, Select } from "../ui";
 import { ActionForm, outcomeText } from "../components/Actions";
 import { Value } from "../components/Value";
 import { Chart, type ChartResult } from "../components/Chart";
+import { LinePlot } from "../components/LinePlot";
 import { BreakdownTable, changeText, groupText, type Cell, type Point } from "../components/AnalysisCharts";
 import type { AnalysisResult } from "../components/BoardAnalysis";
 import { buckets } from "../analysis";
@@ -291,31 +292,17 @@ function LineWidget({ result, compared, widget, period }: { result: AnalysisResu
   const steps = buckets(over.step, { from: over.from, to: over.to });
   const filled = (given: Point[] = []) => steps.map((at) => given.find((p) => p.at === at) ?? { at, value: 0, count: 0, set: null });
   const points = filled(over.total);
-  if (points.length < 2) return <None>{t("Nothing to show.")}</None>;
+  if (points.length < 2 || !over.total.some((p) => p.count)) return <None>{t("Nothing to show.")}</None>;
   const second = compared?.over_time ? filled(compared.over_time.total) : [];
-  // As wide as its card, a hundred to a column, and as tall whatever its width, so a wide line keeps its shape.
-  const [W, H, pad] = [100 * widget.width, 150, 8];
-  const most = Math.max(1, ...points.map((p) => amountOf(p.value) ?? 0), ...second.map((p) => amountOf(p.value) ?? 0)) * 1.1;
-  const x = (i: number) => pad + (i / (points.length - 1)) * (W - pad * 2);
-  const y = (v: unknown) => H - pad - ((amountOf(v) ?? 0) / most) * (H - pad * 2);
-  const path = (ps: Point[]) => ps.map((p, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(p.value).toFixed(1)}`).join(" ");
   const month = (at: string) => new Date(`${at}T00:00:00Z`).toLocaleDateString(language() === "de" ? "de-DE" : "en-GB", { month: "short", year: "2-digit", timeZone: "UTC" });
+  const drawn = (ps: Point[], returns?: string, measure?: string) => ({
+    name: measure ? label(measureName(measure)) : undefined,
+    points: ps.map((p) => ({ at: p.at, label: month(p.at), value: amountOf(p.value) ?? 0, text: measureText(p.value, returns), open: p.set ? () => openSet(result.type, p.set) : undefined })),
+  });
   return (
     <div>
-      <svg className="chart" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={t(widget.label)}>
-        {[0.25, 0.5, 0.75].map((f) => (
-          <line key={f} className="grid" x1="0" x2={W} y1={H * f} y2={H * f} />
-        ))}
-        {second.length === points.length ? <path className="line" d={path(second)} /> : null}
-        <path className="line on" d={path(points)} />
-        {points.map((p, i) => (
-          <circle key={p.at} className="pt on" cx={x(i)} cy={y(p.value)} r={3.5} onClick={p.set ? () => openSet(result.type, p.set) : undefined}>
-            <title>{`${month(p.at)}: ${measureText(p.value, result.returns)}`}</title>
-          </circle>
-        ))}
-      </svg>
+      <LinePlot label={t(widget.label)} scale={(v) => measureText(v, Number.isInteger(v) ? "integer" : "decimal")} lines={second.length === points.length ? [drawn(points, result.returns, widget.measure), drawn(second, compared?.returns, widget.compare)] : [drawn(points, result.returns)]} />
       <div className="overview-legend">
-        <span>{month(points[0].at)}</span>
         {compared ? (
           <>
             <span><i className="key" />{label(measureName(widget.measure))}</span>

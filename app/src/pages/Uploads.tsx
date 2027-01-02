@@ -10,7 +10,7 @@ import { Link, navigate } from "../router";
 import { ago, formatNumber, lower, recordPath, typeLabel, typePlural, typeOf } from "../format";
 import { t } from "../i18n";
 import { listHref } from "../listquery";
-import { Button, Menu, Problem } from "../ui";
+import { EmptyState, Button, Menu, Problem } from "../ui";
 import { BuildShell, Restricted, viewPath } from "../components/BuildTabs";
 import { useData } from "../components/DataNow";
 import { SHEETS, SheetDrop, useSheetDrop } from "../components/SheetDrop";
@@ -49,7 +49,7 @@ export function ImportMenu({ onFiles }: { onFiles: (files: File[]) => void }) {
     <>
       <Menu
         label={t("Import")}
-        trigger={<Button>{t("Import")}<IconChevronDown size={16} aria-hidden="true" /></Button>}
+        trigger={<Button variant="primary">{t("Import")}<IconChevronDown size={16} aria-hidden="true" /></Button>}
         items={[
           { label: t("Spreadsheet (CSV, Excel)"), icon: <IconFileSpreadsheet size={16} aria-hidden="true" />, onSelect: () => sheets.current?.click() },
           { label: t("PDFs"), icon: <IconFileTypePdf size={16} aria-hidden="true" />, onSelect: () => pdfs.current?.click() },
@@ -135,7 +135,7 @@ export function UploadsPage({ me, onSignedOut }: { me: Me; onSignedOut: () => vo
         <PdfQueue pdfs={pdfs} me={me} lists onChanged={reload} />
         {loaded ? null : <Loading as="table" n={4} />}
         {uploads.length ? <RowsTable label={t("Uploads")} fill rows={uploads} cols={cols} rowKey={(u) => u.key} rowName={(u) => u.name} attr="data-file" onOpen={(u) => { if (u.href) navigate(u.href); }} empty={null} /> : null}
-        {none ? <p className="dropzone uploads-none">{t("Drop spreadsheets or PDFs here.")}</p> : null}
+        {none ? <EmptyState>{t("Drop spreadsheets or PDFs here.")}</EmptyState> : null}
       </div>
       {sheets ? <SheetDrop files={sheets} onClose={() => { setSheets(undefined); reload(); }} /> : null}
     </BuildShell>

@@ -151,10 +151,9 @@ export function DescribeDialog({ me, type, initial, onClose, onStarted }: { me: 
     </>
   ) : (
     <>
-      <span className="meta describe-hint">{IS_MAC ? t("⌘ Enter to draft") : t("Ctrl Enter to draft")}</span>
       {failed ? <Button onClick={() => open(failed)}>{t("Open the change")}</Button> : null}
       <Button onClick={onClose}>{t("Cancel")}</Button>
-      <Button variant="primary" disabled={!words.trim()} onClick={() => void start()} data-draft-it="">{t("Draft it")}</Button>
+      <Button variant="primary" disabled={!words.trim()} onClick={() => void start()} title={IS_MAC ? t("⌘ Enter to draft") : t("Ctrl Enter to draft")} data-draft-it="">{t("Draft it")}</Button>
     </>
   );
 
@@ -164,7 +163,6 @@ export function DescribeDialog({ me, type, initial, onClose, onStarted }: { me: 
       onOpenChange={(next) => {
         if (!next) onClose();
       }}
-      wide
       dataSheet="describe-change"
       title={t("Prompt a change")}
       description={t("Say what Sepia should keep or do. It drafts the change to your model, and nothing goes live until it's reviewed.")}

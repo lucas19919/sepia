@@ -228,7 +228,7 @@ fn guard_setup_refuses_anyone_but_the_first_admin() {
 
     let admin = w.first_admin("rosa");
     let (_, me) = w.get("/api/me", &admin);
-    assert_eq!(me["setup"], json!({ "open": true, "card": false, "left": ["workspace", "model", "data", "apps"] }), "{me}");
+    assert_eq!(me["setup"], json!({ "open": true, "card": false, "left": ["model", "workspace", "data", "team"] }), "{me}");
 
     // Another person cleared for everything, who may manage as much as the first admin, isn't told of it.
     let top = w.compiled.ontology.levels.last().unwrap().clone();
@@ -247,8 +247,8 @@ fn guard_setup_refuses_anyone_but_the_first_admin() {
     assert_eq!(w.get("/api/setup", &bearer).0, 404);
     for who in [&ivo, &ida] {
         assert_eq!(w.get("/api/setup", who).0, 404, "{who}");
-        for what in ["workspace", "model", "data", "apps", "skip", "dismiss", "invite"] {
-            let (status, refused) = w.post("/api/setup", who, json!({ "do": what, "language": "de", "firm": "Someone else's", "people": [{ "email": "x@firm.example", "level": "admin" }] }));
+        for what in ["website", "workspace", "model", "data", "team", "skip", "dismiss", "invite"] {
+            let (status, refused) = w.post("/api/setup", who, json!({ "do": what, "language": "de", "firm": "Someone else's", "website": "firm.example", "people": [{ "email": "x@firm.example", "level": "admin" }] }));
             assert_eq!((status, refused["error"].as_str()), (404, Some("no_setup")), "{what} by {who}: {refused}");
         }
     }
@@ -258,7 +258,7 @@ fn guard_setup_refuses_anyone_but_the_first_admin() {
     assert_eq!(w.client().query_one("SELECT count(*) FROM sepia.settings WHERE key IN ('language', 'firm')", &[]).unwrap().get::<_, i64>(0), 0);
     assert_eq!(w.client().query_one("SELECT count(*) FROM sepia.invites", &[]).unwrap().get::<_, i64>(0), 0);
     // And each try is on the record as refused.
-    assert!(w.audit().lines().filter(|l| l.starts_with("setup.") && l.ends_with("refused")).count() >= 2 * 8);
+    assert!(w.audit().lines().filter(|l| l.starts_with("setup.") && l.ends_with("refused")).count() >= 2 * 9);
 
     // Once the first admin may no longer manage, as when they're lowered, setup is gone for them too.
     w.client().execute("UPDATE sepia.actors SET level = 'internal' WHERE id = 'rosa'", &[]).unwrap();
@@ -276,7 +276,7 @@ fn the_first_admin_walks_the_steps_and_setup_completes() {
     assert_eq!(read["done"], json!(["account"]));
     assert_eq!(read["levels"], json!(["public", "internal", "confidential", "restricted"]));
 
-    // Step 2: German for everyone who hasn't chosen, the firm's name in its profile, and the workspace's name.
+    // German for everyone who hasn't chosen, the firm's name in its profile, and the workspace's name.
     let (status, done) = w.post("/api/setup", &admin, json!({ "do": "workspace", "language": "de", "firm": "Agentur Nordlicht", "workspace": "Nordlicht" }));
     assert_eq!(status, 200, "{done}");
     let (_, me) = w.get("/api/me", &admin);
@@ -287,40 +287,46 @@ fn the_first_admin_walks_the_steps_and_setup_completes() {
     assert_eq!(w.post("/api/setup", &admin, json!({ "do": "workspace", "language": "fr" })).0, 400);
     assert_eq!(w.post("/api/setup", &admin, json!({ "do": "workspace", "language": "en", "workspace": "two\nlines" })).0, 400);
     assert_eq!(w.get("/api/me", &admin).1["language"], "de");
+    // A website is only ever one on the internet: an address inside the firm is refused as one that isn't there is.
+    let refused = |site: &str| w.post("/api/setup", &admin, json!({ "do": "website", "website": site, "language": "de" }));
+    let inside = refused("https://127.0.0.1");
+    assert_eq!(inside.0, 400, "{}", inside.1);
+    assert_eq!(refused("10.0.0.5"), inside);
+    assert_eq!(refused("nobody.invalid"), inside);
 
-    // Step 3: no model now. Naming one that isn't there is refused.
+    // No model now. Naming one that isn't there is refused.
     assert_eq!(w.post("/api/setup", &admin, json!({ "do": "model", "endpoint": "nothing-here" })).0, 400);
     assert_eq!(w.post("/api/setup", &admin, json!({ "do": "model" })).0, 200);
 
     // Skipping ends the frame, and Home's card lists the steps left, until it's dismissed.
     assert_eq!(w.post("/api/setup", &admin, json!({ "do": "skip" })).0, 200);
     let (_, me) = w.get("/api/me", &admin);
-    assert_eq!(me["setup"], json!({ "open": false, "card": true, "left": ["data", "apps"] }), "{me}");
+    assert_eq!(me["setup"], json!({ "open": false, "card": true, "left": ["data", "team"] }), "{me}");
     assert_eq!(w.post("/api/setup", &admin, json!({ "do": "dismiss" })).0, 200);
-    assert_eq!(w.get("/api/me", &admin).1["setup"], json!({ "open": false, "card": false, "left": ["data", "apps"] }));
+    assert_eq!(w.get("/api/me", &admin).1["setup"], json!({ "open": false, "card": false, "left": ["data", "team"] }));
     // It can still be finished from /setup.
     assert_eq!(w.get("/api/setup", &admin).0, 200);
 
-    // Steps 4 and 5 keep only what to say of what was set up, checked: each only its own kinds.
+    // The data step keeps only what to say of what was set up, checked: only its own kinds.
     assert_eq!(w.post("/api/setup", &admin, json!({ "do": "data", "made": [{ "what": "rm -rf", "names": [] }] })).0, 400);
     assert_eq!(w.post("/api/setup", &admin, json!({ "do": "data", "made": [{ "what": "apps", "names": ["CRM"] }] })).0, 400);
     let (status, done) = w.post("/api/setup", &admin, json!({ "do": "data", "made": [{ "what": "import", "names": ["clients.csv"], "count": 12, "state": "live" }] }));
     assert_eq!(status, 200, "{done}");
-    assert_eq!(done["left"], json!(["apps"]));
+    assert_eq!(done["left"], json!(["team"]));
     // An invite is no step, so it leaves setup where it was.
     let (status, done) = w.post("/api/setup", &admin, json!({ "do": "invite", "people": [{ "email": "ida@firm.example", "level": "internal" }] }));
-    assert_eq!((status, &done["left"]), (200, &json!(["apps"])), "{done}");
-    assert_eq!(w.post("/api/setup", &admin, json!({ "do": "team" })).0, 400);
+    assert_eq!((status, &done["left"]), (200, &json!(["team"])), "{done}");
+    assert_eq!(w.post("/api/setup", &admin, json!({ "do": "apps" })).0, 400);
 
-    // Step 5 is the last: setup is complete, and gone for good.
-    let (_, done) = w.post("/api/setup", &admin, json!({ "do": "apps", "made": [{ "what": "apps", "names": ["CRM"], "state": "live" }, { "what": "systems", "names": ["Backups"], "state": "waiting" }] }));
+    // The team is the last: setup is complete, and gone for good.
+    let (_, done) = w.post("/api/setup", &admin, json!({ "do": "team" }));
     assert_eq!(done["complete"], true, "{done}");
     assert_eq!(w.get("/api/me", &admin).1["setup"], Value::Null);
     assert_eq!(w.get("/api/setup", &admin).0, 404);
     assert_eq!(w.post("/api/setup", &admin, json!({ "do": "skip" })).0, 404);
     // Each step is on the record.
     let audit = w.audit();
-    for what in ["setup.workspace", "setup.model", "setup.skip", "setup.dismiss", "setup.data", "setup.apps"] {
+    for what in ["setup.workspace", "setup.model", "setup.skip", "setup.dismiss", "setup.data", "setup.team"] {
         assert!(audit.lines().any(|l| l.starts_with(what) && l.ends_with(" ok")), "{what} isn't on the record as done:\n{audit}");
     }
 }

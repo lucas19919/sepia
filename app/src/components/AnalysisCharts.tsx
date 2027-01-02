@@ -6,6 +6,7 @@ import { Fragment, type ReactNode } from "react";
 import { bucketWords, type Span } from "../analysis";
 import { formatDate, formatWhen, label, lower, plural, measureText } from "../format";
 import { locale, t } from "../i18n";
+import { niceStep } from "./LinePlot";
 import { Withheld } from "./Value";
 import { WorldMap, parsePlace, type LatLon } from "./WorldMap";
 import { isWithheld, plainText, amountOf, keyOf } from "../values";
@@ -281,13 +282,6 @@ export function PivotTable({ pivot, total, returns, heading, nowWords, onPick }:
       </tbody>
     </table>
   );
-}
-
-/** A round step for an axis: 1, 2 or 5 times a power of ten. */
-function niceStep(range: number): number {
-  const rough = Math.max(range / 4, 1e-9);
-  const power = 10 ** Math.floor(Math.log10(rough));
-  return [1, 2, 5, 10].map((m) => m * power).find((s) => s >= rough) ?? 10 * power;
 }
 
 export function OverTime({ step, buckets, total, lines, now, then, onPick, returns, groupLabel }: {

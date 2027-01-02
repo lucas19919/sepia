@@ -15,6 +15,9 @@ const SAMPLE_ROWS: u64 = 20_000;
 /// A column with this few values gets them all listed, because it's probably a code with a meaning.
 const FEW_VALUES: i64 = 30;
 
+/// How many tables are worked out at a time, at most half as many as the machine has cores.
+const MOST_AT_ONCE: usize = 4;
+
 /// How much of a column has to be found in another table's key for it to look like a link.
 const LINK_OVERLAP: f64 = 0.95;
 
@@ -83,59 +86,35 @@ fn strings(db: &Connection, sql: &str) -> Result<Vec<Vec<Option<String>>>, duckd
     Ok(out)
 }
 
-fn number(db: &Connection, sql: &str) -> Result<i64, duckdb::Error> {
-    db.prepare(sql)?.query_row([], |r| r.get::<_, i64>(0))
-}
-
-/// Why a column looks sensitive, if it does, from its name and from what its values look like.
-fn looks_sensitive(db: &Connection, from: &str, name: &str, is_string: bool) -> Result<Option<String>, duckdb::Error> {
+/// Why a column looks sensitive, if it does, from its name and from how much of it is written like each of
+/// `VALUE_PATTERNS`.
+fn looks_sensitive(name: &str, like: &[f64]) -> Option<String> {
+    if let Some(i) = like.iter().position(|share| *share > 0.5) {
+        return Some(format!("Its values look like {}.", VALUE_PATTERNS[i].0));
+    }
     let lower = name.to_lowercase();
-    if is_string {
-        let column = quote(name);
-        let shares: Vec<String> = VALUE_PATTERNS
-            .iter()
-            .map(|(_, pattern)| format!("avg(CASE WHEN regexp_full_match(CAST({column} AS VARCHAR), {}) THEN 1.0 ELSE 0.0 END)::VARCHAR", text(pattern)))
-            .collect();
-        let found = strings(db, &format!("SELECT {} FROM {from} WHERE {column} IS NOT NULL", shares.join(", ")))?;
-        for (i, (what, _)) in VALUE_PATTERNS.iter().enumerate() {
-            let share = found.first().and_then(|r| r[i].as_deref()).and_then(|v| v.parse::<f64>().ok()).unwrap_or(0.0);
-            if share > 0.5 {
-                return Ok(Some(format!("Its values look like {what}.")));
-            }
-        }
-    }
-    if let Some(hint) = SENSITIVE_NAMES.iter().find(|hint| lower.contains(*hint)) {
-        return Ok(Some(format!("Its name contains `{hint}`.")));
-    }
-    Ok(None)
+    SENSITIVE_NAMES.iter().find(|hint| lower.contains(*hint)).map(|hint| format!("Its name contains `{hint}`."))
 }
 
-/// How DuckDB writes a value's shape. Digits become 9 and letters A, in any script, and anything else that isn't
-/// plain punctuation becomes `?`, so a name in Cyrillic or with an umlaut says no more than one in ASCII.
-const SHAPE_SQL: &str = r"regexp_replace(regexp_replace(regexp_replace(v, '\p{N}', '9', 'g'), '[\p{L}\p{M}]', 'A', 'g'), '[^ -~]', '?', 'g')";
-
-/// A value's shape: `GL-0123` and `20260401` say what they are without saying what they hold.
-fn shapes(db: &Connection, from: &str, name: &str, rows: i64) -> Result<Value, duckdb::Error> {
-    let column = quote(name);
-    let found = strings(
-        db,
-        &format!(
-            "SELECT CASE WHEN length(v) > 24 THEN 'long text' ELSE {SHAPE_SQL} END AS shape, count(*)::VARCHAR
-             FROM (SELECT CAST({column} AS VARCHAR) AS v FROM {from} WHERE {column} IS NOT NULL) GROUP BY 1 ORDER BY count(*) DESC, 1 LIMIT 4"
-        ),
-    )?;
-    Ok(Value::Array(
-        found
-            .into_iter()
-            .map(|r| {
-                let count: f64 = r[1].as_deref().and_then(|c| c.parse().ok()).unwrap_or(0.0);
-                json!({ "shape": r[0], "share": (count / rows.max(1) as f64 * 100.0).round() / 100.0 })
-            })
-            .collect(),
-    ))
+/// The commonest shapes among a column's values and how many rows each has: `GL-0123` and `20260401` say what they are
+/// without saying what they hold.
+fn shapes(values: &[Counted], rows: i64) -> Value {
+    let mut counts: BTreeMap<String, i64> = BTreeMap::new();
+    for v in values {
+        let shape = if v.value.chars().nth(24).is_some() { "long text".to_string() } else { shape(&v.value) };
+        *counts.entry(shape).or_default() += v.count;
+    }
+    let mut counts: Vec<(String, i64)> = counts.into_iter().collect();
+    counts.sort_by_key(|(_, count)| std::cmp::Reverse(*count));
+    counts.iter().take(4).map(|(shape, count)| json!({ "shape": shape, "share": share_of(*count, rows) })).collect()
 }
 
-/// The same shape as `SHAPE_SQL`, for text that's already here.
+fn share_of(count: i64, rows: i64) -> f64 {
+    (count as f64 / rows.max(1) as f64 * 100.0).round() / 100.0
+}
+
+/// A value's shape. Digits become 9 and letters A, in any script, and anything else that isn't plain punctuation becomes
+/// `?`, so a name in Cyrillic or with an umlaut says no more than one in ASCII.
 pub fn shape(value: &str) -> String {
     value
         .chars()
@@ -212,98 +191,161 @@ fn could_be_a_key(ty: &str) -> bool {
     is_string_type(&ty) || (ty.contains("INT") && !ty.contains("INTERVAL"))
 }
 
-/// Whether a column of decimals only holds whole numbers, as many order systems keep their numbers.
-fn holds_only_whole_numbers(db: &Connection, from: &str, column: &str, ty: &str) -> Result<bool, duckdb::Error> {
+/// Whether a column holds decimals, which many order systems keep their whole numbers as.
+fn is_decimal(ty: &str) -> bool {
     let ty = ty.to_uppercase();
-    if !(ty.starts_with("DECIMAL") || ty == "DOUBLE" || ty == "FLOAT") {
-        return Ok(false);
+    ty.starts_with("DECIMAL") || ty == "DOUBLE" || ty == "FLOAT"
+}
+
+/// A column as DuckDB reads it, and what's asked about it along with every other column of its table.
+struct Column {
+    name: String,
+    ty: String,
+}
+
+/// What one question about a whole table says of one column.
+struct Told {
+    nulls: i64,
+    distinct: i64,
+    lowest: Option<String>,
+    highest: Option<String>,
+    not_whole: i64,
+    like: Vec<f64>,
+}
+
+const TOLD: usize = 5 + VALUE_PATTERNS.len();
+
+/// How many rows the table has, and what's true of each column, asked in one go: a wide system has thousands of
+/// columns, and each question costs the same few milliseconds however little it asks.
+fn tell(db: &Connection, from: &str, columns: &[Column]) -> Result<(i64, Vec<Told>), duckdb::Error> {
+    let mut asked = vec!["count(*)::VARCHAR".to_string()];
+    for Column { name, ty } in columns {
+        let column = quote(name);
+        let is_string = is_string_type(ty);
+        let bound = if is_string { format!("length({column})") } else { column.clone() };
+        asked.extend([
+            format!("count(*) FILTER (WHERE {column} IS NULL)::VARCHAR"),
+            format!("count(DISTINCT {column})::VARCHAR"),
+            format!("min({bound})::VARCHAR"),
+            format!("max({bound})::VARCHAR"),
+            if is_decimal(ty) { format!("count(*) FILTER (WHERE {column} <> trunc({column}) OR abs({column}) >= 1e18)::VARCHAR") } else { "'0'".to_string() },
+        ]);
+        asked.extend(VALUE_PATTERNS.iter().map(|(_, pattern)| if is_string { format!("avg(CASE regexp_full_match({column}, {}) WHEN true THEN 1.0 WHEN false THEN 0.0 END)::VARCHAR", text(pattern)) } else { "NULL::VARCHAR".to_string() }));
     }
-    Ok(number(db, &format!("SELECT count(*) FROM {from} WHERE {column} IS NOT NULL AND ({column} <> trunc({column}) OR abs({column}) >= 1e18)"))? == 0)
+    let row = strings(db, &format!("SELECT {} FROM {from}", asked.join(", ")))?.remove(0);
+    let whole = |v: &Option<String>| v.as_deref().and_then(|v| v.parse().ok()).unwrap_or(0);
+    let told = row[1..]
+        .chunks(TOLD)
+        .map(|t| Told { nulls: whole(&t[0]), distinct: whole(&t[1]), lowest: t[2].clone(), highest: t[3].clone(), not_whole: whole(&t[4]), like: t[5..].iter().map(|v| v.as_deref().and_then(|v| v.parse().ok()).unwrap_or(0.0)).collect() })
+        .collect();
+    Ok((whole(&row[0]), told))
+}
+
+/// One of a column's different values, as text, with how many rows hold it.
+struct Counted {
+    value: String,
+    count: i64,
+    /// The value as a key would write it, and where it falls when they're put in no particular order.
+    key: String,
+    order: u64,
+}
+
+fn counted(db: &Connection, from: &str, column: &str, written: &str) -> Result<Vec<Counted>, duckdb::Error> {
+    let sql = format!(
+        "SELECT v, n::VARCHAR, w, hash(w)::VARCHAR
+         FROM (SELECT CAST({column} AS VARCHAR) AS v, CAST({written} AS VARCHAR) AS w, count(*) AS n FROM {from} WHERE {column} IS NOT NULL GROUP BY 1, 2)"
+    );
+    let text = |v: Option<String>| v.unwrap_or_default();
+    Ok(strings(db, &sql)?
+        .into_iter()
+        .map(|row| {
+            let [value, count, key, order] = <[Option<String>; 4]>::try_from(row).unwrap_or_default();
+            Counted { value: text(value), count: text(count).parse().unwrap_or(0), key: text(key), order: text(order).parse().unwrap_or(0) }
+        })
+        .collect())
 }
 
 /// One column's statistics, and its values kept apart.
-fn profile_column(db: &Connection, from: &str, name: &str, ty: &str, declared: &str, nullable: bool, rows: i64) -> Result<(Value, Vec<String>), duckdb::Error> {
-    let column = quote(name);
-    let is_string = is_string_type(ty);
-    let nulls = number(db, &format!("SELECT count(*) FILTER (WHERE {column} IS NULL) FROM {from}"))?;
-    let distinct = number(db, &format!("SELECT count(DISTINCT {column}) FROM {from}"))?;
-    let sensitive = looks_sensitive(db, from, name, is_string)?;
+fn profile_column(db: &Connection, from: &str, column: &Column, told: &Told, declared: &str, nullable: bool, rows: i64) -> Result<(Value, Vec<String>), duckdb::Error> {
+    let Column { name, ty } = column;
+    let unique = rows > 0 && told.nulls == 0 && told.distinct == rows;
     let mut out = json!({
         "name": name,
         "type": declared,
         "nullable": nullable,
-        "empty_share": (nulls as f64 / rows.max(1) as f64 * 100.0).round() / 100.0,
-        "different_values": distinct,
-        "unique": rows > 0 && nulls == 0 && distinct == rows,
+        "empty_share": share_of(told.nulls, rows),
+        "different_values": told.distinct,
+        "unique": unique,
     });
-    if let Some(why) = &sensitive {
+    if let Some(why) = looks_sensitive(name, &told.like) {
         // Not even a shape, because an address's shape still says how long each part of it is.
         out["sensitive"] = json!(why);
         return Ok((out, Vec::new()));
     }
-    out["shapes"] = shapes(db, from, name, rows)?;
-    if is_string {
-        let lengths = strings(db, &format!("SELECT min(length({column}))::VARCHAR, max(length({column}))::VARCHAR FROM {from}"))?;
-        if let Some(row) = lengths.first() {
-            out["length"] = json!([row[0].as_deref().and_then(|v| v.parse::<i64>().ok()), row[1].as_deref().and_then(|v| v.parse::<i64>().ok())]);
-        }
-    } else if let Ok(Some(row)) = strings(db, &format!("SELECT min({column})::VARCHAR, max({column})::VARCHAR FROM {from}")).as_ref().map(|r| r.first()) {
-        out["lowest"] = json!(row[0]);
-        out["highest"] = json!(row[1]);
-    }
-    if distinct <= FEW_VALUES {
-        let values = strings(db, &format!("SELECT CAST({column} AS VARCHAR), count(*)::VARCHAR FROM {from} WHERE {column} IS NOT NULL GROUP BY 1 ORDER BY count(*) DESC, 1"))?;
-        out["top_values"] = Value::Array(values.into_iter().map(|r| json!({ "value": r[0], "count": r[1].as_deref().and_then(|c| c.parse::<i64>().ok()) })).collect());
+    if is_string_type(ty) {
+        let length = |v: &Option<String>| v.as_deref().and_then(|v| v.parse::<i64>().ok());
+        out["length"] = json!([length(&told.lowest), length(&told.highest)]);
     } else {
-        let values = strings(db, &format!("SELECT DISTINCT CAST({column} AS VARCHAR) FROM {from} WHERE {column} IS NOT NULL ORDER BY 1 LIMIT 3"))?;
-        out["samples"] = Value::Array(values.into_iter().map(|r| json!(r[0])).collect());
+        out["lowest"] = json!(told.lowest);
+        out["highest"] = json!(told.highest);
     }
-    let written = if could_be_a_key(ty) {
-        column.clone()
-    } else if holds_only_whole_numbers(db, from, &column, ty)? {
-        format!("CAST({column} AS HUGEINT)")
+    let quoted = quote(name);
+    let whole_decimals = is_decimal(ty) && told.not_whole == 0;
+    let written = if whole_decimals { format!("CAST({quoted} AS HUGEINT)") } else { quoted.clone() };
+    let mut values = if told.nulls == rows { Vec::new() } else { counted(db, from, &quoted, &written)? };
+    out["shapes"] = shapes(&values, rows);
+    values.sort_by(|a, b| a.value.cmp(&b.value));
+    if told.distinct <= FEW_VALUES {
+        let mut top: Vec<&Counted> = values.iter().collect();
+        top.sort_by_key(|v| std::cmp::Reverse(v.count));
+        out["top_values"] = top.iter().map(|v| json!({ "value": v.value, "count": v.count })).collect();
     } else {
+        out["samples"] = values.iter().take(3).map(|v| json!(v.value)).collect();
+    }
+    if !could_be_a_key(ty) && !whole_decimals {
         return Ok((out, Vec::new()));
-    };
+    }
     // A key is kept whole, and a column to look up in the keys only needs enough to judge it, from all over.
-    let order = if out["unique"] == true { " ORDER BY hash(v)".to_string() } else { format!(" ORDER BY hash(v) LIMIT {MOST_VALUES_TO_LOOK_UP}") };
-    let values = strings(db, &format!("SELECT v FROM (SELECT DISTINCT CAST({written} AS VARCHAR) AS v FROM {from} WHERE {column} IS NOT NULL){order}"))?.into_iter().filter_map(|mut r| r.remove(0)).collect();
-    Ok((out, values))
+    values.sort_by_key(|v| v.order);
+    let most = if unique { usize::MAX } else { MOST_VALUES_TO_LOOK_UP as usize };
+    Ok((out, values.into_iter().take(most).map(|v| v.key).collect()))
 }
 
 /// One table's profile, and each column's values for looking for links.
-fn profile_table(db: &Connection, source: &str, entity: &Value, label: &str) -> Result<(Value, Vec<Vec<String>>), String> {
+fn profile_table(db: &Connection, source: &str, entity: &Value, label: &str) -> Profiled {
     let file = entity["file"].as_str().unwrap_or_default().replace('\\', "/");
-    // Read into memory once, since each column is asked about several times.
+    // Read into memory once, since each column is asked about.
     db.execute_batch(&format!("CREATE OR REPLACE TEMP TABLE sampled AS SELECT * FROM read_parquet({})", text(&file))).map_err(|e| e.to_string())?;
-    let from = "sampled".to_string();
-    let rows = number(db, &format!("SELECT count(*) FROM {from}")).map_err(|e| e.to_string())?;
-    let described = strings(db, &format!("SELECT column_name, column_type FROM (DESCRIBE SELECT * FROM {from})")).map_err(|e| e.to_string())?;
-    let declared: BTreeMap<String, (String, bool)> = entity["columns"]
+    let from = "sampled";
+    let read: Vec<Column> = strings(db, &format!("SELECT column_name, column_type FROM (DESCRIBE {from})"))
+        .map_err(|e| e.to_string())?
+        .into_iter()
+        .map(|mut row| Column { ty: row.pop().flatten().unwrap_or_default(), name: row.pop().flatten().unwrap_or_default() })
+        .collect();
+    let (rows, told) = tell(db, from, &read).map_err(|e| e.to_string())?;
+    let declared: BTreeMap<&str, (&str, bool)> = entity["columns"]
         .as_array()
         .into_iter()
         .flatten()
-        .map(|c| (c["name"].as_str().unwrap_or_default().to_string(), (c["type"].as_str().unwrap_or_default().to_string(), c["nullable"].as_bool().unwrap_or(true))))
+        .map(|c| (c["name"].as_str().unwrap_or_default(), (c["type"].as_str().unwrap_or_default(), c["nullable"].as_bool().unwrap_or(true))))
         .collect();
     let mut columns = Vec::new();
     let mut held = Vec::new();
-    for row in described {
-        let (column, ty) = (row[0].clone().unwrap_or_default(), row[1].clone().unwrap_or_default());
-        let (declared_type, nullable) = declared.get(&column).cloned().unwrap_or((ty.clone(), true));
-        let (profiled, values) = profile_column(db, &from, &column, &ty, &declared_type, nullable, rows).map_err(|e| format!("`{column}`: {e}"))?;
+    for (column, told) in read.iter().zip(&told) {
+        let (declared_type, nullable) = declared.get(column.name.as_str()).copied().unwrap_or((&column.ty, true));
+        let (profiled, values) = profile_column(db, from, column, told, declared_type, nullable, rows).map_err(|e| format!("`{}`: {e}", column.name))?;
         columns.push(profiled);
         held.push(values);
     }
     let mut unique_pairs = Vec::new();
     if rows > 0 && !columns.iter().any(|c| c["unique"] == true) {
         let names: Vec<&str> = columns.iter().filter(|c| c["empty_share"] == 0.0).filter_map(|c| c["name"].as_str()).take(COLUMNS_TRIED_AS_PAIRS).collect();
-        for (i, first) in names.iter().enumerate() {
-            for second in &names[i + 1..] {
-                let (a, b) = (quote(first), quote(second));
-                if number(db, &format!("SELECT count(*) FROM (SELECT DISTINCT {a}, {b} FROM {from})")).map_err(|e| e.to_string())? == rows {
-                    unique_pairs.push(json!([first, second]));
-                }
-            }
+        let pairs: Vec<(&str, &str)> = names.iter().enumerate().flat_map(|(i, a)| names[i + 1..].iter().map(move |b| (*a, *b))).collect();
+        if !pairs.is_empty() {
+            let asked: Vec<String> = pairs.iter().map(|(a, b)| format!("count(DISTINCT ({}, {}))::VARCHAR", quote(a), quote(b))).collect();
+            let found = strings(db, &format!("SELECT {} FROM {from}", asked.join(", "))).map_err(|e| e.to_string())?;
+            let rows = rows.to_string();
+            unique_pairs = pairs.iter().zip(&found[0]).filter(|(_, n)| n.as_deref() == Some(&rows)).map(|((a, b), _)| json!([a, b])).collect();
         }
     }
     let table = json!({
@@ -318,6 +360,53 @@ fn profile_table(db: &Connection, source: &str, entity: &Value, label: &str) -> 
         "columns": columns,
     });
     Ok((table, held))
+}
+
+/// How much of these values are among a key's, where it's at least this much. Most columns have nothing to do with most
+/// keys, so it stops at the first values that settle it.
+fn share_in(members: &HashSet<String>, values: &[String], least: f64) -> Option<f64> {
+    let mut missing = 0;
+    for value in values {
+        if !members.contains(value) {
+            missing += 1;
+            if ((values.len() - missing) as f64) / (values.len() as f64) < least {
+                return None;
+            }
+        }
+    }
+    Some((values.len() - missing) as f64 / values.len() as f64)
+}
+
+/// A table's profile with each column's values, or why it couldn't be worked out.
+type Profiled = Result<(Value, Vec<Vec<String>>), String>;
+
+/// Every table's profile, in their order. A few are worked out at a time, each with a database of its own that uses one
+/// thread: they're small, and DuckDB sharing one out among threads takes longer than reading it.
+fn profile_tables(read: &[(&str, String, &Value)]) -> Result<Vec<Profiled>, String> {
+    let at_once = std::thread::available_parallelism().map_or(1, |n| n.get() / 2).clamp(1, MOST_AT_ONCE);
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let mut done = std::thread::scope(|scope| {
+        let working: Vec<_> = (0..at_once.min(read.len()))
+            .map(|_| {
+                scope.spawn(|| {
+                    let db = Connection::open_in_memory().and_then(|db| db.execute_batch("SET threads = 1").map(|()| db)).map_err(|e| e.to_string())?;
+                    let mut done = Vec::new();
+                    loop {
+                        let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                        let Some((source, label, entity)) = read.get(i) else { return Ok(done) };
+                        done.push((i, profile_table(&db, source, entity, label)));
+                    }
+                })
+            })
+            .collect();
+        let mut all = Vec::new();
+        for worker in working {
+            all.extend(worker.join().unwrap_or_else(|_| Err("Working out a table stopped unexpectedly.".to_string()))?);
+        }
+        Ok::<Vec<(usize, Profiled)>, String>(all)
+    })?;
+    done.sort_by_key(|(i, _)| *i);
+    Ok(done.into_iter().map(|(_, profiled)| profiled).collect())
 }
 
 /// A value the way links are compared by when the values themselves don't match: without spaces around it, and a number
@@ -534,39 +623,52 @@ pub fn list(tables: &[Value], filter: &str, offset: usize, most: usize) -> Value
 /// Reads each source's tables and works out what's in them. Nothing leaves this machine, and a table that can't be
 /// worked out is reported without stopping the rest.
 pub fn profile(connectors: &Connectors, sources: &[(String, String)], only: &std::collections::HashMap<String, Vec<String>>, work: &Path) -> Result<Value, String> {
-    let db = Connection::open_in_memory().map_err(|e| e.to_string())?;
-    let mut tables: Vec<Value> = Vec::new();
+    // Each system is read at the same time as the others, since most of that is waiting for it.
+    let sampled: Vec<Result<Value, String>> = std::thread::scope(|scope| {
+        let reading: Vec<_> = sources
+            .iter()
+            .map(|(source, connector)| {
+                scope.spawn(move || {
+                    let out_dir = work.join(source);
+                    std::fs::create_dir_all(&out_dir).map_err(|e| e.to_string())?;
+                    connectors.sample(source, connector, &out_dir, SAMPLE_ROWS, only.get(source).map(Vec::as_slice)).map_err(|e| format!("Can't read `{source}`: {e}"))
+                })
+            })
+            .collect();
+        reading.into_iter().map(|r| r.join().unwrap_or_else(|_| Err("Reading a source stopped unexpectedly.".to_string()))).collect()
+    });
+    let sampled = sampled.into_iter().collect::<Result<Vec<Value>, String>>()?;
     let mut problems = Vec::new();
+    let mut read: Vec<(&str, String, &Value)> = Vec::new();
+    for ((source, _), sampled) in sources.iter().zip(&sampled) {
+        for entity in sampled["entities"].as_array().into_iter().flatten() {
+            let label = format!("{source}.{}.{}", entity["schema"].as_str().unwrap_or_default(), entity["name"].as_str().unwrap_or_default());
+            match entity["error"].as_str() {
+                Some(error) => problems.push(json!({ "table": label, "problem": error })),
+                None => read.push((source, label, entity)),
+            }
+        }
+    }
+    let mut tables: Vec<Value> = Vec::new();
     // Each unique column's values, for finding columns elsewhere that hold them.
     let mut keys: BTreeMap<String, Key> = BTreeMap::new();
     let mut held: Vec<(usize, usize, Vec<String>)> = Vec::new();
-    for (source, connector) in sources {
-        let out_dir = work.join(source);
-        std::fs::create_dir_all(&out_dir).map_err(|e| e.to_string())?;
-        let sampled = connectors.sample(source, connector, &out_dir, SAMPLE_ROWS, only.get(source).map(Vec::as_slice)).map_err(|e| format!("Can't read `{source}`: {e}"))?;
-        for entity in sampled["entities"].as_array().into_iter().flatten() {
-            let (schema, name) = (entity["schema"].as_str().unwrap_or_default(), entity["name"].as_str().unwrap_or_default());
-            let label = format!("{source}.{schema}.{name}");
-            if let Some(error) = entity["error"].as_str() {
-                problems.push(json!({ "table": label, "problem": error }));
+    for ((_, label, _), worked_out) in read.iter().zip(profile_tables(&read)?) {
+        let (table, values) = match worked_out {
+            Ok(found) => found,
+            Err(why) => {
+                problems.push(json!({ "table": label, "problem": format!("It was read, but couldn't be worked out: {why}") }));
                 continue;
             }
-            let (table, values) = match profile_table(&db, source, entity, &label) {
-                Ok(found) => found,
-                Err(why) => {
-                    problems.push(json!({ "table": label, "problem": format!("It was read, but couldn't be worked out: {why}") }));
-                    continue;
-                }
-            };
-            let table_index = tables.len();
-            for (column_index, values) in values.into_iter().enumerate() {
-                if table["columns"][column_index]["unique"] == true && !values.is_empty() {
-                    keys.insert(format!("{label}.{}", table["columns"][column_index]["name"].as_str().unwrap_or_default()), Key::new(table_index, column_index, &values, &table));
-                }
-                held.push((table_index, column_index, values.into_iter().take(MOST_VALUES_TO_LOOK_UP as usize).collect()));
+        };
+        let table_index = tables.len();
+        for (column_index, values) in values.into_iter().enumerate() {
+            if table["columns"][column_index]["unique"] == true && !values.is_empty() {
+                keys.insert(format!("{label}.{}", table["columns"][column_index]["name"].as_str().unwrap_or_default()), Key::new(table_index, column_index, &values, &table));
             }
-            tables.push(table);
+            held.push((table_index, column_index, values.into_iter().take(MOST_VALUES_TO_LOOK_UP as usize).collect()));
         }
+        tables.push(table);
     }
     let columns: Vec<Vec<String>> = tables.iter().map(columns_of).collect();
     look_up(connectors, sources, &tables, &held, &mut keys);
@@ -579,6 +681,7 @@ pub fn profile(connectors: &Connectors, sources: &[(String, String)], only: &std
         let column = &tables[*table_index]["columns"][*column_index];
         let name = column["name"].as_str().unwrap_or_default();
         let own = Numbers::of(column, values);
+        let as_keys: Vec<String> = values.iter().map(|v| as_a_key(v)).collect();
         // Whether it has the same name, how much of it is there, how many rows the other table has, its name, and whether
         // it's written differently.
         let mut found: Vec<(bool, f64, usize, String, bool)> = Vec::new();
@@ -598,15 +701,10 @@ pub fn profile(connectors: &Connectors, sources: &[(String, String)], only: &std
                 continue;
             }
             // A few values with no match are normal, and they can make a column hold more values than the key.
-            let share = |members: &HashSet<String>, of: &dyn Fn(&String) -> String| values.iter().filter(|v| members.contains(&of(v))).count() as f64 / values.len() as f64;
-            let exact = share(&key.members, &|v| v.clone());
             let least = if few { 1.0 } else { LINK_OVERLAP };
-            if exact >= least {
+            if let Some(exact) = share_in(&key.members, values, least) {
                 found.push((same_name, exact, key.rows, label.clone(), false));
-                continue;
-            }
-            let alike = share(&key.alike, &|v| as_a_key(v));
-            if alike >= least {
+            } else if let Some(alike) = share_in(&key.alike, &as_keys, least) {
                 found.push((same_name, alike, key.rows, label.clone(), true));
             }
         }
@@ -716,7 +814,7 @@ fn in_brief(table: &Value) -> Value {
 
 #[cfg(test)]
 mod tests {
-    use super::{arrange, as_a_key, for_a_model, list, looks_sensitive, profile, shape, shape_quoted};
+    use super::{Column, arrange, as_a_key, for_a_model, list, looks_sensitive, profile, shape, shape_quoted, tell};
     use serde_json::{Value, json};
     use std::path::{Path, PathBuf};
 
@@ -787,14 +885,18 @@ mod tests {
     #[test]
     fn passports_ids_and_names_look_sensitive() {
         let db = duckdb::Connection::open_in_memory().unwrap();
+        let sensitive = |table: &str, name: &str| {
+            let (_, told) = tell(&db, table, &[Column { name: name.to_string(), ty: "VARCHAR".to_string() }]).unwrap();
+            looks_sensitive(name, &told[0].like).is_some()
+        };
         db.execute_batch("CREATE TABLE crew (pp_no VARCHAR, ausweis_nr VARCHAR, vorname VARCHAR, rank VARCHAR); INSERT INTO crew VALUES ('C01X00T47', 'L01X00T47', 'Anna', 'Master');").unwrap();
         for column in ["pp_no", "ausweis_nr", "vorname"] {
-            assert!(looks_sensitive(&db, "crew", column, true).unwrap().is_some(), "{column}");
+            assert!(sensitive("crew", column), "{column}");
         }
-        assert!(looks_sensitive(&db, "crew", "rank", true).unwrap().is_none());
+        assert!(!sensitive("crew", "rank"));
         db.execute_batch("CREATE TABLE kd (kdnr VARCHAR, belnr VARCHAR, a VARCHAR, b VARCHAR); INSERT INTO kd VALUES ('0000100023', '0010002345', '+49 89 1234567', '0049891234567');").unwrap();
         for (column, phone) in [("kdnr", false), ("belnr", false), ("a", true), ("b", true)] {
-            assert_eq!(looks_sensitive(&db, "kd", column, true).unwrap().is_some(), phone, "{column}");
+            assert_eq!(sensitive("kd", column), phone, "{column}");
         }
     }
 

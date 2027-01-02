@@ -75,10 +75,10 @@ export type Me = {
 };
 
 /** The first-run setup's steps, in order. */
-export type SetupStep = "account" | "workspace" | "model" | "data" | "apps";
+export type SetupStep = "account" | "model" | "workspace" | "data" | "team";
 
-/** What setup keeps of something steps 4 and 5 set up: its kind, its names, and whether it went live. */
-export type SetupMade = { what: "connect" | "import" | "apps" | "systems"; names: string[]; count?: number; state?: "live" | "waiting" };
+/** What setup keeps of something the data step set up: its kind, its names, and whether it went live. */
+export type SetupMade = { what: "connect" | "import"; names: string[]; count?: number; state?: "live" | "waiting" };
 
 /** Where the first-run setup stands, and what its steps start from. */
 export type SetupRead = {
@@ -88,7 +88,6 @@ export type SetupRead = {
   made?: {
     model?: { how: "hosted" | "local" | "none"; endpoint?: string; model?: string };
     data?: SetupMade[];
-    apps?: SetupMade[];
   } | null;
   language: string;
   firm?: string | null;
@@ -306,6 +305,8 @@ export const manager = {
   /** Whether a source's login is set in Sepia's environment, or sealed in Sepia, and the source answers with it. */
   checkSource: (body: SourceSettings) => send("/api/manager/sources/check", body),
   /** A login typed in Connect: checked, then sealed in Sepia if the source answers. It's never sent back. */
+  /** Accepts a source's columns as they are now, so its changes are no longer shown. */
+  columnsSeen: (source: string) => send("/api/manager/sources/seen", { source }),
   giveLogin: (body: SourceSettings & { login: Record<string, string> }) => send("/api/manager/sources/login", body),
   /** Starts signing in to a source with its own system, such as Google, and gives the address to send the browser to.
    * `login` holds what the system doesn't settle, such as a folder. With `setup`, it lands on the page that tells setup. */

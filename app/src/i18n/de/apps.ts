@@ -109,7 +109,6 @@ const apps: Record<string, string> = {
   "Check and save": "Prüfen und speichern",
   "Name in Sepia": "Name in Sepia",
   "Lower-case letters, digits and underscores, such as field_visits.": "Kleinbuchstaben, Ziffern und Unterstriche, etwa field_visits.",
-  // The tabs an app's app.yaml names, as the apps in samples/apps call them.
   // An app's Overview tab, and the widgets on the apps in samples/apps.
   Overview: "Übersicht",
   Packs: "Pakete",

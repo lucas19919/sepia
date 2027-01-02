@@ -3,11 +3,12 @@
 import type { ReactNode } from "react";
 import { BackButton } from "./Back";
 
-export function PageHead({ title, count, mark, meaning, actions }: { title: ReactNode; count?: ReactNode; mark?: ReactNode; meaning?: ReactNode; actions?: ReactNode }) {
+/** `back` is off where only a panel opened beside the page: the panel has its own way out, and the name stays put. */
+export function PageHead({ title, count, mark, meaning, actions, back = true }: { title: ReactNode; back?: boolean; count?: ReactNode; mark?: ReactNode; meaning?: ReactNode; actions?: ReactNode }) {
   return (
     <>
       <header className="page-head">
-        <BackButton />
+        {back ? <BackButton /> : null}
         <h1>{title}</h1>
         {count === undefined ? null : <span className="page-count">{count}</span>}
         {mark}

@@ -7,16 +7,15 @@ import { IconAffiliate, IconAlertTriangle, IconDots, IconTrash } from "@tabler/i
 import { manager, type Me } from "../api";
 import { clearLoadCache, describe, useEvery } from "../load";
 import { navigate, replace, useSearch } from "../router";
-import { ago, andList, formatNumber, levelName, plural } from "../format";
+import { ago, andList } from "../format";
 import { Button, Dialog, Field, Menu, Problem, TextArea } from "../ui";
 import { Restricted } from "../components/BuildTabs";
 import { RecordFrame, TabCard, type CardTab } from "../components/RecordParts";
-import { RowsTable, type Col } from "../components/RowsTable";
-import { useTypeGlyphs } from "../components/TypeIcon";
 import { appsChanged } from "../apps";
 import { t } from "../i18n";
-import { type Change, ownParts, type Part, useTool } from "./ChangeShared";
-import { ChangeMap, doneTo } from "./ChangeParts";
+import { type Change, type Part, useTool } from "./ChangeShared";
+import { Compared, comparedRows } from "./ChangeCompare";
+import { ChangeMap } from "./ChangeParts";
 import { ChangeTypeSheet } from "./ChangeSheet";
 import { ToCheck, countChecks, mustApprove } from "./ChangeCheck";
 import { ChangeFacts, ChangeHistory, originOf } from "./ChangeDetails";
@@ -54,7 +53,6 @@ function stateOf(c: Change): string {
 export function ChangePage({ me, name, onSignedOut }: { me: Me; name: string; onSignedOut: () => void }) {
   const found = useTool<Change>("change", { name }, name, onSignedOut);
   const search = useSearch();
-  const glyphOf = useTypeGlyphs(me);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string>();
   const [said, setSaid] = useState<string>();
@@ -126,11 +124,11 @@ export function ChangePage({ me, name, onSignedOut }: { me: Me; name: string; on
   const joining = c.joined.filter((j) => j.open).flatMap((j) => j.sources.map((s) => s.name));
   const reading = joining.length ? joining : c.added_sources.map((s) => s.name);
 
-  const own = ownParts(c);
+  const rows = comparedRows(c);
   const touched = c.touches ? touchedBy(me, c.touches) : [];
 
   const tabs: CardTab[] = [
-    ...(own.length ? [{ id: "changes", name: t("Changes"), count: own.length }] : []),
+    ...(rows.length ? [{ id: "changes", name: t("Changes"), count: rows.length }] : []),
     ...(checks ? [{ id: "check", name: t("To check"), count: checks }] : []),
     ...(c.map.types.length ? [{ id: "map", name: <><IconAffiliate size={16} aria-hidden="true" /> {t("Map")}</> }] : []),
     ...(touched.length ? [{ id: "impact", name: t("Impact"), count: touched.length }] : []),
@@ -146,18 +144,6 @@ export function ChangePage({ me, name, onSignedOut }: { me: Me; name: string; on
     return `/build/changes/${encodeURIComponent(name)}${query ? `?${query}` : ""}`;
   };
   const openType = (type?: string) => type && (open ? replace(address(view, type)) : navigate(address(view, type)));
-
-  const what = (p: Part) => {
-    const its = p.kind === "type" ? changed.filter((x) => x.kind === "action" && x.type === p.part) : [];
-    return p.change === "changed" && !p.lines.length && its.length ? plural(its.length, t("action"), t("actions")) : [doneTo(p), its.length && p.change === "changed" ? plural(its.length, t("action"), t("actions")) : ""].filter(Boolean).join(", ");
-  };
-  const cols: Col<Part>[] = [
-    { key: "name", label: t("Name"), said: true, by: (p) => p.name, cell: (p) => { const Glyph = p.type ? glyphOf(p.type) : undefined; return <>{Glyph ? <Glyph size={14} aria-hidden="true" /> : null}{p.name}</>; } },
-    { key: "what", label: t("Change"), cell: what },
-    { key: "needs", label: t("Who can read"), cell: (p) => <>{levelName(p.needs)}{p.widens ? <span className="kind decide ml-2">{t("Widens access")}</span> : null}</> },
-    ...(own.some((p) => p.tried?.records != null) ? [{ key: "records", label: t("Records"), number: true, by: (p: Part) => p.tried?.records ?? undefined, cell: (p: Part) => (p.tried?.records == null ? null : formatNumber(p.tried.records)) }] : []),
-    ...(c.published || c.state === "abandoned" ? [] : [{ key: "review", label: t("Review"), cell: (p: Part) => (p.change === "removed" ? null : p.review.state === "approved" ? t("Approved") : <span className="kind decide">{p.review.state === "changed_since_approval" ? t("Needs re-review") : t("Unreviewed")}</span>) }]),
-  ];
 
   return (
     <RecordFrame
@@ -220,7 +206,7 @@ export function ChangePage({ me, name, onSignedOut }: { me: Me; name: string; on
           {view ? (
             <TabCard label={t("What it changes")} at={view} tabs={tabs} onPick={(id) => replace(address(id))}>
               <div className="tab-panel" key={view}>
-                {view === "changes" ? <RowsTable label={t("Changes")} rows={own} cols={cols} rowKey={(p) => p.part} rowName={(p) => p.name} attr="data-part" open={open} onOpen={(p) => openType(p.part)} empty={t("Nothing here")} /> : null}
+                {view === "changes" ? <Compared me={me} c={c} rows={rows} onOpen={openType} /> : null}
                 {view === "check" ? (
                   <ToCheck
                     c={c}

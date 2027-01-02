@@ -16,6 +16,7 @@ export type Firm = {
   email?: string;
   phone?: string;
   website?: string;
+  about?: string;
   tax_number?: string;
   vat_id?: string;
   iban?: string;
@@ -108,6 +109,7 @@ export function FirmPage({ title, firm, attempt }: { title: string; firm: Firm; 
         </>
       ),
     },
+    words("about", who, t("What you do"), { placeholder: t("In a sentence or two, for your AI to know") }),
     words("street", who, t("Street"), { autoComplete: "street-address" }),
     { id: "city", part: who, name: t("Postcode and city"), typed: [typed("postcode", { name: t("Postcode"), autoComplete: "postal-code" }), typed("city", { name: t("City"), autoComplete: "address-level2" })] },
     words("country", who, t("Country code"), { placeholder: "DE", autoComplete: "country" }),

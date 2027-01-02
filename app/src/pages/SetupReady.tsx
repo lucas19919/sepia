@@ -1,10 +1,10 @@
-// Setup's end: what was picked goes live through Build's own calls, each type shown as the engine says it's in, and what
-// didn't come in with a way to fix it. The model drafted from it is drawn, and publishing it is the last step.
+// What setup was given, read in through Build's own calls: each file and system ticked off as it goes, then what the firm
+// has now, with what didn't come in and a way to fix it. Going on publishes the model drafted from its systems.
 
 import { useEffect, useRef, useState } from "react";
-import { IconFileSpreadsheet } from "@tabler/icons-react";
+import { IconCheck, IconFileSpreadsheet } from "@tabler/icons-react";
 import { Logo } from "../components/Logo";
-import { SignedOut, mailServer, manager, managed, setup as setupApi, tool, type Me, type SetupMade } from "../api";
+import { SignedOut, manager, setup as setupApi, tool, type SetupMade } from "../api";
 import { describe } from "../load";
 import { formatNumber, plural, typePlural } from "../format";
 import { t } from "../i18n";
@@ -12,11 +12,9 @@ import { defaultJoins } from "./Apps";
 import { SheetDrop, bringIn, planned, readiness, type Outcome } from "../components/SheetDrop";
 import type { Change } from "./ChangeShared";
 import { approveAndPublish, modelChanged } from "./Change";
-import { ChangeMap } from "./ChangeParts";
 import { mustApprove } from "./ChangeCheck";
-import { Button, Problem } from "../ui";
-import { LONGEST_WAIT_MS, type Plan, appName, Foot, Head, Line, useCountUp } from "./SetupFrame";
-import { firstName } from "../people";
+import { LinkButton, Problem } from "../ui";
+import { LONGEST_WAIT_MS, type Plan, Line, Panel, useCountUp } from "./SetupFrame";
 import { asBase64 } from "../files";
 
 /** A type found: its name, how many records it has, where they came from, and whether it waits in Build. */
@@ -25,11 +23,11 @@ type Found = { key: string; name: string; records?: number | null; from: { name:
 /** Something left to do: a file to look at again here, or where else it's done. `fine` when nothing went wrong. */
 type Left = { id: string; text: string; href: string; file?: File; fine?: boolean };
 
-/** What Building made: the draft waiting in Build, the apps that are in, and what's left. */
-type Built = { change?: string; apps: string[]; left: Left[] };
+/** Something being read: a file, a system, or all the PDFs, and how much of it there was. */
+type Reading = { key: string; name: string; logo?: string; state: "waiting" | "now" | "done" | "bad"; note?: string };
 
-/** How tall the model is drawn, so its buttons are in view with it. */
-const MAP_HEIGHT = 380;
+/** What reading it all made: the draft waiting in Build, and what's left. */
+type Built = { change?: string; left: Left[] };
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 /** How often the draft is read, and how many reads with nothing running mean no draft follows (no model to draft). */
@@ -41,17 +39,36 @@ const ARRIVING_MS = 450;
 /** The source a field of a drafted type is read from, as the change says it: "erp · clients.name". */
 const sourceOf = (from?: string | null) => (from && from.includes(" · ") ? from.split(" · ")[0] : undefined);
 
-/** Building the firm: everything picked goes live, and the model is drafted, each type appearing as it's found. The whole
- * model is drawn then, to publish from here. Then it says it's done, and `onOpen` goes on from there. */
-export function BuildingStep({ me, firm, person, plan, onOpen }: { me: Me; firm?: string; person?: string; plan: Plan; onOpen: (to?: string) => void }) {
+/** An app as Build's Apps lists it, as far as installing it goes. */
+type StoreApp = Parameters<typeof defaultJoins>[0] & { app: string; name?: string | null; needs?: string[]; installed?: unknown };
+
+/** The apps that read what was signed in to, each after the ones it needs. */
+function inOrder(wanted: string[], store: StoreApp[]): StoreApp[] {
+  const ordered: StoreApp[] = [];
+  const visit = (id: string, seen: string[]) => {
+    const a = store.find((x) => x.app === id);
+    if (!a || a.installed || ordered.includes(a) || seen.includes(id)) return;
+    for (const need of a.needs ?? []) visit(need, [...seen, id]);
+    ordered.push(a);
+  };
+  for (const id of wanted) visit(id, []);
+  return ordered;
+}
+
+/** Reading what was given, each thing ticked off, then what the firm has now. `onNext` goes on with setup once what was
+ * drafted is live, and `onOpen` leaves it for the page that changes something. */
+export function BuildingStep({ plan, onNext, onOpen }: { plan: Plan; onNext: () => void; onOpen: (to: string) => void }) {
   const [found, setFound] = useState<Found[]>([]);
-  const [going, setGoing] = useState<string>(t("Starting"));
+  const [reading, setReading] = useState<Reading[]>(() => [
+    ...plan.connected.map((c) => ({ key: c.name, name: c.system, logo: c.logo, state: "waiting" as const })),
+    ...plan.sheets.map((s) => ({ key: s.key, name: s.file.name, state: "waiting" as const })),
+    ...(plan.papers.length ? [{ key: "papers", name: plan.papers.length === 1 ? plan.papers[0].name : plural(plan.papers.length, "PDF", t("PDFs")), state: "waiting" as const }] : []),
+  ]);
   const [waiting, setWaiting] = useState(false);
   const [built, setBuilt] = useState<Built>();
   const [looking, setLooking] = useState<Left>();
-  // The model as it was drafted, until it's published, and the type picked on it.
+  // The model as it was drafted, until it's published.
   const [drafted, setDrafted] = useState<Change>();
-  const [picked, setPicked] = useState<string>();
   const [publishing, setPublishing] = useState(false);
   const [problem, setProblem] = useState<string>();
   const connected = useRef<SetupMade[]>([]);
@@ -64,7 +81,7 @@ export function BuildingStep({ me, firm, person, plan, onOpen }: { me: Me; firm?
     ran.current = true;
     const left: Left[] = [];
     const data = connected.current;
-    const apps: SetupMade[] = [];
+    const mark = (key: string, state: Reading["state"], note?: string) => setReading((now) => now.map((r) => (r.key === key ? { ...r, state, note } : r)));
     // Types arrive one after another, however many a read found at once.
     let queue = Promise.resolve();
     const arrive = (f: Found) => {
@@ -79,104 +96,88 @@ export function BuildingStep({ me, firm, person, plan, onOpen }: { me: Me; firm?
       });
     };
     const run = async () => {
-      // Apps first, then the systems Sepia runs, then spreadsheets, and the draft last, so it starts from all of them.
-      const installed: string[] = [];
-      for (const a of plan.apps) {
-        setGoing(t("Installing {app}", { app: appName(a) }));
+      // The apps that read what was signed in to go first, then files, and the draft last, so it starts from all of them.
+      let installed = 0;
+      const byApp = plan.connected.filter((c) => c.app);
+      if (byApp.length) {
+        for (const c of byApp) mark(c.name, "now");
+        const failed = new Set<string>();
         try {
-          // Read fresh, since an app installed just before may now hold one of its types' names.
-          const fresh = ((await manager.apps()) as { apps: Parameters<typeof defaultJoins>[0][] }).apps.find((s) => s.app === a.app);
-          const result = await manager.appChange({ install_app: a.app, joins: fresh ? defaultJoins(fresh) : undefined, publish: true });
-          if (result.published && !result.published.error) installed.push(appName(a));
-          else left.push({ id: `app:${a.app}`, text: t("{app} waits in Build", { app: appName(a) }), href: result.name ? `/build/changes/${encodeURIComponent(result.name)}` : "/build/changes" });
-        } catch (error) {
-          left.push({ id: `app:${a.app}`, text: `${appName(a)}: ${describe(error)}`, href: "/build/apps" });
-        }
-      }
-      if (installed.length) apps.push({ what: "apps", names: installed, state: "live" });
-      const systems: string[] = [];
-      const toFinish: string[] = [];
-      if (plan.backups) {
-        setGoing(t("Setting up Backups"));
-        try {
-          const result = await manager.appChange({ install_app: "backups", publish: true });
-          if (result.published && !result.published.error) {
-            left.push({ id: "backups", text: t("Set Backups' recovery key"), href: "/apps/backups?sheet=key" });
-            toFinish.push(t("Backups"));
-          } else {
-            left.push({ id: "backups", text: t("Backups waits in Build"), href: "/build/changes" });
+          const store = ((await manager.apps()) as { apps: StoreApp[] }).apps;
+          for (const a of inOrder(byApp.map((c) => c.app!), store)) {
+            const name = a.name ?? a.app;
+            try {
+              // Read fresh, since an app installed just before may now hold one of its types' names.
+              const fresh = ((await manager.apps()) as { apps: StoreApp[] }).apps.find((s) => s.app === a.app);
+              const result = await manager.appChange({ install_app: a.app, joins: fresh ? defaultJoins(fresh) : undefined, publish: true });
+              if (result.published && !result.published.error) installed += 1;
+              else {
+                failed.add(a.app);
+                left.push({ id: `app:${a.app}`, text: t("{app} waits in Build", { app: name }), href: result.name ? `/build/changes/${encodeURIComponent(result.name)}` : "/build/changes" });
+              }
+            } catch (error) {
+              failed.add(a.app);
+              left.push({ id: `app:${a.app}`, text: `${name}: ${describe(error)}`, href: "/build/apps" });
+            }
           }
         } catch (error) {
-          left.push({ id: "backups", text: `${t("Backups")}: ${describe(error)}`, href: "/build/systems/backups" });
+          for (const c of byApp) failed.add(c.app!);
+          left.push({ id: "apps", text: describe(error), href: "/build/apps" });
+        }
+        for (const c of byApp) {
+          mark(c.name, failed.has(c.app!) ? "bad" : "done");
+          data.push({ what: "connect", names: [c.system], state: "live" });
         }
       }
-      if (plan.mail) {
-        setGoing(t("Setting up Mail & Calendar"));
-        try {
-          await mailServer.turnOn(plan.mail);
-          left.push({ id: "mail", text: t("Set the DNS records for {domain}", { domain: plan.mail }), href: "/build/systems/mail" });
-          toFinish.push(t("Mail & Calendar"));
-        } catch (error) {
-          left.push({ id: "mail", text: `${t("Mail & Calendar")}: ${describe(error)}`, href: "/build/systems/mail" });
-        }
-      }
-      if (plan.storage) {
-        setGoing(t("Setting up Cloud storage"));
-        try {
-          const result = (await managed.turnOn("garage", { name: "files", capability: "blob_store", settings: { gigabytes: 100 } })) as { ok?: boolean; message?: string; fix?: string };
-          if (result.ok === false) left.push({ id: "storage", text: [t("Cloud storage:"), result.message, result.fix].filter(Boolean).join(" "), href: "/build/systems/storage" });
-          else systems.push(t("Cloud storage"));
-        } catch (error) {
-          left.push({ id: "storage", text: `${t("Cloud storage")}: ${describe(error)}`, href: "/build/systems/storage" });
-        }
-      }
-      if (systems.length) apps.push({ what: "systems", names: systems, state: "live" });
-      if (toFinish.length) apps.push({ what: "systems", names: toFinish, state: "waiting" });
 
       // Spreadsheets go in as Build's drop planned them, each counted in as its type. One that needs a look, or that
       // Sepia couldn't take, is left for Uploads.
       const created = new Set<string>();
       for (const item of plan.sheets) {
+        mark(item.key, "now");
         let now = item.state === "reading" ? { ...item, ...(await planned(item)) } : item;
         if (readiness(now) === "ready") {
-          setGoing(t("Importing {file}", { file: now.file.name }));
           // It was planned before the apps were picked, so one may have brought the type it belongs in.
-          now = await bringIn(now, created, installed.length > 0);
+          now = await bringIn(now, created, installed > 0);
         }
         if (now.state === "done" && now.outcome) {
+          mark(item.key, "done", plural(now.outcome.done, t("row"), t("rows")));
           arrive({ key: `sheet:${now.key}`, name: typePlural(now.outcome.type), records: now.outcome.done, from: [{ name: now.file.name, sheet: true }] });
           data.push({ what: "import", names: [now.file.name], count: now.outcome.done, state: "live" });
           if (now.outcome.left.length) left.push({ id: `sheet:${now.key}`, text: t("{file}: {n} rows weren't made", { file: now.file.name, n: now.outcome.left.length }), href: "/build/data?view=uploads" });
         } else {
+          mark(item.key, readiness(now) === "nothing" ? "done" : "bad");
           if (readiness(now) !== "nothing" || !now.checked) left.push({ id: `sheet:${now.key}`, text: now.problem ? `${now.file.name}: ${now.problem}` : t("{file} needs a look", { file: now.file.name }), href: "/build/data?view=uploads", file: now.file });
         }
       }
 
       // PDFs, now that the types they may be of are in. Each is kept and read, and waits in Uploads for a person to accept.
       const papers = [...plan.papers];
+      if (papers.length) mark("papers", "now");
       let kept = 0;
       const readPapers = async () => {
         for (let file = papers.shift(); file; file = papers.shift()) {
           const name = file.name;
-          setGoing(t("Reading {names}", { names: name }));
           try {
             await tool("drop_file", { name, content_base64: await asBase64(file) });
             kept += 1;
+            if (plan.papers.length > 1) mark("papers", "now", t("{n} of {all}", { n: kept, all: plan.papers.length }));
           } catch (error) {
             left.push({ id: `pdf:${name}`, text: `${name}: ${describe(error)}`, href: "/build/data?view=uploads" });
           }
         }
       };
       await Promise.all([readPapers(), readPapers()]);
+      if (plan.papers.length) mark("papers", kept ? "done" : "bad");
       if (kept) left.push({ id: "pdfs", text: t("{pdfs} to review", { pdfs: plural(kept, "PDF", t("PDFs")) }), href: "/build/data?view=uploads", fine: true });
 
       // The model, drafted from every system Sepia reads, as one change, which waits in Build.
       const read = plan.connected.filter((c) => !c.app);
-      for (const c of plan.connected.filter((c) => c.app)) data.push({ what: "connect", names: [c.system], state: "live" });
       let change: string | undefined;
       if (read.length) {
         const names = read.map((c) => c.name).join(", ");
-        setGoing(t("Reading {names}", { names }));
+        for (const c of read) mark(c.name, "now", t("Reading"));
+        const say = (state: Reading["state"], note?: string) => read.forEach((c) => mark(c.name, state, note));
         try {
           const started = (await manager.fromLive({
             grow: `Model what ${names} hold${read.length === 1 ? "s" : ""}.`,
@@ -212,9 +213,10 @@ export function BuildingStep({ me, firm, person, plan, onOpen }: { me: Me; firm?
             }
             if (c.working) {
               idle = 0;
-              setGoing(c.working.step === "profile" ? t("Reading {names}", { names }) : t("Drafting your model"));
+              say("now", c.working.step === "profile" ? t("Reading") : t("Working out what it holds"));
             } else if (c.drafted.at) {
               setDrafted(c);
+              say("done");
               break;
             } else if ((idle += 1) >= IDLE_READS) {
               // Read, with no model to draft from it: it waits in Build to be drafted.
@@ -224,21 +226,13 @@ export function BuildingStep({ me, firm, person, plan, onOpen }: { me: Me; firm?
         } catch (error) {
           left.push({ id: "draft", text: `${t("Your model")}: ${describe(error)}`, href: change ? `/build/changes/${encodeURIComponent(change)}` : "/build/data" });
         }
+        setReading((now) => now.map((r) => (r.state === "now" ? { ...r, state: "bad", note: undefined } : r)));
         setWaiting(false);
       }
       await queue;
 
-      // What was set up is kept for Home, and what was left for later stays in Home's popup.
-      setGoing(t("Finishing"));
-      try {
-        if (data.length) await setupApi.change({ do: "data", made: data });
-        if (apps.length) await setupApi.change({ do: "apps", made: apps });
-        const now = await setupApi.read().catch(() => undefined);
-        if (now?.left.length) await setupApi.change({ do: "skip" });
-      } catch (error) {
-        left.push({ id: "setup", text: describe(error), href: "/" });
-      }
-      setBuilt({ change, apps: [...installed, ...systems], left });
+      if (data.length) await setupApi.change({ do: "data", made: data }).catch((error) => left.push({ id: "setup", text: describe(error), href: "/" }));
+      setBuilt({ change, left });
     };
     void run();
     // Once, as Building opens.
@@ -252,49 +246,62 @@ export function BuildingStep({ me, firm, person, plan, onOpen }: { me: Me; firm?
     void setupApi.change({ do: "data", made: [{ what: "import", names: [item.file!.name], count: outcome.done, state: "live" }] }).catch(() => undefined);
   };
 
-  // Approves and publishes the model from here, which starts reading its records.
-  const publish = async () => {
+  const ready = drafted && drafted.state === "drafted" && !mustApprove(drafted) && !drafted.touches?.above;
+  // Going on takes what's shown as it is: the draft is approved and published, which starts reading its records.
+  const start = async () => {
+    if (!ready) return onNext();
     setPublishing(true);
     setProblem(undefined);
     try {
-      await approveAndPublish(drafted!);
-      setDrafted(undefined);
-      setBuilt((now) => (now ? { ...now, change: undefined } : now));
+      await approveAndPublish(drafted);
       const live = connected.current.map((m) => (m.what === "connect" ? { ...m, state: "live" as const } : m));
-      void setupApi.change({ do: "data", made: live }).catch(() => undefined);
+      await setupApi.change({ do: "data", made: live }).catch(() => undefined);
       modelChanged();
+      onNext();
     } catch (error) {
       setProblem(describe(error));
       // Somebody may have to look at it again, so it's read as it is now.
-      tool("change", { name: drafted!.name }).then((c) => setDrafted(c as Change), () => undefined);
+      tool("change", { name: drafted.name }).then((c) => setDrafted(c as Change), () => undefined);
     } finally {
       setPublishing(false);
     }
   };
 
-  const model = built && drafted && drafted.map.types.length ? drafted : undefined;
-  const ready = model && model.state === "drafted" && !mustApprove(model) && !model.touches?.above;
-  const review = built?.change ? `/build/changes/${encodeURIComponent(built.change)}` : undefined;
+  const all = found.reduce((n, f) => n + (f.records ?? 0), 0);
+  const line = found.length
+    ? [plural(found.length, t("type"), t("types")), all ? plural(all, t("record"), t("records")) : undefined].filter(Boolean).join(" · ")
+    : built?.left.some((l) => l.fine) ? t("Your files are in") : t("Some of it needs a look");
   return (
-    <>
-      <Head
-        mark={built ? "done" : "working"}
-        title={!built ? t("Building {name}", { name: firm || "Sepia" }) : model ? t("Your model") : person ? t("Welcome, {name}", { name: firstName(person) }) : t("Welcome to Sepia")}
-        line={built ? undefined : going}
-      />
-      {model ? (
-        <div data-model={model.map.types.length}>
-          <ChangeMap me={me} c={model} selected={picked} onSelect={setPicked} height={MAP_HEIGHT} />
-        </div>
-      ) : null}
-      {found.length && !model ? (
+    <Panel
+      at="data"
+      title={t("Your business")}
+      line={line}
+      busy={built ? publishing && t("Starting…") : t("Reading your data")}
+      mark="done"
+      onGo={() => void start()}
+      onLater={waiting ? () => { stop.current = true; } : undefined}
+    >
+      {built ? null : (
+        <ul className="wizard-queue" aria-label={t("Your data")}>
+          {reading.map((r) => (
+            <li key={r.key} className={r.state} data-reading={r.state}>
+              <span>
+                <span className="st">{r.state === "done" ? <IconCheck size={12} aria-label={t("Done")} /> : null}</span>
+                {r.logo ? <Logo name={r.logo} /> : null}
+                <span className="grow">{r.name}</span>
+                <span className="meta">{r.state === "bad" ? t("Needs a look") : r.note}</span>
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {built && found.length ? (
         <div className="wizard-found" data-found={found.length}>
           {found.map((f) => <TypeCard key={f.key} found={f} />)}
         </div>
       ) : null}
-      {built && (built.apps.length || built.left.length) ? (
+      {built?.left.length ? (
         <div className="wizard-left">
-          {built.apps.length ? <Line data="apps">{t("{names} installed", { names: built.apps.join(", ") })}</Line> : null}
           {built.left.map((l) => (
             <Line key={l.id} bad={!l.fine} data={l.id}>
               <a href={l.href} onClick={(e) => { e.preventDefault(); if (l.file) setLooking(l); else onOpen(l.href); }}>{l.text}</a>
@@ -304,16 +311,10 @@ export function BuildingStep({ me, firm, person, plan, onOpen }: { me: Me; firm?
       ) : null}
       <Problem>{problem}</Problem>
       {looking?.file ? <SheetDrop files={[looking.file]} onClose={() => setLooking(undefined)} onImported={(_, outcome) => fixed(looking, outcome)} /> : null}
-      <Foot>
-        {waiting ? <Button variant="ghost" onClick={() => { stop.current = true; }} data-dont-wait="">{t("Don't wait")}</Button> : null}
-        {review ? <Button disabled={publishing} onClick={() => onOpen(review)} data-review="">{t("Review your model")}</Button> : null}
-        {ready ? (
-          <Button variant="primary" disabled={publishing} onClick={publish} data-publish="">{publishing ? t("Publishing…") : t("Approve and publish")}</Button>
-        ) : built ? (
-          <Button variant="primary" onClick={() => onOpen()} data-open="">{t("Continue to Sepia")}</Button>
-        ) : null}
-      </Foot>
-    </>
+      {built && found.length ? (
+        <p className="ui-hint"><LinkButton onClick={() => onOpen(built.change ? `/build/changes/${encodeURIComponent(built.change)}` : "/build/model")}>{t("Change something")}</LinkButton></p>
+      ) : null}
+    </Panel>
   );
 }
 

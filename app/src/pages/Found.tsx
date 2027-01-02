@@ -98,7 +98,7 @@ export function Found({ me, change, system, onAdded, onSignedOut }: { me: Me; ch
   const undrafted = Boolean(stopped && c && !settled(c));
   const drafter = useDrafter(undrafted);
   const page = `/build/changes/${encodeURIComponent(change)}`;
-  const review = (primary?: boolean) => <Link className={`btn wide${primary ? " primary" : ""}`} href={page}>{t("Review the change")}</Link>;
+  const review = (primary?: boolean) => <Link className={`btn${primary ? " primary" : ""}`} href={page}>{t("Review the change")}</Link>;
 
   if (!stopped || (undrafted && drafter === undefined)) {
     return <Reading system={system} drafting={c?.working?.step === "draft"} />;
@@ -123,9 +123,9 @@ export function Found({ me, change, system, onAdded, onSignedOut }: { me: Me; ch
         {undrafted && !drafter ? <p className="soft">{t("An AI model drafts its types, and none is set for that yet.")}</p> : null}
         <Problem>{problem ?? lost}</Problem>
         <div className="sheet-foot">
-          {undrafted && !drafter ? <Link className="btn primary wide" href="/build/agents?view=models">{t("Connect a model")}</Link> : null}
-          {undrafted && drafter ? <Button variant="primary" className="wide" disabled={busy} onClick={() => void step({ do: "draft" })}>{t("Draft it")}</Button> : null}
-          {profiling ? <Button variant="primary" className="wide" disabled={busy} onClick={() => void step({ do: "again" })}>{t("Try again")}</Button> : null}
+          {undrafted && !drafter ? <Link className="btn primary" href="/build/agents?view=models">{t("Connect a model")}</Link> : null}
+          {undrafted && drafter ? <Button variant="primary" disabled={busy} onClick={() => void step({ do: "draft" })}>{t("Draft it")}</Button> : null}
+          {profiling ? <Button variant="primary" disabled={busy} onClick={() => void step({ do: "again" })}>{t("Try again")}</Button> : null}
           {review()}
         </div>
       </>
@@ -166,10 +166,10 @@ export function Found({ me, change, system, onAdded, onSignedOut }: { me: Me; ch
       <Problem>{problem}</Problem>
       <div className="sheet-foot">
         {!open || !parts.length || c.touches?.above || c.compiles === false ? review(true) : first ? (
-          <Link className="btn primary wide" href={`${page}?view=check`}>{t("Check {n} first", { n: first })}</Link>
+          <Link className="btn primary" href={`${page}?view=check`}>{t("Check {n} first", { n: first })}</Link>
         ) : (
           <>
-            <Button variant="primary" className="wide" disabled={busy} onClick={() => void add()}>{busy ? t("Publishing…") : types ? t("Add {types}", { types: plural(types, t("type"), t("types")) }) : t("Approve and publish")}</Button>
+            <Button variant="primary" disabled={busy} onClick={() => void add()}>{busy ? t("Publishing…") : types ? t("Add {types}", { types: plural(types, t("type"), t("types")) }) : t("Approve and publish")}</Button>
             {review()}
           </>
         )}

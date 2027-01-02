@@ -41,7 +41,6 @@ const settings: Record<string, string> = {
   Buyers: "Einkauf",
   Teams: "Teams",
 
-  // Who handles what.
 
   // AI & Spend: what models cost and the caps.
   "Cleared pricing for {endpoint}.": "Preise für {endpoint} entfernt.",
@@ -296,8 +295,6 @@ const settings: Record<string, string> = {
 
   // Access: the directory, kept by the firm's identity provider over SCIM, and what its groups give.
   Directory: "Verzeichnis",
-  "SCIM 2.0 sync. Deactivating a user revokes sessions and tokens immediately.":
-    "SCIM-2.0-Sync. Das Deaktivieren eines Nutzers widerruft Sitzungen und Tokens sofort.",
   "SCIM token": "SCIM-Token",
   "SCIM address": "SCIM-Adresse",
   "Set where Sepia runs, in {variable}": "Dort gesetzt, wo Sepia läuft, in {variable}",
@@ -316,8 +313,6 @@ const settings: Record<string, string> = {
   "Your SCIM token": "Ihr SCIM-Token",
   "Copy it into your identity provider now. It isn't shown again.": "Kopieren Sie es jetzt in Ihren Identitätsanbieter. Es wird nicht noch einmal angezeigt.",
   "{people} from the provider, in {groups}.": "{people} vom Anbieter, in {groups}.",
-  "Users inherit the combined clearance of their mapped groups.":
-    "Nutzer erhalten die kombinierte Freigabe ihrer zugeordneten Gruppen.",
   "Map group": "Gruppe zuordnen",
   "Its name or id, as your identity provider has it.": "Ihr Name oder ihre ID, wie Ihr Identitätsanbieter sie führt.",
   "Highest clearance it gives": "Höchste Freigabe, die sie gibt",

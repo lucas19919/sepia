@@ -42,7 +42,7 @@ function EntryForm({ submit, ready, onSubmit, onDone, children }: { submit: stri
       {children}
       <Problem>{problem}</Problem>
       <div className="sheet-foot">
-        <Button type="submit" className="wide" variant="primary" disabled={!ready || busy}>{submit}</Button>
+        <Button type="submit" variant="primary" disabled={!ready || busy}>{submit}</Button>
       </div>
     </form>
   );
@@ -107,7 +107,7 @@ function InviteLink({ made, onDone }: { made: Invited; onDone: () => void }) {
           <CopyButton value={link} label={t("Copy link")} />
         </div>
       </Field>
-      <div className="sheet-foot"><Button className="wide" variant="primary" onClick={onDone}>{t("Done")}</Button></div>
+      <div className="sheet-foot"><Button variant="primary" onClick={onDone}>{t("Done")}</Button></div>
     </div>
   );
 }

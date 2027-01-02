@@ -92,7 +92,7 @@
 .ui-dialog-body { flex: 1; min-height: 0; padding: var(--s4) var(--s6) var(--s6); overflow: auto; }
 
 /* A foot, on the body's lines. */
-.ui-dialog-foot { display: flex; justify-content: flex-end; gap: var(--s2); padding: var(--s3) var(--s6) var(--s6); }
+.ui-dialog-foot { padding: var(--s3) var(--s6) var(--s6); }
 /* A form that holds its own buttons ends the same way, and they stay in reach while it scrolls. */
 .ui-dialog-body:has(> .ui-form > .btn-row:last-child) { display: flex; flex-direction: column; padding-bottom: 0; }
 .ui-dialog-body > .ui-form:has(> .btn-row:last-child) { flex: 1 0 auto; display: flex; flex-direction: column; }

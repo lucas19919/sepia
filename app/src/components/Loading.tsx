@@ -211,11 +211,10 @@ export function LoadingPage({ path }: { path: string }) {
   }
   return (
     <div className="page">
-      <PageHead title={settings ? t(SETTINGS_TITLE[tabOf(search, true)]) : path === "/build" ? t("Data") : name} />
+      <PageHead title={settings ? t(SETTINGS_TITLE[tabOf(search, true)]) : path === "/build" ? t("Data") : name} mark={shape.find ? <Bone of="find" /> : null} back={!/^\/build\/(data|apps|agents)/.test(path)} />
       {shape.views ? (
         <div className="connect-filter loading" aria-hidden="true">
           <div className="ui-segmented">{times(shape.views, (i) => <Bone key={i} of="pill" />)}</div>
-          {shape.find ? <div className="connect-find"><Bone of="find" /></div> : null}
         </div>
       ) : null}
       {shape.as === "home" ? <LoadingHome /> : shape.as === "front" ? <LoadingFront of={path.startsWith("/explore") ? "explore" : path.startsWith("/build") ? "ontology" : "decisions"} /> : <Loading as={shape.as === "list" ? "table" : shape.as} card={shape.card} />}

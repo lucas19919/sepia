@@ -1,7 +1,6 @@
 // German for Decisions' own words: Home, the queue, a decision and its kinds, Decided, work and its questions.
 
 const decisions: Record<string, string> = {
-  // The queue.
   // The workbench.
   "{name}, an agent": "{name}, ein Agent",
   "from {name}": "von {name}",

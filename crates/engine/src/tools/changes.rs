@@ -4,7 +4,7 @@
 
 use super::*;
 use sepia_ontology::check::{Checker, Need};
-use sepia_ontology::model::{Binding, Bindings, Property};
+use sepia_ontology::model::{Binding, Bindings, Eyes, Link, Property, Rule};
 use sepia_ontology::{Compiled, Inputs, compile_full};
 use sepia_schema::review::{SHARED, part_need, part_text, parts_of};
 use std::collections::BTreeSet;
@@ -157,12 +157,36 @@ fn line(mark: &str, text: impl Into<String>, from: Option<String>) -> Value {
     json!({ "mark": mark, "text": text.into(), "from": from })
 }
 
+/// The same line as a row of the comparison: what it's about, what the live model says of it and what the draft says.
+/// `about` is a name from the model, or `{ "of": … }` for what every part has, such as who may read it.
+fn row(mut line: Value, about: Value, was: Value, now: Value) -> Value {
+    line["about"] = about;
+    line["was"] = was;
+    line["now"] = now;
+    line
+}
+
+/// What the comparison says every part has, rather than something the model names.
+fn of(what: &str) -> Value {
+    json!({ "of": what })
+}
+
+/// A property's kind, and a choice's values, for the comparison.
+fn kind_of(p: &Property) -> Value {
+    json!({ "kind": p.ty, "values": p.values.iter().map(|v| words(v)).collect::<Vec<_>>() })
+}
+
+/// Two sayings that differ: in their own words when those do, else in how they're worked out.
+fn either(was: (&str, String), now: (&str, String)) -> (Value, Value) {
+    if was.0 != now.0 { (json!(was.0), json!(now.0)) } else { (json!(was.1), json!(now.1)) }
+}
+
 /// A line that adds a field: also its name and its kind, such as `money`, and how many values a choice has, so a small
 /// change that only adds fields can be listed as its fields.
 fn field_line(name: &str, p: &Property, from: Option<String>) -> Value {
     let mut out = line("+", format!("{}, {}", words(name), lowered(&p.meaning)), from);
     out["field"] = json!({ "name": words(name), "kind": p.ty, "values": p.values.len() });
-    out
+    row(out, json!(words(name)), Value::Null, kind_of(p))
 }
 
 /// A line about one member of a type: what kind of member, its name, and for a link the type it goes to, so a screen can
@@ -203,6 +227,50 @@ fn read_as(bindings: &[&Binding], property: &str) -> String {
     bindings.iter().filter_map(|b| b.columns.get(property)).map(|c| format!("{c:?}")).collect::<Vec<_>>().join("|")
 }
 
+/// How a property is read, in words: its column, what its query works out and what its values stand for.
+fn read_words(bindings: &[&Binding], property: &str) -> Value {
+    let Some(c) = bindings.iter().find_map(|b| b.columns.get(property)) else { return Value::Null };
+    let mut said = c.sql.clone().or_else(|| value_from(bindings, property)).unwrap_or_default();
+    if !c.map.is_empty() {
+        said = format!("{said}: {}", c.map.iter().map(|(from, to)| format!("{from} = {}", words(to))).collect::<Vec<_>>().join(", "));
+    }
+    json!(said)
+}
+
+/// The columns a link is read from, in a type's bindings: `erp · au_k.kd_nr`.
+fn link_from(bindings: &[&Binding], link: &str) -> Value {
+    bindings.iter().find_map(|b| b.links.get(link).filter(|l| !l.columns.is_empty()).map(|l| json!(format!("{}.{}", place(b), l.columns.join(", "))))).unwrap_or(Value::Null)
+}
+
+/// When a rule holds, as it's written.
+fn rule_says(r: &Rule) -> String {
+    let line = r.above.map(|n| format!("{} > {n}", r.measure.as_deref().unwrap_or_default())).or_else(|| r.below.map(|n| format!("{} < {n}", r.measure.as_deref().unwrap_or_default())));
+    let extra = [r.by.as_ref().map(|v| format!("by {v}")), r.filter.as_ref().map(|v| format!("where {v}")), r.value.as_ref().map(|v| format!("worth {v}")), r.severity.clone()];
+    r.must.clone().or_else(|| r.when.clone()).into_iter().chain(line).chain(extra.into_iter().flatten()).collect::<Vec<_>>().join(", ")
+}
+
+/// How many people approve an action, in words.
+fn eyes_words(eyes: Option<&Eyes>) -> String {
+    let plain = |n: i64| match n {
+        0 => "no approval".to_string(),
+        2 => "1 approval".to_string(),
+        n => format!("{} approvals", n / 2),
+    };
+    match eyes {
+        None => String::new(),
+        Some(Eyes::Fixed(n)) => plain(*n),
+        Some(Eyes::ByLevel(by)) => by.iter().map(|(level, n)| format!("{level}: {}", plain(*n))).collect::<Vec<_>>().join(", "),
+        Some(Eyes::When(cases)) => cases
+            .iter()
+            .map(|c| match &c.when {
+                Some(when) => format!("when {when}: {}", eyes_words(Some(&c.eyes))),
+                None => format!("otherwise: {}", eyes_words(Some(&c.eyes))),
+            })
+            .collect::<Vec<_>>()
+            .join("; "),
+    }
+}
+
 /// What a kind of rule does, in a few words.
 fn rule_kind_words(kind: &str) -> &'static str {
     match kind {
@@ -212,13 +280,29 @@ fn rule_kind_words(kind: &str) -> &'static str {
     }
 }
 
+/// A link's row: the type it went to and goes to, and the columns it's read from.
+fn link_row(line: Value, bound: &[&Binding], name: &str, was: Option<&Link>, now: Option<&Link>) -> Value {
+    let to = |l: Option<&Link>| l.map(|l| json!({ "link": l.to, "many": l.cardinality != "one" })).unwrap_or(Value::Null);
+    let (mut before, mut after) = (to(was), to(now));
+    if let (Some(w), Some(n)) = (was, now)
+        && before == after
+    {
+        (before, after) = (json!(w.meaning), json!(n.meaning));
+    }
+    let mut out = row(line, json!(words(name)), before, after);
+    if now.is_some() {
+        out["read"] = link_from(bound, name);
+    }
+    out
+}
+
 /// The plain diff of a type: what's new, gone or different about each of its parts, with where new values come from.
 fn type_lines(levels: &[String], ty: &str, draft: Option<(&Compiled, &Checker<'_>)>, live: Option<(&Compiled, &Checker<'_>)>) -> Vec<Value> {
     let mut out = Vec::new();
     let now = draft.and_then(|(c, _)| c.ontology.object_types.get(ty));
     let was = live.and_then(|(c, _)| c.ontology.object_types.get(ty));
     let Some(t) = now else {
-        out.push(line("-", "Taken out of the model, with everything read into it. What the store holds of it stays there.", None));
+        out.push(row(line("-", "Taken out of the model, with everything read into it. What the store holds of it stays there.", None), of("meaning"), json!(was.map(|w| &w.meaning)), Value::Null));
         return out;
     };
     let (dc, dk) = draft.expect("a draft that has the type");
@@ -226,113 +310,123 @@ fn type_lines(levels: &[String], ty: &str, draft: Option<(&Compiled, &Checker<'_
     let was_bound = live.map(|(c, _)| bindings_of(c.bindings.as_ref(), ty)).unwrap_or_default();
     let need = |k: &Checker<'_>, member: &str| need_words(levels, &k.member_need(ty, member));
     let Some(w) = was else {
-        out.push(line("+", t.meaning.clone(), None));
+        out.push(row(line("+", t.meaning.clone(), None), of("meaning"), Value::Null, json!(t.meaning)));
         for (name, p) in &t.properties {
             out.push(field_line(name, p, value_from(&now_bound, name)));
         }
         for (name, f) in &t.functions {
-            out.push(member_line(line("+", format!("{}, worked out: {}", words(name), lowered(&f.meaning)), Some("worked out".to_string())), "function", name, None));
+            out.push(row(member_line(line("+", format!("{}, worked out: {}", words(name), lowered(&f.meaning)), Some("worked out".to_string())), "function", name, None), json!(words(name)), Value::Null, json!(f.meaning)));
         }
         for (name, l) in &t.links {
-            out.push(member_line(line("+", format!("Its {}: {}", words(name).to_lowercase(), lowered(&l.meaning)), Some(format!("a link to {}", l.to))), "link", name, Some(&l.to)));
+            out.push(link_row(member_line(line("+", format!("Its {}: {}", words(name).to_lowercase(), lowered(&l.meaning)), Some(format!("a link to {}", l.to))), "link", name, Some(&l.to)), &now_bound, name, None, Some(l)));
         }
         for (name, r) in &t.rules {
-            out.push(member_line(line("+", format!("{}: {}", words(name), lowered(&r.meaning)), Some(rule_kind_words(&r.kind).to_string())), "rule", name, None));
+            out.push(row(member_line(line("+", format!("{}: {}", words(name), lowered(&r.meaning)), Some(rule_kind_words(&r.kind).to_string())), "rule", name, None), json!(words(name)), Value::Null, json!(r.meaning)));
         }
-        out.push(line("+", format!("Who may see it: anyone at {}", need_words(levels, &dk.read_need(ty))), None));
+        let readers = need_words(levels, &dk.read_need(ty));
+        out.push(row(line("+", format!("Who may see it: anyone at {readers}"), None), of("readers"), Value::Null, json!({ "needs": readers })));
         return out;
     };
     let (_, lk) = live.expect("a live model that has the type");
     if t.meaning != w.meaning {
-        out.push(line("~", format!("What it is: {}", t.meaning), None));
+        out.push(row(line("~", format!("What it is: {}", t.meaning), None), of("meaning"), json!(w.meaning), json!(t.meaning)));
     }
     let read_now = need_words(levels, &dk.read_need(ty));
     let read_was = need_words(levels, &lk.read_need(ty));
     if read_now != read_was {
-        out.push(line("~", format!("Who may see it: anyone at {read_now}, where it was {read_was}"), None));
+        out.push(row(line("~", format!("Who may see it: anyone at {read_now}, where it was {read_was}"), None), of("readers"), json!({ "needs": read_was }), json!({ "needs": read_now })));
     }
     let was_tables: BTreeSet<String> = was_bound.iter().map(|b| place(b)).collect();
     for b in &now_bound {
         if !was_tables.contains(&place(b)) {
-            out.push(line("+", format!("Read from {}", place(b)), None));
+            out.push(row(line("+", format!("Read from {}", place(b)), None), of("source"), Value::Null, json!(place(b))));
         }
     }
     let now_tables: BTreeSet<String> = now_bound.iter().map(|b| place(b)).collect();
     for table in was_tables.iter().filter(|t| !now_tables.contains(*t)) {
-        out.push(line("-", format!("No longer read from {table}"), None));
+        out.push(row(line("-", format!("No longer read from {table}"), None), of("source"), json!(table), Value::Null));
     }
     for (name, p) in &t.properties {
         match w.properties.get(name) {
             None => out.push(field_line(name, p, value_from(&now_bound, name))),
             Some(old) => {
+                // The choice's values or its kind are one row, on the first line that says something of them.
+                let mut kinds = (p.values != old.values || p.ty != old.ty).then(|| (kind_of(old), kind_of(p)));
+                let mut kind_row = |l: Value| match kinds.take() {
+                    Some((was, now)) => row(l, json!(words(name)), was, now),
+                    None => l,
+                };
                 for value in p.values.iter().filter(|v| !old.values.contains(v)) {
-                    out.push(line("+", format!("{} can be {}", words(name), words(value)), value_from(&now_bound, name)));
+                    out.push(kind_row(line("+", format!("{} can be {}", words(name), words(value)), value_from(&now_bound, name))));
                 }
                 for value in old.values.iter().filter(|v| !p.values.contains(v)) {
-                    out.push(line("-", format!("{} can no longer be {}", words(name), words(value)), None));
+                    out.push(kind_row(line("-", format!("{} can no longer be {}", words(name), words(value)), None)));
                 }
                 if p.ty != old.ty {
-                    out.push(line("~", format!("{} is a {} now, where it was a {}", words(name), p.ty, old.ty), None));
+                    out.push(kind_row(line("~", format!("{} is a {} now, where it was a {}", words(name), p.ty, old.ty), None)));
                 }
                 if p.meaning != old.meaning {
-                    out.push(line("~", format!("{}: {}", words(name), lowered(&p.meaning)), None));
+                    out.push(row(line("~", format!("{}: {}", words(name), lowered(&p.meaning)), None), json!(words(name)), json!(old.meaning), json!(p.meaning)));
                 }
                 if read_as(&now_bound, name) != read_as(&was_bound, name) && p.values == old.values {
-                    out.push(line("~", format!("{} is read differently", words(name)), value_from(&now_bound, name)));
+                    let (was, now) = (read_words(&was_bound, name), read_words(&now_bound, name));
+                    out.push(row(line("~", format!("{} is read differently", words(name)), value_from(&now_bound, name)), json!(words(name)), was, now));
                 }
                 let (n, o) = (need(dk, name), need(lk, name));
                 if n != o {
-                    out.push(line("~", format!("{} needs {n}, where it needed {o}", words(name)), None));
+                    out.push(row(line("~", format!("{} needs {n}, where it needed {o}", words(name)), None), json!(words(name)), json!({ "needs": o }), json!({ "needs": n })));
                 }
             }
         }
     }
     for (name, old) in &w.properties {
         if !t.properties.contains_key(name) {
-            out.push(line("-", format!("{}, {}", words(name), lowered(&old.meaning)), None));
+            out.push(row(line("-", format!("{}, {}", words(name), lowered(&old.meaning)), None), json!(words(name)), kind_of(old), Value::Null));
         }
     }
     for (name, f) in &t.functions {
         match w.functions.get(name) {
-            None => out.push(member_line(line("+", format!("{}, worked out: {}", words(name), lowered(&f.meaning)), Some("worked out".to_string())), "function", name, None)),
+            None => out.push(row(member_line(line("+", format!("{}, worked out: {}", words(name), lowered(&f.meaning)), Some("worked out".to_string())), "function", name, None), json!(words(name)), Value::Null, json!(f.meaning))),
             Some(old) if old.expression != f.expression || old.meaning != f.meaning => {
-                out.push(line("~", format!("{}, worked out differently: {}", words(name), lowered(&f.meaning)), Some("worked out".to_string())))
+                let (was, now) = either((&old.meaning, old.expression.clone()), (&f.meaning, f.expression.clone()));
+                out.push(row(line("~", format!("{}, worked out differently: {}", words(name), lowered(&f.meaning)), Some("worked out".to_string())), json!(words(name)), was, now))
             }
             _ => {}
         }
     }
-    for name in w.functions.keys().filter(|n| !t.functions.contains_key(*n)) {
-        out.push(line("-", format!("{}, which was worked out", words(name)), None));
+    for (name, old) in w.functions.iter().filter(|(n, _)| !t.functions.contains_key(*n)) {
+        out.push(row(line("-", format!("{}, which was worked out", words(name)), None), json!(words(name)), json!(old.meaning), Value::Null));
     }
     for (name, l) in &t.links {
         match w.links.get(name) {
-            None => out.push(member_line(line("+", format!("Its {}: {}", words(name).to_lowercase(), lowered(&l.meaning)), Some(format!("a link to {}", l.to))), "link", name, Some(&l.to))),
+            None => out.push(link_row(member_line(line("+", format!("Its {}: {}", words(name).to_lowercase(), lowered(&l.meaning)), Some(format!("a link to {}", l.to))), "link", name, Some(&l.to)), &now_bound, name, None, Some(l))),
             Some(old) if old.to != l.to || old.cardinality != l.cardinality || old.meaning != l.meaning => {
-                out.push(line("~", format!("Its {}: {}", words(name).to_lowercase(), lowered(&l.meaning)), Some(format!("a link to {}", l.to))))
+                out.push(link_row(line("~", format!("Its {}: {}", words(name).to_lowercase(), lowered(&l.meaning)), Some(format!("a link to {}", l.to))), &now_bound, name, Some(old), Some(l)))
             }
             _ => {}
         }
     }
-    for name in w.links.keys().filter(|n| !t.links.contains_key(*n)) {
-        out.push(line("-", format!("Its {}", words(name).to_lowercase()), None));
+    for (name, old) in w.links.iter().filter(|(n, _)| !t.links.contains_key(*n)) {
+        out.push(link_row(line("-", format!("Its {}", words(name).to_lowercase()), None), &now_bound, name, Some(old), None));
     }
     for (name, r) in &t.rules {
         match w.rules.get(name) {
-            None => out.push(member_line(line("+", format!("{}: {}", words(name), lowered(&r.meaning)), Some(rule_kind_words(&r.kind).to_string())), "rule", name, None)),
+            None => out.push(row(member_line(line("+", format!("{}: {}", words(name), lowered(&r.meaning)), Some(rule_kind_words(&r.kind).to_string())), "rule", name, None), json!(words(name)), Value::Null, json!(r.meaning))),
             Some(old) if old.when != r.when || old.must != r.must || old.meaning != r.meaning || old.severity != r.severity || old.measure != r.measure || old.by != r.by || old.filter != r.filter || old.above != r.above || old.below != r.below || old.value != r.value => {
-                out.push(line("~", format!("{}: {}", words(name), lowered(&r.meaning)), None))
+                let (was, now) = either((&old.meaning, rule_says(old)), (&r.meaning, rule_says(r)));
+                out.push(row(line("~", format!("{}: {}", words(name), lowered(&r.meaning)), None), json!(words(name)), was, now))
             }
             _ => {}
         }
     }
-    for name in w.rules.keys().filter(|n| !t.rules.contains_key(*n)) {
-        out.push(line("-", words(name), None));
+    for (name, old) in w.rules.iter().filter(|(n, _)| !t.rules.contains_key(*n)) {
+        out.push(row(line("-", words(name), None), json!(words(name)), json!(old.meaning), Value::Null));
     }
     if format!("{:?}", t.security.raise) != format!("{:?}", w.security.raise) {
-        out.push(line("~", "Which of its records are kept from people below their level changed", None));
+        out.push(row(line("~", "Which of its records are kept from people below their level changed", None), of("kept"), Value::Null, Value::Null));
     }
     if out.is_empty() {
-        out.push(line("~", "How it's written changed, with nothing a person reads differently", None));
+        out.push(row(line("~", "How it's written changed, with nothing a person reads differently", None), of("written"), Value::Null, Value::Null));
     }
     out
 }
@@ -343,44 +437,45 @@ fn action_lines(levels: &[String], ty: &str, action: &str, draft: Option<(&Compi
     let was = live.and_then(|(c, _)| c.ontology.object_types.get(ty)).and_then(|t| t.actions.get(action));
     let mut out = Vec::new();
     let (Some(a), Some((dc, dk))) = (now, draft) else {
-        out.push(line("-", "Taken out of the model, so nobody can do it any more", None));
+        out.push(row(line("-", "Taken out of the model, so nobody can do it any more", None), of("meaning"), json!(was.map(|w| &w.meaning)), Value::Null));
         return out;
     };
     let run_now = need_words(levels, &dk.run_need(ty, action));
+    let eyes = |c: &Compiled| eyes_words(c.ontology.object_types.get(ty).and_then(|t| t.security.actions.get(action)).map(|s| &s.eyes));
     let Some(w) = was else {
-        out.push(line("+", a.meaning.clone(), None));
+        out.push(row(line("+", a.meaning.clone(), None), of("meaning"), Value::Null, json!(a.meaning)));
         if !a.context.is_empty() {
-            out.push(line("+", format!("Reads {} before it's done", a.context.join(", ")), Some("what it reads first".to_string())));
+            out.push(row(line("+", format!("Reads {} before it's done", a.context.join(", ")), Some("what it reads first".to_string())), of("first"), Value::Null, json!(a.context.join(", "))));
         }
-        out.push(line("+", format!("Who may do it: anyone at {run_now}"), None));
+        out.push(row(line("+", format!("Who may do it: anyone at {run_now}"), None), of("runners"), Value::Null, json!({ "needs": run_now })));
+        out.push(row(line("+", format!("Who approves it: {}", eyes(dc)), None), of("approval"), Value::Null, json!(eyes(dc))));
         return out;
     };
     let (lc, lk) = live.expect("a live model that has the action");
     if a.meaning != w.meaning {
-        out.push(line("~", a.meaning.clone(), None));
+        out.push(row(line("~", a.meaning.clone(), None), of("meaning"), json!(w.meaning), json!(a.meaning)));
     }
     if a.use_when != w.use_when {
-        out.push(line("~", format!("When to do it: {}", lowered(&a.use_when)), None));
+        out.push(row(line("~", format!("When to do it: {}", lowered(&a.use_when)), None), of("when"), json!(w.use_when), json!(a.use_when)));
     }
     for read in a.context.iter().filter(|c| !w.context.contains(c)) {
-        out.push(line("+", format!("Reads {read} before it's done"), Some("what it reads first".to_string())));
+        out.push(row(line("+", format!("Reads {read} before it's done"), Some("what it reads first".to_string())), of("first"), Value::Null, json!(read)));
     }
     for read in w.context.iter().filter(|c| !a.context.contains(c)) {
-        out.push(line("-", format!("No longer reads {read} first"), None));
+        out.push(row(line("-", format!("No longer reads {read} first"), None), of("first"), json!(read), Value::Null));
     }
     let run_was = need_words(levels, &lk.run_need(ty, action));
     if run_now != run_was {
-        out.push(line("~", format!("Who may do it: anyone at {run_now}, where it was {run_was}"), None));
+        out.push(row(line("~", format!("Who may do it: anyone at {run_now}, where it was {run_was}"), None), of("runners"), json!({ "needs": run_was }), json!({ "needs": run_now })));
     }
-    let eyes = |c: &Compiled| format!("{:?}", c.ontology.object_types.get(ty).and_then(|t| t.security.actions.get(action)).map(|s| &s.eyes));
     if eyes(dc) != eyes(lc) {
-        out.push(line("~", "Who approves it changed", None));
+        out.push(row(line("~", "Who approves it changed", None), of("approval"), json!(eyes(lc)), json!(eyes(dc))));
     }
     if format!("{:?}{:?}{:?}", a.effects, a.on_done, a.params) != format!("{:?}{:?}{:?}", w.effects, w.on_done, w.params) {
-        out.push(line("~", "What it does changed", None));
+        out.push(row(line("~", "What it does changed", None), of("does"), Value::Null, Value::Null));
     }
     if out.is_empty() {
-        out.push(line("~", "How it's written changed, with nothing a person reads differently", None));
+        out.push(row(line("~", "How it's written changed, with nothing a person reads differently", None), of("written"), Value::Null, Value::Null));
     }
     out
 }
@@ -392,29 +487,30 @@ fn shared_lines(levels: &[String], draft: Option<(&Compiled, &Checker<'_>)>, liv
     let sources = |c: &Compiled| c.bindings.as_ref().map(|b| b.sources.iter().map(|(n, s)| (n.clone(), s.connector.clone())).collect::<Vec<_>>()).unwrap_or_default();
     let (now, was) = (sources(dc), live.map(|(c, _)| sources(c)).unwrap_or_default());
     for (name, connector) in now.iter().filter(|s| !was.iter().any(|w| w.0 == s.0)) {
-        out.push(line("+", format!("Reads {name}, with the {connector} connector"), Some(format!("its login is SEPIA_SOURCE_{}_DSN", name.to_uppercase()))));
+        let login = Some(format!("its login is SEPIA_SOURCE_{}_DSN", name.to_uppercase()));
+        out.push(row(line("+", format!("Reads {name}, with the {connector} connector"), login), of("source"), Value::Null, json!(format!("{name} · {connector}"))));
     }
-    for (name, _) in was.iter().filter(|w| !now.iter().any(|s| s.0 == w.0)) {
-        out.push(line("-", format!("No longer reads {name}"), None));
+    for (name, connector) in was.iter().filter(|w| !now.iter().any(|s| s.0 == w.0)) {
+        out.push(row(line("-", format!("No longer reads {name}"), None), of("source"), json!(format!("{name} · {connector}")), Value::Null));
     }
     let compartments = |c: &Compiled| c.ontology.compartments.clone();
     let (cn, cw) = (compartments(dc), live.map(|(c, _)| compartments(c)).unwrap_or_default());
     for c in cn.iter().filter(|c| !cw.contains(c)) {
-        out.push(line("+", format!("A compartment, {c}"), None));
+        out.push(row(line("+", format!("A compartment, {c}"), None), of("compartment"), Value::Null, json!(words(c))));
     }
     for c in cw.iter().filter(|c| !cn.contains(c)) {
-        out.push(line("-", format!("The compartment {c}"), None));
+        out.push(row(line("-", format!("The compartment {c}"), None), of("compartment"), json!(words(c)), Value::Null));
     }
     for (name, kind) in &dc.ontology.documents {
         let now = need_words(levels, &dk.need_of(&kind.read));
         match live.and_then(|(c, k)| c.ontology.documents.get(name).map(|was| need_words(levels, &k.need_of(&was.read)))) {
-            None => out.push(line("+", format!("Documents of the kind {}, for anyone at {now}", words(name).to_lowercase()), None)),
-            Some(was) if was != now => out.push(line("~", format!("Documents of the kind {} need {now}, where they needed {was}", words(name).to_lowercase()), None)),
+            None => out.push(row(line("+", format!("Documents of the kind {}, for anyone at {now}", words(name).to_lowercase()), None), json!(words(name)), Value::Null, json!({ "needs": now }))),
+            Some(was) if was != now => out.push(row(line("~", format!("Documents of the kind {} need {now}, where they needed {was}", words(name).to_lowercase()), None), json!(words(name)), json!({ "needs": was }), json!({ "needs": now }))),
             _ => {}
         }
     }
     if out.is_empty() {
-        out.push(line("~", "How it's written changed, with nothing a person reads differently", None));
+        out.push(row(line("~", "How it's written changed, with nothing a person reads differently", None), of("written"), Value::Null, Value::Null));
     }
     out
 }

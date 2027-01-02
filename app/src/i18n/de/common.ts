@@ -11,7 +11,6 @@ const common: Record<string, string> = {
   Build: "Aufbau",
   Settings: "Einstellungen",
   Search: "Suchen",
-  Copilot: "Copilot",
   Details: "Details",
 
   // The five words, and the things they're made of.

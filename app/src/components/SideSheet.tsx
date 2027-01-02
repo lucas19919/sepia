@@ -73,7 +73,7 @@ export function SheetSteps({ steps, at, onAt }: { steps: SheetStep[]; at: number
               <p className="setup-step-title">{step.title}</p>
               {state === "done" ? <p className="setup-step-result">{step.said} · <LinkButton onClick={() => onAt(i)}>{t("Change")}</LinkButton></p> : null}
               {state === "now" ? step.body : null}
-              {state === "now" && i < steps.length - 1 ? <Button className="wide" disabled={!step.ready} onClick={() => onAt(i + 1)}>{t("Next")}</Button> : null}
+              {state === "now" && i < steps.length - 1 ? <Button disabled={!step.ready} onClick={() => onAt(i + 1)}>{t("Next")}</Button> : null}
             </div>
           </div>
         );

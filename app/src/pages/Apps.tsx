@@ -1,7 +1,7 @@
 // Build's Apps: every pack as a tile. Installing and uninstalling are changes to the model, reviewed like any other.
 
 import { useState, type ReactNode } from "react";
-import { IconArrowRight, IconCheck, IconCode, IconPlus } from "@tabler/icons-react";
+import { IconArrowRight, IconCheck, IconCode } from "@tabler/icons-react";
 import { manager, Refused, type Me } from "../api";
 import { appHref, appIcon, appsChanged, connectKind, connectSourceLabel, sourceKindLabel, useConnected, type StoreApp } from "../apps";
 import { Loading } from "../components/Loading";
@@ -84,7 +84,7 @@ export function AppsPage({ me, onSignedOut, onMeChanged, tile }: { me: Me; onSig
     <BuildShell
       at="apps"
       view={which}
-      find={<SearchField value={query} onChange={setQuery} placeholder={t("Search")} label={t("Search apps")} />}
+      mark={<SearchField className="list-find" value={query} onChange={setQuery} placeholder={t("Search apps")} />}
       loaded={Boolean(found || read.problem)}
       actions={
         found ? (
@@ -100,7 +100,6 @@ export function AppsPage({ me, onSignedOut, onMeChanged, tile }: { me: Me; onSig
             {/* Create app opens Ask in Build, which drafts the app with Build's tools; a person publishes it. */}
             <Button
               variant="primary"
-              icon={<IconPlus size={15} aria-hidden="true" />}
               onClick={() => {
                 if (tile) navigate("/build/apps");
                 openCopilot({ about: { kind: "build" }, fresh: true });
@@ -193,9 +192,9 @@ function PackSheet({ pack, all, onClose }: { pack: Pack; all: StoreApp[]; onClos
   const asApp: StoreApp = { app: `pack:${pack.id}`, name: t(pack.name), icon: pack.icon };
   const footer =
     done === inPack.length ? (
-      <Button className="wide" onClick={onClose}>{t("Done")}</Button>
+      <Button onClick={onClose}>{t("Done")}</Button>
     ) : next ? (
-      <Button variant="primary" className="wide" onClick={() => navigate(`/build/apps/${next.app}`)}>
+      <Button variant="primary" onClick={() => navigate(`/build/apps/${next.app}`)}>
         {done ? t("Install {name} next", { name: nameOf(next) }) : t("Start with {name}", { name: nameOf(next) })}
       </Button>
     ) : (
@@ -324,15 +323,15 @@ function AppSheet({ app, all, onChanged, onMeChanged, onClose, onEdit }: { app: 
         footer={
           started.doing === "uninstall" ? (
             <>
-              <Button variant="primary" className="wide" onClick={onClose}>{t("Done")}</Button>
-              {started.change ? <Link className="btn wide" href={`/build/changes/${encodeURIComponent(started.change)}`}>{t("View in Changes")}</Link> : null}
+              <Button variant="primary" onClick={onClose}>{t("Done")}</Button>
+              {started.change ? <Link className="btn" href={`/build/changes/${encodeURIComponent(started.change)}`}>{t("View in Changes")}</Link> : null}
             </>
           ) : (
             <>
               {started.doing === "install" && app.needs_source && !app.source_ready ? (
-                <Button variant="primary" className="wide" onClick={() => openBeside(`sources/${connectKind(app.needs_source!)}`)}>{connectSourceLabel(app.needs_source)}</Button>
+                <Button variant="primary" onClick={() => openBeside(`sources/${connectKind(app.needs_source!)}`)}>{connectSourceLabel(app.needs_source)}</Button>
               ) : null}
-              <Link className={`btn wide${app.needs_source && !app.source_ready ? "" : " primary"}`} href={appHref(app.app)}>{t("Open {name}", { name })}</Link>
+              <Link className={`btn${app.needs_source && !app.source_ready ? "" : " primary"}`} href={appHref(app.app)}>{t("Open {name}", { name })}</Link>
             </>
           )
         }
@@ -349,8 +348,8 @@ function AppSheet({ app, all, onChanged, onMeChanged, onClose, onEdit }: { app: 
         onClose={onClose}
         footer={
           <>
-            {started.change ? <Link className="btn primary wide" href={`/build/changes/${encodeURIComponent(started.change)}`}>{t("Review the change")}</Link> : null}
-            <Link className="btn wide" href="/build/apps">{t("Done")}</Link>
+            {started.change ? <Link className="btn primary" href={`/build/changes/${encodeURIComponent(started.change)}`}>{t("Review the change")}</Link> : null}
+            <Link className="btn" href="/build/apps">{t("Done")}</Link>
           </>
         }
       >
@@ -366,8 +365,8 @@ function AppSheet({ app, all, onChanged, onMeChanged, onClose, onEdit }: { app: 
         onClose={onClose}
         footer={
           <>
-            <Link className="btn primary wide" href={`/build/changes/${encodeURIComponent(app.in_review)}`}>{t("Review the change")}</Link>
-            <Link className="btn wide" href="/build/apps">{t("Done")}</Link>
+            <Link className="btn primary" href={`/build/changes/${encodeURIComponent(app.in_review)}`}>{t("Review the change")}</Link>
+            <Link className="btn" href="/build/apps">{t("Done")}</Link>
           </>
         }
       >
@@ -389,20 +388,20 @@ function AppSheet({ app, all, onChanged, onMeChanged, onClose, onEdit }: { app: 
         footer={
           confirmUninstall ? (
             <>
-              <Button variant="danger" className="wide" disabled={busy} onClick={() => start({ uninstall_app: app.app, publish: true }, "uninstall")}>
+              <Button variant="danger" disabled={busy} onClick={() => start({ uninstall_app: app.app, publish: true }, "uninstall")}>
                 {busy ? t("Uninstalling…") : t("Confirm uninstall")}
               </Button>
-              <Button className="wide" disabled={busy} onClick={() => setConfirmUninstall(false)}>{t("Cancel")}</Button>
+              <Button disabled={busy} onClick={() => setConfirmUninstall(false)}>{t("Cancel")}</Button>
             </>
           ) : (
             <>
               {app.update ? (
-                <Button variant="primary" className="wide" disabled={busy} onClick={() => start({ update_app: app.app, joins: defaultJoins(app), publish: true }, "update")}>
+                <Button variant="primary" disabled={busy} onClick={() => start({ update_app: app.app, joins: defaultJoins(app), publish: true }, "update")}>
                   {busy ? t("Updating…") : app.update.to > app.update.from ? t("Update to version {n}", { n: app.update.to }) : t("Update")}
                 </Button>
               ) : null}
-              <Link className={`btn wide${app.update ? "" : " primary"}`} href={appHref(app.app)}>{t("Open {name}", { name })}</Link>
-              <Button variant="ghost" className="wide" disabled={busy} onClick={() => setConfirmUninstall(true)}>{t("Uninstall")}</Button>
+              <Link className={`btn${app.update ? "" : " primary"}`} href={appHref(app.app)}>{t("Open {name}", { name })}</Link>
+              <Button variant="ghost" disabled={busy} onClick={() => setConfirmUninstall(true)}>{t("Uninstall")}</Button>
             </>
           )
         }
@@ -427,7 +426,7 @@ function AppSheet({ app, all, onChanged, onMeChanged, onClose, onEdit }: { app: 
         heading={t("Install {name}", { name })}
         onClose={onClose}
         footer={
-          <Button variant="primary" className="wide" onClick={() => navigate(`/build/apps/${first.app}`)}>{t("Install {name} first", { name: nameOf(first) })}</Button>
+          <Button variant="primary" onClick={() => navigate(`/build/apps/${first.app}`)}>{t("Install {name} first", { name: nameOf(first) })}</Button>
         }
       >
         <p className="signal info">{t("{name} needs {needs}.", { name, needs: andList(needs.map((n) => nameOf(all.find((a) => a.app === n) ?? { app: n }))) })}</p>
@@ -510,15 +509,15 @@ function InstallForm({ app, busy, problem, onInstall, onClose, onEdit }: { app: 
   ];
 
   const footer = hasTakeOver ? (
-    <Button variant="primary" className="wide" disabled={!asValid || busy} onClick={() => onInstall(joins(), false)}>
+    <Button variant="primary" disabled={!asValid || busy} onClick={() => onInstall(joins(), false)}>
       {busy ? t("Installing…") : t("Review & install")}
     </Button>
   ) : (
     <>
-      <Button variant="primary" className="wide" disabled={!asValid || busy} onClick={() => onInstall(joins(), true)}>
+      <Button variant="primary" disabled={!asValid || busy} onClick={() => onInstall(joins(), true)}>
         {busy ? t("Installing…") : t("Install")}
       </Button>
-      <Button className="wide" disabled={!asValid || busy} onClick={() => onInstall(joins(), false)}>
+      <Button disabled={!asValid || busy} onClick={() => onInstall(joins(), false)}>
         {t("Review in Changes")}
       </Button>
     </>

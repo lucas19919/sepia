@@ -41,7 +41,7 @@ The first-run setup in the browser asks for that code and makes the first admin,
 once, for an hour, and a new one is printed when it ends. After five wrong codes, tries wait 15 minutes. Once there's an
 admin, no code works.
 
-The setup then goes through the firm's name and language, AI models, where the data lives, sign-ins and apps. All of it
+The setup then asks for an AI model, the firm's website, a system or files, and who else should be in it. All of it
 can wait, and is in Settings and Build afterwards. Sepia starts without an AI model, but drafting a model of your
 systems, the copilot and the agents wait until one is added.
 

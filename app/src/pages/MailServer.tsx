@@ -58,7 +58,7 @@ function DomainStep({ status, next, reload }: StepProps) {
         <TextInput value={domain} onChange={(e) => setDomain(e.target.value)} placeholder="firm.example" disabled={status.on} data-mail-domain="" />
       </Field>
       <Problem>{problem}</Problem>
-      <Button variant="primary" className="wide" disabled={busy || !domain.trim()} onClick={() => void turnOn()}>{t("Next")}</Button>
+      <Button variant="primary" disabled={busy || !domain.trim()} onClick={() => void turnOn()}>{t("Next")}</Button>
     </>
   );
 }
@@ -74,7 +74,7 @@ function DnsStep({ next, dns, recheck, checking }: Pick<StepProps, "next"> & { d
         <span className="grow" />
         {dns ? <span className="meta" data-dns-found="">{t("{found} of {of} found", { found: dns.found, of: dns.of })}</span> : null}
       </div>
-      <Button variant="primary" className="wide" disabled={!all} onClick={next}>{t("Next")}</Button>
+      <Button variant="primary" disabled={!all} onClick={next}>{t("Next")}</Button>
       {all ? null : <p className="setup-line"><LinkButton onClick={next}>{t("Check later")}</LinkButton></p>}
     </>
   );
@@ -122,7 +122,7 @@ function SendingStep({ status, next, reload, dns }: StepProps & { dns?: MailDns 
         </label>
       </div>
       <Problem>{problem}</Problem>
-      <Button variant="primary" className="wide" disabled={busy || (way === "relay" && !key && !sealed)} onClick={() => void save()}>
+      <Button variant="primary" disabled={busy || (way === "relay" && !key && !sealed)} onClick={() => void save()}>
         {way === "relay" && key ? t("Check and seal") : t("Next")}
       </Button>
     </>
@@ -200,7 +200,7 @@ function MailboxesStep({ status, next, reload }: StepProps) {
         <p className="setup-line"><LinkButton onClick={() => setAdding(true)}>{t("Add shared mailbox")}</LinkButton></p>
       )}
       <Problem>{problem}</Problem>
-      <Button variant="primary" className="wide" onClick={next}>{t("Next")}</Button>
+      <Button variant="primary" onClick={next}>{t("Next")}</Button>
     </>
   );
 }
@@ -218,7 +218,7 @@ function TestStep({ test, run, busy }: { test?: MailTest; run: () => void; busy:
           </li>
         ))}
       </ul>
-      <Button variant={test ? undefined : "primary"} className="wide" disabled={busy} onClick={run}>{test ? t("Test again") : t("Test it now")}</Button>
+      <Button variant={test ? undefined : "primary"} disabled={busy} onClick={run}>{test ? t("Test again") : t("Test it now")}</Button>
     </>
   );
 }
@@ -279,13 +279,9 @@ function Setup({ status, reload, done, beside }: { status: MailStatus; reload: (
         })}
       </div>
       <Problem>{problem}</Problem>
-      <div className="stack-2">
-        {beside ? null : test?.ok ? (
-          <Link className="btn primary wide" href="/build/apps/email">{t("Install Email")}</Link>
-        ) : (
-          <Button variant="primary" className="wide" disabled>{t("Install Email")}</Button>
-        )}
-        <Button variant={beside && test?.ok ? "primary" : "secondary"} className="wide" onClick={done}>{beside && test?.ok ? t("Done") : t("Done for now")}</Button>
+      <div className="sheet-foot">
+        <Button variant={beside && test?.ok ? "primary" : "secondary"} onClick={done}>{beside && test?.ok ? t("Done") : t("Done for now")}</Button>
+        {!beside && test?.ok ? <Link className="btn primary" href="/build/apps/email">{t("Install Email")}</Link> : null}
       </div>
     </section>
   );

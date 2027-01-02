@@ -24,6 +24,13 @@
 - **A record on one screen.** What it leads to and what happened to it scroll in their own cards.
 - **Two kinds of page.** Everything is a list or one thing's page: decisions, agents, uploads and the
   ontology are laid out like your records. An arrow leads back from whatever you open.
+- **Setup in five short steps.** Connect an AI, then type your website and Sepia reads what your firm does from it. Connect
+  a system or drop your files in, see the types it suggests, and invite your team.
+- **Answers show where they come from.** Press a number in an answer to see its records, or a quote to see its sentence in
+  the document.
+- **Charts lead to their records.** Press a bar or a number to see what is behind it, and point at a line to read each
+  month.
+- **A change shows before beside after.** Each value it touches has both on one line.
 - **Connecting a system takes two presses.** Sign in and press Connect, see the types Sepia found in it, and add them.
 - **An agent from one sentence.** Say what it should do, and change any line of what Sepia makes of it. A new agent asks
   before everything it does until you let it act alone.
@@ -44,6 +51,7 @@
   answer comes.
 - **Pages open faster,** worked-out values and overviews most of all, and every time shows in
   your own time zone.
+- **Reading a system you connect is about three times as fast.**
 - **Importing a file is about thirty times as fast,** with every row still checked and on the audit log by itself.
 - **The first search doesn't wait.** What the words find shows at once, while the search models load.
 
