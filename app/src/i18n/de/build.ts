@@ -817,6 +817,18 @@ const build: Record<string, string> = {
   "Claude Desktop, Cursor, ChatGPT": "Claude Desktop, Cursor, ChatGPT",
   "TypeScript and Python": "TypeScript und Python",
   Became: "Wurde zu",
+  // A system's login, as the connectors name its fields.
+  "Access key": "Zugriffsschlüssel",
+  "Access token": "Zugriffstoken",
+  Account: "Konto",
+  "Bearer token": "Bearer-Token",
+  "Drive ID": "Laufwerk-ID",
+  "Folder ID": "Ordner-ID",
+  "HMAC signature": "HMAC-Signatur",
+  "Mail server": "Mailserver",
+  "Password or app password": "Passwort oder App-Passwort",
+  Signing: "Signatur",
+  "Test key": "Testschlüssel",
 };
 
 export default build;
