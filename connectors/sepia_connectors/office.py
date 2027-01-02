@@ -38,6 +38,8 @@ _A = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
 _P = "{http://schemas.openxmlformats.org/presentationml/2006/main}"
 _S = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
 _R = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}"
+_V = "{urn:schemas-microsoft-com:vml}"
+_LABEL = "{http://schemas.openxmlformats.org/officeDocument/2006/custom-properties}property"
 _REL = "{http://schemas.openxmlformats.org/package/2006/relationships}"
 _FALLBACK = "{http://schemas.openxmlformats.org/markup-compatibility/2006}Fallback"
 
@@ -136,8 +138,19 @@ def kind_of(data: bytes) -> str | None:
 
 def pages_of(data: bytes, kind: str) -> list[str]:
     """The file's pages as text, in order."""
-    pages = {"docx": _word, "pptx": _powerpoint, "xlsx": _excel}[kind](_Parts(data))
-    return pages or [""]
+    parts = _Parts(data)
+    pages = {"docx": _word, "pptx": _powerpoint, "xlsx": _excel}[kind](parts) or [""]
+    if labels := _labels(parts):
+        pages[0] = "\n".join([*labels, pages[0]])
+    return pages
+
+
+def _labels(parts: _Parts) -> list[str]:
+    """The sensitivity labels Office shows above the file, such as `Confidential`, by the names their firm gave them."""
+    root = parts.xml("docProps/custom.xml")
+    found = (root if root is not None else [])
+    named = ("".join(p.itertext()).strip() for p in found if p.tag == _LABEL and re.fullmatch(r"MSIP_Label_.+_Name", p.get("name", "")))
+    return list(dict.fromkeys(filter(None, named)))
 
 
 def _row(cells: list[str]) -> str:
@@ -272,9 +285,24 @@ def _word(parts: _Parts) -> list[str]:
     body = root.find(f"{_W}body")
     if body is None:
         return []
-    word = _Word(_headings(parts))
+    headings = _headings(parts)
+    word = _Word(headings)
     word.blocks(body)
-    return ["\n".join(lines) for lines in word.pages if any(line.strip() for line in lines)]
+    pages = [lines for lines in word.pages if any(line.strip() for line in lines)] or [[]]
+    # What stands at the top and the foot of every page, with any watermark, is read once.
+    top: dict[str, None] = {}
+    foot: dict[str, None] = {}
+    for kind, path in parts.related(_MAIN["docx"]).values():
+        found = parts.xml(path) if kind in ("header", "footer") else None
+        if found is None:
+            continue
+        said = _Word(headings)
+        said.blocks(found)
+        lines = [line for page in said.pages for line in page] + [mark.get("string", "").strip() for mark in found.iter(f"{_V}textpath")]
+        (top if kind == "header" else foot).update(dict.fromkeys(filter(None, lines)))
+    pages[0] = [*top, *pages[0]]
+    pages[-1] = [*pages[-1], *foot]
+    return ["\n".join(lines) for lines in pages if lines]
 
 
 # PowerPoint
@@ -312,18 +340,43 @@ def _slide(root, notes: bool = False) -> list[str]:
     return lines
 
 
+def _standing(root, drawn: bool) -> list[str]:
+    """What's written on every slide: its footer, or with `drawn`, the words a layout or a master draws itself."""
+    lines = []
+    for shape in root.iter(f"{_P}sp"):
+        placeholder = shape.find(f"{_P}nvSpPr/{_P}nvPr/{_P}ph")
+        if placeholder is None if drawn else placeholder is not None and placeholder.get("type") in ("ftr", "hdr"):
+            lines += _said(shape)
+    return lines
+
+
 def _powerpoint(parts: _Parts) -> list[str]:
     main = _MAIN["pptx"]
     root, related = parts.xml(main), parts.related(main)
     pages = []
+    # Each layout and master is read once, and each line on every slide is said on the first that has it.
+    read: set[str] = set()
+    said: set[str] = set()
     for slide in root.iter(f"{_P}sldId"):
         _, path = related.get(slide.get(f"{_R}id", ""), ("", ""))
         found = parts.xml(path) if path else None
         lines = _slide(found) if found is not None else []
+        standing = []
         if found is not None:
-            for kind, notes in parts.related(path).values():
-                if kind == "notesSlide" and (noted := parts.xml(notes)) is not None:
+            standing += _standing(found, drawn=False)
+            for kind, other in parts.related(path).values():
+                if kind == "notesSlide" and (noted := parts.xml(other)) is not None:
                     lines += _slide(noted, notes=True)
+                    standing += _standing(noted, drawn=False)
+                elif kind == "slideLayout" and other not in read:
+                    read.add(other)
+                    masters = [at for k, at in parts.related(other).values() if k == "slideMaster" and at not in read]
+                    read.update(masters)
+                    standing += [line for at in (other, *masters) if (drawing := parts.xml(at)) is not None for line in _standing(drawing, drawn=True)]
+        for line in standing:
+            if line not in said:
+                said.add(line)
+                lines.append(line)
         # An empty slide keeps its place, so a page's number is its slide's.
         pages.append("\n".join(lines))
     return pages

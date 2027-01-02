@@ -10,7 +10,7 @@ type JobKind = "file_read" | "pdf_read" | "file_draft" | "import" | "draft" | "r
 export type Job = {
   id: string;
   kind: JobKind;
-  /** The spreadsheet or PDF, for the person's own. */
+  /** The spreadsheet or document, for the person's own. */
   file?: string;
   /** The type an import fills. */
   type?: string | null;

@@ -229,7 +229,7 @@ pub struct Engine<'a> {
     pub(crate) chunk: Option<Box<Rows>>,
     /// The file an import is making runs from, while it makes them, so each run names it (`sepia.runs.imported`).
     pub(crate) importing: Option<String>,
-    /// Where each input of the run a person is accepting from a dropped PDF was read, set by the engine itself and never
+    /// Where each input of the run a person is accepting from a dropped file was read, set by the engine itself and never
     /// by what a call gives (see `tools/pdfs.rs`). What a model read counts as accepted by that person.
     pub(crate) accepted: Option<Vec<crate::quotes::Quote>>,
     /// Statements prepared while an import's chunk is open, by their SQL (`rows`), dropped when it ends.
@@ -736,7 +736,7 @@ impl<'a> Engine<'a> {
             }
             return answer;
         }
-        // A dropped PDF is kept, then read, then maybe asked about, each on the record, and held the same way.
+        // A dropped file is kept, then read, then maybe asked about, each on the record, and held the same way.
         if tool == "drop_file" {
             let held = self.hold_pdf(actor, args);
             let answer = self.drop_file(actor, args, held, started);

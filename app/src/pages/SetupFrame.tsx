@@ -31,7 +31,7 @@ export type Plan = {
   connected: Connected[];
   /** Each spreadsheet dropped, as Sepia planned it: the type it goes into, or a new one, and how many rows. */
   sheets: SheetItem[];
-  /** PDFs, read last, once the types they may be of are in, and looked over in Build's Uploads. */
+  /** Documents, read last, once the types they may be of are in, and looked over in Build's Uploads. */
   papers: File[];
 };
 

@@ -10,6 +10,8 @@
 - **Documents you can ask about.** Contracts, email and files are searched passage by passage, by words and by meaning,
   and a second model puts the best passages first.
 - **Scans are read,** on your own server.
+- **Drop in any file, or a whole folder.** Word, PowerPoint, text and photos of a page are read as PDFs are, and what
+  can't be read says why. A mark such as "Confidential" in a header, a footer or a watermark counts.
 - **When a document disagrees with a record,** Sepia asks you which is right, with the page beside it.
 - **Decisions are things to do.** "Ask supplier for date, 247 order lines" is one line. Open it, tick the ones you mean
   and act on them together.

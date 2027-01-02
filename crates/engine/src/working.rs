@@ -16,7 +16,7 @@ const KEPT_MINUTES: i32 = 10;
 /// The least time between two progress notices for one import, so a fast one isn't a notice a row.
 const NOTICE_EVERY_MS: u64 = 1000;
 
-/// A spreadsheet or a PDF the person's own request is working on now, or did a moment ago.
+/// A spreadsheet or a document the person's own request is working on now, or did a moment ago.
 struct Held {
     id: u64,
     person: String,
@@ -85,7 +85,7 @@ impl Engine<'_> {
         Some(id)
     }
 
-    /// Holds a PDF the person's `drop_file` call is about to read, or a type being drafted from one.
+    /// Holds a file the person's `drop_file` call is about to read, or a type being drafted from one.
     pub(crate) fn hold_pdf(&mut self, actor: &Actor, args: &Value) -> Option<u64> {
         // One it already has is named by its row, and only to whoever dropped it.
         let file = match args.get("id").and_then(Value::as_i64) {
@@ -103,7 +103,7 @@ impl Engine<'_> {
         Some(id)
     }
 
-    /// Notes which model is reading a held PDF, once one is.
+    /// Notes which model is reading a held file, once one is.
     pub(crate) fn reading_with(&mut self, id: u64, model: &str) {
         let mut person = None;
         if let Some(h) = held().iter_mut().find(|h| h.id == id) {
@@ -168,7 +168,7 @@ impl Engine<'_> {
         let mut jobs: Vec<Value> = Vec::new();
         let mut model: Option<Option<String>> = None;
 
-        // The person's own spreadsheets and PDFs.
+        // The person's own spreadsheets and documents.
         let own: Vec<Value> = held()
             .iter()
             .filter(|h| h.person == actor.id)

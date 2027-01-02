@@ -1,4 +1,4 @@
-// PDFs dropped to become records: those that couldn't be read, and in Decisions, a file's values with its page.
+// Documents dropped to become records: those that couldn't be read, and in Decisions, a file's values with its page.
 
 const pdfs: Record<string, string> = {
   "Dropped files": "Abgelegte Dateien",
@@ -20,7 +20,9 @@ const pdfs: Record<string, string> = {
   "Make {type}": "{type} anlegen",
   "{type} made": "{type} angelegt",
   "Not read": "Nicht gelesen",
-  "Sepia reads a PDF's text, and this one has none.": "Sepia liest den Text einer PDF, und diese hat keinen.",
+  "Sepia found no text in this file.": "Sepia hat in dieser Datei keinen Text gefunden.",
+  "That's more than {n} files. Connect the folder as a source in Build, Data, or drop part of it.":
+    "Das sind mehr als {n} Dateien. Verbinden Sie den Ordner als Quelle unter Aufbauen, Daten, oder legen Sie nur einen Teil ab.",
   "The model that reads documents may not see {compartments}, so nothing was sent to it.":
     "Das Modell, das Dokumente liest, darf {compartments} nicht sehen, deshalb wurde nichts dorthin gesendet.",
   "The model that reads documents can see up to {level}, so nothing was sent to it.":
@@ -28,13 +30,13 @@ const pdfs: Record<string, string> = {
   "No model is set to read documents.": "Kein Modell ist für Dokumente eingestellt.",
   "The model didn't answer. Nothing was changed.": "Das Modell hat nicht geantwortet. Nichts wurde geändert.",
   "Choose a model": "Modell wählen",
-  "Records from PDFs": "Datensätze aus PDFs",
-  "From a PDF": "Aus einer PDF",
+  "Records from documents": "Datensätze aus Dokumenten",
+  "From a document": "Aus einem Dokument",
   "Accept {n}": "{n} annehmen",
   "{n} accepted": "{n} angenommen",
   "{n} couldn't be accepted.": "{n} konnten nicht angenommen werden.",
-  "record from a PDF": "Datensatz aus einer PDF",
-  "records from PDFs": "Datensätze aus PDFs",
+  "record from a document": "Datensatz aus einem Dokument",
+  "records from documents": "Datensätze aus Dokumenten",
 };
 
 export default pdfs;

@@ -16,7 +16,7 @@ import { DescribeDialog } from "../components/DescribeChange";
 import { SyncNow, useData } from "../components/DataNow";
 import { useSheetDrop } from "../components/SheetDrop";
 import { Found, Reading } from "./Found";
-import { ImportMenu, toUploads } from "./Uploads";
+import { ImportButton, toUploads } from "./Uploads";
 import { every as everyLabel, PRESET_TABLES, SCHEDULES, type SignsIn, type Sources, type System } from "../components/Sources";
 import { k, t, fill } from "../i18n";
 import { Tile as BoardTile } from "../components/Tile";
@@ -274,8 +274,8 @@ export function SourcesPage({ me, onSignedOut, tile: picked }: { me: Me; onSigne
   if (data.restricted) return <Restricted needs="data" />;
 
   return (
-    <BuildShell at="data" view="sources" mark={<SearchField className="list-find" value={query} onChange={setQuery} placeholder={t("Search systems")}><Select className="find-kind" aria-label={t("Kinds of system")} size="s" value={kind} onChange={(v) => setKind(v as Kind | "all")} options={kinds.map(([id, label]) => ({ value: id, label: t(label) }))} /></SearchField>} actions={<>{found?.sources.length ? <SyncNow syncing={syncing} onSync={() => void data.sync()} /> : null}<ImportMenu onFiles={toUploads} /></>} loaded={Boolean(found || data.problem)}>
-      <Problem className="mt-4">{data.problem}</Problem>
+    <BuildShell at="data" view="sources" mark={<SearchField className="list-find" value={query} onChange={setQuery} placeholder={t("Search systems")}><Select className="find-kind" aria-label={t("Kinds of system")} size="s" value={kind} onChange={(v) => setKind(v as Kind | "all")} options={kinds.map(([id, label]) => ({ value: id, label: t(label) }))} /></SearchField>} actions={<>{found?.sources.length ? <SyncNow syncing={syncing} onSync={() => void data.sync()} /> : null}<ImportButton onFiles={toUploads} /></>} loaded={Boolean(found || data.problem)}>
+      <Problem className="mt-4">{drop.problem ?? data.problem}</Problem>
       <div className={drop.over ? "import-over" : undefined} {...drop.props}>
       <Board
         me={me}

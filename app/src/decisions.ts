@@ -68,7 +68,7 @@ const MANY: Partial<Record<Kind, string>> = {
   new_values: k("New from documents"),
   duplicate: k("Possible duplicates"),
   match: k("Possible matches"),
-  files: k("Records from PDFs"),
+  files: k("Records from documents"),
   data: k("Data problems"),
   model_change: k("Model changes"),
   grant: k("Access requests"),

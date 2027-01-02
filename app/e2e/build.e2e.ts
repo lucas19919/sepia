@@ -188,13 +188,9 @@ test("Sources: the board, a connected tile's sheet, and Import, which goes to Up
     await expect(page).toHaveURL(/\/build\/data$/);
   }
 
-  // Import is a small menu: a spreadsheet or PDFs, each asking for files, as many as there are.
-  await page.getByRole("button", { name: "Import" }).click();
-  const menu = page.getByRole("menu", { name: "Import" });
-  await expect(menu.getByRole("menuitem", { name: "PDFs" })).toBeVisible();
-  if (shots) await page.screenshot({ path: `${shots}/sources-import-${info.project.name}.png` });
+  // Import asks for files of any kind, as many as there are.
   const choosing = page.waitForEvent("filechooser");
-  await menu.getByRole("menuitem", { name: "Spreadsheet (CSV, Excel)" }).click();
+  await page.getByRole("button", { name: "Import" }).click();
   expect((await choosing).isMultiple()).toBe(true);
 });
 
@@ -224,7 +220,6 @@ test("Dropped spreadsheets: two files make one new type, a list takes a new fiel
   await page.goto("/build/data");
   const choosing = page.waitForEvent("filechooser");
   await page.getByRole("button", { name: "Import" }).click();
-  await page.getByRole("menu", { name: "Import" }).getByRole("menuitem", { name: "Spreadsheet (CSV, Excel)" }).click();
   await (await choosing).setFiles([first, second]);
   const dialog = page.locator('[data-sheet="sheet-drop"]');
   await expect(dialog.locator(".sheet-head h2")).toHaveText("Bring in 2 spreadsheets");
@@ -324,7 +319,6 @@ test("Messy spreadsheets: Sepia says what it did, asks only what a file can't se
   const pick = async (files: { name: string; mimeType: string; buffer: Buffer }[]) => {
     const choosing = page.waitForEvent("filechooser");
     await page.getByRole("button", { name: "Import" }).click();
-    await page.getByRole("menu", { name: "Import" }).getByRole("menuitem", { name: "Spreadsheet (CSV, Excel)" }).click();
     await (await choosing).setFiles(files);
   };
   const file = (name: string, content: string, encoding: "utf8" | "latin1" = "utf8") => ({ name, mimeType: "text/csv", buffer: Buffer.from(content, encoding) });

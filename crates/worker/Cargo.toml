@@ -32,6 +32,7 @@ sepia-engine = { path = "../engine" }
 # MCP and the HTTP server, which some suites call the engine through.
 sepia-http = { path = "../http" }
 sepia-ops = { path = "../ops" }
+zip = { version = "9", default-features = false, features = ["deflate"] }
 
 [[test]]
 name = "all"

@@ -23,7 +23,7 @@ type Found = { key: string; name: string; records?: number | null; from: { name:
 /** Something left to do: a file to look at again here, or where else it's done. `fine` when nothing went wrong. */
 type Left = { id: string; text: string; href: string; file?: File; fine?: boolean };
 
-/** Something being read: a file, a system, or all the PDFs, and how much of it there was. */
+/** Something being read: a file, a system, or all the documents, and how much of it there was. */
 type Reading = { key: string; name: string; logo?: string; state: "waiting" | "now" | "done" | "bad"; note?: string };
 
 /** What reading it all made: the draft waiting in Build, and what's left. */
@@ -62,7 +62,7 @@ export function BuildingStep({ plan, onNext, onOpen }: { plan: Plan; onNext: () 
   const [reading, setReading] = useState<Reading[]>(() => [
     ...plan.connected.map((c) => ({ key: c.name, name: c.system, logo: c.logo, state: "waiting" as const })),
     ...plan.sheets.map((s) => ({ key: s.key, name: s.file.name, state: "waiting" as const })),
-    ...(plan.papers.length ? [{ key: "papers", name: plan.papers.length === 1 ? plan.papers[0].name : plural(plan.papers.length, "PDF", t("PDFs")), state: "waiting" as const }] : []),
+    ...(plan.papers.length ? [{ key: "papers", name: plan.papers.length === 1 ? plan.papers[0].name : plural(plan.papers.length, t("document"), t("documents")), state: "waiting" as const }] : []),
   ]);
   const [waiting, setWaiting] = useState(false);
   const [built, setBuilt] = useState<Built>();
@@ -151,7 +151,7 @@ export function BuildingStep({ plan, onNext, onOpen }: { plan: Plan; onNext: () 
         }
       }
 
-      // PDFs, now that the types they may be of are in. Each is kept and read, and waits in Uploads for a person to accept.
+      // Documents, now that the types they may be of are in. Each is kept and read, and waits in Uploads for a person to accept.
       const papers = [...plan.papers];
       if (papers.length) mark("papers", "now");
       let kept = 0;
@@ -169,7 +169,7 @@ export function BuildingStep({ plan, onNext, onOpen }: { plan: Plan; onNext: () 
       };
       await Promise.all([readPapers(), readPapers()]);
       if (plan.papers.length) mark("papers", kept ? "done" : "bad");
-      if (kept) left.push({ id: "pdfs", text: t("{pdfs} to review", { pdfs: plural(kept, "PDF", t("PDFs")) }), href: "/build/data?view=uploads", fine: true });
+      if (kept) left.push({ id: "pdfs", text: t("{documents} to review", { documents: plural(kept, t("document"), t("documents")) }), href: "/build/data?view=uploads", fine: true });
 
       // The model, drafted from every system Sepia reads, as one change, which waits in Build.
       const read = plan.connected.filter((c) => !c.app);

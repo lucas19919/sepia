@@ -64,7 +64,7 @@ fn list_definition() -> Value {
 pub(super) use sepia_core::files::OPENED;
 
 /// What the ids of documents Sepia keeps itself start with: an opened file's, an attachment's, a finalized record's
-/// PDF, a signed copy, and a PDF dropped to make a record from.
+/// PDF, a signed copy, and a file dropped to make a record from.
 const KEPT_BY_SEPIA: [&str; 5] = [OPENED, "attachment:", "finalized:", "signed:", pdfs::DROPPED];
 
 /// An id the caller may not write a document under. It says the same whether or not a document has that id, beyond
@@ -110,7 +110,7 @@ impl<'a> Engine<'a> {
         if !doc_compartments.iter().all(|c| call.actor.clearance.compartments.contains(c)) {
             return Ok(None);
         }
-        // A dropped PDF that isn't a record yet is its dropper's own, until it's sent to Decisions.
+        // A dropped file that isn't a record yet is its dropper's own, until it's sent to Decisions.
         if doc_id.starts_with(pdfs::DROPPED) && !self.dropped_seen(call, doc_id)? {
             return Ok(None);
         }

@@ -361,7 +361,7 @@ fn from_documents(e: &mut Engine<'_>, call: &mut Call<'_>, stands: &str, kind: &
     Ok((out, more))
 }
 
-/// Making a record from what a dropped PDF says, for whoever dropped it (`src/tools/pdfs.rs`).
+/// Making a record from what a dropped file says, for whoever dropped it (`src/tools/pdfs.rs`).
 fn dropped_files(e: &mut Engine<'_>, call: &mut Call<'_>, _waiting: &Waiting) -> Result<(Vec<Choice>, bool), Refusal> {
     let (found, more) = e.files_waiting(call)?;
     let out = found

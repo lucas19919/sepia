@@ -104,7 +104,7 @@ function readBy(read: ReadFrom): string {
   const sure = q.confidence !== undefined ? ` · ${t("{n}% sure", { n: Math.round(q.confidence * 100) })}` : "";
   if (q.corrects !== undefined) return t("Corrected by {name}", { name: q.read_by.name });
   if (q.read_by.kind === "rule") return t("Read by a rule · exact match");
-  // Read from a dropped PDF, by the documents model for Sepia itself rather than by an agent.
+  // Read from a dropped document, by the documents model for Sepia itself rather than by an agent.
   if (q.read_by.kind === "model" && q.read_by.name === "Sepia") return `${t("Read by {name}", { name: "Sepia" })}${sure}`;
   if (q.read_by.kind === "model") return `${t("Read by {name}, an agent", { name: q.read_by.name })}${sure}`;
   return t("Read by {name}", { name: q.read_by.name });

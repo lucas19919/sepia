@@ -965,7 +965,7 @@ on this machine.
 ### Scans
 
 A page that's only a picture is read on this machine: a scanned PDF or a photo in the file store, on a record or in an
-email, and a PDF dropped on a list. A file dropped on a list is read while its dropper waits, up to 20 pages or a
+email, and a PDF or a photo dropped on a list. A file dropped on a list is read while its dropper waits, up to 20 pages or a
 minute. Everything else is read by the outbox worker, one file at a time, PDFs before pictures. The picture
 never leaves the machine. What it says is then searched like any file's text, at the file's own level.
 
@@ -1068,7 +1068,7 @@ moves the samples off 8791 and the ports after it, and `E2E_AT_ONCE` sets how ma
 - **Files:** the `files` connector reads no XML, `.xls` or hidden sheets, and reads each file whole into memory. SFTP
   signs in with a password, not a key, and SMB shares aren't read.
 - **Mail** that a rule moves out of the inbox isn't read. With Gmail and IMAP, neither is what was sent, nor a calendar.
-- **PDFs:** one dropped on a list makes one record, without its line items.
+- **Documents:** up to 200 files of 25 MB each at once. One dropped on a list makes one record, without its line items.
 - **Scans:** handwriting isn't read, and an unclear scan can be read wrongly, so check what matters against the scan.
 - **Signatures** are a typed name and an emailed code: a simple electronic signature, with no qualified certificate.
 - **Public pages** have no captcha, and each server keeps its own rate limits. Any site can frame an embedded board.

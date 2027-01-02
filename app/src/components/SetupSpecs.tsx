@@ -229,7 +229,7 @@ export const PROVIDER_TILES: ProviderId[] = ["anthropic", "openai", "gemini", "m
 export const SIGN_IN_TILES: SignInId[] = ["entra", "okta", "google", "oidc"];
 
 /** The jobs a model can do, `documents` going to the one for drafting until it has its own. */
-export const JOBS: [string, string][] = [["copilot", k("Answers")], ["modelling", k("Drafting changes")], ["documents", k("Reading PDFs")], ["agents", k("Agents")], ["embeddings", k("Search")], ["reranking", k("Ranking what's found")], ["scans", k("Scans")]];
+export const JOBS: [string, string][] = [["copilot", k("Answers")], ["modelling", k("Drafting changes")], ["documents", k("Reading documents")], ["agents", k("Agents")], ["embeddings", k("Search")], ["reranking", k("Ranking what's found")], ["scans", k("Scans")]];
 
 /** The jobs a model on this machine can do. Scans are read by nothing else. */
 export const LOCAL_JOBS = ["embeddings", "reranking", "scans"] as const;

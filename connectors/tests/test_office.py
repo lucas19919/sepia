@@ -106,6 +106,43 @@ class OfficeTest(unittest.TestCase):
             "Autohaus Pfleiderich | Angebots-Nr. | AN-24-036\nDatum | 05.12.2024\n§ 6 Verzug\n1. Stahl | 12,50\n• Lieferung frei",
         )
 
+    def test_what_stands_on_every_page_or_slide_and_its_label_are_read_once(self):
+        label = (
+            '<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/custom-properties" xmlns:vt="http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes">'
+            '<property name="MSIP_Label_1f-2_Name"><vt:lpwstr>Restricted</vt:lpwstr></property><property name="MSIP_Label_1f-2_SiteId"><vt:lpwstr>77-88</vt:lpwstr></property></Properties>'
+        )
+        watermark = '<w:p><w:r><w:pict><v:shape xmlns:v="urn:schemas-microsoft-com:vml"><v:textpath string="VERTRAULICH"/></v:shape></w:pict></w:r></w:p>'
+        letter = extract_bytes(
+            packed({
+                "word/document.xml": f"<w:document {W}><w:body>{para('Wir bestellen zehn Lager.')}</w:body></w:document>",
+                "word/_rels/document.xml.rels": rels(("a", "header", "header1.xml"), ("b", "header", "header2.xml"), ("c", "footer", "footer1.xml")),
+                "word/header1.xml": f"<w:hdr {W}>{para('Kaiser GmbH')}{watermark}</w:hdr>",
+                "word/header2.xml": f"<w:hdr {W}>{para('Kaiser GmbH')}</w:hdr>",
+                "word/footer1.xml": f"<w:ftr {W}>{para('Nur intern')}</w:ftr>",
+                "docProps/custom.xml": label,
+            }),
+            "Brief.docx",
+        )
+        self.assertEqual([c["text"] for c in letter["chunks"]], ["Restricted\nKaiser GmbH\nVERTRAULICH\nWir bestellen zehn Lager.\nNur intern"])
+
+        shape = lambda text, ph="": f"<p:sp><p:nvSpPr><p:nvPr>{ph}</p:nvPr></p:nvSpPr><p:txBody><a:p><a:r><a:t>{text}</a:t></a:r></a:p></p:txBody></p:sp>"  # noqa: E731
+        drawn = lambda tag, *shapes: f"<p:{tag} {P}><p:cSld><p:spTree>{''.join(shapes)}</p:spTree></p:cSld></p:{tag}>"  # noqa: E731
+        slides = extract_bytes(
+            packed({
+                "ppt/presentation.xml": f'<p:presentation {P}><p:sldIdLst><p:sldId id="1" r:id="a"/><p:sldId id="2" r:id="b"/></p:sldIdLst></p:presentation>',
+                "ppt/_rels/presentation.xml.rels": rels(("a", "slide", "slides/slide1.xml"), ("b", "slide", "slides/slide2.xml")),
+                "ppt/slides/slide1.xml": drawn("sld", shape("Umsatz"), shape("Nur intern", '<p:ph type="ftr"/>')),
+                "ppt/slides/slide2.xml": drawn("sld", shape("Ausblick"), shape("Nur intern", '<p:ph type="ftr"/>')),
+                "ppt/slides/_rels/slide1.xml.rels": rels(("a", "slideLayout", "../slideLayouts/slideLayout1.xml")),
+                "ppt/slides/_rels/slide2.xml.rels": rels(("a", "slideLayout", "../slideLayouts/slideLayout1.xml")),
+                "ppt/slideLayouts/slideLayout1.xml": drawn("sldLayout", shape("Titel bearbeiten", '<p:ph type="title"/>')),
+                "ppt/slideLayouts/_rels/slideLayout1.xml.rels": rels(("a", "slideMaster", "../slideMasters/slideMaster1.xml")),
+                "ppt/slideMasters/slideMaster1.xml": drawn("sldMaster", shape("Streng vertraulich")),
+            }),
+            "Jahr.pptx",
+        )
+        self.assertEqual([c["text"] for c in slides["chunks"]], ["Umsatz\nNur intern\nStreng vertraulich", "Ausblick"])
+
     def test_a_file_made_to_do_harm_is_refused_in_sepias_own_words(self):
         entity = f'<!DOCTYPE d [<!ENTITY a SYSTEM "file:///etc/passwd">]><w:document {W}><w:body>{para("&a;SECRET")}</w:body></w:document>'
         broken = f"<w:document {W}><w:body>SECRET"
