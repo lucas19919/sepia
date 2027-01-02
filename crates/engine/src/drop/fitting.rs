@@ -360,7 +360,10 @@ impl Engine<'_> {
                 one
             })
             .collect();
-        let asked = json!({ "type": draft["type"], "columns": described });
+        let mut asked = json!({ "type": draft["type"], "columns": described });
+        if let Some(about) = crate::firm::about(&mut self.client) {
+            asked["firm"] = json!(about);
+        }
         let messages = vec![
             json!({ "role": "system", "content": "You help a firm keep its records in Sepia. A spreadsheet's columns are becoming a new type of record. Say in plain English what one record of the type is, and what each column holds, each in one short sentence. Give each column a short label in words. Answer with JSON only: {\"meaning\": \"...\", \"fields\": {\"<column>\": {\"label\": \"...\", \"meaning\": \"...\"}}}." }),
             json!({ "role": "user", "content": asked.to_string() }),

@@ -9,7 +9,7 @@ use serde_json::{Map, Value, json};
 /// The setting the profile is kept under.
 pub const KEY: &str = "firm";
 /// The firm's words, each with the most characters it may have.
-const TEXTS: [(&str, usize); 17] = [
+const TEXTS: [(&str, usize); 18] = [
     ("legal_name", 200),
     ("street", 200),
     ("postcode", 20),
@@ -18,6 +18,7 @@ const TEXTS: [(&str, usize); 17] = [
     ("email", 200),
     ("phone", 50),
     ("website", 200),
+    ("about", 600),
     ("tax_number", 50),
     ("vat_id", 20),
     ("iban", 42),
@@ -152,6 +153,12 @@ pub fn checked(given: &Value) -> Result<Value, String> {
         out.insert("logo_base64".into(), json!(logo));
     }
     Ok(Value::Object(out))
+}
+
+/// What the firm says it does, for a model drafting its types, or nothing if it hasn't said. It's the firm's own public
+/// words, and only says what the firm is: the model is told not to take instructions from it.
+pub fn about(client: &mut postgres::Client) -> Option<String> {
+    read(client)["about"].as_str().filter(|a| !a.is_empty()).map(str::to_string)
 }
 
 /// Keeps the profile in place of the last one.

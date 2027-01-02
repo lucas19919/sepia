@@ -125,6 +125,10 @@ fn model_reply(path: &str, auth: &str, body: &str) -> (u16, Value) {
         return (401, json!({ "error": { "message": "Incorrect API key provided: sk-good-****odel" } }));
     }
     match (path, model.as_str()) {
+        ("/go/v1/chat/completions", "kimi-k2.5") if body.contains("You read a firm's own website") => {
+            let said = json!({ "name": "Kranz", "line": "Building materials, Hamburg", "about": "Sells building materials to trades.\nIt keeps orders." });
+            (200, json!({ "choices": [{ "message": { "role": "assistant", "content": said.to_string() } }] }))
+        }
         ("/go/v1/chat/completions", "kimi-k2.5") => (200, json!({ "choices": [{ "message": { "role": "assistant", "content": "ok" } }] })),
         ("/go/v1/chat/completions", "glm-4.7") => (400, json!({ "type": "error", "error": { "type": "invalid_request_error", "message": format!("This plan only serves requests from supported coding agents. You sent {auth}, sk-good-****odel.") } })),
         ("/go/v1/embeddings", "fake-embed") => (200, vectors(384)),
@@ -726,4 +730,57 @@ fn sign_in_with_entra_finds_the_issuer_from_the_domain_and_seals_the_secret_for_
     setups::change(&mut e, &dana, &json!({ "do": "turn_off", "setup": "entra" }));
     assert!(f.sealed_slots().is_empty());
     assert!(sepia_engine::oidc::config(&mut e.client).is_none());
+}
+
+/// A website of two pages, and one that sends its reader on to an address no service has.
+fn website() -> u16 {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let Ok(mut stream) = stream else { continue };
+            let mut first = String::new();
+            let _ = BufReader::new(stream.try_clone().unwrap()).read_line(&mut first);
+            let page = match first.split_whitespace().nth(1).unwrap_or_default() {
+                "/" => "<title>Kranz Baustoffe GmbH | Start</title><meta name='description' content='Building materials for trades'><p>Since 1962.</p><a href='/about'>About</a>",
+                "/about" => "<p>Two yards in Hamburg.</p>",
+                _ => {
+                    let _ = write!(stream, "HTTP/1.1 302 Found\r\nLocation: http://169.254.169.254/latest\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+                    continue;
+                }
+            };
+            let _ = write!(stream, "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{page}", page.len());
+        }
+    });
+    port
+}
+
+#[test]
+fn the_firm_is_read_from_its_website() {
+    use sepia_engine::setup;
+    let f = Fixture::new();
+    let mut e = f.engine();
+    let dana = f.manager(&mut e);
+    f.client().execute("INSERT INTO sepia.settings (key, value) VALUES ('setup', $1)", &[&json!({ "admin": "dana", "done": ["account"] })]).unwrap();
+    let site = format!("127.0.0.1:{}", website());
+
+    // With no model, its name and description are the site's own.
+    let read = setup::change(&mut e, &dana, &json!({ "do": "website", "website": site, "language": "en" }));
+    assert_eq!((read["firm"].as_str(), read["line"].as_str()), (Some("Kranz Baustoffe GmbH"), Some("Building materials for trades")), "{read}");
+
+    // With one, they're as it says them, on one line each, and it was sent both pages.
+    let fields = json!({ "address": f.fakes.url("/go/v1"), "key": MODEL_KEY });
+    let added = setups::change(&mut e, &dana, &json!({ "do": "add_model", "setup": "other", "fields": fields, "choices": { "model": "kimi-k2.5", "jobs": ["modelling"], "ceiling": { "level": "internal", "compartments": [] } } }));
+    assert!(added["added"].is_string(), "{added}");
+    let read = setup::change(&mut e, &dana, &json!({ "do": "website", "website": site, "language": "en" }));
+    assert_eq!((read["firm"].as_str(), read["line"].as_str()), (Some("Kranz"), Some("Building materials, Hamburg")), "{read}");
+    let firm = sepia_engine::firm::read(&mut e.client);
+    assert_eq!((firm["legal_name"].as_str(), firm["website"].as_str(), firm["about"].as_str()), (Some("Kranz"), Some("127.0.0.1"), Some("Sells building materials to trades. It keeps orders.")), "{firm}");
+    let asked = f.fakes.sent().into_iter().map(|c| c.3).find(|b| b.contains("own website")).unwrap();
+    assert!(asked.contains("Since 1962.") && asked.contains("Two yards in Hamburg."), "{asked}");
+
+    // Sent on to somewhere off limits, it stops there and changes nothing.
+    let refused = setup::change(&mut e, &dana, &json!({ "do": "website", "website": format!("{site}/away"), "language": "en" }));
+    assert_eq!(refused["error"], "unreadable", "{refused}");
+    assert_eq!(sepia_engine::firm::read(&mut e.client), firm);
 }

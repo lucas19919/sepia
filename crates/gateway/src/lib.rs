@@ -6,6 +6,7 @@ pub mod hosts;
 pub mod keys;
 pub mod links;
 pub mod sealed;
+pub mod website;
 
 use postgres::GenericClient;
 use serde_json::{Value, json};
