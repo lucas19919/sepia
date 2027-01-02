@@ -219,6 +219,8 @@ pub const CHECK_SAYS: [&str; 26] = [
     "token_refused",
     "db_off_limits",
     "login_refused",
+    "nothing_allowed",
+    "no_warehouse",
     "tls_unverified",
     "no_odbc_driver",
     "needs_tls",
