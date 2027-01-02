@@ -162,7 +162,7 @@ export function Found({ me, change, system, onAdded, onSignedOut }: { me: Me; ch
         </div>
       ) : null}
       {c.touches?.above ? <p className="signal">{t(BREAKS_ABOVE)}</p> : null}
-      {c.compiles === false ? <Problem>{t("Draft has validation errors. Redraft or request changes.")}</Problem> : null}
+      {c.compiles === false ? <Problem>{t("The draft has mistakes. Redraft it or request changes.")}</Problem> : null}
       <Problem>{problem}</Problem>
       <div className="sheet-foot">
         {!open || !parts.length || c.touches?.above || c.compiles === false ? review(true) : first ? (
@@ -186,7 +186,7 @@ function FoundRow({ me, part }: { me: Me; part: Part }) {
       <TypeIcon me={me} type={part.type ?? part.part} />
       <span className="grow">
         <span className="row-title block">{part.name}</span>
-        <span className="row-sub block">{part.change === "new" && fields ? plural(fields, t("property"), t("properties")) : doneTo(part)}</span>
+        <span className="row-sub block">{part.change === "new" && fields ? plural(fields, t("field"), t("fields")) : doneTo(part)}</span>
       </span>
       {part.tried?.records == null ? null : <span className="num soft">{formatNumber(part.tried.records)}</span>}
     </div>

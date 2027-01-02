@@ -38,9 +38,10 @@ test("the board connects a system with a login that's sealed and never shown aga
   // Chat channels and SSO sign-in are Settings', so they have no tiles here.
   for (const gone of ["slack", "teams", "discord", "email", "workos", "okta", "entra"]) await expect(page.locator(`[data-tile="${gone}"]`)).toHaveCount(0);
   await page.getByRole("combobox", { name: "Kinds of system" }).click();
-  await expect(page.getByRole("option")).toHaveText(["All kinds", "CRM", "Billing", "Finance", "ERP", "Warehouses", "Databases", "Files", "Mail", "Services", "Backups"]);
+  await expect(page.getByRole("option")).toHaveText(["All kinds", "CRM", "Billing", "Databases", "Files", "Mail", "Services", "Backups"]);
   await page.keyboard.press("Escape");
-  await expect(board.locator('[data-tile="sap"]')).toHaveAttribute("data-state", "soon");
+  // What Sepia can't read yet isn't on the board.
+  await expect(board.locator('[data-tile="sap"]')).toHaveCount(0);
   // A tile says it's connected when a live source reads it: its connector, and for OpenSanctions, its ready table.
   const live = (await (await page.request.post("/tools/sources", { headers: SEPIA, data: {} })).json()).sources as { connector: string; tables: { table: string | null }[] }[];
   const sanctions = (s: (typeof live)[number]) => s.tables.some((t) => t.table === "sanctions.targets_simple");
@@ -67,15 +68,12 @@ test("the board connects a system with a login that's sealed and never shown aga
   await page.getByRole("combobox", { name: "Kinds of system" }).click();
   await page.getByRole("option", { name: "All kinds" }).click();
 
-  // A system that's coming soon says so in a few words, and one that isn't on the board can be asked for.
-  await board.locator('[data-tile="sap"]').click();
-  await expect(page.locator('[data-sheet="sap"]')).toContainText("Coming soon.");
-  await page.keyboard.press("Escape");
+  // One that isn't on the board can be asked for.
   await board.locator('[data-tile="other"]').click();
-  const soon = page.locator('[data-sheet="other"]');
-  await soon.getByLabel("Which system?").fill("SAP");
-  await soon.getByRole("button", { name: "Ask for it" }).click();
-  await expect(soon).toContainText("Asked");
+  const ask = page.locator('[data-sheet="other"]');
+  await ask.getByLabel("Which system?").fill("SAP");
+  await ask.getByRole("button", { name: "Ask for it" }).click();
+  await expect(ask).toContainText("Asked");
   await page.keyboard.press("Escape");
   await expect(page).toHaveURL(/\/build\/data$/);
 
@@ -297,7 +295,7 @@ test("Google signs the person in itself, and its sheets are read straight away",
   // An app's login is only sealed here. Installing the app is what reads it.
   await page.goto("/build/connect/google_drive?signed_in=lake");
   const drive = page.locator('[data-sheet="google_drive"]');
-  await expect(drive.locator("[data-sealed]")).toContainText("Login sealed");
+  await expect(drive.locator("[data-sealed]")).toContainText("Login saved");
   await expect(drive.getByRole("link", { name: "Install Drive" })).toBeVisible();
 });
 

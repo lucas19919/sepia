@@ -359,7 +359,7 @@ function TurnView({ turn, session, n }: { turn: Turn; session?: number; n: numbe
         <div>
           <Cited answer={answer} />
           {answer.some_values_were_withheld ? (
-            <p className="quiet note-line"><IconLock size={13} aria-hidden="true" /> {t("Some values withheld.")}</p>
+            <p className="quiet note-line"><IconLock size={13} aria-hidden="true" /> {t("Some values are hidden from you.")}</p>
           ) : null}
           {answer.capped_at ? (
             <p className="quiet note-line">
@@ -368,7 +368,7 @@ function TurnView({ turn, session, n }: { turn: Turn; session?: number; n: numbe
           ) : null}
           {answer.on_screen_withheld ? (
             <p className="quiet note-line">
-              <IconLock size={13} aria-hidden="true" /> {t("Screen context withheld (above model clearance).")}
+              <IconLock size={13} aria-hidden="true" /> {t("The AI may not see what's on this screen.")}
             </p>
           ) : null}
           {answer.suggested?.map((s, i) => <Suggestion key={i} suggested={s} />)}
@@ -595,7 +595,7 @@ export function CopilotPanel({ me }: { me: Me }) {
               <Problem>{problem}</Problem>
               {building ? (
                 <p className="meta build-mcp-line">
-                  {t("Any AI can do this over MCP.")} <Link href="/settings?sheet=ai">{t("Connect yours")}</Link>
+                  {t("Any AI you use can do this.")} <Link href="/settings?sheet=ai">{t("Connect yours")}</Link>
                 </p>
               ) : null}
               <div ref={end} />

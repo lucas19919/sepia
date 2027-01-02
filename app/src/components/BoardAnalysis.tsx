@@ -49,7 +49,7 @@ export const isAnalysis = (result: unknown): result is AnalysisResult =>
 
 export function BoardAnalysis({ kind, result, args }: { kind: string; result: AnalysisResult; args?: AnalysisArgs }) {
   if (result.withheld) {
-    const needs = result.needs ? ` ${t("Needs {clearance}.", { clearance: [result.needs.level, ...result.needs.compartments].join(", ") })}` : "";
+    const needs = result.needs ? ` ${t("Only {clearance} can see it.", { clearance: [result.needs.level, ...result.needs.compartments].join(", ") })}` : "";
     return (
       <p className="soft small">
         <Withheld />{result.question_withheld ? "" : needs}

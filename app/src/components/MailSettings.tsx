@@ -67,7 +67,7 @@ export function HeldReplies({ inbox, held, onChange }: { inbox: Inbox[]; held: H
               {held.map((h) => (
                 <tr key={h.reply} data-held={h.reply}>
                   <td>{formatStamp(h.received_at)}</td>
-                  <td>{h.withheld ? <span className="withheld">{t("Above your clearance")}</span> : (h.from ?? t("No address"))}</td>
+                  <td>{h.withheld ? <span className="withheld">{t("Hidden from you")}</span> : (h.from ?? t("No address"))}</td>
                   <td data-said>
                     {h.withheld ? null : (
                       <>

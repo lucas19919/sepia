@@ -277,7 +277,7 @@ function PartTable({ grid, rows, setRows, mode, currency, onSave, onRemove }: {
       {grid.total ? (
         <dl className="part-grid-totals" data-total>
           <dt className="part-grid-sum">{t("Total")}</dt>
-          <dd className="part-grid-sum">{"withheld" in grid.total ? <span className="withheld">{t("Withheld")}</span> : amount(sum)}</dd>
+          <dd className="part-grid-sum">{"withheld" in grid.total ? <span className="withheld">{t("Hidden")}</span> : amount(sum)}</dd>
           {pending ? <><dt /><dd className="meta">{t("Includes rows not saved yet")}</dd></> : null}
         </dl>
       ) : null}

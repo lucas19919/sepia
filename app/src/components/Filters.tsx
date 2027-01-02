@@ -227,7 +227,7 @@ function ConditionPopover({ me, type, start, trigger, open, onOpenChange, onDone
               </div>
               {onWrite ? (
                 <div className="filter-fields-foot">
-                  <Button size="s" variant="ghost" icon={<IconCode size={14} />} onClick={onWrite}>{t("Custom CEL")}</Button>
+                  <Button size="s" variant="ghost" icon={<IconCode size={14} />} onClick={onWrite}>{t("Write a formula")}</Button>
                 </div>
               ) : null}
             </div>
@@ -299,8 +299,8 @@ export function useFilters({ me, type, rows, cel, onChange, add, first, live }: 
         <RadixPopover.Root open={editing === "cel"} onOpenChange={(o) => { setEditing(o ? "cel" : undefined); setDraftCel(cel); }}>
           <RadixPopover.Trigger asChild>
             <span>
-              <Chip active={editing === "cel"} onClick={() => setEditing("cel")} onRemove={cel.trim() ? () => onChange(rows, "") : undefined} removeLabel={t("Remove CEL filter")}>
-                <IconCode size={13} aria-hidden="true" />{cel.trim() ? t("CEL filter") : t("New CEL filter")}
+              <Chip active={editing === "cel"} onClick={() => setEditing("cel")} onRemove={cel.trim() ? () => onChange(rows, "") : undefined} removeLabel={t("Remove the formula")}>
+                <IconCode size={13} aria-hidden="true" />{cel.trim() ? t("Formula") : t("New formula")}
               </Chip>
             </span>
           </RadixPopover.Trigger>
@@ -314,7 +314,7 @@ export function useFilters({ me, type, rows, cel, onChange, add, first, live }: 
                   setEditing(undefined);
                 }}
               >
-                <Field label={t("CEL expression")}>
+                <Field label={t("The formula")}>
                   <TextArea className="mono" rows={3} value={draftCel} placeholder={t("e.g. {example}", { example: 'status == "open" && total > 1000' })} onChange={(e) => setDraftCel(e.target.value)} autoFocus />
                 </Field>
                 <div className="filter-form-foot">

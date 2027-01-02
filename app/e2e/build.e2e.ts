@@ -96,7 +96,7 @@ test("Build has four pages, each with its views as one row of pills, and the add
   for (const [at, item, views] of [
     ["/build/data", "Data", ["Sources", "Uploads", "External tools"]],
     ["/build/apps", "Apps", ["All", "Packs", "Installed", "Systems"]],
-    ["/build/agents", "Agents", ["Agents", "Models", "Training", "Evaluations"]],
+    ["/build/agents", "Agents", ["Agents", "Models"]],
   ] as const) {
     await page.goto(at);
     await expect(nav.getByRole("link")).toHaveText([/^Data/, /^Ontology/, /^Apps/, /^Agents/]);

@@ -107,7 +107,7 @@ const common: Record<string, string> = {
   Message: "Nachricht",
   search: "Suche",
   set: "Auswahl",
-  withheld: "zurückgehalten",
+  hidden: "verborgen",
   none: "keine",
   "Save as PDF": "Als PDF speichern",
   "Whose view": "Sicht von",

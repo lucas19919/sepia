@@ -87,7 +87,7 @@ function NewPerson({ all, attempt, onAdded }: { all: AccessRead; attempt: Attemp
         <TextInput value={name} onChange={(e) => setName(e.target.value)} maxLength={80} autoComplete="off" placeholder="Jane Doe" />
       </Field>
       {roles.length ? (
-        <Field label={t("Role")} hint={role && role !== NO_ROLE ? t("Can read {what}", { what: readsSaid(reads) }) : undefined}>
+        <Field label={t("Role")} hint={role && role !== NO_ROLE ? t("Can see {what}", { what: readsSaid(reads) }) : undefined}>
           <Select value={role} onChange={setRole} options={[...roles.map((r) => ({ value: r.id, label: r.name })), { value: NO_ROLE, label: t("No role") }]} />
         </Field>
       ) : null}
@@ -164,11 +164,11 @@ function PersonForm({ account, all, me, attempt, onDone }: { account: Account; a
 function Reads({ all, level, compartments, disabled, onLevel, onCompartments }: { all: AccessRead; level: string; compartments: string[]; disabled?: boolean; onLevel: (level: string) => void; onCompartments: (compartments: string[]) => void }) {
   return (
     <>
-      <Field label={t("Can read")}>
+      <Field label={t("Can see")}>
         <Select value={level} onChange={onLevel} options={all.levels.map((l) => ({ value: l, label: levelName(l) }))} disabled={disabled} />
       </Field>
       {all.compartments.length ? (
-        <Picks label={t("Compartments")} all={all.compartments.map((c) => ({ id: c, name: c }))} picked={compartments} disabled={disabled} onPick={(c) => onCompartments(toggled(compartments, c))} />
+        <Picks label={t("Areas")} all={all.compartments.map((c) => ({ id: c, name: c }))} picked={compartments} disabled={disabled} onPick={(c) => onCompartments(toggled(compartments, c))} />
       ) : null}
     </>
   );
@@ -191,7 +191,7 @@ function RoleForm({ role, all, attempt, onDone }: { role?: Role; all: AccessRead
       <Field label={t("Name")}><TextInput value={name} onChange={(e) => setName(e.target.value)} placeholder={t("Receivables clerk")} autoComplete="off" /></Field>
       <Reads all={all} level={level} compartments={compartments} onLevel={setLevel} onCompartments={setCompartments} />
       <Picks label={t("Visible spaces")} all={SPACES.map((s) => ({ id: s.id, name: t(s.label), fixed: s.id === "home" }))} picked={spaces} onPick={(s) => setSpaces((x) => toggled(x, s))} />
-      {role?.people.length ? <p className="meta">{t("What it can read is for people added from now on.")}</p> : null}
+      {role?.people.length ? <p className="meta">{t("What it can see is for people added from now on.")}</p> : null}
     </EntryForm>
   );
 }
@@ -271,7 +271,7 @@ function PersonPage({ account, all, me, attempt }: EntryProps & { account: Accou
       ) : (
         <EditBlock title={t("Access")} open={editing} onOpen={setEditing} form={<PersonForm account={account} all={all} me={me} attempt={attempt} onDone={() => setEditing(false)} />}>
           {account.kind === "person" ? <FactLine name={t("Role")}>{all.roles?.find((r) => r.id === account.role)?.name ?? t("No role")}</FactLine> : null}
-          <FactLine name={t("Can read")}>{readsSaid(account)}</FactLine>
+          <FactLine name={t("Can see")}>{readsSaid(account)}</FactLine>
           {account.kind === "person" ? <FactLine name={t("Password")}>{account.has_password ? t("Chosen") : t("Not chosen yet")}</FactLine> : null}
           {account.kind === "person" && all.sign_in ? <FactLine name={t("{provider} ID", { provider: all.sign_in.name })}>{external ?? t("Not linked")}</FactLine> : null}
         </EditBlock>
@@ -303,7 +303,7 @@ function RolePage({ role, all, attempt }: EntryProps & { role: Role }) {
       above={problem ? <Problem>{problem}</Problem> : null}
       main={
         <EditBlock title={t("Access")} open={editing} onOpen={setEditing} form={<RoleForm role={role} all={all} attempt={attempt} onDone={() => setEditing(false)} />}>
-          <FactLine name={t("Can read")}>{readsSaid(readsIn(role, all))}</FactLine>
+          <FactLine name={t("Can see")}>{readsSaid(readsIn(role, all))}</FactLine>
           <FactLine name={t("Visible spaces")}>{spacesSaid(role)}</FactLine>
         </EditBlock>
       }
@@ -383,14 +383,14 @@ export function AccessTable({ view, all, others }: { view: "people" | "roles" | 
     const cols: Col<Account>[] = [
       { key: "name", label: t("Name"), by: (a) => a.name ?? a.id, cell: (a) => <>{named("person", a.id, a.name ?? a.id)}{a.name ? <span className="same"> {a.id}</span> : null}{a.disabled ? <> <Badge>{t("Disabled")}</Badge></> : null}{!a.disabled && a.kind === "person" && !a.has_password && !all.sign_in ? <> <Badge>{t("Invited")}</Badge></> : null}</> },
       { key: "role", label: t("Role"), by: roleOf, cell: (a) => (a.kind === "person" ? roleOf(a) ?? <span className="same">{t("No role")}</span> : label(a.kind)) },
-      { key: "clearance", label: t("Can read"), by: (a) => all.levels.indexOf(a.level), cell: readsSaid },
+      { key: "clearance", label: t("Can see"), by: (a) => all.levels.indexOf(a.level), cell: readsSaid },
     ];
     return <RowsTable label={t("People and accounts")} fill rows={rows} cols={cols} rowKey={(a) => a.id} rowName={(a) => a.name ?? a.id} attr="data-account" onOpen={(a) => navigate(accessHref(`person:${a.id}`))} empty={t("Nobody")} />;
   }
   if (view === "roles") {
     const cols: Col<Role>[] = [
       { key: "name", label: t("Name"), by: (r) => r.name, cell: (r) => named("role", r.id, r.name) },
-      { key: "reads", label: t("Can read"), cell: (r) => readsSaid(readsIn(r, all)) },
+      { key: "reads", label: t("Can see"), cell: (r) => readsSaid(readsIn(r, all)) },
       { key: "spaces", label: t("Visible spaces"), cell: spacesSaid },
       { key: "people", label: t("People"), number: true, by: (r) => r.people.length, cell: (r) => formatNumber(r.people.length) },
     ];

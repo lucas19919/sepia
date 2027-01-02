@@ -41,7 +41,7 @@ export function ToCheck({ c, can, busy, onApprove, onWrites, onOpen }: { c: Chan
         return row(
           p.part,
           title,
-          p.widens ? sees ?? t("More people can read this than before.") : t("Changed since it was approved"),
+          p.widens ? sees ?? t("More people can see this than before.") : t("Changed since it was approved"),
           can ? <Button disabled={busy} onClick={() => onApprove([p])}>{t("Approve")}</Button> : null,
         );
       })}

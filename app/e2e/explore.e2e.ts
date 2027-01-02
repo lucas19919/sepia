@@ -125,7 +125,7 @@ test("A record's page has each thing once: what needs someone, its details, its 
   expect(await page.locator("main.scroll").evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
   await expect(page.getByRole("region", { name: "Activity" })).toBeInViewport({ ratio: 0.9 });
   await linked.getByRole("tab", { name: "Map" }).click();
-  await expect(linked.getByRole("region", { name: "Neighbourhood" }).locator(".graph-node.focus")).toHaveCount(1);
+  await expect(linked.getByRole("region", { name: "What it's linked to" }).locator(".graph-node.focus")).toHaveCount(1);
 
   // A signal raised by hand is a line at the top until it's closed, and what's written is the newest of the activity.
   const said = `Checked by phone ${Date.now().toString(36)}`;
@@ -228,7 +228,7 @@ test("A dossier's times are in the reader's zone, and its export's are in UTC an
     await expect(page.getByRole("region", { name: "Activity" }).locator(".when").filter({ hasText: utc })).toHaveCount(0);
 
     await page.goto(`${recordPath(object)}?report`);
-    const paper = page.getByRole("article", { name: "Dossier export" });
+    const paper = page.getByRole("article", { name: "Exported record" });
     await expect(paper.locator(".report-when").first()).toHaveText(utc);
     await expect(paper).toContainText("Times are in UTC.");
     await expect(paper.locator("dd").nth(1)).toHaveText(/, \d{2}:\d{2} UTC$/);

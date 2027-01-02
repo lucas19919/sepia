@@ -31,7 +31,7 @@ function Nothing({ title }: { title: string }) {
 
 /** Who asked, as the page names them: the AI they used, and as whom. */
 function askedBy(link: SealLink): string {
-  const through = link.asked_client ?? (link.asked_through === "mcp" ? t("An AI over MCP") : link.asked_through === "copilot" ? t("Ask") : undefined);
+  const through = link.asked_client ?? (link.asked_through === "mcp" ? t("Another AI") : link.asked_through === "copilot" ? t("Ask") : undefined);
   const when = formatStamp(link.made_at);
   return through ? t("{through}, as {person}, {when}", { through, person: link.asked_by, when }) : t("{person}, {when}", { person: link.asked_by, when });
 }
@@ -137,7 +137,7 @@ export function SealPage({ token }: { token: string }) {
             </Field>
           ) : null}
           <Problem>{problem}</Problem>
-          <Button variant="primary" type="submit" disabled={busy} icon={<IconLock size={16} aria-hidden="true" />}>{busy ? t("Checking…") : t("Seal")}</Button>
+          <Button variant="primary" type="submit" disabled={busy} icon={<IconLock size={16} aria-hidden="true" />}>{busy ? t("Checking…") : t("Save")}</Button>
         </form>
         <p className="meta seal-cancel">
           {t("Didn't expect this?")} <LinkButton onClick={() => void cancel()}>{t("Cancel")}</LinkButton>

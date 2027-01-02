@@ -108,7 +108,7 @@ export function doneTo(part: Part): string {
   if (part.change === "removed") return t("Removed");
   const fields = part.lines.filter((l) => l.field).length;
   const links = part.lines.filter((l) => l.member?.of === "link").length;
-  if (fields) return `+${plural(fields, t("property"), t("properties"))}`;
+  if (fields) return `+${plural(fields, t("field"), t("fields"))}`;
   if (links) return `+${plural(links, t("link"), t("links"))}`;
   return t("Changed");
 }

@@ -144,7 +144,7 @@ export function Draft({ run, mine, to, onEdit, onSent, onGone }: { run: Run; min
         </ol>
       ) : null}
       <div className="btn-row mt-1">
-        {blocked ? <span className="meta grow" data-blocked>{t("Cites a read above your clearance.")}</span> : <span className="grow" />}
+        {blocked ? <span className="meta grow" data-blocked>{t("It quotes something you can't see.")}</span> : <span className="grow" />}
         <Button variant="ghost" disabled={busy} onClick={() => void decide("decline")}>{t("Discard")}</Button>
         {mine ? null : (
           <>

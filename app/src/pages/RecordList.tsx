@@ -225,7 +225,7 @@ export function RecordList({ me, typeName, onSignedOut }: { me: Me; typeName: st
         }
       />
       {list?.columns_you_cant_read ? (
-        <p className="soft small">{t("{count} hidden (restricted).", { count: plural(list.columns_you_cant_read, t("column"), t("columns")) })}</p>
+        <p className="soft small">{t("{count} hidden from you.", { count: plural(list.columns_you_cant_read, t("column"), t("columns")) })}</p>
       ) : null}
       <Problem>{problem}</Problem>
 

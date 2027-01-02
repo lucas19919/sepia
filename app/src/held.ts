@@ -51,7 +51,7 @@ export function useHeld(me: Me, type: TypeInfo, col: Column, state: ListState, g
       const pick = v.value === null ? { empty: true } : { value: v.value };
       const amount = amountOf(v.sum);
       const currency = v.sum && typeof v.sum === "object" && "currency" in v.sum ? String(v.sum.currency) : undefined;
-      const words = hidden ? t("Withheld") : v.value === null ? t("Empty") : typeof v.value === "boolean" ? (v.value ? t("Yes") : t("No")) : col.kind === "enum" ? label(plainText(v.value)) : plainText(v.title ?? v.value);
+      const words = hidden ? t("Hidden") : v.value === null ? t("Empty") : typeof v.value === "boolean" ? (v.value ? t("Yes") : t("No")) : col.kind === "enum" ? label(plainText(v.value)) : plainText(v.title ?? v.value);
       return { key: `${i} ${words}`, words, size: amount ?? v.count, says: amount === undefined ? formatNumber(v.count) : formatFigure(amount, currency), on: !hidden && isOn(pick), pick: hidden ? undefined : toggle(pick) };
     }),
     ...(col.kind === "date" ? [...ranges].reverse() : ranges).map((range) => ({

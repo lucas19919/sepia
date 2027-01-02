@@ -25,7 +25,7 @@ export function ModelMap({ me, map }: { me: Me; map: Model }) {
     const nodes: GNode[] = map.types.map((x) => ({
       id: x.name,
       label: short(typePlural(x.name), LONGEST),
-      sub: x.withheld ? t("Withheld") : plural(x.records ?? 0, t("record"), t("records")),
+      sub: x.withheld ? t("Hidden") : plural(x.records ?? 0, t("record"), t("records")),
       type: x.name,
       icon: glyphOf(x.name),
       card: true,

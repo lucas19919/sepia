@@ -22,6 +22,8 @@
 - **Tables that show what's in them.** Totals, groups and signals in the list itself, the columns you pick, and three
   densities.
 - **A record on one screen.** What it leads to and what happened to it scroll in their own cards.
+- **Plain words.** A person "can see" something, a field says "who can see it", and what you may not see is "hidden". Pages
+  with nothing in them yet, and systems Sepia can't read, aren't shown.
 - **Two kinds of page.** Everything is a list or one thing's page: decisions, agents, uploads and the
   ontology are laid out like your records. An arrow leads back from whatever you open.
 - **Setup in five short steps.** Connect an AI, then type your website and Sepia reads what your firm does from it. Connect

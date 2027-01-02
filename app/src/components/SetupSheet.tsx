@@ -144,14 +144,14 @@ export function SetupSheet({ spec, read, onChanged, onSignedOut }: { spec: Spec;
   const turnOff = async () => {
     const result = await send({ do: "turn_off" });
     if (!result) return;
-    toast({ text: t("{name} is off. Its sealed codes are deleted.", { name: nameOf(spec) }) });
+    toast({ text: t("{name} is off, and its codes are deleted.", { name: nameOf(spec) }) });
     navigate(pathFor(spec.where));
     onChanged();
   };
 
   const sealingLine = !read.sealing ? (
     <p className="small connect-env setup-env" data-sealing="off">
-      {fill(t("Codes can't be sealed here yet. Set {key} where Sepia runs to 64 hex digits, such as from {command}, and restart Sepia."), {
+      {fill(t("Codes can't be saved here yet. Set {key} where Sepia runs to 64 hex digits, such as from {command}, and restart Sepia."), {
         key: <span className="source">SEPIA_SECRETS_KEY</span>,
         command: <span className="source">openssl rand -hex 32</span>,
       })}
@@ -165,7 +165,7 @@ export function SetupSheet({ spec, read, onChanged, onSignedOut }: { spec: Spec;
           <span className="connect-tick"><IconCheck size={22} aria-hidden="true" /></span>
           <h2 className="h2">{finished}</h2>
           {spec.where === "channels" ? <p className="soft small">{t("Each person links their own account in their Notifications.")}</p> : null}
-          {spec.id === "siem" ? <p className="soft small">{t("The outbox sends it in batches, from the first entry on.")}</p> : null}
+          {spec.id === "siem" ? <p className="soft small">{t("Sepia sends it in batches, from the first entry on.")}</p> : null}
           <Button onClick={() => navigate(pathFor(spec.where))}>{t("Done")}</Button>
         </div>
       </Frame>
@@ -288,7 +288,7 @@ export function SetupSheet({ spec, read, onChanged, onSignedOut }: { spec: Spec;
               );
             }
             const kept = f.keep ? given[f.keep] : null;
-            const placeholder = f.secret ? (kept === "env" ? t("Set where Sepia runs") : kept === "sealed" ? t("Sealed already. Leave empty to keep it") : f.hint ? t("{hint} Sealed, never shown again", { hint: f.hint }) : t("Sealed, never shown again")) : f.hint;
+            const placeholder = f.secret ? (kept === "env" ? t("Set where Sepia runs") : kept === "sealed" ? t("Saved already. Leave empty to keep it") : f.hint ? t("{hint} Saved, never shown again", { hint: f.hint }) : t("Saved, never shown again")) : f.hint;
             return (
               <Field key={f.name} label={t(f.label)}>
                 <TextInput
@@ -371,7 +371,7 @@ export function SetupSheet({ spec, read, onChanged, onSignedOut }: { spec: Spec;
             <Select value={model} onChange={(m) => { setModel(m); setDoes(undefined); }} options={(checked?.models ?? []).map((m: string) => ({ value: m, label: shortModel(m) }))} aria-label={t("Model")} />
           )}
           {spec.id === "other" ? (
-            <div className="mt-3"><Segmented value={does ?? guessed} onChange={setDoes} options={[{ value: "chat", label: t("Answers") }, { value: "search", label: t("Search") }, { value: "rerank", label: t("Reranking") }]} aria-label={t("What it does")} /></div>
+            <div className="mt-3"><Segmented value={does ?? guessed} onChange={setDoes} options={[{ value: "chat", label: t("Answers") }, { value: "search", label: t("Search") }, { value: "rerank", label: t("Ranking what's found") }]} aria-label={t("What it does")} /></div>
           ) : null}
         </>
       );

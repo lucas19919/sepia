@@ -162,7 +162,7 @@ test("Decision view approve/decline and keyboard flow with clerk withheld values
 
     // Clerk sees manager's note & protected email withheld, then declines via keyboard.
     await clerk.goto(`/decisions?kind=approve&choice=run:${fromManager}`);
-    await expect(clerk.locator(".decision-view")).toContainText("Withheld");
+    await expect(clerk.locator(".decision-view")).toContainText("Hidden");
     await expect(clerk.locator("body")).not.toContainText("secret manager note");
     await clerk.keyboard.press("d");
     await clerk.getByRole("textbox", { name: "Reason for declining" }).fill("e2e: promised Friday");

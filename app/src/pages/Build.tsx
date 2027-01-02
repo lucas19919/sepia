@@ -99,7 +99,7 @@ export function OntologyPage({ me, onSignedOut, view: given, describing }: { me:
             onPicks={setPicks}
             groups={[
               { id: "from", name: t("From"), options: optionsOf(types, originOf, (name) => name) },
-              { id: "needs", name: t("Clearance"), options: optionsOf(types, (x) => needWords(x.needs), (needs) => needs) },
+              { id: "needs", name: t("Who can see it"), options: optionsOf(types, (x) => needWords(x.needs), (needs) => needs) },
             ]}
           />
         ) : null

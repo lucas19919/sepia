@@ -145,7 +145,7 @@ export function DuplicateView({ id, me, eyebrow, onDecided, onSignedOut }: { id:
             ) : null}
             {merge.needs ? (
               <>
-                <dt>{t("Clearance")}</dt>
+                <dt>{t("Who can see it")}</dt>
                 <dd>{merge.needs}</dd>
               </>
             ) : null}

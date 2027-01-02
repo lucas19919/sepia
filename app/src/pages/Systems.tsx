@@ -2,7 +2,7 @@
 // (crates/engine/src/managed), so a new kind shows here on its own.
 
 import { useState, type ReactNode } from "react";
-import { IconBrain, IconCloud, IconCpu, IconDatabase, IconHistory, IconMail, IconServer } from "@tabler/icons-react";
+import { IconCloud, IconDatabase, IconHistory, IconMail, IconServer } from "@tabler/icons-react";
 import { isRestricted, backupsApi, mailServer, managed, type CheckStep, type Me } from "../api";
 import { useLoad, useTry } from "../load";
 import { Link, navigate } from "../router";
@@ -31,23 +31,17 @@ type BackupsState = {
   destinations: { source: string; label: string; last_error?: string | null }[];
 };
 
-/** How a system is: running, needing a look, turned off with what it holds kept, not installed, or coming soon. */
-type State = "running" | "attention" | "off" | "none" | "soon";
-const STATE_WORD: Record<State, string> = { running: k("Running"), attention: k("Needs attention"), off: k("Off"), none: k("Not installed"), soon: k("Coming soon") };
+/** How a system is: running, needing a look, turned off with what it holds kept, or not installed. */
+type State = "running" | "attention" | "off" | "none";
+const STATE_WORD: Record<State, string> = { running: k("Running"), attention: k("Needs attention"), off: k("Off"), none: k("Not installed") };
 // Running is well, and attention needs a person.
-const STATE_AS: Record<State, TileState["as"]> = { running: undefined, attention: "decide", off: "quiet", none: "quiet", soon: "quiet" };
+const STATE_AS: Record<State, TileState["as"]> = { running: undefined, attention: "decide", off: "quiet", none: "quiet" };
 
 /** What each kind Sepia runs is called on its tile, what it gives, and where its tile leads. */
 const KNOWN: Record<string, { id: string; name: string; gives: string; icon: ReactNode }> = {
   stalwart: { id: "mail", name: k("Mail & Calendar"), gives: k("Mailboxes and calendars"), icon: <IconMail size={16} aria-hidden="true" /> },
   garage: { id: "storage", name: k("Cloud storage"), gives: k("Files for Drive and Backups"), icon: <IconCloud size={16} aria-hidden="true" /> },
 };
-
-/** Systems Sepia will run later, until a provisioner for them is there. */
-const LATER = [
-  { id: "compute", name: k("Compute server"), gives: k("Scripts and jobs"), icon: <IconCpu size={16} aria-hidden="true" /> },
-  { id: "ai", name: k("Local AI server"), gives: k("Models on your own hardware"), icon: <IconBrain size={16} aria-hidden="true" /> },
-];
 
 function mailState(mail?: MailState): State | undefined {
   if (!mail) return undefined;
@@ -130,9 +124,6 @@ export function SystemsPage({ me, onSignedOut, sheet }: { me: Me; onSignedOut: (
           {others.map((s) => (
             <SystemTile key={s.kind} id={s.kind} icon={<IconServer size={16} aria-hidden="true" />} name={s.name} gives={s.meets.join(", ")} state={serviceState(s)} />
           ))}
-          {LATER.filter((later) => !services?.services.some((s) => s.kind === later.id)).map((later) => (
-            <SystemTile key={later.id} id={later.id} icon={later.icon} name={t(later.name)} gives={t(later.gives)} state="soon" />
-          ))}
         </section>
       ) : null}
       {/* Where files put on a record, and documents Sepia makes, are filed in the connected file store. */}
@@ -143,7 +134,7 @@ export function SystemsPage({ me, onSignedOut, sheet }: { me: Me; onSignedOut: (
 }
 
 function SystemTile({ id, icon, name, gives, state, href = `${HOME}/${id}` }: { id: string; icon: ReactNode; name: string; gives: string; state?: State; href?: string }) {
-  const opens = state !== "soon" && (id === "mail" || id === "storage" || id === "backups");
+  const opens = id === "mail" || id === "storage" || id === "backups";
   const action = state === "none" ? t("Install") : state === "off" ? t("Turn on") : t("Manage");
   return (
     <Tile
@@ -233,7 +224,7 @@ function StorageSheet({ loaded, problem: unread, service, onChanged, onSignedOut
     >
       <Field label={t("Use up to, in GB")}><TextInput value={gb} onChange={(e) => setGb(e.target.value)} inputMode="numeric" data-field="gigabytes" /></Field>
       {files?.state === "suspended" ? <p className="meta">{t("Off. Its files are kept.")}</p> : null}
-      <Steps steps={steps} labels={["Starting", "Sealing Sepia's account", "Checking"]} running={busy} />
+      <Steps steps={steps} labels={["Starting", "Saving Sepia's account", "Checking"]} running={busy} />
       <Problem data-said>{problem}</Problem>
     </SideSheet>
   );

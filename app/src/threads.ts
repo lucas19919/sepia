@@ -5,7 +5,7 @@ import { t } from "./i18n";
 import { isWithheld, plainText } from "./values";
 
 /** Text as a person reads it: an outsider's words unwrapped, a withheld value said so. */
-export const plain = (v: unknown): string => (isWithheld(v) ? t("Withheld") : plainText(v));
+export const plain = (v: unknown): string => (isWithheld(v) ? t("Hidden") : plainText(v));
 
 /** A list of addresses, from a list or from text separated by commas. A withheld list has none. */
 export function addresses(v: unknown): string[] {

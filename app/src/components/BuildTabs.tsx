@@ -5,7 +5,7 @@ import { useEffect, type HTMLAttributes, type ReactNode } from "react";
 import { IconApps, IconCube, IconDatabase, IconRobot, type Icon } from "@tabler/icons-react";
 import { useLoad } from "../load";
 import { navigate } from "../router";
-import { modelChanges, modelGaps } from "../reads";
+import { modelChanges, modelGaps, modelTests, trainingRead } from "../reads";
 import { PageHead, Segmented } from "../ui";
 import { k, t } from "../i18n";
 import { SpaceFrame, SpaceNav, type SpaceSection } from "./SpaceFrame";
@@ -14,7 +14,8 @@ export type BuildTab = "data" | "ontology" | "apps" | "agents";
 
 const BUILD_TITLE: Record<BuildTab, string> = { data: k("Data"), ontology: k("Ontology"), apps: k("Apps"), agents: k("Agents") };
 
-/** Each page's views, the first being the page itself. Those with `manages` are for whoever manages the model. */
+/** Each page's views, the first being the page itself. Those with `manages` are for whoever manages the model, and
+ * those with `once` show once there's something in them. */
 const VIEWS = {
   data: [
     { id: "sources", name: k("Sources") },
@@ -30,10 +31,10 @@ const VIEWS = {
   agents: [
     { id: "agents", name: k("Agents") },
     { id: "models", name: k("Models"), manages: true },
-    { id: "training", name: k("Training"), manages: true },
-    { id: "evals", name: k("Evaluations"), manages: true },
+    { id: "training", name: k("Training"), manages: true, once: true },
+    { id: "evals", name: k("Tests"), manages: true, once: true },
   ],
-} satisfies Record<string, { id: string; name: string; manages?: boolean }[]>;
+} satisfies Record<string, { id: string; name: string; manages?: boolean; once?: boolean }[]>;
 
 /** Where one of a page's views is. */
 export function viewPath(at: keyof typeof VIEWS, view: string): string {
@@ -65,6 +66,16 @@ function useWaiting(): number {
 /** A gap that Connect's "Ask for it" reported: a system to read, which the model's drafter can't build. */
 export function isConnectorRequest(gap: { kind: string; name?: string | null }): boolean {
   return gap.kind === "other" && Boolean(gap.name?.startsWith("connector_"));
+}
+
+/** Which of Agents' views have something in them. */
+function useFilled(asks: boolean): Set<string> {
+  const training = useLoad({ key: asks ? trainingRead.key : "nothing", load: () => (asks ? trainingRead.load() : Promise.resolve(undefined)) }, [asks]).data;
+  const tests = useLoad({ key: asks ? modelTests.key : "nothing", load: () => (asks ? modelTests.load() : Promise.resolve(undefined)) }, [asks]).data;
+  const filled = new Set<string>();
+  if (training && training.datasets.length + training.runners.length + training.jobs.length) filled.add("training");
+  if (tests?.evals.length) filled.add("evals");
+  return filled;
 }
 
 /** Build's column and its page. */
@@ -114,7 +125,8 @@ export function BuildShell({
   over?: boolean;
   children: ReactNode;
 }) {
-  const views = view && at !== "ontology" ? VIEWS[at].filter((v) => manages || !("manages" in v)) : [];
+  const filled = useFilled(at === "agents" && manages);
+  const views = view && at !== "ontology" ? VIEWS[at].filter((v) => (manages || !("manages" in v)) && (!("once" in v) || v.id === view || filled.has(v.id))) : [];
   return (
     <div className={["page", list ? "list-page" : "", over ? "import-over" : ""].filter(Boolean).join(" ")} data-loaded={loaded ? true : undefined} data-drop={drop ? "" : undefined} {...drop}>
       <PageHead title={title ?? t(BUILD_TITLE[at])} mark={mark} actions={actions} back={at === "ontology"} />

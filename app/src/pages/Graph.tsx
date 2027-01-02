@@ -63,7 +63,7 @@ export function RecordGraph({ me, object, onSignedOut }: { me: Me; object: strin
         }}
         height={drawn.height}
       />
-      {withheld > 0 ? <p className="meta block-foot">{plural(withheld, t("withheld link"), t("withheld links"))}</p> : null}
+      {withheld > 0 ? <p className="meta block-foot">{plural(withheld, t("hidden link"), t("hidden links"))}</p> : null}
     </>
   );
 }
@@ -90,7 +90,7 @@ function around(nb: Neighbourhood, glyphOf: (type: string) => Icon) {
     }
     const more = (l.total ?? 0) - shown.length;
     const id = `more:${l.link}`;
-    if (l.withheld) add({ id, label: t("Withheld"), type: l.to, group: true, withheld: true }, true);
+    if (l.withheld) add({ id, label: t("Hidden"), type: l.to, group: true, withheld: true }, true);
     else if (more > 0) {
       lists.set(id, l.link);
       add({ id, label: t("{n} more", { n: more }), type: l.to, group: true });

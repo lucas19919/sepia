@@ -133,7 +133,7 @@ function Connected({ all, open }: { all: Row[]; open?: string }) {
     { key: "name", label: t("Name"), by: (r) => r.name, cell: (r) => <>{r.kind === "sql" ? <IconDatabase size={14} aria-hidden="true" /> : <IconRobot size={14} aria-hidden="true" />}<Link href={r.href}>{r.name}</Link></> },
     { key: "tool", label: t("Tool"), by: (r) => r.tool, cell: (r) => r.tool },
     { key: "person", label: t("Person"), cell: (r) => (r.person ? nameOf(r.person) : null) },
-    { key: "reads", label: t("Reads at"), cell: (r) => r.clearance },
+    { key: "reads", label: t("Can see"), cell: (r) => r.clearance },
     { key: "used", label: t("Last used"), by: (r) => r.used ?? undefined, cell: (r) => (r.used ? ago(r.used) : t("Not yet")) },
   ];
   return (
@@ -186,7 +186,7 @@ function NewConnection({ read, me, onMade }: { read: Read; me: Me; onMade: () =>
     return (
       <SideSheet onClose={close}
         title={made.name}
-        sub={t("BI & SQL, reads at {clearance}", { clearance: clearanceName(made.level, made.compartments) })}
+        sub={t("BI & SQL, can see {clearance}", { clearance: clearanceName(made.level, made.compartments) })}
         mark={<span className="glyph"><IconDatabase size={16} aria-hidden="true" /></span>}
         foot={<Button variant="primary" onClick={close}>{t("Done")}</Button>}
       >
@@ -222,11 +222,11 @@ function NewConnection({ read, me, onMade }: { read: Read; me: Me; onMade: () =>
       <Field label={t("Name")}>
         <TextInput value={name} onChange={(e) => setName(e.target.value)} maxLength={80} placeholder={t("Power BI, finance")} autoComplete="off" />
       </Field>
-      <Field label={t("Clearance")}>
-        <Segmented value={level} onChange={setLevel} options={read.levels.map((l) => ({ value: l, label: levelName(l) }))} aria-label={t("Clearance")} />
+      <Field label={t("Can see")}>
+        <Segmented value={level} onChange={setLevel} options={read.levels.map((l) => ({ value: l, label: levelName(l) }))} aria-label={t("Can see")} />
       </Field>
       {read.compartments.length ? (
-        <Field label={t("Compartments")}>
+        <Field label={t("Areas")}>
           <div className="btn-row">
             {read.compartments.map((c) => (
               <label key={c} className="setup-pick">
@@ -244,7 +244,7 @@ function NewConnection({ read, me, onMade }: { read: Read; me: Me; onMade: () =>
             <li key={seen.type} data-type={seen.type}>
               <b>{typePlural(seen.type)}</b>
               <span>{seen.columns === seen.of ? t("all {n} columns", { n: seen.of }) : t("{n} of {of} columns", { n: seen.columns, of: seen.of })}</span>
-              {seen.withheld.length ? <em>{t("{names} withheld", { names: seen.withheld.join(", ") })}</em> : null}
+              {seen.withheld.length ? <em>{t("{names} hidden", { names: seen.withheld.join(", ") })}</em> : null}
             </li>
           ))}
           {preview.hidden ? (
@@ -258,7 +258,7 @@ function NewConnection({ read, me, onMade }: { read: Read; me: Me; onMade: () =>
       ) : (
         <Loading as="plain" n={3} />
       )}
-      <p className="meta">{t("The same guard as in the app: what's withheld here is withheld in every query it runs.")}</p>
+      <p className="meta">{t("What's hidden here is hidden in every query it runs.")}</p>
       <Problem>{problem}</Problem>
     </SideSheet>
   );
@@ -378,7 +378,7 @@ function Connection({ account, people, onChanged }: { account: BiAccount; people
         </Field>
       </div>
       <dl className="pairs tools-pairs" data-account-sheet={account.id}>
-        <dt>{t("Reads at")}</dt>
+        <dt>{t("Can see")}</dt>
         <dd>{clearanceName(account.level, account.compartments)}</dd>
         <dt>{t("Username")}</dt>
         <dd className="mono">{account.id}</dd>
@@ -419,7 +419,7 @@ function Client({ client, onRevoked }: { client: AiClient; onRevoked: () => void
       <dl className="pairs tools-pairs" data-client-sheet={client.id}>
         <dt>{t("Acts as")}</dt>
         <dd>{nameOf(client.person)}</dd>
-        <dt>{t("Reads at")}</dt>
+        <dt>{t("Can see")}</dt>
         <dd>{clearanceName(client.level, client.compartments)}</dd>
         <dt>{t("Token")}</dt>
         <dd className="mono">…{client.last_four}</dd>

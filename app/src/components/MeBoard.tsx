@@ -42,7 +42,7 @@ export function MePage({ me, title, actions, onMeChanged }: { me: Me; title: str
   const settings: Setting[] = [
     { id: "name", part: you, name: t("Your name"), typed: [{ value: me.name ?? "", placeholder: me.id, autoComplete: "name", maxLength: 80, save: rename }] },
     { id: "username", part: you, name: t("Username"), said: me.id },
-    { id: "clearance", part: you, name: t("Can read"), said: [levelName(me.level), ...me.compartments].join(" · ") },
+    { id: "clearance", part: you, name: t("Can see"), said: [levelName(me.level), ...me.compartments].join(" · ") },
     { id: "language", part: look, name: t("Language"), picked: { value: language, options: LANGUAGES.map((l) => ({ value: l.value, label: l.label })), pick: (next) => void speak(next) } },
     {
       id: "appearance",

@@ -1,7 +1,7 @@
 // The first reads of the screens people open most, so a link pointed at starts them (`ahead.ts`) without its screen's
 // code, and the screen then finds them already made.
 
-import { dashboards, isRestricted, saved, tool, type Board, type Me, type QueryArgs, type TypeInfo } from "./api";
+import { dashboards, evals, isRestricted, saved, studio, tool, type Board, type EvalSummary, type Me, type QueryArgs, type StudioOverview, type TypeInfo } from "./api";
 import { firstColumns, firstSort, isNumericKind, kindOf, resolve, shownFields, SIGNALS, type SetDef, type SetFrom } from "./listquery";
 import { isPhone } from "./phone";
 import type { ValueRead } from "./components/Holdout";
@@ -65,3 +65,9 @@ export function mostFirst(me: Me, type: TypeInfo, columns: string[]): { by: stri
   const by = kinds.find((c) => c.kind === "money") ?? kinds.find((c) => isNumericKind(c.kind));
   return by ? { by: by.path, descending: true } : undefined;
 }
+
+/** What models are trained on and with, for whoever manages the model. */
+export const trainingRead: Read<StudioOverview | undefined> = { key: "studio overview", load: () => studio.overview().catch(() => undefined) };
+
+/** How models did on the model's own questions. */
+export const modelTests: Read<{ evals: EvalSummary[]; total: number }> = { key: "evals list", load: () => evals.list().catch(() => ({ evals: [], total: 0 })) };

@@ -59,7 +59,7 @@ function AnswerWords({ text, facts }: { text: string; facts: NoteFact[] }) {
         const fact = byId.get(Number(marker[1]));
         if (!fact || fact.withheld) {
           return (
-            <span key={i} className="cited" data-withheld title={t("A read above your clearance")}>
+            <span key={i} className="cited" data-withheld title={t("Something you can't see")}>
               —<sup>{marker[1]}</sup>
             </span>
           );
@@ -106,7 +106,7 @@ function NoteSources({ facts, at }: { facts: NoteFact[]; at?: string }) {
         <li key={fact.id} data-source={fact.id}>
           <span className="source-id">{fact.id}</span>
           {fact.withheld ? (
-            <span className="withheld" data-withheld>{t("A read above your clearance")}</span>
+            <span className="withheld" data-withheld>{t("Something you can't see")}</span>
           ) : fact.passage ? (
             <PassageSource passage={fact.passage} />
           ) : (
@@ -143,7 +143,7 @@ function Note({ e }: { e: HistoryEvent }) {
         </div>
         {agent && isWithheld(e.text) ? (
           <p className="note-text">
-            <span className="withheld" data-withheld>{t("Written above your clearance")}</span>
+            <span className="withheld" data-withheld>{t("A note you can't see")}</span>
           </p>
         ) : (
           <p className="note-text break pre-wrap">{agent ? <AnswerWords text={plainText(e.text)} facts={(e.facts ?? []) as NoteFact[]} /> : <Mentions text={plainText(e.text)} />}</p>

@@ -338,7 +338,7 @@ function DestinationSheet({ storage, onClose, onAdded, onSignedOut }: { storage?
           {field("key", "Access key ID")}
           {field("secret", "Secret key", { secret: true })}
           <Field label={t("Name")}><TextInput value={label} onChange={(e) => setLabel(e.target.value)} placeholder={t("Such as Offsite bucket")} autoComplete="off" /></Field>
-          <p className="meta">{t("Sealed on Check. Never shown again.")}</p>
+          <p className="meta">{t("Saved on Check, never shown again.")}</p>
         </div>
       ) : (
         <div className="stack-4 mt-4">
@@ -371,7 +371,7 @@ function DestinationSheet({ storage, onClose, onAdded, onSignedOut }: { storage?
           {field("user", "User")}
           {field("password", "Password", { secret: true })}
           <Field label={t("Name")}><TextInput value={label} onChange={(e) => setLabel(e.target.value)} placeholder={t("Such as Synology NAS, office")} autoComplete="off" /></Field>
-          <p className="meta">{t("Sealed on Check. Never shown again.")}</p>
+          <p className="meta">{t("Saved on Check, never shown again.")}</p>
         </div>
       )}
       {where !== "here" ? <Steps steps={steps} labels={PROBE} running={busy} /> : null}

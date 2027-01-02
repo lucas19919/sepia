@@ -27,7 +27,7 @@ function holdoutWords(agent: Agent): string {
 
 function Clearance({ agent }: { agent: Agent }) {
   return (
-    <Badge title={t("Clearance")}>
+    <Badge title={t("Can see")}>
       {levelName(agent.level)}{agent.compartments.length ? ` · ${agent.compartments.join(", ")}` : ""}
     </Badge>
   );
@@ -83,7 +83,7 @@ function EditAgent({ me, agent, onClose, onSaved, onSignedOut }: { me: Me; agent
         <Field label={t("Model")}>
           {choices.length ? <Select value={model} onChange={setEndpoint} options={choices} /> : <TextInput value={endpoints.data ? t("No models configured") : t("Loading…")} readOnly disabled />}
         </Field>
-        <Field label={t("Daily autonomous cap")}>
+        <Field label={t("Most it does by itself a day")}>
           <Select value={perDay} onChange={setPerDay} options={limits} />
         </Field>
         <Field label={t("Monthly spend cap")}>
@@ -176,7 +176,7 @@ export function AgentPage({ me, id, onSignedOut }: { me: Me; id: string; onSigne
           <Button icon={<IconFlask size={16} aria-hidden="true" />} onClick={tryIt} disabled={trying || !a.endpoint}>
             {trying ? t("Previewing…") : t("Preview")}
           </Button>
-          <Button icon={<IconListCheck size={16} aria-hidden="true" />} onClick={() => { onPick("evaluations"); setAsking(true); }}>{t("Evaluate")}</Button>
+          <Button icon={<IconListCheck size={16} aria-hidden="true" />} onClick={() => { onPick("evaluations"); setAsking(true); }}>{t("Test")}</Button>
           <Button icon={a.enabled ? <IconPlayerPause size={16} aria-hidden="true" /> : <IconPlayerPlay size={16} aria-hidden="true" />} onClick={() => change({ enabled: !a.enabled })}>
             {a.enabled ? t("Pause") : t("Resume")}
           </Button>
@@ -206,7 +206,7 @@ export function AgentPage({ me, id, onSignedOut }: { me: Me; id: string; onSigne
             { id: "work", name: t("Work"), count: a.items_total ?? 0 },
             { id: "record", name: t("Track record") },
             { id: "activity", name: t("Activity") },
-            { id: "evaluations", name: t("Evaluations") },
+            { id: "evaluations", name: t("Tests") },
           ]}
         >
           <div className="tab-panel" key={tab}>
@@ -232,7 +232,7 @@ export function AgentPage({ me, id, onSignedOut }: { me: Me; id: string; onSigne
           <p className="block-text pre-wrap" data-said>{a.task}</p>
           {does.length ? maySay(does.map((d) => ({ type: d.type, name: d.action, eyes: d.eyes, cases: d.eyes_when }))).map(([type, words]) => <FactLine key={type} name={type}>{words}</FactLine>)
             : <FactLine name={t("What it may do")}>{t("Read and annotate only.")}</FactLine>}
-          <FactLine name={t("Autonomous limit")}>
+          <FactLine name={t("Most it does by itself")}>
             {a.most_runs_per_day == null
               ? t("No daily limit · {n} today", { n: a.ran_alone_today ?? 0 })
               : a.most_runs_per_day === 0
@@ -247,7 +247,7 @@ export function AgentPage({ me, id, onSignedOut }: { me: Me; id: string; onSigne
               <>
                 {" "}
                 <Badge tone={a.eval.ok ? "neutral" : "decide"} title={t("Checked {when}", { when: a.eval.finished_at })}>
-                  {t("Eval {pct}% ({passed}/{total})", { pct: Math.round(a.eval.pass_rate * 100), passed: a.eval.passed, total: a.eval.total })}
+                  {t("Test {pct}% ({passed}/{total})", { pct: Math.round(a.eval.pass_rate * 100), passed: a.eval.passed, total: a.eval.total })}
                 </Badge>
               </>
             ) : null}

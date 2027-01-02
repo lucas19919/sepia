@@ -7,7 +7,6 @@ import {
   IconHome,
   IconLayoutSidebar,
   IconListSearch,
-  IconBook,
   IconLogout,
   IconUser,
   IconSettings,
@@ -242,7 +241,7 @@ export function Shell({ path, me, onSignedOut, onSignOut, children }: { path: st
     <div className={`app${phone ? " phone" : ""}${open ? " rail-open" : ""}`}>
       {phone ? (
         <PhoneTop
-          title={here === "home" ? (me.workspace ?? "Sepia") : here ? t(SPACES.find((s) => s.id === here)!.label) : atSettings ? t("Settings") : (rail.find((i) => i.on)?.label ?? (path === "/guide" ? t("Guide") : "Sepia"))}
+          title={here === "home" ? (me.workspace ?? "Sepia") : here ? t(SPACES.find((s) => s.id === here)!.label) : atSettings ? t("Settings") : (rail.find((i) => i.on)?.label ?? "Sepia")}
           me={me}
           mark={<Mark />}
           working={<WorkingSign person={me.id} />}
@@ -363,7 +362,6 @@ export function Shell({ path, me, onSignedOut, onSignOut, children }: { path: st
                 }
                 items={[
                   { label: me.name ?? t("Your account"), icon: <IconUser size={16} />, hint: me.id, onSelect: () => navigate("/settings?tab=me") },
-                  { label: t("Guide"), icon: <IconBook size={16} />, onSelect: () => navigate("/guide") },
                   "divider",
                   { label: t("Sign out"), icon: <IconLogout size={16} />, onSelect: onSignOut },
                 ]}

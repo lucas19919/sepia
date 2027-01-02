@@ -66,7 +66,7 @@ export function SourceMark({ quote, value }: { quote: Quote; value?: string }) {
     return (
       <span className="src-mark withheld-mark" data-source-withheld>
         <IconLock size={12} aria-hidden="true" />
-        {t("Source withheld")}
+        {t("You can't see the source")}
       </span>
     );
   }

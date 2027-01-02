@@ -90,13 +90,13 @@ function NewSet({ agent, actions, open, onClose, onMade }: { agent: string; acti
         outcomes,
         proposed_by: by,
       });
-      onMade(t("Eval set made: {n} cases, frozen up to {level}.", { n: made.cases, level: made.up_to }));
+      onMade(t("Test made from {n} cases, up to {level}.", { n: made.cases, level: made.up_to }));
     });
   return (
     <Dialog
       open={open}
       onOpenChange={(o) => (o ? null : onClose())}
-      title={t("New eval set")}
+      title={t("New test")}
       footer={
         <>
           <Button onClick={onClose}>{t("Cancel")}</Button>
@@ -141,8 +141,8 @@ function EvaluateSheet({ data, endpoints, running, onRun, onMake, onClose }: {
   const about = set && [plural(set.cases, t("case"), t("cases")), set.up_to ? label(set.up_to) : "", set.only_what_you_may_read ? t("those you may read") : "", `${set.made_by}, ${formatStamp(set.made_at)}`].filter(Boolean).join(" · ");
   return (
     <SideSheet
-      title={t("Evaluate")}
-      sub={t("Dry run, nothing written")}
+      title={t("Test")}
+      sub={t("Only a try, nothing is written")}
       onClose={onClose}
       foot={<Button variant="primary" icon={<IconPlayerPlay size={16} aria-hidden="true" />} onClick={() => set && onRun(set, endpoint)} disabled={running || !set || !endpoint}>{running ? t("Running…") : t("Run")}</Button>}
     >
@@ -152,7 +152,7 @@ function EvaluateSheet({ data, endpoints, running, onRun, onMake, onClose }: {
             <Select value={String(set.set)} onChange={setPicked} options={data.sets.map((x) => ({ value: String(x.set), label: plainText(x.name) }))} />
           </Field>
         ) : null}
-        <Button icon={<IconPlus size={16} aria-hidden="true" />} onClick={onMake}>{t("New eval set")}</Button>
+        <Button icon={<IconPlus size={16} aria-hidden="true" />} onClick={onMake}>{t("New test")}</Button>
         <Field label={t("Model")}>
           <Select value={endpoint} onChange={setEndpoint} options={endpoints.map((e) => ({ value: e.name, label: e.model === e.name ? e.name : `${e.name} · ${e.model}` }))} />
         </Field>
@@ -235,7 +235,7 @@ export function AgentEvals({ agent, actions, asking, onAsk, onSignedOut }: { age
   return (
     <>
       <Problem>{problem}</Problem>
-      {running === undefined ? null : <p className="meta block-foot" role="status">{t("Replaying {n} cases · dry run, nothing written", { n: running })}</p>}
+      {running === undefined ? null : <p className="meta block-foot" role="status">{t("Trying {n} cases, nothing is written", { n: running })}</p>}
       <RowsTable label={t("Runs")} rows={data.runs} cols={cols} rowKey={(r) => String(r.run)} rowName={(r) => formatStamp(r.started_at)} attr="data-run" open={open === undefined ? undefined : String(open)} onOpen={(r) => setOpen(r.run)} empty={t("No runs yet.")} />
       {shown ? <RunSheet key={shown.run} agent={agent} run={shown} onClose={() => setOpen(undefined)} onSignedOut={onSignedOut} /> : null}
       {asking && data.may_run && endpoints.data && !making ? (

@@ -282,7 +282,7 @@ export function Details({ r, me, object, rows, more, past, onChanged }: { r: Sem
       {more.length && (rows.length || ones.length) ? <More onClick={() => setAll((a) => !a)}>{open ? t("Show less") : t("{n} more", { n: more.length })}</More> : null}
       {withheld ? (
         <Withheld className="block-foot">
-          {t("{count} withheld", { count: withheld })}
+          {t("{count} hidden", { count: withheld })}
           {me.kind === "person" && !r.as_of ? <AskAccess object={object} /> : null}
         </Withheld>
       ) : null}
@@ -302,7 +302,7 @@ export function ByAction({ records }: { records: ActionRecord[] }) {
               <th>{t("Action")}</th>
               <th>{t("Proposed")}</th>
               <th>{t("Approved")}</th>
-              <th>{t("Autonomous")}</th>
+              <th>{t("By itself")}</th>
               <th>{t("Done")}</th>
               <th>{t("Signals closed")}</th>
             </tr>

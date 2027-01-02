@@ -3,7 +3,6 @@
 import { useLayoutEffect, useRef, type PointerEvent as ReactPointerEvent } from "react";
 import {
   IconApps,
-  IconBook,
   IconCheckbox,
   IconCube,
   IconDatabase,
@@ -30,7 +29,6 @@ const SPACE: Record<string, { label: string; Glyph: Icon }> = {
   explore: { label: k("Explore"), Glyph: IconListSearch },
   build: { label: k("Build"), Glyph: IconStack2 },
   settings: { label: k("Settings"), Glyph: IconSettings },
-  guide: { label: k("Guide"), Glyph: IconBook },
 };
 
 // Each section's name as the space's own column gives it.

@@ -40,7 +40,7 @@ function groupWords(group: Pick<Group, "group" | "title">): ReactNode {
 /** A group's name in the reader's language. */
 export function groupText(group: Pick<Group, "group" | "title">): string {
   const { group: value, title } = group;
-  if (isWithheld(value)) return t("Withheld");
+  if (isWithheld(value)) return t("Hidden");
   if (value === null || value === undefined) return t("None");
   if (typeof value === "boolean") return value ? t("Yes") : t("No");
   if (title !== undefined && title !== null) return plainText(title);

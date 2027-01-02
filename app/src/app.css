@@ -1258,12 +1258,6 @@ td > .ontology-lock svg { margin-right: var(--s2); vertical-align: -1px; }
 .wizard-details summary { cursor: pointer; color: var(--ink-3); }
 .wizard-details pre { margin: var(--s2) 0 0; padding: var(--s2) var(--s3); border-radius: var(--r-inset); background: var(--paper-2); font-family: var(--mono); font-size: var(--t-meta); color: var(--ink-2); white-space: pre-wrap; word-break: break-word; }
 
-/* The guide (pages/Guide.tsx): a few paragraphs, each beside its place's icon. */
-.guide { max-width: 640px; }
-.guide-part { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: var(--s4); padding: var(--s4) 0; border-top: 1px solid var(--rule); }
-.guide-part:first-of-type { border-top: 0; }
-.guide-part .h2 { margin: 0 0 var(--s1); }
-.guide-part p { margin: 0; color: var(--ink-2); }
 
 /* Narrow: one column, the queue above the card, and the large type a step smaller. */
 @media (max-width: 760px) {

@@ -33,7 +33,7 @@ const records = (n: number, type: string) => plural(n, lower(typeLabel(type)), l
 function cited(f: ValueFigure, type: string): string {
   const part = f.read.part === "held_out" ? t("left alone") : f.read.part.replace("baseline.", "").replace("_", " ");
   const said = { records: records(f.count, type), part, n: f.ids?.length ?? 0 };
-  return f.more ? t("{records}, read with value ({part}) at your clearance. The first {n} open in Explore", said) : t("{records}, read with value ({part}) at your clearance", said);
+  return f.more ? t("{records} you can see, with their value ({part}). The first {n} open in Explore", said) : t("{records} you can see, with their value ({part})", said);
 }
 
 /** Where a figure's records open: its own set, by its condition or its records. */
@@ -75,7 +75,7 @@ function AgentFigures({ a, m, from }: { a: AgentValue; m: MeasureValue; from: "h
   const share = a.share ? `${Math.round(a.share * 100)}%` : undefined;
   const effect = typeof a.effect === "number" ? `${a.effect > 0 ? "+" : a.effect < 0 ? "−" : ""}${measureText(Math.abs(a.effect), "decimal")}${m.unit ? ` ${m.unit}` : ""}` : undefined;
   return (
-    <div className={boxed} aria-label={t("{agent} against its holdout", { agent: label(a.agent) })} data-agent={a.agent}>
+    <div className={boxed} aria-label={t("{agent} against what was left alone", { agent: label(a.agent) })} data-agent={a.agent}>
       <div className="figure">
         <div className="figure-label">{t("Worked by {agent}", { agent: label(a.agent) })}</div>
         <div className="figure-value"><Cited f={a.worked} m={m} from={from} /></div>
@@ -89,7 +89,7 @@ function AgentFigures({ a, m, from }: { a: AgentValue; m: MeasureValue; from: "h
       <div className="figure">
         <div className="figure-label">{t("Its effect")}</div>
         <div className="figure-value" data-effect>{effect ?? "–"}</div>
-        <div className="meta">{a.ended ? t("Holdout ended") : a.since ? t("Since {date}", { date: formatDay(a.since) }) : t("Nothing chosen yet")}</div>
+        <div className="meta">{a.ended ? t("Comparison ended") : a.since ? t("Since {date}", { date: formatDay(a.since) }) : t("Nothing chosen yet")}</div>
       </div>
     </div>
   );

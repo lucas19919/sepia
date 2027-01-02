@@ -61,7 +61,7 @@ function Provisioning({ r, onChanged }: { r: AccessRead; onChanged: () => void }
   const state = from === "env"
     ? t("Set where Sepia runs, in {variable}", { variable: r.scim.variable })
     : from === "sealed" && r.scim.made
-      ? t("Made by {name} on {date}, sealed", { name: r.scim.made.by, date: formatDay(r.scim.made.at) })
+      ? t("Made by {name} on {date}", { name: r.scim.made.by, date: formatDay(r.scim.made.at) })
       : t("No token yet, so SCIM is off");
   return (
     <div className="sheet-form" data-scim={from ?? "off"}>
@@ -135,13 +135,13 @@ function GroupForm({ r, group, roles, onChanged }: { r: AccessRead; group?: stri
           <TextInput value={name} onChange={(e) => setName(e.target.value)} placeholder={t("Finance")} autoComplete="off" />
         </Field>
       ) : null}
-      <Field label={t("Highest clearance it gives")}>
+      <Field label={t("Its people can see")}>
         <Select value={level} onChange={setLevel} options={r.levels.map((l) => ({ value: l, label: t("Up to {level}", { level: levelName(l) }) }))} />
       </Field>
       {r.compartments.length ? (
         <div className="ui-field">
-          <span className="ui-label">{t("Compartments")}</span>
-          <div className="card connect-checks" role="group" aria-label={t("Compartments")}>
+          <span className="ui-label">{t("Areas")}</span>
+          <div className="card connect-checks" role="group" aria-label={t("Areas")}>
             {r.compartments.map((c) => (
               <div key={c} className="connect-check"><Checkbox label={c} checked={compartments.includes(c)} onChange={() => setCompartments((all) => (all.includes(c) ? all.filter((x) => x !== c) : [...all, c]))} /></div>
             ))}
@@ -190,7 +190,7 @@ export function DirectoryView({ roles, onChanged, onSignedOut, frame }: { roles:
   }
   const cols: Col<Listed>[] = [
     { key: "name", label: t("Group"), by: (x) => x.name, cell: (x) => <Link href={accessHref(`group:${x.name}`)}>{x.name}</Link> },
-    { key: "gives", label: t("Clearance"), cell: (x) => (x.mapping ? gives(x.mapping) : t("Gives nothing")) },
+    { key: "gives", label: t("Can see"), cell: (x) => (x.mapping ? gives(x.mapping) : t("Gives nothing")) },
     { key: "role", label: t("Role"), by: (x) => roleName(x.mapping?.role), cell: (x) => roleName(x.mapping?.role) },
     { key: "people", label: t("People"), number: true, by: (x) => members(x.name), cell: (x) => members(x.name) },
   ];

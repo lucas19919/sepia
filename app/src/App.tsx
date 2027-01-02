@@ -6,7 +6,7 @@ import { announceSession, fetchAhead, onSessionChange, readAhead, standingOf } f
 import { loadPages } from "./later";
 import {
   AgentList, AgentModels, AgentPage, AppPlace, AppsPage, ChangePage, DecidedPage, DecisionGroup,
-  Decisions, Dossier, DossierReport, Explorer, ExternalToolsPage, FlagList, Guide, Inbox,
+  Decisions, Dossier, DossierReport, Explorer, ExternalToolsPage, FlagList, Inbox,
   LinkedPage, MailServerPage, NewAgent, OntologyPage, QuarantinePage, RecordList, SealPage, Settings,
   SourcesPage, SystemsPage, TypePage, UploadsPage,
 } from "./screens";
@@ -182,9 +182,6 @@ function Screen({ path, me, onSignedOut, onSignOut, onMeChanged }: { path: strin
           <Suspense fallback={<LoadingPage path={path} />}><Settings {...props} onSignOut={onSignOut} onMeChanged={onMeChanged} /></Suspense>
         </SettingsFrame>
       );
-    case "guide":
-      // The guide, from setup's welcome and the account menu.
-      return <Guide />;
     case "setup":
       // The first-run setup is its own frame (see `App`), so anyone else who comes here lands on Home.
       return <Home {...props} />;

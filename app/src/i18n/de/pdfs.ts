@@ -21,8 +21,10 @@ const pdfs: Record<string, string> = {
   "{type} made": "{type} angelegt",
   "Not read": "Nicht gelesen",
   "Sepia reads a PDF's text, and this one has none.": "Sepia liest den Text einer PDF, und diese hat keinen.",
-  "The documents model isn't cleared for {compartments}, so nothing was sent to it.": "Das Dokumentenmodell ist nicht für {compartments} freigegeben, deshalb wurde nichts dorthin gesendet.",
-  "The documents model can read up to {level}, so nothing was sent to it.": "Das Dokumentenmodell darf bis {level} lesen, deshalb wurde nichts dorthin gesendet.",
+  "The model that reads documents may not see {compartments}, so nothing was sent to it.":
+    "Das Modell, das Dokumente liest, darf {compartments} nicht sehen, deshalb wurde nichts dorthin gesendet.",
+  "The model that reads documents can see up to {level}, so nothing was sent to it.":
+    "Das Modell, das Dokumente liest, kann bis {level} sehen, deshalb wurde nichts dorthin gesendet.",
   "No model is set to read documents.": "Kein Modell ist für Dokumente eingestellt.",
   "The model didn't answer. Nothing was changed.": "Das Modell hat nicht geantwortet. Nichts wurde geändert.",
   "Choose a model": "Modell wählen",
