@@ -112,7 +112,11 @@ impl Engine<'_> {
         }
         let mut as_them = Call::new(reader);
         match self.run_tool(&mut as_them, tool, &fact["source"]["args"]) {
-            Ok(result) => result.pointer(path) == Some(&fact["value"]),
+            // A quote is part of a longer text, so it's looked for in what they read there.
+            Ok(result) => match (result.pointer(path), fact["source"]["words"].as_str()) {
+                (Some(text), Some(words)) => crate::llm::cite::quoted(text, words).is_ok_and(|said| said == words),
+                (read, _) => read == Some(&fact["value"]),
+            },
             Err(_) => false,
         }
     }

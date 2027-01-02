@@ -130,6 +130,49 @@ fn shown(value: &Value) -> Result<(String, bool), String> {
     })
 }
 
+/// The most a quote in an answer may be, in characters: a sentence or two, never a page.
+const LONGEST_QUOTE: usize = 400;
+
+/// Where words stand in a text, as byte offsets, with any run of spaces or line breaks in it read as one. They have to
+/// stand on their own there: `30` isn't in `1,300`, `30%` or `2027-01-30`.
+pub(crate) fn span_of(text: &str, words: &str) -> Option<(usize, usize)> {
+    let asked: Vec<&str> = words.split_whitespace().collect();
+    let first = *asked.first()?;
+    text.match_indices(first).map(|(at, _)| at).find_map(|start| {
+        let mut end = start + first.len();
+        for word in &asked[1..] {
+            let rest = &text[end..];
+            let gap = rest.len() - rest.trim_start().len();
+            if gap == 0 || !rest[gap..].starts_with(word) {
+                return None;
+            }
+            end += gap + word.len();
+        }
+        (!cut_short(text, start, end)).then_some((start, end))
+    })
+}
+
+/// Whether what stands right beside these words belongs to them, so leaving it out changes what they say.
+fn cut_short(text: &str, start: usize, end: usize) -> bool {
+    let joins = |c: char| matches!(c, '.' | ',' | '-' | '/' | ':' | '\'' | '’') || c.is_whitespace();
+    let (mut before, mut after, quoted) = (text[..start].chars().rev(), text[end..].chars(), &text[start..end]);
+    let (number_first, number_last) = (quoted.starts_with(|c: char| c.is_ascii_digit()), quoted.ends_with(|c: char| c.is_ascii_digit()));
+    let digit = |c: Option<char>| c.is_some_and(|c| c.is_ascii_digit());
+    let cut_before = before.next().is_some_and(|c| changes_a_value(c) || (number_first && ((matches!(c, '-' | '−')) || (joins(c) && digit(before.next())))));
+    let cut_after = after.next().is_some_and(|c| changes_a_value(c) || (number_last && joins(c) && digit(after.next())));
+    cut_before || cut_after
+}
+
+/// The words a model quotes out of a longer text Sepia read, as they stand there.
+pub(crate) fn quoted(value: &Value, words: &str) -> Result<String, String> {
+    let text = value.as_str().or_else(|| value["untrusted_text"].as_str()).ok_or("`quote` is for words inside a text. Leave it out to cite the value itself")?;
+    if words.chars().count() > LONGEST_QUOTE {
+        return Err(format!("that quote is longer than {LONGEST_QUOTE} characters. Quote only the words that matter"));
+    }
+    let (start, end) = span_of(text, words).ok_or("those words aren't in that text as you wrote them. Copy them exactly, with the whole number, date or amount")?;
+    Ok(text[start..end].split_whitespace().collect::<Vec<_>>().join(" "))
+}
+
 /// A part of a JSON pointer as it was before it was escaped.
 fn unescaped(part: &str) -> String {
     part.replace("~1", "/").replace("~0", "~")
@@ -260,7 +303,11 @@ fn resolve(engine: &Engine<'_>, calls: &[Made], fact: &Value) -> Result<(i64, Va
         return Err(format!("fact {id}: you can't cite that, because {why}"));
     }
     let value = made.result.pointer(path).ok_or(format!("fact {id}: `{path}` isn't anything in {reference}'s result"))?;
-    let (text, untrusted) = shown(value).map_err(|why| format!("fact {id}: {why}"))?;
+    let (mut text, untrusted) = shown(value).map_err(|why| format!("fact {id}: {why}"))?;
+    let words = match fact["quote"].as_str().filter(|q| !q.trim().is_empty()) {
+        Some(asked) => Some(quoted(value, asked).map_err(|why| format!("fact {id}: {why}"))?),
+        None => None,
+    };
     let mut source = json!({ "call": reference, "tool": made.tool, "args": made.args, "path": path, "objects": objects_behind(made, &parts) });
     if let Some(behind) = records_behind(engine, made, &parts) {
         source["records_behind"] = behind;
@@ -284,6 +331,13 @@ fn resolve(engine: &Engine<'_>, calls: &[Made], fact: &Value) -> Result<(i64, Va
         && let Some(part) = part_of(&made.result, &parts).filter(|p| crate::quotes::parse_citation(p).is_some())
     {
         source["part"] = json!(part);
+    }
+    let mut value = value.clone();
+    if let Some(words) = words {
+        text = format!("“{words}”");
+        // Only what's quoted is kept with the answer, and the rest is read again by whoever opens it.
+        value = json!(words);
+        source["words"] = json!(words);
     }
     let mut out = json!({ "id": id, "value": value, "shown": text, "source": source });
     if untrusted {
@@ -394,4 +448,22 @@ pub(crate) fn ground_written(engine: &Engine<'_>, tool: &str, args: &mut Value, 
         }
     }
     Ok(facts)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::span_of;
+
+    #[test]
+    fn a_quote_is_found_as_it_stands_and_never_cut_out_of_a_number() {
+        let text = "Payment is due\n within 30 days, at most 1,200.50 EUR, by 2027-01-14 (5% off).";
+        let found = |words: &str| span_of(text, words).map(|(start, end)| &text[start..end]);
+        assert_eq!(found("due within 30 days"), Some("due\n within 30 days"));
+        assert_eq!(found("30"), Some("30"));
+        assert_eq!(found("1,200.50 EUR"), Some("1,200.50 EUR"));
+        assert_eq!(found("2027-01-14"), Some("2027-01-14"));
+        for cut in ["200.50 EUR", "1,200", "200", "50 EUR", "2027", "01-14", "5", "day", "due within 60 days", "", "  "] {
+            assert_eq!(found(cut), None, "{cut}");
+        }
+    }
 }

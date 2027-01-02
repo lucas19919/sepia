@@ -186,13 +186,16 @@ impl<'a> Engine<'a> {
         // A number read in a document opens at its passage for a reader who may read the document now. Anyone else
         // gets nothing of it, not even the number, since it's the document's.
         let passage = match fact["source"]["part"].as_str().and_then(crate::quotes::parse_citation) {
-            Some((document, chunk)) => match self.passage_for(call, &document, chunk, None, None)? {
-                Some(passage) => Some(passage),
-                None => {
-                    call.withheld.push(format!("fact/{}", fact["id"]));
-                    return Ok(json!({ "id": fact["id"], "withheld": true }));
+            Some((document, chunk)) => {
+                let span = self.words_at(&document, chunk, fact["source"]["words"].as_str())?;
+                match self.passage_for(call, &document, chunk, span, None)? {
+                    Some(passage) => Some(passage),
+                    None => {
+                        call.withheld.push(format!("fact/{}", fact["id"]));
+                        return Ok(json!({ "id": fact["id"], "withheld": true }));
+                    }
                 }
-            },
+            }
             None => None,
         };
         let objects: Vec<String> = fact["source"]["objects"].as_array().into_iter().flatten().filter_map(Value::as_str).map(str::to_string).collect();
@@ -212,6 +215,14 @@ impl<'a> Engine<'a> {
             shown["field"] = json!(field);
         }
         Ok(shown)
+    }
+
+    /// Where quoted words stand in a passage, in characters, if they still do.
+    fn words_at(&mut self, document: &str, chunk: i32, words: Option<&str>) -> Result<Option<(i32, i32)>, Refusal> {
+        let Some(words) = words else { return Ok(None) };
+        let rows = self.rows("SELECT text FROM sepia.passages WHERE document_id = $1 AND chunk_index = $2", &[&document, &chunk])?;
+        let Some(text) = rows.first().map(|r| r.get::<_, String>(0)) else { return Ok(None) };
+        Ok(crate::llm::cite::span_of(&text, words).map(|(start, end)| (text[..start].chars().count() as i32, text[..end].chars().count() as i32)))
     }
 
     fn title_of_object(&mut self, call: &mut Call<'_>, object: &str) -> Value {
