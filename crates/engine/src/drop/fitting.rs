@@ -83,7 +83,7 @@ impl Engine<'_> {
     }
 
     /// Sepia's draft of a new type for a file, as the person dropping it may see it. `may_word` is whether the model
-    /// set for drafting may be asked at all: a spreadsheet's column names may go to it, and a PDF's labels only when
+    /// set for drafting may be asked at all: a spreadsheet's column names may go to it, and a document's labels only when
     /// it's cleared for the document.
     pub(crate) fn draft_type(&mut self, actor: &Actor, file: &str, table: &Table, reading: Reading<'_>, may_word: bool) -> Result<Value, Refusal> {
         let columns = profile(table, reading);

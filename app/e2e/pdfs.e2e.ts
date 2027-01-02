@@ -68,6 +68,34 @@ async function reader() {
 
 const row = (at: Locator | Page, name: string) => at.locator(`[data-file="${name}"]`);
 
+test("Files of every kind dropped together: documents are read, a table is a spreadsheet, and what can't be read says why", async ({ page }) => {
+  await signIn(page);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/build/data?view=uploads");
+  await expect(page.locator("[data-uploads]")).toBeVisible();
+  const stamp = Date.now().toString(36);
+  const text = (name: string, said: string) => ({ name, buffer: Buffer.from(said) });
+  await dropOn(page, "[data-uploads]", [
+    text(`Note ${stamp}.txt`, "Call the harbour master about the crane.\nShe is in until four."),
+    text(`Page ${stamp}.html`, "<h1>Opening hours</h1><p>The quay is open from six.</p>"),
+    text(`Offer ${stamp}.doc`, "an old Word file"),
+    text(`Stock ${stamp}.txt`, "part\tcount\nbolt\t12\nnut\t7"),
+  ]);
+  const queue = page.locator(".pdf-drop");
+  // The text with columns is a table, so it's planned as one.
+  const sheet = page.locator('[data-sheet="sheet-drop"]');
+  await expect(sheet).toContainText(`Stock ${stamp}.txt`);
+  await page.keyboard.press("Escape");
+  await expect(row(queue, `Note ${stamp}.txt`)).toContainText("Doesn't fit a type", { timeout: 30_000 });
+  await expect(row(queue, `Page ${stamp}.html`)).toContainText("Doesn't fit a type", { timeout: 30_000 });
+  await expect(row(queue, `Offer ${stamp}.doc`)).toContainText("older Word file");
+  if (shots) await page.screenshot({ path: `${shots}/files-mixed.png`, animations: "disabled" });
+  for (const name of [`Note ${stamp}.txt`, `Page ${stamp}.html`, `Offer ${stamp}.doc`]) {
+    await queue.getByRole("button", { name: `Remove ${name}` }).click();
+    await expect(row(queue, name)).toHaveCount(0);
+  }
+});
+
 test("Dropped PDFs: one becomes a type, the rest wait in their dropper's Decisions beside their pages, and nothing reaches who's below a file", async ({ page, browser, baseURL }, info) => {
   test.setTimeout(300_000);
   const shoot = async (of: Page, name: string) => {
@@ -111,7 +139,6 @@ test("Dropped PDFs: one becomes a type, the rest wait in their dropper's Decisio
     await page.goto("/build/data");
     const choosing = page.waitForEvent("filechooser");
     await page.getByRole("button", { name: "Import" }).click();
-    await page.getByRole("menu", { name: "Import" }).getByRole("menuitem", { name: "PDFs" }).click();
     await (await choosing).setFiles([pdf("Scan_0412.pdf", bill("NW-0412", "EUR 1,240.00", ["Due date: 18 June 2026"]))]);
     const queue = page.locator(".pdf-drop");
     await expect(row(queue, "Scan_0412.pdf")).toContainText("Doesn't fit a type", { timeout: 60_000 });

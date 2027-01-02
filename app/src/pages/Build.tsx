@@ -19,6 +19,8 @@ import { Loading, LoadingCard, LoadingFront } from "../components/Loading";
 import { ModelMap } from "../components/ModelMap";
 import { DescribeChange } from "../components/DescribeChange";
 import { SheetDrop, useSheetDrop } from "../components/SheetDrop";
+import { sorted } from "../files";
+import { toUploads } from "./Uploads";
 import { useTypeGlyphs } from "../components/TypeIcon";
 import { WayLine } from "../components/WayLine";
 import { Badge, Button, EmptyState, Problem } from "../ui";
@@ -52,9 +54,9 @@ export function OntologyPage({ me, onSignedOut, view: given, describing }: { me:
   const apps = useApps();
   const [text, setText] = useState("");
   const [picks, setPicks] = useState<Picks>({});
-  // A spreadsheet dropped anywhere on Ontology opens the spreadsheet drop.
+  // Spreadsheets dropped anywhere on Ontology open the spreadsheet drop, and with a document among them, all go to Uploads.
   const [dropped, setDropped] = useState<File[]>();
-  const drop = useSheetDrop(setDropped);
+  const drop = useSheetDrop((files) => void sorted(files).then(({ documents, sheets }) => (documents.length ? toUploads(files) : setDropped(sheets))));
 
   if (mapRead.data && "restricted" in mapRead.data) return <Restricted needs="model" />;
   if (changes.refused === "not_a_model_manager") return <Restricted needs="model" />;

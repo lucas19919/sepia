@@ -713,8 +713,6 @@ const build: Record<string, string> = {
   "{column} is new": "{column} ist neu",
   "{column} is gone": "{column} fehlt",
   "{column} has a new type": "{column} hat einen neuen Typ",
-  "Spreadsheet (CSV, Excel)": "Tabelle (CSV, Excel)",
-  PDFs: "PDFs",
   "Login stopped working": "Login funktioniert nicht mehr",
   "Tables can't be listed": "Tabellen nicht auffindbar",
   "A table is gone": "Eine Tabelle fehlt",

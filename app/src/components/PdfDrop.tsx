@@ -1,4 +1,4 @@
-// PDFs dropped where spreadsheets are. One that's read waits in Decisions as the record it would make, and one that
+// Documents dropped where spreadsheets are. One that's read waits in Decisions as the record it would make, and one that
 // can't be stays here, with why.
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
@@ -13,9 +13,6 @@ import { NewTypeFields, fieldsOf, publishAndWait, type Draft } from "./SheetDrop
 import { asBase64 } from "../files";
 import { Loading } from "./Loading";
 import { pathFor } from "../spaces";
-
-/** What the PDF chooser takes. */
-export const PDFS = ".pdf,application/pdf";
 
 /** The most a file may be, as the engine takes it. */
 const MOST_BYTES = 25 * 1024 * 1024;
@@ -65,24 +62,22 @@ export type DroppedFile = {
 
 type Mine = { files: DroppedFile[]; may_draft: boolean };
 
-/** A file on its way to the engine, or that it didn't take. */
-type Sending = { key: string; name: string; problem?: string };
-
-const isPdf = (file: File) => file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf");
-
-/** What was dropped, as PDFs and the rest, which the spreadsheet drop takes. */
-export function sorted(files: File[]): { pdfs: File[]; sheets: File[] } {
-  return { pdfs: files.filter(isPdf), sheets: files.filter((f) => !isPdf(f)) };
-}
+/** A file on its way to the engine, or that it didn't take. Once it's `sent`, it stays in view until the list read after it. */
+type Sending = { key: string; name: string; problem?: string; sent?: { was?: Mine } };
 
 /** The person's own dropped files on a list, or on Uploads, and what sends more. */
 export function usePdfs(on: string | undefined, enabled: boolean) {
   const read = useLoad<Mine>(() => (enabled ? tool("dropped_files", on ? { type: on } : {}) : Promise.resolve({ files: [], may_draft: false })), [on ?? "", enabled]);
-  const [sending, setSending] = useState<Sending[]>([]);
+  const [all, setSending] = useState<Sending[]>([]);
+  const sending = all.filter((s) => !s.sent || s.sent.was === read.data);
   const waiting = useRef<{ key: string; file: File }[]>([]);
   const busy = useRef(0);
   const n = useRef(0);
   const { reload } = read;
+  const shown = useRef(read.data);
+  useEffect(() => {
+    shown.current = read.data;
+  }, [read.data]);
 
   const next = useCallback(() => {
     while (busy.current < AT_ONCE && waiting.current.length) {
@@ -95,7 +90,7 @@ export function usePdfs(on: string | undefined, enabled: boolean) {
       send()
         .then(
           () => {
-            setSending((now) => now.filter((s) => s.key !== key));
+            setSending((now) => now.map((s) => (s.key === key ? { ...s, sent: { was: shown.current } } : s)));
             reload();
           },
           (error) => setSending((now) => now.map((s) => (s.key === key ? { ...s, problem: describe(error) } : s))),
@@ -137,7 +132,7 @@ type Pdfs = ReturnType<typeof usePdfs>;
 /** What's in the way of a file nothing was made of, and nothing when it's being read. */
 function whyNot(f: DroppedFile): string {
   if (f.state === "no_type") return t("Doesn't fit a type");
-  if (f.state === "no_text") return t("Sepia reads a PDF's text, and this one has none.");
+  if (f.state === "no_text") return t("Sepia found no text in this file.");
   if (f.state !== "not_read") return t("Reading…");
   if (f.why === "no_model") return t("No model is set to read documents.");
   if (f.why !== "not_cleared") return t("The model didn't answer. Nothing was changed.");
@@ -179,7 +174,7 @@ export function PdfQueue({ pdfs, me, lists = false, onChanged }: { pdfs: Pdfs; m
       {ready.length && !lists ? (
         <Link className="row" href={ready.length === 1 ? `/decisions?choice=file:${ready[0].id}` : "/decisions?kind=files"} data-ready={ready.length}>
           <span className="glyph brand"><IconFileText className="icon" aria-hidden="true" /></span>
-          <span className="grow row-title">{plural(ready.length, t("record from a PDF"), t("records from PDFs"))}</span>
+          <span className="grow row-title">{plural(ready.length, t("record from a document"), t("records from documents"))}</span>
           <span className="meta">{t("In Decisions")}</span>
           <IconChevronRight size={16} className="pdf-go" aria-hidden="true" />
         </Link>

@@ -348,7 +348,7 @@ const settings: Record<string, string> = {
   "{name} is disconnected": "{name} ist getrennt",
   "Disconnect, and delete its key": "Trennen und Schlüssel löschen",
   "Drafting changes": "Änderungen entwerfen",
-  "Reading PDFs": "PDFs lesen",
+  "Reading documents": "Dokumente lesen",
 
   // Agents' Models: search, reranking and this machine.
   Spend: "Kosten",

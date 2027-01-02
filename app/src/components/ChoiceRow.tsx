@@ -74,7 +74,7 @@ export const KIND_WORDS: Record<Kind, string> = {
   new_values: k("New from a document"),
   duplicate: k("Possible duplicate"),
   match: k("Possible match"),
-  files: k("From a PDF"),
+  files: k("From a document"),
   data: k("Data problem"),
   model_change: k("Model change"),
   grant: k("Grant access"),

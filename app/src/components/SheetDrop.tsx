@@ -12,7 +12,7 @@ import { k, t } from "../i18n";
 import { Badge, Button, Dialog, Field, LinkButton, None, Problem, Segmented, Select, TextInput } from "../ui";
 import { approveAndPublish, modelChanged } from "../pages/Change";
 import type { Change as ChangeRead } from "../pages/ChangeShared";
-import { asBase64 } from "../files";
+import { asBase64, filesIn } from "../files";
 
 /** A column's days that could be months: one of its cells, read each way. */
 type Days = { example: string; day: string | null; month: string | null };
@@ -78,7 +78,6 @@ export type Outcome = { type: string; done: number; waiting: number; left: { row
 const MOST_BYTES = 25 * 1024 * 1024;
 
 /** What a file chooser takes. */
-export const SHEETS = ".csv,.tsv,.txt,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 
 /** A field's kinds in words. Text and numbers each cover two of the model's kinds, which keep the one Sepia read. */
 const KINDS: [string, string][] = [
@@ -824,9 +823,11 @@ function HowRead({ item, onRecheck, onReread, onUpdate }: { item: Item; onRechec
 /** A page that takes dropped spreadsheets: drag over it, and it's outlined; drop files, and `onFiles` has them. */
 export function useSheetDrop(onFiles: (files: File[]) => void) {
   const [over, setOver] = useState(false);
+  const [problem, setProblem] = useState<string>();
   const holdsFiles = (e: DragEvent) => Array.from(e.dataTransfer?.types ?? []).includes("Files");
   return {
     over,
+    problem,
     props: {
       onDragOver: (e: DragEvent) => {
         if (!holdsFiles(e)) return;
@@ -840,8 +841,8 @@ export function useSheetDrop(onFiles: (files: File[]) => void) {
         if (!holdsFiles(e)) return;
         e.preventDefault();
         setOver(false);
-        const files = Array.from(e.dataTransfer.files);
-        if (files.length) onFiles(files);
+        setProblem(undefined);
+        filesIn(e.dataTransfer).then((files) => (files.length ? onFiles(files) : undefined), (error) => setProblem(describe(error)));
       },
     },
   };

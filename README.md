@@ -13,8 +13,8 @@ https://github.com/user-attachments/assets/408699ee-b441-4d4f-880f-8c1de679e896
 ## Features
 
 - **Connectors:** PostgreSQL, MySQL, SQL Server, Stripe, Salesforce, HubSpot, REST APIs, S3, WebDAV, SFTP, Google Drive,
-  OneDrive, mail, and spreadsheets in a folder, Google Drive or OneDrive, plus CSV, Excel and PDF files you drop in,
-  scans too.
+  OneDrive, mail, and spreadsheets in a folder, Google Drive or OneDrive. Files and whole folders can be dropped in:
+  PDF, Word, PowerPoint, Excel, CSV, text and scans.
 - **One record for each thing:** the same customer in two systems becomes one record, which keeps its history and where
   every value came from.
 - **Signals and decisions:** rules say what needs attention, and what to do about it is one list, with alike records

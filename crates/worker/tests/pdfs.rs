@@ -1,4 +1,4 @@
-//! PDFs dropped where spreadsheets are, on maritime and unseen with CRM installed. A model that isn't cleared for a
+//! Documents dropped where spreadsheets are, on maritime and unseen with CRM installed. A model that isn't cleared for a
 //! file is sent nothing of it, not even its name, and someone below its level sees no trace of it anywhere. A file is
 //! as confidential as the list it's dropped on, or more. What it tells a model to do changes only the proposed values.
 
@@ -237,10 +237,12 @@ fn on_maritime_a_dropped_pdf_becomes_a_record_with_its_passages_once_a_person_ac
     assert_eq!(two["type"], "Invoice", "{two}");
     ok(e.call(&fiona, "remove_file", &json!({ "id": two["id"] })));
     assert_eq!(w.count("SELECT count(*) FROM sepia.documents WHERE filename = 'Invoice two.pdf'"), 0);
-    // What isn't a PDF is refused, whatever it's called.
+    // What can't be read is refused with what to do, whatever it's called.
     use base64::Engine as _;
-    let not = json!({ "name": "a.pdf", "content_base64": base64::engine::general_purpose::STANDARD.encode(b"MZ not a pdf") });
-    assert_eq!(e.call(&fiona, "drop_file", &not)["error"], "not_a_pdf");
+    for (name, bytes, why) in [("a.pdf", &b"MZ not a pdf"[..], "not_opened"), ("Offer.doc", b"\xd0\xcf\x11\xe0 old", "not_readable"), ("tool.exe", b"MZ", "not_readable"), ("none.txt", b"", "empty")] {
+        let not = e.call(&fiona, "drop_file", &json!({ "name": name, "content_base64": base64::engine::general_purpose::STANDARD.encode(bytes) }));
+        assert!(not["error"] == why && not["fix"].is_string(), "{name}: {not}");
+    }
     let broken = json!({ "name": "b.pdf", "content_base64": base64::engine::general_purpose::STANDARD.encode(b"%PDF-1.4 and nothing after") });
     assert_eq!(e.call(&fiona, "drop_file", &broken)["error"], "not_opened");
 
@@ -253,6 +255,57 @@ fn on_maritime_a_dropped_pdf_becomes_a_record_with_its_passages_once_a_person_ac
             assert_eq!(field(&scan, name)["value"], field(&f, name)["value"], "{scan}");
         }
     }
+}
+
+/// A Word file with these lines, and this one at the foot of every page.
+fn word(lines: &str, foot: &str) -> String {
+    use std::io::Write;
+    let ns = r#"xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main""#;
+    let said = |text: &str| text.lines().map(|l| format!("<w:p><w:r><w:t>{l}</w:t></w:r></w:p>")).collect::<String>();
+    let kind = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer";
+    let parts = [
+        ("word/document.xml", format!("<w:document {ns}><w:body>{}</w:body></w:document>", said(lines))),
+        ("word/_rels/document.xml.rels", format!(r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="f" Type="{kind}" Target="footer1.xml"/></Relationships>"#)),
+        ("word/footer1.xml", format!("<w:ftr {ns}>{}</w:ftr>", said(foot))),
+    ];
+    let mut out = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+    for (name, text) in parts {
+        out.start_file(name, zip::write::SimpleFileOptions::default()).unwrap();
+        out.write_all(text.as_bytes()).unwrap();
+    }
+    base64::Engine::encode(&base64::engine::general_purpose::STANDARD, out.finish().unwrap().into_inner())
+}
+
+#[test]
+fn guard_a_word_or_text_file_is_read_as_a_pdf_is_and_a_mark_at_its_foot_raises_it() {
+    let (w, _) = with_invoices();
+    let live = w.live_model();
+    let mut e = Engine::open(&live, &w.store).unwrap();
+    e.worker = Some(w.worker());
+    let fiona = w.person(&mut e, "fiona");
+    let ines = at(&w, &mut e, "ines", "internal");
+    let long = format!("{NORTHWIND}\nThe goods were delivered to the quay on the fourth and signed for by the harbour master.");
+    let mut give = |who: &Actor, name: &str, content: String| e.call(who, "drop_file", &json!({ "name": name, "type": "Invoice", "content_base64": content }));
+
+    // The same words give the same values from Word and from text, at the list's own level.
+    let read = ok(give(&fiona, "NW-0412.docx", word(&long, "Northwind Supplies")));
+    let noted = ok(give(&fiona, "NW-0412.txt", base64::Engine::encode(&base64::engine::general_purpose::STANDARD, &long)));
+    for f in [&read, &noted] {
+        let (number, _, amount, due) = inputs(f);
+        assert_eq!((f["state"].as_str(), f["level"].as_str()), (Some("ready"), Some("internal")), "{f}");
+        assert_eq!((field(f, &number)["value"].as_str(), field(f, &due)["value"].as_str()), (Some("NW-0412"), Some("2026-06-18")), "{f}");
+        assert!(field(f, &amount)["value"].to_string().contains("1240"), "{f}");
+    }
+    // Marked only at the foot of its pages, it's above the list, and someone below that can't bring it in.
+    assert_eq!(ok(give(&fiona, "Marked.docx", word(&long, "Confidential")))["level"], "confidential");
+    assert_eq!(give(&ines, "Marked.docx", word(&long, "Confidential"))["error"], "above_you");
+    // One with next to no words may say it in a picture, so it's kept at all its dropper is cleared for.
+    assert_eq!(ok(give(&fiona, "Few.docx", word("Invoice\nInvoice number: NW-1", "")))["level"], "confidential");
+    // Read again, each stays where it was.
+    for id in [&read["id"], &noted["id"]] {
+        assert_eq!(ok(e.call(&fiona, "drop_file", &json!({ "id": id })))["level"], "internal");
+    }
+    assert_eq!(w.count("SELECT count(*) FROM sepia.documents WHERE filename LIKE '%.docx' AND mime_type LIKE '%wordprocessingml%'"), 3);
 }
 
 #[test]

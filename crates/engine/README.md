@@ -133,7 +133,7 @@ These aren't listed for a model or an MCP client, and answer through the same gu
 | Analysis | `analysis`, `measures`, `value` (an agent against its holdout, a measure against before Sepia) |
 | Saved lists and boards | `lists`, `list`, `keep`, `pin`, `share`, `forget`, `export`, `export_chart`, `digest`, `embed` |
 | Two records that may be one | `duplicate`, `decide_duplicate`\*, `undo_merge`\*, `possible_match`, `decide_match`\* |
-| Files on a record, and dropped PDFs | `attach`, `attachments`, `attachment_file`, `filings`, `set_filing`, `retry_filing`, `set_reading`, `drop_file`, `dropped_files`, `make_from_file`\*, `remove_file` |
+| Files on a record, and dropped documents | `attach`, `attachments`, `attachment_file`, `filings`, `set_filing`, `retry_filing`, `set_reading`, `drop_file`, `dropped_files`, `make_from_file`\*, `remove_file` |
 | What documents say | `document_says`, `fact`, `decide_facts`\*, `mentioned_in`, `decide_mention`\*, `set_document_kind`, `set_other_name` |
 | Finalized documents, and pages for people outside | `finalized`, `document_export`, `public_links`, `send_for_signing`\*, `revoke_public_link`\*, `public_forms`, `set_public_form`\* |
 | Erasing a person | `erasure_preview`, `start_erasure`\*, `erasure`, `decide_erasure`\* |

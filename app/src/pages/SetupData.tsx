@@ -10,8 +10,8 @@ import { t } from "../i18n";
 import { plural } from "../format";
 import { Button, Field, None, Problem, Segmented, TextInput } from "../ui";
 import type { Sources, System } from "../components/Sources";
-import { QueueRow, SHEETS, SheetDrop, itemFor, planned, readiness, type Item as SheetItem } from "../components/SheetDrop";
-import { PDFS, sorted } from "../components/PdfDrop";
+import { QueueRow, SheetDrop, itemFor, planned, readiness, type Item as SheetItem } from "../components/SheetDrop";
+import { filesIn, sorted } from "../files";
 import { type Plan, NO_PLAN, Panel, Tile } from "./SetupFrame";
 import { SIGNED_IN, type SignedInSaid } from "./SignedIn";
 
@@ -21,7 +21,6 @@ const FIRST = ["postgres", "salesforce", "hubspot", "stripe", "google_drive", "o
 const SHOWN = 5;
 /** The most a file may be, as Sepia takes it. */
 const LARGEST = 25 * 1024 * 1024;
-const SHEET = /\.(csv|tsv|txt|xlsx)$/i;
 
 const GLYPHS: Record<string, typeof IconFile> = { file: IconFile, shield: IconShield, cloud: IconCloud, server: IconServer, mail: IconMail, webhook: IconWebhook };
 
@@ -68,22 +67,15 @@ export function DataStep({ firm, plan, onPlan, onConnect, onBack, onNext, onSign
   const systems = offered(found.data);
 
   const sheet = (key: string, patch: Partial<SheetItem>) => onPlan((now) => ({ ...now, sheets: now.sheets.map((s) => (s.key === key ? { ...s, ...patch } : s)) }));
-  const add = (files: FileList | File[] | null | undefined) => {
+  const add = async (files: FileList | File[] | null | undefined) => {
     const given = [...(files ?? [])];
     if (!given.length) return;
-    const { pdfs, sheets: rest } = sorted(given);
-    const sheets = rest.filter((f) => SHEET.test(f.name));
-    const large = [...sheets, ...pdfs].filter((f) => f.size > LARGEST);
+    const { documents, sheets } = await sorted(given);
+    const large = given.filter((f) => f.size > LARGEST);
     const isNew = (known: File[]) => (f: File) => f.size <= LARGEST && !known.some((k) => k.name === f.name && k.size === f.size);
     const fresh = sheets.filter(isNew(plan.sheets.map((s) => s.file)));
-    const papers = pdfs.filter(isNew(plan.papers));
-    setProblem(
-      large.length
-        ? t("{name} is larger than 25 MB, the most Sepia takes. Split it into smaller files.", { name: large[0].name })
-        : sheets.length < rest.length
-          ? t("Only spreadsheets and PDFs can be dropped here.")
-          : undefined,
-    );
+    const papers = documents.filter(isNew(plan.papers));
+    setProblem(large.length ? t("{name} is larger than 25 MB, the most Sepia takes. Split it into smaller files.", { name: large[0].name }) : undefined);
     if (papers.length) onPlan((now) => ({ ...now, papers: [...now.papers, ...papers] }));
     if (!fresh.length) return;
     // Each is planned as Build's drop plans it, a few at a time, so fifty files don't all ask at once.
@@ -113,7 +105,7 @@ export function DataStep({ firm, plan, onPlan, onConnect, onBack, onNext, onSign
       if (!isFiles(e)) return;
       e.preventDefault();
       setOver(false);
-      latest.current(e.dataTransfer?.files);
+      if (e.dataTransfer) filesIn(e.dataTransfer).then((files) => latest.current(files), (error) => setProblem(describe(error)));
     };
     window.addEventListener("dragover", dragover);
     window.addEventListener("dragleave", leave);
@@ -145,7 +137,7 @@ export function DataStep({ firm, plan, onPlan, onConnect, onBack, onNext, onSign
       onLater={later}
     >
       {/* Before a file: one large place to drop them. After: what was given, in one list. */}
-      <input ref={chooser} type="file" hidden multiple accept={`${SHEETS},${PDFS}`} onChange={(e) => { add(e.target.files); e.target.value = ""; }} aria-label={t("Choose files")} />
+      <input ref={chooser} type="file" hidden multiple onChange={(e) => { void add([...(e.target.files ?? [])]); e.target.value = ""; }} aria-label={t("Choose files")} />
       {all ? null : count ? (
         <div className="wizard-sheets">
           <ul ref={list} className="rows import-queue" aria-label={t("Your data")}>
@@ -181,7 +173,7 @@ export function DataStep({ firm, plan, onPlan, onConnect, onBack, onNext, onSign
         <button type="button" className="wizard-files" onClick={() => chooser.current?.click()}>
           <span className="ic"><IconUpload size={28} aria-hidden="true" /></span>
           <b>{t("Drop your files")}</b>
-          <span className="meta">{t("Spreadsheets, PDFs and scans")}</span>
+          <span className="meta">{t("Spreadsheets, PDFs, Word, slides or a whole folder")}</span>
         </button>
       )}
       <Problem>{problem ?? found.problem}</Problem>

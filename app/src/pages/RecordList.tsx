@@ -23,7 +23,8 @@ import { columnLabel, fieldsOf, firstColumns, firstSort, listHref, readState, re
 import { Withheld } from "../components/Value";
 import { useCounts } from "../components/ExploreFrame";
 import { SheetDrop, useSheetDrop } from "../components/SheetDrop";
-import { PdfQueue, sorted, usePdfs } from "../components/PdfDrop";
+import { PdfQueue, usePdfs } from "../components/PdfDrop";
+import { sorted } from "../files";
 import { LoadingPage } from "../components/Loading";
 import { keepColumns, useBare, useKeptColumns } from "../lists";
 import { listPage } from "../reads";
@@ -51,14 +52,13 @@ export function RecordList({ me, typeName, onSignedOut }: { me: Me; typeName: st
   const counts = useCounts();
   // Counts the records made from the list, so the list is read again after each.
   const [made, setMade] = useState(0);
-  // A spreadsheet dropped on a type's list goes into that type, and PDFs are read to become records.
+  // A spreadsheet dropped on a type's list goes into that type, and documents are read to become records.
   const [dropped, setDropped] = useState<File[]>();
   const pdfs = usePdfs(typeName, me.kind === "person" && me.catalog.types.some((x) => x.name === typeName && !x.builtin));
-  const drop = useSheetDrop((files) => {
-    const { pdfs: papers, sheets } = sorted(files);
-    if (papers.length) pdfs.add(papers);
+  const drop = useSheetDrop((files) => void sorted(files).then(({ documents, sheets }) => {
+    if (documents.length) pdfs.add(documents);
     if (sheets.length) setDropped(sheets);
-  });
+  }));
   const type = me.catalog.types.find((t) => t.name === typeName);
   const asked = readState(search);
   const person = me.kind === "person";
@@ -227,7 +227,7 @@ export function RecordList({ me, typeName, onSignedOut }: { me: Me; typeName: st
       {list?.columns_you_cant_read ? (
         <p className="soft small">{t("{count} hidden from you.", { count: plural(list.columns_you_cant_read, t("column"), t("columns")) })}</p>
       ) : null}
-      <Problem>{problem}</Problem>
+      <Problem>{problem ?? drop.problem}</Problem>
 
       <PdfQueue pdfs={pdfs} me={me} />
 

@@ -1,4 +1,5 @@
-//! PDFs dropped on a list or on Sources. Each becomes a record once a person accepts it, and until then only its
+//! Documents dropped on a list or on Sources: PDFs, Word and PowerPoint files, text, web pages and pictures of a page.
+//! Each becomes a record once a person accepts it, and until then only its
 //! dropper sees it. It's as confidential as its list, raised by its own marks, or at all its dropper is cleared for
 //! when that isn't sure. A model not cleared for that gets nothing of it, not even its name, and what a model says it
 //! is only ever raises it.
@@ -31,6 +32,9 @@ const MOST_SENT: usize = 48_000;
 /// after, by the outbox worker.
 const SCANS_NOW: usize = 20;
 
+/// An Office file with fewer letters than this may hold what matters in a picture.
+const FEW_WORDS: usize = 100;
+
 /// The most lines of a document looked up as titles of records, and the longest one that could be a title.
 const MOST_NAMES: usize = 150;
 const LONGEST_NAME: usize = 120;
@@ -40,6 +44,30 @@ const MOST_FILES: i64 = 200;
 
 fn no_such_file() -> Refusal {
     Refusal::new("not_found", "There's no such file, or you can't read it.", "Open one of the files your own list or Decisions shows.")
+}
+
+/// Whether a file this kind says so little that what it holds may be in a picture, which isn't read there. A PDF's own
+/// pictures of a page are.
+fn mostly_pictures(kind: &str, pages: &[Page]) -> bool {
+    kind.contains("officedocument") && pages.iter().flat_map(|p| p.text.iter()).filter(|c| !c.is_whitespace()).count() <= FEW_WORDS
+}
+
+/// Why a file couldn't be read, by what its name says it is, and what to do about it.
+fn unread(name: &str) -> Refusal {
+    let ending = name.rsplit_once('.').map(|(_, e)| e.to_lowercase()).unwrap_or_default();
+    let (message, fix) = match ending.as_str() {
+        "pdf" | "docx" | "docm" | "pptx" | "pptm" => {
+            return refused("not_opened", "Sepia couldn't open this file. It may be damaged, or locked with a password.", "Save it again without a password, and drop that. If every file says this, tell whoever runs Sepia.");
+        }
+        "doc" | "dot" => ("This is an older Word file, which Sepia doesn't read.", "Save it from Word as .docx or as a PDF, and drop that."),
+        "ppt" | "pps" => ("This is an older PowerPoint file, which Sepia doesn't read.", "Save it from PowerPoint as .pptx or as a PDF, and drop that."),
+        "xls" | "xlsx" | "xlsm" | "xlsb" | "ods" | "numbers" => ("This is a spreadsheet, which becomes a table, not a document.", "Save it as .xlsx or .csv, and drop that in Build, Data."),
+        "eml" | "msg" => ("Sepia doesn't read an email saved as a file.", "Connect the mailbox in Build, Data, or save the email as a PDF and drop that."),
+        "zip" | "7z" | "rar" | "gz" | "tar" => ("This is an archive, which Sepia doesn't unpack.", "Unpack it, and drop the files that were in it."),
+        "png" | "jpg" | "jpeg" | "tif" | "tiff" | "webp" | "bmp" | "gif" | "heic" | "heif" => ("Sepia couldn't read this picture as a page.", "Save it as a JPG or PNG large enough to read, and drop that."),
+        _ => ("Sepia doesn't read this kind of file.", "Save it as a PDF, or as a Word, PowerPoint or text file, and drop that."),
+    };
+    refused("not_readable", message, fix)
 }
 
 fn refused(code: &str, message: impl Into<String>, fix: impl Into<String>) -> Refusal {
@@ -247,7 +275,7 @@ impl<'a> Engine<'a> {
 
     // --- Dropping one ------------------------------------------------------------------------------------------------
 
-    /// Takes a dropped PDF, reads it, and says what it is, or reads one again (`id`), as when a model is set or a type for
+    /// Takes a dropped file, reads it, and says what it is, or reads one again (`id`), as when a model is set or a type for
     /// it is there now. With `draft`, it drafts a type from it instead. Each step that keeps something is a line on the
     /// audit log, as is each read, and the answer is read back through the guard.
     pub(crate) fn drop_file(&mut self, actor: &Actor, args: &Value, held: Option<u64>, started: Instant) -> Value {
@@ -299,7 +327,8 @@ impl<'a> Engine<'a> {
             let pages = paper::pages(&passages);
             let here = self.read_here(actor, &f.name, &pages, f.on.as_deref(), named.as_deref())?;
             let scanned = !self.rows("SELECT 1 FROM sepia.jobs WHERE kind = 'scan' AND job_key = $1 AND state <> 'none'", &[&f.document])?.is_empty();
-            let mark = paper::marked(&pages, &f.name, &self.compiled.ontology.levels).on_a_scan(scanned);
+            let kind: String = self.rows("SELECT mime_type FROM sepia.documents WHERE id = $1", &[&f.document])?.first().map(|r| r.get(0)).unwrap_or_default();
+            let mark = paper::marked(&pages, &f.name, &self.compiled.ontology.levels).on_a_scan(scanned || mostly_pictures(&kind, &pages));
             let found = f.ty.as_deref().filter(|_| f.on.is_some() && named.is_none());
             let need = self.level_for(actor, &[f.on.as_deref(), here.ty.as_ref().map(|(t, _)| t.as_str()), found], mark)?;
             let (level, compartments): (i32, Vec<String>) = (need.level as i32, need.compartments.iter().cloned().collect());
@@ -317,6 +346,9 @@ impl<'a> Engine<'a> {
             return Ok(id);
         }
 
+        if args["content_base64"] == "" {
+            return Err(refused("empty", "This file is empty.", "Check that it was saved, and drop it again."));
+        }
         let given = string_arg(args, "content_base64")?;
         let too_big = || refused("too_big", "The file is larger than 25 MB, the most Sepia takes.", "Make it smaller, or split it, and drop it again.");
         if given.len() > attachments::MOST_BYTES / 3 * 4 + 8 {
@@ -326,25 +358,25 @@ impl<'a> Engine<'a> {
         if bytes.len() > attachments::MOST_BYTES {
             return Err(too_big());
         }
-        // A PDF may start with a few bytes of something else.
-        if !bytes.windows(5).take(1024).any(|w| w == b"%PDF-") {
-            return Err(refused("not_a_pdf", "This isn't a PDF.", "Save it as a PDF, and drop that."));
-        }
         let name = attachments::clean_name(string_arg(args, "name")?);
-        let document = self.read_text(&bytes, &name, "application/pdf", SCANS_NOW).map_err(|_| {
-            refused("not_opened", "Sepia couldn't open this PDF. It may be damaged, or locked with a password.", "Save it again without a password, and drop that. If every PDF says this, tell whoever runs Sepia.")
-        })?;
+        let guessed = attachments::kind_of(&name);
+        let document = self.read_text(&bytes, &name, guessed, SCANS_NOW).map_err(|_| unread(&name))?;
+        // What it is, as its own bytes say, whatever it's called.
+        let kind = document["mime_type"].as_str().unwrap_or(guessed).to_string();
+        if kind.contains("spreadsheet") {
+            return Err(unread("sheet.xlsx"));
+        }
         let passages = paper::passages(&document["chunks"]);
         let pages = paper::pages(&passages);
         let here = self.read_here(actor, &name, &pages, named.as_deref(), None)?;
         let scanned = document["scans"].as_array().is_some_and(|s| !s.is_empty());
-        let mark = paper::marked(&pages, &name, &self.compiled.ontology.levels).on_a_scan(scanned);
+        let mark = paper::marked(&pages, &name, &self.compiled.ontology.levels).on_a_scan(scanned || mostly_pictures(&kind, &pages));
         let need = self.level_for(actor, &[named.as_deref(), here.ty.as_ref().map(|(t, _)| t.as_str())], mark)?;
 
         let sha = format!("{:x}", Sha256::digest(&bytes));
         let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
         let doc_id = format!("{DROPPED}{}", &format!("{:x}", Sha256::digest(format!("{}\n{sha}\n{stamp}", actor.id).as_bytes()))[..24]);
-        let kept = self.logged_change(actor, "drop_file", &json!({ "name": name, "type": named }), |e| match e.keep_dropped(actor, &doc_id, &name, named.as_deref(), &sha, &bytes, &document, &need) {
+        let kept = self.logged_change(actor, "drop_file", &json!({ "name": name, "type": named }), |e| match e.keep_dropped(actor, &doc_id, &name, &kind, named.as_deref(), &sha, &bytes, &document, &need) {
             Ok(id) => json!({ "id": id }),
             Err(refusal) => as_value(refusal),
         });
@@ -358,13 +390,13 @@ impl<'a> Engine<'a> {
 
     /// Keeps a dropped file as a document at its level, with its bytes, not yet read.
     #[allow(clippy::too_many_arguments)]
-    fn keep_dropped(&mut self, actor: &Actor, doc_id: &str, name: &str, on: Option<&str>, sha: &str, bytes: &[u8], document: &Value, need: &Need) -> Result<i64, Refusal> {
+    fn keep_dropped(&mut self, actor: &Actor, doc_id: &str, name: &str, kind: &str, on: Option<&str>, sha: &str, bytes: &[u8], document: &Value, need: &Need) -> Result<i64, Refusal> {
         let mut call = Call::new(actor);
         let level = self.compiled.ontology.levels.get(need.level).cloned().unwrap_or_default();
         self.keep_document(
             &mut call,
             &json!({
-                "id": doc_id, "source": UPLOADED, "filename": name, "title": name, "mime_type": "application/pdf", "sha256": sha,
+                "id": doc_id, "source": UPLOADED, "filename": name, "title": name, "mime_type": kind, "sha256": sha,
                 "page_count": document["page_count"].as_i64().unwrap_or(1), "byte_size": bytes.len(), "level": level, "compartments": need.compartments,
                 "chunks": document["chunks"], "metadata": { "dropped_by": actor.id },
             }),
