@@ -14,7 +14,7 @@ use std::io::{Read, Write};
 use std::net::TcpStream;
 
 /// A model that already has a type, as the samples and today's installs do.
-const WITH_TYPES: &str = r#"
+pub const WITH_TYPES: &str = r#"
 language: "0.1"
 levels: [public, internal, confidential, restricted]
 object_types:
@@ -31,17 +31,17 @@ const PASSWORD: &str = "a-long-first-password";
 const FROM_SEPIA: &str = "Content-Type: application/json\r\nX-Sepia: 1\r\n";
 
 /// A workspace served over HTTP, from an empty model or one with types, with the code its server printed.
-struct Served {
+pub struct Served {
     dir: std::path::PathBuf,
     compiled: &'static Compiled,
     name: String,
     dsn: String,
     code: String,
-    port: u16,
+    pub port: u16,
 }
 
 impl Served {
-    fn start(model: Option<&str>) -> Self {
+    pub fn start(model: Option<&str>) -> Self {
         let (name, dsn) = store::empty("setup");
         let dir = std::env::temp_dir().join(format!("{name}-model"));
         let _ = std::fs::remove_dir_all(&dir);
@@ -62,22 +62,22 @@ impl Served {
         Self { dir, compiled, name, dsn, code, port }
     }
 
-    fn client(&self) -> Client {
+    pub fn client(&self) -> Client {
         Client::connect(&self.dsn, NoTls).unwrap()
     }
 
-    fn get(&self, path: &str, who: &str) -> (u16, Value) {
+    pub fn get(&self, path: &str, who: &str) -> (u16, Value) {
         let (status, _, body) = request(self.port, "GET", path, who, "");
         (status, serde_json::from_str(&body).unwrap_or(Value::Null))
     }
 
-    fn post(&self, path: &str, who: &str, body: Value) -> (u16, Value) {
+    pub fn post(&self, path: &str, who: &str, body: Value) -> (u16, Value) {
         let (status, _, body) = request(self.port, "POST", path, &format!("{FROM_SEPIA}{who}"), &body.to_string());
         (status, serde_json::from_str(&body).unwrap_or(Value::Null))
     }
 
     /// Makes the first admin with the code, as the setup's first step does, and gives their cookie.
-    fn first_admin(&self, name: &str) -> String {
+    pub fn first_admin(&self, name: &str) -> String {
         let made = json!({ "code": first_run::shown(&self.code), "name": name, "password": PASSWORD }).to_string();
         let (status, head, body) = request(self.port, "POST", "/api/first-run", FROM_SEPIA, &made);
         assert_eq!(status, 200, "{body}");
@@ -85,7 +85,7 @@ impl Served {
     }
 
     /// Adds a person with a password and signs them in.
-    fn person(&self, name: &str, level: &str, compartments: &[String]) -> String {
+    pub fn person(&self, name: &str, level: &str, compartments: &[String]) -> String {
         actors::add(&mut self.client(), &self.compiled.ontology, name, "person", level, compartments, None).unwrap();
         actors::set_password(&mut self.client(), name, PASSWORD).unwrap();
         let (status, head, body) = request(self.port, "POST", "/api/sign-in", FROM_SEPIA, &json!({ "name": name, "password": PASSWORD }).to_string());
@@ -93,7 +93,7 @@ impl Served {
         login_from(&head)
     }
 
-    fn audit(&self) -> String {
+    pub fn audit(&self) -> String {
         self.client().query("SELECT tool || ' ' || args::text || ' ' || outcome FROM sepia.audit ORDER BY id", &[]).unwrap().iter().map(|r| r.get::<_, String>(0)).collect::<Vec<_>>().join("\n")
     }
 }
@@ -105,7 +105,7 @@ impl Drop for Served {
     }
 }
 
-fn request(port: u16, method: &str, path: &str, headers: &str, body: &str) -> (u16, String, String) {
+pub fn request(port: u16, method: &str, path: &str, headers: &str, body: &str) -> (u16, String, String) {
     let mut stream = TcpStream::connect(("127.0.0.1", port)).unwrap();
     stream.set_read_timeout(Some(std::time::Duration::from_secs(60))).unwrap();
     write!(stream, "{method} {path} HTTP/1.0\r\n{headers}Content-Length: {}\r\n\r\n{body}", body.len()).unwrap();

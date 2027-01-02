@@ -12,6 +12,8 @@
 - **Scans are read,** on your own server.
 - **Drop in any file, or a whole folder.** Word, PowerPoint, text and photos of a page are read as PDFs are, and what
   can't be read says why. A mark such as "Confidential" in a header, a footer or a watermark counts.
+- **Connect your own AI by signing in.** Give Claude, ChatGPT or Cursor Sepia's address, sign in and press Allow. Or paste
+  one line, and your AI sets Sepia up with you: it connects your systems and has the types drafted, and you publish them.
 - **When a document disagrees with a record,** Sepia asks you which is right, with the page beside it.
 - **Decisions are things to do.** "Ask supplier for date, 247 order lines" is one line. Open it, tick the ones you mean
   and act on them together.

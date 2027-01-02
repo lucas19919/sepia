@@ -11,7 +11,7 @@ use sepia_gateway::sealed::{self, Key};
 use serde_json::{Value, json};
 
 /// Every Build tool, in the order they're listed.
-pub const TOOLS: [&str; 27] = [
+pub const TOOLS: [&str; 28] = [
     "build_status",
     "list_packs",
     "pack_reference",
@@ -22,6 +22,7 @@ pub const TOOLS: [&str; 27] = [
     "list_connectors",
     "start_connect",
     "probe_source",
+    "draft_types",
     "list_changes",
     "publish_change",
     "pin_private_host",
@@ -157,8 +158,19 @@ fn all_definitions() -> Vec<Value> {
             schema(json!({ "source": { "type": "string" } }), &["source"]),
         ),
         tool(
+            "draft_types",
+            "Has Sepia read connected sources and draft the types, links and rules they hold, as a change for a person to review and publish. It never publishes. `goal` is what the person wants to get done, in their own words. Takes a few minutes: follow it with list_changes, which names the types once they're drafted.",
+            schema(
+                json!({
+                    "sources": { "type": "array", "items": { "type": "string" }, "description": "The sources to read, by their names in build_status, each with its login given." },
+                    "goal": { "type": "string", "description": "What the person wants to get done, such as: see which invoices are late and who to call." },
+                }),
+                &["sources", "goal"],
+            ),
+        ),
+        tool(
             "list_changes",
-            "The changes to the model waiting in Build's Changes, each with its parts and how many are reviewed, who started it and with which AI, and writes to other systems it brings that wait for a person; and the published versions.",
+            "The changes to the model waiting in Build's Changes, each with the link a person opens it by, the types it adds or changes, its parts and how many are reviewed, who started it and with which AI, and writes to other systems it brings that wait for a person; and the published versions.",
             schema(json!({}), &[]),
         ),
         tool(
@@ -302,6 +314,7 @@ fn on_record(tool: &str, args: &Value) -> Value {
         "list_connectors" => pick(&["capability", "kind"]),
         "start_connect" => pick(&["system", "source"]),
         "probe_source" => pick(&["source"]),
+        "draft_types" => pick(&["sources", "goal"]),
         "publish_change" => pick(&["change"]),
         "pin_private_host" => pick(&["source", "host", "port"]),
         "review_pack_writes" => pick(&["app", "operations"]),
@@ -352,8 +365,8 @@ fn login_fields(system: &System) -> Value {
 }
 
 /// The address people reach Sepia at, if it's set, so a link can be given whole.
-fn public_url() -> Option<String> {
-    crate::production::public_url()
+fn opens(path: &str) -> String {
+    format!("{}{path}", crate::production::public_url().unwrap_or_default())
 }
 
 /// What a link says it's in now.
@@ -489,6 +502,7 @@ impl Engine<'_> {
             "list_connectors" => list_connectors(args),
             "start_connect" => self.start_connect(&person, args, drafting.as_deref()),
             "probe_source" => self.probe_source(&person, &worker, args),
+            "draft_types" => self.draft_types(&person, &worker, args),
             "list_changes" => self.list_changes(&person),
             "publish_change" => self.publish_change(&person, &worker, args),
             "pin_private_host" => crate::peers::pin(self, &person, &json!({ "name": args["source"], "host": args["host"], "port": args["port"] })),
@@ -531,7 +545,7 @@ impl Engine<'_> {
             _ => no("unknown_tool", format!("There's no Build tool `{tool}`."), "Use one of the tools listed."),
         };
         // A change an AI drafted says which one, beside who started it.
-        if matches!(tool, "install_pack" | "edit_pack")
+        if matches!(tool, "install_pack" | "edit_pack" | "draft_types")
             && answer.get("error").is_none()
             && let Some(change) = answer["name"].as_str()
         {
@@ -575,8 +589,10 @@ impl Engine<'_> {
             "sources": sources,
             "changes_waiting": waiting,
             "links": links,
+            // Whether Sepia has a model of its own to draft types with.
+            "can_draft_types": self.can_draft(),
             "you_may": { "manage_sources": may_source, "manage_apps": manager::may_manage_apps(self, person), "publish": true },
-            "next": "A person publishes changes in Build's Changes, signed in. Logins are only ever typed on a sealing link from start_connect.",
+            "next": "start_connect gives the person a link to type a system's login on, and draft_types drafts the types of what's connected. They publish it in Build's Changes, signed in.",
         })
     }
 
@@ -622,7 +638,7 @@ impl Engine<'_> {
             return no("failed", "The link couldn't be kept.", "Try again in a minute.");
         };
         let path = format!("{SEAL_PATH}{token}");
-        let link = public_url().map(|u| format!("{u}{path}")).unwrap_or_else(|| path.clone());
+        let link = opens(&path);
         json!({
             "link": link,
             "for": { "source": source, "connector": connector, "system": system.id, "name": system.name, "app": system.app.map(|(_, n)| n) },
@@ -670,6 +686,51 @@ impl Engine<'_> {
         checked
     }
 
+    /// Whether a model is set to draft the ontology with.
+    fn can_draft(&mut self) -> bool {
+        self.client.query_opt("SELECT 1 FROM sepia.ai_jobs WHERE job = 'modelling'", &[]).ok().flatten().is_some()
+    }
+
+    /// Drafts the types of connected sources, as Connect does once a login is given. Sepia's own model reads them, cleared
+    /// as it is, so the AI that asks learns only the model's names.
+    fn draft_types(&mut self, person: &Actor, worker: &manager::Worker, args: &Value) -> Value {
+        if !manager::may_source(self, person) {
+            return no("not_a_data_manager", "Drafting from a source is for whoever may manage and has Build.", "Ask whoever manages Sepia to draft it.");
+        }
+        let names: Vec<&str> = args["sources"].as_array().into_iter().flatten().filter_map(Value::as_str).map(str::trim).collect();
+        if names.is_empty() {
+            return no("missing_sources", "Say which sources to read.", "Give `sources` as a list of names from build_status.");
+        }
+        let goal = args["goal"].as_str().unwrap_or_default().trim();
+        if goal.is_empty() {
+            return no("missing_goal", "Say what the person wants to get done, so the draft knows what to model.", "Ask them, and give their answer as `goal`.");
+        }
+        if !self.can_draft() {
+            return no("no_model_to_draft_with", "Sepia has no AI model to draft types with yet.", format!("Ask the person to add one at {}, then call this again.", opens("/build/agents?view=models")));
+        }
+        let mut adding = Vec::new();
+        for name in names {
+            // One the model reads already is read again with the rest.
+            if self.compiled.bindings.as_ref().is_some_and(|b| b.sources.contains_key(name)) {
+                continue;
+            }
+            let Some(row) = self.client.query_opt("SELECT connector, how FROM sepia.source_logins WHERE source = $1", &[&name]).ok().flatten() else {
+                return no("no_such_source", format!("There's no connected source `{name}`."), "Connect it first: start_connect gives a link for the person to sign in with.");
+            };
+            let (connector, how): (String, String) = (row.get(0), row.get(1));
+            let mut source = json!({ "name": name, "connector": connector, "every_minutes": 60 });
+            if connectors::is_preset(&how, &connector) {
+                source["preset"] = json!(how);
+            }
+            adding.push(source);
+        }
+        let mut started = manager::start_onboarding(self, person, worker, &json!({ "grow": goal, "sources": adding }));
+        if let Some(name) = started["name"].as_str().map(str::to_string) {
+            started = json!({ "name": name, "open": opens(&format!("/build/changes/{name}")), "next": "Sepia is reading and drafting. Call list_changes in a minute, and give the person the link once `working` is false." });
+        }
+        started
+    }
+
     /// Build's Changes, as the `changes` tool reads them, with which AI drafted each and the writes it brings that
     /// wait for a person.
     fn list_changes(&mut self, person: &Actor) -> Value {
@@ -681,6 +742,11 @@ impl Engine<'_> {
             changes["waiting"][n]["drafted_with"] = json!(with);
             changes["waiting"][n]["installs_pack"] = json!(pack);
             changes["waiting"][n]["writes_to_review"] = json!(waiting);
+            changes["waiting"][n]["open"] = json!(opens(&format!("/build/changes/{name}")));
+            let change = self.call(person, "change", &json!({ "name": name }));
+            let types = change["parts"].as_array().into_iter().flatten().filter(|p| p["kind"] == "type" && (p["change"] == "new" || p["change"] == "changed")).map(|p| p["part"].clone());
+            changes["waiting"][n]["types"] = json!(types.collect::<Vec<_>>());
+            changes["waiting"][n]["failed"] = json!(!change["failed"].is_null());
         }
         changes
     }

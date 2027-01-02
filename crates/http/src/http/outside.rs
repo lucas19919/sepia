@@ -1,11 +1,11 @@
 //! What's opened without an account: a signing link, a request form, an embedded board, the identity provider's own
-//! calls, and MCP, which only ever takes a token.
+//! calls, MCP, which only ever takes a token, and how an AI signs in to get one (`ai_sign_in`).
 
 use super::request::*;
 use super::App;
 use super::sign_in::{audit, login_cookie};
 use sepia_engine::places::Places;
-use sepia_engine::Engine;
+use sepia_engine::{Engine, ai_sign_in};
 use serde_json::{Value, json};
 
 /// Hands a chat's request to `handle`, with a way to answer it before the work it asks for is done.
@@ -47,6 +47,8 @@ pub(super) fn route(engine: &mut Engine<'_>, app: &App, request: Request, method
     } else if *method == Method::Get && let Some(secret) = url.strip_prefix("/api/embed/") {
         // An embedded board is opened by its secret, which opens only that board.
         embedded_board(engine, app, request, secret);
+    } else if post && (url == ai_sign_in::REGISTER_PATH || url == ai_sign_in::TOKEN_PATH) {
+        oauth(engine, app, request, url);
     } else if url == "/api/mcp" {
         // MCP over Streamable HTTP, signed in with a bearer token alone: a browser's sign-in is never an AI's.
         mcp_route(engine, app, request, method);
@@ -194,6 +196,55 @@ fn scim_route(engine: &mut Engine<'_>, app: &App, mut request: Request, rest: &s
     send(request, Response::from_data(text).with_status_code(status), headers);
 }
 
+/// The address Sepia is reached at, as an AI is told it: the one that's set, or else the one this request came to.
+pub(super) fn base(app: &App, request: &Request) -> String {
+    sepia_engine::production::public_url().unwrap_or_else(|| {
+        let host = header_value(request, "Host").filter(|h| !h.is_empty() && h.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b':' | b'[' | b']'))).unwrap_or("localhost");
+        format!("{}://{host}", if app.secure_cookie { "https" } else { "http" })
+    })
+}
+
+/// What an AI reads before anyone has signed in, none of it about this workspace: how signing in works here, and how to
+/// set Sepia up with a person. It needs no store.
+pub(super) fn for_an_ai(app: &App, request: Request, path: &str) -> Option<Request> {
+    let base = base(app, &request);
+    let at = |known: &str| path == known || path.strip_prefix(known) == Some(ai_sign_in::MCP_PATH);
+    if at(ai_sign_in::RESOURCE_METADATA) {
+        reply(request, 200, &ai_sign_in::resource_metadata(&base));
+    } else if at(ai_sign_in::SERVER_METADATA) {
+        reply(request, 200, &ai_sign_in::server_metadata(&base));
+    } else if path.starts_with("/.well-known/") {
+        reply(request, 404, &no_route());
+    } else if path == "/setup.md" {
+        send(request, Response::from_string(include_str!("ai_setup.md").replace("{base}", &base)), vec![header("Content-Type", "text/markdown; charset=utf-8")]);
+    } else {
+        return Some(request);
+    }
+    None
+}
+
+/// How often one address may register an AI or ask for its token in a minute. Many people's AIs share a few addresses.
+static SIGN_INS: sepia_engine::public::Limiter = sepia_engine::public::Limiter::new(120, 0);
+
+/// The two calls an AI makes itself as it signs in: registering, and getting its token. Nobody is signed in to either.
+fn oauth(engine: &mut Engine<'_>, app: &App, mut request: Request, url: &str) {
+    if !SIGN_INS.allow(&source(app, &request)) {
+        return reply_with(request, 429, &json!({ "error": "temporarily_unavailable", "error_description": "Too many sign-ins came from here just now. Wait a minute." }), vec![header("Retry-After", "60")]);
+    }
+    if url == ai_sign_in::REGISTER_PATH {
+        return match body_of(&mut request) {
+            Ok(body) => {
+                let (status, made) = ai_sign_in::register(&body);
+                reply(request, status, &made)
+            }
+            Err(_) => reply(request, 400, &json!({ "error": "invalid_client_metadata", "error_description": "Send JSON." })),
+        };
+    }
+    let (base, form) = (base(app, &request), form_of(&mut request));
+    let (status, given) = ai_sign_in::token(engine, &base, &form);
+    reply(request, status, &given);
+}
+
 /// `/api/mcp`: MCP over Streamable HTTP (see `mcp::http`), signed in with a bearer token alone. A page in another
 /// site's tab can't use it: a request that says it came from a page is refused unless that page is Sepia's own.
 fn mcp_route(engine: &mut Engine<'_>, app: &App, mut request: Request, method: &Method) {
@@ -204,10 +255,13 @@ fn mcp_route(engine: &mut Engine<'_>, app: &App, mut request: Request, method: &
             return reply(request, 403, &json!({ "error": "not_from_sepia", "message": "MCP is for an AI's client, not a page in a browser.", "fix": "Connect your AI with the address and a token from Settings, Profile." }));
         }
     }
-    let challenge = header("WWW-Authenticate", "Bearer realm=\"sepia-mcp\"");
+    // An AI that can sign in reads from this where to.
+    let metadata = format!("resource_metadata=\"{}{}{}\"", base(app, &request), ai_sign_in::RESOURCE_METADATA, ai_sign_in::MCP_PATH);
     let Some(token) = bearer(&request) else {
-        return reply_with(request, 401, &json!({ "error": "not_authorised", "message": "Give a token as a bearer token.", "fix": "Make a token for your AI in Settings, Profile." }), vec![challenge]);
+        let challenge = header("WWW-Authenticate", &format!("Bearer realm=\"sepia-mcp\", {metadata}"));
+        return reply_with(request, 401, &json!({ "error": "not_authorised", "message": "Sign in to Sepia from your AI, or give a token as a bearer token.", "fix": "Connect your AI with the address in Settings, Profile." }), vec![challenge]);
     };
+    engine.for_signed_in_ai = true;
     match engine.authenticate(&token) {
         Ok(_) => {}
         Err(e) if e.downcast_ref::<postgres::Error>().is_some() => return reply(request, 503, &store_unavailable()),
@@ -215,7 +269,8 @@ fn mcp_route(engine: &mut Engine<'_>, app: &App, mut request: Request, method: &
             let id = sepia_engine::actors::id_of(&mut engine.client, &token).unwrap_or_else(|| "unknown".to_string());
             let from = source(app, &request);
             audit(engine, None, &id, "mcp", &json!({ "source": from }), "not_authorised");
-            return reply_with(request, 401, &json!({ "error": "not_authorised", "message": "This token can't be used: it was revoked, or its account was." , "fix": "Make a new token in Settings, Profile." }), vec![challenge]);
+            let challenge = header("WWW-Authenticate", &format!("Bearer realm=\"sepia-mcp\", error=\"invalid_token\", {metadata}"));
+            return reply_with(request, 401, &json!({ "error": "not_authorised", "message": "This token can't be used: it ran out or was revoked, or its account was.", "fix": "Connect your AI again, with the address in Settings, Profile." }), vec![challenge]);
         }
     }
     let session = header_value(&request, "Mcp-Session-Id").map(str::to_string);
@@ -231,7 +286,7 @@ fn mcp_route(engine: &mut Engine<'_>, app: &App, mut request: Request, method: &
             send(request, Response::from_data(answer.body).with_status_code(answer.status), headers.into_iter().flatten().collect());
         }
         Method::Delete => match session {
-            Some(sid) if crate::mcp::http::end(&sid, &token) => {
+            Some(sid) if crate::mcp::http::end(&sid, &sepia_engine::actors::session_owner(&mut engine.client, &token)) => {
                 let _ = request.respond(Response::from_string(String::new()).with_status_code(204));
             }
             _ => reply(request, 404, &json!({ "error": "not_found", "message": "There's no such session, or it isn't yours." })),

@@ -330,8 +330,8 @@ fn answer(engine: &mut Engine<'_>, token: &str, line: &str, connection: &mut Con
 }
 
 /// MCP over Streamable HTTP, at `/api/mcp`: each request is a POST of one JSON-RPC message, signed in with a bearer
-/// token. A session, named in `Mcp-Session-Id`, holds what the connection discovered, and only works with the token
-/// that started it. A client that accepts `text/event-stream` gets its answer as one event, any other as plain JSON.
+/// token. A session, named in `Mcp-Session-Id`, holds what the connection discovered, and only works for the token or
+/// the signed-in AI that started it (`actors::session_owner`). A client that accepts `text/event-stream` gets its answer as one event, any other as plain JSON.
 pub mod http {
     use super::{Connection, handle};
     use sepia_engine::engine::Engine;
@@ -347,7 +347,7 @@ pub mod http {
     const MOST_SESSIONS: usize = 500;
 
     struct Session {
-        token_hash: String,
+        owner: String,
         connection: Connection,
         seen: Instant,
     }
@@ -371,41 +371,40 @@ pub mod http {
         Answer { status, session: None, content_type: Some("application/json"), body: body.to_string() }
     }
 
-    /// What a session holds now, for one call to work with, if it's this token's and hasn't ended. The session stays
+    /// What a session holds now, for one call to work with, if it's this owner's and hasn't ended. The session stays
     /// where it is, so calls that overlap each find it.
-    fn of_session(id: &str, token_hash: &str) -> Option<Connection> {
+    fn of_session(id: &str, owner: &str) -> Option<Connection> {
         let mut all = sessions().lock().unwrap_or_else(|p| p.into_inner());
         all.retain(|_, s| s.seen.elapsed() < IDLE);
-        let session = all.get_mut(id).filter(|s| s.token_hash == token_hash)?;
+        let session = all.get_mut(id).filter(|s| s.owner == owner)?;
         session.seen = Instant::now();
         Some(session.connection.clone())
     }
 
     /// Adds what a call learned to its session, beside what others learned while it ran. One that ended meanwhile stays
     /// ended.
-    fn learned(id: &str, token_hash: &str, connection: Connection) {
+    fn learned(id: &str, owner: &str, connection: Connection) {
         let mut all = sessions().lock().unwrap_or_else(|p| p.into_inner());
-        if let Some(session) = all.get_mut(id).filter(|s| s.token_hash == token_hash) {
+        if let Some(session) = all.get_mut(id).filter(|s| s.owner == owner) {
             session.connection.add(connection);
             session.seen = Instant::now();
         }
     }
 
-    fn keep(id: String, token_hash: String, connection: Connection) {
+    fn keep(id: String, owner: String, connection: Connection) {
         let mut all = sessions().lock().unwrap_or_else(|p| p.into_inner());
         if all.len() >= MOST_SESSIONS
             && let Some(oldest) = all.iter().min_by_key(|(_, s)| s.seen).map(|(k, _)| k.clone())
         {
             all.remove(&oldest);
         }
-        all.insert(id, Session { token_hash, connection, seen: Instant::now() });
+        all.insert(id, Session { owner, connection, seen: Instant::now() });
     }
 
-    /// Ends a session, as `DELETE /api/mcp` asks. Only its own token can.
-    pub fn end(id: &str, token: &str) -> bool {
-        let token_hash = sepia_engine::actors::token_hash(token);
+    /// Ends a session, as `DELETE /api/mcp` asks. Only whoever started it can.
+    pub fn end(id: &str, owner: &str) -> bool {
         let mut all = sessions().lock().unwrap_or_else(|p| p.into_inner());
-        let ours = all.get(id).is_some_and(|s| s.token_hash == token_hash && s.seen.elapsed() < IDLE);
+        let ours = all.get(id).is_some_and(|s| s.owner == owner && s.seen.elapsed() < IDLE);
         ours && all.remove(id).is_some()
     }
 
@@ -423,11 +422,11 @@ pub mod http {
             return Answer { status: 202, session: None, content_type: None, body: String::new() };
         };
         let method = message["method"].as_str().unwrap_or_default().to_string();
-        let token_hash = sepia_engine::actors::token_hash(token);
+        let owner = sepia_engine::actors::session_owner(&mut engine.client, token);
         let starting = method == "initialize";
         let mut connection = match (session, starting) {
             (_, true) | (None, _) => Connection { over_http: true, ..Connection::default() },
-            (Some(sid), false) => match of_session(sid, &token_hash) {
+            (Some(sid), false) => match of_session(sid, &owner) {
                 Some(connection) => connection,
                 // An ended or unknown session is started again with `initialize`, as the protocol says.
                 None => return plain(404, json!({ "jsonrpc": "2.0", "id": id, "error": { "code": -32001, "message": "This session has ended, or isn't yours. Start a new one with initialize." } })),
@@ -452,8 +451,8 @@ pub mod http {
             None
         };
         match (new_session.clone(), session) {
-            (Some(sid), _) => keep(sid, token_hash, connection),
-            (None, Some(sid)) => learned(sid, &token_hash, connection),
+            (Some(sid), _) => keep(sid, owner, connection),
+            (None, Some(sid)) => learned(sid, &owner, connection),
             (None, None) => {}
         }
         if accepts_stream {
@@ -488,7 +487,7 @@ pub mod http {
             // One that ends while a call runs stays ended when the call is done.
             let late = of_session(&id, &hash).unwrap();
             assert!(!end(&id, "another-token"));
-            assert!(end(&id, "overlap-token"));
+            assert!(end(&id, &hash));
             learned(&id, &hash, late);
             assert!(of_session(&id, &hash).is_none());
         }

@@ -268,7 +268,8 @@ records it read, so the person deciding sees them.
   "env": { "SEPIA_TOKEN": "...", "SEPIA_STORE": "..." } } } }
 ```
 
-**MCP over HTTP:** `/api/mcp`, with a person's token from Settings, Profile. Both have:
+**MCP over HTTP:** `/api/mcp`. An AI signs its person in with OAuth 2.1 and PKCE (`ai_sign_in.rs`), or takes a token from
+Settings, Profile. Both have:
 
 - **Resources.** Each record is `sepia://Type/id`. `resources/list` names what's waiting for the client. Over stdio it
   can subscribe to up to 100 records and is told when one reads differently at its clearance.

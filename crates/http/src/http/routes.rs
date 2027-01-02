@@ -3,7 +3,7 @@
 
 use super::request::*;
 use super::sign_in::{Who, audit, cookie_header};
-use super::{App, files, manage};
+use super::{App, files, manage, outside};
 use sepia_engine::places::Places;
 use sepia_engine::{Actor, Engine, reason};
 use serde_json::{Value, json};
@@ -41,8 +41,9 @@ pub(super) fn route(engine: &mut Engine<'_>, app: &App, mut request: Request, me
                 Err(why) => return reply(request, 400, &why),
             };
             let get = *method == Method::Get;
+            let base = outside::base(app, &request);
             let (status, answered) = engine.with_through(through, |engine| {
-                in_person(engine, actor, who.token.is_some(), get, path, &body).unwrap_or_else(|| {
+                in_person(engine, actor, who.token.is_some(), get, path, &body, &base).unwrap_or_else(|| {
                     let answered = answer(engine, actor, places, get, path, request.url(), &body);
                     (status_of(path, &answered), answered)
                 })
@@ -158,12 +159,13 @@ fn answer(engine: &mut Engine<'_>, actor: &Actor, places: &Places, get: bool, pa
 /// makes for their own AI and phone, Build's connections for BI tools, and everything here that changes something. A
 /// program changes things with the tools, which hold back what's a person's own, so a token can't be turned into a
 /// sign-in by giving its person a new password.
-fn in_person(engine: &mut Engine<'_>, actor: &Actor, token: bool, get: bool, path: &[&str], body: &Value) -> Option<(u16, Value)> {
+fn in_person(engine: &mut Engine<'_>, actor: &Actor, token: bool, get: bool, path: &[&str], body: &Value, base: &str) -> Option<(u16, Value)> {
     use crate::external;
-    use sepia_engine::ai_tokens;
+    use sepia_engine::{ai_sign_in, ai_tokens};
     use sepia_ops::managed::mail;
     let (message, fix) = match path {
         ["me", "ai-tokens", ..] => ("Tokens for an AI are made and revoked in Sepia, signed in, never with a token.", "Open Settings, Profile, in Sepia."),
+        ["me", "ai-sign-in"] => ("An AI is connected in Sepia, signed in, never with a token.", "Open the address your AI gave you in a browser."),
         ["me", "mail", ..] => ("App passwords are made and taken away in Sepia, signed in, never with a token.", "Open Settings, Profile, in Sepia."),
         ["external", ..] => ("BI connections are made and revoked in Sepia, signed in, never with a token.", "Open Build, External tools, in Sepia."),
         ["copilot"] => return None,
@@ -178,6 +180,8 @@ fn in_person(engine: &mut Engine<'_>, actor: &Actor, token: bool, get: bool, pat
         (true, ["me", "ai-tokens"]) => (200, ai_tokens::list(engine, actor)),
         (false, ["me", "ai-tokens"]) => ai_tokens::make(engine, actor, body),
         (false, ["me", "ai-tokens", id, "revoke"]) => ai_tokens::revoke(engine, actor, number(id)),
+        // An AI that wants to connect: what it is, and the person's yes or no to it.
+        (false, ["me", "ai-sign-in"]) => ai_sign_in::answer(engine, actor, base, body),
         (true, ["me", "mail"]) => (200, mail::me(engine, actor)),
         (false, ["me", "mail", "app-passwords"]) => mail::make_app_password(engine, actor, body),
         (false, ["me", "mail", "app-passwords", id, "revoke"]) => mail::revoke_app_password(engine, actor, id),

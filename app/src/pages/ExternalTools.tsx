@@ -1,6 +1,6 @@
 // Build -> External tools: tools outside Sepia read the same governed data at a
 // clearance someone gives them. BI & SQL over Postgres's protocol, with a service account made here; AI clients over
-// MCP, with the person's own token; and the typed SDK. Only for whoever looks after the data.
+// MCP, signed in by the person or with their own token; and the typed SDK. Only for whoever looks after the data.
 
 import { useEffect, useMemo, useState } from "react";
 import { IconCode, IconDatabase, IconDownload, IconEyeOff, IconRobot } from "@tabler/icons-react";
@@ -103,7 +103,7 @@ export function ExternalToolsPage({ me, onSignedOut, sheet, id }: { me: Me; onSi
         </SideSheet>
       ) : null}
       {client ? <Client key={client.id} client={client} onRevoked={read.reload} /> : null}
-      {sheet === "mcp" && !client && (!id || (data && !read.loading)) ? <ConnectAI read={tokens.data} onMade={read.reload} onClose={close} /> : null}
+      {sheet === "mcp" && !client && (!id || (data && !read.loading)) ? <ConnectAI read={tokens.data} onClose={close} /> : null}
       {sheet === "sdk" ? <Code /> : null}
     </BuildShell>
   );
@@ -421,8 +421,12 @@ function Client({ client, onRevoked }: { client: AiClient; onRevoked: () => void
         <dd>{nameOf(client.person)}</dd>
         <dt>{t("Can see")}</dt>
         <dd>{clearanceName(client.level, client.compartments)}</dd>
-        <dt>{t("Token")}</dt>
-        <dd className="mono">…{client.last_four}</dd>
+        {client.signed_in ? null : (
+          <>
+            <dt>{t("Token")}</dt>
+            <dd className="mono">…{client.last_four}</dd>
+          </>
+        )}
         <dt>{t("Made")}</dt>
         <dd>{formatDate(client.made_at)}</dd>
         <dt>{t("Last used")}</dt>

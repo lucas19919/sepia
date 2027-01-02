@@ -11,7 +11,7 @@ macro_rules! suites {
     };
 }
 
-suites!(audit, directory, discord, events, first_run, governed, guard, mcp, pings, production, reasoning, sdk, setup, slack, teams);
+suites!(ai_sign_in, audit, directory, discord, events, first_run, governed, guard, mcp, pings, production, reasoning, sdk, setup, slack, teams);
 
 #[path = "../../../tests/fakes/http_server.rs"]
 mod fake_http;

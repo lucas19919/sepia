@@ -222,6 +222,8 @@ pub struct Engine<'a> {
     /// The name a person gave the AI token calls are coming from, such as "Claude Code on the PC", set while an MCP
     /// connection with one is served, so a change it drafts and a link it asks for say which AI.
     pub client_name: Option<String>,
+    /// Whether an AI's own sign-in counts here (`ai_sign_in`), which only `/api/mcp` sets, for the request it answers.
+    pub for_signed_in_ai: bool,
     /// Whether `client` is inside a transaction this engine began itself with `BEGIN`, so a line on the audit log is
     /// chained inside it, and commits with it, rather than in a transaction of its own (`crate::audit`).
     in_txn: bool,
@@ -322,7 +324,7 @@ impl<'a> Engine<'a> {
         }
         let checker = Checker::from_compiled(compiled);
         let owned = sepia_schema::owned_types(&compiled.ontology, compiled.bindings.as_ref());
-        Ok(Self { compiled, checker, client, next: Cell::new(0), through: None, evidence_seen: None, owned, worker: None, events: None, client_name: None, in_txn: false, chunk: None, importing: None, accepted: None, prepared: HashMap::new(), kept: HashMap::new(), asked: std::collections::HashSet::new() })
+        Ok(Self { compiled, checker, client, next: Cell::new(0), through: None, evidence_seen: None, owned, worker: None, events: None, client_name: None, for_signed_in_ai: false, in_txn: false, chunk: None, importing: None, accepted: None, prepared: HashMap::new(), kept: HashMap::new(), asked: std::collections::HashSet::new() })
     }
 
     /// Releases the underlying Postgres connection back to the pool.
@@ -359,7 +361,11 @@ impl<'a> Engine<'a> {
         need
     }
 
+    /// Whose token this is. One an AI got by its person signing in opens MCP alone, so it's nobody's anywhere else.
     pub fn authenticate(&mut self, token: &str) -> Result<Actor, Box<dyn Error>> {
+        if token.starts_with(crate::actors::SIGNED_IN_AI) && !self.for_signed_in_ai {
+            return Err("That token only opens MCP.".into());
+        }
         crate::actors::authenticate(&mut self.client, &self.compiled.ontology, token)
     }
 

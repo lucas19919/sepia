@@ -54,6 +54,20 @@ pub fn make_ai_token(client: &mut Client, person: &str, name: &str) -> Result<(i
     Ok((row.get(0), token))
 }
 
+/// How a token starts that an AI got by its person signing in (`ai_sign_in`). It opens MCP and nothing else.
+pub const SIGNED_IN_AI: &str = "sepia_ai_";
+
+/// What an MCP session belongs to: the connection an AI signed in with, which stays the same when its token is renewed,
+/// or else the token itself.
+pub fn session_owner(client: &mut Client, token: &str) -> String {
+    let hashed = hash(token);
+    if !token.starts_with(SIGNED_IN_AI) {
+        return hashed;
+    }
+    let row = client.query_opt("SELECT id FROM sepia.ai_tokens WHERE token_hash = $1 AND revoked_at IS NULL", &[&hashed]).ok().flatten();
+    row.map(|r| format!("ai:{}", r.get::<_, i64>(0))).unwrap_or(hashed)
+}
+
 /// The name a person gave the AI token this is, if it's one that still works, so what it drafts can say which AI.
 pub fn ai_token_name(client: &mut Client, token: &str) -> Option<String> {
     client.query_opt("SELECT name FROM sepia.ai_tokens WHERE token_hash = $1 AND revoked_at IS NULL", &[&hash(token)]).ok().flatten().map(|r| r.get(0))
@@ -292,6 +306,7 @@ pub fn revoke_in<C: postgres::GenericClient>(client: &mut C, id: &str) -> Result
     client.execute("DELETE FROM sepia.logins WHERE actor_id = $1", &[&id])?;
     client.execute("UPDATE sepia.actors SET token_hash = $2 WHERE id = $1", &[&id, &hash(&new_token()?)])?;
     client.execute("UPDATE sepia.ai_tokens SET revoked_at = now() WHERE actor_id = $1 AND revoked_at IS NULL", &[&id])?;
+    client.execute("DELETE FROM sepia.ai_sign_ins WHERE actor_id = $1", &[&id])?;
     Ok(())
 }
 
@@ -326,7 +341,7 @@ pub fn authenticate(client: &mut Client, ont: &Ontology, token: &str) -> Result<
             let row = client
                 .query_opt(
                     "SELECT a.id, a.kind, a.level, a.compartments, a.model_limit, a.works_for FROM sepia.ai_tokens t JOIN sepia.actors a ON a.id = t.actor_id
-                      WHERE t.token_hash = $1 AND t.revoked_at IS NULL AND a.disabled_at IS NULL AND a.kind = 'person'",
+                      WHERE t.token_hash = $1 AND t.revoked_at IS NULL AND (t.ends_at IS NULL OR t.ends_at > now()) AND a.disabled_at IS NULL AND a.kind = 'person'",
                     &[&hashed],
                 )?
                 .ok_or("That token doesn't belong to an account.")?;

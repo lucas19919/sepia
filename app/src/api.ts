@@ -641,7 +641,8 @@ export const sealing = {
 };
 
 /** One of the person's tokens for their own AI, over MCP. The token itself is only ever shown as it's made. */
-export type AiToken = { id: number; name: string; made_at: string; used_at?: string | null; last_four: string };
+/** An AI connected to Sepia: `signed_in` if its person signed in from it, rather than giving it a token. */
+export type AiToken = { id: number; name: string; made_at: string; used_at?: string | null; last_four: string; signed_in?: boolean };
 
 /** Where a BI tool connects to Sepia's SQL server, if it's running. */
 export type SqlAddress = { host: string; port: number | null; database: string; tls: boolean; listening: boolean };
@@ -703,6 +704,12 @@ export const mailServer = {
   mine: (): Promise<MyMail> => send("/api/me/mail"),
   makePassword: (name: string): Promise<{ id: string; name: string; user: string; password: string }> => send("/api/me/mail/app-passwords", { name }),
   revokePassword: (id: string) => send(`/api/me/mail/app-passwords/${encodeURIComponent(id)}/revoke`, {}),
+};
+
+/** An AI that sent its person to sign in: who it says it is, and their yes or no, which gives where to go back to. */
+export const aiSignIn = {
+  read: (asked: Record<string, string>): Promise<{ name: string; back_to: string; on_this_computer: boolean }> => send("/api/me/ai-sign-in", { ...asked, allow: undefined }),
+  answer: (asked: Record<string, string>, allow: boolean): Promise<{ to: string }> => send("/api/me/ai-sign-in", { ...asked, allow }),
 };
 
 export const aiTokens = {

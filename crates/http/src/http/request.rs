@@ -284,6 +284,14 @@ pub(super) fn query_param(url: &str, wanted: &str) -> Option<String> {
         .filter(|v| !v.is_empty())
 }
 
+/// A body sent as a form, each name to what it was given.
+pub(super) fn form_of(request: &mut Request) -> std::collections::BTreeMap<String, String> {
+    use std::io::Read;
+    let mut text = String::new();
+    let _ = request.as_reader().take(LONGEST_BODY).read_to_string(&mut text);
+    text.split('&').filter_map(|pair| pair.split_once('=')).map(|(k, v)| (percent_decoded(k), percent_decoded(&v.replace('+', " ")))).collect()
+}
+
 pub(super) fn body_of(request: &mut Request) -> Result<Value, Value> {
     body_upto(request, LONGEST_BODY)
 }
