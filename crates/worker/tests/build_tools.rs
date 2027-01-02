@@ -203,6 +203,33 @@ fn a_login_goes_only_through_a_sealing_link(model: &str, data: &str) {
     assert!(probed.get("names").is_none(), "{probed}");
     let status = e.call(&rosa, "build_status", &json!({}));
     assert!(status["links"].as_array().unwrap().iter().any(|l| l["source"] == "bt_vault" && l["state"] == "sealed"), "{status}");
+    // It has Sepia draft the types of what was connected, once Sepia has a model for it, as a change for Rosa to publish.
+    let drafting = json!({ "sources": ["bt_vault"], "goal": "See which parts run low." });
+    assert_eq!(e.call(&clara, "draft_types", &drafting)["error"], "not_a_model_manager");
+    assert_eq!((e.call(&rosa, "draft_types", &drafting)["error"].as_str(), status["can_draft_types"].as_bool()), (Some("no_model_to_draft_with"), Some(false)));
+    w.client()
+        .batch_execute(
+            "INSERT INTO sepia.ai_endpoints (name, url, model, runs, highest_level) VALUES ('drafter', 'http://localhost:1/v1', 'drafting-model', 'inside', 'restricted');
+             INSERT INTO sepia.ai_jobs (job, endpoint) VALUES ('modelling', 'drafter')",
+        )
+        .unwrap();
+    assert_eq!(e.call(&rosa, "draft_types", &json!({ "sources": ["bt_nowhere"], "goal": "x" }))["error"], "no_such_source");
+    e.client_name = Some(CLIENT.to_string());
+    let started = e.call(&rosa, "draft_types", &drafting);
+    e.client_name = None;
+    let change = started["name"].as_str().unwrap_or_else(|| panic!("{started}")).to_string();
+    assert!(started["open"].as_str().unwrap().ends_with(&format!("/build/changes/{change}")), "{started}");
+    let listed = e.call(&rosa, "list_changes", &json!({}));
+    let waiting = listed["waiting"].as_array().unwrap().iter().find(|c| c["name"] == change.as_str()).unwrap_or_else(|| panic!("{listed}"));
+    assert_eq!((waiting["drafted_with"].as_str(), &waiting["open"]), (Some(CLIENT), &started["open"]), "{waiting}");
+    assert_eq!(e.call(&rosa, "publish_change", &json!({ "change": change }))["error"], "signed_in_person_only");
+    for _ in 0..240 {
+        if w.count("SELECT count(*) FROM sepia.pipeline_runs WHERE finished_at IS NULL") == 0 {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(250));
+    }
+
     // A link left 15 minutes has expired; one cancelled can't be used.
     let late = e.call(&rosa, "start_connect", &json!({ "system": "postgres", "source": "bt_late" }))["link"].as_str().unwrap().rsplit('/').next().unwrap().to_string();
     let unwanted = e.call(&rosa, "start_connect", &json!({ "system": "postgres", "source": "bt_unwanted" }))["link"].as_str().unwrap().rsplit('/').next().unwrap().to_string();
@@ -258,7 +285,7 @@ fn mcp_over_http_acts_as_the_tokens_person(model: &str, data: &str) {
     let session = session.expect("initialize starts a session");
     let (_, _, listed) = post(&mut e, &rosas, Some(&session), "tools/list", json!({}));
     let names: Vec<&str> = listed["result"]["tools"].as_array().unwrap().iter().filter_map(|t| t["name"].as_str()).collect();
-    for tool in ["build_status", "list_packs", "save_pack", "install_pack", "edit_pack", "list_connectors", "start_connect", "probe_source", "list_changes"] {
+    for tool in ["build_status", "list_packs", "save_pack", "install_pack", "edit_pack", "list_connectors", "start_connect", "probe_source", "draft_types", "list_changes"] {
         assert!(names.contains(&tool), "{tool} in {names:?}");
     }
     for tool in &build::PEOPLE_ONLY {

@@ -3,6 +3,7 @@
 
 pub mod acting;
 pub mod actors;
+pub mod ai_sign_in;
 pub mod ai_tokens;
 pub mod agents;
 pub mod audit;

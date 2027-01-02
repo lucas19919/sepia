@@ -1158,6 +1158,9 @@ td > .ontology-lock svg { margin-right: var(--s2); vertical-align: -1px; }
 .front .ui-form { gap: var(--s3); }
 .front-foot { display: flex; align-items: center; justify-content: flex-end; gap: var(--s3); padding: 0 var(--s6) var(--s6); margin-top: calc(var(--s3) - var(--s6)); position: relative; background: var(--paper); }
 .front-foot > .btn:only-child:not([data-back]) { flex: 1; }
+.front-foot > .btn[data-half] { flex: 1; }
+.front-card .pairs { grid-template-columns: 116px minmax(0, 1fr); margin: 0; font-size: var(--t-text); }
+.front-card .pairs + .meta { margin: 0; }
 .front-card > :empty { display: none; }
 /* A field carries its name inside, over what's typed, so fields and buttons are blocks of one height. */
 .front-card .ui-field:has(> .ui-input) { position: relative; }

@@ -122,9 +122,9 @@ pub fn read(engine: &mut Engine<'_>, actor: &Actor) -> (u16, Value) {
     let rows = engine
         .client
         .query(
-            "SELECT t.id, t.name, t.client, t.actor_id, a.level, a.compartments, t.made_at::text, t.used_at::text, t.last_four
+            "SELECT t.id, t.name, t.client, t.actor_id, a.level, a.compartments, t.made_at::text, t.used_at::text, t.last_four, t.client_id IS NOT NULL
              FROM sepia.ai_tokens t JOIN sepia.actors a ON a.id = t.actor_id
-             WHERE t.revoked_at IS NULL AND a.disabled_at IS NULL ORDER BY t.made_at DESC",
+             WHERE t.revoked_at IS NULL AND (t.renewal_ends_at IS NULL OR t.renewal_ends_at > now()) AND a.disabled_at IS NULL ORDER BY t.made_at DESC",
             &[],
         )
         .unwrap_or_default();
@@ -141,6 +141,7 @@ pub fn read(engine: &mut Engine<'_>, actor: &Actor) -> (u16, Value) {
                 "made_at": r.get::<_, String>(6),
                 "used_at": r.get::<_, Option<String>>(7),
                 "last_four": r.get::<_, String>(8),
+                "signed_in": r.get::<_, bool>(9),
             })
         })
         .collect();

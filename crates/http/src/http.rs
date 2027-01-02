@@ -281,6 +281,7 @@ async fn dispatch(
         let path_owned = path.clone();
         let _ = tokio::task::spawn_blocking(move || {
             OVER_HTTPS.with(|over| over.set(app.secure_cookie));
+            let Some(req) = outside::for_an_ai(&app, req, &path_owned) else { return };
             files::serve_app(&app, req, &path_owned);
         })
         .await;

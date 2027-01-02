@@ -843,12 +843,21 @@ README](../crates/engine/README.md#the-typed-sdk) says what each method calls.
 
 ## Outside agents over MCP
 
-Over HTTP, an agent connects to `/api/mcp` with a person's own token, made in Settings, Profile, under "Your AI", and
-shown once with the `claude mcp add` line to use. It acts as that person, at their clearance, until the token is revoked
-or they're deactivated. Over stdio, `sepia-engine serve MODEL_DIR` serves the actor whose token is in `SEPIA_TOKEN`.
+Add `https://YOUR-SEPIA/api/mcp` to Claude, ChatGPT, Cursor or another AI that speaks MCP. It sends its person to Sepia,
+who signs in and allows it. It then acts as that person, at their clearance, until it's revoked in Settings, Profile or
+Build, External tools, or they're deactivated. An AI in the cloud, such as claude.ai or ChatGPT, has to reach that address
+from the internet. Claude Code and Cursor only need to reach it from the computer they run on.
 
-The token reads and uses the tools, over MCP or HTTP, and nothing else: whatever changes Sepia itself, such as a setting
-or an account, needs that person signed in. A new password ends their tokens too.
+To set Sepia up with an AI, paste `Set up Sepia with me: https://YOUR-SEPIA/setup.md` into it. It connects, asks which
+systems the business runs on, gives a link to type each login on, and has the types drafted. A person publishes them.
+
+Signing in is OAuth 2.1 with PKCE. The AI's token opens MCP alone and lasts an hour, its renewal token works once, and a
+connection nobody used for 30 days ends.
+
+An AI that can't sign in takes a token instead, made in Settings, Profile, under "Your AI", and shown once. It reads and
+uses the tools, over MCP or HTTP, and nothing else: whatever changes Sepia itself, such as a setting or an account, needs
+that person signed in. A new password ends all of a person's connections. Over stdio, `sepia-engine serve MODEL_DIR`
+serves the actor whose token is in `SEPIA_TOKEN`.
 
 A client working for a person can't decide or settle anything, and no tool takes a login. Instead `start_connect` gives
 a link that lasts 15 minutes and works once, where a person signed in to Sepia types it.

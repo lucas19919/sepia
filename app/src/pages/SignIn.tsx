@@ -4,6 +4,7 @@ import { describe } from "../load";
 import { Front, FrontForm } from "../components/Front";
 import { Button, Field, Problem, TextInput } from "../ui";
 import { t } from "../i18n";
+import { keepPending } from "../pending";
 
 // The guided setup is only for a new install, so it loads only when one is opened.
 const Setup = lazy(() => import("./Setup").then((m) => ({ default: m.Setup })));
@@ -66,7 +67,7 @@ function PasswordSignIn({ onSignedIn }: { onSignedIn: () => void }) {
       >
         {provider ? (
           <>
-            <a className="btn primary" href="/api/sign-in/oidc">
+            <a className="btn primary" href="/api/sign-in/oidc" onClick={keepPending}>
               {t("Sign in with {provider}", { provider })}
             </a>
             <div className="meta front-or">{t("or with a password")}</div>

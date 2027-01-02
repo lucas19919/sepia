@@ -9,14 +9,14 @@ use serde_json::{Value, json};
 const LONGEST_NAME: usize = 80;
 
 /// How many tokens a person may have working at once.
-const MOST_TOKENS: i64 = 20;
+pub(crate) const MOST_TOKENS: i64 = 20;
 
-fn no(code: &str, message: impl Into<String>, fix: impl Into<String>) -> Value {
+pub(crate) fn no(code: &str, message: impl Into<String>, fix: impl Into<String>) -> Value {
     json!({ "error": code, "message": message.into(), "fix": fix.into() })
 }
 
 /// Whether this is a person signed in as themselves, who may make and revoke their own tokens.
-fn own(actor: &Actor) -> bool {
+pub(crate) fn own(actor: &Actor) -> bool {
     actor.kind == "person" && actor.via.is_none()
 }
 
@@ -32,13 +32,26 @@ pub fn list(engine: &mut Engine<'_>, actor: &Actor) -> Value {
     }
     let rows = engine
         .client
-        .query("SELECT id, name, made_at::text, used_at::text, last_four FROM sepia.ai_tokens WHERE actor_id = $1 AND revoked_at IS NULL ORDER BY made_at DESC", &[&actor.id])
+        .query("SELECT id, name, made_at::text, used_at::text, last_four, client_id IS NOT NULL FROM sepia.ai_tokens WHERE actor_id = $1 AND revoked_at IS NULL AND (renewal_ends_at IS NULL OR renewal_ends_at > now()) ORDER BY made_at DESC", &[&actor.id])
         .unwrap_or_default();
     let tokens: Vec<Value> = rows
         .iter()
-        .map(|r| json!({ "id": r.get::<_, i64>(0), "name": r.get::<_, String>(1), "made_at": r.get::<_, String>(2), "used_at": r.get::<_, Option<String>>(3), "last_four": r.get::<_, String>(4) }))
+        .map(|r| json!({ "id": r.get::<_, i64>(0), "name": r.get::<_, String>(1), "made_at": r.get::<_, String>(2), "used_at": r.get::<_, Option<String>>(3), "last_four": r.get::<_, String>(4), "signed_in": r.get::<_, bool>(5) }))
         .collect();
     json!({ "tokens": tokens, "address": address(), "path": "/api/mcp" })
+}
+
+/// How many of a person's AI connections work now, however each was made.
+pub(crate) fn working(engine: &mut Engine<'_>, actor: &Actor) -> i64 {
+    engine
+        .client
+        .query_one("SELECT count(*) FROM sepia.ai_tokens WHERE actor_id = $1 AND revoked_at IS NULL AND (renewal_ends_at IS NULL OR renewal_ends_at > now())", &[&actor.id])
+        .map(|r| r.get(0))
+        .unwrap_or(0)
+}
+
+pub(crate) fn too_many() -> Value {
+    no("too_many_tokens", format!("You have {MOST_TOKENS} AI connections, the most one person may have."), "Revoke one you no longer use first, in Settings, Profile.")
 }
 
 /// Makes a token for the person's AI, named by `name`, and gives it back this once.
@@ -50,9 +63,8 @@ pub fn make(engine: &mut Engine<'_>, actor: &Actor, body: &Value) -> (u16, Value
     if name.is_empty() || name.chars().count() > LONGEST_NAME || name.chars().any(char::is_control) {
         return (400, no("bad_name", "Name the token for the AI you'll give it to.", format!("Use a name of up to {LONGEST_NAME} characters, such as Claude Code on the laptop.")));
     }
-    let working: i64 = engine.client.query_one("SELECT count(*) FROM sepia.ai_tokens WHERE actor_id = $1 AND revoked_at IS NULL", &[&actor.id]).map(|r| r.get(0)).unwrap_or(0);
-    if working >= MOST_TOKENS {
-        return (400, no("too_many_tokens", format!("You have {MOST_TOKENS} tokens working, the most one person may have."), "Revoke one you no longer use first."));
+    if working(engine, actor) >= MOST_TOKENS {
+        return (400, too_many());
     }
     let made = actors::make_ai_token(&mut engine.client, &actor.id, &name);
     let Ok((id, token)) = made else {

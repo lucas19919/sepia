@@ -25,7 +25,7 @@ https://github.com/user-attachments/assets/408699ee-b441-4d4f-880f-8c1de679e896
 - **Apps:** CRM, Email, Projects, Billing, Subscriptions, Drive, Web delivery and Backups, or your own in plain YAML.
 - **Access control:** every read is checked against what the reader may see and logged, for people and agents alike.
 - **Works with your tools:** [Slack](docs/slack.md), [Discord](docs/discord.md), [Microsoft Teams](docs/teams.md),
-  email, BI tools over SQL, outside agents over MCP, and an HTTP API with TypeScript and Python clients.
+  email, BI tools over SQL, your own AI over MCP by signing in, and an HTTP API with TypeScript and Python clients.
 - **On a phone too:** open Sepia in the phone's browser and add it to the home screen.
 - **English and German** throughout the app.
 

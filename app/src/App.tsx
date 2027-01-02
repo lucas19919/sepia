@@ -21,6 +21,7 @@ import { appsChanged, forgetApps } from "./apps";
 import { onNotices, startEvents, stopEvents } from "./events";
 import { SignIn } from "./pages/SignIn";
 import { Home } from "./pages/Home";
+import { CONNECT_AI, takePending } from "./pending";
 import { BuildFrame, viewOf, type BuildTab } from "./components/BuildTabs";
 import type { AgentModelsView } from "./pages/AgentModels";
 import { DecisionsFrame } from "./components/DecisionsFrame";
@@ -31,6 +32,7 @@ import { SettingsFrame } from "./components/SettingsFrame";
 const Setup = lazy(() => import("./pages/Setup").then((m) => ({ default: m.Setup })));
 const ConnectBeside = lazy(() => import("./pages/Connect").then((m) => ({ default: m.ConnectBeside })));
 const MailServerBeside = lazy(() => import("./pages/MailServer").then((m) => ({ default: m.MailServerBeside })));
+const AllowAI = lazy(() => import("./pages/AllowAI").then((m) => ({ default: m.AllowAI })));
 const SignedIn = lazy(() => import("./pages/SignedIn").then((m) => ({ default: m.SignedIn })));
 
 /** Forgets what was read for the last person: record titles and the apps they may see. */
@@ -341,6 +343,10 @@ export function App() {
   // the box, never sent, so a link someone else made can't make the copilot ask as the person who opens it.
   const signedIn = current !== undefined;
   useEffect(() => {
+    const kept = signedIn && path === "/" ? takePending() : undefined;
+    if (kept) replace(kept);
+  }, [path, signedIn]);
+  useEffect(() => {
     if (!signedIn || (path !== "/copilot" && !path.startsWith("/copilot/"))) return;
     const params = new URLSearchParams(window.location.search);
     const session = Number(path.split("/")[2]);
@@ -383,6 +389,8 @@ export function App() {
   };
   // A tab that setup opened to sign in to a system, back from there.
   if (path === "/signed-in") return <Suspense fallback={<LoadingPage path={path} />}><SignedIn /></Suspense>;
+  // A person's own AI asks to be let in, which a new install's first admin may do before the rest of setup.
+  if (path === CONNECT_AI) return <Suspense fallback={<div className="front" aria-busy="true" />}><AllowAI me={current} onSignedOut={ended} /></Suspense>;
   // A new install's first admin sees only the setup frame, with no rail or search, until they finish or skip.
   // After a skip, Home's popup brings them back to it at /setup. Nobody else is ever told of setup.
   const here = `${round} ${current.id} ${path === "/setup"}`;
