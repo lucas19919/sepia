@@ -192,7 +192,7 @@ pub fn quarantined(engine: &mut Engine<'_>, actor: &Actor, ty: &str) -> Value {
 }
 
 /// What a check of a source can say, all in the worker's own words. Anything else it says isn't passed on.
-pub const CHECK_SAYS: [&str; 26] = [
+pub const CHECK_SAYS: [&str; 28] = [
     // A private host that isn't pinned for the source in production, a metadata service, and an SFTP server whose host
     // key isn't the login's.
     "private_not_pinned",
