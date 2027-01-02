@@ -72,7 +72,7 @@ export function ChangeTypeSheet({ me, c, name, can, busy, onApprove, onClose }: 
           live ? <Link className="btn" href={`/build/model/${encodeURIComponent(name)}`}>{t("Open in Ontology")}</Link> : undefined
         ) : (
           <>
-            {part ? <span className="grow meta" data-readers>{t("Who can read: {level}", { level: levelName(part.needs) })}</span> : <span className="grow" />}
+            {part ? <span className="grow meta" data-readers>{t("Who can see it: {level}", { level: levelName(part.needs) })}</span> : <span className="grow" />}
             {waiting.length ? (
               <Button variant="primary" disabled={busy} onClick={() => onApprove(waiting)}>{t("Approve")}</Button>
             ) : approved ? (
@@ -83,8 +83,8 @@ export function ChangeTypeSheet({ me, c, name, can, busy, onApprove, onClose }: 
       }
     >
       {properties.length ? (
-        <section aria-label={t("Properties")}>
-          <h3 className="change-sheet-head">{change === "changed" ? t("New properties") : t("Properties")}</h3>
+        <section aria-label={t("Fields")}>
+          <h3 className="change-sheet-head">{change === "changed" ? t("New fields") : t("Fields")}</h3>
           <ul className="change-sheet-rows">
             {properties.map((p) => (
               <li key={p.name} title={p.title ?? undefined}>
@@ -132,7 +132,7 @@ export function ChangeTypeSheet({ me, c, name, can, busy, onApprove, onClose }: 
         </section>
       ) : null}
       {part?.tried?.quarantined ? <p className="meta">{t("{n} rows left out", { n: formatNumber(part.tried.quarantined) })}</p> : null}
-      {part?.widens && toApprove(c, name).length ? <p className="tools-warn">{t("More people can read this than before.")}</p> : null}
+      {part?.widens && toApprove(c, name).length ? <p className="tools-warn">{t("More people can see this than before.")}</p> : null}
       {written.length ? (
         <section aria-label={t("Code")}>
           <Button variant="ghost" size="s" aria-expanded={code} onClick={() => setCode(!code)}>{code ? t("Hide code") : t("Show code")}</Button>

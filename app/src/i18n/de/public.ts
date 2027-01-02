@@ -12,7 +12,7 @@ const outside: Record<string, string> = {
   Locked: "Gesperrt",
   "{who} may no longer send it": "{who} darf ihn nicht mehr senden",
   "Link made": "Link erstellt",
-  "Link sent through the outbox": "Link über den Postausgang gesendet",
+  "Link sent": "Link gesendet",
   "Code sent": "Code gesendet",
   "Wrong code": "Falscher Code",
   "Code accepted": "Code akzeptiert",

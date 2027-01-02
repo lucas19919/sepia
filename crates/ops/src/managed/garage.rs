@@ -152,7 +152,7 @@ impl Provisioner for Garage {
                 return steps;
             }
         }
-        steps.push(Step::passed("key", "Sealing Sepia's account"));
+        steps.push(Step::passed("key", "Saving Sepia's account"));
         if resource.id == 0 {
             return steps;
         }

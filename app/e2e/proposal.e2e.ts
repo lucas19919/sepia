@@ -148,7 +148,7 @@ test("what's asked for next joins the open proposal, which is drawn, approved an
     await page.goto(`/build/changes/${name}`);
     const tab = (named: RegExp) => page.getByRole("tab", { name: named });
     await expect(page.locator("[data-part]")).toHaveCount(4);
-    await expect(page.getByRole("row", { name: /^Order lines, Who can read$/ })).toBeVisible();
+    await expect(page.getByRole("row", { name: /^Order lines, Who can see it$/ })).toBeVisible();
     await expect(page.getByRole("region", { name: "History" })).toContainText("You asked for more in it.");
     if (shots) await page.screenshot({ path: `${shots}/proposal-changes.png` });
     await tab(/^To check/).click();
@@ -159,14 +159,14 @@ test("what's asked for next joins the open proposal, which is drawn, approved an
     await tab(/^Map/).click();
     const map = page.getByRole("group", { name: "The model with this change" });
     await expect(map.getByRole("button", { name: /^Order lines, New · [\d,]+$/ })).toBeVisible();
-    await expect(map.getByRole("button", { name: "Customers, +1 property" })).toBeVisible();
+    await expect(map.getByRole("button", { name: "Customers, +1 field" })).toBeVisible();
     await expect(map.locator(".quiet-node")).toHaveCount((await catalog(page)).length - 1);
     if (shots) await page.screenshot({ path: `${shots}/proposal-model.png` });
 
     // A type opens beside it, with what it holds, and is approved there.
     await map.getByRole("button", { name: /^Order lines,/ }).click();
     const sheet = page.getByRole("complementary", { name: "Order lines" });
-    await expect(sheet.getByRole("region", { name: "Properties" }).getByRole("listitem")).toHaveCount(4);
+    await expect(sheet.getByRole("region", { name: "Fields" }).getByRole("listitem")).toHaveCount(4);
     await expect(sheet.getByRole("region", { name: "Links" })).toContainText("Orders");
     await expect(sheet.getByRole("region", { name: "Rules" })).toContainText("Large quantity");
     if (shots) await page.screenshot({ path: `${shots}/proposal-type.png` });

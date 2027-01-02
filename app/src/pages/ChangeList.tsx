@@ -128,7 +128,7 @@ function ChangeCard({ me, waiting: w, onSignedOut, onDone }: { me: Me; waiting: 
       ))}
       <Problem>{problem}</Problem>
       <footer className="build-change-foot">
-        <span data-readers>{t("Who can read: {level}", { level: levelName(readers) })}</span>
+        <span data-readers>{t("Who can see it: {level}", { level: levelName(readers) })}</span>
         <Button variant="primary" disabled={busy} onClick={publish}>{busy ? t("Publishing…") : t("Approve and publish")}</Button>
       </footer>
     </article>

@@ -14,7 +14,6 @@ export const Inbox = later(() => import("./pages/Inbox").then((m) => m.Inbox));
 export const DecidedPage = later(() => import("./pages/Decided").then((m) => m.DecidedPage));
 export const DossierReport = later(() => import("./pages/Exports").then((m) => m.DossierReport));
 export const Settings = later(() => import("./pages/Settings").then((m) => m.Settings));
-export const Guide = later(() => import("./pages/Guide").then((m) => m.Guide));
 export const AgentList = later(() => import("./pages/AgentList").then((m) => m.AgentList));
 export const AgentPage = later(() => import("./pages/Agents").then((m) => m.AgentPage));
 export const NewAgent = later(() => import("./pages/AgentList").then((m) => m.NewAgent));
@@ -46,8 +45,6 @@ export function screenAt(path: string): { load: () => Promise<unknown> } | undef
       return third ? Dossier : second ? RecordList : Explorer;
     case "settings":
       return Settings;
-    case "guide":
-      return Guide;
     case "apps":
       return second ? AppPlace : undefined;
     case "build":

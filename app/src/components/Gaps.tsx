@@ -198,7 +198,7 @@ export function GapsList({ me, onSignedOut, quiet }: { me: Me; onSignedOut: () =
         }
       >
         {open?.draft ? <p className="card gap-draft" data-gap-draft>{open.draft.text}</p> : null}
-        {open?.draft && open.draft.left_out > 0 ? <p className="meta">{t("{reports} left out (above the model's clearance).", { reports: plural(open.draft.left_out, t("report"), t("reports")) })}</p> : null}
+        {open?.draft && open.draft.left_out > 0 ? <p className="meta">{t("{reports} left out, because the AI may not see them.", { reports: plural(open.draft.left_out, t("report"), t("reports")) })}</p> : null}
         {open && open.said.length > 0 ? (
           <ul className="bullets guesses gap-said" aria-label={t("Reports")}>
             {open.said.map((r, i) => {

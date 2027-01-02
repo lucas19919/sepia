@@ -132,7 +132,7 @@ export function TypePage({ me, name, onSignedOut }: { me: Me; name: string; onSi
   const info = found.data;
   if (!info) return found.problem ? <BuildShell at="ontology" title={typePlural(name)} loaded><Problem>{found.problem}</Problem></BuildShell> : <LoadingRecord />;
   if (info.withheld === true) {
-    return <RecordFrame title={typePlural(name)} sub={t("Type")} data-type={name} data-withheld="" data-loaded main={<Notice>{t("Withheld · requires {needs}", { needs: needWords(info.needs) })}</Notice>} />;
+    return <RecordFrame title={typePlural(name)} sub={t("Type")} data-type={name} data-withheld="" data-loaded main={<Notice>{t("Hidden from you. Only {needs} can see it.", { needs: needWords(info.needs) })}</Notice>} />;
   }
   return <TypeBody me={me} name={name} info={info} tab={tab} />;
 }
@@ -162,7 +162,7 @@ function TypeBody({ me, name, info, tab }: { me: Me; name: string; info: TypeMap
           at={tab}
           onPick={(v) => replace(`${typePath(name)}${v === "properties" ? "" : `?tab=${v}`}`)}
           tabs={[
-            { id: "properties", name: t("Properties"), count: values.length + links.length },
+            { id: "properties", name: t("Fields"), count: values.length + links.length },
             { id: "logic", name: t("Logic"), count: (info.measures ?? []).length + (info.rules ?? []).length + (info.actions ?? []).length },
             { id: "access", name: t("Access") },
             { id: "relations", name: t("Relations"), count: new Set(links.map((l) => l.to)).size },
@@ -180,7 +180,7 @@ function TypeBody({ me, name, info, tab }: { me: Me; name: string; info: TypeMap
         <Block title={t("Details")} className="record-details" data-said>
           {info.meaning ? <p className="block-text">{info.meaning}</p> : null}
           <FactLine name={t("Records")} href={explore}>{formatNumber(info.records ?? 0)}</FactLine>
-          <FactLine name={t("Clearance")}>{needWords(info.needs)}</FactLine>
+          <FactLine name={t("Who can see it")}>{needWords(info.needs)}</FactLine>
           {tables.length ? <FactLine name={t("From")}>{tables.map((from) => <span key={from} className="block">{from}</span>)}</FactLine> : null}
         </Block>
       }
@@ -203,7 +203,7 @@ function WithheldLines({ groups, kind }: { groups?: Withheld; kind: string }) {
   return (groups ?? []).map((g) => (
     <div key={needWords(g.needs)} className="ontology-held-line" data-withheld="">
       <IconLock size={14} aria-hidden="true" />
-      {t("{parts} withheld · requires {needs}", { parts: plural(g.count, t(PART_WORDS[kind][0]), t(PART_WORDS[kind][1])), needs: needWords(g.needs) })}
+      {t("{parts} hidden from you, only for {needs}", { parts: plural(g.count, t(PART_WORDS[kind][0]), t(PART_WORDS[kind][1])), needs: needWords(g.needs) })}
     </div>
   ));
 }
@@ -246,7 +246,7 @@ function PartTable({ label: named, info, groups }: { label: string; info: TypeMa
     { key: "type", label: t("Type"), cell: (p) => p.type },
     { key: "meaning", label: t("Meaning"), cell: (p) => (p.meaning ? <span className="same" title={p.meaning}>{p.meaning}</span> : null) },
     ...(rows.some((p) => p.from !== undefined) ? [{ key: "from", label: t("From"), cell: (p: Part) => <span className="same">{p.from}</span> }] : []),
-    ...(rows.some(needs) ? [{ key: "needs", label: t("Clearance"), cell: (p: Part) => (needs(p) ? <span className="ontology-lock" title={needs(p)}><IconLock size={12} aria-hidden="true" />{needs(p)}</span> : null) }] : []),
+    ...(rows.some(needs) ? [{ key: "needs", label: t("Who can see it"), cell: (p: Part) => (needs(p) ? <span className="ontology-lock" title={needs(p)}><IconLock size={12} aria-hidden="true" />{needs(p)}</span> : null) }] : []),
   ];
   return (
     <>
@@ -272,7 +272,7 @@ function Properties({ me, info, withheld }: { me: Me; info: TypeMap; withheld: R
   };
   return (
     <PartTable
-      label={t("Properties")}
+      label={t("Fields")}
       info={info}
       groups={[
         { title: t("Values"), kind: "values", withheld: withheld.values, parts: values.map((v) => ({ at: `value:${v.name}`, icon: kindIcon(v.type), title: label(v.name, v.unit), type: typeWords(v.type, v.values), meaning: v.meaning, from: from(v), needs: v.needs, onOpen: () => open(`value:${v.name}`) })) },
@@ -330,12 +330,12 @@ function PartSheet({ name, info }: { name: string; info: TypeMap }) {
     if (oneOf.length) facts.push([t("One of"), oneOf.map((o) => label(o)).join(", ")]);
     facts.push([t("From"), from.source ? <span className="source">{from.text}</span> : from.text]);
     if (from.how) facts.push([t("Read as"), <span className="source">{from.how}</span>]);
-    facts.push([t("Clearance"), needWords(value.needs ?? info.needs)]);
+    facts.push([t("Who can see it"), needWords(value.needs ?? info.needs)]);
   } else if (measure) {
     title = label(measure.name, measure.unit);
     meaning = measure.meaning;
     icon = <IconMathFunction size={16} aria-hidden="true" />;
-    facts.push([t("Over"), overWords(name, measure.over)], [t("Clearance"), needWords(measure.needs ?? info.needs)]);
+    facts.push([t("Over"), overWords(name, measure.over)], [t("Who can see it"), needWords(measure.needs ?? info.needs)]);
   } else if (rule) {
     title = label(rule.name);
     meaning = rule.meaning;
@@ -346,8 +346,8 @@ function PartSheet({ name, info }: { name: string; info: TypeMap }) {
     meaning = action.meaning;
     icon = <IconBolt size={16} aria-hidden="true" />;
     if (action.use_when) facts.push([t("When"), action.use_when]);
-    facts.push([t("Approval"), approvalWords(action.approval)], [t("Clearance"), needWords(action.runs_at)]);
-    for (const s of action.sends) facts.push([t("Sends to {system}", { system: label(s.system) }), <>{s.fields.length ? fields(s.fields) : "—"}{s.fields_withheld ? <span className="quiet"> {t("+{n} withheld", { n: s.fields_withheld })}</span> : null}</>]);
+    facts.push([t("Approval"), approvalWords(action.approval)], [t("Who can see it"), needWords(action.runs_at)]);
+    for (const s of action.sends) facts.push([t("Sends to {system}", { system: label(s.system) }), <>{s.fields.length ? fields(s.fields) : "—"}{s.fields_withheld ? <span className="quiet"> {t("+{n} hidden", { n: s.fields_withheld })}</span> : null}</>]);
     if (action.afterwards.length) facts.push([t("Afterwards"), t("Sets {values}", { values: andList(action.afterwards.map((p) => lower(label(p)))) })]);
     facts.push([t("Undo"), action.undo ? label(action.undo) : t("Not reversible")]);
   } else {
@@ -404,7 +404,7 @@ type Column = NonNullable<TypeMap["matrix"]>["columns"][number];
 function partNames(columns: Column[]): string {
   const names = shortList(columns.flatMap((c) => c.parts.map((p) => lower(label(p.name)))));
   const held = columns.reduce((n, c) => n + c.withheld, 0);
-  return [names.length ? andList(names) : "", held ? t("+{n} withheld", { n: held }) : ""].filter(Boolean).join(", ");
+  return [names.length ? andList(names) : "", held ? t("+{n} hidden", { n: held }) : ""].filter(Boolean).join(", ");
 }
 
 /** What one clearance sees of the type, said by whichever is shorter: what it sees, or what it doesn't. */
@@ -430,7 +430,7 @@ function Access({ me, info }: { me: Me; info: TypeMap }) {
           rows={columns}
           cols={[
             { key: "what", label: t("What"), cell: (c) => <span title={capital(andList(c.parts.map((p) => lower(label(p.name)))))}>{capital(partNames([c]))}</span> },
-            { key: "needs", label: t("Clearance"), cell: (c) => <span className="ontology-lock"><IconLock size={12} aria-hidden="true" />{needWords(c.needs)}</span> },
+            { key: "needs", label: t("Who can see it"), cell: (c) => <span className="ontology-lock"><IconLock size={12} aria-hidden="true" />{needWords(c.needs)}</span> },
             { key: "people", label: t("People"), number: true, cell: (c) => formatNumber(people(columns.indexOf(c))) },
           ]}
           rowKey={(c) => needWords(c.needs)}
@@ -440,10 +440,10 @@ function Access({ me, info }: { me: Me; info: TypeMap }) {
       ) : null}
       {held.length ? (
         <RowsTable
-          label={t("Clearances people hold")}
+          label={t("What people can see")}
           rows={held}
           cols={[
-            { key: "clearance", label: t("Clearance"), cell: (r) => <>{needWords(r)}{r.you ? <small>{t("You")}</small> : null}</> },
+            { key: "clearance", label: t("Who can see it"), cell: (r) => <>{needWords(r)}{r.you ? <small>{t("You")}</small> : null}</> },
             { key: "sees", label: t("Sees"), cell: (r) => seesWords(columns, r.sees) },
             { key: "people", label: t("People"), number: true, cell: (r) => formatNumber(r.people) },
           ]}
@@ -454,10 +454,10 @@ function Access({ me, info }: { me: Me; info: TypeMap }) {
       ) : null}
       {raised.length ? (
         <RowsTable
-          label={t("Raised clearance")}
+          label={t("Kept to fewer people")}
           rows={raised}
           cols={[
-            { key: "to", label: t("Raised clearance"), cell: (r) => (r.to ? capital(r.to) : t("As secret as its {link}", { link: r.from_link ? lower(label(r.from_link)) : t("linked record") })) },
+            { key: "to", label: t("Kept to fewer people"), cell: (r) => (r.to ? capital(r.to) : t("As secret as its {link}", { link: r.from_link ? lower(label(r.from_link)) : t("linked record") })) },
             { key: "when", label: t("When"), cell: (r) => (r.when ? conditionWords(r.when) : t("Always")) },
           ]}
           rowKey={(r) => `${r.to ?? ""}|${r.from_link ?? ""}|${r.when ?? ""}`}
@@ -493,7 +493,7 @@ function Relations({ me, name, info, withheld }: { me: Me; name: string; info: T
           {(withheld.links ?? []).map((g, i) => (
             <div className="ontology-held-line" key={i} data-withheld="">
               <IconLock size={14} aria-hidden="true" />
-              {t("{parts} withheld · requires {needs}", { parts: plural(g.count, t("link"), t("links")), needs: needWords(g.needs) })}
+              {t("{parts} hidden from you, only for {needs}", { parts: plural(g.count, t("link"), t("links")), needs: needWords(g.needs) })}
             </div>
           ))}
         </>

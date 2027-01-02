@@ -179,7 +179,7 @@ function filingLine(filing: RecordFile["filing"]): string | null {
   if (!filing) return null;
   // The folder is named from the record's title, so it's withheld from a reader who can't read that.
   const shown = (v: unknown) => (typeof v === "string" ? v : null);
-  const folder = shown(filing.folder) ?? t("withheld");
+  const folder = shown(filing.folder) ?? t("hidden");
   if (filing.state === "filed") return t("Filed in {folder}", { folder: shown(filing.path) ?? folder });
   if (filing.state === "failed") return t("Couldn't be filed in {folder}", { folder });
   if (filing.attempts > 0) return t("Filing in {folder}, tried again at {at}", { folder, at: formatStamp(filing.next_attempt) });

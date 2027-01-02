@@ -19,7 +19,7 @@ import type { SemanticObject } from "./DossierTypes";
 function whoseView(view: ExportView | undefined, me?: { id: string }): string {
   if (!view) return "";
   const level = levelName(view.level);
-  const at = view.compartments.length ? t("{level} with {compartments}", { level, compartments: view.compartments.join(", ") }) : level;
+  const at = view.compartments.length ? t("{level} and {compartments}", { level, compartments: view.compartments.join(", ") }) : level;
   if (me && view.by === me.id) return t("Your view, at {at}", { at });
   if (view.by.startsWith("embed:")) return t("Not signed in: the embed's view, at {at}", { at });
   return t("{who}'s view, at {at}", { who: view.by, at });
@@ -47,7 +47,7 @@ function ExportedCharts({ charts }: { charts: ExportedChart[] }) {
         c.withheld ? (
           <div key={c.id} className="card chart-card withheld-card" style={{ gridColumn: `span ${c.width}` }} data-withheld>
             <div className="chart-head"><span className="chart-title grow">{c.title}</span></div>
-            <p className="withheld-card-text"><IconLock size={13} aria-hidden="true" /> {t("Withheld: needs more clearance.")}</p>
+            <p className="withheld-card-text"><IconLock size={13} aria-hidden="true" /> {t("Hidden from you.")}</p>
           </div>
         ) : c.kind === "heading" ? (
           <h2 key={c.id} className="board-heading">{c.title}</h2>
@@ -115,9 +115,9 @@ export function ShareDossier({ object, title, onClose }: { object: string; title
   };
   const link = `${window.location.origin}${recordPath(object)}`;
   return (
-    <Dialog open onOpenChange={(o) => (o ? null : onClose())} title={<>{t("Share")} {title}</>} description={t("Read at their own clearance.")} footer={<Button onClick={onClose}>{t("Done")}</Button>}>
+    <Dialog open onOpenChange={(o) => (o ? null : onClose())} title={<>{t("Share")} {title}</>} description={t("Each person sees only what they may.")} footer={<Button onClick={onClose}>{t("Done")}</Button>}>
       <div className="btn-row">
-        <TextInput className="grow" readOnly aria-label={t("Dossier link")} value={link} />
+        <TextInput className="grow" readOnly aria-label={t("Link to this page")} value={link} />
         <Button icon={<IconCopy size={15} />} onClick={() => void navigator.clipboard?.writeText(link)}>{t("Copy link")}</Button>
       </div>
       <form className="btn-row mt-3" onSubmit={share}>
@@ -158,17 +158,17 @@ function Report({ me, onSignedOut, typeName, id }: ReportProps) {
   const read = useLoad<DossierExport>(() => tool("export", { object }), [object], onSignedOut);
   const r = read.data;
   const type = me.catalog.types.find((t) => t.name === typeName);
-  const withheldLine = (n: number | undefined, one: string, many: string) => (n ? <p className="meta"><IconLock size={13} aria-hidden="true" /> {t("{count} withheld", { count: plural(n, one, many) })}</p> : null);
+  const withheldLine = (n: number | undefined, one: string, many: string) => (n ? <p className="meta"><IconLock size={13} aria-hidden="true" /> {t("{count} hidden", { count: plural(n, one, many) })}</p> : null);
   return (
     <div className="report" data-loaded={r ? "" : undefined}>
       <header className="report-bar">
-        <Link className="btn ghost" href={recordPath(object)}>{t("Back to the dossier")}</Link>
+        <Link className="btn ghost" href={recordPath(object)}>{t("Back to the record")}</Link>
         <span className="grow" />
         <Button icon={<IconPrinter className="icon" aria-hidden="true" />} onClick={() => window.print()} disabled={!r}>{t("Save as PDF")}</Button>
       </header>
       <Problem>{read.problem}</Problem>
       {r ? (
-        <article className="card paper" aria-label={t("Dossier export")}>
+        <article className="card paper" aria-label={t("Exported record")}>
           <div className="eyebrow">Sepia · {typeLabel(typeName)}</div>
           <h1 className="h1"><Value value={r.identity.title} /></h1>
           <dl className="pairs mt-6">
@@ -176,7 +176,7 @@ function Report({ me, onSignedOut, typeName, id }: ReportProps) {
             <dt>{t("Exported")}</dt><dd>{formatUtc(r.view.at)} UTC</dd>
             <dt>{t("Record")}</dt><dd className="source">{r.object}</dd>
           </dl>
-          <p className="meta">{t("Withheld values aren't counted.")} {t("Times are in UTC.")}</p>
+          <p className="meta">{t("Hidden values aren't counted.")} {t("Times are in UTC.")}</p>
           {r.measures?.measures.length ? (
             <section className="section" aria-label={t("Measures")}>
               <h2 className="h2">{t("Measures")}</h2>
@@ -191,7 +191,7 @@ function Report({ me, onSignedOut, typeName, id }: ReportProps) {
           <section className="section" aria-label={t("Values")}>
             <h2 className="h2">{t("Values")}</h2>
             <table className="table">
-              <thead><tr><th>{t("Property")}</th><th>{t("Value")}</th><th>{t("From")}</th></tr></thead>
+              <thead><tr><th>{t("Field")}</th><th>{t("Value")}</th><th>{t("From")}</th></tr></thead>
               <tbody>
                 {(r.values?.values ?? []).map((v) => (
                   <tr key={v.name} data-value={v.name}>

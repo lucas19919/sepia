@@ -82,9 +82,9 @@ export function RecordTitle({ object }: { object: string }) {
 
 export function Withheld() {
   return (
-    <span className="withheld" title={t("Above your clearance")}>
+    <span className="withheld" title={t("Hidden from you")}>
       <IconLock size={14} stroke={1.75} aria-hidden="true" />
-      {t("Withheld")}
+      {t("Hidden")}
     </span>
   );
 }

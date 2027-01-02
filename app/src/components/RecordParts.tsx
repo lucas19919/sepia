@@ -142,7 +142,7 @@ export function RecordNotices({ state }: { state: { source_missing: boolean; qua
   return (
     <>
       {state.source_missing ? <Notice wrong>{t("Removed from source. Showing last known values.")}</Notice> : null}
-      {state.quarantined ? <Notice wrong>{t("Latest update failed validation. Showing last valid values.")}</Notice> : null}
+      {state.quarantined ? <Notice wrong>{t("The latest update didn't fit. These are the last values that did.")}</Notice> : null}
     </>
   );
 }

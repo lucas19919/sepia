@@ -83,7 +83,7 @@ test("a value read from a document opens its passage, and a reader below the doc
   // The buyer, who may read the line but not the PDF.
   await buyer.goto(recordPath(line));
   const theirs = buyer.locator('[data-value="supplier_date"]');
-  await expect(theirs.locator("[data-source-withheld]")).toHaveText("Source withheld");
+  await expect(theirs.locator("[data-source-withheld]")).toHaveText("You can't see the source");
   await expect(theirs.locator("[data-source]")).toHaveCount(0);
   await theirs.scrollIntoViewIfNeeded();
   const html = await buyer.content();

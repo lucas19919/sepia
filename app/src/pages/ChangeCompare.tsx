@@ -27,7 +27,7 @@ function aboutOf(line: Row["line"]): string {
   if (typeof line.about === "string") return line.about;
   const words: Record<string, string> = {
     meaning: t("What it is"),
-    readers: t("Who can read"),
+    readers: t("Who can see it"),
     source: t("Read from"),
     kept: t("Records kept back"),
     written: t("How it's written"),
@@ -36,7 +36,7 @@ function aboutOf(line: Row["line"]): string {
     first: t("Reads first"),
     when: t("When to do it"),
     does: t("What it does"),
-    compartment: t("Compartment"),
+    compartment: t("Area"),
   };
   return words[line.about?.of ?? ""] ?? "";
 }
@@ -63,7 +63,7 @@ export function Compared({ me, c, rows, onOpen }: { me: Me; c: Change; rows: Row
     const words = said(r.line.now ?? null);
     if (!words) return r.line.mark === "-" ? <span className="soft">{t("Removed")}</span> : t("Changed");
     const wider = r.part.widens && typeof r.line.now === "object" && r.line.now && "needs" in r.line.now && r.line.was;
-    return wider ? <span className="kind decide" title={t("More people can read this than before.")}>{words}</span> : <span title={words}>{words}</span>;
+    return wider ? <span className="kind decide" title={t("More people can see this than before.")}>{words}</span> : <span title={words}>{words}</span>;
   };
   const cols: Col<Row>[] = [
     { key: "what", label: t("What"), said: true, cell: (r) => aboutOf(r.line) },

@@ -97,7 +97,7 @@ export function AgentRecord({ agent, mine, mayManage, onSignedOut }: { agent: st
               <div className="small" title={a.meaning}>{actionWords(a.action)}</div>
               <div className="meta">
                 {plural(a.decision_count, t("decision"), t("decisions"))}
-                {a.alone_count ? ` · ${t("{n} autonomous", { n: a.alone_count })}` : ""}
+                {a.alone_count ? ` · ${t("{n} by itself", { n: a.alone_count })}` : ""}
                 {a.waiting_count ? ` · ${t("{n} pending", { n: a.waiting_count })}` : ""}
                 {" · "}
                 {a.run.clean ? t("{n} consecutive approvals", { n: a.run.approved_in_a_row }) : t("{n}/{needed} consecutive approvals", { n: a.run.approved_in_a_row, needed: a.run.needed })}

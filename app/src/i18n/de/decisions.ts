@@ -112,7 +112,7 @@ const decisions: Record<string, string> = {
   "{syncs} failed.": "{syncs} fehlgeschlagen.",
   sync: "Synchronisierung",
   syncs: "Synchronisierungen",
-  "{rows} went into quarantine ({types}).": "{rows} in Quarantäne verschoben ({types}).",
+  "{rows} didn't fit ({types}).": "{rows} passten nicht ({types}).",
   row: "Zeile",
   rows: "Zeilen",
   "Open in Build": "In Aufbau öffnen",
@@ -262,7 +262,6 @@ const decisions: Record<string, string> = {
   "Sepia's own": "Von Sepia",
   proposal: "Vorschlag",
   proposals: "Vorschläge",
-  Clearance: "Freigabe",
   Undo: "Rückgängig",
 
   // A possible match.
@@ -300,12 +299,13 @@ const decisions: Record<string, string> = {
   "(Empty reply)": "(Leere Antwort)",
 
   // A problem with the data.
-  "Sync failed; existing records unchanged.": "Synchronisierung fehlgeschlagen; bestehende Datensätze unverändert.",
+  "The sync failed. Your records stay as they were.":
+    "Die Synchronisierung ist fehlgeschlagen. Ihre Datensätze bleiben, wie sie waren.",
   "{n} consecutive failures.": "{n} Fehlschläge in Folge.",
   "Source skipped (last synced {ago}). Other sources synced.":
     "Quelle übersprungen (zuletzt synchronisiert {ago}). Andere Quellen wurden synchronisiert.",
   "Source skipped. Other sources synced.": "Quelle übersprungen. Andere Quellen wurden synchronisiert.",
-  "Rows failed validation and were quarantined.": "Zeilen haben die Prüfung nicht bestanden und sind in Quarantäne.",
+  "Some rows didn't fit, so they were kept aside.": "Einige Zeilen passten nicht und wurden zurückgelegt.",
   "Source inspection failed": "Prüfung der Quelle fehlgeschlagen",
   "Drafting failed": "Entwurf fehlgeschlagen",
   Drafting: "Wird entworfen",
@@ -325,7 +325,7 @@ const decisions: Record<string, string> = {
     "Braucht eine Modelländerung. Richten Sie in den {settings} ein KI-Modell ein, um sie zu entwerfen.",
   "Drafting model fix…": "Modellkorrektur wird entworfen…",
   "Draft fix": "Korrektur entwerfen",
-  "View quarantine": "Quarantäne ansehen",
+  "See the rows": "Zeilen ansehen",
   "View in Data": "In Daten ansehen",
   "Open#state": "Offen",
   "Me#choice": "Ich",

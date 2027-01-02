@@ -114,7 +114,7 @@ function SendingStep({ status, next, reload, dns }: StepProps & { dns?: MailDns 
                   <Select value={relay} onChange={setRelay} options={status.relays.map((r) => ({ value: r.id, label: r.name }))} aria-label={t("Relay")} />
                 </Field>
                 <Field label={t("Key")}>
-                  <TextInput type="password" autoComplete="off" value={key} onChange={(e) => setKey(e.target.value)} placeholder={sealed ? t("Sealed") : chosen?.key === "USER:PASSWORD" ? "USER:PASSWORD" : t("Sealed once")} data-relay-key="" />
+                  <TextInput type="password" autoComplete="off" value={key} onChange={(e) => setKey(e.target.value)} placeholder={sealed ? t("Saved") : chosen?.key === "USER:PASSWORD" ? "USER:PASSWORD" : t("Saved, never shown again")} data-relay-key="" />
                 </Field>
               </span>
             ) : null}
@@ -123,7 +123,7 @@ function SendingStep({ status, next, reload, dns }: StepProps & { dns?: MailDns 
       </div>
       <Problem>{problem}</Problem>
       <Button variant="primary" disabled={busy || (way === "relay" && !key && !sealed)} onClick={() => void save()}>
-        {way === "relay" && key ? t("Check and seal") : t("Next")}
+        {way === "relay" && key ? t("Check and save") : t("Next")}
       </Button>
     </>
   );
@@ -174,7 +174,7 @@ function MailboxesStep({ status, next, reload }: StepProps) {
           <div key={m.address} className="mail-who top" data-mailbox={m.address}>
             <span>
               <span>{m.address}</span>
-              <span className="meta">{m.readers.length ? m.readers.map(roleName).join(", ") : t("Everyone cleared for it")}</span>
+              <span className="meta">{m.readers.length ? m.readers.map(roleName).join(", ") : t("Everyone who can see it")}</span>
             </span>
             <Select size="s" value={m.level} onChange={(at) => void save(m.address, at, m.readers)} options={status.levels.map((l) => ({ value: l, label: levelName(l) }))} aria-label={t("{address}: level", { address: m.address })} />
           </div>
@@ -248,7 +248,7 @@ function Setup({ status, reload, done, beside }: { status: MailStatus; reload: (
   const result = (i: number): ReactNode => {
     if (i === 0) return status.domain;
     if (i === 1) return dns ? t("{found} of {of} found", { found: dns.found, of: dns.of }) : null;
-    if (i === 2) return status.sending === "relay" ? t("{relay} · key sealed", { relay: status.relay?.name ?? "" }) : t("Direct");
+    if (i === 2) return status.sending === "relay" ? t("{relay} · key saved", { relay: status.relay?.name ?? "" }) : t("Direct");
     if (i === 3) {
       const all = status.mailboxes ?? [];
       return t("{personal} personal, {shared} shared", { personal: all.filter((m) => m.kind === "personal").length, shared: all.filter((m) => m.kind === "shared").length });

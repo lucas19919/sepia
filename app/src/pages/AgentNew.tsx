@@ -261,7 +261,7 @@ export function NewAgentSheet({
         <Line name={t("Does")} said={does} sub={asks || undefined} open={open === "does"} onOpen={() => flipOpen("does")}>
           <TextArea aria-label={t("Instructions")} rows={8} value={task} onChange={(e) => setTask(e.target.value)} />
         </Line>
-        <Line name={t("Limits")} said={t("Reads up to {level}", { level: levelName(level) })} sub={[alone, chosen ? shortModel(chosen.model) : ""].filter(Boolean).join(" · ")} open={open === "settings"} onOpen={() => flipOpen("settings")}>
+        <Line name={t("Limits")} said={t("Can see up to {level}", { level: levelName(level) })} sub={[alone, chosen ? shortModel(chosen.model) : ""].filter(Boolean).join(" · ")} open={open === "settings"} onOpen={() => flipOpen("settings")}>
           <Field label={t("Name")}>
             <TextInput value={id} onChange={(e) => setNamed(e.target.value.toLowerCase().replace(/[\s-]+/g, "_").replace(/[^a-z0-9_]/g, ""))} autoComplete="off" spellCheck={false} />
           </Field>
@@ -270,17 +270,17 @@ export function NewAgentSheet({
               <Select value={model} onChange={setEndpoint} options={(endpoints.data?.endpoints ?? []).map((e) => ({ value: e.name, label: shortModel(e.model), hint: t("Up to {level}", { level: levelName(e.highest_level) }) }))} />
             </Field>
           ) : null}
-          <Field label={t("Clearance")}>
+          <Field label={t("Can see")}>
             <Select value={level} onChange={setLevel} options={me.levels.slice(0, most + 1).map((l) => ({ value: l, label: levelName(l) }))} />
           </Field>
           {me.compartments.length > 0 ? (
-            <div className="card connect-checks" role="group" aria-label={t("Compartments")}>
+            <div className="card connect-checks" role="group" aria-label={t("Areas")}>
               {me.compartments.map((c) => (
                 <div key={c} className="connect-check"><Checkbox checked={compartments.includes(c)} onChange={() => setCompartments((all) => flip(all, c))} label={c} /></div>
               ))}
             </div>
           ) : null}
-          <Field label={t("Daily autonomous cap")}><Select value={alonePerDay} onChange={setAlonePerDay} options={alonePerDayOptions()} /></Field>
+          <Field label={t("Most it does by itself a day")}><Select value={alonePerDay} onChange={setAlonePerDay} options={alonePerDayOptions()} /></Field>
           <Field label={t("Monthly spend cap")}>
             <TextInput inputMode="decimal" placeholder={t("No cap")} value={spendCap} onChange={(e) => setSpendCap(e.target.value.replace(/[^\d.]/g, ""))} />
           </Field>

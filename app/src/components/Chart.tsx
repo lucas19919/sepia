@@ -112,7 +112,7 @@ function valueText(value: unknown): string {
     return formatAmount(money.amount, money.currency);
   }
   if (typeof value === "number") return formatNumber(value);
-  return isWithheld(value) ? t("Withheld") : plainText(value);
+  return isWithheld(value) ? t("Hidden") : plainText(value);
 }
 
 function TableChart({ result }: { result: ChartResult }) {

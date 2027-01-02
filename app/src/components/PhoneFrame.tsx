@@ -4,7 +4,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { IconBook, IconChevronDown, IconChevronLeft, IconLogout, IconMenu2, IconSettings, IconSparkles, IconUser, type Icon } from "@tabler/icons-react";
+import { IconChevronDown, IconChevronLeft, IconLogout, IconMenu2, IconSettings, IconSparkles, IconUser, type Icon } from "@tabler/icons-react";
 import type { Me } from "../api";
 import { closeCopilot, toggleCopilot, usePanel } from "../copilot";
 import { t } from "../i18n";
@@ -110,11 +110,10 @@ export function PhoneTabs({ me, items, atSettings, onSignOut }: { me: Me; items:
   const rest = items.slice(ON_THE_BAR);
   // The highlight is one pill that goes where the open space's icon is.
   const at = open === "more" ? bar.length : bar.findIndex((i) => i.on);
-  const lit = at >= 0 ? at : atSettings || path === "/guide" || rest.some((i) => i.on) ? bar.length : undefined;
+  const lit = at >= 0 ? at : atSettings || rest.some((i) => i.on) ? bar.length : undefined;
   const places = [
     ...items,
     ...(me.may_manage ? [{ id: "settings", label: t("Settings"), href: "/settings", Glyph: IconSettings, on: atSettings }] : []),
-    { id: "guide", label: t("Guide"), href: "/guide", Glyph: IconBook, on: path === "/guide" },
   ];
   return (
     <nav className="phone-tabs" aria-label={t("Spaces")}>

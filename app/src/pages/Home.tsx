@@ -176,7 +176,7 @@ function DataLine({ data }: { data: DataSince }) {
   else if (data.failed_syncs > 0) parts.push(t("{syncs} failed.", { syncs: plural(data.failed_syncs, t("sync"), t("syncs")) }));
   if (data.quarantine.new > 0) {
     const types = data.quarantine.types.filter((q) => q.new > 0).map((q) => lower(typePlural(q.type)));
-    parts.push(t("{rows} went into quarantine ({types}).", { rows: plural(data.quarantine.new, t("row"), t("rows")), types: types.join(", ") }));
+    parts.push(t("{rows} didn't fit ({types}).", { rows: plural(data.quarantine.new, t("row"), t("rows")), types: types.join(", ") }));
   }
   if (parts.length === 0) return null;
   return (

@@ -117,7 +117,7 @@ export function Timeline({ agent }: { agent: Full }) {
                 <span className="meta">{plural(m.session.tool_calls, t("step"), t("steps"))}</span>
               </button>
               <div className="meta timeline-said">
-                {m.session.withheld ? t("Withheld") : m.session.said ? <Value value={m.session.said} /> : m.session.problem ?? ""}
+                {m.session.withheld ? t("Hidden") : m.session.said ? <Value value={m.session.said} /> : m.session.problem ?? ""}
               </div>
               {open === m.session.session ? <Steps agent={agent.id} session={m.session.session} calls={m.session.tool_calls} /> : null}
             </div>

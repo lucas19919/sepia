@@ -131,7 +131,7 @@ export function ChangePage({ me, name, onSignedOut }: { me: Me; name: string; on
     ...(rows.length ? [{ id: "changes", name: t("Changes"), count: rows.length }] : []),
     ...(checks ? [{ id: "check", name: t("To check"), count: checks }] : []),
     ...(c.map.types.length ? [{ id: "map", name: <><IconAffiliate size={16} aria-hidden="true" /> {t("Map")}</> }] : []),
-    ...(touched.length ? [{ id: "impact", name: t("Impact"), count: touched.length }] : []),
+    ...(touched.length ? [{ id: "impact", name: t("What it touches"), count: touched.length }] : []),
   ];
   const wanted = search.get("view");
   const view = tabs.find((v) => v.id === wanted)?.id ?? tabs[0]?.id;
@@ -197,7 +197,7 @@ export function ChangePage({ me, name, onSignedOut }: { me: Me; name: string; on
             </div>
           ) : null}
           {above ? <p className="signal" data-breaks-above>{t(BREAKS_ABOVE)}</p> : null}
-          {c.compiles === false && !working ? <Problem>{t("Draft has validation errors. Redraft or request changes.")}</Problem> : null}
+          {c.compiles === false && !working ? <Problem>{t("The draft has mistakes. Redraft it or request changes.")}</Problem> : null}
         </>
       }
       main={

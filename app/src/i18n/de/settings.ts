@@ -64,7 +64,7 @@ const settings: Record<string, string> = {
   // Me: a person's own accounts on the channels.
   "Linked accounts": "Verknüpfte Konten",
   "Linked as {name}": "Verknüpft als {name}",
-  "Max clearance: {ceiling}": "Höchste Freigabe: {ceiling}",
+  "Sees up to {ceiling}": "Sieht bis {ceiling}",
   "{person} asked to link {account}.": "{person} hat gebeten, {account} zu verknüpfen.",
   "Send {code} to Sepia {where} within {minutes} minutes.": "Senden Sie {code} innerhalb von {minutes} Minuten {where} an Sepia.",
   "in Slack": "in Slack",
@@ -114,8 +114,8 @@ const settings: Record<string, string> = {
   "{model} is added": "{model} ist hinzugefügt",
   "Sign in with {name} is on": "Anmeldung mit {name} ist an",
   "{name} is on": "{name} ist an",
-  "{name} is off. Its sealed codes are deleted.": "{name} ist aus. Die versiegelten Codes sind gelöscht.",
-  "Codes can't be sealed here yet. Set {key} where Sepia runs to 64 hex digits, such as from {command}, and restart Sepia.":
+  "{name} is off, and its codes are deleted.": "{name} ist aus, und die Codes sind gelöscht.",
+  "Codes can't be saved here yet. Set {key} where Sepia runs to 64 hex digits, such as from {command}, and restart Sepia.":
     "Codes lassen sich hier noch nicht versiegeln. Setzen Sie {key} dort, wo Sepia läuft, auf 64 Hex-Ziffern, etwa aus {command}, und starten Sie Sepia neu.",
   "Set up {name}": "{name} einrichten",
   "Add {name}": "{name} hinzufügen",
@@ -133,8 +133,8 @@ const settings: Record<string, string> = {
   "Check again": "Erneut prüfen",
   "Download Sepia for Teams": "Sepia für Teams herunterladen",
   "Set where Sepia runs": "Dort gesetzt, wo Sepia läuft",
-  "Sealed already. Leave empty to keep it": "Bereits versiegelt. Leer lassen, um es zu behalten",
-  "{hint} Sealed, never shown again": "{hint} Versiegelt, nie wieder angezeigt",
+  "Saved already. Leave empty to keep it": "Schon gespeichert. Leer lassen, um es zu behalten",
+  "{hint} Saved, never shown again": "{hint} Gespeichert, wird nie wieder angezeigt",
   "It may see": "Darf sehen",
   "Post in": "Posten in",
   "No channels found. Sepia posts to people directly.": "Keine Kanäle gefunden. Sepia schreibt Personen direkt an.",
@@ -150,7 +150,7 @@ const settings: Record<string, string> = {
   "Turning on…": "Wird eingeschaltet…",
 
   // A model's sheet.
-  Sealed: "Versiegelt",
+  Saved: "Gespeichert",
   Provider: "Anbieter",
 
   // Each setup's steps, fields and questions.
@@ -287,7 +287,7 @@ const settings: Record<string, string> = {
   "Only where SEPIA_ALLOW_LOCAL_SERVICES=1 is set. A cloud's metadata service, never.":
     "Nur wo SEPIA_ALLOW_LOCAL_SERVICES=1 gesetzt ist. Den Metadatendienst einer Cloud nie.",
   "The audit log goes to your SIEM": "Das Prüfprotokoll geht an Ihr SIEM",
-  "The outbox sends it in batches, from the first entry on.": "Der Postausgang sendet es in Stapeln, ab dem ersten Eintrag.",
+  "Sepia sends it in batches, from the first entry on.": "Sepia sendet es in Paketen, ab dem ersten Eintrag.",
   "Not sending": "Sendet nicht",
   "Sent to": "Gesendet an",
   Until: "Bis",
@@ -298,7 +298,7 @@ const settings: Record<string, string> = {
   "SCIM token": "SCIM-Token",
   "SCIM address": "SCIM-Adresse",
   "Set where Sepia runs, in {variable}": "Dort gesetzt, wo Sepia läuft, in {variable}",
-  "Made by {name} on {date}, sealed": "Von {name} am {date} erstellt, versiegelt",
+  "Made by {name} on {date}": "Erstellt von {name} am {date}",
   "No token yet, so SCIM is off": "Noch kein Token, SCIM ist daher aus",
   "Make a token": "Token erstellen",
   "Make a new token": "Neues Token erstellen",
@@ -315,7 +315,7 @@ const settings: Record<string, string> = {
   "{people} from the provider, in {groups}.": "{people} vom Anbieter, in {groups}.",
   "Map group": "Gruppe zuordnen",
   "Its name or id, as your identity provider has it.": "Ihr Name oder ihre ID, wie Ihr Identitätsanbieter sie führt.",
-  "Highest clearance it gives": "Höchste Freigabe, die sie gibt",
+  "Its people can see": "Ihre Personen können sehen",
   "Mapped {group}: {raised} raised, {lowered} lowered.": "{group} zugeordnet: {raised} höher, {lowered} niedriger eingestuft.",
   "Unmapped {group}: {lowered} lowered.": "Zuordnung von {group} entfernt: {lowered} niedriger eingestuft.",
   "Gives nothing": "Gibt nichts",
@@ -352,7 +352,7 @@ const settings: Record<string, string> = {
 
   // Agents' Models: search, reranking and this machine.
   Spend: "Kosten",
-  Reranking: "Neu sortieren",
+  "Ranking what's found": "Treffer sortieren",
   Scans: "Scans",
   "Search is being rebuilt. Until then, some is found by its words only.": "Die Suche wird neu aufgebaut. Bis dahin wird manches nur über seine Wörter gefunden.",
   "Passages it reads": "Gelesene Textstellen",
@@ -368,7 +368,7 @@ const settings: Record<string, string> = {
   "Its name": "Sein Name",
   "What it does": "Was es tut",
   "Any that speaks OpenAI's format, which most model servers do.": "Jede, die das Format von OpenAI spricht, und das tun die meisten Modellserver.",
-  "And for reranking?": "Und zum Neu sortieren?",
+  "And for ranking what's found?": "Und zum Sortieren der Treffer?",
   "Cohere, Voyage and Jina, and your own server with vLLM or llama.cpp. Give the address up to /v1.":
     "Cohere, Voyage und Jina, und Ihr eigener Server mit vLLM oder llama.cpp. Geben Sie die Adresse bis /v1 an.",
   "No. These models run inside Sepia, and never leave the machine.": "Nein. Diese Modelle laufen in Sepia selbst, und nichts verlässt den Rechner.",
@@ -396,14 +396,13 @@ const settings: Record<string, string> = {
   "Who handles what": "Zuständigkeiten",
   "Handled by": "Zuständig",
   "Time to deal with it": "Frist",
-  "Can read": "Darf lesen",
-  "Can read {what}": "Darf lesen: {what}",
+  "Can see {what}": "Kann {what} sehen",
   "Invited": "Eingeladen",
   "New link": "Neuer Link",
   "Reset password": "Passwort zurücksetzen",
   "Send them this link": "Diesen Link weitergeben",
   "Works once, for {n} days. It isn't shown again.": "Gilt einmal, {n} Tage lang. Er wird nicht noch einmal gezeigt.",
-  "What it can read is for people added from now on.": "Was sie lesen darf, gilt für alle, die ab jetzt dazukommen.",
+  "What it can see is for people added from now on.": "Was sie sehen kann, gilt für Personen, die ab jetzt hinzukommen.",
   "Copy settings": "Einstellungen kopieren",
   "It reads and does only what you may.": "Sie liest und tut nur, was Sie dürfen.",
   "Chosen": "Gewählt",

@@ -142,8 +142,8 @@ function whyNot(f: DroppedFile): string {
   if (f.why === "no_model") return t("No model is set to read documents.");
   if (f.why !== "not_cleared") return t("The model didn't answer. Nothing was changed.");
   return f.model?.missing?.length
-    ? t("The documents model isn't cleared for {compartments}, so nothing was sent to it.", { compartments: f.model.missing.join(", ") })
-    : t("The documents model can read up to {level}, so nothing was sent to it.", { level: levelName(f.model?.level) });
+    ? t("The model that reads documents may not see {compartments}, so nothing was sent to it.", { compartments: f.model.missing.join(", ") })
+    : t("The model that reads documents can see up to {level}, so nothing was sent to it.", { level: levelName(f.model?.level) });
 }
 
 /** The dropped files on the page they were dropped on: those being read, those that couldn't be with what to do, and how

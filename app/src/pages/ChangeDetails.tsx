@@ -32,8 +32,8 @@ function problemOf(c: Change): string | undefined {
   if (c.kind !== "fix" || !c.problem) return undefined;
   if (c.problem.sync_stopped) return t("Last sync failed.");
   return c.problem.type
-    ? t("{rows} of {types} quarantined.", { rows: rows(c.problem.rows), types: lower(typePlural(c.problem.type)) })
-    : t("{rows} quarantined.", { rows: rows(c.problem.rows) });
+    ? t("{rows} of {types} didn't fit.", { rows: rows(c.problem.rows), types: lower(typePlural(c.problem.type)) })
+    : t("{rows} didn't fit.", { rows: rows(c.problem.rows) });
 }
 
 const changePath = (name: string) => `/build/changes/${encodeURIComponent(name)}`;
@@ -47,7 +47,7 @@ export function ChangeFacts({ me, c }: { me: Me; c: Change }) {
   return (
     <Block title={t("Details")} data-said data-details="">
       {asked ? <p className="block-text change-said">{asked}</p> : null}
-      {c.drafted.summary ? <p className="block-text">{c.drafted.summary}</p> : c.drafted.for_everything ? <p className="block-text soft">{t("Summary withheld (requires full clearance).")}</p> : null}
+      {c.drafted.summary ? <p className="block-text">{c.drafted.summary}</p> : c.drafted.for_everything ? <p className="block-text soft">{t("Only someone who can see everything can read the summary.")}</p> : null}
       {problem ? <FactLine name={t("Problem")} href={c.how === "problem" ? "/decisions/check/data" : undefined}>{problem}</FactLine> : null}
       {c.problem?.reasons?.map((why) => <FactLine key={why.reason} name={rows(why.rows)}>{why.reason}</FactLine>)}
       {c.kind === "rollback" ? <FactLine name={t("Restores")}>v{c.rolls_back_to}</FactLine> : null}

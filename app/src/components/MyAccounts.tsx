@@ -49,7 +49,7 @@ export function useAccounts(): Setting[] {
     const spec = CHATS[chat];
     const mine = r.me;
     const code = codes[chat];
-    const row: Setting = { id: `account:${chat}`, part, name: spec.name, icon: spec.icon, note: t("Max clearance: {ceiling}", { ceiling: ceilingWords(r.ceiling) }) };
+    const row: Setting = { id: `account:${chat}`, part, name: spec.name, icon: spec.icon, note: t("Sees up to {ceiling}", { ceiling: ceilingWords(r.ceiling) }) };
     if (!mine) {
       const asked = r.asked ? t("{person} asked to link {account}.", { person: r.asked.asked_by, account: r.asked.account }) : t("Not linked");
       const link = () => change(async () => {

@@ -35,7 +35,7 @@ const email: Record<string, string> = {
   "Someone else decides this.": "Das entscheidet jemand anderes.",
   "Drafted reply": "Entworfene Antwort",
   "Draft to {to}": "Entwurf an {to}",
-  "Cites a read above your clearance.": "Zitiert etwas über Ihrer Freigabe.",
+  "It quotes something you can't see.": "Zitiert etwas, das Sie nicht sehen.",
   Discard: "Verwerfen",
   "Someone else sends this.": "Das sendet jemand anderes.",
   "Sending…": "Wird gesendet…",

@@ -58,11 +58,11 @@ function dataPath(choice: DataChoice): string {
 function meaning(choice: DataChoice): string {
   switch (choice.problem) {
     case "sync_failed":
-      return `${t("Sync failed; existing records unchanged.")}${choice.stopped && choice.stopped > 1 ? ` ${t("{n} consecutive failures.", { n: choice.stopped })}` : ""}`;
+      return `${t("The sync failed. Your records stay as they were.")}${choice.stopped && choice.stopped > 1 ? ` ${t("{n} consecutive failures.", { n: choice.stopped })}` : ""}`;
     case "source_left_out":
       return choice.last_read ? t("Source skipped (last synced {ago}). Other sources synced.", { ago: ago(choice.last_read) }) : t("Source skipped. Other sources synced.");
     case "quarantined":
-      return t("Rows failed validation and were quarantined.");
+      return t("Some rows didn't fit, so they were kept aside.");
     case "transform_held":
       return t("A staged transform was held. The types it fills kept their last good rows, and everything else synced.");
   }
@@ -159,7 +159,7 @@ export function DataProblem({ choice, eyebrow, onChanged }: { choice: DataChoice
       yes={yes}
       others={
         <Link className="btn" href={quarantine ? `/build/data/quarantine/${encodeURIComponent(choice.type!)}` : "/build/data"}>
-          {quarantine ? t("View quarantine") : t("View in Data")}
+          {quarantine ? t("See the rows") : t("View in Data")}
         </Link>
       }
       note={words}

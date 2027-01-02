@@ -71,7 +71,7 @@ test("every page fits a phone", async ({ page }) => {
     "/", "/decisions", "/decisions/decided", "/explore", `/explore/${own.name}`, "/build", "/build/data?view=uploads", "/build/model",
     `/build/model/${own.name}`, "/build/apps", "/build/agents", "/build/agents/new", "/build/agents?view=models", "/build/agents?view=models&setup=fireworks", "/build/agents?view=training", "/build/agents?view=evals",
     "/build/data?view=tools", "/build/apps?view=systems", "/settings", "/settings?tab=me", "/settings?tab=firm", "/settings?tab=access",
-    "/settings?tab=routing", "/settings?tab=spend", "/guide",
+    "/settings?tab=routing", "/settings?tab=spend",
   ];
   const wrong: string[] = [];
   for (const path of pages) {
@@ -131,7 +131,7 @@ test("a phone has its spaces along the bottom, a space's sections behind the car
 
   // More holds every place as a tile.
   await tab("More").click();
-  for (const name of ["Home", "Settings", "Guide"]) await expect(sheet.getByRole("link", { name })).toBeVisible();
+  for (const name of ["Home", "Settings"]) await expect(sheet.getByRole("link", { name })).toBeVisible();
   expect((await cutOff(page)).join("\n")).toBe("");
 
   // The bar stays under the sheet, and still works: a space goes there, and More again closes it.

@@ -43,7 +43,7 @@ export function Related({ r, me, object, links, map, onSignedOut }: { r: Semanti
   return (
     <TabCard label={t("Linked")} data-section="links" tabs={tabs} at={open?.link ?? MAP} onPick={setPicked}>
       {open ? <LinkedRows key={open.link} r={r} me={me} object={object} link={open} onSignedOut={onSignedOut} /> : (
-        <div className="tab-panel" role="region" aria-label={t("Neighbourhood")}>
+        <div className="tab-panel" role="region" aria-label={t("What it's linked to")}>
           <RecordGraph me={me} object={object} onSignedOut={onSignedOut} />
         </div>
       )}

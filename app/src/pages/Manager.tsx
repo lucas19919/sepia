@@ -104,11 +104,11 @@ export function QuarantinePage({ typeName, onSignedOut }: { typeName: string; on
   return (
     <div className="page list-page" data-loaded={rows ? true : undefined}>
       <PageHead
-        title={`${typePlural(typeName)} · ${t("Quarantine")}`}
+        title={`${typePlural(typeName)} · ${t("Rows that didn't fit")}`}
         actions={rows && rows.length > 0 ? <Button disabled={fromLive.busy} onClick={() => fromLive.start({ fix: { type: typeName } })}>{t("Draft fix")}</Button> : undefined}
       />
       <Problem>{fromLive.problem}</Problem>
-      {rows ? <RowsTable label={t("Quarantine")} fill rows={rows} cols={cols} rowKey={(r) => r.id} rowName={(r) => r.id} attr="data-held" open={at} onOpen={(r) => setAt(r.id)} empty={t("No quarantined rows.")} /> : <Loading as="table" />}
+      {rows ? <RowsTable label={t("Rows that didn't fit")} fill rows={rows} cols={cols} rowKey={(r) => r.id} rowName={(r) => r.id} attr="data-held" open={at} onOpen={(r) => setAt(r.id)} empty={t("Every row fits.")} /> : <Loading as="table" />}
       {open ? (
         <SideSheet
           title={`${typeLabel(typeName)} ${open.id}`}

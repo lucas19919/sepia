@@ -185,7 +185,7 @@ function Sheet({ me, object, onSignedOut }: { me: Me; object: string; onSignedOu
           ) : null}
           {type && type.members_you_cant_read > 0 ? (
             <Withheld className="sheet-withheld">
-              {type.members_you_cant_read === 1 ? t("1 more field withheld") : t("{n} more fields withheld", { n: type.members_you_cant_read })}
+              {type.members_you_cant_read === 1 ? t("1 more field is hidden from you") : t("{n} more fields are hidden from you", { n: type.members_you_cant_read })}
             </Withheld>
           ) : null}
         </>

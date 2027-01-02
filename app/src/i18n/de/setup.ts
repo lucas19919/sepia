@@ -19,8 +19,8 @@ const setup: Record<string, string> = {
 
   // Its AI.
   Providers: "Anbieter",
-  "A key can't be sealed here yet: set SEPIA_SECRETS_KEY where Sepia runs to 64 hex digits, such as from openssl rand -hex 32, and restart Sepia.":
-    "Ein Schlüssel kann hier noch nicht versiegelt werden: Setzen Sie SEPIA_SECRETS_KEY dort, wo Sepia läuft, auf 64 Hex-Ziffern, etwa aus openssl rand -hex 32, und starten Sie Sepia neu.",
+  "A key can't be saved here yet: set SEPIA_SECRETS_KEY where Sepia runs to 64 hex digits, such as from openssl rand -hex 32, and restart Sepia.":
+    "Ein Schlüssel kann hier noch nicht gespeichert werden: Setzen Sie SEPIA_SECRETS_KEY dort, wo Sepia läuft, auf 64 Hex-Ziffern, etwa aus openssl rand -hex 32, und starten Sie Sepia neu.",
   Everything: "Alles",
 
   // Where the data lives, and signing in to a system.
@@ -63,15 +63,6 @@ const setup: Record<string, string> = {
   "Set password and sign in": "Passwort setzen und anmelden",
 
   // The guide.
-  Guide: "Anleitung",
-  "Where your data comes in and your model is kept. Connect a system or drop a spreadsheet, and Sepia drafts the types it holds. Every change to the model waits there until someone reviews it, and nothing goes live before.":
-    "Hier kommen Ihre Daten herein, und hier liegt Ihr Modell. Verbinden Sie ein System oder legen Sie eine Tabelle ab, und Sepia entwirft die Typen darin. Jede Änderung am Modell wartet dort, bis jemand sie prüft, und vorher geht nichts live.",
-  "Ask anything about your data, from any page, with Ask at the top or Ctrl J. Answers say which records they came from, and only use what you may see.":
-    "Fragen Sie auf jeder Seite alles zu Ihren Daten, mit Fragen oben oder Strg J. Antworten nennen die Datensätze, aus denen sie stammen, und nutzen nur, was Sie sehen dürfen.",
-  "Ready-made ways of working, such as billing or a CRM, installed from Build's Apps. Each one brings its types, its screens and the actions people take in it.":
-    "Fertige Arbeitsweisen, etwa Rechnungen oder ein CRM, installiert unter Aufbau → Apps. Jede bringt ihre Typen, ihre Ansichten und die Aktionen mit, die Menschen darin ausführen.",
-  "Everything waiting for a person: an approval, a data problem with its fix drafted, a signal a rule raised. Decide it there, and it's on the record.":
-    "Alles, was auf einen Menschen wartet: eine Freigabe, ein Datenproblem mit entworfener Lösung, ein Signal einer Regel. Dort entscheiden Sie, und es wird festgehalten.",
   // Names, and the words of each step.
   "What's your name?": "Wie heißen Sie?",
   "Drop to add": "Zum Hinzufügen loslassen",
@@ -110,7 +101,6 @@ const setup: Record<string, string> = {
   "Your files are in": "Ihre Dateien sind da",
   "Some of it needs a look": "Einiges braucht einen Blick",
   "Change something": "Etwas ändern",
-  "May see": "Darf sehen",
   "What you do": "Was Sie machen",
   "In a sentence or two, for your AI to know": "In ein, zwei Sätzen, damit Ihre KI es weiß",
   "Your AI": "Ihre KI",

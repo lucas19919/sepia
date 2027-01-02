@@ -98,7 +98,7 @@ function eventLabel(e: LinkEvent): string {
     case "made":
       return t("Link made");
     case "sent":
-      return t("Link sent through the outbox");
+      return t("Link sent");
     case "opened":
       return t("Opened");
     case "code_sent":
@@ -185,13 +185,13 @@ export function OutsideSignal({ outside }: { outside: RecordOutside }) {
   const signed = outside.links.find((l) => l.state === "signed");
   if (signed?.signed_at) {
     return (
-      <Notice data-outside-signal="signed">{t("Signed by {name} on {when}.", { name: plainText(signed.signed_name) || t("withheld"), when: formatStamp(signed.signed_at) })}</Notice>
+      <Notice data-outside-signal="signed">{t("Signed by {name} on {when}.", { name: plainText(signed.signed_name) || t("hidden"), when: formatStamp(signed.signed_at) })}</Notice>
     );
   }
   const out = outside.links.find((l) => l.state === "waiting" || l.state === "confirmed" || l.state === "sending");
   if (!out) return null;
   return (
-    <Notice data-outside-signal="waiting">{t("Waiting for {name} to sign. The link expires on {when}.", { name: plainText(out.signer_name) || plainText(out.address) || t("withheld"), when: formatStamp(out.expires_at) })}</Notice>
+    <Notice data-outside-signal="waiting">{t("Waiting for {name} to sign. The link expires on {when}.", { name: plainText(out.signer_name) || plainText(out.address) || t("hidden"), when: formatStamp(out.expires_at) })}</Notice>
   );
 }
 
@@ -213,7 +213,7 @@ export function OutsideLinks({ outside, onChanged }: { outside: RecordOutside; o
           <div key={l.id} className="row" data-link={l.id} data-state={l.state}>
             <div className="grow">
               <div className="row-title">
-                {t(l.label)} · {plainText(l.signer_name) || plainText(l.address) || t("withheld")} <Badge className={`outside-state ${l.state}`}>{stateLabel(l.state)}</Badge>
+                {t(l.label)} · {plainText(l.signer_name) || plainText(l.address) || t("hidden")} <Badge className={`outside-state ${l.state}`}>{stateLabel(l.state)}</Badge>
               </div>
               <div className="row-sub">{linkLine(l)}</div>
             </div>
@@ -231,7 +231,7 @@ export function OutsideLinks({ outside, onChanged }: { outside: RecordOutside; o
 }
 
 function linkLine(l: OutsideLink): string {
-  const parts = [plainText(l.address) || t("withheld")];
+  const parts = [plainText(l.address) || t("hidden")];
   if (l.sent_at) parts.push(t("sent {when}", { when: formatStamp(l.sent_at) }));
   if (l.state === "revoked" && l.revoked_at) {
     parts.push(t("revoked {when} by {who}", { when: formatStamp(l.revoked_at), who: l.revoked_by ?? "" }) + (plainText(l.revoked_why) ? `: ${plainText(l.revoked_why)}` : ""));
@@ -300,9 +300,9 @@ export function SignatureCard({ object, outside }: { object: string; outside: Re
       <div>
         <dl className="pairs">
           <dt>{t("Signed by")}</dt>
-          <dd>{t("{name}, typing their name", { name: plainText(p.name) || t("withheld") })}</dd>
+          <dd>{t("{name}, typing their name", { name: plainText(p.name) || t("hidden") })}</dd>
           <dt>{t("Confirmed by")}</dt>
-          <dd>{p.right_first_time ? t("A code sent to {address}, right first time", { address: plainText(p.address) || t("withheld") }) : t("A code sent to {address}", { address: plainText(p.address) || t("withheld") })}</dd>
+          <dd>{p.right_first_time ? t("A code sent to {address}, right first time", { address: plainText(p.address) || t("hidden") }) : t("A code sent to {address}", { address: plainText(p.address) || t("hidden") })}</dd>
           <dt>{t("When")}</dt>
           <dd>{formatStamp(p.signed_at)}</dd>
           {p.document_sha256 ? (

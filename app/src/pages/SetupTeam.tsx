@@ -44,7 +44,7 @@ export function TeamStep({ onDone, onSignedOut }: { onDone: () => void; onSigned
             onKeyDown={(e) => { if (e.key === "Enter" && name.trim()) { e.preventDefault(); if (sees && !busy) void add(); } }}
           />
         </Field>
-        {options.length > 1 ? <Select aria-label={t("May see")} value={sees} onChange={setPicked} options={options} /> : null}
+        {options.length > 1 ? <Select aria-label={t("Can see")} value={sees} onChange={setPicked} options={options} /> : null}
         <Button disabled={busy || !sees || !name.trim()} onClick={() => void add()}>{t("Add")}</Button>
       </div>
       <Problem>{problem ?? read.problem}</Problem>

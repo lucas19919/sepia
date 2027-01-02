@@ -74,7 +74,7 @@ export function TrainingPanel({ data: s, onChanged, starting: trainOpen, onStart
     if (dsLevel) body.level = dsLevel;
     void perform(
       () => studio.freezeDataset(body),
-      t("Dataset frozen with clearance seal."),
+      t("Training data collected."),
       () => {
         setFreezeOpen(false);
         setDsName("");
@@ -126,15 +126,15 @@ export function TrainingPanel({ data: s, onChanged, starting: trainOpen, onStart
   const datasets: Col<StudioOverview["datasets"][number]>[] = [
     { key: "name", label: t("Name"), by: (d) => d.name, cell: (d) => <><IconDatabaseExport size={14} aria-hidden="true" />{d.name}</> },
     { key: "format", label: t("Format"), cell: (d) => d.format.toUpperCase() },
-    { key: "level", label: t("Clearance"), cell: (d) => levelLabel(d.trained_level) },
-    { key: "at", label: t("Frozen"), by: (d) => d.created_at, cell: (d) => ago(d.created_at) },
+    { key: "level", label: t("Who can see it"), cell: (d) => levelLabel(d.trained_level) },
+    { key: "at", label: t("Collected"), by: (d) => d.created_at, cell: (d) => ago(d.created_at) },
     { key: "redacted", label: t("Redacted"), number: true, by: (d) => d.redacted_values, cell: (d) => (d.redacted_values ? formatNumber(d.redacted_values) : null) },
     { key: "examples", label: t("Examples"), number: true, by: (d) => d.examples, cell: (d) => formatNumber(d.examples) },
   ];
   const servers: Col<StudioOverview["runners"][number]>[] = [
     { key: "name", label: t("Name"), by: (r) => r.name, cell: (r) => <><IconServer size={14} aria-hidden="true" />{r.name}</> },
     { key: "url", label: t("Address"), cell: (r) => r.url },
-    { key: "level", label: t("Clearance"), cell: (r) => t("Up to {level}", { level: levelLabel(r.highest_level) }) },
+    { key: "level", label: t("Who can see it"), cell: (r) => t("Up to {level}", { level: levelLabel(r.highest_level) }) },
     { key: "runs", label: t("Runs"), cell: (r) => (r.runs === "inside" ? t("Inside network") : t("External")) },
     {
       key: "remove",
@@ -154,7 +154,7 @@ export function TrainingPanel({ data: s, onChanged, starting: trainOpen, onStart
   const jobs: Col<StudioOverview["jobs"][number]>[] = [
     { key: "model", label: t("Model"), by: (j) => j.base_model, cell: (j) => <><IconCpu size={14} aria-hidden="true" />{j.base_model}</> },
     { key: "method", label: t("Method"), cell: (j) => j.method.toUpperCase() },
-    { key: "dataset", label: t("Dataset"), cell: (j) => j.dataset_name },
+    { key: "dataset", label: t("Training data"), cell: (j) => j.dataset_name },
     { key: "server", label: t("Server"), cell: (j) => j.runner_name },
     { key: "state", label: t("State"), cell: (j) => <span className={j.state === "failed" ? "kind decide" : "kind"}>{label(j.state)} · {Math.round(j.progress * 100)}%</span> },
     {
@@ -171,8 +171,8 @@ export function TrainingPanel({ data: s, onChanged, starting: trainOpen, onStart
   return (
     <>
       <Problem className="mb-3">{problem}</Problem>
-      <Section title={t("Datasets")} actions={<Button size="s" icon={<IconDatabaseExport size={14} aria-hidden="true" />} disabled={busy} onClick={() => setFreezeOpen(true)}>{t("Freeze dataset")}</Button>}>
-        <RowsTable label={t("Datasets")} fill rows={s.datasets} cols={datasets} rowKey={(d) => String(d.id)} rowName={(d) => d.name} attr="data-studio-dataset" empty={t("No frozen datasets yet.")} />
+      <Section title={t("Training data")} actions={<Button size="s" icon={<IconDatabaseExport size={14} aria-hidden="true" />} disabled={busy} onClick={() => setFreezeOpen(true)}>{t("Collect training data")}</Button>}>
+        <RowsTable label={t("Training data")} fill rows={s.datasets} cols={datasets} rowKey={(d) => String(d.id)} rowName={(d) => d.name} attr="data-studio-dataset" empty={t("No training data yet.")} />
       </Section>
       <Section title={t("Training servers")} actions={<Button size="s" icon={<IconPlus size={14} aria-hidden="true" />} disabled={busy} onClick={() => setServerOpen(true)}>{t("Add server")}</Button>}>
         <RowsTable label={t("Training servers")} fill rows={s.runners} cols={servers} rowKey={(r) => r.name} rowName={(r) => r.name} attr="data-studio-server" empty={t("No training servers connected yet.")} />
@@ -183,9 +183,9 @@ export function TrainingPanel({ data: s, onChanged, starting: trainOpen, onStart
         </Section>
       ) : null}
 
-      <Dialog open={freezeOpen} onOpenChange={setFreezeOpen} title={t("Freeze dataset")}>
+      <Dialog open={freezeOpen} onOpenChange={setFreezeOpen} title={t("Collect training data")}>
         <form className="ui-form" onSubmit={submitFreeze}>
-          <Field label={t("Dataset name")}>
+          <Field label={t("Name of the training data")}>
             <TextInput
               value={dsName}
               onChange={(e) => setDsName(e.target.value)}
@@ -210,19 +210,19 @@ export function TrainingPanel({ data: s, onChanged, starting: trainOpen, onStart
                 value={dsFormat}
                 onChange={setDsFormat}
                 options={[
-                  { value: "sft", label: t("SFT (chat traces)") },
-                  { value: "dpo", label: t("DPO (preferences)") },
+                  { value: "sft", label: t("Conversations") },
+                  { value: "dpo", label: t("Which answer was better") },
                 ]}
               />
             </Field>
           </div>
           {levels.length > 0 ? (
-            <Field label={t("Clearance cap")} hint={t("Leave blank to use your own clearance.")}>
+            <Field label={t("Who can see what's in it")} hint={t("Leave empty for everything you can see.")}>
               <Select
                 value={dsLevel}
                 onChange={setDsLevel}
                 options={[
-                  { value: "", label: t("My clearance") },
+                  { value: "", label: t("Everything I can see") },
                   ...levels.map((l) => ({ value: l, label: levelLabel(l) })),
                 ]}
               />
@@ -235,7 +235,7 @@ export function TrainingPanel({ data: s, onChanged, starting: trainOpen, onStart
           />
           <div className="settings-end">
             <Button type="submit" variant="primary" disabled={busy}>
-              {t("Freeze dataset")}
+              {t("Collect training data")}
             </Button>
           </div>
         </form>
@@ -270,7 +270,7 @@ export function TrainingPanel({ data: s, onChanged, starting: trainOpen, onStart
               placeholder="http://127.0.0.1:8090"
             />
           </Field>
-          <Field label={t("Clearance ceiling")}>
+          <Field label={t("It may see")}>
             <Select
               value={srvLevel || levels[0] || "internal"}
               onChange={setSrvLevel}
@@ -279,7 +279,7 @@ export function TrainingPanel({ data: s, onChanged, starting: trainOpen, onStart
           </Field>
           {compartments.length > 0 ? (
             <div className="ui-field">
-              <span className="ui-label">{t("Compartments it may receive")}</span>
+              <span className="ui-label">{t("Areas it may see")}</span>
               <div className="settings-compartments">
                 {compartments.map((c) => (
                   <Checkbox
@@ -294,7 +294,7 @@ export function TrainingPanel({ data: s, onChanged, starting: trainOpen, onStart
           ) : null}
           <Field
             label={t("API key (optional)")}
-            hint={s.sealing ? t("Sealed once and never shown again.") : t("Set SEPIA_SECRETS_KEY to seal keys.")}
+            hint={s.sealing ? t("Saved, never shown again") : t("Set SEPIA_SECRETS_KEY where Sepia runs to save keys here.")}
           >
             <TextInput
               type="password"
@@ -313,7 +313,7 @@ export function TrainingPanel({ data: s, onChanged, starting: trainOpen, onStart
 
       <Dialog open={trainOpen} onOpenChange={setTrainOpen} title={t("Start training")}>
         <form className="ui-form" onSubmit={submitTrain}>
-          <Field label={t("Frozen dataset")}>
+          <Field label={t("Training data")}>
             <Select
               value={trainDataset || String(s.datasets[0]?.id ?? "")}
               onChange={setTrainDataset}
@@ -343,7 +343,7 @@ export function TrainingPanel({ data: s, onChanged, starting: trainOpen, onStart
                 onChange={setTrainMethod}
                 options={[
                   { value: "lora", label: "LoRA (SFT)" },
-                  { value: "dpo", label: t("DPO (preferences)") },
+                  { value: "dpo", label: t("Which answer was better") },
                 ]}
               />
             </Field>
@@ -375,7 +375,7 @@ export function FineTuned({ models, onChanged }: { models: StudioModel[]; onChan
           job: promoteJob.trim() || "copilot",
           tiered: promoteTiered,
         }),
-      t("Promoted {name}.", { name: promoteTarget.name }),
+      t("{name} is in use.", { name: promoteTarget.name }),
       () => setPromoteTarget(undefined),
     );
   };
@@ -384,7 +384,7 @@ export function FineTuned({ models, onChanged }: { models: StudioModel[]; onChan
     { key: "name", label: t("Name"), by: (m) => m.name, cell: (m) => <><IconSparkles size={14} aria-hidden="true" />{m.name}</> },
     { key: "base", label: t("Made from"), cell: (m) => m.base_model },
     { key: "job", label: t("Used for"), cell: (m) => m.promoted_job },
-    { key: "level", label: t("Clearance"), cell: (m) => levelLabel(m.trained_level) },
+    { key: "level", label: t("Who can see it"), cell: (m) => levelLabel(m.trained_level) },
     {
       key: "eval",
       label: t("Result"),
@@ -401,8 +401,8 @@ export function FineTuned({ models, onChanged }: { models: StudioModel[]; onChan
             <IconArrowBackUp size={14} aria-hidden="true" /> {t("Roll back")}
           </Button>
         ) : (
-          <Button variant="ghost" size="s" disabled={busy} aria-label={t("Promote {name}", { name: m.name })} onClick={() => { setPromoteTarget(m); setPromoteJob(m.promoted_job || "copilot"); }}>
-            <IconRocket size={14} aria-hidden="true" /> {t("Promote")}
+          <Button variant="ghost" size="s" disabled={busy} aria-label={t("Use {name}", { name: m.name })} onClick={() => { setPromoteTarget(m); setPromoteJob(m.promoted_job || "copilot"); }}>
+            <IconRocket size={14} aria-hidden="true" /> {t("Use")}
           </Button>
         ),
     },
@@ -418,20 +418,20 @@ export function FineTuned({ models, onChanged }: { models: StudioModel[]; onChan
         onOpenChange={(open) => {
           if (!open) setPromoteTarget(undefined);
         }}
-        title={promoteTarget ? t("Promote {name}", { name: promoteTarget.name }) : t("Promote model")}
+        title={promoteTarget ? t("Use {name}", { name: promoteTarget.name }) : t("Use this model")}
       >
         <form className="ui-form" onSubmit={submitPromote}>
           <Field label={t("Assigned job")} hint={t("Use copilot, or agent:<id> for a specific agent.")}>
             <TextInput value={promoteJob} onChange={(e) => setPromoteJob(e.target.value)} autoFocus />
           </Field>
           <Checkbox
-            label={t("Use clearance-tiered routing (auto-selects highest adapter each person clears)")}
+            label={t("Give each person the best model they may use")}
             checked={promoteTiered}
             onChange={setPromoteTiered}
           />
           <div className="settings-end">
             <Button type="submit" variant="primary" disabled={busy || !promoteJob.trim()}>
-              {t("Promote")}
+              {t("Use")}
             </Button>
           </div>
         </form>

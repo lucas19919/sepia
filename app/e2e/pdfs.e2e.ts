@@ -120,7 +120,7 @@ test("Dropped PDFs: one becomes a type, the rest wait in their dropper's Decisio
     const draft = page.locator('[data-sheet="pdf-draft"]');
     await expect(draft.locator("[data-field]")).toHaveCount(5, { timeout: 30_000 });
     await draft.locator("[data-type-name]").fill(type);
-    await draft.getByRole("combobox", { name: "Who can read" }).click();
+    await draft.getByRole("combobox", { name: "Who can see it" }).click();
     await page.getByRole("option", { name: new RegExp(`^${levels[1]}$`, "i") }).click();
     const suggested = draft.getByRole("button", { name: "Link them" });
     if (await suggested.count()) await suggested.click();
@@ -160,7 +160,7 @@ test("Dropped PDFs: one becomes a type, the rest wait in their dropper's Decisio
     ]);
     await expect(queue.locator('[data-ready="5"]')).toBeVisible({ timeout: 90_000 });
     // One nothing cleared for it could read stays here, with why.
-    await expect(row(queue, "Scan_0091.pdf")).toContainText(new RegExp(`can read up to ${levels[1]}, so nothing was sent to it`, "i"));
+    await expect(row(queue, "Scan_0091.pdf")).toContainText(new RegExp(`can see up to ${levels[1]}, so nothing was sent to it`, "i"));
     expect(model.heard.join(""), "the model below the file was sent nothing of it").not.toMatch(/Scan_0091|Statement of the audit|Zephyr|ZM-7781/);
     await shoot(page, "dropped");
     await queue.locator("[data-ready]").click();

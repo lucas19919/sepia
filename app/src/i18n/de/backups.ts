@@ -46,7 +46,7 @@ const backups: Record<string, string> = {
   "Storage on this server is off.": "Die Ablage auf diesem Server ist aus.",
   "Access key ID": "Zugriffsschlüssel-ID",
   "Such as Offsite bucket": "Zum Beispiel Externer Bucket",
-  "Sealed on Check. Never shown again.": "Beim Prüfen versiegelt. Nie wieder angezeigt.",
+  "Saved on Check, never shown again.": "Wird beim Prüfen gespeichert und nie wieder angezeigt.",
   How: "Wie",
   "Hetzner Storage Box": "Hetzner Storage Box",
   "A private address is pinned.": "Eine private Adresse wird festgelegt.",
@@ -81,7 +81,7 @@ const backups: Record<string, string> = {
   "Use up to, in GB": "Höchstens, in GB",
   "Off. Its files are kept.": "Aus. Die Dateien bleiben erhalten.",
   Starting: "Startet",
-  "Sealing Sepia's account": "Sepias Zugang wird versiegelt",
+  "Saving Sepia's account": "Sepias Konto wird gespeichert",
   Checking: "Wird geprüft",
   // A failed check, in Decisions.
   "{table} didn't come back": "{table} kam nicht zurück",

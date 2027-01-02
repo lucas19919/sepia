@@ -16,15 +16,10 @@ test("Systems shows each system's state and one action, opens its sheet, and the
   await expect(page.locator('[data-system="mail"]')).toBeVisible();
   await expect(page.locator('[data-system="storage"]')).toBeVisible();
   await expect(page.locator('[data-system="backups"]')).toBeVisible();
-  // Every tile has a state once it's read, and the ones still to come don't open. Asking each service whether it
+  // Every tile has a state once it's read. Asking each service whether it
   // answers takes a while where none runs, as on the samples.
   await expect(page.locator("[data-system]:not([data-state])")).toHaveCount(0, { timeout: 60_000 });
-  for (const id of ["compute", "ai"]) {
-    const later = page.locator(`[data-system="${id}"]`);
-    await expect(later).toHaveAttribute("data-state", "soon");
-    await expect(later.locator("button")).toHaveCount(0);
-  }
-  expect(await tiles.count()).toBeGreaterThanOrEqual(5);
+  expect(await tiles.count()).toBeGreaterThanOrEqual(3);
   // Nothing runs beside the samples, so mail and storage are to install.
   await expect(page.locator('[data-system="mail"]')).toHaveAttribute("data-state", "none");
   await expect(page.locator('[data-system="mail"]')).toHaveAccessibleName(/Install$/);

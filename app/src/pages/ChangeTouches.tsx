@@ -33,7 +33,7 @@ export function formatGuess(g: unknown): string {
 }
 
 /** Said when something the reader isn't cleared for would break: no name and no count, only that it's there. */
-export const BREAKS_ABOVE = k("Breaks something above your clearance. Needs someone cleared for it.");
+export const BREAKS_ABOVE = k("Breaks something you can't see. Someone who can see it has to decide.");
 
 /** One thing a change touches: what it is, why it's here, and where it's looked at. */
 type Touched = { id: string; part: string; name: string; why?: string; breaks?: boolean; href?: string };
@@ -64,7 +64,7 @@ export function TouchedTable({ touched }: { touched: Touched[] }) {
     { key: "why", label: t("Why"), cell: (x) => <span className="same" title={x.why}>{x.why ? <Capital text={x.why} /> : null}</span> },
     ...(touched.some((x) => x.breaks) ? [{ key: "state", label: t("State"), cell: (x: Touched) => (x.breaks ? <span className="kind alert">{t("Breaks")}</span> : null) }] : []),
   ];
-  return <RowsTable label={t("Impact")} rows={touched} cols={cols} rowKey={(x) => x.id} rowName={(x) => x.name} group={(x) => x.part} empty={t("No downstream impact.")} attr="data-touched" />;
+  return <RowsTable label={t("What it touches")} rows={touched} cols={cols} rowKey={(x) => x.id} rowName={(x) => x.name} group={(x) => x.part} empty={t("Nothing else changes.")} attr="data-touched" />;
 }
 
 /** Drafting, for a change that hasn't been drafted, or one asked to change. */

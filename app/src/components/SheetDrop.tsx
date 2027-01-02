@@ -189,8 +189,8 @@ export function NewTypeFields({ draft, onChange }: { draft: Draft; onChange: (dr
         <Field label={t("Name")}>
           <TextInput value={draft.type} onChange={(e) => onChange({ ...draft, type: e.target.value })} data-type-name="" />
         </Field>
-        <Field label={t("Who can read {types}", { types: /[^\x00-\x7F]/.test(one) ? one : typePlural(one.replace(/\s+/g, "")) })}>
-          <Select value={draft.level} onChange={(level) => onChange({ ...draft, level })} options={draft.levels.map((l) => ({ value: l, label: levelName(l) }))} aria-label={t("Who can read")} />
+        <Field label={t("Who can see {types}", { types: /[^\x00-\x7F]/.test(one) ? one : typePlural(one.replace(/\s+/g, "")) })}>
+          <Select value={draft.level} onChange={(level) => onChange({ ...draft, level })} options={draft.levels.map((l) => ({ value: l, label: levelName(l) }))} aria-label={t("Who can see it")} />
         </Field>
       </div>
       <ul className="import-list import-fields" aria-label={t("Fields")}>

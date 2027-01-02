@@ -23,7 +23,7 @@ const jobName = (job: string) => t(JOBS.find(([id]) => id === job)?.[1] ?? job);
 
 const specOf = (c: Connection) => (isSetup(c.provider) ? SPECS[c.provider] : SPECS.other);
 
-const doesOf = (m: ModelRow) => (m.rerank ? t("Reranking") : m.search ? t("Search") : undefined);
+const doesOf = (m: ModelRow) => (m.rerank ? t("Ranking what's found") : m.search ? t("Search") : undefined);
 
 type Agent = { id: string; endpoint?: string | null; uses_default?: boolean };
 
@@ -304,7 +304,7 @@ function ProviderSheet({ c, read, onChanged }: { c: Connection; read: SetupsRead
               <Button type="submit" variant="primary" disabled={busy || !key.trim()}>{t("Replace")}</Button>
             </form>
           ) : (
-            <p className="setup-line">{t("Sealed")} · <LinkButton onClick={() => setReplacing(true)}>{t("Replace")}</LinkButton></p>
+            <p className="setup-line">{t("Saved")} · <LinkButton onClick={() => setReplacing(true)}>{t("Replace")}</LinkButton></p>
           )}
         </div>
       )}

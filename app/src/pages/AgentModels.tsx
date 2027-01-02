@@ -2,13 +2,14 @@
 // answers. For whoever manages the model.
 
 import { useState } from "react";
-import { IconCpu } from "@tabler/icons-react";
-import { agents, evals, setups, studio, type EvalSummary, type Me, type StudioOverview } from "../api";
+import { IconCoins, IconCpu, IconDots, IconFlask } from "@tabler/icons-react";
+import { agents, setups, type Me } from "../api";
 import { Loading } from "../components/Loading";
 import { useLoad } from "../load";
-import { Link, useSearch } from "../router";
-import { Button, Problem, Section } from "../ui";
-import { BuildShell, Restricted } from "../components/BuildTabs";
+import { modelTests, trainingRead } from "../reads";
+import { navigate, useSearch } from "../router";
+import { Button, Menu, Problem, Section } from "../ui";
+import { BuildShell, Restricted, viewPath } from "../components/BuildTabs";
 import { EvalsPanel } from "../components/EvalsPanel";
 import { ProvidersBoard } from "../components/Providers";
 import { FineTuned, TrainingPanel } from "../components/Training";
@@ -23,17 +24,9 @@ export function AgentModels({ me, onSignedOut, view }: { me: Me; onSignedOut: ()
   const open = useSearch().get("setup") ?? undefined;
   const [training, setTraining] = useState(false);
   const setupsRead = useLoad<SetupsRead>(() => setups.read(), [], onSignedOut);
-  const evalsRead = useLoad<{ evals: EvalSummary[]; total: number }>(
-    { key: "evals list", load: () => evals.list().catch(() => ({ evals: [], total: 0 })) },
-    [],
-    onSignedOut,
-  );
+  const evalsRead = useLoad(modelTests, [], onSignedOut);
   const agentsRead = useLoad<{ agents: { id: string; endpoint?: string | null; uses_default?: boolean }[] }>({ key: "agents list", load: () => agents.list().catch(() => ({ agents: [] })) }, []);
-  const studioRead = useLoad<StudioOverview | undefined>(
-    { key: "studio overview", load: () => studio.overview().catch(() => undefined) },
-    [],
-    onSignedOut,
-  );
+  const studioRead = useLoad(trainingRead, [], onSignedOut);
 
   if (!me.may_manage) return <Restricted needs="model" />;
 
@@ -45,7 +38,15 @@ export function AgentModels({ me, onSignedOut, view }: { me: Me; onSignedOut: ()
   const s = studioRead.data;
   const actions =
     view === "models" ? (
-      <Link className="btn small" href="/settings?tab=spend">{t("Spend")}</Link>
+      <Menu
+        label={t("More")}
+        items={[
+          { label: t("Spend"), icon: <IconCoins size={16} />, onSelect: () => navigate("/settings?tab=spend") },
+          ...(endpoints.length ? [{ label: t("Test the models"), icon: <IconFlask size={16} />, onSelect: () => navigate(viewPath("agents", "evals")) }] : []),
+          ...(s ? [{ label: t("Train a model"), icon: <IconCpu size={16} />, onSelect: () => navigate(viewPath("agents", "training")) }] : []),
+        ]}
+        trigger={<Button icon={<IconDots size={16} aria-hidden="true" />} label={t("More")} />}
+      />
     ) : view === "training" ? (
       <Button size="s" variant="primary" icon={<IconCpu size={14} aria-hidden="true" />} disabled={!s?.datasets.length || !s.runners.length} onClick={() => setTraining(true)}>
         {t("Start training")}

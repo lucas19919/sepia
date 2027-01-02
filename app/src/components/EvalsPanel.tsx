@@ -45,7 +45,7 @@ export function EvalsPanel({ endpoints, data, reload }: { endpoints: EvalEndpoin
   const share = (r: { pass_rate: number; passed: number; total: number }) => `${Math.round(r.pass_rate * 100)}% (${r.passed}/${r.total})`;
   const cols: Col<EvalEndpoint>[] = [
     { key: "model", label: t("Model"), by: (ep) => ep.model, cell: (ep) => <><IconFlask size={14} aria-hidden="true" />{shortModel(ep.model)}</> },
-    { key: "name", label: t("Endpoint"), cell: (ep) => ep.name },
+    { key: "name", label: t("Name"), cell: (ep) => ep.name },
     {
       key: "result",
       label: t("Result"),
@@ -69,18 +69,18 @@ export function EvalsPanel({ endpoints, data, reload }: { endpoints: EvalEndpoin
   const caseCols: Col<EvalCase>[] = [
     { key: "type", label: t("Type"), by: (c) => c.type, cell: (c) => typeLabel(c.type) },
     { key: "question", label: t("Question"), said: true, cell: (c) => <span title={c.problem ?? c.question}>{c.question}{c.problem ? <span className="same"> · {c.problem}</span> : null}</span> },
-    { key: "grounded", label: t("Grounded"), cell: (c) => (c.grounded ? t("Yes") : t("No")) },
-    { key: "tools", label: t("Expected tools"), cell: (c) => (c.used_expected ? t("Yes") : t("No")) },
+    { key: "grounded", label: t("Backed by records"), cell: (c) => (c.grounded ? t("Yes") : t("No")) },
+    { key: "tools", label: t("Should have used"), cell: (c) => (c.used_expected ? t("Yes") : t("No")) },
     { key: "result", label: t("Result"), cell: (c) => <span className={c.passed ? "kind ok" : "kind decide"}>{c.passed ? t("Pass") : t("Fail")}</span> },
   ];
   return (
     <>
       <Problem className="mb-3">{problem}</Problem>
-      <RowsTable label={t("Evaluations")} fill rows={endpoints} cols={cols} rowKey={(ep) => ep.name} rowName={(ep) => ep.model} attr="data-eval-endpoint" empty={t("No models to evaluate yet.")} />
+      <RowsTable label={t("Tests")} fill rows={endpoints} cols={cols} rowKey={(ep) => ep.name} rowName={(ep) => ep.model} attr="data-eval-endpoint" empty={t("No models to test yet.")} />
       {detail ? (
-        <Dialog open onOpenChange={(open) => { if (!open) setDetail(undefined); }} wide title={t("Evaluation · {model}", { model: detail.model })}>
+        <Dialog open onOpenChange={(open) => { if (!open) setDetail(undefined); }} wide title={t("Test · {model}", { model: detail.model })}>
           <p className="meta mb-3">
-            {detail.ok ? t("Passed") : t("Below threshold")} ·{" "}
+            {detail.ok ? t("Passed") : t("Too low")} ·{" "}
             {t("{pct}% ({passed}/{total}, minimum {min}%)", { pct: Math.round(detail.pass_rate * 100), passed: detail.passed, total: detail.total, min: Math.round(detail.min_pass_rate * 100) })}
           </p>
           <RowsTable label={t("Questions")} rows={detail.cases} cols={caseCols} rowKey={(c) => `${c.type} ${c.question}`} rowName={(c) => c.question} empty={t("No questions.")} />

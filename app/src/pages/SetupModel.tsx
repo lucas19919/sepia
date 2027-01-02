@@ -149,7 +149,7 @@ export function ModelStep({ read, onNext, onLater }: { read: SetupRead; onNext: 
         </details>
       ) : null}
       {!read.sealing && !local ? (
-        <p className="small connect-env" data-sealing="off">{t("A key can't be sealed here yet: set SEPIA_SECRETS_KEY where Sepia runs to 64 hex digits, such as from openssl rand -hex 32, and restart Sepia.")}</p>
+        <p className="small connect-env" data-sealing="off">{t("A key can't be saved here yet: set SEPIA_SECRETS_KEY where Sepia runs to 64 hex digits, such as from openssl rand -hex 32, and restart Sepia.")}</p>
       ) : null}
     </Panel>
   );

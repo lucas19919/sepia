@@ -149,7 +149,7 @@ export const SPECS: Record<SetupId, Spec> = {
   nebius: hosted("nebius", "Nebius"),
   huggingface: hosted("huggingface", "Hugging Face"),
   ollama: {
-    id: "ollama", name: "Ollama", short: "Ollama", logo: "ollama", where: "ai", may: k("Clearance ceiling"),
+    id: "ollama", name: "Ollama", short: "Ollama", logo: "ollama", where: "ai", may: k("It may see"),
     steps: [{ t: "paste", title: k("Server address"), fields: [{ name: "address", label: k("Address"), value: "http://localhost:11434" }] }],
     choices: ["model", "ceiling", "runs"],
     ask: [[k("Is anything sent outside?"), k("No. A model on this machine sees only what you allow below, and it never leaves the machine.")]],
@@ -160,7 +160,7 @@ export const SPECS: Record<SetupId, Spec> = {
     choices: ["model", "ceiling", "runs"],
     ask: [
       [k("Which APIs work?"), k("Any that speaks OpenAI's format, which most model servers do.")],
-      [k("And for reranking?"), k("Cohere, Voyage and Jina, and your own server with vLLM or llama.cpp. Give the address up to /v1.")],
+      [k("And for ranking what's found?"), k("Cohere, Voyage and Jina, and your own server with vLLM or llama.cpp. Give the address up to /v1.")],
     ],
   },
   entra: {
@@ -229,7 +229,7 @@ export const PROVIDER_TILES: ProviderId[] = ["anthropic", "openai", "gemini", "m
 export const SIGN_IN_TILES: SignInId[] = ["entra", "okta", "google", "oidc"];
 
 /** The jobs a model can do, `documents` going to the one for drafting until it has its own. */
-export const JOBS: [string, string][] = [["copilot", k("Answers")], ["modelling", k("Drafting changes")], ["documents", k("Reading PDFs")], ["agents", k("Agents")], ["embeddings", k("Search")], ["reranking", k("Reranking")], ["scans", k("Scans")]];
+export const JOBS: [string, string][] = [["copilot", k("Answers")], ["modelling", k("Drafting changes")], ["documents", k("Reading PDFs")], ["agents", k("Agents")], ["embeddings", k("Search")], ["reranking", k("Ranking what's found")], ["scans", k("Scans")]];
 
 /** The jobs a model on this machine can do. Scans are read by nothing else. */
 export const LOCAL_JOBS = ["embeddings", "reranking", "scans"] as const;

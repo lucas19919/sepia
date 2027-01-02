@@ -55,7 +55,7 @@ export function ConnectAI({ read, onMade, onClose }: { read?: Tokens; onMade: ()
   return (
     <SideSheet
       title={t("AI clients")}
-      sub={t("Over MCP, acting as the person whose token it has")}
+      sub={t("It sees and does what the person it belongs to may")}
       mark={<span className="glyph"><IconRobot size={16} aria-hidden="true" /></span>}
       onClose={onClose}
       foot={<Button variant="primary" disabled={!read || !name.trim() || busy} onClick={() => void make()}>{t("Connect")}</Button>}

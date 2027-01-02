@@ -267,13 +267,14 @@ export function SourcesPage({ me, onSignedOut, tile: picked }: { me: Me; onSigne
 
   const data = useData(onSignedOut);
   const { found, syncing } = data;
+  const kinds = KINDS.filter(([id]) => id === "all" || id === kind || !found || (found.systems ?? []).map(tileOf).some((tile) => tile.connector && tile.kind === id));
   // Files aren't a source: they're brought in, and kept in view, on Uploads.
   const drop = useSheetDrop(toUploads);
 
   if (data.restricted) return <Restricted needs="data" />;
 
   return (
-    <BuildShell at="data" view="sources" mark={<SearchField className="list-find" value={query} onChange={setQuery} placeholder={t("Search systems")}><Select className="find-kind" aria-label={t("Kinds of system")} size="s" value={kind} onChange={(v) => setKind(v as Kind | "all")} options={KINDS.map(([id, label]) => ({ value: id, label: t(label) }))} /></SearchField>} actions={<>{found?.sources.length ? <SyncNow syncing={syncing} onSync={() => void data.sync()} /> : null}<ImportMenu onFiles={toUploads} /></>} loaded={Boolean(found || data.problem)}>
+    <BuildShell at="data" view="sources" mark={<SearchField className="list-find" value={query} onChange={setQuery} placeholder={t("Search systems")}><Select className="find-kind" aria-label={t("Kinds of system")} size="s" value={kind} onChange={(v) => setKind(v as Kind | "all")} options={kinds.map(([id, label]) => ({ value: id, label: t(label) }))} /></SearchField>} actions={<>{found?.sources.length ? <SyncNow syncing={syncing} onSync={() => void data.sync()} /> : null}<ImportMenu onFiles={toUploads} /></>} loaded={Boolean(found || data.problem)}>
       <Problem className="mt-4">{data.problem}</Problem>
       <div className={drop.over ? "import-over" : undefined} {...drop.props}>
       <Board
@@ -304,7 +305,7 @@ function Board({ me, found, tile: picked, kind, query, syncing, onSignedOut, onC
   const tiles = (found?.systems ?? []).map(tileOf);
   const linesOf = (tile: Tile) => (found?.sources ?? []).filter((line) => tileFor(line, tiles)?.id === tile.id);
   const q = query.trim().toLowerCase();
-  const shown = tiles.filter((tile) => (kind === "all" || tile.kind === kind) && (!q || nameOf(tile).toLowerCase().includes(q)));
+  const shown = tiles.filter((tile) => tile.connector && (kind === "all" || tile.kind === kind) && (!q || nameOf(tile).toLowerCase().includes(q)));
   // Filtered, every tile is the same size, so a short list leaves no holes.
   const sized = kind === "all" && !q;
   const open = tiles.find((tile) => tile.id === picked) ?? (picked === "other" ? OTHER : undefined);
@@ -329,7 +330,7 @@ function Board({ me, found, tile: picked, kind, query, syncing, onSignedOut, onC
                   state={on ? { text: badge.text, as: badge.bad ? "alert" : badge.decide ? "decide" : undefined } : undefined}
                   size={sized && (tile.size === "wide" || tile.size === "big") ? tile.size : undefined}
                   data-tile={tile.id}
-                  data-state={tile.connector ? "live" : "soon"}
+                  data-state="live"
                   data-connected={on ? "" : undefined}
                   data-problem={on && badge.bad ? "" : undefined}
                   onOpen={() => navigate(`/build/connect/${tile.id}`)}
@@ -341,7 +342,7 @@ function Board({ me, found, tile: picked, kind, query, syncing, onSignedOut, onC
             ) : null}
           </>
         ) : (
-          <EmptyState>{t("Nothing called \"{query}\".", { query })}</EmptyState>
+          <EmptyState action={<Button onClick={() => navigate("/build/connect/other")}>{t("Ask for it")}</Button>}>{t("Nothing called \"{query}\".", { query })}</EmptyState>
         )}
       </div>
       {open ? <TileSheet me={me} tile={open} lines={linesOf(open)} found={found} syncing={syncing} place={ON_SOURCES} onChanged={onChanged} onSignedOut={onSignedOut} onClose={close} /> : null}
@@ -443,24 +444,23 @@ function Frame({ tile, title, onClose, label, children }: { tile: Tile; title: R
 }
 
 function ConnectSheet(props: { me: Me; tile: Tile; found?: Sources; waiting?: string; place: Place; onConnected: () => void; onSignedOut: () => void; onClose: () => void }) {
-  if (props.tile.id === "other") return <AskSheet tile={props.tile} onClose={props.onClose} />;
-  if (!props.tile.connector) return <AskSheet tile={props.tile} onClose={props.onClose} soon />;
+  if (!props.tile.connector) return <AskSheet tile={props.tile} onClose={props.onClose} />;
   return <LiveSheet {...props} />;
 }
 
-/** A system that's coming soon, or one that isn't on the board: asking for it reports a gap for whoever looks after the
- * model, counted with everyone else's ask for the same system. */
-function AskSheet({ tile, onClose, soon }: { tile: Tile; onClose: () => void; soon?: boolean }) {
-  const [which, setWhich] = useState("");
+/** A system Sepia doesn't read yet: asking for it reports a gap for whoever looks after the model, counted with everyone
+ * else's ask for the same system. */
+function AskSheet({ tile, onClose }: { tile: Tile; onClose: () => void }) {
+  const [which, setWhich] = useState(tile.id === OTHER.id ? "" : tile.name);
   const [asked, setAsked] = useState(false);
   const [problem, setProblem] = useState<string>();
   const ask = async (event: FormEvent) => {
     event.preventDefault();
-    const system = soon ? tile.name : which.trim();
+    const system = which.trim();
     if (!system) return;
     setProblem(undefined);
     try {
-      const name = `connector_${(soon ? tile.id : system.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "")).slice(0, 50) || "other"}`;
+      const name = `connector_${(system.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "")).slice(0, 50) || "other"}`;
       await tool("report_gap", { kind: "other", name: /^[a-z]/.test(name) ? name : "connector_other", what: `Connect ${system}.`.slice(0, 500), why: "Asked for in Build's Connect." });
       setAsked(true);
     } catch (error) {
@@ -470,15 +470,13 @@ function AskSheet({ tile, onClose, soon }: { tile: Tile; onClose: () => void; so
   return (
     <Frame tile={tile} onClose={onClose} title={nameOf(tile)}>
       <form className="connect-part" onSubmit={(e) => void ask(e)}>
-        {soon ? <p className="soft small">{t("Coming soon.")}</p> : (
-          <Field label={t("Which system?")}>
-            <TextInput value={which} onChange={(e) => setWhich(e.target.value)} maxLength={120} autoComplete="off" />
-          </Field>
-        )}
+        <Field label={t("Which system?")}>
+          <TextInput value={which} onChange={(e) => setWhich(e.target.value)} maxLength={120} autoComplete="off" />
+        </Field>
         <Problem>{problem}</Problem>
         <div className="sheet-foot">
           {asked ? <p className="connect-signed"><IconCheck size={16} aria-hidden="true" /><span className="grow">{t("Asked")}</span></p> : (
-            <Button variant={soon ? "secondary" : "primary"} type="submit" disabled={!soon && !which.trim()}>{t("Ask for it")}</Button>
+            <Button variant="primary" type="submit" disabled={!which.trim()}>{t("Ask for it")}</Button>
           )}
         </div>
       </form>
@@ -630,7 +628,7 @@ function LiveSheet({ me, tile, found, waiting, place, onConnected, onSignedOut, 
       <Frame tile={tile} title={nameOf(tile)} onClose={onClose}>
         <div className="connect-done" data-sealed={name}>
           <span className="connect-tick"><IconCheck size={22} aria-hidden="true" /></span>
-          <h2 className="h2">{t("Login sealed")}</h2>
+          <h2 className="h2">{t("Login saved")}</h2>
           <div className="btn-row">
             {place.beside ? null : <Link className="btn primary" href={`/build/apps/${encodeURIComponent(tile.app!)}`}>{t("Install {name}", { name: tile.appName ?? tile.app! })}</Link>}
             <Button variant={place.beside ? "primary" : "secondary"} onClick={onClose}>{t("Done")}</Button>
@@ -704,7 +702,7 @@ function LiveSheet({ me, tile, found, waiting, place, onConnected, onSignedOut, 
         ) : null}
         {tile.login!.secret ? (
           <Field label={t(tile.login!.secret[1])}>
-            <TextInput type="password" value={login[tile.login!.secret[0]] ?? ""} onChange={(e) => setLogin({ ...login, [tile.login!.secret![0]]: e.target.value })} placeholder={t("Sealed, never shown again")} autoComplete="new-password" />
+            <TextInput type="password" value={login[tile.login!.secret[0]] ?? ""} onChange={(e) => setLogin({ ...login, [tile.login!.secret![0]]: e.target.value })} placeholder={t("Saved, never shown again")} autoComplete="new-password" />
           </Field>
         ) : null}
         {tile.signsIn ? <p className="small connect-env">{fill(t("A pasted token soon runs out. Set {needs} where Sepia runs to sign in with {provider}."), { needs: <span className="source">{tile.signsIn.needs.join(", ")}</span>, provider: tile.signsIn.with })}</p> : null}
