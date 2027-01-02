@@ -19,7 +19,7 @@
   and act on them together.
 - **All your AI models in one place,** with a model for each job. Fireworks, Together, Groq, Cerebras, OpenRouter,
   Hugging Face, Nebius and DeepInfra are new.
-- **Spreadsheets in Google Drive and OneDrive** as sources.
+- **Shopify, Jira and Snowflake** as sources, and spreadsheets in Google Drive and OneDrive.
 - **Apps can be updated,** and what you changed in them stays.
 - **Erasing a person** also covers email, conversations and what others wrote about them.
 - **A new look,** light and dark, with a layout for phones.

@@ -174,6 +174,14 @@ fn database_host(text: &str, default_port: u16) -> Result<String, Value> {
     Ok(if port == default_port { host } else { format!("{host}:{port}") })
 }
 
+/// A token or key with nothing in it that one can't hold.
+fn plain_secret<'a>(text: &'a str, label: &str) -> Result<&'a str, Value> {
+    if text.chars().all(|c| c.is_ascii_alphanumeric() || "-._~+/=".contains(c)) {
+        return Ok(text);
+    }
+    Err(no("bad_field", format!("{label} holds characters it can't."), format!("Paste {label} whole, with no spaces.")))
+}
+
 /// HubSpot's one API host, which a HubSpot token may go to.
 const HUBSPOT_API: &str = "https://api.hubapi.com";
 
@@ -235,6 +243,42 @@ pub fn compose(connector: &str, preset: Option<&str>, login: &Value) -> Result<S
                 return Err(no("bad_field", "Access token holds characters a token can't.", "Paste the private app's access token whole, with no spaces."));
             }
             Ok(format!("{base}?token={}", encoded(token)))
+        }
+        // A Shopify shop's own address, or the one its admin shows, with an app's client ID and secret. A shop that still
+        // has an access token of its own gives that as the secret.
+        ("shopify", None) => {
+            let given = field(login, "address", "Address")?;
+            let shop = given.split_once("admin.shopify.com/store/").map(|(_, rest)| format!("{}.myshopify.com", rest.split(['/', '?', '#']).next().unwrap_or_default()));
+            let base = address(shop.as_deref().unwrap_or(given), "Address", Some(&[".myshopify.com"]))?;
+            let secret = plain_secret(field(login, "secret", "Client secret")?, "Client secret")?;
+            if secret.starts_with("shpat_") {
+                return Ok(format!("{base}?token={}", encoded(secret)));
+            }
+            Ok(format!("{base}?client_id={}&client_secret={}", encoded(plain_secret(field(login, "client", "Client ID")?, "Client ID")?), encoded(secret)))
+        }
+        ("jira", None) => {
+            let base = address(field(login, "address", "Address")?, "Address", Some(&[".atlassian.net"]))?;
+            let user = field(login, "user", "Email")?;
+            if user.contains(':') || user.contains(char::is_whitespace) {
+                return Err(no("bad_field", "Email isn't an email address.", "Give the email the API token belongs to."));
+            }
+            Ok(format!("{base}?user={}&token={}", encoded(user), encoded(plain_secret(field(login, "token", "API token")?, "API token")?)))
+        }
+        // A Snowflake account, by its identifier, its own address or the one its console shows.
+        ("snowflake", None) => {
+            let given = field(login, "account", "Account")?;
+            let account = match given.split_once("app.snowflake.com/") {
+                Some((_, rest)) => rest.split('/').filter(|p| !p.is_empty()).take(2).collect::<Vec<_>>().join("-"),
+                None => given.to_string(),
+            };
+            let named = account.chars().all(|c| c.is_ascii_alphanumeric() || "-_.".contains(c)) && !account.to_ascii_lowercase().ends_with(".snowflakecomputing.com");
+            // An underscore in an account's name is a dash in its address.
+            let text = if named { format!("{}.snowflakecomputing.com", account.replace('_', "-")) } else { account };
+            let base = address(&text, "Account", Some(&[".snowflakecomputing.com"]))?;
+            let (database, warehouse) = (field(login, "database", "Database")?, field(login, "warehouse", "Warehouse")?);
+            let role = login["role"].as_str().map(str::trim).filter(|r| !r.is_empty()).map(|r| format!("&role={}", encoded(r))).unwrap_or_default();
+            let token = plain_secret(field(login, "token", "Access token")?, "Access token")?;
+            Ok(format!("{base}/{}?warehouse={}{role}&token={}", encoded(database), encoded(warehouse), encoded(token)))
         }
         // A MySQL or SQL Server database, as Postgres's is given, with its host checked before anything is sealed.
         ("mysql", None) | ("mssql", None) => {
@@ -676,6 +720,18 @@ mod tests {
         let hubspot = compose("hubspot", None, &json!({ "token": "pat-na1-abc_1" })).unwrap();
         assert_eq!(hubspot, "https://api.hubapi.com?token=pat-na1-abc_1");
         assert_eq!(compose("hubspot", None, &json!({ "address": "api.hubapi.com", "token": "pat" })).unwrap(), "https://api.hubapi.com?token=pat");
+        for (address, secret, login) in [
+            ("kessler.myshopify.com", "shpss_1", "client_id=c1&client_secret=shpss_1"),
+            ("https://admin.shopify.com/store/kessler/products?x=1", "shpat_1", "token=shpat_1"),
+        ] {
+            assert_eq!(compose("shopify", None, &json!({ "address": address, "client": "c1", "secret": secret })).unwrap(), format!("https://kessler.myshopify.com?{login}"));
+        }
+        let jira = compose("jira", None, &json!({ "address": "https://kessler.atlassian.net/jira/projects", "user": "rosa@kessler.example", "token": "ATATT3x=AB" })).unwrap();
+        assert_eq!(jira, "https://kessler.atlassian.net?user=rosa%40kessler.example&token=ATATT3x%3DAB");
+        for account in ["KESSLER-BAU_1", "https://app.snowflake.com/kessler/bau_1/#/homepage", "https://kessler-bau-1.snowflakecomputing.com"] {
+            let snowflake = compose("snowflake", None, &json!({ "account": account, "database": "SHOP", "warehouse": "my wh", "role": "", "token": "eyJ.abc" })).unwrap();
+            assert_eq!(snowflake, "https://kessler-bau-1.snowflakecomputing.com/SHOP?warehouse=my%20wh&token=eyJ.abc");
+        }
         let mysql = compose("mysql", None, &json!({ "host": "DB.example.com", "database": "shop", "user": "rosa", "password": "p@ss/w:rd" })).unwrap();
         assert_eq!(mysql, "mysql://rosa:p%40ss%2Fw%3Ard@db.example.com/shop");
         let mssql = compose("mssql", None, &json!({ "host": "10.0.0.4:14330", "database": "erp", "user": "rosa", "password": "x;}" })).unwrap();
@@ -706,6 +762,13 @@ mod tests {
             compose("hubspot", None, &json!({ "address": "https://api.hubapi.com.evil.example", "token": "hunter2" })),
             compose("hubspot", None, &json!({ "address": "https://169.254.169.254", "token": "hunter2" })),
             compose("hubspot", None, &json!({ "token": "hunter2\r\nX-Evil: 1" })),
+            compose("shopify", None, &json!({ "address": "https://kessler.myshopify.com.evil.example", "client": "c1", "secret": "hunter2" })),
+            compose("shopify", None, &json!({ "address": "https://admin.shopify.com/store/kessler", "client": "c1", "secret": "hunter2\r\nX-Evil: 1" })),
+            compose("shopify", None, &json!({ "address": "kessler.myshopify.com", "secret": "hunter2" })),
+            compose("jira", None, &json!({ "address": "https://evil.example/kessler.atlassian.net", "user": "rosa", "token": "hunter2" })),
+            compose("jira", None, &json!({ "address": "https://kessler.atlassian.net:8443", "user": "rosa", "token": "hunter2" })),
+            compose("snowflake", None, &json!({ "account": "evil.example/x.snowflakecomputing.com", "database": "D", "warehouse": "W", "token": "hunter2" })),
+            compose("snowflake", None, &json!({ "account": "kessler", "database": "D", "warehouse": "W", "token": "hunter2 x" })),
             compose("mysql", None, &json!({ "host": "169.254.169.254", "database": "shop", "user": "rosa", "password": "hunter2" })),
             compose("mysql", None, &json!({ "host": "metadata.google.internal", "database": "shop", "user": "rosa", "password": "hunter2" })),
             compose("mssql", None, &json!({ "host": "[fe80::1]", "database": "erp", "user": "rosa", "password": "hunter2" })),

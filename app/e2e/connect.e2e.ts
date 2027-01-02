@@ -34,7 +34,7 @@ test("the board connects a system with a login that's sealed and never shown aga
   const tabs = page.getByRole("navigation", { name: "Build" });
   await expect(tabs.getByRole("link")).toHaveText([/^Data/, /^Ontology/, /^Apps/, /^Agents/]);
   await expect(tabs.locator('[aria-current="page"]')).toHaveAttribute("data-nav", "data");
-  for (const live of ["postgres", "mysql", "sqlserver", "stripe", "salesforce", "hubspot", "files", "rest", "opensanctions", "s3", "webdav", "sftp", "google_drive", "onedrive", "sheets", "excel", "mailbox", "gmail", "m365", "webhook"]) await expect(board.locator(`[data-tile="${live}"]`)).toHaveAttribute("data-state", "live");
+  for (const live of ["postgres", "mysql", "sqlserver", "stripe", "salesforce", "hubspot", "shopify", "jira", "snowflake", "files", "rest", "opensanctions", "s3", "webdav", "sftp", "google_drive", "onedrive", "sheets", "excel", "mailbox", "gmail", "m365", "webhook"]) await expect(board.locator(`[data-tile="${live}"]`)).toHaveAttribute("data-state", "live");
   // Chat channels and SSO sign-in are Settings', so they have no tiles here.
   for (const gone of ["slack", "teams", "discord", "email", "workos", "okta", "entra"]) await expect(page.locator(`[data-tile="${gone}"]`)).toHaveCount(0);
   await page.getByRole("combobox", { name: "Kinds of system" }).click();

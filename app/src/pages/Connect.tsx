@@ -47,6 +47,18 @@ type Tile = {
   app?: string;
   appName?: string;
 };
+
+// What an address looks like, in the field it goes in.
+const EXAMPLES: Record<string, Record<string, string>> = {
+  salesforce: { address: "acme.my.salesforce.com" },
+  shopify: { address: "acme.myshopify.com", client: k("Not needed with an access token") },
+  jira: { address: "acme.atlassian.net" },
+  snowflake: { account: "acme-eu12345" },
+};
+const hint = (tile: Tile, field: string) => {
+  const example = EXAMPLES[tile.id]?.[field];
+  return example ? t(example) : tile.login?.optional?.includes(field) ? t("Optional") : undefined;
+};
 type Line = Sources["sources"][number];
 
 const KINDS: [Kind | "all", string][] = [
@@ -675,7 +687,7 @@ function LiveSheet({ me, tile, found, waiting, place, onConnected, onSignedOut, 
       <form className="stack-3" onSubmit={(e) => void signIn(e)} autoComplete="off">
         {signsIn.fields.map(([f, label]) => (
           <Field key={f} label={t(label)}>
-            <TextInput value={login[f] ?? ""} onChange={(e) => setLogin({ ...login, [f]: e.target.value })} spellCheck={false} autoComplete="off" />
+            <TextInput value={login[f] ?? ""} onChange={(e) => setLogin({ ...login, [f]: e.target.value })} placeholder={hint(tile, f)} spellCheck={false} autoComplete="off" />
           </Field>
         ))}
         <div className="sheet-foot"><Button variant="primary" type="submit" disabled={busy || !filled}>{t("Sign in with {provider}", { provider: signsIn.with })}</Button></div>
@@ -687,7 +699,7 @@ function LiveSheet({ me, tile, found, waiting, place, onConnected, onSignedOut, 
       <form className="stack-3" onSubmit={give} autoComplete="off">
         {tile.login!.fields.map(([f, label]) => (
           <Field key={f} label={t(label)}>
-            <TextInput value={login[f] ?? ""} onChange={(e) => setLogin({ ...login, [f]: e.target.value })} spellCheck={false} autoComplete="off" />
+            <TextInput value={login[f] ?? ""} onChange={(e) => setLogin({ ...login, [f]: e.target.value })} placeholder={hint(tile, f)} spellCheck={false} autoComplete="off" />
           </Field>
         ))}
         {tile.login!.choice ? (

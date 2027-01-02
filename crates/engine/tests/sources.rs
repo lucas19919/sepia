@@ -232,7 +232,7 @@ fn each_source_reads_on_one_line_with_its_state_schedule_and_history() {
 
     // The connectors to add a source with, `rest` among them, each with what its login looks like.
     let connectors: Vec<&str> = reply["connectors"].as_array().unwrap().iter().map(|c| c["name"].as_str().unwrap()).collect();
-    assert_eq!(connectors, ["postgres", "stripe", "salesforce", "hubspot", "mysql", "mssql", "rest", "files", "lake"]);
+    assert_eq!(connectors, ["postgres", "stripe", "salesforce", "hubspot", "shopify", "jira", "mysql", "mssql", "snowflake", "rest", "files", "lake"]);
 
     // Nothing a source said, and no login, is in the reply. The read is on the record.
     says_nothing_secret("the sources' lines", &reply.to_string());

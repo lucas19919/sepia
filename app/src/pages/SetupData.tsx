@@ -16,7 +16,7 @@ import { type Plan, NO_PLAN, Panel, Tile } from "./SetupFrame";
 import { SIGNED_IN, type SignedInSaid } from "./SignedIn";
 
 /** The systems shown first, in this order; the rest follow as the registry lists them, behind "All". */
-const FIRST = ["postgres", "salesforce", "hubspot", "stripe", "google_drive", "onedrive", "sheets", "excel", "mysql", "sqlserver", "files", "s3", "webdav", "sftp"];
+const FIRST = ["postgres", "salesforce", "hubspot", "stripe", "shopify", "jira", "google_drive", "onedrive", "sheets", "excel", "mysql", "sqlserver", "snowflake", "files", "s3", "webdav", "sftp"];
 /** How many show before "All". */
 const SHOWN = 5;
 /** The most a file may be, as Sepia takes it. */

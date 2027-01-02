@@ -1,4 +1,4 @@
-"""What the MySQL and SQL Server connectors share. The login is `mysql://USER:PASSWORD@HOST[:PORT]/DATABASE` or
+"""What the MySQL, SQL Server and Snowflake connectors share. The first two's login is `mysql://USER:PASSWORD@HOST[:PORT]/DATABASE` or
 `mssql://...`, each part percent-encoded. It only goes to its own host, over verified TLS, and never to a cloud's
 metadata service. A name goes into a query only once it's found in the catalog, and quoted. Values are parameters.
 """
@@ -147,7 +147,8 @@ class SqlDatabase(Connector):
         return None
 
     @abstractmethod
-    def _can_write(self, conn) -> bool: ...
+    def _can_write(self, conn) -> bool | None:
+        """Whether the login may write, or none when the database doesn't say."""
 
     @abstractmethod
     def _who(self, conn) -> tuple[str, str]: ...
@@ -160,7 +161,7 @@ class SqlDatabase(Connector):
         conn = self._connect()
         try:
             user, database = self._who(conn)
-            return {"ok": True, "user": user, "database": database, "read_only": not self._can_write(conn), "encrypted": True}
+            return {"ok": True, "user": user, "database": database, "read_only": None if (writes := self._can_write(conn)) is None else not writes, "encrypted": True}
         except OwnError:
             raise
         except Exception as e:
