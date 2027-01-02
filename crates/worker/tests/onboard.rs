@@ -1433,6 +1433,11 @@ fn a_change_is_reviewed_at_each_reviewers_clearance_and_a_rollback_that_widens_w
     let rosas = e.call(&rosa, "change", &json!({ "name": name }));
     let customer = rosas["parts"].as_array().unwrap().iter().find(|p| p["part"] == "Customer").cloned().unwrap_or_else(|| panic!("{rosas}"));
     assert!(customer["lines"].to_string().contains("Bank account needs internal, in finance"), "{customer}");
+    // Each line says what it was and what it becomes.
+    let needs = customer["lines"].as_array().unwrap().iter().find(|l| l["about"] == "Bank account").unwrap_or_else(|| panic!("{customer}"));
+    assert_eq!((&needs["was"], &needs["now"]), (&json!({ "needs": "internal" }), &json!({ "needs": "internal, in finance" })), "{needs}");
+    let waits = order["lines"].as_array().unwrap().iter().find(|l| l["about"] == "Waits").unwrap_or_else(|| panic!("{order}"));
+    assert!(waits["was"].is_null() && waits["now"].is_string(), "{waits}");
     assert!(rosas["drafted"]["summary"].as_str().is_some_and(|s| s.contains("finance")), "{rosas}");
     // The trial counted every row, raised ones included, so its counts are only for someone cleared for everything:
     // Olga gets none, on a part or on the map, and Rosa gets them.
