@@ -1631,6 +1631,25 @@ fn a_new_home_starts_from_the_model() {
 }
 
 #[test]
+fn a_new_homes_chart_is_grouped_as_its_question_asks_as_far_as_the_person_may_read() {
+    let asked = "    tests:\n      - { question: \"How are our suppliers rated?\", uses: [order_count, supplier, Supplier.rating] }\n    rules:\n      needs_a_look:";
+    let model = MODEL.replace("    rules:\n      needs_a_look:", asked);
+    assert!(model.contains("Supplier.rating"), "the test's model has its question");
+    let f = Fixture::with(&model, DATA, Vec::new());
+    let mut e = f.engine();
+    let dana = f.person(&mut e, "dana");
+    let ivan = f.actor(&mut e, "ivan", "person", "internal", &["procurement"]);
+    let mut grouped = |who: &Actor| {
+        let home = dashboards::layout(&mut e, who, "home", None);
+        let chart = home["charts"].as_array().unwrap().iter().find(|c| c["kind"] == "bars").unwrap_or_else(|| panic!("{home}")).clone();
+        chart["source"]["args"]["group_by"].as_str().unwrap_or_default().to_string()
+    };
+    assert_eq!(grouped(&dana), "supplier.rating");
+    // Ivan may not read a rating, so his chart stops at the supplier and never names one.
+    assert_eq!(grouped(&ivan), "supplier");
+}
+
+#[test]
 fn a_board_is_renamed_and_deleted_by_its_owner_and_a_home_stays() {
     let f = Fixture::new();
     let mut e = f.engine();

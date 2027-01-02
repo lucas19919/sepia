@@ -472,22 +472,21 @@ fn run(engine: &mut Engine<'_>, actor: &Actor, kind: &str, source: &Value, about
         None if mentions_record(&source["args"]) => return refused("needs_record", "Open this board on a record to see this."),
         None => source["args"].clone(),
     };
-    timed(engine, actor, tool, &args, READ_LIMIT_SECONDS)
+    timed(engine, actor, tool, &args)
 }
 
-/// How long one widget's read may take on a board, and when a starter is tried on a new board.
+/// How long one widget's read may take on a board.
 const READ_LIMIT_SECONDS: u64 = 20;
-const STARTER_LIMIT_SECONDS: u64 = 3;
 
 /// A read with a time limit. One that runs out says it took too long, so a board never waits on it for ever.
-fn timed(engine: &mut Engine<'_>, actor: &Actor, tool: &str, args: &Value, seconds: u64) -> Value {
-    let _ = engine.client.batch_execute(&format!("SET statement_timeout = '{seconds}s'"));
+fn timed(engine: &mut Engine<'_>, actor: &Actor, tool: &str, args: &Value) -> Value {
+    let _ = engine.client.batch_execute(&format!("SET statement_timeout = '{READ_LIMIT_SECONDS}s'"));
     let started = std::time::Instant::now();
     let result = engine.call(actor, tool, args);
     // Back to the connection's own limit, never `RESET`, which would leave it with none for every later request on this
     // thread's connection.
     let _ = engine.client.batch_execute(&format!("SET statement_timeout = '{}'", crate::engine::STATEMENT_TIMEOUT));
-    if result.get("error").is_some() && started.elapsed().as_secs_f64() >= seconds as f64 * 0.95 {
+    if result.get("error").is_some() && started.elapsed().as_secs_f64() >= READ_LIMIT_SECONDS as f64 * 0.95 {
         return refused("too_slow", "This took too long to read.");
     }
     result
@@ -820,26 +819,18 @@ pub fn pin(engine: &mut Engine<'_>, actor: &Actor, body: &Value) -> Value {
 
 /// The widgets a board starts with, made from the model alone, so they read the same for any business: what waits on
 /// the person, the open flags, how many of each type there are, and a chart for each question the model was written to
-/// answer that one of its metrics does. Each one runs first, at the person's clearance, and one that doesn't is left out.
+/// answer that one of its metrics does. None is run first, which would make a new home as slow as all of them together:
+/// the model is compiled, so each works, and only whether the person may read it is checked.
 fn seed(engine: &mut Engine<'_>, actor: &Actor, dashboard: i64, home: bool) -> usize {
-    // The starters come from the compiled model, so each is a read that works. Running every one first would make a
-    // new home as slow as its slowest metric, so only whether the person may read each is checked, from the model.
     let mut made = 0;
-    let mut try_add = |engine: &mut Engine<'_>, kind: &str, title: &str, source: Value, width: i32, try_first: bool| {
-        // A read of records is tried first, briefly, so a slow or empty one is left out rather than loading for ever.
-        if try_first {
-            let tried = timed(engine, actor, source["tool"].as_str().unwrap_or_default(), &source["args"], STARTER_LIMIT_SECONDS);
-            if tried.get("error").is_some() || !fits(kind, &tried) {
-                return;
-            }
-        }
+    let mut add = |engine: &mut Engine<'_>, kind: &str, title: &str, source: Value, width: i32| {
         if add_checked(engine, actor, dashboard, kind, title, &source, Some(width), None, false, None).get("error").is_none() {
             made += 1;
         }
     };
     if home {
-        try_add(engine, "decisions", "Needs a decision", json!({ "tool": "proposals", "args": { "state": "waiting" } }), 6, false);
-        try_add(engine, "flags", "Open signals", json!({ "tool": "flags", "args": { "counts": true } }), 6, false);
+        add(engine, "decisions", "Needs a decision", json!({ "tool": "proposals", "args": { "state": "waiting" } }), 6);
+        add(engine, "flags", "Open signals", json!({ "tool": "flags", "args": { "counts": true } }), 6);
     }
     let ontology = &engine.compiled.ontology;
     let mut flagged = Vec::new();
@@ -868,6 +859,16 @@ fn seed(engine: &mut Engine<'_>, actor: &Actor, dashboard: i64, home: bool) -> u
                 (t.properties.get(u).is_some_and(|p| p.ty != "money" && p.ty != "text") || t.links.get(u).is_some_and(|l| l.cardinality == "one"))
                     && actor.clearance.covers(&engine.checker.member_need(ty, u))
             });
+            // A link whose own record the question names too is followed to it, as `order` with `PurchaseOrder.supplier`.
+            let group = group.map(|g| {
+                let Some(to) = t.links.get(&g).map(|l| l.to.as_str()) else { return g };
+                let Some(target) = ontology.object_types.get(to).filter(|_| actor.clearance.covers(&engine.checker.read_need(to))) else { return g };
+                let on = test.uses.iter().filter_map(|u| u.strip_prefix(&format!("{to}."))).find(|m| {
+                    (target.properties.get(*m).is_some_and(|p| p.ty != "money" && p.ty != "text") || target.links.get(*m).is_some_and(|l| l.cardinality == "one"))
+                        && actor.clearance.covers(&engine.checker.member_need(to, m))
+                });
+                on.map_or(g.clone(), |on| format!("{g}.{on}"))
+            });
             let mut args = json!({ "name": format!("{ty}.{metric}") });
             if let Some(group) = &group {
                 args["group_by"] = json!(group);
@@ -877,11 +878,11 @@ fn seed(engine: &mut Engine<'_>, actor: &Actor, dashboard: i64, home: bool) -> u
         }
     }
     for (title, source) in flagged.into_iter().take(4) {
-        try_add(engine, "number", &title, source, 3, true);
+        add(engine, "number", &title, source, 3);
     }
     for (kind, title, source) in charts {
         let width = if kind == "number" { 3 } else { 6 };
-        try_add(engine, kind, &title, source, width, true);
+        add(engine, kind, &title, source, width);
     }
     made
 }
