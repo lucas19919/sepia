@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import socket
 import sys
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -62,6 +63,10 @@ class Control(BaseHTTPRequestHandler):
         self.wfile.write(b"{}")
 
 
+class Newer(ThreadingHTTPServer):
+    address_family = socket.AF_INET6
+
+
 def main() -> int:
     seed()
     ports = {}
@@ -69,6 +74,13 @@ def main() -> int:
         server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
         server.daemon_threads = True
         threading.Thread(target=server.serve_forever, daemon=True).start()
+        # A caller told `localhost` tries the newer address first, and on Windows waits two seconds for no answer.
+        if socket.has_ipv6:
+            try:
+                newer = Newer(("::1", server.server_address[1]), handler)
+                threading.Thread(target=newer.serve_forever, daemon=True).start()
+            except OSError:
+                pass
         ports[name] = server.server_address[1]
     print(json.dumps({**ports, "folder": folder, "clients": {n: f.CLIENT for n, f in FAKES.items()}}), flush=True)
     sys.stdin.read()
