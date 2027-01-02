@@ -53,7 +53,7 @@ pub fn file_due(client: &mut Client, compiled: &Compiled, connectors: &Connector
             client.execute(
                 "UPDATE sepia.jobs SET state = $2, problem = $3, claimed_by = NULL, duration_ms = $5,
                    payload = CASE WHEN $4::text IS NOT NULL THEN jsonb_set(payload, '{path}', to_jsonb($4::text)) ELSE payload END,
-                   dead_lettered_at = CASE WHEN $2 = 'failed' THEN now() ELSE dead_lettered_at END,
+                   dead_lettered_at = CASE WHEN $2 = 'failed' THEN now() END,
                    updated_at = now(), finished_at = CASE WHEN $2 IN ('filed', 'failed') THEN now() END WHERE id = $1",
                 &[&id, &state, &problem, &path, &ms],
             )

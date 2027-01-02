@@ -103,7 +103,7 @@ class Salesforce(Connector):
         except OwnError as e:
             return {"outcome": "rejected", "message": f"the login was refused, so nothing was sent: {e}"}
         # Salesforce answers an update with no content, and has no idempotency key: setting a field twice is harmless.
-        return send(f"{self.base}/services/data/{VERSION}/sobjects/{sobject}/{record}", headers, body, "PATCH")
+        return send(f"{self.base}/services/data/{VERSION}/sobjects/{sobject}/{record}", headers, body, "PATCH", limiter=self.limiter(), policy=self.policy)
 
     def check(self) -> dict:
         self._get(f"/services/data/{VERSION}/limits")

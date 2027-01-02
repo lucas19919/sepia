@@ -2,7 +2,7 @@
 //! fails or whose input lost a column is held with the steps after it, so the types they fill keep their last good
 //! rows. A held step's reason is counts and names, never a row's values.
 
-use crate::mail::{ERP_ADMIN, repo, run_worker, source};
+use crate::mail::{ERP_ADMIN, repo, run_worker, source, try_worker};
 use crate::store;
 use postgres::{Client, NoTls};
 use serde_json::Value;
@@ -80,6 +80,7 @@ fn on_unseen_orders_and_invoices_come_through_three_steps_and_a_held_step_keeps_
     assert_eq!(states(&second), pairs(&[("order_values", "drift"), ("orders", "done"), ("invoices", "done")]), "{second}");
     let drift = &step(&second, "order_values")["drift"][0];
     assert_eq!((drift["column"].as_str(), drift["change"].as_str(), drift["read"].as_bool()), (Some("notiz"), Some("added"), Some(false)), "{second}");
+    assert_eq!(second["schema_drift"]["erp.public.auf_p"][0]["column"], "notiz", "{second}");
 
     // A check fails: every customer has several invoices, so a step that wants one each is held. Invoice keeps its last
     // good rows, even one that changed in the source, and nothing of it is marked gone. Order still loads.
@@ -90,6 +91,10 @@ fn on_unseen_orders_and_invoices_come_through_three_steps_and_a_held_step_keeps_
     let before: Option<String> = store_db.query_one(&format!("SELECT CAST(dunning_level AS text) FROM objects.\"Invoice\" WHERE _id = 'erp:{changed}'"), &[]).unwrap().get(0);
     source_db.batch_execute(&format!("UPDATE rg_k SET mahn = COALESCE(mahn, 0) + 1 WHERE rgnr = {changed}")).unwrap();
     let third = sync(&one_check_more);
+    // The added column stays on the source until somebody has seen it, and is news only once.
+    let kept = |c: &mut Client, table: &str| -> Value { c.query_one("SELECT schema_drift FROM sepia.sync_cursors WHERE source = 'erp' AND entity = $1", &[&table]).unwrap().get(0) };
+    assert!(third.get("schema_drift").is_none(), "{third}");
+    assert_eq!(kept(&mut store_db, "public.auf_p"), second["schema_drift"]["erp.public.auf_p"]);
     let held = step(&third, "invoices");
     assert_eq!((held["state"].as_str(), held["why"].as_str()), (Some("held"), Some("check")), "{third}");
     assert!(held["reason"].as_str().unwrap().starts_with("unique: kdnr failed ("), "{held}");
@@ -116,6 +121,17 @@ fn on_unseen_orders_and_invoices_come_through_three_steps_and_a_held_step_keeps_
     // than when every step loaded, where a held Order would have cut every invoice's.
     let nowhere = |s: &Value| s["links_with_no_target"].as_i64().unwrap_or(0);
     assert!(nowhere(&fourth) <= nowhere(&first), "{fourth}");
+
+    // A column a binding reads is gone, so nothing loads at all, and the source still says which column it was. Once
+    // it's back, there's nothing to say.
+    source_db.batch_execute("ALTER TABLE kd_st RENAME COLUMN ort TO stadt").unwrap();
+    let stopped = try_worker("sync", &sample, &dsn, &["--raw", &raw_arg], &[("SEPIA_SOURCE_ERP_DSN", &erp)]);
+    assert_eq!(stopped["ok"], false, "{stopped}");
+    let gone = kept(&mut store_db, "public.kd_st");
+    assert!(gone.as_array().unwrap().iter().any(|c| c["change"] == "removed" && c["column"] == "ort"), "{gone}");
+    source_db.batch_execute("ALTER TABLE kd_st RENAME COLUMN stadt TO ort").unwrap();
+    sync(&sample);
+    assert_eq!(kept(&mut store_db, "public.kd_st"), serde_json::json!([]));
 
     drop(store_db);
     drop(source_db);

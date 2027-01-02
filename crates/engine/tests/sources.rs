@@ -289,6 +289,8 @@ fn who_may_not_manage_cant_read_add_or_change_a_source() {
         says_nothing_secret("a refused login", &given.to_string());
         let signing = signing_in::start(&mut e, who, &json!({ "name": "sx_crm", "connector": "salesforce", "origin": "https://sepia.example" }));
         assert_eq!(signing["error"], "not_a_data_manager", "{}: {signing}", who.id);
+        let seen = manager::columns_seen(&mut e, who, &json!({ "source": "sx_erp" }));
+        assert_eq!(seen["error"], "not_a_data_manager", "{}: {seen}", who.id);
     }
     // Nothing was kept or changed, and each refusal is on the record.
     let checks: i64 = f.client().query_one("SELECT count(*) FROM sepia.source_checks", &[]).unwrap().get(0);
@@ -300,10 +302,34 @@ fn who_may_not_manage_cant_read_add_or_change_a_source() {
     let logins: i64 = f.client().query_one("SELECT (SELECT count(*) FROM sepia.source_logins) + (SELECT count(*) FROM sepia.source_sign_ins)", &[]).unwrap().get(0);
     assert_eq!(logins, 0, "no login was kept and no sign-in started");
     says_nothing_secret("the store", &f.kept());
-    for tool in ["sources", "manager.source.check", "manager.onboarding.start", "manager.source.schedule", "manager.source.login", "manager.source.sign_in"] {
+    for tool in ["sources", "manager.source.check", "manager.onboarding.start", "manager.source.schedule", "manager.source.login", "manager.source.sign_in", "manager.source.columns_seen"] {
         let refused: i64 = f.client().query_one("SELECT count(*) FROM sepia.audit WHERE tool = $1 AND outcome <> 'ok'", &[&tool]).unwrap().get(0);
         assert_eq!(refused, 3, "{tool} is on the record for each of them");
     }
+}
+
+#[test]
+fn a_source_says_how_its_columns_changed_until_somebody_has_seen_it() {
+    let f = Fixture::new();
+    let mut e = f.engine();
+    let rosa = f.actor(&mut e, "rosa", "restricted", &["finance"]);
+    f.with_role("rosa", "owner", &["home", "build"]);
+    f.client()
+        .batch_execute(
+            r#"INSERT INTO sepia.sync_cursors (source, entity, track, schema_columns, schema_drift, drift_at) VALUES
+               ('sx_erp', 'public.invoices', 'changed_at', '[["id", "VARCHAR"], ["note", "VARCHAR"]]', '[{"change": "removed", "column": "note", "was": "VARCHAR"}, {"change": "added", "column": "region", "now": "VARCHAR"}]', now()),
+               ('sx_lists', 'public.entries', '', '[["id", "VARCHAR"]]', '[{"change": "added", "column": "kind", "now": "VARCHAR"}]', now())"#,
+        )
+        .unwrap();
+    let before = e.call(&rosa, "sources", &json!({}));
+    assert_eq!(line(&before, "sx_erp")["changed"][0]["changes"].as_array().unwrap().len(), 2, "{before}");
+    assert_eq!(line(&before, "sx_ledger")["changed"], json!([]));
+    assert_eq!(manager::columns_seen(&mut e, &rosa, &json!({ "source": "sx_erp" }))["tables"], 1);
+    let after = e.call(&rosa, "sources", &json!({}));
+    assert_eq!(line(&after, "sx_erp")["changed"], json!([]), "{after}");
+    assert_eq!(line(&after, "sx_lists")["changed"].as_array().unwrap().len(), 1, "another source's stays");
+    let columns: Value = f.client().query_one("SELECT schema_columns FROM sepia.sync_cursors WHERE source = 'sx_erp'", &[]).unwrap().get(0);
+    assert_eq!(columns, json!([["id", "VARCHAR"], ["region", "VARCHAR"]]));
 }
 
 #[test]

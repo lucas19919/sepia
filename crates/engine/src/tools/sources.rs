@@ -65,6 +65,12 @@ impl Engine<'_> {
             &format!("SELECT id, started_at::text, ok, result FROM sepia.pipeline_runs WHERE kind = 'sync' AND finished_at IS NOT NULL ORDER BY id DESC LIMIT {HISTORY}"),
             &[],
         )?;
+        // How a table's columns changed since somebody last saw them: their names and types, never a value.
+        let changed: Vec<(String, Value)> = self
+            .rows("SELECT source, entity, drift_at::text, schema_drift FROM sepia.sync_cursors WHERE jsonb_array_length(schema_drift) > 0 ORDER BY source, entity", &[])?
+            .iter()
+            .map(|r| (r.get(0), json!({ "table": r.get::<_, String>(1), "at": r.get::<_, Option<String>>(2), "changes": r.get::<_, Value>(3) })))
+            .collect();
         let compiled = self.compiled;
         let mut lines = Vec::new();
         for (name, source) in compiled.bindings.iter().flat_map(|b| &b.sources) {
@@ -151,6 +157,7 @@ impl Engine<'_> {
                 "tables": tables,
                 "history": history,
                 "check": checks.get(name),
+                "changed": changed.iter().filter(|(s, _)| s.eq_ignore_ascii_case(name)).map(|(_, c)| c).collect::<Vec<_>>(),
             }));
         }
         let adding = self.sources_being_added(&checks)?;

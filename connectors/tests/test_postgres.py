@@ -42,6 +42,18 @@ class WhatAFailedReadSays(unittest.TestCase):
             self.assertNotIn(part, said)
 
 
+class Connecting(unittest.TestCase):
+    def tries(self, words: str, used_password: bool) -> int:
+        refused = psycopg.OperationalError(words, pgconn=mock.Mock(used_password=used_password))
+        with mock.patch.object(psycopg, "connect", side_effect=refused) as connect, mock.patch("sepia_connectors.postgres.sleep"), self.assertRaises(psycopg.OperationalError):
+            Postgres("host=/tmp")._connect()
+        return connect.call_count
+
+    def test_a_refused_password_is_never_tried_again_in_any_language(self):
+        self.assertEqual(self.tries("FATAL:  Passwort-Authentifizierung für Benutzer »rosa« fehlgeschlagen", True), 1)
+        self.assertEqual(self.tries("connection timeout expired", False), 3)
+
+
 class Copying(unittest.TestCase):
     """What Postgres sends for a COPY as CSV, a row at a time, and the file it becomes."""
 

@@ -223,14 +223,31 @@ class Reach(unittest.TestCase):
             self.assertEqual(lim.acquire(), 0.0)
             # Third call exceeds burst of 2 and paces by 0.1s.
             self.assertAlmostEqual(lim.acquire(), 0.1, places=5)
-        self.assertEqual(len(waits), 1)
-        self.assertAlmostEqual(waits[0], 0.1, places=5)
+            # The next waits behind it.
+            self.assertAlmostEqual(lim.acquire(), 0.2, places=5)
+        self.assertEqual(len(waits), 2)
 
         from datetime import datetime, timedelta, timezone
         future_hdr = base.email.utils.format_datetime(datetime.now(timezone.utc) + timedelta(seconds=12), usegmt=True)
         wait = base.backoff(0, future_hdr, longest_wait=60.0)
         self.assertTrue(5.0 <= wait <= 15.0, f"expected ~12s from HTTP-date Retry-After, got {wait}")
         self.assertEqual(base.backoff(0, "999", longest_wait=30.0), 30.0)
+
+    def test_a_connectors_pace_carries_over_from_one_operation_to_the_next(self):
+        from sepia_connectors.rest import Declared
+
+        with mock.patch.dict(base._PACES, clear=True):
+            first, second = (Declared("https://api.example/v1", {}) for _ in range(2))
+            self.assertIs(first.limiter(), second.limiter())
+            for call in (lambda c: c.write("add", {}, "k"), lambda c: list(c._records("things"))):
+                connector = Declared("https://api.example/v1", {"rest": {"entities": {"things": {"path": "/things"}}}, "operations": {"add": {"rest": {"path": "/things"}}}})
+                paced = mock.Mock(wraps=connector.limiter())
+                with mock.patch.object(connector, "limiter", return_value=paced), mock.patch.object(base, "sleep"), mock.patch("urllib.request.OpenerDirector.open", side_effect=OSError):
+                    try:
+                        call(connector)
+                    except base.OwnError:
+                        pass
+                self.assertTrue(paced.acquire.called)
 
     def test_every_connector_declares_contract(self):
         for name, spec in CONNECTORS.items():

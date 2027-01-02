@@ -201,11 +201,12 @@ def load_profile(path: str) -> dict:
 
 
 class Declared(Connector):
-    policy = Policy(rate_per_second=10, burst=5, max_attempts=5, incremental=True)
     """A REST system its own profile describes. The login is `https://HOST/base?key=...`, the key a bearer token.
     A profile's `rest: entities: <name>: { path, key, fields }` is read as `api.<name>`, by `?limit=&offset=`, from
     `{"data": [...], "has_more": true}`. An operation's `rest: { method, path }` sends its parameters as JSON, with
     `{names}` in the path filled from them, and the idempotency key in `Idempotency-Key`."""
+
+    policy = Policy(rate_per_second=10, burst=5, max_attempts=5, incremental=True)
 
     def __init__(self, dsn: str, profile: dict):
         self.base = check_base_url(dsn)
@@ -235,7 +236,7 @@ class Declared(Connector):
 
     def check(self) -> dict:
         for name, entity in self.entities.items():
-            request_json(self._url(entity["path"]), self._headers(), [("limit", "1")])
+            request_json(self._url(entity["path"]), self._headers(), [("limit", "1")], limiter=self.limiter(), policy=self.policy)
             break
         return {"ok": True, "writes": sorted(name for name, op in self.operations.items() if op)}
 
@@ -250,7 +251,7 @@ class Declared(Connector):
     def _records(self, name: str):
         offset = 0
         while True:
-            page = request_json(self._url(self.entities[name]["path"]), self._headers(), [("limit", str(DECLARED_PAGE)), ("offset", str(offset))])
+            page = request_json(self._url(self.entities[name]["path"]), self._headers(), [("limit", str(DECLARED_PAGE)), ("offset", str(offset))], limiter=self.limiter(), policy=self.policy)
             records = page.get("data", [])
             yield from records
             if not page.get("has_more") or not records:
@@ -279,4 +280,4 @@ class Declared(Connector):
                 return {"outcome": "rejected", "message": f"{operation}'s {name} can't be . or .., so it wasn't sent"}
             path = path.replace(f"{{{name}}}", part)
         headers = {**self._headers(), "Content-Type": "application/json", "Idempotency-Key": key}
-        return send(self._url(path), headers, json.dumps(values).encode(), method)
+        return send(self._url(path), headers, json.dumps(values).encode(), method, limiter=self.limiter(), policy=self.policy)

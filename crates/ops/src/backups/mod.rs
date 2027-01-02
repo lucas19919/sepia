@@ -830,8 +830,27 @@ pub fn due(client: &mut postgres::Client) -> Option<&'static str> {
     }
 }
 
+/// The lock held while a backup or a check runs, by the connection running it. However long one takes, no other starts
+/// beside it, and a server that stops lets go of it.
+const RUNNING: i64 = 7_364_925;
+
+/// Does `work` unless a backup or a check is running, in this server or another.
+fn alone<T>(client: &mut postgres::Client, work: impl FnOnce(&mut postgres::Client) -> T) -> Option<T> {
+    let held = client.query_one("SELECT pg_try_advisory_lock($1)", &[&RUNNING]).is_ok_and(|r| r.get(0));
+    if !held {
+        return None;
+    }
+    let done = work(client);
+    let _ = client.execute("SELECT pg_advisory_unlock($1)", &[&RUNNING]);
+    Some(done)
+}
+
 /// Runs what's due, as the server's schedule thread does every minute.
 pub fn run_due(client: &mut postgres::Client, store: &str) -> Option<String> {
+    alone(client, |client| run_due_alone(client, store)).flatten()
+}
+
+fn run_due_alone(client: &mut postgres::Client, store: &str) -> Option<String> {
     // Reclaim any backup job orphaned by a crashed worker after 2 hours, then drain queued heavy-lane backup jobs.
     let _ = sepia_core::jobs::reclaim_stale(client, "backup", "running", 2.0 * 3600.0);
     if let Ok(Some(job)) = sepia_core::jobs::claim_next(client, sepia_core::jobs::Lane::Heavy, Some("backup"), "running", "ops:heavy", 1) {
@@ -899,7 +918,8 @@ pub fn run_now(engine: &mut Engine<'_>, actor: &Actor, body: &Value) -> Value {
     let job = move || {
         let started = std::time::Instant::now();
         let Ok(mut client) = sepia_engine::connect_store(&store) else { return Value::Null };
-        let done = if what == "check" { check(&mut client, &store, Some(&by)) } else { back_up(&mut client, &store, Some(&by)) };
+        let done = alone(&mut client, |client| if what == "check" { check(client, &store, Some(&by)) } else { back_up(client, &store, Some(&by)) })
+            .unwrap_or_else(|| Err(Problem::new("running", "A backup or a check is running already.", "Wait for it to finish.")));
         let elapsed_ms = started.elapsed().as_millis().min(i32::MAX as u128) as i32;
         match done {
             Ok(id) => {

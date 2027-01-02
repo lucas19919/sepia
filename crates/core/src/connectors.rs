@@ -121,6 +121,20 @@ pub fn diff_schema(before: &[(String, String)], after: &[(String, String)]) -> V
     changes
 }
 
+/// A table's columns once the changes `diff_schema` gave are taken in.
+pub fn with_changes(before: &[(String, String)], changes: &[Value]) -> Vec<(String, String)> {
+    let mut columns = before.to_vec();
+    for change in changes {
+        let (Some(column), now) = (change["column"].as_str(), change["now"].as_str().unwrap_or_default()) else { continue };
+        match change["change"].as_str() {
+            Some("removed") => columns.retain(|(c, _)| !c.eq_ignore_ascii_case(column)),
+            Some("type_changed") => columns.iter_mut().filter(|(c, _)| c.eq_ignore_ascii_case(column)).for_each(|(_, ty)| *ty = now.to_string()),
+            _ => columns.push((column.to_string(), now.to_string())),
+        }
+    }
+    columns
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -138,6 +152,7 @@ mod tests {
             ("region".to_string(), "VARCHAR".to_string()),
         ];
         let diff = diff_schema(&before, &after);
+        assert!(diff_schema(&with_changes(&before, &diff), &after).is_empty(), "taking the changes in leaves nothing changed");
         assert_eq!(
             diff,
             vec![

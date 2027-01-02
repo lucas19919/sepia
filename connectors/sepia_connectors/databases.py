@@ -94,9 +94,10 @@ def read_login(dsn: str, scheme: str, default_port: int, what: str) -> Login:
 
 
 class SqlDatabase(Connector):
-    policy = Policy(max_attempts=3, incremental=True)
     """A database read through its own catalog. Each database says how it connects, quotes a name, lists its tables,
     reads a column of each kind, and limits a sample."""
+
+    policy = Policy(max_attempts=3, incremental=True)
 
     # What a database's driver calls a parameter in a query.
     placeholder = "%s"

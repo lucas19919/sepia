@@ -142,13 +142,12 @@ pub fn zones_are_supported(bindings: &sepia_ontology::model::Bindings) -> Result
     Ok(())
 }
 
-/// What a load gave: its numbers, the sources left out because their bindings no longer run against them, what
-/// the model's staged transforms did, and the `(column, type)` schema of every read source table.
+/// What a load gave: its numbers, the sources left out because their bindings no longer run against them, and
+/// what the model's staged transforms did.
 pub struct Loaded {
     pub stats: Value,
     pub failed: indexmap::IndexMap<String, Vec<Problem>>,
     pub steps: staging::Ran,
-    pub table_schemas: Vec<((String, String), Vec<(String, String)>)>,
 }
 
 /// The types whose rows can become one record: those with an `identity`, or read by several bindings.
@@ -235,19 +234,7 @@ pub fn load_tables(
         }
         let stats = store::load(client, &db, compiled, &staged, raw_path, &skipped_list)
             .map_err(|e| vec![Problem::new("load_failed", "store", format!("The load failed, and nothing changed: {e}"), "Read the message. A failed load leaves the store as it was.")])?;
-        let mut table_schemas = Vec::new();
-        for t in &read {
-            let rel = format!("{}.{}.{}", transform::quote_ident(&t.source), transform::quote_ident(&t.schema), transform::quote_ident(&t.name));
-            if let Ok(mut stmt) = db.prepare(&format!("DESCRIBE SELECT * FROM {rel}"))
-                && let Ok(rows) = stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))
-            {
-                let cols: Vec<(String, String)> = rows.filter_map(Result::ok).collect();
-                if !cols.is_empty() {
-                    table_schemas.push((source::read_key(&t.source, &format!("{}.{}", t.schema, t.name)), cols));
-                }
-            }
-        }
-        return Ok(Loaded { stats, failed, steps, table_schemas });
+        return Ok(Loaded { stats, failed, steps });
     }
 }
 
@@ -255,6 +242,21 @@ pub fn load_tables(
 pub fn read_transforms(dir: &std::path::Path, bindings: &sepia_ontology::model::Bindings) -> Result<Option<sepia_schema::transforms::Transforms>, Vec<Problem>> {
     let sources: Vec<String> = bindings.sources.keys().cloned().collect();
     sepia_schema::transforms::read(dir, &sources).map_err(|problems| problems.into_iter().map(|p| Problem::new(&p.code, &format!("transforms.yaml: {}", p.path), p.message, p.fix)).collect())
+}
+
+/// Each table read, by its key, with its columns' names and types.
+type Columns = Vec<((String, String), Vec<(String, String)>)>;
+
+fn columns_read(tables: &[source::Table]) -> Result<Columns, duckdb::Error> {
+    let db = duckdb::Connection::open_in_memory()?;
+    transform::attach(&db, tables, false)?;
+    let mut out = Vec::new();
+    for t in tables {
+        let mut described = db.prepare(&format!("DESCRIBE SELECT * FROM {}.{}.{}", transform::quote_ident(&t.source), transform::quote_ident(&t.schema), transform::quote_ident(&t.name)))?;
+        let columns = described.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<Result<Vec<_>, _>>()?;
+        out.push((source::read_key(&t.source, &format!("{}.{}", t.schema, t.name)), columns));
+    }
+    Ok(out)
 }
 
 /// What one sync did with each source: read it, left it out because it failed, or didn't read it because it wasn't due.
@@ -351,6 +353,8 @@ fn sync(args: &Args) -> Result<(Value, Vec<Problem>), Vec<Problem>> {
         }
         return Err(problems);
     }
+    // Kept before the load, because a column that's gone is what stops one.
+    let schema_drift = store::save_schema_drift(&mut client, &columns_read(&tables).map_err(|e| internal(&e))?).map_err(|e| internal(&e))?;
     // A type that came from a table read by what changed only saw some of its records.
     let partial: std::collections::HashSet<String> = bindings
         .bindings
@@ -392,8 +396,6 @@ fn sync(args: &Args) -> Result<(Value, Vec<Problem>), Vec<Problem>> {
     let mut stats = loaded.stats;
     let tables: Vec<source::Table> = tables.into_iter().filter(|t| !failed.contains_key(&t.source)).collect();
     store::save_marks(&mut client, &reads, &tables).map_err(|e| internal(&e))?;
-    let table_schemas: Vec<_> = loaded.table_schemas.into_iter().filter(|((s, _), _)| !failed.contains_key(s)).collect();
-    let schema_drift = store::save_schema_drift(&mut client, &table_schemas).map_err(|e| internal(&e))?;
     let read_now: Vec<(String, u64)> = read_sources
         .into_iter()
         .filter(|s| !failed.contains_key(s))
