@@ -198,7 +198,7 @@ export function SetupSheet({ spec, read, onChanged, onSignedOut }: { spec: Spec;
         {sorting ? <MailReplies onChanged={onChanged} /> : null}
         <Problem className="mt-4">{problem}</Problem>
         <div className="sheet-foot">
-          <Button className="wide" disabled={busy} onClick={turnOff}>{t("Turn off")}</Button>
+          <Button disabled={busy} onClick={turnOff}>{t("Turn off")}</Button>
         </div>
       </Frame>
     );
@@ -235,7 +235,7 @@ export function SetupSheet({ spec, read, onChanged, onSignedOut }: { spec: Spec;
         <>
           {title}
           {s.copy ? <CopyField label={t("Sepia's sign-in address")} value={callbackOf(origin)} /> : null}
-          <a className="btn primary wide" href={s.href(origin)} target="_blank" rel="noreferrer noopener" onClick={() => setOpened({ ...opened, [i]: true })}>
+          <a className="btn primary" href={s.href(origin)} target="_blank" rel="noreferrer noopener" onClick={() => setOpened({ ...opened, [i]: true })}>
             <IconExternalLink size={14} aria-hidden="true" />{t(s.button)}
           </a>
         </>
@@ -250,7 +250,7 @@ export function SetupSheet({ spec, read, onChanged, onSignedOut }: { spec: Spec;
             <Field label={t("Public address")}>
               <TextInput value={typedAddress} onChange={(e) => setTypedAddress(e.target.value)} placeholder="https://sepia.acme.example" spellCheck={false} autoComplete="off" />
             </Field>
-            <Button type="submit" className="wide" disabled={busy || !typedAddress.trim()}>{busy ? t("Checking…") : t("Check")}</Button>
+            <Button type="submit" disabled={busy || !typedAddress.trim()}>{busy ? t("Checking…") : t("Check")}</Button>
           </form>
         </>
       );
@@ -259,8 +259,8 @@ export function SetupSheet({ spec, read, onChanged, onSignedOut }: { spec: Spec;
       return (
         <>
           {title}
-          <a className="btn primary wide" href={checked?.invite ?? "https://discord.com/developers/applications"} target="_blank" rel="noreferrer noopener"><IconExternalLink size={14} aria-hidden="true" />{t("Add to a server")}</a>
-          <Button className="wide" disabled={busy} onClick={check}>{busy ? t("Checking…") : t("Check again")}</Button>
+          <a className="btn primary" href={checked?.invite ?? "https://discord.com/developers/applications"} target="_blank" rel="noreferrer noopener"><IconExternalLink size={14} aria-hidden="true" />{t("Add to a server")}</a>
+          <Button disabled={busy} onClick={check}>{busy ? t("Checking…") : t("Check again")}</Button>
         </>
       );
     }
@@ -269,7 +269,7 @@ export function SetupSheet({ spec, read, onChanged, onSignedOut }: { spec: Spec;
       return (
         <>
           {title}
-          <a className="btn primary wide" href={href} download="sepia-for-teams.zip" onClick={() => setOpened({ ...opened, [i]: true })}>{t("Download Sepia for Teams")}</a>
+          <a className="btn primary" href={href} download="sepia-for-teams.zip" onClick={() => setOpened({ ...opened, [i]: true })}>{t("Download Sepia for Teams")}</a>
         </>
       );
     }
@@ -303,7 +303,7 @@ export function SetupSheet({ spec, read, onChanged, onSignedOut }: { spec: Spec;
               </Field>
             );
           })}
-          <Button type="submit" className="wide" disabled={busy || !filled(s)}>{busy ? t("Checking…") : t("Check")}</Button>
+          <Button type="submit" disabled={busy || !filled(s)}>{busy ? t("Checking…") : t("Check")}</Button>
         </form>
       </>
     );
@@ -393,7 +393,7 @@ export function SetupSheet({ spec, read, onChanged, onSignedOut }: { spec: Spec;
       ) : null}
       <Problem className="mt-4">{problem}</Problem>
       <div className="sheet-foot">
-        <Button variant="primary" className="wide" disabled={busy || waiting || (spec.where === "ai" && !model)} onClick={finish}>{busy && !waiting ? t("Turning on…") : go}</Button>
+        <Button variant="primary" disabled={busy || waiting || (spec.where === "ai" && !model)} onClick={finish}>{busy && !waiting ? t("Turning on…") : go}</Button>
       </div>
     </Frame>
   );

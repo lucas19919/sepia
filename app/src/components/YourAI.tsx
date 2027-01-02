@@ -58,7 +58,7 @@ export function ConnectAI({ read, onMade, onClose }: { read?: Tokens; onMade: ()
       sub={t("Over MCP, acting as the person whose token it has")}
       mark={<span className="glyph"><IconRobot size={16} aria-hidden="true" /></span>}
       onClose={onClose}
-      foot={<Button className="wide" variant="primary" disabled={!read || !name.trim() || busy} onClick={() => void make()}>{t("Connect")}</Button>}
+      foot={<Button variant="primary" disabled={!read || !name.trim() || busy} onClick={() => void make()}>{t("Connect")}</Button>}
     >
       <Field label={t("Name")} hint={t("It reads and does only what you may.")}>
         <TextInput value={name} onChange={(e) => setName(e.target.value)} maxLength={60} autoComplete="off" placeholder={t("Claude Code on the laptop")} />

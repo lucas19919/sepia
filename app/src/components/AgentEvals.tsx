@@ -144,7 +144,7 @@ function EvaluateSheet({ data, endpoints, running, onRun, onMake, onClose }: {
       title={t("Evaluate")}
       sub={t("Dry run, nothing written")}
       onClose={onClose}
-      foot={<Button variant="primary" className="wide" icon={<IconPlayerPlay size={16} aria-hidden="true" />} onClick={() => set && onRun(set, endpoint)} disabled={running || !set || !endpoint}>{running ? t("Running…") : t("Run")}</Button>}
+      foot={<Button variant="primary" icon={<IconPlayerPlay size={16} aria-hidden="true" />} onClick={() => set && onRun(set, endpoint)} disabled={running || !set || !endpoint}>{running ? t("Running…") : t("Run")}</Button>}
     >
       <div className="stack-4">
         {set ? (

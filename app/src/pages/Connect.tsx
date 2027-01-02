@@ -154,12 +154,15 @@ const SHORT: Record<string, string> = {
 };
 
 /** What a connected tile says: its sources' first problem in a few words, or that it's connected. */
-function badgeOf(lines: Line[]): { text: string; bad: boolean } {
+function badgeOf(lines: Line[]): { text: string; bad: boolean; decide?: boolean } {
   const failed = lines.find((l) => l.state === "failed");
   if (failed) return { text: t(SHORT[failed.problem?.what ?? ""] ?? k("Can't be read")), bad: true };
   if (lines.some((l) => l.state === "no_login")) return { text: t("No login"), bad: true };
+  if (lines.some((l) => l.changed?.length)) return { text: t("Columns changed"), bad: false, decide: true };
   return { text: t("Connected"), bad: false };
 }
+
+const CHANGED = { added: k("{column} is new"), removed: k("{column} is gone"), type_changed: k("{column} has a new type") };
 
 /** Where a system's sheet is: on Sources, or beside another page, which then needs no way on from it. */
 type Place = { beside?: boolean; at: (tile: string, more?: string) => string };
@@ -270,7 +273,7 @@ export function SourcesPage({ me, onSignedOut, tile: picked }: { me: Me; onSigne
   if (data.restricted) return <Restricted needs="data" />;
 
   return (
-    <BuildShell at="data" view="sources" find={<><Select aria-label={t("Kinds of system")} size="s" value={kind} onChange={(v) => setKind(v as Kind | "all")} options={KINDS.map(([id, label]) => ({ value: id, label: t(label) }))} /><SearchField value={query} onChange={setQuery} placeholder={t("Search")} label={t("Search systems")} /></>} actions={<>{found?.sources.length ? <SyncNow syncing={syncing} onSync={() => void data.sync()} /> : null}<ImportMenu onFiles={toUploads} /></>} loaded={Boolean(found || data.problem)}>
+    <BuildShell at="data" view="sources" mark={<SearchField className="list-find" value={query} onChange={setQuery} placeholder={t("Search systems")}><Select className="find-kind" aria-label={t("Kinds of system")} size="s" value={kind} onChange={(v) => setKind(v as Kind | "all")} options={KINDS.map(([id, label]) => ({ value: id, label: t(label) }))} /></SearchField>} actions={<>{found?.sources.length ? <SyncNow syncing={syncing} onSync={() => void data.sync()} /> : null}<ImportMenu onFiles={toUploads} /></>} loaded={Boolean(found || data.problem)}>
       <Problem className="mt-4">{data.problem}</Problem>
       <div className={drop.over ? "import-over" : undefined} {...drop.props}>
       <Board
@@ -316,14 +319,14 @@ function Board({ me, found, tile: picked, kind, query, syncing, onSignedOut, onC
             {shown.map((tile) => {
               const lines = linesOf(tile);
               const on = lines.length > 0 || sealedFor(tile, found);
-              const badge = lines.length ? badgeOf(lines) : { text: t("Connected"), bad: false };
+              const badge = lines.length ? badgeOf(lines) : { text: t("Connected"), bad: false, decide: false };
               return (
                 <BoardTile
                   key={tile.id}
                   mark={<Mark tile={tile} />}
                   name={nameOf(tile)}
                   label={on ? nameOf(tile) : t("Connect {name}", { name: nameOf(tile) })}
-                  state={on ? { text: badge.text, as: badge.bad ? "alert" : undefined } : undefined}
+                  state={on ? { text: badge.text, as: badge.bad ? "alert" : badge.decide ? "decide" : undefined } : undefined}
                   size={sized && (tile.size === "wide" || tile.size === "big") ? tile.size : undefined}
                   data-tile={tile.id}
                   data-state={tile.connector ? "live" : "soon"}
@@ -360,19 +363,19 @@ function SourceSheet({ me, tile, lines, syncing, place, onChanged, onClose }: { 
   return (
     <Frame tile={tile} onClose={onClose} label={nameOf(tile)} title={nameOf(tile)}>
       {lines.map((line) => (
-        <SourcePart key={line.name} line={line} relogin={place.at(tile.id, `source=${encodeURIComponent(line.name)}`)} busy={busy} onSchedule={(m) => act(() => manager.schedule(m, { source: line.name }))} onDisconnect={() => setDisconnecting(line.name)} />
+        <SourcePart key={line.name} line={line} relogin={place.at(tile.id, `source=${encodeURIComponent(line.name)}`)} busy={busy} onSchedule={(m) => void act(() => manager.schedule(m, { source: line.name }))} onSeen={() => void act(() => manager.columnsSeen(line.name))} onDisconnect={() => setDisconnecting(line.name)} />
       ))}
       <Problem className="mt-4">{problem}</Problem>
       <div className="sheet-foot">
-        <Button variant="primary" className="wide" disabled={busy || syncing} onClick={() => act(() => manager.sync())}>{syncing ? t("Syncing…") : t("Sync now")}</Button>
-        {tile.app ? null : <Button variant="ghost" className="wide" onClick={() => navigate(place.at(tile.id, "new"))}>{t("Connect another")}</Button>}
+        <Button variant="primary" disabled={busy || syncing} onClick={() => void act(() => manager.sync())}>{syncing ? t("Syncing…") : t("Sync now")}</Button>
+        {tile.app ? null : <Button variant="ghost" onClick={() => navigate(place.at(tile.id, "new"))}>{t("Connect another")}</Button>}
       </div>
       {disconnecting ? <DescribeDialog me={me} initial={t("Disconnect {name}, and stop reading what comes from it.", { name: disconnecting })} onClose={() => setDisconnecting(undefined)} /> : null}
     </Frame>
   );
 }
 
-function SourcePart({ line, relogin, busy, onSchedule, onDisconnect }: { line: Line; /** Where its login is given again. */ relogin: string; busy: boolean; onSchedule: (minutes: number | null) => void; onDisconnect: () => void }) {
+function SourcePart({ line, relogin, busy, onSchedule, onSeen, onDisconnect }: { line: Line; /** Where its login is given again. */ relogin: string; busy: boolean; onSchedule: (minutes: number | null) => void; onSeen: () => void; onDisconnect: () => void }) {
   const state =
     line.state === "healthy"
       ? t("Up to date")
@@ -390,6 +393,16 @@ function SourcePart({ line, relogin, busy, onSchedule, onDisconnect }: { line: L
     <div className="connect-part" data-part="source" data-source={line.name} data-state={line.state}>
       <p className="connect-part-title">{line.name}</p>
       <p className={line.state === "failed" || line.state === "no_login" ? "small alert" : "small soft"}>{state}</p>
+      {line.changed?.length ? (
+        <div className="signal decide" data-columns-changed>
+          <div className="grow">
+            {line.changed.map((c) => (
+              <p key={c.table}>{c.table}: {c.changes.map((x) => t(CHANGED[x.change], { column: x.column })).join(", ")}</p>
+            ))}
+          </div>
+          <Button size="s" disabled={busy} onClick={onSeen}>{t("Mark as seen")}</Button>
+        </div>
+      ) : null}
       <div className="source-acts">
         <Select
           size="s"
@@ -456,7 +469,7 @@ function AskSheet({ tile, onClose, soon }: { tile: Tile; onClose: () => void; so
   };
   return (
     <Frame tile={tile} onClose={onClose} title={nameOf(tile)}>
-      <form className="connect-part" onSubmit={ask}>
+      <form className="connect-part" onSubmit={(e) => void ask(e)}>
         {soon ? <p className="soft small">{t("Coming soon.")}</p> : (
           <Field label={t("Which system?")}>
             <TextInput value={which} onChange={(e) => setWhich(e.target.value)} maxLength={120} autoComplete="off" />
@@ -465,7 +478,7 @@ function AskSheet({ tile, onClose, soon }: { tile: Tile; onClose: () => void; so
         <Problem>{problem}</Problem>
         <div className="sheet-foot">
           {asked ? <p className="connect-signed"><IconCheck size={16} aria-hidden="true" /><span className="grow">{t("Asked")}</span></p> : (
-            <Button variant={soon ? "secondary" : "primary"} type="submit" className="wide" disabled={!soon && !which.trim()}>{t("Ask for it")}</Button>
+            <Button variant={soon ? "secondary" : "primary"} type="submit" disabled={!soon && !which.trim()}>{t("Ask for it")}</Button>
           )}
         </div>
       </form>
@@ -655,19 +668,19 @@ function LiveSheet({ me, tile, found, waiting, place, onConnected, onSignedOut, 
     signInPart = (
       <>
         <p className="small connect-env">{fill(t("Set {needs} where Sepia runs to sign in here, or {env}."), { needs: <span className="source">{needs}</span>, env: <span className="source">{env}</span> })}</p>
-        <Button variant="primary" className="wide" disabled={busy} onClick={() => void check()}>{updating && !first ? again : goes}</Button>
+        <div className="sheet-foot"><Button variant="primary" disabled={busy} onClick={() => void check()}>{updating && !first ? again : goes}</Button></div>
       </>
     );
   } else if (signsIn) {
     const filled = signsIn.fields.every(([f]) => tile.login?.optional?.includes(f) || login[f]?.trim());
     signInPart = (
-      <form className="stack-3" onSubmit={signIn} autoComplete="off">
+      <form className="stack-3" onSubmit={(e) => void signIn(e)} autoComplete="off">
         {signsIn.fields.map(([f, label]) => (
           <Field key={f} label={t(label)}>
             <TextInput value={login[f] ?? ""} onChange={(e) => setLogin({ ...login, [f]: e.target.value })} spellCheck={false} autoComplete="off" />
           </Field>
         ))}
-        <Button variant="primary" type="submit" className="wide" disabled={busy || !filled}>{t("Sign in with {provider}", { provider: signsIn.with })}</Button>
+        <div className="sheet-foot"><Button variant="primary" type="submit" disabled={busy || !filled}>{t("Sign in with {provider}", { provider: signsIn.with })}</Button></div>
       </form>
     );
   } else {
@@ -700,7 +713,7 @@ function LiveSheet({ me, tile, found, waiting, place, onConnected, onSignedOut, 
             <TextArea className="mono" rows={7} value={entities} onChange={(e) => setEntities(e.target.value)} spellCheck={false} />
           </Field>
         ) : null}
-        <Button variant="primary" type="submit" className="wide" disabled={busy || !filled}>{updating && !first ? again : goes}</Button>
+        <div className="sheet-foot"><Button variant="primary" type="submit" disabled={busy || !filled}>{updating && !first ? again : goes}</Button></div>
       </form>
     );
   }
@@ -727,7 +740,7 @@ function LiveSheet({ me, tile, found, waiting, place, onConnected, onSignedOut, 
         <Problem className="mt-4">{problem}</Problem>
         {checked?.ok ? (
           <div className="sheet-foot">
-            {place.beside ? <Button variant="primary" className="wide" onClick={onClose}>{t("Done")}</Button> : <Link className="btn primary wide" href={`/build/apps/${encodeURIComponent(tile.app)}`}>{t("Install {name}", { name: tile.appName ?? tile.app })}</Link>}
+            {place.beside ? <Button variant="primary" onClick={onClose}>{t("Done")}</Button> : <Link className="btn primary" href={`/build/apps/${encodeURIComponent(tile.app)}`}>{t("Install {name}", { name: tile.appName ?? tile.app })}</Link>}
           </div>
         ) : null}
       </Frame>
@@ -752,7 +765,7 @@ function LiveSheet({ me, tile, found, waiting, place, onConnected, onSignedOut, 
       <Problem className="mt-4">{problem}</Problem>
       {checked?.ok && (names.length || checked.tables) ? (
         <div className="sheet-foot">
-          <Button variant="primary" className="wide" disabled={busy || (names.length > 0 && picked.size === 0)} onClick={() => void connect()}>{goes}</Button>
+          <Button variant="primary" disabled={busy || (names.length > 0 && picked.size === 0)} onClick={() => void connect()}>{goes}</Button>
         </div>
       ) : null}
     </Frame>

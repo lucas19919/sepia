@@ -203,7 +203,7 @@ export function NewAgentSheet({
         mark={mark}
         title={t("New agent")}
         onClose={onClose}
-        foot={<Button className="wide" variant="primary" disabled={reading || !task.trim()} onClick={() => void say()}>{reading ? t("Reading…") : t("Next")}</Button>}
+        foot={<Button variant="primary" disabled={reading || !task.trim()} onClick={() => void say()}>{reading ? t("Reading…") : t("Next")}</Button>}
       >
         <TextArea aria-label={t("What should it do?")} rows={4} value={task} onChange={(e) => setTask(e.target.value)} placeholder={t("What should it do?")} autoFocus />
       </SideSheet>
@@ -219,10 +219,10 @@ export function NewAgentSheet({
       foot={
         model || !endpoints.data ? (
           <>
-            <Button className="wide" variant="primary" disabled={busy || !ready || !id.trim()} onClick={() => void submit()}>{creating ? t("Starting…") : t("Start agent")}</Button>
-            <Button className="wide" icon={<IconFlask size={16} aria-hidden="true" />} onClick={() => void tryIt()} disabled={busy || !ready}>{testing ? t("Trying…") : t("Try it on 5 records")}</Button>
+            <Button variant="primary" disabled={busy || !ready || !id.trim()} onClick={() => void submit()}>{creating ? t("Starting…") : t("Start agent")}</Button>
+            <Button icon={<IconFlask size={16} aria-hidden="true" />} onClick={() => void tryIt()} disabled={busy || !ready}>{testing ? t("Trying…") : t("Try it on 5 records")}</Button>
           </>
-        ) : <Link className="btn primary wide" href="/build/agents?view=models">{t("Connect a model")}</Link>
+        ) : <Link className="btn primary" href="/build/agents?view=models">{t("Connect a model")}</Link>
       }
     >
       <div className="card rows">

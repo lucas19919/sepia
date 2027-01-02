@@ -311,9 +311,9 @@ function ProviderSheet({ c, read, onChanged }: { c: Connection; read: SetupsRead
       <Problem className="mt-4">{problem}</Problem>
       <div className="sheet-foot">
         {leaving ? (
-          <Button variant="danger" className="wide" disabled={busy} onClick={() => void act(() => setups.change({ do: "disconnect", name: c.id }), t("{name} is disconnected", { name: t(c.name) }), () => navigate(pathFor("ai")))}>{t("Disconnect, and delete its key")}</Button>
+          <Button variant="danger" disabled={busy} onClick={() => void act(() => setups.change({ do: "disconnect", name: c.id }), t("{name} is disconnected", { name: t(c.name) }), () => navigate(pathFor("ai")))}>{t("Disconnect, and delete its key")}</Button>
         ) : (
-          <Button className="wide" disabled={busy} onClick={() => setLeaving(true)}>{t("Disconnect")}</Button>
+          <Button disabled={busy} onClick={() => setLeaving(true)}>{t("Disconnect")}</Button>
         )}
       </div>
     </Frame>

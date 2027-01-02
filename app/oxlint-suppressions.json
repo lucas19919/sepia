@@ -187,17 +187,11 @@
     "jsx-a11y/control-has-associated-label": {
       "count": 1
     },
-    "jsx-a11y/prefer-tag-over-role": {
-      "count": 2
-    },
     "no-shadow": {
       "count": 1
     },
     "react/no-array-index-key": {
-      "count": 4
-    },
-    "typescript/no-unnecessary-type-assertion": {
-      "count": 1
+      "count": 3
     }
   },
   "src/components/ChatChannel.tsx": {
@@ -1062,9 +1056,6 @@
     "typescript/no-deprecated": {
       "count": 3
     },
-    "typescript/no-misused-promises": {
-      "count": 4
-    },
     "typescript/no-unnecessary-type-assertion": {
       "count": 1
     }
@@ -1256,7 +1247,7 @@
       "count": 1
     },
     "jsx-a11y/prefer-tag-over-role": {
-      "count": 3
+      "count": 2
     },
     "no-redeclare": {
       "count": 1
@@ -1316,24 +1307,10 @@
   },
   "src/pages/Setup.tsx": {
     "jsx-a11y/no-autofocus": {
-      "count": 3
+      "count": 2
     },
     "react/set-state-in-effect": {
       "count": 1
-    },
-    "typescript/no-deprecated": {
-      "count": 3
-    },
-    "typescript/no-misused-promises": {
-      "count": 2
-    }
-  },
-  "src/pages/SetupApps.tsx": {
-    "jsx-a11y/no-autofocus": {
-      "count": 1
-    },
-    "jsx-a11y/prefer-tag-over-role": {
-      "count": 2
     }
   },
   "src/pages/SetupData.tsx": {
@@ -1343,23 +1320,14 @@
     "jsx-a11y/no-autofocus": {
       "count": 3
     },
-    "jsx-a11y/prefer-tag-over-role": {
-      "count": 2
-    },
     "no-empty-function": {
-      "count": 1
-    },
-    "react/purity": {
       "count": 1
     },
     "react/refs": {
       "count": 2
     },
-    "typescript/no-deprecated": {
-      "count": 1
-    },
     "typescript/no-misused-promises": {
-      "count": 2
+      "count": 1
     }
   },
   "src/pages/SetupFrame.tsx": {
@@ -1370,31 +1338,15 @@
   "src/pages/SetupModel.tsx": {
     "jsx-a11y/no-autofocus": {
       "count": 2
-    },
-    "jsx-a11y/prefer-tag-over-role": {
-      "count": 3
-    },
-    "no-shadow": {
-      "count": 1
-    },
-    "typescript/no-deprecated": {
-      "count": 1
-    },
-    "typescript/no-floating-promises": {
-      "count": 1
-    },
-    "typescript/no-unnecessary-type-assertion": {
-      "count": 2
     }
   },
   "src/pages/SetupReady.tsx": {
-    "no-lonely-if": {
-      "count": 1
-    },
     "no-shadow": {
-      "count": 2
-    },
-    "typescript/no-misused-promises": {
+      "count": 1
+    }
+  },
+  "src/pages/SetupTeam.tsx": {
+    "jsx-a11y/no-autofocus": {
       "count": 1
     }
   },

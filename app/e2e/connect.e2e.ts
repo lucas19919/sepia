@@ -353,15 +353,15 @@ test("Google signs the person in from the first setup in a tab of its own, and s
   // The samples are set up already, so the page is told it's at setup's data step. The sign-in itself is real.
   await page.route("**/api/me", async (route) => {
     const answer = await route.fetch();
-    await route.fulfill({ response: answer, json: { ...(await answer.json()), setup: { open: true, card: false, left: ["data", "apps"] } } });
+    await route.fulfill({ response: answer, json: { ...(await answer.json()), setup: { open: true, card: false, left: ["data", "team"] } } });
   });
   await page.route("**/api/setup", (route) =>
-    route.fulfill({ json: { done: ["account", "workspace", "model"], left: ["data", "apps"], skipped: false, language: "en", firm: "Unseen", sealing: true, how_to_seal: "", models: [], levels: ["public"], compartments: [], invite_days: 7 } }),
+    route.fulfill({ json: { done: ["account", "workspace", "model"], left: ["data", "team"], skipped: false, language: "en", firm: "Unseen", sealing: true, how_to_seal: "", models: [], levels: ["public"], compartments: [], invite_days: 7 } }),
   );
   await page.goto("/");
+  await page.locator('[data-tile="all"]').click();
   await page.getByLabel("Search systems").fill("google sheets");
   await page.getByRole("group", { name: "Systems" }).getByRole("button", { name: "Google Sheets" }).click();
-  await page.getByRole("button", { name: "Continue" }).click();
   const card = page.locator('[data-system="sheets"]');
   await card.getByLabel("Folder ID").fill("gd_1");
   if (shots) await page.screenshot({ path: `${shots}/setup-google-${info.project.name}.png` });
@@ -373,16 +373,14 @@ test("Google signs the person in from the first setup in a tab of its own, and s
   await (await first).getByRole("link", { name: "Allow" }).waitFor();
   await (await first).close();
   await expect(card.getByRole("status")).toContainText("Finish signing in in the other tab.");
-  // And again, agreeing this time: the tab closes itself, and setup, never left, goes on, since that was the last one.
+  // And again, agreeing this time: the tab closes itself, and setup, never left, lists it with what it was given.
   const second = page.waitForEvent("popup");
   await button.click();
   const tab = await second;
   const closed = tab.waitForEvent("close", { timeout: 60_000 });
   await tab.getByRole("link", { name: "Allow" }).click();
   await closed;
-  await expect(page.getByRole("heading", { name: "Apps and systems" })).toBeVisible({ timeout: 60_000 });
-  await page.getByRole("button", { name: "Back", exact: true }).click();
-  await expect(page.locator('[data-line="connected"]')).toContainText(/Signed in: [1-9]/);
+  await expect(page.locator('[data-connected="sheets"]')).toContainText(/[1-9]\d* tables?/, { timeout: 60_000 });
   if (shots) await page.screenshot({ path: `${shots}/setup-google-back-${info.project.name}.png` });
 
   // A sign-in that didn't work stays open in its tab and says why.

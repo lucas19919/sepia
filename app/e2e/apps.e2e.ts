@@ -61,7 +61,6 @@ test("CRM installs from Build -> Apps, opens on rail with clearance, and rolls b
     await expect(page).toHaveURL(/\/apps\/crm/);
     await expect(page.locator('.app-place[data-entry="overview"] .overview')).toBeVisible();
     await expect(page.locator('.app-place .overview [aria-label="Expected margin by client"]')).toBeVisible();
-
     // Create a lead and quick-edit its stage.
     await page.goto("/apps/crm/leads");
     await page.locator('.page-head [data-action="new"]').click();

@@ -355,6 +355,8 @@ const explore: Record<string, string> = {
   "{name} of one record": "{name} eines Datensatzes",
   "One record": "Ein Datensatz",
   "A decision": "Eine Entscheidung",
+  "A document": "Ein Dokument",
+  "Worked out from {n} {things}": "Errechnet aus {n} {things}",
   "your home": "Ihre Startseite",
   "Pinned to {name}.": "An {name} angeheftet.",
   "Chart title": "Diagrammtitel",

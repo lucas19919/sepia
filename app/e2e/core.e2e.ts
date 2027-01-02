@@ -76,9 +76,9 @@ test("Home says what's new since the last visit, and what was opened lately", as
   await expect(page.locator(".docked")).toHaveCount(0);
 });
 
-test("Home leads to what waits, and a pinned chart comes off", async ({ page }) => {
+test("Home leads to what waits, and a pinned chart opens its records and comes off", async ({ page }) => {
   await signIn(page);
-  const type = ((await (await page.request.get("/api/me")).json()).catalog.types as { name: string; builtin?: boolean }[]).find((x) => !x.builtin)!;
+  const type = ((await (await page.request.get("/api/me")).json()).catalog.types as { name: string; title: string; builtin?: boolean }[]).find((x) => !x.builtin)!;
   const pinned = await (await page.request.post("/api/dashboards/pin", {
     headers: { "X-Sepia": "1" },
     data: { dashboard: "home", title: "All of one type", kind: "number", source: { tool: "query", args: { type: type.name, limit: 1, fields: [] } } },
@@ -88,14 +88,60 @@ test("Home leads to what waits, and a pinned chart comes off", async ({ page }) 
   await expect(page.locator("[data-loaded]")).toBeVisible();
   const chart = page.locator(`[data-chart="${pinned.pinned}"]`);
   await expect(chart).toContainText("All of one type");
+  const shown = (await chart.locator(".chart-number").innerText()).trim();
+  await chart.locator(".chart-number").click();
+  await expect(page).toHaveURL(new RegExp(`/explore/${type.name}`));
+  await expect(page.locator("main")).toContainText(shown);
+  await page.goto("/");
   await chart.hover();
   await chart.getByRole("button", { name: /off Home/ }).click();
   await expect(chart).toHaveCount(0);
+
+  // A bar opens its own group's records, as many as it says.
+  const bars = await (await page.request.post("/api/dashboards/pin", {
+    headers: { "X-Sepia": "1" },
+    data: { dashboard: "home", title: "By name", kind: "bars", source: { tool: "metric", args: { name: `${type.name}.count`, group_by: type.title } } },
+  })).json();
+  expect(bars.error, JSON.stringify(bars)).toBeUndefined();
+  await page.reload();
+  const bar = page.locator(`[data-chart="${bars.pinned}"] a.bar-row`).first();
+  const many = Number(await bar.locator(".bar-value").innerText());
+  await bar.click();
+  await expect(page).toHaveURL(new RegExp(`/explore/${type.name}`));
+  await expect(page.locator(".list-grid tbody tr")).toHaveCount(many);
+  await page.request.post(`/api/charts/${bars.pinned}`, { headers: { "X-Sepia": "1" }, data: { remove: true } });
+  await page.goto("/");
 
   const group = page.getByRole("region", { name: "Waiting for you" }).locator("[data-group]").first();
   const key = await group.getAttribute("data-group");
   await group.click();
   await expect(page).toHaveURL(new RegExp(`/decisions/${key}`));
+});
+
+test("A chart over dates is a line that says the day it's on", async ({ page }) => {
+  await signIn(page);
+  const H = { "X-Sepia": "1" };
+  const types = (await (await page.request.get("/api/me")).json()).catalog.types as { name: string; builtin?: boolean; members: { name: string; type?: string; kind: string }[] }[];
+  const type = types.find((x) => !x.builtin && x.members.some((m) => m.kind === "property" && m.type === "date"));
+  test.skip(!type, "no type here has a date");
+  const date = type!.members.find((m) => m.kind === "property" && m.type === "date")!.name;
+  const newest = await (await page.request.post("/tools/query", { headers: H, data: { type: type!.name, fields: [date], filter: `${date} != null`, sort: date, descending: true, limit: 1 } })).json();
+  const from = new Date(Date.parse(newest.records[0].fields[date]) - 60 * 86_400_000).toISOString().slice(0, 10);
+  const pinned = await (await page.request.post("/api/dashboards/pin", {
+    headers: H,
+    data: { dashboard: "home", title: "By day", kind: "line", source: { tool: "metric", args: { name: `${type!.name}.count`, group_by: date, filter: `${date} >= date("${from}")` } } },
+  })).json();
+  expect(pinned.error, JSON.stringify(pinned)).toBeUndefined();
+  try {
+    await page.goto("/");
+    const plot = page.locator(`[data-chart="${pinned.pinned}"] .plot`);
+    await plot.getByRole("button").focus();
+    await plot.getByRole("button").press("ArrowRight");
+    await expect(plot.getByRole("status")).toContainText(/\d/);
+    if (process.env.E2E_SHOTS) await plot.screenshot({ path: `${process.env.E2E_SHOTS}/line.png` });
+  } finally {
+    await page.request.post(`/api/charts/${pinned.pinned}`, { headers: H, data: { remove: true } });
+  }
 });
 
 test("German language switch translates the frame and restores cleanly", async ({ page, browser, baseURL }, info) => {
@@ -135,9 +181,8 @@ test("Setup never slides sideways, at any width", async ({ browser, baseURL }, i
     for (const width of [1440, 1024, 390]) {
       await page.setViewportSize({ width, height: 700 });
       await page.goto("/");
-      await page.getByRole("textbox").fill("Ida Berg");
-      await page.keyboard.press("Enter");
-      await expect(page.getByLabel("Username")).toHaveValue("ida");
+      await page.getByLabel("Your name").fill("Ida Berg");
+      await expect(page.getByText("You sign in as ida.")).toBeVisible();
       const slid = await page.evaluate(() => {
         const frames = [document.scrollingElement!, document.querySelector(".front")!, document.querySelector(".front-main")!];
         return frames.map((el) => { el.scrollLeft = 500; return el.scrollLeft; });

@@ -1,8 +1,8 @@
-// Setup's data: the systems and files picked, then each system signed in to in turn. A system that signs people in itself
-// does it in a tab of its own, since what was dropped is only on this page.
+// Setup's data: files dropped anywhere on the page, and the systems signed in to, one at a time. A system that signs
+// people in itself does it in a tab of its own, since what was dropped is only on this page.
 
-import { useEffect, useRef, useState, type Dispatch, type FormEvent, type SetStateAction } from "react";
-import { IconCloud, IconDatabase, IconFile, IconFileSpreadsheet, IconPlus, IconMail, IconSearch, IconServer, IconShield, IconUpload, IconWebhook } from "@tabler/icons-react";
+import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
+import { IconCloud, IconDatabase, IconDots, IconFile, IconPlus, IconMail, IconSearch, IconServer, IconShield, IconUpload, IconWebhook } from "@tabler/icons-react";
 import { Logo } from "../components/Logo";
 import { manager, tool, SignedOut, type SourceSettings } from "../api";
 import { describe, useLoad } from "../load";
@@ -12,15 +12,13 @@ import { Button, Field, None, Problem, Segmented, TextInput } from "../ui";
 import type { Sources, System } from "../components/Sources";
 import { QueueRow, SHEETS, SheetDrop, itemFor, planned, readiness, type Item as SheetItem } from "../components/SheetDrop";
 import { PDFS, sorted } from "../components/PdfDrop";
-import { type Plan, type Signin, Foot, Head, Line, Tile } from "./SetupFrame";
+import { type Plan, NO_PLAN, Panel, Tile } from "./SetupFrame";
 import { SIGNED_IN, type SignedInSaid } from "./SignedIn";
 
 /** The systems shown first, in this order; the rest follow as the registry lists them, behind "All". */
-const FIRST = ["postgres", "mysql", "sqlserver", "stripe", "salesforce", "hubspot", "files", "sheets", "excel", "s3", "google_drive", "onedrive", "webdav", "sftp"];
+const FIRST = ["postgres", "salesforce", "hubspot", "stripe", "google_drive", "onedrive", "sheets", "excel", "mysql", "sqlserver", "files", "s3", "webdav", "sftp"];
 /** How many show before "All". */
-const SHOWN = 12;
-/** The form that signs in to the system in hand, whose button is at the card's foot. */
-const FORM = "setup-login";
+const SHOWN = 5;
 /** The most a file may be, as Sepia takes it. */
 const LARGEST = 25 * 1024 * 1024;
 const SHEET = /\.(csv|tsv|txt|xlsx)$/i;
@@ -42,11 +40,12 @@ function offered(sources?: Sources): System[] {
   return [...live].sort((a, b) => rank(a) - rank(b));
 }
 
-/** Where the firm's data lives: files, dropped anywhere on the page, and as many systems as it has. */
-export function DataStep({ firm, plan, onPlan, onBack, onNext, onSignedOut }: {
-  firm: string;
+/** What the firm's data is in: files, and as many systems as it has. `firm` says what its website did of it. */
+export function DataStep({ firm, plan, onPlan, onConnect, onBack, onNext, onSignedOut }: {
+  firm?: { name: string; line?: string };
   plan: Plan;
   onPlan: Dispatch<SetStateAction<Plan>>;
+  onConnect: (system: string) => void;
   onBack: () => void;
   onNext: (plan: Plan) => void;
   onSignedOut: () => void;
@@ -60,7 +59,7 @@ export function DataStep({ firm, plan, onPlan, onBack, onNext, onSignedOut }: {
   const chooser = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLUListElement>(null);
   // The last file comes into view as files join the list.
-  const count = plan.sheets.length + plan.papers.length;
+  const count = plan.connected.length + plan.sheets.length + plan.papers.length;
   const before = useRef(count);
   useEffect(() => {
     if (count > before.current) list.current?.lastElementChild?.scrollIntoView({ behavior: "smooth", block: "nearest" });
@@ -68,7 +67,6 @@ export function DataStep({ firm, plan, onPlan, onBack, onNext, onSignedOut }: {
   }, [count]);
   const systems = offered(found.data);
 
-  const flip = (id: string) => onPlan((now) => ({ ...now, picked: now.picked.includes(id) ? now.picked.filter((p) => p !== id) : [...now.picked, id] }));
   const sheet = (key: string, patch: Partial<SheetItem>) => onPlan((now) => ({ ...now, sheets: now.sheets.map((s) => (s.key === key ? { ...s, ...patch } : s)) }));
   const add = (files: FileList | File[] | null | undefined) => {
     const given = [...(files ?? [])];
@@ -128,31 +126,38 @@ export function DataStep({ firm, plan, onPlan, onBack, onNext, onSignedOut }: {
   }, []);
 
   const query = search.trim().toLowerCase();
-  const shown = query ? systems.filter((s) => s.name.toLowerCase().includes(query) || s.id.includes(query)) : all ? systems : systems.filter((s, i) => i < SHOWN || plan.picked.includes(s.id));
-
-  // On: one sign-in for each system picked, keeping those already signed in to, and another database added on one.
-  const proceed = () => {
-    const kept = plan.queue.filter((q) => plan.picked.includes(q.system));
-    const queue: Signin[] = [...kept, ...plan.picked.filter((id) => !kept.some((q) => q.system === id)).map((id) => ({ key: id, system: id, state: "waiting" as const }))];
-    const connected = plan.connected.filter((c) => queue.some((q) => q.state === "done" && q.source === c.name));
-    onPlan((now) => ({ ...now, queue, connected }));
-    onNext({ ...plan, queue, connected });
-  };
+  const shown = query ? systems.filter((s) => s.name.toLowerCase().includes(query) || s.id.includes(query)) : systems;
+  // Nothing given here, it stays on Home's list of what's left.
   const later = () => {
-    const next = { ...plan, picked: [], queue: [], connected: [], sheets: [], papers: [] };
-    onPlan((now) => ({ ...now, picked: [], queue: [], connected: [], sheets: [], papers: [] }));
-    onNext(next);
+    onPlan(NO_PLAN);
+    onNext(NO_PLAN);
   };
 
   const sheets = plan.sheets;
   return (
-    <>
-      <Head title={t("Where does {firm}'s data live?", { firm })} />
-      {/* Before a file: one quiet place to drop them. After: the files themselves, in one card. */}
+    <Panel
+      at="data"
+      title={t("Your data")}
+      line={firm?.line ? `${firm.name} · ${firm.line}` : t("Drop files, or connect a system.")}
+      ready={count > 0 && !all}
+      onGo={() => onNext(plan)}
+      onBack={all ? () => { setAll(false); setSearch(""); } : onBack}
+      onLater={later}
+    >
+      {/* Before a file: one large place to drop them. After: what was given, in one list. */}
       <input ref={chooser} type="file" hidden multiple accept={`${SHEETS},${PDFS}`} onChange={(e) => { add(e.target.files); e.target.value = ""; }} aria-label={t("Choose files")} />
-      {count ? (
+      {all ? null : count ? (
         <div className="wizard-sheets">
-          <ul ref={list} className="rows import-queue" aria-label={t("Files")}>
+          <ul ref={list} className="rows import-queue" aria-label={t("Your data")}>
+            {plan.connected.map((c) => (
+              <li key={c.name} data-connected={c.id}>
+                <div className="row">
+                  {c.logo ? <Logo name={c.logo} /> : <IconDatabase size={18} aria-hidden="true" />}
+                  <span className="grow row-title truncate">{c.system}</span>
+                  <span className="meta">{c.app ? t("Connected") : plural(c.tables, t("table"), t("tables"))}</span>
+                </div>
+              </li>
+            ))}
             {sheets.map((i) => (
               <li key={i.key} data-file={i.file.name} data-state={readiness(i)}>
                 <QueueRow item={i} onOpen={() => setLooking(i)} />
@@ -169,31 +174,38 @@ export function DataStep({ firm, plan, onPlan, onBack, onNext, onSignedOut }: {
           </ul>
           <div className="wizard-sheets-foot">
             <Button variant="ghost" icon={<IconPlus size={14} aria-hidden="true" />} onClick={() => chooser.current?.click()}>{t("Add more")}</Button>
-            <Button variant="ghost" onClick={() => onPlan((now) => ({ ...now, sheets: [], papers: [] }))}>{t("Remove all")}</Button>
+            {sheets.length + plan.papers.length ? <Button variant="ghost" onClick={() => onPlan((now) => ({ ...now, sheets: [], papers: [] }))}>{t("Remove files")}</Button> : null}
           </div>
         </div>
       ) : (
-        <div className="wizard-files">
-          <span className="ic"><IconUpload size={20} aria-hidden="true" /></span>
-          <b className="grow">{t("Drop spreadsheets or PDFs")}</b>
-          <Button onClick={() => chooser.current?.click()}>{t("Choose files")}</Button>
-        </div>
+        <button type="button" className="wizard-files" onClick={() => chooser.current?.click()}>
+          <span className="ic"><IconUpload size={28} aria-hidden="true" /></span>
+          <b>{t("Drop your files")}</b>
+          <span className="meta">{t("Spreadsheets, PDFs and scans")}</span>
+        </button>
       )}
-      <Problem>{problem}</Problem>
-      <label className="wizard-search">
-        <IconSearch size={18} aria-hidden="true" />
-        <TextInput autoFocus type="search" aria-label={t("Search systems")} placeholder={t("Search {n} systems", { n: systems.length })} value={search} onChange={(e) => setSearch(e.target.value)} />
-      </label>
-      <Problem>{found.problem}</Problem>
-      <div className="wizard-logos" role="group" aria-label={t("Systems")}>
-        {shown.map((s, i) => (
-          <Tile key={s.id} index={i} data={s.id} on={plan.picked.includes(s.id)} name={s.name} logo={s.logo} icon={<SystemGlyph system={s} size={24} />} onClick={() => flip(s.id)} />
-        ))}
-      </div>
-      {!query && !all && systems.length > SHOWN ? (
-        <Button variant="ghost" className="wizard-more" onClick={() => setAll(true)}>{t("All {n}", { n: systems.length })}</Button>
+      <Problem>{problem ?? found.problem}</Problem>
+      {all ? (
+        <>
+          <label className="wizard-search">
+            <IconSearch size={18} aria-hidden="true" />
+            <TextInput autoFocus type="search" aria-label={t("Search systems")} placeholder={t("Search {n} systems", { n: systems.length })} value={search} onChange={(e) => setSearch(e.target.value)} />
+          </label>
+          <fieldset className="wizard-tiles" aria-label={t("Systems")}>
+            {shown.map((s, i) => (
+              <Tile key={s.id} index={i} data={s.id} on={false} name={s.name} logo={s.logo} icon={<SystemGlyph system={s} size={24} />} onClick={() => onConnect(s.id)} />
+            ))}
+          </fieldset>
+          {query && !shown.length ? <None className="wizard-center">{t("No system called that. Add it later in Build.")}</None> : null}
+        </>
+      ) : systems.length ? (
+        <fieldset className="wizard-tiles" aria-label={t("Systems")}>
+          {systems.filter((s) => s.logo).slice(0, SHOWN).map((s, i) => (
+            <Tile key={s.id} index={i} data={s.id} on={false} name={s.name} logo={s.logo} onClick={() => onConnect(s.id)} />
+          ))}
+          <Tile index={SHOWN} data="all" on={false} name={t("All")} icon={<IconDots size={24} aria-hidden="true" />} onClick={() => setAll(true)} />
+        </fieldset>
       ) : null}
-      {query && !shown.length ? <None className="wizard-center">{t("No system called that. Add it later in Build.")}</None> : null}
       {over ? (
         <div className="wizard-drop" aria-hidden="true">
           <span className="ic"><IconUpload size={28} /></span>
@@ -201,10 +213,7 @@ export function DataStep({ firm, plan, onPlan, onBack, onNext, onSignedOut }: {
         </div>
       ) : null}
       {looking ? <SheetDrop files={[looking.file]} onClose={() => setLooking(undefined)} onImported={(_, outcome) => sheet(looking.key, { state: "done", outcome })} /> : null}
-      <Foot onBack={onBack} onSkip={later}>
-        <Button variant="primary" onClick={plan.picked.length || count ? proceed : later} data-go="">{t("Continue")}</Button>
-      </Foot>
-    </>
+    </Panel>
   );
 }
 
@@ -216,86 +225,56 @@ function freeName(base: string, taken: Set<string>): string {
   for (let n = 2; ; n++) if (!taken.has(`${name}_${n}`)) return `${name}_${n}`;
 }
 
-/** Signing in to each system picked, one after another: the queue on the left, the one in hand on the right. */
-export function SigninStep({ plan, onPlan, onBack, onNext, onSignedOut }: {
-  plan: Plan;
-  onPlan: (plan: Plan) => void;
-  onBack: () => void;
-  onNext: () => void;
-  onSignedOut: () => void;
-}) {
+/** Signing in to one system. Once it's in, it's back to the files and systems it joins. */
+export function SigninStep({ id, plan, onPlan, onDone, onSignedOut }: { id: string; plan: Plan; onPlan: Dispatch<SetStateAction<Plan>>; onDone: () => void; onSignedOut: () => void }) {
   const found = useLoad<Sources>(() => tool("sources", {}) as Promise<Sources>, [], onSignedOut);
-  const [at, setAt] = useState<string | undefined>(() => plan.queue.find((q) => q.state === "waiting")?.key ?? plan.queue[0]?.key);
-  const [login, setLogin] = useState<Record<string, string>>(() => plan.queue.find((q) => q.key === at)?.prefill ?? {});
+  const [login, setLogin] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string>();
 
-  const systemOf = (q: Signin) => found.data?.systems?.find((s) => s.id === q.system);
-  const item = plan.queue.find((q) => q.key === at);
-  const system = item ? systemOf(item) : undefined;
+  const system = found.data?.systems?.find((s) => s.id === id);
   const sealing = found.data?.connect?.sealing ?? false;
   const shape = system?.login;
   // The system signs the person in itself, where Sepia's app there is set. Otherwise the login is typed.
   const signsIn = sealing && system?.sign_in?.set ? system.sign_in : undefined;
   const fields = signsIn ? signsIn.fields : shape?.fields ?? [];
 
-  const open = (q: Signin | undefined) => {
-    setAt(q?.key);
-    setLogin(q?.prefill ?? {});
-    setProblem(undefined);
-  };
-  // On to the next one waiting after this one, else the first waiting, else the step is done.
-  const onward = (queue: Signin[], from: string) => {
-    const i = queue.findIndex((q) => q.key === from);
-    const next = [...queue.slice(i + 1), ...queue.slice(0, i)].find((q) => q.state === "waiting");
-    if (next) open(next);
-    else onNext();
-  };
-  const settle = (q: Signin, change: Partial<Signin>, also: Partial<Plan> = {}) => {
-    const queue = plan.queue.map((x) => (x.key === q.key ? { ...x, ...change } : x));
-    onPlan({ ...plan, ...also, queue });
-    onward(queue, q.key);
-  };
-
-  const baseFor = (q: Signin, s: System): SourceSettings => {
+  const baseFor = (s: System): SourceSettings => {
     const taken = new Set([
       ...(found.data?.sources ?? []).map((x) => x.name),
       ...(found.data?.adding ?? []).map((x) => x.name),
       ...(found.data?.sealed_logins ?? []).map((x) => x.source),
-      ...plan.queue.filter((x) => x.key !== q.key && x.source).map((x) => x.source!),
+      ...plan.connected.map((c) => c.name),
     ]);
-    const name = s.app ? s.source! : q.source ?? freeName(login.database?.trim() || s.source || s.id, taken);
+    const name = s.app ? s.source! : freeName(login.database?.trim() || s.source || s.id, taken);
     return { name, connector: s.connector!, ...(s.preset ? { preset: s.preset } : {}) };
   };
-  const signedIn = (q: Signin, s: System, name: string, tables: number) => {
-    setLogin({});
+  const signedIn = (s: System, name: string, tables: number) => {
     const connected = { system: s.name, id: s.id, logo: s.logo ?? undefined, name, connector: s.connector!, preset: s.preset ?? undefined, app: s.app ?? undefined, tables };
-    settle(q, { state: "done", source: name, tables }, { connected: [...plan.connected.filter((c) => c.name !== name), connected] });
+    onPlan((now) => ({ ...now, connected: [...now.connected.filter((c) => c.name !== name), connected] }));
+    onDone();
   };
 
   // What was last sent to its own system to sign in to, until that tab says what came of it.
-  const [waiting, setWaiting] = useState<{ key: string; base: SourceSettings }>();
+  const [waiting, setWaiting] = useState<SourceSettings>();
   const heard = useRef<(said: SignedInSaid) => void>(() => {});
   heard.current = async (said) => {
-    const q = plan.queue.find((x) => x.key === waiting?.key);
-    const s = q ? systemOf(q) : undefined;
-    if (!waiting || !q || !s || said.source !== waiting.base.name) return;
+    if (!waiting || !system || said.source !== waiting.name) return;
     setWaiting(undefined);
     if (said.problem) {
-      setAt(q.key);
       setProblem(said.problem);
       return;
     }
     // It was checked on the way. Its tables are counted here, where Sepia reads it itself.
-    const checked = s.app ? undefined : ((await manager.checkSource(waiting.base).catch(() => undefined)) as Checked | undefined);
-    signedIn(q, s, waiting.base.name, checked?.names?.length ?? 0);
+    const checked = system.app ? undefined : ((await manager.checkSource(waiting).catch(() => undefined)) as Checked | undefined);
+    signedIn(system, waiting.name, checked?.names?.length ?? 0);
   };
   useEffect(() => {
     const channel = new BroadcastChannel(SIGNED_IN);
     channel.onmessage = (event: MessageEvent<SignedInSaid>) => heard.current(event.data);
     return () => channel.close();
   }, []);
-  const signIn = async (q: Signin, s: System) => {
+  const signIn = async (s: System) => {
     // The tab is opened first, because a browser only lets a click open one.
     const tab = window.open("", "_blank");
     if (!tab) {
@@ -305,9 +284,9 @@ export function SigninStep({ plan, onPlan, onBack, onNext, onSignedOut }: {
     tab.opener = null;
     setBusy(true);
     try {
-      const base = baseFor(q, s);
+      const base = baseFor(s);
       const started = await manager.signIn({ ...base, login, origin: window.location.origin, setup: true });
-      setWaiting({ key: q.key, base });
+      setWaiting(base);
       tab.location.assign(started.location);
     } catch (error) {
       tab.close();
@@ -319,20 +298,16 @@ export function SigninStep({ plan, onPlan, onBack, onNext, onSignedOut }: {
   };
 
   // Signs in as Connect does: the login is checked, then sealed, and never kept on the page once it is.
-  const connect = async (event: FormEvent) => {
-    event.preventDefault();
-    if (!item || !system || busy) return;
+  const connect = async () => {
+    if (!system || busy) return;
     setProblem(undefined);
-    if (signsIn) return signIn(item, system);
+    if (signsIn) return signIn(system);
     setBusy(true);
     try {
-      const base = baseFor(item, system);
+      const base = baseFor(system);
       const checked = (sealing ? await manager.giveLogin({ ...base, login }) : await manager.checkSource(base)) as Checked;
-      if (!checked.ok) {
-        setProblem([checked.message, checked.fix].filter(Boolean).join(" "));
-        return;
-      }
-      signedIn(item, system, base.name, checked.names?.length ?? 0);
+      if (!checked.ok) setProblem([checked.message, checked.fix].filter(Boolean).join(" "));
+      else signedIn(system, base.name, checked.names?.length ?? 0);
     } catch (error) {
       if (error instanceof SignedOut) onSignedOut();
       setProblem(describe(error));
@@ -340,109 +315,52 @@ export function SigninStep({ plan, onPlan, onBack, onNext, onSignedOut }: {
       setBusy(false);
     }
   };
-  // Another database on the same server: its host and user carried over, never its password.
-  const another = () => {
-    if (!item) return;
-    const prefill = Object.fromEntries(["host", "user"].filter((f) => login[f]?.trim()).map((f) => [f, login[f].trim()]));
-    const fresh: Signin = { key: `${item.system}:${Date.now().toString(36)}`, system: item.system, state: "waiting", prefill };
-    const i = plan.queue.findIndex((q) => q.key === item.key);
-    onPlan({ ...plan, queue: [...plan.queue.slice(0, i + 1), fresh, ...plan.queue.slice(i + 1)] });
-  };
-  const later = () => {
-    onPlan({ ...plan, queue: plan.queue.map((q) => (q.state === "waiting" ? { ...q, state: "skipped" as const } : q)) });
-    onNext();
-  };
 
-  const label = (q: Signin) => (q.state === "done" && !systemOf(q)?.app ? q.source! : q.key === at && login.database?.trim() ? login.database.trim() : q.prefill?.database ?? systemOf(q)?.name ?? q.system);
   const filled = shape ? fields.every(([f]) => shape.optional.includes(f) || login[f]?.trim()) && (signsIn || !shape.secret || login[shape.secret[0]]) : false;
-  // The cursor starts in the first field not filled in, such as the database when the host was carried over.
-  const firstEmpty = fields.find(([f]) => !login[f]?.trim())?.[0];
-  const connectedNow = plan.connected.find((c) => c.name === item?.source);
-
   return (
-    <>
-      <Head title={t("Sign in to each")} />
+    <Panel
+      at="data"
+      title={system?.name ?? t("Your data")}
+      line={t("Sepia only reads what this login may see.")}
+      busy={busy && t("Connecting…")}
+      go={signsIn ? t("Sign in with {provider}", { provider: signsIn.with }) : undefined}
+      ready={Boolean(system && shape) && (!sealing || Boolean(filled))}
+      onGo={() => void connect()}
+      onBack={onDone}
+    >
       <Problem>{found.problem}</Problem>
-      <div className="wizard-signin">
-        <ul className="wizard-queue" aria-label={t("To sign in to")}>
-          {plan.queue.map((q) => {
-            const s = systemOf(q);
-            return (
-              <li key={q.key} className={`${q.key === at ? "now" : ""} ${q.state}`} data-queue={q.system} data-state={q.state}>
-                <button type="button" onClick={() => open(q)} aria-current={q.key === at ? "step" : undefined}>
-                  {s?.logo ? <Logo name={s.logo} /> : <SystemGlyph system={s} size={18} />}
-                  <span className="grow">{label(q)}</span>
-                  <span className="st" aria-hidden="true">{q.state === "done" ? "✓" : q.state === "skipped" ? "–" : ""}</span>
-                </button>
-              </li>
-            );
-          })}
-          {plan.sheets.length + plan.papers.length ? (
-            <li className="done" data-queue="sheets">
-              <div>
-                <IconFileSpreadsheet size={18} aria-hidden="true" />
-                <span className="grow">{plural(plan.sheets.length + plan.papers.length, t("file"), t("files"))}</span>
-                <span className="st" aria-hidden="true">✓</span>
-              </div>
-            </li>
-          ) : null}
-        </ul>
-        {item && system && shape ? (
-          <form id={FORM} key={item.key} className="stack-5 wizard-login" onSubmit={connect} autoComplete="off" data-system={system.id}>
-            <div className="wizard-card-head">
-              {system.logo ? <Logo name={system.logo} /> : <SystemGlyph system={system} size={28} />}
-              <b>{system.name}</b>
-            </div>
-            {item.state === "done" ? (
-              <Line data="connected">
-                {connectedNow?.app ? t("Signed in. {app} reads it once it's installed.", { app: system.app_name ?? system.app ?? "" }) : item.tables === 1 ? t("Signed in: 1 table.") : t("Signed in: {n} tables.", { n: item.tables ?? 0 })}
-              </Line>
-            ) : sealing ? (
-              <div className="wizard-two">
-                {fields.map(([f, fieldLabel]) => (
-                  <Field key={f} label={t(fieldLabel)}>
-                    <TextInput autoFocus={f === firstEmpty} spellCheck={false} autoComplete="off" value={login[f] ?? ""} onChange={(e) => setLogin({ ...login, [f]: e.target.value })} />
-                  </Field>
-                ))}
-                {shape.choice && !signsIn ? (
-                  <Field label={t(shape.choice[1])}>
-                    <Segmented
-                      aria-label={t(shape.choice[1])}
-                      value={login[shape.choice[0]] ?? shape.choice[2][0][0]}
-                      onChange={(value) => setLogin({ ...login, [shape.choice![0]]: value })}
-                      options={shape.choice[2].map(([value, l]) => ({ value, label: t(l) }))}
-                    />
-                  </Field>
-                ) : null}
-                {shape.secret && !signsIn ? (
-                  <Field label={t(shape.secret[1])}>
-                    <TextInput type="password" autoFocus={!firstEmpty} autoComplete="new-password" value={login[shape.secret[0]] ?? ""} onChange={(e) => setLogin({ ...login, [shape.secret![0]]: e.target.value })} />
-                  </Field>
-                ) : null}
-              </div>
-            ) : (
-              <p className="small connect-env">{t("Set {needs} where Sepia runs to sign in here, or {env}.", { needs: "SEPIA_SECRETS_KEY", env: `SEPIA_SOURCE_${(system.source ?? system.id).toUpperCase()}_DSN` })}</p>
-            )}
-            {system.kind === "db" && item.state !== "done" ? <Button variant="ghost" className="wizard-another" onClick={another} data-another="">{t("+ Another database here")}</Button> : null}
-            {waiting?.key === item.key ? <p className="meta" role="status">{t("Finish signing in in the other tab.")}</p> : null}
-            <Problem>{problem}</Problem>
-          </form>
-        ) : (
-          <div aria-busy={!found.data}>
-            <Problem>{problem}</Problem>
-          </div>
-        )}
-      </div>
-      <Foot onBack={onBack} onSkip={later}>
-        {item && system && shape && item.state !== "done" ? (
-          <>
-            <Button variant="ghost" onClick={() => settle(item, { state: "skipped" })} data-skip-one="">{t("Skip this one")}</Button>
-            <Button variant="primary" type="submit" form={FORM} disabled={busy || (sealing && !filled)}>{busy ? t("Connecting…") : signsIn ? t("Sign in with {provider}", { provider: signsIn.with }) : t("Connect")}</Button>
-          </>
-        ) : plan.queue.some((q) => q.state === "waiting") ? null : (
-          <Button variant="primary" onClick={onNext}>{t("Continue")}</Button>
-        )}
-      </Foot>
-    </>
+      {system && shape ? (
+        <div className="setup-ask" data-system={system.id}>
+          {sealing ? (
+            <>
+              {fields.map(([f, fieldLabel], i) => (
+                <Field key={f} label={t(fieldLabel)}>
+                  <TextInput autoFocus={!i} spellCheck={false} autoComplete="off" value={login[f] ?? ""} onChange={(e) => setLogin({ ...login, [f]: e.target.value })} />
+                </Field>
+              ))}
+              {shape.choice && !signsIn ? (
+                <Field label={t(shape.choice[1])}>
+                  <Segmented
+                    aria-label={t(shape.choice[1])}
+                    value={login[shape.choice[0]] ?? shape.choice[2][0][0]}
+                    onChange={(value) => setLogin({ ...login, [shape.choice![0]]: value })}
+                    options={shape.choice[2].map(([value, l]) => ({ value, label: t(l) }))}
+                  />
+                </Field>
+              ) : null}
+              {shape.secret && !signsIn ? (
+                <Field label={t(shape.secret[1])}>
+                  <TextInput type="password" autoFocus={!fields.length} autoComplete="new-password" value={login[shape.secret[0]] ?? ""} onChange={(e) => setLogin({ ...login, [shape.secret![0]]: e.target.value })} />
+                </Field>
+              ) : null}
+            </>
+          ) : (
+            <p className="small connect-env">{t("Set {needs} where Sepia runs to sign in here, or {env}.", { needs: "SEPIA_SECRETS_KEY", env: `SEPIA_SOURCE_${(system.source ?? system.id).toUpperCase()}_DSN` })}</p>
+          )}
+          {waiting ? <output className="meta">{t("Finish signing in in the other tab.")}</output> : null}
+          <Problem>{problem}</Problem>
+        </div>
+      ) : null}
+    </Panel>
   );
 }

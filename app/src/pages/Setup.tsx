@@ -1,89 +1,55 @@
-// The first-run setup: what a new install's first admin sees, one question at a time, until they finish or leave it for
-// later. Each step makes the same calls as the rest of Sepia, with the same checks.
+// The first-run setup: what a new install's first admin sees, one thing a screen, until Sepia shows them their business.
+// Each step makes the same calls as the rest of Sepia, with the same checks.
 
-import { useEffect, useState, type FormEvent } from "react";
-import { Refused, makeFirstAdmin, managed, setup as setupApi, tool, type Me, type SetupRead, type SetupStep } from "../api";
+import { useEffect, useState } from "react";
+import { Refused, makeFirstAdmin, setup as setupApi, tool, type Me, type SetupRead, type SetupStep } from "../api";
 import { describe, useLoad, useTry } from "../load";
 import { language, t, useLanguage } from "../i18n";
-import { Button, Field, Problem, TextInput } from "../ui";
-import { type Added, type Plan, NO_PLAN, Foot, Frame, Head } from "./SetupFrame";
-import { firstName } from "../people";
-import { ModelsStep } from "./SetupModel";
+import { Field, LinkButton, Problem, TextInput } from "../ui";
+import { type Plan, NO_PLAN, Frame, Panel } from "./SetupFrame";
+import { ModelStep } from "./SetupModel";
 import { DataStep, SigninStep } from "./SetupData";
-import { AppsStep, type Service } from "./SetupApps";
 import { BuildingStep } from "./SetupReady";
+import { TeamStep } from "./SetupTeam";
 
-const FORM = "firstrun-form";
-
-/** Where setup is: one of its steps, signing in to what the data step picked, or building. */
+/** Where setup is: one of its steps, signing in to a system the data step picked, or reading what it was given. */
 type At = Exclude<SetupStep, "account"> | "signin" | "building";
 
-/**
- * The setup. Without anyone signed in, it's the first questions: their name, then making the first admin with the
- * one-time code. Once they're signed in, it reads where setup stands and goes on from the first step left.
- */
+/** The setup. Without anyone signed in, it makes the first admin with the one-time code. Once they're signed in, it reads
+ * where setup stands and goes on from the first step left. */
 export function Setup({ me, onSignedIn, onDone, onSignedOut }: { me?: Me; onSignedIn?: () => void; onDone?: (to?: string) => void; onSignedOut?: () => void }) {
   useLanguage();
-  const [fullName, setFullName] = useState("");
-  const [named, setNamed] = useState(false);
   if (!me) {
     return (
-      <Frame step={named ? "account" : "name"} language>
-        {named ? (
-          <AccountStep fullName={fullName} onBack={() => setNamed(false)} onSignedIn={() => onSignedIn?.()} />
-        ) : (
-          <NameStep name={fullName} onName={setFullName} onNext={() => setNamed(true)} />
-        )}
+      <Frame step="account">
+        <AccountStep onSignedIn={() => onSignedIn?.()} />
       </Frame>
     );
   }
-  return <SignedInSetup me={me} name={me.name ?? undefined} onDone={(to) => onDone?.(to)} onSignedOut={() => onSignedOut?.()} />;
-}
-
-/** The first question: their name, as people will read it, in large type. */
-function NameStep({ name, onName, onNext }: { name: string; onName: (name: string) => void; onNext: () => void }) {
-  const submit = (event: FormEvent) => {
-    event.preventDefault();
-    if (name.trim()) onNext();
-  };
-  return (
-    <>
-      <Head title={t("What's your name?")} />
-      <form id={FORM} className="ui-form" onSubmit={submit} aria-label={t("Your name")}>
-        <TextInput autoFocus autoComplete="name" maxLength={80} aria-label={t("Your name")} value={name} onChange={(e) => onName(e.target.value)} />
-      </form>
-      <Foot>
-        <Button variant="primary" type="submit" form={FORM} disabled={!name.trim()}>{t("Continue")}</Button>
-      </Foot>
-    </>
-  );
+  return <SignedInSetup onDone={(to) => onDone?.(to)} onSignedOut={() => onSignedOut?.()} />;
 }
 
 /** A sign-in name from a person's name: its first word, in plain lower-case letters, as Sepia's sign-in names are. */
 function usernameFrom(name: string): string {
   const first = name.trim().split(/\s+/)[0] ?? "";
   const plain = first.normalize("NFD").replace(/\p{M}/gu, "").replace(/ß/g, "ss").toLowerCase().replace(/[^a-z0-9._-]/g, "");
-  return plain.replace(/^[^a-z]+/, "").slice(0, 64);
+  return plain.replace(/^[^a-z]+/, "").slice(0, 64) || (name.trim() ? "admin" : "");
 }
 
 /** The first admin, by the one-time code Sepia printed to its log as it started. */
-function AccountStep({ fullName, onBack, onSignedIn }: { fullName: string; onBack: () => void; onSignedIn: () => void }) {
+function AccountStep({ onSignedIn }: { onSignedIn: () => void }) {
   const [code, setCode] = useState("");
-  const [name, setName] = useState(() => usernameFrom(fullName));
+  const [name, setName] = useState("");
   const [password, setPassword] = useState("");
   const [problem, setProblem] = useState<string>();
   const [busy, setBusy] = useState(false);
-  const submit = async (event: FormEvent) => {
-    event.preventDefault();
-    if (!code.trim() || !name.trim() || !password) {
-      setProblem(t("Enter the code, a username and a password."));
-      return;
-    }
+  const username = usernameFrom(name);
+  const submit = async () => {
     setBusy(true);
     setProblem(undefined);
     try {
-      await makeFirstAdmin(code.trim(), name.trim(), password, fullName.trim());
-      // The language chosen on these first questions goes with them. Without it they start in the workspace's.
+      await makeFirstAdmin(code.trim(), username, password, name.trim());
+      // The language chosen here goes with them. Without it they start in the workspace's.
       await tool("set_language", { language: language() }).catch(() => undefined);
       onSignedIn();
     } catch (error) {
@@ -95,71 +61,76 @@ function AccountStep({ fullName, onBack, onSignedIn }: { fullName: string; onBac
     }
   };
   return (
-    <>
-      <Head title={t("Nice to meet you, {name}", { name: firstName(fullName) })} />
-      <form id={FORM} className="ui-form" onSubmit={submit} aria-label={t("Create admin account")}>
-        <Field label={t("Username")}>
-          <TextInput autoComplete="username" spellCheck={false} value={name} onChange={(e) => setName(e.target.value.toLowerCase())} />
-        </Field>
-        <Field label={t("Password")} hint={t("At least 12 characters.")}>
-          <TextInput type="password" autoFocus autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />
-        </Field>
-        <Field label={t("Setup code")} hint={t("Printed in Sepia's log when it started.")}>
-          <TextInput className="wizard-code" autoComplete="one-time-code" spellCheck={false} value={code} onChange={(e) => setCode(e.target.value)} />
-        </Field>
-        <Problem>{problem}</Problem>
-      </form>
-      <Foot onBack={onBack}>
-        <Button variant="primary" type="submit" form={FORM} disabled={busy}>{busy ? t("Creating account…") : t("Create account")}</Button>
-      </Foot>
-    </>
+    <Panel
+      at="account"
+      title={t("Your account")}
+      line={t("The first one, which manages Sepia.")}
+      busy={busy && t("Creating account…")}
+      ready={Boolean(username && password && code.trim())}
+      onGo={() => void submit()}
+    >
+      <Field label={t("Your name")} hint={username ? t("You sign in as {name}.", { name: username }) : t("Your first name is what you sign in with.")}>
+        <TextInput autoFocus autoComplete="name" maxLength={80} value={name} onChange={(e) => setName(e.target.value)} />
+      </Field>
+      <Field label={t("Password")} hint={t("At least 12 characters.")}>
+        <TextInput type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+      </Field>
+      <Field label={t("Setup code")} hint={t("Printed in Sepia's log when it started.")}>
+        <TextInput className="wizard-code" autoComplete="one-time-code" spellCheck={false} value={code} onChange={(e) => setCode(e.target.value)} />
+      </Field>
+      <Problem>{problem}</Problem>
+    </Panel>
   );
 }
 
-/** The firm's name, which the firm's profile starts from and the browser's tab shows. The language it's named in is the
- * one everyone sees until they choose their own. */
-function FirmStep({ read, onNext }: { read: SetupRead; onNext: (firm: string) => void }) {
-  const [name, setName] = useState(read.firm ?? "");
+/** The firm, read from its website: its name and what it does. One without a website types its name. */
+function WebsiteStep({ read, onBack, onLater, onNext }: { read: SetupRead; onBack: () => void; onLater: () => void; onNext: (firm: string, line?: string) => void }) {
+  const [typed, setTyped] = useState("");
+  const [none, setNone] = useState(false);
   const { busy, problem, attempt } = useTry();
-  const submit = async (event: FormEvent) => {
-    event.preventDefault();
-    await attempt(async () => {
-      const firm = name.trim();
+  const submit = () =>
+    attempt(async () => {
+      const said = typed.trim();
       // A workspace's name is at most 60 characters: a longer firm's name leaves the tab saying Sepia.
-      await setupApi.change({ do: "workspace", language: language(), firm, ...(firm && firm.length <= 60 ? { workspace: firm } : {}) });
+      const found = (await setupApi.change(none
+        ? { do: "workspace", language: language(), firm: said, ...(said.length <= 60 ? { workspace: said } : {}) }
+        : { do: "website", language: language(), website: said })) as { firm: string; line?: string | null };
       await tool("set_language", { language: language() }).catch(() => undefined);
-      onNext(firm);
+      onNext(found.firm, found.line ?? undefined);
     });
-  };
   return (
-    <>
-      <Head title={t("What's your firm called?")} />
-      <form id={FORM} className="ui-form" onSubmit={submit}>
-        <TextInput autoFocus aria-label={t("Name")} value={name} onChange={(e) => setName(e.target.value)} maxLength={200} autoComplete="organization" />
-        <Problem>{problem}</Problem>
-      </form>
-      <Foot>
-        <Button variant="primary" type="submit" form={FORM} disabled={busy}>{t("Continue")}</Button>
-      </Foot>
-    </>
+    <Panel
+      at="workspace"
+      title={t("Your firm")}
+      line={t("So Sepia knows what you do.")}
+      busy={busy && (none ? t("Saving…") : t("Reading your website"))}
+      ready={Boolean(typed.trim())}
+      onGo={() => void submit()}
+      onBack={onBack}
+      onLater={onLater}
+    >
+      <Field
+        key={String(none)}
+        label={none ? t("Your firm's name") : t("Your website")}
+        hint={<LinkButton onClick={() => { setNone(!none); setTyped(none ? "" : read.firm ?? ""); }}>{none ? t("Use a website") : t("No website")}</LinkButton>}
+      >
+        <TextInput autoFocus spellCheck={false} autoComplete={none ? "organization" : "url"} maxLength={200} value={typed} onChange={(e) => setTyped(e.target.value)} />
+      </Field>
+      <Problem>{problem}</Problem>
+    </Panel>
   );
 }
 
-/** The order the questions come in. Sign-in only follows the data step when something there needs it. */
-const ORDER: At[] = ["workspace", "model", "data", "signin", "apps", "building"];
+/** The order the steps come in. Signing in to a system goes back to the data step it's part of. */
+const ORDER: At[] = ["model", "workspace", "data", "building", "team"];
 
-function SignedInSetup({ me, name: person, onDone, onSignedOut }: { me: Me; name?: string; onDone: (to?: string) => void; onSignedOut: () => void }) {
+function SignedInSetup({ onDone, onSignedOut }: { onDone: (to?: string) => void; onSignedOut: () => void }) {
   const read = useLoad<SetupRead>(() => setupApi.read(), [], onSignedOut);
   const [at, setAt] = useState<At>();
   const [done, setDone] = useState<SetupStep[]>([]);
-  const [firm, setFirm] = useState<string>();
-  const [added, setAdded] = useState<Added[]>([]);
+  const [firm, setFirm] = useState<{ name: string; line?: string }>();
   const [plan, setPlan] = useState<Plan>(NO_PLAN);
-  // The systems Sepia runs, for the apps step, read from the start: asking each whether it answers can take a while.
-  const [services, setServices] = useState<Service[]>();
-  useEffect(() => {
-    (managed.read() as Promise<{ services: Service[] }>).then((r) => setServices(r.services), () => setServices([]));
-  }, []);
+  const [system, setSystem] = useState("");
 
   const data = read.data;
   useEffect(() => {
@@ -168,66 +139,58 @@ function SignedInSetup({ me, name: person, onDone, onSignedOut }: { me: Me; name
     // A step picked in Home's list of what's left opens at that step.
     const asked = new URLSearchParams(window.location.search).get("step");
     const left = data.left.filter((s) => s !== "account") as At[];
-    setAt((now) => now ?? left.find((s) => s === asked) ?? left[0] ?? "apps");
-    setFirm((now) => now ?? data.firm ?? "");
-    setAdded((now) => (now.length ? now : data.models.map((m) => ({ name: m.name, model: m.model, jobs: m.jobs }))));
+    setAt((now) => now ?? left.find((s) => s === asked) ?? left[0] ?? "team");
+    setFirm((now) => now ?? { name: data.firm ?? "" });
   }, [data]);
 
   if (read.problem) {
     return (
-      <Frame step="problem">
-        <Head title={t("Setting up Sepia")} />
-        <Problem>{read.problem}</Problem>
-        <Foot>
-          <Button variant="primary" onClick={() => onDone()}>{t("Open Sepia")}</Button>
-        </Foot>
+      <Frame step="problem" signedIn>
+        <Panel at="model" title={t("Setting up Sepia")} go={t("Open Sepia")} onGo={() => onDone()}>
+          <Problem>{read.problem}</Problem>
+        </Panel>
       </Frame>
     );
   }
   if (!data || !at) return <div className="front" aria-busy="true" />;
 
-  // On from a step: to the next one not done yet, with sign-in only straight after the data step and only when it
-  // picked something to sign in to. Coming back to setup from Home's card goes through only what was left, and
-  // back to Home when it left nothing to build.
+  // Out of setup, with what was left for later kept in Home's popup.
+  const leave = async (to?: string) => {
+    const now = await setupApi.read().catch(() => undefined);
+    if (now?.left.length) await setupApi.change({ do: "skip" }).catch(() => undefined);
+    onDone(to);
+  };
+  // On from a step to the next one not done yet. Nothing is read when nothing was given.
   const on = (from: At, didIt?: SetupStep, chose: Plan = plan) => {
     const now = didIt && !done.includes(didIt) ? [...done, didIt] : done;
-    if (didIt) setDone(now);
-    const signing = chose.queue.some((q) => q.state === "waiting");
-    const rest = ORDER.slice(ORDER.indexOf(from) + 1).filter((s) => (s === "signin" ? from === "data" && signing : s === "building" || !now.includes(s as SetupStep)));
-    const next = rest[0] ?? "building";
-    const nothing = !chose.connected.length && !chose.sheets.length && !chose.papers.length && !chose.apps.length && !chose.backups && !chose.mail && !chose.storage;
-    if (next === "building" && data.skipped && nothing) onDone();
-    else setAt(next);
-  };
-  const backTo = (from: At): (() => void) => {
-    const before = ORDER.slice(0, ORDER.indexOf(from)).reverse().find((s) => (s === "signin" ? plan.queue.length > 0 : s !== "building"));
-    return () => setAt(before ?? "workspace");
+    setDone(now);
+    const given = chose.connected.length + chose.sheets.length + chose.papers.length > 0;
+    const next = ORDER.slice(ORDER.indexOf(from) + 1).find((s) => (s === "building" ? from === "data" && given : !now.includes(s as SetupStep)));
+    if (next) setAt(next);
+    else void leave();
   };
 
-  const name = firm || t("your firm");
-
-  let step;
-  let wide = false;
-  if (at === "building") {
-    step = <BuildingStep me={me} firm={firm} person={person} plan={plan} onOpen={onDone} />;
-    wide = true;
-  } else if (at === "workspace") {
-    step = <FirmStep read={data} onNext={(f) => { setFirm(f); on("workspace", "workspace"); }} />;
-  } else if (at === "model") {
-    step = <ModelsStep read={data} added={added} onAdded={setAdded} onBack={backTo("model")} onNext={() => on("model", "model")} onLater={() => on("model")} />;
-  } else if (at === "data") {
-    step = <DataStep firm={name} plan={plan} onPlan={setPlan} onBack={backTo("data")} onNext={(chose) => on("data", undefined, chose)} onSignedOut={onSignedOut} />;
-    wide = true;
-  } else if (at === "signin") {
-    step = <SigninStep plan={plan} onPlan={setPlan} onBack={backTo("signin")} onNext={() => on("signin")} onSignedOut={onSignedOut} />;
-    wide = true;
-  } else {
-    step = <AppsStep services={services} plan={plan} onPlan={setPlan} onBack={backTo("apps")} onFinish={() => on("apps")} onSignedOut={onSignedOut} />;
-    wide = true;
-  }
+  const steps: Record<At, React.ReactNode> = {
+    model: <ModelStep read={data} onNext={() => on("model", "model")} onLater={() => on("model")} />,
+    workspace: <WebsiteStep read={data} onBack={() => setAt("model")} onLater={() => on("workspace")} onNext={(name, line) => { setFirm({ name, line }); on("workspace", "workspace"); }} />,
+    data: (
+      <DataStep
+        firm={firm}
+        plan={plan}
+        onPlan={setPlan}
+        onBack={() => setAt("workspace")}
+        onConnect={(id) => { setSystem(id); setAt("signin"); }}
+        onNext={(chose) => on("data", undefined, chose)}
+        onSignedOut={onSignedOut}
+      />
+    ),
+    signin: <SigninStep id={system} plan={plan} onPlan={setPlan} onDone={() => setAt("data")} onSignedOut={onSignedOut} />,
+    building: <BuildingStep plan={plan} onNext={() => on("building", "data")} onOpen={(to) => void leave(to)} />,
+    team: <TeamStep onDone={() => void setupApi.change({ do: "team" }).catch(() => undefined).then(() => leave())} onSignedOut={onSignedOut} />,
+  };
   return (
-    <Frame step={at} wide={wide} language={at === "workspace"}>
-      {step}
+    <Frame step={at} signedIn>
+      {steps[at]}
     </Frame>
   );
 }

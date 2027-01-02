@@ -1,7 +1,7 @@
 // Build's Agents tab: every agent, and the work no agent does yet, the most waiting first. Pressing that makes an agent for it.
 
 import { useState } from "react";
-import { IconPlus, IconRobot } from "@tabler/icons-react";
+import { IconRobot } from "@tabler/icons-react";
 import { agents, type Me, type TypeInfo } from "../api";
 import { useLoad } from "../load";
 import { Link, navigate, useSearch } from "../router";
@@ -54,7 +54,7 @@ export function AgentList({
     if (initialCreate) navigate("/build/agents");
   };
   const make = (
-    <Button variant="primary" size="s" icon={<IconPlus size={14} aria-hidden="true" />} onClick={() => setCreating({ open: true })}>
+    <Button variant="primary" onClick={() => setCreating({ open: true })}>
       {t("New agent")}
     </Button>
   );

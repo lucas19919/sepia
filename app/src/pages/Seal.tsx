@@ -137,7 +137,7 @@ export function SealPage({ token }: { token: string }) {
             </Field>
           ) : null}
           <Problem>{problem}</Problem>
-          <Button variant="primary" type="submit" className="wide" disabled={busy} icon={<IconLock size={16} aria-hidden="true" />}>{busy ? t("Checking…") : t("Seal")}</Button>
+          <Button variant="primary" type="submit" disabled={busy} icon={<IconLock size={16} aria-hidden="true" />}>{busy ? t("Checking…") : t("Seal")}</Button>
         </form>
         <p className="meta seal-cancel">
           {t("Didn't expect this?")} <LinkButton onClick={() => void cancel()}>{t("Cancel")}</LinkButton>

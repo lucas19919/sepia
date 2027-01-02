@@ -204,7 +204,7 @@ function overlays(page: Page, types: TypeInfo[], made: Made): Overlay[] {
     path: "/",
     open: async () => {
       await page.keyboard.press("Control+j");
-      await expect(page.getByRole("complementary", { name: "Copilot" })).toBeVisible();
+      await expect(page.getByRole("complementary", { name: "Ask", exact: true })).toBeVisible();
     },
   });
   out.push({
@@ -212,7 +212,7 @@ function overlays(page: Page, types: TypeInfo[], made: Made): Overlay[] {
     path: "/",
     open: async () => {
       await page.keyboard.press("Control+j");
-      await page.getByRole("complementary", { name: "Copilot" }).getByRole("button", { name: "Earlier conversations" }).click();
+      await page.getByRole("complementary", { name: "Ask", exact: true }).getByRole("button", { name: "Earlier conversations" }).click();
       await expect(page.getByRole("navigation", { name: "Earlier conversations" })).toBeVisible();
     },
   });

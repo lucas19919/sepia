@@ -30,8 +30,13 @@ test("Build Ontology: Types, Changes and Versions, TypePage, Access Matrix, SDK,
   await expect(page.getByRole("region", { name: "Map" }).locator(".graph-node")).toHaveCount(types.length);
   // Its versions are a list inside it, from the latest of them beside the types, with a way back.
   await page.goto("/build/model");
-  await page.getByRole("region", { name: "Versions" }).getByRole("link", { name: /^All/ }).click();
-  await expect(page).toHaveURL(/\/build\/model\?view=versions$/);
+  await expect(page.locator('[aria-label="Types"] [data-type]')).toHaveCount(types.length);
+  const versions = page.getByRole("region", { name: "Versions" }).getByRole("link", { name: /^All/ });
+  // A store nothing was published to yet has no such card.
+  if (await versions.count()) {
+    await versions.click();
+    await expect(page).toHaveURL(/\/build\/model\?view=versions$/);
+  } else await page.goto("/build/model?view=versions");
   await expect(page.getByRole("table", { name: "Versions" }).or(page.getByText("No published versions."))).toBeVisible();
 
   // Open first type's dedicated page & check Access tab.
@@ -322,7 +327,7 @@ test("Messy spreadsheets: Sepia says what it did, asks only what a file can't se
     await page.getByRole("menu", { name: "Import" }).getByRole("menuitem", { name: "Spreadsheet (CSV, Excel)" }).click();
     await (await choosing).setFiles(files);
   };
-  const file = (name: string, content: string | Buffer) => ({ name, mimeType: "text/csv", buffer: Buffer.isBuffer(content) ? content : Buffer.from(content) });
+  const file = (name: string, content: string, encoding: "utf8" | "latin1" = "utf8") => ({ name, mimeType: "text/csv", buffer: Buffer.from(content, encoding) });
   const dialog = page.locator('[data-sheet="sheet-drop"]');
 
   // Two rows of titles, days that could be months, an N/A and a total. Only the days are asked, once for the column.
@@ -331,7 +336,7 @@ test("Messy spreadsheets: Sepia says what it did, asks only what a file can't se
     file(russian, `Выгрузка из учёта;;\nза ноябрь;;\nПечь;Проверена;Затраты\nСеверная;03/04/2026;1 200,50 ₽\nЮжная;05/06/2026;980,00 ₽\nЁлка;07/08/2026;N/A\nИтого;;2 180,50 ₽\n`),
     file(`nothing ${stamp}.csv`, ""),
     // One name whose ñ is as good a ń, in an encoding the file doesn't name.
-    file(`Mejillones ${stamp}.csv`, Buffer.from("Name\nMu\xf1oz\n", "latin1")),
+    file(`Mejillones ${stamp}.csv`, "Name\nMu\xf1oz\n", "latin1"),
   ]);
   await expect(dialog.locator('li[data-state="look"]')).toHaveCount(2, { timeout: 30_000 });
   await expect(dialog.locator(`li[data-file="nothing ${stamp}.csv"]`)).toContainText("This file is empty");

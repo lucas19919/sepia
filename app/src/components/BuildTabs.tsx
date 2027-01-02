@@ -84,12 +84,11 @@ export function BuildFrame({ at, routeKey, children }: { at: BuildTab; routeKey:
   );
 }
 
-/** Every page of Build: its title, its views as pills, with what searches or filters the view at the row's end, and its
+/** Every page of Build: its title with its search beside it, its main button at the end, its views as pills, and its
  * content. `manages` says whether this person manages the model, for the views only such a person may open. */
 export function BuildShell({
   at,
   view,
-  find,
   manages = true,
   title,
   mark,
@@ -102,7 +101,6 @@ export function BuildShell({
 }: {
   at: BuildTab;
   view?: string;
-  find?: ReactNode;
   manages?: boolean;
   title?: ReactNode;
   /** What stands beside the title, such as a front's search. */
@@ -119,11 +117,10 @@ export function BuildShell({
   const views = view && at !== "ontology" ? VIEWS[at].filter((v) => manages || !("manages" in v)) : [];
   return (
     <div className={["page", list ? "list-page" : "", over ? "import-over" : ""].filter(Boolean).join(" ")} data-loaded={loaded ? true : undefined} data-drop={drop ? "" : undefined} {...drop}>
-      <PageHead title={title ?? t(BUILD_TITLE[at])} mark={mark} actions={actions} />
-      {views.length > 1 || find ? (
+      <PageHead title={title ?? t(BUILD_TITLE[at])} mark={mark} actions={actions} back={at === "ontology"} />
+      {views.length > 1 ? (
         <div className="connect-filter">
-          {views.length > 1 ? <Segmented views aria-label={t("Show")} value={view!} onChange={(v) => navigate(viewPath(at as keyof typeof VIEWS, v))} options={views.map((v) => ({ value: v.id, label: t(v.name) }))} /> : null}
-          {find ? <div className="connect-find">{find}</div> : null}
+          <Segmented views aria-label={t("Show")} value={view!} onChange={(v) => navigate(viewPath(at as keyof typeof VIEWS, v))} options={views.map((v) => ({ value: v.id, label: t(v.name) }))} />
         </div>
       ) : null}
       {children}

@@ -3,7 +3,6 @@
 // their clearance alone.
 
 import { useEffect, useState, type ReactNode } from "react";
-import { IconPlus } from "@tabler/icons-react";
 import { agents, settings, setups, type Me } from "../api";
 import { describe, useLoad } from "../load";
 import { navigate, replace, useSearch } from "../router";
@@ -121,7 +120,7 @@ function ManagerShell({ tab, me, open, onSignedOut, onSignOut, onMeChanged }: {
   const others = r.accounts.filter((a) => a.kind !== "person" && a.kind !== "agent").length;
   return (
     <div className="page list-page" data-loaded>
-      <PageHead title={title} actions={<Button variant="primary" icon={<IconPlus size={14} aria-hidden="true" />} onClick={() => navigate(accessHref(add[0]))}>{add[1]}</Button>} />
+      <PageHead title={title} actions={<Button variant="primary" onClick={() => navigate(accessHref(add[0]))}>{add[1]}</Button>} />
       <div className="connect-filter">
         <Segmented
           views

@@ -18,6 +18,8 @@ type Line = {
   rows?: number | null;
   tables: Table[];
   history: Sync[];
+  /** How its tables' columns changed since somebody last saw them. */
+  changed?: { table: string; at?: string | null; changes: { change: "added" | "removed" | "type_changed"; column: string }[] }[];
   check?: Check | null;
 };
 /** A table a source's bindings read. A query over several sources names the others it joins, and whether the last sync
