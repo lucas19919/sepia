@@ -129,6 +129,24 @@ fn per_source_concurrency_cap_skips_saturated_source_without_blocking_others() {
 }
 
 #[test]
+fn workers_claiming_at_once_never_take_a_source_past_its_cap() {
+    let store = Store::new();
+    let mut client = store.client();
+    client.execute("INSERT INTO sepia.jobs (kind, lane, source_key, job_key, payload) SELECT 'filing', 'fast', 'drive', 'd-' || n, '{}' FROM generate_series(1, 20) n", &[]).unwrap();
+    let barrier = Arc::new(Barrier::new(8));
+    let workers: Vec<_> = (0..8)
+        .map(|w| {
+            let (barrier, mut c) = (barrier.clone(), store.client());
+            std::thread::spawn(move || {
+                barrier.wait();
+                claim_next(&mut c, Lane::Fast, Some("filing"), "sending", &format!("w-{w}"), 2).unwrap().is_some()
+            })
+        })
+        .collect();
+    assert_eq!(workers.into_iter().map(|w| w.join().unwrap()).filter(|took| *took).count(), 2);
+}
+
+#[test]
 fn retries_dead_letter_reclaim_release_and_metrics() {
     let store = Store::new();
     let mut client = store.client();
@@ -180,4 +198,12 @@ fn retries_dead_letter_reclaim_release_and_metrics() {
     assert!(m["lanes"]["ingest"]["oldest_waiting_seconds"].as_f64().unwrap() >= 10.0);
     assert_eq!(m["active_by_source"]["s3"], 1);
     assert_eq!(m["dead_letter_total"], 1);
+
+    // Tried again and filed, it's no longer counted as failed.
+    client.execute("UPDATE sepia.jobs SET state = 'sending' WHERE id = $1", &[&dlq.id]).unwrap();
+    finish_ok(&mut client, dlq.id, "filed", None, 50).unwrap();
+    assert_eq!(metrics(&mut client)["dead_letter_total"], 0);
+    // Counts that can't be read are said to be missing, not nothing.
+    client.batch_execute("ALTER TABLE sepia.jobs RENAME TO jobs_away").unwrap();
+    assert!(metrics(&mut client).is_null());
 }

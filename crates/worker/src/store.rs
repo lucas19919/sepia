@@ -518,40 +518,31 @@ pub fn save_marks(client: &mut Client, reads: &std::collections::HashMap<(String
     Ok(())
 }
 
-/// Compares each synced source table's current `(column, type)` snapshot against the last one recorded in
-/// `sepia.sync_cursors`, persists the new snapshot and structured diff, and returns a JSON map of drifted tables
-/// (`"source.schema.table": [changes...]`). Contains only column and type names, never stored row values.
+/// Keeps how each table's columns differ from those last accepted, until somebody has seen the change
+/// (`manager::columns_seen`) or the source changes back. A table read for the first time is accepted as it is. Gives the
+/// changes this read is the first to find, by `source.schema.table`. Only columns' names and types, never a value.
 pub fn save_schema_drift(client: &mut Client, schemas: &[((String, String), Vec<(String, String)>)]) -> Result<Value> {
-    let mut drifted = Map::new();
-    for ((source, entity), now_cols) in schemas {
-        let prev_json: Option<Value> = client
-            .query_opt("SELECT schema_columns FROM sepia.sync_cursors WHERE source = $1 AND entity = $2", &[source, entity])?
-            .and_then(|r| r.get(0));
-        let before: Vec<(String, String)> = prev_json
-            .as_ref()
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
-            .filter_map(|c| Some((c.get(0)?.as_str()?.to_string(), c.get(1)?.as_str()?.to_string())))
-            .collect();
-        let changes = if prev_json.is_some() { sepia_core::connectors::diff_schema(&before, now_cols) } else { Vec::new() };
-        let cols_json = Value::Array(now_cols.iter().map(|(c, t)| json!([c, t])).collect());
-        let drift_json = Value::Array(changes.clone());
-        let has_drift = !changes.is_empty();
+    let mut found = Map::new();
+    for ((source, entity), now) in schemas {
+        let kept = client.query_opt("SELECT schema_columns, schema_drift FROM sepia.sync_cursors WHERE source = $1 AND entity = $2", &[source, entity])?;
+        let accepted: Option<Vec<(String, String)>> = kept.as_ref().and_then(|r| r.get::<_, Option<Value>>(0)).and_then(|v| serde_json::from_value(v).ok());
+        let was: Option<Value> = kept.as_ref().and_then(|r| r.get(1));
+        let changes = Value::Array(accepted.as_ref().map(|before| sepia_core::connectors::diff_schema(before, now)).unwrap_or_default());
+        let any = changes != json!([]);
         client.execute(
             "INSERT INTO sepia.sync_cursors (source, entity, track, schema_columns, schema_drift, drift_at)
              VALUES ($1, $2, '', $3, $4, CASE WHEN $5 THEN now() END)
              ON CONFLICT (source, entity) DO UPDATE SET
                schema_columns = EXCLUDED.schema_columns,
                schema_drift = EXCLUDED.schema_drift,
-               drift_at = CASE WHEN $5 THEN now() ELSE NULL END",
-            &[source, entity, &cols_json, &drift_json, &has_drift],
+               drift_at = CASE WHEN NOT $5 THEN NULL WHEN sepia.sync_cursors.schema_drift = EXCLUDED.schema_drift THEN sepia.sync_cursors.drift_at ELSE now() END",
+            &[source, entity, &json!(accepted.as_ref().unwrap_or(now)), &changes, &any],
         )?;
-        if has_drift {
-            drifted.insert(format!("{source}.{entity}"), drift_json);
+        if any && was.as_ref() != Some(&changes) {
+            found.insert(format!("{source}.{entity}"), changes);
         }
     }
-    Ok(Value::Object(drifted))
+    Ok(Value::Object(found))
 }
 
 pub fn load(store: &mut Client, db: &DuckDb, compiled: &Compiled, staged: &Staged, raw: &str, skipped: &[String]) -> Result<Value> {

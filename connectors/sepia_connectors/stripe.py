@@ -177,7 +177,7 @@ class Stripe(Connector):
             path = path.replace(f"{{{name}}}", part)
         values = {named.get(name, name): value for name, value in values.items()}
         headers = {"Authorization": f"Bearer {self.key}", "Content-Type": "application/x-www-form-urlencoded", "Idempotency-Key": key}
-        return send(f"{self.base}/v1/{path}", headers, urllib.parse.urlencode(values).encode())
+        return send(f"{self.base}/v1/{path}", headers, urllib.parse.urlencode(values).encode(), limiter=self.limiter(), policy=self.policy)
 
     def _records(self, name: str, created_from: int | None = None):
         expand = [("expand[]", e) for e in ENTITIES[name].get("expand", [])]

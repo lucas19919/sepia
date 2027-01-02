@@ -173,6 +173,14 @@ fn a_backup_goes_out_and_a_failed_check_waits_in_decisions(model: &str, data: &s
     assert_eq!(started["started"], true, "{started}");
     assert_eq!(started["keep"], json!({ "daily": 14, "weekly": 8, "monthly": 12 }));
 
+    // While one runs, however long it takes, no other starts, not even one that's queued.
+    let mut going = w.client();
+    going.execute("SELECT pg_advisory_lock(7364925)", &[]).unwrap();
+    assert_eq!(backups::run_now(&mut e, &rosa, &json!({ "do": "backup", "wait": true }))["error"], "running");
+    assert!(backups::run_due(&mut w.client(), &w.store).is_none());
+    assert_eq!(w.count("SELECT count(*) FROM sepia.backups"), 0);
+    drop(going);
+
     // A backup now, and its restore checked: every table's rows match.
     let made = backups::run_now(&mut e, &rosa, &json!({ "do": "backup", "wait": true }));
     assert_eq!(made["ok"], true, "{made}");

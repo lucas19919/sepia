@@ -94,6 +94,37 @@ fn with_own_syncs(engine: &mut Engine<'_>, mut sources: Vec<Value>) -> Vec<Value
     sources
 }
 
+/// `POST /api/manager/sources/seen`: `{ "source": NAME }` accepts a source's columns as they are now, so its changes are
+/// no longer shown.
+pub fn columns_seen(engine: &mut Engine<'_>, actor: &Actor, body: &Value) -> Value {
+    if let Err(no) = sourcing(engine, actor, "source.columns_seen", body) {
+        return no;
+    }
+    let Some(source) = body["source"].as_str() else { return refused_with_fix("missing_argument", "`source` is required.", "Give the source's name.") };
+    let accept = |engine: &mut Engine<'_>| -> Result<usize, postgres::Error> {
+        let mut txn = engine.client.transaction()?;
+        let rows = txn.query(
+            "SELECT entity, schema_columns, schema_drift FROM sepia.sync_cursors WHERE lower(source) = lower($1) AND jsonb_array_length(schema_drift) > 0 FOR UPDATE",
+            &[&source],
+        )?;
+        for row in &rows {
+            let before: Vec<(String, String)> = row.get::<_, Option<Value>>(1).and_then(|v| serde_json::from_value(v).ok()).unwrap_or_default();
+            let changes: Value = row.get(2);
+            let now = sepia_core::connectors::with_changes(&before, changes.as_array().map(Vec::as_slice).unwrap_or_default());
+            txn.execute(
+                "UPDATE sepia.sync_cursors SET schema_columns = $3, schema_drift = '[]', drift_at = NULL WHERE lower(source) = lower($1) AND entity = $2",
+                &[&source, &row.get::<_, String>(0), &json!(now)],
+            )?;
+        }
+        txn.commit()?;
+        Ok(rows.len())
+    };
+    match accept(engine) {
+        Ok(tables) => json!({ "source": source, "tables": tables }),
+        Err(_) => refused_with_fix("failed", "The change couldn't be marked as seen.", "Try again in a minute."),
+    }
+}
+
 /// The pipeline: its sources, the runs and syncs, and what's waiting in quarantine.
 pub fn pipeline(engine: &mut Engine<'_>, actor: &Actor) -> Value {
     if let Err(no) = looking(engine, actor, "pipeline", &json!({})) {

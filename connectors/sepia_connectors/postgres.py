@@ -81,15 +81,18 @@ class PostgresError(OwnError):
     database said, which can quote the user or the host."""
 
 
-def _transient_pg(error: psycopg.OperationalError) -> bool:
-    """Whether a Postgres connection error is transient (network blip/reset/timeout) rather than a permanent login or SSL refusal."""
+def _worth_retrying(error: psycopg.OperationalError) -> bool:
+    """Whether a refused connection may work in a moment. Once the server has been given the password, it's the login it
+    refused, whatever language it says so in, and trying again could lock the account."""
+    if getattr(error.pgconn, "used_password", False):
+        return False
     text = str(error).lower()
-    permanent = ("password authentication", "does not support ssl", "no pg_hba.conf", "does not exist", "permission denied", "certificate", "invalid dsn")
-    return not any(p in text for p in permanent)
+    return not any(p in text for p in ("no pg_hba.conf", "certificate", "invalid dsn"))
 
 
 class Postgres(Connector):
     policy = Policy(max_attempts=3, incremental=True)
+
     def __init__(self, dsn: str, timezone: str = "UTC"):
         self.dsn = dsn
         # In production, a private address only once it's pinned for this source. This machine, and a socket's
@@ -120,7 +123,7 @@ class Postgres(Connector):
             except psycopg.OperationalError as e:
                 if "does not support SSL" in str(e):
                     raise PostgresError("the database doesn't take TLS, and the login asks for it") from None
-                if attempt + 1 < tries and _transient_pg(e):
+                if attempt + 1 < tries and _worth_retrying(e):
                     sleep(backoff(attempt, first_wait=self.policy.first_wait, longest_wait=self.policy.longest_wait))
                     continue
                 raise

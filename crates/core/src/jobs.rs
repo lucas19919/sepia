@@ -15,6 +15,9 @@ use serde_json::{Map, Value, json};
 /// Default maximum concurrent in-flight jobs per external `source_key`.
 pub const DEFAULT_SOURCE_CAP: i64 = 2;
 
+/// The lock a claim takes while it counts what's running.
+const CLAIMING: i64 = 7_364_926;
+
 /// Scheduling lane for a job in `sepia.jobs`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Lane {
@@ -89,7 +92,10 @@ pub fn claim_next<C: GenericClient>(
     max_per_source: i64,
 ) -> Result<Option<Claimed>, postgres::Error> {
     let cap = max_per_source.max(1);
-    let row = client.query_opt(
+    // One claim at a time, so two can't both count a source as under its cap and both take from it.
+    let mut txn = client.transaction()?;
+    txn.execute("SELECT pg_advisory_xact_lock($1)", &[&CLAIMING])?;
+    let row = txn.query_opt(
         "UPDATE sepia.jobs j
          SET state = $3,
              attempts = attempts + 1,
@@ -120,6 +126,7 @@ pub fn claim_next<C: GenericClient>(
          RETURNING j.id, j.kind, j.lane, j.job_key, j.source_key, j.payload, j.attempts, j.created_by",
         &[&lane.as_str(), &kind, &in_flight_state, &worker, &cap],
     )?;
+    txn.commit()?;
     Ok(row.map(|r| Claimed {
         id: r.get(0),
         kind: r.get(1),
@@ -139,6 +146,7 @@ pub fn finish_ok<C: GenericClient>(client: &mut C, id: i64, done_state: &str, re
          SET state = $2,
              result = COALESCE($3, result),
              problem = NULL,
+             dead_lettered_at = NULL,
              claimed_by = NULL,
              duration_ms = $4,
              updated_at = now(),
@@ -201,7 +209,12 @@ pub fn release<C: GenericClient>(client: &mut C, id: i64) -> Result<u64, postgre
 
 /// Per-lane queue lag, duration (avg / p95 over the last 24 hours), active count, dead-letter count, and per-source
 /// active breakdown for `/api/manager/pipeline`. Contains only counts, timings, and lane/source names, never stored data.
+/// Null when they can't be read, since zeros would say all is well.
 pub fn metrics<C: GenericClient>(client: &mut C) -> Value {
+    counted(client).unwrap_or(Value::Null)
+}
+
+fn counted<C: GenericClient>(client: &mut C) -> Result<Value, postgres::Error> {
     let mut lanes = Map::new();
     for lane in Lane::ALL {
         lanes.insert(
@@ -224,15 +237,14 @@ pub fn metrics<C: GenericClient>(client: &mut C) -> Value {
                     count(*) FILTER (WHERE state = 'waiting') AS waiting,
                     count(*) FILTER (WHERE state IN ('running', 'sending')) AS running,
                     count(*) FILTER (WHERE state IN ('done', 'filed', 'read', 'none', 'no_text') AND finished_at >= now() - interval '1 hour') AS done_last_hour,
-                    count(*) FILTER (WHERE dead_lettered_at IS NOT NULL OR (state = 'failed' AND dead_lettered_at IS NULL)) AS dead_letter,
+                    count(*) FILTER (WHERE state = 'failed') AS dead_letter,
                     extract(epoch FROM (now() - min(COALESCE(next_attempt, created_at)) FILTER (WHERE state = 'waiting' AND COALESCE(next_attempt, created_at) <= now())))::double precision AS oldest_waiting_seconds,
                     avg(duration_ms) FILTER (WHERE duration_ms IS NOT NULL AND updated_at >= now() - interval '24 hours')::double precision AS avg_duration_ms,
                     percentile_cont(0.95) WITHIN GROUP (ORDER BY duration_ms) FILTER (WHERE duration_ms IS NOT NULL AND updated_at >= now() - interval '24 hours')::double precision AS p95_duration_ms
              FROM sepia.jobs
              GROUP BY lane",
             &[],
-        )
-        .unwrap_or_default();
+        )?;
 
     let mut total_dead_letter: i64 = 0;
     for row in &lane_rows {
@@ -267,19 +279,18 @@ pub fn metrics<C: GenericClient>(client: &mut C) -> Value {
              GROUP BY source_key
              ORDER BY 2 DESC, 1",
             &[],
-        )
-        .unwrap_or_default();
+        )?;
     let mut active_by_source = Map::new();
     for row in &source_rows {
         active_by_source.insert(row.get::<_, String>(0), json!(row.get::<_, i64>(1)));
     }
 
-    json!({
+    Ok(json!({
         "lanes": lanes,
         "source_cap": source_cap(),
         "active_by_source": active_by_source,
         "dead_letter_total": total_dead_letter,
-    })
+    }))
 }
 
 #[cfg(test)]

@@ -34,6 +34,13 @@ pub(crate) fn http(port: u64, method: &str, path: &str, body: &str) -> String {
 
 /// The worker, run as a command, and its verdict.
 pub(crate) fn run_worker(command: &str, model: &Path, store: &str, extra: &[&str], env: &[(&str, &str)]) -> Value {
+    let verdict = try_worker(command, model, store, extra, env);
+    assert_eq!(verdict["ok"], true, "{verdict}");
+    verdict
+}
+
+/// What the worker said, whether or not it worked.
+pub(crate) fn try_worker(command: &str, model: &Path, store: &str, extra: &[&str], env: &[(&str, &str)]) -> Value {
     let mut run = Command::new(env!("CARGO_BIN_EXE_sepia-worker"));
     run.env_remove("SEPIA_SOURCE_MAIL_DSN");
     for (name, value) in env {
@@ -42,9 +49,7 @@ pub(crate) fn run_worker(command: &str, model: &Path, store: &str, extra: &[&str
     run.current_dir(repo()).arg(command).arg(model).args(["--store", store, "--python", &python()]).args(extra);
     let output = run.output().unwrap();
     let stdout = String::from_utf8_lossy(&output.stdout);
-    let verdict: Value = serde_json::from_str(stdout.lines().last().unwrap_or_default()).unwrap_or_else(|_| panic!("no verdict: {stdout} {}", String::from_utf8_lossy(&output.stderr)));
-    assert_eq!(verdict["ok"], true, "{verdict}");
-    verdict
+    serde_json::from_str(stdout.lines().last().unwrap_or_default()).unwrap_or_else(|_| panic!("no verdict: {stdout} {}", String::from_utf8_lossy(&output.stderr)))
 }
 
 /// The unseen source, as a template on the sample ERP: a copy of its `unseen`, or seeded from scratch if that's gone,

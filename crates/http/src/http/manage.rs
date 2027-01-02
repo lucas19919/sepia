@@ -46,6 +46,7 @@ pub(super) fn route(engine: &mut Engine<'_>, app: &App, mut request: Request, me
         (Method::Post, "sync") => manager::sync(engine, actor, worker),
         (Method::Post, "schedule") => manager::set_schedule(engine, actor, &body),
         (Method::Post, "sources/check") => manager::check_source(engine, actor, worker, &body),
+        (Method::Post, "sources/seen") => manager::columns_seen(engine, actor, &body),
         (Method::Post, "sources/login") => sepia_engine::logins::give(engine, actor, worker, &body),
         (Method::Post, "sources/sign-in") => sepia_engine::signing_in::start(engine, actor, &body),
         // Build's operations go through their tools, as an AI's do, so they're checked and logged one way.

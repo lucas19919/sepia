@@ -173,16 +173,16 @@ class RateLimiter:
             elapsed = max(0.0, now - self._at)
             self._tokens = min(self.capacity, self._tokens + elapsed * self.rate)
             self._at = now
-            if self._tokens >= 1.0:
-                self._tokens -= 1.0
-            else:
-                deficit = 1.0 - self._tokens
-                wait = deficit / self.rate
-                self._tokens = 0.0
-                self._at = now + wait
+            # Below nothing, each call waits behind those already waiting.
+            self._tokens -= 1.0
+            wait = max(0.0, -self._tokens / self.rate)
         if wait > 0:
             sleep(wait)
         return wait
+
+
+# Each connector's pace in this process, by its class and rate.
+_PACES: dict[tuple[type, float], RateLimiter] = {}
 
 
 class Connector(ABC):
@@ -213,17 +213,13 @@ class Connector(ABC):
         }
 
     def limiter(self) -> RateLimiter | None:
-        """Per-instance token bucket from `policy.rate_per_second` (or `SEPIA_CONNECTOR_RPS` if set)."""
-        existing = getattr(self, "_rate_limiter", None)
-        if existing is not None:
-            return existing
+        """Paces calls to `policy.rate_per_second`, or `SEPIA_CONNECTOR_RPS` if set. A process reads one source and makes
+        a connector for each operation, so the pace is kept by class and carries over from one to the next."""
         env_rps = os.environ.get("SEPIA_CONNECTOR_RPS", "").strip()
         rps = float(env_rps) if env_rps and env_rps.replace(".", "", 1).isdigit() and float(env_rps) > 0 else self.policy.rate_per_second
         if rps is None:
             return None
-        lim = RateLimiter(rps, self.policy.burst)
-        self._rate_limiter = lim
-        return lim
+        return _PACES.setdefault((type(self), rps), RateLimiter(rps, self.policy.burst))
 
     # How many rows the tables read only here and there hold, about, by schema and name.
     about: dict[tuple[str, str], int]
