@@ -8,6 +8,7 @@ import ipaddress
 import json
 import os
 import random
+import re
 import socket
 import ssl
 import threading
@@ -418,6 +419,28 @@ def reach(host: str, port: int, what: str = "the system") -> list:
     if os.environ.get(PROD, "").strip() == "1" and any(private_ip(ip) for ip in found) and pinned() != (name, int(port)):
         raise OwnError(f"{what}'s address is on a private network, and in production a source reaches one only once an admin pins exactly that host and port for it")
     return found
+
+
+def own_address(address: str, ending: str, what: str) -> str:
+    """A hosted system's address, such as `https://acme.atlassian.net`, which a login may go to: https, and a name ending
+    in the system's own. Or one on this machine when local services are allowed. Any other is refused without being
+    repeated."""
+    refused = OwnError(f"the login's address isn't one of {what}'s own addresses, ending in {ending}, so nothing was sent to it")
+    parts = urllib.parse.urlsplit(address.strip())
+    host = (parts.hostname or "").lower()
+    try:
+        port = parts.port
+    except ValueError:
+        raise refused from None
+    if "@" in parts.netloc:
+        raise refused
+    if host in ("localhost", "127.0.0.1") and parts.scheme in ("http", "https"):
+        reach(host, port or 80, what)
+        return f"{parts.scheme}://{host}" + (f":{port}" if port else "")
+    labels = host.removesuffix(ending).split(".") if host.endswith(ending) else []
+    if parts.scheme != "https" or port not in (None, 443) or not labels or not all(re.fullmatch(r"[a-z0-9]([a-z0-9-]*[a-z0-9])?", label) for label in labels):
+        raise refused
+    return f"https://{host}"
 
 
 # Telling the worker an operation is still going. It ends a process it has heard nothing from for too long

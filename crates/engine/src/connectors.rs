@@ -84,7 +84,19 @@ pub const SYSTEMS: &[System] = &[
         login: Some(Login { fields: &[], optional: &[], choice: None, secret: Some(("key", "Test key")) }),
     },
     System { id: "postgres", name: "PostgreSQL", logo: Some("postgres"), glyph: None, kind: "db", size: Some("wide"), connector: Some("postgres"), preset: None, source: Some("postgres"), app: None, login: Some(DATABASE) },
-    soon("snowflake", "Snowflake", "snowflake", "lake", Some("wide")),
+    System {
+        id: "snowflake",
+        name: "Snowflake",
+        logo: Some("snowflake"),
+        glyph: None,
+        kind: "db",
+        size: Some("wide"),
+        connector: Some("snowflake"),
+        preset: None,
+        source: Some("snowflake"),
+        app: None,
+        login: Some(Login { fields: &[("account", "Account"), ("database", "Database"), ("warehouse", "Warehouse"), ("role", "Role")], optional: &["role"], choice: None, secret: Some(("token", "Access token")) }),
+    },
     System {
         id: "hubspot",
         name: "HubSpot",
@@ -101,13 +113,37 @@ pub const SYSTEMS: &[System] = &[
     soon("dynamics", "Dynamics 365", "microsoft", "crm", None),
     soon("pipedrive", "Pipedrive", "pipedrive", "crm", None),
     soon("zendesk", "Zendesk", "zendesk", "crm", None),
-    soon("jira", "Jira", "jira", "crm", None),
+    System {
+        id: "jira",
+        name: "Jira",
+        logo: Some("jira"),
+        glyph: None,
+        kind: "crm",
+        size: None,
+        connector: Some("jira"),
+        preset: None,
+        source: Some("jira"),
+        app: None,
+        login: Some(Login { fields: &[("address", "Address"), ("user", "Email")], optional: &[], choice: None, secret: Some(("token", "API token")) }),
+    },
     soon("bc", "Business Central", "microsoft", "erp", None),
     soon("odoo", "Odoo", "odoo", "erp", None),
     soon("datev", "DATEV", "datev", "finance", None),
     soon("quickbooks", "QuickBooks", "quickbooks", "finance", None),
     soon("xero", "Xero", "xero", "finance", None),
-    soon("shopify", "Shopify", "shopify", "finance", None),
+    System {
+        id: "shopify",
+        name: "Shopify",
+        logo: Some("shopify"),
+        glyph: None,
+        kind: "billing",
+        size: None,
+        connector: Some("shopify"),
+        preset: None,
+        source: Some("shopify"),
+        app: None,
+        login: Some(Login { fields: &[("address", "Address"), ("client", "Client ID")], optional: &["client"], choice: None, secret: Some(("secret", "Client secret")) }),
+    },
     soon("bigquery", "BigQuery", "bigquery", "lake", None),
     soon("redshift", "Redshift", "redshift", "lake", None),
     System { id: "sqlserver", name: "SQL Server", logo: Some("microsoft"), glyph: None, kind: "db", size: None, connector: Some("mssql"), preset: None, source: Some("sqlserver"), app: None, login: Some(DATABASE) },
@@ -398,6 +434,9 @@ pub fn fixed_hosts(system: &str) -> &'static [&'static str] {
         "stripe" => &["api.stripe.com"],
         "hubspot" => &["api.hubapi.com"],
         "salesforce" => &["*.salesforce.com"],
+        "shopify" => &["*.myshopify.com"],
+        "jira" => &["*.atlassian.net"],
+        "snowflake" => &["*.snowflakecomputing.com"],
         "gmail" => &["gmail.googleapis.com"],
         "m365" | "onedrive" | "excel" => &["graph.microsoft.com"],
         "google_drive" | "sheets" => &["www.googleapis.com"],
@@ -464,7 +503,7 @@ mod tests {
         // Mail's presets are signed in for Email, not read as a source's tables.
         assert!(!is_preset("gmail", "mail") && !is_preset("webdav", "files"));
         assert_eq!(app_sources(), [("billing", "stripe"), ("lake", "lake"), ("mailbox", "mail"), ("delivery", "webhook"), ("backup", "restic")]);
-        assert_eq!(reader_names(), ["postgres", "stripe", "salesforce", "hubspot", "mysql", "mssql", "rest", "files", "lake"]);
+        assert_eq!(reader_names(), ["postgres", "stripe", "salesforce", "hubspot", "shopify", "jira", "mysql", "mssql", "snowflake", "rest", "files", "lake"]);
     }
 
     /// The screen shows each label in the reader's language, from the app's German catalogue, so each has German there.

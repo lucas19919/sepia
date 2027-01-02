@@ -809,6 +809,7 @@ const build: Record<string, string> = {
   "Access key": "Zugriffsschlüssel",
   "Access token": "Zugriffstoken",
   Account: "Konto",
+  "API token": "API-Token",
   "Bearer token": "Bearer-Token",
   "Drive ID": "Laufwerk-ID",
   "Folder ID": "Ordner-ID",
@@ -816,7 +817,9 @@ const build: Record<string, string> = {
   "Mail server": "Mailserver",
   "Password or app password": "Passwort oder App-Passwort",
   Signing: "Signatur",
+  "Not needed with an access token": "Bei einem Zugriffstoken nicht nötig",
   "Test key": "Testschlüssel",
+  Warehouse: "Warehouse",
 };
 
 export default build;

@@ -8,10 +8,10 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from dataclasses import dataclass
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
-from .base import ATTEMPTS, OPENER, TIME_NAME, Column, Connector, Entity, OwnError, Policy, RateLimiter, arrow_type, backoff, call, path_part, reach, sleep
+from .base import ATTEMPTS, OPENER, TIME_NAME, Column, Connector, CursorExpired, Entity, OwnError, Policy, RateLimiter, arrow_type, backoff, call, path_part, reach, sleep
 
 BATCH_ROWS = 10_000
 
@@ -171,6 +171,43 @@ def write_rows(rows, fields: list[Field], out: Path, limit: int | None = None) -
         if batch:
             flush(writer)
     return count
+
+
+# Reading what changed from a system whose search is a little behind its records: each read starts a few minutes before
+# the last one's newest change, and a record read twice is only written over.
+OVERLAP = timedelta(minutes=5)
+CURSOR = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z")
+
+
+class Newest:
+    """The newest change a read has seen, and so where the next one starts: never later than when this one did, since
+    what changes meanwhile may not have been read."""
+
+    def __init__(self, cursor: str | None, what: str):
+        if cursor is not None and not CURSOR.fullmatch(cursor):
+            raise CursorExpired(f"the cursor isn't one {what}'s connector wrote, so the table is read whole")
+        self.since = _to_timestamp(cursor) if cursor else None
+        self.seen = self.since
+        self.started = datetime.now(timezone.utc).replace(tzinfo=None)
+
+    def see(self, rows, column: str):
+        for row in rows:
+            if row.get(column):
+                when = _to_timestamp(row[column])
+                self.seen = max(self.seen or when, when)
+            yield row
+
+    def cursor(self) -> str | None:
+        """To the millisecond, in UTC."""
+        if self.seen is None:
+            return None
+        when = min(self.seen, self.started)
+        return when.strftime("%Y-%m-%dT%H:%M:%S.") + f"{when.microsecond // 1000:03d}Z"
+
+
+def listed(values) -> str | None:
+    """Several values in one column, such as a record's tags."""
+    return "; ".join(str(v) for v in values or [] if v not in (None, "")) or None
 
 
 # A system described by its own profile, rather than one this package knows.

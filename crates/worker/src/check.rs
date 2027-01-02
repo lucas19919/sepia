@@ -20,7 +20,7 @@ pub fn readers() -> Vec<&'static str> {
 /// Things a connector says in its own words that are worth telling apart, each with its code and what to fix. Only the
 /// code and fix go on; the words are matched, never quoted. In a fix, `{login}` is where the login is: its variable, or
 /// the one typed or sealed in Build's Connect. `{env}` is always the variable.
-pub const KNOWN: [(&str, &str, &str); 19] = [
+pub const KNOWN: [(&str, &str, &str); 23] = [
     ("pins exactly that host and port", "private_not_pinned", "In production a source reaches a private address only once an admin pins its host and port for this source, with POST /api/manager/sources/peer. Pin it, or give the address on the internet in {login}."),
     ("which Sepia never reaches", "off_limits", "The address in {login} is a cloud's metadata service, which Sepia never reaches. Give the system's own address."),
     ("host key isn't the one in the login", "host_key_mismatch", "The SFTP server offered another host key than the login's. Check the key with whoever runs the server, then sign in again in Build's Connect."),
@@ -35,8 +35,12 @@ pub const KNOWN: [(&str, &str, &str); 19] = [
     ("needs SEPIA_ALLOW_LOCAL_SERVICES", "local_not_allowed", "A system on Sepia's own server needs SEPIA_ALLOW_LOCAL_SERVICES=1 where Sepia runs. Otherwise give its address on the network in {login}."),
     ("isn't HubSpot's own address", "not_its_host", "A HubSpot login only goes to https://api.hubapi.com: give the private app's token alone in {login}."),
     ("HubSpot refused the token", "token_refused", "Give a new private app token for HubSpot in Build's Connect, or in {env}."),
+    ("'s own addresses, ending in", "not_its_host", "The login in {login} only goes to the system's own address. Give the one it shows in a browser, such as https://acme.atlassian.net for Jira or https://acme.myshopify.com for Shopify."),
+    ("may not read anything Sepia reads", "nothing_allowed", "Give the app in Shopify the scopes read_customers, read_orders, read_all_orders, read_products, read_inventory and read_locations, install it again, then check again."),
+    ("Snowflake has no warehouse", "no_warehouse", "Check the warehouse's name in {login}, and that the token's role may use it."),
     ("isn't a database Sepia may reach", "db_off_limits", "Give the database's own host in {login}, not a cloud's metadata service or an address no database has."),
     ("refused the login. Check the user", "login_refused", "Check the user, password and database in {login}, and that the login may connect from Sepia's server."),
+    (" refused the login", "login_refused", "Check what's in {login}: a token may have run out or been taken back. Give a new one in Build's Connect, or in {env}."),
     ("certificate couldn't be verified", "tls_unverified", "The database in {login} has to offer a certificate a trusted authority signed for its host's name. Give the name the certificate is for."),
     ("ODBC Driver 18 for SQL Server isn't installed", "no_odbc_driver", "Install Microsoft's ODBC Driver 18 for SQL Server where Sepia runs, then check again."),
     // A login typed in Connect only goes to a database on the network over TLS, so a
@@ -54,6 +58,9 @@ fn unanswered_fix(connector: &str, login: &str) -> String {
         "stripe" => format!("Check the key in {login} is right, and that Stripe can be reached from Sepia's server."),
         "salesforce" => format!("Check the org's address and token in {login}, and that Salesforce can be reached from Sepia's server."),
         "hubspot" => format!("Check the private app's token in {login}, that it may read contacts, companies and deals and their properties, and that api.hubapi.com can be reached from Sepia's server."),
+        "shopify" => format!("Check the shop's address and the app's client ID and secret in {login}, and that the shop can be reached from Sepia's server."),
+        "jira" => format!("Check the site's address, email and API token in {login}, and that the site can be reached from Sepia's server."),
+        "snowflake" => format!("Check the account, database, warehouse and token in {login}, and that the account can be reached from Sepia's server."),
         "mysql" | "mssql" => format!("Check the database is up, takes TLS and can be reached from Sepia's server, and that the user, password and database in {login} are right and may connect."),
         "rest" => format!("Check the address in {login} is the system's, that it answers there, that its key is right, and that the first entity's path is one it serves."),
         "files" => format!("Check the folder in {login} is there and Sepia may read it, that a file store's address and login are right, and that the source's profile names only files inside the folder."),

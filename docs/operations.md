@@ -623,6 +623,9 @@ each connector, and every system on Build's Connect.
 | `stripe` | Customers, invoices and subscriptions | `sk_test_...` or `rk_test_...`. **Test keys only** |
 | `salesforce` | An org's objects | `https://ORG.my.salesforce.com?access_token=TOKEN` |
 | `hubspot` | Contacts, companies, deals, notes, calls, tasks and meetings, with the fields a firm added itself | `https://api.hubapi.com?token=TOKEN` |
+| `shopify` | A shop's customers, orders and their lines, products, variants, stock and locations | `https://SHOP.myshopify.com?client_id=ID&client_secret=SECRET`, or `?token=shpat_...` |
+| `jira` | A Jira Cloud site's issues with the fields a firm added, projects and people | `https://SITE.atlassian.net?user=EMAIL&token=TOKEN` |
+| `snowflake` | A Snowflake database's tables and views, read-only | `https://ACCOUNT.snowflakecomputing.com/DATABASE?warehouse=WAREHOUSE&token=TOKEN[&role=ROLE]` |
 | `rest` | Any REST API, by the entities its profile lists | `https://HOST?key=KEY` |
 | `files` | Excel, CSV, JSON, JSON lines and Parquet in a folder, here or in a file store | `/path/to/folder`, or the file store's own login |
 | `lake` | The files and folders of a file store, and what the files say | `https://ENDPOINT/BUCKET[/FOLDER]?key=KEY&secret=SECRET[&region=REGION]`, or an `sftp://` one, below |
@@ -637,6 +640,15 @@ each connector, and every system on Build's Connect.
 - **Salesforce** tracks `SystemModstamp`, and **HubSpot** `hs_lastmodifieddate`.
 - **HubSpot** lists only what the token may read. A field marked as sensitive isn't read, and tickets, products, quotes,
   emails and custom objects aren't either.
+- **Shopify** tracks `updated_at`. Make an app in the Dev Dashboard of the shop's own organization with the scopes
+  `read_customers`, `read_orders`, `read_all_orders`, `read_products`, `read_inventory` and `read_locations`, and install
+  it in the shop. Without `read_all_orders`, Shopify gives only the last 60 days of orders. Stock and locations are read
+  whole each time.
+- **Jira** tracks `updated`. Make an API token without scopes at id.atlassian.com. Sepia sees what its person sees, so an
+  issue with a security level is read too if they may see it: bind `security_level` to what may be seen in Sepia.
+  Comments, worklogs and attachments aren't read.
+- **Snowflake** tracks a timestamp or a whole number. Use a user and a role of its own that may only select, with a
+  programmatic access token and a network policy that lets Sepia's server in. Each read runs on the warehouse you give.
 - **Retries.** A web API that answers 429 or 5xx is tried up to five times, never more than a minute apart.
 - **One that hangs.** A connector that gets nowhere for 20 minutes while it reads a source, 5 while it sends or is
   tried, or 3 while it reads mail, is ended, and what was asked of it fails and says so.
@@ -1060,8 +1072,8 @@ moves the samples off 8791 and the ports after it, and `E2E_AT_ONCE` sets how ma
 
 ## Limits
 
-- **Tested against local stand-ins of their APIs:** Stripe, Salesforce, HubSpot, Google Drive, Gmail, OneDrive,
-  Microsoft 365, signing in with Google, Microsoft or Salesforce, Slack, Discord, Teams, file stores over S3, WebDAV and
+- **Tested against local stand-ins of their APIs:** Stripe, Salesforce, HubSpot, Shopify, Jira, Snowflake,
+  Google Drive, Gmail, OneDrive, Microsoft 365, signing in with Google, Microsoft or Salesforce, Slack, Discord, Teams, file stores over S3, WebDAV and
   SFTP, and SCIM from Entra and Okta. Try yours with a test account first.
   [samples/crm](../samples/crm/README.md#running-it-for-real) says how for Stripe and Salesforce.
 - **Encrypted backups** are tested with a stand-in for `age`, so restore one yourself before you rely on it.
